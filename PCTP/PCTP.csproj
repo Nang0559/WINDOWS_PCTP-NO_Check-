@@ -353,6 +353,7 @@
     <Compile Include="Modules\BaoCao\Infrastructure\Queries\LotLocationQueryService.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Queries\QualityHistoryQueryService.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Queries\StockHistoryQueryService.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentBomTraceRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\CurrentStockRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DeliveryTraceRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DefectTicketHistoryReader.cs" />
