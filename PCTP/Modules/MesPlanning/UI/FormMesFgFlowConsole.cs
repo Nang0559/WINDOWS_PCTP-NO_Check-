@@ -269,7 +269,8 @@ namespace PCTP.Modules.MesPlanning.UI
             string docState = null;
             if (stage == "ORDER" || stage == "ISSUED")
                 docState = statusCode == "NG" ? "NG"
-                    : (text("DocLines").Length > 0 && text("DocLines") == text("DocOkLines")) ? "OK" : "PENDING";
+                    : (text("DocLines").Length > 0 && text("DocLines") == text("DocOkLines")) ? "OK"
+                    : statusCode == "ISSUED" ? "ISSUED" : "PENDING"; // ISSUED = đã lưu phiếu (FVN_LUUPHIEUGIAOHANG) = đã xuất kho
             _flowMap.ApplyRowState(stage, docState, late, text("FifoState") == "VIOLATION");
 
             bool queue = stage == "QUEUE";

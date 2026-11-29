@@ -66,6 +66,17 @@ namespace PCTP.QC.Tests
             Assert.Contains("EnforceFifo", sql);
             Assert.Contains("FVN_sys_WorkflowStatusLabels", sql);
             Assert.Contains("@DayStartHour", sql);
+            Assert.Contains("FgSlotCount", sql);
+            // Khóa phiếu = ngày giao + giờ giao + PO_NO + PO_ITEM, chỉ dựng bằng một hàm; 'đã xuất kho' = đã lưu phiếu.
+            Assert.Contains("FVN_fn_DeliveryKey", sql);
+            Assert.Contains("FVN_sys_WorkflowKeyDefinition", sql);
+            Assert.Contains("N'ISSUED'", sql);
+            Assert.Contains("N'PHIEU_GIAO'", sql);
+            Assert.Contains("ADD DeliveryKey", sql);
+            string svc2 = Source("FgFlowService.source.cs");
+            Assert.Contains("yyyyMMdd", svc2); // DeliveryKey.Build phải khớp CONVERT(..., 112) của FVN_fn_DeliveryKey
+            Assert.DoesNotContain("ISNULL(l.NHAMAY, N'') AS DocKey", sql);
+            Assert.Contains("(N'HANG_CHO_GIAO',  2, N'Đang giao'", sql);
             Assert.DoesNotContain("UPDATE dbo.FVN_HangChoGiao", sql);
             Assert.DoesNotContain("DELETE ", sql);
             string perm = Source("087_FgTower.source.sql");

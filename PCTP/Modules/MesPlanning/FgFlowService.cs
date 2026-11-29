@@ -111,6 +111,25 @@ namespace PCTP.Modules.MesPlanning
         }
     }
 
+    /// <summary>
+    /// Khóa phiếu giao = Site | ngày giao (yyyyMMdd) | giờ giao | PO_NO | PO_ITEM. Phải khớp từng ký tự với
+    /// dbo.FVN_fn_DeliveryKey và dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO / HANG_CHO_GIAO).
+    /// Code đưa hàng vào FVN_HangChoGiao dùng hàm này để ghi cột DeliveryKey.
+    /// </summary>
+    public static class DeliveryKey
+    {
+        public static string Build(string siteCode, DateTime? deliveryDate, string deliveryTime, string poNo, string poItem)
+        {
+            return Part(siteCode) + "|" + (deliveryDate.HasValue ? deliveryDate.Value.ToString("yyyyMMdd") : string.Empty)
+                + "|" + Part(deliveryTime) + "|" + Part(poNo) + "|" + Part(poItem);
+        }
+
+        private static string Part(string value)
+        {
+            return (value ?? string.Empty).Trim();
+        }
+    }
+
     public static class MesFgFlowComposition
     {
         public static IFgFlowService Create()

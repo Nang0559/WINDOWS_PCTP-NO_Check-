@@ -67,12 +67,12 @@ namespace PCTP.Modules.XuatKho.Repositories
                 @"INSERT INTO FVN_HangChoGiao
                 (MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                  PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
-                 TrangThai, NgayXuatKho, NguoiXuatKho, Note)
+                 TrangThai, NgayXuatKho, NguoiXuatKho, Note, DeliveryKey)
               OUTPUT INSERTED.Id
               VALUES
                 (@maHang, @lotThung, @lotGoc, @sl, @slotId, @loai,
                  @pkt, @pxl, @ddpg,
-                 @trangThai, GETDATE(), @nguoiXuat, @note)",
+                 @trangThai, GETDATE(), @nguoiXuat, @note, @deliveryKey)",
                 new SqlParameter("@maHang", item.MaHang),
                 new SqlParameter("@lotThung", (object)item.LotThung ?? DBNull.Value),
                 new SqlParameter("@lotGoc", (object)item.LotGoc ?? DBNull.Value),
@@ -84,7 +84,8 @@ namespace PCTP.Modules.XuatKho.Repositories
                 new SqlParameter("@ddpg", (object)dinhDanhPhieuGiao ?? DBNull.Value),
                 new SqlParameter("@trangThai", HangChoGiaoStatus.ChoGiao.ToString()),
                 new SqlParameter("@nguoiXuat", (object)item.NguoiXuatKho ?? DBNull.Value),
-                new SqlParameter("@note", (object)item.Note ?? DBNull.Value));
+                new SqlParameter("@note", (object)item.Note ?? DBNull.Value),
+                new SqlParameter("@deliveryKey", (object)item.DeliveryKey ?? DBNull.Value));
 
             return Convert.ToInt32(id);
         }

@@ -397,6 +397,8 @@ namespace PCTP.Modules.MesPlanning.UI
             decimal ngQty = Dec(_summary, "ReturnNgQty");
             decimal available = Dec(_summary, "StockAvailableQty");
             decimal deliveredToday = Dec(_summary, "DeliveredTodayQty");
+            bool fgNotConfigured = _summary != null && _summary.Table.Columns.Contains("FgSlotCount")
+                                   && Dec(_summary, "FgSlotCount") == 0m;
 
             var I = FvnCardBadgeKind.Info;
             var W = FvnCardBadgeKind.Warning;
@@ -438,9 +440,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 },
                 new FvnFlowStageCard
                 {
-                    Caption = "06  TỒN TP & ĐÃ GIAO HÔM NAY", Value = Compact(available), Unit = "pcs khả dụng", Glyph = "✔",
+                    Caption = "06  TỒN TP & ĐÃ GIAO HÔM NAY", Value = fgNotConfigured ? "—" : Compact(available),
+                    Unit = fgNotConfigured ? "chưa có kho FG" : "pcs khả dụng", Glyph = "✔",
                     Accent = Color.FromArgb(34, 160, 84), SubText = "Đã giao hôm nay: " + Compact(deliveredToday),
-                    BadgeText = string.Empty, BadgeKind = N
+                    BadgeText = fgNotConfigured ? "Site chưa gán slot FG" : string.Empty,
+                    BadgeKind = fgNotConfigured ? W : N
                 }
             };
             _stageCards.SetCards(cards);

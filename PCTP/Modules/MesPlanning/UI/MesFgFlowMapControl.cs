@@ -86,7 +86,7 @@ namespace PCTP.Modules.MesPlanning.UI
         }
 
         /// <summary>
-        /// Sáng nhãn theo dòng đang chọn. docState: "OK" (mọi dòng của phiếu OK), "NG", "PENDING" hoặc null.
+        /// Sáng nhãn theo dòng đang chọn. docState: "OK" (mọi dòng của phiếu OK), "NG", "ISSUED" (đã lưu phiếu = đã xuất kho), "PENDING" hoặc null.
         /// late / fifoViolation lấy từ dòng lưới.
         /// </summary>
         public void ApplyRowState(string flowStage, string docState, bool late, bool fifoViolation)
@@ -96,11 +96,12 @@ namespace PCTP.Modules.MesPlanning.UI
             SetPill("fifoOk", flowStage == "FIFO" && !fifoViolation);
             SetPill("fifoBad", flowStage == "FIFO" && fifoViolation);
             SetPill("queued", flowStage == "QUEUE");
-            SetPill("issued", flowStage == "ISSUED");
+            SetPill("issued", flowStage == "ISSUED" || docState == "ISSUED");
             SetPill("ok", docState == "OK");
             SetPill("ng", docState == "NG");
             int lane = flowStage == "ORDER" ? 0 : flowStage == "FIFO" ? 1 : flowStage == "QUEUE" ? 2
                 : flowStage == "ISSUED" ? (docState == "OK" || docState == "NG" ? 4 : 3)
+                : docState == "ISSUED" ? 3
                 : flowStage == "RETURN" ? 4 : flowStage == "STOCK" ? 5 : -1;
             SetActiveLane(lane);
         }
