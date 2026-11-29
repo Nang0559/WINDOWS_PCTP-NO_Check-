@@ -3,7 +3,9 @@ using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Collections.Generic;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.Helpers;
@@ -23,7 +25,10 @@ namespace PCTP.Modules.MesPlanning.UI
     {
         private readonly IFgFlowService _service;
         private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl();
-        private readonly TextEdit _customerFilter = new TextEdit();
+        private readonly LookUpEdit _customerFilter = new LookUpEdit();
+        private readonly Panel _body = new Panel { BackColor = FvnConsoleTheme.Background };
+        private Control _contextPanel;
+        private readonly Dictionary<string, string> _customerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly MesFgFlowMapControl _flowMap = new MesFgFlowMapControl();
         private readonly FvnDepartmentTaskGridControl _grid = new FvnDepartmentTaskGridControl();
         private readonly BackgroundWorker _worker = new BackgroundWorker();
@@ -56,6 +61,7 @@ namespace PCTP.Modules.MesPlanning.UI
             ConfigureWorker();
             Load += (s, e) =>
             {
+                LayoutBody();
                 _filters.LoadSites(FgFlowService.Function, _pendingSite);
                 if (!string.IsNullOrEmpty(_filters.SiteLoadError)) _frame.SetStatus(_filters.SiteLoadError, true);
                 StartLoad();
@@ -77,10 +83,18 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void BuildUi()
         {
-            _customerFilter.Width = 140;
-            _customerFilter.Properties.NullValuePrompt = "Mã khách hàng";
+            // Khách hàng lấy từ IFS (IFS.FVN_Customer) đã khai báo trong MES.FVN_CustomerMap; chọn "Tất cả" để bỏ lọc.
+            _customerFilter.Width = 260;
+            _customerFilter.Properties.NullText = "Tất cả khách hàng";
+            _customerFilter.Properties.ShowHeader = false;
+            _customerFilter.Properties.ShowFooter = false;
+            _customerFilter.Properties.DisplayMember = "DisplayText";
+            _customerFilter.Properties.ValueMember = "CustomerNo";
+            _customerFilter.Properties.Columns.Add(new LookUpColumnInfo("DisplayText", "Khách hàng"));
+            _customerFilter.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
             _customerFilter.EditValueChanged += (s, e) => ApplyCustomerFilter();
-            _filters.Width = 700;
+            // Ô lọc Site/ngày cần ~735px (6 control + lề); 700px làm nút LÀM MỚI bị cắt.
+            _filters.Width = 780;
             var filterCard = FvnConsoleScreen.CreateFilterCard(_filters, FvnConsoleScreen.Caption("Khách hàng"), _customerFilter);
 
             _grid.Dock = DockStyle.Fill;
@@ -96,19 +110,43 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             };
 
-            var body = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, BackColor = FvnConsoleTheme.Background };
-            body.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-            body.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-            _flowMap.Dock = DockStyle.Fill;
-            body.Controls.Add(_flowMap, 0, 0);
-            body.Controls.Add(_grid, 0, 1);
-            body.Controls.Add(BuildContextPanel(), 0, 2);
+            // Bố cục DOCK thay cho TableLayoutPanel phần trăm: sơ đồ (Top) + Active Context (Bottom) có chiều cao tính sẵn,
+            // lưới (Fill) luôn nhận phần còn lại nên không thể bị sơ đồ đè (sơ đồ có MinimumSize cao 340px).
+            // Thứ tự Add: Fill trước rồi Top / Bottom (Fill được xếp sau cùng).
+            _grid.Dock = DockStyle.Fill;
+            _contextPanel = BuildContextPanel();
+            _contextPanel.Dock = DockStyle.Bottom;
+            _flowMap.Dock = DockStyle.Top;
+            _flowMap.MinimumSize = new Size(0, 0);
+            _body.Controls.Add(_grid);
+            _body.Controls.Add(_contextPanel);
+            _body.Controls.Add(_flowMap);
+            _body.Resize += (s, e) => LayoutBody();
+            var body = _body;
 
             _frame = FvnConsoleScreen.Compose(this, "QUẢN LÝ LUỒNG DỮ LIỆU KHO TP",
                 "Sơ đồ luồng giao hàng thành phẩm: đơn giao → FIFO → hàng chờ giao → xuất giao → kết quả → tồn TP | Chỉ đọc",
                 filterCard, FvnConsoleScreen.FilterCardHeight, body);
             _frame.SetRuntime("Kho thành phẩm (FG)", true);
+        }
+
+        /// <summary>
+        /// Chia chiều cao body: Active Context cao theo font (2 dòng ô nhập + tiêu đề), sơ đồ theo tỉ lệ canvas nhưng không quá 52% phần còn lại,
+        /// lưới nhận phần dư và luôn còn tối thiểu 180px.
+        /// </summary>
+        private void LayoutBody()
+        {
+            if (_body.ClientSize.Height <= 0 || _body.ClientSize.Width <= 0) return;
+            int rowHeight = Math.Max(40, Font.Height + 22);
+            int contextHeight = rowHeight * 2 + 56;
+            int available = _body.ClientSize.Height - contextHeight;
+            int byWidth = (int)(_body.ClientSize.Width * (MesFlowCanvasControl.CanvasHeight / MesFlowCanvasControl.CanvasWidth));
+            int flow = Math.Min(byWidth, (int)(available * 0.52));
+            flow = Math.Min(flow, available - 180);
+            flow = Math.Max(flow, 0);
+            _contextPanel.Height = contextHeight;
+            _flowMap.Height = flow;
+            _flowMap.Visible = flow >= 160;   // màn quá thấp: ẩn sơ đồ, giữ lưới + Active Context
         }
 
         private Control BuildContextPanel()
@@ -157,7 +195,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _worker.DoWork += (s, e) =>
             {
                 var a = (LoadArgs)e.Argument;
-                e.Result = _service.GetSnapshot(a.Site, a.From, a.To);
+                var result = new LoadResult { Snapshot = _service.GetSnapshot(a.Site, a.From, a.To) };
+                try { result.Customers = _service.GetCustomers(); }
+                catch (Exception ex) { result.CustomerError = ex.GetBaseException().Message; }   // chưa chạy migration 089: vẫn xem được lưới
+                e.Result = result;
             };
             _worker.RunWorkerCompleted += (s, e) =>
             {
@@ -169,15 +210,25 @@ namespace PCTP.Modules.MesPlanning.UI
                     return;
                 }
                 _frame.StatusBar.IsConnected = true;
-                _data = ((FgFlowSnapshot)e.Result).Grid ?? new DataTable();
+                var loaded = (LoadResult)e.Result;
+                BindCustomers(loaded.Customers);
+                _data = loaded.Snapshot.Grid ?? new DataTable();
                 if (!_data.Columns.Contains("StageText")) _data.Columns.Add("StageText", typeof(string));
-                foreach (DataRow row in _data.Rows) row["StageText"] = FormMesFgControlTower.StageName(Convert.ToString(row["FlowStage"]));
+                if (!_data.Columns.Contains("CustomerName")) _data.Columns.Add("CustomerName", typeof(string));
+                foreach (DataRow row in _data.Rows)
+                {
+                    row["StageText"] = FormMesFgControlTower.StageName(Convert.ToString(row["FlowStage"]));
+                    row["CustomerName"] = CustomerNameOf(_data.Columns.Contains("CustomerNo") ? Convert.ToString(row["CustomerNo"]) : null);
+                }
                 _grid.Bind(_data);
                 ConfigureColumns();
                 ApplyCustomerFilter();
                 SelectPendingRow();
                 UpdateContext();
-                _frame.SetStatus("Đang hiển thị " + _data.Rows.Count.ToString("N0") + " sự kiện giao hàng. Màn hình chỉ đọc.", false);
+                _frame.SetStatus("Đang hiển thị " + _data.Rows.Count.ToString("N0") + " sự kiện giao hàng. Màn hình chỉ đọc."
+                    + (loaded.CustomerError != null
+                        ? " Chưa nạp được danh sách khách hàng IFS (cần migration 089 + đồng bộ CUSTOMER): " + loaded.CustomerError
+                        : string.Empty), loaded.CustomerError != null);
             };
         }
 
@@ -199,7 +250,7 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (DevExpress.XtraGrid.Columns.GridColumn column in view.Columns) column.Visible = false;
             string[,] layout =
             {
-                { "StageText", "Chặng", "140" }, { "RowKey", "Mã phiếu / khóa", "200" }, { "CustomerNo", "Khách hàng", "110" },
+                { "StageText", "Chặng", "140" }, { "RowKey", "Mã phiếu / khóa", "200" }, { "CustomerNo", "Khách hàng", "100" }, { "CustomerName", "Tên khách hàng", "200" },
                 { "PartNo", "PartNo", "150" }, { "LotNo", "LotNo", "150" }, { "Qty", "Số lượng", "90" },
                 { "DeliveryDate", "Ngày giao", "100" }, { "StatusText", "Trạng thái", "150" },
                 { "DocOkPercent", "% dòng OK", "80" }, { "Warning", "Cảnh báo", "260" }
@@ -223,9 +274,27 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void ApplyCustomerFilter()
         {
-            string customer = (_customerFilter.Text ?? string.Empty).Trim().Replace("'", "''");
+            string customer = Convert.ToString(_customerFilter.EditValue ?? string.Empty).Trim().Replace("'", "''");
             _grid.View.ActiveFilterString = customer.Length == 0 || !_data.Columns.Contains("CustomerNo")
-                ? string.Empty : "[CustomerNo] LIKE '%" + customer + "%'";
+                ? string.Empty : "[CustomerNo] = '" + customer + "'";
+        }
+
+        /// <summary>Nạp danh sách khách hàng IFS vào ô lọc, giữ lại lựa chọn hiện tại (nếu còn) và ghi nhớ tên để hiển thị trong lưới.</summary>
+        private void BindCustomers(DataTable customers)
+        {
+            if (customers == null) return;
+            object keep = _customerFilter.EditValue;
+            _customerNames.Clear();
+            foreach (DataRow row in customers.Rows) _customerNames[Convert.ToString(row["CustomerNo"])] = Convert.ToString(row["DisplayName"]);
+            _customerFilter.Properties.DataSource = customers;
+            if (keep != null && _customerNames.ContainsKey(Convert.ToString(keep))) _customerFilter.EditValue = keep;
+            else _customerFilter.EditValue = null;
+        }
+
+        private string CustomerNameOf(string customerNo)
+        {
+            string name;
+            return !string.IsNullOrWhiteSpace(customerNo) && _customerNames.TryGetValue(customerNo.Trim(), out name) ? name : string.Empty;
         }
 
         private void SelectPendingRow()
@@ -252,7 +321,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 row != null && row.Table.Columns.Contains(column) && !row.IsNull(column) ? Convert.ToString(row[column]).Trim() : string.Empty;
 
             _ctxDoc.Text = text("RowKey");
-            _ctxCustomer.Text = text("CustomerNo");
+            string customerNo = text("CustomerNo");
+            string customerName = CustomerNameOf(customerNo);
+            _ctxCustomer.Text = customerName.Length == 0 ? customerNo : customerNo + " - " + customerName;
             DateTime date;
             _ctxDate.Text = DateTime.TryParse(text("DeliveryDate"), out date) ? date.ToString("dd/MM/yyyy") : string.Empty;
             _ctxPart.Text = text("PartNo");
@@ -316,6 +387,13 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 XtraMessageBox.Show(this, ex.Message, "Xuất giao", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private sealed class LoadResult
+        {
+            public FgFlowSnapshot Snapshot;
+            public DataTable Customers;
+            public string CustomerError;
         }
 
         private sealed class LoadArgs

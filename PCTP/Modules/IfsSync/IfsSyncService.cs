@@ -26,6 +26,7 @@ namespace PCTP.Modules.IfsSync
         public int SiteRows { get; internal set; }
         public int WorkCenterRows { get; internal set; }
         public int InventoryLocationRows { get; internal set; }
+        public int CustomerRows { get; internal set; }
         public string Status { get; internal set; }
     }
 
@@ -83,6 +84,9 @@ namespace PCTP.Modules.IfsSync
                 // SELECT * để PayloadJson giữ đủ cột; IFS.usp_ApplyInventoryLocationBatch (migration 084) đọc các khóa JSON đã biết.
                 { "INVENTORY_LOCATION", "SELECT * FROM IFSAPP.INVENTORY_LOCATION ORDER BY CONTRACT, LOCATION_NO" },
                 { "SUPPLIER", "SELECT SUPPLIER_ID, NAME, OBJKEY, OBJVERSION FROM IFSAPP.SUPPLIER_INFO_GENERAL ORDER BY SUPPLIER_ID" },
+                // Màn IFS "Customers" (tbwCustomerInfoOverview, view CUSTOMER_INFO). SELECT * giữ nguyên mọi cột IFS trong PayloadJson;
+                // IFS.usp_ApplyCustomerBatch (migration 089) đọc các khóa JSON đã biết. Khách hàng không thuộc một Site (CONTRACT).
+                { "CUSTOMER", "SELECT * FROM IFSAPP.CUSTOMER_INFO ORDER BY CUSTOMER_ID" },
                 // Logical Unit ProductionLine (frmProdLineMgt). SELECT * giữ nguyên mọi cột IFS trong PayloadJson.
                 { "PRODUCTION_LINE", "SELECT * FROM IFSAPP.PRODUCTION_LINE ORDER BY CONTRACT, PRODUCTION_LINE" },
                 // Site và Work Center (= bộ phận sản xuất PCTP). SELECT * để payload JSON giữ đủ cột IFS;
@@ -175,7 +179,8 @@ SET Status='STAGED',
     ProductionLineRows=@ProductionLineRows,
     SiteRows=@SiteRows,
     WorkCenterRows=@WorkCenterRows,
-    InventoryLocationRows=@InventoryLocationRows
+    InventoryLocationRows=@InventoryLocationRows,
+    CustomerRows=@CustomerRows
 WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                     {
                         command.Parameters.AddWithValue("@PartCatalogRows", GetCount(counts, "PART_CATALOG"));
@@ -189,6 +194,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.Parameters.AddWithValue("@SiteRows", GetCount(counts, "SITE"));
                         command.Parameters.AddWithValue("@WorkCenterRows", GetCount(counts, "WORK_CENTER"));
                         command.Parameters.AddWithValue("@InventoryLocationRows", GetCount(counts, "INVENTORY_LOCATION"));
+                        command.Parameters.AddWithValue("@CustomerRows", GetCount(counts, "CUSTOMER"));
                         command.Parameters.AddWithValue("@SyncBatchId", batchId);
                         if (command.ExecuteNonQuery() != 1)
                             throw new InvalidOperationException("Không thể chuyển SyncBatch sang STAGED.");
@@ -204,6 +210,18 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                     if (counts.ContainsKey("SITE") || counts.ContainsKey("WORK_CENTER"))
                     {
                         using (var command = new SqlCommand("IFS.usp_ApplySiteWorkCenterBatch", connection))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.CommandTimeout = 600;
+                            command.Parameters.AddWithValue("@SyncBatchId", batchId);
+                            command.ExecuteNonQuery();
+                        }
+                    }
+
+                    // Customer có proc apply riêng (migration 089), độc lập IFS.usp_ApplySyncBatch.
+                    if (counts.ContainsKey("CUSTOMER"))
+                    {
+                        using (var command = new SqlCommand("IFS.usp_ApplyCustomerBatch", connection))
                         {
                             command.CommandType = CommandType.StoredProcedure;
                             command.CommandTimeout = 600;
@@ -251,6 +269,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         SiteRows = GetCount(counts, "SITE"),
                         WorkCenterRows = GetCount(counts, "WORK_CENTER"),
                         InventoryLocationRows = GetCount(counts, "INVENTORY_LOCATION"),
+                        CustomerRows = GetCount(counts, "CUSTOMER"),
                         Status = "APPLIED"
                     };
                 }
@@ -496,7 +515,9 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                                 ? ReadString(reader, "WORK_CENTER_NO")
                                 : entityName == "INVENTORY_LOCATION"
                                     ? ReadString(reader, "LOCATION_NO")
-                                    : ReadString(reader, "PART_NO");
+                                    : entityName == "CUSTOMER"
+                                        ? ReadString(reader, "CUSTOMER_ID")
+                                        : ReadString(reader, "PART_NO");
             if (string.IsNullOrWhiteSpace(partNo))
                 throw new InvalidOperationException(entityName == "WAREHOUSE"
                     ? "WAREHOUSE có dòng thiếu WAREHOUSE_ID."
@@ -510,10 +531,12 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                                     ? "WORK_CENTER có dòng thiếu WORK_CENTER_NO (kiểm tra tên cột của view IFSAPP.WORK_CENTER)."
                                     : entityName == "INVENTORY_LOCATION"
                                         ? "INVENTORY_LOCATION có dòng thiếu LOCATION_NO (kiểm tra tên cột của view IFSAPP.INVENTORY_LOCATION)."
-                                        : entityName + " có dòng thiếu PART_NO.");
+                                        : entityName == "CUSTOMER"
+                                            ? "CUSTOMER_INFO có dòng thiếu CUSTOMER_ID (kiểm tra tên cột của view IFSAPP.CUSTOMER_INFO)."
+                                            : entityName + " có dòng thiếu PART_NO.");
 
-            string siteCode = (entityName == "PART_CATALOG" || entityName == "SUPPLIER") ? null : ReadString(reader, "CONTRACT");
-            if (entityName != "PART_CATALOG" && entityName != "SUPPLIER" && string.IsNullOrWhiteSpace(siteCode))
+            string siteCode = (entityName == "PART_CATALOG" || entityName == "SUPPLIER" || entityName == "CUSTOMER") ? null : ReadString(reader, "CONTRACT");
+            if (entityName != "PART_CATALOG" && entityName != "SUPPLIER" && entityName != "CUSTOMER" && string.IsNullOrWhiteSpace(siteCode))
                 throw new InvalidOperationException(entityName + " có dòng thiếu CONTRACT.");
 
             string engChgLevel = ReadString(reader, "ENG_CHG_LEVEL");

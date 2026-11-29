@@ -17,11 +17,17 @@ namespace PCTP.Modules.MesPlanning
     {
         DataTable GetGrid(string siteCode, DateTime? fromDate, DateTime? toDate);
         DataTable GetSummary(string siteCode, DateTime? fromDate, DateTime? toDate);
+
+        /// <summary>Khách hàng đã đồng bộ từ IFS (IFS.FVN_Customer) và được khai báo trong MES.FVN_CustomerMap (đang dùng).</summary>
+        DataTable GetCustomers();
     }
 
     public interface IFgFlowService
     {
         FgFlowSnapshot GetSnapshot(string siteCode, DateTime? fromDate, DateTime? toDate);
+
+        /// <summary>Danh sách khách hàng cho bộ lọc: cột CustomerNo, DisplayName, DisplayText ("mã - tên"). Chỉ đọc.</summary>
+        DataTable GetCustomers();
     }
 
     /// <summary>Gọi MES.usp_FVN_FgFlow_Grid / _Summary (migration 088). Chỉ đọc.</summary>
@@ -55,6 +61,19 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetSummary(string siteCode, DateTime? fromDate, DateTime? toDate)
         {
             return Run("MES.usp_FVN_FgFlow_Summary", siteCode, fromDate, toDate);
+        }
+
+        public DataTable GetCustomers()
+        {
+            // Khách hàng IFS (migration 089) đã khai báo trong map và đang dùng; mã đã map nhưng không còn trong IFS vẫn hiện để không mất bộ lọc.
+            const string sql = "SELECT CustomerNo, DisplayName, ExistsInIfs, HasDeliveryProfile FROM MES.vFVN_CustomerSetup WHERE MapIsActive = 1 ORDER BY CustomerNo";
+            using (var cn = new SqlConnection(_connectionString))
+            using (var adapter = new SqlDataAdapter(sql, cn))
+            {
+                var table = new DataTable();
+                adapter.Fill(table);
+                return table;
+            }
         }
 
         private DataTable Run(string procedure, string siteCode, DateTime? fromDate, DateTime? toDate)
@@ -108,6 +127,25 @@ namespace PCTP.Modules.MesPlanning
                 Grid = grid,
                 Summary = summary != null && summary.Rows.Count > 0 ? summary.Rows[0] : null
             };
+        }
+
+        public DataTable GetCustomers()
+        {
+            AuthorizationGuard.Demand(Function, "VIEW");
+            DataTable source = _repository.GetCustomers() ?? new DataTable();
+            var result = new DataTable("Customers");
+            result.Columns.Add("CustomerNo", typeof(string));
+            result.Columns.Add("DisplayName", typeof(string));
+            result.Columns.Add("DisplayText", typeof(string));
+            foreach (DataRow row in source.Rows)
+            {
+                string no = Convert.ToString(row["CustomerNo"]).Trim();
+                string name = row.Table.Columns.Contains("DisplayName") && !row.IsNull("DisplayName")
+                    ? Convert.ToString(row["DisplayName"]).Trim() : string.Empty;
+                if (no.Length == 0) continue;
+                result.Rows.Add(no, name, name.Length == 0 ? no : no + " - " + name);
+            }
+            return result;
         }
     }
 

@@ -176,6 +176,17 @@ namespace PCTP.Shared.Models
 
         public static IEnumerable<CustomerConfig> All => _configs.Values;
 
+        /// <summary>
+        /// Các khóa delivery profile hiện có trong code. MES.FVN_CustomerMap.ConfigKey (migration 089) chỉ được trỏ tới một khóa trong danh sách này;
+        /// khách hàng IFS chưa có khóa = đã đồng bộ nhưng chưa có cấu hình giao hàng (<see cref="GetForDelivery"/> sẽ từ chối).
+        /// </summary>
+        public static IEnumerable<string> ConfigKeys => _configs.Keys;
+
+        public static bool IsConfigured(string customerNo)
+        {
+            return !string.IsNullOrWhiteSpace(customerNo) && _configs.ContainsKey(customerNo.Trim());
+        }
+
         public static CustomerConfig ResolveByNhaMay(string nhaMay)
         {
             if (string.IsNullOrWhiteSpace(nhaMay)) return null;
