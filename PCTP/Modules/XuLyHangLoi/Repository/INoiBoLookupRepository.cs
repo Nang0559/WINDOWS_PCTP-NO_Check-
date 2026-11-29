@@ -6,7 +6,7 @@ namespace PCTP.Modules.XuLyHangLoi.Repository
     /// <summary>Dữ liệu tra cứu cho form tạo phiếu trả nội bộ.</summary>
     public interface INoiBoLookupRepository
     {
-        /// <summary>Bộ phận đang hoạt động từ B7R2_FCC.dbo.B20Dept.</summary>
+        /// <summary>Bộ phận đang hoạt động của Site làm việc, từ dbo.FVN_ProductionDepartment (FVN_PCTP).</summary>
         List<DeptLookupItem> GetActiveDepartments();
 
         /// <summary>Mã hàng (kèm tên) đang có hàng trong Slot.</summary>

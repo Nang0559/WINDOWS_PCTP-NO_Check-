@@ -845,7 +845,7 @@ namespace PCTP.Modules.XuLyHangLoi
         }
 
         // ============================================================
-        // CHỌN BỘ PHẬN NHẬN TỪ DANH MỤC B20Dept
+        // CHỌN BỘ PHẬN NHẬN TỪ DANH MỤC BỘ PHẬN (FVN_ProductionDepartment)
         // Dùng chung INoiBoLookupRepository với FormTaoPhieuTraNoiBo.
         // Giá trị lưu xuống nghiệp vụ là Code; người dùng tìm/chọn theo mã hoặc tên.
         // ============================================================
@@ -862,7 +862,7 @@ namespace PCTP.Modules.XuLyHangLoi
                 var depts = _noiBoLookupRepo.GetActiveDepartments() ?? new List<DeptLookupItem>();
                 if (depts.Count == 0)
                 {
-                    ShowWarning("Danh mục B20Dept không có bộ phận đang hoạt động.");
+                    ShowWarning("Danh mục bộ phận của Site không có bộ phận đang hoạt động.");
                     return null;
                 }
 

@@ -25,7 +25,7 @@ namespace PCTP.Modules.KhoVatLy
         private GridControl _grid;
         private GridView _gridView;
         private List<InspectionConfig> _configs;
-        private DataTable _dtItems; // ✅ danh sách mã hàng từ B20Item
+        private DataTable _dtItems; // ✅ danh sách mã hàng từ dbo.vFVN_PCTP_ItemCatalog
 
         public FormInspectionConfig(IInspectionConfigService svc,
         IWarehouseService warehouseSvc)
@@ -41,11 +41,11 @@ namespace PCTP.Modules.KhoVatLy
             LoadData();
         }
 
-        // ✅ Load danh sách mã hàng active từ B20Item
+        // ✅ Load danh sách mã hàng active từ dbo.vFVN_PCTP_ItemCatalog
         private void LoadItems()
         {
             // ✅ Dùng WarehouseService — không gọi SQL trực tiếp
-            // Tạm dùng SQLPROVIDER chỉ cho lookup B20Item vì chưa có ItemRepository
+            // Tạm dùng SQLPROVIDER chỉ cho lookup mã hàng vì chưa có ItemRepository
             // TODO: tách ra IItemRepository khi có domain Item
             var sql = new SQLPROVIDER();
             _dtItems = sql.LoadData1(sql.B7R2_FCCdb,

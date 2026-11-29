@@ -14,7 +14,7 @@ namespace PCTP.Modules.XuLyHangLoi.Models
         public byte PhieuStatus { get; set; }
     }
 
-    /// <summary>Bộ phận lấy từ B7R2_FCC.dbo.B20Dept — dùng cho LookupEdit (Code + Name).</summary>
+    /// <summary>Bộ phận lấy từ dbo.FVN_ProductionDepartment (FVN_PCTP, theo Site) — dùng cho LookupEdit (Code + Name).</summary>
     public sealed class DeptLookupItem
     {
         public string Code { get; set; }

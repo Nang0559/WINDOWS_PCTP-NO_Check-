@@ -4,27 +4,38 @@ using PCTP.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 
 namespace PCTP.Modules.XuLyHangLoi.Repository
 {
     public sealed class NoiBoLookupRepository
         : SqlRepositoryBase, INoiBoLookupRepository
     {
+        private readonly ISiteContext _site;
+
         public NoiBoLookupRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork)
+            : this(sql, unitOfWork, AppSettingsSiteContext.Default)
+        {
+        }
+
+        public NoiBoLookupRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork, ISiteContext site)
             : base(sql, unitOfWork)
         {
+            _site = site ?? throw new ArgumentNullException(nameof(site));
         }
 
         public List<DeptLookupItem> GetActiveDepartments()
         {
+            // Một database duy nhất (FVN_PCTP): bộ phận lấy từ danh mục bộ phận sản xuất của Site đang làm việc,
+            // không còn đọc chéo sang Bravo (B7R2_FCC.dbo.B20Dept).
             const string sql = @"
-SELECT Code, Name
-FROM B7R2_FCC.dbo.B20Dept
-WHERE ISNULL(IsActive, 1) = 1
-  AND Code IS NOT NULL
-ORDER BY Code;";
+SELECT DepartmentCode AS Code, DepartmentName AS Name
+FROM dbo.FVN_ProductionDepartment
+WHERE SiteCode = @site
+  AND IsActive = 1
+ORDER BY DepartmentCode;";
 
-            DataTable dt = LoadData(sql);
+            DataTable dt = LoadData(sql, new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
             var list = new List<DeptLookupItem>(dt.Rows.Count);
 
             foreach (DataRow row in dt.Rows)

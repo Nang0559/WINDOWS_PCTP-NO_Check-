@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using System.Data;
 using System.Collections;
 using System.Data.SqlClient;
+using PCTP.Shared.Common;
 
 namespace PCTP.QRCODE_HVN.PGH
 {
@@ -48,10 +49,11 @@ namespace PCTP.QRCODE_HVN.PGH
             const string sql = @"
 SELECT LOT, slconlai
 FROM dbo.vFVN_STOCKTP
-WHERE part = @Part AND slconlai > 0;";
+WHERE SiteCode = @Site AND part = @Part AND slconlai > 0;";
             DataTable DML = sqlBRV.LoadData1(
                 sqlBRV.B7R2_FCCdb,
                 sql,
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = AppSettingsSiteContext.Default.SiteCode },
                 new SqlParameter("@Part", SqlDbType.NVarChar, 100) { Value = (label2.Text ?? string.Empty).Trim() });
             lookUpEdit1.Properties.DataSource = DML;
             lookUpEdit1.Properties.ValueMember = "slconlai";

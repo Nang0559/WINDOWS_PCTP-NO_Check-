@@ -80,6 +80,16 @@ public sealed class IfsMapCenterContractTests
     }
 
     [Fact]
+    public void Department_lookup_reads_FVN_PCTP_only_never_the_Bravo_database()
+    {
+        var cs = Read("src/NoiBoLookupRepository.cs");
+        Assert.DoesNotContain("B7R2_FCC.dbo", cs);
+        Assert.DoesNotContain("B20Dept", cs);
+        Assert.Contains("dbo.FVN_ProductionDepartment", cs);
+        Assert.Contains("SiteCode = @site", cs);
+    }
+
+    [Fact]
     public void Site_is_not_bound_to_the_machine_but_to_the_account_scope()
     {
         // Machines are shared by several factories: the PctpSiteCode app setting must not decide the Site any more.
