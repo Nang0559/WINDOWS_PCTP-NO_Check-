@@ -41,7 +41,7 @@ END
 GO
 
 /* ------------------------------------------------------------------ 1. effective Site access of a role / account */
-CREATE OR ALTER FUNCTION SEC.fn_SiteAccess(@TargetType varchar(4), @TargetId bigint)
+CREATE  FUNCTION SEC.fn_SiteAccess(@TargetType varchar(4), @TargetId bigint)
 RETURNS TABLE
 AS
 RETURN
@@ -90,7 +90,7 @@ RETURN
 GO
 
 /* ------------------------------------------------------------------ 2. list */
-CREATE OR ALTER PROCEDURE SEC.usp_Admin_ListSiteAccess
+CREATE  PROCEDURE SEC.usp_Admin_ListSiteAccess
     @TargetType varchar(4),   -- ROLE | USER
     @TargetId bigint
 AS
@@ -104,7 +104,7 @@ END;
 GO
 
 /* ------------------------------------------------------------------ 3. set */
-CREATE OR ALTER PROCEDURE SEC.usp_Admin_SetSiteAccess
+CREATE  PROCEDURE SEC.usp_Admin_SetSiteAccess
     @TargetType varchar(4),    -- ROLE | USER
     @TargetId bigint,
     @SiteCode nvarchar(30),
@@ -207,7 +207,7 @@ END;
 GO
 
 /* ------------------------------------------------------------------ 4. flat read model */
-CREATE OR ALTER VIEW SEC.vSiteAccessGrant
+CREATE  VIEW SEC.vSiteAccessGrant
 AS
 SELECT SourceType = CONVERT(varchar(4), 'ROLE'), SourceId = CONVERT(bigint, r.RoleId), SourceName = ro.RoleName,
        r.FunctionCode, r.ScopeType, r.ScopeValue, r.SiteCode, r.IsAllowed,
