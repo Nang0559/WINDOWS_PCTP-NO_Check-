@@ -35,40 +35,11 @@ namespace PCTP.Framework.Documents
 
             var session = UserSession.Current;
             if (session == null) throw new UnauthorizedAccessException("Phiên đăng nhập không tồn tại.");
-            string function = document.ViewFunctionCode;
-
-            // Same rule as HasDataScope: once a USER policy exists for the function it is the complete allow-list.
-            bool hasUserPolicy = session.DataScopes.Any(s =>
-                string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) &&
-                (string.IsNullOrWhiteSpace(s.FunctionCode) ||
-                 string.Equals(s.FunctionCode, function, StringComparison.OrdinalIgnoreCase)));
-            var applicable = session.DataScopes.Where(s =>
-                (string.IsNullOrWhiteSpace(s.FunctionCode) ||
-                 string.Equals(s.FunctionCode, function, StringComparison.OrdinalIgnoreCase)) &&
-                (!hasUserPolicy || string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase)) &&
-                (string.IsNullOrWhiteSpace(s.SiteCode) ||
-                 string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase))).ToList();
-
-            bool siteWide =
-                (applicable.Any(s => s.IsAllowed &&
-                    (string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(s.ScopeType, "SITE", StringComparison.OrdinalIgnoreCase))) &&
-                 session.HasDataScope(function, "SITE", siteCode, siteCode)) ||
-                (applicable.Any(s => s.IsAllowed &&
-                    string.Equals(s.ScopeType, "DEPARTMENT", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(s.ScopeValue, "*", StringComparison.Ordinal)) &&
-                 session.HasDataScope(function, "DEPARTMENT", "*", siteCode));
-            if (siteWide) return DocumentDataScope.AllDepartments;
-
-            var departments = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var item in applicable.Where(s => s.IsAllowed &&
-                string.Equals(s.ScopeType, "DEPARTMENT", StringComparison.OrdinalIgnoreCase) &&
-                !string.IsNullOrWhiteSpace(s.ScopeValue) && !string.Equals(s.ScopeValue, "*", StringComparison.Ordinal)))
-            {
-                if (session.HasDataScope(function, "DEPARTMENT", item.ScopeValue.Trim(), siteCode))
-                    departments.Add(item.ScopeValue.Trim());
-            }
-            return new DocumentDataScope(false, departments);
+            // Cùng MỘT quy tắc với HasDataScope (UserSession.ResolveScopeValues): quyền SITE bao trùm mọi phòng ban của Site,
+            // trừ khi tài khoản có danh sách DEPARTMENT riêng tại Site đó thì danh sách ấy thu hẹp phạm vi.
+            var resolved = session.ResolveScopeValues(document.ViewFunctionCode, "DEPARTMENT", siteCode);
+            if (resolved.Unrestricted) return DocumentDataScope.AllDepartments;
+            return new DocumentDataScope(false, new HashSet<string>(resolved.Values, StringComparer.OrdinalIgnoreCase));
         }
 
         public void DemandCommand(DocumentFormDefinition document, DocumentCommandDefinition command, string siteCode)

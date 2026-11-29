@@ -21,6 +21,22 @@ namespace PCTP.Security
         public bool IsAllowed { get; set; }
     }
 
+    /// <summary>Kết quả <see cref="UserSession.ResolveScopeValues"/>: mọi giá trị (Unrestricted) hoặc đúng tập Values.</summary>
+    public sealed class ScopeValueSet
+    {
+        public bool Unrestricted { get; private set; }
+        public IReadOnlyCollection<string> Values { get; private set; }
+        public ScopeValueSet(bool unrestricted, IEnumerable<string> values)
+        {
+            Unrestricted = unrestricted;
+            Values = (values ?? Enumerable.Empty<string>()).ToList().AsReadOnly();
+        }
+        public bool Contains(string value)
+        {
+            return Unrestricted || Values.Contains(value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     public sealed class UserSession
     {
         private readonly HashSet<string> _permissions;
@@ -69,32 +85,109 @@ namespace PCTP.Security
                     " tại chức năng " + functionCode + ".");
         }
 
+        /// <summary>Chiều dữ liệu nằm DƯỚI một Site. Cấp quyền SITE cho một Site là cấp mọi chiều này trong Site đó.</summary>
+        private static readonly string[] SiteChildScopeTypes = { "DEPARTMENT", "WAREHOUSE", "LINE", "PROCESS" };
+
+        /// <summary>
+        /// Quy tắc phạm vi dữ liệu DUY NHẤT của toàn hệ thống (mọi chức năng đều đi qua đây):
+        /// 1) Một chính sách USER cho chức năng là danh sách cho phép đầy đủ; không có thì dùng scope của role.
+        /// 2) DENY Site chặn mọi chiều con của Site đó. Dòng khớp trực tiếp: có bất kỳ dòng DENY nào khớp thì từ chối; có dòng ALLOW khớp thì cho phép (ALL khớp mọi loại).
+        /// 3) Không có dòng khớp trực tiếp: quyền SITE của Site đó bao trùm mọi chiều con trong Site (DEPARTMENT, WAREHOUSE, LINE, PROCESS)
+        ///    — "mỗi Site đều có đủ chức năng, quyền theo Site". Chỉ khi chính sách có danh sách ALLOW riêng của chiều đó tại Site
+        ///    (vd. DEPARTMENT=SMT) thì danh sách ấy thu hẹp quyền: giá trị ngoài danh sách bị từ chối.
+        /// 4) Không có quyền SITE của Site thì không bao giờ được cascade; thiếu scope luôn là từ chối, không phải ALL.
+        /// </summary>
         public bool HasDataScope(string functionCode, string scopeType, string scopeValue, string siteCode)
+        {
+            var policy = EffectivePolicy(functionCode);
+            if (policy.Count == 0) return false;
+
+            // Từ chối Site là từ chối mọi chiều con trong Site đó, kể cả khi có dòng ALL cho phép rộng hơn.
+            if (SiteDenied(policy, scopeType, siteCode)) return false;
+
+            var matched = policy.Where(s => ScopeMatches(s, scopeType, scopeValue, siteCode)).ToList();
+            if (matched.Any(s => !s.IsAllowed)) return false;
+            if (matched.Any(s => s.IsAllowed)) return true;
+
+            return CascadesFromSite(policy, scopeType, siteCode);
+        }
+
+        /// <summary>
+        /// Giá trị của một chiều con (phòng ban, kho, chuyền...) mà tài khoản được dùng trong một Site:
+        /// Unrestricted = mọi giá trị; ngược lại chỉ các giá trị trong Values. Dùng chung quy tắc với <see cref="HasDataScope"/>
+        /// để màn hình lọc danh sách và dịch vụ kiểm quyền không bao giờ lệch nhau.
+        /// </summary>
+        public ScopeValueSet ResolveScopeValues(string functionCode, string scopeType, string siteCode)
+        {
+            var policy = EffectivePolicy(functionCode);
+            var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (policy.Count == 0 || SiteDenied(policy, scopeType, siteCode)) return new ScopeValueSet(false, values);
+
+            Func<UserDataScope, bool> inSite = s => string.IsNullOrWhiteSpace(s.SiteCode) ||
+                string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase);
+            Func<UserDataScope, bool> isType = s => string.Equals(s.ScopeType, scopeType, StringComparison.OrdinalIgnoreCase);
+
+            // Giá trị bị từ chối rõ ràng luôn thắng, kể cả khi quyền rộng.
+            bool wildcardDenied = policy.Any(s => !s.IsAllowed && inSite(s) && isType(s) && s.ScopeValue == "*");
+            if (wildcardDenied) return new ScopeValueSet(false, values);
+
+            bool unrestricted =
+                policy.Any(s => s.IsAllowed && inSite(s) &&
+                    (string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase) || (isType(s) && s.ScopeValue == "*"))) ||
+                CascadesFromSite(policy, scopeType, siteCode);
+
+            foreach (var s in policy.Where(x => x.IsAllowed && inSite(x) && isType(x) &&
+                         !string.IsNullOrWhiteSpace(x.ScopeValue) && x.ScopeValue != "*"))
+                if (HasDataScope(functionCode, scopeType, s.ScopeValue.Trim(), siteCode)) values.Add(s.ScopeValue.Trim());
+
+            return new ScopeValueSet(unrestricted, values);
+        }
+
+        private List<UserDataScope> EffectivePolicy(string functionCode)
         {
             Func<UserDataScope, bool> appliesToFunction = s =>
                 string.IsNullOrWhiteSpace(s.FunctionCode) ||
                 string.Equals(s.FunctionCode, functionCode, StringComparison.OrdinalIgnoreCase);
-            Func<UserDataScope, bool> matches = s =>
-                (string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase) ||
-                 (string.Equals(s.ScopeType, scopeType, StringComparison.OrdinalIgnoreCase) &&
-                  (s.ScopeValue == "*" || string.Equals(s.ScopeValue, scopeValue, StringComparison.OrdinalIgnoreCase)))) &&
-                (string.IsNullOrWhiteSpace(s.SiteCode) ||
-                 string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase));
 
             // Once a user-specific scope policy exists for this function, it is the complete
             // allow-list. Do not fall back to a broader role scope when no user row matches.
             var userPolicy = DataScopes.Where(s =>
-                string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) &&
-                appliesToFunction(s)).ToList();
-            var effective = userPolicy.Count > 0
-                ? userPolicy.Where(matches).ToList()
-                : DataScopes.Where(s =>
-                    !string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) &&
-                    appliesToFunction(s) && matches(s)).ToList();
+                string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) && appliesToFunction(s)).ToList();
+            return userPolicy.Count > 0
+                ? userPolicy
+                : DataScopes.Where(s => !string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) && appliesToFunction(s)).ToList();
+        }
 
-            if (effective.Count == 0) return false;
-            if (effective.Any(s => !s.IsAllowed)) return false;
-            return effective.Any(s => s.IsAllowed);
+        private static bool ScopeMatches(UserDataScope s, string scopeType, string scopeValue, string siteCode)
+        {
+            return (string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase) ||
+                    (string.Equals(s.ScopeType, scopeType, StringComparison.OrdinalIgnoreCase) &&
+                     (s.ScopeValue == "*" || string.Equals(s.ScopeValue, scopeValue, StringComparison.OrdinalIgnoreCase)))) &&
+                   (string.IsNullOrWhiteSpace(s.SiteCode) ||
+                    string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool SiteDenied(List<UserDataScope> policy, string scopeType, string siteCode)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) return false;
+            if (!SiteChildScopeTypes.Contains(scopeType ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return false;
+            return policy.Any(s => !s.IsAllowed &&
+                string.Equals(s.ScopeType, "SITE", StringComparison.OrdinalIgnoreCase) &&
+                ScopeMatches(s, "SITE", siteCode, siteCode));
+        }
+
+        private static bool CascadesFromSite(List<UserDataScope> policy, string scopeType, string siteCode)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) return false;
+            if (!SiteChildScopeTypes.Contains(scopeType ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return false;
+
+            var siteRows = policy.Where(s => ScopeMatches(s, "SITE", siteCode, siteCode)).ToList();
+            if (siteRows.Count == 0 || siteRows.Any(s => !s.IsAllowed) || !siteRows.Any(s => s.IsAllowed)) return false;
+
+            bool narrowed = policy.Any(s => s.IsAllowed &&
+                string.Equals(s.ScopeType, scopeType, StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(s.SiteCode) || string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase)));
+            return !narrowed;
         }
 
         private static string Key(string functionCode, string actionCode)

@@ -91,41 +91,11 @@ namespace PCTP.Modules.MesPlanning
 
         private static string BuildDepartmentScope(UserSession session, string siteCode)
         {
-            var candidates = session.DataScopes ?? new List<UserDataScope>();
-            bool hasUserPolicy = candidates.Any(s =>
-                string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) &&
-                (string.IsNullOrWhiteSpace(s.FunctionCode) ||
-                 string.Equals(s.FunctionCode, "MES.PRODUCTION_FLOW", StringComparison.OrdinalIgnoreCase)));
-
-            var applicable = candidates.Where(s =>
-                (string.IsNullOrWhiteSpace(s.FunctionCode) ||
-                 string.Equals(s.FunctionCode, "MES.PRODUCTION_FLOW", StringComparison.OrdinalIgnoreCase)) &&
-                (!hasUserPolicy || string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase)) &&
-                (string.IsNullOrWhiteSpace(s.SiteCode) ||
-                 string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase))).ToList();
-
-            bool siteWide = applicable.Any(s => s.IsAllowed &&
-                (string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(s.ScopeType, "SITE", StringComparison.OrdinalIgnoreCase)) &&
-                session.HasDataScope("MES.PRODUCTION_FLOW", "SITE", siteCode, siteCode)) ||
-                applicable.Any(s => s.IsAllowed &&
-                    string.Equals(s.ScopeType, "DEPARTMENT", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(s.ScopeValue, "*", StringComparison.Ordinal) &&
-                    session.HasDataScope("MES.PRODUCTION_FLOW", "DEPARTMENT", "*", siteCode));
-
-            var departments = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!siteWide)
-            {
-                foreach (var item in applicable.Where(s =>
-                    string.Equals(s.ScopeType, "DEPARTMENT", StringComparison.OrdinalIgnoreCase) &&
-                    s.IsAllowed && !string.IsNullOrWhiteSpace(s.ScopeValue) &&
-                    !string.Equals(s.ScopeValue, "*", StringComparison.Ordinal)))
-                {
-                    if (session.HasDataScope("MES.PRODUCTION_FLOW", "DEPARTMENT",
-                        item.ScopeValue.Trim(), siteCode))
-                        departments.Add(item.ScopeValue.Trim());
-                }
-            }
+            // Cùng MỘT quy tắc phạm vi với mọi chức năng khác (UserSession.ResolveScopeValues): quyền SITE bao trùm mọi phòng ban
+            // của Site, trừ khi tài khoản có danh sách DEPARTMENT riêng tại Site đó thì danh sách ấy thu hẹp phạm vi.
+            var resolved = session.ResolveScopeValues("MES.PRODUCTION_FLOW", "DEPARTMENT", siteCode);
+            bool siteWide = resolved.Unrestricted;
+            var departments = new HashSet<string>(resolved.Values, StringComparer.OrdinalIgnoreCase);
 
             if (!siteWide && departments.Count == 0)
                 throw new UnauthorizedAccessException("Bạn chưa được cấp phạm vi phòng ban để theo dõi dòng chảy MES.");

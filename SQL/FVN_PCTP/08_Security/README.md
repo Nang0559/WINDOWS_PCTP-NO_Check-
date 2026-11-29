@@ -39,6 +39,12 @@ must be added to the catalog and granted explicitly.
   removed from that role.
 - Data scopes are explicit: ALL, SITE, DEPARTMENT, WAREHOUSE, LINE, PROCESS,
   OWN. A missing scope is denied; it is not treated as ALL.
+- Site scope rule (single rule in `UserSession.HasDataScope`, used by every function): a `SITE` grant for a Site covers every child dimension
+  (DEPARTMENT, WAREHOUSE, LINE, PROCESS) inside that Site; one account may hold several Sites. An explicit allow-list of a child dimension at a
+  Site (e.g. `DEPARTMENT=SMT`) narrows only that dimension. A `SITE` deny blocks all child dimensions of that Site, even under `ALL`.
+  Without a `SITE` grant nothing is cascaded (a department-only account gets only its departments). `OWN` is never cascaded.
+  Lists of allowed departments/warehouses must come from `UserSession.ResolveScopeValues`, never from re-implemented scope logic.
+  Shared master data without a Site column (customers, suppliers, item catalog, inspection config) is gated by function permission only.
 - Menu visibility is only a usability layer. Application services must call
   `AuthorizationGuard` for each protected action and data scope.
 
