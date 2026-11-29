@@ -74,6 +74,9 @@
     <Compile Include="../PCTP/Framework/Documents/Design/DocumentMenuProvider.cs" Link="Framework/Documents/DocumentMenuProvider.cs" />
     <Compile Include="../PCTP/Framework/UiLayout/Design/UiScreenCatalog.cs" Link="Framework/UiLayout/UiScreenCatalog.cs" />
     <Compile Include="../PCTP/Framework/UiLayout/Menu/UiMenuModel.cs" Link="Framework/UiLayout/UiMenuModel.cs" />
+    <Compile Include="../PCTP/Framework/UiLayout/Menu/IUiMenuStore.cs" Link="Framework/UiLayout/IUiMenuStore.cs" />
+    <Compile Include="../PCTP/Framework/UiLayout/Menu/UiMenuServices.cs" Link="Framework/UiLayout/UiMenuServices.cs" />
+    <Compile Include="../PCTP/Framework/UiLayout/UiLayoutModule.Constants.cs" Link="Framework/UiLayout/UiLayoutModule.Constants.cs" />
     <Compile Include="../PCTP/Framework/UiLayout/Contracts/UiLayoutModels.cs" Link="Framework/UiLayout/UiLayoutModels.cs" />
     <Compile Include="../PCTP/Framework/UiLayout/Contracts/UiLayoutValidator.cs" Link="Framework/UiLayout/UiLayoutValidator.cs" />
     <Compile Include="../PCTP/Framework/UiLayout/Runtime/UiQueryBuilder.cs" Link="Framework/UiLayout/UiQueryBuilder.cs" />

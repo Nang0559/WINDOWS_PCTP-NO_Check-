@@ -143,7 +143,8 @@ namespace PCTP.Modules.BaoCao.UI
             _timelineBuilder = new LotTraceTimelineBuilder(
                 deliveryService, deliveryService,
                 new PCTP.Modules.BaoCao.Infrastructure.Repositories.ProductionLotTraceRepository(),
-                historyQuery);
+                historyQuery,
+                new PCTP.Modules.BaoCao.Infrastructure.Repositories.ComponentBomTraceRepository());
             _waitForm = new WaitFormService(this);
             InitializeComponent();
             Shown += async (s, e) => await LoadItemCodesAsync();

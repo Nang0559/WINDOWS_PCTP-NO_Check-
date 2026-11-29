@@ -84,6 +84,8 @@ namespace PCTP.Modules.XuLyHangLoi
                             (string.IsNullOrWhiteSpace(n.CustomerName) ? string.Empty : " (" + n.CustomerName.Trim() + ")"));
                         break;
                     case TraceNodeKind.Missing:
+                        // Cảnh báo BOM/linh kiện thuộc timeline truy vết, không đưa vào tóm tắt luồng đi của phiếu hàng lỗi.
+                        if (n.EventType != null && n.EventType.StartsWith("MISSING_BOM", StringComparison.Ordinal)) break;
                         parts.Add("⚠ " + n.Title);
                         break;
                 }

@@ -13,7 +13,9 @@ namespace PCTP.Modules.BaoCao.UI
         StockOut,
         StockOther,
         Missing,
-        Invalid
+        Invalid,
+        /// <summary>LOT linh kiện đã tiêu hao cho LOT thành phẩm, theo cây BOM (genealogy).</summary>
+        Component
     }
 
     /// <summary>Một node trên timeline truy vết (giao hàng / phân bổ LOT / sản xuất / lịch sử kho / cảnh báo thiếu).</summary>
@@ -41,6 +43,12 @@ namespace PCTP.Modules.BaoCao.UI
         /// <summary>Khóa sắp xếp. Cảnh báo thiếu SX đứng đầu, thiếu lịch sử kho đứng cuối.</summary>
         public DateTime SortTime;
         public int SortOrder;
+        /// <summary>LOT thành phẩm sở hữu node (node linh kiện): giữ các linh kiện đi liền nhau theo từng LOT thành phẩm khi sắp xếp.</summary>
+        public string GroupLot;
+        /// <summary>Thứ tự duyệt cây BOM (cha trước con) của node linh kiện; 0 = không thuộc cây BOM.</summary>
+        public int BomSeq;
+        /// <summary>Cấp BOM của node linh kiện (1 = linh kiện của thành phẩm, 2 = của bán thành phẩm...).</summary>
+        public int BomLevel;
 
         public static string ValueOrDash(string value)
         {
@@ -188,6 +196,99 @@ namespace PCTP.Modules.BaoCao.UI
                     ValueOrDash(prod.Model) + " | Bộ phận: " + ValueOrDash(prod.DeptCode),
                 SortTime = when ?? DateTime.MinValue,
                 SortOrder = 5
+            };
+        }
+
+        // ------------------------------------------------------------------ BOM / linh kiện
+
+        /// <summary>Node một LOT linh kiện trong cây BOM. LotNo = LOT linh kiện (hiện trên thẻ), GroupLot = LOT thành phẩm đang truy vết.</summary>
+        public static TraceTimelineNode ForComponent(string finishedLotNo, string finishedPartNo, string siteCode,
+            ComponentBomTraceRow c, DateTime sortTime, string qr, string customer, string document)
+        {
+            string indent = c.LevelNo > 1 ? new string(' ', (c.LevelNo - 1) * 2) + "└ " : string.Empty;
+            string name = string.IsNullOrWhiteSpace(c.ComponentName) ? string.Empty : " - " + c.ComponentName;
+            string supplier = string.IsNullOrWhiteSpace(c.SupplierName) ? ValueOrDash(c.SupplierCode) : c.SupplierName + " (" + ValueOrDash(c.SupplierCode) + ")";
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Component,
+                Title = indent + "BOM C" + c.LevelNo + ": " + ValueOrDash(c.ComponentPartNo),
+                EventType = "BOM_COMPONENT",
+                EventTime = c.ConsumedAt,
+                LotNo = c.ComponentLotNo,
+                PartNo = c.ComponentPartNo,
+                Quantity = c.ConsumedQty,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = string.IsNullOrWhiteSpace(c.OrderNo) ? document : c.OrderNo,
+                UserName = c.OperatorCode,
+                SourceName = "MES.FVN_FinishedLotGenealogy + FVN_MaterialLot + FVN_ProductionOrderMaterial",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | LOT LK=" + c.ComponentLotNo,
+                EvidenceStatus = "Có bản ghi tiêu hao linh kiện (BOM cấp " + c.LevelNo + ")",
+                Subtitle = "LOT cha: " + ValueOrDash(c.ParentLotNo) + " (" + ValueOrDash(c.ParentPartNo) + ")" +
+                    " | Thao tác " + ValueOrDash(c.OperationNo) +
+                    " | SL dùng: " + Qty(c.ConsumedQty) + " " + c.UomCode +
+                    " | LOT NCC: " + ValueOrDash(c.SupplierLotNo),
+                Note = "Linh kiện" + name + Environment.NewLine +
+                    "Cấp BOM: " + c.LevelNo + " (1 = linh kiện của thành phẩm, 2+ = linh kiện của bán thành phẩm)" + Environment.NewLine +
+                    "LOT thành phẩm truy vết: " + ValueOrDash(finishedLotNo) + " / " + ValueOrDash(finishedPartNo) + Environment.NewLine +
+                    "LOT cha trực tiếp: " + ValueOrDash(c.ParentLotNo) + " / " + ValueOrDash(c.ParentPartNo) + Environment.NewLine +
+                    "Loại LOT: " + ValueOrDash(c.LotType) + Environment.NewLine +
+                    "Nhà cung cấp: " + supplier + " | LOT NCC: " + ValueOrDash(c.SupplierLotNo) + Environment.NewLine +
+                    "Lệnh SX: " + ValueOrDash(c.OrderNo) + " | Thao tác BOM: " + ValueOrDash(c.OperationNo) +
+                    " | SL yêu cầu cả lệnh: " + Qty(c.RequiredQty) + Environment.NewLine +
+                    "Thứ tự trong cây BOM chỉ dùng để sắp xếp; thời gian hiển thị là thời điểm ghi nhận tiêu hao.",
+                SortTime = sortTime,
+                SortOrder = 6,
+                GroupLot = finishedLotNo,
+                BomSeq = c.BomSeq,
+                BomLevel = c.LevelNo
+            };
+        }
+
+        /// <summary>Dòng BOM của lệnh chưa có LOT linh kiện nào được ghi nhận cho LOT thành phẩm.</summary>
+        public static TraceTimelineNode MissingComponentLine(string finishedLotNo, string siteCode, ComponentBomGapRow gap, DateTime sortTime, int bomSeq)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Missing,
+                Title = "BOM thiếu LOT: " + ValueOrDash(gap.ComponentPartNo),
+                EventType = "MISSING_BOM_COMPONENT",
+                LotNo = null,
+                PartNo = gap.ComponentPartNo,
+                Quantity = gap.RequiredQty,
+                DocumentNo = gap.OrderNo,
+                SourceName = "MES.FVN_ProductionOrderMaterial",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | Lệnh=" + ValueOrDash(gap.OrderNo),
+                EvidenceStatus = "Dòng BOM chưa có LOT linh kiện được ghi nhận",
+                Subtitle = "Lệnh " + ValueOrDash(gap.OrderNo) + " | Thao tác " + ValueOrDash(gap.OperationNo) +
+                    " | SL yêu cầu cả lệnh: " + Qty(gap.RequiredQty) + " " + gap.UomCode,
+                Note = "Đây là cảnh báo thiếu bằng chứng: dòng BOM của lệnh sản xuất chưa có tiêu hao nào gắn với LOT thành phẩm" +
+                    (string.IsNullOrWhiteSpace(gap.ComponentName) ? "." : " (" + gap.ComponentName + ").") + " Không phải một sự kiện tiêu hao.",
+                SortTime = sortTime,
+                SortOrder = 7,
+                GroupLot = finishedLotNo,
+                BomSeq = bomSeq
+            };
+        }
+
+        /// <summary>Không dựng được cây BOM của LOT (không quyền, LOT chưa gắn MES, chưa có tiêu hao hoặc lỗi truy vấn).</summary>
+        public static TraceTimelineNode MissingBom(string finishedLotNo, string partNo, string siteCode, string status, string reason, DateTime sortTime)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Missing,
+                Title = "Thiếu dữ liệu linh kiện (BOM)",
+                EventType = "MISSING_BOM_TRACE",
+                LotNo = finishedLotNo,
+                PartNo = partNo,
+                SourceName = "MES.FVN_FinishedLotGenealogy",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT=" + finishedLotNo,
+                EvidenceStatus = status,
+                Subtitle = reason,
+                Note = "Đây là cảnh báo thiếu bằng chứng, không phải một sự kiện sản xuất. " + reason,
+                SortTime = sortTime,
+                SortOrder = 6,
+                GroupLot = finishedLotNo
             };
         }
 

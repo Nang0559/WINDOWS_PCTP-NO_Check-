@@ -8,14 +8,8 @@ namespace PCTP.Framework.UiLayout
     /// The shell asks this class for services; nothing here grants access: every call is re-checked by RBAC in C#
     /// and again inside SQL (usp_FVN_UiScreen_* / usp_FVN_UiDataSource_*).
     /// </summary>
-    public static class UiLayoutModule
+    public static partial class UiLayoutModule
     {
-        /// <summary>Screen seeded by migration 056. Only screens listed here have a shell menu entry.</summary>
-        public const string ComponentPoScreenCode = "COMPONENT_PO";
-
-        /// <summary>RBAC function that owns the VIEW right of the COMPONENT_PO views (see migrations 044 and 056).</summary>
-        public const string ComponentPoFunctionCode = "WAREHOUSE.COMPONENT_PO";
-
         /// <summary>Designer service: VIEW to open, EDIT to save a layout, APPROVE to declare data sources / create screens.</summary>
         public static UiLayoutDesignerService CreateDesigner()
         {

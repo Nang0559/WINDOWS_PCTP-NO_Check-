@@ -221,6 +221,7 @@ namespace PCTP.Modules.BaoCao.UI
                 case TraceNodeKind.StockIn: return Color.FromArgb(76, 175, 80);
                 case TraceNodeKind.StockOut: return Color.FromArgb(142, 68, 173);
                 case TraceNodeKind.StockOther: return Color.FromArgb(96, 125, 139);
+                case TraceNodeKind.Component: return Color.FromArgb(121, 85, 72);
                 case TraceNodeKind.Missing: return Color.FromArgb(229, 57, 53);
                 default: return Color.FromArgb(198, 40, 40);
             }

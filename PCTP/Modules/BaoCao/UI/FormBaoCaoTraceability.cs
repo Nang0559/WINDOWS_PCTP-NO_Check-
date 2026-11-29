@@ -88,7 +88,8 @@ namespace PCTP.Modules.BaoCao.UI
             _customerQuery = query;
             _stockHistoryQuery = stockHistoryQuery;
             _waitForm = new WaitFormService(this);
-            _timelineBuilder = new LotTraceTimelineBuilder(query, query, productionQuery, stockHistoryQuery);
+            _timelineBuilder = new LotTraceTimelineBuilder(query, query, productionQuery, stockHistoryQuery,
+                new PCTP.Modules.BaoCao.Infrastructure.Repositories.ComponentBomTraceRepository());
             _timelineDebounce.Tick += TimelineDebounce_Tick;
             _timelineView.SelectedNodeChanged += TimelineView_SelectedNodeChanged;
             Text = "Báo cáo - Tra cứu truy xuất giao hàng";
