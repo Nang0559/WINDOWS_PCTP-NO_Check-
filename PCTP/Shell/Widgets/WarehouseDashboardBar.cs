@@ -3,6 +3,7 @@ using PCTP.Common;
 using PCTP.Modules.NhapKho;
 using PCTP.Modules.XuLyHangLoi.Enums;
 using PCTP.Modules.XuLyHangLoi.Repository;
+using PCTP.Shared.Common;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
 using System;
@@ -105,6 +106,13 @@ namespace PCTP.Shell.Widgets
         /// Kept public so Main_APP and the Control Center can refresh the widget.
         /// </summary>
         public new void Refresh()
+        {
+            // Tự tải khi mở phần mềm: không bao giờ hỏi Site (xem ActiveSiteStore.NoPrompt).
+            using (ActiveSiteStore.NoPrompt())
+                RefreshCore();
+        }
+
+        private void RefreshCore()
         {
             if (IsDisposed)
                 return;

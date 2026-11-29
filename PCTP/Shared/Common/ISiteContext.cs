@@ -23,6 +23,29 @@ namespace PCTP.Shared.Common
     {
         private static readonly object Gate = new object();
         private static string _current;
+        [ThreadStatic] private static int _quietDepth;
+
+        /// <summary>
+        /// Trong phạm vi using này (cùng luồng) KHÔNG bao giờ hiện hộp thoại chọn Site: chưa có Site làm việc thì
+        /// <see cref="Resolve"/> trả null và <see cref="AppSettingsSiteContext.SiteCode"/> ném <see cref="SiteNotSelectedException"/>.
+        /// Dùng cho việc tự tải ngầm khi mở phần mềm (trang chủ, số liệu tổng quan): người dùng chưa thao tác gì thì không được bị hỏi Site.
+        /// </summary>
+        public static IDisposable NoPrompt()
+        {
+            _quietDepth++;
+            return new QuietScope();
+        }
+
+        private sealed class QuietScope : IDisposable
+        {
+            private bool _disposed;
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_quietDepth > 0) _quietDepth--;
+            }
+        }
 
         /// <summary>Phát khi Site làm việc đổi (form đang mở có thể nạp lại dữ liệu riêng của nhà máy).</summary>
         public static event EventHandler Changed;
@@ -61,6 +84,7 @@ namespace PCTP.Shared.Common
         {
             string current = Current;
             if (!string.IsNullOrWhiteSpace(current)) return current;
+            if (_quietDepth > 0) return null;
             Func<string, string> resolver = Resolver;
             if (resolver == null) return null;
             string chosen = resolver(functionCode);
@@ -88,10 +112,71 @@ namespace PCTP.Shared.Common
                 string active = ActiveSiteStore.Resolve("SITE_CONTEXT");
                 if (!string.IsNullOrWhiteSpace(active)) return active;
 
-                throw new InvalidOperationException(
-                    "Chưa xác định được Site làm việc của FVN_PCTP. Đăng nhập bằng tài khoản đã được gán Site " +
-                    "(phân quyền phạm vi SITE) rồi chọn Site ở thanh trạng thái.");
+                throw new SiteNotSelectedException(
+                    "Chưa chọn Site làm việc. Bấm nút \"Site\" ở thanh trạng thái để chọn (chỉ các Site tài khoản được cấp quyền).");
             }
+        }
+    }
+
+    /// <summary>Chưa có Site làm việc (người dùng chưa chọn và tài khoản có nhiều Site). Không phải lỗi hệ thống: UI hiện hướng dẫn chọn Site.</summary>
+    public sealed class SiteNotSelectedException : InvalidOperationException
+    {
+        public SiteNotSelectedException(string message) : base(message) { }
+    }
+
+    /// <summary>
+    /// Nhớ Site làm việc gần nhất của TỪNG tài khoản PCTP trên máy này (máy dùng chung nhiều tài khoản / nhiều nhà máy nên khóa theo tài khoản,
+    /// không theo máy). Chỉ là gợi ý: khi mở phần mềm vẫn phải còn nằm trong danh sách Site tài khoản được cấp quyền thì mới dùng.
+    /// Lỗi đọc / ghi file bị nuốt (không được làm hỏng đăng nhập).
+    /// </summary>
+    public static class SitePreferenceStore
+    {
+        private static string FilePath
+        {
+            get
+            {
+                return System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PCTP", "site-preference.txt");
+            }
+        }
+
+        public static string Load(string userName)
+        {
+            if (string.IsNullOrWhiteSpace(userName)) return null;
+            try
+            {
+                if (!System.IO.File.Exists(FilePath)) return null;
+                foreach (string line in System.IO.File.ReadAllLines(FilePath))
+                {
+                    int tab = line.IndexOf('\t');
+                    if (tab <= 0) continue;
+                    if (string.Equals(line.Substring(0, tab), userName.Trim(), StringComparison.OrdinalIgnoreCase))
+                        return line.Substring(tab + 1).Trim();
+                }
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("SitePreferenceStore.Load: " + ex.Message); }
+            return null;
+        }
+
+        public static void Save(string userName, string siteCode)
+        {
+            if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(siteCode)) return;
+            try
+            {
+                string path = FilePath;
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                var lines = new System.Collections.Generic.List<string>();
+                if (System.IO.File.Exists(path))
+                    foreach (string line in System.IO.File.ReadAllLines(path))
+                    {
+                        int tab = line.IndexOf('\t');
+                        if (tab > 0 && string.Equals(line.Substring(0, tab), userName.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                        if (tab > 0) lines.Add(line);
+                    }
+                lines.Add(userName.Trim() + "\t" + siteCode.Trim());
+                System.IO.File.WriteAllLines(path, lines);
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("SitePreferenceStore.Save: " + ex.Message); }
         }
     }
 }

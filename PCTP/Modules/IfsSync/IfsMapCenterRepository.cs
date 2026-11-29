@@ -32,6 +32,15 @@ namespace PCTP.Modules.IfsSync
 
         /// <summary>Xem trước (preview = true) hoặc tạo Kho PCTP từ Kho IFS; ifsWarehouseCode rỗng = mọi Kho IFS chưa có Kho PCTP.</summary>
         DataTable CreateWarehousesFromIfs(string siteCode, string ifsWarehouseCode, bool preview);
+
+        /// <summary>Công đoạn DÙNG CHUNG toàn công ty (SUPPLIER, CUSTOMER) - không thuộc Site: Total / Mapped / Pending (migration 090).</summary>
+        DataTable GetMasterHub();
+
+        /// <summary>Mọi khách hàng IFS kèm trạng thái map PCTP (MES.vFVN_CustomerSetup, migration 089).</summary>
+        DataTable GetCustomerSetup();
+
+        /// <summary>Khai báo / đổi / ngưng map một khách hàng IFS (MES.usp_FVN_CustomerMap_Save). configKey rỗng = chưa có delivery profile.</summary>
+        void SaveCustomerMap(string customerNo, string configKey, string shortName, bool isActive);
     }
 
     /// <summary>
@@ -193,6 +202,62 @@ ORDER BY LocationNo;", cn) { CommandTimeout = 60 })
         {
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
             return siteCode.Trim().ToUpperInvariant();
+        }
+
+        public DataTable GetMasterHub()
+        {
+            AuthorizationGuard.Demand(HubFunctionCode, "VIEW");
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT SiteCode, StageCode, StageOrder, TotalCount, MappedCount, PendingCount, LastSyncUtc
+FROM MES.vw_FVN_IfsMasterMapHub
+ORDER BY StageOrder;", cn) { CommandTimeout = 60 })
+            {
+                new SqlDataAdapter(cmd).Fill(table);
+            }
+            return table;
+        }
+
+        public DataTable GetCustomerSetup()
+        {
+            AuthorizationGuard.Demand(HubFunctionCode, "VIEW");
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT CustomerNo, CustomerName, DisplayName, Country, CustomerCategory, ExistsInIfs, ConfigKey, IsMapped, MapIsActive, HasDeliveryProfile, SyncedAtUtc
+FROM MES.vFVN_CustomerSetup
+ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTimeout = 60 })
+            {
+                new SqlDataAdapter(cmd).Fill(table);
+            }
+            return table;
+        }
+
+        public void SaveCustomerMap(string customerNo, string configKey, string shortName, bool isActive)
+        {
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", "customerNo");
+            string key = string.IsNullOrWhiteSpace(configKey) ? null : configKey.Trim();
+            // ConfigKey phải là delivery profile có thật trong code; SQL không biết danh sách này nên kiểm ở đây.
+            if (key != null && !PCTP.Shared.Models.CustomerTableConfig.IsConfigured(key))
+                throw new InvalidOperationException("Delivery profile \"" + key + "\" chưa có trong code (CustomerTableConfig). Để trống nếu khách hàng chưa có cấu hình giao hàng.");
+            string actor = AuthorizationGuard.Demand(HubFunctionCode, "EDIT").ActorCode;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerMap_Save", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@ConfigKey", SqlDbType.NVarChar, 30).Value = key == null ? (object)DBNull.Value : key;
+                cmd.Parameters.Add("@ShortName", SqlDbType.NVarChar, 60).Value =
+                    string.IsNullOrWhiteSpace(shortName) ? (object)DBNull.Value : shortName.Trim();
+                cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = isActive;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
         }
 
         private DataTable Query(string sql, string site)

@@ -47,7 +47,7 @@ namespace PCTP.Modules.IfsSync
             _stages = BuildStages();
             Text = "Trung tâm đồng bộ & Map IFS - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(1280, 720);
+            Size = new Size(1560, 720);
             BuildUi();
             Load += (s, e) => Reload();
         }
@@ -77,7 +77,16 @@ namespace PCTP.Modules.IfsSync
                 new Stage { Code = "LOCATION", Title = "05 LOCATION", Hint = "Location IFS chọn cho từng Kho (Slot kế thừa)", Accent = Color.FromArgb(200, 90, 130),
                     Actions = new[] { a("Chọn Location IFS cho Kho…", () => new FormWarehouseIfsMap(site)) } },
                 new Stage { Code = "SLOT", Title = "06 SLOT", Hint = "Slot (MES) có vùng + Location của Kho: sẵn sàng nhập / xuất linh kiện", Accent = Color.FromArgb(40, 160, 90),
-                    Actions = new[] { a("Map Slot ↔ Vùng PART / WIP…", () => new PCTP.Modules.KhoLinhKien.UI.FormSlotMesLocation(site)) } }
+                    Actions = new[] { a("Map Slot ↔ Vùng PART / WIP…", () => new PCTP.Modules.KhoLinhKien.UI.FormSlotMesLocation(site)) } },
+                // Dùng chung toàn công ty (IFS không gắn Supplier / Customer với Site): không đổi theo Site đang xem.
+                new Stage { Code = "SUPPLIER", Title = "07 NHÀ CUNG CẤP", Hint = "NCC IFS ↔ mã NCC 5 ký tự trong LOT (dùng chung mọi Site)", Accent = Color.FromArgb(150, 110, 60),
+                    Actions = new[] { a("Đồng bộ Nhà cung cấp từ IFS…", () => new FormIfsSync()) } },
+                new Stage { Code = "CUSTOMER", Title = "08 KHÁCH HÀNG", Hint = "Khách hàng IFS ↔ khách hàng PCTP + cấu hình giao hàng (dùng chung mọi Site)", Accent = Color.FromArgb(90, 130, 90),
+                    Actions = new[]
+                    {
+                        a("Khách hàng IFS ↔ PCTP…", () => new FormCustomerIfsMap()),
+                        a("Đồng bộ Khách hàng từ IFS…", () => new FormIfsSync())
+                    } }
             };
         }
 
@@ -89,7 +98,7 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(sync);
             top.Controls.Add(new LabelControl
             {
-                Text = "Chuỗi: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Bấm thẻ để xử lý phần còn thiếu.",
+                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Bấm thẻ để xử lý phần còn thiếu.",
                 Padding = new Padding(12, 8, 0, 0), AutoSizeMode = LabelAutoSizeMode.Default
             });
 
@@ -177,6 +186,9 @@ namespace PCTP.Modules.IfsSync
             try
             {
                 DataTable hub = _repository.GetHub(_site);
+                int siteStageRows = hub.Rows.Count;
+                // Nhà cung cấp / Khách hàng là dữ liệu dùng chung (không có Site): ghép vào cùng bảng số liệu.
+                hub.Merge(_repository.GetMasterHub());
                 var byStage = new Dictionary<string, DataRow>();
                 foreach (DataRow r in hub.Rows) byStage[Convert.ToString(r["StageCode"])] = r;
 
@@ -209,9 +221,9 @@ namespace PCTP.Modules.IfsSync
                 foreach (string hidden in new[] { "SiteCode", "StageOrder" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _next.Text = "Bước tiếp theo: " + (firstPending ?? "tất cả công đoạn của Site " + _site + " đã map đầy đủ.");
-                SetStatus(hub.Rows.Count == 0
+                SetStatus(siteStageRows == 0
                     ? "Site " + _site + " chưa có dữ liệu IFS. Mở \"Đồng bộ dữ liệu IFS\" và đồng bộ SITE, WORK_CENTER, PRODUCTION_LINE, WAREHOUSE, INVENTORY_LOCATION."
-                    : "Số liệu theo Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"), hub.Rows.Count == 0);
+                    : "Số liệu theo Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm") + " (Nhà cung cấp, Khách hàng dùng chung mọi Site)", siteStageRows == 0);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
         }

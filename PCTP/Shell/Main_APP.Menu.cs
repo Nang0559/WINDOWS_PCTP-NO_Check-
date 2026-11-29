@@ -964,7 +964,18 @@ namespace PCTP
                 var session = UserSession.Current;
                 if (session == null) return;
                 var sites = DocumentSiteResolver.Candidates(session, "WAREHOUSE.STOCK_VIEW", LoadActiveSites);
-                if (sites.Count == 1) ActiveSiteStore.Set(sites[0]);
+                if (sites.Count == 1)
+                {
+                    ActiveSiteStore.Set(sites[0]);
+                }
+                else if (sites.Count > 1)
+                {
+                    // Nhiều Site: dùng lại Site làm việc gần nhất CỦA TÀI KHOẢN NÀY (máy dùng chung nên nhớ theo tài khoản),
+                    // chỉ khi Site đó vẫn nằm trong quyền hiện tại. Không có thì để trống - KHÔNG hỏi khi mở phần mềm.
+                    string saved = SitePreferenceStore.Load(session.UserName);
+                    string match = saved == null ? null : sites.FirstOrDefault(x => string.Equals(x, saved, StringComparison.OrdinalIgnoreCase));
+                    if (match != null) ActiveSiteStore.Set(match);
+                }
                 ActiveSiteStore.Resolver = ResolveSiteOnDemand;
             }
             catch (Exception ex)

@@ -124,6 +124,12 @@
     <None Include="../PCTP/Modules/MesPlanning/FgFlowService.cs" Link="FgFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/088_MES_FinishedGoodsShippingFlow.sql" Link="088_FgFlow.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/089_IFS_CustomerSyncAndCustomerMap.sql" Link="089_IfsCustomer.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Widgets/WarehouseDashboardBar.cs" Link="WarehouseDashboardBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Widgets/WmsWorklistBar.cs" Link="WmsWorklistBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Widgets/WmsFgHomePanel.cs" Link="WmsFgHomePanel.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormIfsSync.cs" Link="FormIfsSync.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/08_Security/087_MES_FgShippingTowerPermission.sql" Link="087_FgTower.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesComponentFlowMapControl.cs" Link="MesComponentFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />

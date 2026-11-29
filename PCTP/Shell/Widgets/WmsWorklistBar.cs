@@ -3,6 +3,7 @@ using PCTP.Common;
 using PCTP.Modules.NhapKho;
 using PCTP.Modules.XuLyHangLoi.Enums;
 using PCTP.Modules.XuLyHangLoi.Repository;
+using PCTP.Shared.Common;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
 using System;
@@ -149,6 +150,13 @@ namespace PCTP.Shell.Widgets
         }
 
         public void RefreshWorklist()
+        {
+            // Tự tải khi mở phần mềm: không bao giờ hỏi Site (xem ActiveSiteStore.NoPrompt).
+            using (ActiveSiteStore.NoPrompt())
+                RefreshWorklistCore();
+        }
+
+        private void RefreshWorklistCore()
         {
             if (IsDisposed)
                 return;

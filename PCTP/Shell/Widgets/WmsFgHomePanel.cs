@@ -3,6 +3,7 @@ using PCTP.Common;
 using PCTP.Modules.NhapKho;
 using PCTP.Modules.XuLyHangLoi.Enums;
 using PCTP.Modules.XuLyHangLoi.Repository;
+using PCTP.Shared.Common;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
 using System;
@@ -259,6 +260,13 @@ namespace PCTP.Shell.Widgets
 
         private void LoadCounts()
         {
+            // Tự tải khi mở phần mềm: không bao giờ hỏi Site (xem ActiveSiteStore.NoPrompt). Chưa có Site thì các ô hiện hướng dẫn chọn Site.
+            using (ActiveSiteStore.NoPrompt())
+                LoadCountsCore();
+        }
+
+        private void LoadCountsCore()
+        {
             try
             {
                 if (IsDisposed || UserSession.Current == null) return;
@@ -325,6 +333,14 @@ namespace PCTP.Shell.Widgets
                 card.Line2.Text = d.Line2;
                 card.Count.ForeColor = d.Pending > 0 ? Color.DarkOrange : Color.SeaGreen;
                 _tip.SetToolTip(card.Count, string.Empty);
+            }
+            catch (SiteNotSelectedException)
+            {
+                card.Count.Text = "–";
+                card.Count.ForeColor = Color.FromArgb(90, 100, 115);
+                card.Line1.Text = "Chọn Site ở thanh trạng thái để xem số liệu";
+                card.Line2.Text = string.Empty;
+                _tip.SetToolTip(card.Count, "Số liệu kho theo từng Site. Bấm nút Site ở thanh trạng thái để chọn.");
             }
             catch (Exception ex)
             {

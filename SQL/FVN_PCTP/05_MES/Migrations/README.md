@@ -633,3 +633,11 @@ Apply after 085 in `FVN_PCTP` (`sqlcmd -b -I`) BEFORE deploying the matching app
 ### Migration 087 / 088 - Finished-goods shipping tower (kho thành phẩm)
 
 Apply 087 (`SQL/FVN_PCTP/08_Security/087_MES_FgShippingTowerPermission.sql`, adds view-only `SHIPPING.FG_TOWER`, carries forward `SHIPPING.DISPATCH` VIEW roles / Site scopes) then 088 (`dbo.FVN_sys_WorkflowStatusLabels` + `HANG_CHO_GIAO` transitions seed, read-only `MES.usp_FVN_FgFlow_Grid` / `_Summary`) in `FVN_PCTP`. Screens: `FormMesFgControlTower` (6 stages) and `FormMesFgFlowConsole` (flow map + Active Context), both read-only; XUẤT GIAO reopens the existing delivery forms. FG stock = slots with `FVN_InventoryAreaSlot.AreaCode = 'FG'`. Day boundary for night shift: appSettings `FgFlowDayStartHour` (default 6). Nothing is written.
+
+### Migration 090 - Supplier and Customer cards in the IFS map center
+
+Apply after 089 in `FVN_PCTP` (read-only view, nothing is changed). Supplier and customer are global in IFS (no Site), so they are not in `MES.vw_FVN_IfsMapHub`. `MES.vw_FVN_IfsMasterMapHub` returns stages `SUPPLIER` (Mapped = supplier has a `SupplierId5` LOT token) and `CUSTOMER` (Mapped = active `MES.FVN_CustomerMap` row with a delivery profile that still exists in IFS; Pending = active map rows without a profile or no longer in IFS) with the same Total / Mapped / Pending contract. Application: cards **07 NHÀ CUNG CẤP** and **08 KHÁCH HÀNG** in `FormIfsMapCenter` (not filtered by Site) and the new `FormCustomerIfsMap` (declare / change / deactivate a customer map through `MES.usp_FVN_CustomerMap_Save`, permission `MES.IFS_MAP_CENTER` VIEW / EDIT).
+
+### Working Site (no Site prompt when the application opens)
+
+The application no longer asks for a Site at startup. `ActiveSiteStore` is seeded from the account's SITE data scope (one Site = used automatically; several Sites = the account's last working Site stored per user in `%LocalAppData%\PCTP\site-preference.txt`, only if still permitted). Background loads at startup (home dashboard) run inside `ActiveSiteStore.NoPrompt()` and show "chọn Site ở thanh trạng thái" instead of a dialog; the Site button on the status bar changes the working Site and reloads the Site-scoped home numbers. A function that really needs Site data and has none still asks once (`ResolveSiteOnDemand`).

@@ -236,7 +236,14 @@ namespace PCTP
                 ribbonStatusBar.ItemLinks.Add(_siteStatus);
                 EventHandler onChanged = (s, e) =>
                 {
-                    if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(RefreshSiteStatus));
+                    if (IsDisposed || !IsHandleCreated) return;
+                    // Nhớ Site theo tài khoản để lần mở sau không phải chọn lại; số liệu trang chủ theo Site nên nạp lại khi Site đổi.
+                    SitePreferenceStore.Save(UserSession.Current == null ? null : UserSession.Current.UserName, ActiveSiteStore.Current);
+                    BeginInvoke(new Action(() =>
+                    {
+                        RefreshSiteStatus();
+                        RefreshSiteScopedWidgets();
+                    }));
                 };
                 ActiveSiteStore.Changed += onChanged;
                 FormClosed += (s, e) => ActiveSiteStore.Changed -= onChanged;
@@ -323,6 +330,18 @@ namespace PCTP
         {
             if (_systemInfo != null)
                 _systemInfo.Update(hostname, TM_BANQR, QrHostOwnsAny);
+        }
+
+        /// <summary>Chỉ nạp lại các ô trang chủ phụ thuộc Site (không chạy lại truy vấn Oracle của biểu đồ HVN / YMVN).</summary>
+        private void RefreshSiteScopedWidgets()
+        {
+            if (IsDisposed) return;
+            if (_dashboardBar != null)
+                _dashboardBar.Refresh();
+            if (_worklistBar != null)
+                _worklistBar.RefreshWorklist();
+            if (_fgHome != null)
+                _fgHome.RefreshData();
         }
 
         public void RefreshDashboard()

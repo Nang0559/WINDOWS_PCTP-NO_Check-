@@ -170,7 +170,7 @@ BEGIN CATCH
 END CATCH;
 GO
 
-CREATE OR ALTER VIEW MES.vFVN_CustomerSetup
+alter  VIEW MES.vFVN_CustomerSetup
 AS
 /* One row per IFS customer with its PCTP map. Map rows whose IFS customer is gone are listed with ExistsInIfs = 0. */
 SELECT c.CustomerNo,
@@ -193,7 +193,7 @@ FROM MES.FVN_CustomerMap AS m
 WHERE NOT EXISTS (SELECT 1 FROM IFS.FVN_Customer AS c WHERE c.CustomerNo = m.CustomerNo);
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_CustomerMap_Save
+create PROCEDURE MES.usp_FVN_CustomerMap_Save
     @CustomerNo nvarchar(30),
     @ConfigKey  nvarchar(30) = NULL,
     @ShortName  nvarchar(60) = NULL,
