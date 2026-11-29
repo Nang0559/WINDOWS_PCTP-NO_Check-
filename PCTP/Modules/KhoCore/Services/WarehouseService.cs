@@ -72,13 +72,13 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
         }
         public bool Exists(string warehouseName)
         {
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_VIEW", "VIEW", "WAREHOUSE", warehouseName, null);
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_VIEW", "VIEW", "WAREHOUSE", warehouseName, AppSettingsSiteContext.Default.SiteCode);
             if (string.IsNullOrWhiteSpace(warehouseName)) return false;
             return _repository.Exists(warehouseName);
         }
         public List<string> GetRackNames(string warehouseName)
         {
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_VIEW", "VIEW", "WAREHOUSE", warehouseName, null);
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_VIEW", "VIEW", "WAREHOUSE", warehouseName, AppSettingsSiteContext.Default.SiteCode);
             if (string.IsNullOrWhiteSpace(warehouseName))
                 return new List<string>();
             return _repository.GetRackNames(warehouseName);

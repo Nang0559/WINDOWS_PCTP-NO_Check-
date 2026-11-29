@@ -113,7 +113,7 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
         public void Delete(int rackId)
         {
             AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "ADMIN", "WAREHOUSE",
-                _repository.GetWarehouseNameByRackId(rackId), null);
+                _repository.GetWarehouseNameByRackId(rackId), AppSettingsSiteContext.Default.SiteCode);
             if (rackId <= 0)
                 throw new ArgumentException(
                     "RackId không hợp lệ.");

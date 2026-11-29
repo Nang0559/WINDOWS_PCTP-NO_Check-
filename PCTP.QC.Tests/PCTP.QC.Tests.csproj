@@ -127,6 +127,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoCore/Services/WarehouseService.cs" Link="WarehouseService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoCore/Services/RackService.cs" Link="RackService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/SiteSetupRepository.cs" Link="SiteSetupRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WarehouseDashboardBar.cs" Link="WarehouseDashboardBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WmsWorklistBar.cs" Link="WmsWorklistBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WmsFgHomePanel.cs" Link="WmsFgHomePanel.source.cs" CopyToOutputDirectory="PreserveNewest" />

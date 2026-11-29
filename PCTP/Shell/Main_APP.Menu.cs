@@ -963,7 +963,9 @@ namespace PCTP
             {
                 var session = UserSession.Current;
                 if (session == null) return;
-                var sites = DocumentSiteResolver.Candidates(session, "WAREHOUSE.STOCK_VIEW", LoadActiveSites);
+                // Site làm việc không gắn với một màn hình: lấy hợp các Site tài khoản được cấp ở MỌI chức năng mà nó có quyền xem
+                // (trước đây chỉ xét WAREHOUSE.STOCK_VIEW nên tài khoản chỉ được cấp Giao hàng / MES bị coi là chưa có Site nào).
+                var sites = DocumentSiteResolver.CandidatesAcrossFunctions(session, LoadActiveSites);
                 if (sites.Count == 1)
                 {
                     ActiveSiteStore.Set(sites[0]);
@@ -995,9 +997,11 @@ namespace PCTP
             if (!string.IsNullOrWhiteSpace(already)) return already;
             var session = UserSession.Current;
             if (session == null) return null;
-            string scopeFunction = string.Equals(functionCode, "SITE_CONTEXT", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(functionCode)
-                ? "WAREHOUSE.STOCK_VIEW" : functionCode;
-            var sites = DocumentSiteResolver.Candidates(session, scopeFunction, LoadActiveSites);
+            // SITE_CONTEXT = chưa biết chức năng cụ thể: xét mọi chức năng tài khoản được xem. Có mã chức năng thì chỉ Site của chức năng đó.
+            bool anyFunction = string.Equals(functionCode, "SITE_CONTEXT", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(functionCode);
+            var sites = anyFunction
+                ? DocumentSiteResolver.CandidatesAcrossFunctions(session, LoadActiveSites)
+                : DocumentSiteResolver.Candidates(session, functionCode, LoadActiveSites);
             if (sites.Count == 0) return null;
             return sites.Count == 1 ? sites[0] : PickSite(sites, "dữ liệu riêng của nhà máy");
         }

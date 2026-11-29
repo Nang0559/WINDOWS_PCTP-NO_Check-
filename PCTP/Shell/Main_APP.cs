@@ -265,7 +265,7 @@ namespace PCTP
             {
                 var session = UserSession.Current;
                 if (session == null) return;
-                var sites = DocumentSiteResolver.Candidates(session, "WAREHOUSE.STOCK_VIEW", LoadActiveSites);
+                var sites = DocumentSiteResolver.CandidatesAcrossFunctions(session, LoadActiveSites);
                 if (sites.Count == 0)
                 {
                     XtraMessageBox.Show(this, "Tài khoản chưa được cấp quyền Site nào.", "Site", MessageBoxButtons.OK, MessageBoxIcon.Information);

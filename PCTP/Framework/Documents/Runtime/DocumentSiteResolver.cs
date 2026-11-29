@@ -50,5 +50,49 @@ namespace PCTP.Framework.Documents
                 .OrderBy(site => site, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
+
+        /// <summary>
+        /// Sites the account may work in for ANY function it can open: the union of <see cref="Candidates"/> over every
+        /// function where the account holds VIEW. The working Site of a session is not tied to one screen, so it must not be
+        /// derived from a single "representative" function (the previous shell used WAREHOUSE.STOCK_VIEW, which hid every Site
+        /// from an account granted only shipping or MES scopes). It stays a candidate list: each service still re-checks
+        /// the function, action and Site through AuthorizationGuard before touching data.
+        /// </summary>
+        /// <param name="loadActiveSites">Called at most once, however many functions span every site.</param>
+        public static IReadOnlyList<string> CandidatesAcrossFunctions(UserSession session, Func<IEnumerable<string>> loadActiveSites)
+        {
+            if (session == null) throw new ArgumentNullException("session");
+
+            bool loaded = false;
+            List<string> cache = null;
+            Func<IEnumerable<string>> loadOnce = null;
+            if (loadActiveSites != null)
+            {
+                loadOnce = () =>
+                {
+                    if (!loaded)
+                    {
+                        cache = (loadActiveSites() ?? Enumerable.Empty<string>()).ToList();
+                        loaded = true;
+                    }
+                    return cache;
+                };
+            }
+
+            var viewFunctions = session.Permissions
+                .Where(p => p != null && p.IsAllowed &&
+                            string.Equals((p.ActionCode ?? string.Empty).Trim(), "VIEW", StringComparison.OrdinalIgnoreCase) &&
+                            !string.IsNullOrWhiteSpace(p.FunctionCode))
+                .Select(p => p.FunctionCode.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var sites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string function in viewFunctions)
+                foreach (string site in Candidates(session, function, loadOnce))
+                    sites.Add(site);
+
+            return sites.OrderBy(site => site, StringComparer.OrdinalIgnoreCase).ToList();
+        }
     }
 }
