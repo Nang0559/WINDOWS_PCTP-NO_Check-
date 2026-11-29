@@ -22,10 +22,12 @@ namespace PCTP.Security
         private readonly GridControl _scopes = Grid();
         private readonly GridControl _audit = Grid();
         private readonly GridControl _userScopes = Grid();
+        private readonly GridControl _roleSites = Grid();
+        private readonly GridControl _userSites = Grid();
         private readonly PermissionMatrixControl _rolePermissions = new PermissionMatrixControl(PermissionMatrixMode.Role);
         private readonly PermissionMatrixControl _userPermissions = new PermissionMatrixControl(PermissionMatrixMode.UserOverride);
         private readonly LabelControl _selectedUserLabel = new LabelControl();
-        private GridView _usersView, _rolesView, _scopesView, _auditView, _userScopesView;
+        private GridView _usersView, _rolesView, _scopesView, _auditView, _userScopesView, _roleSitesView, _userSitesView;
 
         public FormSecurityAdministration()
         {
@@ -87,6 +89,7 @@ namespace PCTP.Security
         {
             _usersView = ViewOf(_users); _rolesView = ViewOf(_roles); _scopesView = ViewOf(_scopes);
             _auditView = ViewOf(_audit); _userScopesView = ViewOf(_userScopes);
+            _roleSitesView = ViewOf(_roleSites); _userSitesView = ViewOf(_userSites);
 
             _tabs.Dock = DockStyle.Fill;
             var userTab = new XtraTabPage { Text = "Tài khoản" };
@@ -119,6 +122,14 @@ namespace PCTP.Security
 
             var roleDetails = new XtraTabControl { Dock = DockStyle.Fill };
             var permissionTab = new XtraTabPage { Text = "Ma trận quyền theo chức năng" };
+            var roleSiteTab = new XtraTabPage { Text = "Site được phép (mọi chức năng)" };
+            var roleSiteButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40 };
+            AddButton(roleSiteButtons, "Cấp Site", (s, e) => ChangeSite("ROLE", "GRANT"));
+            AddButton(roleSiteButtons, "Thu hồi Site", (s, e) => ChangeSite("ROLE", "REVOKE"));
+            AddButton(roleSiteButtons, "Bỏ cấu hình (kế thừa)", (s, e) => ChangeSite("ROLE", "INHERIT"));
+            AddButton(roleSiteButtons, "Làm mới", (s, e) => LoadRoleSites());
+            roleSiteTab.Controls.Add(_roleSites);
+            roleSiteTab.Controls.Add(roleSiteButtons);
             var scopeTab = new XtraTabPage { Text = "Phạm vi dữ liệu" };
             var scopeButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40 };
             AddButton(scopeButtons, "Thêm phạm vi", AddScope);
@@ -126,13 +137,21 @@ namespace PCTP.Security
             permissionTab.Controls.Add(_rolePermissions);
             scopeTab.Controls.Add(_scopes);
             scopeTab.Controls.Add(scopeButtons);
-            roleDetails.TabPages.AddRange(new[] { permissionTab, scopeTab });
+            roleDetails.TabPages.AddRange(new[] { permissionTab, roleSiteTab, scopeTab });
             rolePanel.Panel2.Controls.Add(roleDetails);
             roleTab.Controls.Add(rolePanel);
 
             // ── Tab 3: quyền riêng tài khoản — ma trận Kế thừa / Cho phép / Từ chối
             var accountAccessTabs = new XtraTabControl { Dock = DockStyle.Fill };
             var accountPermissionTab = new XtraTabPage { Text = "Ma trận quyền chức năng riêng" };
+            var accountSiteTab = new XtraTabPage { Text = "Site được phép (mọi chức năng)" };
+            var accountSiteButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38 };
+            AddButton(accountSiteButtons, "Cấp Site", (s, e) => ChangeSite("USER", "GRANT"));
+            AddButton(accountSiteButtons, "Thu hồi Site", (s, e) => ChangeSite("USER", "REVOKE"));
+            AddButton(accountSiteButtons, "Bỏ cấu hình (kế thừa)", (s, e) => ChangeSite("USER", "INHERIT"));
+            AddButton(accountSiteButtons, "Làm mới", (s, e) => LoadUserSites());
+            accountSiteTab.Controls.Add(_userSites);
+            accountSiteTab.Controls.Add(accountSiteButtons);
             var accountScopeTab = new XtraTabPage { Text = "Phạm vi dữ liệu riêng" };
             var accountPermissionButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38 };
             AddButton(accountPermissionButtons, "Làm mới", (s, e) => LoadUserOverrides());
@@ -144,7 +163,7 @@ namespace PCTP.Security
             AddButton(accountScopeButtons, "Làm mới", (s, e) => LoadUserScopes());
             accountScopeTab.Controls.Add(_userScopes);
             accountScopeTab.Controls.Add(accountScopeButtons);
-            accountAccessTabs.TabPages.AddRange(new[] { accountPermissionTab, accountScopeTab });
+            accountAccessTabs.TabPages.AddRange(new[] { accountSiteTab, accountPermissionTab, accountScopeTab });
 
             _selectedUserLabel.Dock = DockStyle.Top;
             _selectedUserLabel.AutoSizeMode = LabelAutoSizeMode.None;
@@ -168,8 +187,8 @@ namespace PCTP.Security
             auditTab.Controls.Add(_audit);
             auditTab.Controls.Add(auditButtons);
 
-            _rolesView.FocusedRowChanged += (s, e) => { LoadPermissions(); LoadScopes(); };
-            _usersView.FocusedRowChanged += (s, e) => { LoadUserOverrides(); LoadUserScopes(); };
+            _rolesView.FocusedRowChanged += (s, e) => { LoadPermissions(); LoadScopes(); LoadRoleSites(); };
+            _usersView.FocusedRowChanged += (s, e) => { LoadUserOverrides(); LoadUserScopes(); LoadUserSites(); };
 
             _rolePermissions.SaveHandler = SaveRolePermissionCell;
             _rolePermissions.ReloadRequested += (s, e) => LoadPermissions();
@@ -196,7 +215,7 @@ namespace PCTP.Security
             if (!roleView) _tabs.TabPages[1].Text += " (không có quyền)";
             if (!userView) _tabs.TabPages[2].Text += " (không có quyền)";
             if (!auditView) _tabs.TabPages[3].Text += " (không có quyền)";
-            if (userView) { LoadUsers(); LoadUserOverrides(); LoadUserScopes(); }
+            if (userView) { LoadUsers(); LoadUserOverrides(); LoadUserScopes(); LoadUserSites(); }
             if (roleView) LoadRoles();
             if (auditView) LoadAudit();
         }
@@ -206,7 +225,7 @@ namespace PCTP.Security
         {
             _roles.DataSource = _repository.ListRoles();
             if (_rolesView.RowCount > 0) _rolesView.FocusedRowHandle = 0;
-            LoadPermissions(); LoadScopes();
+            LoadPermissions(); LoadScopes(); LoadRoleSites();
         }
         private int? SelectedRoleId()
         {
@@ -248,6 +267,53 @@ namespace PCTP.Security
             _selectedUserLabel.Text = name == null
                 ? "Chưa chọn tài khoản."
                 : "Tài khoản đang chỉnh: " + name + (display == null ? string.Empty : "  —  " + display);
+        }
+
+        private void LoadRoleSites()
+        {
+            var roleId = SelectedRoleId();
+            _roleSites.DataSource = roleId.HasValue ? SafeSites("ROLE", roleId.Value) : null;
+        }
+
+        private void LoadUserSites()
+        {
+            var userId = SelectedUserId();
+            _userSites.DataSource = userId.HasValue ? SafeSites("USER", userId.Value) : null;
+        }
+
+        /// <summary>Chưa chạy migration 091 thì các tab Site để trống và báo rõ, không làm hỏng các tab phân quyền khác.</summary>
+        private DataTable SafeSites(string targetType, long targetId)
+        {
+            try { return _repository.ListSiteAccess(targetType, targetId); }
+            catch (Exception ex)
+            {
+                if (ex is UnauthorizedAccessException) return null;
+                MessageBox.Show(this, "Không nạp được danh sách Site (cần chạy migration 091): " + ex.Message, Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return null;
+            }
+        }
+
+        /// <summary>Cấp / thu hồi / bỏ cấu hình một Site cho vai trò hoặc tài khoản đang chọn: quyền áp cho MỌI chức năng, nơi duy nhất cấp Site.</summary>
+        private void ChangeSite(string targetType, string mode)
+        {
+            bool role = targetType == "ROLE";
+            long? targetId = role ? (long?)SelectedRoleId() : SelectedUserId();
+            var view = role ? _roleSitesView : _userSitesView;
+            string site = Convert.ToString(FocusedValue(view, "SiteCode"));
+            if (!targetId.HasValue || string.IsNullOrWhiteSpace(site)) return;
+            if (!_session.HasPermission(role ? "ADMIN.ROLE_MANAGEMENT" : "ADMIN.USER_MANAGEMENT", "ADMIN")) return;
+            string verb = mode == "GRANT" ? "Cấp" : mode == "REVOKE" ? "Thu hồi" : "Bỏ cấu hình riêng của";
+            string who = role ? "vai trò" : "tài khoản";
+            if (MessageBox.Show(this, verb + " Site " + site + " cho " + who + " đang chọn (áp dụng cho mọi chức năng)?", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                _repository.SetSiteAccess(targetType, targetId.Value, site, mode, _session.UserId);
+                if (role) LoadRoleSites(); else LoadUserSites();
+                if (_session.HasPermission("ADMIN.AUDIT", "VIEW")) LoadAudit();
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         private void LoadUserScopes()

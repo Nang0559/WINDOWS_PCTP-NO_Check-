@@ -211,6 +211,41 @@ namespace PCTP.Security
             });
         }
 
+        /// <summary>Site hiệu lực của một vai trò (ROLE) hoặc tài khoản (USER): quyền chung mọi chức năng, nguồn cấp (riêng / vai trò / ALL) và deny. Migration 091.</summary>
+        public DataTable ListSiteAccess(string targetType, long targetId)
+        {
+            Demand(AdminFunction(targetType), "VIEW");
+            return Query("SEC.usp_Admin_ListSiteAccess", p =>
+            {
+                p.Add("@TargetType", SqlDbType.VarChar, 4).Value = targetType;
+                p.Add("@TargetId", SqlDbType.BigInt).Value = targetId;
+            });
+        }
+
+        /// <summary>mode: GRANT (cấp Site cho mọi chức năng), REVOKE (thu hồi; tự ghi deny nếu Site vẫn còn từ ALL / vai trò), INHERIT (bỏ cấu hình riêng, kế thừa).</summary>
+        public void SetSiteAccess(string targetType, long targetId, string siteCode, string mode, long actorId)
+        {
+            Demand(AdminFunction(targetType), "ADMIN");
+            if (mode != "GRANT" && mode != "REVOKE" && mode != "INHERIT")
+                throw new ArgumentException("Chế độ phải là GRANT, REVOKE hoặc INHERIT.", nameof(mode));
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("Chưa chọn Site.", nameof(siteCode));
+            Execute("SEC.usp_Admin_SetSiteAccess", p =>
+            {
+                p.Add("@TargetType", SqlDbType.VarChar, 4).Value = targetType;
+                p.Add("@TargetId", SqlDbType.BigInt).Value = targetId;
+                p.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode.Trim();
+                p.Add("@Mode", SqlDbType.VarChar, 7).Value = mode;
+                p.Add("@ActorUserId", SqlDbType.BigInt).Value = actorId;
+            });
+        }
+
+        private static string AdminFunction(string targetType)
+        {
+            if (targetType == "ROLE") return "ADMIN.ROLE_MANAGEMENT";
+            if (targetType == "USER") return "ADMIN.USER_MANAGEMENT";
+            throw new ArgumentException("Đối tượng phải là ROLE hoặc USER.", nameof(targetType));
+        }
+
         public void DeleteUserScope(long scopeId, long actorId)
         {
             Demand("ADMIN.USER_MANAGEMENT", "ADMIN");

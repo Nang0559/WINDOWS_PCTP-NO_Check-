@@ -148,14 +148,40 @@ namespace PCTP.Security
             Func<UserDataScope, bool> appliesToFunction = s =>
                 string.IsNullOrWhiteSpace(s.FunctionCode) ||
                 string.Equals(s.FunctionCode, functionCode, StringComparison.OrdinalIgnoreCase);
+            Func<UserDataScope, bool> isUser = s => string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase);
+            // Quyền Site cấp CHO TÀI KHOẢN trên mọi chức năng (FunctionCode rỗng, ScopeType SITE) là phần CỘNG THÊM vào quyền của vai trò
+            // (một tài khoản nhiều Site: Site từ vai trò + Site cấp riêng, deny luôn thắng), KHÔNG thay thế chính sách của vai trò.
+            Func<UserDataScope, bool> isAccountSiteGrant = s => isUser(s) && string.IsNullOrWhiteSpace(s.FunctionCode) &&
+                string.Equals(s.ScopeType, "SITE", StringComparison.OrdinalIgnoreCase);
 
             // Once a user-specific scope policy exists for this function, it is the complete
             // allow-list. Do not fall back to a broader role scope when no user row matches.
-            var userPolicy = DataScopes.Where(s =>
-                string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) && appliesToFunction(s)).ToList();
-            return userPolicy.Count > 0
+            var userPolicy = DataScopes.Where(s => isUser(s) && appliesToFunction(s) && !isAccountSiteGrant(s)).ToList();
+            var basePolicy = userPolicy.Count > 0
                 ? userPolicy
-                : DataScopes.Where(s => !string.Equals(s.ScopeSource, "USER", StringComparison.OrdinalIgnoreCase) && appliesToFunction(s)).ToList();
+                : DataScopes.Where(s => !isUser(s) && appliesToFunction(s)).ToList();
+            // Chức năng đã có danh sách cho phép riêng của tài khoản thì danh sách đó vẫn là toàn bộ (ngoại lệ có chủ đích):
+            // Site cấp chung không được mở rộng nó, nhưng Site bị deny chung vẫn chặn.
+            var siteGrants = DataScopes.Where(s => isAccountSiteGrant(s) && (userPolicy.Count == 0 || !s.IsAllowed)).ToList();
+            if (siteGrants.Count > 0) basePolicy.AddRange(siteGrants);
+            return basePolicy;
+        }
+
+        /// <summary>
+        /// Tài khoản có được làm việc tại Site này ở BẤT KỲ chức năng nào mà tài khoản được xem không (chỉ trong bộ nhớ, không gọi DB).
+        /// Dùng làm chốt chặn cuối cho Site làm việc của phiên: Site đã chọn từ trước nhưng quyền vừa bị thu hồi thì không được dùng tiếp.
+        /// Dịch vụ vẫn phải tự kiểm chức năng + thao tác + Site qua AuthorizationGuard trước khi đụng dữ liệu.
+        /// </summary>
+        public bool CanWorkInSite(string siteCode)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) return false;
+            string site = siteCode.Trim();
+            foreach (string function in Permissions
+                .Where(p => p != null && p.IsAllowed && !string.IsNullOrWhiteSpace(p.FunctionCode) &&
+                            string.Equals((p.ActionCode ?? string.Empty).Trim(), "VIEW", StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.FunctionCode.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (HasDataScope(function, "SITE", site, site)) return true;
+            return false;
         }
 
         private static bool ScopeMatches(UserDataScope s, string scopeType, string scopeValue, string siteCode)

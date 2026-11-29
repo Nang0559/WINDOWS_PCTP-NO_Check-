@@ -110,7 +110,16 @@ namespace PCTP.Shared.Common
             get
             {
                 string active = ActiveSiteStore.Resolve("SITE_CONTEXT");
-                if (!string.IsNullOrWhiteSpace(active)) return active;
+                if (!string.IsNullOrWhiteSpace(active))
+                {
+                    // Chốt chặn cuối: Site làm việc phải còn nằm trong quyền của tài khoản (quyền có thể vừa bị thu hồi sau khi đã chọn Site,
+                    // hoặc phiên khác đã đặt Site). Mọi repository kho / giao hàng / MES đi qua ISiteContext này nên không thể dùng Site ngoài quyền.
+                    var session = PCTP.Security.UserSession.Current;
+                    if (session == null || !session.CanWorkInSite(active))
+                        throw new UnauthorizedAccessException(
+                            "Tài khoản không có quyền làm việc tại Site " + active + ". Bấm nút \"Site\" ở thanh trạng thái để chọn Site được cấp quyền.");
+                    return active;
+                }
 
                 throw new SiteNotSelectedException(
                     "Chưa chọn Site làm việc. Bấm nút \"Site\" ở thanh trạng thái để chọn (chỉ các Site tài khoản được cấp quyền).");

@@ -641,3 +641,12 @@ Apply after 089 in `FVN_PCTP` (read-only view, nothing is changed). Supplier and
 ### Working Site (no Site prompt when the application opens)
 
 The application no longer asks for a Site at startup. `ActiveSiteStore` is seeded from the account's SITE data scope (one Site = used automatically; several Sites = the account's last working Site stored per user in `%LocalAppData%\PCTP\site-preference.txt`, only if still permitted). Background loads at startup (home dashboard) run inside `ActiveSiteStore.NoPrompt()` and show "chọn Site ở thanh trạng thái" instead of a dialog; the Site button on the status bar changes the working Site and reloads the Site-scoped home numbers. A function that really needs Site data and has none still asks once (`ResolveSiteOnDemand`).
+
+### Migration 091 (rev 2) - Site access is granted in the permission screen, once, for every function
+
+Apply in `FVN_PCTP` after the security migrations. Re-running the file upgrades rev 1 objects in place. **Read the last result set (pre-flight) before deploying the application build**: an account that was restricted by its own function-wide SITE rows while its role grants ALL / more Sites will widen, because from this build an account's function-wide SITE rows are *added* to its roles' Sites (deny always wins). Fix such accounts with `SEC.usp_Admin_SetSiteAccess @Mode = 'REVOKE'`.
+
+- Effective Sites of an account = own function-wide SITE rows + active roles' function-wide SITE / ALL rows - denies (`SEC.fn_SiteAccess`).
+- `SEC.usp_Admin_SetSiteAccess @TargetType ROLE|USER, @TargetId, @SiteCode, @Mode GRANT|REVOKE|INHERIT, @ActorUserId`. REVOKE writes an explicit deny only when the Site would otherwise stay granted (ALL scope, or role for an account); GRANT fails and rolls back when a role deny still blocks the Site.
+- Function-specific scope rows stay exceptions (they are counted as `FunctionExceptions`). A function-specific account policy is still the complete allow-list of that function.
+- Application: `FormSecurityAdministration` tabs "Site được phép (mọi chức năng)" (role and account) are the only place Sites are granted. `AppSettingsSiteContext.SiteCode` re-validates the working Site against the session (`UserSession.CanWorkInSite`) on every use.
