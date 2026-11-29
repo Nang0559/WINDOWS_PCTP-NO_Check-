@@ -354,6 +354,11 @@ namespace PCTP
             // Dòng chảy linh kiện thuộc nhóm "Linh kiện PART" (cùng nhóm với Quản lý linh kiện MES), không thuộc "Sản xuất MES".
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentFlow", "MES Control Tower - Dòng chảy linh kiện",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormMesComponentControlTower());
+            // Kho thành phẩm: 2 màn hình chỉ đọc, quyền riêng SHIPPING.FG_TOWER (migration 087).
+            AddMesMenuItem(_menuSanXuat, "menuMesFgControlTower", "MES Control Tower - Dòng chảy kho thành phẩm",
+                "SHIPPING.FG_TOWER", () => new FormMesFgControlTower());
+            AddMesMenuItem(_menuSanXuat, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
+                "SHIPPING.FG_TOWER", () => new FormMesFgFlowConsole());
             // Khôi phục entry point "Điều hành linh kiện" đã bị bỏ trong commit site-lookup.
             // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentConsole", "Điều hành linh kiện MES",
