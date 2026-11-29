@@ -18,12 +18,18 @@ namespace PCTP.Modules.XuatKho.Repositories
     {
         private readonly IStockHistoryRepository _coreHistory; // gọi xuống Kho Core, không tự viết SQL insert nữa
 
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public StockExportHistoryRepository(
             PhieuSqlExecutor db,
             IUnitOfWork uow,
-            IStockHistoryRepository coreHistory)
+            IStockHistoryRepository coreHistory,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _coreHistory = coreHistory
                 ?? throw new ArgumentNullException(nameof(coreHistory));
         }
@@ -52,7 +58,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         {
             string maPhieu = StockExportReferenceKey.Build(referenceType, referenceId);
             object kq = ExecuteScalar(   // ✅ giờ gọi được trực tiếp vì đã kế thừa SqlRepositoryBase
-                "SELECT COUNT(*) FROM dbo.FVN_StockHistory WHERE ActionType = @at AND MaPhieu = @mp",
+                "SELECT COUNT(*) FROM dbo.FVN_StockHistory WHERE SiteCode = @site AND ActionType = @at AND MaPhieu = @mp",
                 new SqlParameter("@at", actionType),
                 new SqlParameter("@mp", maPhieu));
             return kq != null && kq != DBNull.Value && Convert.ToInt32(kq) > 0;

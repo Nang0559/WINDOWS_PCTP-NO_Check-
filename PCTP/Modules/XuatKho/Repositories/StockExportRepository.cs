@@ -15,12 +15,19 @@ namespace PCTP.Modules.XuatKho.Repositories
 {
     public sealed class StockExportRepository : SqlRepositoryBase, IStockExportRepository
     {
-        public StockExportRepository(PhieuSqlExecutor db, IUnitOfWork uow) : base(db, uow) { }
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public StockExportRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null) : base(db, uow)
+        {
+            _site = site ?? AppSettingsSiteContext.Default;
+        }
 
         public int GetSlConLai(string lotNo)
         {
             DataTable rows = LoadData(
-                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM dbo.vFVN_STOCKTP WHERE LOT = @lot",
+                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND LOT = @lot",
                 new SqlParameter("@lot", lotNo));
             if (rows == null || rows.Rows.Count == 0) return 0;
             if (rows.Rows.Count != 1)
@@ -40,7 +47,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                       SLXUAT   = ISNULL(SLXUAT,0)   + @sl,
                       SLCONLAI = ISNULL(SLCONLAI,0) - @sl,
                       NGAYXUAT = CAST(GETDATE() AS smalldatetime)
-                  WHERE LOT = @lot",
+                  WHERE SiteCode = @site AND LOT = @lot",
                 new SqlParameter("@sl", soLuong),
                 new SqlParameter("@lot", lotNo));
 
@@ -54,7 +61,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                 throw new InvalidOperationException("AdjustSlConLai phải chạy trong transaction.");
 
             int rows = ExecuteNonQuery(
-                "UPDATE dbo.FVN_STOCKTP SET SLCONLAI = ISNULL(SLCONLAI,0) + @delta WHERE LOT = @lot",
+                "UPDATE dbo.FVN_STOCKTP SET SLCONLAI = ISNULL(SLCONLAI,0) + @delta WHERE SiteCode = @site AND LOT = @lot",
                 new SqlParameter("@delta", delta),
                 new SqlParameter("@lot", lotNo));
 
@@ -74,7 +81,7 @@ namespace PCTP.Modules.XuatKho.Repositories
 
             int rows = ExecuteNonQuery(
                 "UPDATE dbo.FVN_STOCKTP SET SLCONLAI = SLCONLAI - @sl " +
-                "WHERE LOT = @lot AND SLCONLAI >= @sl",
+                "WHERE SiteCode = @site AND LOT = @lot AND SLCONLAI >= @sl",
                 new SqlParameter("@sl", soLuong),
                 new SqlParameter("@lot", lotNo));
             if (rows > 1)
@@ -90,12 +97,12 @@ namespace PCTP.Modules.XuatKho.Repositories
             string sql = string.IsNullOrWhiteSpace(lotNo)
                 ? @"SELECT LOT, PART, SLCONLAI
                     FROM dbo.vFVN_STOCKTP
-                    WHERE UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
+                    WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND ISNULL(SLCONLAI, 0) > 0
                     ORDER BY LOT"
                 : @"SELECT LOT, PART, SLCONLAI
                     FROM dbo.vFVN_STOCKTP
-                    WHERE UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
+                    WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(LOT))", "@lot") + @"
                       AND ISNULL(SLCONLAI, 0) > 0";
 
@@ -130,11 +137,11 @@ SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        MAX(LTRIM(RTRIM(st.NAME))) AS ItemName,
        SUM(ISNULL(st.SLCONLAI,0)) AS StockQuantity
 FROM dbo.vFVN_STOCKTP st
-WHERE ISNULL(st.SLCONLAI,0) > 0
+WHERE st.SiteCode = @site AND ISNULL(st.SLCONLAI,0) > 0
   AND EXISTS
   (
       SELECT 1 FROM dbo.FVN_SlotLot sl
-      WHERE sl.PhieuStatus = 0 AND sl.Quantity > 0
+      WHERE sl.SiteCode = st.SiteCode AND sl.PhieuStatus = 0 AND sl.Quantity > 0
         AND UPPER(LTRIM(RTRIM(sl.ItemCode))) = UPPER(LTRIM(RTRIM(st.PART)))
         AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(sl.LotNo))", "LTRIM(RTRIM(st.LOT))") + @"
   )
@@ -156,11 +163,11 @@ CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity
     FROM dbo.FVN_SlotLot s
-    WHERE s.PhieuStatus = 0 AND s.Quantity > 0
+    WHERE s.SiteCode = st.SiteCode AND s.PhieuStatus = 0 AND s.Quantity > 0
       AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(s.LotNo))", "LTRIM(RTRIM(st.LOT))") + @"
       AND UPPER(LTRIM(RTRIM(s.ItemCode))) = UPPER(LTRIM(RTRIM(st.PART)))
 ) sl
-WHERE UPPER(LTRIM(RTRIM(st.PART))) = UPPER(LTRIM(RTRIM(@ItemCode)))
+WHERE st.SiteCode = @site AND UPPER(LTRIM(RTRIM(st.PART))) = UPPER(LTRIM(RTRIM(@ItemCode)))
   AND ISNULL(st.SLCONLAI,0) > 0
   AND ISNULL(sl.SlotQuantity,0) > 0
 ORDER BY LTRIM(RTRIM(st.LOT));",
@@ -188,11 +195,11 @@ CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity
     FROM dbo.FVN_SlotLot s
-    WHERE s.PhieuStatus = 0 AND s.Quantity > 0
+    WHERE s.SiteCode = st.SiteCode AND s.PhieuStatus = 0 AND s.Quantity > 0
       AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(s.LotNo))", "LTRIM(RTRIM(st.LOT))") + @"
       AND UPPER(LTRIM(RTRIM(s.ItemCode))) = UPPER(LTRIM(RTRIM(st.PART)))
 ) sl
-WHERE " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(st.LOT))", "@LotNo") + @"
+WHERE st.SiteCode = @site AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(st.LOT))", "@LotNo") + @"
   AND ISNULL(st.SLCONLAI,0) > 0
   AND ISNULL(sl.SlotQuantity,0) > 0
 ORDER BY LTRIM(RTRIM(st.LOT));",

@@ -29,6 +29,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         private readonly PhieuSqlExecutor _db;
         // YMVN (CoGear): FIFO tách theo Gear (ký tự thứ 13 của LOT), mỗi Gear một hàng đợi riêng.
         private readonly bool _fifoPerGear;
+        private readonly ISiteContext _site;
 
         public PhieuRepository(
             PhieuSqlExecutor db,
@@ -38,13 +39,15 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             IStockHistoryRepository historyRepo,
             IHangChoGiaoRepository hangChoGiaoRepo = null,
             IIFSRepository ifsRepo = null,
-            IStockMovementService stockMovement = null)
+            IStockMovementService stockMovement = null,
+            ISiteContext site = null)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _fifoPerGear = cfg != null && cfg.Delivery != null && cfg.Delivery.CoGear;
-            _validation = new PhieuValidationRepository(db, uow);
+            _validation = new PhieuValidationRepository(db, uow, _site);
             _tmp = new PhieuTmpRepository(db, uow);
-            _lot = new PhieuLotRepository(db, uow);
+            _lot = new PhieuLotRepository(db, uow, _site);
             _giaoDB = new PhieuGiaoDBRepository(db, uow);
             _luuTru = new PhieuLuuTruRepository(db, uow);
             _kho = new PhieuKhoRepository(db, uow, bulkStockSlotRepo, historyRepo, _validation, cfg, hangChoGiaoRepo, stockMovement);
@@ -170,7 +173,8 @@ SELECT
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
 INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.ItemCode = tmp.MAHANG
+    ON cfg.SiteCode = @site
+   AND cfg.PartNo = tmp.MAHANG
    AND ISNULL(cfg.EnforceFifo, 0) = 1
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
@@ -180,7 +184,7 @@ WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
       FROM [{docQRTable}] qr
       WHERE ISNULL(qr.STTBAN, 0) = tmp.STT
   )
-ORDER BY tmp.MAHANG, tmp.STT;");
+ORDER BY tmp.MAHANG, tmp.STT;", new SqlParameter("@site", _site.SiteCode));
 
             foreach (var partGroup in selectedRows.AsEnumerable()
                 .GroupBy(r => r["MaHang"]?.ToString()?.Trim() ?? string.Empty, StringComparer.OrdinalIgnoreCase))
@@ -194,7 +198,8 @@ SELECT
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
-WHERE PART = @ma
+WHERE SiteCode = @site
+  AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
   AND LEN(ISNULL(LOT, '')) >= {keyLen}
 GROUP BY PART, LEFT(LOT, {keyLen})
@@ -208,7 +213,8 @@ ORDER BY
         ELSE 9
     END,
     LEFT(LOT, {keyLen});",
-                    new SqlParameter("@ma", maHang));
+                    new SqlParameter("@ma", maHang),
+                    new SqlParameter("@site", _site.SiteCode));
 
                 var fifo = fifoRows.AsEnumerable()
                     .Select(r => new FifoStockLine

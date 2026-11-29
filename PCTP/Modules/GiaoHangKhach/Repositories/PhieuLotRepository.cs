@@ -17,7 +17,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     /// </summary>
     public sealed class PhieuLotRepository : SqlRepositoryBase, IPhieuLotRepository
     {
-        public PhieuLotRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork) : base(sql, unitOfWork) { }
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public PhieuLotRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork, ISiteContext site = null) : base(sql, unitOfWork)
+        {
+            _site = site ?? AppSettingsSiteContext.Default;
+        }
 
         public string GetLotNo(string maHang, int stt, int dem, int slGiao, PhieuTableSet tables)
         {
@@ -216,7 +223,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     SELECT PART, LEFT(LOT, {keyLen}) AS LOTKEY, MIN(LOT) AS LOTDISPLAY,
            SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
     FROM dbo.vFVN_STOCKTP
-    WHERE PART = @ma AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
+    WHERE SiteCode = @site AND PART = @ma AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
     GROUP BY PART, LEFT(LOT, {keyLen})
 ),
 Fifo AS
@@ -231,7 +238,7 @@ Fifo AS
 SELECT LOTDISPLAY AS LOT, SLCONLAI, SLXUAT, PART, NAME, FIFO_RANK,
        CAST(1 AS bit) AS FIFO_REQUIRED
 FROM Fifo ORDER BY FIFO_RANK;";
-            return Db.LoadData(sql, new SqlParameter("@ma", maHang ?? string.Empty));
+            return Db.LoadData(sql, new SqlParameter("@ma", maHang ?? string.Empty), new SqlParameter("@site", _site.SiteCode));
         }
 
         public DataTable TakeLotYMVN(string tmpTable, string docQRTable, bool isLoaiSP)

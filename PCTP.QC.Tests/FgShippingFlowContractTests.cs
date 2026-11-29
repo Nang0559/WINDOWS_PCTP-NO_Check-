@@ -72,7 +72,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("FVN_sys_WorkflowKeyDefinition", sql);
             Assert.Contains("N'ISSUED'", sql);
             Assert.Contains("N'PHIEU_GIAO'", sql);
-            Assert.Contains("ADD DeliveryKey", sql);
+            Assert.DoesNotContain("ADD DeliveryKey", sql); // hàng chờ giao không gắn đơn
             string svc2 = Source("FgFlowService.source.cs");
             Assert.Contains("yyyyMMdd", svc2); // DeliveryKey.Build phải khớp CONVERT(..., 112) của FVN_fn_DeliveryKey
             Assert.DoesNotContain("ISNULL(l.NHAMAY, N'') AS DocKey", sql);

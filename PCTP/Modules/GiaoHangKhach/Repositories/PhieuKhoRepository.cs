@@ -30,6 +30,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         private readonly IPhieuValidationRepository _validationRepo;
         private readonly IStockMovementService _stockMovement;
         private const string SYSTEM_PERFORMED_BY = "SYSTEM_GIAOHANG_CNK";
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
 
         public PhieuKhoRepository(
             PhieuSqlExecutor db,
@@ -39,9 +42,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             IPhieuValidationRepository validationRepo,
             CustomerConfig cfg = null,
             IHangChoGiaoRepository hangChoGiaoRepo = null,
-            IStockMovementService stockMovement = null)
+            IStockMovementService stockMovement = null,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _bulkStockSlotRepo = bulkStockSlotRepo ?? throw new ArgumentNullException(nameof(bulkStockSlotRepo));
             _historyRepo = historyRepo ?? throw new ArgumentNullException(nameof(historyRepo));
             _validationRepo = validationRepo ?? throw new ArgumentNullException(nameof(validationRepo));
@@ -309,7 +314,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     int sl = item.SoLuong;
                     string matchCondition = LotCodeHelper.BuildLotMatchSql("LOT", $"'{SqlHelper.Esc(lotKey)}'");
                     object slConlaiRaw = ExecuteScalar(
-                        $"SELECT ISNULL(SUM(SLCONLAI),0) FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE {matchCondition}");
+                        $"SELECT ISNULL(SUM(SLCONLAI),0) FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition}");
                     int slConlai = slConlaiRaw == null || slConlaiRaw == DBNull.Value ? 0 : Convert.ToInt32(slConlaiRaw);
                     if (slConlai < sl)
                     {
@@ -642,7 +647,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 DataTable rows = LoadData(
                     @"SELECT Id, MaHang, LotGoc, LotThung, SoLuong, SlotIdNguon
                       FROM FVN_HangChoGiao WITH (UPDLOCK, ROWLOCK)
-                      WHERE TrangThai = @cg AND LoaiYeuCauGiao = @loai AND "
+                      WHERE SiteCode = @site AND TrangThai = @cg AND LoaiYeuCauGiao = @loai AND "
                     + LotCodeHelper.BuildLotMatchSql("LotGoc", "@lot") + @"
                       ORDER BY Id",
                     new SqlParameter("@cg", SqlDbType.NVarChar, 60) { Value = HangChoGiaoStatus.ChoGiao.ToString() },
@@ -698,7 +703,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 int affected = ExecuteNonQuery(
                     @"UPDATE FVN_HangChoGiao
                       SET TrangThai = @dg, NgayGiao = GETDATE(), NguoiGiao = @ng
-                      WHERE Id = @id AND TrangThai = @cg",
+                      WHERE SiteCode = @site AND Id = @id AND TrangThai = @cg",
                     new SqlParameter("@dg", SqlDbType.NVarChar, 60) { Value = HangChoGiaoStatus.DaGiao.ToString() },
                     new SqlParameter("@ng", SqlDbType.NVarChar, 100) { Value = SYSTEM_PERFORMED_BY },
                     new SqlParameter("@id", SqlDbType.Int) { Value = id },
@@ -763,7 +768,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         private bool TruStockTpFifo(string matchCondition, int slCan)
         {
-            DataTable rows = LoadData($"SELECT LOT, SLCONLAI FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE {matchCondition} AND SLCONLAI > 0 ORDER BY NGAYNHAP ASC, LOT ASC");
+            DataTable rows = LoadData($"SELECT LOT, SLCONLAI FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition} AND SLCONLAI > 0 ORDER BY NGAYNHAP ASC, LOT ASC");
             int conLaiCanTru = slCan;
             foreach (DataRow row in rows.Rows)
             {
@@ -772,7 +777,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 int slDongNay = Convert.ToInt32(row["SLCONLAI"]);
                 int slTruDongNay = Math.Min(slDongNay, conLaiCanTru);
                 int affected = ExecuteNonQuery(
-                    "UPDATE STOCKTP SET SLXUAT = ISNULL(SLXUAT,0) + @sl, SLCONLAI = SLCONLAI - @sl, NGAYXUAT = GETDATE() WHERE LOT = @lot AND SLCONLAI >= @sl",
+                    "UPDATE STOCKTP SET SLXUAT = ISNULL(SLXUAT,0) + @sl, SLCONLAI = SLCONLAI - @sl, NGAYXUAT = GETDATE() WHERE SiteCode = @site AND LOT = @lot AND SLCONLAI >= @sl",
                     new SqlParameter("@sl", slTruDongNay), new SqlParameter("@lot", lotThat));
                 if (affected != 1) return false;
                 conLaiCanTru -= slTruDongNay;

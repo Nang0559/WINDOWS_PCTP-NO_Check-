@@ -17,7 +17,14 @@ namespace PCTP.Modules.XuatKho.Repositories
 {
     public sealed class HangChoGiaoRepository : SqlRepositoryBase, IHangChoGiaoRepository
     {
-        public HangChoGiaoRepository(PhieuSqlExecutor db, IUnitOfWork uow) : base(db, uow) { }
+        private readonly ISiteContext _site;
+
+        public HangChoGiaoRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null) : base(db, uow)
+        {
+            _site = site ?? AppSettingsSiteContext.Default;
+        }
+
+        protected override string AmbientSiteCode => _site.SiteCode;
 
         // ============================================================
         // INSERT
@@ -65,14 +72,14 @@ namespace PCTP.Modules.XuatKho.Repositories
 
             object id = ExecuteScalar(
                 @"INSERT INTO FVN_HangChoGiao
-                (MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
+                (SiteCode, MaHang, PartNo, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                  PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
-                 TrangThai, NgayXuatKho, NguoiXuatKho, Note, DeliveryKey)
+                 TrangThai, NgayXuatKho, NguoiXuatKho, Note)
               OUTPUT INSERTED.Id
               VALUES
-                (@maHang, @lotThung, @lotGoc, @sl, @slotId, @loai,
+                (@site, @maHang, @maHang, @lotThung, @lotGoc, @sl, @slotId, @loai,
                  @pkt, @pxl, @ddpg,
-                 @trangThai, GETDATE(), @nguoiXuat, @note, @deliveryKey)",
+                 @trangThai, GETDATE(), @nguoiXuat, @note)",
                 new SqlParameter("@maHang", item.MaHang),
                 new SqlParameter("@lotThung", (object)item.LotThung ?? DBNull.Value),
                 new SqlParameter("@lotGoc", (object)item.LotGoc ?? DBNull.Value),
@@ -84,8 +91,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                 new SqlParameter("@ddpg", (object)dinhDanhPhieuGiao ?? DBNull.Value),
                 new SqlParameter("@trangThai", HangChoGiaoStatus.ChoGiao.ToString()),
                 new SqlParameter("@nguoiXuat", (object)item.NguoiXuatKho ?? DBNull.Value),
-                new SqlParameter("@note", (object)item.Note ?? DBNull.Value),
-                new SqlParameter("@deliveryKey", (object)item.DeliveryKey ?? DBNull.Value));
+                new SqlParameter("@note", (object)item.Note ?? DBNull.Value));
 
             return Convert.ToInt32(id);
         }
@@ -108,8 +114,8 @@ namespace PCTP.Modules.XuatKho.Repositories
 
                 ExecuteNonQuery(
                     @"INSERT INTO FVN_HangChoGiaoPickDetail
-                      (HangChoGiaoId, SlotIdNguon, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, PhieuStatus)
-                      VALUES (@id, @slot, @item, @lot, @qty, @tem, @qr, @date, @status)",
+                      (SiteCode, HangChoGiaoId, SlotIdNguon, ItemCode, PartNo, LotNo, Quantity, TemCode, QrData, ImportDate, PhieuStatus)
+                      VALUES (@site, @id, @slot, @item, @item, @lot, @qty, @tem, @qr, @date, @status)",
                     new SqlParameter("@id", hangChoGiaoId),
                     new SqlParameter("@slot", slotId),
                     new SqlParameter("@item", lot.ItemCode),
@@ -131,7 +137,7 @@ namespace PCTP.Modules.XuatKho.Repositories
             DataTable dt = LoadData(
                 @"SELECT ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, PhieuStatus
                   FROM FVN_HangChoGiaoPickDetail
-                  WHERE HangChoGiaoId = @id
+                  WHERE SiteCode = @site AND HangChoGiaoId = @id
                   ORDER BY Id",
                 new SqlParameter("@id", hangChoGiaoId));
 
@@ -150,7 +156,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         public int CountPending()
         {
             object value = ExecuteScalar(
-                "SELECT COUNT(*) FROM FVN_HangChoGiao WHERE TrangThai = @status",
+                "SELECT COUNT(*) FROM FVN_HangChoGiao WHERE SiteCode = @site AND TrangThai = @status",
                 new SqlParameter("@status", HangChoGiaoStatus.ChoGiao.ToString()));
             return value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value);
         }
@@ -162,7 +168,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                          PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                          TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
                   FROM FVN_HangChoGiao
-                  WHERE TrangThai = @status
+                  WHERE SiteCode = @site AND TrangThai = @status
                   ORDER BY NgayXuatKho, Id",
                 new SqlParameter("@status", HangChoGiaoStatus.ChoGiao.ToString()));
             return dt.Rows.Cast<DataRow>().Select(Map).ToList();
@@ -181,7 +187,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                      PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                      TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
               FROM FVN_HangChoGiao WITH (UPDLOCK, ROWLOCK)
-              WHERE Id = @id",
+              WHERE SiteCode = @site AND Id = @id",
                 new SqlParameter("@id", id));
 
             return dt.Rows.Count == 0 ? null : Map(dt.Rows[0]);
@@ -197,7 +203,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                      PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                      TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
               FROM FVN_HangChoGiao
-              WHERE Id = @id",
+              WHERE SiteCode = @site AND Id = @id",
                 new SqlParameter("@id", id));
 
             return dt.Rows.Count == 0 ? null : Map(dt.Rows[0]);
@@ -215,7 +221,7 @@ namespace PCTP.Modules.XuatKho.Repositories
               SET TrangThai = @trangThai,
                   NgayGiao  = CASE WHEN @trangThai = @daGiaoStr THEN GETDATE()   ELSE NgayGiao  END,
                   NguoiGiao = CASE WHEN @trangThai = @daGiaoStr THEN @nguoiGiao  ELSE NguoiGiao END
-              WHERE Id = @id",
+              WHERE SiteCode = @site AND Id = @id",
                 new SqlParameter("@trangThai", status.ToString()),
                 new SqlParameter("@daGiaoStr", HangChoGiaoStatus.DaGiao.ToString()),
                 new SqlParameter("@nguoiGiao", (object)nguoiGiao ?? DBNull.Value),
@@ -239,7 +245,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                                PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
-                        FROM FVN_HangChoGiao WHERE PhieuKhachTraId = @refId";
+                        FROM FVN_HangChoGiao WHERE SiteCode = @site AND PhieuKhachTraId = @refId";
                     parameters.Add(new SqlParameter("@refId", referenceId));
                     break;
 
@@ -247,7 +253,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                                PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
-                        FROM FVN_HangChoGiao WHERE PhieuXuLyBatThuongId = @refId";
+                        FROM FVN_HangChoGiao WHERE SiteCode = @site AND PhieuXuLyBatThuongId = @refId";
                     parameters.Add(new SqlParameter("@refId", referenceId));
                     break;
 
@@ -256,7 +262,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                                PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
-                        FROM FVN_HangChoGiao WHERE DinhDanhPhieuGiao = @ddpg";
+                        FROM FVN_HangChoGiao WHERE SiteCode = @site AND DinhDanhPhieuGiao = @ddpg";
                     parameters.Add(new SqlParameter("@ddpg", StockExportReferenceFormatter.Format(type, referenceId)));
                     break;
 
@@ -390,11 +396,12 @@ namespace PCTP.Modules.XuatKho.Repositories
                 "       INSERTED.PhieuKhachTraId, INSERTED.PhieuXuLyBatThuongId, INSERTED.DinhDanhPhieuGiao, " +
                 "       INSERTED.TrangThai, INSERTED.NgayXuatKho, INSERTED.NguoiXuatKho, " +
                 "       INSERTED.NgayGiao, INSERTED.NguoiGiao, INSERTED.Note " +
-                "WHERE TrangThai = @trangThaiChoGiao " +
+                "WHERE SiteCode = @site AND TrangThai = @trangThaiChoGiao " +
                 $"  AND ({string.Join(" OR ", matchFragments)})";
 
             using (var cmd = new SqlCommand(sql, conn, tran))
             {
+                cmd.Parameters.Add(new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
                 cmd.Parameters.Add(new SqlParameter("@trangThaiChoGiao", HangChoGiaoStatus.ChoGiao.ToString()));
                 cmd.Parameters.Add(new SqlParameter("@trangThaiDaGiao", HangChoGiaoStatus.DaGiao.ToString()));
                 cmd.Parameters.Add(new SqlParameter("@nguoiGiao", (object)nguoiGiao ?? DBNull.Value));

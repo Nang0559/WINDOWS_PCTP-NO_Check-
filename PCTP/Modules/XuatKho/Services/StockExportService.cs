@@ -110,7 +110,6 @@ namespace PCTP.Modules.XuatKho.Services
                     LotGoc = request.LotNo,
                     LotThung = firstExported == null ? null : firstExported.TemCode,
                     MaHang = request.ItemCode,
-                    DeliveryKey = request.DeliveryKey,
                     SoLuong = request.Quantity,
                     SlotIdNguon = slotId,
                     LoaiYeuCauGiao = request.Purpose == StockTransactionType.XuatGiaoBuNG

@@ -9,8 +9,8 @@
       QT_CHUNG (FVN_PhieuXuLyBatThuong.Status). Seeds only; no existing row or application behaviour changes.
  2. dbo.FVN_sys_WorkflowTransitions: seeds the HANG_CHO_GIAO process exactly as the application already moves it
       (ChoGiao -> DangGiao/DaGiao, -> Huy) and the derived PHIEU_GIAO process (Chưa giao -> Đã xuất kho -> OK/NG).
-      Also dbo.FVN_sys_WorkflowKeyDefinition + dbo.FVN_fn_DeliveryKey (one definition of the delivery key) and
-      FVN_HangChoGiao.DeliveryKey (nullable). Nothing in the application reads the transition rows yet.
+      Also dbo.FVN_sys_WorkflowKeyDefinition + dbo.FVN_fn_DeliveryKey (one definition of the delivery key) 
+      Nothing in the application reads the transition rows yet.
  3. MES.usp_FVN_FgFlow_Grid / MES.usp_FVN_FgFlow_Summary
       Read-only. One result row per EVENT of a stage (FlowStage ORDER / FIFO / QUEUE / ISSUED / RETURN / STOCK), so a
       single delivery order appears under ORDER and, when it has been picked, under FIFO and QUEUE too.
@@ -28,10 +28,10 @@
      the FG warehouse (oldest = ManufacturedDate, ties by MaterialLotId; confirmed, rule unchanged).
    * Queue (hàng chờ giao) = FVN_HangChoGiao with TrangThai ChoGiao / DangGiao. ChoGiao->Chờ giao, DangGiao->Đang giao,
      DaGiao->Đã giao, Huy->Hủy. 'Đã xuất kho' is NOT a queue status: it is the order-line state ISSUED (saved in LUUPHIEUGIAOHANG).
-   * Queue key: FVN_HangChoGiao.DeliveryKey (new, nullable) holds the same key as the order lines. A queue row without
-     DeliveryKey is still shown, flagged 'Chưa gắn khóa phiếu', and is not linked to any document.
-   * The key definition (ordered columns) is stored in dbo.FVN_sys_WorkflowKeyDefinition next to the statuses/transitions of
-     PHIEU_GIAO and HANG_CHO_GIAO, so every screen reads one definition.
+   * The queue is NOT bound to an order: it is keyed by Site + PartNo + LOT and consumed FIFO when delivering. The link
+     between LOT and order is written at delivery time (FVN_DeliveryCommandLedger / FVN_DeliveryCommandQr /
+     FVN_LUUPHIEUGIAOHANG). Queue rows therefore carry no DocKey.
+   * The order key definition (ordered columns) is stored in dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO).
  Default range: @FromDate NULL = current business day, @ToDate NULL = @FromDate.
  Nothing is written. Written without CREATE OR ALTER (same convention as 049 / 080 / 081 / 082).
 */
@@ -145,7 +145,7 @@ GO
 
 INSERT dbo.FVN_sys_WorkflowKeyDefinition (ProcessCode, KeyOrder, SourceColumn, Note)
 SELECT p.ProcessCode, k.KeyOrder, k.SourceColumn, k.Note
-FROM (VALUES (N'PHIEU_GIAO'), (N'HANG_CHO_GIAO')) p(ProcessCode)
+FROM (VALUES (N'PHIEU_GIAO')) p(ProcessCode)
 CROSS JOIN
 (
     VALUES (1, N'SiteCode', N'Site'),
@@ -171,16 +171,10 @@ RETURNS nvarchar(1000)
 WITH SCHEMABINDING
 AS
 BEGIN
-    /* Order of parts must match dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO / HANG_CHO_GIAO). */
+    /* Order of parts must match dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO). */
     RETURN ISNULL(LTRIM(RTRIM(@SiteCode)), N'') + N'|' + ISNULL(CONVERT(nvarchar(8), @NgayGiao, 112), N'') + N'|'
          + ISNULL(LTRIM(RTRIM(@GioGiao)), N'') + N'|' + ISNULL(LTRIM(RTRIM(@PoNo)), N'') + N'|' + ISNULL(LTRIM(RTRIM(@PoItem)), N'');
 END;
-GO
-
-/* 1e. Queue rows carry the same key. Additive nullable column; the code that queues goods must fill it with
-       dbo.FVN_fn_DeliveryKey (see PCTP.Modules.MesPlanning.DeliveryKey.Build). Nothing is backfilled by guesswork. */
-IF COL_LENGTH(N'dbo.FVN_HangChoGiao', N'DeliveryKey') IS NULL
-    ALTER TABLE dbo.FVN_HangChoGiao ADD DeliveryKey nvarchar(1000) NULL;
 GO
 
 /* ---------------------------------------------------------------- 2. HANG_CHO_GIAO transitions (as the app already does) */
@@ -321,7 +315,7 @@ BEGIN
     FROM #LD ld;
 
     /* ---- 02 FIFO: one row per pick detail of the pending queue, only for Site/PartNo with EnforceFifo = 1 */
-    SELECT h.Id AS HangChoGiaoId, h.DinhDanhPhieuGiao, h.DeliveryKey, h.PartNo, pd.LotNo, pd.Quantity,
+    SELECT h.Id AS HangChoGiaoId, h.DinhDanhPhieuGiao, h.PartNo, pd.LotNo, pd.Quantity,
            ml.MaterialLotId AS PickedLotId, ml.ManufacturedDate AS PickedDate,
            CONVERT(bit, CASE WHEN fc.EnforceFifo = 1 THEN 1 ELSE 0 END) AS Enforce
     INTO #Pick
@@ -333,14 +327,14 @@ BEGIN
     LEFT JOIN dbo.FVN_ItemFifoConfig fc ON fc.SiteCode = h.SiteCode AND fc.PartNo = pd.PartNo
     WHERE h.SiteCode = @SiteCode AND h.TrangThai IN (N'ChoGiao', N'DangGiao');
 
-    INSERT #Out (FlowStage, RowKey, SiteCode, PartNo, PartDescription, LotNo, Qty, StatusCode, StatusText, FifoState, Warning, HangChoGiaoId, DocKey)
+    INSERT #Out (FlowStage, RowKey, SiteCode, PartNo, PartDescription, LotNo, Qty, StatusCode, StatusText, FifoState, Warning, HangChoGiaoId)
     SELECT N'FIFO', ISNULL(p.DinhDanhPhieuGiao, N'HCG:' + CONVERT(nvarchar(20), p.HangChoGiaoId)), @SiteCode, p.PartNo,
            ip.Description, p.LotNo, p.Quantity,
            CASE WHEN o.OldestLotNo IS NULL THEN N'OK' ELSE N'VIOLATION' END,
            CASE WHEN o.OldestLotNo IS NULL THEN N'Đạt FIFO' ELSE N'Sai thứ tự LOT' END,
            CASE WHEN o.OldestLotNo IS NULL THEN N'OK' ELSE N'VIOLATION' END,
            CASE WHEN o.OldestLotNo IS NOT NULL THEN N'Phải xuất LOT ' + o.OldestLotNo + N' trước LOT ' + p.LotNo END,
-           p.HangChoGiaoId, p.DeliveryKey
+           p.HangChoGiaoId
     FROM #Pick p
     LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = @SiteCode AND ip.PartNo = p.PartNo
     OUTER APPLY
@@ -360,11 +354,11 @@ BEGIN
     WHERE p.Enforce = 1;
 
     /* ---- 03 QUEUE: hàng chờ giao còn mở */
-    INSERT #Out (FlowStage, RowKey, SiteCode, PartNo, PartDescription, LotNo, Qty, LocationText, StatusCode, StatusText, Warning, HangChoGiaoId, DocKey)
+    INSERT #Out (FlowStage, RowKey, SiteCode, PartNo, PartDescription, LotNo, Qty, LocationText, StatusCode, StatusText, Warning, HangChoGiaoId)
     SELECT N'QUEUE', ISNULL(h.DinhDanhPhieuGiao, N'HCG:' + CONVERT(nvarchar(20), h.Id)), h.SiteCode, h.PartNo, ip.Description,
            ISNULL(h.LotThung, h.LotGoc), h.SoLuong, f.LocationText, h.TrangThai,
            ISNULL(lb.LabelVi, h.TrangThai) + N' · ' + h.LoaiYeuCauGiao,
-           CASE WHEN NULLIF(h.DeliveryKey, N'') IS NULL THEN N'Chưa gắn khóa phiếu' END, h.Id, NULLIF(h.DeliveryKey, N'')
+           NULL, h.Id
     FROM dbo.FVN_HangChoGiao h
     LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = h.SiteCode AND ip.PartNo = h.PartNo
     LEFT JOIN #Fg f ON f.PartNo = h.PartNo AND f.MaterialLotId = h.MaterialLotId
@@ -469,7 +463,7 @@ BEGIN
            FROM #G WHERE FlowStage = N'ORDER')                                                                  AS LineOkPercent,
         (SELECT COUNT(*) FROM #G WHERE FlowStage = N'FIFO' AND FifoState = N'OK')                               AS FifoOkCount,
         (SELECT COUNT(*) FROM #G WHERE FlowStage = N'FIFO' AND FifoState = N'VIOLATION')                        AS FifoViolationCount,
-        (SELECT COUNT(DISTINCT ISNULL(DocKey, RowKey)) FROM #G WHERE FlowStage = N'QUEUE')                      AS QueueDocCount,
+        (SELECT COUNT(DISTINCT RowKey) FROM #G WHERE FlowStage = N'QUEUE')                                      AS QueueDocCount,
         (SELECT ISNULL(SUM(Qty), 0) FROM #G WHERE FlowStage = N'QUEUE')                                         AS QueueQty,
         (SELECT COUNT(*) FROM dbo.FVN_DeliveryCommandLedger
           WHERE SiteCode = @SiteCode AND OccurredAt >= @RangeStart AND OccurredAt < @RangeEnd)                  AS IssuedDocCount,

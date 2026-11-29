@@ -13,11 +13,13 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
     public sealed class PhieuLuuTruRepository : SqlRepositoryBase, IPhieuLuuTruRepository
     {
-        
+        private readonly ISiteContext _site;
 
-        public PhieuLuuTruRepository(PhieuSqlExecutor db, IUnitOfWork uow) : base(db, uow)
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public PhieuLuuTruRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null) : base(db, uow)
         {
-           
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         #region ═══════════════════════════════════════════════════════════════
@@ -29,7 +31,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return LoadData(
                 @"SELECT MAHANG, GIOGIAO, SOLUONG " +
                 "FROM dbo.FVN_LUUPHIEUGIAOHANG " +
-                "WHERE NHAMAY = @nm AND CAST(NGAYGIAO AS DATE) = @ng",
+                "WHERE SiteCode = @site AND NHAMAY = @nm AND CAST(NGAYGIAO AS DATE) = @ng",
                 new SqlParameter("@nm", nhaMay),
                 new SqlParameter("@ng", ngayGiao));
         }
@@ -66,7 +68,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     ISNULL(PO_NO, '')   AS PO_NO,
                     ISNULL(PO_ITEM, '') AS PO_ITEM
                 FROM dbo.FVN_LUUPHIEUGIAOHANG
-                WHERE NHAMAY = @nm
+                WHERE SiteCode = @site AND NHAMAY = @nm
                   AND NGAYGIAO = @ng
                   AND GIOGIAOFCC = @gg";
 
@@ -133,7 +135,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             const string updateSql = @"
                     UPDATE dbo.FVN_LUUPHIEUGIAOHANG
                     SET LOT = ISNULL(PO_NO, '') + '-' + ISNULL(PO_ITEM, '')
-                    WHERE NHAMAY = @nm
+                    WHERE SiteCode = @site AND NHAMAY = @nm
                       AND NGAYGIAO = @ng
                       AND GIOGIAOFCC = @gg
                       AND (LOT IS NULL OR LOT = '')
@@ -157,7 +159,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             const string countSql = @"
                     SELECT COUNT(*)
                     FROM dbo.FVN_LUUPHIEUGIAOHANG
-                    WHERE NHAMAY = @nm
+                    WHERE SiteCode = @site AND NHAMAY = @nm
                       AND NGAYGIAO = @ng
                       AND GIOGIAOFCC = @gg
                       AND LOT IS NOT NULL
@@ -203,7 +205,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             const string sql = @"
             UPDATE dbo.FVN_LUUPHIEUGIAOHANG
             SET TTPHIEU = @gc
-            WHERE NHAMAY = @nm
+            WHERE SiteCode = @site AND NHAMAY = @nm
               AND NGAYGIAO = @ng
               AND GIOGIAOFCC = @gg
               AND STT = @stt";
@@ -229,7 +231,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 new SqlParameter(
                     "@stt",
-                    stt));
+                    stt),
+
+                new SqlParameter("@site", _site.SiteCode));
         }
         public Dictionary<string, int> LoadTonKhoBatch(List<string> maHangList)
         {
@@ -238,7 +242,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             DataTable tonDt = Db.LoadData(
                 $"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON " +
-                $"FROM dbo.vFVN_STOCKTP WHERE PART IN ({inClause}) GROUP BY PART");
+                $"FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND PART IN ({inClause}) GROUP BY PART",
+                new SqlParameter("@site", _site.SiteCode));
 
             var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (DataRow row in tonDt.Rows)

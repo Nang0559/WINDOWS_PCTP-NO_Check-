@@ -11,7 +11,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
     public sealed class PhieuValidationRepository : SqlRepositoryBase, IPhieuValidationRepository
     {
-        public PhieuValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow) : base(db, uow) { }
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public PhieuValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null) : base(db, uow)
+        {
+            _site = site ?? AppSettingsSiteContext.Default;
+        }
 
         /// <summary>
         /// Authoritative FIFO re-check immediately before CNK.
@@ -33,7 +40,8 @@ SELECT
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
 INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.ItemCode = tmp.MAHANG
+    ON cfg.SiteCode = @site
+   AND cfg.PartNo = tmp.MAHANG
    AND ISNULL(cfg.EnforceFifo, 0) = 1
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
@@ -51,7 +59,8 @@ SELECT
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
-WHERE PART = @ma
+WHERE SiteCode = @site
+  AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
   AND LEN(ISNULL(LOT, '')) >= {keyLen}
 GROUP BY PART, LEFT(LOT, {keyLen})
@@ -378,7 +387,7 @@ ORDER BY
 
             var maHangList = rows.Select(r => r.MaHang).Distinct().ToList();
             string inClause = string.Join(",", maHangList.Select(m => $"'{SqlHelper.Esc(m)}'"));
-            DataTable tonDt = LoadData($"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON FROM dbo.vFVN_STOCKTP WHERE PART IN ({inClause}) GROUP BY PART");
+            DataTable tonDt = LoadData($"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND PART IN ({inClause}) GROUP BY PART");
             var tonMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (DataRow row in tonDt.Rows) tonMap[row["PART"].ToString().Trim()] = Convert.ToInt32(row["TONG_TON"]);
 

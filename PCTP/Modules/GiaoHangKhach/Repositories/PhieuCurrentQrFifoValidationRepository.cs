@@ -15,9 +15,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     /// </summary>
     internal sealed class PhieuCurrentQrFifoValidationRepository : SqlRepositoryBase
     {
-        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow)
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public List<FifoViolation> Check(string tmpTable, string docQRTable)
@@ -39,7 +44,8 @@ SELECT
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
 INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.ItemCode = tmp.MAHANG
+    ON cfg.SiteCode = @site
+   AND cfg.PartNo = tmp.MAHANG
    AND ISNULL(cfg.EnforceFifo, 0) = 1
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
@@ -65,7 +71,8 @@ SELECT
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
-WHERE PART = @ma
+WHERE SiteCode = @site
+  AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
   AND LEN(ISNULL(LOT, '')) >= {keyLen}
 GROUP BY PART, LEFT(LOT, {keyLen})

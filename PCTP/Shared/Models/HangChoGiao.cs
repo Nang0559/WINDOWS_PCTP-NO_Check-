@@ -30,9 +30,6 @@ namespace PCTP.Modules.XuLyHangLoi.Models
         /// </summary>
         public string MaHang { get; set; }
 
-        /// <summary>Khóa phiếu giao (Site|ngày giao|giờ giao|PO_NO|PO_ITEM); null nếu chưa biết đơn giao.</summary>
-        public string DeliveryKey { get; set; }
-
         /// <summary>
         /// Số lượng đã lấy ra khỏi Slot và đang chờ giao.
         /// </summary>

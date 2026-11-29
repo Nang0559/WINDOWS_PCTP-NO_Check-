@@ -17,11 +17,17 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         : SqlRepositoryBase,
           IStockHistoryRepository
     {
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public StockHistoryRepository(
             PhieuSqlExecutor db,
-            IUnitOfWork uow)
+            IUnitOfWork uow,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public void SaveHistory(
@@ -35,6 +41,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
             const string sql = @"
             INSERT INTO dbo.FVN_StockHistory
             (
+                SiteCode,
                 ActionType,
                 ItemCode,
                 TemCode,
@@ -49,6 +56,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
             )
             VALUES
             (
+                @site,
                 @ActionType,
                 @ItemCode,
                 @TemCode,

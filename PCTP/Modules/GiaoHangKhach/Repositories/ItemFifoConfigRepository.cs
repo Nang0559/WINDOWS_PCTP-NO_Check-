@@ -11,23 +11,29 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     public sealed class ItemFifoConfigRepository
      : SqlRepositoryBase, IItemFifoConfigRepository
     {
-        public ItemFifoConfigRepository(PhieuSqlExecutor db, IUnitOfWork uow)
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
+        public ItemFifoConfigRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public DataTable GetAll()
             => LoadData(@"
-            SELECT c.ItemCode, ISNULL(b.Name,'') AS TenHang, c.EnforceFifo,
+            SELECT c.PartNo AS ItemCode, ISNULL(b.Name,'') AS TenHang, c.EnforceFifo,
                    c.UpdatedAt, c.UpdatedBy
             FROM FVN_ItemFifoConfig c
-            LEFT JOIN dbo.vFVN_PCTP_ItemCatalog b ON b.Code = c.ItemCode
-            ORDER BY c.ItemCode");
+            LEFT JOIN dbo.vFVN_PCTP_ItemCatalog b ON b.Code = c.PartNo
+            WHERE c.SiteCode = @site
+            ORDER BY c.PartNo");
 
         public bool GetEnforceFifo(string itemCode)
         {
             object raw = ExecuteScalar(
-                "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE ItemCode = @ma",
+                "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND PartNo = @ma",
                 new SqlParameter("@ma", itemCode));
             return raw != null && raw != DBNull.Value && Convert.ToBoolean(raw);
         }
@@ -45,7 +51,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             try
             {
                 object rawCu = ExecuteScalar(
-                    "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE ItemCode = @ma",
+                    "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND PartNo = @ma",
                     new SqlParameter("@ma", itemCode.Trim()));
                 bool? enforceFifoCu = rawCu == null || rawCu == DBNull.Value
                     ? (bool?)null
@@ -60,20 +66,20 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 ExecuteNonQuery(@"
                 MERGE FVN_ItemFifoConfig AS t
-                USING (SELECT @ma AS ItemCode) AS s ON t.ItemCode = s.ItemCode
+                USING (SELECT @site AS SiteCode, @ma AS PartNo) AS s ON t.SiteCode = s.SiteCode AND t.PartNo = s.PartNo
                 WHEN MATCHED THEN
                     UPDATE SET EnforceFifo = @ef, UpdatedAt = GETDATE(), UpdatedBy = @nguoi
                 WHEN NOT MATCHED THEN
-                    INSERT (ItemCode, EnforceFifo, UpdatedAt, UpdatedBy)
-                    VALUES (@ma, @ef, GETDATE(), @nguoi);",
+                    INSERT (SiteCode, PartNo, EnforceFifo, UpdatedAt, UpdatedBy)
+                    VALUES (@site, @ma, @ef, GETDATE(), @nguoi);",
                     new SqlParameter("@ma", itemCode.Trim()),
                     new SqlParameter("@ef", enforceFifo),
                     new SqlParameter("@nguoi", (object)nguoiThucHien ?? DBNull.Value));
 
                 ExecuteNonQuery(@"
                 INSERT INTO FVN_ItemFifoConfig_History
-                    (ItemCode, EnforceFifoCu, EnforceFifoMoi, NguoiThucHien)
-                VALUES (@ma, @efCu, @ef, @nguoi);",
+                    (SiteCode, PartNo, EnforceFifoCu, EnforceFifoMoi, ThoiGian, NguoiThucHien)
+                VALUES (@site, @ma, @efCu, @ef, GETDATE(), @nguoi);",
                     new SqlParameter("@ma", itemCode.Trim()),
                     new SqlParameter("@efCu", (object)enforceFifoCu ?? DBNull.Value),
                     new SqlParameter("@ef", enforceFifo),
@@ -97,7 +103,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             try
             {
                 object rawCu = ExecuteScalar(
-                    "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE ItemCode = @ma",
+                    "SELECT EnforceFifo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND PartNo = @ma",
                     new SqlParameter("@ma", itemCode.Trim()));
 
                 if (rawCu == null || rawCu == DBNull.Value)
@@ -110,14 +116,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 bool enforceFifoCu = Convert.ToBoolean(rawCu);
 
                 ExecuteNonQuery(
-                    "DELETE FROM FVN_ItemFifoConfig WHERE ItemCode = @ma",
+                    "DELETE FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND PartNo = @ma",
                     new SqlParameter("@ma", itemCode.Trim()));
 
                 // Ghi lịch sử việc xóa: EnforceFifoMoi = false coi như "tắt hẳn cấu hình"
                 ExecuteNonQuery(@"
                 INSERT INTO FVN_ItemFifoConfig_History
-                    (ItemCode, EnforceFifoCu, EnforceFifoMoi, NguoiThucHien)
-                VALUES (@ma, @efCu, 0, @nguoi);",
+                    (SiteCode, PartNo, EnforceFifoCu, EnforceFifoMoi, ThoiGian, NguoiThucHien)
+                VALUES (@site, @ma, @efCu, 0, GETDATE(), @nguoi);",
                     new SqlParameter("@ma", itemCode.Trim()),
                     new SqlParameter("@efCu", enforceFifoCu),
                     new SqlParameter("@nguoi", (object)nguoiThucHien ?? DBNull.Value));
@@ -134,8 +140,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         // ★ MỚI — tra cứu lịch sử cho 1 mã hàng, dùng cho UI xem "ai đã đổi gì, khi nào"
         public DataTable GetHistory(string itemCode)
             => LoadData(
-                "SELECT ItemCode, EnforceFifoCu, EnforceFifoMoi, ThoiGian, NguoiThucHien " +
-                "FROM FVN_ItemFifoConfig_History WHERE ItemCode = @ma ORDER BY ThoiGian DESC",
+                "SELECT PartNo AS ItemCode, EnforceFifoCu, EnforceFifoMoi, ThoiGian, NguoiThucHien " +
+                "FROM FVN_ItemFifoConfig_History WHERE SiteCode = @site AND PartNo = @ma ORDER BY ThoiGian DESC",
                 new SqlParameter("@ma", itemCode));
         public DataTable GetDanhSachMaHangKhaDung()
        => 

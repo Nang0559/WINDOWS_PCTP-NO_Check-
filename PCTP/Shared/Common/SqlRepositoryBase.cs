@@ -4,6 +4,9 @@
     using System;
     using System.Data;
     using System.Data.SqlClient;
+    using System.Collections.Generic;
+    using System.Linq;
+    using System.Text.RegularExpressions;
 
     public abstract class SqlRepositoryBase
     {
@@ -19,12 +22,34 @@
             Uow = uow ?? throw new ArgumentNullException(nameof(uow));
         }
 
+        /// <summary>
+        /// Site của repository (null = repository không phân site). Khi khác null và câu SQL có tham số @site mà caller chưa
+        /// truyền, LoadData/ExecuteScalar/ExecuteNonQuery tự thêm @site. Getter chỉ được đọc khi SQL thật sự cần @site,
+        /// nên Site chưa xác định thì ném lỗi (fail-closed), không đoán Site.
+        /// </summary>
+        protected virtual string AmbientSiteCode => null;
+
+        private static readonly Regex SiteParamRegex = new Regex(@"@site\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private SqlParameter[] WithAmbientSite(string sql, SqlParameter[] parameters)
+        {
+            if (string.IsNullOrEmpty(sql) || !SiteParamRegex.IsMatch(sql)) return parameters;
+            if (parameters != null && parameters.Any(p => p != null && string.Equals(p.ParameterName, "@site", StringComparison.OrdinalIgnoreCase)))
+                return parameters;
+            string site = AmbientSiteCode;
+            if (string.IsNullOrWhiteSpace(site)) return parameters;
+            var list = parameters == null ? new List<SqlParameter>() : new List<SqlParameter>(parameters);
+            list.Add(new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site });
+            return list.ToArray();
+        }
+
         protected SqlConnection Connection => Uow.Connection;
         protected SqlTransaction Transaction => Uow.Transaction;
         protected bool HasTransaction => Uow.IsInTransaction;
 
         protected DataTable LoadData(string sql, params SqlParameter[] parameters)
         {
+            parameters = WithAmbientSite(sql, parameters);
             if (!HasTransaction)
                 return Db.LoadData(sql, CloneParameters(parameters));
 
@@ -42,6 +67,7 @@
 
         protected object ExecuteScalar(string sql, params SqlParameter[] parameters)
         {
+            parameters = WithAmbientSite(sql, parameters);
             if (!HasTransaction)
                 return Db.ExecuteScalar(sql, CloneParameters(parameters));
 
@@ -54,6 +80,7 @@
 
         protected int ExecuteNonQuery(string sql, params SqlParameter[] parameters)
         {
+            parameters = WithAmbientSite(sql, parameters);
             if (!HasTransaction)
                 return Db.ExecuteNonQuery(sql, CloneParameters(parameters));
 

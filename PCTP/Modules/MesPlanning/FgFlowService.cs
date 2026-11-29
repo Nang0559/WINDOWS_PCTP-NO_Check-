@@ -113,8 +113,8 @@ namespace PCTP.Modules.MesPlanning
 
     /// <summary>
     /// Khóa phiếu giao = Site | ngày giao (yyyyMMdd) | giờ giao | PO_NO | PO_ITEM. Phải khớp từng ký tự với
-    /// dbo.FVN_fn_DeliveryKey và dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO / HANG_CHO_GIAO).
-    /// Code đưa hàng vào FVN_HangChoGiao dùng hàm này để ghi cột DeliveryKey.
+    /// dbo.FVN_fn_DeliveryKey và dbo.FVN_sys_WorkflowKeyDefinition (PHIEU_GIAO).
+    /// Chỉ dùng cho đơn/phiếu giao; hàng chờ giao không gắn đơn nên không mang khóa này.
     /// </summary>
     public static class DeliveryKey
     {

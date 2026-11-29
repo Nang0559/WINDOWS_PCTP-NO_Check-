@@ -42,12 +42,15 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// ghi vào 1 bảng TMP với cùng 1 schema, không nên tự SQL riêng ở đây nữa.
         /// </summary>
         private readonly IPhieuTmpRepository _phieuTmpRepo;
+        private readonly ISiteContext _site;
 
         public TableOrderRepo(
             PhieuSqlExecutor db,
             IPhieuTmpRepository phieuTmpRepo,
-            IIFSRepository ifsRepo = null)
+            IIFSRepository ifsRepo = null,
+            ISiteContext site = null)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _phieuTmpRepo = phieuTmpRepo ?? throw new ArgumentNullException(nameof(phieuTmpRepo));
             _ifsRepo = ifsRepo ?? IFSRepository.Create();
@@ -321,7 +324,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 object result = _db.ExecuteScalar(
                     @"SELECT ISNULL(SUM(slconlai), 0)
                   FROM dbo.vFVN_STOCKTP
-                  WHERE part = @MaHang
+                  WHERE SiteCode = @site
+                    AND part = @MaHang
                     AND slconlai > 0",
                     new SqlParameter(
                         "@MaHang",
@@ -329,7 +333,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         100)
                     {
                         Value = ma
-                    });
+                    },
+                    new SqlParameter("@site", _site.SiteCode));
 
                 int tonKho =
                     result == null || result == DBNull.Value
