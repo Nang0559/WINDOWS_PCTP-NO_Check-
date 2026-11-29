@@ -245,22 +245,24 @@ BEGIN
     WHERE v.SiteCode = @SiteCode AND v.StockState = N'AVAILABLE' AND v.SlotIsActive = 1
     GROUP BY v.SiteCode, v.PartNo, v.MaterialLotId, v.LotNo, v.ManufacturedDate;
 
-    /* ---- IFS delivery order lines (MP + SP snapshots) in the date range */
+    /* ---- IFS delivery order lines (MP + SP snapshots) in the date range.
+       The raw text column is aliased NgayGiaoRaw: SQL Server column names are case-insensitive, so keeping NGAYGIAO next to the
+       parsed NgayGiao made SELECT l.*, d.NgayGiao INTO #L fail with "Column names in each table must be unique". */
     SELECT x.* INTO #Lines FROM
     (
         SELECT SiteCode, CONVERT(nvarchar(8), N'IFS') AS Src, SnapshotRowId, STT, CUSTOMER_NO, CUA, TRUYEN, NHAMAY,
-               MAHANG, PartNo, TENHANG, SOLUONG, NGAYGIAO, GIOGIAO, STATUSDOC, LOT, PO_NO, PO_ITEM
+               MAHANG, PartNo, TENHANG, SOLUONG, NGAYGIAO AS NgayGiaoRaw, GIOGIAO, STATUSDOC, LOT, PO_NO, PO_ITEM
         FROM dbo.FVN_IFSPHIEUGIAOHANG WHERE SiteCode = @SiteCode
         UNION ALL
         SELECT SiteCode, N'IFS_SP', SnapshotRowId, STT, CUSTOMER_NO, CUA, TRUYEN, NHAMAY,
-               MAHANG, PartNo, TENHANG, SOLUONG, NGAYGIAO, GIOGIAO, STATUSDOC, LOT, PO_NO, PO_ITEM
+               MAHANG, PartNo, TENHANG, SOLUONG, NGAYGIAO AS NgayGiaoRaw, GIOGIAO, STATUSDOC, LOT, PO_NO, PO_ITEM
         FROM dbo.FVN_IFSPHIEUGIAOHANG_SP WHERE SiteCode = @SiteCode
     ) x;
 
     SELECT l.*, d.NgayGiao, g.Hh, g.Mm
     INTO #L
     FROM #Lines l
-    CROSS APPLY (SELECT COALESCE(TRY_CONVERT(date, l.NGAYGIAO, 103), TRY_CONVERT(date, l.NGAYGIAO)) AS NgayGiao) d
+    CROSS APPLY (SELECT COALESCE(TRY_CONVERT(date, l.NgayGiaoRaw, 103), TRY_CONVERT(date, l.NgayGiaoRaw)) AS NgayGiao) d
     CROSS APPLY (SELECT REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(l.GIOGIAO, N''))), N'''', N''), N'H', N''), N'h', N''), N' ', N'') AS G) s
     CROSS APPLY (SELECT
             CASE WHEN s.G = N'' OR s.G LIKE N'%,%' OR s.G LIKE N'%+%' THEN NULL
