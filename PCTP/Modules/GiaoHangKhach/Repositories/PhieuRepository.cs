@@ -166,6 +166,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         private List<FifoViolation> EvaluateCurrentQrFifoViolations(string tmpTable, string docQRTable)
         {
             const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
+            const int fullKeyLen = PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED;
             var result = new List<FifoViolation>();
 
             DataTable selectedRows = _db.LoadData($@"
@@ -233,7 +234,7 @@ ORDER BY tmp.MAHANG, tmp.STT;",
 
                 DataTable fifoRows = _db.LoadData($@"
 SELECT
-    LEFT(LOT, {keyLen}) AS LOTKEY,
+    CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END AS LOTKEY,
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
@@ -241,17 +242,17 @@ WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
   AND LEN(ISNULL(LOT, '')) >= {keyLen}
-GROUP BY PART, LEFT(LOT, {keyLen})
+GROUP BY PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END
 ORDER BY
-    LEFT(LEFT(LOT, {keyLen}), 6),
-    CASE SUBSTRING(LEFT(LOT, {keyLen}), 12, 1)
+    LEFT(CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END, 6),
+    CASE SUBSTRING(CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END, 12, 1)
         WHEN '0' THEN 0
         WHEN '1' THEN 1
         WHEN '2' THEN 2
         WHEN '3' THEN 3
         ELSE 9
     END,
-    LEFT(LOT, {keyLen});",
+    CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END;",
                     new SqlParameter("@ma", maHang),
                     new SqlParameter("@site", _site.SiteCode));
 
