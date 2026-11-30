@@ -252,6 +252,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (candidates.Count == 0) return new DataTable();
 
             const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
+            const int fullKeyLen = PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED;
             var names = new List<string>();
             var parameters = new List<SqlParameter>
             {
@@ -267,12 +268,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sql = $@"
 ;WITH StockLot AS
 (
-    SELECT PART, LEFT(LOT, {keyLen}) AS LOTKEY, MIN(LOT) AS LOTDISPLAY,
+    SELECT PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END AS LOTKEY, MIN(LOT) AS LOTDISPLAY,
            SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
     FROM dbo.vFVN_STOCKTP
     WHERE SiteCode = @site AND PART IN ({string.Join(",", names)})
       AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
-    GROUP BY PART, LEFT(LOT, {keyLen})
+    GROUP BY PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END
 ),
 Fifo AS
 (
