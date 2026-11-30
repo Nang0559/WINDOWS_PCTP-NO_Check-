@@ -22,6 +22,13 @@ namespace PCTP.Modules.MesPlanning
             _transitions = transitions ?? throw new ArgumentNullException(nameof(transitions));
         }
 
+        /// <summary>Read-only composition for timeline/report entry points; transition methods remain unavailable.</summary>
+        public ProductionWorkflowService(IProductionWorkflowRepository repository)
+        {
+            _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            _transitions = null;
+        }
+
         public DataTable TransitionPlan(long planId, int fromStatus, int toStatus, string actor, string reason = null)
         {
             actor = AuthorizationGuard.ActorCode;
@@ -126,6 +133,8 @@ namespace PCTP.Modules.MesPlanning
         {
             if (entityId <= 0) throw new ArgumentException("EntityId không hợp lệ.");
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("ActorCode là bắt buộc.");
+            if (_transitions == null)
+                throw new InvalidOperationException("Service này được khởi tạo chỉ đọc; không được thực hiện workflow transition.");
             if (fromStatus == toStatus) throw new ArgumentException("Không tạo transition khi trạng thái không thay đổi.");
             _transitions.EnsureCanTransition(processCode, fromStatus, toStatus);
             return _repository.Transition(entityType, entityId, relatedId, fromStatus, toStatus,
