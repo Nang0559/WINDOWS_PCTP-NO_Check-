@@ -481,7 +481,7 @@ namespace PCTP
 
         private void accordionControlElement29_Click(object sender, EventArgs e)
         {
-            FormWindowManager.ShowSingle(this, () => new ComaparePart());
+            // ComparePart thủ công đã nghỉ; ánh xạ mã giao hàng do IFS Sales Part quyết định.
         }
 
         private void InGhepLot_Click(object sender, EventArgs e) { }
