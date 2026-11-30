@@ -404,6 +404,12 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("new DeliveryStockResolverFifo().Load(site, allFactoryParts)", tableOrder);
         Assert.Contains("NGUYENNHAN", tableOrder);
         Assert.Contains("allCandidates.Where(x => !x.IsUsable)", tableOrder);
+
+        string ymvn = Read("src/GIAOHANGYMN.cs");
+        Assert.Contains("_stockParts.ResolveCandidates", ymvn);
+        Assert.Contains("mappingWarning", ymvn);
+        Assert.Contains("reason ?? string.Empty", ymvn);
+        Assert.Contains("NguyenNhanThieu", Read("GIAOHANGYMN.Designer.source.cs"));
     }
 
     [Fact]
