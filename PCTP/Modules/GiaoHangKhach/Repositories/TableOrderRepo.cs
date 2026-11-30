@@ -316,33 +316,63 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             DataTable giao = _db.LoadData(sqlGiao);
 
-            // Part_no của Purchase_Order_YMVN là mã KHÁCH; vFVN_STOCKTP.PART là mã NHÀ MÁY (migration 101).
-            // Không tra được / nhiều mã nhà máy / cần quy đổi đơn vị thì không đoán: tồn = 0, toàn bộ số lượng là hàng thiếu.
-            // Hai mã khách cùng một mã nhà máy dùng chung một tồn (trừ dần, không tính hai lần).
+            // Part_no của Purchase_Order_YMVN là mã KHÁCH; tồn PART là mã NHÀ MÁY.
+            // Preview cộng tồn của toàn bộ tập Inventory Part hợp lệ; không chọn PartNo thực giao ở đây.
             string site = _site.SiteCode;
             var resolver = new DeliveryStockPartResolver();
-            var resolved = resolver.ResolveMany(site, YmvnCustomerNo, giao.AsEnumerable().Select(x => x["MAHANG"]?.ToString()));
-            var tonConLai = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), true);
-            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
-                System.Diagnostics.Trace.TraceWarning("LoadHangThieuYMVN: " + bad.Message);
+            Func<string, string> normalizeCustomerPart = value => (value ?? string.Empty).Trim()
+                .Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
+
+            var candidatesByCustomerPart = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string customerPart in giao.AsEnumerable()
+                .Select(x => (x["MAHANG"]?.ToString() ?? string.Empty).Trim())
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string key = normalizeCustomerPart(customerPart);
+                if (candidatesByCustomerPart.ContainsKey(key)) continue;
+                var candidates = resolver.ResolveCandidates(site, YmvnCustomerNo, customerPart)
+                    .Where(x => x.IsUsable)
+                    .Select(x => x.StockPartNo)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                candidatesByCustomerPart[key] = candidates;
+                if (candidates.Count == 0)
+                    System.Diagnostics.Trace.TraceWarning("LoadHangThieuYMVN: " + resolver.Resolve(site, YmvnCustomerNo, customerPart).Message);
+            }
+
+            var allFactoryParts = candidatesByCustomerPart.Values.SelectMany(x => x)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var stockOnHand = resolver.StockOnHand(site, allFactoryParts, true);
+            var stockRemaining = new Dictionary<string, int>(stockOnHand, StringComparer.OrdinalIgnoreCase);
 
             foreach (DataRow r in giao.Rows)
             {
                 string ma = (r["MAHANG"]?.ToString() ?? "").Trim();
                 int slGiao = DbValueHelper.SafeInt(r["SLGIAO"]);
-
-                int tonKho = 0;
-                StockPartResolution res;
-                if (resolved.TryGetValue(ma, out res) && res.IsUsable)
+                List<string> parts;
+                if (!candidatesByCustomerPart.TryGetValue(normalizeCustomerPart(ma), out parts) || parts.Count == 0)
                 {
-                    int con;
-                    tonConLai.TryGetValue(res.StockPartNo, out con);
-                    tonKho = Math.Max(con, 0);
-                    tonConLai[res.StockPartNo] = Math.Max(con - slGiao, 0);
+                    dt.Rows.Add(ma, slGiao, 0, slGiao);
+                    continue;
                 }
 
-                if (slGiao > tonKho)
-                    dt.Rows.Add(ma, slGiao, tonKho, slGiao - tonKho);
+                int tonKho = parts.Sum(p => stockRemaining.TryGetValue(p, out int qty) ? Math.Max(qty, 0) : 0);
+                int allocated = Math.Min(slGiao, tonKho);
+                int remainingToAllocate = allocated;
+                foreach (string partNo in parts.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (remainingToAllocate <= 0) break;
+                    int onHand;
+                    if (!stockRemaining.TryGetValue(partNo, out onHand)) onHand = 0;
+                    int take = Math.Min(Math.Max(onHand, 0), remainingToAllocate);
+                    stockRemaining[partNo] = onHand - take;
+                    remainingToAllocate -= take;
+                }
+
+                if (slGiao > allocated)
+                    dt.Rows.Add(ma, slGiao, allocated, slGiao - allocated);
             }
 
             return dt;
