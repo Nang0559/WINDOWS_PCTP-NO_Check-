@@ -311,7 +311,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (_repo.CheckFactoryPartLot(factoryPartNo, lotNo))
                 return null;
 
-            return $"Mã nhà máy FCC [{factoryPartNo}] không khớp LOT MES [{lotNo}] hoặc LOT không tồn tại/không duy nhất tại Site.";
+            return $"Mã nhà máy FCC [{factoryPartNo}] không khớp PART của LOT [{lotNo}] trong StockTP, hoặc LOT không tồn tại/không duy nhất/hết tồn tại tại Site. Nếu LOT có liên kết MES, PartNo MES cũng phải khớp.";
         }
 
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)
