@@ -190,9 +190,11 @@ public sealed class DeliveryStockPartThreeLayerTests
 
         // Composite LOTs are parsed using the shared LOT parser and each token must identify one MES LOT.
         Assert.Contains("ParseCompositeLotTolerant(lotNo, null)", repository);
-        Assert.Contains("COUNT(DISTINCT MaterialLotId) = 1", repository);
-        Assert.Contains("COUNT(DISTINCT PartNo) = 1", repository);
-        Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exact)", repository);
+        Assert.Contains("dbo.vFVN_STOCKTP", repository);
+        Assert.Contains("COUNT(DISTINCT PART) AS PartCount", repository);
+        Assert.Contains("m.LotCount = 0 OR", repository); // MES genealogy is checked when linked; legacy StockTP LOTs remain valid
+        Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exactStock)", repository);
+        Assert.Contains("COUNT(DISTINCT MaterialLotId) AS LotCount", repository);
         Assert.Contains("GetSearchKey(allocation.LotNo)", repository);
     }
 
