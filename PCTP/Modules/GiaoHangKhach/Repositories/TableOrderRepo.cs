@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using PCTP.Modules.GiaoHangKhach;
 using PCTP.ClassSQL;
 using PCTP.Domain.Interfaces;
 using PCTP.FuctionMain;
