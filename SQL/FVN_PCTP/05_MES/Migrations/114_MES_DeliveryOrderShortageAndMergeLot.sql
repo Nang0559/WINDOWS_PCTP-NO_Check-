@@ -290,8 +290,8 @@ BEGIN
         SELECT N','+LOT+N'-'+CONVERT(nvarchar(20),Qty)
         FROM #LotQty ORDER BY LOT
         FOR XML PATH(N''),TYPE).value(N'.',N'nvarchar(max)'),1,1,N'');
-    IF LEN(@mergedLot)>1000
-        THROW 52178,N'Chuỗi LOT ghép vượt 1000 ký tự; không ghi cắt cụt.',1;
+    IF LEN(@mergedLot)>500
+        THROW 52178,N'Chuỗi LOT ghép vượt 500 ký tự (giới hạn cột lịch sử giao hàng); không ghi cắt cụt.',1;
 
     UPDATE dbo.FVN_DeliveryTmpLine
     SET LOT=@mergedLot,PartNo=COALESCE(PartNo,@partNo),TTPHIEU=N'Đã Thống Kê QR',STATUSDOC=N'OK'
