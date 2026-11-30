@@ -72,7 +72,7 @@ namespace PCTP.Modules.GiaoHangKhach
 
                 DataTable qrRows = Query(
                     "SELECT QrRowId,ISNULL(SLTEMFCC,0) AS QrQty,PartNoFcc FROM dbo." + qrTable +
-                    " WHERE SiteCode=@site AND MAHANGFCC=@customerPart AND STTBAN=@stt AND KETQUA=N'DG' AND PartNoFcc=@part",
+                    " WHERE SiteCode=@site AND MAHANGFCC=@customerPart AND STTBAN=@stt AND KETQUA=N'DG' AND PartNoFcc=@part ORDER BY QrRowId",
                     P("@site", 30, _siteCode), P("@customerPart", 100, customerPart),
                     new SqlParameter("@stt", SqlDbType.Int) { Value = stt }, P("@part", 100, partNo));
                 int qrTotal = 0;
@@ -143,7 +143,7 @@ namespace PCTP.Modules.GiaoHangKhach
                 allocations.Add(new DeliveryPartAllocation(part.PartNo, part.Model, part.Gear, lotAllocations, part.QrKeys));
             }
 
-            string digest = Sha256(_siteCode + "|" + deliveryKind + "|" + customerNo.Trim() + fingerprint);
+            string digest = Sha256(_siteCode + "|" + deliveryKind + "|" + qrStream + "|" + customerNo.Trim() + fingerprint);
             string businessKey = "FVN-DELIVERY-" + digest;
             string reference = "FVN/" + deliveryKind + "/" + customerNo.Trim() + "/" + digest.Substring(0, 24);
             var command = new DeliveryStockCommand(businessKey, customerNo.Trim(), reference, performedBy.Trim(),
