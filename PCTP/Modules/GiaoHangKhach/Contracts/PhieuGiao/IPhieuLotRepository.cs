@@ -30,6 +30,7 @@ namespace PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao
         DataTable LoadGhepLot(string tmpTable, string ifsTable, bool useGear, string configuredTmpTable = null, string viewTablePrefix = null);
         DataTable LoadGhepLotYMVN(string tmpTable, string configuredTmpTable, string viewTablePrefix);
         DataTable GetDanhSachLotTuKho(string maHang);
+        DataTable GetDanhSachLotTuKhoByFactoryPart(string factoryPartNo);
 
         string GetLotNo(string maHang, int stt, int dem, int slGiao,
             string docQRTable = "DOCQRCODE", string tmpTable = "TMPPHIEUGIAOHANG");
