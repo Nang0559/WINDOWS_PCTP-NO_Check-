@@ -347,7 +347,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             var stockOnHand = resolver.StockOnHand(site, allFactoryParts, true);
             var stockRemaining = new Dictionary<string, int>(stockOnHand, StringComparer.OrdinalIgnoreCase);
 
-            foreach (DataRow r in giao.Rows)
+            foreach (DataRow r in giao.AsEnumerable().OrderBy(x => normalizeCustomerPart(x["MAHANG"]?.ToString()), StringComparer.OrdinalIgnoreCase))
             {
                 string ma = (r["MAHANG"]?.ToString() ?? "").Trim();
                 int slGiao = DbValueHelper.SafeInt(r["SLGIAO"]);
