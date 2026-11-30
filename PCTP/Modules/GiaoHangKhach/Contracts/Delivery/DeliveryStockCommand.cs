@@ -14,6 +14,7 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
         public string CustomerCode { get; private set; }
         public string DeliveryReference { get; private set; }
         public string PerformedBy { get; private set; }
+        public string DeliveryKind { get; private set; }
         public DateTime OccurredAt { get; private set; }
         public IList<DeliveryPartAllocation> Parts { get; private set; }
         /// <summary>TMPPHIEUGIAOHANG.STT rows closed by this command; all commit or none (F-Y4).</summary>
@@ -26,12 +27,16 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
             string performedBy,
             DateTime occurredAt,
             IEnumerable<DeliveryPartAllocation> parts,
-            IEnumerable<int> pendingStt)
+            IEnumerable<int> pendingStt,
+            string deliveryKind = "NORMAL")
         {
             BusinessKey = Required(businessKey, nameof(businessKey));
             CustomerCode = Required(customerCode, nameof(customerCode));
             DeliveryReference = Required(deliveryReference, nameof(deliveryReference));
             PerformedBy = Required(performedBy, nameof(performedBy));
+            DeliveryKind = Required(deliveryKind, nameof(deliveryKind)).ToUpperInvariant();
+            if (DeliveryKind != "NORMAL" && DeliveryKind != "SP" && DeliveryKind != "DB" && DeliveryKind != "CUSTOMER")
+                throw new ArgumentException("DeliveryKind must be NORMAL, SP, DB or CUSTOMER.", nameof(deliveryKind));
             OccurredAt = occurredAt;
             var copy = (parts ?? Enumerable.Empty<DeliveryPartAllocation>()).ToList();
             if (copy.Count == 0 || copy.Any(x => x == null))
