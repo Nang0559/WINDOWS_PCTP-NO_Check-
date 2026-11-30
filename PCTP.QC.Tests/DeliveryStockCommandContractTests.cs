@@ -55,6 +55,20 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Command_CarriesValidatedDeliveryKindForCanonicalPendingGate()
+        {
+            var normal = Build(new[] { Part("PART-A", 1) }, new[] { 1 });
+            Assert.Equal("NORMAL", normal.DeliveryKind);
+
+            var sp = new DeliveryStockCommand("SP:1", "HVN", "SP-1", "operator",
+                DateTime.UtcNow, new[] { Part("PART-A", 1) }, new[] { 1 }, "SP");
+            Assert.Equal("SP", sp.DeliveryKind);
+
+            Assert.Throws<ArgumentException>(() => new DeliveryStockCommand("X", "HVN", "X", "operator",
+                DateTime.UtcNow, new[] { Part("PART-A", 1) }, new[] { 1 }, "LEGACY-TABLE-NAME"));
+        }
+
+        [Fact]
         public void Command_RequiresDistinctPositivePendingStt()
         {
             var parts = new[] { Part("PART-A", 1) };
