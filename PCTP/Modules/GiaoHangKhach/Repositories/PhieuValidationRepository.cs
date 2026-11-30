@@ -12,6 +12,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     public sealed class PhieuValidationRepository : SqlRepositoryBase, IPhieuValidationRepository
     {
         private readonly ISiteContext _site;
+        private readonly string _customerNo;
 
         protected override string AmbientSiteCode => _site.SiteCode;
 
@@ -323,11 +324,10 @@ ORDER BY
             return int.TryParse(value, out int result) && (result == 1 || result == 2);
         }
 
-        public bool KiemTraMaTrongPhieu(string maHang, string tenBan)
+        /// <summary>Legacy signature retained for callers; now performs the same customer-scoped IFS/MES FCC validation.</summary>
+        public bool KiemTraMaTrongPhieu(string factoryPartNo, string tenBan)
         {
-            Db.ValidateTableName(tenBan);
-            object raw = Db.ExecuteScalar($"SELECT COUNT(*) FROM [{tenBan}] WHERE MAHANG = @ma", new SqlParameter("@ma", maHang ?? (object)DBNull.Value));
-            return DbValueHelper.SafeInt(raw) > 0;
+            return KiemTraMaTrongPhieu(factoryPartNo, tenBan, _customerNo);
         }
 
         /// <summary>
