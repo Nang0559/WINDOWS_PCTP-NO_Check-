@@ -306,6 +306,25 @@ ORDER BY
             return DbValueHelper.SafeInt(raw) > 0;
         }
 
+        /// <summary>
+        /// FCC label supplies the factory Inventory Part; the order grid MAHANG is the customer part.
+        /// Accept only when at least one row in this customer's order resolves through IFS + MES variants to the scanned factory code.
+        /// </summary>
+        public bool KiemTraMaTrongPhieu(string factoryPartNo, string tenBan, string customerNo)
+        {
+            Db.ValidateTableName(tenBan);
+            if (string.IsNullOrWhiteSpace(factoryPartNo) || string.IsNullOrWhiteSpace(customerNo) || string.IsNullOrWhiteSpace(AmbientSiteCode))
+                return false;
+
+            object raw = Db.ExecuteScalar(
+                $"SELECT COUNT(*) FROM [{tenBan}] AS o WHERE EXISTS " +
+                "(SELECT 1 FROM MES.fn_FVN_DeliveryPartCheck(@site, @customer, o.MAHANG, @factory) AS p WHERE p.CheckStatus = 'MATCH')",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = AmbientSiteCode },
+                new SqlParameter("@customer", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
+                new SqlParameter("@factory", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() });
+            return DbValueHelper.SafeInt(raw) > 0;
+        }
+
         public DataTable GetDanhSachTrungMaSl(string maHang, int sl, PhieuTableSet tables)
         {
             if (tables == null) throw new ArgumentNullException(nameof(tables));
