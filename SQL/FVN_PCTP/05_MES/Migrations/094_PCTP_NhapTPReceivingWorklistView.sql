@@ -13,33 +13,52 @@
    MODEL         = dbo.FVN_PartOperationalProfile.ModelCode (034 returned NULL).
  NOT ported (needs an owner decision, see the hand-over note): legacy branch 2 (customer returns, stocktptrahang) and branch 3
  (stock of part numbers no longer produced). SL_DA_TRA is 0 and LY_DO_TRA is NULL, as in 034.
- SQL Server 2016 SP1+. Re-runnable. Apply after 034 and 093.
+ SQL Server 2016 (no CREATE OR ALTER needed). Re-runnable (drops and recreates the view). Apply after 034 and 093.
  Rollback: DROP VIEW dbo.vFVN_NhapTP;  DELETE MES.FVN_SchemaMigration WHERE MigrationVersion = '094';
 */
 SET NOCOUNT ON;
 GO
+DECLARE @missing nvarchar(max) = N'';
 IF DB_NAME() <> N'FVN_PCTP'
-   OR OBJECT_ID(N'MES.FVN_ProductionLot', N'U') IS NULL OR OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOrder', N'U') IS NULL OR OBJECT_ID(N'MES.FVN_InventoryBalance', N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_InventoryTransaction', N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL
-   OR OBJECT_ID(N'dbo.FVN_PartOperationalProfile', N'U') IS NULL OR OBJECT_ID(N'IFS.FVN_InventoryPart', N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
+    SET @missing += N' [database must be FVN_PCTP]';
+ELSE IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
+    SET @missing += N' [MES.FVN_SchemaMigration]';
+ELSE
 BEGIN
-    RAISERROR(N'Migration 094 must run in FVN_PCTP after migrations 015 and 034. Nothing was changed.', 16, 1);
+    /* migrations that create the objects used below: 015 = FVN_STOCKTP / PartOperationalProfile, 034 = ProductionLot */
+    IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '015') SET @missing += N' [migration 015 not applied]';
+    IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '034') SET @missing += N' [migration 034 not applied]';
+    IF OBJECT_ID(N'MES.FVN_ProductionLot', N'U') IS NULL          SET @missing += N' [MES.FVN_ProductionLot]';
+    IF OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NULL            SET @missing += N' [MES.FVN_MaterialLot]';
+    IF OBJECT_ID(N'MES.FVN_ProductionOrder', N'U') IS NULL        SET @missing += N' [MES.FVN_ProductionOrder]';
+    IF OBJECT_ID(N'MES.FVN_InventoryBalance', N'U') IS NULL       SET @missing += N' [MES.FVN_InventoryBalance]';
+    IF OBJECT_ID(N'MES.FVN_InventoryTransaction', N'U') IS NULL   SET @missing += N' [MES.FVN_InventoryTransaction]';
+    IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL                SET @missing += N' [dbo.FVN_STOCKTP]';
+    IF OBJECT_ID(N'dbo.FVN_PartOperationalProfile', N'U') IS NULL SET @missing += N' [dbo.FVN_PartOperationalProfile]';
+    IF OBJECT_ID(N'IFS.FVN_InventoryPart', N'U') IS NULL          SET @missing += N' [IFS.FVN_InventoryPart]';
+END
+IF @missing <> N''
+BEGIN
+    DECLARE @msg nvarchar(2000) = N'Migration 094 prerequisites missing:' + @missing + N'. Nothing was changed. Run 05_MES/Diagnostics/094_PrerequisiteCheck.sql, apply the missing migrations in order, then re-run 094.';
+    RAISERROR(@msg, 16, 1);
     SET NOEXEC ON;
 END
 GO
 
-CREATE OR ALTER VIEW dbo.vFVN_NhapTP
+IF OBJECT_ID(N'dbo.vFVN_NhapTP', N'V') IS NOT NULL DROP VIEW dbo.vFVN_NhapTP;   -- re-runnable without CREATE OR ALTER (re-grant SELECT if you had granted it)
+GO
+/* Views bind their tables at compile time even under SET NOEXEC ON, so the CREATE is dynamic: when a prerequisite is missing it is skipped. */
+EXEC(N'
+CREATE VIEW dbo.vFVN_NhapTP
 AS
 SELECT
     CONVERT(int, pl.ProductionLotId)                                   AS STT,
     ml.LotNo                                                           AS FIND,
     ml.LotNo                                                           AS LOT_NO,
-    CONVERT(nvarchar(100), COALESCE(NULLIF(RTRIM(pp.ModelCode), N''), N'')) AS MODEL,
+    CONVERT(nvarchar(100), COALESCE(NULLIF(RTRIM(pp.ModelCode), N''''), N'''')) AS MODEL,
     ip.Description                                                     AS TEN_SAN_PHAM,
     ml.PartNo                                                          AS MA_SAN_PHAM,
-    TRY_CONVERT(int, LEFT(ISNULL(o.ShiftCode, N''), 1))                AS CA_SAN_XUAT,
+    TRY_CONVERT(int, LEFT(ISNULL(o.ShiftCode, N''''), 1))                AS CA_SAN_XUAT,
     ISNULL(o.ProductionDate, ml.ManufacturedDate)                      AS NGAY_SAN_XUAT,
     CONVERT(int, CASE WHEN ISNULL(pl.FinalGoodQty, pl.GoodQty) > 2147483647
                       THEN 2147483647 ELSE ISNULL(pl.FinalGoodQty, pl.GoodQty) END) AS SL_DA_SAN_XUAT,
@@ -48,7 +67,7 @@ SELECT
     CONVERT(int, 0)                                                    AS SL_DA_TRA,
     CAST(NULL AS nvarchar(250))                                        AS LY_DO_TRA,
     CONVERT(int, ISNULL(bal.OnHandQty, 0))                             AS TON_KHO_TP,
-    CAST(N'' AS nvarchar(50))                                          AS SL_SE_NHAP,
+    CAST(N'''' AS nvarchar(50))                                          AS SL_SE_NHAP,
     CONVERT(int, CASE WHEN ISNULL(st.SATUS, 0) = 1 THEN 1 ELSE 0 END) AS KET_THUC_LOT,
     CONVERT(int, ISNULL(st.SLSX, 0))                                   AS SLSX_DA_LUU,
     o.SiteCode                                                         AS SiteCode,
@@ -76,7 +95,7 @@ OUTER APPLY
     SELECT SUM(b.OnHandQty) AS OnHandQty
     FROM MES.FVN_InventoryBalance AS b
     WHERE b.SiteCode = ml.SiteCode AND b.PartNo = ml.PartNo
-      AND b.MaterialLotId = ml.MaterialLotId AND b.StockState = 'AVAILABLE'
+      AND b.MaterialLotId = ml.MaterialLotId AND b.StockState = ''AVAILABLE''
 ) AS bal
 OUTER APPLY
 (
@@ -84,9 +103,10 @@ OUTER APPLY
     FROM MES.FVN_InventoryTransaction AS t
     WHERE t.SiteCode = ml.SiteCode AND t.PartNo = ml.PartNo
       AND t.MaterialLotId = ml.MaterialLotId
-      AND t.MovementType = 'PROD_RECEIPT' AND t.ReferenceType = 'NHAP_TP'
+      AND t.MovementType = ''PROD_RECEIPT'' AND t.ReferenceType = ''NHAP_TP''
 ) AS rcv
-WHERE pl.IsFinishedProduct = 1 AND o.Status = 'COMPLETED';
+WHERE pl.IsFinishedProduct = 1 AND o.Status = ''COMPLETED''
+');
 GO
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '094')

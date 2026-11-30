@@ -8,7 +8,7 @@
      Slot/Rack/Warehouse on SlotId/RackId/WarehouseId only, but their keys are (SiteCode, Id) since migration 014, so with
      two Sites it could attach a slot of the wrong Site.
    * The 13-character LOT root rule (LEFT(LOT,13) must map to ONE physical LOT) is evaluated inside the requested Site only.
- Read-only. SQL Server 2016 SP1+ (CREATE OR ALTER). Re-runnable.
+ Read-only. SQL Server 2016 (no CREATE OR ALTER needed). Re-runnable (drops and recreates the procedure).
  Rollback: DROP PROCEDURE dbo.usp_FVN_Report_CurrentStock;  DELETE MES.FVN_SchemaMigration WHERE MigrationVersion = '093';
  C# caller: CurrentStockRepository passes @SiteCode (same commit).
  Apply after 092.
@@ -26,7 +26,9 @@ BEGIN
 END
 GO
 
-CREATE  PROCEDURE dbo.usp_FVN_Report_CurrentStock
+IF OBJECT_ID(N'dbo.usp_FVN_Report_CurrentStock', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_FVN_Report_CurrentStock;   -- re-runnable without CREATE OR ALTER (re-grant EXECUTE if you had granted it)
+GO
+CREATE PROCEDURE dbo.usp_FVN_Report_CurrentStock
     @SiteCode nvarchar(30)
 AS
 BEGIN
