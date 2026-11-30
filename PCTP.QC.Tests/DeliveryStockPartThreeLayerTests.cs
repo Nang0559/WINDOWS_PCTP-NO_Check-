@@ -176,6 +176,9 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.DoesNotContain("TOP (1)", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("MES.FVN_SalesPartInventoryVariant", sql);
         Assert.Contains("MES.vw_FVN_SalesPartInventoryVariantAdmin", sql);
+        Assert.Contains("MES.usp_FVN_SalesPartInventoryVariant_Save", sql);
+        Assert.Contains("MES.usp_FVN_DeliveryPartKey_ResolveFromLots", sql);
+        Assert.Contains("dbo.vFVN_STOCKTP", sql);
     }
 
     [Fact]
@@ -196,6 +199,15 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exactStock)", repository);
         Assert.Contains("COUNT(DISTINCT MaterialLotId) AS LotCount", repository);
         Assert.Contains("GetSearchKey(allocation.LotNo)", repository);
+    }
+
+    [Fact]
+    public void DeliveryLotPicker_UsesAllCustomerScopedFactoryCandidates()
+    {
+        string source = Read("PhieuLotRepository.source.cs");
+        Assert.Contains("resolver.ResolveCandidates(_site.SiteCode, _customerNo, maHang)", source);
+        Assert.Contains("PART IN ({string.Join(",", names)})", source);
+        Assert.DoesNotContain("PART = @ma", source);
     }
 
     [Fact]
