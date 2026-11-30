@@ -147,7 +147,7 @@ namespace PCTP.Modules.GiaoHangKhach
             string businessKey = "FVN-DELIVERY-" + digest;
             string reference = "FVN/" + deliveryKind + "/" + customerNo.Trim() + "/" + digest.Substring(0, 24);
             var command = new DeliveryStockCommand(businessKey, customerNo.Trim(), reference, performedBy.Trim(),
-                DateTime.UtcNow, allocations, pendingStt.Distinct().OrderBy(x => x).ToList(), deliveryKind);
+                DateTime.UtcNow, allocations, pendingStt.Distinct().OrderBy(x => x).ToList(), deliveryKind, qrStream);
             if (command.TotalQuantity != stagedTotal)
                 throw new InvalidOperationException("Command quantity does not equal canonical staging quantity.");
             return command;
