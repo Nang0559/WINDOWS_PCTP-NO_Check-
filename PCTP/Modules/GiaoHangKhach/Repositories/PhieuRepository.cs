@@ -49,7 +49,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _customerNo = cfg == null ? string.Empty : (cfg.CustomerNo ?? string.Empty).Trim();
             _validation = new PhieuValidationRepository(db, uow, _site);
             _tmp = new PhieuTmpRepository(db, uow);
-            _lot = new PhieuLotRepository(db, uow, _site);
+            _lot = new PhieuLotRepository(db, uow, _site, _customerNo);
             _giaoDB = new PhieuGiaoDBRepository(db, uow);
             _luuTru = new PhieuLuuTruRepository(db, uow);
             _kho = new PhieuKhoRepository(db, uow, bulkStockSlotRepo, historyRepo, _validation, cfg, hangChoGiaoRepo, stockMovement);
