@@ -7,7 +7,7 @@ using System.Linq;
 namespace PCTP.Modules.GiaoHangKhach
 {
     /// <summary>
-    /// Điểm duy nhất dịch mã khách hàng → mã nhà máy khi giao hàng (MES.fn_FVN_StockPartOfCustomerPart, migration 101) và đọc tồn kho
+    /// Điểm dùng chung dịch mã khách → tập mã Inventory Part (IFS default + MES variants) và đọc tồn kho
     /// theo mã nhà máy. Truy vấn tham số hoá, chỉ đọc. Kết quả tra mã được nhớ trong đối tượng (một lần mở màn hình / một lần tải đơn);
     /// dùng <see cref="Reset"/> khi IFS vừa đồng bộ lại.
     /// </summary>
