@@ -208,6 +208,10 @@ namespace PCTP
                 "menuBcTruyXuat",
                 "Truy xuất giao hàng (QR / LOT)",
                 (s, e) => OpenFromMenu(() => BaoCaoNavigator.OpenTraceability(this, null), "Truy xuất giao hàng")));
+            AddMesMenuItem(accordionControlElement22, "menuDeliveryPartGenealogyTimeline",
+                "Timeline truy vết giao hàng theo PartNo thực tế",
+                "REPORT.COMPONENT_TRACEABILITY",
+                () => new FormProductionWorkflowTimeline(new ProductionWorkflowService(new ProductionWorkflowRepository())));
             accordionControlElement22.Elements.Add(_menuGiaoCauHinh);
 
             // ══ 5. THIẾT LẬP MASTER (IFS & MAP): đồng bộ IFS + đăng ký danh mục dùng chung toàn hệ thống ═
