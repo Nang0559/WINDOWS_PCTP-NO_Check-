@@ -212,6 +212,19 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Delivery_FIFO_is_initialized_and_consumed_by_factory_InventoryPart_not_customer_code()
+    {
+        string fifo = Read("FifoSessionService.source.cs");
+
+        Assert.Contains("ResolveCandidates(_siteCode, _customerNo, item.ItemCode)", fifo);
+        Assert.Contains("GetEnforceFifo(factoryPartNo)", fifo);
+        Assert.Contains("GetDanhSachLotTuKho(factoryPartNo)", fifo);
+        Assert.Contains("ItemCode = customerPartNo", fifo);
+        Assert.DoesNotContain("GetEnforceFifo(item.ItemCode)", fifo);
+        Assert.DoesNotContain("AND t.MAHANG IN", fifo); // customer code cannot be compared directly to FCC factory code
+    }
+
+    [Fact]
     public void Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed()
     {
         string sql = Read("103_DeliveryPartCheckConversionGuard.source.sql");
