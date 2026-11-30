@@ -242,7 +242,7 @@ namespace PCTP.Modules.GiaoHangKhach
         public string SourceKind { get; private set; }
         public string QtyConversion { get; private set; }
         public int CatalogCount { get; private set; }
-        public bool IsUsable { get { return string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase); } }
+        public bool IsUsable { get { return string.Equals(SourceKind, "CROSS_REF", StringComparison.OrdinalIgnoreCase) && CatalogCount == 1 && !string.IsNullOrWhiteSpace(CatalogNo) && string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase); } }
 
         public StockPartCandidate(string customerPartNo, string stockPartNo, string catalogNo, string sourceKind, string qtyConversion, int catalogCount = 1)
         {
