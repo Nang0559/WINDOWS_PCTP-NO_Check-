@@ -60,6 +60,11 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
     /// <summary>One PART line; LOT allocations are kept nested under their PART (F-Y1=part).</summary>
     public sealed class DeliveryPartAllocation
     {
+        /// <summary>
+        /// Mã NHÀ MÁY (Inventory Part) - cùng mã với vFVN_STOCKTP.PART / Slot / LOT. KHÔNG phải mã khách (CUSTOMER_PART_NO) hay mã bán (CatalogNo).
+        /// Khi nối lệnh này vào luồng thật, người dựng lệnh phải lấy giá trị từ <c>StockPartResolution.StockPartNo</c>
+        /// (<see cref="PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver"/>), và chỉ dựng lệnh khi <c>IsUsable</c>; số lượng phải ở đơn vị kho.
+        /// </summary>
         public string PartCode { get; private set; }
         public string Model { get; private set; }
         public string Gear { get; private set; }

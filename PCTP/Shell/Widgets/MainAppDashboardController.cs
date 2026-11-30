@@ -153,7 +153,7 @@ order by CUSTOMER_PART_NO";
 
             DataTable table = _ifs.ExecuteQuery(sql);
             table = EnsureDashboardSchema(table);
-            EnrichTable(table);
+            EnrichTable(table, customerNo);
             return table;
         }
 
@@ -189,9 +189,11 @@ order by CUSTOMER_PART_NO";
             table.Columns.Add(columnName, dataType);
         }
 
-        private void EnrichTable(DataTable table)
+        private void EnrichTable(DataTable table, string customerNo)
         {
             string today = DateTime.Now.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            var stockParts = new PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver();
             foreach (DataRow row in table.Rows)
             {
                 string partNo = Convert.ToString(row["CUSTOMER_PART_NO"]);
@@ -199,12 +201,20 @@ order by CUSTOMER_PART_NO";
                     continue;
 
                 string safePartNo = partNo.Replace("'", "''");
-                string stockSql = "select sum(slconlai) from dbo.vFVN_STOCKTP where PART = '" + safePartNo + "'";
                 string deliverySql = @"select sum(SOLUONG) from dbo.FVN_LUUPHIEUGIAOHANG
 where MAHANG = '" + safePartNo + @"'
   and CONVERT(VARCHAR(10),NGAYGIAO,101) = '" + today + "'";
 
-                string stock = _sql.ExecuteReader(_sql.B7R2_FCCdb, stockSql);
+                // CUSTOMER_PART_NO là mã KHÁCH; vFVN_STOCKTP.PART là mã NHÀ MÁY: tra qua DeliveryStockPartResolver (migration 101).
+                // Không tra được / nhiều mã nhà máy / cần quy đổi đơn vị thì tồn hiển thị là 0 (không đoán).
+                string stock = string.Empty;
+                var resolution = stockParts.Resolve(site, customerNo, partNo.Trim());
+                if (resolution.IsUsable)
+                {
+                    int onHand;
+                    stock = stockParts.StockOnHand(site, new[] { resolution.StockPartNo }, true).TryGetValue(resolution.StockPartNo, out onHand)
+                        ? onHand.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+                }
                 string delivered = _sql.ExecuteReader(_sql.B7R2_FCCdb, deliverySql);
                 row["SLTONKHO"] = string.IsNullOrEmpty(stock) ? 0 : Convert.ToDecimal(stock);
                 row["SLDAGIAO"] = string.IsNullOrEmpty(delivered) ? 0 : Convert.ToDecimal(delivered);

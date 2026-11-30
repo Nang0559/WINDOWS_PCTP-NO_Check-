@@ -216,6 +216,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         public DataTable GetDanhSachLotTuKho(string maHang)
         {
+            // maHang là mã KHÁCH (phiếu / đơn); vFVN_STOCKTP.PART là mã NHÀ MÁY. Không tra được / nhiều mã nhà máy / cần quy đổi
+            // đơn vị thì không đoán: danh sách rỗng (PART = NULL không khớp dòng nào) và ghi cảnh báo.
+            StockPartResolution stockRes = new DeliveryStockPartResolver().Resolve(_site.SiteCode, null, maHang);
+            if (!stockRes.IsUsable)
+                System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + stockRes.Message);
             const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
             string sql = $@"
 ;WITH StockLot AS
@@ -238,7 +243,7 @@ Fifo AS
 SELECT LOTDISPLAY AS LOT, SLCONLAI, SLXUAT, PART, NAME, FIFO_RANK,
        CAST(1 AS bit) AS FIFO_REQUIRED
 FROM Fifo ORDER BY FIFO_RANK;";
-            return Db.LoadData(sql, new SqlParameter("@ma", maHang ?? string.Empty), new SqlParameter("@site", _site.SiteCode));
+            return Db.LoadData(sql, new SqlParameter("@ma", SqlDbType.NVarChar, 100) { Value = stockRes.IsUsable ? (object)stockRes.StockPartNo : DBNull.Value }, new SqlParameter("@site", _site.SiteCode));
         }
 
         public DataTable TakeLotYMVN(string tmpTable, string docQRTable, bool isLoaiSP)

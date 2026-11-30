@@ -190,6 +190,7 @@
     <None Include="../PCTP/Modules/XuLyHangLoi/Application/XuLyHangLoiModuleFactory.cs" Link="XuLyHangLoiModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Infrastructure/Stock/MesStockBalanceRepository.cs" Link="MesStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/TableOrderRepo.cs" Link="TableOrderRepo.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuCurrentQrFifoValidationRepository.cs" Link="PhieuCurrentQrFifoValidationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/SqlRepositoryBase.cs" Link="SqlRepositoryBase.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuLotRepository.cs" Link="PhieuLotRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLotService.cs" Link="PhieuLotService.source.cs" CopyToOutputDirectory="PreserveNewest" />

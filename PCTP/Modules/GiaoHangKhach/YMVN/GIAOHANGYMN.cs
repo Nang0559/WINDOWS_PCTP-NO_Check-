@@ -899,7 +899,7 @@ namespace PCTP.QRCODE_HVN.YMN
                
                 
                     if (!KiemTraMaNhaMay(T_B)) return;   // mã khách chưa tra được mã nhà máy: dừng, không duyệt LOT
-                    CAPNHAPTMP("%", 0);
+                    CAPNHAPTMP("%", 0, StockPartsOfOrder(T_B));
 
                     for (int j = 0; j < T_B.Rows.Count; j++)
                     {
@@ -918,7 +918,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
 
                             // Lấy tiêu chuẩn đóng gói .của mã hàng .
-                            sql = "SELECT cast(isnull(MinCloseQty,0) as int)  from dbo.vFVN_PCTP_ItemCatalog where Code= '" + PartNo + "'";
+                            sql = "SELECT cast(isnull(MinCloseQty,0) as int)  from dbo.vFVN_PCTP_ItemCatalog where SiteCode = " + SiteLit + " and Code= '" + StockPart + "'";   // vFVN_PCTP_ItemCatalog.Code = Inventory Part (mã nhà máy)
                             string sTCDG = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
                             if (sTCDG == "")
                             {
@@ -1029,7 +1029,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         
                         SLTKCONLAI_LOTDUYET = Convert.ToInt32(TONKHOCOLAI);
                         TongDuyet = TongDuyet + SLTKCONLAI_LOTDUYET;
-                        CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET);
+                        CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET, new[] { StockPart });
                         if (TongDuyet >= SLGIAO)
                             break;
                     }
@@ -1067,7 +1067,7 @@ namespace PCTP.QRCODE_HVN.YMN
                             if (slle == 0 && canghep==false)
                             {
 
-                                CAPNHAPTMP(LOTDUYET, -1);
+                                CAPNHAPTMP(LOTDUYET, -1, new[] { StockPart });
                                 SLGIAO = SLGIAO - SLTKCONLAI_LOTDUYET;
 
 
@@ -1082,7 +1082,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                         SLGIAO = SLGIAO - SLTKCONLAI_LOTDUYET;
                                         SLCANGHEP = SLCANGHEP - SLTKCONLAI_LOTDUYET;
                                         canghep = true;
-                                        CAPNHAPTMP(LOTDUYET, -1);
+                                        CAPNHAPTMP(LOTDUYET, -1, new[] { StockPart });
 
 
                                     }
@@ -1098,7 +1098,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                         SLGIAO = SLGIAO - SLTKCONLAI_LOTDUYET;
                                         SLCANGHEP = 0;
                                         canghep = false;
-                                        CAPNHAPTMP(LOTDUYET, -1);
+                                        CAPNHAPTMP(LOTDUYET, -1, new[] { StockPart });
 
                                         //break;
                                     }
@@ -1109,7 +1109,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                     SLGIAO = SLGIAO - SLTKCONLAI_LOTDUYET;
                                     SLCANGHEP = TCDG - slle;
                                     canghep = true;
-                                    CAPNHAPTMP(LOTDUYET, -1);
+                                    CAPNHAPTMP(LOTDUYET, -1, new[] { StockPart });
                                 }
 
                             }
@@ -1130,7 +1130,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                 row["Gear"] = Gear;
                                 tblGL.Rows.Add(row);
                                 //}
-                                CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET - SLGIAO);
+                                CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET - SLGIAO, new[] { StockPart });
                                 canghep = false;
                                 SLCANGHEP = 0;
                                 break;
@@ -1138,7 +1138,7 @@ namespace PCTP.QRCODE_HVN.YMN
                             else
                             {
 
-                                CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET - SLGIAO);
+                                CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET - SLGIAO, new[] { StockPart });
                                 canghep = false;
                                 SLCANGHEP = 0;
                                 break;
@@ -1158,9 +1158,25 @@ namespace PCTP.QRCODE_HVN.YMN
 
             
         }
-        private void CAPNHAPTMP(string LOT, int SLCONLAITMP)
+        /// <summary>Mã nhà máy (đã tra qua <see cref="StockPartOf"/>) của mọi dòng trong đơn; mã không tra được bị bỏ (đã chặn ở <see cref="KiemTraMaNhaMay"/>).</summary>
+        private List<string> StockPartsOfOrder(DataTable donHang)
         {
-            string SQL = "update dbo.FVN_STOCKTP set slconlaitmp = " + SLCONLAITMP + " where SiteCode = " + SiteLit + " and lot like '" + LOT + "' and part in (select ItemCode from B20ItemQuyCach where CustomerCode = '0100002') and slconlai >0 ";
+            var list = new List<string>();
+            if (donHang == null || !donHang.Columns.Contains("CUSTOMER_PART_NO")) return list;
+            foreach (DataRow r in donHang.Rows)
+            {
+                string sp = StockPartOf(r.Field<string>("CUSTOMER_PART_NO"));
+                if (!string.IsNullOrEmpty(sp) && !list.Contains(sp, StringComparer.OrdinalIgnoreCase)) list.Add(sp);
+            }
+            return list;
+        }
+
+        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach của khách 0100002, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
+        private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)
+        {
+            var parts = (stockParts ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => "'" + x + "'")   /* StockPartOf đã nhân đôi dấu ' */.ToList();
+            if (parts.Count == 0) return;
+            string SQL = "update dbo.FVN_STOCKTP set slconlaitmp = " + SLCONLAITMP + " where SiteCode = " + SiteLit + " and lot like '" + LOT + "' and part in (" + string.Join(",", parts) + ") and slconlai >0 ";
             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, SQL);
         }
         #endregion

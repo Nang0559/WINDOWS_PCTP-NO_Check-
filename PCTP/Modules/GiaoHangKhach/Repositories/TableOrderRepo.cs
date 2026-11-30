@@ -280,6 +280,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return _db.LoadData(sqlNormal);
         }
 
+        private const string YmvnCustomerNo = "100002";   // IFS CUSTOMER_NO của YMVN (Purchase_Order_YMVN)
+
         // ============================================================
         // Hàng thiếu YMVN
         // ============================================================
@@ -314,41 +316,33 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             DataTable giao = _db.LoadData(sqlGiao);
 
+            // Part_no của Purchase_Order_YMVN là mã KHÁCH; vFVN_STOCKTP.PART là mã NHÀ MÁY (migration 101).
+            // Không tra được / nhiều mã nhà máy / cần quy đổi đơn vị thì không đoán: tồn = 0, toàn bộ số lượng là hàng thiếu.
+            // Hai mã khách cùng một mã nhà máy dùng chung một tồn (trừ dần, không tính hai lần).
+            string site = _site.SiteCode;
+            var resolver = new DeliveryStockPartResolver();
+            var resolved = resolver.ResolveMany(site, YmvnCustomerNo, giao.AsEnumerable().Select(x => x["MAHANG"]?.ToString()));
+            var tonConLai = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), true);
+            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
+                System.Diagnostics.Trace.TraceWarning("LoadHangThieuYMVN: " + bad.Message);
+
             foreach (DataRow r in giao.Rows)
             {
-                string ma = r["MAHANG"]?.ToString() ?? "";
+                string ma = (r["MAHANG"]?.ToString() ?? "").Trim();
+                int slGiao = DbValueHelper.SafeInt(r["SLGIAO"]);
 
-                int slGiao =
-                    DbValueHelper.SafeInt(r["SLGIAO"]);
-
-                object result = _db.ExecuteScalar(
-                    @"SELECT ISNULL(SUM(slconlai), 0)
-                  FROM dbo.vFVN_STOCKTP
-                  WHERE SiteCode = @site
-                    AND part = @MaHang
-                    AND slconlai > 0",
-                    new SqlParameter(
-                        "@MaHang",
-                        SqlDbType.NVarChar,
-                        100)
-                    {
-                        Value = ma
-                    },
-                    new SqlParameter("@site", _site.SiteCode));
-
-                int tonKho =
-                    result == null || result == DBNull.Value
-                        ? 0
-                        : Convert.ToInt32(result);
+                int tonKho = 0;
+                StockPartResolution res;
+                if (resolved.TryGetValue(ma, out res) && res.IsUsable)
+                {
+                    int con;
+                    tonConLai.TryGetValue(res.StockPartNo, out con);
+                    tonKho = Math.Max(con, 0);
+                    tonConLai[res.StockPartNo] = Math.Max(con - slGiao, 0);
+                }
 
                 if (slGiao > tonKho)
-                {
-                    dt.Rows.Add(
-                        ma,
-                        slGiao,
-                        tonKho,
-                        slGiao - tonKho);
-                }
+                    dt.Rows.Add(ma, slGiao, tonKho, slGiao - tonKho);
             }
 
             return dt;

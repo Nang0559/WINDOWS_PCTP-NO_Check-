@@ -111,7 +111,32 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("row[\"MH\"] = PartNo;", form);
         // the stop happens before any stock write of the allocation
         Assert.True(form.IndexOf("if (!KiemTraMaNhaMay(T_B)) return;", StringComparison.Ordinal)
-                    < form.IndexOf("CAPNHAPTMP(\"%\", 0);", StringComparison.Ordinal));
+                    < form.IndexOf("CAPNHAPTMP(\"%\", 0, StockPartsOfOrder(T_B));", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void YmvnDeliveryForm_TempStockAndPackStandard_AreKeyedByFactoryPart_NotByTheLegacyBravoTable()
+    {
+        string form = Read("src/GIAOHANGYMN.cs");
+        Assert.DoesNotContain("B20ItemQuyCach", form);
+        Assert.DoesNotContain("vFVN_PCTP_ItemCatalog where Code= '\" + PartNo", form);
+        Assert.Contains("Code= '\" + StockPart + \"'", form);
+        Assert.Contains("private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)", form);
+        Assert.DoesNotContain("CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET);", form);
+    }
+
+    [Fact]
+    public void FifoValidationAndShortageByDay_ResolveTheCustomerCodeBeforeReadingStockOrFifoConfig()
+    {
+        string fifo = Read("PhieuCurrentQrFifoValidationRepository.source.cs");
+        Assert.DoesNotContain("cfg.PartNo = tmp.MAHANG", fifo);
+        Assert.Contains("resolver.Resolve(_site.SiteCode, null,", fifo);
+        Assert.Contains("enforced.Contains(x.Res.StockPartNo)", fifo);
+        Assert.Contains("new SqlParameter(\"@ma\", stockPart)", fifo);
+
+        string orders = Read("TableOrderRepo.source.cs");
+        Assert.Contains("resolver.StockOnHand(site", orders);
+        Assert.DoesNotContain("AND part = @MaHang", orders);
     }
 
     [Fact]

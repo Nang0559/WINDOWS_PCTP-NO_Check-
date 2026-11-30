@@ -43,10 +43,6 @@ SELECT
     tmp.LOT AS LotDaChon,
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
-INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.SiteCode = @site
-   AND cfg.PartNo = tmp.MAHANG
-   AND ISNULL(cfg.EnforceFifo, 0) = 1
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
   AND EXISTS
@@ -57,13 +53,33 @@ WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   )
 ORDER BY tmp.MAHANG, tmp.STT; ");
 
-            foreach (var partGroup in selectedRows.AsEnumerable()
-                .GroupBy(r => r["MaHang"]?.ToString()?.Trim() ?? string.Empty,
-                    StringComparer.OrdinalIgnoreCase))
+            // MAHANG của phiếu là mã KHÁCH. FVN_ItemFifoConfig và vFVN_STOCKTP.PART dùng mã NHÀ MÁY (Inventory Part):
+            // tra Cross Reference -> Sales Part -> Inventory Part (migration 101) rồi gom theo mã nhà máy, để hai mã khách cùng một
+            // mã nhà máy dùng chung một danh sách FIFO. Mã không tra được thì không đoán: bỏ qua dòng đó và ghi cảnh báo.
+            var resolver = new DeliveryStockPartResolver();
+            var enforced = new HashSet<string>(
+                LoadData(@"SELECT PartNo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND ISNULL(EnforceFifo, 0) = 1")
+                    .AsEnumerable().Select(r => (r["PartNo"]?.ToString() ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            var resolvedRows = selectedRows.AsEnumerable()
+                .Select(r => new
+                {
+                    Row = r,
+                    Customer = (r["MaHang"]?.ToString() ?? string.Empty).Trim(),
+                    Res = resolver.Resolve(_site.SiteCode, null, (r["MaHang"]?.ToString() ?? string.Empty).Trim())
+                })
+                .Where(x => x.Customer.Length > 0)
+                .ToList();
+            foreach (var bad in resolvedRows.Where(x => !x.Res.IsUsable).Select(x => x.Res).GroupBy(x => x.CustomerPartNo, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
+                System.Diagnostics.Trace.TraceWarning("FIFO bỏ qua mã khách chưa tra được mã nhà máy: " + bad.Message);
+
+            foreach (var partGroup in resolvedRows
+                .Where(x => x.Res.IsUsable && enforced.Contains(x.Res.StockPartNo))
+                .GroupBy(x => x.Res.StockPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
-                string maHang = partGroup.Key;
-                if (string.IsNullOrEmpty(maHang))
-                    continue;
+                string stockPart = partGroup.Key;   // mã NHÀ MÁY: tìm tồn và xếp FIFO
 
                 DataTable fifoRows = LoadData($@"
 SELECT
@@ -86,7 +102,7 @@ ORDER BY
         ELSE 9
     END,
     LEFT(LOT, {keyLen});",
-                    new SqlParameter("@ma", maHang));
+                    new SqlParameter("@ma", stockPart));
 
                 var fifo = fifoRows.AsEnumerable()
                     .Select(r => new FifoStockLine
@@ -107,7 +123,7 @@ ORDER BY
                         result.Add(new FifoViolation
                         {
                             Stt = SafeInt(row["STT"]),
-                            MaHang = maHang,
+                            MaHang = (row["MaHang"]?.ToString() ?? string.Empty).Trim(),
                             LotDaChon = row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
                             LotDungRaPhaiChon = string.Empty,
                             SlotIdDungRaPhaiChon = 0,
@@ -120,6 +136,7 @@ ORDER BY
                 var selectionsByRow = partGroup
                     .Select(row => new RowSelection
                     {
+                        MaHang = (row["MaHang"]?.ToString() ?? string.Empty).Trim(),
                         Stt = SafeInt(row["STT"]),
                         LotText = row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
                         SoLuong = SafeInt(row["SoLuong"]),
@@ -164,7 +181,7 @@ ORDER BY
                         result.Add(new FifoViolation
                         {
                             Stt = row.Stt,
-                            MaHang = maHang,
+                            MaHang = row.MaHang,
                             LotDaChon = row.LotText,
                             LotDungRaPhaiChon = requiredLot,
                             SlotIdDungRaPhaiChon = 0,
@@ -311,6 +328,7 @@ ORDER BY
 
         private sealed class RowSelection
         {
+            public string MaHang { get; set; }
             public int Stt { get; set; }
             public string LotText { get; set; }
             public int SoLuong { get; set; }
