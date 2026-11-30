@@ -250,7 +250,8 @@ namespace PCTP.Infrastructure.Repositories
                         new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = maFcc.Trim() }
                     });
                 string text = status == null || status == DBNull.Value ? null : status.ToString();
-                if (string.Equals(text, "MATCH", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(text, "MATCH", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(text, "MISMATCH", StringComparison.OrdinalIgnoreCase))
                 {
                     var candidates = new DeliveryStockPartResolver().ResolveCandidates(
                         PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode,
@@ -265,12 +266,16 @@ namespace PCTP.Infrastructure.Repositories
                         return "NO_SALES_PART";
                     if (matched.Any(x => x.CatalogCount != 1 || string.IsNullOrWhiteSpace(x.CatalogNo)))
                         return "CATALOG_AMBIGUOUS";
+                    if (!string.Equals(text, "MATCH", StringComparison.OrdinalIgnoreCase))
+                        return "MISMATCH";
+                    if (matched.Select(x => NormalizeCode(x.StockPartNo)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
+                        return "MISMATCH";
                     if (matched.Any(x => !string.Equals(x.QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase)))
                         return "MATCH_CONVERSION";
                     return "MATCH";
                 }
 
-                if (text == "MISMATCH" || text == "MATCH_CONVERSION" || text == "NOT_FOUND" ||
+                if (text == "MATCH_CONVERSION" || text == "NOT_FOUND" ||
                     text == "NO_SALES_PART" || text == "CATALOG_AMBIGUOUS")
                     return text;
                 return "ERROR";
