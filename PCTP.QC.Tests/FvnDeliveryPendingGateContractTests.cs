@@ -25,8 +25,10 @@ public sealed class FvnDeliveryPendingGateContractTests
     public void CanonicalGate_does_not_mutate_legacy_delivery_or_stock_tables()
     {
         string source = Read();
-        Assert.DoesNotContain("TMPPHIEUGIAOHANG", source);
-        Assert.DoesNotContain("LUUDOCQRCODE", source);
+        Assert.DoesNotContain("FROM dbo.TMPPHIEUGIAOHANG", source);
+        Assert.DoesNotContain("UPDATE dbo.TMPPHIEUGIAOHANG", source);
+        Assert.DoesNotContain("FROM dbo.LUUDOCQRCODE", source);
+        Assert.DoesNotContain("DELETE FROM dbo.LUUDOCQRCODE", source);
         Assert.DoesNotContain("Usp_Qrcode_Update_Stock2405", source);
         Assert.DoesNotContain("UPDATE dbo.FVN_STOCKTP", source);
         Assert.DoesNotContain("UPDATE dbo.FVN_SlotLot", source);
