@@ -238,6 +238,19 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Customer_part_order_quantity_is_enforced_across_factory_variants()
+    {
+        string repository = Read("DocQRRepository.source.cs");
+        string scan = Read("DocQRScanEngine.source.cs");
+
+        Assert.Contains("MES.fn_FVN_StockPartCandidates(@Site, @CustomerNo, LTRIM(RTRIM(o.MAHANG)))", repository);
+        Assert.Contains("KiemTraCustomerPartQuantity(string customerPartNo", repository);
+        Assert.Contains("ISNULL(a.Qty, 0) + @NewQuantity <= o.Qty", repository);
+        Assert.Contains("KiemTraCustomerPartQuantity(maHvn, slTem, DocQRTable, TmpTable)", scan);
+        Assert.Contains("KiemTraCustomerPartQuantity(part, qty, table, TmpTable)", scan);
+    }
+
+    [Fact]
     public void Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed()
     {
         string sql = Read("103_DeliveryPartCheckConversionGuard.source.sql");
