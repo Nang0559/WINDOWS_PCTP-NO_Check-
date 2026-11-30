@@ -100,26 +100,34 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 if (changed != 1)
                     throw new InvalidOperationException("Delivery staging line changed during confirmation; rollback.");
 
-                int ledgerChanged = ExecuteNonQuery(
-                    @"UPDATE dbo.FVN_DeliveryCommandLedger
-                      SET DeliveryRowId=@delivery
-                      WHERE SiteCode=@site AND BusinessKey=@key AND DeliveryRowId IS NULL",
-                    new SqlParameter("@delivery", SqlDbType.BigInt) { Value = id },
+                int linkedDelivery = ExecuteNonQuery(
+                    @"INSERT dbo.FVN_DeliveryCommandDeliveryRow(SiteCode,LedgerId,DeliveryRowId)
+                      VALUES(@site,@ledger,@delivery)",
                     new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
-                    new SqlParameter("@key", SqlDbType.NVarChar, 200) { Value = command.BusinessKey });
-                if (ledgerChanged != 1)
-                    throw new InvalidOperationException("Delivery ledger row is missing or already linked; rollback.");
+                    new SqlParameter("@ledger", SqlDbType.Int) { Value = ledgerId },
+                    new SqlParameter("@delivery", SqlDbType.BigInt) { Value = id });
+                if (linkedDelivery != 1)
+                    throw new InvalidOperationException("Delivery command-to-row link was not created; rollback.");
 
                 int qrLinked = ExecuteNonQuery(
-                    @"UPDATE dbo.FVN_DeliveryCommandQr
-                      SET DeliveryRowId=@delivery
-                      WHERE SiteCode=@site AND LedgerId=(SELECT Id FROM dbo.FVN_DeliveryCommandLedger WHERE SiteCode=@site AND BusinessKey=@key)
-                        AND DeliveryRowId IS NULL",
+                    @"UPDATE c SET DeliveryRowId=@delivery
+                      FROM dbo.FVN_DeliveryCommandQr c
+                      WHERE c.SiteCode=@site AND c.LedgerId=@ledger AND c.DeliveryRowId IS NULL
+                        AND EXISTS
+                        (
+                            SELECT 1 FROM dbo." + qrTable + @" q
+                            WHERE q.SiteCode=c.SiteCode
+                              AND q.QrRowId=TRY_CONVERT(bigint,c.QrKey)
+                              AND q.STTBAN=@stt AND q.MAHANGFCC=@customerPart
+                              AND q.PartNoFcc=c.PartNo AND q.KETQUA=N'DG'
+                        )",
                     new SqlParameter("@delivery", SqlDbType.BigInt) { Value = id },
                     new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
-                    new SqlParameter("@key", SqlDbType.NVarChar, 200) { Value = command.BusinessKey });
+                    new SqlParameter("@ledger", SqlDbType.Int) { Value = ledgerId },
+                    new SqlParameter("@stt", SqlDbType.Int) { Value = stt },
+                    new SqlParameter("@customerPart", SqlDbType.NVarChar, 100) { Value = Convert.ToString(row["MAHANG"]) });
                 if (qrLinked == 0)
-                    throw new InvalidOperationException("No claimed QR was linked to the delivery archive; rollback.");
+                    throw new InvalidOperationException("No claimed QR for STT=" + stt + " was linked to its delivery row; rollback.");
 
                 closed++;
             }
