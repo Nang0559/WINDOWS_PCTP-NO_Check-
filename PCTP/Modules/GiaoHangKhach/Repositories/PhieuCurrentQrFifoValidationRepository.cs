@@ -30,7 +30,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             Db.ValidateTableName(tmpTable);
             Db.ValidateTableName(docQRTable);
 
-            const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
             var result = new List<FifoViolation>();
 
             // CNK FIFO scope is defined by the QR linkage, not by GridView focus
