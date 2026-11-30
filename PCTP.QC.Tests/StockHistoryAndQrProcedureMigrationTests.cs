@@ -42,6 +42,7 @@ public sealed class StockHistoryAndQrProcedureMigrationTests
             Assert.Contains(name, sql);
 
         Assert.Contains("ScanMode", sql);
+        Assert.DoesNotContain("CREATE OR ALTER PROCEDURE", sql);
         Assert.Contains("N'MP'", sql);
         Assert.Contains("N'SP'", sql);
         Assert.DoesNotMatch(new Regex(@"(?im)CREATE OR ALTER PROCEDURE\s+dbo\.Usp_QrReader"), sql);
