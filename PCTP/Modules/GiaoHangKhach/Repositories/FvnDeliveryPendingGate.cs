@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Linq;
 using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
@@ -11,7 +12,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     /// Closes the canonical MES delivery staging lines created by migration 112/114.
     /// Runs only inside DeliveryStockCommandHandler's transaction and archives to
     /// FVN_LUUPHIEUGIAOHANG. Unlike DeliveryTmpPendingGate, it does not touch legacy
-    /// TMPPHIEUGIAOHANG/LUUPHIEUGIAOHANG or delete QR rows.
+    /// legacy TMPPHIEUGIAOHANG/LUUPHIEUGIAOHANG. Claimed QR payloads are archived before removal from the active stream.
     /// </summary>
     public sealed class FvnDeliveryPendingGate : SqlRepositoryBase, IDeliveryPendingGate
     {
@@ -34,6 +35,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 throw new InvalidOperationException("SiteCode is required; delivery close is fail-closed.");
 
             ValidateCommandMatchesStaging(command);
+            object ledgerValue = ExecuteScalar(
+                "SELECT Id FROM dbo.FVN_DeliveryCommandLedger WITH (UPDLOCK,HOLDLOCK) WHERE SiteCode=@site AND BusinessKey=@key",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
+                new SqlParameter("@key", SqlDbType.NVarChar, 200) { Value = command.BusinessKey });
+            if (ledgerValue == null || ledgerValue == DBNull.Value)
+                throw new InvalidOperationException("Delivery command ledger row is missing; rollback.");
+            int ledgerId = Convert.ToInt32(ledgerValue);
+            string qrTable = command.QrStream == "DB" ? "FVN_DocQrCodeDb" : "FVN_DocQrCode";
             int closed = 0;
             foreach (int stt in command.PendingStt)
             {
