@@ -196,7 +196,8 @@ RETURN
     ),
     m AS
     (
-        SELECT MIN(StockPartNo) AS StockPartNo,
+        SELECT COUNT(DISTINCT StockPartNo) AS MatchPartCount,
+               MIN(StockPartNo) AS StockPartNo,
                CASE WHEN MAX(CASE WHEN QtyConversion = 'REQUIRED' THEN 1 ELSE 0 END) = 1 THEN 'REQUIRED'
                     WHEN MAX(CASE WHEN QtyConversion = 'UNKNOWN' THEN 1 ELSE 0 END) = 1 THEN 'UNKNOWN'
                     ELSE 'NONE' END AS QtyConversion
@@ -204,12 +205,13 @@ RETURN
         WHERE NormPart = UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
     )
     SELECT CASE WHEN (SELECT COUNT(*) FROM c) = 0 THEN 'NOT_FOUND'
-                WHEN (SELECT StockPartNo FROM m) IS NULL THEN 'MISMATCH'
+                WHEN (SELECT MatchPartCount FROM m) = 0 THEN 'MISMATCH'
+                WHEN (SELECT MatchPartCount FROM m) > 1 THEN 'MISMATCH'
                 WHEN (SELECT QtyConversion FROM m) = 'NONE' THEN 'MATCH'
                 ELSE 'MATCH_CONVERSION' END AS CheckStatus,
            (SELECT COUNT(DISTINCT StockPartNo) FROM c) AS CandidateCount,
-           (SELECT StockPartNo FROM m) AS MatchedStockPartNo,
-           (SELECT QtyConversion FROM m) AS MatchedQtyConversion
+           CASE WHEN (SELECT MatchPartCount FROM m) = 1 THEN (SELECT StockPartNo FROM m) ELSE NULL END AS MatchedStockPartNo,
+           CASE WHEN (SELECT MatchPartCount FROM m) = 1 THEN (SELECT QtyConversion FROM m) ELSE NULL END AS MatchedQtyConversion
 );
 GO
 
