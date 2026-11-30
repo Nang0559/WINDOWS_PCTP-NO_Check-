@@ -46,7 +46,7 @@ For `dbo.FVN_LUUPHIEUGIAOHANG`:
 | `PartNo` | Factory Inventory Part `PART_NO`, not CustomerPartNo and not CatalogNo |
 | `PartSource` | `CROSS_REF` or `DIRECT_INVENTORY` (the latter only if no active cross-reference exists and the customer code itself is an IFS Inventory Part) |
 
-Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table.
+Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table. Migration 105 resolves these keys after each saved-row insert/change and clears stale keys when IFS resolution is ambiguous.
 
 Delivery LOT detail `dbo.FVN_LUUPHIEUGIAOHANG_Lot.PartNo` and `MES.FVN_MaterialLot.PartNo` are factory part keys. A material-lot link is valid only for the same `SiteCode + PartNo`.
 
@@ -67,8 +67,9 @@ Only `MATCH` is success. No `tbl_QR_ComparePart` lookup and no direct string equ
 1. IFS sync includes Sales Part and Sales Part Cross Reference (097).
 2. Apply 098–103 in their required order where not already applied; 100 requires 095 + 097, 101 requires 097 + 100, 102 requires 101, 103 requires 102.
 3. Apply 104 after 103. It drops the legacy reconcile view, renames `dbo.tbl_QR_ComparePart` to `dbo.FVN_Archive_QR_ComparePart` (preserves rows), and replaces `MES.fn_FVN_DeliveryPartCheck`.
-4. Deploy the application commit that uses IFS only.
-5. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
+4. Apply 105 after 100 and 104. It automatically resolves saved header keys after insert/update; ambiguous results clear stale `CatalogNo` / `PartNo`.
+5. Deploy the application commit that uses IFS only.
+6. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
 
 ## 7. Diagnostics
 
