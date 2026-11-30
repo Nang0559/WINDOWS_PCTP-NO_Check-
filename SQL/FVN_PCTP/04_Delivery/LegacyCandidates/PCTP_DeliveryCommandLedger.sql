@@ -1,7 +1,8 @@
 /*
-    B0-01 / P7 / P8 prerequisite: durable ledger for the customer delivery stock command.
-    DEPLOYMENT SCRIPT - NOT executed automatically by QC. Idempotent: safe to re-run.
-    Run only on an approved isolated copy first; never against production during tests.
+    HISTORICAL LEGACY CANDIDATE — DO NOT DEPLOY to FVN_PCTP.
+    Superseded by ordered migration 110_MES_DeliveryCommandLedgerProcedures.sql,
+    which adds SiteCode to the ledger keys and creates the required FVN stored procedures.
+    This old candidate has globally unique BusinessKey/QrKey and no SiteCode.
 
     - FVN_DeliveryCommandLedger : one row per committed BusinessKey (P7 replay returns prior outcome).
     - FVN_DeliveryCommandQr     : one row per delivered QR; UNIQUE QR rejects replay under another key (P8).
