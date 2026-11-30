@@ -696,7 +696,7 @@ Apply after 097. Adds IFS Sales Part and Customer Cross Reference status to the 
 
 ### Migration 100 - saved delivery keys (Customer Part / CatalogNo / Factory Part)
 
-Apply after 095 and 097. `dbo.FVN_LUUPHIEUGIAOHANG.MAHANG` is the CUSTOMER part code. Migration 100 adds `CustomerPartNo`, `CatalogNo`, `PartSource`, resolves the IFS chain and stores `PartNo` as the factory Inventory Part. `CatalogNo` is the Sales Part key; it is not the code read from the FCC label. Existing rows are backfilled by `MES.usp_FVN_DeliveryLot_Resolve`; unresolved/ambiguous keys remain visible in `MES.vw_FVN_DeliveryPartKeyCheck` and must not be guessed. See [Delivery part-code standard](../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
+Apply after 095 and 097. `dbo.FVN_LUUPHIEUGIAOHANG.MAHANG` is the CUSTOMER part code. Migration 100 adds `CustomerPartNo`, `CatalogNo`, `PartSource`, resolves the IFS chain and stores `PartNo` as the factory Inventory Part. `CatalogNo` is the Sales Part key; it is not the code read from the FCC label. Existing rows are backfilled by `MES.usp_FVN_DeliveryLot_Resolve`; unresolved/ambiguous keys remain visible in `MES.vw_FVN_DeliveryPartKeyCheck` and must not be guessed. See [Delivery part-code standard](../../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
 
 ### Migration 101 - stock resolver for the three code layers
 
