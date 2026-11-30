@@ -158,6 +158,7 @@ namespace PCTP.Modules.IfsSync
         private void SaveVariant(bool active)
         {
             if (!CanEdit) return;
+            _active.Checked = active;
             string catalogNo = Convert.ToString(_catalog.EditValue ?? string.Empty).Trim();
             string partNo = Convert.ToString(_factoryPart.EditValue ?? string.Empty).Trim();
             string reason = (_reason.Text ?? string.Empty).Trim();
