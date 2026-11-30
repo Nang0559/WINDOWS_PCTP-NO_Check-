@@ -9,8 +9,8 @@ using PCTP.Shared.Common;
 namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
     /// <summary>
-    /// SQL implementation of the delivery BusinessKey/QR ledger. Tables are created by
-    /// SQL/PCTP_DeliveryCommandLedger.sql. Must run inside the handler's open transaction.
+    /// SQL implementation of the delivery BusinessKey/QR ledger. Tables and FVN procedures
+    /// are created by migration 110. Must run inside the handler's open transaction.
     /// </summary>
     public sealed class DeliveryCommandLedgerRepository : SqlRepositoryBase, IDeliveryCommandLedger
     {
