@@ -152,7 +152,8 @@ RETURN
         SELECT COUNT(*) AS RefRows
         FROM IFS.FVN_SalesPartCrossReference AS xr
         WHERE xr.SiteCode = @SiteCode AND xr.IsPresentInIfs = 1
-          AND (NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NULL OR xr.CustomerNo = LTRIM(RTRIM(@CustomerNo)))
+          AND NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NOT NULL
+          AND xr.CustomerNo = LTRIM(RTRIM(@CustomerNo))
           AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
               UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
     ),
@@ -171,7 +172,8 @@ RETURN
         JOIN IFS.FVN_InventoryPart AS ip
           ON ip.SiteCode = sp.SiteCode AND ip.PartNo = sp.InventoryPartNo
         WHERE xr.SiteCode = @SiteCode AND xr.IsPresentInIfs = 1
-          AND (NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NULL OR xr.CustomerNo = LTRIM(RTRIM(@CustomerNo)))
+          AND NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NOT NULL
+          AND xr.CustomerNo = LTRIM(RTRIM(@CustomerNo))
           AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
               UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
     ),
@@ -203,7 +205,7 @@ RETURN
     SELECT ip.PartNo, CONVERT(nvarchar(100), NULL), 0,
            CONVERT(varchar(20), 'DIRECT_INVENTORY'), CONVERT(varchar(20), 'NONE')
     FROM IFS.FVN_InventoryPart AS ip CROSS JOIN refs
-    WHERE refs.RefRows = 0 AND ip.SiteCode = @SiteCode
+    WHERE refs.RefRows = 0 AND NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NOT NULL AND ip.SiteCode = @SiteCode
       AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ip.PartNo)), N'-', N''), N' ', N'')) =
           UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
 );
@@ -306,7 +308,7 @@ BEGIN
         FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo);
 
     DECLARE @PartNo nvarchar(100) = NULL, @CatalogNo nvarchar(100) = NULL,
-            @PartSource varchar(20) = NULL, @ResolvedCustomerNo nvarchar(30) = NULL;
+            @PartSource varchar(20) = NULL;
     DECLARE @PartCount int = (SELECT COUNT(DISTINCT StockPartNo) FROM #Candidates);
     DECLARE @CatalogCount int = (SELECT COUNT(DISTINCT CatalogNo) FROM #Candidates WHERE CatalogNo IS NOT NULL);
 
@@ -339,18 +341,11 @@ BEGIN
         SELECT @CatalogNo = MIN(CatalogNo) FROM #Candidates WHERE CatalogNo IS NOT NULL;
 
     IF @CustomerNo IS NULL AND @CustomerPartNo IS NOT NULL
-    BEGIN
-        SELECT @ResolvedCustomerNo = MIN(x.CustomerNo)
-        FROM IFS.FVN_SalesPartCrossReference AS x
-        WHERE x.SiteCode = @SiteCode AND x.IsPresentInIfs = 1
-          AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(x.CustomerPartNo)), N'-', N''), N' ', N'')) =
-              UPPER(REPLACE(REPLACE(@CustomerPartNo, N'-', N''), N' ', N''))
-        HAVING COUNT(DISTINCT x.CustomerNo) = 1;
-    END;
+        THROW 55494, N'CustomerCode is required on a delivery row; customer-part mapping must not search across customers.', 1;
 
     UPDATE u
        SET CustomerPartNo = @CustomerPartNo,
-           CustomerCode = COALESCE(u.CustomerCode, @ResolvedCustomerNo),
+           CustomerCode = @CustomerNo,
            CatalogNo = @CatalogNo,
            PartNo = @PartNo,
            PartSource = @PartSource,
