@@ -137,14 +137,8 @@ namespace PCTP.Modules.IfsSync
             if (selected.Contains("INVENTORY_LOCATION"))
                 selected.Add("WAREHOUSE");
 
-            // Cross Reference trỏ tới Sales Part, Sales Part trỏ tới Inventory Part: chọn con thì kèm cha để batch tự nhất quán.
-            if (selected.Contains("SALES_PART_CROSS_REF"))
-            {
-                selected.Add("SALES_PART");
-                selected.Add("CUSTOMER");
-            }
-            if (selected.Contains("SALES_PART"))
-                selected.Add("INVENTORY_PART");
+            // Sales Part / Cross Reference KHÔNG kéo theo nhóm nào khác: bảng đích không có khóa ngoại tới Inventory Part, Customer hay Sales Part
+            // (migration 097); liên kết chỉ được kiểm bằng MES.vw_FVN_SalesPartStatus / vw_FVN_CustomerPartResolve. Chọn nhóm nào đồng bộ nhóm đó.
 
             if (selected.Contains("BOM_COMPONENT"))
             {
@@ -388,8 +382,8 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
         {
             var stage = CreateStageTable();
             int count = 0;
-            // Sales Part / Cross Reference: khóa trùng được kiểm ngay lúc đọc (cùng cách so sánh của SQL Server) để báo rõ dòng nào, thay vì lỗi chung của bước Apply.
-            var seen = IsSalesEntity(entityName) ? new Dictionary<string, SeenRow>(StringComparer.OrdinalIgnoreCase) : null;
+            // Khóa trùng được kiểm ngay lúc đọc (cùng khóa và cùng cách so sánh của IFS.usp_ApplySyncBatch) để báo rõ nhóm và dòng nào, thay vì lỗi chung của bước Apply.
+            var seen = new Dictionary<string, SeenRow>(StringComparer.OrdinalIgnoreCase);
             var conflicts = new List<string>();
             int collapsed = 0;
             try
@@ -560,11 +554,6 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             }
         }
 
-        private static bool IsSalesEntity(string entityName)
-        {
-            return entityName == "SALES_PART" || entityName == "SALES_PART_CROSS_REF";
-        }
-
         private sealed class SeenRow
         {
             public string Hash;
@@ -653,9 +642,10 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
 
             if (seen != null)
             {
-                // Khóa mà IFS.usp_ApplySyncBatch / usp_ApplySalesPartBatch nhóm theo: (Site, CATALOG_NO[, CUSTOMER_NO]); SQL Server bỏ khoảng trắng cuối khi so sánh.
+                // Đúng khóa mà IFS.usp_ApplySyncBatch nhóm theo; SQL Server so sánh không phân biệt hoa/thường và bỏ khoảng trắng cuối.
                 string raw = (siteCode ?? string.Empty).TrimEnd() + " | " + partNo.TrimEnd()
-                    + (entityName == "SALES_PART_CROSS_REF" ? " | " + (alternativeNo ?? string.Empty).TrimEnd() : string.Empty);
+                    + " | " + (engChgLevel ?? string.Empty).TrimEnd() + " | " + (bomTypeDb ?? string.Empty).TrimEnd()
+                    + " | " + (alternativeNo ?? string.Empty).TrimEnd() + " | " + (lineItem == DBNull.Value ? string.Empty : Convert.ToString(lineItem, CultureInfo.InvariantCulture));
                 string hashText = Convert.ToBase64String(hash);
                 SeenRow previous;
                 if (seen.TryGetValue(raw, out previous))

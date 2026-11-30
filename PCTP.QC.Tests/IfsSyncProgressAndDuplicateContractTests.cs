@@ -50,14 +50,26 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void Staging_CollapsesIdenticalSalesRows_AndReportsConflictingKeysByName()
+        public void Staging_CollapsesIdenticalRows_AndReportsConflictingKeysByName_ForEveryEntity()
         {
             string svc = Read("IfsSyncService.source.cs");
-            Assert.Contains("IsSalesEntity(entityName)", svc);
+            Assert.DoesNotContain("IsSalesEntity", svc);
+            Assert.Contains("(engChgLevel ?? string.Empty).TrimEnd()", svc);
             Assert.Contains("StringComparer.OrdinalIgnoreCase", svc);
             Assert.Contains("TrimEnd()", svc);
             Assert.Contains("collapsed++", svc);
             Assert.Contains("khóa nghiệp vụ trùng nhưng dữ liệu khác nhau", svc);
+        }
+
+        [Fact]
+        public void SalesEntities_DoNotPullInOtherEntities()
+        {
+            string svc = Read("IfsSyncService.source.cs");
+            string expand = svc.Substring(svc.IndexOf("public static IList<string> ExpandSelection(", StringComparison.Ordinal));
+            expand = expand.Substring(0, expand.IndexOf("return ordered;", StringComparison.Ordinal));
+            Assert.DoesNotContain("selected.Add(\"INVENTORY_PART\")", expand);
+            Assert.DoesNotContain("selected.Add(\"SALES_PART\")", expand);
+            Assert.DoesNotContain("selected.Add(\"CUSTOMER\")", expand);
         }
 
         [Fact]
