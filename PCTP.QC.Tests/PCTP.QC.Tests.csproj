@@ -171,6 +171,7 @@
     <None Include="../PCTP/Modules/NhapKho/FormNhapKhoTienTrinh.cs" Link="FormNhapKhoTienTrinh.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.cs" Link="Main_APP.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Navigation/ModuleFlowCatalog.cs" Link="ModuleFlowCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/091_SEC_SiteAccessAdministration.sql" Link="091_SiteAccess.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/SecurityAdministrationRepository.cs" Link="SecurityAdministrationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/FormSecurityAdministration.cs" Link="FormSecurityAdministration.source.cs" CopyToOutputDirectory="PreserveNewest" />

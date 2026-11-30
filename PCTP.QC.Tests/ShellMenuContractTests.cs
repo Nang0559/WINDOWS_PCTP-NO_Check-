@@ -90,7 +90,7 @@ public sealed class ShellMenuContractTests
         int admin = menu.IndexOf("Name = \"menuQuanTri\"", StringComparison.Ordinal);
         Assert.True(admin >= 0);
         string block = menu.Substring(admin, 1500);
-        foreach (var n in new[] { "menuSecurityAdmin", "menuIfsMasterDataSync", "menuDocumentDesigner", "menuUiDataSourceDesigner" })
+        foreach (var n in new[] { "menuSecurityAdmin", "menuDocumentDesigner", "menuUiDataSourceDesigner", "menuUiMenuDesigner" })
             Assert.Contains("\"" + n + "\"", block);
     }
 }

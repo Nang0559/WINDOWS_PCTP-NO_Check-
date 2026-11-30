@@ -73,8 +73,9 @@ namespace PCTP
             // together and let WarehouseProcessNavigator own the composition.
             NormalizeHangLoiNavigation();
 
-            // Menu chuẩn: Nhập Kho → Kho → Giao Hàng → Xử lý hàng lỗi → Tra cứu & Báo cáo → Công cụ.
+            // Menu chuẩn theo module: Linh kiện → Sản xuất → Thành phẩm → Giao hàng → Thiết lập master → Cấu hình hệ thống.
             BuildStandardMenus();
+            ConfigureMenuAppearance();
             AddMesBomNavigation();
             ApplyAuthorizationToNavigation();
             ApplyDocumentMenuConfiguration();
@@ -82,6 +83,18 @@ namespace PCTP
             accordionControlElement24.Text = "Quản lý máy đọc QR";   // before the profile: its standard text is part of the menu snapshot
             ApplyMenuProfile();   // menu profile from the UI Menu Designer (migrations 059/060); no-op when none is saved
             ApplyFluentMenuIcons();
+        }
+
+        /// <summary>
+        /// Giao diện menu: ô tìm menu nhanh của AccordionControl (gõ một phần tên chức năng để lọc, kể cả mục trong nhóm con),
+        /// chữ nhóm đậm hơn chữ mục và thanh menu rộng đủ cho tên đầy đủ.
+        /// </summary>
+        private void ConfigureMenuAppearance()
+        {
+            accordionControl.ShowFilterControl = ShowFilterControl.Always;
+            accordionControl.Width = 300;
+            accordionControl.Appearance.Group.Normal.Font = new System.Drawing.Font("Segoe UI Semibold", 10.5F);
+            accordionControl.Appearance.Item.Normal.Font = new System.Drawing.Font("Segoe UI", 9.75F);
         }
 
         // Fluent UI-inspired outline SVG icons; generated in-memory to avoid external image dependencies.
@@ -101,6 +114,16 @@ namespace PCTP
 
         private void ApplyFluentMenuIcons()
         {
+            // Nhóm module cấp 1 + mục "Sơ đồ chức năng"
+            SetFluentIcon(_menuLinhKien, "M12 2 3 7v10l9 5 9-5V7l-9-5Z M3 7l9 5 9-5 M12 12v10");
+            SetFluentIcon(_menuSanXuat, "M3 21V10l6 3V10l6 3V6h6v15H3Z M7 17h2 M12 17h2 M17 17h2");
+            SetFluentIcon(_menuThanhPham, "M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9");
+            SetFluentIcon(_menuIfsMap, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18");
+            SetFluentIcon(_menuQuanTri, "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2");
+            foreach (var module in PCTP.Shell.Navigation.ModuleFlowCatalog.All)
+                SetFluentIcon(FindMenuItem(accordionControl.Elements.Cast<AccordionControlElement>(),
+                    PCTP.Shell.Navigation.ModuleFlowCatalog.MenuItemName(module.Key)),
+                    "M4 6h6v4H4z M14 6h6v4h-6z M9 14h6v4H9z M10 8h4 M12 10v4");
             // Nhập kho & QC
             SetFluentIcon(NHAccordionControlElement, "M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z M3 12l9 4.5 9-4.5 M3 16.5 12 21l9-4.5");
             SetFluentIcon(E_NhapTP, "M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9");
@@ -374,9 +397,10 @@ namespace PCTP
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentFlow", "MES Control Tower - Dòng chảy linh kiện",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormMesComponentControlTower());
             // Kho thành phẩm: 2 màn hình chỉ đọc, quyền riêng SHIPPING.FG_TOWER (migration 087).
-            AddMesMenuItem(_menuSanXuat, "menuMesFgControlTower", "MES Control Tower - Dòng chảy kho thành phẩm",
+            // Thuộc module Thành phẩm (nhóm "Tra cứu & Báo cáo"), không thuộc Sản xuất.
+            AddMesMenuItem(accordionControlElement28, "menuMesFgControlTower", "MES Control Tower - Dòng chảy kho thành phẩm",
                 "SHIPPING.FG_TOWER", () => new FormMesFgControlTower());
-            AddMesMenuItem(_menuSanXuat, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
+            AddMesMenuItem(accordionControlElement28, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
                 "SHIPPING.FG_TOWER", () => new FormMesFgFlowConsole());
             // Khôi phục entry point "Điều hành linh kiện" đã bị bỏ trong commit site-lookup.
             // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
@@ -389,8 +413,10 @@ namespace PCTP
                 Text = "Cấu trúc sản phẩm (BOM)",
                 Style = ElementStyle.Item
             };
-            bomItem.Click += (s, e) =>
+            EventHandler bomHandler = (s, e) =>
                 FormWindowManager.ShowSingle(this, () => new FormProductStructureGraphic());
+            bomItem.Click += bomHandler;
+            _menuActions[bomItem.Name] = bomHandler;
             _menuSanXuat.Elements.Add(bomItem);   // visibility: MenuFunctionMap → MES.BOM_VIEW
         }
 
@@ -408,12 +434,14 @@ namespace PCTP
                 Style = ElementStyle.Item,
                 Visible = allowed
             };
-            item.Click += (s, e) =>
+            EventHandler handler = (s, e) =>
             {
                 if (!allowed)
                     throw new UnauthorizedAccessException("Tài khoản không có quyền mở chức năng " + caption + ".");
                 FormWindowManager.ShowSingle(this, createForm, name);
             };
+            item.Click += handler;
+            _menuActions[name] = handler;
             group.Elements.Add(item);
         }
 

@@ -1,0 +1,182 @@
+\xef\xbb\xbfusing System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PCTP.Shell.Navigation
+{
+    /// <summary>Một bước trong sơ đồ chức năng: trỏ tới đúng một mục menu (theo Name) của Shell.</summary>
+    public sealed class FlowStage
+    {
+        public FlowStage(string itemName, string caption, string hint = null)
+        {
+            ItemName = itemName;
+            Caption = caption;
+            Hint = hint;
+        }
+
+        /// <summary>Name của AccordionControlElement trong menu (vd. "menuKhoTonTP").</summary>
+        public string ItemName { get; private set; }
+        public string Caption { get; private set; }
+        public string Hint { get; private set; }
+    }
+
+    /// <summary>Một dòng chảy (lane): các bước nối tiếp nhau từ trái sang phải.</summary>
+    public sealed class FlowLane
+    {
+        public FlowLane(string title, params FlowStage[] stages)
+        {
+            Title = title;
+            Stages = stages ?? new FlowStage[0];
+        }
+
+        public string Title { get; private set; }
+        public IReadOnlyList<FlowStage> Stages { get; private set; }
+    }
+
+    /// <summary>Sơ đồ chức năng của một module (nhóm menu cấp 1).</summary>
+    public sealed class ModuleFlowDefinition
+    {
+        public ModuleFlowDefinition(string key, string title, string subtitle, string source, params FlowLane[] lanes)
+        {
+            Key = key;
+            Title = title;
+            Subtitle = subtitle;
+            Source = source;
+            Lanes = lanes ?? new FlowLane[0];
+        }
+
+        /// <summary>Khoá module, dùng làm hậu tố tên mục menu "menuFlow_{Key}".</summary>
+        public string Key { get; private set; }
+        public string Title { get; private set; }
+        public string Subtitle { get; private set; }
+        /// <summary>Nguồn dữ liệu đầu vào hiển thị ở đầu sơ đồ (IFS, Excel, QR...).</summary>
+        public string Source { get; private set; }
+        public IReadOnlyList<FlowLane> Lanes { get; private set; }
+
+        public IEnumerable<FlowStage> AllStages { get { return Lanes.SelectMany(l => l.Stages); } }
+    }
+
+    /// <summary>
+    /// Danh mục sơ đồ chức năng của 6 module chuẩn. Chỉ MÔ TẢ thứ tự và liên kết tới mục menu đã có;
+    /// quyền VIEW của từng bước vẫn do chính mục menu quyết định (bước không có quyền bị làm mờ).
+    /// </summary>
+    public static class ModuleFlowCatalog
+    {
+        public const string LinhKien = "LINHKIEN";
+        public const string SanXuat = "SANXUAT";
+        public const string ThanhPham = "THANHPHAM";
+        public const string GiaoHang = "GIAOHANG";
+        public const string Master = "MASTER";
+        public const string HeThong = "HETHONG";
+
+        public static string MenuItemName(string key) { return "menuFlow_" + key; }
+
+        private static readonly Dictionary<string, ModuleFlowDefinition> Definitions =
+            new Dictionary<string, ModuleFlowDefinition>(StringComparer.OrdinalIgnoreCase)
+            {
+                [LinhKien] = new ModuleFlowDefinition(LinhKien,
+                    "Linh kiện",
+                    "Dòng chảy linh kiện PART: đặt hàng → nhận hàng → kho → yêu cầu → xuất sang WIP",
+                    "IFS · Excel PO · Tem QR nhà cung cấp",
+                    new FlowLane("Dòng chảy linh kiện",
+                        new FlowStage("menuPhieuDatHangLinhKienUi", "Đặt hàng linh kiện", "Upload PO từ Excel"),
+                        new FlowStage("menuQuyCachDongGoi", "Quy cách đóng gói", "SL / thùng, SL / palet"),
+                        new FlowStage("menuNhanLinhKien", "Kiểm kê hàng về", "Quét QR tem, đối chiếu SL"),
+                        new FlowStage("menuKhoLinhKien", "Kho linh kiện", "PO / Tem / Nhập / Xuất / Tồn LotNo"),
+                        new FlowStage("menuChungTuYeuCauLinhKien", "Chứng từ yêu cầu", "Nhu cầu linh kiện"),
+                        new FlowStage("menuYeuCauXuatLinhKien", "Xuất PART → WIP", "Yêu cầu và xuất kho")),
+                    new FlowLane("Giám sát & truy xuất",
+                        new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
+                        new FlowStage("menuMesComponentConsole", "Điều hành linh kiện", "Màn hình nghiệp vụ kho linh kiện"),
+                        new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất"))),
+
+                [SanXuat] = new ModuleFlowDefinition(SanXuat,
+                    "Sản xuất",
+                    "Kế hoạch → điều hành → theo dõi dòng chảy → cấu trúc sản phẩm",
+                    "IFS · Excel kế hoạch theo ca",
+                    new FlowLane("Dòng chảy sản xuất",
+                        new FlowStage("menuUploadKeHoachSanXuat", "Kế hoạch sản xuất", "Upload theo Site / chuyền"),
+                        new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Live Execution Console"),
+                        new FlowStage("menuMesProductionFlow", "Control Tower", "Dòng chảy sản xuất (chỉ đọc)"),
+                        new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM dạng sơ đồ"))),
+
+                [ThanhPham] = new ModuleFlowDefinition(ThanhPham,
+                    "Thành phẩm",
+                    "Nhập thành phẩm → lưu kho theo slot → xử lý LOT / hàng lỗi → tra cứu",
+                    "Tem QR thành phẩm · LOT sản xuất",
+                    new FlowLane("Nhập & lưu kho FG",
+                        new FlowStage("E_NhapTP", "Nhập thành phẩm", "Quét QR vào kho"),
+                        new FlowStage("menuKhoTonTP", "Tồn kho thành phẩm", "Tồn theo LOT / slot"),
+                        new FlowStage("cmdRackControl", "Bản đồ kho", "Rack / Slot thuộc kho FG"),
+                        new FlowStage("menuDieuChinhTonKhoLot", "Điều chỉnh tồn LOT", "Có kiểm soát và lưu vết"),
+                        new FlowStage("menuChuyenHangNoiBo", "Chuyển nội bộ", "Sang vị trí nội bộ"),
+                        new FlowStage("menuThuHoiHangNoiBo", "Thu hồi về kho", "Từ vị trí nội bộ")),
+                    new FlowLane("Xử lý LOT & hàng lỗi",
+                        new FlowStage("menuTachLot", "Tách LOT", "In tem Ghép LOT"),
+                        new FlowStage("menuGhepLotThuCong", "Ghép LOT", "Ghép thủ công"),
+                        new FlowStage("trahangngPD", "Phiếu chờ xử lý", "Tiếp nhận hàng lỗi"),
+                        new FlowStage("trahangndHVN", "Quản lý tiến trình", "QC → rework → nhập lại / loại bỏ")),
+                    new FlowLane("Theo dõi & báo cáo",
+                        new FlowStage("menuMesFgControlTower", "Control Tower FG", "Dòng chảy kho thành phẩm"),
+                        new FlowStage("menuMesFgFlowConsole", "Luồng dữ liệu kho TP", "Quản lý luồng dữ liệu"),
+                        new FlowStage("menuBcLichSuKho", "Lịch sử kho", "Tồn hiện tại và biến động"),
+                        new FlowStage("menuBcLichSuQC", "Lịch sử QC", "Inspection"))),
+
+                [GiaoHang] = new ModuleFlowDefinition(GiaoHang,
+                    "Giao hàng",
+                    "Giao theo khách hàng → hàng chờ giao → truy xuất; cấu hình máy giao, giờ, tem",
+                    "Đơn giao khách (Oracle / IFS) · Tem QR",
+                    new FlowLane("Giao hàng cho khách",
+                        new FlowStage("E_GHHVN_MP", "HVN - MP", "Giao hàng khách 100001"),
+                        new FlowStage("E_GHHVN_SP", "YMVN", "Giao hàng khách 100002"),
+                        new FlowStage("HTDelever", "HTN", "Giao hàng khách 100003"),
+                        new FlowStage("menuHangChoGiao", "Hàng chờ giao", "Hàng đã pick, huỷ để trả về kho"),
+                        new FlowStage("menuBcTruyXuat", "Truy xuất giao hàng", "Theo QR / LOT")),
+                    new FlowLane("Cấu hình giao hàng",
+                        new FlowStage("accordionControlElement24", "Máy đọc QR", "Máy được phép đọc theo khách"),
+                        new FlowStage("accordionControlElement21", "Giờ giao", "Đổi thời gian"),
+                        new FlowStage("accordionControlElement19", "Layout tem ghép LOT", "Mẫu in Ghép LOT"),
+                        new FlowStage("menuLabelCenter", "Thiết kế tem", "Tem thùng / palet / ghép LOT"),
+                        new FlowStage("accordionControlElement38", "FIFO theo mã hàng", "Bật / tắt bắt buộc FIFO"),
+                        new FlowStage("accordionControlElement29", "Compare Part", "Mã HVN → mã FCC"))),
+
+                [Master] = new ModuleFlowDefinition(Master,
+                    "Thiết lập master (IFS & Map)",
+                    "Danh mục gốc dùng chung toàn hệ thống: đồng bộ IFS rồi map vào PCTP, mỗi bước chỉ chọn mã đã khai báo ở bước trước",
+                    "IFS (Oracle) → FVN_PCTP",
+                    new FlowLane("Đồng bộ IFS",
+                        new FlowStage("menuIfsMapCenter", "Trung tâm Map IFS", "Tổng quan tình trạng map"),
+                        new FlowStage("menuIfsMasterDataSync", "Đồng bộ IFS", "IFS → FVN_PCTP")),
+                    new FlowLane("Site → Work Center → Chuyền",
+                        new FlowStage("menuKhaiBaoSite", "Site", "Cho phép / tạm ngưng"),
+                        new FlowStage("menuMaBoPhan4", "① Mã bộ phận", "Work Center ↔ 4 ký tự"),
+                        new FlowStage("menuMaChuyen5Va3", "② Mã chuyền", "5 ký tự ↔ 3 ký tự"),
+                        new FlowStage("menuLienKetWorkCenter", "③ Liên kết WC", "Work Center ↔ Bộ phận"),
+                        new FlowStage("menuKhaiBaoChuyenSanXuat", "④ Chuyền sản xuất", "Theo Site")),
+                    new FlowLane("Kho → Slot",
+                        new FlowStage("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse", "Kho PCTP ↔ Kho IFS + Location"),
+                        new FlowStage("menuSlotMesLocation", "⑥ Map Slot", "Slot ↔ vùng PART / WIP"))),
+
+                [HeThong] = new ModuleFlowDefinition(HeThong,
+                    "Cấu hình hệ thống",
+                    "Người dùng, phân quyền, giao diện và các thiết lập chung",
+                    "Tài khoản · Vai trò · Phạm vi dữ liệu",
+                    new FlowLane("Người dùng & phân quyền",
+                        new FlowStage("menuSecurityAdmin", "Tài khoản & phân quyền", "User / Role / Site / nhật ký"),
+                        new FlowStage("menuChangePassword", "Đổi mật khẩu", "Tài khoản đang đăng nhập")),
+                    new FlowLane("Giao diện & thiết lập",
+                        new FlowStage("menuDocumentDesigner", "UI Designer", "Thiết kế giao diện"),
+                        new FlowStage("menuUiDataSourceDesigner", "CSDL giao diện", "Khai báo nguồn dữ liệu UI"),
+                        new FlowStage("menuUiMenuDesigner", "Thiết kế menu", "Tuỳ chọn trình đơn"),
+                        new FlowStage("acrImageControl", "Image Control", "Quản lý hình ảnh")))
+            };
+
+        public static ModuleFlowDefinition Get(string key)
+        {
+            ModuleFlowDefinition definition;
+            return key != null && Definitions.TryGetValue(key, out definition) ? definition : null;
+        }
+
+        public static IEnumerable<ModuleFlowDefinition> All { get { return Definitions.Values; } }
+    }
+}

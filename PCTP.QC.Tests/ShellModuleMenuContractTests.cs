@@ -1,0 +1,126 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+/// <summary>
+/// Source-level guards for the module-based shell menu: six standard groups in business order, a function-flow item at
+/// the top of every group, every flow step pointing at a real menu item, and the quick menu search switched on.
+/// </summary>
+public sealed class ShellModuleMenuContractTests
+{
+    private static string Read(string file) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
+
+    [Fact]
+    public void Top_level_groups_follow_the_six_standard_modules_in_order()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        int build = menu.IndexOf("private void BuildStandardMenus()", StringComparison.Ordinal);
+        int clear = menu.IndexOf("mainAccordionGroup.Elements.Clear();", build, StringComparison.Ordinal);
+        int firstAdd = menu.IndexOf("mainAccordionGroup.Elements.Add(_menuLinhKien)", build, StringComparison.Ordinal);
+        // groups are detached first, then re-attached: an element can only belong to one group
+        Assert.True(clear > build && clear < menu.IndexOf("_menuLinhKien = new", build, StringComparison.Ordinal));
+        Assert.True(firstAdd > clear);
+        string block = menu.Substring(firstAdd, 900);
+        var order = new[]
+        {
+            "mainAccordionGroup.Elements.Add(_menuLinhKien)",
+            "mainAccordionGroup.Elements.Add(_menuSanXuat)",
+            "mainAccordionGroup.Elements.Add(_menuThanhPham)",
+            "mainAccordionGroup.Elements.Add(accordionControlElement22)",
+            "mainAccordionGroup.Elements.Add(_menuIfsMap)",
+            "mainAccordionGroup.Elements.Add(_menuQuanTri)"
+        }.Select(x => block.IndexOf(x, StringComparison.Ordinal)).ToArray();
+        Assert.All(order, i => Assert.True(i >= 0));
+        Assert.Equal(order.OrderBy(i => i).ToArray(), order);
+
+        // the old "Cong Cu" root is dissolved: its items live in the module that uses them
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(accordionControlElement20)", menu, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("menuLinhKien", "_menuLinhKien", "LinhKien")]
+    [InlineData("menuSanXuat", "_menuSanXuat", "SanXuat")]
+    [InlineData("menuThanhPham", "_menuThanhPham", "ThanhPham")]
+    [InlineData("menuIfsMap", "_menuIfsMap", "Master")]
+    [InlineData("menuQuanTri", "_menuQuanTri", "HeThong")]
+    public void Every_module_group_starts_with_its_function_flow_item(string groupName, string variable, string moduleKey)
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        int group = menu.IndexOf("Name = \"" + groupName + "\"", StringComparison.Ordinal);
+        Assert.True(group >= 0);
+        int firstAdd = menu.IndexOf(variable + ".Elements.Add(", group, StringComparison.Ordinal);
+        Assert.True(firstAdd >= 0);
+        string line = menu.Substring(firstAdd, 120);
+        Assert.Contains("CreateFlowItem(ModuleFlowCatalog." + moduleKey + ")", line);
+    }
+
+    [Fact]
+    public void Delivery_group_has_the_flow_item_and_a_configuration_subgroup()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.Contains("accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang))", menu);
+        Assert.Contains("Name = \"menuGiaoCauHinh\"", menu);
+        // machine / time / label / FIFO configuration moved out of the old tools group into delivery
+        foreach (var element in new[] { "accordionControlElement24", "accordionControlElement21", "accordionControlElement19",
+                                        "accordionControlElement38", "accordionControlElement29" })
+            Assert.Contains("_menuGiaoCauHinh.Elements.Add(" + element + ")", menu);
+        Assert.Contains("\"menuLabelCenter\"", menu.Substring(menu.IndexOf("_menuGiaoCauHinh.Elements.Add(accordionControlElement19)", StringComparison.Ordinal), 400));
+    }
+
+    [Fact]
+    public void Every_flow_step_points_at_a_menu_item_that_exists()
+    {
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        string menu = Read("Main_APP.Menu.source.cs");
+        string shell = Read("Main_APP.source.cs");
+        var steps = Regex.Matches(catalog, "new FlowStage\\(\"(?<n>[A-Za-z0-9_]+)\"")
+            .Cast<Match>().Select(m => m.Groups["n"].Value).ToList();
+        Assert.NotEmpty(steps);
+
+        foreach (var step in steps)
+        {
+            bool known =
+                Regex.IsMatch(menu, "CreateMenuItem\\(\\s*\"" + step + "\"") ||
+                menu.Contains("_menuActions[\"" + step + "\"]") ||          // legacy designer elements
+                Regex.IsMatch(shell, "AddMesMenuItem\\([^\\n]*\"" + step + "\"") ||
+                shell.Contains("Name = \"" + step + "\"");                  // BOM item
+            Assert.True(known, "Flow step has no matching menu item: " + step);
+        }
+    }
+
+    [Fact]
+    public void Flow_steps_are_unique_across_modules()
+    {
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        var steps = Regex.Matches(catalog, "new FlowStage\\(\"(?<n>[A-Za-z0-9_]+)\"")
+            .Cast<Match>().Select(m => m.Groups["n"].Value).ToList();
+        var duplicate = steps.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        Assert.True(duplicate == null, duplicate == null ? "" : "Step appears in two flows: " + duplicate.Key);
+    }
+
+    [Fact]
+    public void Flow_item_never_keeps_an_otherwise_empty_group_visible_and_has_no_title_guessed_permission()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.Contains("child.Visible && !IsFlowItem(child)", menu);
+
+        int open = menu.IndexOf("private void OpenModuleFlow", StringComparison.Ordinal);
+        Assert.True(open >= 0);
+        string body = menu.Substring(open, 900);
+        // OpenFromMenu guesses a permission from the title and would read "So do ... Linh kien" as component issue
+        Assert.DoesNotContain("OpenFromMenu(", body);
+    }
+
+    [Fact]
+    public void Quick_menu_search_is_enabled()
+    {
+        string shell = Read("Main_APP.source.cs");
+        Assert.Contains("ShowFilterControl.Always", shell);
+        Assert.Contains("ConfigureMenuAppearance();", shell);
+    }
+}
