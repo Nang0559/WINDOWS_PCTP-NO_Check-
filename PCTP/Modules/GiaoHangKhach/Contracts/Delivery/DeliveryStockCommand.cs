@@ -15,6 +15,7 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
         public string DeliveryReference { get; private set; }
         public string PerformedBy { get; private set; }
         public string DeliveryKind { get; private set; }
+        public string QrStream { get; private set; }
         public DateTime OccurredAt { get; private set; }
         public IList<DeliveryPartAllocation> Parts { get; private set; }
         /// <summary>TMPPHIEUGIAOHANG.STT rows closed by this command; all commit or none (F-Y4).</summary>
@@ -28,7 +29,8 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
             DateTime occurredAt,
             IEnumerable<DeliveryPartAllocation> parts,
             IEnumerable<int> pendingStt,
-            string deliveryKind = "NORMAL")
+            string deliveryKind = "NORMAL",
+            string qrStream = "MAIN")
         {
             BusinessKey = Required(businessKey, nameof(businessKey));
             CustomerCode = Required(customerCode, nameof(customerCode));
@@ -37,6 +39,9 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
             DeliveryKind = Required(deliveryKind, nameof(deliveryKind)).ToUpperInvariant();
             if (DeliveryKind != "NORMAL" && DeliveryKind != "SP" && DeliveryKind != "DB" && DeliveryKind != "CUSTOMER")
                 throw new ArgumentException("DeliveryKind must be NORMAL, SP, DB or CUSTOMER.", nameof(deliveryKind));
+            QrStream = Required(qrStream, nameof(qrStream)).ToUpperInvariant();
+            if (QrStream != "MAIN" && QrStream != "DB")
+                throw new ArgumentException("QrStream must be MAIN or DB.", nameof(qrStream));
             OccurredAt = occurredAt;
             var copy = (parts ?? Enumerable.Empty<DeliveryPartAllocation>()).ToList();
             if (copy.Count == 0 || copy.Any(x => x == null))
