@@ -47,7 +47,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _fifoPerGear = cfg != null && cfg.Delivery != null && cfg.Delivery.CoGear;
             _customerNo = cfg == null ? string.Empty : (cfg.CustomerNo ?? string.Empty).Trim();
-            _validation = new PhieuValidationRepository(db, uow, _site);
+            _validation = new PhieuValidationRepository(db, uow, _site, _customerNo);
             _tmp = new PhieuTmpRepository(db, uow);
             _lot = new PhieuLotRepository(db, uow, _site, _customerNo);
             _giaoDB = new PhieuGiaoDBRepository(db, uow);
