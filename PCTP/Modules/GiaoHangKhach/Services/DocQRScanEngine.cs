@@ -280,12 +280,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private ScanResult ScanYMVN(string rawQr, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
         {
+            if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Dữ liệu QR YMVN trống.");
             string partNo = string.Empty, orderNo = string.Empty;
             int slTem = 0, vtp = 0, vtor = 0;
             for (int i = 0; i < rawQr.Length; i++)
-                if (rawQr[i] == 'P') { partNo = rawQr.Substring(i + 1, 14).Trim(); vtp = i + 15; break; }
+                if (rawQr[i] == 'P') { if (i + 15 > rawQr.Length) return ScanResult.Fail("Mã QR YMVN thiếu CustomerPartNo."); partNo = rawQr.Substring(i + 1, 14).Trim(); vtp = i + 15; break; }
             for (int j = vtp; j < rawQr.Length; j++)
-                if (rawQr[j] == 'K') { orderNo = rawQr.Substring(j + 1, 5).Trim(); vtor = j + 6; break; }
+                if (rawQr[j] == 'K') { if (j + 6 > rawQr.Length) return ScanResult.Fail("Mã QR YMVN thiếu PO."); orderNo = rawQr.Substring(j + 1, 5).Trim(); vtor = j + 6; break; }
             for (int j = vtor; j < rawQr.Length; j++)
                 if (rawQr[j] == 'Q')
                 {
