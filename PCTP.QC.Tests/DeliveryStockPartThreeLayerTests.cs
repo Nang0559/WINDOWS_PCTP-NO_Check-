@@ -386,7 +386,9 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.DoesNotMatch(@"vFVN_STOCKTP WHERE SiteCode = @site AND PART IN \(\{inClause\}\)", repo);
 
         string daily = Read("HangThieuCaNgayService.source.cs");
-        Assert.Contains("resolver.StockOnHand(site", daily);
+        Assert.Contains("new DeliveryStockResolverFifo().Load(site, allFactoryParts)", daily);
+        Assert.Contains("reasonByCustomerPart[key] = resolver.Resolve(site, cfg.CustomerNo, customerPart).Message", daily);
+        Assert.Contains("NGUYENNHAN", daily);
         Assert.DoesNotContain("LoadTonKhoBatch", daily);                     // bản cũ cộng tồn mọi Site theo mã khách
         Assert.DoesNotMatch(@"FROM dbo\.vFVN_STOCKTP WHERE PART IN", daily);
 
@@ -397,5 +399,48 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("SiteCode = @site", resolver);
         foreach (string write in new[] { "INSERT ", "UPDATE ", "DELETE ", "ExecuteNonQuery" })
             Assert.DoesNotContain(write, resolver);
+
+        string tableOrder = Read("TableOrderRepo.source.cs");
+        Assert.Contains("new DeliveryStockResolverFifo().Load(site, allFactoryParts)", tableOrder);
+        Assert.Contains("NGUYENNHAN", tableOrder);
+        Assert.Contains("allCandidates.Where(x => !x.IsUsable)", tableOrder);
+    }
+
+    [Fact]
+    public void DeliveryTimeline_UsesActualFactoryPartAndDeliveredLotNotPlannedBom()
+    {
+        string sql = Read("107_MES_DeliveryPartGenealogyTimeline.source.sql");
+        Assert.Contains("COALESCE(d.PartNo,u.PartNo) AS DeliveryPartNo", sql);
+        Assert.Contains("MES.FVN_FinishedLotGenealogy g ON g.FinishedLotId=t.TraceLotId", sql);
+        Assert.Contains("MES.FVN_MaterialLot", sql);
+        Assert.Contains("d.MaterialLotId", sql);
+        Assert.Contains("d.PartNo", sql);
+        Assert.DoesNotContain("FVN_ComponentDemandLine", sql);
+        Assert.DoesNotContain("BOM kế hoạch", sql);
+
+        string repository = Read("ProductionWorkflowRepository.source.cs");
+        Assert.Contains("MES.usp_FVN_DeliveryGenealogy_Timeline", repository);
+        Assert.Contains("DeliveryRowId", repository);
+        string service = Read("ProductionWorkflowService.source.cs");
+        Assert.Contains("REPORT.COMPONENT_TRACEABILITY", service);
+        Assert.Contains("DELIVERY", service);
+        string form = Read("FormProductionWorkflowTimeline.source.cs");
+        Assert.Contains("DELIVERY", form);
+        Assert.Contains("DeliveryRowId", form);
+    }
+
+    [Fact]
+    public void ShortagePreview_ShowsUnusableConversionCandidatesAndUsesLotLevelFifoPool()
+    {
+        string tableOrder = Read("TableOrderRepo.source.cs");
+        string daily = Read("HangThieuCaNgayService.source.cs");
+        string fifo = Read("DeliveryStockResolverFifo.source.cs");
+        Assert.Contains("QtyConversion", tableOrder);
+        Assert.Contains("NGUYENNHAN", tableOrder);
+        Assert.Contains("QtyConversion", daily);
+        Assert.Contains("NGUYENNHAN", daily);
+        Assert.Contains("GROUP BY PART, LOT", fifo);
+        Assert.Contains("LotCodeHelper.GetSearchKey(lot)", fifo);
+        Assert.Contains("OrderBy(x => string.IsNullOrWhiteSpace(x.FifoKey)", fifo);
     }
 }
