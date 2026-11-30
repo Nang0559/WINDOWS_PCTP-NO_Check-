@@ -13,14 +13,13 @@ namespace PCTP.Modules.IfsSync
 {
     /// <summary>
     /// Kiểm tra mã bán / mã khách IFS của một Site (migration 097, 098): Sales Part → Inventory Part (mã nhà máy), Cross Reference (mã khách → mã nhà máy)
-    /// và đối chiếu bảng cũ tbl_QR_ComparePart với IFS. Chỉ đọc; map do IFS quyết định, đồng bộ không tạo map tay.
+    /// Mọi mã được kiểm tra từ IFS; không sử dụng bảng mapping ComparePart thủ công.
     /// Mặc định chỉ hiện dòng có vấn đề (không phải OK / UNIQUE / AGREE). Quyền: MES.IFS_MAP_CENTER (VIEW) theo Site.
     /// </summary>
     public sealed class FormSalesPartCheck : XtraForm
     {
         public const int TabSalesPart = 0;
         public const int TabCustomerPart = 1;
-        public const int TabComparePart = 2;
 
         private sealed class Page
         {
@@ -52,8 +51,7 @@ namespace PCTP.Modules.IfsSync
             _pages = new[]
             {
                 NewPage("Mã bán (Sales Part)", "CheckStatus", "OK", () => _repository.GetSalesPartStatus(_site)),
-                NewPage("Mã khách ↔ mã nhà máy", "ResolveStatus", "UNIQUE", () => _repository.GetCustomerPartResolve(_site)),
-                NewPage("Đối chiếu bảng cũ", "ReconcileStatus", "AGREE", () => _repository.GetComparePartReconcile(_site))
+                NewPage("Mã khách ↔ mã nhà máy", "ResolveStatus", "UNIQUE", () => _repository.GetCustomerPartResolve(_site))
             };
             Text = "Mã bán / Mã khách IFS - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
@@ -100,7 +98,6 @@ namespace PCTP.Modules.IfsSync
         private void Reload()
         {
             var problems = new System.Text.StringBuilder();
-            var notes = new System.Text.StringBuilder();
             _waitForm.Show("Đang tải mã bán / mã khách IFS...");
             try
             {
@@ -110,16 +107,8 @@ namespace PCTP.Modules.IfsSync
                     try
                     {
                         p.Error = null;
-                        p.Info = null;
                         p.Grid.DataSource = p.Load().DefaultView;
                         p.View.BestFitColumns();
-                    }
-                    catch (ComparePartReconcileUnavailableException ex)
-                    {
-                        // Không áp dụng (thiếu bảng cũ / migration 098): thông báo trung tính, không tính là lỗi.
-                        p.Info = ex.Message;
-                        p.Grid.DataSource = null;
-                        notes.Append(p.Title).Append(": ").Append(p.Info).Append("  ");
                     }
                     catch (Exception ex)
                     {
@@ -139,7 +128,7 @@ namespace PCTP.Modules.IfsSync
             string loaded = "Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             _status.Text = problems.Length > 0
                 ? "Không tải được: " + problems + (notes.Length > 0 ? "| " + notes : string.Empty)
-                : loaded + (notes.Length > 0 ? " | " + notes : string.Empty);
+                : loaded;
         }
 
         private void ApplyFilter()
@@ -147,7 +136,7 @@ namespace PCTP.Modules.IfsSync
             foreach (Page p in _pages)
             {
                 var view = p.Grid.DataSource as DataView;
-                if (view == null) { p.Tab.Text = p.Title + (p.Error != null ? " (lỗi)" : p.Info != null ? " (không áp dụng)" : ""); continue; }
+                if (view == null) { p.Tab.Text = p.Title + (p.Error != null ? " (lỗi)" : ""); continue; }
                 view.RowFilter = _onlyProblems.Checked ? "[" + p.StatusColumn + "] <> '" + p.OkValue + "'" : string.Empty;
                 int total = view.Table.Rows.Count;
                 int bad = view.Table.Select("[" + p.StatusColumn + "] <> '" + p.OkValue + "'").Length;
