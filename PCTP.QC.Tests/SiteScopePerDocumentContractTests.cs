@@ -57,6 +57,19 @@ public sealed class SiteScopePerDocumentContractTests
     }
 
     [Fact]
+    public void Migration092_DropsTheOldPrimaryKeyBeforeCopyingRowsToEverySite_AndStopsOnFailure()
+    {
+        string sql = Read("092_CustomerMapPerSite.source.sql");
+        int drop = sql.IndexOf("IF @pk IS NOT NULL EXEC(@dropPk);", StringComparison.Ordinal);
+        int copy = sql.IndexOf("INSERT MES.FVN_CustomerMap (SiteCode", StringComparison.Ordinal);
+        int addPk = sql.IndexOf("PRIMARY KEY (SiteCode, CustomerNo)", StringComparison.Ordinal);
+        Assert.True(drop > 0 && copy > drop, "Phải bỏ PK cũ (CustomerNo) trước khi nhân bản dòng cho từng Site, nếu không trùng khóa.");
+        Assert.True(addPk > copy);
+        int catchAt = sql.IndexOf("BEGIN CATCH", StringComparison.Ordinal);
+        Assert.True(sql.IndexOf("SET NOEXEC ON;   -- skip", catchAt, StringComparison.Ordinal) > catchAt);   // không để các batch sau báo lỗi dây chuyền
+    }
+
+    [Fact]
     public void CustomerMap_IsPerSite_InSqlRepositoryAndForm()
     {
         string sql = Read("092_CustomerMapPerSite.source.sql");

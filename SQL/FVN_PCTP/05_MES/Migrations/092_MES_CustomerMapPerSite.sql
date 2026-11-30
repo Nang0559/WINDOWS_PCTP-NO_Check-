@@ -25,7 +25,12 @@ BEGIN
         BEGIN TRANSACTION;
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ADD SiteCode nvarchar(30) NULL;');
 
-        -- copy every 089 row to every active Site, then drop the site-less originals
+        -- 1. drop the old PK (CustomerNo) FIRST: copying one 089 row to several Sites repeats the CustomerNo
+        DECLARE @pk sysname = (SELECT name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'MES.FVN_CustomerMap') AND type = 'PK');
+        DECLARE @dropPk nvarchar(400) = N'ALTER TABLE MES.FVN_CustomerMap DROP CONSTRAINT ' + QUOTENAME(@pk);   -- EXEC() cannot call functions inline
+        IF @pk IS NOT NULL EXEC(@dropPk);
+
+        -- 2. copy every 089 row to every active Site, then drop the site-less originals
         EXEC(N'
         INSERT MES.FVN_CustomerMap (SiteCode, CustomerNo, ConfigKey, ShortName, IsActive, CreatedBy, CreatedAtUtc, UpdatedBy, UpdatedAtUtc)
         SELECT s.SiteCode, m.CustomerNo, m.ConfigKey, m.ShortName, m.IsActive, m.CreatedBy, m.CreatedAtUtc, m.UpdatedBy, m.UpdatedAtUtc
@@ -33,9 +38,7 @@ BEGIN
         WHERE m.SiteCode IS NULL AND s.IsActive = 1;');
         EXEC(N'DELETE MES.FVN_CustomerMap WHERE SiteCode IS NULL;');
 
-        DECLARE @pk sysname = (SELECT name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'MES.FVN_CustomerMap') AND type = 'PK');
-        DECLARE @dropPk nvarchar(400) = N'ALTER TABLE MES.FVN_CustomerMap DROP CONSTRAINT ' + QUOTENAME(@pk);   -- EXEC() cannot call functions inline
-        IF @pk IS NOT NULL EXEC(@dropPk);
+        -- 3. new key
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ALTER COLUMN SiteCode nvarchar(30) NOT NULL;');
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ADD CONSTRAINT PK_MES_FVN_CustomerMap PRIMARY KEY (SiteCode, CustomerNo);');
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ADD CONSTRAINT FK_MES_FVN_CustomerMap_Site FOREIGN KEY (SiteCode) REFERENCES dbo.FVN_PCTPSite (SiteCode);');
@@ -43,7 +46,9 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-        THROW;
+        DECLARE @msg nvarchar(2000) = ERROR_MESSAGE();
+        RAISERROR(N'Migration 092 failed and was rolled back (nothing changed): %s', 16, 1, @msg);
+        SET NOEXEC ON;   -- skip the remaining batches instead of piling up follow-up errors
     END CATCH
 END
 GO
