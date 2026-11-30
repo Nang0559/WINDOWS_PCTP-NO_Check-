@@ -136,6 +136,13 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20)", fifo);
         Assert.Contains("LotCodeHelper.GetSearchKey(lotPart)", fifo);
         Assert.Contains("new SqlParameter(\"@ma\", stockPart)", fifo);
+        Assert.Contains("if (_fifoPerGear)", fifo);
+        Assert.Contains("GearOf(selection.LotKey)", fifo);
+
+        string phieuRepository = Read("PhieuRepository.source.cs");
+        Assert.Contains("new PhieuCurrentQrFifoValidationRepository(db, uow, _site, _customerNo, _fifoPerGear)", phieuRepository);
+        Assert.Contains("return _currentQrFifo.Check(tmpTable, docQRTable)", phieuRepository);
+        Assert.DoesNotContain("return EvaluateCurrentQrFifoViolations(tmpTable, docQRTable)", phieuRepository);
 
         string legacyFifo = Read("PhieuValidationRepository.source.cs");
         Assert.Contains("ResolveFactoryPartForLot(", legacyFifo);
