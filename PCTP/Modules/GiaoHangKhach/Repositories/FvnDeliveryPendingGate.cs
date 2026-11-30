@@ -141,7 +141,51 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (rows.Rows.Count != command.PendingStt.Count)
                 throw new InvalidOperationException("Canonical staging rows changed or are no longer pending; rollback delivery.");
 
-            var expected = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var expected = new System.Collections.Generic.List<ExpectedLot>();
+            int stagedQty = 0;
+            foreach (DataRow row in rows.Rows)
+            {
+                string partNo = Convert.ToString(row["PartNo"]).Trim();
+                int quantity = Convert.ToInt32(row["SOLUONG"]);
+                stagedQty = checked(stagedQty + quantity);
+                if (partNo.Length == 0 || quantity <= 0)
+                    throw new InvalidOperationException("Canonical staging has invalid PartNo/quantity.");
+                int lotTotal = 0;
+                foreach (var token in ParseLotPayload(Convert.ToString(row["LOT"])))
+                {
+                    lotTotal = checked(lotTotal + token.Quantity);
+                    ExpectedLot existing = expected.FirstOrDefault(x =>
+                        string.Equals(x.PartNo, partNo, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(x.LotNo, token.LotNo, StringComparison.OrdinalIgnoreCase));
+                    if (existing == null) expected.Add(new ExpectedLot(partNo, token.LotNo, token.Quantity));
+                    else existing.Quantity = checked(existing.Quantity + token.Quantity);
+                }
+                if (lotTotal != quantity)
+                    throw new InvalidOperationException("Staging LOT quantity does not equal SOLUONG for STT=" + row["STT"] + ".");
+            }
+
+            var actual = new System.Collections.Generic.List<ExpectedLot>();
+            foreach (var part in command.Parts)
+                foreach (var lot in part.Lots)
+                {
+                    ExpectedLot existing = actual.FirstOrDefault(x =>
+                        string.Equals(x.PartNo, part.PartCode, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(x.LotNo, lot.StockTpLotKey, StringComparison.OrdinalIgnoreCase));
+                    if (existing == null) actual.Add(new ExpectedLot(part.PartCode, lot.StockTpLotKey, lot.Quantity));
+                    else existing.Quantity = checked(existing.Quantity + lot.Quantity);
+                }
+
+            var consumedActual = new System.Collections.Generic.HashSet<ExpectedLot>();
+            foreach (ExpectedLot expectedLot in expected)
+            {
+                var matches = actual.Where(x =>
+                    string.Equals(x.PartNo, expectedLot.PartNo, StringComparison.OrdinalIgnoreCase) &&
+                    PCTP.Common.LotCodeHelper.AreLotKeysEquivalent(x.LotNo, expectedLot.LotNo)).ToList();
+                if (matches.Count != 1 || matches[0].Quantity != expectedLot.Quantity || !consumedActual.Add(matches[0]))
+                    throw new InvalidOperationException("Command LOT/Part allocation no longer matches canonical staging; rollback.");
+            }
+            if (consumedActual.Count != actual.Count)
+                throw new InvalidOperationException("Command contains a LOT allocation not present in canonical staging; rollback.");
             int stagedQty = 0;
             foreach (DataRow row in rows.Rows)
             {
@@ -193,6 +237,15 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         {
             int current;
             values[key] = values.TryGetValue(key, out current) ? checked(current + qty) : qty;
+        }
+
+        private sealed class ExpectedLot
+        {
+            public string PartNo { get; private set; }
+            public string LotNo { get; private set; }
+            public int Quantity { get; set; }
+            public ExpectedLot(string partNo, string lotNo, int quantity)
+            { PartNo = partNo; LotNo = lotNo; Quantity = quantity; }
         }
 
         private sealed class LotPayload
