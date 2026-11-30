@@ -98,7 +98,7 @@ namespace PCTP.Modules.GiaoHangKhach
                     part.MergeDescription(Convert.ToString(line["TENHANG"]), Convert.ToString(line["GEAR"]));
                 }
                 foreach (DataRow qr in qrRows.Rows)
-                    part.QrKeys.Add(Convert.ToInt64(qr["QrRowId"]).ToString(CultureInfo.InvariantCulture));
+                    part.QrKeys.Add(qrStream + ":" + Convert.ToInt64(qr["QrRowId"]).ToString(CultureInfo.InvariantCulture));
 
                 foreach (LotToken token in lotTokens)
                 {
