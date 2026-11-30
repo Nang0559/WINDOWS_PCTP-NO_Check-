@@ -92,6 +92,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!\nHãy kiểm tra lại phiếu.");
             if (!_repo.KiemTraCustomerPartQuantity(maHangThuc, slTem, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{maHangThuc}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            if (!_repo.KiemTraCustomerPartQuantity(maHangThuc, slTem, DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{maHangThuc}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = maHangThuc, SlTemHVN = slTem, KetQua = "OK", Gio = "" };
             _repo.InsertFCC(item, DocQRTable);
@@ -161,6 +163,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (fccPart != temPart) return ScanResult.Fail("Mã Hàng HVN không khớp với FCC!");
             if (!_repo.KiemTraCustomerPartQuantity(part, qty, table, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{part}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            if (!_repo.KiemTraCustomerPartQuantity(part, qty, table, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{part}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
 
             // Q on the Yamaha card is the TOTAL ORDERED quantity (e.g. 700), not the box quantity (e.g. 5),
             // so it is stored but not compared with the FCC tem quantity (same as legacy YMVNDOCQRCODE).
@@ -228,6 +232,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.SlKhongKhop(new DocQRCode { STT = sttBan, LotHVN = lotHvn, MaHangHVN = maHvn, SlTemHVN = slTem });
             if (!_repo.KiemTraCustomerPartQuantity(maHvn, slTem, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{maHvn}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            if (!_repo.KiemTraCustomerPartQuantity(maHvn, slTem, DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{maHvn}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             var item = new DocQRCode { STT = sttBan, LotHVN = lotHvn, MaHangHVN = maHvn, SlTemHVN = slTem, KetQua = "OK" };
             _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "HVN"));
@@ -276,6 +282,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!kiemTraSl(partNo, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
             if (!_repo.KiemTraCustomerPartQuantity(partNo, slTem, DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{partNo}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            if (!_repo.KiemTraCustomerPartQuantity(partNo, slTem, DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{partNo}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable);
             var item = new DocQRCode { STT = sttBan, LotHVN = oderNo, MaHangHVN = partNo, SlTemHVN = slTem, KetQua = "OK" };
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
@@ -296,6 +304,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (KiemTraTrungTemTong(lotFcc, soPhieu)) return ScanResult.Fail($"Trùng phiếu!\nLot: [{lotFcc}]\nSố phiếu: [{soPhieu}]");
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!");
+            if (!_repo.KiemTraCustomerPartQuantity(maHang, slTem, _cfg.Delivery.DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{maHang}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             if (!_repo.KiemTraCustomerPartQuantity(maHang, slTem, _cfg.Delivery.DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng số lượng mã khách [{maHang}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable) + 1;
