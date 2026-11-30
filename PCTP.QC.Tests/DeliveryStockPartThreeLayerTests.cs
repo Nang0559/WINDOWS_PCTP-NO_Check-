@@ -59,7 +59,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         var r = Row("X-2", "UNIQUE", "CROSS_REF", "F-2", conversion: "REQUIRED");
         Assert.False(r.IsUsable);
         Assert.Contains("quy đổi", r.Message);
-        Assert.True(Row("X-3", "UNIQUE", "CROSS_REF", "F-3", conversion: "UNKNOWN").IsUsable);   // chưa đồng bộ hệ số: như hiện tại, chỉ báo cáo
+        Assert.False(Row("X-3", "UNIQUE", "CROSS_REF", "F-3", conversion: "UNKNOWN").IsUsable);   // thiếu hệ số: fail closed
     }
 
     [Fact]
@@ -154,13 +154,13 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
-    public void ShortageByOrder_PlacesEachLineOnOneVariant_AndNeverMixesVariantsOnALine()
+    public void ShortagePreview_UsesTotalCandidateStockButDoesNotChooseActualVariant()
     {
         string repo = Read("PhieuValidationRepository.source.cs");
         Assert.Contains("resolver.ResolveCandidates(site, customerNo, amb.CustomerPartNo)", repo);
         Assert.Contains("\"V:\" + m", repo);
-        Assert.Contains("string best = parts.OrderByDescending", repo);   // one variant per line, taken from that variant only
-        Assert.Contains("tonMap[best] = left - slDuocCapV;", repo);
+        Assert.Contains("parts.Sum(p => stockRemaining.TryGetValue(p", repo); // aggregate allowed supply for preview
+        Assert.Contains("remainingToAllocate", repo); // shared simulated pool prevents double-counting
     }
 
     [Fact]
@@ -182,19 +182,20 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
-    public void ShortagePreviewDoesNotCombineTwoFactoryVariantsToFillOneCustomerPartLine()
+    public void ShortagePreviewSumsAllowedVariantsForSupplyAvailability()
     {
-        // Example: one order line needs 100; two factory variants each have 60.
-        // The preview chooses one variant, allocates 60 and reports 40 shortage, not zero.
+        // Example: preview supply may aggregate two allowed factory variants.
+        // Actual FCC scan still selects one PartNo before stock posting.
         int required = 100;
-        int selectedVariantOnHand = 60;
-        int allocated = Math.Min(required, selectedVariantOnHand);
-        Assert.Equal(40, required - allocated);
+        int variantA = 60;
+        int variantB = 60;
+        int allocated = Math.Min(required, variantA + variantB);
+        Assert.Equal(0, required - allocated);
 
         string repo = Read("PhieuValidationRepository.source.cs");
-        Assert.Contains("string best = parts.OrderByDescending", repo);
-        Assert.Contains("int slDuocCapV = Math.Min(gio.SlGiao, Math.Max(left, 0));", repo);
-        Assert.DoesNotContain("parts.Sum", repo);
+        Assert.Contains("parts.Sum(p => stockRemaining.TryGetValue(p", repo);
+        Assert.Contains("stockRemaining[partNo] = onHand - take;", repo);
+        Assert.Contains("ResolveCandidates(site, customerNo", repo);
     }
 
     [Fact]
