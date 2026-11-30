@@ -31,7 +31,11 @@ namespace PCTP.Modules.GiaoHangKhach
         {
             get
             {
-                return ResolveStatus == Unique && !string.IsNullOrWhiteSpace(StockPartNo) && string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase);
+                return ResolveStatus == Unique
+                    && !string.IsNullOrWhiteSpace(StockPartNo)
+                    && string.Equals(SourceKind, "CROSS_REF", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(CatalogNo)
+                    && string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -47,6 +51,10 @@ namespace PCTP.Modules.GiaoHangKhach
                     case CustomerRequired:
                         return "Chưa cấu hình CustomerNo cho Site. Không được tra mã khách qua Cross Reference của khách hàng khác.";
                     case Unique:
+                        if (string.Equals(SourceKind, "DIRECT_INVENTORY", StringComparison.OrdinalIgnoreCase))
+                            return "Mã khách " + code + " chưa có IFS Cross Reference / Sales Part. Không dùng trực tiếp Inventory Part làm mã khách; khai báo Sales Part và Cross Reference rồi đồng bộ.";
+                        if (string.IsNullOrWhiteSpace(CatalogNo))
+                            return "Mã khách " + code + " không resolve được một CatalogNo duy nhất. Kiểm tra Cross Reference / Sales Part; không chọn ngầm mã bán.";
                         if (string.Equals(QtyConversion, "REQUIRED", StringComparison.OrdinalIgnoreCase))
                             return "Mã khách " + code + " tra ra mã nhà máy " + StockPartNo + " nhưng đơn vị / hệ số quy đổi khác 1. " +
                                    "Cần xác nhận công thức quy đổi trước khi giao hoặc trừ tồn.";
