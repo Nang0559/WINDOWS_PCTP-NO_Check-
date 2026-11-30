@@ -356,8 +356,9 @@ BEGIN
 END;
 GO
 
-/* Resolve the actual factory PartNo from the delivery LOT(s), not from MAHANG.
-   Each token must identify exactly one MES MaterialLot; all tokens on one delivery row must share one factory PartNo. */
+/* Resolve the actual factory PartNo from the delivery LOT(s) in StockTP, not from MAHANG.
+   Each token must identify exactly one StockTP PartNo; all tokens on one delivery row must share one factory PartNo.
+   MES.FVN_MaterialLot is linked when present but is not required to identify legacy stock PartNo. */
 CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots
     @SiteCode nvarchar(30),
     @DeliveryRowId bigint
