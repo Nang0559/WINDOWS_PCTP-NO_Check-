@@ -70,6 +70,21 @@ namespace PCTP.Modules.MesPlanning
         private void DemandEntityScope(string entityType, long entityId, string actionCode)
         {
             if (entityId <= 0) throw new ArgumentException("EntityId không hợp lệ.");
+            if (string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase))
+            {
+                AuthorizationGuard.Demand("REPORT.COMPONENT_TRACEABILITY", "VIEW");
+                var deliverySites = _repository.GetEntitySites(entityType, entityId);
+                if (deliverySites == null || deliverySites.Rows.Count == 0)
+                    throw new UnauthorizedAccessException("Không xác định được Site của phiếu giao.");
+                foreach (DataRow deliverySiteRow in deliverySites.Rows)
+                {
+                    string deliverySite = Convert.ToString(deliverySiteRow["SiteCode"]);
+                    if (string.IsNullOrWhiteSpace(deliverySite))
+                        throw new UnauthorizedAccessException("Phiếu giao chưa có SiteCode.");
+                    AuthorizationGuard.DemandActionAndScope("REPORT.COMPONENT_TRACEABILITY", "VIEW", "SITE", deliverySite, deliverySite);
+                }
+                return;
+            }
             var sites = _repository.GetEntitySites(entityType, entityId);
             if (sites == null || sites.Rows.Count == 0)
                 throw new UnauthorizedAccessException("Không xác định được SiteCode của đối tượng workflow.");
