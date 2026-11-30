@@ -31,6 +31,7 @@
     <None Include="../PCTP/Modules/XuLyHangLoi/Repository/NoiBoLookupRepository.cs" Link="src/NoiBoLookupRepository.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="src/Main_APP.Menu.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/095_PCTP_DeliveryLotMaterialLotLink.sql" Link="095_PCTP_DeliveryLotMaterialLotLink.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/100_PCTP_DeliveryPartSalesPartKeys.sql" Link="100_PCTP_DeliveryPartSalesPartKeys.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/096_MES_OneAreaOneLocationPerWarehouse.sql" Link="096_MES_OneAreaOneLocationPerWarehouse.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/ComponentStockFilter.cs" Link="src-ComponentStockFilter.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentDemandRepository.cs" Link="src-ComponentDemandRepository.cs" CopyToOutputDirectory="PreserveNewest" />
