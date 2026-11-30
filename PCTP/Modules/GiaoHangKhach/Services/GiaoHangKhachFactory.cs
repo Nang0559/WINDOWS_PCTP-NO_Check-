@@ -29,6 +29,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             public IPhieuService PhieuService { get; set; }
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
             public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
+            public FvnDeliveryStockCommandFactory DeliveryStockCommandFactory { get; set; }
             public IPhieuLotService PhieuLotService { get; set; }
             public IDocQRService DocQRService { get; set; }
             public IInPhieuService InPhieuService { get; set; }
@@ -66,6 +67,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var deliveryPendingGate = new FvnDeliveryPendingGate(phieuDb, phieuUow, siteContext);
             var deliveryStockCommandHandler = new DeliveryStockCommandHandler(
                 phieuUow, stockMovement, deliveryLedger, deliveryPendingGate);
+            var deliveryStockCommandFactory = new FvnDeliveryStockCommandFactory(siteContext.SiteCode);
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
@@ -104,7 +106,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 var fifoSessionService = new FifoSessionService(fifoConfigRepo, fifoLotRepo, phieuDb, PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, cfg.CustomerNo);
                 var qrSvc = new DocQRService(qrRepo, bus, cfg, categoryResolver, fifoSessionService);
 
-                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler);
+                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler, deliveryStockCommandFactory);
                 var phieuSvc = new PhieuService(
                     phieuRepo, ifsRepo, bus, gioRepo, tenBan, cfg, isMayBanQR,
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
@@ -136,6 +138,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     QrOwnerMachine = machinePermissionService.OwnerMachine,
                     QrRegistered = isMayBanQR,
                     DeliveryStockCommandHandler = deliveryStockCommandHandler,
+                    DeliveryStockCommandFactory = deliveryStockCommandFactory,
                 };
             }
             catch
