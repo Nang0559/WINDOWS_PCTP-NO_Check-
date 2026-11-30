@@ -45,8 +45,6 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Mọi cross reference còn hiệu lực của Site kèm ResolveStatus (MES.vw_FVN_CustomerPartResolve, migration 097).</summary>
         DataTable GetCustomerPartResolve(string siteCode);
 
-        /// <summary>Đối chiếu bảng cũ tbl_QR_ComparePart với IFS (MES.vw_FVN_ComparePartReconcile, migration 098); gồm dòng chỉ có ở bảng cũ.</summary>
-        DataTable GetComparePartReconcile(string siteCode);
 
         /// <summary>Mọi khách hàng IFS kèm trạng thái map PCTP CỦA SITE này (MES.vFVN_CustomerSetup, migration 092). Cần quyền xem tại Site.</summary>
         DataTable GetCustomerSetup(string siteCode);
@@ -266,23 +264,6 @@ WHERE SiteCode = @SiteCode
 ORDER BY CASE ResolveStatus WHEN 'UNIQUE' THEN 1 ELSE 0 END, ResolveStatus, CustomerNo, CustomerPartNo;", site);
         }
 
-        public DataTable GetComparePartReconcile(string siteCode)
-        {
-            string site = RequireSite(siteCode);
-            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
-            // View chỉ có khi migration 098 đã chạy VÀ dbo.tbl_QR_ComparePart tồn tại trong DB (098 không tạo view khi thiếu bảng cũ).
-            // Thiếu view là "chưa áp dụng", không phải lỗi tải dữ liệu: form hiển thị thông báo trung tính thay vì "Invalid object name".
-            if (!ViewExists("MES.vw_FVN_ComparePartReconcile"))
-                throw new ComparePartReconcileUnavailableException(
-                    "Chưa có MES.vw_FVN_ComparePartReconcile: chạy migration 098 trong FVN_PCTP; view chỉ được tạo khi có dbo.tbl_QR_ComparePart. Tab này chỉ để đối chiếu bảng cũ, không ảnh hưởng mã bán / mã khách.");
-            // Dòng chỉ có ở bảng cũ (ONLY_LEGACY) không thuộc Site nào nên luôn được liệt kê.
-            return Query(@"
-SELECT LegacyCustomerPart, PartName, LegacyFactoryPart, SiteCode, CustomerNo, CatalogNo, IfsFactoryPart, ReconcileStatus
-FROM MES.vw_FVN_ComparePartReconcile
-WHERE SiteCode = @SiteCode OR SiteCode IS NULL
-ORDER BY CASE ReconcileStatus WHEN 'AGREE' THEN 1 ELSE 0 END, ReconcileStatus, LegacyCustomerPart;", site);
-        }
-
         public DataTable GetCustomerSetup(string siteCode)
         {
             string site = RequireSite(siteCode);
@@ -329,17 +310,6 @@ ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTi
             }
         }
 
-        private bool ViewExists(string name)
-        {
-            using (var cn = new SqlConnection(_connectionString))
-            using (var cmd = new SqlCommand("SELECT CASE WHEN OBJECT_ID(@Name, N'V') IS NULL THEN 0 ELSE 1 END", cn) { CommandTimeout = 30 })
-            {
-                cmd.Parameters.Add("@Name", SqlDbType.NVarChar, 256).Value = name;
-                cn.Open();
-                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
-            }
-        }
-
         private DataTable Query(string sql, string site)
         {
             var table = new DataTable();
@@ -353,9 +323,4 @@ ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTi
         }
     }
 
-    /// <summary>Đối chiếu bảng cũ không áp dụng được (thiếu MES.vw_FVN_ComparePartReconcile). Không phải lỗi dữ liệu.</summary>
-    public sealed class ComparePartReconcileUnavailableException : InvalidOperationException
-    {
-        public ComparePartReconcileUnavailableException(string message) : base(message) { }
-    }
 }
