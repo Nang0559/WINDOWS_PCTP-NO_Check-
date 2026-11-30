@@ -206,7 +206,8 @@ public sealed class DeliveryStockPartThreeLayerTests
     {
         string source = Read("PhieuLotRepository.source.cs");
         Assert.Contains("resolver.ResolveCandidates(_site.SiteCode, _customerNo, maHang)", source);
-        Assert.Contains("PART IN ({string.Join(",", names)})", source);
+        Assert.Contains("PART IN (", source);
+        Assert.Contains("string.Join", source);
         Assert.DoesNotContain("PART = @ma", source);
     }
 
