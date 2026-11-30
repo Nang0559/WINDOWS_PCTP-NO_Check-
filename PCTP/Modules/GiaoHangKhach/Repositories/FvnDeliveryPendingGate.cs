@@ -117,13 +117,15 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         (
                             SELECT 1 FROM dbo." + qrTable + @" q
                             WHERE q.SiteCode=c.SiteCode
-                              AND q.QrRowId=TRY_CONVERT(bigint,c.QrKey)
+                              AND q.QrRowId=TRY_CONVERT(bigint,SUBSTRING(c.QrKey,CHARINDEX(N':',c.QrKey)+1,450))
+                              AND LEFT(c.QrKey,LEN(@stream)+1)=CONVERT(nvarchar(10),@stream)+N':'
                               AND q.STTBAN=@stt AND q.MAHANGFCC=@customerPart
                               AND q.PartNoFcc=c.PartNo AND q.KETQUA=N'DG'
                         )",
                     new SqlParameter("@delivery", SqlDbType.BigInt) { Value = id },
                     new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
                     new SqlParameter("@ledger", SqlDbType.Int) { Value = ledgerId },
+                    new SqlParameter("@stream", SqlDbType.VarChar, 10) { Value = command.QrStream },
                     new SqlParameter("@stt", SqlDbType.Int) { Value = stt },
                     new SqlParameter("@customerPart", SqlDbType.NVarChar, 100) { Value = Convert.ToString(row["MAHANG"]) });
                 if (qrLinked == 0)
@@ -157,8 +159,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 .Select(x =>
                 {
                     long id;
-                    if (!long.TryParse(x, out id) || id <= 0)
-                        throw new InvalidOperationException("Canonical QR claim key must be a positive QrRowId.");
+                    string prefix = command.QrStream + ":";
+                    if (x == null || !x.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                        || !long.TryParse(x.Substring(prefix.Length), out id) || id <= 0)
+                        throw new InvalidOperationException("Canonical QR claim key must be stream-prefixed QrRowId.");
                     return id;
                 }).ToList();
             if (qrIds.Count == 0)
@@ -192,7 +196,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                   FROM " + source + @" q
                   JOIN dbo.FVN_DeliveryCommandQr c
                     ON c.SiteCode=q.SiteCode AND c.LedgerId=@ledger
-                   AND c.QrKey=CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
+                   AND c.QrKey=CONVERT(nvarchar(10),@stream)+N':' + CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
                    AND c.DeliveryRowId IS NOT NULL
                   WHERE q.SiteCode=@site AND q.QrRowId IN (" + idFilter + @") AND q.KETQUA=N'DG';
                   SET @n=@@ROWCOUNT;
