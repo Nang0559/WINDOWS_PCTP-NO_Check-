@@ -37,6 +37,56 @@ namespace PCTP.QRCODE_HVN.YMN
             get { return "'" + PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode.Replace("'", "''") + "'"; }
         }
 
+        /// <summary>LOT của phiếu vừa lưu chưa liên kết được với MES.FVN_MaterialLot (gom theo lần bấm lưu).</summary>
+        private readonly System.Text.StringBuilder _lotLinkWarnings = new System.Text.StringBuilder();
+
+        /// <summary>
+        /// Sau khi lưu dòng phiếu giao: tách LOT ghép (LOT1-SL1,LOT2-SL2), điền FVN_LUUPHIEUGIAOHANG.PartNo / MaterialLotId và bảng chi tiết
+        /// FVN_LUUPHIEUGIAOHANG_Lot qua MES.usp_FVN_DeliveryLot_Resolve. LOT không tìm thấy / trùng khóa 13 ký tự để NULL và đưa vào cảnh báo, không đoán.
+        /// Lỗi ở bước này không làm hỏng phiếu đã lưu (chỉ cảnh báo); chạy lại được bằng usp_FVN_DeliveryLot_Resolve.
+        /// </summary>
+        private void ResolveDeliveredLots(int stt)
+        {
+            try
+            {
+                DataTable warnings = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb,
+                    "EXEC MES.usp_FVN_DeliveryLot_Resolve @SiteCode = " + SiteLit + ", @Stt = " + stt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (warnings == null)
+                {
+                    _lotLinkWarnings.AppendLine("STT " + stt + ": chưa liên kết được LOT với MES (xem lỗi trước đó).");
+                    return;
+                }
+                foreach (DataRow row in warnings.Rows)
+                    _lotLinkWarnings.AppendLine("STT " + stt + " - " + Convert.ToString(row["MAHANG"]) + " - LOT " + Convert.ToString(row["LotNo"])
+                        + ": " + DescribeLotStatus(Convert.ToString(row["ResolveStatus"])));
+            }
+            catch (Exception ex)
+            {
+                _lotLinkWarnings.AppendLine("STT " + stt + ": chưa liên kết được LOT với MES - " + ex.GetBaseException().Message);
+            }
+        }
+
+        private static string DescribeLotStatus(string status)
+        {
+            switch (status)
+            {
+                case "NOT_FOUND": return "không có LOT này trong MES";
+                case "AMBIGUOUS": return "khóa 13 ký tự trùng nhiều LOT MES, cần LOT 20 ký tự";
+                case "NO_PART": return "mã hàng không phải mã IFS của Site";
+                case "BAD_TOKEN": return "LOT ngắn hơn 13 ký tự";
+                default: return status;
+            }
+        }
+
+        private void ShowLotLinkWarnings()
+        {
+            if (_lotLinkWarnings.Length == 0) return;
+            string text = _lotLinkWarnings.ToString();
+            _lotLinkWarnings.Length = 0;
+            MessageBox.Show("Phiếu đã lưu. Các LOT sau chưa liên kết được với LOT MES (truy xuất linh kiện sẽ thiếu cho LOT này):" + Environment.NewLine + Environment.NewLine + text,
+                " Cảnh báo liên kết LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         private readonly IWaitFormService _waitForm;
         public GIAOHANGYMN()
         {
@@ -1726,6 +1776,8 @@ namespace PCTP.QRCODE_HVN.YMN
                         {
                             #region
                             dem = dem + 1;
+                            // Liên kết từng LOT của dòng vừa lưu với MES.FVN_MaterialLot (migration 095). Không chặn việc lưu phiếu.
+                            ResolveDeliveredLots(STT);
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sqlluudocqr);
                             #endregion
                         }
@@ -1783,6 +1835,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
                     UPDQATESTOCK = "";
                     MessageBox.Show("Đã cập nhập : " + dem + " Mã của tổng số " + BANGTAM.Rows.Count + " Mã ", " Thông Báo !", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowLotLinkWarnings();
 
                     LOAD();
                     if (YMVN_CHONGIAO.MP_SP == "MP")
