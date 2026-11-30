@@ -120,6 +120,65 @@ namespace PCTP.Modules.GiaoHangKhach
             return list;
         }
 
+        /// <summary>
+        /// Resolve a saved allocation LOT to one factory Inventory Part using positive StockTP.
+        /// Every token in a composite LOT must resolve and all tokens must have the same PartNo.
+        /// </summary>
+        public string ResolveFactoryPartForLot(string siteCode, string lotText)
+        {
+            string site = Require(siteCode);
+            var allocations = PCTP.Common.LotCodeHelper.ParseCompositeLotTolerant(lotText, null);
+            if (allocations.Count == 0 || allocations.Any(x => !x.IsValid))
+                return null;
+
+            string resolvedPart = null;
+            foreach (var allocation in allocations)
+            {
+                string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(allocation.LotNo);
+                if (string.IsNullOrWhiteSpace(lotKey) || lotKey.Length < PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY)
+                    return null;
+
+                object raw;
+                using (var cn = new SqlConnection(_connectionString))
+                using (var cmd = new SqlCommand(
+                    @"WITH exactStock AS
+                      (
+                          SELECT PART FROM dbo.vFVN_STOCKTP
+                          WHERE SiteCode = @Site AND LOT = @LotKey AND ISNULL(SLCONLAI, 0) > 0
+                      ),
+                      stockMatches AS
+                      (
+                          SELECT PART FROM exactStock
+                          UNION ALL
+                          SELECT s.PART
+                          FROM dbo.vFVN_STOCKTP AS s
+                          WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
+                            AND NOT EXISTS (SELECT 1 FROM exactStock)
+                            AND LEFT(s.LOT, LEN(@LotKey)) = @LotKey
+                      )
+                      SELECT CASE WHEN COUNT(DISTINCT PART) = 1 THEN MIN(PART) ELSE NULL END
+                      FROM stockMatches", cn) { CommandTimeout = 60 })
+                {
+                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = site;
+                    cmd.Parameters.Add("@LotKey", SqlDbType.NVarChar, 100).Value = lotKey;
+                    cn.Open();
+                    raw = cmd.ExecuteScalar();
+                }
+
+                string partNo = raw == null || raw == DBNull.Value ? null : Convert.ToString(raw).Trim();
+                if (string.IsNullOrWhiteSpace(partNo))
+                    return null;
+
+                if (resolvedPart != null &&
+                    !string.Equals(NormalizePartCode(resolvedPart), NormalizePartCode(partNo), StringComparison.OrdinalIgnoreCase))
+                    return null;
+
+                resolvedPart = partNo;
+            }
+
+            return resolvedPart;
+        }
+
         /// <summary>Tra nhiều mã khách một lượt; trả về mọi mã (kể cả không dùng được) để người gọi liệt kê lỗi cùng lúc.</summary>
         public Dictionary<string, StockPartResolution> ResolveMany(string siteCode, string customerNo, IEnumerable<string> customerPartNos)
         {
@@ -165,6 +224,10 @@ namespace PCTP.Modules.GiaoHangKhach
             return siteCode.Trim();
         }
 
+        private static string NormalizePartCode(string value)
+        {
+            return (value ?? string.Empty).Trim().Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
+        }
         private static string NullIfBlank(string value) { return string.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
     }
 
