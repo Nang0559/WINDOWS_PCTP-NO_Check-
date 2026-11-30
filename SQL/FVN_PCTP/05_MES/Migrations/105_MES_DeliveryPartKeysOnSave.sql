@@ -143,8 +143,6 @@ FETCH NEXT FROM savedRows INTO @site, @rowId, @lot;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     EXEC MES.usp_FVN_DeliveryPartKey_Resolve @SiteCode = @site, @DeliveryRowId = @rowId;
-    IF NULLIF(LTRIM(RTRIM(@lot)), N'') IS NOT NULL
-        EXEC MES.usp_FVN_DeliveryLot_Resolve @SiteCode = @site, @DeliveryRowId = @rowId, @ReturnWarnings = 0;
     FETCH NEXT FROM savedRows INTO @site, @rowId, @lot;
 END;
 CLOSE savedRows;
