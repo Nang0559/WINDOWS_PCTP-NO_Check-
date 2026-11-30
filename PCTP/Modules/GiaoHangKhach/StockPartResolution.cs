@@ -52,8 +52,8 @@ namespace PCTP.Modules.GiaoHangKhach
                                    "Đồng bộ / xác nhận hệ số trước khi giao hoặc trừ tồn.";
                         return "Mã khách " + code + " chưa có mã nhà máy dùng được.";
                     case Ambiguous:
-                        return "Mã khách " + code + " ứng với " + CandidateCount + " mã nhà máy khác nhau trong IFS (Cross Reference / Sales Part). " +
-                               "Không đoán mã: sửa Cross Reference trong IFS rồi đồng bộ lại.";
+                        return "Mã khách " + code + " ứng với " + CandidateCount + " mã nhà máy khác nhau trong IFS/MES (Cross Reference / Sales Part / biến thể). " +
+                               "Không đoán mã: xác nhận mapping IFS/MES và quét tem FCC để chốt PartNo.";
                     case InventoryPartMissing:
                         return "Mã khách " + code + " có Cross Reference nhưng Inventory Part của Sales Part chưa có trong dữ liệu đồng bộ IFS. " +
                                "Đồng bộ Inventory Part / Sales Part rồi thử lại.";
