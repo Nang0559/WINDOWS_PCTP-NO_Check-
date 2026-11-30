@@ -157,10 +157,25 @@ public sealed class DeliveryStockPartThreeLayerTests
     public void ShortagePreview_UsesTotalCandidateStockButDoesNotChooseActualVariant()
     {
         string repo = Read("PhieuValidationRepository.source.cs");
-        Assert.Contains("resolver.ResolveCandidates(site, customerNo, amb.CustomerPartNo)", repo);
-        Assert.Contains("\"V:\" + m", repo);
+        Assert.Contains("resolver.ResolveCandidates(site, customerNo, customerPart)", repo);
         Assert.Contains("parts.Sum(p => stockRemaining.TryGetValue(p", repo); // aggregate allowed supply for preview
         Assert.Contains("remainingToAllocate", repo); // shared simulated pool prevents double-counting
+    }
+
+    [Fact]
+    public void Migration106_AddsMesVariantsAndUsesFccMembershipWithoutGuessing()
+    {
+        string sql = Read("106_MES_DeliveryFactoryPartVariants.source.sql");
+        Assert.Contains("CREATE TABLE MES.FVN_SalesPartInventoryVariant", sql);
+        Assert.Contains("FK_MES_FVN_SPVariant_SalesPart", sql);
+        Assert.Contains("FK_MES_FVN_SPVariant_InventoryPart", sql);
+        Assert.Contains("CREATE FUNCTION MES.fn_FVN_StockPartCandidates", sql);
+        Assert.Contains("CREATE FUNCTION MES.fn_FVN_DeliveryPartCheck", sql);
+        Assert.Contains("CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve", sql);
+        Assert.Contains("UPDATE(PartNo)", sql);
+        Assert.DoesNotContain("TOP (1)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("MES.FVN_SalesPartInventoryVariant", sql);
+        Assert.Contains("MES.vw_FVN_SalesPartInventoryVariantAdmin", sql);
     }
 
     [Fact]
