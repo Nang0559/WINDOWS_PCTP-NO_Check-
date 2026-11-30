@@ -17,9 +17,9 @@ Status: active cutover tracking. Migrations 108/109 and the site-scoped history 
 
 | Legacy procedure / area | Required FVN/MES target | State / blocker |
 |---|---|---|
-| `Usp_Qrcode_Update_Stock2405` / wrappers `Usp_Qrcode_Update_Stock_SP` | `dbo.usp_FVN_Delivery_ConfirmStock` | **Critical redesign.** Legacy procedure updates STOCKTP directly and also updates QR/TMP/delivery records. Rewrite as one transactional command using delivery LOT details, actual MES lot IDs and source location/slot; post ledger movement; persist transaction IDs; update delivery/QR status only after posting. Need exact source-pick/slot contract and customer table variants. |
+| `Usp_Qrcode_Update_Stock2405` / wrappers `Usp_Qrcode_Update_Stock_SP` | `dbo.usp_FVN_Delivery_ConfirmStock` | **Still pending, critical redesign.** Migration 110 now provides the site-scoped BusinessKey/QR claim procedures used by the new command handler. The legacy confirmation caller is not switched yet; needs exact source pick/SlotLot and delivery row contracts, then one transaction must post MES movements and close pending rows. |
 | `Usp_Qrcode_gheplot*` | `dbo.usp_FVN_Delivery_MergeLot` | **Critical redesign.** Legacy candidate has repeated STOCKTP writes. Allocation must reserve/claim exact physical lots and use site/PartNo + MES balances; gear-code mapping must come from approved IFS/local cross-reference. |
-| `Usp_Qrcode_Take_Lot*` | `dbo.usp_FVN_Delivery_TakeLot` | Rewrite. Use delivery command/claim ledger, exact LOT resolution and FIFO policy; no prefix aggregation that can select an ambiguous physical lot. |
+| `Usp_Qrcode_Take_Lot*` | `dbo.usp_FVN_Delivery_TakeLot` | Still pending. Use site-scoped QR claim/command ledger (migration 110), exact MES LOT resolution and FIFO; do not claim that migration 110 itself performs LOT allocation. |
 | `Usp_Qrcode_LOAD_PHIEU_DOCQR*` | `dbo.usp_FVN_Delivery_LoadOrderDocQr` | Rewrite against `dbo.FVN_IFSPHIEUGIAOHANG` / `dbo.FVN_DocQrCode` and approved customer/site config; remove dynamic unqualified legacy table access. |
 | `Usp_Qrcode_LOAD_HANGTHIEU*` | `dbo.usp_FVN_Delivery_LoadShortage` | Rewrite with candidate Sales Part → Inventory Part mapping, explicit conversion status, site-scoped MES available balances and lot-level FIFO preview. |
 | `sp_GetCurrentStockStatus` | `dbo.usp_FVN_Report_CurrentStock` | **Promoted in migration 093**; C# current-stock repository calls the site-scoped procedure. Audit other remaining callers. |
@@ -28,9 +28,9 @@ Status: active cutover tracking. Migrations 108/109 and the site-scoped history 
 | `Usp_QrReaderLock*` / machine | `dbo.usp_FVN_QrReaderLock_*` | New FVN candidates exist; promote in ordered migration and change C# procedure names atomically. |
 | `Usp_Qrcode_LUU_PHIEU`, `trgupdatetblDoctem` | retire / replace with explicit application commands | Unsafe legacy path; do not install in FVN_PCTP. |
 
-## Completed in this pass\n\n- Migration 108: `dbo.usp_FVN_Report_StockHistory` and site-scoped repository fallback.\n- Migration 109: QR Reader Lock/Machine procedure set, MP/SP, ordered migration.\n- Source contract tests added for migrations 108/109 and repository site scoping.\n\n## Required execution sequence
+## Completed in this pass\n\n- Migration 108: `dbo.usp_FVN_Report_StockHistory` and site-scoped repository fallback.\n- Migration 109: QR Reader Lock/Machine procedure set, MP/SP, ordered migration.\n- Migration 110: site-scoped delivery command ledger and stored procedures for idempotency/QR claims; `DeliveryCommandLedgerRepository` now calls these SPs.\n- Source contract tests added for migrations 108–110 and site-scoped repositories.\n\n## Required execution sequence
 
-1. Promote/validate read-only reports and QR lock procedures.
+1. Complete remaining read-only delivery/shortage reports and promote label/split-lot report procedures.
 2. Rewrite load-order / shortage read procedures and replace C# procedure-name strings in the same commit.
 3. Rewrite take-lot and merge-lot as explicit command procedures with locking/idempotency.
 4. Rewrite delivery confirmation last, because it is the final stock-posting boundary and must reconcile QR rows, delivery row/detail, exact source location, MES transaction and projection.
