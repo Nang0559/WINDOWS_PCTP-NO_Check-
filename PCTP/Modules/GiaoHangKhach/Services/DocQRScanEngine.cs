@@ -88,6 +88,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc))
                 return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
+            if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHangThuc, slTem))
                 return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!\nHãy kiểm tra lại phiếu.");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
@@ -110,6 +112,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!_repo.CheckFactoryPartLot(maHangThuc, lotFcc))
                 return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
+            if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHangThuc, slTem)) return ScanResult.Fail("Số lượng bắn đang vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, Gio = "" };
@@ -191,6 +195,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string gear = parts.Length > 6 ? parts[6].Trim() : "";
             if (!int.TryParse(slStr, out int slTem)) return ScanResult.Fail("Số lượng TEM không hợp lệ!");
             if (!kiemTraMaTrongPhieu(maHang)) return ScanResult.Fail($"Mã hàng [{maHang}] không có trong phiếu!");
+            string lotError = ValidateFactoryPartLot(maHang, lotFcc);
+            if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             string gearName = parts.Length > 6 ? _repo.GetGearName(parts[6].Trim()) : "";
             string docQRTable = DocQRTable;
             bool trung = _repo.KiemTraTrungTemTong(lotFcc, soTT, docQRTable);
@@ -249,6 +255,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail("Trùng Tem!");
 
             if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            string lotError = ValidateFactoryPartLot(maHang, lotFcc);
+            if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
             var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang.Replace("-", ""), SlTemFCC = slTem, Gear = gear, Gio = "", SoPhieu = counter };
@@ -284,6 +292,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!_repo.CheckFactoryPartLot(maHang, lotFcc))
                 return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            string lotError = ValidateFactoryPartLot(maHang, lotFcc);
+            if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (KiemTraTrungTemTong(lotFcc, soPhieu)) return ScanResult.Fail($"Trùng phiếu!\nLot: [{lotFcc}]\nSố phiếu: [{soPhieu}]");
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable) + 1;
@@ -292,6 +302,18 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_TONG"));
             return ScanResult.OK(item);
+        }
+
+        /// <summary>Fail closed unless the scanned factory PartNo and every LOT token agree with MES genealogy.</summary>
+        private string ValidateFactoryPartLot(string factoryPartNo, string lotNo)
+        {
+            if (string.IsNullOrWhiteSpace(factoryPartNo) || string.IsNullOrWhiteSpace(lotNo))
+                return "Tem FCC thiếu mã nhà máy hoặc LOT.";
+
+            if (_repo.CheckFactoryPartLot(factoryPartNo, lotNo))
+                return null;
+
+            return $"Mã nhà máy FCC [{factoryPartNo}] không khớp LOT MES [{lotNo}] hoặc LOT không tồn tại/không duy nhất tại Site.";
         }
 
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)
