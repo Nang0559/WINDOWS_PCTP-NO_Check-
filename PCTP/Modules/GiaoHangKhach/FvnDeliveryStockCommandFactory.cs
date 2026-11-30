@@ -168,8 +168,9 @@ namespace PCTP.Modules.GiaoHangKhach
                     =LEFT(@lot,CASE WHEN LEN(@lot)>=20 THEN 20 ELSE 13 END) AND Quantity>0
                   ORDER BY SlotId,SlotLotId",
                 P("@site", 30, _siteCode), P("@part", 100, partNo), P("@lot", 400, lotNo));
-            var distinctLots = prefix.AsEnumerable().Select(r => Convert.ToString(r["LotNo"]).Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var distinctLots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow row in prefix.Rows)
+                distinctLots.Add(Convert.ToString(row["LotNo"]).Trim());
             if (distinctLots.Count > 1)
                 throw new InvalidOperationException("LOT key " + lotNo + " matches multiple physical LOT values; do not guess.");
             return prefix;
