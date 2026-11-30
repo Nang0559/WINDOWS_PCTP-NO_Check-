@@ -28,7 +28,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             // UPDLOCK+HOLDLOCK takes a key-range lock even when the row is absent,
             // so two sessions with the same BusinessKey serialize here.
             object v = ExecuteScalar(
-                "SELECT TotalQuantity FROM dbo.FVN_DeliveryCommandLedger WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND BusinessKey = @k",
+                "EXEC dbo.usp_FVN_DeliveryCommandLedger_Find @SiteCode=@site, @BusinessKey=@k",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
                 new SqlParameter("@k", SqlDbType.NVarChar, 200) { Value = businessKey });
             return v == null || v == DBNull.Value ? (int?)null : Convert.ToInt32(v);
         }
@@ -36,10 +37,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public int Insert(DeliveryStockCommand c)
         {
             object id = ExecuteScalar(
-                @"INSERT INTO dbo.FVN_DeliveryCommandLedger
-                    (SiteCode, BusinessKey, CustomerCode, DeliveryReference, PerformedBy, OccurredAt, TotalQuantity, PendingSttCsv)
-                  OUTPUT INSERTED.Id
-                  VALUES (@site, @k, @c, @r, @p, @t, @q, @s)",
+                @"EXEC dbo.usp_FVN_DeliveryCommandLedger_Insert
+                    @SiteCode=@site, @BusinessKey=@k, @CustomerCode=@c, @DeliveryReference=@r,
+                    @PerformedBy=@p, @OccurredAt=@t, @TotalQuantity=@q, @PendingSttCsv=@s",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
                 new SqlParameter("@k", SqlDbType.NVarChar, 200) { Value = c.BusinessKey },
                 new SqlParameter("@c", SqlDbType.NVarChar, 50) { Value = c.CustomerCode },
                 new SqlParameter("@r", SqlDbType.NVarChar, 100) { Value = c.DeliveryReference },
@@ -53,14 +54,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public bool TryClaimQr(int ledgerId, string partCode, string qrKey)
         {
             // Atomic claim: insert only when absent; 0 rows affected = already delivered (P8).
-            int n = ExecuteNonQuery(
-                @"INSERT INTO dbo.FVN_DeliveryCommandQr (SiteCode, LedgerId, PartNo, QrKey)
-                  SELECT @site, @l, @p, @q
-                  WHERE NOT EXISTS (SELECT 1 FROM dbo.FVN_DeliveryCommandQr WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND QrKey = @q)",
+            object claimed = ExecuteScalar(
+                @"EXEC dbo.usp_FVN_DeliveryCommandQr_Claim
+                    @SiteCode=@site, @LedgerId=@l, @PartNo=@p, @QrKey=@q",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
                 new SqlParameter("@l", SqlDbType.Int) { Value = ledgerId },
                 new SqlParameter("@p", SqlDbType.NVarChar, 100) { Value = partCode },
                 new SqlParameter("@q", SqlDbType.NVarChar, 450) { Value = qrKey });
-            return n == 1;
+            return claimed != null && claimed != DBNull.Value && Convert.ToBoolean(claimed);
         }
     }
 }
