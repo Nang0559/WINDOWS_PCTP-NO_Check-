@@ -208,6 +208,22 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Unique_factory_part_without_a_unique_SalesPart_CatalogNo_is_not_usable()
+    {
+        var ambiguousCatalog = Row("CUST-1", StockPartResolution.Unique, "CROSS_REF", "FACTORY-1", null, 1, "NONE");
+        Assert.False(ambiguousCatalog.IsUsable);
+        Assert.Contains("CatalogNo", ambiguousCatalog.Message);
+
+        var directInventory = Row("FACTORY-1", StockPartResolution.Unique, "DIRECT_INVENTORY", "FACTORY-1", null, 1, "NONE");
+        Assert.False(directInventory.IsUsable);
+        Assert.Contains("Cross Reference", directInventory.Message);
+
+        string resolver = Read("DeliveryStockPartResolver.source.cs");
+        Assert.Contains("CatalogCount == 1", resolver);
+        Assert.Contains("SourceKind, \"CROSS_REF\"", resolver);
+    }
+
+    [Fact]
     public void Every_FCC_scan_validates_factory_part_against_each_MES_LOT_before_accepting_the_scan()
     {
         string scan = Read("DocQRScanEngine.source.cs");
@@ -278,6 +294,11 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("MaHangHVN = customerPartNo", scan);
         Assert.Contains("KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(string factoryPartNo", repository);
+        Assert.Contains("NO_SALES_PART", repository);
+        Assert.Contains("CATALOG_AMBIGUOUS", repository);
+        Assert.Contains("CatalogCount != 1", repository);
+        Assert.Contains("GetDeliveryPartCheckStatus(maHvn, pendingFcc.MaHangFCC)", scan);
+        Assert.Contains("DeliveryPartCheckMessage(partCheckStatus, maHvn, pendingFcc.MaHangFCC)", scan);
         Assert.Contains("Q on the Yamaha card is the TOTAL ORDERED quantity", scan);
         int yamahaStart = scan.IndexOf("private ScanResult ScanTemYamaha(", StringComparison.Ordinal);
         int yamahaEnd = scan.IndexOf("private ScanResult ScanYMVN_SixParts(", yamahaStart, StringComparison.Ordinal);
