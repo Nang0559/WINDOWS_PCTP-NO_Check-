@@ -761,3 +761,17 @@ is not consulted.
 The shortage preview may sum stock across the allowed candidate set as an
 aggregate supply indicator. After the FCC scan selects a variant, posting,
 FIFO and stock deduction must use only the exact selected factory PartNo.
+
+### Migration 113 - canonical delivery QR claim PartNo
+
+Apply after 110. Recreates the site-scoped QR claim procedure using the factory Inventory Part key `PartNo` (not legacy `PartCode`). The claim is idempotent by `SiteCode + QrKey`; a duplicate returns `Claimed=0`.
+
+### Migration 114 - canonical delivery order, shortage and LOT merge
+
+Apply after 112 (and therefore after 016/020). Adds:
+- `usp_FVN_Delivery_LoadOrderDocQr`: site/customer/date-scoped read model over the FVN IFS order snapshots.
+- `usp_FVN_Delivery_LoadShortage`: shortage rows from canonical `FVN_DeliveryTmpLine` and the selected MAIN/DB QR stream.
+- `usp_FVN_Delivery_MergeLot`: consolidates claimed QR LOT payloads onto the exact staging row and validates the total against delivery quantity.
+- `usp_FVN_Delivery_TakeLotAndMerge`: recommended atomic wrapper around TakeLot + MergeLot; QR claims and LOT staging update commit or roll back together.
+
+These procedures do not post inventory and do not directly mutate STOCKTP or SlotLot. ConfirmStock remains a separate inventory posting boundary and must use the MES posting adapter.
