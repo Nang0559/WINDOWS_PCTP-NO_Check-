@@ -52,6 +52,8 @@ namespace PCTP.Modules.MesPlanning
         {
             ValidateEntityType(entityType);
             if (entityId <= 0) throw new ArgumentException("EntityId không hợp lệ.");
+            if (string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("DELIVERY chỉ hỗ trợ GetTimeline, không có trạng thái workflow.");
             if (string.Equals(entityType, "OPERATION", StringComparison.OrdinalIgnoreCase) &&
                 (!relatedId.HasValue || relatedId.Value <= 0))
                 throw new ArgumentException("RoutingStepId không hợp lệ.");
@@ -135,8 +137,9 @@ namespace PCTP.Modules.MesPlanning
         {
             if (!string.Equals(entityType, "PLAN", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(entityType, "ORDER", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(entityType, "OPERATION", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("EntityType chỉ nhận PLAN, ORDER hoặc OPERATION.");
+                !string.Equals(entityType, "OPERATION", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("EntityType chỉ nhận PLAN, ORDER, OPERATION hoặc DELIVERY.");
         }
     }
 }
