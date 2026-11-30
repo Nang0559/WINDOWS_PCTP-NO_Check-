@@ -204,7 +204,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                   DELETE q FROM " + source + @" q
                   JOIN dbo.FVN_DeliveryCommandQr c
                     ON c.SiteCode=q.SiteCode AND c.LedgerId=@ledger
-                   AND c.QrKey=CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
+                   AND c.QrKey=CONVERT(nvarchar(10),@stream)+N':' + CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
                    AND c.DeliveryRowId IS NOT NULL
                   WHERE q.SiteCode=@site AND q.QrRowId IN (" + idFilter + @") AND q.KETQUA=N'DG';
                   IF @@ROWCOUNT<>@n THROW 52194,N'Xóa QR nguồn không khớp số đã archive; huỷ command.',1;
