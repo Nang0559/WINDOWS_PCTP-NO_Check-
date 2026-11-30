@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.Helpers;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -33,6 +34,7 @@ namespace PCTP.Modules.IfsSync
 
         private readonly string _site;
         private readonly IIfsMapCenterRepository _repository;
+        private readonly IWaitFormService _waitForm;
         private readonly XtraTabControl _tabs = new XtraTabControl { Dock = DockStyle.Fill };
         private readonly CheckEdit _onlyProblems = new CheckEdit { Text = "Chỉ dòng có vấn đề", Checked = true, Width = 160 };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
@@ -46,6 +48,7 @@ namespace PCTP.Modules.IfsSync
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
             AuthorizationGuard.Demand(IfsMapCenterRepository.HubFunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
+            _waitForm = new WaitFormService(this);
             _pages = new[]
             {
                 NewPage("Mã bán (Sales Part)", "CheckStatus", "OK", () => _repository.GetSalesPartStatus(_site)),
@@ -57,7 +60,7 @@ namespace PCTP.Modules.IfsSync
             Size = new Size(1300, 640);
             BuildUi();
             _tabs.SelectedTabPageIndex = startTab >= 0 && startTab < _pages.Length ? startTab : 0;
-            Load += (s, e) => Reload();
+            Shown += (s, e) => Reload();
         }
 
         private Page NewPage(string title, string statusColumn, string okValue, Func<DataTable> load)
@@ -97,21 +100,30 @@ namespace PCTP.Modules.IfsSync
         private void Reload()
         {
             var problems = new System.Text.StringBuilder();
-            foreach (Page p in _pages)
+            _waitForm.Show("Đang tải mã bán / mã khách IFS...");
+            try
             {
-                try
+                foreach (Page p in _pages)
                 {
-                    p.Error = null;
-                    p.Grid.DataSource = p.Load().DefaultView;
-                    p.View.BestFitColumns();
+                    _waitForm.SetCaption("Đang tải: " + p.Title + "...");
+                    try
+                    {
+                        p.Error = null;
+                        p.Grid.DataSource = p.Load().DefaultView;
+                        p.View.BestFitColumns();
+                    }
+                    catch (Exception ex)
+                    {
+                        // Thiếu migration (097 / 098) chỉ làm hỏng tab đó, không làm hỏng các tab khác.
+                        p.Error = ex.GetBaseException().Message;
+                        p.Grid.DataSource = null;
+                        problems.Append(p.Title).Append(": ").Append(p.Error).Append("  ");
+                    }
                 }
-                catch (Exception ex)
-                {
-                    // Thiếu migration (097 / 098) chỉ làm hỏng tab đó, không làm hỏng các tab khác.
-                    p.Error = ex.GetBaseException().Message;
-                    p.Grid.DataSource = null;
-                    problems.Append(p.Title).Append(": ").Append(p.Error).Append("  ");
-                }
+            }
+            finally
+            {
+                _waitForm.Close();
             }
             ApplyFilter();
             _status.Appearance.ForeColor = problems.Length > 0 ? Color.Firebrick : Color.FromArgb(70, 85, 100);

@@ -147,6 +147,7 @@
     <None Include="../PCTP/Shell/Widgets/WmsWorklistBar.cs" Link="WmsWorklistBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WmsFgHomePanel.cs" Link="WmsFgHomePanel.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormIfsSync.cs" Link="FormIfsSync.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/099_find_staging_duplicates.sql" Link="099_find_staging_duplicates.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/08_Security/087_MES_FgShippingTowerPermission.sql" Link="087_FgTower.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesComponentFlowMapControl.cs" Link="MesComponentFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/PCTP_InternalTransfer.sql" Link="PCTP_InternalTransfer.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_InternalTransfer.sql')" />

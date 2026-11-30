@@ -106,7 +106,14 @@ namespace PCTP.Modules.IfsSync
             return SyncEntities(new List<string>(EntityQueries.Keys), "FULL", phaseChanged);
         }
 
-        public IfsSyncResult SyncSelected(IEnumerable<string> selectedEntities, Action<string> phaseChanged)
+        /// <summary>Số nhóm dữ liệu IFS mà đồng bộ toàn bộ (SyncAll) đọc.</summary>
+        public static int EntityCount { get { return EntityQueries.Count; } }
+
+        /// <summary>
+        /// Danh sách nhóm sẽ thực sự được đồng bộ khi chọn <paramref name="selectedEntities"/>: kèm các nhóm cha cần cho FK / kiểm tra liên kết,
+        /// theo đúng thứ tự đọc. Dùng chung cho đồng bộ chọn lọc và cho thông báo xác nhận trên màn hình (một nguồn duy nhất).
+        /// </summary>
+        public static IList<string> ExpandSelection(IEnumerable<string> selectedEntities)
         {
             if (selectedEntities == null)
                 throw new ArgumentNullException("selectedEntities");
@@ -153,6 +160,16 @@ namespace PCTP.Modules.IfsSync
             foreach (string entity in EntityQueries.Keys)
                 if (selected.Contains(entity)) ordered.Add(entity);
 
+            return ordered;
+        }
+
+        public IfsSyncResult SyncSelected(IEnumerable<string> selectedEntities, Action<string> phaseChanged)
+        {
+            if (selectedEntities == null)
+                throw new ArgumentNullException("selectedEntities");
+
+            IList<string> ordered = ExpandSelection(selectedEntities);
+
             return SyncEntities(ordered, "SELECTIVE", phaseChanged);
         }
 
@@ -178,7 +195,7 @@ namespace PCTP.Modules.IfsSync
                         if (phaseChanged != null)
                             phaseChanged("Đang đồng bộ " + entity + " (" +
                                 (entities.IndexOf(entity) + 1) + "/" + entities.Count + ")...");
-                        counts[entity] = StageEntity(connection, batchId, entity, EntityQueries[entity]);
+                        counts[entity] = StageEntity(connection, batchId, entity, EntityQueries[entity], phaseChanged);
                     }
 
                     using (var command = new SqlCommand(@"
@@ -367,10 +384,14 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             }
         }
 
-        private int StageEntity(SqlConnection connection, long batchId, string entityName, string oracleSql)
+        private int StageEntity(SqlConnection connection, long batchId, string entityName, string oracleSql, Action<string> phaseChanged)
         {
             var stage = CreateStageTable();
             int count = 0;
+            // Sales Part / Cross Reference: khóa trùng được kiểm ngay lúc đọc (cùng cách so sánh của SQL Server) để báo rõ dòng nào, thay vì lỗi chung của bước Apply.
+            var seen = IsSalesEntity(entityName) ? new Dictionary<string, SeenRow>(StringComparer.OrdinalIgnoreCase) : null;
+            var conflicts = new List<string>();
+            int collapsed = 0;
             try
             {
                 // Read only the selected IFS entity directly. ExecuteReaderStrict in the
@@ -386,7 +407,8 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                     {
                         while (reader.Read())
                         {
-                            AddStageRow(stage, batchId, entityName, reader);
+                            if (!AddStageRow(stage, batchId, entityName, reader, seen, conflicts, ref collapsed))
+                                continue;
                             count++;
                             if (stage.Rows.Count >= 2000)
                             {
@@ -401,6 +423,15 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             {
                 throw new InvalidOperationException("Đọc/stage IFS entity " + entityName + " thất bại: " + ex.Message, ex);
             }
+
+            if (conflicts.Count > 0)
+                throw new InvalidOperationException(entityName + " có " + conflicts.Count + " khóa nghiệp vụ trùng nhưng dữ liệu khác nhau, SQL Server không phân biệt được "
+                    + "(so sánh không phân biệt hoa/thường và bỏ khoảng trắng cuối). Ví dụ:" + Environment.NewLine
+                    + string.Join(Environment.NewLine, conflicts.GetRange(0, Math.Min(10, conflicts.Count)))
+                    + (conflicts.Count > 10 ? Environment.NewLine + "..." : string.Empty));
+
+            if (collapsed > 0 && phaseChanged != null)
+                phaseChanged(entityName + ": bỏ " + collapsed + " dòng IFS trả về lặp y hệt (cùng khóa, cùng nội dung).");
 
             if (count == 0)
                 throw new InvalidOperationException("IFS view " + entityName +
@@ -529,7 +560,19 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             }
         }
 
-        private static void AddStageRow(DataTable stage, long batchId, string entityName, OracleDataReader reader)
+        private static bool IsSalesEntity(string entityName)
+        {
+            return entityName == "SALES_PART" || entityName == "SALES_PART_CROSS_REF";
+        }
+
+        private sealed class SeenRow
+        {
+            public string Hash;
+            public string Raw;
+        }
+
+        private static bool AddStageRow(DataTable stage, long batchId, string entityName, OracleDataReader reader,
+            IDictionary<string, SeenRow> seen, IList<string> conflicts, ref int collapsed)
         {
             var payload = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < reader.FieldCount; i++)
@@ -608,11 +651,32 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                 lineItem = Convert.ToDecimal(reader.GetValue(reader.GetOrdinal("LINE_ITEM_NO")), CultureInfo.InvariantCulture);
             }
 
+            if (seen != null)
+            {
+                // Khóa mà IFS.usp_ApplySyncBatch / usp_ApplySalesPartBatch nhóm theo: (Site, CATALOG_NO[, CUSTOMER_NO]); SQL Server bỏ khoảng trắng cuối khi so sánh.
+                string raw = (siteCode ?? string.Empty).TrimEnd() + " | " + partNo.TrimEnd()
+                    + (entityName == "SALES_PART_CROSS_REF" ? " | " + (alternativeNo ?? string.Empty).TrimEnd() : string.Empty);
+                string hashText = Convert.ToBase64String(hash);
+                SeenRow previous;
+                if (seen.TryGetValue(raw, out previous))
+                {
+                    if (previous.Hash == hashText)
+                    {
+                        collapsed++; // cùng khóa, cùng nội dung: giữ một dòng
+                        return false;
+                    }
+                    conflicts.Add("  " + entityName + " [" + previous.Raw + "] và [" + raw + "] (OBJKEY " + (ReadString(reader, "OBJKEY") ?? "?") + ")");
+                    return false;
+                }
+                seen[raw] = new SeenRow { Hash = hashText, Raw = raw };
+            }
+
             stage.Rows.Add(
                 batchId, entityName, DbValue(siteCode), partNo,
                 DbValue(engChgLevel), DbValue(bomTypeDb), DbValue(alternativeNo),
                 lineItem, DbValue(ReadString(reader, "OBJKEY")),
                 DbValue(ReadString(reader, "OBJVERSION")), json, hash);
+            return true;
         }
 
         private static string ReadString(OracleDataReader reader, string column)

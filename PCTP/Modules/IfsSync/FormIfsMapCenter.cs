@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.Helpers;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -28,6 +29,7 @@ namespace PCTP.Modules.IfsSync
 
         private readonly string _site;
         private readonly IIfsMapCenterRepository _repository;
+        private readonly IWaitFormService _waitForm;
         private readonly Stage[] _stages;
         private readonly Dictionary<string, Panel> _cards = new Dictionary<string, Panel>();
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
@@ -44,12 +46,14 @@ namespace PCTP.Modules.IfsSync
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
             _view = new GridView(_grid);
+            _waitForm = new WaitFormService(this);
             _stages = BuildStages();
             Text = "Trung tâm đồng bộ & Map IFS - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1560, 720);
             BuildUi();
-            Load += (s, e) => Reload();
+            // Shown (không phải Load): wait form cần form chủ đã hiện.
+            Shown += (s, e) => Reload();
         }
 
         private Stage[] BuildStages()
@@ -196,6 +200,19 @@ namespace PCTP.Modules.IfsSync
         }
 
         private void Reload()
+        {
+            _waitForm.Show("Đang tải số liệu đồng bộ & map IFS...");
+            try
+            {
+                ReloadCore();
+            }
+            finally
+            {
+                _waitForm.Close();
+            }
+        }
+
+        private void ReloadCore()
         {
             try
             {

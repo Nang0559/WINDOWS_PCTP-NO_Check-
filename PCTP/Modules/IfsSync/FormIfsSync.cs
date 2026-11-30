@@ -344,16 +344,12 @@ namespace PCTP.Modules.IfsSync
                     XtraMessageBox.Show(this, "Hãy chọn ít nhất một nhóm dữ liệu.", "Đồng bộ IFS", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                if (selectedEntities.Contains("INVENTORY_LOCATION") && !selectedEntities.Contains("WAREHOUSE"))
-                    selectedEntities.Add("WAREHOUSE");
-                if (selectedEntities.Contains("BOM_COMPONENT") && !selectedEntities.Contains("BOM_ALTERNATIVE"))
-                    selectedEntities.Add("BOM_ALTERNATIVE");
-                if ((selectedEntities.Contains("BOM_COMPONENT") || selectedEntities.Contains("BOM_ALTERNATIVE")) && !selectedEntities.Contains("BOM_HEADER"))
-                    selectedEntities.Add("BOM_HEADER");
+                // Cùng danh sách mà IfsSyncService sẽ đồng bộ (kèm nhóm cha: Warehouse, Inventory Part, Customer, BOM...), để thông báo xác nhận đúng.
+                selectedEntities = new System.Collections.Generic.List<string>(IfsSyncService.ExpandSelection(selectedEntities));
             }
             string modeDescription = selectedOnly
                 ? "các nhóm đã chọn: " + string.Join(", ", selectedEntities)
-                : "toàn bộ 7 nhóm dữ liệu";
+                : "toàn bộ " + IfsSyncService.EntityCount + " nhóm dữ liệu";
             var confirm = XtraMessageBox.Show(this,
                 "Chương trình sẽ đọc " + modeDescription + " từ Oracle IFS và Apply vào FVN_PCTP.\r\n\r\n" +
                 "Chỉ các entity trong batch này được cập nhật; entity không chọn sẽ được giữ nguyên.\r\n" +
@@ -370,20 +366,31 @@ namespace PCTP.Modules.IfsSync
                 : "Bắt đầu đồng bộ Full Snapshot. Đang đọc IFS và ghi staging theo từng nhóm.";
             try
             {
-                // Keep the form visible: report progress inline instead of covering
-                // the connection summary with a modal WaitForm.
+                // Tiến độ hiện cả trên wait form (từng giai đoạn) và trên dòng trạng thái của form.
                 var uiContext = System.Threading.SynchronizationContext.Current;
+                // Wait form hiển thị từng giai đoạn thật (nhóm đang đọc, đang Apply); caption đổi theo reportPhase (SetCaption an toàn khi gọi từ luồng nền).
                 Action<string> reportPhase = phase =>
                 {
+                    _waitForm.SetCaption(phase);
                     if (uiContext == null)
                         _status.Text = phase;
                     else
                         uiContext.Post(_ => { if (!IsDisposed) _status.Text = phase; }, null);
                 };
                 IfsSyncService service = new IfsSyncService();
-                IfsSyncResult result = await Task.Run(() => selectedOnly
-                    ? service.SyncSelected(selectedEntities, reportPhase)
-                    : service.SyncAll(reportPhase));
+                _waitForm.Show("Đang đồng bộ IFS. Không đóng ứng dụng cho đến khi hoàn tất...");
+                IfsSyncResult result;
+                try
+                {
+                    result = await Task.Run(() => selectedOnly
+                        ? service.SyncSelected(selectedEntities, reportPhase)
+                        : service.SyncAll(reportPhase));
+                }
+                finally
+                {
+                    // Đóng trước khi hiện hộp thoại kết quả / lỗi, để hộp thoại không bị wait form che.
+                    _waitForm.Close();
+                }
                 _status.Text = "Đồng bộ thành công. Batch #" + result.SyncBatchId;
                 _details.Text =
                     "Trạng thái: " + result.Status + Environment.NewLine +
