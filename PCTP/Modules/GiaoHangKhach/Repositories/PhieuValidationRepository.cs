@@ -16,9 +16,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         protected override string AmbientSiteCode => _site.SiteCode;
 
-        public PhieuValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null) : base(db, uow)
+        public PhieuValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null, string customerNo = null) : base(db, uow)
         {
             _site = site ?? AppSettingsSiteContext.Default;
+            _customerNo = (customerNo ?? string.Empty).Trim();
         }
 
         /// <summary>
