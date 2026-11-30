@@ -71,7 +71,7 @@ namespace PCTP.Modules.IfsSync
             ConfigureLookups();
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6, 6, 6, 0) };
             toolbar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
-            var save = Button("LƯU / KÍCH HOẠT", 150, (s, e) => SaveVariant(true));
+            var save = Button("LƯU THEO TRẠNG THÁI", 150, (s, e) => SaveVariant(_active.Checked));
             var disable = Button("NGƯNG BIẾN THỂ", 145, (s, e) => SaveVariant(false));
             foreach (SimpleButton button in new[] { save, disable })
             {
