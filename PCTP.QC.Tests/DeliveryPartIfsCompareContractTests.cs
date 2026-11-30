@@ -38,14 +38,25 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void KiemTraTemMa_UsesIfsOnlyInIfsMode_AndFallsBackToLegacy()
+        public void KiemTraTemMa_UsesIFSOnlyAndFailsClosed()
         {
             string src = Read("DocQRRepository.source.cs");
-            Assert.Contains("PCTP.DeliveryPartCompare", src);
             Assert.Contains("MES.fn_FVN_DeliveryPartCheck", src);
-            int ifs = src.IndexOf("CheckDeliveryPartWithIfs(maHvn, maFcc)", StringComparison.Ordinal);
-            int legacy = src.IndexOf("FROM tbl_QR_ComparePart", StringComparison.Ordinal);
-            Assert.True(ifs > 0 && legacy > ifs, "IFS check must run before the legacy ComparePart lookup.");
+            Assert.Contains("return string.Equals(ifsStatus, \"MATCH\", StringComparison.OrdinalIgnoreCase)", src);
+            Assert.Contains("return \"ERROR\";", src);
+            Assert.DoesNotContain("FROM tbl_QR_ComparePart", src);
+            Assert.DoesNotContain("UseIfsPartCompare", src);
+        }
+
+        [Fact]
+        public void Migration104_RetiresComparePartAndKeepsIFSInventoryPartFallbackExplicit()
+        {
+            string sql = Read("104_MES_DeliveryPartIfsOnlyAndRetireComparePart.source.sql");
+            Assert.Contains("MigrationVersion = '103'", sql);
+            Assert.Contains("MES.fn_FVN_DeliveryPartCheck", sql);
+            Assert.Contains("FVN_Archive_QR_ComparePart", sql);
+            Assert.Contains("'MATCH_CONVERSION'", Read("103_DeliveryPartCheckConversionGuard.source.sql"));
+            Assert.Contains("IFS.FVN_InventoryPart", sql);
         }
     }
 }
