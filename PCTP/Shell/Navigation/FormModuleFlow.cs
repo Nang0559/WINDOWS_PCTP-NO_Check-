@@ -1,4 +1,4 @@
-﻿\xef\xbb\xbfusing DevExpress.XtraEditors;
+﻿using DevExpress.XtraEditors;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -71,7 +71,7 @@ namespace PCTP.Shell.Navigation
             _definition = definition;
             _isAvailable = isAvailable;
             _open = open;
-            SetStyle(ControlStyles.AllPaintingFlags | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Location = Point.Empty;
             BackColor = Color.FromArgb(244, 247, 246);
             RecalculateLayout();

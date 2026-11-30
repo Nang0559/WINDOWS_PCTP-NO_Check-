@@ -1074,6 +1074,10 @@
     <Compile Include="Shell\Main_APP.Designer.cs">
       <DependentUpon>Main_APP.cs</DependentUpon>
     </Compile>
+    <Compile Include="Shell\Navigation\FormModuleFlow.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Shell\Navigation\ModuleFlowCatalog.cs" />
     <Compile Include="Shell\Services\QrLockSummary.cs" />
     <Compile Include="Shell\UI\FormQuanLyMayDocQR.cs">
       <SubType>Form</SubType>
