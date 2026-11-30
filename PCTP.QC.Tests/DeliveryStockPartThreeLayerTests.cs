@@ -220,8 +220,17 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("GetEnforceFifo(factoryPartNo)", fifo);
         Assert.Contains("GetDanhSachLotTuKho(factoryPartNo)", fifo);
         Assert.Contains("ItemCode = customerPartNo", fifo);
+        Assert.Contains("ResolveFactoryPartForLot(_siteCode, lot)", fifo);
+        Assert.Contains("state.ConsumeExisting(-Math.Abs(stt), factoryPartNo, lot, qty)", fifo);
+        Assert.DoesNotContain("state.ConsumeExisting(-Math.Abs(stt), row[\"MAHANG\"]", fifo);
         Assert.DoesNotContain("GetEnforceFifo(item.ItemCode)", fifo);
         Assert.DoesNotContain("AND t.MAHANG IN", fifo); // customer code cannot be compared directly to FCC factory code
+
+        string resolver = Read("DeliveryStockPartResolver.source.cs");
+        Assert.Contains("ResolveFactoryPartForLot(string siteCode, string lotText)", resolver);
+        Assert.Contains("ParseCompositeLotTolerant(lotText, null)", resolver);
+        Assert.Contains("dbo.vFVN_STOCKTP", resolver);
+        Assert.Contains("COUNT(DISTINCT PART) = 1", resolver);
     }
 
     [Fact]
