@@ -1,6 +1,6 @@
 /*
  Migration 109: promote FVN QR reader lock + machine registration (MP/SP) procedures.
- Prerequisite: migration 108. SQL Server 2016 SP1+ (CREATE OR ALTER).
+ Prerequisite: migration 108. SQL Server 2016 RTM-compatible stub + ALTER procedure pattern.
  Re-runnable: tables/columns and procedures are idempotent; migration history is inserted once.
 */
 SET NOCOUNT ON;
