@@ -447,7 +447,11 @@ namespace PCTP.Infrastructure.Repositories
 
         public int GetSoLuongGiaoTheoMa(string factoryPartNo, string ifsTable)
         {
-            if (string.IsNullOrWhiteSpace(factoryPartNo))
+            string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            string customerNo = _cfg.CustomerNo;
+            if (string.IsNullOrWhiteSpace(factoryPartNo) ||
+                string.IsNullOrWhiteSpace(siteCode) ||
+                string.IsNullOrWhiteSpace(customerNo))
                 return 0;
 
             try
@@ -467,8 +471,8 @@ namespace PCTP.Infrastructure.Repositories
                        )",
                     new[]
                     {
-                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
-                        new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = _cfg.CustomerNo },
+                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                        new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
                         new SqlParameter("@FactoryPartNo", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() }
                     });
                 return raw != null && raw != DBNull.Value && int.TryParse(raw.ToString(), out int quantity) ? quantity : 0;
