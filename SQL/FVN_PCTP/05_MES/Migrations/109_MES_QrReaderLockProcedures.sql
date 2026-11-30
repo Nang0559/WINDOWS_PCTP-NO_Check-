@@ -551,7 +551,7 @@ GO
 /*
   MIGRATION: độc quyền máy đọc QR theo (CustomerNo, ScanMode).
   Chỉ có hai chế độ hợp lệ: MP và SP.
-  Promoted into FVN_PCTP migration 109; do not run on B7R2_FCC.
+  Promoted into FVN_PCTP migration 109; do not deploy to the retired legacy database.
   Dữ liệu đăng ký/khoá cũ được gán MP để giữ tương thích; SP cần đăng ký riêng.
 */
 SET XACT_ABORT ON;
