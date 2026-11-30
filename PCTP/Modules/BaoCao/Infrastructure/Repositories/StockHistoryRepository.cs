@@ -25,17 +25,21 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         // Các bước của phiếu hàng lỗi không đổi tồn kho (lập phiếu, truy vết LOT, QC, giao sản xuất, hủy) không có dòng
         // StockHistory; đọc thêm từ chính các bảng phiếu để Lịch sử kho / Truy vết hiển thị đủ vòng đời phiếu.
         private readonly DefectTicketHistoryReader _defectReader;
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
 
         public StockHistoryRepository()
             : this(new SQLPROVIDER())
         {
         }
 
-        public StockHistoryRepository(SQLPROVIDER sql)
+        public StockHistoryRepository(SQLPROVIDER sql, ISiteContext site = null)
             : base(
                 new PhieuSqlExecutor(sql ?? throw new ArgumentNullException("sql")),
                 new UnitOfWork(sql ?? throw new ArgumentNullException("sql")))
         {
+            _site = site ?? AppSettingsSiteContext.Default;
             _defectReader = new DefectTicketHistoryReader(sql);
         }
 
@@ -46,10 +50,10 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             const string sql = @"
             SELECT DISTINCT ItemCode
             FROM dbo.FVN_StockHistory
-            WHERE ItemCode IS NOT NULL
+            WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
             ORDER BY ItemCode";
 
-            var table = LoadData(sql);
+            var table = LoadData(sql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
             var result = new List<string>(table.Rows.Count);
 
             foreach (DataRow row in table.Rows)
@@ -83,6 +87,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             var parameters = new[]
             {
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
                 new SqlParameter("@FromDate", criteria.From.HasValue ? (object)criteria.From.Value : DBNull.Value),
                 new SqlParameter("@ToDate", toInclusive.HasValue ? (object)toInclusive.Value : DBNull.Value),
                 new SqlParameter("@ItemCode", string.IsNullOrWhiteSpace(criteria.PartNo) ? (object)DBNull.Value : criteria.PartNo)
@@ -117,7 +122,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             try { table = LoadData(sqlText, CloneParameters(sqlParams.ToArray())); }
             catch (SqlException)
             {
-                table = ExecuteStoredProcedure("sp_GetStockHistory", CloneParameters(parameters));
+                table = ExecuteStoredProcedure("usp_FVN_Report_StockHistory", CloneParameters(parameters));
             }
             var slotNames = LoadSlotNames();
             var rows = table.AsEnumerable().Select(r => Map(r, slotNames)).ToList();
@@ -309,7 +314,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             OUTER APPLY (
                 SELECT TOP 1 sl.SlotId, sl.QrData
                 FROM dbo.FVN_SlotLot AS sl
-                WHERE (NULLIF(SH.QrData, N'') IS NULL
+                WHERE sl.SiteCode = SH.SiteCode
+                  AND (NULLIF(SH.QrData, N'') IS NULL
                        OR COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId) IS NULL)
                   AND sl.LotNo = SH.LotNo
                   AND sl.ItemCode = SH.ItemCode
@@ -318,7 +324,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                        OR sl.SlotId = COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId))
                 ORDER BY ABS(DATEDIFF(SECOND, sl.CreatedDate, SH.[Date]))
             ) AS SL
-            WHERE (@FromDate IS NULL OR SH.[Date] >= @FromDate)
+            WHERE SH.SiteCode = @SiteCode
+              AND (@FromDate IS NULL OR SH.[Date] >= @FromDate)
               AND (@ToDate IS NULL OR SH.[Date] <= @ToDate)
               AND (@ItemCode IS NULL OR SH.ItemCode = @ItemCode)
               /*LOTFILTER*/
@@ -334,9 +341,10 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 SELECT s.SlotId,
                        ISNULL(w.Name, N'?') + N'-' + ISNULL(r.RackName, N'?') + N'-Slot' + CAST(s.SlotNumber AS NVARCHAR(20)) AS SlotName
                 FROM dbo.FVN_Slot AS s
-                LEFT JOIN dbo.FVN_Rack AS r ON r.RackId = s.RackId
-                LEFT JOIN dbo.FVN_Warehouse AS w ON w.WarehouseId = r.WarehouseId";
-                foreach (DataRow row in LoadData(sql).Rows)
+                LEFT JOIN dbo.FVN_Rack AS r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+                LEFT JOIN dbo.FVN_Warehouse AS w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+                WHERE s.SiteCode = @SiteCode";
+                foreach (DataRow row in LoadData(sql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode }).Rows)
                     map[Convert.ToInt32(row["SlotId"])] = Convert.ToString(row["SlotName"]);
             }
             catch (Exception) { }
