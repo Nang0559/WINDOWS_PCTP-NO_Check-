@@ -297,6 +297,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("MaHangHVN = customerPartNo", scan);
         Assert.Contains("KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(string factoryPartNo", repository);
+        Assert.Contains("KiemTraCustomerPartInOrder(string customerPartNo", repository);
         Assert.Contains("NO_SALES_PART", repository);
         Assert.Contains("CATALOG_AMBIGUOUS", repository);
         Assert.Contains("CatalogCount != 1", repository);
