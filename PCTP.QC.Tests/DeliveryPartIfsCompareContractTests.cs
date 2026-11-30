@@ -67,7 +67,7 @@ namespace PCTP.QC.Tests
 
             string scan = Read("DocQRScanEngine.source.cs");
             Assert.Contains("_repo.CheckFactoryPartLot", scan);
-            Assert.Contains("mã nhà máy không khớp LOT MES", scan);
+            Assert.Contains("PART của LOT", scan);
 
             string qrRepo = Read("DocQRRepository.source.cs");
             Assert.Contains("dbo.vFVN_STOCKTP", qrRepo);
