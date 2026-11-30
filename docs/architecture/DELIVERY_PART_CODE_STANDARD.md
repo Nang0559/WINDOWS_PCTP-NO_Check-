@@ -35,6 +35,12 @@ One customer code may map to several factory Inventory Parts (different Sales Pa
 - FIFO is evaluated within the selected factory PartNo and Site.
 - A candidate with conversion `REQUIRED` or `UNKNOWN` is not usable for stock deduction until the conversion is confirmed. Validation returns `MATCH_CONVERSION` and fails closed.
 
+## 3A. Shortage preview and mapping diagnostics
+
+Order shortage previews count only candidates with a unique IFS Sales Part / CatalogNo and `QtyConversion = NONE`. Candidates that require or have unknown conversion are excluded from stock allocation, but their Inventory Part and conversion status are shown in the `NGUYENNHAN` warning column (including the YMVN shortage list). A missing / ambiguous Cross Reference is also shown as a reason, not silently presented as stock shortage alone.
+
+Preview supply is simulated from lot-level StockTP balances using the canonical LOT search key in oldest-first order, with a shared pool so the same factory LOT is not counted twice across customer codes. This remains a planning estimate: the actual FCC label selects one factory PartNo, and actual delivery validation/FIFO checks that exact PartNo and LOT before posting. The preview never chooses or commits the factory variant.
+
 ## 4. Saved delivery row and LOT keys
 
 For `dbo.FVN_LUUPHIEUGIAOHANG`:
