@@ -222,6 +222,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/112_MES_DeliveryTmpLineAndTakeLot.sql" Link="112_MES_DeliveryTmpLineAndTakeLot.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/113_MES_DeliveryCommandQrClaimPartNo.sql" Link="113_MES_DeliveryCommandQrClaimPartNo.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/114_MES_DeliveryOrderShortageAndMergeLot.sql" Link="114_MES_DeliveryOrderShortageAndMergeLot.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/FvnDeliveryPendingGate.cs" Link="FvnDeliveryPendingGate.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliveryCommandLedgerRepository.cs" Link="DeliveryCommandLedgerRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/StockHistoryRepository.cs" Link="StockHistoryRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
