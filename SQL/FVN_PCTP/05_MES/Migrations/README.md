@@ -736,15 +736,25 @@ automatically; add only additional approved factory variants.
 
 Migration 106 replaces `MES.fn_FVN_StockPartCandidates` so it returns the IFS
 default plus active MES variants, replaces `MES.fn_FVN_DeliveryPartCheck` so
-the FCC factory label is validated against that set (including conversion
-guards), and recreates `MES.vw_FVN_StockPartVariants`. It also replaces the
-save-time delivery resolver/trigger: a unique candidate may be assigned
-automatically, but an ambiguous factory PartNo is never selected by TOP 1 or
-minimum code. A previously selected factory PartNo is retained only if it is
-still an allowed candidate; the matching CatalogNo is stored only when
-unambiguous.
+the FCC factory label is validated against that set (including conversion and
+normalized-code collision guards), and recreates `MES.vw_FVN_StockPartVariants`.
+The FCC scan is also checked against the selected LOT's actual `PART` in
+`dbo.vFVN_STOCKTP`. The save-time LOT resolver derives header `PartNo` from the
+selected StockTP LOT(s), requires one PartNo per delivery row, and checks that
+factory part against the customer → Sales Part candidate set. When a matching
+`MES.FVN_MaterialLot` exists, it links the genealogy; legacy stock lots can
+still identify the factory PartNo without fabricating a MES MaterialLot link.
 
-Audit view: `MES.vw_FVN_SalesPartInventoryVariantAdmin`.
+`MES.usp_FVN_SalesPartInventoryVariant_Save` is the audited MES mapping write
+procedure. The new Site-scoped UI is under **Thiết lập master (IFS & Map) →
+⑦ Quản lý biến thể Inventory Part theo Sales Part** and requires
+`MES.IFS_MAP_CENTER` VIEW / EDIT. IFS default rows are read-only; add only
+extra factory variants and deactivate rows instead of deleting them.
+
+At order load / shortage preview, the allowed factory-part stock pool is
+summed for supply availability and simulated globally by PartNo to avoid
+double-counting shared stock. After FCC scan, actual LOT/FIFO/posting uses the
+exact scanned factory PartNo. Audit view: `MES.vw_FVN_SalesPartInventoryVariantAdmin`.
 Runtime delivery code remains IFS-only; the retired `FVN_Archive_QR_ComparePart`
 is not consulted.
 
