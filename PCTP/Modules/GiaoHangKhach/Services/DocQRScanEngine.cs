@@ -84,8 +84,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
-            if (!_repo.CheckFactoryPartLot(maHangThuc, lotFcc))
-                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc))
                 return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
@@ -109,8 +107,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
-            if (!_repo.CheckFactoryPartLot(maHangThuc, lotFcc))
-                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
@@ -289,8 +285,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string soPhieu = parts[4];
             if (!int.TryParse(parts[3], out int slTem)) return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = (_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear) ? NormalizeLotFCC_HTN(lotRaw) : lotRaw;
-            if (!_repo.CheckFactoryPartLot(maHang, lotFcc))
-                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             string lotError = ValidateFactoryPartLot(maHang, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
