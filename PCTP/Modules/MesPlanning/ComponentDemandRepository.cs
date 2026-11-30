@@ -47,17 +47,18 @@ namespace PCTP.Modules.MesPlanning
         {
             using(var cn=new SqlConnection(_cs))
             using(var cmd=new SqlCommand(@"
-SELECT b.MaterialLotId,lot.LotNo,sm.SlotId,
-       CONCAT(lot.LotNo,N' | Slot ',sm.SlotId,N' | khả dụng ',CONVERT(nvarchar(40),b.OnHandQty-b.ReservedQty)) AS LotSlotDisplay,
+SELECT b.MaterialLotId,lot.LotNo,la.RepresentativeSlotId AS SlotId,
+       CONCAT(lot.LotNo,N' | ',ISNULL(w.Name,b.LocationNo),N' | khả dụng ',CONVERT(nvarchar(40),b.OnHandQty-b.ReservedQty)) AS LotSlotDisplay,
        b.OnHandQty-b.ReservedQty AS AvailableQty
 FROM MES.FVN_InventoryBalance b
 JOIN MES.FVN_MaterialLot lot ON lot.MaterialLotId=b.MaterialLotId AND lot.SiteCode=b.SiteCode AND lot.PartNo=b.PartNo
-JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=b.SiteCode AND sm.LocationNo=b.LocationNo AND sm.IsPrimary=1 AND sm.IsActive=1
-JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode=sm.SiteCode AND ar.SlotId=sm.SlotId AND ar.AreaCode=@AreaCode AND ar.IsActive=1
+JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=b.SiteCode AND la.LocationNo=b.LocationNo AND la.AreaCount=1 AND la.AreaCode=@AreaCode
+ AND la.RepresentativeSlotId IS NOT NULL
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=la.SiteCode AND w.WarehouseId=la.WarehouseId
 WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
  AND b.StockState=CASE WHEN @AreaCode='WIP' THEN 'WIP' ELSE 'AVAILABLE' END
  AND b.OnHandQty>b.ReservedQty AND lot.LotStatus IN('AVAILABLE','RECEIVED')
-ORDER BY lot.LotNo,sm.SlotId;",cn))
+ORDER BY lot.LotNo,la.RepresentativeSlotId;",cn))
             {
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@PartNo",SqlDbType.NVarChar,100).Value=partNo;

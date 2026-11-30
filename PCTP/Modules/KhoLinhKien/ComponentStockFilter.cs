@@ -41,7 +41,8 @@ namespace PCTP.Modules.KhoLinhKien
 
     public sealed class ComponentStockRepository : IComponentStockRepository
     {
-        // Chỉ tính các slot thuộc khu PART đang hoạt động; số dư lấy từ sổ tồn MES chuẩn.
+        // Chỉ tính các Location thuộc khu PART; số dư lấy từ sổ tồn MES chuẩn. Tồn theo Location (= Kho) nên mỗi dòng tồn chỉ xuất hiện một lần
+        // (Slot/Rack hiển thị là Slot đại diện của Location) — không nối tồn với từng Slot để tránh nhân số lượng (migration 096).
         private const string StockSql = @"
 SELECT TOP (5000)
        b.SiteCode, b.PartNo, ml.MaterialLotId, ml.LotNo, ml.LotStatus,
@@ -51,13 +52,11 @@ SELECT TOP (5000)
        b.UpdatedAtUtc
 FROM MES.FVN_InventoryBalance b
 JOIN MES.FVN_MaterialLot ml ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
-JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode = b.SiteCode AND sm.LocationNo = b.LocationNo
- AND sm.IsPrimary = 1 AND sm.IsActive = 1
-JOIN dbo.FVN_Slot s ON s.SiteCode = sm.SiteCode AND s.SlotId = sm.SlotId
+JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo
+ AND la.AreaCount = 1 AND la.AreaCode = 'PART'
+JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
 JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
 JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
-JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode = s.SiteCode AND ar.SlotId = s.SlotId
- AND ar.AreaCode = 'PART' AND ar.IsActive = 1
 LEFT JOIN MES.FVN_ComponentLot cl ON cl.MaterialLotId = ml.MaterialLotId
 LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = cl.PurchaseOrderLineId
 LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId

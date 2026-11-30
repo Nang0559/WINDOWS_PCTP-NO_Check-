@@ -31,6 +31,9 @@
     <None Include="../PCTP/Modules/XuLyHangLoi/Repository/NoiBoLookupRepository.cs" Link="src/NoiBoLookupRepository.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="src/Main_APP.Menu.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/095_PCTP_DeliveryLotMaterialLotLink.sql" Link="095_PCTP_DeliveryLotMaterialLotLink.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/096_MES_OneAreaOneLocationPerWarehouse.sql" Link="096_MES_OneAreaOneLocationPerWarehouse.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoLinhKien/ComponentStockFilter.cs" Link="src-ComponentStockFilter.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ComponentDemandRepository.cs" Link="src-ComponentDemandRepository.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.cs" Link="src/GIAOHANGYMN.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/084_IFS_InventoryLocationSync.sql" Link="084_IFS_InventoryLocationSync.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/079b_MES_LineCodeCrossRefSeed.sql" Link="079b_MES_LineCodeCrossRefSeed.sql" CopyToOutputDirectory="PreserveNewest" />
