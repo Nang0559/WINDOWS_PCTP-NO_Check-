@@ -80,7 +80,10 @@ GO
 GO
 
 /* WhoAmI: IP mà SERVER thấy cho kết nối hiện tại (form dùng để "Đăng ký máy này"). */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_WhoAmI
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_WhoAmI',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_WhoAmI AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_WhoAmI
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -90,7 +93,10 @@ GO
 
 /* Acquire: lấy / giữ / tiếp quản khoá. @Force = 1 chỉ dùng cho thao tác "Chiếm quyền" có xác nhận.
    Định danh = IP server đọc; @MachineName/@UserName chỉ để hiển thị. */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Acquire',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
     @CustomerNo  NVARCHAR(50),
     @MachineName NVARCHAR(100) = NULL,
     @UserName    NVARCHAR(100) = NULL,
@@ -174,7 +180,10 @@ GO
 
 /* Heartbeat: trả 1 nếu IP này vẫn là chủ khoá VÀ vẫn còn đăng ký hiệu lực; ngược lại trả 0.
    Máy bị tắt/xoá đăng ký (hoặc khoá bị admin nhả) sẽ mất quyền ở lần heartbeat / lần quét kế tiếp. */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Heartbeat',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
     @CustomerNo NVARCHAR(50)
 AS
 BEGIN
@@ -199,7 +208,10 @@ END;
 GO
 
 /* Release: chỉ chủ khoá (đúng IP) mới nhả được (tránh máy xem đóng form làm mất khoá của máy đang đọc). */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Release',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Release AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
     @CustomerNo NVARCHAR(50)
 AS
 BEGIN
@@ -213,7 +225,10 @@ END;
 GO
 
 /* List: trạng thái tất cả khoá (Dashboard / Ribbon / form quản lý). IsMine tính ở server. */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
     @TtlSeconds INT = 120
 AS
 BEGIN
@@ -230,7 +245,10 @@ END;
 GO
 
 /* ForceRelease: admin nhả khoá của một khách (máy treo / quên đóng form). Máy đang giữ mất quyền ở lần quét kế tiếp. */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_ForceRelease',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
     @CustomerNo NVARCHAR(50)
 AS
 BEGIN
@@ -240,7 +258,10 @@ END;
 GO
 
 /* ---- Quản lý đăng ký máy đọc QR (màn hình "Quản lý máy đọc QR" trong Main_APP) ---- */
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -250,7 +271,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Upsert',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
     @CustomerNo  NVARCHAR(50),
     @ClientIp    NVARCHAR(64),
     @MachineName NVARCHAR(100) = NULL,
@@ -276,7 +300,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Remove',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
     @CustomerNo NVARCHAR(50),
     @ClientIp   NVARCHAR(64)
 AS
@@ -349,7 +376,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Acquire',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
     @CustomerNo NVARCHAR(50),
     @ScanMode NVARCHAR(2) = N'MP',
     @MachineName NVARCHAR(100) = NULL,
@@ -420,7 +450,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Heartbeat',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -447,7 +480,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Release',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Release AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -461,7 +497,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
     @TtlSeconds INT = 120
 AS
 BEGIN
@@ -476,7 +515,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_ForceRelease',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -487,7 +529,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -497,7 +542,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Upsert',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
     @CustomerNo NVARCHAR(50), @ClientIp NVARCHAR(64), @ScanMode NVARCHAR(2) = N'MP',
     @MachineName NVARCHAR(100) = NULL,
     @IsActive BIT = 1, @Note NVARCHAR(200) = NULL
@@ -519,7 +567,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Remove',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
     @CustomerNo NVARCHAR(50), @ClientIp NVARCHAR(64), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -531,7 +582,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_CanReadAnyMode',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode
     @CustomerNo NVARCHAR(50)
 AS
 BEGIN
@@ -609,7 +663,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Acquire',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Acquire
     @CustomerNo NVARCHAR(50),
     @ScanMode NVARCHAR(2) = N'MP',
     @MachineName NVARCHAR(100) = NULL,
@@ -680,7 +737,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Heartbeat',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Heartbeat
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -707,7 +767,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_Release',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_Release AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_Release
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -721,7 +784,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_List
     @TtlSeconds INT = 120
 AS
 BEGIN
@@ -736,7 +802,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderLock_ForceRelease',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderLock_ForceRelease
     @CustomerNo NVARCHAR(50), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -747,7 +816,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_List',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_List AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_List
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -757,7 +829,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Upsert',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Upsert
     @CustomerNo NVARCHAR(50), @ClientIp NVARCHAR(64), @ScanMode NVARCHAR(2) = N'MP',
     @MachineName NVARCHAR(100) = NULL,
     @IsActive BIT = 1, @Note NVARCHAR(200) = NULL
@@ -779,7 +854,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_Remove',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_Remove
     @CustomerNo NVARCHAR(50), @ClientIp NVARCHAR(64), @ScanMode NVARCHAR(2) = N'MP'
 AS
 BEGIN
@@ -791,7 +869,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode
+IF OBJECT_ID(N'dbo.usp_FVN_QrReaderMachine_CanReadAnyMode',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_QrReaderMachine_CanReadAnyMode
     @CustomerNo NVARCHAR(50)
 AS
 BEGIN
