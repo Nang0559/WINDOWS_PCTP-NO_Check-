@@ -12,9 +12,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     /// SlotLot are mutated only through IStockMovementService.Export. It never calls the legacy
     /// Usp_Qrcode_Update_Stock* procedures (migration constraint 2).
     ///
-    /// NOT WIRED into production composition (migration constraint 3). Out of scope here and
-    /// failing closed: allocations without SlotLotId (A0/virtual stock; legacy BulkStockAdjustService
-    /// still owns that path) and QR-to-LOT association (P4; the command carries QR per PART only).
+    /// Registered in GiaoHangKhachModuleFactory.Module. The existing legacy PhieuKhoService.CapNhapKho
+    /// is not yet redirected to this handler: the canonical FVN_DeliveryTmpLine/QR staging path must
+    /// be used to build a command. This handler fails closed for allocations without SlotLotId
+    /// (A0/virtual stock); it never falls back to legacy stock deduction.
     /// </summary>
     public sealed class DeliveryStockCommandHandler : IDeliveryStockCommandHandler
     {
