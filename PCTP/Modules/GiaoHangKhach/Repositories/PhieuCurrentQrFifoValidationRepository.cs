@@ -16,13 +16,15 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     internal sealed class PhieuCurrentQrFifoValidationRepository : SqlRepositoryBase
     {
         private readonly ISiteContext _site;
+        private readonly string _customerNo;
 
         protected override string AmbientSiteCode => _site.SiteCode;
 
-        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null)
+        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null, string customerNo = null)
             : base(db, uow)
         {
             _site = site ?? AppSettingsSiteContext.Default;
+            _customerNo = (customerNo ?? string.Empty).Trim();
         }
 
         public List<FifoViolation> Check(string tmpTable, string docQRTable)
@@ -61,32 +63,37 @@ ORDER BY tmp.MAHANG, tmp.STT; ");
                 StringComparer.OrdinalIgnoreCase);
 
             var resolvedRows = selectedRows.AsEnumerable()
-                .Select(r => new
+                .Select(r =>
                 {
-                    Row = r,
-                    FactoryPartNo = resolver.ResolveFactoryPartForLot(
-                        _site.SiteCode,
-                        r["LotDaChon"]?.ToString() ?? string.Empty)
+                    string customerPart = (r["MaHang"]?.ToString() ?? string.Empty).Trim();
+                    string factoryPart = resolver.ResolveFactoryPartForLot(
+                        _site.SiteCode, r["LotDaChon"]?.ToString() ?? string.Empty);
+                    bool allowed = !string.IsNullOrWhiteSpace(factoryPart)
+                        && resolver.ResolveCandidates(_site.SiteCode, _customerNo, customerPart)
+                            .Any(x => x != null && x.IsUsable
+                                && string.Equals(x.StockPartNo, factoryPart, StringComparison.OrdinalIgnoreCase));
+                    return new { Row = r, FactoryPartNo = factoryPart, IsAllowed = allowed };
                 })
                 .ToList();
 
-            foreach (var unresolved in resolvedRows.Where(x => string.IsNullOrWhiteSpace(x.FactoryPartNo)))
+            foreach (var unresolved in resolvedRows.Where(x => !x.IsAllowed))
             {
                 result.Add(new FifoViolation
                 {
                     Stt = SafeInt(unresolved.Row["STT"]),
                     MaHang = (unresolved.Row["MaHang"]?.ToString() ?? string.Empty).Trim(),
                     LotDaChon = unresolved.Row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
-                    LotDungRaPhaiChon = string.Empty,
+                    LotDungRaPhaiChon = "LOT chưa xác định duy nhất PartNo hoặc PartNo không thuộc mapping IFS/MES của mã khách",
                     SlotIdDungRaPhaiChon = 0,
                     SoLuong = SafeInt(unresolved.Row["SoLuong"])
                 });
-                System.Diagnostics.Trace.TraceWarning("FIFO: không resolve được mã nhà máy từ LOT đã chọn: " +
+                System.Diagnostics.Trace.TraceWarning("FIFO: LOT không resolve được mã nhà máy hợp lệ cho mã khách: " +
+                    (unresolved.Row["MaHang"]?.ToString() ?? string.Empty) + " / " +
                     (unresolved.Row["LotDaChon"]?.ToString() ?? string.Empty));
             }
 
             foreach (var partGroup in resolvedRows
-                .Where(x => !string.IsNullOrWhiteSpace(x.FactoryPartNo) && enforced.Contains(x.FactoryPartNo))
+                .Where(x => x.IsAllowed && enforced.Contains(x.FactoryPartNo))
                 .GroupBy(x => x.FactoryPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
