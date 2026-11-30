@@ -90,7 +90,7 @@ namespace PCTP.QC.Tests
 
             string fifo = Read("PhieuRepository.source.cs");
             Assert.Contains("q.FactoryPartNo", fifo);
-            Assert.Contains("cfg.PartNo = q.FactoryPartNo", fifo);
+            Assert.Contains("fifoEnforcedParts.Contains((r[\"FactoryPartNo\"]?.ToString()", fifo);
             Assert.DoesNotContain("cfg.PartNo = tmp.MAHANG", fifo);
         }
 
