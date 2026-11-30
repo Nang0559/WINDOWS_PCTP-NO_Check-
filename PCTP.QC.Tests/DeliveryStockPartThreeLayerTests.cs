@@ -473,5 +473,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("GROUP BY PART, LOT", fifo);
         Assert.Contains("LotCodeHelper.GetSearchKey(lot)", fifo);
         Assert.Contains("OrderBy(x => string.IsNullOrWhiteSpace(x.FifoKey)", fifo);
+        Assert.Contains("MIN(NgayGiao) AS THOIGIAODAU", tableOrder);
+        Assert.Contains("THOIGIAODAU", tableOrder);
     }
 }
