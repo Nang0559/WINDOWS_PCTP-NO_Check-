@@ -15,6 +15,9 @@ public sealed class DeliveryCommandLedgerProcedureTests
         string sql = Read("110_MES_DeliveryCommandLedgerProcedures.source.sql");
         Assert.Contains("SiteCode,BusinessKey", sql);
         Assert.Contains("SiteCode,QrKey", sql);
+        Assert.Contains("PartNo nvarchar(100) NOT NULL", sql);
+        Assert.Contains("INSERT dbo.FVN_DeliveryCommandQr(SiteCode,LedgerId,PartNo,QrKey)", sql);
+        Assert.DoesNotContain("INSERT dbo.FVN_DeliveryCommandQr(SiteCode,LedgerId,PartCode,QrKey)", sql);
         Assert.Contains("usp_FVN_DeliveryCommandLedger_Find", sql);
         Assert.Contains("usp_FVN_DeliveryCommandLedger_Insert", sql);
         Assert.Contains("usp_FVN_DeliveryCommandQr_Claim", sql);
