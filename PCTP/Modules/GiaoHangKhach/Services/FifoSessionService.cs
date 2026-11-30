@@ -12,15 +12,23 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IItemFifoConfigRepository _configRepository;
         private readonly IPhieuLotRepository _lotRepository;
         private readonly PhieuSqlExecutor _db;
+        private readonly DeliveryStockPartResolver _partResolver;
+        private readonly string _siteCode;
+        private readonly string _customerNo;
 
         public FifoSessionService(
             IItemFifoConfigRepository configRepository,
             IPhieuLotRepository lotRepository,
-            PhieuSqlExecutor db)
+            PhieuSqlExecutor db,
+            string siteCode,
+            string customerNo)
         {
             _configRepository = configRepository ?? throw new ArgumentNullException(nameof(configRepository));
             _lotRepository = lotRepository ?? throw new ArgumentNullException(nameof(lotRepository));
             _db = db ?? throw new ArgumentNullException(nameof(db));
+            _siteCode = string.IsNullOrWhiteSpace(siteCode) ? null : siteCode.Trim();
+            _customerNo = string.IsNullOrWhiteSpace(customerNo) ? null : customerNo.Trim();
+            _partResolver = new DeliveryStockPartResolver();
         }
 
         public void Initialize(FifoSessionState state, DataTable orderRows)
@@ -60,13 +68,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 SELECT t.MAHANG, SUM(ISNULL(t.SOLUONG, 0)) AS SOLUONG
 FROM [{tmpTable}] t
 WHERE (t.LOT = '' OR t.LOT IS NULL)
-  AND t.MAHANG IN
-  (
-      SELECT q.MAHANGFCC
-      FROM [{docQrTable}] q
-      WHERE ISNULL(q.KETQUA, '') <> 'DG'
-      GROUP BY q.MAHANGFCC
-  )
 GROUP BY t.MAHANG");
 
             // Tem đã đọc nhưng chưa Hoàn thành (chưa DG).
@@ -81,24 +82,8 @@ WHERE ISNULL(KETQUA, '') <> 'DG'");
 SELECT t.STT, t.MAHANG, t.LOT, t.SOLUONG
 FROM [{tmpTable}] t
 WHERE t.LOT IS NOT NULL AND t.LOT <> ''
-  AND UPPER(LTRIM(RTRIM(ISNULL(t.[STATUS], '')))) <> 'OK'
-  AND t.MAHANG IN
-  (
-      SELECT q.MAHANGFCC
-      FROM [{docQrTable}] q
-      WHERE ISNULL(q.KETQUA, '') <> 'DG'
-      GROUP BY q.MAHANGFCC
-  )")
+  AND UPPER(LTRIM(RTRIM(ISNULL(t.[STATUS], '')))) <> 'OK'")
                 : new DataTable();
-
-            var scannedMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow row in scannedRows.Rows)
-            {
-                string part = row["MAHANGFCC"]?.ToString()?.Trim() ?? string.Empty;
-                if (string.IsNullOrEmpty(part)) continue;
-                int qty = row["SLTEMFCC"] == DBNull.Value ? 0 : Convert.ToInt32(row["SLTEMFCC"]);
-                scannedMap[part] = (scannedMap.TryGetValue(part, out int current) ? current : 0) + qty;
-            }
 
             var allocatedMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (DataRow row in allocatedRows.Rows)
@@ -112,20 +97,17 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
             var orderLines = new List<FifoOrderLine>();
             foreach (DataRow row in orders.Rows)
             {
-                string part = row["MAHANG"]?.ToString()?.Trim() ?? string.Empty;
-                if (string.IsNullOrEmpty(part)) continue;
+                string customerPartNo = row["MAHANG"]?.ToString()?.Trim() ?? string.Empty;
+                if (string.IsNullOrEmpty(customerPartNo)) continue;
 
                 int orderQty = row["SOLUONG"] == DBNull.Value ? 0 : Convert.ToInt32(row["SOLUONG"]);
-                int scannedQty = scannedMap.TryGetValue(part, out int scannedValue) ? scannedValue : 0;
-                int allocatedQty = allocatedMap.TryGetValue(part, out int allocatedValue) ? allocatedValue : 0;
+                int allocatedQty = allocatedMap.TryGetValue(customerPartNo, out int allocatedValue) ? allocatedValue : 0;
+                int fifoNeed = orderQty + allocatedQty;
+                if (fifoNeed <= 0) continue;
 
-                // Còn phải đọc thêm?
-                if (Math.Max(orderQty - scannedQty, 0) <= 0) continue;
-
-                // Hàng đợi FIFO phải tính trên TOÀN BỘ nhu cầu chưa trừ kho (chưa có LOT + đã có LOT chưa trừ kho),
-                // rồi mới trừ phần đã dùng. Nếu chỉ tính phần còn lại thì LOT cũ (vd tồn 262) vẫn được cấp đủ 262
-                // dù tem đã đọc trước đó đã lấy mất 200 của nó.
-                orderLines.Add(new FifoOrderLine { ItemCode = part, NeedQty = orderQty + allocatedQty });
+                // Order MAHANG is CustomerPartNo. InitializeParts expands it to each allowed factory PartNo;
+                // already-scanned FCC LOTs are then reserved by their actual factory code below.
+                orderLines.Add(new FifoOrderLine { ItemCode = customerPartNo, NeedQty = fifoNeed });
             }
 
             state.Reset();
@@ -156,15 +138,32 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
 
         private void InitializeParts(FifoSessionState state, IEnumerable<FifoOrderLine> orderLines)
         {
-            foreach (var item in orderLines
-                .Where(x => x != null && !string.IsNullOrEmpty(x.ItemCode) && x.NeedQty > 0)
-                .GroupBy(x => x.ItemCode, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new { ItemCode = g.Key, NeedQty = g.Sum(x => x.NeedQty) }))
+            var needByFactoryPart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in (orderLines ?? Enumerable.Empty<FifoOrderLine>())
+                .Where(x => x != null && !string.IsNullOrWhiteSpace(x.ItemCode) && x.NeedQty > 0))
             {
-                if (!_configRepository.GetEnforceFifo(item.ItemCode))
+                if (string.IsNullOrWhiteSpace(_siteCode) || string.IsNullOrWhiteSpace(_customerNo))
+                    throw new InvalidOperationException("FIFO MES cần SiteCode và CustomerNo để resolve CustomerPartNo sang Inventory Part.");
+
+                IList<StockPartCandidate> candidates = _partResolver.ResolveCandidates(_siteCode, _customerNo, item.ItemCode);
+                foreach (string factoryPartNo in candidates
+                    .Where(x => x != null && x.IsUsable && !string.IsNullOrWhiteSpace(x.StockPartNo))
+                    .Select(x => x.StockPartNo.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    needByFactoryPart[factoryPartNo] =
+                        (needByFactoryPart.TryGetValue(factoryPartNo, out int current) ? current : 0) + item.NeedQty;
+                }
+            }
+
+            foreach (var need in needByFactoryPart)
+            {
+                string factoryPartNo = need.Key;
+                if (!_configRepository.GetEnforceFifo(factoryPartNo))
                     continue;
 
-                DataTable stockTable = _lotRepository.GetDanhSachLotTuKho(item.ItemCode);
+                DataTable stockTable = _lotRepository.GetDanhSachLotTuKho(factoryPartNo);
                 var stock = new List<FifoStockLine>();
 
                 foreach (DataRow row in stockTable.Rows)
@@ -187,7 +186,9 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
                     });
                 }
 
-                state.Initialize(item.ItemCode, item.NeedQty, stock);
+                // Each allowed variant gets the order's full candidate quantity as its independent FIFO ceiling.
+                // Customer-part total quantity is enforced by the order/tem validation, not by mixing factory lots.
+                state.Initialize(factoryPartNo, need.Value, stock);
             }
         }
 
