@@ -273,7 +273,7 @@ namespace PCTP.Infrastructure.Repositories
                         @"WITH exactStock AS
                           (
                               SELECT PART FROM dbo.vFVN_STOCKTP
-                              WHERE SiteCode = @Site AND LOT = @LotKey
+                              WHERE SiteCode = @Site AND LOT = @LotKey AND ISNULL(SLCONLAI, 0) > 0
                           ),
                           stockMatches AS
                           (
@@ -281,7 +281,7 @@ namespace PCTP.Infrastructure.Repositories
                               UNION ALL
                               SELECT s.PART
                               FROM dbo.vFVN_STOCKTP AS s
-                              WHERE s.SiteCode = @Site
+                              WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
                                 AND NOT EXISTS (SELECT 1 FROM exactStock)
                                 AND LEFT(s.LOT, LEN(@LotKey)) = @LotKey
                           ),
