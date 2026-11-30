@@ -65,6 +65,85 @@ BEGIN
 END;
 GO
 
+/* Stage IFS order snapshot rows into the canonical delivery session.
+   Completed session rows may be recycled; any pending/unconfirmed session blocks reload. */
+IF OBJECT_ID(N'dbo.usp_FVN_Delivery_StageOrderDocQr',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_Delivery_StageOrderDocQr AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_Delivery_StageOrderDocQr
+    @SiteCode nvarchar(30),
+    @CustomerNo nvarchar(30),
+    @DeliveryDate date=NULL,
+    @DeliveryKind varchar(20)='NORMAL'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    IF @DeliveryKind NOT IN ('NORMAL','SP')
+        THROW 52180,N'DeliveryKind chỉ hỗ trợ NORMAL hoặc SP từ IFS snapshot.',1;
+    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
+        THROW 52181,N'Site không hoạt động.',1;
+    IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'') IS NULL
+        THROW 52182,N'Thiếu CustomerNo.',1;
+
+    DECLARE @table sysname=CASE @DeliveryKind WHEN 'SP' THEN N'FVN_IFSPHIEUGIAOHANG_SP' ELSE N'FVN_IFSPHIEUGIAOHANG' END;
+    DECLARE @sql nvarchar(max)=N'
+      SELECT SnapshotRowId,CUA,TRUYEN,MAHANG,TENHANG,SOLUONG,DV,NGAYGIAO,GIOGIAO,
+             NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUS,STATUSDOC,NOTE,PO_NO,PO_ITEM,GEAR,CATALOG_NO
+      INTO #OrderRows
+      FROM dbo.'+QUOTENAME(@table)+N'
+      WHERE SiteCode=@site AND CUSTOMER_NO=@customer
+        AND (@date IS NULL OR TRY_CONVERT(date,NGAYGIAO,103)=@date
+                         OR TRY_CONVERT(date,NGAYGIAO,23)=@date);
+
+      IF NOT EXISTS(SELECT 1 FROM #OrderRows)
+          THROW 52183,N'Không có dòng đơn giao trong IFS snapshot theo Site/Customer/Date đã chọn.',1;
+      IF EXISTS(SELECT 1 FROM #OrderRows
+                WHERE SOLUONG IS NULL OR SOLUONG<=0 OR SOLUONG<>CONVERT(decimal(18,4),TRY_CONVERT(int,SOLUONG))
+                   OR TRY_CONVERT(int,SOLUONG) IS NULL)
+          THROW 52184,N'Số lượng IFS phải là số nguyên dương theo đơn vị kho; cần xử lý quy đổi trước khi nạp.',1;
+
+      BEGIN TRY
+          BEGIN TRANSACTION;
+          IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH (UPDLOCK,HOLDLOCK)
+                    WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+                      AND ISNULL(STATUS,N''NG'')<>N''OK'')
+              THROW 52185,N'Phiên giao hàng cũ còn dòng chưa xác nhận; không ghi đè dữ liệu đang quét.',1;
+
+          DELETE dbo.FVN_DeliveryTmpLine
+          WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+            AND ISNULL(STATUS,N''NG'')=N''OK'';
+
+          INSERT dbo.FVN_DeliveryTmpLine
+              (SiteCode,DeliveryKind,CustomerNo,STT,CUA,TRUYEN,MAHANG,TENHANG,SOLUONG,DV,
+               NGAYGIAO,GIOGIAO,STATUS,TTPHIEU,NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUSDOC,Note,
+               PO_NO,PO_ITEM,GEAR,CatalogNo,PartNo)
+          SELECT @site,@kind,@customer,
+                 CONVERT(int,ROW_NUMBER() OVER(ORDER BY SnapshotRowId)),
+                 CUA,TRUYEN,MAHANG,TENHANG,CONVERT(int,SOLUONG),DV,
+                 COALESCE(TRY_CONVERT(smalldatetime,NGAYGIAO,103),TRY_CONVERT(smalldatetime,NGAYGIAO,23)),
+                 GIOGIAO,N''NG'',N''Chờ QR'',NHAMAY,GIOGIAOFCC,
+                 TRY_CONVERT(int,ADDNM),TRY_CONVERT(int,HOP),N''NG'',NOTE,PO_NO,PO_ITEM,GEAR,CATALOG_NO,NULL
+          FROM #OrderRows
+          WHERE NULLIF(LTRIM(RTRIM(MAHANG)),N'''') IS NOT NULL;
+          IF @@ROWCOUNT=0 THROW 52186,N'Không có dòng có CustomerPartNo hợp lệ để nạp.',1;
+          COMMIT TRANSACTION;
+      END TRY
+      BEGIN CATCH
+          IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+          THROW;
+      END CATCH;
+
+      SELECT TmpLineId,STT,MAHANG,PartNo,TENHANG,SOLUONG,STATUS,STATUSDOC,PO_NO,PO_ITEM
+      FROM dbo.FVN_DeliveryTmpLine
+      WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+      ORDER BY STT;';
+    EXEC sys.sp_executesql @sql,
+        N'@site nvarchar(30),@customer nvarchar(30),@date date,@kind varchar(20)',
+        @SiteCode,@CustomerNo,@DeliveryDate,@DeliveryKind;
+END;
+GO
+
 /* Shortage view for the canonical staged delivery document. */
 IF OBJECT_ID(N'dbo.usp_FVN_Delivery_LoadShortage',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE dbo.usp_FVN_Delivery_LoadShortage AS RETURN 0;');
