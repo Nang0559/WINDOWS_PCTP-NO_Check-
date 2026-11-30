@@ -545,6 +545,38 @@ namespace PCTP.Infrastructure.Repositories
             return int.TryParse(raw, out int v) ? v : 0;
         }
 
+        public bool KiemTraCustomerPartOrderQuantity(string customerPartNo, string orderNo, int labelOrderQuantity, string orderTable)
+        {
+            if (string.IsNullOrWhiteSpace(customerPartNo) || string.IsNullOrWhiteSpace(orderNo) || labelOrderQuantity <= 0)
+                return false;
+
+            string noZero = orderNo.Trim().TrimStart('0');
+            if (noZero.Length == 0) noZero = "0";
+
+            try
+            {
+                string orderTableSql = QValidated(orderTable);
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    $@"SELECT CASE WHEN ISNULL(SUM(ISNULL(SOLUONG, 0)), 0) = @LabelQty THEN 1 ELSE 0 END
+                       FROM {orderTableSql}
+                       WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MAHANG)), N'-', N''), N' ', N'')) = @CustomerPartNo
+                         AND SUBSTRING(LTRIM(RTRIM(PO_NO)), PATINDEX('%[^0]%', LTRIM(RTRIM(PO_NO)) + '.'), 100) = @NoZero",
+                    new[]
+                    {
+                        new SqlParameter("@CustomerPartNo", SqlDbType.NVarChar, 100) { Value = NormalizeCode(customerPartNo) },
+                        new SqlParameter("@NoZero", SqlDbType.NVarChar, 100) { Value = noZero },
+                        new SqlParameter("@LabelQty", SqlDbType.Int) { Value = labelOrderQuantity }
+                    });
+                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] CustomerPartNo/PO label quantity check failed closed: " + ex);
+                return false;
+            }
+        }
+
         public bool KiemTraCustomerPartInOrder(string customerPartNo, string orderNo, string orderTable)
         {
             if (string.IsNullOrWhiteSpace(customerPartNo) || string.IsNullOrWhiteSpace(orderNo))
