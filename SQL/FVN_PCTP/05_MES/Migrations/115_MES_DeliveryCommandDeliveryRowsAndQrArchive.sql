@@ -15,12 +15,14 @@ IF OBJECT_ID(N'dbo.FVN_DeliveryCommandLedger',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_DeliveryCommandQr',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG',N'U') IS NULL
     THROW 52192,'Delivery ledger and history tables are required.',1;
-GOIF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='020')
+GO
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='020')
     THROW 52195,'Migration 020 must be applied before QR archive migration 115.',1;
 IF OBJECT_ID(N'dbo.FVN_DocQrCode',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NULL
     THROW 52196,'Both canonical QR streams are required for migration 115.',1;
-GOIF COL_LENGTH(N'dbo.FVN_DeliveryCommandLedger',N'DeliveryRowId') IS NULL
+GO
+IF COL_LENGTH(N'dbo.FVN_DeliveryCommandLedger',N'DeliveryRowId') IS NULL
    OR COL_LENGTH(N'dbo.FVN_DeliveryCommandQr',N'DeliveryRowId') IS NULL
     THROW 52197,'Migration 017 delivery-row links are required before migration 115.',1;
 GO
