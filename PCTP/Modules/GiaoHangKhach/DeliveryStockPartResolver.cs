@@ -32,6 +32,7 @@ namespace PCTP.Modules.GiaoHangKhach
             string site = Require(siteCode);
             string part = (customerPartNo ?? string.Empty).Trim();
             if (part.Length == 0) return StockPartResolution.NotResolved(part);
+            if (NullIfBlank(customerNo) == null) return StockPartResolution.CustomerRequired(part);
             string key = site + "|" + (customerNo ?? string.Empty).Trim() + "|" + part;
             StockPartResolution hit;
             if (_cache.TryGetValue(key, out hit)) return hit;
@@ -98,6 +99,7 @@ namespace PCTP.Modules.GiaoHangKhach
         /// </summary>
         public IList<StockPartCandidate> ResolveCandidates(string siteCode, string customerNo, string customerPartNo)
         {
+            if (NullIfBlank(customerNo) == null) return new List<StockPartCandidate>();
             string site = Require(siteCode);
             string part = (customerPartNo ?? string.Empty).Trim();
             var list = new List<StockPartCandidate>();
