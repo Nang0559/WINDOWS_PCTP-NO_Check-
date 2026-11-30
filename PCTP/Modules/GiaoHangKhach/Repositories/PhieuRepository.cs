@@ -30,6 +30,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         // YMVN (CoGear): FIFO tách theo Gear (ký tự thứ 13 của LOT), mỗi Gear một hàng đợi riêng.
         private readonly bool _fifoPerGear;
         private readonly ISiteContext _site;
+        private readonly string _customerNo;
 
         public PhieuRepository(
             PhieuSqlExecutor db,
@@ -45,6 +46,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _site = site ?? AppSettingsSiteContext.Default;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _fifoPerGear = cfg != null && cfg.Delivery != null && cfg.Delivery.CoGear;
+            _customerNo = cfg == null ? string.Empty : (cfg.CustomerNo ?? string.Empty).Trim();
             _validation = new PhieuValidationRepository(db, uow, _site);
             _tmp = new PhieuTmpRepository(db, uow);
             _lot = new PhieuLotRepository(db, uow, _site);
@@ -170,13 +172,20 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 SELECT
     tmp.STT,
     tmp.MAHANG AS MaHang,
+    q.FactoryPartNo,
+    q.FactoryPartCount,
+    p.CheckStatus AS PartCheckStatus,
     tmp.LOT AS LotDaChon,
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
-INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.SiteCode = @site
-   AND cfg.PartNo = tmp.MAHANG
-   AND ISNULL(cfg.EnforceFifo, 0) = 1
+OUTER APPLY
+(
+    SELECT COUNT(DISTINCT NULLIF(LTRIM(RTRIM(qr.MAHANGFCC)), '')) AS FactoryPartCount,
+           MIN(NULLIF(LTRIM(RTRIM(qr.MAHANGFCC)), '')) AS FactoryPartNo
+    FROM [{docQRTable}] qr
+    WHERE ISNULL(qr.STTBAN, 0) = tmp.STT AND ISNULL(qr.KETQUA, '') <> 'DG'
+) q
+OUTER APPLY MES.fn_FVN_DeliveryPartCheck(@site, @customer, tmp.MAHANG, q.FactoryPartNo) p
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
   AND EXISTS
@@ -185,13 +194,42 @@ WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
       FROM [{docQRTable}] qr
       WHERE ISNULL(qr.STTBAN, 0) = tmp.STT
   )
-ORDER BY tmp.MAHANG, tmp.STT;", new SqlParameter("@site", _site.SiteCode));
+ORDER BY tmp.MAHANG, tmp.STT;",
+                new SqlParameter("@site", _site.SiteCode),
+                new SqlParameter("@customer", string.IsNullOrWhiteSpace(_customerNo) ? (object)DBNull.Value : _customerNo));
+
+            var invalidFactoryRows = selectedRows.AsEnumerable()
+                .Where(r => SafeInt(r["FactoryPartCount"]) != 1
+                    || !string.Equals(r["PartCheckStatus"]?.ToString(), "MATCH", StringComparison.OrdinalIgnoreCase)
+                    || string.IsNullOrWhiteSpace(r["FactoryPartNo"]?.ToString()))
+                .ToList();
+            foreach (DataRow row in invalidFactoryRows)
+            {
+                result.Add(new FifoViolation
+                {
+                    Stt = SafeInt(row["STT"]),
+                    MaHang = (row["MaHang"]?.ToString() ?? string.Empty).Trim(),
+                    LotDaChon = row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
+                    LotDungRaPhaiChon = "FCC PartNo chưa xác định duy nhất hoặc không thuộc mapping IFS/MES của mã khách",
+                    SlotIdDungRaPhaiChon = 0,
+                    SoLuong = SafeInt(row["SoLuong"])
+                });
+            }
+
+            var fifoEnforcedParts = new HashSet<string>(
+                _db.LoadData(@"SELECT PartNo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND ISNULL(EnforceFifo, 0) = 1",
+                    new SqlParameter("@site", _site.SiteCode)).AsEnumerable()
+                    .Select(r => (r["PartNo"]?.ToString() ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
 
             foreach (var partGroup in selectedRows.AsEnumerable()
-                .GroupBy(r => r["MaHang"]?.ToString()?.Trim() ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+                .Where(r => SafeInt(r["FactoryPartCount"]) == 1
+                    && string.Equals(r["PartCheckStatus"]?.ToString(), "MATCH", StringComparison.OrdinalIgnoreCase)
+                    && fifoEnforcedParts.Contains((r["FactoryPartNo"]?.ToString() ?? string.Empty).Trim()))
+                .GroupBy(r => (r["FactoryPartNo"]?.ToString() ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase))
             {
-                string maHang = partGroup.Key;
-                if (string.IsNullOrEmpty(maHang)) continue;
+                string stockPart = partGroup.Key; // Factory PartNo from the FCC scan, not customer MAHANG.
+                string maHang = (partGroup.First()["MaHang"]?.ToString() ?? string.Empty).Trim();
 
                 DataTable fifoRows = _db.LoadData($@"
 SELECT
