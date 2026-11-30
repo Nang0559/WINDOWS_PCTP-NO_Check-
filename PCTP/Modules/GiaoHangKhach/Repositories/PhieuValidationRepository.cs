@@ -1,4 +1,5 @@
 using PCTP.FuctionMain;
+using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Shared.Common;
 using System;
