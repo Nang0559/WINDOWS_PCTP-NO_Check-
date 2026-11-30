@@ -7,6 +7,15 @@ GO
 
 SET QUOTED_IDENTIFIER ON
 GO
+/*
+    FIX 2026-11-30 (Hoàn Thành YMVN):
+    - LOT tổng hợp phải là LOT FCC (20 ký tự, lot kho) vì CapNhapKhoYMVN trừ STOCKTP theo LOT này.
+      Trước đây dùng LOTHVN = SỐ ORDER trên thẻ Yamaha (vd 00549) => LOT sai.
+    - Số lượng dùng SLTEMFCC (SL trong thùng). SLTEMHVN là TỔNG SL ĐẶT (vd 400) lặp lại ở MỌI dòng QR,
+      cộng lại sẽ sai (80 dòng x 400 = 32.000).
+    - Gộp theo LOT + cộng SL => ngắn gọn, hết lỗi 8152 "String or binary data would be truncated".
+    - Tổng SL đọc <> SL giao: không ghi LOT (xóa LOT cũ nếu đã có QR) => không thể Cập nhật kho.
+*/
 
 CREATE OR ALTER PROC [dbo].[Usp_Qrcode_Take_LotYMVN2405]       
     @TMPTABLE    nvarchar(100) = N'TMPPHIEUGIAOHANG',       
@@ -81,103 +90,139 @@ BEGIN
 
     IF @TmpOk = 0 OR @LegacyQrOk = 0
         THROW 51213, N'Cặp bảng không có schema được hỗ trợ bởi Usp_Qrcode_Take_LotYMVN2405 (ví dụ SP_DOCQRCODE/SP_TMPPHIEUGIAOHANG có cột khác hẳn).', 1;
-
+    -- Độ dài tối đa (ký tự) của TMP.LOT: COL_LENGTH trả về byte, -1 nếu nvarchar(max).
+    DECLARE @lotMaxBytes int = COL_LENGTH(@tmpTbl, N'LOT');
     DECLARE @sql nvarchar(max);
 
     IF @ClaimMode = 0
     BEGIN
-        -- >>> LEGACY-MODE-BEGIN <<< (không đổi hành vi so với bản trước) ═══════════════════
-        -- Bảng không có TGLUU nên chưa có khóa dòng để claim an toàn
-        -- (ví dụ YMVN_DOCQRCODE). Giữ nguyên logic cũ; KHÔNG ALTER schema lúc chạy.
-        -- Muốn claim theo phiếu cho họ bảng này cần quyết định thiết kế riêng
-        -- (xem WMS_CUSTOMER_TABLE_FAMILIES.md).
-        -- ── Bước 1: Tạo #LotTmp ─────────────────────────────────────────    
-        IF OBJECT_ID('tempdb..#LotTmp') IS NOT NULL DROP TABLE #LotTmp;    
-    
-        CREATE TABLE #LotTmp (    
-            MAHANG      nvarchar(50),    
-            STT         int,    
-            LOT_GHEP    nvarchar(max),    
-            TONG_SLHVN  bigint,    
-            TONG_SLFCC  bigint,    
-            SL_GIAO     bigint    
-        );    
-    
-        -- ── Bước 2: Tổng hợp LOT từ DOCQR ───────────────────────────────    
-        -- Sử dụng TRY_CAST để tránh lỗi khi dữ liệu trong cột không phải là số hợp lệ    
-        SET @sql = N'    
-        INSERT INTO #LotTmp (MAHANG, STT, LOT_GHEP, TONG_SLHVN, TONG_SLFCC, SL_GIAO)    
-        SELECT     
-            MAHANG,     
-            STT,     
-            LOT_GHEP,     
-            TONG_SLHVN,     
-            TONG_SLFCC,     
-            SL_GIAO    
-        FROM (    
-            SELECT    
-                RTRIM(d.MAHANGFCC) AS MAHANG,    
-                t.STT AS STT,    
-                ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0) AS SL_GIAO,    
-                SUM(ISNULL(TRY_CAST(d.SLTEMHVN AS bigint), 0)) AS TONG_SLHVN,    
-                SUM(ISNULL(TRY_CAST(d.SLTEMFCC AS bigint), 0)) AS TONG_SLFCC,    
-                STUFF((    
-                    SELECT N'','' + RTRIM(ISNULL(d2.LOTHVN, d2.LOTFCC)) + N''-''     
-                         + CONVERT(nvarchar(20), ISNULL(TRY_CAST(d2.SLTEMHVN AS bigint), 0))    
-                    FROM ' + @qrTbl + N' d2    
-                    WHERE RTRIM(d2.MAHANGFCC) = RTRIM(d.MAHANGFCC)    
-                    ORDER BY d2.STT    
-                    FOR XML PATH(N''''), TYPE    
-                ).value(N''(./text())[1]'', N''nvarchar(max)''), 1, 1, N'''') AS LOT_GHEP    
-            FROM ' + @qrTbl + N' d    
-            INNER JOIN ' + @tmpTbl + N' t ON RTRIM(d.MAHANGFCC) = RTRIM(t.MAHANG)    
-            GROUP BY RTRIM(d.MAHANGFCC), t.STT, t.SOLUONG    
-        ) AS grp';    
-    
-        EXEC sp_executesql @sql;    
-    
-        -- ── Bước 3: UPDATE TMPTABLE ──────────────────────────────────────    
-        SET @sql = N'    
-        UPDATE t    
-        SET    
-            -- Chỉ ghi LOT khi đã đọc đủ SL giao; thiếu thì giữ nguyên LOT cũ, không tổng hợp.    
-            t.LOT       = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN l.LOT_GHEP ELSE t.LOT END,    
-            -- t.STATUS    = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''OK'' ELSE N''NG'' END,    
-            t.STATUSDOC = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''OK'' ELSE N''NG'' END,    
-            t.TTPHIEU   = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''DG'' ELSE N'''' END    
-        FROM ' + @tmpTbl + N' t    
-        INNER JOIN #LotTmp l ON l.STT = ISNULL(TRY_CAST(t.STT AS int), -1) AND l.MAHANG = RTRIM(t.MAHANG)';    
-    
-        EXEC sp_executesql @sql;    
-    
-        -- ── Bước 4: UPDATE DOCQRTABLE ────────────────────────────────────    
-        SET @sql = N'    
-        UPDATE d    
-        SET d.KETQUA = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''DG'' ELSE d.KETQUA END    
-        FROM ' + @qrTbl + N' d    
-        INNER JOIN #LotTmp l ON RTRIM(d.MAHANGFCC) = l.MAHANG';    
-    
-        EXEC sp_executesql @sql;    
-    
-        -- ── Bước 5: Xuất kết quả ─────────────────────────────────────────    
-        SET @sql = N'    
-        SELECT    
-            t.STT, t.MAHANG, t.TENHANG, t.LOT, t.SOLUONG, t.STATUS, t.STATUSDOC,    
-            ISNULL(l.TONG_SLHVN, 0) AS TONG_SLHVN,    
-            ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0) AS SL_GIAO,    
-            CASE WHEN ISNULL(l.TONG_SLHVN, 0) >= ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0) THEN 1 ELSE 0 END AS IsOK    
-        FROM ' + @tmpTbl + N' t    
-        LEFT JOIN #LotTmp l ON l.STT = ISNULL(TRY_CAST(t.STT AS int), -1) AND l.MAHANG = RTRIM(t.MAHANG)    
-        ORDER BY t.STT';    
-    
-        EXEC sp_executesql @sql;    
-    
+        -- >>> LEGACY-MODE-BEGIN <<< (YMVN_DOCQRCODE: không có TGLUU nên chưa có khóa dòng để claim an toàn)
+        -- Giữ nguyên cách chạy theo MAHANG; KHÔNG sửa schema lúc chạy.
+        -- Sửa so với bản trước:
+        --   * LOT = LOTFCC (LOT kho 20 ký tự), KHÔNG dùng LOTHVN (LOTHVN = số Order trên thẻ Yamaha).
+        --   * Số lượng = SLTEMFCC (SL trong thùng); SLTEMHVN là TỔNG SL ĐẶT lặp lại trên mọi dòng.
+        --   * Gộp theo LOT và cộng SL => 'LOT-SL,LOT-SL' (đúng định dạng CapNhapKhoYMVN đọc).
+        --   * Chỉ ghi LOT khi TỔNG SL đọc = SL giao; lệch thì xóa LOT cũ để không cho Cập nhật kho.
+        IF OBJECT_ID('tempdb..#LotTmp')  IS NOT NULL DROP TABLE #LotTmp;
+        IF OBJECT_ID('tempdb..#LotRows') IS NOT NULL DROP TABLE #LotRows;
+        IF OBJECT_ID('tempdb..#LotAgg')  IS NOT NULL DROP TABLE #LotAgg;
+
+        CREATE TABLE #LotRows (
+            STT     int           NOT NULL,
+            MAHANG  nvarchar(120) NOT NULL,
+            SL_GIAO bigint        NOT NULL
+        );
+
+        CREATE TABLE #LotAgg (
+            MAHANG   nvarchar(120)  NOT NULL,
+            LOT      nvarchar(1000) NOT NULL,
+            SL       bigint         NOT NULL,
+            FirstStt int            NOT NULL,
+            Piece    nvarchar(1100) NOT NULL
+        );
+
+        CREATE TABLE #LotTmp (
+            MAHANG   nvarchar(120) NOT NULL,
+            STT      int           NOT NULL,
+            LOT_GHEP nvarchar(max) NULL,
+            TONG_SL  bigint        NOT NULL,
+            SL_GIAO  bigint        NOT NULL
+        );
+
+        -- ── Bước 1: Các dòng phiếu ───────────────────────────────────────────
+        SET @sql = N'
+        INSERT INTO #LotRows (STT, MAHANG, SL_GIAO)
+        SELECT TRY_CAST(t.STT AS int), RTRIM(t.MAHANG), MAX(ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0))
+        FROM ' + @tmpTbl + N' t
+        WHERE TRY_CAST(t.STT AS int) IS NOT NULL
+          AND NULLIF(RTRIM(t.MAHANG), N'''') IS NOT NULL
+        GROUP BY TRY_CAST(t.STT AS int), RTRIM(t.MAHANG);';
+        EXEC sp_executesql @sql;
+
+        -- ── Bước 2: Gộp QR theo (MAHANG, LOT FCC), cộng SLTEMFCC ──────────────
+        -- LOTFCC đã là lot ghép (có dấu phẩy 'LOT-SL,LOT-SL') thì giữ nguyên, không nối thêm '-SL'.
+        SET @sql = N'
+        INSERT INTO #LotAgg (MAHANG, LOT, SL, FirstStt, Piece)
+        SELECT s.MAHANG, s.LOT, s.SL, s.FirstStt,
+               CASE WHEN CHARINDEX(N'','', s.LOT) > 0 THEN s.LOT
+                    ELSE s.LOT + N''-'' + CONVERT(nvarchar(20), s.SL) END
+        FROM (
+            SELECT RTRIM(d.MAHANGFCC)         AS MAHANG,
+                   LTRIM(RTRIM(d.LOTFCC))     AS LOT,
+                   SUM(ISNULL(TRY_CAST(d.SLTEMFCC AS bigint), 0)) AS SL,
+                   MIN(ISNULL(TRY_CAST(d.STT AS int), 0))         AS FirstStt
+            FROM ' + @qrTbl + N' d
+            WHERE NULLIF(LTRIM(RTRIM(d.LOTFCC)), N'''') IS NOT NULL
+            GROUP BY RTRIM(d.MAHANGFCC), LTRIM(RTRIM(d.LOTFCC))
+        ) s;';
+        EXEC sp_executesql @sql;
+
+        -- ── Bước 3: LOT ghép + tổng SL cho từng dòng phiếu ───────────────────
+        INSERT INTO #LotTmp (MAHANG, STT, LOT_GHEP, TONG_SL, SL_GIAO)
+        SELECT r.MAHANG, r.STT,
+               STUFF((
+                   SELECT N',' + a.Piece
+                   FROM #LotAgg a
+                   WHERE a.MAHANG = r.MAHANG
+                   ORDER BY a.FirstStt, a.LOT
+                   FOR XML PATH(N''), TYPE
+               ).value(N'(./text())[1]', N'nvarchar(max)'), 1, 1, N''),
+               (SELECT SUM(a.SL) FROM #LotAgg a WHERE a.MAHANG = r.MAHANG),
+               r.SL_GIAO
+        FROM #LotRows r
+        WHERE EXISTS (SELECT 1 FROM #LotAgg a WHERE a.MAHANG = r.MAHANG);
+
+        -- Không cắt ngầm: LOT ghép dài hơn cột TMP.LOT thì báo lỗi rõ ràng (thay cho lỗi 8152).
+        IF @lotMaxBytes > 0
+           AND EXISTS (SELECT 1 FROM #LotTmp WHERE TONG_SL = SL_GIAO AND LEN(LOT_GHEP) > @lotMaxBytes / 2)
+            THROW 51216, N'Chuỗi LOT ghép dài hơn cột LOT của bảng phiếu; cần mở rộng cột LOT hoặc kiểm tra dữ liệu QR.', 1;
+
+        -- ── Bước 4: UPDATE TMPTABLE ──────────────────────────────────────────
+        -- Chỉ khi TỔNG SL đọc = SL giao mới ghi LOT. Đọc thiếu/thừa: xóa LOT cũ (nếu có QR)
+        -- để dòng này không thể bị Cập nhật kho bằng LOT lỗi thời.
+        SET @sql = N'
+        UPDATE t
+        SET t.LOT       = CASE WHEN l.TONG_SL = l.SL_GIAO AND l.SL_GIAO > 0 THEN l.LOT_GHEP
+                               WHEN l.TONG_SL > 0 THEN N''''
+                               ELSE t.LOT END,
+            t.STATUSDOC = CASE WHEN l.TONG_SL = l.SL_GIAO AND l.SL_GIAO > 0 THEN N''OK'' ELSE N''NG'' END,
+            t.TTPHIEU   = CASE WHEN l.TONG_SL = l.SL_GIAO AND l.SL_GIAO > 0 THEN N''DG'' ELSE N'''' END
+        FROM ' + @tmpTbl + N' t
+        INNER JOIN #LotTmp l ON l.STT = ISNULL(TRY_CAST(t.STT AS int), -1) AND l.MAHANG = RTRIM(t.MAHANG);';
+        EXEC sp_executesql @sql;
+
+        -- ── Bước 5: UPDATE DOCQRTABLE (chỉ khi đọc đủ) ───────────────────────
+        SET @sql = N'
+        UPDATE d
+        SET d.KETQUA = N''DG''
+        FROM ' + @qrTbl + N' d
+        INNER JOIN #LotTmp l ON RTRIM(d.MAHANGFCC) = l.MAHANG
+        WHERE l.TONG_SL = l.SL_GIAO AND l.SL_GIAO > 0;';
+        EXEC sp_executesql @sql;
+
+        -- ── Bước 6: Kết quả (giữ nguyên tên cột caller đang đọc) ─────────────
+        -- TONG_SLHVN giữ tên cũ cho caller, nhưng giá trị là TỔNG SLTEMFCC đã đọc.
+        SET @sql = N'
+        SELECT
+            t.STT, t.MAHANG, t.TENHANG, t.LOT, t.SOLUONG, t.STATUS, t.STATUSDOC,
+            ISNULL(l.TONG_SL, 0) AS TONG_SLHVN,
+            ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0) AS SL_GIAO,
+            CASE WHEN ISNULL(l.TONG_SL, 0) = ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0)
+                  AND ISNULL(l.TONG_SL, 0) > 0 THEN 1 ELSE 0 END AS IsOK
+        FROM ' + @tmpTbl + N' t
+        LEFT JOIN #LotTmp l ON l.STT = ISNULL(TRY_CAST(t.STT AS int), -1) AND l.MAHANG = RTRIM(t.MAHANG)
+        ORDER BY t.STT;';
+        EXEC sp_executesql @sql;
+
         DROP TABLE #LotTmp;
+        DROP TABLE #LotRows;
+        DROP TABLE #LotAgg;
 
         RETURN;
     END;
 
     -- >>> CLAIM-MODE-BEGIN <<< (DOCQRCODE / DOCQRCODE_100003: có TGLUU + STTBAN + GIO)
+    -- LOT = LOTFCC, SL = SLTEMFCC (xem ghi chú ở nhánh legacy). Điều kiện "đã bắn tem HVN" giữ bằng SLTEMHVN > 0.
     DECLARE @OwnTran bit = 0, @Savepoint bit = 0, @expected int = 0, @affected int = 0;
 
     BEGIN TRY
@@ -219,23 +264,25 @@ BEGIN
             Rid       binary(8)      NOT NULL PRIMARY KEY,
             QSTT      int            NOT NULL,
             MAHANG    nvarchar(120)  NOT NULL,
-            SLHVN     bigint         NOT NULL,
+            SLFCC     bigint         NOT NULL,
             LOT       nvarchar(1000) NOT NULL,
             OrigOwner int            NOT NULL,
             Owner     int            NOT NULL
         );
 
         SET @sql = N'
-        INSERT INTO #Qr (Rid, QSTT, MAHANG, SLHVN, LOT, OrigOwner, Owner)
+        INSERT INTO #Qr (Rid, QSTT, MAHANG, SLFCC, LOT, OrigOwner, Owner)
         SELECT d.TGLUU,
                ISNULL(TRY_CAST(d.STT AS int), 0),
                RTRIM(d.MAHANGFCC),
-               ISNULL(TRY_CAST(d.SLTEMHVN AS bigint), 0),
-               RTRIM(ISNULL(NULLIF(d.LOTHVN, N''''), ISNULL(d.LOTFCC, N''''))),
+               ISNULL(TRY_CAST(d.SLTEMFCC AS bigint), 0),
+               LTRIM(RTRIM(d.LOTFCC)),
                ISNULL(d.STTBAN, 0),
                ISNULL(d.STTBAN, 0)
         FROM ' + @qrTbl + N' d WITH (UPDLOCK, HOLDLOCK)
-        WHERE ISNULL(TRY_CAST(d.SLTEMHVN AS bigint), 0) > 0
+        WHERE ISNULL(TRY_CAST(d.SLTEMFCC AS bigint), 0) > 0
+          AND ISNULL(TRY_CAST(d.SLTEMHVN AS bigint), 0) > 0
+          AND NULLIF(LTRIM(RTRIM(d.LOTFCC)), N'''') IS NOT NULL
           AND RTRIM(d.MAHANGFCC) IN (SELECT MAHANG FROM #Tmp)
           AND (
                 ISNULL(d.STTBAN, 0) IN (SELECT STT FROM #Tmp)
@@ -247,12 +294,12 @@ BEGIN
 
         -- ── 3. Cấp phát từng dòng phiếu theo thứ tự STT (trong bộ nhớ) ─────────
         CREATE TABLE #Res (
-            STT        int           NOT NULL,
-            MAHANG     nvarchar(120) NOT NULL,
-            LOT_GHEP   nvarchar(max) NULL,
-            TONG_SLHVN bigint        NOT NULL,
-            SL_GIAO    bigint        NOT NULL,
-            IsOK       bit           NOT NULL,
+            STT      int           NOT NULL,
+            MAHANG   nvarchar(120) NOT NULL,
+            LOT_GHEP nvarchar(max) NULL,
+            TONG_SL  bigint        NOT NULL,
+            SL_GIAO  bigint        NOT NULL,
+            IsOK     bit           NOT NULL,
             PRIMARY KEY (STT, MAHANG)
         );
         CREATE TABLE #Pick (Rid binary(8) NOT NULL PRIMARY KEY);
@@ -268,7 +315,7 @@ BEGIN
         BEGIN
             DELETE FROM #Pick;
 
-            SELECT @avail = ISNULL(SUM(SLHVN), 0)
+            SELECT @avail = ISNULL(SUM(SLFCC), 0)
             FROM #Qr
             WHERE MAHANG = @mh AND (Owner = @stt OR Owner = 0);
 
@@ -292,27 +339,36 @@ BEGIN
                 UPDATE q SET Owner = @stt
                 FROM #Qr q INNER JOIN #Pick p ON p.Rid = q.Rid;
 
-                SELECT @claimed = ISNULL(SUM(SLHVN), 0)
+                SELECT @claimed = ISNULL(SUM(SLFCC), 0)
                 FROM #Qr WHERE Owner = @stt AND MAHANG = @mh;
 
+                -- LOT ghép = 'LOTFCC-SL,...' gộp theo LOT FCC và cộng SL (định dạng CapNhapKhoYMVN đọc).
+                -- LOTFCC đã là lot ghép (có dấu phẩy) thì giữ nguyên.
                 SELECT @lot = STUFF((
-                    SELECT N',' + q.LOT + N'-' + CONVERT(nvarchar(20), q.SLHVN)
-                    FROM #Qr q
-                    WHERE q.Owner = @stt AND q.MAHANG = @mh
-                    ORDER BY q.QSTT, q.Rid
+                    SELECT N',' + g.Piece
+                    FROM (
+                        SELECT q.LOT AS LOT,
+                               MIN(q.QSTT) AS FirstStt,
+                               CASE WHEN CHARINDEX(N',', q.LOT) > 0 THEN q.LOT
+                                    ELSE q.LOT + N'-' + CONVERT(nvarchar(20), SUM(q.SLFCC)) END AS Piece
+                        FROM #Qr q
+                        WHERE q.Owner = @stt AND q.MAHANG = @mh
+                        GROUP BY q.LOT
+                    ) g
+                    ORDER BY g.FirstStt, g.LOT
                     FOR XML PATH(N''), TYPE
                 ).value(N'(./text())[1]', N'nvarchar(max)'), 1, 1, N'');
 
-                INSERT INTO #Res (STT, MAHANG, LOT_GHEP, TONG_SLHVN, SL_GIAO, IsOK)
+                INSERT INTO #Res (STT, MAHANG, LOT_GHEP, TONG_SL, SL_GIAO, IsOK)
                 VALUES (@stt, @mh, @lot, @claimed, @need,
                         CASE WHEN @claimed >= @need THEN 1 ELSE 0 END);
             END
             ELSE
             BEGIN
-                -- Chưa có QR hoặc đọc chưa đủ SL giao: không tạo LOT, không claim dữ liệu (TONG_SLHVN < SL_GIAO => IsOK=0).
+                -- Chưa có QR hoặc đọc chưa đủ SL giao: không tạo LOT, không claim dữ liệu (TONG_SL < SL_GIAO => IsOK=0).
                 UPDATE #Qr SET Owner = 0 WHERE MAHANG = @mh AND Owner = @stt;
 
-                INSERT INTO #Res (STT, MAHANG, LOT_GHEP, TONG_SLHVN, SL_GIAO, IsOK)
+                INSERT INTO #Res (STT, MAHANG, LOT_GHEP, TONG_SL, SL_GIAO, IsOK)
                 VALUES (@stt, @mh, NULL, @avail, @need, 0);
             END;
 
@@ -320,6 +376,11 @@ BEGIN
         END;
         CLOSE TmpCursor;
         DEALLOCATE TmpCursor;
+
+        -- Không cắt ngầm: LOT ghép dài hơn cột TMP.LOT thì hủy toàn bộ (rollback ở CATCH).
+        IF @lotMaxBytes > 0
+           AND EXISTS (SELECT 1 FROM #Res WHERE IsOK = 1 AND LEN(LOT_GHEP) > @lotMaxBytes / 2)
+            THROW 51216, N'Chuỗi LOT ghép dài hơn cột LOT của bảng phiếu; cần mở rộng cột LOT hoặc kiểm tra dữ liệu QR.', 1;
 
         -- ── 4. Ghi claim vào DOCQR: chỉ các dòng QR thật sự đổi chủ ────────────
         SELECT @expected = COUNT(*) FROM #Qr WHERE Owner <> OrigOwner;
@@ -338,10 +399,13 @@ BEGIN
         IF @affected <> @expected
             THROW 51212, N'QR đã bị tiến trình khác thay đổi trong lúc cấp phát; hủy toàn bộ.', 1;
 
-        -- ── 5. Ghi kết quả vào TMP (chỉ dòng đạt mới đổi LOT) ──────────────────
+        -- ── 5. Ghi kết quả vào TMP ─────────────────────────────────────────────
+        -- Đạt: ghi LOT ghép. Không đạt nhưng đã có QR: xóa LOT cũ để không bị Cập nhật kho bằng LOT lỗi thời.
         SET @sql = N'
         UPDATE t
-        SET t.LOT       = CASE WHEN NULLIF(r.LOT_GHEP, N'''') IS NOT NULL THEN r.LOT_GHEP ELSE t.LOT END,
+        SET t.LOT       = CASE WHEN NULLIF(r.LOT_GHEP, N'''') IS NOT NULL THEN r.LOT_GHEP
+                               WHEN r.TONG_SL > 0 THEN N''''
+                               ELSE t.LOT END,
             t.STATUSDOC = CASE WHEN r.IsOK = 1 THEN N''OK'' ELSE N''NG'' END,
             t.TTPHIEU   = CASE WHEN r.IsOK = 1 THEN N''DG'' ELSE N'''' END
         FROM ' + @tmpTbl + N' t
@@ -349,9 +413,10 @@ BEGIN
         EXEC sp_executesql @sql;
 
         -- ── 6. Kết quả (giữ nguyên các cột caller đang đọc) ────────────────────
+        -- TONG_SLHVN giữ tên cũ cho caller, nhưng giá trị là TỔNG SLTEMFCC đã đọc.
         SET @sql = N'
         SELECT t.STT, t.MAHANG, t.TENHANG, t.LOT, t.SOLUONG, t.STATUS, t.STATUSDOC,
-               ISNULL(r.TONG_SLHVN, 0) AS TONG_SLHVN,
+               ISNULL(r.TONG_SL, 0) AS TONG_SLHVN,
                ISNULL(TRY_CAST(t.SOLUONG AS bigint), 0) AS SL_GIAO,
                CASE WHEN ISNULL(r.IsOK, 0) = 1 THEN 1 ELSE 0 END AS IsOK
         FROM ' + @tmpTbl + N' t
