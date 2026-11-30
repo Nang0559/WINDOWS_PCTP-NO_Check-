@@ -75,6 +75,26 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void FccScanUsesCustomerPartMappingAndChecksFactoryLot()
+        {
+            string validation = Read("PhieuValidationRepository.source.cs");
+            Assert.Contains("MES.fn_FVN_DeliveryPartCheck(@site, @customer, o.MAHANG, @factory)", validation);
+            Assert.Contains("CheckStatus = 'MATCH'", validation);
+
+            string scan = Read("DocQRScanEngine.source.cs");
+            Assert.Contains("_repo.CheckFactoryPartLot", scan);
+
+            string qrRepository = Read("DocQRRepository.source.cs");
+            Assert.Contains("dbo.vFVN_STOCKTP", qrRepository);
+            Assert.Contains("CheckFactoryPartLot", qrRepository);
+
+            string fifo = Read("PhieuRepository.source.cs");
+            Assert.Contains("q.FactoryPartNo", fifo);
+            Assert.Contains("cfg.PartNo = q.FactoryPartNo", fifo);
+            Assert.DoesNotContain("cfg.PartNo = tmp.MAHANG", fifo);
+        }
+
+        [Fact]
         public void Migration105_ResolvesSavedKeysAndClearsStaleAmbiguousFactoryPart()
         {
             string sql = Read("105_MES_DeliveryPartKeysOnSave.source.sql");
