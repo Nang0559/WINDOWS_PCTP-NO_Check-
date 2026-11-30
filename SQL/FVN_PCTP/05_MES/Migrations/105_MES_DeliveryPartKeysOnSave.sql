@@ -143,7 +143,7 @@ FETCH NEXT FROM savedRows INTO @site, @rowId;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     EXEC MES.usp_FVN_DeliveryPartKey_Resolve @SiteCode = @site, @DeliveryRowId = @rowId;
-    FETCH NEXT FROM savedRows INTO @site, @rowId, @lot;
+    FETCH NEXT FROM savedRows INTO @site, @rowId;
 END;
 CLOSE savedRows;
 DEALLOCATE savedRows;
