@@ -34,11 +34,12 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
-    public void Customer_code_that_is_itself_an_inventory_part_is_usable_only_as_DIRECT_INVENTORY()
+    public void Customer_code_that_is_itself_an_inventory_part_is_not_a_complete_three_layer_mapping()
     {
         var r = Row("1FP-E6611-11-00-80", "UNIQUE", "DIRECT_INVENTORY", "1FP-E6611-11-00-80");
-        Assert.True(r.IsUsable);
+        Assert.False(r.IsUsable);
         Assert.Equal("DIRECT_INVENTORY", r.SourceKind);
+        Assert.Contains("Cross Reference", r.Message);
     }
 
     [Theory]
