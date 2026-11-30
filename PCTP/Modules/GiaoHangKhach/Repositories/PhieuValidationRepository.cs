@@ -413,6 +413,8 @@ ORDER BY
 
         public DataTable TinhHangThieuTuDonHang(DataTable donHang, string customerNo)
         {
+            if (string.IsNullOrWhiteSpace(customerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo cho Site; không thể tính tồn theo mapping khách hàng.");
             var result = new DataTable();
             result.Columns.Add("MH", typeof(string));
             result.Columns.Add("GIOGIAO", typeof(string));
