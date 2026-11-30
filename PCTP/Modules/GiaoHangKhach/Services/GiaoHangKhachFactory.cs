@@ -71,8 +71,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
-                ifsRepo: null, stockMovement: stockMovement,
-                    khoService: phieuKhoService);
+                ifsRepo: null, stockMovement: stockMovement);
 
             var phieuTmpRepo = new PhieuTmpRepository(phieuDb, phieuUow);
             var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo);
