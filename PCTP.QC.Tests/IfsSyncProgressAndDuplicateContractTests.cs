@@ -62,6 +62,22 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void SalesLookupEntities_MergeKeysThatSqlServerTreatsAsEqual_InsteadOfStoppingTheSync()
+        {
+            string svc = Read("IfsSyncService.source.cs");
+            // Khóa Sales Part / Cross Reference được Trim hai đầu trước khi vào staging.
+            Assert.Contains("partNo = partNo.Trim();", svc);
+            // Hash so trùng bỏ khoảng trắng đệm; dòng cùng khóa khác nội dung được gộp và cảnh báo (kèm CUSTOMER_PART_NO, OBJKEY), không ném lỗi.
+            Assert.Contains("dedupHashText", svc);
+            Assert.Contains("warnings.Add(", svc);
+            Assert.Contains("CUSTOMER_PART_NO=", svc);
+            // Thứ tự Oracle ổn định để "giữ dòng đầu" luôn là cùng một dòng giữa các lần chạy.
+            Assert.Contains("ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO, OBJKEY", svc);
+            // Các entity khác (BOM, PART...) vẫn dừng khi khóa trùng nhưng dữ liệu khác.
+            Assert.Contains("conflicts.Add(", svc);
+        }
+
+        [Fact]
         public void SalesEntities_DoNotPullInOtherEntities()
         {
             string svc = Read("IfsSyncService.source.cs");

@@ -91,8 +91,8 @@ namespace PCTP.Modules.IfsSync
                 { "CUSTOMER", "SELECT * FROM IFSAPP.CUSTOMER_INFO ORDER BY CUSTOMER_ID" },
                 // Sales Part (CONTRACT + CATALOG_NO; PART_NO = mã hàng nhà máy / Inventory Part) và Sales Part Cross Reference
                 // (CONTRACT + CUSTOMER_NO + CATALOG_NO; CUSTOMER_PART_NO = mã khách hàng). Migration 097; apply: IFS.usp_ApplySalesPartBatch.
-                { "SALES_PART", "SELECT * FROM IFSAPP.SALES_PART ORDER BY CONTRACT, CATALOG_NO" },
-                { "SALES_PART_CROSS_REF", "SELECT * FROM IFSAPP.SALES_PART_CROSS_REFERENCE ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO" },
+                { "SALES_PART", "SELECT * FROM IFSAPP.SALES_PART ORDER BY CONTRACT, CATALOG_NO, OBJKEY" },
+                { "SALES_PART_CROSS_REF", "SELECT * FROM IFSAPP.SALES_PART_CROSS_REFERENCE ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO, OBJKEY" },
                 // Logical Unit ProductionLine (frmProdLineMgt). SELECT * giữ nguyên mọi cột IFS trong PayloadJson.
                 { "PRODUCTION_LINE", "SELECT * FROM IFSAPP.PRODUCTION_LINE ORDER BY CONTRACT, PRODUCTION_LINE" },
                 // Site và Work Center (= bộ phận sản xuất PCTP). SELECT * để payload JSON giữ đủ cột IFS;
@@ -385,6 +385,7 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             // Khóa trùng được kiểm ngay lúc đọc (cùng khóa và cùng cách so sánh của IFS.usp_ApplySyncBatch) để báo rõ nhóm và dòng nào, thay vì lỗi chung của bước Apply.
             var seen = new Dictionary<string, SeenRow>(StringComparer.OrdinalIgnoreCase);
             var conflicts = new List<string>();
+            var warnings = new List<string>();
             int collapsed = 0;
             try
             {
@@ -401,7 +402,7 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                     {
                         while (reader.Read())
                         {
-                            if (!AddStageRow(stage, batchId, entityName, reader, seen, conflicts, ref collapsed))
+                            if (!AddStageRow(stage, batchId, entityName, reader, seen, conflicts, warnings, ref collapsed))
                                 continue;
                             count++;
                             if (stage.Rows.Count >= 2000)
@@ -426,6 +427,12 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
 
             if (collapsed > 0 && phaseChanged != null)
                 phaseChanged(entityName + ": bỏ " + collapsed + " dòng IFS trả về lặp y hệt (cùng khóa, cùng nội dung).");
+
+            // Sales Part / Cross Reference là bảng tra cứu: khóa trùng sau khi chuẩn hóa được gộp về MỘT dòng (dòng đầu theo OBJKEY) và ghi cảnh báo, không dừng đồng bộ.
+            if (warnings.Count > 0 && phaseChanged != null)
+                phaseChanged(entityName + ": gộp " + warnings.Count + " dòng trùng khóa (SQL Server coi là cùng khóa), giữ dòng đầu theo OBJKEY. Ví dụ:" + Environment.NewLine
+                    + string.Join(Environment.NewLine, warnings.GetRange(0, Math.Min(10, warnings.Count)))
+                    + (warnings.Count > 10 ? Environment.NewLine + "..." : string.Empty));
 
             if (count == 0)
                 throw new InvalidOperationException("IFS view " + entityName +
@@ -558,10 +565,11 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
         {
             public string Hash;
             public string Raw;
+            public string Detail;
         }
 
         private static bool AddStageRow(DataTable stage, long batchId, string entityName, OracleDataReader reader,
-            IDictionary<string, SeenRow> seen, IList<string> conflicts, ref int collapsed)
+            IDictionary<string, SeenRow> seen, IList<string> conflicts, IList<string> warnings, ref int collapsed)
         {
             var payload = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < reader.FieldCount; i++)
@@ -571,6 +579,20 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             byte[] hash;
             using (SHA256 sha = SHA256.Create())
                 hash = sha.ComputeHash(Encoding.UTF8.GetBytes(json));
+
+            // Hash chỉ dùng để so trùng khóa: bỏ khoảng trắng đầu/cuối của mọi chuỗi để hai dòng chỉ khác phần đệm (vd 'ABC' và 'ABC ') coi là cùng nội dung.
+            bool lookupEntity = entityName == "SALES_PART" || entityName == "SALES_PART_CROSS_REF";
+            string dedupHashText;
+            {
+                var normalized = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in payload)
+                {
+                    string text = kv.Value as string;
+                    normalized[kv.Key] = text != null ? text.Trim() : kv.Value;
+                }
+                using (SHA256 sha = SHA256.Create())
+                    dedupHashText = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(normalized, Formatting.None))));
+            }
 
             string partNo = entityName == "WAREHOUSE"
                 ? ReadString(reader, "WAREHOUSE_ID")
@@ -622,6 +644,13 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                 if (string.IsNullOrWhiteSpace(alternativeNo))
                     throw new InvalidOperationException("SALES_PART_CROSS_REFERENCE có dòng thiếu CUSTOMER_NO (kiểm tra tên cột của view).");
             }
+            if (lookupEntity)
+            {
+                // Khóa lưu vào staging đã Trim hai đầu, tránh 'ABC' và ' ABC' / 'ABC ' thành hai khóa khác nhau ở Oracle nhưng trùng ở SQL Server.
+                siteCode = siteCode == null ? null : siteCode.Trim();
+                partNo = partNo.Trim();
+                alternativeNo = alternativeNo == null ? null : alternativeNo.Trim();
+            }
             object lineItem = DBNull.Value;
 
             if (entityName.StartsWith("BOM_", StringComparison.Ordinal) &&
@@ -646,7 +675,10 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                 string raw = (siteCode ?? string.Empty).TrimEnd() + " | " + partNo.TrimEnd()
                     + " | " + (engChgLevel ?? string.Empty).TrimEnd() + " | " + (bomTypeDb ?? string.Empty).TrimEnd()
                     + " | " + (alternativeNo ?? string.Empty).TrimEnd() + " | " + (lineItem == DBNull.Value ? string.Empty : Convert.ToString(lineItem, CultureInfo.InvariantCulture));
-                string hashText = Convert.ToBase64String(hash);
+                string hashText = lookupEntity ? dedupHashText : Convert.ToBase64String(hash);
+                string detail = lookupEntity
+                    ? "CUSTOMER_PART_NO=" + ((ReadString(reader, "CUSTOMER_PART_NO") ?? string.Empty).Trim()) + ", OBJKEY=" + (ReadString(reader, "OBJKEY") ?? "?")
+                    : null;
                 SeenRow previous;
                 if (seen.TryGetValue(raw, out previous))
                 {
@@ -655,10 +687,16 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                         collapsed++; // cùng khóa, cùng nội dung: giữ một dòng
                         return false;
                     }
+                    if (lookupEntity)
+                    {
+                        // Cùng khóa (CONTRACT, CUSTOMER_NO, CATALOG_NO) nhưng nội dung khác: giữ dòng đầu, ghi rõ dòng bị bỏ để kiểm tra lại trong IFS.
+                        warnings.Add("  " + entityName + " [" + raw + "] giữ (" + previous.Detail + "), bỏ (" + detail + ")");
+                        return false;
+                    }
                     conflicts.Add("  " + entityName + " [" + previous.Raw + "] và [" + raw + "] (OBJKEY " + (ReadString(reader, "OBJKEY") ?? "?") + ")");
                     return false;
                 }
-                seen[raw] = new SeenRow { Hash = hashText, Raw = raw };
+                seen[raw] = new SeenRow { Hash = hashText, Raw = raw, Detail = detail };
             }
 
             stage.Rows.Add(
