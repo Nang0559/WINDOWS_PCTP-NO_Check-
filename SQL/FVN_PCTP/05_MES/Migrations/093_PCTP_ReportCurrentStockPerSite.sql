@@ -26,7 +26,7 @@ BEGIN
 END
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_FVN_Report_CurrentStock
+CREATE  PROCEDURE dbo.usp_FVN_Report_CurrentStock
     @SiteCode nvarchar(30)
 AS
 BEGIN
