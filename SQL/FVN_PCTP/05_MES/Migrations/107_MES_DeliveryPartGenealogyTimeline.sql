@@ -52,7 +52,7 @@ BEGIN
  ),
  Trace AS
  (
-  SELECT 0 AS LevelNo,r.SiteCode,r.DeliveryRowId,r.CustomerPartNo,r.CatalogNo,
+  SELECT 0 AS LevelNo,r.SiteCode,r.DeliveryRowId,r.DeliveryLotId,r.CustomerPartNo,r.CatalogNo,
          r.DeliveryPartNo,r.DeliveredLotNo,r.DeliveredQty,r.MaterialLotId AS RootLotId,
          r.MaterialLotId AS TraceLotId,CAST(NULL AS bigint) AS ParentLotId,
          CAST(NULL AS decimal(19,6)) AS ConsumedQty,CAST(NULL AS bigint) AS MaterialExecutionEventId,
@@ -60,7 +60,7 @@ BEGIN
          CAST('|' + ISNULL(CONVERT(varchar(30),r.MaterialLotId),'NOLOT') + '|' AS varchar(max)) AS Path
   FROM DeliveryRoots r
   UNION ALL
-  SELECT t.LevelNo+1,t.SiteCode,t.DeliveryRowId,t.CustomerPartNo,t.CatalogNo,
+  SELECT t.LevelNo+1,t.SiteCode,t.DeliveryRowId,t.DeliveryLotId,t.CustomerPartNo,t.CatalogNo,
          t.DeliveryPartNo,t.DeliveredLotNo,t.DeliveredQty,t.RootLotId,
          g.ComponentLotId,t.TraceLotId,g.ConsumedQty,g.MaterialExecutionEventId,CAST('RESOLVED' AS varchar(20)),t.DeliveredAt,
          CAST(t.Path+CONVERT(varchar(30),g.ComponentLotId)+'|' AS varchar(max))
@@ -70,7 +70,7 @@ BEGIN
     AND CHARINDEX('|' + CONVERT(varchar(30),g.ComponentLotId) + '|',t.Path)=0
  )
  SELECT
-  CASE WHEN t.LevelNo=0 THEN t.DeliveryRowId ELSE -ISNULL(t.MaterialExecutionEventId,t.TraceLotId) END AS WorkflowEventId,
+  CASE WHEN t.LevelNo=0 THEN t.DeliveryLotId ELSE -ISNULL(t.MaterialExecutionEventId,t.TraceLotId) END AS WorkflowEventId,
   CAST('DELIVERY' AS varchar(20)) AS EntityType,t.DeliveryRowId AS EntityId,
   t.TraceLotId AS RelatedId,CAST('MES_DELIVERY_GENEALOGY' AS varchar(40)) AS ProcessCode,
   CAST(NULL AS int) AS FromStatus,CAST(NULL AS int) AS ToStatus,
