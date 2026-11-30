@@ -139,6 +139,8 @@
     <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormIfsMapCenter.cs" Link="FormIfsMapCenter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormSalesPartCheck.cs" Link="FormSalesPartCheck.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/SalesPartInventoryVariantRepository.cs" Link="SalesPartInventoryVariantRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormSalesPartInventoryVariant.cs" Link="FormSalesPartInventoryVariant.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/099_IFS_SalesPartMapHub.sql" Link="099_IfsSalesPartMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Services/WarehouseService.cs" Link="WarehouseService.source.cs" CopyToOutputDirectory="PreserveNewest" />
