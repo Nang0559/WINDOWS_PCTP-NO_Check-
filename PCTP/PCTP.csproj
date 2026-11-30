@@ -593,6 +593,10 @@
     <Compile Include="Modules\IfsSync\FormSalesPartCheck.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\IfsSync\SalesPartInventoryVariantRepository.cs" />
+    <Compile Include="Modules\IfsSync\FormSalesPartInventoryVariant.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormCustomerIfsMap.cs">
       <SubType>Form</SubType>
     </Compile>
