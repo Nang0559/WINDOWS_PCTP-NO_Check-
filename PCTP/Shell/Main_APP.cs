@@ -139,7 +139,6 @@ namespace PCTP
             SetFluentIcon(accordionControlElement21, "M12 7v5l3 2 M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Z");
             SetFluentIcon(accordionControlElement19, "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5");
             SetFluentIcon(accordionControlElement24, "M5 5h5v5H5z M14 14h5v5h-5z M10 7h4a3 3 0 0 1 3 3v4 M14 17h-4a3 3 0 0 1-3-3v-4");
-            SetFluentIcon(accordionControlElement29, "M4 5h16v14H4z M8 9h3 M8 13h8 M14 8l2 2-2 2");
             SetFluentIcon(acrImageControl, "M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M9 9h.01");
             SetFluentIcon(cmdRackControl, "M3 21V8l9-5 9 5v13 M3 8h18 M8 21v-7h8v7 M8 10h.01 M16 10h.01");
             SetFluentIcon(accordionControlElement38, "M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5");
