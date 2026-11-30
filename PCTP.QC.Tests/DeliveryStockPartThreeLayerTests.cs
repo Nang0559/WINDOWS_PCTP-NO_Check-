@@ -179,6 +179,24 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Every_FCC_scan_validates_factory_part_against_each_MES_LOT_before_accepting_the_scan()
+    {
+        string scan = Read("DocQRScanEngine.source.cs");
+        string repository = Read("DocQRRepository.source.cs");
+
+        // All FCC formats (SP, standard, YMVN, six-part and total-label) share the same fail-closed check.
+        Assert.True(Regex.Matches(scan, @"ValidateFactoryPartLot\\(").Count >= 6);
+        Assert.Contains("_repo.CheckFactoryPartLot(factoryPartNo, lotNo)", scan);
+
+        // Composite LOTs are parsed using the shared LOT parser and each token must identify one MES LOT.
+        Assert.Contains("ParseCompositeLotTolerant(lotNo, null)", repository);
+        Assert.Contains("COUNT(DISTINCT MaterialLotId) = 1", repository);
+        Assert.Contains("COUNT(DISTINCT PartNo) = 1", repository);
+        Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exact)", repository);
+        Assert.Contains("GetSearchKey(allocation.LotNo)", repository);
+    }
+
+    [Fact]
     public void Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed()
     {
         string sql = Read("103_DeliveryPartCheckConversionGuard.source.sql");
