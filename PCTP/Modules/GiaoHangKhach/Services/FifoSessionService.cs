@@ -33,6 +33,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public void Initialize(FifoSessionState state, DataTable orderRows)
         {
+            if (string.IsNullOrWhiteSpace(_customerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo; không thể khởi tạo FIFO theo mapping khách hàng.");
             if (state == null) throw new ArgumentNullException(nameof(state));
 
             state.Reset();
@@ -54,6 +56,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public void InitializeFromTables(FifoSessionState state, string tmpTable, string docQrTable)
         {
+            if (string.IsNullOrWhiteSpace(_customerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo; không thể khởi tạo FIFO theo mapping khách hàng.");
             if (state == null) throw new ArgumentNullException(nameof(state));
             _db.ValidateTableName(tmpTable);
             _db.ValidateTableName(docQrTable);
@@ -159,6 +163,8 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
 
         private void InitializeParts(FifoSessionState state, IEnumerable<FifoOrderLine> orderLines)
         {
+            if (string.IsNullOrWhiteSpace(_customerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo; không thể khởi tạo FIFO theo mapping khách hàng.");
             var needByFactoryPart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var item in (orderLines ?? Enumerable.Empty<FifoOrderLine>())
