@@ -95,7 +95,7 @@ namespace PCTP.Modules.GiaoHangKhach
             };
         }
 
-        public static StockPartResolution CustomerRequired(string customerPartNo)
+        public static StockPartResolution CustomerScopeRequired(string customerPartNo)
         {
             return new StockPartResolution
             {
