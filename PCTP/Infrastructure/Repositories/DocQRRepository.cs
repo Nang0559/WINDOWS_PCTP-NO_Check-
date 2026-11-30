@@ -258,50 +258,84 @@ namespace PCTP.Infrastructure.Repositories
             if (string.IsNullOrWhiteSpace(factoryPartNo) || string.IsNullOrWhiteSpace(lotNo))
                 return false;
 
-            var lots = PCTP.Common.LotCodeHelper.ParseCompositeLotTolerant(lotNo, null);
-            if (lots.Count == 0 || lots.Any(x => !string.IsNullOrWhiteSpace(x.Error) || string.IsNullOrWhiteSpace(x.LotNo)))
+            var allocations = PCTP.Common.LotCodeHelper.ParseCompositeLotTolerant(lotNo, null);
+            if (allocations.Count == 0 || allocations.Any(x => !x.IsValid))
                 return false;
 
-            foreach (var lot in lots)
-                if (!CheckFactoryPartLotSingle(factoryPartNo, lot.LotNo))
+            foreach (var allocation in allocations)
+            {
+                string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(allocation.LotNo);
+                if (string.IsNullOrWhiteSpace(lotKey) || lotKey.Length < PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY)
                     return false;
+                if (!CheckFactoryPartLotSingle(factoryPartNo, lotKey))
+                    return false;
+            }
             return true;
         }
 
-        private bool CheckFactoryPartLotSingle(string factoryPartNo, string lotNo)
+        private bool CheckFactoryPartLotSingle(string factoryPartNo, string lotKey)
         {
             try
             {
                 object raw = _sql.ExecuteScalar(
                     _sql.B7R2_FCCdb,
-                    @"WITH exactLot AS
+                    @"WITH exactStock AS
                       (
                           SELECT DISTINCT s.PART
                           FROM dbo.vFVN_STOCKTP AS s
-                          WHERE s.SiteCode = @Site AND s.LOT = @Lot AND ISNULL(s.SLCONLAI, 0) > 0
+                          WHERE s.SiteCode = @Site AND s.LOT = @LotKey AND ISNULL(s.SLCONLAI, 0) > 0
                       ),
-                      lotParts AS
+                      stockMatches AS
                       (
-                          SELECT PART FROM exactLot
+                          SELECT PART FROM exactStock
                           UNION ALL
                           SELECT DISTINCT s.PART
                           FROM dbo.vFVN_STOCKTP AS s
                           WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
-                            AND LEFT(s.LOT, CASE WHEN LEN(@Lot) >= 20 THEN 20 WHEN LEN(@Lot) >= 13 THEN 13 ELSE LEN(@Lot) END) =
-                                LEFT(@Lot, CASE WHEN LEN(@Lot) >= 20 THEN 20 WHEN LEN(@Lot) >= 13 THEN 13 ELSE LEN(@Lot) END)
-                            AND NOT EXISTS (SELECT 1 FROM exactLot)
+                            AND LEFT(s.LOT, LEN(@LotKey)) = @LotKey
+                            AND NOT EXISTS (SELECT 1 FROM exactStock)
+                      ),
+                      stockGrouped AS
+                      (
+                          SELECT COUNT(DISTINCT PART) AS PartCount, MIN(PART) AS PartNo
+                          FROM stockMatches
+                      ),
+                      exactMes AS
+                      (
+                          SELECT DISTINCT m.MaterialLotId, m.PartNo
+                          FROM MES.FVN_MaterialLot AS m
+                          WHERE m.SiteCode = @Site AND m.LotNo = @LotKey
+                      ),
+                      mesMatches AS
+                      (
+                          SELECT MaterialLotId, PartNo FROM exactMes
+                          UNION ALL
+                          SELECT DISTINCT m.MaterialLotId, m.PartNo
+                          FROM MES.FVN_MaterialLot AS m
+                          WHERE m.SiteCode = @Site AND LEFT(m.LotNo, LEN(@LotKey)) = @LotKey
+                            AND NOT EXISTS (SELECT 1 FROM exactMes)
+                      ),
+                      mesGrouped AS
+                      (
+                          SELECT COUNT(DISTINCT MaterialLotId) AS LotCount,
+                                 COUNT(DISTINCT PartNo) AS MesPartCount,
+                                 MIN(PartNo) AS MesPartNo
+                          FROM mesMatches
                       )
-                      SELECT CASE WHEN COUNT(DISTINCT PART) = 1
-                                      AND MAX(CASE WHEN UPPER(REPLACE(REPLACE(LTRIM(RTRIM(PART)), N'-', N''), N' ', N'')) =
-                                                        UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
-                                                   THEN 1 ELSE 0 END) = 1
+                      SELECT CASE WHEN s.PartCount = 1
+                                      AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(s.PartNo)), N'-', N''), N' ', N'')) =
+                                          UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
+                                      AND (m.LotCount = 0 OR
+                                           (m.LotCount = 1 AND m.MesPartCount = 1
+                                            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(m.MesPartNo)), N'-', N''), N' ', N'')) =
+                                                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(s.PartNo)), N'-', N''), N' ', N''))))
                                  THEN 1 ELSE 0 END
-                      FROM lotParts",
+                      FROM stockGrouped AS s CROSS JOIN mesGrouped AS m",
                     new[]
                     {
                         new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
                         new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() },
-                        new SqlParameter("@Lot", SqlDbType.NVarChar, 500) { Value = lotNo.Trim() }
+                        new SqlParameter("@LotKey", SqlDbType.NVarChar, 100) { Value = lotKey }
                     });
                 return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
             }
