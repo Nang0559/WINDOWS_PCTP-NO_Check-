@@ -15,6 +15,21 @@ public sealed class SiteScopePerDocumentContractTests
         return File.ReadAllText(path);
     }
 
+    /// <summary>Máy chủ SQL của dự án là SQL Server 2016 (README): không có CREATE OR ALTER (cần 2016 SP1) và EXEC() không gọi hàm trực tiếp.</summary>
+    [Theory]
+    [InlineData("089_IfsCustomer.source.sql")]
+    [InlineData("091_SiteAccess.source.sql")]
+    [InlineData("092_CustomerMapPerSite.source.sql")]
+    public void Migrations_UseOnlySyntaxThatRunsOnSqlServer2016Rtm(string file)
+    {
+        string sql = Regex.Replace(Read(file), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+        sql = Regex.Replace(sql, @"--[^\n]*", string.Empty);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(@"EXEC\s*\(\s*N?'[^']*'\s*\+\s*\w+\(", sql);            // EXEC(N'...' + QUOTENAME(@x)) là lỗi cú pháp
+        Assert.DoesNotContain("STRING_AGG", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP IF EXISTS", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void UseSite_ChecksViewAndSiteScopeBeforeOpening_AndWinsOverTheSessionSite()
     {

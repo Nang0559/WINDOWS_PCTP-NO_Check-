@@ -21,8 +21,10 @@ public sealed class SiteAccessAdministrationContractTests
         string sql = Read("091_SiteAccess.source.sql");
         Assert.Contains("SET NOEXEC ON", sql);            // THROW ở batch 1 không chặn batch 2
         Assert.Contains("SET NOEXEC OFF", sql);
-        Assert.Contains("CREATE OR ALTER PROCEDURE SEC.usp_Admin_SetSiteAccess", sql);
-        Assert.Contains("CREATE OR ALTER FUNCTION SEC.fn_SiteAccess", sql);
+        Assert.Contains("DROP PROCEDURE SEC.usp_Admin_SetSiteAccess;", sql);
+        Assert.Contains("CREATE PROCEDURE SEC.usp_Admin_SetSiteAccess", sql);
+        Assert.Contains("DROP FUNCTION SEC.fn_SiteAccess;", sql);
+        Assert.Contains("CREATE FUNCTION SEC.fn_SiteAccess", sql);
         Assert.Contains("@Mode varchar(7)", sql);          // chữ ký rev 1 (@Granted bit) đã thay bằng GRANT / REVOKE / INHERIT
     }
 

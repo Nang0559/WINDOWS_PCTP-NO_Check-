@@ -34,7 +34,8 @@ BEGIN
         EXEC(N'DELETE MES.FVN_CustomerMap WHERE SiteCode IS NULL;');
 
         DECLARE @pk sysname = (SELECT name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID(N'MES.FVN_CustomerMap') AND type = 'PK');
-        IF @pk IS NOT NULL EXEC(N'ALTER TABLE MES.FVN_CustomerMap DROP CONSTRAINT ' + QUOTENAME(@pk));
+        DECLARE @dropPk nvarchar(400) = N'ALTER TABLE MES.FVN_CustomerMap DROP CONSTRAINT ' + QUOTENAME(@pk);   -- EXEC() cannot call functions inline
+        IF @pk IS NOT NULL EXEC(@dropPk);
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ALTER COLUMN SiteCode nvarchar(30) NOT NULL;');
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ADD CONSTRAINT PK_MES_FVN_CustomerMap PRIMARY KEY (SiteCode, CustomerNo);');
         EXEC(N'ALTER TABLE MES.FVN_CustomerMap ADD CONSTRAINT FK_MES_FVN_CustomerMap_Site FOREIGN KEY (SiteCode) REFERENCES dbo.FVN_PCTPSite (SiteCode);');
@@ -47,7 +48,9 @@ BEGIN
 END
 GO
 
-CREATE OR ALTER VIEW MES.vFVN_CustomerSetup
+IF OBJECT_ID(N'MES.vFVN_CustomerSetup', N'V') IS NOT NULL DROP VIEW MES.vFVN_CustomerSetup;
+GO
+CREATE VIEW MES.vFVN_CustomerSetup
 AS
 /* One row per (active Site x IFS customer) with that Site's map; map rows whose IFS customer is gone are listed with ExistsInIfs = 0. */
 SELECT s.SiteCode,

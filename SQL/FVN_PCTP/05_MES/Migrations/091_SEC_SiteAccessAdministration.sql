@@ -20,8 +20,8 @@
       reporting success.
    4. ListSiteAccess for an account shows the EFFECTIVE result with its source (direct / role / ALL / denied), not only direct rows.
    5. Per-target applock, canonical SiteCode casing, before/after audit JSON, SYSTEM_ADMIN protected in every mode.
-   6. Multi-batch script guarded with SET NOEXEC (a THROW in batch 1 does not stop batch 2). Procedures are CREATE OR ALTER,
-      so re-running the file upgrades rev 1 objects in place.
+   6. Multi-batch script guarded with SET NOEXEC (a THROW in batch 1 does not stop batch 2). Objects are dropped and re-created
+      (SQL Server 2016 RTM has no CREATE OR ALTER), so re-running the file upgrades rev 1 objects in place.
    7. Pre-flight result set: accounts whose legacy function-wide SITE rows used to REPLACE their role policy (see section 7).
 
  Objects: SEC.fn_SiteAccess, SEC.usp_Admin_ListSiteAccess, SEC.usp_Admin_SetSiteAccess, SEC.vSiteAccessGrant.
@@ -41,7 +41,9 @@ END
 GO
 
 /* ------------------------------------------------------------------ 1. effective Site access of a role / account */
-CREATE  FUNCTION SEC.fn_SiteAccess(@TargetType varchar(4), @TargetId bigint)
+IF OBJECT_ID(N'SEC.fn_SiteAccess', N'IF') IS NOT NULL DROP FUNCTION SEC.fn_SiteAccess;
+GO
+CREATE FUNCTION SEC.fn_SiteAccess(@TargetType varchar(4), @TargetId bigint)
 RETURNS TABLE
 AS
 RETURN
@@ -90,7 +92,9 @@ RETURN
 GO
 
 /* ------------------------------------------------------------------ 2. list */
-CREATE  PROCEDURE SEC.usp_Admin_ListSiteAccess
+IF OBJECT_ID(N'SEC.usp_Admin_ListSiteAccess', N'P') IS NOT NULL DROP PROCEDURE SEC.usp_Admin_ListSiteAccess;
+GO
+CREATE PROCEDURE SEC.usp_Admin_ListSiteAccess
     @TargetType varchar(4),   -- ROLE | USER
     @TargetId bigint
 AS
@@ -104,7 +108,9 @@ END;
 GO
 
 /* ------------------------------------------------------------------ 3. set */
-CREATE  PROCEDURE SEC.usp_Admin_SetSiteAccess
+IF OBJECT_ID(N'SEC.usp_Admin_SetSiteAccess', N'P') IS NOT NULL DROP PROCEDURE SEC.usp_Admin_SetSiteAccess;
+GO
+CREATE PROCEDURE SEC.usp_Admin_SetSiteAccess
     @TargetType varchar(4),    -- ROLE | USER
     @TargetId bigint,
     @SiteCode nvarchar(30),
@@ -207,7 +213,9 @@ END;
 GO
 
 /* ------------------------------------------------------------------ 4. flat read model */
-CREATE  VIEW SEC.vSiteAccessGrant
+IF OBJECT_ID(N'SEC.vSiteAccessGrant', N'V') IS NOT NULL DROP VIEW SEC.vSiteAccessGrant;
+GO
+CREATE VIEW SEC.vSiteAccessGrant
 AS
 SELECT SourceType = CONVERT(varchar(4), 'ROLE'), SourceId = CONVERT(bigint, r.RoleId), SourceName = ro.RoleName,
        r.FunctionCode, r.ScopeType, r.ScopeValue, r.SiteCode, r.IsAllowed,
