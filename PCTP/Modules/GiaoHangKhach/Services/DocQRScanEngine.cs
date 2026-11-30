@@ -164,12 +164,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!string.Equals(mappingStatus, "MATCH", StringComparison.OrdinalIgnoreCase))
                 return ScanResult.Fail(DeliveryPartCheckMessage(mappingStatus, part, last.MaHangFCC));
 
-            string orderCustomerPart = _repo.ResolveCustomerPartForFactoryPart(last.MaHangFCC, TmpTable);
-            string temPart = (part ?? "").Replace("-", "").Replace(" ", "").Trim().ToUpperInvariant();
-            string orderPart = (orderCustomerPart ?? "").Replace("-", "").Replace(" ", "").Trim().ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(orderCustomerPart) ||
-                !string.Equals(orderPart, temPart, StringComparison.OrdinalIgnoreCase))
-                return ScanResult.Fail($"CustomerPartNo [{part}] không phải mã khách duy nhất trên đơn cho Inventory Part [{last.MaHangFCC}]. Không tự đoán mã.");
+            if (!_repo.KiemTraCustomerPartInOrder(part, order, TmpTable))
+                return ScanResult.Fail($"CustomerPartNo [{part}] không thuộc PO [{order}] trên phiếu giao.");
 
             // Q on the Yamaha card is the TOTAL ORDERED quantity (e.g. 700), not the box quantity (e.g. 5),
             // so it is stored but not compared with the FCC tem quantity (same as legacy YMVNDOCQRCODE).
