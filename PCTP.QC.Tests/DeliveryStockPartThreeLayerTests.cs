@@ -130,8 +130,11 @@ public sealed class DeliveryStockPartThreeLayerTests
     {
         string fifo = Read("PhieuCurrentQrFifoValidationRepository.source.cs");
         Assert.DoesNotContain("cfg.PartNo = tmp.MAHANG", fifo);
-        Assert.Contains("resolver.Resolve(_site.SiteCode, null,", fifo);
-        Assert.Contains("enforced.Contains(x.Res.StockPartNo)", fifo);
+        Assert.Contains("ResolveFactoryPartForLot(", fifo);
+        Assert.Contains("enforced.Contains(x.FactoryPartNo)", fifo);
+        Assert.DoesNotContain("resolver.Resolve(_site.SiteCode, null,", fifo);
+        Assert.Contains("CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20)", fifo);
+        Assert.Contains("LotCodeHelper.GetSearchKey(lotPart)", fifo);
         Assert.Contains("new SqlParameter(\"@ma\", stockPart)", fifo);
 
         string orders = Read("TableOrderRepo.source.cs");
