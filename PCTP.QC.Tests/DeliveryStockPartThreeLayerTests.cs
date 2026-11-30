@@ -298,6 +298,10 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(string factoryPartNo", repository);
         Assert.Contains("KiemTraCustomerPartInOrder(string customerPartNo", repository);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(string customerPartNo", repository);
+        Assert.Contains("SUM(ISNULL(SLTEMFCC, 0)) AS Qty", repository);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable)", scan);
+        Assert.Contains("KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC", scan);
         Assert.Contains("NO_SALES_PART", repository);
         Assert.Contains("CATALOG_AMBIGUOUS", repository);
         Assert.Contains("CatalogCount != 1", repository);
