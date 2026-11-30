@@ -317,55 +317,97 @@ BEGIN
 
     IF OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG_Lot', N'U') IS NULL
         THROW 55482, N'Delivery LOT detail table is missing.', 1;
-
     IF NOT EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
                    WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId)
         THROW 55483, N'Delivery row has LOT text but no parsed LOT detail.', 1;
 
-    ;WITH exactMatches AS
+    /* Resolve factory part from stock LOT first. MES MaterialLot is an optional genealogy link:
+       legacy stock may have a valid Part + LOT even before it is linked to MES.FVN_MaterialLot. */
+    ;WITH exactStock AS
     (
-        SELECT d.DeliveryLotId, m.MaterialLotId, m.PartNo
+        SELECT d.DeliveryLotId, s.PART AS PartNo
         FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
-        JOIN MES.FVN_MaterialLot AS m
-          ON m.SiteCode = d.SiteCode AND m.LotNo = d.LotNo
+        JOIN dbo.vFVN_STOCKTP AS s ON s.SiteCode = d.SiteCode AND s.LOT = d.LotNo
         WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
     ),
-    prefixMatches AS
+    prefixStock AS
+    (
+        SELECT d.DeliveryLotId, s.PART AS PartNo
+        FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+        CROSS APPLY (SELECT CASE WHEN LEN(d.LotNo) >= 20 THEN 20 WHEN LEN(d.LotNo) >= 13 THEN 13 ELSE LEN(d.LotNo) END AS KeyLen) AS k
+        JOIN dbo.vFVN_STOCKTP AS s
+          ON s.SiteCode = d.SiteCode AND LEFT(s.LOT, k.KeyLen) = LEFT(d.LotNo, k.KeyLen)
+        WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
+          AND NOT EXISTS (SELECT 1 FROM exactStock e WHERE e.DeliveryLotId = d.DeliveryLotId)
+    ),
+    stockMatches AS
+    (
+        SELECT DeliveryLotId, PartNo FROM exactStock
+        UNION ALL
+        SELECT DeliveryLotId, PartNo FROM prefixStock
+    ),
+    stockGrouped AS
+    (
+        SELECT DeliveryLotId, COUNT(DISTINCT PartNo) AS PartCount, MIN(PartNo) AS PartNo
+        FROM stockMatches GROUP BY DeliveryLotId
+    ),
+    exactMes AS
     (
         SELECT d.DeliveryLotId, m.MaterialLotId, m.PartNo
         FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
-        CROSS APPLY (SELECT CASE WHEN LEN(d.LotNo) >= 20 THEN 20 ELSE 13 END AS KeyLen) AS k
+        JOIN MES.FVN_MaterialLot AS m ON m.SiteCode = d.SiteCode AND m.LotNo = d.LotNo
+        WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
+    ),
+    prefixMes AS
+    (
+        SELECT d.DeliveryLotId, m.MaterialLotId, m.PartNo
+        FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+        CROSS APPLY (SELECT CASE WHEN LEN(d.LotNo) >= 20 THEN 20 WHEN LEN(d.LotNo) >= 13 THEN 13 ELSE LEN(d.LotNo) END AS KeyLen) AS k
         JOIN MES.FVN_MaterialLot AS m
           ON m.SiteCode = d.SiteCode AND LEFT(m.LotNo, k.KeyLen) = LEFT(d.LotNo, k.KeyLen)
         WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
-          AND NOT EXISTS (SELECT 1 FROM exactMatches e WHERE e.DeliveryLotId = d.DeliveryLotId)
+          AND NOT EXISTS (SELECT 1 FROM exactMes e WHERE e.DeliveryLotId = d.DeliveryLotId)
     ),
-    matches AS
+    mesMatches AS
     (
-        SELECT DeliveryLotId, MaterialLotId, PartNo FROM exactMatches
+        SELECT DeliveryLotId, MaterialLotId, PartNo FROM exactMes
         UNION ALL
-        SELECT DeliveryLotId, MaterialLotId, PartNo FROM prefixMatches
+        SELECT DeliveryLotId, MaterialLotId, PartNo FROM prefixMes
     ),
-    grouped AS
+    mesGrouped AS
     (
         SELECT DeliveryLotId, COUNT(DISTINCT MaterialLotId) AS LotMatchCount,
                COUNT(DISTINCT PartNo) AS PartMatchCount,
                MIN(MaterialLotId) AS MaterialLotId, MIN(PartNo) AS PartNo
-        FROM matches GROUP BY DeliveryLotId
+        FROM mesMatches GROUP BY DeliveryLotId
+    ),
+    resolved AS
+    (
+        SELECT d.DeliveryLotId, s.PartCount, s.PartNo AS StockPartNo,
+               m.LotMatchCount, m.PartMatchCount, m.MaterialLotId, m.PartNo AS MesPartNo
+        FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+        LEFT JOIN stockGrouped AS s ON s.DeliveryLotId = d.DeliveryLotId
+        LEFT JOIN mesGrouped AS m ON m.DeliveryLotId = d.DeliveryLotId
+        WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
     )
     UPDATE d
-       SET PartNo = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN g.PartNo ELSE NULL END,
-           MaterialLotId = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN g.MaterialLotId ELSE NULL END,
-           ResolveStatus = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN 'RESOLVED'
-                               WHEN g.LotMatchCount > 0 THEN 'AMBIGUOUS' ELSE 'NOT_FOUND' END,
+       SET PartNo = CASE WHEN r.PartCount = 1 THEN r.StockPartNo ELSE NULL END,
+           MaterialLotId = CASE WHEN r.PartCount = 1 AND r.LotMatchCount = 1
+                                     AND r.PartMatchCount = 1 AND r.MesPartNo = r.StockPartNo
+                                THEN r.MaterialLotId ELSE NULL END,
+           ResolveStatus = CASE WHEN r.PartCount = 1 AND r.LotMatchCount = 1
+                                     AND r.PartMatchCount = 1 AND r.MesPartNo = r.StockPartNo THEN 'RESOLVED'
+                               WHEN r.PartCount = 1 THEN 'NO_PART'
+                               WHEN r.PartCount > 1 THEN 'AMBIGUOUS'
+                               ELSE 'NOT_FOUND' END,
            ResolvedAtUtc = SYSUTCDATETIME()
     FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
-    LEFT JOIN grouped AS g ON g.DeliveryLotId = d.DeliveryLotId
+    JOIN resolved AS r ON r.DeliveryLotId = d.DeliveryLotId
     WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId;
 
     IF EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
-               WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId AND ResolveStatus <> 'RESOLVED')
-        THROW 55484, N'One or more delivery LOTs cannot be resolved to exactly one MES factory LOT. Delivery is stopped.', 1;
+               WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId AND PartNo IS NULL)
+        THROW 55484, N'One or more delivery LOTs do not identify exactly one factory PartNo in StockTP. Delivery is stopped.', 1;
 
     IF (SELECT COUNT(DISTINCT PartNo) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
         WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId) <> 1
@@ -379,9 +421,11 @@ BEGIN
     UPDATE dbo.FVN_LUUPHIEUGIAOHANG
        SET PartNo = @ActualPartNo,
            MaterialLotId = CASE WHEN (SELECT COUNT(*) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
-                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId) = 1
+                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId AND ResolveStatus = 'RESOLVED') = 1
+                                      AND (SELECT COUNT(*) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+                                           WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId) = 1
                                 THEN (SELECT MIN(MaterialLotId) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
-                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId)
+                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId AND ResolveStatus = 'RESOLVED')
                                 ELSE NULL END
     WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId;
 END;
