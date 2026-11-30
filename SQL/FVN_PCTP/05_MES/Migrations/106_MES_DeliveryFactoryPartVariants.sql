@@ -249,13 +249,15 @@ RETURN
 (
     WITH c AS
     (
-        SELECT k.StockPartNo, k.QtyConversion,
+        SELECT k.StockPartNo, k.CatalogNo, k.CatalogCount, k.SourceKind, k.QtyConversion,
                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(k.StockPartNo)), N'-', N''), N' ', N'')) AS NormPart
         FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo) AS k
     ),
     m AS
     (
         SELECT COUNT(DISTINCT StockPartNo) AS MatchPartCount,
+               COUNT(DISTINCT CatalogNo) AS MatchCatalogCount,
+               MAX(CASE WHEN SourceKind = 'DIRECT_INVENTORY' THEN 1 ELSE 0 END) AS DirectMatch,
                MIN(StockPartNo) AS StockPartNo,
                CASE WHEN MAX(CASE WHEN QtyConversion = 'REQUIRED' THEN 1 ELSE 0 END) = 1 THEN 'REQUIRED'
                     WHEN MAX(CASE WHEN QtyConversion = 'UNKNOWN' THEN 1 ELSE 0 END) = 1 THEN 'UNKNOWN'
@@ -266,11 +268,19 @@ RETURN
     SELECT CASE WHEN (SELECT COUNT(*) FROM c) = 0 THEN 'NOT_FOUND'
                 WHEN (SELECT MatchPartCount FROM m) = 0 THEN 'MISMATCH'
                 WHEN (SELECT MatchPartCount FROM m) > 1 THEN 'MISMATCH'
+                WHEN (SELECT DirectMatch FROM m) = 1 THEN 'MISMATCH'
+                WHEN (SELECT MatchCatalogCount FROM m) <> 1 THEN 'MISMATCH'
                 WHEN (SELECT QtyConversion FROM m) = 'NONE' THEN 'MATCH'
                 ELSE 'MATCH_CONVERSION' END AS CheckStatus,
            (SELECT COUNT(DISTINCT StockPartNo) FROM c) AS CandidateCount,
-           CASE WHEN (SELECT MatchPartCount FROM m) = 1 THEN (SELECT StockPartNo FROM m) ELSE NULL END AS MatchedStockPartNo,
-           CASE WHEN (SELECT MatchPartCount FROM m) = 1 THEN (SELECT QtyConversion FROM m) ELSE NULL END AS MatchedQtyConversion
+           CASE WHEN (SELECT MatchPartCount FROM m) = 1
+                     AND (SELECT DirectMatch FROM m) = 0
+                     AND (SELECT MatchCatalogCount FROM m) = 1
+                THEN (SELECT StockPartNo FROM m) ELSE NULL END AS MatchedStockPartNo,
+           CASE WHEN (SELECT MatchPartCount FROM m) = 1
+                     AND (SELECT DirectMatch FROM m) = 0
+                     AND (SELECT MatchCatalogCount FROM m) = 1
+                THEN (SELECT QtyConversion FROM m) ELSE NULL END AS MatchedQtyConversion
 );
 GO
 
@@ -522,8 +532,8 @@ BEGIN
         IF NULLIF(LTRIM(RTRIM(@Lot)), N'') IS NOT NULL
            AND EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG AS u
                       WHERE u.SiteCode = @SiteCode AND u.DeliveryRowId = @DeliveryRowId
-                        AND u.PartSource = 'CROSS_REF' AND NULLIF(LTRIM(RTRIM(u.CatalogNo)), N'') IS NULL)
-            THROW 55487, N'Factory PartNo was identified but Sales Part CatalogNo is ambiguous. Confirm IFS Sales Part mapping before delivery.', 1;
+                        AND NULLIF(LTRIM(RTRIM(u.CatalogNo)), N'') IS NULL)
+            THROW 55487, N'Factory PartNo was identified but Sales Part CatalogNo is missing or ambiguous. Confirm IFS Sales Part mapping before delivery.', 1;
         FETCH NEXT FROM rowsToResolve INTO @SiteCode, @DeliveryRowId, @Lot;
     END;
     CLOSE rowsToResolve;
