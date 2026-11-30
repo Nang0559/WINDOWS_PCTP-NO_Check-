@@ -74,6 +74,57 @@ JOIN IFS.FVN_SalesPart AS sp ON sp.SiteCode = v.SiteCode AND sp.CatalogNo = v.Ca
 LEFT JOIN IFS.FVN_InventoryPart AS ip ON ip.SiteCode = v.SiteCode AND ip.PartNo = v.InventoryPartNo;
 GO
 
+/* Audited save for MES-owned variants. IFS sync never calls or overwrites this procedure/table. */
+CREATE OR ALTER PROCEDURE MES.usp_FVN_SalesPartInventoryVariant_Save
+    @SiteCode nvarchar(30),
+    @CatalogNo nvarchar(100),
+    @InventoryPartNo nvarchar(100),
+    @IsActive bit,
+    @Reason nvarchar(500) = NULL,
+    @UserName nvarchar(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    SET @SiteCode = UPPER(LTRIM(RTRIM(ISNULL(@SiteCode, N''))));
+    SET @CatalogNo = LTRIM(RTRIM(ISNULL(@CatalogNo, N'')));
+    SET @InventoryPartNo = LTRIM(RTRIM(ISNULL(@InventoryPartNo, N'')));
+    SET @UserName = NULLIF(LTRIM(RTRIM(@UserName)), N'');
+    SET @Reason = NULLIF(LTRIM(RTRIM(@Reason)), N'');
+
+    IF @SiteCode = N'' OR @CatalogNo = N'' OR @InventoryPartNo = N''
+        THROW 55488, N'SiteCode, CatalogNo and InventoryPartNo are required.', 1;
+    IF NOT EXISTS (SELECT 1 FROM IFS.FVN_SalesPart
+                   WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND IsPresentInIfs = 1)
+        THROW 55489, N'Sales Part is not active in the IFS mirror for this Site.', 1;
+    IF NOT EXISTS (SELECT 1 FROM IFS.FVN_InventoryPart
+                   WHERE SiteCode = @SiteCode AND PartNo = @InventoryPartNo)
+        THROW 55490, N'Inventory Part is not present in the IFS mirror for this Site.', 1;
+    IF EXISTS (SELECT 1 FROM IFS.FVN_SalesPart
+               WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND InventoryPartNo = @InventoryPartNo)
+        THROW 55491, N'This is the IFS default Inventory Part; do not duplicate it as a MES variant.', 1;
+
+    BEGIN TRANSACTION;
+    IF EXISTS (SELECT 1 FROM MES.FVN_SalesPartInventoryVariant WITH (UPDLOCK, HOLDLOCK)
+               WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND InventoryPartNo = @InventoryPartNo)
+    BEGIN
+        UPDATE MES.FVN_SalesPartInventoryVariant
+           SET IsActive = @IsActive, Reason = @Reason,
+               ModifiedBy = @UserName, ModifiedAtUtc = SYSUTCDATETIME()
+        WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND InventoryPartNo = @InventoryPartNo;
+    END
+    ELSE
+    BEGIN
+        INSERT MES.FVN_SalesPartInventoryVariant
+            (SiteCode, CatalogNo, InventoryPartNo, IsActive, Reason, CreatedBy)
+        VALUES
+            (@SiteCode, @CatalogNo, @InventoryPartNo, @IsActive, @Reason, @UserName);
+    END;
+    COMMIT TRANSACTION;
+END;
+GO
+
 /* Replace the 102 candidate function so it includes MES variants.
    Candidate matching is normalized consistently: trim, remove hyphens/spaces, case-insensitive.
    One output row per factory PartNo; conversion flags inherit from Cross Reference + Sales Part. */
