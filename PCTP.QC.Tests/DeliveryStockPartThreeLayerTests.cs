@@ -198,7 +198,11 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("FK_MES_FVN_SPVariant_InventoryPart", sql);
         Assert.Contains("CREATE FUNCTION MES.fn_FVN_StockPartCandidates", sql);
         Assert.Contains("CREATE FUNCTION MES.fn_FVN_DeliveryPartCheck", sql);
-        Assert.Contains("CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve", sql);
+        Assert.Contains("EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve AS RETURN 0;');", sql);
+        Assert.Contains("ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve", sql);
+        Assert.Contains("EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots AS RETURN 0;');", sql);
+        Assert.Contains("ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots", sql);
+        Assert.DoesNotContain("CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve", sql);
         Assert.Contains("UPDATE(PartNo)", sql);
         Assert.DoesNotContain("TOP (1)", sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("MES.FVN_SalesPartInventoryVariant", sql);
