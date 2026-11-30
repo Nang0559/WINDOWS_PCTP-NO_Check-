@@ -19,14 +19,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly CustomerConfig _cfg;
         private readonly IStockMovementService _stockMovement;
         private readonly IDeliveryStockCommandHandler _deliveryCommandHandler;
+        private readonly FvnDeliveryStockCommandFactory _deliveryCommandFactory;
 
-        public PhieuKhoService(IPhieuRepository phieuRepo, IEventBus bus, CustomerConfig cfg, IStockMovementService stockMovement = null, IDeliveryStockCommandHandler deliveryCommandHandler = null)
+        public PhieuKhoService(IPhieuRepository phieuRepo, IEventBus bus, CustomerConfig cfg, IStockMovementService stockMovement = null, IDeliveryStockCommandHandler deliveryCommandHandler = null, FvnDeliveryStockCommandFactory deliveryCommandFactory = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _stockMovement = stockMovement;
             _deliveryCommandHandler = deliveryCommandHandler;
+            _deliveryCommandFactory = deliveryCommandFactory;
         }
 
         /// <summary>Confirm a pre-built canonical MES delivery command; legacy CapNhapKho remains unchanged.</summary>
@@ -35,6 +37,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (_deliveryCommandHandler == null)
                 throw new InvalidOperationException("Canonical MES delivery command handler is not configured.");
             if (command == null) throw new ArgumentNullException(nameof(command));
+            return _deliveryCommandHandler.Execute(command);
+        }
+
+        public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy)
+        {
+            if (_deliveryCommandFactory == null || _deliveryCommandHandler == null)
+                throw new InvalidOperationException("Canonical MES delivery command factory/handler is not configured.");
+            DeliveryStockCommand command = _deliveryCommandFactory.Build(customerNo, deliveryKind, qrStream, performedBy);
             return _deliveryCommandHandler.Execute(command);
         }
 
