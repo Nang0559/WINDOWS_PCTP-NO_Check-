@@ -310,6 +310,13 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.DoesNotContain("KiemTraCustomerPartQuantity", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
         Assert.Contains("GetDeliveryPartCheckStatus(part, last.MaHangFCC)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
         Assert.Contains("KiemTraCustomerPartInOrder(part, order, TmpTable)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
+        int legacyYmvStart = scan.IndexOf("private ScanResult ScanYMVN(", StringComparison.Ordinal);
+        int legacyYmvEnd = scan.IndexOf("private ScanResult ScanFCC_TongTem(", legacyYmvStart, StringComparison.Ordinal);
+        Assert.True(legacyYmvStart >= 0 && legacyYmvEnd > legacyYmvStart);
+        string legacyYmv = scan.Substring(legacyYmvStart, legacyYmvEnd - legacyYmvStart);
+        Assert.Contains("GetDeliveryPartCheckStatus(partNo, pendingFcc.MaHangFCC)", legacyYmv);
+        Assert.Contains("KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable)", legacyYmv);
+        Assert.DoesNotContain("kiemTraSl(partNo, slTem)", legacyYmv);
     }
 
     [Fact]
