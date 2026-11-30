@@ -592,6 +592,9 @@
     <Compile Include="Modules\IfsSync\FormIfsMapCenter.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\IfsSync\FormSalesPartCheck.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormCustomerIfsMap.cs">
       <SubType>Form</SubType>
     </Compile>

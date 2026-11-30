@@ -13,7 +13,7 @@ namespace PCTP.Modules.IfsSync
 {
     /// <summary>
     /// Trung tâm đồng bộ &amp; map IFS (cùng kiểu Control Tower của Điều hành sản xuất): một màn hình cho cả chuỗi
-    /// IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Mỗi công đoạn là một thẻ cho biết đã map / tổng số và còn bao nhiêu chưa map;
+    /// IFS → Site → Work Center → Chuyền → Kho → Location → Slot (+ Nhà cung cấp, Khách hàng, Mã bán, Mã khách). Mỗi công đoạn là một thẻ cho biết đã map / tổng số và còn bao nhiêu chưa map;
     /// bấm thẻ mở đúng màn hình xử lý, đóng màn hình đó thì số liệu tự làm mới. Nút "Đồng bộ IFS" mở màn đồng bộ dữ liệu IFS.
     /// Chỉ đọc số liệu từ MES.vw_FVN_IfsMapHub (migration 085); mọi thay đổi vẫn do từng màn hình riêng thực hiện với quyền riêng.
     /// </summary>
@@ -86,6 +86,20 @@ namespace PCTP.Modules.IfsSync
                     {
                         a("Khách hàng IFS ↔ PCTP…", () => new FormCustomerIfsMap(site)),
                         a("Đồng bộ Khách hàng từ IFS…", () => new FormIfsSync())
+                    } },
+                // Theo Site (IFS CONTRACT): mã bán (Sales Part) và mã khách (Sales Part Cross Reference) -> mã nhà máy (Inventory Part).
+                new Stage { Code = "SALES_PART", Title = "09 MÃ BÁN", Hint = "Sales Part IFS → Inventory Part (mã nhà máy) của Site", Accent = Color.FromArgb(170, 90, 60),
+                    Actions = new[]
+                    {
+                        a("Kiểm tra Mã bán (Sales Part)…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabSalesPart)),
+                        a("Đồng bộ Sales Part từ IFS…", () => new FormIfsSync())
+                    } },
+                new Stage { Code = "SALES_PART_CROSS_REF", Title = "10 MÃ KHÁCH", Hint = "Mã khách (Cross Reference) → Sales Part → mã nhà máy; đối chiếu bảng cũ", Accent = Color.FromArgb(60, 110, 170),
+                    Actions = new[]
+                    {
+                        a("Kiểm tra Mã khách ↔ mã nhà máy…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabCustomerPart)),
+                        a("Đối chiếu bảng cũ tbl_QR_ComparePart…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabComparePart)),
+                        a("Đồng bộ Cross Reference từ IFS…", () => new FormIfsSync())
                     } }
             };
         }
@@ -98,7 +112,7 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(sync);
             top.Controls.Add(new LabelControl
             {
-                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Bấm thẻ để xử lý phần còn thiếu.",
+                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part). Bấm thẻ để xử lý phần còn thiếu.",
                 Padding = new Padding(12, 8, 0, 0), AutoSizeMode = LabelAutoSizeMode.Default
             });
 
@@ -189,6 +203,10 @@ namespace PCTP.Modules.IfsSync
                 int siteStageRows = hub.Rows.Count;
                 // Nhà cung cấp / Khách hàng là dữ liệu dùng chung (không có Site): ghép vào cùng bảng số liệu.
                 hub.Merge(_repository.GetMasterHub());
+                // Mã bán / mã khách thuộc Site (migration 099). Chưa chạy 099 thì chỉ hai thẻ này báo thiếu, các thẻ khác vẫn hiện.
+                string salesHubError = null;
+                try { hub.Merge(_repository.GetSalesHub(_site)); }
+                catch (Exception ex) { salesHubError = ex.GetBaseException().Message; }
                 var byStage = new Dictionary<string, DataRow>();
                 foreach (DataRow r in hub.Rows) byStage[Convert.ToString(r["StageCode"])] = r;
 
@@ -202,9 +220,13 @@ namespace PCTP.Modules.IfsSync
                     if (!byStage.TryGetValue(stage.Code, out row))
                     {
                         count.Text = "0";
-                        pending.Text = "Chưa có dữ liệu IFS";
+                        bool salesStage = stage.Code == "SALES_PART" || stage.Code == "SALES_PART_CROSS_REF";
+                        pending.Text = salesStage && salesHubError != null ? "Chưa chạy migration 099" : "Chưa có dữ liệu IFS";
                         pending.ForeColor = Color.DarkOrange;
-                        if (firstPending == null) firstPending = stage.Title + ": chưa có dữ liệu IFS, đồng bộ nhóm tương ứng trước.";
+                        if (firstPending == null)
+                            firstPending = salesStage && salesHubError != null
+                                ? stage.Title + ": chưa đọc được số liệu (" + salesHubError + "). Chạy migration 097 và 099."
+                                : stage.Title + ": chưa có dữ liệu IFS, đồng bộ nhóm tương ứng trước.";
                         continue;
                     }
                     int total = Convert.ToInt32(row["TotalCount"]), mapped = Convert.ToInt32(row["MappedCount"]), left = Convert.ToInt32(row["PendingCount"]);
@@ -222,7 +244,7 @@ namespace PCTP.Modules.IfsSync
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _next.Text = "Bước tiếp theo: " + (firstPending ?? "tất cả công đoạn của Site " + _site + " đã map đầy đủ.");
                 SetStatus(siteStageRows == 0
-                    ? "Site " + _site + " chưa có dữ liệu IFS. Mở \"Đồng bộ dữ liệu IFS\" và đồng bộ SITE, WORK_CENTER, PRODUCTION_LINE, WAREHOUSE, INVENTORY_LOCATION."
+                    ? "Site " + _site + " chưa có dữ liệu IFS. Mở \"Đồng bộ dữ liệu IFS\" và đồng bộ SITE, WORK_CENTER, PRODUCTION_LINE, WAREHOUSE, INVENTORY_LOCATION (và SALES_PART, SALES_PART_CROSS_REF)."
                     : "Số liệu theo Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm") + " (Nhà cung cấp, Khách hàng dùng chung mọi Site)", siteStageRows == 0);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }

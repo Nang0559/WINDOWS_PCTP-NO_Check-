@@ -36,6 +36,18 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Công đoạn DÙNG CHUNG toàn công ty (SUPPLIER, CUSTOMER) - không thuộc Site: Total / Mapped / Pending (migration 090).</summary>
         DataTable GetMasterHub();
 
+        /// <summary>Công đoạn THEO SITE của Sales Part / Sales Part Cross Reference (SALES_PART, SALES_PART_CROSS_REF): Total / Mapped / Pending (migration 099).</summary>
+        DataTable GetSalesHub(string siteCode);
+
+        /// <summary>Mọi Sales Part của Site kèm CheckStatus (MES.vw_FVN_SalesPartStatus, migration 097).</summary>
+        DataTable GetSalesPartStatus(string siteCode);
+
+        /// <summary>Mọi cross reference còn hiệu lực của Site kèm ResolveStatus (MES.vw_FVN_CustomerPartResolve, migration 097).</summary>
+        DataTable GetCustomerPartResolve(string siteCode);
+
+        /// <summary>Đối chiếu bảng cũ tbl_QR_ComparePart với IFS (MES.vw_FVN_ComparePartReconcile, migration 098); gồm dòng chỉ có ở bảng cũ.</summary>
+        DataTable GetComparePartReconcile(string siteCode);
+
         /// <summary>Mọi khách hàng IFS kèm trạng thái map PCTP CỦA SITE này (MES.vFVN_CustomerSetup, migration 092). Cần quyền xem tại Site.</summary>
         DataTable GetCustomerSetup(string siteCode);
 
@@ -217,6 +229,53 @@ ORDER BY StageOrder;", cn) { CommandTimeout = 60 })
                 new SqlDataAdapter(cmd).Fill(table);
             }
             return table;
+        }
+
+        public DataTable GetSalesHub(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT SiteCode, StageCode, StageOrder, TotalCount, MappedCount, PendingCount, LastSyncUtc
+FROM MES.vw_FVN_IfsSalesMapHub
+WHERE SiteCode = @SiteCode
+ORDER BY StageOrder;", site);
+        }
+
+        public DataTable GetSalesPartStatus(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT CatalogNo, InventoryPartNo, Description, SalesUnitMeas, ConvFactor, CatalogType, ActivePart,
+       InventoryPartExists, SameCodeAsInventory, CustomerRefCount, CheckStatus, SyncedAtUtc
+FROM MES.vw_FVN_SalesPartStatus
+WHERE SiteCode = @SiteCode AND IsPresentInIfs = 1
+ORDER BY CASE CheckStatus WHEN 'OK' THEN 1 ELSE 0 END, CheckStatus, CatalogNo;", site);
+        }
+
+        public DataTable GetCustomerPartResolve(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT CustomerNo, CustomerPartNo, CatalogNo, InventoryPartNo, CustomerUnitMeas, CustomerConvFactor,
+       SalesUnitMeas, SalesConvFactor, ResolveStatus, SyncedAtUtc
+FROM MES.vw_FVN_CustomerPartResolve
+WHERE SiteCode = @SiteCode
+ORDER BY CASE ResolveStatus WHEN 'UNIQUE' THEN 1 ELSE 0 END, ResolveStatus, CustomerNo, CustomerPartNo;", site);
+        }
+
+        public DataTable GetComparePartReconcile(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            // Dòng chỉ có ở bảng cũ (ONLY_LEGACY) không thuộc Site nào nên luôn được liệt kê.
+            return Query(@"
+SELECT LegacyCustomerPart, PartName, LegacyFactoryPart, SiteCode, CustomerNo, CatalogNo, IfsFactoryPart, ReconcileStatus
+FROM MES.vw_FVN_ComparePartReconcile
+WHERE SiteCode = @SiteCode OR SiteCode IS NULL
+ORDER BY CASE ReconcileStatus WHEN 'AGREE' THEN 1 ELSE 0 END, ReconcileStatus, LegacyCustomerPart;", site);
         }
 
         public DataTable GetCustomerSetup(string siteCode)
