@@ -58,6 +58,8 @@ namespace PCTP.Domain.Interfaces
         bool KiemTraTemSoLuong(string maHvn, int slTemHvn);
         // Bản chỉ định bảng QR của phiên (MP/SP/Giao DB) — không mặc định về DOCQRCODE.
         bool KiemTraTemMa(string maHvn, string docQrTable);
+        /// <summary>FCC scanned factory part must match the MES MaterialLot identified by the scanned LOT.</summary>
+        bool CheckFactoryPartLot(string factoryPartNo, string lotNo);
         bool KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable);
         bool KiemTraTrungTemTong(string lotFcc, string soPhieu, string docQrTable);
         /// <summary>YMVN: Order No printed on the Yamaha tem must exist as CUA on the selected delivery sheet.</summary>
