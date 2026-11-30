@@ -20,7 +20,7 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '0
     THROW 57831, 'Migration 097 (IFS Sales Part) must be applied before 099.', 1;
 GO
 
-CREATE OR ALTER VIEW MES.vw_FVN_IfsSalesMapHub
+create VIEW MES.vw_FVN_IfsSalesMapHub
 AS
 SELECT s.SiteCode,
        CAST(N'SALES_PART' AS nvarchar(30)) AS StageCode,
