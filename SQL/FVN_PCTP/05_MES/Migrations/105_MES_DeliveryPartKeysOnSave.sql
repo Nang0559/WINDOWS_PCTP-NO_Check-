@@ -133,13 +133,13 @@ END;
 GO
 
 /* Correct all existing saved rows, including rows whose previous migration-100 resolver preserved a stale PartNo. */
-DECLARE @site nvarchar(30), @rowId bigint, @lot nvarchar(500);
+DECLARE @site nvarchar(30), @rowId bigint;
 DECLARE savedRows CURSOR LOCAL FAST_FORWARD FOR
-    SELECT SiteCode, DeliveryRowId, ISNULL(LOT, N'')
+    SELECT SiteCode, DeliveryRowId
     FROM dbo.FVN_LUUPHIEUGIAOHANG
     WHERE NULLIF(LTRIM(RTRIM(MAHANG)), N'') IS NOT NULL;
 OPEN savedRows;
-FETCH NEXT FROM savedRows INTO @site, @rowId, @lot;
+FETCH NEXT FROM savedRows INTO @site, @rowId;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     EXEC MES.usp_FVN_DeliveryPartKey_Resolve @SiteCode = @site, @DeliveryRowId = @rowId;
