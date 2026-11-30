@@ -479,11 +479,6 @@ namespace PCTP
             FormWindowManager.ShowSingle(this, () => new PCTP.Shell.UI.FormQuanLyMayDocQR());
         }
 
-        private void accordionControlElement29_Click(object sender, EventArgs e)
-        {
-            // ComparePart thủ công đã nghỉ; ánh xạ mã giao hàng do IFS Sales Part quyết định.
-        }
-
         private void InGhepLot_Click(object sender, EventArgs e) { }
 
         private void btHelp_ItemClick(object sender, ItemClickEventArgs e)
