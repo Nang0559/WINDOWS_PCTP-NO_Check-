@@ -100,7 +100,8 @@ BEGIN
     IF @IsActive = 1 AND @Reason IS NULL
         THROW 55493, N'A reason is required when activating a factory variant.', 1;
     IF NOT EXISTS (SELECT 1 FROM IFS.FVN_SalesPart
-                   WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND IsPresentInIfs = 1)
+                   WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND IsPresentInIfs = 1
+                     AND NULLIF(LTRIM(RTRIM(InventoryPartNo)), N'') IS NOT NULL)
         THROW 55489, N'Sales Part is not active in the IFS mirror for this Site.', 1;
     IF NOT EXISTS (SELECT 1 FROM IFS.FVN_InventoryPart
                    WHERE SiteCode = @SiteCode AND PartNo = @InventoryPartNo)
