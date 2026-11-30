@@ -208,7 +208,9 @@ namespace PCTP.Infrastructure.Repositories
             // Mặc định LEGACY: chỉ bật sau khi MES.vw_FVN_ComparePartReconcile không còn dòng IFS_DIFFERENT.
             string ifsStatus = CheckDeliveryPartWithIfs(maHvn, maFcc);
             if (ifsStatus == "MATCH") return true;
-            if (ifsStatus == "MISMATCH") return false;
+            // MISMATCH: tem FCC không thuộc tập mã nhà máy hợp lệ của mã khách. MATCH_CONVERSION (migration 103): tem thuộc tập nhưng biến thể
+            // cần / chưa rõ quy đổi đơn vị -> từ chối, không trừ tồn khi chưa xác nhận công thức quy đổi.
+            if (ifsStatus == "MISMATCH" || ifsStatus == "MATCH_CONVERSION") return false;
 
             // Nếu mã FCC có ComparePart đang hoạt động, chỉ chấp nhận một trong
             // các PartNo được ánh xạ chính xác tới FCC đó. Không dùng TOP 1 vì
@@ -252,7 +254,7 @@ namespace PCTP.Infrastructure.Repositories
             return string.Equals((mode ?? string.Empty).Trim(), "IFS", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>MATCH / MISMATCH / NOT_FOUND từ MES.fn_FVN_DeliveryPartCheck; null khi chế độ LEGACY hoặc không hỏi được IFS.</summary>
+        /// <summary>MATCH / MISMATCH / MATCH_CONVERSION / NOT_FOUND từ MES.fn_FVN_DeliveryPartCheck; null khi chế độ LEGACY hoặc không hỏi được IFS.</summary>
         private string CheckDeliveryPartWithIfs(string maHvn, string maFcc)
         {
             if (!UseIfsPartCompare()) return null;
@@ -269,7 +271,7 @@ namespace PCTP.Infrastructure.Repositories
                         new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = maFcc.Trim() }
                     });
                 string text = status == null || status == DBNull.Value ? null : status.ToString();
-                return text == "MATCH" || text == "MISMATCH" ? text : null;
+                return text == "MATCH" || text == "MISMATCH" || text == "MATCH_CONVERSION" ? text : null;
             }
             catch (Exception)
             {

@@ -175,6 +175,24 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Migration103_TemCheckRefusesAVariantWhoseConversionIsNotConfirmed()
+    {
+        string sql = Read("103_DeliveryPartCheckConversionGuard.source.sql");
+        Assert.Contains("MigrationVersion = '102'", sql);
+        Assert.Contains("CREATE FUNCTION MES.fn_FVN_DeliveryPartCheck", sql);
+        Assert.Contains("'MATCH_CONVERSION'", sql);
+        Assert.Contains("'MISMATCH'", sql);
+        Assert.Contains("'NOT_FOUND'", sql);
+        Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+
+        string repo = Read("DocQRRepository.source.cs");
+        Assert.Contains("ifsStatus == \"MATCH_CONVERSION\"", repo);
+        Assert.Contains("text == \"MATCH_CONVERSION\"", repo);
+    }
+
+    [Fact]
     public void SharedShortageCalculations_KeyStockByFactoryPart_AndFilterBySite()
     {
         string repo = Read("PhieuValidationRepository.source.cs");
