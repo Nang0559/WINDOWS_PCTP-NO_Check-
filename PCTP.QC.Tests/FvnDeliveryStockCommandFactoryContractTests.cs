@@ -15,6 +15,7 @@ public sealed class FvnDeliveryStockCommandFactoryContractTests
         Assert.Contains("dbo.FVN_DeliveryTmpLine", source);
         Assert.Contains("FVN_DocQrCode", source);
         Assert.Contains("QrRowId", source);
+        Assert.Contains("qrStream + \":\"", source);
         Assert.Contains("PartNoFcc=@part", source);
         Assert.Contains("STTBAN=@stt", source);
         Assert.Contains("FVN_SlotLot", source);
