@@ -87,6 +87,16 @@ namespace PCTP.Modules.GiaoHangKhach
             };
         }
 
+        public static StockPartResolution CustomerRequired(string customerPartNo)
+        {
+            return new StockPartResolution
+            {
+                CustomerPartNo = (customerPartNo ?? string.Empty).Trim(),
+                ResolveStatus = CustomerRequired,
+                QtyConversion = "UNKNOWN"
+            };
+        }
+
         public static StockPartResolution NotResolved(string customerPartNo)
         {
             return new StockPartResolution
