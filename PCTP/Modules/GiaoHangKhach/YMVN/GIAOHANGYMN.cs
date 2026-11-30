@@ -1205,19 +1205,29 @@ namespace PCTP.QRCODE_HVN.YMN
                 Mahang = Tb_HT.Rows[i].Field<string>("CUSTOMER_PART_NO");
                 object TLg = Tb_HT.Rows[i][1];
                 TT_GIAO = Convert.ToInt32(TLg);
-                // Lấy tổng tồn kho theo mã 
-                sql = "select isnull(sum(slconlai),0) as TT_TK from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + (StockPartOf(Mahang) ?? "") + "' and slconlai > 0 ";   // mã nhà máy; không tra được = tồn 0
-                TONGTON_THEOMA = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
-                // Tìm giờ thiếu hàng .
+                // Preview theo toàn bộ biến thể Inventory Part hợp lệ; không tự chọn biến thể để giao.
+                var allCandidates = _stockParts.ResolveCandidates(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, Mahang);
+                var usableParts = allCandidates.Where(x => x.IsUsable).Select(x => x.StockPartNo)
+                    .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var stockByPart = _stockParts.StockOnHand(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, usableParts, true);
+                TONGTON_THEOMA = stockByPart.Values.Sum(x => Math.Max(x, 0));
+                string mappingWarning = string.Empty;
+                var invalidCandidates = allCandidates.Where(x => !x.IsUsable).ToList();
+                if (usableParts.Count == 0)
+                    mappingWarning = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, Mahang).Message;
+                else if (invalidCandidates.Count > 0)
+                    mappingWarning = "Cảnh báo: biến thể chưa tính tồn do chưa rõ mapping/quy đổi: " +
+                        string.Join("; ", invalidCandidates.Select(x => x.StockPartNo + " [" + x.QtyConversion + "]").Distinct(StringComparer.OrdinalIgnoreCase)) +
+                        ". Xác nhận IFS trước khi giao.";
+                // Tìm giờ thiếu hàng.
   
             
                    
                 
                 
-                    if (TT_GIAO > TONGTON_THEOMA)
+                    if (TT_GIAO > TONGTON_THEOMA || !string.IsNullOrWhiteSpace(mappingWarning))
                     {
-                        
-                        ADDLISTHT(Mahang, TT_GIAO, TONGTON_THEOMA, TONGTON_THEOMA - TT_GIAO, GIOTHIEU);
+                        ADDLISTHT(Mahang, TT_GIAO, TONGTON_THEOMA, Math.Max(TT_GIAO - TONGTON_THEOMA, 0), GIOTHIEU, mappingWarning);
                
                       
 
@@ -1227,7 +1237,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
             
         }
-        private void ADDLISTHT(string patno, int slgiao, int sltonkho, int slthieu, int giothieu)
+        private void ADDLISTHT(string patno, int slgiao, int sltonkho, int slthieu, int giothieu, string reason = null)
         {
             listHANGTHIEU.View = View.Details;
             listHANGTHIEU.GridLines = true;
@@ -1239,6 +1249,7 @@ namespace PCTP.QRCODE_HVN.YMN
             item1.SubItems.Add(sltonkho.ToString());
             item1.SubItems.Add(slthieu.ToString());
             item1.SubItems.Add(giothieu.ToString());
+            item1.SubItems.Add(reason ?? string.Empty);
             listHANGTHIEU.Items.Add(item1);
         }
         #endregion
