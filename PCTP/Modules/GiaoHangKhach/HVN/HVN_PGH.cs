@@ -270,6 +270,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         }
         public int GetFocusedDocQRStt() => _docQrControl != null ? _docQrControl.GetFocusedStt() : -1;
         public (string LotFcc, int SlFcc, int SlHvn) GetFocusedDocQRTemInfo() => _docQrControl != null ? _docQrControl.GetFocusedTemInfo() : (string.Empty, 0, 0);
+        public IReadOnlyList<int> GetSelectedDocQRStts() => _docQrControl != null ? _docQrControl.GetSelectedStts() : new List<int>();
         public void DeleteFocusedDocQRRow() { if (_docQrControl != null) _docQrControl.DeleteFocusedRow(); }
         public void ClearDocQRRows() { if (_docQrControl != null) _docQrControl.ClearRows(); }
         public string GetFocusedDonHangMaHang() => _phieuGridControl.GetFocusedMaHang();

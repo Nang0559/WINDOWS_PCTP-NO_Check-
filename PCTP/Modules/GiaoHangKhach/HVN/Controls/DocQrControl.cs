@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
@@ -77,6 +78,43 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             return (lot, slFcc, slHvn);
         }
 
+        /// <summary>
+        /// STT (số thứ tự bắn) của tất cả dòng đang được chọn (Ctrl/Shift + click), không trùng,
+        /// theo thứ tự trên lưới. Không có dòng nào được chọn thì trả về dòng đang focus (nếu có).
+        /// Phải gọi TRƯỚC khi xóa dòng khỏi lưới.
+        /// </summary>
+        public List<int> GetSelectedStts()
+        {
+            var result = new List<int>();
+            if (QrView == null)
+                return result;
+
+            var seen = new HashSet<int>();
+            int[] handles = QrView.GetSelectedRows();
+            if (handles != null)
+            {
+                foreach (int handle in handles)
+                {
+                    if (handle < 0) continue; // dòng group / new-item-row
+                    object value = QrView.GetRowCellValue(handle, "STT");
+                    int stt;
+                    if (value != null && value != DBNull.Value &&
+                        int.TryParse(Convert.ToString(value).Trim(), out stt) &&
+                        stt > 0 && seen.Add(stt))
+                        result.Add(stt);
+                }
+            }
+
+            if (result.Count == 0)
+            {
+                int focused = GetFocusedStt();
+                if (focused > 0) result.Add(focused);
+            }
+
+            return result;
+        }
+
+        /// <summary>Xóa khỏi lưới mọi dòng đang được chọn (một hoặc nhiều dòng).</summary>
         public void DeleteFocusedRow()
         {
             if (QrView != null)
@@ -127,6 +165,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
             QrView.FocusedRowChanged -= QrView_FocusedRowChanged;
             QrView.FocusedRowChanged += QrView_FocusedRowChanged;
+
+            // Giữ Ctrl / Shift để chọn nhiều dòng QR rồi bấm "Xóa Dòng Được Chọn".
+            QrView.OptionsSelection.MultiSelect = true;
+            QrView.OptionsSelection.MultiSelectMode = GridMultiSelectMode.RowSelect;
         }
 
         private void QrView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)

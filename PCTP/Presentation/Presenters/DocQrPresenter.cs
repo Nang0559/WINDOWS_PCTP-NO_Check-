@@ -405,9 +405,18 @@ namespace PCTP.Presentation.Presenters
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
                 return;
 
-            int stt = _v.GetFocusedDocQRStt();
+            // Có thể chọn nhiều dòng (Ctrl/Shift): lấy hết STT trước khi lưới xóa dòng.
+            IReadOnlyList<int> stts = _v.GetSelectedDocQRStts();
+            if (stts == null || stts.Count == 0)
+                return;
+
+            if (stts.Count > 1 &&
+                !_v.Confirm("Xóa " + stts.Count + " dòng QR đã chọn?"))
+                return;
+
             _v.DeleteFocusedDocQRRow();
-            if (stt > 0) _c.QrSvc.XoaDong(stt);
+            foreach (int stt in stts)
+                _c.QrSvc.XoaDong(stt);
         }
 
         private void OnXoaToanBoQR(object sender, EventArgs e)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 
 namespace PCTP.Presentation.Views
@@ -15,6 +16,9 @@ namespace PCTP.Presentation.Views
         string QRCodeInput { get; }
         int GetFocusedDocQRStt();
         (string LotFcc, int SlFcc, int SlHvn) GetFocusedDocQRTemInfo();
+        /// <summary>STT của mọi dòng QR đang được chọn (Ctrl/Shift + click); rỗng nếu không có dòng.</summary>
+        IReadOnlyList<int> GetSelectedDocQRStts();
+        /// <summary>Xóa khỏi lưới mọi dòng đang được chọn.</summary>
         void DeleteFocusedDocQRRow();
         void ClearDocQRRows();
         void SetDocQrScanInputEnabled(bool enabled);
