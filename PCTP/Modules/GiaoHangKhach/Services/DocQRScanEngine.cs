@@ -78,8 +78,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private ScanResult ScanFCC_SP(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
         {
-            // MAHANG trên phiếu là mã FCC cần giao. Không map ở bước đọc FCC:
-            // phải giữ nguyên mã tem để phân biệt A và A-FU chính xác.
+            // Giữ nguyên mã Inventory Part trên tem FCC để kiểm tra tồn/LOT.
+            // CustomerPartNo được resolve riêng từ dòng đơn; không gán nhầm mã nhà máy vào mã khách.
             string maHangThuc = parts[1].Trim();
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
@@ -322,6 +322,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)
         {
+            if (pending == null) return ScanResult.Fail("Không có tem đang chờ xác nhận.");
+            if (!_repo.KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{pending.MaHangHVN}] vượt số lượng trên đơn.");
             var item = new DocQRCode { STT = pending.STT, LotHVN = pending.LotHVN, MaHangHVN = pending.MaHangHVN, SlTemHVN = pending.SlTemHVN, KetQua = "KHAC SLTEM" };
             _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "HVN"));
