@@ -231,6 +231,10 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("ParseCompositeLotTolerant(lotText, null)", resolver);
         Assert.Contains("dbo.vFVN_STOCKTP", resolver);
         Assert.Contains("COUNT(DISTINCT PART) = 1", resolver);
+
+        string fifoState = Read("FifoSessionState.source.cs");
+        Assert.Contains("LotCodeHelper.GetSearchKey(value)", fifoState);
+        Assert.DoesNotContain("lot.Substring(0, 13)", fifoState); // 20-char LOTs must not collapse to a legacy 13-char key
     }
 
     [Fact]
