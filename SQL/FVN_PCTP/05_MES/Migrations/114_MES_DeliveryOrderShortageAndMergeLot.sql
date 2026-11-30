@@ -15,7 +15,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='016'
     THROW 52162,'Migration 016 order snapshots must be applied before migration 114.',1;
 IF OBJECT_ID(N'dbo.FVN_DeliveryTmpLine',N'U') IS NULL
     THROW 52163,'dbo.FVN_DeliveryTmpLine is missing.',1;
-GOIF OBJECT_ID(N'dbo.FVN_DocQrCode',N'U') IS NULL
+GO
+IF OBJECT_ID(N'dbo.FVN_DocQrCode',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NULL
     THROW 52187,'Apply migration 020; both canonical QR streams are required.',1;
 IF COL_LENGTH(N'dbo.FVN_DocQrCodeDb',N'SOPHIEU') IS NULL
