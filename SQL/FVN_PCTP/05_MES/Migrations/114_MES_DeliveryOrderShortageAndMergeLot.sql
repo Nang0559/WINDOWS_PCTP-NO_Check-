@@ -51,7 +51,7 @@ BEGIN
       SELECT s.SnapshotRowId,s.STT,s.CUSTOMER_NO,s.CUA,s.TRUYEN,s.MAHANG,
              s.PartNo,s.CATALOG_NO,s.TENHANG,s.SOLUONG,s.DV,s.NGAYGIAO,
              s.GIOGIAO,s.GIOGIAOFCC,s.NHAMAY,s.ORDER_NO,s.PO_NO,s.PO_ITEM,
-             s.HOP,s.STATUS,s.STATUSDOC,s.TTPHIEU,s.NOTE,s.LOT,s.SourceBatchId,
+             s.HOP,s.STATUS,s.STATUSDOC,s.TTPHIEU,s.NOTE,s.LOT,s.KGX AS GEAR,s.SourceBatchId,
              ISNULL(q.QrQty,0) AS ScannedQrQty,
              CASE WHEN ISNULL(s.SOLUONG,0)>ISNULL(q.QrQty,0)
                   THEN CONVERT(decimal(18,4),ISNULL(s.SOLUONG,0)-ISNULL(q.QrQty,0))
@@ -99,7 +99,7 @@ BEGIN
     DECLARE @table sysname=CASE @DeliveryKind WHEN 'SP' THEN N'FVN_IFSPHIEUGIAOHANG_SP' ELSE N'FVN_IFSPHIEUGIAOHANG' END;
     DECLARE @sql nvarchar(max)=N'
       SELECT SnapshotRowId,CUA,TRUYEN,MAHANG,TENHANG,SOLUONG,DV,NGAYGIAO,GIOGIAO,
-             NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUS,STATUSDOC,NOTE,PO_NO,PO_ITEM,GEAR,CATALOG_NO
+             NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUS,STATUSDOC,NOTE,PO_NO,PO_ITEM,KGX,CATALOG_NO
       INTO #OrderRows
       FROM dbo.'+QUOTENAME(@table)+N'
       WHERE SiteCode=@site AND CUSTOMER_NO=@customer
@@ -133,7 +133,7 @@ BEGIN
                  CUA,TRUYEN,MAHANG,TENHANG,CONVERT(int,SOLUONG),DV,
                  COALESCE(TRY_CONVERT(smalldatetime,NGAYGIAO,103),TRY_CONVERT(smalldatetime,NGAYGIAO,23)),
                  GIOGIAO,N''NG'',N''Chờ QR'',NHAMAY,GIOGIAOFCC,
-                 TRY_CONVERT(int,ADDNM),TRY_CONVERT(int,HOP),N''NG'',NOTE,PO_NO,PO_ITEM,GEAR,CATALOG_NO,NULL
+                 TRY_CONVERT(int,ADDNM),TRY_CONVERT(int,HOP),N''NG'',NOTE,PO_NO,PO_ITEM,KGX,CATALOG_NO,NULL
           FROM #OrderRows
           WHERE NULLIF(LTRIM(RTRIM(MAHANG)),N'''') IS NOT NULL;
           IF @@ROWCOUNT=0 THROW 52186,N'Không có dòng có CustomerPartNo hợp lệ để nạp.',1;
