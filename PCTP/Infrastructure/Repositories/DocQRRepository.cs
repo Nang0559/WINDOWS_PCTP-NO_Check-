@@ -242,6 +242,39 @@ namespace PCTP.Infrastructure.Repositories
             }
         }
 
+        /// <summary>Require the FCC factory code to be the factory PartNo of exactly one MES LOT at the active Site.</summary>
+        public bool CheckFactoryPartLot(string factoryPartNo, string lotNo)
+        {
+            if (string.IsNullOrWhiteSpace(factoryPartNo) || string.IsNullOrWhiteSpace(lotNo))
+                return false;
+
+            try
+            {
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    @"SELECT COUNT(DISTINCT m.MaterialLotId)
+                      FROM MES.FVN_MaterialLot AS m
+                      WHERE m.SiteCode = @Site
+                        AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(m.PartNo)), N'-', N''), N' ', N'')) =
+                            UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
+                        AND (m.LotNo = @Lot OR
+                             LEFT(m.LotNo, CASE WHEN LEN(@Lot) >= 20 THEN 20 ELSE 13 END) =
+                             LEFT(@Lot, CASE WHEN LEN(@Lot) >= 20 THEN 20 ELSE 13 END))",
+                    new[]
+                    {
+                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
+                        new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() },
+                        new SqlParameter("@Lot", SqlDbType.NVarChar, 500) { Value = lotNo.Trim() }
+                    });
+                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] FCC PartNo/LOT check failed closed: " + ex);
+                return false;
+            }
+        }
+
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable)
