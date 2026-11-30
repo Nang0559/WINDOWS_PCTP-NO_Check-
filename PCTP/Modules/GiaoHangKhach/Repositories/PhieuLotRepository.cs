@@ -218,6 +218,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         public DataTable GetDanhSachLotTuKho(string maHang)
         {
+            if (string.IsNullOrWhiteSpace(_customerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo cho Site; không thể tra LOT theo mã khách.");
             // MAHANG là mã KHÁCH; hiển thị LOT từ toàn bộ tập PartNo hợp lệ.
             // Chọn LOT không tự chốt biến thể; FCC scan xác nhận PartNo thực tế.
             var resolver = new DeliveryStockPartResolver();
