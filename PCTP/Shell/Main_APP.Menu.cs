@@ -11,6 +11,7 @@ using System.Linq;
 using PCTP.Modules.KhoCore.UI;
 
 using PCTP.Framework.Documents;
+using PCTP.Modules.MesPlanning;
 using PCTP.Modules.MesPlanning.UI;
 using PCTP.Shell.Navigation;
 using PCTP.Shared.Common;
