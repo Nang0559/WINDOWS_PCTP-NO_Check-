@@ -36,20 +36,59 @@ namespace PCTP.Modules.GiaoHangKhach
             StockPartResolution hit;
             if (_cache.TryGetValue(key, out hit)) return hit;
 
-            using (var cn = new SqlConnection(_connectionString))
-            using (var cmd = new SqlCommand(
-                "SELECT ResolveStatus, SourceKind, StockPartNo, CatalogNo, CandidateCount, QtyConversion " +
-                "FROM MES.fn_FVN_StockPartOfCustomerPart(@SiteCode, @CustomerNo, @CustomerPartNo)", cn) { CommandTimeout = 60 })
+            var candidates = ResolveCandidates(site, customerNo, part);
+            var distinctParts = candidates.Select(x => x.StockPartNo)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            StockPartResolution result;
+            if (distinctParts.Count > 0)
             {
-                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
-                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)NullIfBlank(customerNo) ?? DBNull.Value;
-                cmd.Parameters.Add("@CustomerPartNo", SqlDbType.NVarChar, 100).Value = part;
+                var distinctCatalogs = candidates.Select(x => x.CatalogNo)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                bool catalogAmbiguous = candidates.Any(x => x.CatalogCount > 1);
+                string stockPart = distinctParts.Count == 1 ? distinctParts[0] : null;
+                string sourceKind = distinctParts.Count == 1
+                    ? candidates.First(x => string.Equals(x.StockPartNo, stockPart, StringComparison.OrdinalIgnoreCase)).SourceKind
+                    : "CROSS_REF";
+                string conversion = distinctParts.Count == 1
+                    ? candidates.Where(x => string.Equals(x.StockPartNo, stockPart, StringComparison.OrdinalIgnoreCase))
+                        .Any(x => string.Equals(x.QtyConversion, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+                            ? "REQUIRED"
+                            : candidates.Where(x => string.Equals(x.StockPartNo, stockPart, StringComparison.OrdinalIgnoreCase))
+                                .Any(x => string.Equals(x.QtyConversion, "UNKNOWN", StringComparison.OrdinalIgnoreCase))
+                                    ? "UNKNOWN" : "NONE"
+                    : "NONE";
+
                 var table = new DataTable();
-                new SqlDataAdapter(cmd).Fill(table);
-                StockPartResolution result = StockPartResolution.FromRow(part, table.Rows.Count > 0 ? table.Rows[0] : null);
-                _cache[key] = result;
-                return result;
+                foreach (string column in new[] { "ResolveStatus", "SourceKind", "StockPartNo", "CatalogNo", "QtyConversion" })
+                    table.Columns.Add(column, typeof(string));
+                table.Columns.Add("CandidateCount", typeof(int));
+                table.Rows.Add(distinctParts.Count == 1 ? StockPartResolution.Unique : StockPartResolution.Ambiguous,
+                    sourceKind, (object)stockPart ?? DBNull.Value,
+                    distinctCatalogs.Count == 1 && !catalogAmbiguous ? (object)distinctCatalogs[0] : DBNull.Value,
+                    conversion, distinctParts.Count);
+                result = StockPartResolution.FromRow(part, table.Rows[0]);
             }
+            else
+            {
+                /* Preserve 101's specific NOT_FOUND / INVENTORY_PART_MISSING diagnostics when no candidate exists. */
+                using (var cn = new SqlConnection(_connectionString))
+                using (var cmd = new SqlCommand(
+                    "SELECT ResolveStatus, SourceKind, StockPartNo, CatalogNo, CandidateCount, QtyConversion " +
+                    "FROM MES.fn_FVN_StockPartOfCustomerPart(@SiteCode, @CustomerNo, @CustomerPartNo)", cn) { CommandTimeout = 60 })
+                {
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                    cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)NullIfBlank(customerNo) ?? DBNull.Value;
+                    cmd.Parameters.Add("@CustomerPartNo", SqlDbType.NVarChar, 100).Value = part;
+                    var table = new DataTable();
+                    new SqlDataAdapter(cmd).Fill(table);
+                    result = StockPartResolution.FromRow(part, table.Rows.Count > 0 ? table.Rows[0] : null);
+                }
+            }
+            _cache[key] = result;
+            return result;
         }
 
         /// <summary>
@@ -65,7 +104,7 @@ namespace PCTP.Modules.GiaoHangKhach
             if (part.Length == 0) return list;
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(
-                "SELECT StockPartNo, CatalogNo, SourceKind, QtyConversion FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo) ORDER BY StockPartNo", cn) { CommandTimeout = 60 })
+                "SELECT StockPartNo, CatalogNo, CatalogCount, SourceKind, QtyConversion FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo) ORDER BY StockPartNo", cn) { CommandTimeout = 60 })
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)NullIfBlank(customerNo) ?? DBNull.Value;
@@ -75,7 +114,8 @@ namespace PCTP.Modules.GiaoHangKhach
                 foreach (DataRow r in table.Rows)
                     list.Add(new StockPartCandidate(part, Convert.ToString(r["StockPartNo"]).Trim(),
                         r["CatalogNo"] == DBNull.Value ? null : Convert.ToString(r["CatalogNo"]).Trim(),
-                        Convert.ToString(r["SourceKind"]), Convert.ToString(r["QtyConversion"])));
+                        Convert.ToString(r["SourceKind"]), Convert.ToString(r["QtyConversion"]),
+                        r["CatalogCount"] == DBNull.Value ? 0 : Convert.ToInt32(r["CatalogCount"])));
             }
             return list;
         }
