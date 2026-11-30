@@ -704,7 +704,7 @@ Apply after 097 and 100. `MES.fn_FVN_StockPartOfCustomerPart` is the shared Cust
 
 ### Migration 102 - one customer part, multiple factory variants
 
-Apply after 101. `MES.fn_FVN_StockPartCandidates` returns all candidate factory parts and `MES.vw_FVN_StockPartVariants` audits variants/on-hand. One delivery line must use one factory part. Do not sum stock across variants. The shortage preview assigns a line to one candidate (greatest usable stock estimate) and calculates shortage from that candidate only; the FCC label selects the actual variant at scan time.
+Apply after 101. `MES.fn_FVN_StockPartCandidates` returns the IFS candidate factory parts and `MES.vw_FVN_StockPartVariants` audits variants/on-hand. Migration 106 later extends the candidate set with MES-managed variants. The actual delivery is one factory PartNo selected by FCC; shortage preview is governed by migration 106 and may aggregate supply across the allowed set without choosing the actual PartNo.
 
 ### Migration 103 - reject FCC candidates with unconfirmed conversion
 
@@ -723,7 +723,7 @@ The normalized comparison removes hyphens and spaces and ignores case; it is onl
 
 ### Migration 105 - resolve part keys on delivery save
 
-Apply after 100 and 104. Adds `MES.usp_FVN_DeliveryPartKey_Resolve` and an AFTER INSERT/UPDATE trigger on `dbo.FVN_LUUPHIEUGIAOHANG`. New or changed delivery rows resolve `MAHANG` (Customer Part) to IFS Sales Part `CatalogNo` and factory Inventory Part `PartNo`. If the mapping is ambiguous or missing, the procedure clears stale `CatalogNo` / `PartNo` rather than retaining an old guessed key. When a saved row has LOT data, the trigger also calls the migration-100 LOT resolver. Migration 105 backfills the header keys of existing rows. See [Delivery part-code standard](../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
+Apply after 100 and 104. Adds the initial save-time delivery key resolver/trigger and backfills existing rows. Migration 106 supersedes the resolver/trigger to support IFS + MES variants and retain a PartNo only when it is the valid FCC/LOT-selected candidate; ambiguous PartNo is not guessed. See [Delivery part-code standard](../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
 
 
 ### Migration 106 - MES factory variants and FCC-selected PartNo
