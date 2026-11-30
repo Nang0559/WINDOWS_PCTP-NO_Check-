@@ -187,7 +187,11 @@ OUTER APPLY
     FROM [{docQRTable}] qr
     WHERE ISNULL(qr.STTBAN, 0) = tmp.STT AND ISNULL(qr.KETQUA, '') <> 'DG'
 ) q
-OUTER APPLY MES.fn_FVN_DeliveryPartCheck(@site, @customer, tmp.MAHANG, q.FactoryPartNo) p
+OUTER APPLY
+(
+    SELECT CASE WHEN NULLIF(@customer, '') IS NULL THEN 'NOT_FOUND' ELSE pc.CheckStatus END AS CheckStatus
+    FROM MES.fn_FVN_DeliveryPartCheck(@site, @customer, tmp.MAHANG, q.FactoryPartNo) AS pc
+) p
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
   AND EXISTS
