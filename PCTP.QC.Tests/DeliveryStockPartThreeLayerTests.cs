@@ -1,0 +1,138 @@
+using System;
+using System.Data;
+using System.IO;
+using System.Text.RegularExpressions;
+using PCTP.Modules.GiaoHangKhach;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+/// <summary>
+/// Ba lớp mã khi giao hàng: tồn / LOT / Slot theo MÃ NHÀ MÁY (Inventory Part), đơn / phiếu / tem theo MÃ KHÁCH, mã bán (Sales Part) cho đơn vị.
+/// Dịch mã ở MỘT điểm (MES.fn_FVN_StockPartOfCustomerPart, migration 101); không đoán khi không tra ra / nhiều mã / cần quy đổi.
+/// </summary>
+public sealed class DeliveryStockPartThreeLayerTests
+{
+    private static StockPartResolution Row(string customerPart, string status, string source = null, string stock = null,
+        string catalog = null, int candidates = 1, string conversion = "NONE")
+    {
+        var t = new DataTable();
+        foreach (string c in new[] { "ResolveStatus", "SourceKind", "StockPartNo", "CatalogNo", "QtyConversion" }) t.Columns.Add(c, typeof(string));
+        t.Columns.Add("CandidateCount", typeof(int));
+        t.Rows.Add(status, source, stock, catalog, conversion, candidates);
+        return StockPartResolution.FromRow(customerPart, t.Rows[0]);
+    }
+
+    [Fact]
+    public void CrossReference_to_one_factory_part_is_usable_and_stock_uses_the_factory_code()
+    {
+        var r = Row("2ND-E6300-00-00-80", "UNIQUE", "CROSS_REF", "FCC-E6300-A", "CAT-1");
+        Assert.True(r.IsUsable);
+        Assert.Equal("FCC-E6300-A", r.StockPartNo);
+        Assert.Equal("2ND-E6300-00-00-80", r.CustomerPartNo);   // mã khách giữ nguyên cho đơn / phiếu / tem
+        Assert.Equal(string.Empty, r.Message);
+    }
+
+    [Fact]
+    public void Customer_code_that_is_itself_an_inventory_part_is_usable_only_as_DIRECT_INVENTORY()
+    {
+        var r = Row("1FP-E6611-11-00-80", "UNIQUE", "DIRECT_INVENTORY", "1FP-E6611-11-00-80");
+        Assert.True(r.IsUsable);
+        Assert.Equal("DIRECT_INVENTORY", r.SourceKind);
+    }
+
+    [Theory]
+    [InlineData("AMBIGUOUS", 2, "2 mã nhà máy")]
+    [InlineData("NOT_FOUND", 0, "chưa có Cross Reference")]
+    [InlineData("INVENTORY_PART_MISSING", 0, "Inventory Part")]
+    public void Unresolved_codes_stop_with_a_clear_reason_and_never_expose_a_stock_code(string status, int candidates, string messagePart)
+    {
+        var r = Row("X-1", status, candidates: candidates);
+        Assert.False(r.IsUsable);
+        Assert.Contains("X-1", r.Message);
+        Assert.Contains(messagePart, r.Message);
+    }
+
+    [Fact]
+    public void Required_unit_conversion_stops_even_when_the_factory_part_is_unique()
+    {
+        var r = Row("X-2", "UNIQUE", "CROSS_REF", "F-2", conversion: "REQUIRED");
+        Assert.False(r.IsUsable);
+        Assert.Contains("quy đổi", r.Message);
+        Assert.True(Row("X-3", "UNIQUE", "CROSS_REF", "F-3", conversion: "UNKNOWN").IsUsable);   // chưa đồng bộ hệ số: như hiện tại, chỉ báo cáo
+    }
+
+    [Fact]
+    public void Missing_row_or_columns_default_to_NOT_FOUND_not_to_the_customer_code()
+    {
+        Assert.False(StockPartResolution.FromRow("A", null).IsUsable);
+        Assert.Null(StockPartResolution.FromRow("A", null).StockPartNo);
+        var t = new DataTable(); t.Columns.Add("Other"); t.Rows.Add("x");
+        var r = StockPartResolution.FromRow("A", t.Rows[0]);
+        Assert.Equal(StockPartResolution.NotFound, r.ResolveStatus);
+        Assert.False(r.IsUsable);
+    }
+
+    private static string Read(string file)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, file);
+        Assert.True(File.Exists(path), "Missing source fixture: " + path);
+        return File.ReadAllText(path);
+    }
+
+    [Fact]
+    public void Migration101_ResolvesThroughTheChain_WithoutTopOne_AndOnlyFallsBackToARealInventoryPart()
+    {
+        string sql = Read("101_StockPart.source.sql");
+        Assert.Contains("CREATE FUNCTION MES.fn_FVN_StockPartOfCustomerPart", sql);
+        Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("IFS.FVN_SalesPartCrossReference", sql);
+        Assert.Contains("IFS.FVN_SalesPart", sql);
+        Assert.Contains("IFS.FVN_InventoryPart", sql);
+        Assert.Contains("'DIRECT_INVENTORY'", sql);
+        foreach (string status in new[] { "'UNIQUE'", "'AMBIGUOUS'", "'INVENTORY_PART_MISSING'", "'NOT_FOUND'", "'REQUIRED'" })
+            Assert.Contains(status, sql);
+        // the same-code fallback is taken only when there is NO cross reference row at all
+        Assert.Matches(@"WHEN a\.RefRows > 0 THEN 'CROSS_REF'\s+WHEN d\.PartNo IS NOT NULL THEN 'DIRECT_INVENTORY'", sql);
+        Assert.Contains("CREATE VIEW MES.vw_FVN_StockPartCoverage", sql);
+        Assert.Contains("'SAME_CODE'", sql);
+        Assert.Contains("'NEEDS_CONVERSION'", sql);
+    }
+
+    [Fact]
+    public void YmvnDeliveryForm_NeverSearchesOrDeductsStockWithTheCustomerCode()
+    {
+        string form = Read("src/GIAOHANGYMN.cs");
+        Assert.DoesNotMatch(@"vFVN_STOCKTP[^;\n]*part = '"" \+ (PartNo|Mahang) \+ ""'", form);
+        Assert.Contains("StockPart = StockPartOf(PartNo);", form);
+        Assert.Contains("if (!KiemTraMaNhaMay(T_B)) return;", form);
+        Assert.Contains("private const string YmvnCustomerNo = \"100002\";", form);
+        // the customer code is still what the order grid shows (MH)
+        Assert.Contains("row[\"MH\"] = PartNo;", form);
+        // the stop happens before any stock write of the allocation
+        Assert.True(form.IndexOf("if (!KiemTraMaNhaMay(T_B)) return;", StringComparison.Ordinal)
+                    < form.IndexOf("CAPNHAPTMP(\"%\", 0);", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedShortageCalculations_KeyStockByFactoryPart_AndFilterBySite()
+    {
+        string repo = Read("PhieuValidationRepository.source.cs");
+        Assert.Contains("TinhHangThieuTuDonHang(DataTable donHang, string customerNo)", repo);
+        Assert.Contains("resolver.StockOnHand(site", repo);
+        Assert.DoesNotMatch(@"vFVN_STOCKTP WHERE SiteCode = @site AND PART IN \(\{inClause\}\)", repo);
+
+        string daily = Read("HangThieuCaNgayService.source.cs");
+        Assert.Contains("resolver.StockOnHand(site", daily);
+        Assert.DoesNotContain("LoadTonKhoBatch", daily);                     // bản cũ cộng tồn mọi Site theo mã khách
+        Assert.DoesNotMatch(@"FROM dbo\.vFVN_STOCKTP WHERE PART IN", daily);
+
+        Assert.Contains("TinhHangThieuTuDonHang(donHang, _cfg.CustomerNo)", Read("PhieuLoadService.source.cs"));
+
+        string resolver = Read("DeliveryStockPartResolver.source.cs");
+        Assert.Contains("MES.fn_FVN_StockPartOfCustomerPart(@SiteCode, @CustomerNo, @CustomerPartNo)", resolver);
+        Assert.Contains("SiteCode = @site", resolver);
+        foreach (string write in new[] { "INSERT ", "UPDATE ", "DELETE ", "ExecuteNonQuery" })
+            Assert.DoesNotContain(write, resolver);
+    }
+}

@@ -91,14 +91,23 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return BuildEmptyResult();
 
             // 5. Tồn kho hiện tại — batch 1 query, không N+1.
+            // MAHANG là mã KHÁCH; tồn theo mã NHÀ MÁY của Site (Cross Reference -> Sales Part -> Inventory Part, migration 101).
             var maHangList = canGiao.Select(x => x.MaHang).Distinct().ToList();
-            var tonMap = LoadTonKhoBatch(maHangList);
+            var resolver = new DeliveryStockPartResolver();
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            var resolved = resolver.ResolveMany(site, cfg.CustomerNo, maHangList);
+            var tonMap = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), false);
+            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
+                System.Diagnostics.Trace.TraceWarning("TinhHangThieuCaNgay: " + bad.Message);
+            Func<string, string> stockKey = m => resolved.TryGetValue(m, out StockPartResolution r) && r.IsUsable ? "F:" + r.StockPartNo : "C:" + m;
 
             // 6. Phân bổ FIFO theo giờ để xác định phần thực sự còn thiếu.
             DataTable result = BuildEmptyResult();
-            foreach (var maHangGroup in canGiao.GroupBy(x => x.MaHang))
+            foreach (var maHangGroup in canGiao.GroupBy(x => stockKey(x.MaHang)))
             {
-                int tonConLai = tonMap.TryGetValue(maHangGroup.Key, out int t) ? t : 0;
+                int tonConLai = 0;
+                if (maHangGroup.Key.StartsWith("F:", StringComparison.Ordinal))
+                    tonMap.TryGetValue(maHangGroup.Key.Substring(2), out tonConLai);
 
                 foreach (var dong in maHangGroup.OrderBy(x => x.Gio, StringComparer.OrdinalIgnoreCase))
                 {
@@ -142,21 +151,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var source = _orderSourceFactory.GetSource(context);
             var result = source.Load(context);
             return result?.Orders ?? new DataTable();
-        }
-
-        private Dictionary<string, int> LoadTonKhoBatch(List<string> maHangList)
-        {
-            string inClause = string.Join(",",
-                maHangList.Select(m => $"'{SqlHelper.Esc(m)}'"));
-
-            DataTable tonDt = _db.LoadData(
-                $"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON " +
-                $"FROM dbo.vFVN_STOCKTP WHERE PART IN ({inClause}) GROUP BY PART");
-
-            var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow row in tonDt.Rows)
-                map[row["PART"].ToString().Trim()] = Convert.ToInt32(row["TONG_TON"]);
-            return map;
         }
 
         private static DataTable BuildEmptyResult()

@@ -158,7 +158,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public Dictionary<string, int> LoadTonKhoBatch(List<string> maHangList) => _luuTru.LoadTonKhoBatch(maHangList);
         public Dictionary<string, int> GetQcDongGoiBatch(List<string> maHangList) => _validation.GetQcDongGoiBatch(maHangList);
         public DataTable TakeLotYMVN(string tmpTable, string docQRTable, bool isLoaiSP) => _lot.TakeLotYMVN(tmpTable, docQRTable, isLoaiSP);
-        public DataTable TinhHangThieuTuDonHang(DataTable donHang) => _validation.TinhHangThieuTuDonHang(donHang);
+        public DataTable TinhHangThieuTuDonHang(DataTable donHang, string customerNo) => _validation.TinhHangThieuTuDonHang(donHang, customerNo);
 
         private List<FifoViolation> EvaluateCurrentQrFifoViolations(string tmpTable, string docQRTable)
         {

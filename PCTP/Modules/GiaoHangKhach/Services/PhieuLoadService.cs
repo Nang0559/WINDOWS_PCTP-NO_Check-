@@ -162,7 +162,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private OrderLoadResult BuildTableResult(OrderLoadContext context, DataTable donHang, string gioMoTa, bool hasDifference, string warning = null)
         {
             bool isSP = context.Category == OrderCategory.SP;
-            DataTable hangThieu = _phieuRepo.TinhHangThieuTuDonHang(donHang) ?? new DataTable();
+            DataTable hangThieu = _phieuRepo.TinhHangThieuTuDonHang(donHang, _cfg.CustomerNo) ?? new DataTable();
             string caption = BuildOrderCaption(context, gioMoTa);
             return BuildResult(context, donHang, hangThieu, caption, false, hasDifference, warning ?? context.IfsLoadError, context.MachineRole == MachineRole.DuocBanQR && context.IsBanQR);
         }

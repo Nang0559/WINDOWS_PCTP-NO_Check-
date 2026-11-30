@@ -18,7 +18,8 @@ namespace PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao
         int CountTrungMaSl(string maHang, int sl, string tenBan, string docQRTable);
         DataTable GetDonHangChuaLot(string tenBan, string docQRTable);
         List<FifoViolation> CheckFifoViolations(string tenBangTmp);
-        DataTable TinhHangThieuTuDonHang(DataTable donHang);
+        /// <param name="customerNo">Khách của đơn (IFS CUSTOMER_NO) để tra mã nhà máy; tồn tính theo mã nhà máy, không theo mã khách.</param>
+        DataTable TinhHangThieuTuDonHang(DataTable donHang, string customerNo);
         DataTable SoSanhLechIFS(DataTable donHangBangRieng, DataTable ifsData);
     }
 }

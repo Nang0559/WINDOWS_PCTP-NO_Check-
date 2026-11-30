@@ -37,6 +37,42 @@ namespace PCTP.QRCODE_HVN.YMN
             get { return "'" + PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode.Replace("'", "''") + "'"; }
         }
 
+        /// <summary>Khách của form này (IFS CUSTOMER_NO) - cùng giá trị với các câu lệnh đọc đơn IFS bên dưới.</summary>
+        private const string YmvnCustomerNo = "100002";
+
+        /// <summary>
+        /// Ba lớp mã: tồn kho / LOT / Slot theo MÃ NHÀ MÁY (Inventory Part); đơn, phiếu in, tem khách theo MÃ KHÁCH (CUSTOMER_PART_NO).
+        /// Mọi chỗ tìm hoặc trừ tồn phải đi qua <see cref="StockPartOf"/>; không dùng mã khách để tra vFVN_STOCKTP.
+        /// </summary>
+        private readonly PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver _stockParts = new PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver();
+
+        /// <summary>Mã nhà máy của mã khách (migration 101); null khi không dùng được (không tra ra / nhiều mã / cần quy đổi) - đã báo ở <see cref="KiemTraMaNhaMay"/>.</summary>
+        private string StockPartOf(string customerPartNo)
+        {
+            if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
+            var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, customerPartNo);
+            return r.IsUsable ? r.StockPartNo.Replace("'", "''") : null;
+        }
+
+        /// <summary>
+        /// Tra mã nhà máy của MỌI mã khách trong đơn trước khi duyệt LOT. Mã nào không dùng được thì liệt kê rõ lý do và dừng (không đoán,
+        /// không dùng mã khách làm mã tồn). Mã khách trùng đúng một Inventory Part vẫn dùng được (DIRECT_INVENTORY).
+        /// </summary>
+        private bool KiemTraMaNhaMay(DataTable donHang)
+        {
+            if (donHang == null || !donHang.Columns.Contains("CUSTOMER_PART_NO")) return true;
+            _stockParts.Reset();   // IFS có thể vừa đồng bộ lại từ lần tải trước
+            var codes = donHang.Rows.Cast<DataRow>().Select(r => r.Field<string>("CUSTOMER_PART_NO"));
+            var problems = _stockParts.ResolveMany(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, codes)
+                .Values.Where(x => !x.IsUsable).OrderBy(x => x.CustomerPartNo, StringComparer.OrdinalIgnoreCase).ToList();
+            if (problems.Count == 0) return true;
+            var text = new System.Text.StringBuilder("Không thể duyệt LOT / trừ tồn vì có mã khách chưa tra được mã nhà máy:\n\n");
+            foreach (var p in problems.Take(15)) text.AppendLine("• " + p.Message);
+            if (problems.Count > 15) text.AppendLine("… và " + (problems.Count - 15) + " mã khác (xem MES.vw_FVN_StockPartCoverage).");
+            MessageBox.Show(this, text.ToString(), "Mã hàng giao", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+
         /// <summary>LOT của phiếu vừa lưu chưa liên kết được với MES.FVN_MaterialLot (gom theo lần bấm lưu).</summary>
         private readonly System.Text.StringBuilder _lotLinkWarnings = new System.Text.StringBuilder();
 
@@ -838,7 +874,7 @@ namespace PCTP.QRCODE_HVN.YMN
         {
 
             string sql, Status, sqlsltk = "";
-            string PartNo, Gear,LOT,STATUS;
+            string PartNo, StockPart, Gear,LOT,STATUS;
             string[] A_Gear, G_SL;
             DateTime GioGiao;
             int SLGIAO, In_Gear;
@@ -862,13 +898,15 @@ namespace PCTP.QRCODE_HVN.YMN
             {
                
                 
+                    if (!KiemTraMaNhaMay(T_B)) return;   // mã khách chưa tra được mã nhà máy: dừng, không duyệt LOT
                     CAPNHAPTMP("%", 0);
 
                     for (int j = 0; j < T_B.Rows.Count; j++)
                     {
 
                      
-                        PartNo = T_B.Rows[j].Field<string>("CUSTOMER_PART_NO");
+                        PartNo = T_B.Rows[j].Field<string>("CUSTOMER_PART_NO");   // mã KHÁCH: hiển thị / phiếu
+                        StockPart = StockPartOf(PartNo);                           // mã NHÀ MÁY: tìm và trừ tồn
                         if (PartNo == "2ND-E6300-00-00-80")
                         {
                             int check = 0;
@@ -910,8 +948,8 @@ namespace PCTP.QRCODE_HVN.YMN
                                 else
                                 { SLGIAO = 0; }
 
-                                sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + PartNo + "' and slconlai > 0 order by lot";
-                                DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, "", 0);
+                                sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
+                                DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, "", 0);
                             }
                             else
                             {
@@ -925,8 +963,8 @@ namespace PCTP.QRCODE_HVN.YMN
                                         SLGIAO = int.Parse(G_SL[1].Trim().Substring(0, G_SL[1].Trim().Length - 3));
                                         if (PartNo == "1FP-E6611-11-00-80")
                                             PartNo = "1FP-E6611-11-00-80";
-                                        sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + PartNo + "' and slconlai > 0 and right(substring(LOT,1,13),1) = '" + In_Gear.ToString() + "' order by lot";
-                                        DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
+                                        sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 and right(substring(LOT,1,13),1) = '" + In_Gear.ToString() + "' order by lot";
+                                        DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
                                     }
                                 }
                                 else
@@ -934,8 +972,8 @@ namespace PCTP.QRCODE_HVN.YMN
                                     G_SL = A_Gear[0].Split(':');
                                     In_Gear = F_Gear(G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1));
                                     SLGIAO = int.Parse(G_SL[1].Trim().Substring(0, G_SL[1].Trim().Length - 3));
-                                    sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + PartNo + "' and slconlai > 0 and right(substring(LOT,1,13),1) = '" + In_Gear.ToString() + "'order by lot";
-                                    DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
+                                    sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 and right(substring(LOT,1,13),1) = '" + In_Gear.ToString() + "'order by lot";
+                                    DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
                                 }
                             }
 
@@ -951,7 +989,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
             gridCTTGL.DataSource = tblGL;
         }
-        private void DuyetTONKHO_GHEP(DataTable tblGL, string sql,int SLGIAO,int TCDG,DateTime GioGiao,string PartNo,string Gear,int In_Gear)
+        private void DuyetTONKHO_GHEP(DataTable tblGL, string sql,int SLGIAO,int TCDG,DateTime GioGiao,string PartNo,string StockPart,string Gear,int In_Gear)
         {
             DataRow row;
             string LOTDUYET, LOTDUYET1;
@@ -1002,11 +1040,11 @@ namespace PCTP.QRCODE_HVN.YMN
                 string sqlTMP;
                 if (In_Gear != 0)
                 {
-                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + PartNo + "' and slconlaitmp > 0 and slconlai >0 and right(substring(LOT,0,14),1) = '" + In_Gear.ToString() + "' order by lot";
+                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlaitmp > 0 and slconlai >0 and right(substring(LOT,0,14),1) = '" + In_Gear.ToString() + "' order by lot";
                 }
                 else
                 {
-                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + PartNo + "' and slconlai > 0  order by lot";
+                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0  order by lot";
                 }    
                 TONKHOTHEOMATMP = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sqlTMP);
                 // Duyệt Hàng theo TMP tồn kho .
@@ -1152,7 +1190,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 object TLg = Tb_HT.Rows[i][1];
                 TT_GIAO = Convert.ToInt32(TLg);
                 // Lấy tổng tồn kho theo mã 
-                sql = "select isnull(sum(slconlai),0) as TT_TK from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + Mahang + "' and slconlai > 0 ";
+                sql = "select isnull(sum(slconlai),0) as TT_TK from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + (StockPartOf(Mahang) ?? "") + "' and slconlai > 0 ";   // mã nhà máy; không tra được = tồn 0
                 TONGTON_THEOMA = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
                 // Tìm giờ thiếu hàng .
   

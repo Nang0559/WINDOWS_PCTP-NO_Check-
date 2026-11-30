@@ -363,7 +363,7 @@ ORDER BY
             return result;
         }
 
-        public DataTable TinhHangThieuTuDonHang(DataTable donHang)
+        public DataTable TinhHangThieuTuDonHang(DataTable donHang, string customerNo)
         {
             var result = new DataTable();
             result.Columns.Add("MH", typeof(string));
@@ -385,17 +385,25 @@ ORDER BY
             }
             if (rows.Count == 0) return result;
 
-            var maHangList = rows.Select(r => r.MaHang).Distinct().ToList();
-            string inClause = string.Join(",", maHangList.Select(m => $"'{SqlHelper.Esc(m)}'"));
-            DataTable tonDt = LoadData($"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND PART IN ({inClause}) GROUP BY PART");
-            var tonMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow row in tonDt.Rows) tonMap[row["PART"].ToString().Trim()] = Convert.ToInt32(row["TONG_TON"]);
+            // MAHANG là mã KHÁCH. Tồn (vFVN_STOCKTP.PART) là mã NHÀ MÁY: tra qua Cross Reference -> Sales Part -> Inventory Part (migration 101).
+            // Mã không tra được / nhiều mã nhà máy / cần quy đổi đơn vị thì không đoán: tồn = 0, toàn bộ số lượng hiện là hàng thiếu.
+            string site = AmbientSiteCode;
+            var resolver = new DeliveryStockPartResolver();
+            var resolved = resolver.ResolveMany(site, customerNo, rows.Select(r => r.MaHang));
+            var tonMap = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), false);
+            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
+                System.Diagnostics.Trace.TraceWarning("TinhHangThieuTuDonHang: " + bad.Message);
 
-            var grouped = rows.GroupBy(r => new { r.MaHang, r.GioGiao }).Select(g => new { g.Key.MaHang, g.Key.GioGiao, SlGiao = g.Sum(x => x.Sl) }).ToList();
-            foreach (var maHangGroup in grouped.GroupBy(x => x.MaHang))
+            // Gom theo mã NHÀ MÁY: hai mã khách cùng một mã nhà máy dùng chung một tồn (không trừ tồn hai lần).
+            Func<string, string> stockKey = m => resolved.TryGetValue(m, out StockPartResolution r) && r.IsUsable ? "F:" + r.StockPartNo : "C:" + m;
+            var grouped = rows.GroupBy(r => new { r.MaHang, r.GioGiao })
+                .Select(g => new { g.Key.MaHang, g.Key.GioGiao, SlGiao = g.Sum(x => x.Sl), Key = stockKey(g.Key.MaHang) }).ToList();
+            foreach (var stockGroup in grouped.GroupBy(x => x.Key))
             {
-                int tonConLai = tonMap.TryGetValue(maHangGroup.Key, out int t) ? t : 0;
-                foreach (var gio in maHangGroup.OrderBy(x => x.GioGiao, StringComparer.OrdinalIgnoreCase))
+                int tonConLai = 0;
+                if (stockGroup.Key.StartsWith("F:", StringComparison.Ordinal))
+                    tonMap.TryGetValue(stockGroup.Key.Substring(2), out tonConLai);
+                foreach (var gio in stockGroup.OrderBy(x => x.GioGiao, StringComparer.OrdinalIgnoreCase))
                 {
                     int slDuocCap = Math.Min(gio.SlGiao, Math.Max(tonConLai, 0));
                     int slThieu = gio.SlGiao - slDuocCap;

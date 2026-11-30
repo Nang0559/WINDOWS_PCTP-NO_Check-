@@ -20,6 +20,7 @@ public sealed class SiteScopePerDocumentContractTests
     [InlineData("089_IfsCustomer.source.sql")]
     [InlineData("091_SiteAccess.source.sql")]
     [InlineData("092_CustomerMapPerSite.source.sql")]
+    [InlineData("101_StockPart.source.sql")]
     public void Migrations_UseOnlySyntaxThatRunsOnSqlServer2016Rtm(string file)
     {
         string sql = Regex.Replace(Read(file), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
@@ -28,6 +29,7 @@ public sealed class SiteScopePerDocumentContractTests
         Assert.DoesNotMatch(@"EXEC\s*\(\s*N?'[^']*'\s*\+\s*\w+\(", sql);            // EXEC(N'...' + QUOTENAME(@x)) là lỗi cú pháp
         Assert.DoesNotContain("STRING_AGG", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DROP IF EXISTS", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(@"\bTRIM\s*\(", Regex.Replace(sql, @"(?i)[LR]TRIM\s*\(", string.Empty));   // TRIM() cần SQL Server 2017
     }
 
     [Fact]
