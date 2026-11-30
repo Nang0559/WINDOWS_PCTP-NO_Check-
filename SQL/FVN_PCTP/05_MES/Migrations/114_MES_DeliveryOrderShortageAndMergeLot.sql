@@ -112,6 +112,18 @@ BEGIN
                 WHERE SOLUONG IS NULL OR SOLUONG<=0 OR SOLUONG<>CONVERT(decimal(18,4),TRY_CONVERT(int,SOLUONG))
                    OR TRY_CONVERT(int,SOLUONG) IS NULL)
           THROW 52184,N'Số lượng IFS phải là số nguyên dương theo đơn vị kho; cần xử lý quy đổi trước khi nạp.',1;
+      IF EXISTS(SELECT 1 FROM #OrderRows
+                WHERE LEN(ISNULL(CUA,N''))>50 OR LEN(ISNULL(TRUYEN,N''))>50
+                   OR LEN(ISNULL(MAHANG,N''))>100 OR LEN(ISNULL(TENHANG,N''))>100
+                   OR LEN(ISNULL(DV,N''))>50 OR LEN(ISNULL(GIOGIAO,N''))>50
+                   OR LEN(ISNULL(NHAMAY,N''))>50 OR LEN(ISNULL(GIOGIAOFCC,N''))>50
+                   OR LEN(ISNULL(NOTE,N''))>250 OR LEN(ISNULL(PO_NO,N''))>200
+                   OR LEN(ISNULL(PO_ITEM,N''))>200 OR LEN(ISNULL(CATALOG_NO,N''))>100
+                   OR LEN(ISNULL(KGX,N''))>50
+                   OR (NULLIF(LTRIM(RTRIM(ADDNM)),N'''') IS NOT NULL AND TRY_CONVERT(int,ADDNM) IS NULL)
+                   OR (NULLIF(LTRIM(RTRIM(HOP)),N'''') IS NOT NULL AND TRY_CONVERT(int,HOP) IS NULL))
+                   OR (NULLIF(LTRIM(RTRIM(KGX)),N'''') IS NOT NULL AND TRY_CONVERT(int,KGX) IS NULL))
+          THROW 52198,N'IFS snapshot có trường vượt độ dài staging hoặc ADDNM/HOP/KGX không hợp lệ; không nạp dữ liệu bị cắt.',1;
 
       BEGIN TRY
           BEGIN TRANSACTION;
