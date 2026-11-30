@@ -69,7 +69,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
-                ifsRepo: null, stockMovement: stockMovement);
+                ifsRepo: null, stockMovement: stockMovement,
+                    khoService: phieuKhoService);
 
             var phieuTmpRepo = new PhieuTmpRepository(phieuDb, phieuUow);
             var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo);
@@ -108,6 +109,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
                     stockMovement: stockMovement);
 
+                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler);
                 var lotSvc = new PhieuLotService(phieuRepo, phieuRepo, bus);
                 var hangThieuCaNgaySvc = new HangThieuCaNgayService(ifsRepo, luuTruRepo, phieuDb, orderSourceFactory);
                 var gioVP = gioRepo.GetDictGioVP();
