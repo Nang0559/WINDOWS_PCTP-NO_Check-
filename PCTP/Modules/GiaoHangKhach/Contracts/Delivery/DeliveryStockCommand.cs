@@ -92,8 +92,9 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
             var lotCopy = (lots ?? Enumerable.Empty<DeliveryLotAllocation>()).ToList();
             if (lotCopy.Count == 0 || lotCopy.Any(x => x == null))
                 throw new ArgumentException("PART requires at least one LOT allocation.", nameof(lots));
-            if (lotCopy.GroupBy(x => x.LotKey, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
-                throw new ArgumentException("Duplicate LOT allocation under one PART must be consolidated.", nameof(lots));
+            if (lotCopy.GroupBy(x => x.LotKey + "\u001f" + (x.SlotLotId.HasValue ? x.SlotLotId.Value.ToString() : "NULL"),
+                    StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                throw new ArgumentException("Duplicate LOT + SlotLot allocation under one PART must be consolidated; the same LOT may span distinct physical SlotLots.", nameof(lots));
             if (lotCopy.Select(x => x.FifoSequence).Distinct().Count() != lotCopy.Count)
                 throw new ArgumentException("FIFO sequence must be unique within one PART.", nameof(lots));
             Lots = lotCopy.OrderBy(x => x.FifoSequence).ToList().AsReadOnly();
