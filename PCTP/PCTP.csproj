@@ -398,7 +398,6 @@
     <Compile Include="Modules\GiaoHangKhach\Models\OrderSourceKind.cs" />
     <Compile Include="Modules\GiaoHangKhach\FifoViolation.cs" />
     <Compile Include="Modules\GiaoHangKhach\Contracts\IItemFifoConfigRepository.cs" />
-    <Compile Include="Modules\GiaoHangKhach\Contracts\IComparePartRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Contracts\IHangThieuCaNgayService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Models\OrderSourceResult.cs" />
     <Compile Include="Modules\GiaoHangKhach\OrderLoading\Category\DockCodeRowCategoryFilter.cs" />
@@ -414,7 +413,6 @@
     <Compile Include="Modules\GiaoHangKhach\OrderLoading\OrderSourceFactory.cs" />
     <Compile Include="Modules\GiaoHangKhach\OrderLoading\TableOrder\TableOrderSource.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\ItemFifoConfigRepository.cs" />
-    <Compile Include="Modules\GiaoHangKhach\Repositories\ComparePartRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRScanEngine.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRSessionState.cs" />
@@ -918,12 +916,6 @@
     </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_LISTRUNGMSL.Designer.cs">
       <DependentUpon>FRM_LISTRUNGMSL.cs</DependentUpon>
-    </Compile>
-    <Compile Include="Modules\GiaoHangKhach\ComaprePart\ComaparePart.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Modules\GiaoHangKhach\ComaprePart\ComaparePart.Designer.cs">
-      <DependentUpon>ComaparePart.cs</DependentUpon>
     </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_SUALOTHVN.cs">
       <SubType>Form</SubType>
@@ -1503,9 +1495,6 @@
     </Compile>
     <EmbeddedResource Include="Modules\GiaoHangKhach\SubForm\FRM_LISTRUNGMSL.resx">
       <DependentUpon>FRM_LISTRUNGMSL.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Modules\GiaoHangKhach\ComaprePart\ComaparePart.resx">
-      <DependentUpon>ComaparePart.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Modules\GiaoHangKhach\SubForm\FRM_SUALOTHVN.resx">
       <DependentUpon>FRM_SUALOTHVN.cs</DependentUpon>
