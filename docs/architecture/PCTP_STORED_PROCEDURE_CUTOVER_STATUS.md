@@ -2,7 +2,7 @@
 
 Branch: `feature/mes-product-genealogy-timeline`
 
-Status: source inventory and cutover contract. This document does **not** claim that legacy stored procedures have been rewritten or that SQL Server runtime validation has passed.
+Status: active cutover tracking. Migrations 108/109 and the site-scoped history repository changes are committed. SQL Server runtime validation and the delivery-command rewrites are still outstanding.
 
 ## Stock authority (mandatory)
 
@@ -22,13 +22,13 @@ Status: source inventory and cutover contract. This document does **not** claim 
 | `Usp_Qrcode_Take_Lot*` | `dbo.usp_FVN_Delivery_TakeLot` | Rewrite. Use delivery command/claim ledger, exact LOT resolution and FIFO policy; no prefix aggregation that can select an ambiguous physical lot. |
 | `Usp_Qrcode_LOAD_PHIEU_DOCQR*` | `dbo.usp_FVN_Delivery_LoadOrderDocQr` | Rewrite against `dbo.FVN_IFSPHIEUGIAOHANG` / `dbo.FVN_DocQrCode` and approved customer/site config; remove dynamic unqualified legacy table access. |
 | `Usp_Qrcode_LOAD_HANGTHIEU*` | `dbo.usp_FVN_Delivery_LoadShortage` | Rewrite with candidate Sales Part → Inventory Part mapping, explicit conversion status, site-scoped MES available balances and lot-level FIFO preview. |
-| `sp_GetCurrentStockStatus` | `dbo.usp_FVN_Report_CurrentStock` | Report source exists under 06_Programmability; ensure site filter and output contract match every C# caller before promoting. |
-| `sp_GetStockHistory` | `dbo.usp_FVN_Report_StockHistory` | Source definition is absent from repository inventory; obtain runtime export before rewrite. |
+| `sp_GetCurrentStockStatus` | `dbo.usp_FVN_Report_CurrentStock` | **Promoted in migration 093**; C# current-stock repository calls the site-scoped procedure. Audit other remaining callers. |
+| `sp_GetStockHistory` | `dbo.usp_FVN_Report_StockHistory` | **Promoted in migration 108**; site-scoped, with QR/document/slot fields. Repository direct query and fallback are site-scoped. |
 | `Usp_gheplotPrint*` / split-lot reports | `dbo.usp_FVN_Report_MergeLotLabel`, `dbo.usp_FVN_Report_SplitLotLabel` | Source export and customer-specific columns required; no B20 dependencies in promoted code. |
 | `Usp_QrReaderLock*` / machine | `dbo.usp_FVN_QrReaderLock_*` | New FVN candidates exist; promote in ordered migration and change C# procedure names atomically. |
 | `Usp_Qrcode_LUU_PHIEU`, `trgupdatetblDoctem` | retire / replace with explicit application commands | Unsafe legacy path; do not install in FVN_PCTP. |
 
-## Required execution sequence
+## Completed in this pass\n\n- Migration 108: `dbo.usp_FVN_Report_StockHistory` and site-scoped repository fallback.\n- Migration 109: QR Reader Lock/Machine procedure set, MP/SP, ordered migration.\n- Source contract tests added for migrations 108/109 and repository site scoping.\n\n## Required execution sequence
 
 1. Promote/validate read-only reports and QR lock procedures.
 2. Rewrite load-order / shortage read procedures and replace C# procedure-name strings in the same commit.
