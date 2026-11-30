@@ -219,6 +219,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/109_MES_QrReaderLockProcedures.sql" Link="109_MES_QrReaderLockProcedures.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/110_MES_DeliveryCommandLedgerProcedures.sql" Link="110_MES_DeliveryCommandLedgerProcedures.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/111_MES_RetireBravoNhapTPView.sql" Link="111_MES_RetireBravoNhapTPView.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/112_MES_DeliveryTmpLineAndTakeLot.sql" Link="112_MES_DeliveryTmpLineAndTakeLot.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliveryCommandLedgerRepository.cs" Link="DeliveryCommandLedgerRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/StockHistoryRepository.cs" Link="StockHistoryRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
