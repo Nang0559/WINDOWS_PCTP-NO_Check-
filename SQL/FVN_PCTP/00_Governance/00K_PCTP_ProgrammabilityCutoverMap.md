@@ -26,6 +26,10 @@ Hard rules for every rewrite: SQL Server 2016 syntax; reference only physical `F
 | `dbo.usp_FVN_ItemFifoConfig_Upsert`, `dbo.vFVN_PCTP_SlotInventory` | 021 |
 | `dbo.vFVN_STOCKTP`, `dbo.vFVN_PCTP_Part`, `dbo.vFVN_PXLB_ProcessReport` | 015 / 014 / 018 |
 | `IFS.usp_ApplySyncBatch` | 012 |
+| `dbo.usp_FVN_Report_CurrentStock` | 093 |
+| `dbo.usp_FVN_Report_StockHistory` | 108 |
+| `dbo.usp_FVN_QrReaderLock_*`, `dbo.usp_FVN_QrReaderMachine_*` (MP/SP) | 109 |
+| `dbo.usp_FVN_DeliveryCommandLedger_Find/Insert`, `dbo.usp_FVN_DeliveryCommandQr_Claim` | 110 |
 
 ## 3. Still called by C# but NOT present in FVN_PCTP (will fail at runtime after cutover)
 
@@ -48,7 +52,7 @@ Views read directly by C#: `vNhapTP` (8 uses), `vB20Item` (4 uses) have no FVN_P
 
 ## 4. Order of work
 
-1. Mechanical, low risk: QrReader SP rename; `usp_FVN_Report_CurrentStock`.
-2. Needs missing source definitions (run 00H, send Results 5–7): `sp_GetStockHistory`, `Usp_gheplotPrint*`, `vNhapTP`.
+1. Completed: site-scoped current stock report (093), stock history (108), QR lock/machine MP-SP (109), and delivery command ledger procedures (110).
+2. Needs missing source definitions (run 00H, send Results 5–7): `Usp_gheplotPrint*`, `vNhapTP`; the stock history report now has migration 108.
 3. Redesign with owner decisions: `Update_Stock2405`, `gheplot*`, `Take_Lot*`, `LOAD_PHIEU_DOCQR*`.
 4. Change C# strings in the same commit as each promoted migration; run on a disposable SQL Server 2016 DB (fresh install, rerun, rollback, concurrency).
