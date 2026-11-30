@@ -1,0 +1,339 @@
+/*
+ Migration 106: MES-managed factory variants and FCC-selected delivery PartNo.
+
+ Three code layers:
+   CustomerPartNo -> IFS Cross Reference -> CatalogNo (Sales Part)
+   -> default InventoryPartNo + active MES variants -> allowed factory PartNo set.
+ IFS remains authoritative for customer-to-sales/default-inventory mapping.
+ MES.FVN_SalesPartInventoryVariant is additive; IFS sync never writes it.
+ FCC factory label selects the actual PartNo. Never choose a variant by TOP 1 / MIN.
+ Requires 102, 103, 105. SQL Server 2016 SP1+.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+IF DB_NAME() <> N'FVN_PCTP' THROW 55470, 'Migration 106 may run only in FVN_PCTP.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '102')
+    THROW 55471, 'Migration 102 must be applied before 106.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '103')
+    THROW 55472, 'Migration 103 must be applied before 106.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '105')
+    THROW 55473, 'Migration 105 must be applied before 106.', 1;
+IF OBJECT_ID(N'IFS.FVN_SalesPart', N'U') IS NULL OR OBJECT_ID(N'IFS.FVN_InventoryPart', N'U') IS NULL
+    THROW 55474, 'IFS Sales Part / Inventory Part mirrors are missing.', 1;
+GO
+
+/* MES-owned list of additional factory Inventory Parts allowed for one Sales Part.
+   The default InventoryPartNo remains sourced from IFS.FVN_SalesPart. */
+IF OBJECT_ID(N'MES.FVN_SalesPartInventoryVariant', N'U') IS NULL
+BEGIN
+    CREATE TABLE MES.FVN_SalesPartInventoryVariant
+    (
+        SiteCode         nvarchar(30)  NOT NULL,
+        CatalogNo        nvarchar(100) NOT NULL,
+        InventoryPartNo  nvarchar(100) NOT NULL,
+        IsActive         bit           NOT NULL CONSTRAINT DF_MES_FVN_SPVariant_Active DEFAULT (1),
+        Reason           nvarchar(500) NULL,
+        CreatedBy        nvarchar(100) NULL,
+        CreatedAtUtc     datetime2(3)  NOT NULL CONSTRAINT DF_MES_FVN_SPVariant_Created DEFAULT (SYSUTCDATETIME()),
+        ModifiedBy       nvarchar(100) NULL,
+        ModifiedAtUtc    datetime2(3)  NULL,
+        CONSTRAINT PK_MES_FVN_SalesPartInventoryVariant PRIMARY KEY (SiteCode, CatalogNo, InventoryPartNo),
+        CONSTRAINT FK_MES_FVN_SPVariant_SalesPart FOREIGN KEY (SiteCode, CatalogNo)
+            REFERENCES IFS.FVN_SalesPart (SiteCode, CatalogNo),
+        CONSTRAINT FK_MES_FVN_SPVariant_InventoryPart FOREIGN KEY (SiteCode, InventoryPartNo)
+            REFERENCES IFS.FVN_InventoryPart (SiteCode, PartNo)
+    );
+END;
+GO
+
+/* Management view: default IFS Inventory Part and MES variants. */
+IF OBJECT_ID(N'MES.vw_FVN_SalesPartInventoryVariantAdmin', N'V') IS NOT NULL
+    DROP VIEW MES.vw_FVN_SalesPartInventoryVariantAdmin;
+GO
+CREATE VIEW MES.vw_FVN_SalesPartInventoryVariantAdmin
+AS
+SELECT sp.SiteCode, sp.CatalogNo, sp.InventoryPartNo AS FactoryPartNo,
+       CONVERT(varchar(12), 'IFS_DEFAULT') AS MappingSource,
+       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1 AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END) AS IsAvailable,
+       CONVERT(bit, 1) AS IsActive,
+       CONVERT(nvarchar(500), NULL) AS Reason,
+       CONVERT(nvarchar(100), NULL) AS CreatedBy,
+       sp.SyncedAtUtc AS UpdatedAtUtc
+FROM IFS.FVN_SalesPart AS sp
+LEFT JOIN IFS.FVN_InventoryPart AS ip
+  ON ip.SiteCode = sp.SiteCode AND ip.PartNo = sp.InventoryPartNo
+UNION ALL
+SELECT v.SiteCode, v.CatalogNo, v.InventoryPartNo,
+       CONVERT(varchar(12), 'MES_VARIANT'),
+       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1 AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END),
+       v.IsActive, v.Reason, v.CreatedBy, v.ModifiedAtUtc
+FROM MES.FVN_SalesPartInventoryVariant AS v
+JOIN IFS.FVN_SalesPart AS sp ON sp.SiteCode = v.SiteCode AND sp.CatalogNo = v.CatalogNo
+LEFT JOIN IFS.FVN_InventoryPart AS ip ON ip.SiteCode = v.SiteCode AND ip.PartNo = v.InventoryPartNo;
+GO
+
+/* Replace the 102 candidate function so it includes MES variants.
+   Candidate matching is normalized consistently: trim, remove hyphens/spaces, case-insensitive.
+   One output row per factory PartNo; conversion flags inherit from Cross Reference + Sales Part. */
+IF OBJECT_ID(N'MES.vw_FVN_StockPartVariants', N'V') IS NOT NULL DROP VIEW MES.vw_FVN_StockPartVariants;
+GO
+IF OBJECT_ID(N'MES.fn_FVN_StockPartCandidates', N'IF') IS NOT NULL DROP FUNCTION MES.fn_FVN_StockPartCandidates;
+GO
+CREATE FUNCTION MES.fn_FVN_StockPartCandidates
+(
+    @SiteCode       nvarchar(30),
+    @CustomerNo     nvarchar(30),
+    @CustomerPartNo nvarchar(100)
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    WITH refs AS
+    (
+        SELECT COUNT(*) AS RefRows
+        FROM IFS.FVN_SalesPartCrossReference AS xr
+        WHERE xr.SiteCode = @SiteCode AND xr.IsPresentInIfs = 1
+          AND (NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NULL OR xr.CustomerNo = LTRIM(RTRIM(@CustomerNo)))
+          AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
+              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
+    ),
+    base AS
+    (
+        SELECT xr.CatalogNo, ip.PartNo AS StockPartNo,
+               CASE WHEN (xr.ConvFactor IS NOT NULL AND ABS(xr.ConvFactor - 1) > 0.0000001)
+                       OR (sp.ConvFactor IS NOT NULL AND sp.InvertedConvFactor IS NOT NULL AND sp.InvertedConvFactor <> 0
+                           AND ABS(sp.ConvFactor / sp.InvertedConvFactor - 1) > 0.0000001)
+                    THEN 1 ELSE 0 END AS ConvRequired,
+               CASE WHEN sp.ConvFactor IS NULL OR sp.InvertedConvFactor IS NULL OR sp.InvertedConvFactor = 0
+                    THEN 1 ELSE 0 END AS ConvUnknown
+        FROM IFS.FVN_SalesPartCrossReference AS xr
+        JOIN IFS.FVN_SalesPart AS sp
+          ON sp.SiteCode = xr.SiteCode AND sp.CatalogNo = xr.CatalogNo AND sp.IsPresentInIfs = 1
+        JOIN IFS.FVN_InventoryPart AS ip
+          ON ip.SiteCode = sp.SiteCode AND ip.PartNo = sp.InventoryPartNo
+        WHERE xr.SiteCode = @SiteCode AND xr.IsPresentInIfs = 1
+          AND (NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NULL OR xr.CustomerNo = LTRIM(RTRIM(@CustomerNo)))
+          AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
+              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
+    ),
+    allParts AS
+    (
+        SELECT CatalogNo, StockPartNo, ConvRequired, ConvUnknown FROM base
+        UNION ALL
+        SELECT b.CatalogNo, ip.PartNo, b.ConvRequired, b.ConvUnknown
+        FROM base AS b
+        JOIN MES.FVN_SalesPartInventoryVariant AS v
+          ON v.SiteCode = @SiteCode AND v.CatalogNo = b.CatalogNo AND v.IsActive = 1
+        JOIN IFS.FVN_InventoryPart AS ip
+          ON ip.SiteCode = v.SiteCode AND ip.PartNo = v.InventoryPartNo
+        WHERE ip.PartNo IS NOT NULL
+    ),
+    aggregated AS
+    (
+        SELECT StockPartNo, MIN(CatalogNo) AS CatalogNo, COUNT(DISTINCT CatalogNo) AS CatalogCount,
+               CASE WHEN SUM(ConvRequired) > 0 THEN 'REQUIRED'
+                    WHEN SUM(ConvUnknown) > 0 THEN 'UNKNOWN' ELSE 'NONE' END AS QtyConversion
+        FROM allParts
+        GROUP BY StockPartNo
+    )
+    SELECT a.StockPartNo, a.CatalogNo, a.CatalogCount,
+           CONVERT(varchar(20), 'CROSS_REF') AS SourceKind, a.QtyConversion
+    FROM aggregated AS a
+    UNION ALL
+    /* Direct Inventory Part is allowed only when there is no active Cross Reference for this code/customer. */
+    SELECT ip.PartNo, CONVERT(nvarchar(100), NULL), 0,
+           CONVERT(varchar(20), 'DIRECT_INVENTORY'), CONVERT(varchar(20), 'NONE')
+    FROM IFS.FVN_InventoryPart AS ip CROSS JOIN refs
+    WHERE refs.RefRows = 0 AND ip.SiteCode = @SiteCode
+      AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(ip.PartNo)), N'-', N''), N' ', N'')) =
+          UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
+);
+GO
+
+CREATE VIEW MES.vw_FVN_StockPartVariants
+AS
+WITH pairs AS
+(
+    SELECT DISTINCT xr.SiteCode, xr.CustomerNo, LTRIM(RTRIM(xr.CustomerPartNo)) AS CustomerPartNo
+    FROM IFS.FVN_SalesPartCrossReference AS xr
+    WHERE xr.IsPresentInIfs = 1 AND NULLIF(LTRIM(RTRIM(xr.CustomerPartNo)), N'') IS NOT NULL
+),
+c AS
+(
+    SELECT p.SiteCode, p.CustomerNo, p.CustomerPartNo, k.StockPartNo, k.CatalogNo, k.CatalogCount, k.QtyConversion,
+           COUNT(*) OVER (PARTITION BY p.SiteCode, p.CustomerNo, p.CustomerPartNo) AS VariantCount
+    FROM pairs AS p
+    CROSS APPLY MES.fn_FVN_StockPartCandidates(p.SiteCode, p.CustomerNo, p.CustomerPartNo) AS k
+)
+SELECT c.SiteCode, c.CustomerNo, c.CustomerPartNo, c.StockPartNo, c.CatalogNo, c.VariantCount, c.QtyConversion,
+       ISNULL((SELECT SUM(ISNULL(s.SLCONLAI, 0)) FROM dbo.vFVN_STOCKTP AS s
+               WHERE s.SiteCode = c.SiteCode AND s.PART = c.StockPartNo), 0) AS OnHand
+FROM c WHERE c.VariantCount > 1;
+GO
+
+/* FCC label check: candidate membership, with unit-conversion fail-closed behavior. */
+IF OBJECT_ID(N'MES.fn_FVN_DeliveryPartCheck', N'IF') IS NOT NULL DROP FUNCTION MES.fn_FVN_DeliveryPartCheck;
+GO
+CREATE FUNCTION MES.fn_FVN_DeliveryPartCheck
+(
+    @SiteCode       nvarchar(30),
+    @CustomerNo     nvarchar(30),
+    @CustomerPartNo nvarchar(100),
+    @FactoryPartNo  nvarchar(100)
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    WITH c AS
+    (
+        SELECT k.StockPartNo, k.QtyConversion,
+               UPPER(REPLACE(REPLACE(LTRIM(RTRIM(k.StockPartNo)), N'-', N''), N' ', N'')) AS NormPart
+        FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo) AS k
+    ),
+    m AS
+    (
+        SELECT MIN(StockPartNo) AS StockPartNo,
+               CASE WHEN MAX(CASE WHEN QtyConversion = 'REQUIRED' THEN 1 ELSE 0 END) = 1 THEN 'REQUIRED'
+                    WHEN MAX(CASE WHEN QtyConversion = 'UNKNOWN' THEN 1 ELSE 0 END) = 1 THEN 'UNKNOWN'
+                    ELSE 'NONE' END AS QtyConversion
+        FROM c
+        WHERE NormPart = UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
+    )
+    SELECT CASE WHEN (SELECT COUNT(*) FROM c) = 0 THEN 'NOT_FOUND'
+                WHEN (SELECT StockPartNo FROM m) IS NULL THEN 'MISMATCH'
+                WHEN (SELECT QtyConversion FROM m) = 'NONE' THEN 'MATCH'
+                ELSE 'MATCH_CONVERSION' END AS CheckStatus,
+           (SELECT COUNT(DISTINCT StockPartNo) FROM c) AS CandidateCount,
+           (SELECT StockPartNo FROM m) AS MatchedStockPartNo,
+           (SELECT QtyConversion FROM m) AS MatchedQtyConversion
+);
+GO
+
+/* Save-time keys: never assign a PartNo by MIN when several candidates exist.
+   If the row already carries a scanned FCC PartNo, retain it only when it is a valid candidate;
+   CatalogNo is selected only when uniquely associated with that chosen PartNo. */
+CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve
+    @SiteCode nvarchar(30),
+    @DeliveryRowId bigint
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET @SiteCode = UPPER(LTRIM(RTRIM(ISNULL(@SiteCode, N''))));
+    IF @SiteCode = N'' THROW 55475, N'SiteCode is required.', 1;
+
+    DECLARE @CustomerPartNo nvarchar(100), @CustomerNo nvarchar(30), @CurrentPartNo nvarchar(100);
+    SELECT @CustomerPartNo = NULLIF(LTRIM(RTRIM(MAHANG)), N''),
+           @CustomerNo = NULLIF(LTRIM(RTRIM(CustomerCode)), N''),
+           @CurrentPartNo = NULLIF(LTRIM(RTRIM(PartNo)), N'')
+    FROM dbo.FVN_LUUPHIEUGIAOHANG
+    WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId;
+    IF @@ROWCOUNT = 0 THROW 55476, N'Delivery row not found for SiteCode + DeliveryRowId.', 1;
+
+    CREATE TABLE #Candidates
+    (
+        StockPartNo nvarchar(100) NOT NULL,
+        CatalogNo nvarchar(100) NULL,
+        CatalogCount int NOT NULL,
+        SourceKind varchar(20) NOT NULL,
+        QtyConversion varchar(20) NOT NULL
+    );
+    IF @CustomerPartNo IS NOT NULL
+        INSERT #Candidates (StockPartNo, CatalogNo, CatalogCount, SourceKind, QtyConversion)
+        SELECT StockPartNo, CatalogNo, ISNULL(CatalogCount, 0), SourceKind, QtyConversion
+        FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo);
+
+    DECLARE @PartNo nvarchar(100) = NULL, @CatalogNo nvarchar(100) = NULL,
+            @PartSource varchar(20) = NULL, @ResolvedCustomerNo nvarchar(30) = NULL;
+    DECLARE @PartCount int = (SELECT COUNT(DISTINCT StockPartNo) FROM #Candidates);
+    DECLARE @CatalogCount int = (SELECT COUNT(DISTINCT CatalogNo) FROM #Candidates WHERE CatalogNo IS NOT NULL);
+
+    IF @CurrentPartNo IS NOT NULL
+    BEGIN
+        SELECT TOP (1) @PartNo = StockPartNo, @PartSource = SourceKind
+        FROM #Candidates
+        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(StockPartNo)), N'-', N''), N' ', N'')) =
+              UPPER(REPLACE(REPLACE(@CurrentPartNo, N'-', N''), N' ', N''));
+        /* If a stored factory PartNo is not in the current allowed set, clear it instead of retaining stale mapping. */
+    END
+    ELSE IF @PartCount = 1
+    BEGIN
+        SELECT @PartNo = MIN(StockPartNo), @PartSource = MIN(SourceKind) FROM #Candidates;
+    END;
+
+    IF @PartNo IS NOT NULL
+    BEGIN
+        IF (SELECT COUNT(DISTINCT CatalogNo) FROM #Candidates
+            WHERE StockPartNo = @PartNo AND CatalogNo IS NOT NULL) = 1
+           AND NOT EXISTS (SELECT 1 FROM #Candidates WHERE StockPartNo = @PartNo AND CatalogCount > 1)
+            SELECT @CatalogNo = MIN(CatalogNo) FROM #Candidates WHERE StockPartNo = @PartNo AND CatalogNo IS NOT NULL;
+    END
+    ELSE IF @CatalogCount = 1
+       AND NOT EXISTS (SELECT 1 FROM #Candidates WHERE CatalogCount > 1)
+        SELECT @CatalogNo = MIN(CatalogNo) FROM #Candidates WHERE CatalogNo IS NOT NULL;
+
+    IF @CustomerNo IS NULL AND @CustomerPartNo IS NOT NULL
+    BEGIN
+        SELECT @ResolvedCustomerNo = MIN(x.CustomerNo)
+        FROM IFS.FVN_SalesPartCrossReference AS x
+        WHERE x.SiteCode = @SiteCode AND x.IsPresentInIfs = 1
+          AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(x.CustomerPartNo)), N'-', N''), N' ', N'')) =
+              UPPER(REPLACE(REPLACE(@CustomerPartNo, N'-', N''), N' ', N''))
+        HAVING COUNT(DISTINCT x.CustomerNo) = 1;
+    END;
+
+    UPDATE u
+       SET CustomerPartNo = @CustomerPartNo,
+           CustomerCode = COALESCE(u.CustomerCode, @ResolvedCustomerNo),
+           CatalogNo = @CatalogNo,
+           PartNo = @PartNo,
+           PartSource = @PartSource,
+           MaterialLotId = CASE WHEN @PartNo IS NULL OR ISNULL(u.PartNo, N'') <> ISNULL(@PartNo, N'')
+                                THEN NULL ELSE u.MaterialLotId END
+    FROM dbo.FVN_LUUPHIEUGIAOHANG AS u
+    WHERE u.SiteCode = @SiteCode AND u.DeliveryRowId = @DeliveryRowId;
+END;
+GO
+
+IF OBJECT_ID(N'dbo.tr_FVN_LUUPHIEUGIAOHANG_ResolvePartKeys', N'TR') IS NOT NULL
+    DROP TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_ResolvePartKeys;
+GO
+CREATE TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_ResolvePartKeys
+ON dbo.FVN_LUUPHIEUGIAOHANG
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF TRIGGER_NESTLEVEL() > 1 RETURN;
+    IF NOT (UPDATE(SiteCode) OR UPDATE(MAHANG) OR UPDATE(CustomerCode) OR UPDATE(LOT) OR UPDATE(PartNo)) RETURN;
+
+    DECLARE @SiteCode nvarchar(30), @DeliveryRowId bigint, @Lot nvarchar(500);
+    DECLARE rowsToResolve CURSOR LOCAL FAST_FORWARD FOR
+        SELECT i.SiteCode, i.DeliveryRowId, ISNULL(i.LOT, N'')
+        FROM inserted AS i
+        WHERE NULLIF(LTRIM(RTRIM(i.SiteCode)), N'') IS NOT NULL AND i.DeliveryRowId IS NOT NULL;
+    OPEN rowsToResolve;
+    FETCH NEXT FROM rowsToResolve INTO @SiteCode, @DeliveryRowId, @Lot;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        /* LOT resolver can set the actual factory PartNo from the FCC lot; key resolver then validates it against IFS + MES. */
+        IF NULLIF(LTRIM(RTRIM(@Lot)), N'') IS NOT NULL
+            EXEC MES.usp_FVN_DeliveryLot_Resolve @SiteCode = @SiteCode, @DeliveryRowId = @DeliveryRowId, @ReturnWarnings = 0;
+        EXEC MES.usp_FVN_DeliveryPartKey_Resolve @SiteCode = @SiteCode, @DeliveryRowId = @DeliveryRowId;
+        FETCH NEXT FROM rowsToResolve INTO @SiteCode, @DeliveryRowId, @Lot;
+    END;
+    CLOSE rowsToResolve;
+    DEALLOCATE rowsToResolve;
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '106')
+    INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
+    VALUES ('106', N'MES-managed factory variants; FCC-selected PartNo; never guess ambiguous saved delivery keys');
+GO
+SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '106';
+GO
