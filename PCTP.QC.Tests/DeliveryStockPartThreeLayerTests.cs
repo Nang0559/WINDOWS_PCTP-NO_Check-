@@ -152,6 +152,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         string phieuRepository = Read("PhieuRepository.source.cs");
         Assert.Contains("new PhieuCurrentQrFifoValidationRepository(db, uow, _site, _customerNo, _fifoPerGear)", phieuRepository);
         Assert.Contains("return _currentQrFifo.Check(tmpTable, docQRTable)", phieuRepository);
+        Assert.Contains("new SqlParameter(\"@ma\", stockPart)", phieuRepository);
         Assert.DoesNotContain("return EvaluateCurrentQrFifoViolations(tmpTable, docQRTable)", phieuRepository);
 
         string legacyFifo = Read("PhieuValidationRepository.source.cs");
