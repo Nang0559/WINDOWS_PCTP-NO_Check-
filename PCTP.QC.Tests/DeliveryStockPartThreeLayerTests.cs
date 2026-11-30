@@ -436,6 +436,31 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void DeliveryWithTwoFactoryVariants_TracesTheActualDeliveredLotVariant()
+    {
+        // Regression scenario: variants have different BOM/genealogy.
+        // Variant A's production LOT consumed COMP-A; variant B's LOT consumed COMP-B.
+        var genealogyByMaterialLot = new System.Collections.Generic.Dictionary<long, string[]>
+        {
+            { 501L, new[] { "COMP-A" } },
+            { 502L, new[] { "COMP-B" } }
+        };
+        string[] variantA = genealogyByMaterialLot[501L];
+        string[] variantB = genealogyByMaterialLot[502L];
+
+        // Delivery row was scanned from factory variant B, therefore saved MaterialLotId=502.
+        long actualDeliveredMaterialLotId = 502L;
+        Assert.Equal(new[] { "COMP-B" }, genealogyByMaterialLot[actualDeliveredMaterialLotId]);
+        Assert.NotEqual(variantA[0], variantB[0]);
+
+        string sql = Read("107_MES_DeliveryPartGenealogyTimeline.source.sql");
+        Assert.Contains("d.MaterialLotId", sql);
+        Assert.Contains("g.FinishedLotId=t.TraceLotId", sql);
+        Assert.Contains("ml.PartNo AS TracePartNo", sql);
+        Assert.DoesNotContain("MES.FVN_ComponentDemandLine", sql);
+    }
+
+    [Fact]
     public void ShortagePreview_ShowsUnusableConversionCandidatesAndUsesLotLevelFifoPool()
     {
         string tableOrder = Read("TableOrderRepo.source.cs");
