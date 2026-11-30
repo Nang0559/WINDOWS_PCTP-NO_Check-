@@ -63,6 +63,8 @@ namespace PCTP.Domain.Interfaces
         bool KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable);
         /// <summary>Prevent the same customer part order quantity from being exceeded across multiple factory variants.</summary>
         bool KiemTraCustomerPartQuantity(string customerPartNo, int newQuantity, string docQrTable, string orderTable);
+        /// <summary>Checks cumulative shipped FCC box quantity (SLTEMFCC), for customer labels whose Q field is total PO quantity.</summary>
+        bool KiemTraCustomerPartFccQuantity(string customerPartNo, int newFccQuantity, string docQrTable, string orderTable);
         /// <summary>Resolve a factory FCC code to the single CustomerPartNo in the active order that permits it; null means missing or ambiguous.</summary>
         string ResolveCustomerPartForFactoryPart(string factoryPartNo, string orderTable);
         /// <summary>Returns MATCH or a fail-closed IFS status explaining why a customer/factory code pair is not usable.</summary>
