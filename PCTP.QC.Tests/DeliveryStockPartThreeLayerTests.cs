@@ -266,6 +266,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("ResolveCustomerPartForFactoryPart(maHangThuc, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(maHang, TmpTable)", scan);
         Assert.Contains("MaHangHVN = customerPartNo", scan);
+        Assert.Contains("KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(string factoryPartNo", repository);
         Assert.Contains("Q on the Yamaha card is the TOTAL ORDERED quantity", scan);
         int yamahaStart = scan.IndexOf("private ScanResult ScanTemYamaha(", StringComparison.Ordinal);
