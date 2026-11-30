@@ -21,6 +21,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     public sealed class PhieuRepository : IPhieuRepository
     {
         private readonly IPhieuValidationRepository _validation;
+        private readonly PhieuCurrentQrFifoValidationRepository _currentQrFifo;
         private readonly IPhieuTmpRepository _tmp;
         private readonly IPhieuLotRepository _lot;
         private readonly IPhieuKhoRepository _kho;
@@ -48,6 +49,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _fifoPerGear = cfg != null && cfg.Delivery != null && cfg.Delivery.CoGear;
             _customerNo = cfg == null ? string.Empty : (cfg.CustomerNo ?? string.Empty).Trim();
             _validation = new PhieuValidationRepository(db, uow, _site, _customerNo);
+            _currentQrFifo = new PhieuCurrentQrFifoValidationRepository(db, uow, _site, _customerNo, _fifoPerGear);
             _tmp = new PhieuTmpRepository(db, uow);
             _lot = new PhieuLotRepository(db, uow, _site, _customerNo);
             _giaoDB = new PhieuGiaoDBRepository(db, uow);
@@ -72,9 +74,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _db.ValidateTableName(tmpTable);
             _db.ValidateTableName(docQRTable);
 
-            // CNK FIFO is scoped strictly to delivery rows that still own QR data.
-            // This prevents unscanned/unrelated rows from consuming FIFO allocation.
-            return EvaluateCurrentQrFifoViolations(tmpTable, docQRTable);
+            // CNK FIFO is scoped to current QR rows and resolved by the actual factory PartNo of each LOT.
+            return _currentQrFifo.Check(tmpTable, docQRTable);
         }
         public void ReplaceTmpRows(string tmpTable, DataTable orders)
     => _tmp.ReplaceTmpRows(tmpTable, orders);
