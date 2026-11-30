@@ -214,6 +214,40 @@ BEGIN
 END;
 GO
 
+/* Recommended single call: TakeLot + LOT consolidation in one caller-owned transaction.
+   If exact-sum selection or LOT validation fails, QR claim and staging changes rollback together. */
+IF OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLotAndMerge',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.usp_FVN_Delivery_TakeLotAndMerge AS RETURN 0;');
+GO
+ALTER PROCEDURE dbo.usp_FVN_Delivery_TakeLotAndMerge
+    @SiteCode nvarchar(30),
+    @DeliveryKind varchar(20),
+    @CustomerNo nvarchar(30),
+    @CustomerPartNo nvarchar(100),
+    @STT int,
+    @DeliveryQty int,
+    @QrStream varchar(10)='MAIN'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        EXEC dbo.usp_FVN_Delivery_TakeLot
+            @SiteCode=@SiteCode,@DeliveryKind=@DeliveryKind,@CustomerNo=@CustomerNo,
+            @CustomerPartNo=@CustomerPartNo,@STT=@STT,@DeliveryQty=@DeliveryQty,@QrStream=@QrStream;
+        EXEC dbo.usp_FVN_Delivery_MergeLot
+            @SiteCode=@SiteCode,@DeliveryKind=@DeliveryKind,@CustomerNo=@CustomerNo,
+            @CustomerPartNo=@CustomerPartNo,@STT=@STT,@QrStream=@QrStream;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='114')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('114',N'Canonical delivery order read, shortage and LOT merge procedures');
