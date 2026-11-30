@@ -2,6 +2,7 @@ using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Domain.Interfaces;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
+using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Shared.Models;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
@@ -17,13 +18,24 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IEventBus _bus;
         private readonly CustomerConfig _cfg;
         private readonly IStockMovementService _stockMovement;
+        private readonly IDeliveryStockCommandHandler _deliveryCommandHandler;
 
-        public PhieuKhoService(IPhieuRepository phieuRepo, IEventBus bus, CustomerConfig cfg, IStockMovementService stockMovement = null)
+        public PhieuKhoService(IPhieuRepository phieuRepo, IEventBus bus, CustomerConfig cfg, IStockMovementService stockMovement = null, IDeliveryStockCommandHandler deliveryCommandHandler = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _stockMovement = stockMovement;
+            _deliveryCommandHandler = deliveryCommandHandler;
+        }
+
+        /// <summary>Confirm a pre-built canonical MES delivery command; legacy CapNhapKho remains unchanged.</summary>
+        public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command)
+        {
+            if (_deliveryCommandHandler == null)
+                throw new InvalidOperationException("Canonical MES delivery command handler is not configured.");
+            if (command == null) throw new ArgumentNullException(nameof(command));
+            return _deliveryCommandHandler.Execute(command);
         }
 
         public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa, bool isSP, bool isGiaoDb = false)
