@@ -96,6 +96,19 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Part_AllowsOneLotToBeAllocatedAcrossDifferentPhysicalSlotLots()
+        {
+            var part = new DeliveryPartAllocation("PART-A", null, null,
+                new[]
+                {
+                    new DeliveryLotAllocation("LOT-1", "LOT-1", 101, 3, 0),
+                    new DeliveryLotAllocation("LOT-1", "LOT-1", 102, 2, 1)
+                }, Enumerable.Empty<string>());
+            Assert.Equal(5, part.Quantity);
+            Assert.Equal(2, part.Lots.Count);
+        }
+
+        [Fact]
         public void Part_ExposesLotsInFifoOrderRegardlessOfInputOrder()
         {
             var part = new DeliveryPartAllocation("PART-A", null, null,
