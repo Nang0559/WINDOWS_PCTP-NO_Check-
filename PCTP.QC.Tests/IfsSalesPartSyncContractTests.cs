@@ -1,0 +1,69 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace PCTP.QC.Tests
+{
+    /// <summary>
+    /// Source-contract guards for migration 097 (IFS Sales Part + Sales Part Cross Reference) and its wiring in IfsSyncService.
+    /// Text checks only: SQL/Oracle are not executed in this project.
+    /// </summary>
+    public sealed class IfsSalesPartSyncContractTests
+    {
+        private static string Read(string file)
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, file);
+            Assert.True(File.Exists(path), "Missing source fixture: " + path);
+            return File.ReadAllText(path);
+        }
+
+        [Fact]
+        public void StageConstraint_AcceptsSalesEntities_AndKeepsEveryExistingEntity()
+        {
+            string sql = Read("097_IfsSalesPart.source.sql");
+            var ck = Regex.Match(sql, @"CK_IFS_Stage_Entity CHECK\s*\((?<body>.*?)\);", RegexOptions.Singleline);
+            Assert.True(ck.Success);
+            foreach (string e in new[] { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE",
+                "SUPPLIER", "PRODUCTION_LINE", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" })
+                Assert.Contains("'" + e + "'", ck.Groups["body"].Value);
+        }
+
+        [Fact]
+        public void Migration_KeepsSharedApplyUntouched_AndUsesSiteScopedKeys()
+        {
+            string sql = Read("097_IfsSalesPart.source.sql");
+            Assert.DoesNotContain("ALTER PROCEDURE IFS.usp_ApplySyncBatch", sql);
+            Assert.Contains("PRIMARY KEY (SiteCode, CatalogNo)", sql);
+            Assert.Contains("PRIMARY KEY (SiteCode, CustomerNo, CatalogNo)", sql);
+            Assert.Contains("sp_getapplock", sql);
+            Assert.Contains("IsPresentInIfs = 0", sql);
+            Assert.DoesNotContain("DELETE IFS.", sql);
+        }
+
+        [Fact]
+        public void Resolver_NeverPicksTopOne_AndReportsAmbiguity()
+        {
+            string sql = Read("097_IfsSalesPart.source.sql");
+            int start = sql.IndexOf("CREATE FUNCTION MES.fn_FVN_ResolveCustomerPart", StringComparison.Ordinal);
+            int end = sql.IndexOf("GO", start, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            string fn = sql.Substring(start, end - start);
+            Assert.DoesNotContain("TOP (1)", fn);
+            Assert.DoesNotContain("TOP 1", fn);
+            foreach (string status in new[] { "UNIQUE", "AMBIGUOUS", "NOT_FOUND" })
+                Assert.Contains("'" + status + "'", fn);
+        }
+
+        [Fact]
+        public void SyncService_ReadsBothViews_AndStoresCustomerNoInAlternativeNo()
+        {
+            string cs = Read("IfsSyncService.source.cs");
+            Assert.Contains("IFSAPP.SALES_PART ORDER BY", cs);
+            Assert.Contains("IFSAPP.SALES_PART_CROSS_REFERENCE", cs);
+            Assert.Contains("IFS.usp_ApplySalesPartBatch", cs);
+            Assert.Contains("alternativeNo = ReadString(reader, \"CUSTOMER_NO\")", cs);
+            Assert.Contains("SalesPartCrossRefRows=@SalesPartCrossRefRows", cs);
+        }
+    }
+}

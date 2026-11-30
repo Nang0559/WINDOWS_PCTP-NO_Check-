@@ -27,6 +27,8 @@ namespace PCTP.Modules.IfsSync
         public int WorkCenterRows { get; internal set; }
         public int InventoryLocationRows { get; internal set; }
         public int CustomerRows { get; internal set; }
+        public int SalesPartRows { get; internal set; }
+        public int SalesPartCrossRefRows { get; internal set; }
         public string Status { get; internal set; }
     }
 
@@ -87,6 +89,10 @@ namespace PCTP.Modules.IfsSync
                 // Màn IFS "Customers" (tbwCustomerInfoOverview, view CUSTOMER_INFO). SELECT * giữ nguyên mọi cột IFS trong PayloadJson;
                 // IFS.usp_ApplyCustomerBatch (migration 089) đọc các khóa JSON đã biết. Khách hàng không thuộc một Site (CONTRACT).
                 { "CUSTOMER", "SELECT * FROM IFSAPP.CUSTOMER_INFO ORDER BY CUSTOMER_ID" },
+                // Sales Part (CONTRACT + CATALOG_NO; PART_NO = mã hàng nhà máy / Inventory Part) và Sales Part Cross Reference
+                // (CONTRACT + CUSTOMER_NO + CATALOG_NO; CUSTOMER_PART_NO = mã khách hàng). Migration 097; apply: IFS.usp_ApplySalesPartBatch.
+                { "SALES_PART", "SELECT * FROM IFSAPP.SALES_PART ORDER BY CONTRACT, CATALOG_NO" },
+                { "SALES_PART_CROSS_REF", "SELECT * FROM IFSAPP.SALES_PART_CROSS_REFERENCE ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO" },
                 // Logical Unit ProductionLine (frmProdLineMgt). SELECT * giữ nguyên mọi cột IFS trong PayloadJson.
                 { "PRODUCTION_LINE", "SELECT * FROM IFSAPP.PRODUCTION_LINE ORDER BY CONTRACT, PRODUCTION_LINE" },
                 // Site và Work Center (= bộ phận sản xuất PCTP). SELECT * để payload JSON giữ đủ cột IFS;
@@ -123,6 +129,15 @@ namespace PCTP.Modules.IfsSync
             // Mỗi Location phải có Warehouse IFS (FK_MES_IfsLoc_Wh): chọn INVENTORY_LOCATION tự kèm WAREHOUSE.
             if (selected.Contains("INVENTORY_LOCATION"))
                 selected.Add("WAREHOUSE");
+
+            // Cross Reference trỏ tới Sales Part, Sales Part trỏ tới Inventory Part: chọn con thì kèm cha để batch tự nhất quán.
+            if (selected.Contains("SALES_PART_CROSS_REF"))
+            {
+                selected.Add("SALES_PART");
+                selected.Add("CUSTOMER");
+            }
+            if (selected.Contains("SALES_PART"))
+                selected.Add("INVENTORY_PART");
 
             if (selected.Contains("BOM_COMPONENT"))
             {
@@ -180,7 +195,9 @@ SET Status='STAGED',
     SiteRows=@SiteRows,
     WorkCenterRows=@WorkCenterRows,
     InventoryLocationRows=@InventoryLocationRows,
-    CustomerRows=@CustomerRows
+    CustomerRows=@CustomerRows,
+    SalesPartRows=@SalesPartRows,
+    SalesPartCrossRefRows=@SalesPartCrossRefRows
 WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                     {
                         command.Parameters.AddWithValue("@PartCatalogRows", GetCount(counts, "PART_CATALOG"));
@@ -195,6 +212,8 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.Parameters.AddWithValue("@WorkCenterRows", GetCount(counts, "WORK_CENTER"));
                         command.Parameters.AddWithValue("@InventoryLocationRows", GetCount(counts, "INVENTORY_LOCATION"));
                         command.Parameters.AddWithValue("@CustomerRows", GetCount(counts, "CUSTOMER"));
+                        command.Parameters.AddWithValue("@SalesPartRows", GetCount(counts, "SALES_PART"));
+                        command.Parameters.AddWithValue("@SalesPartCrossRefRows", GetCount(counts, "SALES_PART_CROSS_REF"));
                         command.Parameters.AddWithValue("@SyncBatchId", batchId);
                         if (command.ExecuteNonQuery() != 1)
                             throw new InvalidOperationException("Không thể chuyển SyncBatch sang STAGED.");
@@ -238,6 +257,22 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.ExecuteNonQuery();
                     }
 
+                    // Sales Part + Cross Reference (migration 097) cần Inventory Part đã apply (view kiểm tra liên kết), nên chạy SAU usp_ApplySyncBatch.
+                    if (counts.ContainsKey("SALES_PART") || counts.ContainsKey("SALES_PART_CROSS_REF"))
+                    {
+                        locationApplyFailedAfterBase = true;
+                        currentEntity = counts.ContainsKey("SALES_PART") ? "SALES_PART" : "SALES_PART_CROSS_REF";
+                        using (var command = new SqlCommand("IFS.usp_ApplySalesPartBatch", connection))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.CommandTimeout = 600;
+                            command.Parameters.AddWithValue("@SyncBatchId", batchId);
+                            command.ExecuteNonQuery();
+                        }
+                        locationApplyFailedAfterBase = false;
+                        currentEntity = null;
+                    }
+
                     // Location chạy SAU IFS.usp_ApplySyncBatch vì cần Warehouse IFS đã có trong MES.FVN_IfsWarehouse.
                     // usp_ApplySyncBatch đã đặt batch APPLIED; nếu Location lỗi thì phải đánh dấu lại FAILED (xem catch).
                     if (counts.ContainsKey("INVENTORY_LOCATION"))
@@ -270,6 +305,8 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         WorkCenterRows = GetCount(counts, "WORK_CENTER"),
                         InventoryLocationRows = GetCount(counts, "INVENTORY_LOCATION"),
                         CustomerRows = GetCount(counts, "CUSTOMER"),
+                        SalesPartRows = GetCount(counts, "SALES_PART"),
+                        SalesPartCrossRefRows = GetCount(counts, "SALES_PART_CROSS_REF"),
                         Status = "APPLIED"
                     };
                 }
@@ -517,7 +554,9 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                                     ? ReadString(reader, "LOCATION_NO")
                                     : entityName == "CUSTOMER"
                                         ? ReadString(reader, "CUSTOMER_ID")
-                                        : ReadString(reader, "PART_NO");
+                                        : (entityName == "SALES_PART" || entityName == "SALES_PART_CROSS_REF")
+                                            ? ReadString(reader, "CATALOG_NO")
+                                            : ReadString(reader, "PART_NO");
             if (string.IsNullOrWhiteSpace(partNo))
                 throw new InvalidOperationException(entityName == "WAREHOUSE"
                     ? "WAREHOUSE có dòng thiếu WAREHOUSE_ID."
@@ -533,7 +572,9 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                                         ? "INVENTORY_LOCATION có dòng thiếu LOCATION_NO (kiểm tra tên cột của view IFSAPP.INVENTORY_LOCATION)."
                                         : entityName == "CUSTOMER"
                                             ? "CUSTOMER_INFO có dòng thiếu CUSTOMER_ID (kiểm tra tên cột của view IFSAPP.CUSTOMER_INFO)."
-                                            : entityName + " có dòng thiếu PART_NO.");
+                                            : (entityName == "SALES_PART" || entityName == "SALES_PART_CROSS_REF")
+                                                ? entityName + " có dòng thiếu CATALOG_NO (kiểm tra tên cột của view IFSAPP.SALES_PART / SALES_PART_CROSS_REFERENCE)."
+                                                : entityName + " có dòng thiếu PART_NO.");
 
             string siteCode = (entityName == "PART_CATALOG" || entityName == "SUPPLIER" || entityName == "CUSTOMER") ? null : ReadString(reader, "CONTRACT");
             if (entityName != "PART_CATALOG" && entityName != "SUPPLIER" && entityName != "CUSTOMER" && string.IsNullOrWhiteSpace(siteCode))
@@ -542,6 +583,13 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             string engChgLevel = ReadString(reader, "ENG_CHG_LEVEL");
             string bomTypeDb = ReadString(reader, "BOM_TYPE_DB");
             string alternativeNo = ReadString(reader, "ALTERNATIVE_NO");
+            // Cross Reference: khóa là (CONTRACT, CUSTOMER_NO, CATALOG_NO); CUSTOMER_NO được lưu ở cột AlternativeNo của staging.
+            if (entityName == "SALES_PART_CROSS_REF")
+            {
+                alternativeNo = ReadString(reader, "CUSTOMER_NO");
+                if (string.IsNullOrWhiteSpace(alternativeNo))
+                    throw new InvalidOperationException("SALES_PART_CROSS_REFERENCE có dòng thiếu CUSTOMER_NO (kiểm tra tên cột của view).");
+            }
             object lineItem = DBNull.Value;
 
             if (entityName.StartsWith("BOM_", StringComparison.Ordinal) &&

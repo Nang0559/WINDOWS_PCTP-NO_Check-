@@ -129,6 +129,7 @@
     <None Include="../PCTP/Modules/MesPlanning/FgFlowService.cs" Link="FgFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/088_MES_FinishedGoodsShippingFlow.sql" Link="088_FgFlow.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/089_IFS_CustomerSyncAndCustomerMap.sql" Link="089_IfsCustomer.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/097_IFS_SalesPartAndCrossReferenceSync.sql" Link="097_IfsSalesPart.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/092_MES_CustomerMapPerSite.sql" Link="092_CustomerMapPerSite.source.sql" CopyToOutputDirectory="PreserveNewest" />
