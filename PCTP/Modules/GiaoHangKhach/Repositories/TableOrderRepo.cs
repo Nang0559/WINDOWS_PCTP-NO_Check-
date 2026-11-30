@@ -292,90 +292,85 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             bool isLoaiSP)
         {
             var dt = new DataTable();
-
             dt.Columns.Add("MAHANG");
             dt.Columns.Add("SLGIAO", typeof(int));
             dt.Columns.Add("SLTONKHO", typeof(int));
             dt.Columns.Add("SLTHIEU", typeof(int));
+            dt.Columns.Add("NGUYENNHAN", typeof(string));
 
-            string dockWhere =
-                isLoaiSP
-                    ? "AND CUA = 'VSP1'"
-                    : "AND CUA <> 'VSP1'";
-
-            string safeDate =
-                (ngayXuatMDY ?? "").Replace("'", "''");
-
-            string sqlGiao =
-                "SELECT " +
-                "    Part_no AS MAHANG, " +
-                "    SUM(Slgiao) AS SLGIAO " +
+            string dockWhere = isLoaiSP ? "AND CUA = 'VSP1'" : "AND CUA <> 'VSP1'";
+            string safeDate = (ngayXuatMDY ?? "").Replace("'", "''");
+            string sqlGiao = "SELECT Part_no AS MAHANG, SUM(Slgiao) AS SLGIAO " +
                 "FROM Purchase_Order_YMVN " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
-                dockWhere +
-                " GROUP BY Part_no";
-
+                dockWhere + " GROUP BY Part_no";
             DataTable giao = _db.LoadData(sqlGiao);
 
-            // Part_no của Purchase_Order_YMVN là mã KHÁCH; tồn PART là mã NHÀ MÁY.
-            // Preview cộng tồn của toàn bộ tập Inventory Part hợp lệ; không chọn PartNo thực giao ở đây.
             string site = _site.SiteCode;
             var resolver = new DeliveryStockPartResolver();
             Func<string, string> normalizeCustomerPart = value => (value ?? string.Empty).Trim()
                 .Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
-
             var candidatesByCustomerPart = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            var reasonByCustomerPart = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (string customerPart in giao.AsEnumerable()
                 .Select(x => (x["MAHANG"]?.ToString() ?? string.Empty).Trim())
-                .Where(x => x.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase))
+                .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 string key = normalizeCustomerPart(customerPart);
                 if (candidatesByCustomerPart.ContainsKey(key)) continue;
-                var candidates = resolver.ResolveCandidates(site, YmvnCustomerNo, customerPart)
-                    .Where(x => x.IsUsable)
-                    .Select(x => x.StockPartNo)
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                candidatesByCustomerPart[key] = candidates;
-                if (candidates.Count == 0)
-                    System.Diagnostics.Trace.TraceWarning("LoadHangThieuYMVN: " + resolver.Resolve(site, YmvnCustomerNo, customerPart).Message);
+                var allCandidates = resolver.ResolveCandidates(site, YmvnCustomerNo, customerPart);
+                var usable = allCandidates.Where(x => x.IsUsable)
+                    .Select(x => x.StockPartNo).Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                candidatesByCustomerPart[key] = usable;
+
+                var invalid = allCandidates.Where(x => !x.IsUsable).ToList();
+                if (usable.Count == 0)
+                    reasonByCustomerPart[key] = resolver.Resolve(site, YmvnCustomerNo, customerPart).Message;
+                else if (invalid.Count > 0)
+                    reasonByCustomerPart[key] = "Cảnh báo: một số biến thể không được tính tồn vì chưa đủ điều kiện mapping/quy đổi: " +
+                        string.Join("; ", invalid.Select(x => x.StockPartNo + " [" + x.QtyConversion +
+                            (x.CatalogCount > 1 ? ", CatalogNo không duy nhất" : "") + "]").Distinct(StringComparer.OrdinalIgnoreCase)) +
+                        ". Cần xác nhận IFS trước khi giao.";
             }
 
             var allFactoryParts = candidatesByCustomerPart.Values.SelectMany(x => x)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var stockOnHand = resolver.StockOnHand(site, allFactoryParts, true);
-            var stockRemaining = new Dictionary<string, int>(stockOnHand, StringComparer.OrdinalIgnoreCase);
+            var fifoLots = new DeliveryStockResolverFifo().Load(site, allFactoryParts);
 
-            foreach (DataRow r in giao.AsEnumerable().OrderBy(x => normalizeCustomerPart(x["MAHANG"]?.ToString()), StringComparer.OrdinalIgnoreCase))
+            foreach (DataRow r in giao.AsEnumerable()
+                .OrderBy(x => normalizeCustomerPart(x["MAHANG"]?.ToString()), StringComparer.OrdinalIgnoreCase))
             {
-                string ma = (r["MAHANG"]?.ToString() ?? "").Trim();
-                int slGiao = DbValueHelper.SafeInt(r["SLGIAO"]);
+                string customerPart = (r["MAHANG"]?.ToString() ?? "").Trim();
+                string key = normalizeCustomerPart(customerPart);
+                int orderedQty = DbValueHelper.SafeInt(r["SLGIAO"]);
                 List<string> parts;
-                if (!candidatesByCustomerPart.TryGetValue(normalizeCustomerPart(ma), out parts) || parts.Count == 0)
+                if (!candidatesByCustomerPart.TryGetValue(key, out parts) || parts.Count == 0)
                 {
-                    dt.Rows.Add(ma, slGiao, 0, slGiao);
+                    reasonByCustomerPart.TryGetValue(key, out string noMappingReason);
+                    dt.Rows.Add(customerPart, orderedQty, 0, orderedQty,
+                        string.IsNullOrWhiteSpace(noMappingReason) ? "Không có Inventory Part hợp lệ để tính tồn." : noMappingReason);
                     continue;
                 }
 
-                int tonKho = parts.Sum(p => stockRemaining.TryGetValue(p, out int qty) ? Math.Max(qty, 0) : 0);
-                int allocated = Math.Min(slGiao, tonKho);
-                int remainingToAllocate = allocated;
-                foreach (string partNo in parts.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                var partSet = new HashSet<string>(parts, StringComparer.OrdinalIgnoreCase);
+                int available = fifoLots.Where(x => partSet.Contains(x.PartNo)).Sum(x => Math.Max(x.AvailableQty, 0));
+                int allocated = Math.Min(orderedQty, available);
+                int remaining = allocated;
+                foreach (var lot in fifoLots.Where(x => partSet.Contains(x.PartNo)))
                 {
-                    if (remainingToAllocate <= 0) break;
-                    int onHand;
-                    if (!stockRemaining.TryGetValue(partNo, out onHand)) onHand = 0;
-                    int take = Math.Min(Math.Max(onHand, 0), remainingToAllocate);
-                    stockRemaining[partNo] = onHand - take;
-                    remainingToAllocate -= take;
+                    if (remaining <= 0) break;
+                    int take = Math.Min(lot.AvailableQty, remaining);
+                    lot.AvailableQty -= take;
+                    remaining -= take;
                 }
 
-                if (slGiao > allocated)
-                    dt.Rows.Add(ma, slGiao, allocated, slGiao - allocated);
+                int shortage = orderedQty - allocated;
+                reasonByCustomerPart.TryGetValue(key, out string warning);
+                if (shortage > 0 || !string.IsNullOrWhiteSpace(warning))
+                    dt.Rows.Add(customerPart, orderedQty, allocated, shortage, warning ?? string.Empty);
             }
-
             return dt;
         }
 
