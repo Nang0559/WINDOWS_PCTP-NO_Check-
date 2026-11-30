@@ -1,0 +1,42 @@
+# PCTP stored-procedure system completion plan
+
+Branch: `feature/mes-product-genealogy-timeline`
+
+Status: source inventory and cutover contract. This document does **not** claim that legacy stored procedures have been rewritten or that SQL Server runtime validation has passed.
+
+## Stock authority (mandatory)
+
+- `MES.FVN_InventoryTransaction` is the immutable movement ledger.
+- `MES.FVN_InventoryBalance` is the current balance derived/maintained by the MES posting procedure.
+- All stock-changing application paths call `dbo.usp_FVN_PCTP_PostStockMovement` (migration 025), which delegates to `MES.usp_PostInventoryMovement`.
+- `dbo.FVN_STOCKTP` / `dbo.vFVN_STOCKTP` and `dbo.FVN_SlotLot` are compatibility/reporting projections. They must never be the stock authority and must not be directly quantity-updated by a new procedure.
+- Every posting must validate `SiteCode + PartNo + MaterialLotId`, use a stable idempotency key, record actor/reference, respect available balance/reservations, and return `InventoryTransactionId`.
+- Delivery trace keys must persist actual factory `PartNo` and `MaterialLotId`; customer `MAHANG` / `CustomerPartNo` is not a stock key.
+
+## Known procedure cutover inventory
+
+| Legacy procedure / area | Required FVN/MES target | State / blocker |
+|---|---|---|
+| `Usp_Qrcode_Update_Stock2405` / wrappers `Usp_Qrcode_Update_Stock_SP` | `dbo.usp_FVN_Delivery_ConfirmStock` | **Critical redesign.** Legacy procedure updates STOCKTP directly and also updates QR/TMP/delivery records. Rewrite as one transactional command using delivery LOT details, actual MES lot IDs and source location/slot; post ledger movement; persist transaction IDs; update delivery/QR status only after posting. Need exact source-pick/slot contract and customer table variants. |
+| `Usp_Qrcode_gheplot*` | `dbo.usp_FVN_Delivery_MergeLot` | **Critical redesign.** Legacy candidate has repeated STOCKTP writes. Allocation must reserve/claim exact physical lots and use site/PartNo + MES balances; gear-code mapping must come from approved IFS/local cross-reference. |
+| `Usp_Qrcode_Take_Lot*` | `dbo.usp_FVN_Delivery_TakeLot` | Rewrite. Use delivery command/claim ledger, exact LOT resolution and FIFO policy; no prefix aggregation that can select an ambiguous physical lot. |
+| `Usp_Qrcode_LOAD_PHIEU_DOCQR*` | `dbo.usp_FVN_Delivery_LoadOrderDocQr` | Rewrite against `dbo.FVN_IFSPHIEUGIAOHANG` / `dbo.FVN_DocQrCode` and approved customer/site config; remove dynamic unqualified legacy table access. |
+| `Usp_Qrcode_LOAD_HANGTHIEU*` | `dbo.usp_FVN_Delivery_LoadShortage` | Rewrite with candidate Sales Part → Inventory Part mapping, explicit conversion status, site-scoped MES available balances and lot-level FIFO preview. |
+| `sp_GetCurrentStockStatus` | `dbo.usp_FVN_Report_CurrentStock` | Report source exists under 06_Programmability; ensure site filter and output contract match every C# caller before promoting. |
+| `sp_GetStockHistory` | `dbo.usp_FVN_Report_StockHistory` | Source definition is absent from repository inventory; obtain runtime export before rewrite. |
+| `Usp_gheplotPrint*` / split-lot reports | `dbo.usp_FVN_Report_MergeLotLabel`, `dbo.usp_FVN_Report_SplitLotLabel` | Source export and customer-specific columns required; no B20 dependencies in promoted code. |
+| `Usp_QrReaderLock*` / machine | `dbo.usp_FVN_QrReaderLock_*` | New FVN candidates exist; promote in ordered migration and change C# procedure names atomically. |
+| `Usp_Qrcode_LUU_PHIEU`, `trgupdatetblDoctem` | retire / replace with explicit application commands | Unsafe legacy path; do not install in FVN_PCTP. |
+
+## Required execution sequence
+
+1. Promote/validate read-only reports and QR lock procedures.
+2. Rewrite load-order / shortage read procedures and replace C# procedure-name strings in the same commit.
+3. Rewrite take-lot and merge-lot as explicit command procedures with locking/idempotency.
+4. Rewrite delivery confirmation last, because it is the final stock-posting boundary and must reconcile QR rows, delivery row/detail, exact source location, MES transaction and projection.
+5. Search every C# SQL command string and deployed SQL module for legacy procedure names; every remaining call must be either explicitly retired or covered by a compatibility adapter that does not mutate legacy stock.
+6. Validate on a disposable SQL Server 2016 database: clean install, re-run, rollback, two-site isolation, duplicate QR/idempotency, concurrent allocation, partial LOT resolution, and ledger/projection reconciliation.
+
+## No unsafe shortcut
+
+Do not create a generic `sp_updatestock` replacement that subtracts a number from a stock table. The delivery confirmation procedure cannot safely post until the source location/slot and actual delivered LOT quantity are known. Migration 095 resolves the delivery LOT to `MaterialLotId`, but a merged delivery line may contain several detail LOTs and does not by itself prove which slot/location was picked.
