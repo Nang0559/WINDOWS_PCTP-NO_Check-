@@ -205,6 +205,8 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("MES.usp_FVN_DeliveryPartKey_ResolveFromLots", sql);
         Assert.Contains("dbo.vFVN_STOCKTP", sql);
         Assert.Contains("CustomerCode is required", sql);
+        Assert.Contains("CatalogAmbiguous", sql);
+        Assert.Contains("DIRECT_INVENTORY", sql);
     }
 
     [Fact]
