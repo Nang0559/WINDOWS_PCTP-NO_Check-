@@ -186,31 +186,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             }
             if (consumedActual.Count != actual.Count)
                 throw new InvalidOperationException("Command contains a LOT allocation not present in canonical staging; rollback.");
-            int stagedQty = 0;
-            foreach (DataRow row in rows.Rows)
-            {
-                string partNo = Convert.ToString(row["PartNo"]).Trim();
-                int quantity = Convert.ToInt32(row["SOLUONG"]);
-                stagedQty = checked(stagedQty + quantity);
-                if (partNo.Length == 0 || quantity <= 0)
-                    throw new InvalidOperationException("Canonical staging has invalid PartNo/quantity.");
-                int lotTotal = 0;
-                foreach (var token in ParseLotPayload(Convert.ToString(row["LOT"])))
-                {
-                    lotTotal = checked(lotTotal + token.Quantity);
-                    AddQty(expected, partNo + "\u001f" + PCTP.Common.LotCodeHelper.GetSearchKey(token.LotNo), token.Quantity);
-                }
-                if (lotTotal != quantity)
-                    throw new InvalidOperationException("Staging LOT quantity does not equal SOLUONG for STT=" + row["STT"] + ".");
-            }
-
-            var actual = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var part in command.Parts)
-                foreach (var lot in part.Lots)
-                    AddQty(actual, part.PartCode + "\u001f" + PCTP.Common.LotCodeHelper.GetSearchKey(lot.StockTpLotKey), lot.Quantity);
-
-            if (expected.Count != actual.Count || expected.Any(x => !actual.ContainsKey(x.Key) || actual[x.Key] != expected[x.Key]))
-                throw new InvalidOperationException("Command LOT/Part allocation no longer matches canonical staging; rollback.");
             if (stagedQty != command.TotalQuantity)
                 throw new InvalidOperationException("Command quantity no longer matches canonical staging; rollback.");
         }
