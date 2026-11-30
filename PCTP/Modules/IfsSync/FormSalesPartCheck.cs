@@ -27,7 +27,7 @@ namespace PCTP.Modules.IfsSync
             public XtraTabPage Tab;
             public GridControl Grid;
             public GridView View;
-            public string StatusColumn, OkValue, Title;
+            public string StatusColumn, OkValue, Title, Info;
             public Func<DataTable> Load;
             public string Error;
         }
@@ -100,6 +100,7 @@ namespace PCTP.Modules.IfsSync
         private void Reload()
         {
             var problems = new System.Text.StringBuilder();
+            var notes = new System.Text.StringBuilder();
             _waitForm.Show("Đang tải mã bán / mã khách IFS...");
             try
             {
@@ -109,8 +110,16 @@ namespace PCTP.Modules.IfsSync
                     try
                     {
                         p.Error = null;
+                        p.Info = null;
                         p.Grid.DataSource = p.Load().DefaultView;
                         p.View.BestFitColumns();
+                    }
+                    catch (ComparePartReconcileUnavailableException ex)
+                    {
+                        // Không áp dụng (thiếu bảng cũ / migration 098): thông báo trung tính, không tính là lỗi.
+                        p.Info = ex.Message;
+                        p.Grid.DataSource = null;
+                        notes.Append(p.Title).Append(": ").Append(p.Info).Append("  ");
                     }
                     catch (Exception ex)
                     {
@@ -127,9 +136,10 @@ namespace PCTP.Modules.IfsSync
             }
             ApplyFilter();
             _status.Appearance.ForeColor = problems.Length > 0 ? Color.Firebrick : Color.FromArgb(70, 85, 100);
+            string loaded = "Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             _status.Text = problems.Length > 0
-                ? "Không tải được: " + problems
-                : "Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                ? "Không tải được: " + problems + (notes.Length > 0 ? "| " + notes : string.Empty)
+                : loaded + (notes.Length > 0 ? " | " + notes : string.Empty);
         }
 
         private void ApplyFilter()
@@ -137,7 +147,7 @@ namespace PCTP.Modules.IfsSync
             foreach (Page p in _pages)
             {
                 var view = p.Grid.DataSource as DataView;
-                if (view == null) { p.Tab.Text = p.Title + (p.Error == null ? "" : " (lỗi)"); continue; }
+                if (view == null) { p.Tab.Text = p.Title + (p.Error != null ? " (lỗi)" : p.Info != null ? " (không áp dụng)" : ""); continue; }
                 view.RowFilter = _onlyProblems.Checked ? "[" + p.StatusColumn + "] <> '" + p.OkValue + "'" : string.Empty;
                 int total = view.Table.Rows.Count;
                 int bad = view.Table.Select("[" + p.StatusColumn + "] <> '" + p.OkValue + "'").Length;

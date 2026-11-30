@@ -270,6 +270,11 @@ ORDER BY CASE ResolveStatus WHEN 'UNIQUE' THEN 1 ELSE 0 END, ResolveStatus, Cust
         {
             string site = RequireSite(siteCode);
             AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            // View chỉ có khi migration 098 đã chạy VÀ dbo.tbl_QR_ComparePart tồn tại trong DB (098 không tạo view khi thiếu bảng cũ).
+            // Thiếu view là "chưa áp dụng", không phải lỗi tải dữ liệu: form hiển thị thông báo trung tính thay vì "Invalid object name".
+            if (!ViewExists("MES.vw_FVN_ComparePartReconcile"))
+                throw new ComparePartReconcileUnavailableException(
+                    "Chưa có MES.vw_FVN_ComparePartReconcile: chạy migration 098 trong FVN_PCTP; view chỉ được tạo khi có dbo.tbl_QR_ComparePart. Tab này chỉ để đối chiếu bảng cũ, không ảnh hưởng mã bán / mã khách.");
             // Dòng chỉ có ở bảng cũ (ONLY_LEGACY) không thuộc Site nào nên luôn được liệt kê.
             return Query(@"
 SELECT LegacyCustomerPart, PartName, LegacyFactoryPart, SiteCode, CustomerNo, CatalogNo, IfsFactoryPart, ReconcileStatus
@@ -324,6 +329,17 @@ ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTi
             }
         }
 
+        private bool ViewExists(string name)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT CASE WHEN OBJECT_ID(@Name, N'V') IS NULL THEN 0 ELSE 1 END", cn) { CommandTimeout = 30 })
+            {
+                cmd.Parameters.Add("@Name", SqlDbType.NVarChar, 256).Value = name;
+                cn.Open();
+                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            }
+        }
+
         private DataTable Query(string sql, string site)
         {
             var table = new DataTable();
@@ -335,5 +351,11 @@ ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTi
             }
             return table;
         }
+    }
+
+    /// <summary>Đối chiếu bảng cũ không áp dụng được (thiếu MES.vw_FVN_ComparePartReconcile). Không phải lỗi dữ liệu.</summary>
+    public sealed class ComparePartReconcileUnavailableException : InvalidOperationException
+    {
+        public ComparePartReconcileUnavailableException(string message) : base(message) { }
     }
 }
