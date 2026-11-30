@@ -78,14 +78,14 @@ BEGIN
   CAST(CONCAT(N'CustomerPartNo=',ISNULL(t.CustomerPartNo,N''),N'; CatalogNo=',ISNULL(t.CatalogNo,N''),
        N'; Delivery PartNo=',ISNULL(t.DeliveryPartNo,N''),N'; LOT=',ISNULL(t.DeliveredLotNo,N''),
        N'; Trace PartNo=',ISNULL(ml.PartNo,N''),N'; Trace LOT=',ISNULL(ml.LotNo,N''),
-       N'; Status=',CASE WHEN t.TraceLotId IS NULL THEN 'LOT_NOT_LINKED_TO_MES' ELSE t.ResolveStatus END) AS nvarchar(500)) AS Reason,
+       N'; Status=',CASE WHEN t.TraceLotId IS NULL THEN t.ResolveStatus ELSE 'GENEALOGY' END) AS nvarchar(500)) AS Reason,
   CAST('DELIVERY' AS nvarchar(100)) AS ActorCode,
   CAST(t.DeliveredAt AS datetime2(3)) AS OccurredAtUtc,
   CAST(NULL AS uniqueidentifier) AS CorrelationId,
   t.CustomerPartNo,t.CatalogNo,t.DeliveryPartNo,
   ml.PartNo AS LotPartNo,t.DeliveredLotNo,ml.LotNo AS TraceLotNo,
   ml.PartNo AS TracePartNo,t.LevelNo,t.ConsumedQty,
-  CAST(CASE WHEN t.TraceLotId IS NULL THEN 'LOT_NOT_LINKED_TO_MES' ELSE 'GENEALOGY' END AS varchar(30)) AS TraceStatus
+  CAST(CASE WHEN t.TraceLotId IS NULL THEN t.ResolveStatus ELSE 'GENEALOGY' END AS varchar(30)) AS TraceStatus
  FROM Trace t
  LEFT JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=t.SiteCode AND ml.MaterialLotId=t.TraceLotId
  WHERE t.LevelNo=0 OR t.TraceLotId IS NOT NULL
