@@ -32,7 +32,7 @@ namespace PCTP.Modules.GiaoHangKhach
             string site = Require(siteCode);
             string part = (customerPartNo ?? string.Empty).Trim();
             if (part.Length == 0) return StockPartResolution.NotResolved(part);
-            if (NullIfBlank(customerNo) == null) return StockPartResolution.CustomerRequired(part);
+            if (NullIfBlank(customerNo) == null) return StockPartResolution.CustomerScopeRequired(part);
             string key = site + "|" + (customerNo ?? string.Empty).Trim() + "|" + part;
             StockPartResolution hit;
             if (_cache.TryGetValue(key, out hit)) return hit;
