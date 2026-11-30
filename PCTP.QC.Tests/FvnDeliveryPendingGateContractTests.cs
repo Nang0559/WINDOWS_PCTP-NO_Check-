@@ -21,6 +21,8 @@ public sealed class FvnDeliveryPendingGateContractTests
         Assert.Contains("dbo.FVN_DeliveryQrArchive", source);
         Assert.Contains("ArchiveAndRemoveClaimedQr", source);
         Assert.Contains("command.QrStream", source);
+        Assert.Contains("stream-prefixed QrRowId", source);
+        Assert.Contains("FVN_DeliveryQrArchive", source);
         Assert.Contains("DeliveryRowId", source);
         Assert.Contains("STATUSDOC=N'OK'", source);
     }
