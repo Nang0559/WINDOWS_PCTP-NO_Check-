@@ -103,30 +103,29 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 .Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
 
             var candidatesByCustomerPart = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            var reasonByCustomerPart = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string customerPart in maHangList)
             {
                 string key = normalizeCustomerPart(customerPart);
                 if (candidatesByCustomerPart.ContainsKey(key)) continue;
-                var candidates = resolver.ResolveCandidates(site, cfg.CustomerNo, customerPart)
-                    .Where(x => x.IsUsable)
-                    .Select(x => x.StockPartNo)
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                candidatesByCustomerPart[key] = candidates;
-                if (candidates.Count == 0)
-                {
-                    var unresolved = resolver.Resolve(site, cfg.CustomerNo, customerPart);
-                    System.Diagnostics.Trace.TraceWarning("TinhHangThieuCaNgay: " + unresolved.Message);
-                }
+                var allCandidates = resolver.ResolveCandidates(site, cfg.CustomerNo, customerPart);
+                var usable = allCandidates.Where(x => x.IsUsable)
+                    .Select(x => x.StockPartNo).Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                candidatesByCustomerPart[key] = usable;
+                var invalid = allCandidates.Where(x => !x.IsUsable).ToList();
+                if (usable.Count == 0)
+                    reasonByCustomerPart[key] = resolver.Resolve(site, cfg.CustomerNo, customerPart).Message;
+                else if (invalid.Count > 0)
+                    reasonByCustomerPart[key] = "Cảnh báo: biến thể chưa được tính tồn do mapping/quy đổi chưa hợp lệ: " +
+                        string.Join("; ", invalid.Select(x => x.StockPartNo + " [" + x.QtyConversion +
+                            (x.CatalogCount > 1 ? ", CatalogNo không duy nhất" : "") + "]").Distinct(StringComparer.OrdinalIgnoreCase)) +
+                        ". Xác nhận IFS trước khi giao.";
             }
 
             var allFactoryParts = candidatesByCustomerPart.Values.SelectMany(x => x)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var stockOnHand = resolver.StockOnHand(site, allFactoryParts, false);
-            // Stock pool keyed by factory PartNo prevents duplicate counting when customer codes overlap.
-            // Candidate order is only for shortage simulation; it never writes or chooses the real delivery PartNo.
-            var stockRemaining = new Dictionary<string, int>(stockOnHand, StringComparer.OrdinalIgnoreCase);
+            var fifoLots = new DeliveryStockResolverFifo().Load(site, allFactoryParts);
 
             var groupedPending = canGiao.GroupBy(x => new
                 {
@@ -144,33 +143,35 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 .ThenBy(x => x.CustomerKey, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            // 6. Consume the simulated pool across the order worklist; report shortage against total allowed stock.
+            // Allocate the preview from the shared lot-level pool in FIFO LOT order.
+            // This is still a planning estimate; FCC label selects the actual variant before posting.
             DataTable result = BuildEmptyResult();
             foreach (var line in groupedPending)
             {
                 List<string> parts;
+                reasonByCustomerPart.TryGetValue(line.CustomerKey, out string warning);
                 if (!candidatesByCustomerPart.TryGetValue(line.CustomerKey, out parts) || parts.Count == 0)
                 {
-                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, line.Qty);
+                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, line.Qty,
+                        string.IsNullOrWhiteSpace(warning) ? "Không có Inventory Part hợp lệ để tính tồn." : warning);
                     continue;
                 }
 
-                int available = parts.Sum(p => stockRemaining.TryGetValue(p, out int qty) ? Math.Max(qty, 0) : 0);
+                var partSet = new HashSet<string>(parts, StringComparer.OrdinalIgnoreCase);
+                int available = fifoLots.Where(x => partSet.Contains(x.PartNo)).Sum(x => Math.Max(x.AvailableQty, 0));
                 int allocated = Math.Min(line.Qty, available);
                 int remainingToAllocate = allocated;
-                foreach (string partNo in parts.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                foreach (var lot in fifoLots.Where(x => partSet.Contains(x.PartNo)))
                 {
                     if (remainingToAllocate <= 0) break;
-                    int onHand;
-                    if (!stockRemaining.TryGetValue(partNo, out onHand)) onHand = 0;
-                    int take = Math.Min(Math.Max(onHand, 0), remainingToAllocate);
-                    stockRemaining[partNo] = onHand - take;
+                    int take = Math.Min(lot.AvailableQty, remainingToAllocate);
+                    lot.AvailableQty -= take;
                     remainingToAllocate -= take;
                 }
 
                 int shortage = line.Qty - allocated;
-                if (shortage > 0)
-                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, shortage);
+                if (shortage > 0 || !string.IsNullOrWhiteSpace(warning))
+                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, shortage, warning ?? string.Empty);
             }
 
             return result;
@@ -213,6 +214,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             dt.Columns.Add("GIOGIAO", typeof(string));
             dt.Columns.Add("SLGIAO", typeof(int));
             dt.Columns.Add("SLTHIEU", typeof(int));
+            dt.Columns.Add("NGUYENNHAN", typeof(string));
             return dt;
         }
     }
