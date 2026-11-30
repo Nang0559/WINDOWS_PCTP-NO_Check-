@@ -13,6 +13,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='112'
     THROW 52161,'Migration 112 must be applied before migration 114.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='016')
     THROW 52162,'Migration 016 order snapshots must be applied before migration 114.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='020')
+    THROW 52189,'Migration 020 canonical QR streams must be applied before migration 114.',1;
 IF OBJECT_ID(N'dbo.FVN_DeliveryTmpLine',N'U') IS NULL
     THROW 52163,'dbo.FVN_DeliveryTmpLine is missing.',1;
 GO
