@@ -176,12 +176,13 @@ namespace PCTP.Modules.GiaoHangKhach
         public string CatalogNo { get; private set; }
         public string SourceKind { get; private set; }
         public string QtyConversion { get; private set; }
+        public int CatalogCount { get; private set; }
         public bool IsUsable { get { return string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase); } }
 
-        public StockPartCandidate(string customerPartNo, string stockPartNo, string catalogNo, string sourceKind, string qtyConversion)
+        public StockPartCandidate(string customerPartNo, string stockPartNo, string catalogNo, string sourceKind, string qtyConversion, int catalogCount = 1)
         {
             CustomerPartNo = customerPartNo; StockPartNo = stockPartNo; CatalogNo = catalogNo;
-            SourceKind = sourceKind; QtyConversion = qtyConversion ?? "UNKNOWN";
+            SourceKind = sourceKind; QtyConversion = qtyConversion ?? "UNKNOWN"; CatalogCount = catalogCount;
         }
     }
 }
