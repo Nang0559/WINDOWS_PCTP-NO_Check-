@@ -203,6 +203,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/102_MES_StockPartCandidatesOfCustomerPart.sql" Link="102_StockPartCandidates.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/103_MES_DeliveryPartCheckConversionGuard.sql" Link="103_DeliveryPartCheckConversionGuard.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/104_MES_DeliveryPartIfsOnlyAndRetireComparePart.sql" Link="104_MES_DeliveryPartIfsOnlyAndRetireComparePart.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/105_MES_DeliveryPartKeysOnSave.sql" Link="105_MES_DeliveryPartKeysOnSave.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DocQRScanEngine.cs" Link="DocQRScanEngine.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Configuration/GiaoHangKhachConfiguration.cs" Link="GiaoHangKhachConfiguration.giaodb.source.cs" CopyToOutputDirectory="PreserveNewest" />
