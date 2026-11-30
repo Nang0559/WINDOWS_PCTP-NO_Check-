@@ -1,7 +1,7 @@
 # Delivery part-code standard (IFS / FCC / customer label)
 
 Status: normative application and data contract for delivery validation, stock allocation, delivery persistence and LOT genealogy.
-Applies to Site-scoped delivery flows after migrations 097–104.
+Applies to Site-scoped delivery flows after migrations 097–106.
 
 ## 1. The three identifiers are different
 
@@ -11,26 +11,25 @@ Applies to Site-scoped delivery flows after migrations 097–104.
 | Catalog No. | `SALES_PART.CATALOG_NO` | IFS Sales Part identifier; defines the commercial part / sales-unit context | Persist as `CatalogNo` when the selected customer cross-reference identifies one Sales Part. It is **not** the factory inventory code and is not the code read from the FCC item label. |
 | Factory Part No. | `SALES_PART.PART_NO` → `INVENTORY_PART.PART_NO` | Factory's inventory part code | Code printed/read from the FCC factory item label. Persist as `PartNo`; key stock, LOT, FIFO, Slot, movement and material-lot genealogy by `(SiteCode, PartNo)`. |
 
-IFS mirror tables: `IFS.FVN_SalesPartCrossReference`, `IFS.FVN_SalesPart`, `IFS.FVN_InventoryPart`. Use the active Site and CustomerNo; never resolve across sites or customers.
+IFS mirror tables: `IFS.FVN_SalesPartCrossReference`, `IFS.FVN_SalesPart`, `IFS.FVN_InventoryPart`. Use the active Site and CustomerNo; never resolve across sites or customers. IFS remains the authoritative source for CustomerPartNo → CatalogNo → default Inventory Part. Additional approved factory variants are maintained only in `MES.FVN_SalesPartInventoryVariant` (SiteCode, CatalogNo, InventoryPartNo, IsActive); IFS synchronization does not write this MES-owned table.
 
 ## 2. Label scanning contract
 
 - The customer label contributes `CustomerPartNo` (the customer code).
 - The FCC factory label contributes `FactoryPartNo` (the factory Inventory Part code).
 - Do not treat the FCC code as `CatalogNo`. CatalogNo is a separate IFS Sales Part key.
-- The scan check is a membership test: the scanned FCC factory code must be one of the factory Inventory Parts linked to that customer part through the active IFS Cross Reference → Sales Part chain.
+- The scan check is a membership test: the scanned FCC factory code must be in the allowed factory-part set produced by active IFS Cross Reference → Sales Part → default Inventory Part, plus active MES variants for the resolved CatalogNo.
 - Comparison normalization is for matching only: trim, remove hyphens and spaces, then compare case-insensitively. Keep the original code for display and persistence; do not rewrite the printed/received label value to the normalized string.
-- Never select a candidate with `TOP 1`, by minimum code, or by whichever candidate happens to appear first.
+- Never select a candidate with `TOP 1`, by minimum code, or by whichever candidate happens to appear first. If several allowed factory parts exist, the FCC factory label is the selection step.
 
 ## 3. Variant and shortage rules
 
 One customer code may map to several factory Inventory Parts (different Sales Parts / product variants).
 
-- One delivery line is allocated to exactly one factory part.
-- Do **not** add stock from different factory parts to make a line appear sufficient.
-- The order shortage display may estimate a variant by assigning the line to one candidate with the greatest usable on-hand quantity. It must consume only that selected candidate's simulated stock. If that variant cannot cover the line, the remainder is shortage; another variant's balance is not added.
-- The scanned FCC factory code selects the actual variant before posting.
-- FIFO is evaluated within the selected factory part and Site.
+- One delivery line is fulfilled by one actual factory PartNo; variants are never mixed on one LOT/stock movement.
+- During order loading and shortage preview, available stock may be summed across the full allowed candidate set to show aggregate supply availability. This is a planning indicator only; it does not assign or confirm the actual factory variant.
+- The FCC factory code selects the actual variant before posting. After selection, validate availability and deduct stock only for that exact PartNo. If that variant is short, stop/report the exact shortage; do not silently switch to another variant.
+- FIFO is evaluated within the selected factory PartNo and Site.
 - A candidate with conversion `REQUIRED` or `UNKNOWN` is not usable for stock deduction until the conversion is confirmed. Validation returns `MATCH_CONVERSION` and fails closed.
 
 ## 4. Saved delivery row and LOT keys
@@ -46,7 +45,7 @@ For `dbo.FVN_LUUPHIEUGIAOHANG`:
 | `PartNo` | Factory Inventory Part `PART_NO`, not CustomerPartNo and not CatalogNo |
 | `PartSource` | `CROSS_REF` or `DIRECT_INVENTORY` (the latter only if no active cross-reference exists and the customer code itself is an IFS Inventory Part) |
 
-Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table. Migration 105 resolves these keys after each saved-row insert/change and clears stale keys when IFS resolution is ambiguous.
+Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table. Migration 105 initially resolves these keys. Migration 106 supersedes its resolver/trigger: if one factory PartNo is allowed it can be assigned; if several exist, no PartNo is guessed. A PartNo already selected by the FCC/LOT path is retained only when it belongs to the current allowed set, and CatalogNo is stored only when the selected factory part maps unambiguously.
 
 Delivery LOT detail `dbo.FVN_LUUPHIEUGIAOHANG_Lot.PartNo` and `MES.FVN_MaterialLot.PartNo` are factory part keys. A material-lot link is valid only for the same `SiteCode + PartNo`.
 
@@ -68,8 +67,8 @@ Only `MATCH` is success. No `tbl_QR_ComparePart` lookup and no direct string equ
 2. Apply 098–103 in their required order where not already applied; 100 requires 095 + 097, 101 requires 097 + 100, 102 requires 101, 103 requires 102.
 3. Apply 104 after 103. It drops the legacy reconcile view, renames `dbo.tbl_QR_ComparePart` to `dbo.FVN_Archive_QR_ComparePart` (preserves rows), and replaces `MES.fn_FVN_DeliveryPartCheck`.
 4. Apply 105 after 100 and 104. It automatically resolves saved header keys after insert/update; ambiguous results clear stale `CatalogNo` / `PartNo`.
-5. Deploy the application commit that uses IFS only.
-6. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
+6. Deploy the application commit that uses IFS only.
+7. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
 
 ## 7. Diagnostics
 
@@ -91,3 +90,14 @@ ORDER BY SiteCode, CustomerNo, CustomerPartNo, StockPartNo;
 ```
 
 Before posting, verify that the scanned FCC code equals the selected `PartNo` after the documented normalization and that conversion status is `NONE`.
+
+
+MES variant mapping audit:
+
+```sql
+SELECT SiteCode, CatalogNo, FactoryPartNo, MappingSource, IsAvailable, IsActive, Reason
+FROM MES.vw_FVN_SalesPartInventoryVariantAdmin
+ORDER BY SiteCode, CatalogNo, MappingSource, FactoryPartNo;
+```
+
+Manage only additional variants in `MES.FVN_SalesPartInventoryVariant`. Do not insert the IFS default as a variant; the resolver already includes it. Variant rows must reference an existing IFS Sales Part and Inventory Part at the same Site. Mark a row inactive rather than deleting its audit history.
