@@ -12,6 +12,7 @@ Applies to Site-scoped delivery flows after migrations 097–106.
 | Factory Part No. | `SALES_PART.PART_NO` → `INVENTORY_PART.PART_NO` | Factory's inventory part code | Code printed/read from the FCC factory item label. Persist as `PartNo`; key stock, LOT, FIFO, Slot, movement and material-lot genealogy by `(SiteCode, PartNo)`. |
 
 The resolver is Site- and CustomerNo-scoped. It must never search Cross References belonging to another customer. If CustomerNo is missing, stop and report a configuration error.
+A direct Inventory Part code without a unique IFS Sales Part/CatalogNo is diagnostic only; it is not a usable delivery mapping. Add the customer Cross Reference and Sales Part in IFS before scanning or posting.
 
 IFS mirror tables: `IFS.FVN_SalesPartCrossReference`, `IFS.FVN_SalesPart`, `IFS.FVN_InventoryPart`. Use the active Site and CustomerNo; never resolve across sites or customers. IFS remains the authoritative source for CustomerPartNo → CatalogNo → default Inventory Part. Additional approved factory variants are maintained only in `MES.FVN_SalesPartInventoryVariant` (SiteCode, CatalogNo, InventoryPartNo, IsActive); IFS synchronization does not write this MES-owned table.
 
