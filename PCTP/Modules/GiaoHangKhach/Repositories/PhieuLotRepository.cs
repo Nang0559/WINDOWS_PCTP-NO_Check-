@@ -216,19 +216,42 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         public DataTable GetDanhSachLotTuKho(string maHang)
         {
-            // maHang là mã KHÁCH (phiếu / đơn); vFVN_STOCKTP.PART là mã NHÀ MÁY. Không tra được / nhiều mã nhà máy / cần quy đổi
-            // đơn vị thì không đoán: danh sách rỗng (PART = NULL không khớp dòng nào) và ghi cảnh báo.
-            StockPartResolution stockRes = new DeliveryStockPartResolver().Resolve(_site.SiteCode, null, maHang);
-            if (!stockRes.IsUsable)
-                System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + stockRes.Message);
+            // MAHANG là mã KHÁCH; hiển thị LOT từ toàn bộ tập PartNo hợp lệ.
+            // Chọn LOT không tự chốt biến thể; FCC scan xác nhận PartNo thực tế.
+            var resolver = new DeliveryStockPartResolver();
+            var candidates = resolver.ResolveCandidates(_site.SiteCode, null, maHang)
+                .Where(x => x.IsUsable)
+                .Select(x => x.StockPartNo)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + resolver.Resolve(_site.SiteCode, null, maHang).Message);
+                return new DataTable();
+            }
+
             const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
+            var names = new List<string>();
+            var parameters = new List<SqlParameter>
+            {
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode }
+            };
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string name = "@part" + i;
+                names.Add(name);
+                parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, 100) { Value = candidates[i] });
+            }
+
             string sql = $@"
 ;WITH StockLot AS
 (
     SELECT PART, LEFT(LOT, {keyLen}) AS LOTKEY, MIN(LOT) AS LOTDISPLAY,
            SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
     FROM dbo.vFVN_STOCKTP
-    WHERE SiteCode = @site AND PART = @ma AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
+    WHERE SiteCode = @site AND PART IN ({string.Join(",", names)})
+      AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
     GROUP BY PART, LEFT(LOT, {keyLen})
 ),
 Fifo AS
@@ -242,8 +265,8 @@ Fifo AS
 )
 SELECT LOTDISPLAY AS LOT, SLCONLAI, SLXUAT, PART, NAME, FIFO_RANK,
        CAST(1 AS bit) AS FIFO_REQUIRED
-FROM Fifo ORDER BY FIFO_RANK;";
-            return Db.LoadData(sql, new SqlParameter("@ma", SqlDbType.NVarChar, 100) { Value = stockRes.IsUsable ? (object)stockRes.StockPartNo : DBNull.Value }, new SqlParameter("@site", _site.SiteCode));
+FROM Fifo ORDER BY PART, FIFO_RANK;";
+            return Db.LoadData(sql, parameters.ToArray());
         }
 
         public DataTable TakeLotYMVN(string tmpTable, string docQRTable, bool isLoaiSP)
