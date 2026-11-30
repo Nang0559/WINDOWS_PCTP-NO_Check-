@@ -120,7 +120,7 @@ BEGIN
                    OR LEN(ISNULL(NOTE,N''))>250 OR LEN(ISNULL(PO_NO,N''))>200
                    OR LEN(ISNULL(PO_ITEM,N''))>200 OR LEN(ISNULL(CATALOG_NO,N''))>100
                    OR (NULLIF(LTRIM(RTRIM(ADDNM)),N'''') IS NOT NULL AND TRY_CONVERT(int,ADDNM) IS NULL)
-                   OR (NULLIF(LTRIM(RTRIM(HOP)),N'''') IS NOT NULL AND TRY_CONVERT(int,HOP) IS NULL))
+                   OR (NULLIF(LTRIM(RTRIM(HOP)),N'''') IS NOT NULL AND TRY_CONVERT(int,HOP) IS NULL)
                    )
           THROW 52198,N'IFS snapshot có trường vượt độ dài staging hoặc ADDNM/HOP không hợp lệ; không nạp dữ liệu bị cắt.',1;
 
