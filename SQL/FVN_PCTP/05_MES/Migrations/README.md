@@ -738,7 +738,7 @@ Migration 106 replaces `MES.fn_FVN_StockPartCandidates` so it returns the IFS
 default plus active MES variants, replaces `MES.fn_FVN_DeliveryPartCheck` so
 the FCC factory label is validated against that set (including conversion and
 normalized-code collision guards), and recreates `MES.vw_FVN_StockPartVariants`.
-The save-time resolver requires explicit `CustomerCode` on the delivery row and never uses a minimum/first CustomerNo fallback. The FCC scan is also checked against the selected LOT's actual `PART` in
+The save-time resolver requires explicit `CustomerCode` on the delivery row and never uses a minimum/first CustomerNo fallback. A direct Inventory Part fallback without a unique `CatalogNo` is rejected for FCC validation and posting; complete the IFS Cross Reference / Sales Part instead. The FCC scan is also checked against the selected LOT's actual `PART` in
 `dbo.vFVN_STOCKTP`. The save-time LOT resolver derives header `PartNo` from the
 selected StockTP LOT(s), requires one PartNo per delivery row, and checks that
 factory part against the customer → Sales Part candidate set. When a matching
