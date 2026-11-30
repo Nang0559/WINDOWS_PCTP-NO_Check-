@@ -14,6 +14,7 @@ namespace PCTP.Modules.GiaoHangKhach
         public const string Ambiguous = "AMBIGUOUS";
         public const string InventoryPartMissing = "INVENTORY_PART_MISSING";
         public const string NotFound = "NOT_FOUND";
+        public const string CustomerRequired = "CUSTOMER_REQUIRED";
 
         public string CustomerPartNo { get; private set; }
         public string ResolveStatus { get; private set; }
@@ -43,6 +44,8 @@ namespace PCTP.Modules.GiaoHangKhach
                 string code = CustomerPartNo ?? string.Empty;
                 switch (ResolveStatus)
                 {
+                    case CustomerRequired:
+                        return "Chưa cấu hình CustomerNo cho Site. Không được tra mã khách qua Cross Reference của khách hàng khác.";
                     case Unique:
                         if (string.Equals(QtyConversion, "REQUIRED", StringComparison.OrdinalIgnoreCase))
                             return "Mã khách " + code + " tra ra mã nhà máy " + StockPartNo + " nhưng đơn vị / hệ số quy đổi khác 1. " +
