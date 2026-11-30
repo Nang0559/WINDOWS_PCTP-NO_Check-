@@ -222,11 +222,16 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         /// <summary>
-        /// MATCH / MISMATCH / MATCH_CONVERSION / NOT_FOUND / ERROR.
+        /// MATCH / MISMATCH / MATCH_CONVERSION / NOT_FOUND / NO_SALES_PART / CATALOG_AMBIGUOUS / ERROR.
         /// Mọi trạng thái ngoài MATCH đều fail-closed, không được trừ tồn.
         /// CustomerPartNo và FactoryPartNo được chuẩn hóa trong hàm IFS: bỏ dấu gạch ngang,
         /// khoảng trắng và so sánh không phân biệt hoa thường.
         /// </summary>
+        public string GetDeliveryPartCheckStatus(string customerPartNo, string factoryPartNo)
+        {
+            return CheckDeliveryPartWithIfs(customerPartNo, factoryPartNo);
+        }
+
         private string CheckDeliveryPartWithIfs(string maHvn, string maFcc)
         {
             if (string.IsNullOrWhiteSpace(_cfg.CustomerNo) || string.IsNullOrWhiteSpace(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode))
