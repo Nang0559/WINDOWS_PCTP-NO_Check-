@@ -111,15 +111,15 @@ WHERE SiteCode = @site
   AND LEN(ISNULL(LOT, '')) >= 13
 GROUP BY PART, CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END
 ORDER BY
-    LEFT(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 6),
-    CASE SUBSTRING(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 12, 1)
+    LEFT(LOTKEY, 6),
+    CASE SUBSTRING(LOTKEY, 12, 1)
         WHEN '0' THEN 0
         WHEN '1' THEN 1
         WHEN '2' THEN 2
         WHEN '3' THEN 3
         ELSE 9
     END,
-    CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END;",
+    LOTKEY;",
                     new SqlParameter("@ma", stockPart));
 
                 var fifo = fifoRows.AsEnumerable()
