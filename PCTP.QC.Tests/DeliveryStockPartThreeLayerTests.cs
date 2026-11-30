@@ -185,7 +185,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         string repository = Read("DocQRRepository.source.cs");
 
         // All FCC formats (SP, standard, YMVN, six-part and total-label) share the same fail-closed check.
-        Assert.True(Regex.Matches(scan, @"ValidateFactoryPartLot\\(").Count >= 6);
+        Assert.True(Regex.Matches(scan, @"ValidateFactoryPartLot\(").Count >= 6);
         Assert.Contains("_repo.CheckFactoryPartLot(factoryPartNo, lotNo)", scan);
 
         // Composite LOTs are parsed using the shared LOT parser and each token must identify one MES LOT.
