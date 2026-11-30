@@ -308,7 +308,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.True(yamahaStart >= 0 && yamahaEnd > yamahaStart);
         Assert.DoesNotContain("KiemTraCustomerPartQuantity", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
         Assert.Contains("GetDeliveryPartCheckStatus(part, last.MaHangFCC)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
-        Assert.Contains("ResolveCustomerPartForFactoryPart(last.MaHangFCC, TmpTable)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
+        Assert.Contains("KiemTraCustomerPartInOrder(part, order, TmpTable)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
     }
 
     [Fact]
