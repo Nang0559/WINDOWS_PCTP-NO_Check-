@@ -203,61 +203,21 @@ namespace PCTP.Infrastructure.Repositories
                 : pending.ToString().Trim();
             if (string.IsNullOrWhiteSpace(maFcc)) return false;
 
-            // Chế độ IFS (appSettings PCTP.DeliveryPartCompare = IFS): mã khách -> Sales Part -> Inventory Part của IFS (migration 097/098).
-            // MATCH / MISMATCH do IFS quyết định; NOT_FOUND (IFS chưa có cross reference) hoặc lỗi truy vấn thì rơi về bảng cũ bên dưới.
-            // Mặc định LEGACY: chỉ bật sau khi MES.vw_FVN_ComparePartReconcile không còn dòng IFS_DIFFERENT.
+            // Tem khách chứa CustomerPartNo; tem FCC chứa FactoryPartNo (IFS Inventory Part).
+            // Sales Part / Cross Reference của IFS là nguồn ánh xạ duy nhất. Không fallback ComparePart,
+            // cũng không chấp nhận so khớp trực tiếp khi IFS không trả lời.
             string ifsStatus = CheckDeliveryPartWithIfs(maHvn, maFcc);
-            if (ifsStatus == "MATCH") return true;
-            // MISMATCH: tem FCC không thuộc tập mã nhà máy hợp lệ của mã khách. MATCH_CONVERSION (migration 103): tem thuộc tập nhưng biến thể
-            // cần / chưa rõ quy đổi đơn vị -> từ chối, không trừ tồn khi chưa xác nhận công thức quy đổi.
-            if (ifsStatus == "MISMATCH" || ifsStatus == "MATCH_CONVERSION") return false;
-
-            // Nếu mã FCC có ComparePart đang hoạt động, chỉ chấp nhận một trong
-            // các PartNo được ánh xạ chính xác tới FCC đó. Không dùng TOP 1 vì
-            // một PartNo có thể có nhiều mã FCC và một FCC có thể có nhiều alias.
-            object mappedCount = _sql.ExecuteScalar(
-                _sql.B7R2_FCCdb,
-                @"SELECT COUNT(*)
-                  FROM tbl_QR_ComparePart
-                  WHERE IsActive = 1 AND PartNoCompare = @Fcc",
-                new[] { new SqlParameter("@Fcc", SqlDbType.NVarChar, 100) { Value = maFcc } });
-            int count = mappedCount == null || mappedCount == DBNull.Value
-                ? 0
-                : Convert.ToInt32(mappedCount);
-
-            if (count > 0)
-            {
-                object exactMapping = _sql.ExecuteScalar(
-                    _sql.B7R2_FCCdb,
-                    @"SELECT COUNT(*)
-                      FROM tbl_QR_ComparePart
-                      WHERE IsActive = 1
-                        AND PartNoCompare = @Fcc
-                        AND REPLACE(LTRIM(RTRIM(PartNo)), '-', '') = @Hvn",
-                    new[]
-                    {
-                        new SqlParameter("@Fcc", SqlDbType.NVarChar, 100) { Value = maFcc },
-                        new SqlParameter("@Hvn", SqlDbType.NVarChar, 100) { Value = maHvn.Trim().Replace("-", "") }
-                    });
-                return exactMapping != null && exactMapping != DBNull.Value
-                    && Convert.ToInt32(exactMapping) > 0;
-            }
-
-            // Tương thích dữ liệu cũ chưa cấu hình ComparePart: so khớp trực tiếp.
-            return maFcc.Replace("-", "").Replace(" ", "")
-                .Equals(maHvn.Trim().Replace("-", "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+            return string.Equals(ifsStatus, "MATCH", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool UseIfsPartCompare()
-        {
-            string mode = System.Configuration.ConfigurationManager.AppSettings["PCTP.DeliveryPartCompare"];
-            return string.Equals((mode ?? string.Empty).Trim(), "IFS", StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>MATCH / MISMATCH / MATCH_CONVERSION / NOT_FOUND từ MES.fn_FVN_DeliveryPartCheck; null khi chế độ LEGACY hoặc không hỏi được IFS.</summary>
+        /// <summary>
+        /// MATCH / MISMATCH / MATCH_CONVERSION / NOT_FOUND / ERROR.
+        /// Mọi trạng thái ngoài MATCH đều fail-closed, không được trừ tồn.
+        /// CustomerPartNo và FactoryPartNo được chuẩn hóa trong hàm IFS: bỏ dấu gạch ngang,
+        /// khoảng trắng và so sánh không phân biệt hoa thường.
+        /// </summary>
         private string CheckDeliveryPartWithIfs(string maHvn, string maFcc)
         {
-            if (!UseIfsPartCompare()) return null;
             try
             {
                 object status = _sql.ExecuteScalar(
@@ -271,11 +231,14 @@ namespace PCTP.Infrastructure.Repositories
                         new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = maFcc.Trim() }
                     });
                 string text = status == null || status == DBNull.Value ? null : status.ToString();
-                return text == "MATCH" || text == "MISMATCH" || text == "MATCH_CONVERSION" ? text : null;
+                if (text == "MATCH" || text == "MISMATCH" || text == "MATCH_CONVERSION" || text == "NOT_FOUND")
+                    return text;
+                return "ERROR";
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return null;
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] IFS delivery-part check failed closed: " + ex);
+                return "ERROR";
             }
         }
 
