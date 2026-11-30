@@ -56,7 +56,7 @@ public sealed class DeliveryStockPartThreeLayerTests
     [Fact]
     public void MissingCustomerScopeFailsClosed()
     {
-        var result = StockPartResolution.CustomerRequired("C-1");
+        var result = StockPartResolution.CustomerScopeRequired("C-1");
         Assert.Equal(StockPartResolution.CustomerRequired, result.ResolveStatus);
         Assert.False(result.IsUsable);
         Assert.Contains("CustomerNo", result.Message);
