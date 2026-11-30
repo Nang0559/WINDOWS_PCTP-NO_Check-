@@ -223,8 +223,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string maHvn = parts[1].Replace(" ", "");
             if (!int.TryParse(parts[3], out int slTem)) return ScanResult.Fail("Số lượng tem không hợp lệ.");
             if (!KiemTraTrungTem(lotHvn)) return ScanResult.Fail("Trùng Tem!");
-            if (!_repo.KiemTraTemMa(maHvn, DocQRTable)) return ScanResult.Fail("Mã Hàng HVN không khớp với FCC!");
             int sttBan = _repo.GetMaxStt(DocQRTable);
+            DocQRCode pendingFcc = _repo.GetAll(DocQRTable)
+                .FirstOrDefault(x => x.STT == sttBan && string.IsNullOrWhiteSpace(x.LotHVN));
+            if (pendingFcc == null || string.IsNullOrWhiteSpace(pendingFcc.MaHangFCC))
+                return ScanResult.Fail("Không tìm thấy tem FCC đang chờ ghép với tem khách.");
+
+            string partCheckStatus = _repo.GetDeliveryPartCheckStatus(maHvn, pendingFcc.MaHangFCC);
+            if (!string.Equals(partCheckStatus, "MATCH", StringComparison.OrdinalIgnoreCase))
+                return ScanResult.Fail(DeliveryPartCheckMessage(partCheckStatus, maHvn, pendingFcc.MaHangFCC));
+
             if (!_repo.KiemTraTemSoLuong(maHvn, slTem, DocQRTable))
                 return ScanResult.SlKhongKhop(new DocQRCode { STT = sttBan, LotHVN = lotHvn, MaHangHVN = maHvn, SlTemHVN = slTem });
             if (!_repo.KiemTraCustomerPartQuantity(maHvn, slTem, DocQRTable, TmpTable))
@@ -306,6 +314,25 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_TONG"));
             return ScanResult.OK(item);
+        }
+
+        private static string DeliveryPartCheckMessage(string status, string customerPartNo, string factoryPartNo)
+        {
+            switch ((status ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "NOT_FOUND":
+                    return $"CustomerPartNo [{customerPartNo}] chưa có IFS Cross Reference/Sales Part cho khách hàng này.";
+                case "NO_SALES_PART":
+                    return $"CustomerPartNo [{customerPartNo}] chưa có Sales Part/CatalogNo. Không dùng trực tiếp Inventory Part làm mã khách.";
+                case "CATALOG_AMBIGUOUS":
+                    return $"CustomerPartNo [{customerPartNo}] không resolve được một CatalogNo duy nhất. Kiểm tra IFS Cross Reference/Sales Part.";
+                case "MATCH_CONVERSION":
+                    return $"CustomerPartNo [{customerPartNo}] cần quy đổi đơn vị sang Inventory Part [{factoryPartNo}]. Chưa xác nhận hệ số nên dừng giao.";
+                case "MISMATCH":
+                    return $"Inventory Part [{factoryPartNo}] trên tem FCC không thuộc mapping IFS/MES của CustomerPartNo [{customerPartNo}].";
+                default:
+                    return $"Không kiểm tra được mapping IFS cho CustomerPartNo [{customerPartNo}] và Inventory Part [{factoryPartNo}]. Không giao khi IFS lỗi.";
+            }
         }
 
         /// <summary>Fail closed unless the scanned factory PartNo and every LOT token agree with MES genealogy.</summary>
