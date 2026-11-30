@@ -198,7 +198,7 @@ WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   )
 ORDER BY tmp.MAHANG, tmp.STT;",
                 new SqlParameter("@site", _site.SiteCode),
-                new SqlParameter("@customer", string.IsNullOrWhiteSpace(_customerNo) ? (object)DBNull.Value : _customerNo));
+                new SqlParameter("@customer", _customerNo));
 
             var invalidFactoryRows = selectedRows.AsEnumerable()
                 .Where(r => SafeInt(r["FactoryPartCount"]) != 1
