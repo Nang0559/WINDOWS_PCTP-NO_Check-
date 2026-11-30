@@ -465,6 +465,12 @@ BEGIN
                           WHERE u.SiteCode = @SiteCode AND u.DeliveryRowId = @DeliveryRowId
                             AND NULLIF(LTRIM(RTRIM(u.PartNo)), N'') IS NOT NULL)
             THROW 55486, N'Delivery LOT PartNo is not allowed by the customer-to-Sales-Part mapping. Check IFS/MES mapping and FCC label.', 1;
+
+        IF NULLIF(LTRIM(RTRIM(@Lot)), N'') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG AS u
+                      WHERE u.SiteCode = @SiteCode AND u.DeliveryRowId = @DeliveryRowId
+                        AND u.PartSource = 'CROSS_REF' AND NULLIF(LTRIM(RTRIM(u.CatalogNo)), N'') IS NULL)
+            THROW 55487, N'Factory PartNo was identified but Sales Part CatalogNo is ambiguous. Confirm IFS Sales Part mapping before delivery.', 1;
         FETCH NEXT FROM rowsToResolve INTO @SiteCode, @DeliveryRowId, @Lot;
     END;
     CLOSE rowsToResolve;
