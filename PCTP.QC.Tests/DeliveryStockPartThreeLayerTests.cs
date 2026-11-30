@@ -137,6 +137,12 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("LotCodeHelper.GetSearchKey(lotPart)", fifo);
         Assert.Contains("new SqlParameter(\"@ma\", stockPart)", fifo);
 
+        string legacyFifo = Read("PhieuValidationRepository.source.cs");
+        Assert.Contains("ResolveFactoryPartForLot(", legacyFifo);
+        Assert.Contains("enforced.Contains(x.FactoryPartNo)", legacyFifo);
+        Assert.Contains("CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20)", legacyFifo);
+        Assert.Contains("LotCodeHelper.GetSearchKey(lotPart)", legacyFifo);
+
         string orders = Read("TableOrderRepo.source.cs");
         Assert.Contains("resolver.StockOnHand(site", orders);
         Assert.DoesNotContain("AND part = @MaHang", orders);
