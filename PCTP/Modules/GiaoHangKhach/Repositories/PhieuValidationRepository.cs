@@ -51,30 +51,34 @@ ORDER BY tmp.MAHANG, tmp.STT;");
                 StringComparer.OrdinalIgnoreCase);
 
             var resolvedRows = selectedRows.AsEnumerable()
-                .Select(r => new
+                .Select(r =>
                 {
-                    Row = r,
-                    FactoryPartNo = resolver.ResolveFactoryPartForLot(
-                        AmbientSiteCode,
-                        r["LotDaChon"]?.ToString() ?? string.Empty)
+                    string customerPart = (r["MaHang"]?.ToString() ?? string.Empty).Trim();
+                    string factoryPart = resolver.ResolveFactoryPartForLot(
+                        AmbientSiteCode, r["LotDaChon"]?.ToString() ?? string.Empty);
+                    bool allowed = !string.IsNullOrWhiteSpace(factoryPart)
+                        && resolver.ResolveCandidates(AmbientSiteCode, _customerNo, customerPart)
+                            .Any(x => x != null && x.IsUsable
+                                && string.Equals(x.StockPartNo, factoryPart, StringComparison.OrdinalIgnoreCase));
+                    return new { Row = r, FactoryPartNo = factoryPart, IsAllowed = allowed };
                 })
                 .ToList();
 
-            foreach (var unresolved in resolvedRows.Where(x => string.IsNullOrWhiteSpace(x.FactoryPartNo)))
+            foreach (var unresolved in resolvedRows.Where(x => !x.IsAllowed))
             {
                 result.Add(new FifoViolation
                 {
                     Stt = SafeInt(unresolved.Row["STT"]),
                     MaHang = (unresolved.Row["MaHang"]?.ToString() ?? string.Empty).Trim(),
                     LotDaChon = unresolved.Row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
-                    LotDungRaPhaiChon = string.Empty,
+                    LotDungRaPhaiChon = "LOT chưa xác định duy nhất PartNo hoặc PartNo không thuộc mapping IFS/MES của mã khách",
                     SlotIdDungRaPhaiChon = 0,
                     SoLuong = SafeInt(unresolved.Row["SoLuong"])
                 });
             }
 
             foreach (var partGroup in resolvedRows
-                .Where(x => !string.IsNullOrWhiteSpace(x.FactoryPartNo) && enforced.Contains(x.FactoryPartNo))
+                .Where(x => x.IsAllowed && enforced.Contains(x.FactoryPartNo))
                 .GroupBy(x => x.FactoryPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase))
             {
                 string maHang = partGroup.Key;
