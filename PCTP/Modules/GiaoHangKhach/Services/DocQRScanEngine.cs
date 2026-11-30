@@ -159,8 +159,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string fccPart = (last.MaHangFCC ?? "").Replace("-", "").Replace(" ", "").Trim().ToUpperInvariant();
             string temPart = (part ?? "").Replace("-", "").Replace(" ", "").Trim().ToUpperInvariant();
             if (fccPart != temPart) return ScanResult.Fail("Mã Hàng HVN không khớp với FCC!");
-            if (!_repo.KiemTraCustomerPartQuantity(part, qty, table, TmpTable))
-                return ScanResult.Fail($"Tổng số lượng mã khách [{part}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
 
             // Q on the Yamaha card is the TOTAL ORDERED quantity (e.g. 700), not the box quantity (e.g. 5),
             // so it is stored but not compared with the FCC tem quantity (same as legacy YMVNDOCQRCODE).
@@ -274,8 +272,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             for (int j = vtor; j < rawQr.Length; j++) if (rawQr[j] == 'Q') { slTem = int.Parse(rawQr.Substring(j + 1, 6)); break; }
             if (!kiemTraMa(partNo)) return ScanResult.Fail($"Mã hàng YMVN {partNo} không có trong phiếu!");
             if (!kiemTraSl(partNo, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
-            if (!_repo.KiemTraCustomerPartQuantity(partNo, slTem, DocQRTable, TmpTable))
-                return ScanResult.Fail($"Tổng số lượng mã khách [{partNo}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable);
             var item = new DocQRCode { STT = sttBan, LotHVN = oderNo, MaHangHVN = partNo, SlTemHVN = slTem, KetQua = "OK" };
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
