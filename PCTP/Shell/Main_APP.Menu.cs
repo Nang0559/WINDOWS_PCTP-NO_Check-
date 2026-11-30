@@ -220,6 +220,7 @@ namespace PCTP
             };
             _menuIfsMap.Elements.Add(CreateFlowItem(ModuleFlowCatalog.Master));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
             // Thứ tự khai báo dữ liệu gốc (mỗi bước chỉ chọn mã đã khai báo ở bước trước): ① → ② → ③ → ④.
@@ -831,6 +832,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormIfsMapCenter(site),
                     "IfsMapCenter:" + site);
             }, "Trung tâm đồng bộ & Map IFS");
+        }
+
+        /// <summary>Quản lý các Inventory Part biến thể do MES cho phép giao theo CatalogNo; IFS default vẫn do IFS quản lý.</summary>
+        private void OpenSalesPartInventoryVariant(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.IFS_MAP_CENTER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormSalesPartInventoryVariant(site),
+                    "SalesPartInventoryVariant:" + site);
+            }, "Quản lý biến thể Inventory Part theo Sales Part");
         }
 
         /// <summary>Map Kho PCTP (dbo.FVN_Warehouse) ↔ Kho IFS của một Site. Quyền WAREHOUSE.WAREHOUSE_IFS_MAP (VIEW/EDIT + SITE).</summary>
