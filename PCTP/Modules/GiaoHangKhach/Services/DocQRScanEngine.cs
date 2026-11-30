@@ -90,10 +90,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHangThuc, slTem))
                 return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!\nHãy kiểm tra lại phiếu.");
-            if (!_repo.KiemTraCustomerPartQuantity(maHangThuc, slTem, DocQRTable, TmpTable))
-                return ScanResult.Fail($"Tổng số lượng mã khách [{maHangThuc}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            string customerPartNo = _repo.ResolveCustomerPartForFactoryPart(maHangThuc, TmpTable);
+            if (string.IsNullOrWhiteSpace(customerPartNo))
+                return ScanResult.Fail($"Mã nhà máy FCC [{maHangThuc}] không ánh xạ duy nhất tới CustomerPartNo trên đơn. Không tự đoán mã khách.");
+            if (!_repo.KiemTraCustomerPartQuantity(customerPartNo, slTem, DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{customerPartNo}] vượt số lượng trên đơn.");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
-            var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = maHangThuc, SlTemHVN = slTem, KetQua = "OK", Gio = "" };
+            var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHangThuc, MaFCC = maHangThuc, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = customerPartNo, SlTemHVN = slTem, KetQua = "OK", Gio = "" };
             _repo.InsertFCC(item, DocQRTable);
             _repo.UpdateHVN(item, DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_SP"));
@@ -292,10 +295,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (KiemTraTrungTemTong(lotFcc, soPhieu)) return ScanResult.Fail($"Trùng phiếu!\nLot: [{lotFcc}]\nSố phiếu: [{soPhieu}]");
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!");
-            if (!_repo.KiemTraCustomerPartQuantity(maHang, slTem, _cfg.Delivery.DocQRTable, TmpTable))
-                return ScanResult.Fail($"Tổng số lượng mã khách [{maHang}] vượt số lượng trên đơn hoặc mã khách không có trên đơn.");
+            string customerPartNo = _repo.ResolveCustomerPartForFactoryPart(maHang, TmpTable);
+            if (string.IsNullOrWhiteSpace(customerPartNo))
+                return ScanResult.Fail($"Mã nhà máy FCC [{maHang}] không ánh xạ duy nhất tới CustomerPartNo trên đơn. Không tự đoán mã khách.");
+            if (!_repo.KiemTraCustomerPartQuantity(customerPartNo, slTem, _cfg.Delivery.DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng số lượng mã khách [{customerPartNo}] vượt số lượng trên đơn.");
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable) + 1;
-            var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = maHang, SlTemHVN = slTem, KetQua = "OK", Gio = "", SoPhieu = soPhieu };
+            var item = new DocQRCode { STT = sttBan, LotFCC = lotFcc, MaHangFCC = maHang, MaFCC = maHang, SlTemFCC = slTem, LotHVN = lotFcc, MaHangHVN = customerPartNo, SlTemHVN = slTem, KetQua = "OK", Gio = "", SoPhieu = soPhieu };
             _repo.InsertFCC(item, _cfg.Delivery.DocQRTable);
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "FCC_TONG"));
