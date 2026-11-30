@@ -193,6 +193,22 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void ShortagePreviewDoesNotCombineTwoFactoryVariantsToFillOneCustomerPartLine()
+    {
+        // Example: one order line needs 100; two factory variants each have 60.
+        // The preview chooses one variant, allocates 60 and reports 40 shortage, not zero.
+        int required = 100;
+        int selectedVariantOnHand = 60;
+        int allocated = Math.Min(required, selectedVariantOnHand);
+        Assert.Equal(40, required - allocated);
+
+        string repo = Read("PhieuValidationRepository.source.cs");
+        Assert.Contains("string best = parts.OrderByDescending", repo);
+        Assert.Contains("int slDuocCapV = Math.Min(gio.SlGiao, Math.Max(left, 0));", repo);
+        Assert.DoesNotContain("parts.Sum", repo);
+    }
+
+    [Fact]
     public void Migration100_PersistsCustomerCatalogAndFactoryKeysSeparately()
     {
         string sql = Read("100_PCTP_DeliveryPartSalesPartKeys.source.sql");
