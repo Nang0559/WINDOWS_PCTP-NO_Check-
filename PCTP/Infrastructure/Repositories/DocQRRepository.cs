@@ -254,57 +254,38 @@ namespace PCTP.Infrastructure.Repositories
 
             try
             {
-                var allocations = PCTP.Common.LotCodeHelper.ParseCompositeLotTolerant(lotNo, null);
-                if (allocations.Count == 0 || allocations.Any(x => !x.IsValid))
-                    return false;
-
-                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
-                if (string.IsNullOrWhiteSpace(siteCode))
-                    return false;
-
-                foreach (var allocation in allocations)
-                {
-                    string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(allocation.LotNo);
-                    if (string.IsNullOrWhiteSpace(lotKey) || lotKey.Length < PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY)
-                        return false;
-
-                    object raw = _sql.ExecuteScalar(
-                        _sql.B7R2_FCCdb,
-                        @"WITH exact AS
-                          (
-                              SELECT MaterialLotId, PartNo
-                              FROM MES.FVN_MaterialLot
-                              WHERE SiteCode = @Site AND LotNo = @LotKey
-                          ),
-                          matches AS
-                          (
-                              SELECT MaterialLotId, PartNo FROM exact
-                              UNION ALL
-                              SELECT m.MaterialLotId, m.PartNo
-                              FROM MES.FVN_MaterialLot AS m
-                              WHERE m.SiteCode = @Site
-                                AND NOT EXISTS (SELECT 1 FROM exact)
-                                AND LEFT(m.LotNo, LEN(@LotKey)) = @LotKey
-                          )
-                          SELECT CASE
-                              WHEN COUNT(DISTINCT MaterialLotId) = 1
-                               AND COUNT(DISTINCT PartNo) = 1
-                               AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MIN(PartNo))), N'-', N''), N' ', N'')) =
-                                   UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
-                              THEN 1 ELSE 0 END
-                          FROM matches",
-                        new[]
-                        {
-                            new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
-                            new SqlParameter("@LotKey", SqlDbType.NVarChar, 100) { Value = lotKey },
-                            new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() }
-                        });
-
-                    if (raw == null || raw == DBNull.Value || Convert.ToInt32(raw) != 1)
-                        return false;
-                }
-
-                return true;
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    @"WITH exactLot AS
+                      (
+                          SELECT DISTINCT s.PART
+                          FROM dbo.vFVN_STOCKTP AS s
+                          WHERE s.SiteCode = @Site AND s.LOT = @Lot AND ISNULL(s.SLCONLAI, 0) > 0
+                      ),
+                      lotParts AS
+                      (
+                          SELECT PART FROM exactLot
+                          UNION ALL
+                          SELECT DISTINCT s.PART
+                          FROM dbo.vFVN_STOCKTP AS s
+                          WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
+                            AND LEFT(s.LOT, CASE WHEN LEN(@Lot) >= 20 THEN 20 WHEN LEN(@Lot) >= 13 THEN 13 ELSE LEN(@Lot) END) =
+                                LEFT(@Lot, CASE WHEN LEN(@Lot) >= 20 THEN 20 WHEN LEN(@Lot) >= 13 THEN 13 ELSE LEN(@Lot) END)
+                            AND NOT EXISTS (SELECT 1 FROM exactLot)
+                      )
+                      SELECT CASE WHEN COUNT(DISTINCT PART) = 1
+                                      AND MAX(CASE WHEN UPPER(REPLACE(REPLACE(LTRIM(RTRIM(PART)), N'-', N''), N' ', N'')) =
+                                                        UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
+                                                   THEN 1 ELSE 0 END) = 1
+                                 THEN 1 ELSE 0 END
+                      FROM lotParts",
+                    new[]
+                    {
+                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
+                        new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() },
+                        new SqlParameter("@Lot", SqlDbType.NVarChar, 500) { Value = lotNo.Trim() }
+                    });
+                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
             }
             catch (Exception ex)
             {
@@ -312,7 +293,6 @@ namespace PCTP.Infrastructure.Repositories
                 return false;
             }
         }
-
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());
 
