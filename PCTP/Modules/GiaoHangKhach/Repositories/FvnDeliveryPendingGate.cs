@@ -142,14 +142,16 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 throw new InvalidOperationException("Canonical staging rows changed or are no longer pending; rollback delivery.");
 
             var expected = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int stagedQty = 0;
             foreach (DataRow row in rows.Rows)
             {
                 string partNo = Convert.ToString(row["PartNo"]).Trim();
                 int quantity = Convert.ToInt32(row["SOLUONG"]);
+                stagedQty = checked(stagedQty + quantity);
                 if (partNo.Length == 0 || quantity <= 0)
                     throw new InvalidOperationException("Canonical staging has invalid PartNo/quantity.");
                 int lotTotal = 0;
-                foreach (var token in ParseLotPayload(Convert.ToString(row["LOT"]))
+                foreach (var token in ParseLotPayload(Convert.ToString(row["LOT"])))
                 {
                     lotTotal = checked(lotTotal + token.Quantity);
                     AddQty(expected, partNo + "\u001f" + PCTP.Common.LotCodeHelper.GetSearchKey(token.LotNo), token.Quantity);
@@ -165,7 +167,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             if (expected.Count != actual.Count || expected.Any(x => !actual.ContainsKey(x.Key) || actual[x.Key] != expected[x.Key]))
                 throw new InvalidOperationException("Command LOT/Part allocation no longer matches canonical staging; rollback.");
-            int stagedQty = rows.AsEnumerable().Sum(r => Convert.ToInt32(r["SOLUONG"]));
             if (stagedQty != command.TotalQuantity)
                 throw new InvalidOperationException("Command quantity no longer matches canonical staging; rollback.");
         }
