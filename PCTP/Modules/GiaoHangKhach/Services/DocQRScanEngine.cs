@@ -254,8 +254,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private ScanResult ScanFCC_YMVN(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
         {
             string lotSl = parts[0].Trim();
-            // Mã FCC phải được đối chiếu nguyên bản với MAHANG trên phiếu.
-            // ComparePart chỉ được dùng ở bước kiểm tra tem HVN ghép với FCC.
+            // MAHANGFCC giữ nguyên Inventory Part trên tem FCC.
+            // Callback kiểm tra mã này thuộc tập factory part hợp lệ của CustomerPartNo trên đơn theo IFS/MES.
             string maHang = parts[1].Trim();
             if (!int.TryParse(parts[3].Trim(), out int slTem)) return ScanResult.Fail("Số lượng tem không hợp lệ.");
 
@@ -294,6 +294,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             for (int j = vtor; j < rawQr.Length; j++)
                 if (rawQr[j] == 'Q')
                 {
+                    if (j + 7 > rawQr.Length) return ScanResult.Fail("Mã QR YMVN thiếu số lượng.");
                     if (!int.TryParse(rawQr.Substring(j + 1, 6), out slTem))
                         return ScanResult.Fail("Số lượng trên tem YMVN không hợp lệ.");
                     break;
