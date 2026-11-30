@@ -28,7 +28,7 @@ SELECT o.ObjectName,
        o.CreatedBy
 FROM (VALUES
     (N'dbo.FVN_PCTPSite',                  '014'), (N'dbo.FVN_STOCKTP',        '015'),
-    (N'dbo.FVN_SlotLot',                   '015'), (N'dbo.vFVN_STOCKTP',       '015'),
+    (N'dbo.FVN_SlotLot',                   '015'), (N'dbo.FVN_Warehouse', '014'), (N'dbo.FVN_Rack', '014'), (N'dbo.FVN_Slot', '014'), (N'dbo.vFVN_STOCKTP',       '015'),
     (N'dbo.FVN_PartOperationalProfile',    '014'), (N'IFS.FVN_InventoryPart',  '012'),
     (N'MES.FVN_MaterialLot',               '002'), (N'MES.FVN_ProductionOrder','002/034'),
     (N'MES.FVN_InventoryBalance',          '002'), (N'MES.FVN_InventoryTransaction','002'),

@@ -15,13 +15,25 @@
 */
 SET NOCOUNT ON;
 GO
+DECLARE @missing nvarchar(max) = N'';
 IF DB_NAME() <> N'FVN_PCTP'
-   OR OBJECT_ID(N'dbo.vFVN_STOCKTP', N'V') IS NULL OR OBJECT_ID(N'dbo.FVN_SlotLot', N'U') IS NULL
-   OR OBJECT_ID(N'dbo.FVN_Slot', N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_Rack', N'U') IS NULL
-   OR OBJECT_ID(N'dbo.FVN_Warehouse', N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
+    SET @missing += N' [database must be FVN_PCTP]';
+ELSE IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
+    SET @missing += N' [MES.FVN_SchemaMigration]';
+ELSE
 BEGIN
-    RAISERROR(N'Migration 093 must run in FVN_PCTP after migrations 014, 015 and 076. Nothing was changed.', 16, 1);
+    /* 014 = FVN_PCTPSite / FVN_Warehouse / FVN_Rack / FVN_Slot, 015 = FVN_STOCKTP / FVN_SlotLot / vFVN_STOCKTP */
+    IF OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL   SET @missing += N' [dbo.FVN_PCTPSite (014)]';
+    IF OBJECT_ID(N'dbo.FVN_Warehouse', N'U') IS NULL  SET @missing += N' [dbo.FVN_Warehouse (014)]';
+    IF OBJECT_ID(N'dbo.FVN_Rack', N'U') IS NULL       SET @missing += N' [dbo.FVN_Rack (014)]';
+    IF OBJECT_ID(N'dbo.FVN_Slot', N'U') IS NULL       SET @missing += N' [dbo.FVN_Slot (014)]';
+    IF OBJECT_ID(N'dbo.FVN_SlotLot', N'U') IS NULL    SET @missing += N' [dbo.FVN_SlotLot (015)]';
+    IF OBJECT_ID(N'dbo.vFVN_STOCKTP', N'V') IS NULL   SET @missing += N' [dbo.vFVN_STOCKTP (015)]';
+END
+IF @missing <> N''
+BEGIN
+    DECLARE @msg nvarchar(2000) = N'Migration 093 prerequisites missing:' + @missing + N'. Nothing was changed. Run 05_MES/Diagnostics/094_PrerequisiteCheck.sql, apply the missing migrations in order, then re-run 093.';
+    RAISERROR(@msg, 16, 1);
     SET NOEXEC ON;
 END
 GO
