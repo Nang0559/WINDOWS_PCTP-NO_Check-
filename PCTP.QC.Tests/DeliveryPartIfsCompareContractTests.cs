@@ -58,5 +58,17 @@ namespace PCTP.QC.Tests
             Assert.Contains("'MATCH_CONVERSION'", Read("103_DeliveryPartCheckConversionGuard.source.sql"));
             Assert.Contains("IFS.FVN_InventoryPart", sql);
         }
+        [Fact]
+        public void Migration105_ResolvesSavedKeysAndClearsStaleAmbiguousFactoryPart()
+        {
+            string sql = Read("105_MES_DeliveryPartKeysOnSave.source.sql");
+            Assert.Contains("AFTER INSERT, UPDATE", sql);
+            Assert.Contains("MES.usp_FVN_DeliveryPartKey_Resolve", sql);
+            Assert.Contains("CatalogNo = @CatalogNo", sql);
+            Assert.Contains("PartNo = @PartNo", sql);
+            Assert.Contains("IF @PartCount <> 1 SET @PartNo = NULL", sql);
+            Assert.Contains("MigrationVersion = '104'", sql);
+        }
+
     }
 }
