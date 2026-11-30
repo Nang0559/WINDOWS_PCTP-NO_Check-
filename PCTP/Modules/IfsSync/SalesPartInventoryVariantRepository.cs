@@ -24,7 +24,7 @@ namespace PCTP.Modules.IfsSync
             AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
             return Query(@"
 SELECT SiteCode, CatalogNo, FactoryPartNo, MappingSource, IsAvailable, IsActive, Reason,
-       CreatedBy, UpdatedAtUtc
+       CreatedBy, ModifiedBy, UpdatedAtUtc
 FROM MES.vw_FVN_SalesPartInventoryVariantAdmin
 WHERE SiteCode = @SiteCode
 ORDER BY CatalogNo, MappingSource, FactoryPartNo;", site);
