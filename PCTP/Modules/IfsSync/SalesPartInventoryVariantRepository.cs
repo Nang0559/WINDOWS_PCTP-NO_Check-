@@ -38,6 +38,7 @@ ORDER BY CatalogNo, MappingSource, FactoryPartNo;", site);
 SELECT CatalogNo, InventoryPartNo AS DefaultFactoryPartNo
 FROM IFS.FVN_SalesPart
 WHERE SiteCode = @SiteCode AND IsPresentInIfs = 1
+  AND NULLIF(LTRIM(RTRIM(InventoryPartNo)), N'') IS NOT NULL
 ORDER BY CatalogNo;", site);
         }
 
