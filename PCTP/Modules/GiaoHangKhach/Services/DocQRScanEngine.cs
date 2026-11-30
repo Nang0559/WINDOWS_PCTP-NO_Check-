@@ -85,7 +85,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
             if (!kiemTraMa(maHangThuc))
-                return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+                return ScanResult.Fail("Mã nhà máy FCC không thuộc tập mã hợp lệ của mã khách trên đơn (IFS Cross Reference → Sales Part → Inventory Part + biến thể MES), hoặc hệ số quy đổi chưa được xác nhận. Kiểm tra mapping IFS/MES.");
             string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHangThuc, slTem))
@@ -109,7 +109,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
-            if (!kiemTraMa(maHangThuc)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            if (!kiemTraMa(maHangThuc)) return ScanResult.Fail("Mã nhà máy FCC không thuộc tập mã hợp lệ của mã khách trên đơn (IFS Cross Reference → Sales Part → Inventory Part + biến thể MES), hoặc hệ số quy đổi chưa được xác nhận. Kiểm tra mapping IFS/MES.");
             string lotError = ValidateFactoryPartLot(maHangThuc, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHangThuc, slTem)) return ScanResult.Fail("Số lượng bắn đang vượt quá số lượng giao!");
@@ -252,7 +252,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!string.IsNullOrEmpty(counter) && _repo.KiemTraTrungTemTong(lotFcc, counter, DocQRTable))
                 return ScanResult.Fail("Trùng Tem!");
 
-            if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            if (!kiemTraMa(maHang)) return ScanResult.Fail("Mã nhà máy FCC không thuộc tập mã hợp lệ của mã khách trên đơn (IFS Cross Reference → Sales Part → Inventory Part + biến thể MES), hoặc hệ số quy đổi chưa được xác nhận. Kiểm tra mapping IFS/MES.");
             string lotError = ValidateFactoryPartLot(maHang, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
@@ -287,7 +287,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string soPhieu = parts[4];
             if (!int.TryParse(parts[3], out int slTem)) return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = (_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear) ? NormalizeLotFCC_HTN(lotRaw) : lotRaw;
-            if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
+            if (!kiemTraMa(maHang)) return ScanResult.Fail("Mã nhà máy FCC không thuộc tập mã hợp lệ của mã khách trên đơn (IFS Cross Reference → Sales Part → Inventory Part + biến thể MES), hoặc hệ số quy đổi chưa được xác nhận. Kiểm tra mapping IFS/MES.");
             string lotError = ValidateFactoryPartLot(maHang, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
             if (KiemTraTrungTemTong(lotFcc, soPhieu)) return ScanResult.Fail($"Trùng phiếu!\nLot: [{lotFcc}]\nSố phiếu: [{soPhieu}]");
