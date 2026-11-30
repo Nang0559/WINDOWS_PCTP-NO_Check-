@@ -30,6 +30,11 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         private static string Q(string table) => "[dbo].[" + table + "]";
+        private static string NormalizeCode(string value)
+        {
+            return (value ?? string.Empty).Trim().Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
+        }
+
         private static string QValidated(string table)
         {
             if (string.IsNullOrWhiteSpace(table) || table.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '_')))
@@ -347,6 +352,54 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());
+
+        public string ResolveCustomerPartForFactoryPart(string factoryPartNo, string orderTable)
+        {
+            string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            string customerNo = _cfg.CustomerNo;
+            if (string.IsNullOrWhiteSpace(factoryPartNo) ||
+                string.IsNullOrWhiteSpace(siteCode) ||
+                string.IsNullOrWhiteSpace(customerNo))
+                return null;
+
+            try
+            {
+                string orderTableSql = QValidated(orderTable);
+                var table = new DataTable();
+                using (var cn = new SqlConnection(_sql.B7R2_FCCdb))
+                using (var cmd = new SqlCommand(
+                    $@"SELECT DISTINCT LTRIM(RTRIM(o.MAHANG)) AS CustomerPartNo
+                       FROM {orderTableSql} AS o
+                       WHERE NULLIF(LTRIM(RTRIM(o.MAHANG)), N'') IS NOT NULL
+                         AND EXISTS
+                         (
+                             SELECT 1
+                             FROM MES.fn_FVN_StockPartCandidates(@Site, @CustomerNo, LTRIM(RTRIM(o.MAHANG))) AS c
+                             WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(c.StockPartNo)), N'-', N''), N' ', N'')) =
+                                   UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
+                               AND c.QtyConversion = 'NONE'
+                         )", cn) { CommandTimeout = 60 })
+                {
+                    cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = siteCode.Trim();
+                    cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                    cmd.Parameters.Add("@FactoryPartNo", SqlDbType.NVarChar, 100).Value = factoryPartNo.Trim();
+                    new SqlDataAdapter(cmd).Fill(table);
+                }
+
+                var customerParts = table.AsEnumerable()
+                    .Select(r => r["CustomerPartNo"]?.ToString()?.Trim() ?? string.Empty)
+                    .Where(x => x.Length > 0)
+                    .GroupBy(x => NormalizeCode(x), StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First())
+                    .ToList();
+                return customerParts.Count == 1 ? customerParts[0] : null;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] FactoryPartNo-to-CustomerPartNo resolution failed closed: " + ex);
+                return null;
+            }
+        }
 
         public bool KiemTraCustomerPartQuantity(string customerPartNo, int newQuantity, string docQrTable, string orderTable)
         {
