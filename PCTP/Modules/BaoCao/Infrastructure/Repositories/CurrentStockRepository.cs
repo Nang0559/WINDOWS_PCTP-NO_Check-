@@ -7,6 +7,7 @@ using PCTP.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,23 +18,31 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     /// </summary>
     public sealed class CurrentStockRepository : SqlRepositoryBase, ICurrentStockRepository
     {
+        private readonly ISiteContext _site;
+
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public CurrentStockRepository()
             : this(new SQLPROVIDER())
         {
         }
 
-        public CurrentStockRepository(SQLPROVIDER sql)
+        public CurrentStockRepository(SQLPROVIDER sql, ISiteContext site = null)
             : base(
                 new PhieuSqlExecutor(sql ?? throw new ArgumentNullException("sql")),
                 new UnitOfWork(sql ?? throw new ArgumentNullException("sql")))
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public Task<IReadOnlyList<CurrentStockRow>> GetAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var table = ExecuteStoredProcedure("usp_FVN_Report_CurrentStock");
+            // Tồn kho theo Site: proc bắt buộc @SiteCode (fail-closed, migration 093).
+            var table = ExecuteStoredProcedure(
+                "usp_FVN_Report_CurrentStock",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
 
             var rows = new List<CurrentStockRow>(table.Rows.Count);
             foreach (DataRow row in table.Rows)

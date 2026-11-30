@@ -16,11 +16,18 @@ namespace PCTP.Modules.NhapKho.Repository
         : SqlRepositoryBase,
           IStockTpProductionRepository
     {
+        private readonly ISiteContext _site;
+
+        // @site trong các câu SQL bên dưới được SqlRepositoryBase tự thêm từ Site làm việc (fail-closed nếu chưa chọn Site).
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public StockTpProductionRepository(
             PhieuSqlExecutor db,
-            IUnitOfWork uow)
+            IUnitOfWork uow,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public bool IsFinishedGoodsSlot(string siteCode, int slotId)
@@ -62,8 +69,9 @@ SELECT
     TON_KHO_TP,
     KET_THUC_LOT,
     SiteCode
-FROM dbo.vFVN_MES_ProductionReceiptWorklist
-WHERE FIND = @Find;";
+FROM dbo.vFVN_NhapTP
+WHERE FIND = @Find
+  AND SiteCode = @site;";
 
             DataTable dt = LoadData(
                 sql,
@@ -105,7 +113,8 @@ SELECT
     TON_KHO_TP,
     KET_THUC_LOT,
     SiteCode
-FROM dbo.vFVN_MES_ProductionReceiptWorklist
+FROM dbo.vFVN_NhapTP
+WHERE SiteCode = @site
 ORDER BY NGAY_SAN_XUAT DESC;";
 
             DataTable dt = LoadData(sql);
@@ -147,8 +156,9 @@ SELECT
     TON_KHO_TP,
     KET_THUC_LOT,
     SiteCode
-FROM dbo.vFVN_MES_ProductionReceiptWorklist
-WHERE NGAY_SAN_XUAT >=
+FROM dbo.vFVN_NhapTP
+WHERE SiteCode = @site
+  AND NGAY_SAN_XUAT >=
       DATEADD(
           DAY,
           -@SoNgay,
@@ -190,7 +200,7 @@ SELECT
     STT, FIND, LOT_NO, MODEL, TEN_SAN_PHAM, MA_SAN_PHAM, CA_SAN_XUAT,
     NGAY_SAN_XUAT, SL_DA_SAN_XUAT, SL_DA_NHAP, SL_DA_TRA, LY_DO_TRA,
     TON_KHO_TP, KET_THUC_LOT, SiteCode
-FROM dbo.vFVN_MES_ProductionReceiptWorklist" + ReceivingWorklistFilter.WhereClause + @"
+FROM dbo.vFVN_NhapTP" + ReceivingWorklistFilter.WhereClause + ReceivingWorklistFilter.SiteScope + @"
 ORDER BY NGAY_SAN_XUAT DESC, STT DESC;";
 
             DataTable dt = LoadData(sql);
@@ -358,9 +368,10 @@ SELECT
     TON_KHO_TP,
     KET_THUC_LOT,
     SiteCode
-FROM dbo.vFVN_MES_ProductionReceiptWorklist
+FROM dbo.vFVN_NhapTP
 WHERE LOT_NO LIKE @Prefix + '%'
-  AND MA_SAN_PHAM = @MaHang;";
+  AND MA_SAN_PHAM = @MaHang
+  AND SiteCode = @site;";
 
             DataTable dt = LoadData(
                 sql,

@@ -12,11 +12,18 @@ namespace PCTP.Modules.NhapKho
          : SqlRepositoryBase,
            INhapKhoDashboardRepository
     {
+        private readonly ISiteContext _site;
+
+        // Chỉ được đọc khi câu SQL có @site (xem SqlRepositoryBase.WithAmbientSite) nên các truy vấn khác không bị hỏi Site.
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public NhapKhoDashboardRepository(
             PhieuSqlExecutor db,
-            IUnitOfWork uow)
+            IUnitOfWork uow,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         // ── Chuẩn hoá khoá LOT ngay trong SQL — tương đương LotCodeHelper.TrimTo:
@@ -113,7 +120,7 @@ namespace PCTP.Modules.NhapKho
         public int DemPhieuChoNhap()
         {
             object kq = ExecuteScalar(
-                "SELECT COUNT(*) FROM vNhapTP" + ReceivingWorklistFilter.WhereClause);
+                "SELECT COUNT(*) FROM dbo.vFVN_NhapTP" + ReceivingWorklistFilter.WhereClause + ReceivingWorklistFilter.SiteScope);
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
@@ -121,7 +128,7 @@ namespace PCTP.Modules.NhapKho
             SELECT FIND, LOT_NO, MODEL, TEN_SAN_PHAM, MA_SAN_PHAM, CA_SAN_XUAT,
                    NGAY_SAN_XUAT, SL_DA_SAN_XUAT, SL_DA_NHAP,
                    (SL_DA_SAN_XUAT - SL_DA_NHAP) AS SL_CON_THIEU
-            FROM vNhapTP" + ReceivingWorklistFilter.WhereClause + @"
+            FROM dbo.vFVN_NhapTP" + ReceivingWorklistFilter.WhereClause + ReceivingWorklistFilter.SiteScope + @"
             ORDER BY NGAY_SAN_XUAT DESC");
 
         public int DemDaNhapHomNay()

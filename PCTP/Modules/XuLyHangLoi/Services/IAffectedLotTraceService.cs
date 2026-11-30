@@ -342,6 +342,9 @@ WHERE PhieuXuLyBatThuongId = @PhieuXuLyBatThuongId;",
 
     public sealed class ProductionLotTraceProvider : SqlRepositoryBase, IProductionLotTraceProvider
     {
+        // vFVN_NhapTP là dữ liệu theo Site: @site do SqlRepositoryBase tự thêm từ Site làm việc (fail-closed).
+        protected override string AmbientSiteCode => AppSettingsSiteContext.Default.SiteCode;
+
         public ProductionLotTraceProvider(PhieuSqlExecutor db, IUnitOfWork uow)
             : base(db, uow) { }
 
@@ -354,8 +357,9 @@ WHERE PhieuXuLyBatThuongId = @PhieuXuLyBatThuongId;",
             const string sql = @"
 SELECT FIND, LOT_NO, MODEL, MA_SAN_PHAM,
        SL_DA_SAN_XUAT, SL_DA_NHAP, SL_DA_TRA
-FROM vNhapTP
-WHERE MA_SAN_PHAM = @MaSanPham
+FROM dbo.vFVN_NhapTP
+WHERE SiteCode = @site
+  AND MA_SAN_PHAM = @MaSanPham
   AND LOT_NO = @LotNo;";
 
             var table = LoadData(

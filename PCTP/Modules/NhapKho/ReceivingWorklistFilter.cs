@@ -20,5 +20,12 @@ WHERE ISNULL(SL_DA_NHAP,0) < ISNULL(SL_DA_SAN_XUAT,0)
         OR (ISNULL(SLSX_DA_LUU,0) > 0
             AND ISNULL(SLSX_DA_LUU,0) <> ISNULL(SL_DA_SAN_XUAT,0))
       )";
+
+        /// <summary>
+        /// Giới hạn theo Site (vFVN_NhapTP có cột SiteCode). Luôn nối ngay sau <see cref="WhereClause"/>.
+        /// Tham số @site được SqlRepositoryBase tự thêm từ AmbientSiteCode của repository.
+        /// </summary>
+        public const string SiteScope = @"
+  AND SiteCode = @site";
     }
 }

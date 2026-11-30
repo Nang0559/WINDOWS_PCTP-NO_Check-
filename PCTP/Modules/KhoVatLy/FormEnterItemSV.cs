@@ -23,7 +23,7 @@ namespace PCTP.Modules.KhoVatLy
 {
 
     /// <summary>
-    /// Form nhập kho hàng hóa: quét QR tem tổng -> đối chiếu vNhapTP ->
+    /// Form nhập kho hàng hóa: quét QR tem tổng -> đối chiếu vFVN_NhapTP ->
     /// (tuỳ ItemCode) kiểm tra qua FormInspection -> chọn Slot đích (hoặc nhập
     /// hàng loạt vào Slot ảo) -> lưu (STOCKTP + SlotLot + Slot, transactional).
     ///
@@ -31,7 +31,7 @@ namespace PCTP.Modules.KhoVatLy
     ///   - Toàn bộ ghi DB đi qua NhapTpReceivingService.NhapTpVaoSlot — nơi DUY NHẤT
     ///     cập nhật STOCKTP + SlotLot + Slot trong 1 transaction. KHÔNG dùng
     ///     StockService.ImportLotToSlot nữa vì method đó không đụng STOCKTP.
-    ///   - Trước khi cho nhập, LOT quét được PHẢI khớp với 1 dòng trong vNhapTP
+    ///   - Trước khi cho nhập, LOT quét được PHẢI khớp với 1 dòng trong vFVN_NhapTP
     ///     (qua StockTpRepository.TimPhieuTheoLotQR) — tái dùng thuật toán
     ///     LotNoHelper.BuildFindList (logic cũ từ NHAP_TP.cs).
     ///   - Chế độ "Nhập hàng loạt": bỏ qua bước chọn Slot, luôn nhập vào 1
@@ -56,7 +56,7 @@ namespace PCTP.Modules.KhoVatLy
         // ==== State ====
         private QRCodeInfo codeInfo;
 
-        // ==== THÊM: phiếu sản xuất (vNhapTP) đã đối chiếu khớp với LOT quét được ====
+        // ==== THÊM: phiếu sản xuất (vFVN_NhapTP) đã đối chiếu khớp với LOT quét được ====
         private PhieuNhapInfo _matchedPhieu;
 
         // ==== Dependencies ====
@@ -399,7 +399,7 @@ namespace PCTP.Modules.KhoVatLy
             if (phieu == null)
             {
                 XtraMessageBox.Show(
-                    "Không tìm thấy phiếu sản xuất khớp với LOT này trong vNhapTP!\n" +
+                    "Không tìm thấy phiếu sản xuất khớp với LOT này trong danh sách chờ nhập của Site hiện tại!\n" +
                     "Kiểm tra lại tem hoặc liên hệ QLSX.",
                     "Không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;

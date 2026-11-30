@@ -526,6 +526,8 @@ namespace PCTP.Modules.BaoCao.UI
             try
             {
                 _showingCurrentStock = true;
+                // Chốt Site làm việc NGAY trên UI thread (có thể hiện hộp thoại chọn Site) trước khi tải ở luồng nền.
+                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
                 var rows = await _waitForm.RunAsync(
                     () => Task.Run(() => _currentStockQuery.GetAsync(_lifetime.Token), _lifetime.Token),
                     "Đang tải dữ liệu sản xuất và tồn kho...");
