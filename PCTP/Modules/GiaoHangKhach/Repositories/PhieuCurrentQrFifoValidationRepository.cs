@@ -53,9 +53,8 @@ WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   )
 ORDER BY tmp.MAHANG, tmp.STT; ");
 
-            // MAHANG của phiếu là mã KHÁCH. FVN_ItemFifoConfig và vFVN_STOCKTP.PART dùng mã NHÀ MÁY (Inventory Part):
-            // tra Cross Reference -> Sales Part -> Inventory Part (migration 101) rồi gom theo mã nhà máy, để hai mã khách cùng một
-            // mã nhà máy dùng chung một danh sách FIFO. Mã không tra được thì không đoán: bỏ qua dòng đó và ghi cảnh báo.
+            // Order MAHANG is CustomerPartNo; the selected LOT identifies the actual factory Inventory Part.
+            // Resolve by LOT so multiple allowed variants are not collapsed into an ambiguous customer-code lookup.
             var resolver = new DeliveryStockPartResolver();
             var enforced = new HashSet<string>(
                 LoadData(@"SELECT PartNo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND ISNULL(EnforceFifo, 0) = 1")
@@ -66,42 +65,55 @@ ORDER BY tmp.MAHANG, tmp.STT; ");
                 .Select(r => new
                 {
                     Row = r,
-                    Customer = (r["MaHang"]?.ToString() ?? string.Empty).Trim(),
-                    Res = resolver.Resolve(_site.SiteCode, null, (r["MaHang"]?.ToString() ?? string.Empty).Trim())
+                    FactoryPartNo = resolver.ResolveFactoryPartForLot(
+                        _site.SiteCode,
+                        r["LotDaChon"]?.ToString() ?? string.Empty)
                 })
-                .Where(x => x.Customer.Length > 0)
                 .ToList();
-            foreach (var bad in resolvedRows.Where(x => !x.Res.IsUsable).Select(x => x.Res).GroupBy(x => x.CustomerPartNo, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
-                System.Diagnostics.Trace.TraceWarning("FIFO bỏ qua mã khách chưa tra được mã nhà máy: " + bad.Message);
+
+            foreach (var unresolved in resolvedRows.Where(x => string.IsNullOrWhiteSpace(x.FactoryPartNo)))
+            {
+                result.Add(new FifoViolation
+                {
+                    Stt = SafeInt(unresolved.Row["STT"]),
+                    MaHang = (unresolved.Row["MaHang"]?.ToString() ?? string.Empty).Trim(),
+                    LotDaChon = unresolved.Row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
+                    LotDungRaPhaiChon = string.Empty,
+                    SlotIdDungRaPhaiChon = 0,
+                    SoLuong = SafeInt(unresolved.Row["SoLuong"])
+                });
+                System.Diagnostics.Trace.TraceWarning("FIFO: không resolve được mã nhà máy từ LOT đã chọn: " +
+                    (unresolved.Row["LotDaChon"]?.ToString() ?? string.Empty));
+            }
 
             foreach (var partGroup in resolvedRows
-                .Where(x => x.Res.IsUsable && enforced.Contains(x.Res.StockPartNo))
-                .GroupBy(x => x.Res.StockPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase)
+                .Where(x => !string.IsNullOrWhiteSpace(x.FactoryPartNo) && enforced.Contains(x.FactoryPartNo))
+                .GroupBy(x => x.FactoryPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 string stockPart = partGroup.Key;   // mã NHÀ MÁY: tìm tồn và xếp FIFO
 
                 DataTable fifoRows = LoadData($@"
 SELECT
-    LEFT(LOT, {keyLen}) AS LOTKEY,
+    CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END AS LOTKEY,
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
 WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
-  AND LEN(ISNULL(LOT, '')) >= {keyLen}
-GROUP BY PART, LEFT(LOT, {keyLen})
+  AND LEN(ISNULL(LOT, '')) >= 13
+GROUP BY PART, CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END
 ORDER BY
-    LEFT(LEFT(LOT, {keyLen}), 6),
-    CASE SUBSTRING(LEFT(LOT, {keyLen}), 12, 1)
+    LEFT(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 6),
+    CASE SUBSTRING(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 12, 1)
         WHEN '0' THEN 0
         WHEN '1' THEN 1
         WHEN '2' THEN 2
         WHEN '3' THEN 3
         ELSE 9
     END,
-    LEFT(LOT, {keyLen});",
+    CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END;",
                     new SqlParameter("@ma", stockPart));
 
                 var fifo = fifoRows.AsEnumerable()
@@ -269,9 +281,7 @@ ORDER BY
                     if (defaultQuantity <= 0)
                         continue;
 
-                    string key = part.Length <= 13
-                        ? part
-                        : part.Substring(0, 13);
+                    string key = PCTP.Common.LotCodeHelper.GetSearchKey(part);
 
                     result.Add(new LotSelection
                     {
@@ -291,9 +301,7 @@ ORDER BY
                     if (defaultQuantity <= 0)
                         continue;
 
-                    string key = part.Length <= 13
-                        ? part
-                        : part.Substring(0, 13);
+                    string key = PCTP.Common.LotCodeHelper.GetSearchKey(part);
 
                     result.Add(new LotSelection
                     {
@@ -304,9 +312,7 @@ ORDER BY
                     continue;
                 }
 
-                string lotKey = lotPart.Length <= 13
-                    ? lotPart
-                    : lotPart.Substring(0, 13);
+                string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(lotPart);
 
                 result.Add(new LotSelection
                 {
