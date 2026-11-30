@@ -193,6 +193,18 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Migration100_PersistsCustomerCatalogAndFactoryKeysSeparately()
+    {
+        string sql = Read("100_PCTP_DeliveryPartSalesPartKeys.source.sql");
+        Assert.Contains("CustomerPartNo = r.CustomerPartNo", sql);
+        Assert.Contains("CatalogNo      = r.CatalogNo", sql);
+        Assert.Contains("PartNo         = ISNULL(r.PartNo, u.PartNo)", sql);
+        Assert.Contains("CustomerCode   = ISNULL(u.CustomerCode, r.CustomerNo)", sql);
+        Assert.Contains("u.MAHANG", sql);
+        Assert.Contains("sp.InventoryPartNo", sql);
+    }
+
+    [Fact]
     public void SharedShortageCalculations_KeyStockByFactoryPart_AndFilterBySite()
     {
         string repo = Read("PhieuValidationRepository.source.cs");
