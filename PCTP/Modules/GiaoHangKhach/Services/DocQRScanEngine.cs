@@ -84,6 +84,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
+            if (!_repo.CheckFactoryPartLot(maHangThuc, lotFcc))
+                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc))
                 return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             if (!kiemTraSl(maHangThuc, slTem))
@@ -105,6 +107,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!int.TryParse(parts[3], out int slTem))
                 return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = NormalizeLotFCC(parts[0], maHangThuc);
+            if (!_repo.CheckFactoryPartLot(maHangThuc, lotFcc))
+                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHangThuc)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             if (!kiemTraSl(maHangThuc, slTem)) return ScanResult.Fail("Số lượng bắn đang vượt quá số lượng giao!");
             int sttBan = _repo.GetMaxStt(DocQRTable) + 1;
@@ -236,6 +240,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanResult.Fail("Sai Thứ tự bắn!");
 
             string lotFcc = NormalizeLotFCC_YMVN(lotSl, out string gear);
+            if (!_repo.CheckFactoryPartLot(maHang, lotFcc))
+                return ScanResult.Fail("Tem FCC YMVN: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
 
             // Duplicate-tem guard: counter part of the full lot is stored in SOPHIEU.
             string counter = (lotSl.IndexOf(',') < 0 && lotSl.Length >= LotCodeHelper.MIN_TOTAL_LEN) ? LotCodeHelper.GetCounterPart(lotSl) : "";
@@ -275,6 +281,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string soPhieu = parts[4];
             if (!int.TryParse(parts[3], out int slTem)) return ScanResult.Fail("Số lượng tem không hợp lệ.");
             string lotFcc = (_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear) ? NormalizeLotFCC_HTN(lotRaw) : lotRaw;
+            if (!_repo.CheckFactoryPartLot(maHang, lotFcc))
+                return ScanResult.Fail("Tem FCC: mã nhà máy không khớp LOT MES hoặc LOT chưa được quản lý.");
             if (!kiemTraMa(maHang)) return ScanResult.Fail("Không tồn tại mã trong phiếu giao!");
             if (KiemTraTrungTemTong(lotFcc, soPhieu)) return ScanResult.Fail($"Trùng phiếu!\nLot: [{lotFcc}]\nSố phiếu: [{soPhieu}]");
             if (!kiemTraSl(maHang, slTem)) return ScanResult.Fail("Tổng số lượng đã bắn vượt quá số lượng giao!");
