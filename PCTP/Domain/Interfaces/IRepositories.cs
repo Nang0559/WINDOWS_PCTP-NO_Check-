@@ -61,6 +61,8 @@ namespace PCTP.Domain.Interfaces
         /// <summary>FCC scanned factory part must match the MES MaterialLot identified by the scanned LOT.</summary>
         bool CheckFactoryPartLot(string factoryPartNo, string lotNo);
         bool KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable);
+        /// <summary>Prevent the same customer part order quantity from being exceeded across multiple factory variants.</summary>
+        bool KiemTraCustomerPartQuantity(string customerPartNo, int newQuantity, string docQrTable, string orderTable);
         bool KiemTraTrungTemTong(string lotFcc, string soPhieu, string docQrTable);
         /// <summary>YMVN: Order No printed on the Yamaha tem must exist as CUA on the selected delivery sheet.</summary>
         bool KiemTraOrderTrongPhieu(string order, string tmpTable);
