@@ -438,6 +438,50 @@ namespace PCTP.Infrastructure.Repositories
             }
         }
 
+        public bool KiemTraCustomerPartFccQuantity(string customerPartNo, int newFccQuantity, string docQrTable, string orderTable)
+        {
+            if (string.IsNullOrWhiteSpace(customerPartNo) || newFccQuantity <= 0)
+                return false;
+
+            try
+            {
+                string qrTableSql = QValidated(docQrTable);
+                string orderTableSql = QValidated(orderTable);
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    $@"WITH orderQty AS
+                      (
+                          SELECT SUM(ISNULL(SOLUONG, 0)) AS Qty
+                          FROM {orderTableSql}
+                          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MAHANG)), N'-', N''), N' ', N'')) =
+                                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
+                      ),
+                      alreadyQty AS
+                      (
+                          SELECT SUM(ISNULL(SLTEMFCC, 0)) AS Qty
+                          FROM {qrTableSql}
+                          WHERE NULLIF(LTRIM(RTRIM(LOTHVN)), N'') IS NOT NULL
+                            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MAHANGHVN)), N'-', N''), N' ', N'')) =
+                                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
+                      )
+                      SELECT CASE WHEN ISNULL(o.Qty, 0) > 0
+                                      AND ISNULL(a.Qty, 0) + @NewFccQuantity <= o.Qty
+                                 THEN 1 ELSE 0 END
+                      FROM orderQty AS o CROSS JOIN alreadyQty AS a",
+                    new[]
+                    {
+                        new SqlParameter("@CustomerPartNo", SqlDbType.NVarChar, 100) { Value = customerPartNo.Trim() },
+                        new SqlParameter("@NewFccQuantity", SqlDbType.Int) { Value = newFccQuantity }
+                    });
+                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] CustomerPartNo cumulative FCC quantity check failed closed: " + ex);
+                return false;
+            }
+        }
+
         public bool KiemTraCustomerPartQuantity(string customerPartNo, int newQuantity, string docQrTable, string orderTable)
         {
             if (string.IsNullOrWhiteSpace(customerPartNo) || newQuantity <= 0)
