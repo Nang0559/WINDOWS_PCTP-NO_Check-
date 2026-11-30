@@ -317,8 +317,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public static string NormalizeLot(string value)
         {
-            string lot = (value ?? string.Empty).Trim();
-            return lot.Length <= 13 ? lot : lot.Substring(0, 13);
+            // Preserve the complete 20-character production LOT identity.
+            // Only historical LOTs use the 13-character legacy key; truncating every new LOT to 13
+            // merges different line/department LOTs and can create duplicate FIFO dictionary keys.
+            return LotCodeHelper.GetSearchKey(value);
         }
 
         private sealed class FifoPartState
