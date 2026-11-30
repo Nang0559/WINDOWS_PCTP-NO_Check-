@@ -300,7 +300,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             string dockWhere = isLoaiSP ? "AND CUA = 'VSP1'" : "AND CUA <> 'VSP1'";
             string safeDate = (ngayXuatMDY ?? "").Replace("'", "''");
-            string sqlGiao = "SELECT Part_no AS MAHANG, SUM(Slgiao) AS SLGIAO " +
+            string sqlGiao = "SELECT Part_no AS MAHANG, SUM(Slgiao) AS SLGIAO, MIN(NgayGiao) AS THOIGIAODAU " +
                 "FROM Purchase_Order_YMVN " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 dockWhere + " GROUP BY Part_no";
@@ -340,7 +340,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             var fifoLots = new DeliveryStockResolverFifo().Load(site, allFactoryParts);
 
             foreach (DataRow r in giao.AsEnumerable()
-                .OrderBy(x => normalizeCustomerPart(x["MAHANG"]?.ToString()), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(x => x["THOIGIAODAU"] == DBNull.Value ? DateTime.MaxValue : Convert.ToDateTime(x["THOIGIAODAU"]))
+                .ThenBy(x => normalizeCustomerPart(x["MAHANG"]?.ToString()), StringComparer.OrdinalIgnoreCase))
             {
                 string customerPart = (r["MAHANG"]?.ToString() ?? "").Trim();
                 string key = normalizeCustomerPart(customerPart);
