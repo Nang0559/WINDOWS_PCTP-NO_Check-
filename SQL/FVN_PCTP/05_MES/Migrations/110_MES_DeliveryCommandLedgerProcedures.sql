@@ -51,6 +51,17 @@ BEGIN
     ALTER TABLE dbo.FVN_DeliveryCommandQr ALTER COLUMN SiteCode nvarchar(30) NOT NULL;
 END;
 GO
+/* Normalize an older candidate column to the canonical factory key name PartNo. */
+IF OBJECT_ID(N'dbo.FVN_DeliveryCommandQr',N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.FVN_DeliveryCommandQr',N'PartNo') IS NULL
+   AND COL_LENGTH(N'dbo.FVN_DeliveryCommandQr',N'PartCode') IS NOT NULL
+BEGIN
+    ALTER TABLE dbo.FVN_DeliveryCommandQr ADD PartNo nvarchar(100) NULL;
+    UPDATE dbo.FVN_DeliveryCommandQr SET PartNo=PartCode WHERE PartNo IS NULL;
+    ALTER TABLE dbo.FVN_DeliveryCommandQr ALTER COLUMN PartNo nvarchar(100) NOT NULL;
+END;
+GO
+GO
 IF OBJECT_ID(N'dbo.FVN_DeliveryCommandQr',N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.FVN_DeliveryCommandQr
@@ -58,7 +69,7 @@ BEGIN
         Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_DeliveryCommandQr PRIMARY KEY,
         SiteCode nvarchar(30) NOT NULL,
         LedgerId int NOT NULL,
-        PartCode nvarchar(100) NOT NULL,
+        PartNo nvarchar(100) NOT NULL,
         QrKey nvarchar(450) NOT NULL,
         CreatedAt datetime2(0) NOT NULL CONSTRAINT DF_FVN_DeliveryCommandQr_CreatedAt DEFAULT (SYSDATETIME()),
         CONSTRAINT FK_FVN_DeliveryCommandQr_Site FOREIGN KEY (SiteCode) REFERENCES dbo.FVN_PCTPSite(SiteCode),
@@ -135,7 +146,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    INSERT dbo.FVN_DeliveryCommandQr(SiteCode,LedgerId,PartCode,QrKey)
+    INSERT dbo.FVN_DeliveryCommandQr(SiteCode,LedgerId,PartNo,QrKey)
     SELECT @SiteCode,@LedgerId,@PartNo,@QrKey
     WHERE NOT EXISTS
     (
