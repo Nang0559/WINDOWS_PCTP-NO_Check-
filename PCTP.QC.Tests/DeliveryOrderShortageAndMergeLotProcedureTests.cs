@@ -14,6 +14,9 @@ public sealed class DeliveryOrderShortageAndMergeLotProcedureTests
     {
         string sql = Read("114_MES_DeliveryOrderShortageAndMergeLot.source.sql");
         Assert.Contains("usp_FVN_Delivery_LoadOrderDocQr", sql);
+        Assert.Contains("usp_FVN_Delivery_StageOrderDocQr", sql);
+        Assert.Contains("FVN_IFSPHIEUGIAOHANG", sql);
+        Assert.Contains("Chờ QR", sql);
         Assert.Contains("usp_FVN_Delivery_LoadShortage", sql);
         Assert.Contains("FVN_IFSPHIEUGIAOHANG_SP", sql);
         Assert.Contains("FVN_DeliveryTmpLine", sql);
