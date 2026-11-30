@@ -197,6 +197,7 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuValidationRepository.cs" Link="PhieuValidationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/StockPartResolution.cs" Link="StockPartResolution.source.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/DeliveryStockPartResolver.cs" Link="DeliveryStockPartResolver.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/FifoSessionService.cs" Link="FifoSessionService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/HangThieuCaNgayService.cs" Link="HangThieuCaNgayService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/101_MES_StockPartOfCustomerPart.sql" Link="101_StockPart.source.sql" CopyToOutputDirectory="PreserveNewest" />
