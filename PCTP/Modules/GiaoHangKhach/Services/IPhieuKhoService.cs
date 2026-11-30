@@ -11,5 +11,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     {
         void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa, bool isSP, bool isGiaoDb = false);
         DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command);
+        DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy);
     }
 }
