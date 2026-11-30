@@ -59,10 +59,12 @@ namespace PCTP.QC.Tests
         {
             var normal = Build(new[] { Part("PART-A", 1) }, new[] { 1 });
             Assert.Equal("NORMAL", normal.DeliveryKind);
+            Assert.Equal("MAIN", normal.QrStream);
 
             var sp = new DeliveryStockCommand("SP:1", "HVN", "SP-1", "operator",
-                DateTime.UtcNow, new[] { Part("PART-A", 1) }, new[] { 1 }, "SP");
+                DateTime.UtcNow, new[] { Part("PART-A", 1) }, new[] { 1 }, "SP", "DB");
             Assert.Equal("SP", sp.DeliveryKind);
+            Assert.Equal("DB", sp.QrStream);
 
             Assert.Throws<ArgumentException>(() => new DeliveryStockCommand("X", "HVN", "X", "operator",
                 DateTime.UtcNow, new[] { Part("PART-A", 1) }, new[] { 1 }, "LEGACY-TABLE-NAME"));
