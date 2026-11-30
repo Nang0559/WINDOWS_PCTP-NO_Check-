@@ -244,7 +244,28 @@ namespace PCTP.Infrastructure.Repositories
                         new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = maFcc.Trim() }
                     });
                 string text = status == null || status == DBNull.Value ? null : status.ToString();
-                if (text == "MATCH" || text == "MISMATCH" || text == "MATCH_CONVERSION" || text == "NOT_FOUND")
+                if (string.Equals(text, "MATCH", StringComparison.OrdinalIgnoreCase))
+                {
+                    var candidates = new DeliveryStockPartResolver().ResolveCandidates(
+                        PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode,
+                        _cfg.CustomerNo,
+                        maHvn);
+                    var matched = candidates.Where(x => x != null &&
+                        string.Equals(NormalizeCode(x.StockPartNo), NormalizeCode(maFcc), StringComparison.OrdinalIgnoreCase)).ToList();
+
+                    if (matched.Count == 0)
+                        return "MISMATCH";
+                    if (matched.Any(x => !string.Equals(x.SourceKind, "CROSS_REF", StringComparison.OrdinalIgnoreCase)))
+                        return "NO_SALES_PART";
+                    if (matched.Any(x => x.CatalogCount != 1 || string.IsNullOrWhiteSpace(x.CatalogNo)))
+                        return "CATALOG_AMBIGUOUS";
+                    if (matched.Any(x => !string.Equals(x.QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase)))
+                        return "MATCH_CONVERSION";
+                    return "MATCH";
+                }
+
+                if (text == "MISMATCH" || text == "MATCH_CONVERSION" || text == "NOT_FOUND" ||
+                    text == "NO_SALES_PART" || text == "CATALOG_AMBIGUOUS")
                     return text;
                 return "ERROR";
             }
@@ -379,6 +400,9 @@ namespace PCTP.Infrastructure.Repositories
                              FROM MES.fn_FVN_StockPartCandidates(@Site, @CustomerNo, LTRIM(RTRIM(o.MAHANG))) AS c
                              WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(c.StockPartNo)), N'-', N''), N' ', N'')) =
                                    UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
+                               AND c.SourceKind = 'CROSS_REF'
+                               AND c.CatalogCount = 1
+                               AND NULLIF(LTRIM(RTRIM(c.CatalogNo)), N'') IS NOT NULL
                                AND c.QtyConversion = 'NONE'
                          )", cn) { CommandTimeout = 60 })
                 {
@@ -522,7 +546,10 @@ namespace PCTP.Infrastructure.Repositories
                            FROM MES.fn_FVN_StockPartCandidates(@Site, @CustomerNo, LTRIM(RTRIM(o.MAHANG))) AS c
                            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(c.StockPartNo)), N'-', N''), N' ', N'')) =
                                  UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
-                             AND c.QtyConversion = 'NONE'
+                             AND c.SourceKind = 'CROSS_REF'
+                               AND c.CatalogCount = 1
+                               AND NULLIF(LTRIM(RTRIM(c.CatalogNo)), N'') IS NOT NULL
+                               AND c.QtyConversion = 'NONE'
                        )",
                     new[]
                     {
