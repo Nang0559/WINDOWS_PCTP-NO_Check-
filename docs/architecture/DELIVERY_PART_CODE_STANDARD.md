@@ -64,6 +64,10 @@ Delivery LOT detail `dbo.FVN_LUUPHIEUGIAOHANG_Lot.PartNo` and `MES.FVN_MaterialL
 
 Only `MATCH` is success. No `tbl_QR_ComparePart` lookup and no direct string equality fallback is allowed in application code.
 
+### Legacy ComparePart mode decision
+
+`PCTP.DeliveryPartCompare` is **not a configuration flag** and is not part of the runtime contract. The delivery resolver is IFS-only (IFS Cross Reference → Sales Part → Inventory Part, plus approved MES variants). Migration 104 retires the legacy ComparePart table by archiving it; there is no LEGACY/IFS dual-run switch and no automatic rollback path. If a controlled comparison is needed, perform it as a separate read-only reconciliation/report against archived data; do not re-enable legacy matching for scan validation or stock posting.
+
 ## 6. Migration / deployment order
 
 1. IFS sync includes Sales Part and Sales Part Cross Reference (097).
