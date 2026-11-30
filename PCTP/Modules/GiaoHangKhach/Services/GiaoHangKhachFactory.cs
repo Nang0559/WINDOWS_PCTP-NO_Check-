@@ -104,12 +104,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 var fifoSessionService = new FifoSessionService(fifoConfigRepo, fifoLotRepo, phieuDb, PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, cfg.CustomerNo);
                 var qrSvc = new DocQRService(qrRepo, bus, cfg, categoryResolver, fifoSessionService);
 
+                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler);
                 var phieuSvc = new PhieuService(
                     phieuRepo, ifsRepo, bus, gioRepo, tenBan, cfg, isMayBanQR,
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
-                    stockMovement: stockMovement);
+                    stockMovement: stockMovement,
+                    khoService: phieuKhoService);
 
-                var phieuKhoService = new PhieuKhoService(phieuRepo, bus, cfg, stockMovement, deliveryStockCommandHandler);
                 var lotSvc = new PhieuLotService(phieuRepo, phieuRepo, bus);
                 var hangThieuCaNgaySvc = new HangThieuCaNgayService(ifsRepo, luuTruRepo, phieuDb, orderSourceFactory);
                 var gioVP = gioRepo.GetDictGioVP();
