@@ -67,6 +67,7 @@ namespace PCTP.Domain.Interfaces
         string ResolveCustomerPartForFactoryPart(string factoryPartNo, string orderTable);
         /// <summary>Returns MATCH or a fail-closed IFS status explaining why a customer/factory code pair is not usable.</summary>
         string GetDeliveryPartCheckStatus(string customerPartNo, string factoryPartNo);
+        bool KiemTraCustomerPartInOrder(string customerPartNo, string orderNo, string orderTable);
         bool KiemTraTrungTemTong(string lotFcc, string soPhieu, string docQrTable);
         /// <summary>YMVN: Order No printed on the Yamaha tem must exist as CUA on the selected delivery sheet.</summary>
         bool KiemTraOrderTrongPhieu(string order, string tmpTable);
