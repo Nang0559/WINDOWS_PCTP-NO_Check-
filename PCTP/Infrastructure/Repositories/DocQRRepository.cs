@@ -242,7 +242,11 @@ namespace PCTP.Infrastructure.Repositories
             }
         }
 
-        /// <summary>Require the FCC factory code to be the factory PartNo of exactly one MES LOT at the active Site.</summary>
+        /// <summary>
+        /// Require every LOT token to resolve to exactly one MES MaterialLot and the same factory PartNo
+        /// as the scanned FCC label. Composite LOTs are checked token-by-token; ambiguous legacy 13-char
+        /// prefixes fail closed.
+        /// </summary>
         public bool CheckFactoryPartLot(string factoryPartNo, string lotNo)
         {
             if (string.IsNullOrWhiteSpace(factoryPartNo) || string.IsNullOrWhiteSpace(lotNo))
@@ -250,23 +254,57 @@ namespace PCTP.Infrastructure.Repositories
 
             try
             {
-                object raw = _sql.ExecuteScalar(
-                    _sql.B7R2_FCCdb,
-                    @"SELECT COUNT(DISTINCT m.MaterialLotId)
-                      FROM MES.FVN_MaterialLot AS m
-                      WHERE m.SiteCode = @Site
-                        AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(m.PartNo)), N'-', N''), N' ', N'')) =
-                            UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
-                        AND (m.LotNo = @Lot OR
-                             LEFT(m.LotNo, CASE WHEN LEN(@Lot) >= 20 THEN 20 ELSE 13 END) =
-                             LEFT(@Lot, CASE WHEN LEN(@Lot) >= 20 THEN 20 ELSE 13 END))",
-                    new[]
-                    {
-                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
-                        new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() },
-                        new SqlParameter("@Lot", SqlDbType.NVarChar, 500) { Value = lotNo.Trim() }
-                    });
-                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
+                var allocations = PCTP.Common.LotCodeHelper.ParseCompositeLotTolerant(lotNo, null);
+                if (allocations.Count == 0 || allocations.Any(x => !x.IsValid))
+                    return false;
+
+                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+                if (string.IsNullOrWhiteSpace(siteCode))
+                    return false;
+
+                foreach (var allocation in allocations)
+                {
+                    string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(allocation.LotNo);
+                    if (string.IsNullOrWhiteSpace(lotKey) || lotKey.Length < PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY)
+                        return false;
+
+                    object raw = _sql.ExecuteScalar(
+                        _sql.B7R2_FCCdb,
+                        @"WITH exact AS
+                          (
+                              SELECT MaterialLotId, PartNo
+                              FROM MES.FVN_MaterialLot
+                              WHERE SiteCode = @Site AND LotNo = @LotKey
+                          ),
+                          matches AS
+                          (
+                              SELECT MaterialLotId, PartNo FROM exact
+                              UNION ALL
+                              SELECT m.MaterialLotId, m.PartNo
+                              FROM MES.FVN_MaterialLot AS m
+                              WHERE m.SiteCode = @Site
+                                AND NOT EXISTS (SELECT 1 FROM exact)
+                                AND LEFT(m.LotNo, LEN(@LotKey)) = @LotKey
+                          )
+                          SELECT CASE
+                              WHEN COUNT(DISTINCT MaterialLotId) = 1
+                               AND COUNT(DISTINCT PartNo) = 1
+                               AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MIN(PartNo))), N'-', N''), N' ', N'')) =
+                                   UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPart)), N'-', N''), N' ', N''))
+                              THEN 1 ELSE 0 END
+                          FROM matches",
+                        new[]
+                        {
+                            new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                            new SqlParameter("@LotKey", SqlDbType.NVarChar, 100) { Value = lotKey },
+                            new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() }
+                        });
+
+                    if (raw == null || raw == DBNull.Value || Convert.ToInt32(raw) != 1)
+                        return false;
+                }
+
+                return true;
             }
             catch (Exception ex)
             {
@@ -274,6 +312,7 @@ namespace PCTP.Infrastructure.Repositories
                 return false;
             }
         }
+
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());
 
