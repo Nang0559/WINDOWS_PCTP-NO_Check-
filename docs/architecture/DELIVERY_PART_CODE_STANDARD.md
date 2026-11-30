@@ -1,0 +1,92 @@
+# Delivery part-code standard (IFS / FCC / customer label)
+
+Status: normative application and data contract for delivery validation, stock allocation, delivery persistence and LOT genealogy.
+Applies to Site-scoped delivery flows after migrations 097–104.
+
+## 1. The three identifiers are different
+
+| Identifier | IFS source | Meaning | Use in PCTP |
+|---|---|---|---|
+| Customer Part No. | `SALES_PART_CROSS_REFERENCE.CUSTOMER_PART_NO` | Customer's part code printed on the customer label / customer order | Order line, delivery document and customer label. In legacy delivery row this is `MAHANG`; canonical persisted field is `CustomerPartNo`. |
+| Catalog No. | `SALES_PART.CATALOG_NO` | IFS Sales Part identifier; defines the commercial part / sales-unit context | Persist as `CatalogNo` when the selected customer cross-reference identifies one Sales Part. It is **not** the factory inventory code and is not the code read from the FCC item label. |
+| Factory Part No. | `SALES_PART.PART_NO` → `INVENTORY_PART.PART_NO` | Factory's inventory part code | Code printed/read from the FCC factory item label. Persist as `PartNo`; key stock, LOT, FIFO, Slot, movement and material-lot genealogy by `(SiteCode, PartNo)`. |
+
+IFS mirror tables: `IFS.FVN_SalesPartCrossReference`, `IFS.FVN_SalesPart`, `IFS.FVN_InventoryPart`. Use the active Site and CustomerNo; never resolve across sites or customers.
+
+## 2. Label scanning contract
+
+- The customer label contributes `CustomerPartNo` (the customer code).
+- The FCC factory label contributes `FactoryPartNo` (the factory Inventory Part code).
+- Do not treat the FCC code as `CatalogNo`. CatalogNo is a separate IFS Sales Part key.
+- The scan check is a membership test: the scanned FCC factory code must be one of the factory Inventory Parts linked to that customer part through the active IFS Cross Reference → Sales Part chain.
+- Comparison normalization is for matching only: trim, remove hyphens and spaces, then compare case-insensitively. Keep the original code for display and persistence; do not rewrite the printed/received label value to the normalized string.
+- Never select a candidate with `TOP 1`, by minimum code, or by whichever candidate happens to appear first.
+
+## 3. Variant and shortage rules
+
+One customer code may map to several factory Inventory Parts (different Sales Parts / product variants).
+
+- One delivery line is allocated to exactly one factory part.
+- Do **not** add stock from different factory parts to make a line appear sufficient.
+- The order shortage display may estimate a variant by assigning the line to one candidate with the greatest usable on-hand quantity. It must consume only that selected candidate's simulated stock. If that variant cannot cover the line, the remainder is shortage; another variant's balance is not added.
+- The scanned FCC factory code selects the actual variant before posting.
+- FIFO is evaluated within the selected factory part and Site.
+- A candidate with conversion `REQUIRED` or `UNKNOWN` is not usable for stock deduction until the conversion is confirmed. Validation returns `MATCH_CONVERSION` and fails closed.
+
+## 4. Saved delivery row and LOT keys
+
+For `dbo.FVN_LUUPHIEUGIAOHANG`:
+
+| Field | Contract |
+|---|---|
+| `SiteCode` | Active PCTP Site |
+| `MAHANG` / `CustomerPartNo` | Customer part code from the order/customer label |
+| `CustomerCode` | IFS `CUSTOMER_NO` |
+| `CatalogNo` | IFS Sales Part `CATALOG_NO`, only when uniquely resolved |
+| `PartNo` | Factory Inventory Part `PART_NO`, not CustomerPartNo and not CatalogNo |
+| `PartSource` | `CROSS_REF` or `DIRECT_INVENTORY` (the latter only if no active cross-reference exists and the customer code itself is an IFS Inventory Part) |
+
+Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table.
+
+Delivery LOT detail `dbo.FVN_LUUPHIEUGIAOHANG_Lot.PartNo` and `MES.FVN_MaterialLot.PartNo` are factory part keys. A material-lot link is valid only for the same `SiteCode + PartNo`.
+
+## 5. Allowed resolution statuses
+
+| Status | Meaning | Scan / posting |
+|---|---|---|
+| `MATCH` | FCC factory code is a usable IFS candidate with no required/unknown unit conversion | Accept this part-code check |
+| `MISMATCH` | Customer part is known, but FCC factory code is not one of its candidates | Reject |
+| `MATCH_CONVERSION` | FCC code is a candidate, but unit conversion is REQUIRED / UNKNOWN | Reject until conversion is mastered |
+| `NOT_FOUND` | No usable IFS Sales Part/Cross Reference path and no allowed direct Inventory Part fallback | Reject |
+| `ERROR` | SQL, function, Site or IFS mirror query failed | Reject; surface error/log, never fallback |
+
+Only `MATCH` is success. No `tbl_QR_ComparePart` lookup and no direct string equality fallback is allowed in application code.
+
+## 6. Migration / deployment order
+
+1. IFS sync includes Sales Part and Sales Part Cross Reference (097).
+2. Apply 098–103 in their required order where not already applied; 100 requires 095 + 097, 101 requires 097 + 100, 102 requires 101, 103 requires 102.
+3. Apply 104 after 103. It drops the legacy reconcile view, renames `dbo.tbl_QR_ComparePart` to `dbo.FVN_Archive_QR_ComparePart` (preserves rows), and replaces `MES.fn_FVN_DeliveryPartCheck`.
+4. Deploy the application commit that uses IFS only.
+5. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
+
+## 7. Diagnostics
+
+Saved delivery key audit:
+
+```sql
+SELECT SiteCode, KeyStatus, COUNT(*) AS Rows
+FROM MES.vw_FVN_DeliveryPartKeyCheck
+GROUP BY SiteCode, KeyStatus
+ORDER BY SiteCode, KeyStatus;
+```
+
+Customer code variant and stock audit:
+
+```sql
+SELECT SiteCode, CustomerNo, CustomerPartNo, StockPartNo, CatalogNo, QtyConversion, OnHand
+FROM MES.vw_FVN_StockPartVariants
+ORDER BY SiteCode, CustomerNo, CustomerPartNo, StockPartNo;
+```
+
+Before posting, verify that the scanned FCC code equals the selected `PartNo` after the documented normalization and that conversion status is `NONE`.
