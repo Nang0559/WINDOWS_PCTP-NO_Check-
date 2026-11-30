@@ -29,7 +29,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         {
             Db.ValidateTableName(tmpTable);
 
-            const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
             var result = new List<FifoViolation>();
 
             DataTable selectedRows = LoadData($@"
@@ -39,41 +38,67 @@ SELECT
     tmp.LOT AS LotDaChon,
     ISNULL(tmp.SOLUONG, 0) AS SoLuong
 FROM [{tmpTable}] tmp
-INNER JOIN FVN_ItemFifoConfig cfg
-    ON cfg.SiteCode = @site
-   AND cfg.PartNo = tmp.MAHANG
-   AND ISNULL(cfg.EnforceFifo, 0) = 1
 WHERE ISNULL(tmp.STATUS, '') NOT IN ('NG', 'OK')
   AND ISNULL(tmp.LOT, '') <> ''
 ORDER BY tmp.MAHANG, tmp.STT;");
 
-            foreach (var partGroup in selectedRows.AsEnumerable()
-                .GroupBy(r => r["MaHang"]?.ToString()?.Trim() ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            var resolver = new DeliveryStockPartResolver();
+            var enforced = new HashSet<string>(
+                LoadData(@"SELECT PartNo FROM FVN_ItemFifoConfig WHERE SiteCode = @site AND ISNULL(EnforceFifo, 0) = 1")
+                    .AsEnumerable().Select(r => (r["PartNo"]?.ToString() ?? string.Empty).Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            var resolvedRows = selectedRows.AsEnumerable()
+                .Select(r => new
+                {
+                    Row = r,
+                    FactoryPartNo = resolver.ResolveFactoryPartForLot(
+                        AmbientSiteCode,
+                        r["LotDaChon"]?.ToString() ?? string.Empty)
+                })
+                .ToList();
+
+            foreach (var unresolved in resolvedRows.Where(x => string.IsNullOrWhiteSpace(x.FactoryPartNo)))
+            {
+                result.Add(new FifoViolation
+                {
+                    Stt = SafeInt(unresolved.Row["STT"]),
+                    MaHang = (unresolved.Row["MaHang"]?.ToString() ?? string.Empty).Trim(),
+                    LotDaChon = unresolved.Row["LotDaChon"]?.ToString()?.Trim() ?? string.Empty,
+                    LotDungRaPhaiChon = string.Empty,
+                    SlotIdDungRaPhaiChon = 0,
+                    SoLuong = SafeInt(unresolved.Row["SoLuong"])
+                });
+            }
+
+            foreach (var partGroup in resolvedRows
+                .Where(x => !string.IsNullOrWhiteSpace(x.FactoryPartNo) && enforced.Contains(x.FactoryPartNo))
+                .GroupBy(x => x.FactoryPartNo, x => x.Row, StringComparer.OrdinalIgnoreCase))
             {
                 string maHang = partGroup.Key;
                 if (string.IsNullOrEmpty(maHang)) continue;
 
                 DataTable fifoRows = LoadData($@"
 SELECT
-    LEFT(LOT, {keyLen}) AS LOTKEY,
+    CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END AS LOTKEY,
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
 WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
-  AND LEN(ISNULL(LOT, '')) >= {keyLen}
-GROUP BY PART, LEFT(LOT, {keyLen})
+  AND LEN(ISNULL(LOT, '')) >= 13
+GROUP BY PART, CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END
 ORDER BY
-    LEFT(LEFT(LOT, {keyLen}), 6),
-    CASE SUBSTRING(LEFT(LOT, {keyLen}), 12, 1)
+    LEFT(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 6),
+    CASE SUBSTRING(CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END, 12, 1)
         WHEN '0' THEN 0
         WHEN '1' THEN 1
         WHEN '2' THEN 2
         WHEN '3' THEN 3
         ELSE 9
     END,
-    LEFT(LOT, {keyLen});",
+    CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END;",
                     new SqlParameter("@ma", maHang));
 
                 var fifo = fifoRows.AsEnumerable()
@@ -118,7 +143,7 @@ ORDER BY
                     .ToList();
 
                 int totalSelectedQty = selectionsByRow.Sum(x => x.Selections.Sum(s => s.Quantity));
-                var allowedByLot = BuildAllowedAllocation(fifo, totalSelectedQty, keyLen);
+                var allowedByLot = BuildAllowedAllocation(fifo, totalSelectedQty);
 
                 foreach (RowSelection row in selectionsByRow)
                 {
@@ -165,8 +190,7 @@ ORDER BY
 
         private static Dictionary<string, int> BuildAllowedAllocation(
             List<FifoStockLineInternal> fifo,
-            int requiredQty,
-            int keyLen)
+            int requiredQty)
         {
             var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             int remaining = Math.Max(requiredQty, 0);
@@ -221,7 +245,7 @@ ORDER BY
                 {
                     if (defaultQuantity <= 0) continue;
                     string lot = part;
-                    string key = lot.Length <= 13 ? lot : lot.Substring(0, 13);
+                    string key = PCTP.Common.LotCodeHelper.GetSearchKey(lot);
                     result.Add(new LotSelection
                     {
                         LotKey = key,
@@ -239,7 +263,7 @@ ORDER BY
                 {
                     // If suffix isn't numeric, treat the entire token as LOT.
                     if (defaultQuantity <= 0) continue;
-                    string key = part.Length <= 13 ? part : part.Substring(0, 13);
+                    string key = PCTP.Common.LotCodeHelper.GetSearchKey(part);
                     result.Add(new LotSelection
                     {
                         LotKey = key,
@@ -249,7 +273,7 @@ ORDER BY
                     continue;
                 }
 
-                string lotKey = lotPart.Length <= 13 ? lotPart : lotPart.Substring(0, 13);
+                string lotKey = PCTP.Common.LotCodeHelper.GetSearchKey(lotPart);
                 result.Add(new LotSelection
                 {
                     LotKey = lotKey,
