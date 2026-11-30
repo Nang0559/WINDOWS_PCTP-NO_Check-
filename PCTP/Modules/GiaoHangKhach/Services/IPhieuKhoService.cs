@@ -1,4 +1,6 @@
-﻿namespace PCTP.Modules.GiaoHangKhach.Services
+﻿using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
+
+namespace PCTP.Modules.GiaoHangKhach.Services
 {
     /// <summary>
     /// Business service cho nghiệp vụ cập nhật kho của phiếu giao (Phase 7).
@@ -8,5 +10,6 @@
     public interface IPhieuKhoService
     {
         void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa, bool isSP, bool isGiaoDb = false);
+        DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command);
     }
 }
