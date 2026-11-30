@@ -63,6 +63,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     break;
 
                 DataRow row = rows.Rows[0];
+                string lotPayload = Convert.ToString(row["LOT"]);
+                if (lotPayload.Length > 500)
+                    throw new InvalidOperationException("Delivery LOT payload exceeds FVN_LUUPHIEUGIAOHANG.LOT capacity; rollback without truncation.");
                 object deliveryId = ExecuteScalar(
                     @"INSERT dbo.FVN_LUUPHIEUGIAOHANG
                         (SiteCode,STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,GIOGIAO,
