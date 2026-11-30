@@ -52,6 +52,34 @@ namespace PCTP.Modules.GiaoHangKhach
             }
         }
 
+        /// <summary>
+        /// Mọi mã NHÀ MÁY (biến thể) mà một mã khách có thể giao bằng (MES.fn_FVN_StockPartCandidates, migration 102). Mỗi biến thể là một Sales Part
+        /// riêng trong IFS. Quy tắc: một dòng giao chỉ một mã nhà máy, FIFO trong từng biến thể, mã trên tem FCC chọn biến thể.
+        /// Mã cần quy đổi đơn vị (<see cref="StockPartCandidate.IsUsable"/> = false) vẫn được trả về để người gọi báo rõ, không tự nhân hệ số.
+        /// </summary>
+        public IList<StockPartCandidate> ResolveCandidates(string siteCode, string customerNo, string customerPartNo)
+        {
+            string site = Require(siteCode);
+            string part = (customerPartNo ?? string.Empty).Trim();
+            var list = new List<StockPartCandidate>();
+            if (part.Length == 0) return list;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(
+                "SELECT StockPartNo, CatalogNo, SourceKind, QtyConversion FROM MES.fn_FVN_StockPartCandidates(@SiteCode, @CustomerNo, @CustomerPartNo) ORDER BY StockPartNo", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)NullIfBlank(customerNo) ?? DBNull.Value;
+                cmd.Parameters.Add("@CustomerPartNo", SqlDbType.NVarChar, 100).Value = part;
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                foreach (DataRow r in table.Rows)
+                    list.Add(new StockPartCandidate(part, Convert.ToString(r["StockPartNo"]).Trim(),
+                        r["CatalogNo"] == DBNull.Value ? null : Convert.ToString(r["CatalogNo"]).Trim(),
+                        Convert.ToString(r["SourceKind"]), Convert.ToString(r["QtyConversion"])));
+            }
+            return list;
+        }
+
         /// <summary>Tra nhiều mã khách một lượt; trả về mọi mã (kể cả không dùng được) để người gọi liệt kê lỗi cùng lúc.</summary>
         public Dictionary<string, StockPartResolution> ResolveMany(string siteCode, string customerNo, IEnumerable<string> customerPartNos)
         {
@@ -98,5 +126,22 @@ namespace PCTP.Modules.GiaoHangKhach
         }
 
         private static string NullIfBlank(string value) { return string.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
+    }
+
+    /// <summary>Một biến thể (mã nhà máy) của một mã khách. <see cref="IsUsable"/> chỉ khi không cần / chưa rõ quy đổi đơn vị.</summary>
+    public sealed class StockPartCandidate
+    {
+        public string CustomerPartNo { get; private set; }
+        public string StockPartNo { get; private set; }
+        public string CatalogNo { get; private set; }
+        public string SourceKind { get; private set; }
+        public string QtyConversion { get; private set; }
+        public bool IsUsable { get { return string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase); } }
+
+        public StockPartCandidate(string customerPartNo, string stockPartNo, string catalogNo, string sourceKind, string qtyConversion)
+        {
+            CustomerPartNo = customerPartNo; StockPartNo = stockPartNo; CatalogNo = catalogNo;
+            SourceKind = sourceKind; QtyConversion = qtyConversion ?? "UNKNOWN";
+        }
     }
 }

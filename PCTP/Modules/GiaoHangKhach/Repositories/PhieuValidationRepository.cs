@@ -391,15 +391,41 @@ ORDER BY
             var resolver = new DeliveryStockPartResolver();
             var resolved = resolver.ResolveMany(site, customerNo, rows.Select(r => r.MaHang));
             var tonMap = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), false);
-            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
+            // Mã khách có NHIỀU mã nhà máy (biến thể, mỗi biến thể là một Sales Part riêng trong IFS, migration 102): một dòng giao chỉ một biến thể,
+            // FIFO trong từng biến thể, không ưu tiên giữa các biến thể. Ở bước tính thiếu này mỗi dòng được xếp vào biến thể còn nhiều tồn nhất (ước tính để hiển thị;
+            // biến thể thật do tem FCC quét chọn). Biến thể cần quy đổi đơn vị không được tính.
+            var variants = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var amb in resolved.Values.Where(x => x.ResolveStatus == StockPartResolution.Ambiguous))
+            {
+                var usable = resolver.ResolveCandidates(site, customerNo, amb.CustomerPartNo)
+                    .Where(c => c.IsUsable).Select(c => c.StockPartNo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (usable.Count > 0) variants[amb.CustomerPartNo] = usable;
+            }
+            foreach (var kv in resolver.StockOnHand(site, variants.Values.SelectMany(v => v), false))
+                tonMap[kv.Key] = kv.Value;
+            foreach (var bad in resolved.Values.Where(x => !x.IsUsable && !variants.ContainsKey(x.CustomerPartNo)))
                 System.Diagnostics.Trace.TraceWarning("TinhHangThieuTuDonHang: " + bad.Message);
 
             // Gom theo mã NHÀ MÁY: hai mã khách cùng một mã nhà máy dùng chung một tồn (không trừ tồn hai lần).
-            Func<string, string> stockKey = m => resolved.TryGetValue(m, out StockPartResolution r) && r.IsUsable ? "F:" + r.StockPartNo : "C:" + m;
+            Func<string, string> stockKey = m => variants.ContainsKey(m) ? "V:" + m
+                : resolved.TryGetValue(m, out StockPartResolution r) && r.IsUsable ? "F:" + r.StockPartNo : "C:" + m;
             var grouped = rows.GroupBy(r => new { r.MaHang, r.GioGiao })
                 .Select(g => new { g.Key.MaHang, g.Key.GioGiao, SlGiao = g.Sum(x => x.Sl), Key = stockKey(g.Key.MaHang) }).ToList();
             foreach (var stockGroup in grouped.GroupBy(x => x.Key))
             {
+                if (stockGroup.Key.StartsWith("V:", StringComparison.Ordinal))
+                {
+                    var parts = variants[stockGroup.Key.Substring(2)];
+                    foreach (var gio in stockGroup.OrderBy(x => x.GioGiao, StringComparer.OrdinalIgnoreCase))
+                    {
+                        string best = parts.OrderByDescending(pn => { int t; return tonMap.TryGetValue(pn, out t) ? t : 0; }).First();
+                        int left; tonMap.TryGetValue(best, out left);
+                        int slDuocCapV = Math.Min(gio.SlGiao, Math.Max(left, 0));
+                        tonMap[best] = left - slDuocCapV;
+                        if (gio.SlGiao - slDuocCapV > 0) result.Rows.Add(gio.MaHang, gio.GioGiao, gio.SlGiao, gio.SlGiao - slDuocCapV);
+                    }
+                    continue;
+                }
                 int tonConLai = 0;
                 if (stockGroup.Key.StartsWith("F:", StringComparison.Ordinal))
                     tonMap.TryGetValue(stockGroup.Key.Substring(2), out tonConLai);

@@ -140,6 +140,41 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void Migration102_ListsEveryVariantOfACustomerPart_WithoutTopOne_AndWithoutAnyNewMappingTable()
+    {
+        string sql = Read("102_StockPartCandidates.source.sql");
+        Assert.Contains("MigrationVersion = '101'", sql);
+        Assert.Contains("CREATE FUNCTION MES.fn_FVN_StockPartCandidates", sql);
+        Assert.Contains("GROUP BY x.StockPartNo", sql);
+        Assert.Contains("'DIRECT_INVENTORY'", sql);
+        Assert.Contains("CREATE VIEW MES.vw_FVN_StockPartVariants", sql);
+        Assert.DoesNotContain("TOP 1", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE", sql, StringComparison.OrdinalIgnoreCase);   // variants are IFS Sales Parts: nothing is stored in PCTP
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("NONE", true)]
+    [InlineData("REQUIRED", false)]
+    [InlineData("UNKNOWN", false)]
+    [InlineData(null, false)]
+    public void StockPartCandidate_IsUsableOnlyWhenNoUnitConversionIsNeeded(string conversion, bool usable)
+    {
+        var c = new StockPartCandidate("C-1", "F-1", "CAT-1", "CROSS_REF", conversion);
+        Assert.Equal(usable, c.IsUsable);
+    }
+
+    [Fact]
+    public void ShortageByOrder_PlacesEachLineOnOneVariant_AndNeverMixesVariantsOnALine()
+    {
+        string repo = Read("PhieuValidationRepository.source.cs");
+        Assert.Contains("resolver.ResolveCandidates(site, customerNo, amb.CustomerPartNo)", repo);
+        Assert.Contains("\"V:\" + m", repo);
+        Assert.Contains("string best = parts.OrderByDescending", repo);   // one variant per line, taken from that variant only
+        Assert.Contains("tonMap[best] = left - slDuocCapV;", repo);
+    }
+
+    [Fact]
     public void SharedShortageCalculations_KeyStockByFactoryPart_AndFilterBySite()
     {
         string repo = Read("PhieuValidationRepository.source.cs");
