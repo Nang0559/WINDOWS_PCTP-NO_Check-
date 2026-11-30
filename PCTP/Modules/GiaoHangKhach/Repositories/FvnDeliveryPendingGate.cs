@@ -12,7 +12,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     /// Closes the canonical MES delivery staging lines created by migration 112/114.
     /// Runs only inside DeliveryStockCommandHandler's transaction and archives to
     /// FVN_LUUPHIEUGIAOHANG. Unlike DeliveryTmpPendingGate, it does not touch legacy
-    /// legacy TMPPHIEUGIAOHANG/LUUPHIEUGIAOHANG. Claimed QR payloads are archived before removal from the active stream.
+    /// TMPPHIEUGIAOHANG/LUUPHIEUGIAOHANG. Claimed QR payloads are archived before removal from the active stream.
     /// </summary>
     public sealed class FvnDeliveryPendingGate : SqlRepositoryBase, IDeliveryPendingGate
     {
