@@ -90,34 +90,84 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (canGiao.Count == 0)
                 return BuildEmptyResult();
 
-            // 5. Tồn kho hiện tại — batch 1 query, không N+1.
-            // MAHANG là mã KHÁCH; tồn theo mã NHÀ MÁY của Site (Cross Reference -> Sales Part -> Inventory Part, migration 101).
-            var maHangList = canGiao.Select(x => x.MaHang).Distinct().ToList();
+            // 5. Tồn khả dụng theo tập mã nhà máy hợp lệ của mỗi mã khách.
+            // Đây là tổng cung ứng để preview hàng thiếu; không chốt biến thể.
+            // Khi quét FCC, PartNo thực tế được chốt riêng và giao/FIFO/trừ kho theo đúng PartNo đó.
+            var maHangList = canGiao.Select(x => x.MaHang).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var resolver = new DeliveryStockPartResolver();
             string site = AppSettingsSiteContext.Default.SiteCode;
-            var resolved = resolver.ResolveMany(site, cfg.CustomerNo, maHangList);
-            var tonMap = resolver.StockOnHand(site, resolved.Values.Where(x => x.IsUsable).Select(x => x.StockPartNo), false);
-            foreach (var bad in resolved.Values.Where(x => !x.IsUsable))
-                System.Diagnostics.Trace.TraceWarning("TinhHangThieuCaNgay: " + bad.Message);
-            Func<string, string> stockKey = m => resolved.TryGetValue(m, out StockPartResolution r) && r.IsUsable ? "F:" + r.StockPartNo : "C:" + m;
+            Func<string, string> normalizeCustomerPart = value => (value ?? string.Empty).Trim()
+                .Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
 
-            // 6. Phân bổ FIFO theo giờ để xác định phần thực sự còn thiếu.
-            DataTable result = BuildEmptyResult();
-            foreach (var maHangGroup in canGiao.GroupBy(x => stockKey(x.MaHang)))
+            var candidatesByCustomerPart = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string customerPart in maHangList)
             {
-                int tonConLai = 0;
-                if (maHangGroup.Key.StartsWith("F:", StringComparison.Ordinal))
-                    tonMap.TryGetValue(maHangGroup.Key.Substring(2), out tonConLai);
-
-                foreach (var dong in maHangGroup.OrderBy(x => x.Gio, StringComparer.OrdinalIgnoreCase))
+                string key = normalizeCustomerPart(customerPart);
+                if (candidatesByCustomerPart.ContainsKey(key)) continue;
+                var candidates = resolver.ResolveCandidates(site, cfg.CustomerNo, customerPart)
+                    .Where(x => x.IsUsable)
+                    .Select(x => x.StockPartNo)
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                candidatesByCustomerPart[key] = candidates;
+                if (candidates.Count == 0)
                 {
-                    int slDuocCap = Math.Min(dong.SlConLai, Math.Max(tonConLai, 0));
-                    int slThieu = dong.SlConLai - slDuocCap;
-                    tonConLai -= slDuocCap;
-
-                    if (slThieu > 0)
-                        result.Rows.Add(dong.MaHang, dong.Gio, dong.SlConLai, slThieu);
+                    var unresolved = resolver.Resolve(site, cfg.CustomerNo, customerPart);
+                    System.Diagnostics.Trace.TraceWarning("TinhHangThieuCaNgay: " + unresolved.Message);
                 }
+            }
+
+            var allFactoryParts = candidatesByCustomerPart.Values.SelectMany(x => x)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var stockOnHand = resolver.StockOnHand(site, allFactoryParts, false);
+            // Stock pool keyed by factory PartNo prevents duplicate counting when customer codes overlap.
+            // Candidate order is only for shortage simulation; it never writes or chooses the real delivery PartNo.
+            var stockRemaining = new Dictionary<string, int>(stockOnHand, StringComparer.OrdinalIgnoreCase);
+
+            var groupedPending = canGiao.GroupBy(x => new
+                {
+                    CustomerKey = normalizeCustomerPart(x.MaHang),
+                    x.Gio
+                })
+                .Select(g => new
+                {
+                    MaHang = g.First().MaHang,
+                    g.Key.CustomerKey,
+                    g.Key.Gio,
+                    Qty = g.Sum(x => x.SlConLai)
+                })
+                .OrderBy(x => x.Gio, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.CustomerKey, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            // 6. Consume the simulated pool across the order worklist; report shortage against total allowed stock.
+            DataTable result = BuildEmptyResult();
+            foreach (var line in groupedPending)
+            {
+                List<string> parts;
+                if (!candidatesByCustomerPart.TryGetValue(line.CustomerKey, out parts) || parts.Count == 0)
+                {
+                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, line.Qty);
+                    continue;
+                }
+
+                int available = parts.Sum(p => stockRemaining.TryGetValue(p, out int qty) ? Math.Max(qty, 0) : 0);
+                int allocated = Math.Min(line.Qty, available);
+                int remainingToAllocate = allocated;
+                foreach (string partNo in parts.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (remainingToAllocate <= 0) break;
+                    int onHand;
+                    if (!stockRemaining.TryGetValue(partNo, out onHand)) onHand = 0;
+                    int take = Math.Min(Math.Max(onHand, 0), remainingToAllocate);
+                    stockRemaining[partNo] = onHand - take;
+                    remainingToAllocate -= take;
+                }
+
+                int shortage = line.Qty - allocated;
+                if (shortage > 0)
+                    result.Rows.Add(line.MaHang, line.Gio, line.Qty, shortage);
             }
 
             return result;
