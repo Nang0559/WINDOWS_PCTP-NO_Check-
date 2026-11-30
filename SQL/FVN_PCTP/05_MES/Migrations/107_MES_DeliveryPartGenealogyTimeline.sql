@@ -62,7 +62,7 @@ BEGIN
   UNION ALL
   SELECT t.LevelNo+1,t.SiteCode,t.DeliveryRowId,t.CustomerPartNo,t.CatalogNo,
          t.DeliveryPartNo,t.DeliveredLotNo,t.DeliveredQty,t.RootLotId,
-         g.ComponentLotId,t.TraceLotId,g.ConsumedQty,g.MaterialExecutionEventId,'RESOLVED',t.DeliveredAt,
+         g.ComponentLotId,t.TraceLotId,g.ConsumedQty,g.MaterialExecutionEventId,CAST('RESOLVED' AS varchar(20)),t.DeliveredAt,
          CAST(t.Path+CONVERT(varchar(30),g.ComponentLotId)+'|' AS varchar(max))
   FROM Trace t
   JOIN MES.FVN_FinishedLotGenealogy g ON g.FinishedLotId=t.TraceLotId
