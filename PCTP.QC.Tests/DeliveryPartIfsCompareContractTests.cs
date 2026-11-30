@@ -59,6 +59,22 @@ namespace PCTP.QC.Tests
             Assert.Contains("IFS.FVN_InventoryPart", sql);
         }
         [Fact]
+        public void FccScan_ValidatesCustomerOrderMappingAndFactoryLotTogether()
+        {
+            string validation = Read("PhieuValidationRepository.source.cs");
+            Assert.Contains("MES.fn_FVN_DeliveryPartCheck(@site, @customer, o.MAHANG, @factory)", validation);
+            Assert.Contains("CheckStatus = 'MATCH'", validation);
+
+            string scan = Read("DocQRScanEngine.source.cs");
+            Assert.Contains("_repo.CheckFactoryPartLot", scan);
+            Assert.Contains("mã nhà máy không khớp LOT MES", scan);
+
+            string qrRepo = Read("DocQRRepository.source.cs");
+            Assert.Contains("MES.FVN_MaterialLot", qrRepo);
+            Assert.Contains("CheckFactoryPartLot", qrRepo);
+        }
+
+        [Fact]
         public void Migration105_ResolvesSavedKeysAndClearsStaleAmbiguousFactoryPart()
         {
             string sql = Read("105_MES_DeliveryPartKeysOnSave.source.sql");
