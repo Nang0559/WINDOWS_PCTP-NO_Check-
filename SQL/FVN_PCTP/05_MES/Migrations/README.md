@@ -720,3 +720,7 @@ Apply after 103 in `FVN_PCTP`. Replaces `MES.fn_FVN_DeliveryPartCheck` with the 
 - Application code and UI no longer query or maintain ComparePart. The IFS map center has only Sales Part and Customer Part → Factory Part checks.
 
 The normalized comparison removes hyphens and spaces and ignores case; it is only for comparison. Preserve the source code string for display and persistence. The FCC label supplies the factory Inventory Part code, never CatalogNo.
+
+### Migration 105 - resolve part keys on delivery save
+
+Apply after 100 and 104. Adds `MES.usp_FVN_DeliveryPartKey_Resolve` and an AFTER INSERT/UPDATE trigger on `dbo.FVN_LUUPHIEUGIAOHANG`. New or changed delivery rows resolve `MAHANG` (Customer Part) to IFS Sales Part `CatalogNo` and factory Inventory Part `PartNo`. If the mapping is ambiguous or missing, the procedure clears stale `CatalogNo` / `PartNo` rather than retaining an old guessed key. When a saved row has LOT data, the trigger also calls the migration-100 LOT resolver. Migration 105 backfills the header keys of existing rows. See [Delivery part-code standard](../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
