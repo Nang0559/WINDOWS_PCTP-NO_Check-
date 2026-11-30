@@ -1,4 +1,5 @@
 using PCTP.Modules.GiaoHangKhach.Intefaces;
+using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using System;
 using System.Collections.Generic;
