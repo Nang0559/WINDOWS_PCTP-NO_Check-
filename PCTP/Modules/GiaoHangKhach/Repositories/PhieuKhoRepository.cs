@@ -398,6 +398,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     lotsDaXuatThanhCong.Add(lotKey);
                 }
 
+                // LUUDOCQRCODE.STATUS là smallint nhưng YMVN_DOCQRCODE.STATUS là nvarchar (có thể chứa 'OK'):
+                // chuyển 'OK' -> 1 (đã bắn tem HVN), giá trị không phải số -> NULL, thay vì lỗi 245 làm hủy cả STT.
                 try
                 {
                     ExecuteNonQuery(
@@ -406,7 +408,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                      STATUS, MAFCC, STT, KETQUA, NGAYXUAT, GIOXUAT, NHAMAY)
                     SELECT LEFT(LOTFCC, 500), LEFT(MAHANGFCC, 60), SLTEMFCC,
                            LEFT(LOTHVN, 500), LEFT(MAHANGHVN, 60), SLTEMHVN,
-                           STATUS, LEFT(MAFCC, 50), STT, KETQUA,
+                           CASE WHEN CONVERT(nvarchar(20), STATUS) = N'OK' THEN 1
+                                ELSE TRY_CONVERT(smallint, STATUS) END,
+                           LEFT(MAFCC, 50), STT, KETQUA,
                            @ngayGiao, @gioGiao, @nhaMay
                     FROM [" + docQRTable + @"]
                     WHERE MAHANGFCC = @maHang AND KETQUA = 'DG'
