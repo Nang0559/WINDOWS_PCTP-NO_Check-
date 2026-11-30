@@ -56,6 +56,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public int CountDocQRCode(string docQRTable) => _validation.CountDocQRCode(docQRTable);
         public bool CheckCoMaNG(string tenBan) => _validation.CheckCoMaNG(tenBan);
         public bool KiemTraMaTrongPhieu(string maHang, string tenBan) => _validation.KiemTraMaTrongPhieu(maHang, tenBan);
+        public bool KiemTraMaTrongPhieu(string factoryPartNo, string tenBan, string customerNo) => _validation.KiemTraMaTrongPhieu(factoryPartNo, tenBan, customerNo);
         public DataTable GetDanhSachTrungMaSl(string maHang, int sl, PhieuTableSet tables) => _validation.GetDanhSachTrungMaSl(maHang, sl, tables);
         public DataTable GetDanhSachTrungMaSl(string maHang, int sl, string tenBan, string docQRTable) => _validation.GetDanhSachTrungMaSl(maHang, sl, tenBan, docQRTable);
         public int CountTrungMaSl(string maHang, int sl, PhieuTableSet tables) => _validation.CountTrungMaSl(maHang, sl, tables);
