@@ -33,6 +33,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (string.IsNullOrWhiteSpace(_site.SiteCode))
                 throw new InvalidOperationException("SiteCode is required; delivery close is fail-closed.");
 
+            ValidateCommandMatchesStaging(command);
             int closed = 0;
             foreach (int stt in command.PendingStt)
             {
@@ -114,6 +115,90 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 closed++;
             }
             return closed;
+        }
+
+        private void ValidateCommandMatchesStaging(DeliveryStockCommand command)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            var parameters = new System.Collections.Generic.List<SqlParameter>
+            {
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
+                new SqlParameter("@kind", SqlDbType.VarChar, 20) { Value = command.DeliveryKind },
+                new SqlParameter("@customer", SqlDbType.NVarChar, 30) { Value = command.CustomerCode }
+            };
+            for (int i = 0; i < command.PendingStt.Count; i++)
+            {
+                string name = "@stt" + i;
+                names.Add(name);
+                parameters.Add(new SqlParameter(name, SqlDbType.Int) { Value = command.PendingStt[i] });
+            }
+            DataTable rows = LoadData(
+                @"SELECT STT,PartNo,SOLUONG,LOT FROM dbo.FVN_DeliveryTmpLine WITH (UPDLOCK,HOLDLOCK)
+                  WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+                    AND STT IN (" + string.Join(",", names) + @")
+                    AND STATUSDOC=N'OK' AND ISNULL(STATUS,N'NG')<>N'OK'",
+                parameters.ToArray());
+            if (rows.Rows.Count != command.PendingStt.Count)
+                throw new InvalidOperationException("Canonical staging rows changed or are no longer pending; rollback delivery.");
+
+            var expected = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow row in rows.Rows)
+            {
+                string partNo = Convert.ToString(row["PartNo"]).Trim();
+                int quantity = Convert.ToInt32(row["SOLUONG"]);
+                if (partNo.Length == 0 || quantity <= 0)
+                    throw new InvalidOperationException("Canonical staging has invalid PartNo/quantity.");
+                int lotTotal = 0;
+                foreach (var token in ParseLotPayload(Convert.ToString(row["LOT"]))
+                {
+                    lotTotal = checked(lotTotal + token.Quantity);
+                    AddQty(expected, partNo + "\u001f" + PCTP.Common.LotCodeHelper.GetSearchKey(token.LotNo), token.Quantity);
+                }
+                if (lotTotal != quantity)
+                    throw new InvalidOperationException("Staging LOT quantity does not equal SOLUONG for STT=" + row["STT"] + ".");
+            }
+
+            var actual = new System.Collections.Generic.Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in command.Parts)
+                foreach (var lot in part.Lots)
+                    AddQty(actual, part.PartCode + "\u001f" + PCTP.Common.LotCodeHelper.GetSearchKey(lot.StockTpLotKey), lot.Quantity);
+
+            if (expected.Count != actual.Count || expected.Any(x => !actual.ContainsKey(x.Key) || actual[x.Key] != expected[x.Key]))
+                throw new InvalidOperationException("Command LOT/Part allocation no longer matches canonical staging; rollback.");
+            int stagedQty = rows.AsEnumerable().Sum(r => Convert.ToInt32(r["SOLUONG"]));
+            if (stagedQty != command.TotalQuantity)
+                throw new InvalidOperationException("Command quantity no longer matches canonical staging; rollback.");
+        }
+
+        private static System.Collections.Generic.List<LotPayload> ParseLotPayload(string payload)
+        {
+            var result = new System.Collections.Generic.List<LotPayload>();
+            foreach (string raw in (payload ?? string.Empty).Split(','))
+            {
+                string token = raw.Trim();
+                if (token.Length == 0) continue;
+                int dash = token.LastIndexOf('-');
+                int qty;
+                if (dash <= 0 || dash == token.Length - 1
+                    || !int.TryParse(token.Substring(dash + 1).Trim(), out qty) || qty <= 0)
+                    throw new InvalidOperationException("Invalid canonical LOT token: " + token);
+                result.Add(new LotPayload(token.Substring(0, dash).Trim(), qty));
+            }
+            if (result.Count == 0) throw new InvalidOperationException("Canonical LOT payload is empty.");
+            return result;
+        }
+
+        private static void AddQty(System.Collections.Generic.Dictionary<string, int> values, string key, int qty)
+        {
+            int current;
+            values[key] = values.TryGetValue(key, out current) ? checked(current + qty) : qty;
+        }
+
+        private sealed class LotPayload
+        {
+            public string LotNo { get; private set; }
+            public int Quantity { get; private set; }
+            public LotPayload(string lotNo, int quantity) { LotNo = lotNo; Quantity = quantity; }
         }
 
         private static SqlParameter Param(string name, int size, object value)
