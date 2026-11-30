@@ -30,6 +30,12 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         private static string Q(string table) => "[dbo].[" + table + "]";
+        private static string QValidated(string table)
+        {
+            if (string.IsNullOrWhiteSpace(table) || table.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '_')))
+                throw new ArgumentException("Tên bảng không hợp lệ.", nameof(table));
+            return Q(table);
+        }
 
         private string GetDocQRTable(bool isSP = false)
             => isSP && !string.IsNullOrEmpty(_cfg.Delivery.DocQRTableSP)
@@ -308,6 +314,50 @@ namespace PCTP.Infrastructure.Repositories
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());
 
+        public bool KiemTraCustomerPartQuantity(string customerPartNo, int newQuantity, string docQrTable, string orderTable)
+        {
+            if (string.IsNullOrWhiteSpace(customerPartNo) || newQuantity <= 0)
+                return false;
+
+            try
+            {
+                string qrTableSql = QValidated(docQrTable);
+                string orderTableSql = QValidated(orderTable);
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    $@"WITH orderQty AS
+                      (
+                          SELECT SUM(ISNULL(SOLUONG, 0)) AS Qty
+                          FROM {orderTableSql}
+                          WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MAHANG)), N'-', N''), N' ', N'')) =
+                                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
+                      ),
+                      alreadyQty AS
+                      (
+                          SELECT SUM(ISNULL(SLTEMHVN, 0)) AS Qty
+                          FROM {qrTableSql}
+                          WHERE NULLIF(LTRIM(RTRIM(LOTHVN)), N'') IS NOT NULL
+                            AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(MAHANGHVN)), N'-', N''), N' ', N'')) =
+                                UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
+                      )
+                      SELECT CASE WHEN ISNULL(o.Qty, 0) > 0
+                                      AND ISNULL(a.Qty, 0) + @NewQuantity <= o.Qty
+                                 THEN 1 ELSE 0 END
+                      FROM orderQty AS o CROSS JOIN alreadyQty AS a",
+                    new[]
+                    {
+                        new SqlParameter("@CustomerPartNo", SqlDbType.NVarChar, 100) { Value = customerPartNo.Trim() },
+                        new SqlParameter("@NewQuantity", SqlDbType.Int) { Value = newQuantity }
+                    });
+                return raw != null && raw != DBNull.Value && Convert.ToInt32(raw) == 1;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] CustomerPartNo quantity check failed closed: " + ex);
+                return false;
+            }
+        }
+
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn, string docQrTable)
         {
             string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
@@ -361,12 +411,39 @@ namespace PCTP.Infrastructure.Repositories
             return int.TryParse(kq?.ToString(), out int v) && v > 0;
         }
 
-        public int GetSoLuongGiaoTheoMa(string maHang, string ifsTable)
+        public int GetSoLuongGiaoTheoMa(string factoryPartNo, string ifsTable)
         {
-            string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
-                $"SELECT ISNULL(SUM(SOLUONG),0) " +
-                $"FROM {Q(ifsTable)} WHERE MAHANG = '{Esc(maHang)}'");
-            return int.TryParse(raw, out int v) ? v : 0;
+            if (string.IsNullOrWhiteSpace(factoryPartNo))
+                return 0;
+
+            try
+            {
+                string orderTableSql = QValidated(ifsTable);
+                object raw = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    $@"SELECT ISNULL(SUM(ISNULL(o.SOLUONG, 0)), 0)
+                       FROM {orderTableSql} AS o
+                       WHERE EXISTS
+                       (
+                           SELECT 1
+                           FROM MES.fn_FVN_StockPartCandidates(@Site, @CustomerNo, LTRIM(RTRIM(o.MAHANG))) AS c
+                           WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(c.StockPartNo)), N'-', N''), N' ', N'')) =
+                                 UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@FactoryPartNo)), N'-', N''), N' ', N''))
+                             AND c.QtyConversion = 'NONE'
+                       )",
+                    new[]
+                    {
+                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
+                        new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = _cfg.CustomerNo },
+                        new SqlParameter("@FactoryPartNo", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() }
+                    });
+                return raw != null && raw != DBNull.Value && int.TryParse(raw.ToString(), out int quantity) ? quantity : 0;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[DocQRRepository] FactoryPartNo order quantity lookup failed closed: " + ex);
+                return 0;
+            }
         }
 
         public void InsertFCC(DocQRCode item, string docQrTable,
