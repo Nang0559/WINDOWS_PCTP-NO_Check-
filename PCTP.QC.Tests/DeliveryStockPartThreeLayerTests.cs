@@ -256,7 +256,11 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartQuantity(string customerPartNo", repository);
         Assert.Contains("ISNULL(a.Qty, 0) + @NewQuantity <= o.Qty", repository);
         Assert.Contains("KiemTraCustomerPartQuantity(maHvn, slTem, DocQRTable, TmpTable)", scan);
-        Assert.Contains("KiemTraCustomerPartQuantity(part, qty, table, TmpTable)", scan);
+        Assert.Contains("Q on the Yamaha card is the TOTAL ORDERED quantity", scan);
+        int yamahaStart = scan.IndexOf("private ScanResult ScanTemYamaha(", StringComparison.Ordinal);
+        int yamahaEnd = scan.IndexOf("private ScanResult ScanYMVN_SixParts(", yamahaStart, StringComparison.Ordinal);
+        Assert.True(yamahaStart >= 0 && yamahaEnd > yamahaStart);
+        Assert.DoesNotContain("KiemTraCustomerPartQuantity", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
     }
 
     [Fact]
