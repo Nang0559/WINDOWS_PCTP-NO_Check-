@@ -51,6 +51,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             if (cfg == null)
                 throw new ArgumentNullException(nameof(cfg));
+            if (string.IsNullOrWhiteSpace(cfg.CustomerNo))
+                throw new InvalidOperationException("Chưa cấu hình CustomerNo cho Site; không thể tính tồn theo mapping khách hàng.");
 
             // 1. Source Order phải giống HVN_PGH/PhieuLoadService.
             //    Không còn hard-code IFS cho Worklist khi customer dùng TableOrder.
