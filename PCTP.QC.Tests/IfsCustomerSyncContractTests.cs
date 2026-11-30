@@ -74,7 +74,7 @@ namespace PCTP.QC.Tests
         public void FgConsole_FiltersByIfsCustomerList_WithoutOwnSqlAndWithoutOverlappingLayout()
         {
             string form = Read("FormMesFgFlowConsole.source.cs");
-            Assert.Contains("_service.GetCustomers()", form);
+            Assert.Contains("_service.GetCustomers(a.Site)", form);
             Assert.Contains("LookUpEdit _customerFilter", form);
             Assert.DoesNotContain("SqlCommand", form);
             Assert.DoesNotContain("RowStyles.Add(new RowStyle(SizeType.Percent, 62))", form);   // bố cục cũ: sơ đồ đè lên lưới

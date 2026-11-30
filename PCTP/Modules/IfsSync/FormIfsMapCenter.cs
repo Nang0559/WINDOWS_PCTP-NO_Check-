@@ -81,10 +81,10 @@ namespace PCTP.Modules.IfsSync
                 // Dùng chung toàn công ty (IFS không gắn Supplier / Customer với Site): không đổi theo Site đang xem.
                 new Stage { Code = "SUPPLIER", Title = "07 NHÀ CUNG CẤP", Hint = "NCC IFS ↔ mã NCC 5 ký tự trong LOT (dùng chung mọi Site)", Accent = Color.FromArgb(150, 110, 60),
                     Actions = new[] { a("Đồng bộ Nhà cung cấp từ IFS…", () => new FormIfsSync()) } },
-                new Stage { Code = "CUSTOMER", Title = "08 KHÁCH HÀNG", Hint = "Khách hàng IFS ↔ khách hàng PCTP + cấu hình giao hàng (dùng chung mọi Site)", Accent = Color.FromArgb(90, 130, 90),
+                new Stage { Code = "CUSTOMER", Title = "08 KHÁCH HÀNG", Hint = "Khách hàng IFS (dùng chung) ↔ khách hàng + cấu hình giao hàng của Site đang xem", Accent = Color.FromArgb(90, 130, 90),
                     Actions = new[]
                     {
-                        a("Khách hàng IFS ↔ PCTP…", () => new FormCustomerIfsMap()),
+                        a("Khách hàng IFS ↔ PCTP…", () => new FormCustomerIfsMap(site)),
                         a("Đồng bộ Khách hàng từ IFS…", () => new FormIfsSync())
                     } }
             };

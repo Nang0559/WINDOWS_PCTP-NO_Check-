@@ -1,0 +1,66 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+/// <summary>Source-contract guards: Site theo chứng từ (ActiveSiteStore.UseSite), Hàng chờ giao đa Site, khách hàng theo Site (092).</summary>
+public sealed class SiteScopePerDocumentContractTests
+{
+    private static string Read(string file)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, file);
+        Assert.True(File.Exists(path), "Missing source fixture: " + path);
+        return File.ReadAllText(path);
+    }
+
+    [Fact]
+    public void UseSite_ChecksViewAndSiteScopeBeforeOpening_AndWinsOverTheSessionSite()
+    {
+        string ctx = Read("ISiteContext.source.cs");
+        Match use = Regex.Match(ctx, @"public static IDisposable UseSite\(.*?\n        \}\n", RegexOptions.Singleline);
+        Assert.True(use.Success);
+        string body = use.Value;
+        Assert.Contains("HasPermission(function, \"VIEW\")", body);
+        Assert.Contains("HasDataScope(function, \"SITE\", site, site)", body);
+        Assert.True(body.IndexOf("UnauthorizedAccessException", StringComparison.Ordinal) < body.IndexOf("_scopes.Add(", StringComparison.Ordinal),
+            "Quyền phải được kiểm TRƯỚC khi mở phạm vi.");
+        Assert.Contains("[ThreadStatic]", ctx);
+        Assert.Contains("string scoped = ScopedSite;", ctx);            // Resolve: Site chứng từ thắng Site phiên
+        Assert.Contains("public static Func<IDisposable> CaptureScope()", ctx);
+    }
+
+    [Fact]
+    public void PendingShipping_ReadsEveryPermittedSite_AndCancelsInsideTheRowsSite()
+    {
+        string form = Read("FormHangChoGiao.source.cs");
+        Assert.Contains("FvnSiteDirectory.ForFunction(Function, false)", form);
+        Assert.Contains("using (ActiveSiteStore.UseSite(site, Function))", form);
+        Assert.Matches(@"using \(ActiveSiteStore\.UseSite\(site, Function\)\)\s+result = _exportService\.CancelChoGiao", form);
+        Assert.Contains("HeaderText = \"Site\"", form);
+    }
+
+    [Fact]
+    public void CustomerMap_IsPerSite_InSqlRepositoryAndForm()
+    {
+        string sql = Read("092_CustomerMapPerSite.source.sql");
+        Assert.Contains("PRIMARY KEY (SiteCode, CustomerNo)", sql);
+        Assert.Contains("SET NOEXEC ON", sql);
+        Assert.Contains("CROSS JOIN dbo.FVN_PCTPSite s", sql);                       // 089 giữ nguyên hành vi: nhân bản cho mọi Site
+        Assert.Contains("SiteCode = @SiteCode AND ConfigKey = @ConfigKey", sql);       // delivery profile duy nhất TRONG Site
+        Assert.DoesNotContain("WHERE ConfigKey = @ConfigKey AND IsActive = 1 AND CustomerNo", sql);
+
+        string repo = Read("IfsMapCenterRepository.source.cs");
+        Assert.Contains("DataTable GetCustomerSetup(string siteCode);", repo);
+        Assert.Contains("DemandActionAndScope(HubFunctionCode, \"EDIT\", \"SITE\", site, site)", repo);
+        Assert.Contains("\"@SiteCode\"", repo);
+
+        Assert.Contains("new FormCustomerIfsMap(site)", Read("FormIfsMapCenter.source.cs"));
+        Assert.Contains("_repository.SaveCustomerMap(_site,", Read("FormCustomerIfsMap.source.cs"));
+
+        string svc = Read("FgFlowService.source.cs");
+        Assert.Contains("WHERE SiteCode = @SiteCode AND MapIsActive = 1", svc);
+        Assert.Contains("DemandActionAndScope(Function, \"VIEW\", \"SITE\", site, site)", svc);
+    }
+}

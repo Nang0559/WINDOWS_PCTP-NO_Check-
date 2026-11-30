@@ -47,6 +47,83 @@ namespace PCTP.Shared.Common
             }
         }
 
+        [ThreadStatic] private static System.Collections.Generic.List<SiteScope> _scopes;
+
+        /// <summary>Site của chứng từ đang xử lý (cùng luồng) nếu có <see cref="UseSite"/> đang mở; ngược lại null.</summary>
+        public static string ScopedSite
+        {
+            get
+            {
+                var scopes = _scopes;
+                return scopes == null || scopes.Count == 0 ? null : scopes[scopes.Count - 1].SiteCode;
+            }
+        }
+
+        /// <summary>
+        /// Site THEO CHỨNG TỪ: trong phạm vi using này (cùng luồng) mọi repository và mọi AuthorizationGuard đi qua <see cref="ISiteContext"/>
+        /// dùng <paramref name="siteCode"/> thay cho Site làm việc của phiên, nên một tài khoản nhiều Site xử lý chứng từ của Site nào
+        /// thì làm việc đúng Site đó mà không phải đổi "chế độ" của cả phần mềm. Quyền kiểm ngay khi vào: tài khoản phải có VIEW
+        /// chức năng <paramref name="functionCode"/> và phạm vi SITE cho Site đó (cùng quy tắc HasDataScope, deny thắng); không đủ thì
+        /// ném <see cref="UnauthorizedAccessException"/> và không mở phạm vi. Luồng nền phải tự mở lại bằng <see cref="CaptureScope"/>.
+        /// </summary>
+        public static IDisposable UseSite(string siteCode, string functionCode)
+        {
+            string site = string.IsNullOrWhiteSpace(siteCode) ? null : siteCode.Trim();
+            string function = string.IsNullOrWhiteSpace(functionCode) ? null : functionCode.Trim();
+            if (site == null) throw new ArgumentException("Chứng từ chưa có Site.", "siteCode");
+            if (function == null) throw new ArgumentException("Thiếu mã chức năng để kiểm quyền Site.", "functionCode");
+
+            var session = PCTP.Security.UserSession.Current;
+            if (session == null) throw new UnauthorizedAccessException("Phiên đăng nhập không tồn tại.");
+            if (!session.HasPermission(function, "VIEW") || !session.HasDataScope(function, "SITE", site, site))
+                throw new UnauthorizedAccessException("Tài khoản không có quyền làm việc với chứng từ của Site " + site +
+                    " tại chức năng " + function + ".");
+
+            if (_scopes == null) _scopes = new System.Collections.Generic.List<SiteScope>();
+            var scope = new SiteScope(site, function, _scopes);
+            _scopes.Add(scope);
+            return scope;
+        }
+
+        /// <summary>
+        /// Ghi lại phạm vi Site theo chứng từ của luồng hiện tại để mở lại ở luồng khác (BackgroundWorker, Task): gọi ở luồng UI,
+        /// rồi trong luồng nền <c>using (capture()) { ... }</c>. Không có phạm vi thì trả về phạm vi rỗng. Quyền được kiểm lại khi mở.
+        /// </summary>
+        public static Func<IDisposable> CaptureScope()
+        {
+            var scopes = _scopes;
+            if (scopes == null || scopes.Count == 0) return () => EmptyScope.Instance;
+            SiteScope top = scopes[scopes.Count - 1];
+            string site = top.SiteCode, function = top.FunctionCode;
+            return () => UseSite(site, function);
+        }
+
+        private sealed class EmptyScope : IDisposable
+        {
+            public static readonly EmptyScope Instance = new EmptyScope();
+            public void Dispose() { }
+        }
+
+        private sealed class SiteScope : IDisposable
+        {
+            private readonly System.Collections.Generic.List<SiteScope> _owner;
+            private bool _disposed;
+            public readonly string SiteCode;
+            public readonly string FunctionCode;
+
+            public SiteScope(string siteCode, string functionCode, System.Collections.Generic.List<SiteScope> owner)
+            {
+                SiteCode = siteCode; FunctionCode = functionCode; _owner = owner;
+            }
+
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _owner.Remove(this);
+            }
+        }
+
         /// <summary>Phát khi Site làm việc đổi (form đang mở có thể nạp lại dữ liệu riêng của nhà máy).</summary>
         public static event EventHandler Changed;
 
@@ -82,6 +159,8 @@ namespace PCTP.Shared.Common
         /// <summary>Site làm việc hiện tại; chưa có thì hỏi một lần qua <see cref="Resolver"/>. Null khi không xác định được.</summary>
         public static string Resolve(string functionCode)
         {
+            string scoped = ScopedSite;   // Site của chứng từ đang xử lý thắng Site làm việc của phiên
+            if (!string.IsNullOrWhiteSpace(scoped)) return scoped;
             string current = Current;
             if (!string.IsNullOrWhiteSpace(current)) return current;
             if (_quietDepth > 0) return null;

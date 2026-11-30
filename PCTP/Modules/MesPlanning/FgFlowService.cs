@@ -18,16 +18,16 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetGrid(string siteCode, DateTime? fromDate, DateTime? toDate);
         DataTable GetSummary(string siteCode, DateTime? fromDate, DateTime? toDate);
 
-        /// <summary>Khách hàng đã đồng bộ từ IFS (IFS.FVN_Customer) và được khai báo trong MES.FVN_CustomerMap (đang dùng).</summary>
-        DataTable GetCustomers();
+        /// <summary>Khách hàng IFS mà Site này đã khai báo và đang dùng (MES.FVN_CustomerMap theo Site, migration 092).</summary>
+        DataTable GetCustomers(string siteCode);
     }
 
     public interface IFgFlowService
     {
         FgFlowSnapshot GetSnapshot(string siteCode, DateTime? fromDate, DateTime? toDate);
 
-        /// <summary>Danh sách khách hàng cho bộ lọc: cột CustomerNo, DisplayName, DisplayText ("mã - tên"). Chỉ đọc.</summary>
-        DataTable GetCustomers();
+        /// <summary>Danh sách khách hàng của Site cho bộ lọc: cột CustomerNo, DisplayName, DisplayText ("mã - tên"). Chỉ đọc; cần quyền xem tại Site.</summary>
+        DataTable GetCustomers(string siteCode);
     }
 
     /// <summary>Gọi MES.usp_FVN_FgFlow_Grid / _Summary (migration 088). Chỉ đọc.</summary>
@@ -63,13 +63,14 @@ namespace PCTP.Modules.MesPlanning
             return Run("MES.usp_FVN_FgFlow_Summary", siteCode, fromDate, toDate);
         }
 
-        public DataTable GetCustomers()
+        public DataTable GetCustomers(string siteCode)
         {
-            // Khách hàng IFS (migration 089) đã khai báo trong map và đang dùng; mã đã map nhưng không còn trong IFS vẫn hiện để không mất bộ lọc.
-            const string sql = "SELECT CustomerNo, DisplayName, ExistsInIfs, HasDeliveryProfile FROM MES.vFVN_CustomerSetup WHERE MapIsActive = 1 ORDER BY CustomerNo";
+            // Khách hàng IFS đã khai báo trong map CỦA SITE và đang dùng (migration 092); mã đã map nhưng không còn trong IFS vẫn hiện để không mất bộ lọc.
+            const string sql = "SELECT CustomerNo, DisplayName, ExistsInIfs, HasDeliveryProfile FROM MES.vFVN_CustomerSetup WHERE SiteCode = @SiteCode AND MapIsActive = 1 ORDER BY CustomerNo";
             using (var cn = new SqlConnection(_connectionString))
             using (var adapter = new SqlDataAdapter(sql, cn))
             {
+                adapter.SelectCommand.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim();
                 var table = new DataTable();
                 adapter.Fill(table);
                 return table;
@@ -129,10 +130,12 @@ namespace PCTP.Modules.MesPlanning
             };
         }
 
-        public DataTable GetCustomers()
+        public DataTable GetCustomers(string siteCode)
         {
-            AuthorizationGuard.Demand(Function, "VIEW");
-            DataTable source = _repository.GetCustomers() ?? new DataTable();
+            string site = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (site.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
+            AuthorizationGuard.DemandActionAndScope(Function, "VIEW", "SITE", site, site);
+            DataTable source = _repository.GetCustomers(site) ?? new DataTable();
             var result = new DataTable("Customers");
             result.Columns.Add("CustomerNo", typeof(string));
             result.Columns.Add("DisplayName", typeof(string));

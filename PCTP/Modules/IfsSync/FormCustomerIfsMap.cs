@@ -19,6 +19,7 @@ namespace PCTP.Modules.IfsSync
     public sealed class FormCustomerIfsMap : XtraForm
     {
         private readonly IIfsMapCenterRepository _repository;
+        private readonly string _site;
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _view;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
@@ -29,13 +30,15 @@ namespace PCTP.Modules.IfsSync
             get { return UserSession.Current != null && UserSession.Current.HasPermission(IfsMapCenterRepository.HubFunctionCode, "EDIT"); }
         }
 
-        public FormCustomerIfsMap() : this(new IfsMapCenterRepository()) { }
+        public FormCustomerIfsMap(string siteCode) : this(new IfsMapCenterRepository(), siteCode) { }
 
-        public FormCustomerIfsMap(IIfsMapCenterRepository repository)
+        public FormCustomerIfsMap(IIfsMapCenterRepository repository, string siteCode)
         {
             _repository = repository ?? throw new ArgumentNullException("repository");
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
+            _site = siteCode.Trim();
             _view = new GridView(_grid);
-            Text = "Khách hàng IFS ↔ khách hàng PCTP";
+            Text = "Khách hàng IFS ↔ khách hàng PCTP - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 600);
             BuildUi();
@@ -91,7 +94,7 @@ namespace PCTP.Modules.IfsSync
         {
             try
             {
-                DataTable table = _repository.GetCustomerSetup();
+                DataTable table = _repository.GetCustomerSetup(_site);
                 _grid.DataSource = table.DefaultView;
                 Cap("CustomerNo", "Mã KH (IFS)"); Cap("CustomerName", "Tên trong IFS"); Cap("DisplayName", "Tên hiển thị PCTP");
                 Cap("Country", "Quốc gia"); Cap("CustomerCategory", "Nhóm"); Cap("ExistsInIfs", "Còn trong IFS");
@@ -167,7 +170,7 @@ namespace PCTP.Modules.IfsSync
         {
             try
             {
-                _repository.SaveCustomerMap(customerNo, configKey, shortName, active);
+                _repository.SaveCustomerMap(_site, customerNo, configKey, shortName, active);
                 Reload();
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }

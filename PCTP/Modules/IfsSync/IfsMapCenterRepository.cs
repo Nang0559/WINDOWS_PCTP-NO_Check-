@@ -36,11 +36,11 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Công đoạn DÙNG CHUNG toàn công ty (SUPPLIER, CUSTOMER) - không thuộc Site: Total / Mapped / Pending (migration 090).</summary>
         DataTable GetMasterHub();
 
-        /// <summary>Mọi khách hàng IFS kèm trạng thái map PCTP (MES.vFVN_CustomerSetup, migration 089).</summary>
-        DataTable GetCustomerSetup();
+        /// <summary>Mọi khách hàng IFS kèm trạng thái map PCTP CỦA SITE này (MES.vFVN_CustomerSetup, migration 092). Cần quyền xem tại Site.</summary>
+        DataTable GetCustomerSetup(string siteCode);
 
-        /// <summary>Khai báo / đổi / ngưng map một khách hàng IFS (MES.usp_FVN_CustomerMap_Save). configKey rỗng = chưa có delivery profile.</summary>
-        void SaveCustomerMap(string customerNo, string configKey, string shortName, bool isActive);
+        /// <summary>Khai báo / đổi / ngưng map một khách hàng IFS cho MỘT Site (MES.usp_FVN_CustomerMap_Save). configKey rỗng = chưa có delivery profile.</summary>
+        void SaveCustomerMap(string siteCode, string customerNo, string configKey, string shortName, bool isActive);
     }
 
     /// <summary>
@@ -219,32 +219,37 @@ ORDER BY StageOrder;", cn) { CommandTimeout = 60 })
             return table;
         }
 
-        public DataTable GetCustomerSetup()
+        public DataTable GetCustomerSetup(string siteCode)
         {
-            AuthorizationGuard.Demand(HubFunctionCode, "VIEW");
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
             var table = new DataTable();
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(@"
 SELECT CustomerNo, CustomerName, DisplayName, Country, CustomerCategory, ExistsInIfs, ConfigKey, IsMapped, MapIsActive, HasDeliveryProfile, SyncedAtUtc
 FROM MES.vFVN_CustomerSetup
+WHERE SiteCode = @SiteCode
 ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTimeout = 60 })
             {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 new SqlDataAdapter(cmd).Fill(table);
             }
             return table;
         }
 
-        public void SaveCustomerMap(string customerNo, string configKey, string shortName, bool isActive)
+        public void SaveCustomerMap(string siteCode, string customerNo, string configKey, string shortName, bool isActive)
         {
+            string site = RequireSite(siteCode);
             if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", "customerNo");
             string key = string.IsNullOrWhiteSpace(configKey) ? null : configKey.Trim();
             // ConfigKey phải là delivery profile có thật trong code; SQL không biết danh sách này nên kiểm ở đây.
             if (key != null && !PCTP.Shared.Models.CustomerTableConfig.IsConfigured(key))
                 throw new InvalidOperationException("Delivery profile \"" + key + "\" chưa có trong code (CustomerTableConfig). Để trống nếu khách hàng chưa có cấu hình giao hàng.");
-            string actor = AuthorizationGuard.Demand(HubFunctionCode, "EDIT").ActorCode;
+            string actor = AuthorizationGuard.DemandActionAndScope(HubFunctionCode, "EDIT", "SITE", site, site).ActorCode;
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_CustomerMap_Save", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
             {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
                 cmd.Parameters.Add("@ConfigKey", SqlDbType.NVarChar, 30).Value = key == null ? (object)DBNull.Value : key;
                 cmd.Parameters.Add("@ShortName", SqlDbType.NVarChar, 60).Value =

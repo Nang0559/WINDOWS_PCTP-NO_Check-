@@ -196,7 +196,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 var a = (LoadArgs)e.Argument;
                 var result = new LoadResult { Snapshot = _service.GetSnapshot(a.Site, a.From, a.To) };
-                try { result.Customers = _service.GetCustomers(); }
+                try { result.Customers = _service.GetCustomers(a.Site); }
                 catch (Exception ex) { result.CustomerError = ex.GetBaseException().Message; }   // chưa chạy migration 089: vẫn xem được lưới
                 e.Result = result;
             };

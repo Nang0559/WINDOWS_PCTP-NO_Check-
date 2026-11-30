@@ -126,6 +126,10 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/089_IFS_CustomerSyncAndCustomerMap.sql" Link="089_IfsCustomer.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/092_MES_CustomerMapPerSite.sql" Link="092_CustomerMapPerSite.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/FormHangChoGiao.cs" Link="FormHangChoGiao.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormIfsMapCenter.cs" Link="FormIfsMapCenter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Services/WarehouseService.cs" Link="WarehouseService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Services/RackService.cs" Link="RackService.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -170,7 +174,6 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/091_SEC_SiteAccessAdministration.sql" Link="091_SiteAccess.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/SecurityAdministrationRepository.cs" Link="SecurityAdministrationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/FormSecurityAdministration.cs" Link="FormSecurityAdministration.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoVatLy/MainStockModuleFactory.cs" Link="MainStockModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Application/XuLyHangLoiModuleFactory.cs" Link="XuLyHangLoiModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Infrastructure/Stock/MesStockBalanceRepository.cs" Link="MesStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

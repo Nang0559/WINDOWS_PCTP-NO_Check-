@@ -1,7 +1,9 @@
 ﻿using DevExpress.XtraEditors;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Modules.XuatKho.Models;
+using PCTP.Shared.Common;
 using PCTP.Shared.Enums;
+using PCTP.Shared.MesControls;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -16,8 +18,11 @@ namespace PCTP.Modules.KhoVatLy
     /// </summary>
     public sealed class FormHangChoGiao : XtraForm
     {
+        private const string Function = "SHIPPING.DISPATCH";
+
         private sealed class Dong
         {
+            public string Site { get; set; }
             public int Id { get; set; }
             public string Loai { get; set; }
             public string MaHang { get; set; }
@@ -55,6 +60,7 @@ namespace PCTP.Modules.KhoVatLy
                 AutoGenerateColumns = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
             };
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Site", DataPropertyName = "Site", HeaderText = "Site", FillWeight = 40 });
             _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Id", DataPropertyName = "Id", HeaderText = "ID chờ giao", FillWeight = 50 });
             _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "Loai", HeaderText = "Loại", FillWeight = 70 });
             _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "MaHang", HeaderText = "Mã hàng", FillWeight = 100 });
@@ -106,14 +112,58 @@ namespace PCTP.Modules.KhoVatLy
             return loai == HangChoGiaoLoai.GiaoBuNG ? "Giao bù NG" : "Giao hàng";
         }
 
+        /// <summary>Các Site tài khoản được xem Hàng chờ giao (SHIPPING.DISPATCH); không tra được danh sách thì chỉ Site làm việc.</summary>
+        private static List<string> SitesCanView()
+        {
+            var result = new List<string>();
+            try
+            {
+                foreach (System.Data.DataRow r in FvnSiteDirectory.ForFunction(Function, false).Rows)
+                {
+                    string code = Convert.ToString(r["SiteCode"]);
+                    if (!string.IsNullOrWhiteSpace(code) && !result.Contains(code, StringComparer.OrdinalIgnoreCase)) result.Add(code.Trim());
+                }
+            }
+            catch (Exception) { /* dưới: dùng Site làm việc */ }
+            if (result.Count == 0 && !string.IsNullOrWhiteSpace(ActiveSiteStore.Current)) result.Add(ActiveSiteStore.Current);
+            return result;
+        }
+
         private void TaiLai()
         {
             try
             {
-                _all = (_exportService.GetPendingChoGiao() ?? new List<PCTP.Modules.XuLyHangLoi.Models.HangChoGiao>())
+                // Một tài khoản nhiều Site: hiện hàng chờ giao của MỌI Site được phép, mỗi Site đọc trong phạm vi Site theo chứng từ.
+                var loaded = new List<Dong>();
+                var skipped = new List<string>();
+                foreach (string site in SitesCanView())
+                {
+                    try
+                    {
+                        using (ActiveSiteStore.UseSite(site, Function))
+                            loaded.AddRange(DocDongs(site, _exportService.GetPendingChoGiao()));
+                    }
+                    catch (UnauthorizedAccessException) { skipped.Add(site); }
+                }
+                _all = loaded.OrderByDescending(x => x.NgayPick).ToList();
+                LocLai();
+                if (skipped.Count > 0)
+                    _lblTong.Text += " | không có quyền: " + string.Join(", ", skipped);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, "Không tải được danh sách chờ giao: " + ex.Message,
+                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private static List<Dong> DocDongs(string site, List<PCTP.Modules.XuLyHangLoi.Models.HangChoGiao> source)
+        {
+            return (source ?? new List<PCTP.Modules.XuLyHangLoi.Models.HangChoGiao>())
                     .Where(x => x != null)
                     .Select(x => new Dong
                     {
+                        Site = site,
                         Id = x.Id,
                         Loai = TenLoai(x.LoaiYeuCauGiao),
                         MaHang = x.MaHang,
@@ -125,16 +175,7 @@ namespace PCTP.Modules.KhoVatLy
                         NgayPick = x.NgayXuatKho,
                         NguoiPick = x.NguoiXuatKho
                     })
-                    .OrderByDescending(x => x.NgayPick)
                     .ToList();
-
-                LocLai();
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(this, "Không tải được danh sách chờ giao: " + ex.Message,
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
         }
 
         private void LocLai()
@@ -145,7 +186,7 @@ namespace PCTP.Modules.KhoVatLy
                 ? _all
                 : _all.Where(x =>
                     Chua(x.MaHang, k) || Chua(x.Lot, k) || Chua(x.LotThung, k) ||
-                    Chua(x.PhieuThamChieu, k) || Chua(x.NguoiPick, k) || Chua(x.Loai, k)).ToList();
+                    Chua(x.PhieuThamChieu, k) || Chua(x.NguoiPick, k) || Chua(x.Loai, k) || Chua(x.Site, k)).ToList();
 
             _grid.DataSource = null;
             _grid.DataSource = rows;
@@ -168,13 +209,25 @@ namespace PCTP.Modules.KhoVatLy
             }
 
             int id = Convert.ToInt32(_grid.CurrentRow.Cells["Id"].Value);
+            string site = Convert.ToString(_grid.CurrentRow.Cells["Site"].Value);
             if (XtraMessageBox.Show(this,
-                $"Huỷ chờ giao Id={id}? Hàng sẽ được hoàn về đúng Slot/LOT nguồn; STOCKTP không thay đổi.\r\n\r\n" +
+                $"Huỷ chờ giao Id={id} (Site {site})? Hàng sẽ được hoàn về đúng Slot/LOT nguồn; STOCKTP không thay đổi.\r\n\r\n" +
                 "Dùng khi giao lỗi hoặc huỷ giao.",
                 "Xác nhận huỷ", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
 
-            var result = _exportService.CancelChoGiao(id, Environment.UserName);
+            PCTP.Modules.XuatKho.Models.StockExportResult result;
+            try
+            {
+                // Thao tác trên chứng từ của Site nào thì chạy (repository + kiểm quyền) đúng Site đó, không phụ thuộc Site làm việc.
+                using (ActiveSiteStore.UseSite(site, Function))
+                    result = _exportService.CancelChoGiao(id, Environment.UserName);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Không có quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             XtraMessageBox.Show(this, result.Message,
                 result.IsOK ? "Thành công" : "Không thể huỷ",
                 MessageBoxButtons.OK,
