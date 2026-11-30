@@ -26,7 +26,7 @@ namespace PCTP.Modules.IfsSync
             public XtraTabPage Tab;
             public GridControl Grid;
             public GridView View;
-            public string StatusColumn, OkValue, Title, Info;
+            public string StatusColumn, OkValue, Title;
             public Func<DataTable> Load;
             public string Error;
         }
@@ -127,7 +127,7 @@ namespace PCTP.Modules.IfsSync
             _status.Appearance.ForeColor = problems.Length > 0 ? Color.Firebrick : Color.FromArgb(70, 85, 100);
             string loaded = "Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             _status.Text = problems.Length > 0
-                ? "Không tải được: " + problems + (notes.Length > 0 ? "| " + notes : string.Empty)
+                ? "Không tải được: " + problems
                 : loaded;
         }
 
