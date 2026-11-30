@@ -156,7 +156,7 @@ RETURN
           AND NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NOT NULL
           AND xr.CustomerNo = LTRIM(RTRIM(@CustomerNo))
           AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
-              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
+              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
     ),
     base AS
     (
@@ -176,7 +176,7 @@ RETURN
           AND NULLIF(LTRIM(RTRIM(@CustomerNo)), N'') IS NOT NULL
           AND xr.CustomerNo = LTRIM(RTRIM(@CustomerNo))
           AND UPPER(REPLACE(REPLACE(LTRIM(RTRIM(xr.CustomerPartNo)), N'-', N''), N' ', N'')) =
-              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N'')))
+              UPPER(REPLACE(REPLACE(LTRIM(RTRIM(@CustomerPartNo)), N'-', N''), N' ', N''))
     ),
     allParts AS
     (
@@ -291,7 +291,10 @@ GO
 /* Save-time keys: never assign a PartNo by MIN when several candidates exist.
    If the row already carries a scanned FCC PartNo, retain it only when it is a valid candidate;
    CatalogNo is selected only when uniquely associated with that chosen PartNo. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve
+IF OBJECT_ID(N'MES.usp_FVN_DeliveryPartKey_Resolve', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve
     @SiteCode nvarchar(30),
     @DeliveryRowId bigint
 AS
@@ -374,7 +377,10 @@ GO
 /* Resolve the actual factory PartNo from the delivery LOT(s) in StockTP, not from MAHANG.
    Each token must identify exactly one StockTP PartNo; all tokens on one delivery row must share one factory PartNo.
    MES.FVN_MaterialLot is linked when present but is not required to identify legacy stock PartNo. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots
+IF OBJECT_ID(N'MES.usp_FVN_DeliveryPartKey_ResolveFromLots', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots
     @SiteCode nvarchar(30),
     @DeliveryRowId bigint
 AS
