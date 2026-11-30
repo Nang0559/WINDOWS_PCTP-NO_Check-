@@ -254,10 +254,14 @@ BEGIN
 
     IF @CurrentPartNo IS NOT NULL
     BEGIN
-        SELECT TOP (1) @PartNo = StockPartNo, @PartSource = SourceKind
-        FROM #Candidates
-        WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(StockPartNo)), N'-', N''), N' ', N'')) =
-              UPPER(REPLACE(REPLACE(@CurrentPartNo, N'-', N''), N' ', N''));
+        /* A normalized FCC code must identify exactly one raw Inventory Part. Never select the first/minimum on collision. */
+        IF (SELECT COUNT(DISTINCT StockPartNo) FROM #Candidates
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(StockPartNo)), N'-', N''), N' ', N'')) =
+                  UPPER(REPLACE(REPLACE(@CurrentPartNo, N'-', N''), N' ', N''))) = 1
+            SELECT @PartNo = MIN(StockPartNo), @PartSource = MIN(SourceKind)
+            FROM #Candidates
+            WHERE UPPER(REPLACE(REPLACE(LTRIM(RTRIM(StockPartNo)), N'-', N''), N' ', N'')) =
+                  UPPER(REPLACE(REPLACE(@CurrentPartNo, N'-', N''), N' ', N''));
         /* If a stored factory PartNo is not in the current allowed set, clear it instead of retaining stale mapping. */
     END
     ELSE IF @PartCount = 1
