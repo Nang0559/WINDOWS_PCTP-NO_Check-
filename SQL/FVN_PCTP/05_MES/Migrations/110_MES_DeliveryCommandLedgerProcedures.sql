@@ -73,6 +73,16 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.FVN_Del
     CREATE UNIQUE INDEX UX_FVN_DeliveryCommandQr_SiteQrKey ON dbo.FVN_DeliveryCommandQr(SiteCode,QrKey);
 GO
 
+IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'dbo.FVN_DeliveryCommandLedger') AND name=N'UQ_FVN_DeliveryCommandLedger_SiteId')
+    ALTER TABLE dbo.FVN_DeliveryCommandLedger ADD CONSTRAINT UQ_FVN_DeliveryCommandLedger_SiteId UNIQUE(SiteCode,Id);
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.FVN_DeliveryCommandLedger') AND name=N'FK_FVN_DeliveryCommandLedger_Site')
+    ALTER TABLE dbo.FVN_DeliveryCommandLedger ADD CONSTRAINT FK_FVN_DeliveryCommandLedger_Site FOREIGN KEY(SiteCode) REFERENCES dbo.FVN_PCTPSite(SiteCode);
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.FVN_DeliveryCommandQr') AND name=N'FK_FVN_DeliveryCommandQr_Site')
+    ALTER TABLE dbo.FVN_DeliveryCommandQr ADD CONSTRAINT FK_FVN_DeliveryCommandQr_Site FOREIGN KEY(SiteCode) REFERENCES dbo.FVN_PCTPSite(SiteCode);
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'dbo.FVN_DeliveryCommandQr') AND name=N'FK_FVN_DeliveryCommandQr_SiteLedger')
+    ALTER TABLE dbo.FVN_DeliveryCommandQr ADD CONSTRAINT FK_FVN_DeliveryCommandQr_SiteLedger FOREIGN KEY(SiteCode,LedgerId) REFERENCES dbo.FVN_DeliveryCommandLedger(SiteCode,Id);
+GO
+
 IF OBJECT_ID(N'dbo.usp_FVN_DeliveryCommandLedger_Find',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE dbo.usp_FVN_DeliveryCommandLedger_Find AS RETURN 0;');
 GO
