@@ -54,6 +54,15 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
+    public void MissingCustomerScopeFailsClosed()
+    {
+        var result = StockPartResolution.CustomerRequired("C-1");
+        Assert.Equal(StockPartResolution.CustomerRequired, result.ResolveStatus);
+        Assert.False(result.IsUsable);
+        Assert.Contains("CustomerNo", result.Message);
+    }
+
+    [Fact]
     public void Required_unit_conversion_stops_even_when_the_factory_part_is_unique()
     {
         var r = Row("X-2", "UNIQUE", "CROSS_REF", "F-2", conversion: "REQUIRED");
