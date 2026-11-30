@@ -724,3 +724,30 @@ The normalized comparison removes hyphens and spaces and ignores case; it is onl
 ### Migration 105 - resolve part keys on delivery save
 
 Apply after 100 and 104. Adds `MES.usp_FVN_DeliveryPartKey_Resolve` and an AFTER INSERT/UPDATE trigger on `dbo.FVN_LUUPHIEUGIAOHANG`. New or changed delivery rows resolve `MAHANG` (Customer Part) to IFS Sales Part `CatalogNo` and factory Inventory Part `PartNo`. If the mapping is ambiguous or missing, the procedure clears stale `CatalogNo` / `PartNo` rather than retaining an old guessed key. When a saved row has LOT data, the trigger also calls the migration-100 LOT resolver. Migration 105 backfills the header keys of existing rows. See [Delivery part-code standard](../../../docs/architecture/DELIVERY_PART_CODE_STANDARD.md).
+
+
+### Migration 106 - MES factory variants and FCC-selected PartNo
+
+Apply after migrations 102, 103 and 105 in `FVN_PCTP`. Creates MES-owned
+`MES.FVN_SalesPartInventoryVariant` with Site + CatalogNo + InventoryPartNo
+keys and FKs to the IFS Sales Part / Inventory Part mirrors. IFS sync does not
+overwrite this table. The default Inventory Part from IFS is included
+automatically; add only additional approved factory variants.
+
+Migration 106 replaces `MES.fn_FVN_StockPartCandidates` so it returns the IFS
+default plus active MES variants, replaces `MES.fn_FVN_DeliveryPartCheck` so
+the FCC factory label is validated against that set (including conversion
+guards), and recreates `MES.vw_FVN_StockPartVariants`. It also replaces the
+save-time delivery resolver/trigger: a unique candidate may be assigned
+automatically, but an ambiguous factory PartNo is never selected by TOP 1 or
+minimum code. A previously selected factory PartNo is retained only if it is
+still an allowed candidate; the matching CatalogNo is stored only when
+unambiguous.
+
+Audit view: `MES.vw_FVN_SalesPartInventoryVariantAdmin`.
+Runtime delivery code remains IFS-only; the retired `FVN_Archive_QR_ComparePart`
+is not consulted.
+
+The shortage preview may sum stock across the allowed candidate set as an
+aggregate supply indicator. After the FCC scan selects a variant, posting,
+FIFO and stock deduction must use only the exact selected factory PartNo.
