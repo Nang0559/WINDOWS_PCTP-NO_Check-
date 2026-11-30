@@ -7,6 +7,7 @@ using PCTP.Domain.Interfaces;
 using PCTP.FuctionMain;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Modules.GiaoHangKhach.OrderLoading;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.WorkingState;
@@ -210,6 +211,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _phieuRepo.LuuGhiChuVaoTmp(ResolveTmpTableForNote(), stt, note);
         }
         public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "") => _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
+        public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command) => _khoService.ConfirmMesDeliveryStock(command);
         public void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang) => _ymvnService.CapNhapKho(ngayGiao, gioXuat, nhaMay, donHang);
         public void HoanThanhYMVN(bool isLoaiSP = false) => _ymvnService.HoanThanh(isLoaiSP);
         public List<string> GetDanhSachGioYMVN(string ngayXuatMDY) => _ymvnService.GetDanhSachGio(ngayXuatMDY);
