@@ -336,8 +336,8 @@ namespace PCTP
             this.accordionControlElement29.ImageOptions.Image = ((System.Drawing.Image)(resources.GetObject("accordionControlElement29.ImageOptions.Image")));
             this.accordionControlElement29.Name = "accordionControlElement29";
             this.accordionControlElement29.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
-            this.accordionControlElement29.Text = "Compare Part";
-            this.accordionControlElement29.Click += new System.EventHandler(this.accordionControlElement29_Click);
+            this.accordionControlElement29.Text = "Compare Part (đã ngừng)";
+            this.accordionControlElement29.Visible = false;
             // 
             // acrImageControl
             // 
