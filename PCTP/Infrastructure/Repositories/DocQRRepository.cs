@@ -203,6 +203,13 @@ namespace PCTP.Infrastructure.Repositories
                 : pending.ToString().Trim();
             if (string.IsNullOrWhiteSpace(maFcc)) return false;
 
+            // Chế độ IFS (appSettings PCTP.DeliveryPartCompare = IFS): mã khách -> Sales Part -> Inventory Part của IFS (migration 097/098).
+            // MATCH / MISMATCH do IFS quyết định; NOT_FOUND (IFS chưa có cross reference) hoặc lỗi truy vấn thì rơi về bảng cũ bên dưới.
+            // Mặc định LEGACY: chỉ bật sau khi MES.vw_FVN_ComparePartReconcile không còn dòng IFS_DIFFERENT.
+            string ifsStatus = CheckDeliveryPartWithIfs(maHvn, maFcc);
+            if (ifsStatus == "MATCH") return true;
+            if (ifsStatus == "MISMATCH") return false;
+
             // Nếu mã FCC có ComparePart đang hoạt động, chỉ chấp nhận một trong
             // các PartNo được ánh xạ chính xác tới FCC đó. Không dùng TOP 1 vì
             // một PartNo có thể có nhiều mã FCC và một FCC có thể có nhiều alias.
@@ -237,6 +244,37 @@ namespace PCTP.Infrastructure.Repositories
             // Tương thích dữ liệu cũ chưa cấu hình ComparePart: so khớp trực tiếp.
             return maFcc.Replace("-", "").Replace(" ", "")
                 .Equals(maHvn.Trim().Replace("-", "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool UseIfsPartCompare()
+        {
+            string mode = System.Configuration.ConfigurationManager.AppSettings["PCTP.DeliveryPartCompare"];
+            return string.Equals((mode ?? string.Empty).Trim(), "IFS", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>MATCH / MISMATCH / NOT_FOUND từ MES.fn_FVN_DeliveryPartCheck; null khi chế độ LEGACY hoặc không hỏi được IFS.</summary>
+        private string CheckDeliveryPartWithIfs(string maHvn, string maFcc)
+        {
+            if (!UseIfsPartCompare()) return null;
+            try
+            {
+                object status = _sql.ExecuteScalar(
+                    _sql.B7R2_FCCdb,
+                    @"SELECT CheckStatus FROM MES.fn_FVN_DeliveryPartCheck(@Site, @Customer, @CustomerPart, @FactoryPart)",
+                    new[]
+                    {
+                        new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
+                        new SqlParameter("@Customer", SqlDbType.NVarChar, 30) { Value = _cfg.CustomerNo },
+                        new SqlParameter("@CustomerPart", SqlDbType.NVarChar, 100) { Value = maHvn.Trim() },
+                        new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = maFcc.Trim() }
+                    });
+                string text = status == null || status == DBNull.Value ? null : status.ToString();
+                return text == "MATCH" || text == "MISMATCH" ? text : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public bool KiemTraTemSoLuong(string maHvn, int slTemHvn) => KiemTraTemSoLuong(maHvn, slTemHvn, GetDocQRTable());

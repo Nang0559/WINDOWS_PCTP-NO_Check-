@@ -39,7 +39,13 @@ Run one file at a time, in order:
 | 027 | 027_IFS_WarehouseSyncAndEntityStatus.sql | Add IFS WAREHOUSE staging/apply, 800-character description and warehouse batch counts |
 | 028 | 028_IFS_SupplierAndCanonicalComponentLot.sql | IFS supplier master sync, five-character canonical item identity allocation and component LOT builder |
 | 029 | 029_FVN_InternalItemAndSupplierIdentity.sql | FVN-owned ItemId5 and SupplierId5 identity masters with internal IDENTITY keys and stable base-36 tokens |
-| 030 | 030_CanonicalItemIdentityInIfsApply.sql | Makes MES.FVN_ItemIdentity the only ItemId5 allocator used by IFS apply; dbo.FVN_PartIdentity remains compatibility-only |\n| 031 | 031_MES_ComponentPurchaseOrderReleaseAndLabels.sql | MES-owned component PO and component LOT release |\n| 032 | 032_MES_ComponentLotCanonicalReceiptPosting.sql | Component LOT receipt through canonical MES stock ledger |\n| 033 | 033_MES_ShiftPlanningBomDemandAndPartToWip.sql | Shift production plan, IFS BOM demand and PART-to-WIP issue |\n| 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |\n| 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |\n| 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
+| 030 | 030_CanonicalItemIdentityInIfsApply.sql | Makes MES.FVN_ItemIdentity the only ItemId5 allocator used by IFS apply; dbo.FVN_PartIdentity remains compatibility-only |
+| 031 | 031_MES_ComponentPurchaseOrderReleaseAndLabels.sql | MES-owned component PO and component LOT release |
+| 032 | 032_MES_ComponentLotCanonicalReceiptPosting.sql | Component LOT receipt through canonical MES stock ledger |
+| 033 | 033_MES_ShiftPlanningBomDemandAndPartToWip.sql | Shift production plan, IFS BOM demand and PART-to-WIP issue |
+| 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |
+| 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
+| 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -678,3 +684,8 @@ Apply after 096 in `FVN_PCTP` (re-runnable). Adds IFS entities `SALES_PART` (`IF
 - Rule: FG tem, receipt and stock stay on the INVENTORY (factory) part. The customer code is resolved at delivery: `SELECT * FROM MES.fn_FVN_ResolveCustomerPart(@Site, @Customer, @CustomerPartNo)` returns `UNIQUE` / `AMBIGUOUS` / `NOT_FOUND`; the caller must never take the first row of an ambiguous result. Inventory part -> customer code is one-to-many and is not guessed.
 - Check: `MES.vw_FVN_SalesPartStatus` (CheckStatus OK / NO_INVENTORY_LINK / INVENTORY_PART_NOT_SYNCED / IFS_REMOVED) and `MES.vw_FVN_CustomerPartResolve` (ResolveStatus UNIQUE / AMBIGUOUS / NO_SALES_PART / NO_INVENTORY_PART).
 - IFS column names are read from the JSON payload (plain and `_DB` variants); a key that does not exist gives NULL. Verify with `SELECT TOP 5 SourcePayloadJson FROM IFS.FVN_SalesPart` after the first sync. Not done: switching the delivery screens from the hand-kept `tbl_QR_ComparePart` to this resolver.
+
+
+### Migration 098 - delivery part check against IFS + ComparePart reconciliation
+
+Apply after 097 in `FVN_PCTP` (read only, re-runnable). `MES.fn_FVN_DeliveryPartCheck(@Site, @Customer, @CustomerPartNo, @FactoryPartNo)` returns `MATCH` / `MISMATCH` / `NOT_FOUND` (customer code = IFS Cross Reference `CUSTOMER_PART_NO`, factory code = Inventory Part; compared without `-`/spaces; membership test, never TOP 1). `MES.vw_FVN_ComparePartReconcile` lists every active `tbl_QR_ComparePart` row against IFS (`AGREE` / `IFS_DIFFERENT` / `ONLY_LEGACY`). Order: run `Diagnostics/098_check_ifs_payload_columns.sql` after the first IFS sync (real column names), fix `NULL` columns, run the reconcile view, and only then set appSettings `PCTP.DeliveryPartCompare` = `IFS` (default `LEGACY` = behaviour unchanged). In IFS mode `DocQRRepository.KiemTraTemMa` trusts IFS for `MATCH`/`MISMATCH` and falls back to `tbl_QR_ComparePart` only for `NOT_FOUND` or a query error. Not done: Trung tam Map IFS hub views, other delivery screens that read `tbl_QR_ComparePart` directly (`ComparePartRepository` stays the maintenance screen of the legacy table).
