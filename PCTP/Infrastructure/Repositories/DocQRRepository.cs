@@ -229,6 +229,8 @@ namespace PCTP.Infrastructure.Repositories
         /// </summary>
         private string CheckDeliveryPartWithIfs(string maHvn, string maFcc)
         {
+            if (string.IsNullOrWhiteSpace(_cfg.CustomerNo) || string.IsNullOrWhiteSpace(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode))
+                return "ERROR";
             try
             {
                 object status = _sql.ExecuteScalar(
