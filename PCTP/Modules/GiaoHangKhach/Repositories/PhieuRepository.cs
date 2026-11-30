@@ -258,7 +258,7 @@ ORDER BY
         ELSE 9
     END,
     CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END;",
-                    new SqlParameter("@ma", maHang),
+                    new SqlParameter("@ma", stockPart),
                     new SqlParameter("@site", _site.SiteCode));
 
                 var fifo = fifoRows.AsEnumerable()
