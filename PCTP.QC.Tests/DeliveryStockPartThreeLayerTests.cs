@@ -307,6 +307,8 @@ public sealed class DeliveryStockPartThreeLayerTests
         int yamahaEnd = scan.IndexOf("private ScanResult ScanYMVN_SixParts(", yamahaStart, StringComparison.Ordinal);
         Assert.True(yamahaStart >= 0 && yamahaEnd > yamahaStart);
         Assert.DoesNotContain("KiemTraCustomerPartQuantity", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
+        Assert.Contains("GetDeliveryPartCheckStatus(part, last.MaHangFCC)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
+        Assert.Contains("ResolveCustomerPartForFactoryPart(last.MaHangFCC, TmpTable)", scan.Substring(yamahaStart, yamahaEnd - yamahaStart));
     }
 
     [Fact]
