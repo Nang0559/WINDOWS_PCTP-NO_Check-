@@ -26,6 +26,9 @@ public sealed class DeliveryOrderShortageAndMergeLotProcedureTests
     {
         string sql = Read("114_MES_DeliveryOrderShortageAndMergeLot.source.sql");
         Assert.Contains("usp_FVN_Delivery_MergeLot", sql);
+        Assert.Contains("usp_FVN_Delivery_TakeLotAndMerge", sql);
+        Assert.Contains("BEGIN TRANSACTION;", sql);
+        Assert.Contains("ROLLBACK TRANSACTION;", sql);
         Assert.Contains("STTBAN=@STT", sql);
         Assert.Contains("PartNoFcc=@partNo", sql);
         Assert.Contains("SUM(CONVERT(bigint,Qty))", sql);
