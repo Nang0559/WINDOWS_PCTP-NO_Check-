@@ -211,6 +211,7 @@ namespace PCTP.Modules.IfsSync
                     "IsActive|Cho phép giao",
                     "Reason|Lý do",
                     "CreatedBy|Người tạo",
+                    "ModifiedBy|Người sửa",
                     "UpdatedAtUtc|Cập nhật"
                 })
                 {
