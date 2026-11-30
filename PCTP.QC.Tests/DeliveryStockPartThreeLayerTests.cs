@@ -299,6 +299,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("KiemTraCustomerPartQuantity(pending.MaHangHVN, pending.SlTemHVN, DocQRTable, TmpTable)", scan);
         Assert.Contains("ResolveCustomerPartForFactoryPart(string factoryPartNo", repository);
         Assert.Contains("KiemTraCustomerPartInOrder(string customerPartNo", repository);
+        Assert.Contains("KiemTraCustomerPartOrderQuantity(string customerPartNo", repository);
         Assert.Contains("KiemTraCustomerPartFccQuantity(string customerPartNo", repository);
         Assert.Contains("SUM(ISNULL(SLTEMFCC, 0)) AS Qty", repository);
         Assert.Contains("KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable)", scan);
@@ -321,6 +322,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         string legacyYmv = scan.Substring(legacyYmvStart, legacyYmvEnd - legacyYmvStart);
         Assert.Contains("GetDeliveryPartCheckStatus(partNo, pendingFcc.MaHangFCC)", legacyYmv);
         Assert.Contains("KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable)", legacyYmv);
+        Assert.Contains("KiemTraCustomerPartOrderQuantity(partNo, orderNo, slTem, TmpTable)", legacyYmv);
         Assert.DoesNotContain("kiemTraSl(partNo, slTem)", legacyYmv);
     }
 
