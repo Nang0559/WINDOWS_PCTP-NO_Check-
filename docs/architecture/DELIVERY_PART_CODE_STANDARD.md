@@ -28,7 +28,7 @@ One customer code may map to several factory Inventory Parts (different Sales Pa
 
 - One delivery line is fulfilled by one actual factory PartNo; variants are never mixed on one LOT/stock movement.
 - During order loading and shortage preview, available stock may be summed across the full allowed candidate set to show aggregate supply availability. This is a planning indicator only; it does not assign or confirm the actual factory variant.
-- The FCC factory code selects the actual variant before posting. After selection, validate availability and deduct stock only for that exact PartNo. If that variant is short, stop/report the exact shortage; do not silently switch to another variant.
+- The FCC factory code selects the actual variant before posting. The scan must both belong to the allowed candidate set and match the factory PartNo of the scanned LOT in `dbo.vFVN_STOCKTP`. After selection, validate availability and deduct stock only for that exact PartNo. If that variant is short, stop/report the exact shortage; do not silently switch to another variant.
 - FIFO is evaluated within the selected factory PartNo and Site.
 - A candidate with conversion `REQUIRED` or `UNKNOWN` is not usable for stock deduction until the conversion is confirmed. Validation returns `MATCH_CONVERSION` and fails closed.
 
@@ -45,7 +45,7 @@ For `dbo.FVN_LUUPHIEUGIAOHANG`:
 | `PartNo` | Factory Inventory Part `PART_NO`, not CustomerPartNo and not CatalogNo |
 | `PartSource` | `CROSS_REF` or `DIRECT_INVENTORY` (the latter only if no active cross-reference exists and the customer code itself is an IFS Inventory Part) |
 
-Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table. Migration 105 initially resolves these keys. Migration 106 supersedes its resolver/trigger: if one factory PartNo is allowed it can be assigned; if several exist, no PartNo is guessed. A PartNo already selected by the FCC/LOT path is retained only when it belongs to the current allowed set, and CatalogNo is stored only when the selected factory part maps unambiguously.
+Migration 100 adds and backfills `CustomerPartNo`, `CatalogNo`, `PartSource` and updates the saved factory `PartNo` through IFS. Migration 104 enforces the same IFS-only label validation at scan time and archives the old ComparePart table. Migration 105 initially resolves these keys. Migration 106 supersedes its resolver/trigger: the actual `PartNo` is derived from the selected StockTP LOT(s), and each delivery row must contain exactly one factory PartNo. The FCC code is checked against both the allowed IFS/MES candidate set and the LOT's actual StockTP `PART`. The saved PartNo is retained only when it belongs to the current allowed set, and CatalogNo is stored only when the selected factory part maps unambiguously. A matching `MES.FVN_MaterialLot` is linked when available; legacy stock can still resolve PartNo without inventing a MES lot.
 
 Delivery LOT detail `dbo.FVN_LUUPHIEUGIAOHANG_Lot.PartNo` and `MES.FVN_MaterialLot.PartNo` are factory part keys. A material-lot link is valid only for the same `SiteCode + PartNo`.
 
@@ -101,3 +101,6 @@ ORDER BY SiteCode, CatalogNo, MappingSource, FactoryPartNo;
 ```
 
 Manage only additional variants in `MES.FVN_SalesPartInventoryVariant`. Do not insert the IFS default as a variant; the resolver already includes it. Variant rows must reference an existing IFS Sales Part and Inventory Part at the same Site. Mark a row inactive rather than deleting its audit history.
+
+
+Variant maintenance UI: **Thiết lập master (IFS & Map) → ⑦ Quản lý biến thể Inventory Part theo Sales Part**. It is Site-scoped and uses `MES.IFS_MAP_CENTER` VIEW / EDIT. The IFS default is read-only; add only additional factory parts through `MES.usp_FVN_SalesPartInventoryVariant_Save`, and deactivate rather than delete old mappings.
