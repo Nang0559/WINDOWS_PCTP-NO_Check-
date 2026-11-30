@@ -25,6 +25,8 @@ public sealed class DeliveryPartSalesPartKeysContractTests
         var sql = Sql();
         Assert.Contains("FK_FVN_LUU_SalesPart", sql);
         Assert.Contains("FOREIGN KEY (SiteCode, CatalogNo) REFERENCES IFS.FVN_SalesPart (SiteCode, CatalogNo)", sql);
+        // Msg 1753: FK columns must have the same length as IFS CUSTOMER_NO (nvarchar(30)).
+        Assert.Contains("ALTER COLUMN CustomerCode nvarchar(30) NULL", sql);
         Assert.Contains("FK_FVN_LUU_CrossRef", sql);
         Assert.Contains("FOREIGN KEY (SiteCode, CustomerCode, CatalogNo) REFERENCES IFS.FVN_SalesPartCrossReference (SiteCode, CustomerNo, CatalogNo)", sql);
         // PartNo = SalesPart.InventoryPartNo is reported by a view, not enforced (IFS may change it; delivered history must not block the sync).

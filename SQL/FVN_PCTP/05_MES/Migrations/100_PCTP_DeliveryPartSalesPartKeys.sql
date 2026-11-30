@@ -7,7 +7,8 @@
  InventoryPartNo) -> Inventory Part (PartNo). Cross Reference key stays (SiteCode, CustomerNo, CatalogNo): the duplicate rows seen in the
  IFS sync have the same CUSTOMER_PART_NO, so CustomerPartNo is not part of the key.
 
- 1. dbo.FVN_LUUPHIEUGIAOHANG gets CustomerPartNo, CatalogNo, PartSource (CROSS_REF / DIRECT_INVENTORY / NULL). PartNo = factory part,
+ 1. dbo.FVN_LUUPHIEUGIAOHANG.CustomerCode is narrowed nvarchar(60) -> nvarchar(30) to match IFS CUSTOMER_NO (FK needs identical length).
+    dbo.FVN_LUUPHIEUGIAOHANG gets CustomerPartNo, CatalogNo, PartSource (CROSS_REF / DIRECT_INVENTORY / NULL). PartNo = factory part,
     CustomerCode = IFS CUSTOMER_NO (filled only when the Cross Reference gives exactly one customer).
  2. New FKs (a NULL column skips the check, rows with unknown customer stay valid):
       FK_FVN_LUU_SalesPart (SiteCode, CatalogNo)                -> IFS.FVN_SalesPart
@@ -42,6 +43,17 @@ GO
 IF COL_LENGTH(N'dbo.FVN_LUUPHIEUGIAOHANG', N'CustomerPartNo') IS NULL ALTER TABLE dbo.FVN_LUUPHIEUGIAOHANG ADD CustomerPartNo nvarchar(100) NULL;
 IF COL_LENGTH(N'dbo.FVN_LUUPHIEUGIAOHANG', N'CatalogNo')      IS NULL ALTER TABLE dbo.FVN_LUUPHIEUGIAOHANG ADD CatalogNo nvarchar(100) NULL;
 IF COL_LENGTH(N'dbo.FVN_LUUPHIEUGIAOHANG', N'PartSource')     IS NULL ALTER TABLE dbo.FVN_LUUPHIEUGIAOHANG ADD PartSource varchar(20) NULL;
+GO
+
+/* A FK needs the same type, length and scale on both sides (Msg 1753). IFS.FVN_SalesPartCrossReference.CustomerNo is nvarchar(30) (IFS CUSTOMER_NO),
+   but CustomerCode was created as nvarchar(60) in 016. It holds IFS customer numbers, so it is narrowed to nvarchar(30); stops if a longer value exists.
+   No index or constraint uses CustomerCode, so ALTER COLUMN is allowed. Keeps NULL. Re-runnable. */
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG') AND name = N'CustomerCode' AND max_length = 120)  /* nvarchar(60) = 120 bytes */
+BEGIN
+    IF EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG WHERE LEN(CustomerCode) > 30)
+        THROW 55424, 'FVN_LUUPHIEUGIAOHANG.CustomerCode has values longer than 30 characters: fix them before migration 100 (IFS CUSTOMER_NO is nvarchar(30)).', 1;
+    ALTER TABLE dbo.FVN_LUUPHIEUGIAOHANG ALTER COLUMN CustomerCode nvarchar(30) NULL;
+END;
 GO
 
 /* ------------------------------------------------------------------ 2. foreign keys (nothing can violate them yet: CatalogNo is NULL until the back-fill below) */
