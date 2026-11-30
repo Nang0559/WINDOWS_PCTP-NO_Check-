@@ -7,7 +7,7 @@ using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
-    /// <summary>Read-only workflow/audit timeline for plan, order and production LOT.</summary>
+    /// <summary>Read-only workflow timeline for plan, order, operation and delivery genealogy.</summary>
     public sealed class FormProductionWorkflowTimeline : XtraForm
     {
         private readonly IProductionWorkflowService _service;
@@ -20,7 +20,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             // Entity-specific VIEW permission and Site scope are enforced by the workflow service at query time.
             _service = service ?? throw new ArgumentNullException(nameof(service));
-            Text = "MES - Lịch sử workflow sản xuất";
+            Text = "MES - Workflow / truy vết giao hàng";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1180, 700);
             MinimumSize = new Size(900, 520);
@@ -36,15 +36,15 @@ namespace PCTP.Modules.MesPlanning.UI
             var header = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
             _entityType.Width = 160;
             _entityType.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _entityType.Properties.Items.AddRange(new object[] { "PLAN", "ORDER", "OPERATION" });
+            _entityType.Properties.Items.AddRange(new object[] { "PLAN", "ORDER", "OPERATION", "DELIVERY" });
             _entityType.SelectedIndex = 0;
             _entityId.Width = 170;
-            _entityId.Properties.NullValuePrompt = "ID chứng từ / LOT";
+            _entityId.Properties.NullValuePrompt = "Entity ID / DeliveryRowId";
             var load = new SimpleButton { Text = "TẢI LỊCH SỬ", Width = 130, Height = 32 };
             load.Click += LoadClick;
             header.Controls.Add(new LabelControl { Text = "Đối tượng", AutoSize = true, Padding = new Padding(0, 9, 0, 0) });
             header.Controls.Add(_entityType);
-            header.Controls.Add(new LabelControl { Text = "Entity ID (OPERATION = ProductionLotId)", AutoSize = true, Padding = new Padding(10, 9, 0, 0) });
+            header.Controls.Add(new LabelControl { Text = "ID (OPERATION = ProductionLotId; DELIVERY = DeliveryRowId)", AutoSize = true, Padding = new Padding(10, 9, 0, 0) });
             header.Controls.Add(_entityId);
             header.Controls.Add(load);
 
@@ -58,7 +58,8 @@ namespace PCTP.Modules.MesPlanning.UI
         public void SetEntity(string entityType, long entityId)
         {
             _entityType.SelectedIndex = string.Equals(entityType, "PLAN", StringComparison.OrdinalIgnoreCase) ? 0 :
-                string.Equals(entityType, "ORDER", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+                string.Equals(entityType, "ORDER", StringComparison.OrdinalIgnoreCase) ? 1 :
+                string.Equals(entityType, "OPERATION", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
             _entityId.Text = entityId.ToString();
             LoadClick(this, EventArgs.Empty);
         }
