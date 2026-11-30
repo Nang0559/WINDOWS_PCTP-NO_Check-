@@ -95,6 +95,10 @@ BEGIN
 
     IF @SiteCode = N'' OR @CatalogNo = N'' OR @InventoryPartNo = N''
         THROW 55488, N'SiteCode, CatalogNo and InventoryPartNo are required.', 1;
+    IF @IsActive IS NULL OR @UserName IS NULL
+        THROW 55492, N'Active status and audit user are required.', 1;
+    IF @IsActive = 1 AND @Reason IS NULL
+        THROW 55493, N'A reason is required when activating a factory variant.', 1;
     IF NOT EXISTS (SELECT 1 FROM IFS.FVN_SalesPart
                    WHERE SiteCode = @SiteCode AND CatalogNo = @CatalogNo AND IsPresentInIfs = 1)
         THROW 55489, N'Sales Part is not active in the IFS mirror for this Site.', 1;
