@@ -632,6 +632,7 @@
     <Compile Include="Modules\GiaoHangKhach\PhieuSqlExecutor.cs" />
     <Compile Include="Modules\GiaoHangKhach\StockPartResolution.cs" />
     <Compile Include="Modules\GiaoHangKhach\DeliveryStockPartResolver.cs" />
+    <Compile Include="Modules\GiaoHangKhach\DeliveryStockResolverFifo.cs" />
     <Compile Include="Modules\GiaoHangKhach\PhieuSqlHelper.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\PhieuGiaoDBRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\PhieuKhoRepository.cs" />
