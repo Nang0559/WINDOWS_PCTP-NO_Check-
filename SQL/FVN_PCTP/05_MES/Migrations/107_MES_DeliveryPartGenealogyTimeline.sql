@@ -54,13 +54,15 @@ BEGIN
  (
   SELECT 0 AS LevelNo,r.SiteCode,r.DeliveryRowId,r.CustomerPartNo,r.CatalogNo,
          r.DeliveryPartNo,r.DeliveredLotNo,r.DeliveredQty,r.MaterialLotId AS RootLotId,
-         r.MaterialLotId AS TraceLotId,r.ResolveStatus,r.DeliveredAt,
+         r.MaterialLotId AS TraceLotId,CAST(NULL AS bigint) AS ParentLotId,
+         CAST(NULL AS decimal(19,6)) AS ConsumedQty,CAST(NULL AS bigint) AS MaterialExecutionEventId,
+         r.ResolveStatus,r.DeliveredAt,
          CAST('|' + ISNULL(CONVERT(varchar(30),r.MaterialLotId),'NOLOT') + '|' AS varchar(max)) AS Path
   FROM DeliveryRoots r
   UNION ALL
   SELECT t.LevelNo+1,t.SiteCode,t.DeliveryRowId,t.CustomerPartNo,t.CatalogNo,
          t.DeliveryPartNo,t.DeliveredLotNo,t.DeliveredQty,t.RootLotId,
-         g.ComponentLotId,'RESOLVED',t.DeliveredAt,
+         g.ComponentLotId,t.TraceLotId,g.ConsumedQty,g.MaterialExecutionEventId,'RESOLVED',t.DeliveredAt,
          CAST(t.Path+CONVERT(varchar(30),g.ComponentLotId)+'|' AS varchar(max))
   FROM Trace t
   JOIN MES.FVN_FinishedLotGenealogy g ON g.FinishedLotId=t.TraceLotId
@@ -68,7 +70,7 @@ BEGIN
     AND CHARINDEX('|' + CONVERT(varchar(30),g.ComponentLotId) + '|',t.Path)=0
  )
  SELECT
-  CASE WHEN t.LevelNo=0 THEN t.DeliveryRowId ELSE -ISNULL(g.MaterialExecutionEventId,t.TraceLotId) END AS WorkflowEventId,
+  CASE WHEN t.LevelNo=0 THEN t.DeliveryRowId ELSE -ISNULL(t.MaterialExecutionEventId,t.TraceLotId) END AS WorkflowEventId,
   CAST('DELIVERY' AS varchar(20)) AS EntityType,t.DeliveryRowId AS EntityId,
   t.TraceLotId AS RelatedId,CAST('MES_DELIVERY_GENEALOGY' AS varchar(40)) AS ProcessCode,
   CAST(NULL AS int) AS FromStatus,CAST(NULL AS int) AS ToStatus,
@@ -82,12 +84,10 @@ BEGIN
   CAST(NULL AS uniqueidentifier) AS CorrelationId,
   t.CustomerPartNo,t.CatalogNo,t.DeliveryPartNo,
   ml.PartNo AS LotPartNo,t.DeliveredLotNo,ml.LotNo AS TraceLotNo,
-  ml.PartNo AS TracePartNo,t.LevelNo,g.ConsumedQty,
+  ml.PartNo AS TracePartNo,t.LevelNo,t.ConsumedQty,
   CAST(CASE WHEN t.TraceLotId IS NULL THEN 'LOT_NOT_LINKED_TO_MES' ELSE 'GENEALOGY' END AS varchar(30)) AS TraceStatus
  FROM Trace t
  LEFT JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=t.SiteCode AND ml.MaterialLotId=t.TraceLotId
- LEFT JOIN MES.FVN_FinishedLotGenealogy g ON g.ComponentLotId=t.TraceLotId
-    AND g.FinishedLotId=t.RootLotId
  WHERE t.LevelNo=0 OR t.TraceLotId IS NOT NULL
  ORDER BY t.DeliveredLotNo,t.LevelNo,t.TraceLotId
  OPTION(MAXRECURSION 50);
