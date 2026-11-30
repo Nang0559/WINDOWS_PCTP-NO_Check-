@@ -29,7 +29,6 @@ namespace PCTP
         private DevExpress.XtraBars.Navigation.AccordionControlElement accordionControlElement21;
         private DevExpress.XtraBars.Navigation.AccordionControlElement accordionControlElement19;
         private DevExpress.XtraBars.Navigation.AccordionControlElement accordionControlElement24;
-        private DevExpress.XtraBars.Navigation.AccordionControlElement accordionControlElement29;
         private DevExpress.XtraBars.Navigation.AccordionControlElement acrImageControl;
         private DevExpress.XtraBars.Navigation.AccordionControlElement cmdRackControl;
         private DevExpress.XtraBars.Navigation.AccordionControlElement accordionControlElement38;
@@ -91,7 +90,6 @@ namespace PCTP
             this.accordionControlElement21 = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.accordionControlElement19 = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.accordionControlElement24 = new DevExpress.XtraBars.Navigation.AccordionControlElement();
-            this.accordionControlElement29 = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.acrImageControl = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.cmdRackControl = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.accordionControlElement38 = new DevExpress.XtraBars.Navigation.AccordionControlElement();
@@ -297,7 +295,6 @@ namespace PCTP
             this.accordionControlElement21,
             this.accordionControlElement19,
             this.accordionControlElement24,
-            this.accordionControlElement29,
             this.acrImageControl,
             this.cmdRackControl,
             this.accordionControlElement38,
@@ -330,14 +327,6 @@ namespace PCTP
             this.accordionControlElement24.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
             this.accordionControlElement24.Text = "Chuyển máy bắn QR";
             this.accordionControlElement24.Click += new System.EventHandler(this.accordionControlElement24_Click);
-            // 
-            // accordionControlElement29
-            // 
-            this.accordionControlElement29.ImageOptions.Image = ((System.Drawing.Image)(resources.GetObject("accordionControlElement29.ImageOptions.Image")));
-            this.accordionControlElement29.Name = "accordionControlElement29";
-            this.accordionControlElement29.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
-            this.accordionControlElement29.Text = "Compare Part (đã ngừng)";
-            this.accordionControlElement29.Visible = false;
             // 
             // acrImageControl
             // 
