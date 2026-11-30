@@ -166,6 +166,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             if (!_repo.KiemTraCustomerPartInOrder(part, order, TmpTable))
                 return ScanResult.Fail($"CustomerPartNo [{part}] không thuộc PO [{order}] trên phiếu giao.");
+            if (!_repo.KiemTraCustomerPartOrderQuantity(part, order, qty, TmpTable))
+                return ScanResult.Fail($"Số lượng Q trên tem khách [{qty}] không khớp tổng số lượng đơn của CustomerPartNo [{part}] trên PO [{order}].");
             if (!_repo.KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable))
                 return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{part}] vượt số lượng trên đơn.");
 
@@ -315,6 +317,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             if (!_repo.KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable))
                 return ScanResult.Fail($"CustomerPartNo [{partNo}] không thuộc PO [{orderNo}] trên phiếu giao.");
+            if (!_repo.KiemTraCustomerPartOrderQuantity(partNo, orderNo, slTem, TmpTable))
+                return ScanResult.Fail($"Số lượng Q trên tem YMVN [{slTem}] không khớp tổng số lượng đơn của CustomerPartNo [{partNo}] trên PO [{orderNo}].");
             if (!_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable))
                 return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{partNo}] vượt số lượng trên đơn.");
 
