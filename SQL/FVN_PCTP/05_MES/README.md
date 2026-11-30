@@ -30,3 +30,15 @@ The WinForms print surface generates a real QR Code from the exact `QrPayload`
 using the project's DevExpress barcode controls and prints one 75x50 mm label
 per product. The process scan accepts either the scanned LabelCode or the full
 `FVN2|LabelCode|LOT|OperationNo` QR payload.
+
+
+## Canonical delivery QR / stock confirmation path (migrations 113-115)
+
+Apply in order after the existing delivery foundation:
+1. `113_MES_DeliveryCommandQrClaimPartNo.sql` — claim QR by canonical factory `PartNo`.
+2. `114_MES_DeliveryOrderShortageAndMergeLot.sql` — IFS order preview/staging, shortage read, and atomic TakeLot + LOT merge.
+3. `115_MES_DeliveryCommandDeliveryRowsAndQrArchive.sql` — multi-STT command links and archive of delivered QR rows.
+
+The canonical C# path is composed in `GiaoHangKhachModuleFactory` and exposed through `PhieuService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy)`. It validates staging and physical SlotLot allocations, posts through the MES inventory movement service, archives delivery rows and QR evidence, and commits them with the command ledger atomically.
+
+**Boundary:** the existing legacy `CapNhapKho` button and legacy QR scanner are not yet switched to this canonical path; they still use the old QR tables/procedure until the UI scan/order-loading integration is migrated. Do not claim the old UI has been retired by applying these SQL migrations alone. No procedure in migrations 113-115 directly updates STOCKTP or SlotLot.
