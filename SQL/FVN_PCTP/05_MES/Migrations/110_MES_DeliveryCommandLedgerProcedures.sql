@@ -56,9 +56,10 @@ IF OBJECT_ID(N'dbo.FVN_DeliveryCommandQr',N'U') IS NOT NULL
    AND COL_LENGTH(N'dbo.FVN_DeliveryCommandQr',N'PartNo') IS NULL
    AND COL_LENGTH(N'dbo.FVN_DeliveryCommandQr',N'PartCode') IS NOT NULL
 BEGIN
-    ALTER TABLE dbo.FVN_DeliveryCommandQr ADD PartNo nvarchar(100) NULL;
-    UPDATE dbo.FVN_DeliveryCommandQr SET PartNo=PartCode WHERE PartNo IS NULL;
-    ALTER TABLE dbo.FVN_DeliveryCommandQr ALTER COLUMN PartNo nvarchar(100) NOT NULL;
+    EXEC sys.sp_executesql N'
+        ALTER TABLE dbo.FVN_DeliveryCommandQr ADD PartNo nvarchar(100) NULL;
+        UPDATE dbo.FVN_DeliveryCommandQr SET PartNo=PartCode WHERE PartNo IS NULL;
+        ALTER TABLE dbo.FVN_DeliveryCommandQr ALTER COLUMN PartNo nvarchar(100) NOT NULL;';
 END;
 GO
 GO
