@@ -72,7 +72,7 @@ namespace PCTP.Modules.IfsSync
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6, 6, 6, 0) };
             toolbar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             var save = Button("LƯU THEO TRẠNG THÁI", 150, (s, e) => SaveVariant(_active.Checked));
-            var disable = Button("NGƯNG BIẾN THỂ", 145, (s, e) => SaveVariant(false));
+            var disable = Button("NGƯNG BIẾN THỂ", 145, (s, e) => DeactivateSelectedVariant());
             foreach (SimpleButton button in new[] { save, disable })
             {
                 button.Enabled = CanEdit;
@@ -153,6 +153,21 @@ namespace PCTP.Modules.IfsSync
             _reason.Text = Cell(row, "Reason");
             _active.Checked = string.Equals(Cell(row, "IsActive"), "True", StringComparison.OrdinalIgnoreCase);
             SetStatus("Đã nạp biến thể " + Cell(row, "CatalogNo") + " / " + Cell(row, "FactoryPartNo") + " vào vùng sửa.", false);
+        }
+
+        private void DeactivateSelectedVariant()
+        {
+            if (!CanEdit) return;
+            DataRow row = Current();
+            if (row == null || Cell(row, "MappingSource") != "MES_VARIANT")
+            {
+                SetStatus("Chọn một dòng MES_VARIANT trong bảng rồi ngưng.", true);
+                return;
+            }
+            _catalog.EditValue = Cell(row, "CatalogNo");
+            _factoryPart.EditValue = Cell(row, "FactoryPartNo");
+            _reason.Text = Cell(row, "Reason");
+            SaveVariant(false);
         }
 
         private void SaveVariant(bool active)
