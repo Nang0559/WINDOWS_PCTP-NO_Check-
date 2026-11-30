@@ -17,14 +17,16 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     {
         private readonly ISiteContext _site;
         private readonly string _customerNo;
+        private readonly bool _fifoPerGear;
 
         protected override string AmbientSiteCode => _site.SiteCode;
 
-        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null, string customerNo = null)
+        public PhieuCurrentQrFifoValidationRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null, string customerNo = null, bool fifoPerGear = false)
             : base(db, uow)
         {
             _site = site ?? AppSettingsSiteContext.Default;
             _customerNo = (customerNo ?? string.Empty).Trim();
+            _fifoPerGear = fifoPerGear;
         }
 
         public List<FifoViolation> Check(string tmpTable, string docQRTable)
@@ -166,10 +168,26 @@ ORDER BY
                     .OrderBy(x => x.Stt)
                     .ToList();
 
-                int totalSelectedQty = selectionsByRow
-                    .Sum(x => x.Selections.Sum(s => s.Quantity));
-
-                var allowedByLot = BuildAllowedAllocation(fifo, totalSelectedQty);
+                Dictionary<string, int> allowedByLot;
+                if (_fifoPerGear)
+                {
+                    // YMVN: mỗi Gear có ngân sách FIFO độc lập, tránh Gear 0 chặn Gear 4.
+                    allowedByLot = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var gearQueue in fifo.GroupBy(x => GearOf(x.Key), StringComparer.OrdinalIgnoreCase))
+                    {
+                        string queueGear = gearQueue.Key;
+                        int gearNeed = selectionsByRow.Sum(x => x.Selections
+                            .Where(s => string.Equals(GearOf(s.LotKey), queueGear, StringComparison.OrdinalIgnoreCase))
+                            .Sum(s => s.Quantity));
+                        foreach (var item in BuildAllowedAllocation(gearQueue.ToList(), gearNeed))
+                            allowedByLot[item.Key] = item.Value;
+                    }
+                }
+                else
+                {
+                    int totalSelectedQty = selectionsByRow.Sum(x => x.Selections.Sum(s => s.Quantity));
+                    allowedByLot = BuildAllowedAllocation(fifo, totalSelectedQty);
+                }
 
                 foreach (RowSelection row in selectionsByRow)
                 {
@@ -187,7 +205,12 @@ ORDER BY
                             || remaining < selection.Quantity)
                         {
                             rowValid = false;
-                            requiredLot = FindRequiredLot(fifo, trial);
+                            string selectionGear = GearOf(selection.LotKey);
+                            requiredLot = FindRequiredLot(
+                                _fifoPerGear
+                                    ? fifo.Where(x => string.Equals(GearOf(x.Key), selectionGear, StringComparison.OrdinalIgnoreCase)).ToList()
+                                    : fifo,
+                                trial);
                             break;
                         }
 
@@ -216,6 +239,11 @@ ORDER BY
                 .GroupBy(x => new { x.Stt, x.MaHang, x.LotDaChon })
                 .Select(g => g.First())
                 .ToList();
+        }
+
+        private static string GearOf(string lotKey)
+        {
+            return PCTP.Common.LotCodeHelper.GetGearFromKey(lotKey);
         }
 
         private static Dictionary<string, int> BuildAllowedAllocation(
