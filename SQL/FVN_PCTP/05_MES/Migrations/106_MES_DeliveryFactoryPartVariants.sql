@@ -303,6 +303,88 @@ BEGIN
 END;
 GO
 
+/* Resolve the actual factory PartNo from the delivery LOT(s), not from MAHANG.
+   Each token must identify exactly one MES MaterialLot; all tokens on one delivery row must share one factory PartNo. */
+CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_ResolveFromLots
+    @SiteCode nvarchar(30),
+    @DeliveryRowId bigint
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG_Lot', N'U') IS NULL
+        THROW 55482, N'Delivery LOT detail table is missing.', 1;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+                   WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId)
+        THROW 55483, N'Delivery row has LOT text but no parsed LOT detail.', 1;
+
+    ;WITH exactMatches AS
+    (
+        SELECT d.DeliveryLotId, m.MaterialLotId, m.PartNo
+        FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+        JOIN MES.FVN_MaterialLot AS m
+          ON m.SiteCode = d.SiteCode AND m.LotNo = d.LotNo
+        WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
+    ),
+    prefixMatches AS
+    (
+        SELECT d.DeliveryLotId, m.MaterialLotId, m.PartNo
+        FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+        CROSS APPLY (SELECT CASE WHEN LEN(d.LotNo) >= 20 THEN 20 ELSE 13 END AS KeyLen) AS k
+        JOIN MES.FVN_MaterialLot AS m
+          ON m.SiteCode = d.SiteCode AND LEFT(m.LotNo, k.KeyLen) = LEFT(d.LotNo, k.KeyLen)
+        WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId
+          AND NOT EXISTS (SELECT 1 FROM exactMatches e WHERE e.DeliveryLotId = d.DeliveryLotId)
+    ),
+    matches AS
+    (
+        SELECT DeliveryLotId, MaterialLotId, PartNo FROM exactMatches
+        UNION ALL
+        SELECT DeliveryLotId, MaterialLotId, PartNo FROM prefixMatches
+    ),
+    grouped AS
+    (
+        SELECT DeliveryLotId, COUNT(DISTINCT MaterialLotId) AS LotMatchCount,
+               COUNT(DISTINCT PartNo) AS PartMatchCount,
+               MIN(MaterialLotId) AS MaterialLotId, MIN(PartNo) AS PartNo
+        FROM matches GROUP BY DeliveryLotId
+    )
+    UPDATE d
+       SET PartNo = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN g.PartNo ELSE NULL END,
+           MaterialLotId = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN g.MaterialLotId ELSE NULL END,
+           ResolveStatus = CASE WHEN g.LotMatchCount = 1 AND g.PartMatchCount = 1 THEN 'RESOLVED'
+                               WHEN g.LotMatchCount > 0 THEN 'AMBIGUOUS' ELSE 'NOT_FOUND' END,
+           ResolvedAtUtc = SYSUTCDATETIME()
+    FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot AS d
+    LEFT JOIN grouped AS g ON g.DeliveryLotId = d.DeliveryLotId
+    WHERE d.SiteCode = @SiteCode AND d.DeliveryRowId = @DeliveryRowId;
+
+    IF EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+               WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId AND ResolveStatus <> 'RESOLVED')
+        THROW 55484, N'One or more delivery LOTs cannot be resolved to exactly one MES factory LOT. Delivery is stopped.', 1;
+
+    IF (SELECT COUNT(DISTINCT PartNo) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+        WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId) <> 1
+        THROW 55485, N'One delivery row contains multiple factory PartNos. Split the delivery line by factory variant.', 1;
+
+    DECLARE @ActualPartNo nvarchar(100);
+    SELECT @ActualPartNo = MIN(PartNo)
+    FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+    WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId;
+
+    UPDATE dbo.FVN_LUUPHIEUGIAOHANG
+       SET PartNo = @ActualPartNo,
+           MaterialLotId = CASE WHEN (SELECT COUNT(*) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId) = 1
+                                THEN (SELECT MIN(MaterialLotId) FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot
+                                      WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId)
+                                ELSE NULL END
+    WHERE SiteCode = @SiteCode AND DeliveryRowId = @DeliveryRowId;
+END;
+GO
+
 IF OBJECT_ID(N'dbo.tr_FVN_LUUPHIEUGIAOHANG_ResolvePartKeys', N'TR') IS NOT NULL
     DROP TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_ResolvePartKeys;
 GO
@@ -326,8 +408,17 @@ BEGIN
     BEGIN
         /* LOT resolver can set the actual factory PartNo from the FCC lot; key resolver then validates it against IFS + MES. */
         IF NULLIF(LTRIM(RTRIM(@Lot)), N'') IS NOT NULL
+        BEGIN
             EXEC MES.usp_FVN_DeliveryLot_Resolve @SiteCode = @SiteCode, @DeliveryRowId = @DeliveryRowId, @ReturnWarnings = 0;
+            EXEC MES.usp_FVN_DeliveryPartKey_ResolveFromLots @SiteCode = @SiteCode, @DeliveryRowId = @DeliveryRowId;
+        END;
         EXEC MES.usp_FVN_DeliveryPartKey_Resolve @SiteCode = @SiteCode, @DeliveryRowId = @DeliveryRowId;
+
+        IF NULLIF(LTRIM(RTRIM(@Lot)), N'') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG AS u
+                          WHERE u.SiteCode = @SiteCode AND u.DeliveryRowId = @DeliveryRowId
+                            AND NULLIF(LTRIM(RTRIM(u.PartNo)), N'') IS NOT NULL)
+            THROW 55486, N'Delivery LOT PartNo is not allowed by the customer-to-Sales-Part mapping. Check IFS/MES mapping and FCC label.', 1;
         FETCH NEXT FROM rowsToResolve INTO @SiteCode, @DeliveryRowId, @Lot;
     END;
     CLOSE rowsToResolve;
