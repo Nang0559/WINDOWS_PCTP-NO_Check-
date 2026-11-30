@@ -166,6 +166,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             if (!_repo.KiemTraCustomerPartInOrder(part, order, TmpTable))
                 return ScanResult.Fail($"CustomerPartNo [{part}] không thuộc PO [{order}] trên phiếu giao.");
+            if (!_repo.KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable))
+                return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{part}] vượt số lượng trên đơn.");
 
             // Q on the Yamaha card is the TOTAL ORDERED quantity (e.g. 700), not the box quantity (e.g. 5),
             // so it is stored but not compared with the FCC tem quantity (same as legacy YMVNDOCQRCODE).
@@ -313,6 +315,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             if (!_repo.KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable))
                 return ScanResult.Fail($"CustomerPartNo [{partNo}] không thuộc PO [{orderNo}] trên phiếu giao.");
+            if (!_repo.KiemTraCustomerPartFccQuantity(partNo, pendingFcc.SlTemFCC, _cfg.Delivery.DocQRTable, TmpTable))
+                return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{partNo}] vượt số lượng trên đơn.");
 
             // Q on the YMVN card is the ordered quantity, not the current FCC box quantity.
             var item = new DocQRCode
