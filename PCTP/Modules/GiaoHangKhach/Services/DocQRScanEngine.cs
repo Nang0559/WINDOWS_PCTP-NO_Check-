@@ -280,15 +280,48 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private ScanResult ScanYMVN(string rawQr, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
         {
-            string partNo = "", oderNo = "";
+            string partNo = string.Empty, orderNo = string.Empty;
             int slTem = 0, vtp = 0, vtor = 0;
-            for (int i = 0; i < rawQr.Length; i++) if (rawQr[i] == 'P') { partNo = rawQr.Substring(i + 1, 14); vtp = i + 15; break; }
-            for (int j = vtp; j < rawQr.Length; j++) if (rawQr[j] == 'K') { oderNo = rawQr.Substring(j + 1, 5); vtor = j + 6; break; }
-            for (int j = vtor; j < rawQr.Length; j++) if (rawQr[j] == 'Q') { slTem = int.Parse(rawQr.Substring(j + 1, 6)); break; }
-            if (!kiemTraMa(partNo)) return ScanResult.Fail($"Mã hàng YMVN {partNo} không có trong phiếu!");
-            if (!kiemTraSl(partNo, slTem)) return ScanResult.Fail("Số lượng bắn vượt quá số lượng giao!");
+            for (int i = 0; i < rawQr.Length; i++)
+                if (rawQr[i] == 'P') { partNo = rawQr.Substring(i + 1, 14).Trim(); vtp = i + 15; break; }
+            for (int j = vtp; j < rawQr.Length; j++)
+                if (rawQr[j] == 'K') { orderNo = rawQr.Substring(j + 1, 5).Trim(); vtor = j + 6; break; }
+            for (int j = vtor; j < rawQr.Length; j++)
+                if (rawQr[j] == 'Q')
+                {
+                    if (!int.TryParse(rawQr.Substring(j + 1, 6), out slTem))
+                        return ScanResult.Fail("Số lượng trên tem YMVN không hợp lệ.");
+                    break;
+                }
+
+            if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(orderNo) || slTem <= 0)
+                return ScanResult.Fail("Dữ liệu QR YMVN thiếu CustomerPartNo, PO hoặc số lượng.");
+
+            if (!_repo.KiemTraOrderTrongPhieu(orderNo, TmpTable))
+                return ScanResult.Fail($"Không tồn tại PO [{orderNo}] trên phiếu đã chọn.");
+
             int sttBan = _repo.GetMaxStt(_cfg.Delivery.DocQRTable);
-            var item = new DocQRCode { STT = sttBan, LotHVN = oderNo, MaHangHVN = partNo, SlTemHVN = slTem, KetQua = "OK" };
+            DocQRCode pendingFcc = _repo.GetAll(_cfg.Delivery.DocQRTable)
+                .FirstOrDefault(x => x.STT == sttBan && string.IsNullOrWhiteSpace(x.LotHVN));
+            if (pendingFcc == null || string.IsNullOrWhiteSpace(pendingFcc.MaHangFCC))
+                return ScanResult.Fail("Không tìm thấy tem FCC đang chờ ghép với tem YMVN.");
+
+            string partStatus = _repo.GetDeliveryPartCheckStatus(partNo, pendingFcc.MaHangFCC);
+            if (!string.Equals(partStatus, "MATCH", StringComparison.OrdinalIgnoreCase))
+                return ScanResult.Fail(DeliveryPartCheckMessage(partStatus, partNo, pendingFcc.MaHangFCC));
+
+            if (!_repo.KiemTraCustomerPartInOrder(partNo, orderNo, TmpTable))
+                return ScanResult.Fail($"CustomerPartNo [{partNo}] không thuộc PO [{orderNo}] trên phiếu giao.");
+
+            // Q on the YMVN card is the ordered quantity, not the current FCC box quantity.
+            var item = new DocQRCode
+            {
+                STT = sttBan,
+                LotHVN = orderNo,
+                MaHangHVN = partNo,
+                SlTemHVN = slTem,
+                KetQua = "OK"
+            };
             _repo.UpdateHVN(item, _cfg.Delivery.DocQRTable);
             _bus.Publish(new QRScannedEvent(item, "YMVN"));
             return ScanResult.OK(item);
