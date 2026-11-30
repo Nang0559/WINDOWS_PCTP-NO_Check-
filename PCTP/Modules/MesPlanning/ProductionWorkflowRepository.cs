@@ -134,6 +134,21 @@ WHERE l.ProductionLotId=@EntityId";
         public DataTable GetTimeline(string entityType, long entityId)
         {
             bool delivery = string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase);
+            string deliverySite = null;
+            if (delivery)
+            {
+                using (var siteConnection = new SqlConnection(_connectionString))
+                using (var siteCommand = new SqlCommand(
+                    "SELECT SiteCode FROM dbo.FVN_LUUPHIEUGIAOHANG WHERE DeliveryRowId=@EntityId", siteConnection))
+                {
+                    siteCommand.Parameters.Add("@EntityId", SqlDbType.BigInt).Value = entityId;
+                    siteConnection.Open();
+                    object siteValue = siteCommand.ExecuteScalar();
+                    deliverySite = siteValue == null || siteValue == DBNull.Value ? null : Convert.ToString(siteValue);
+                    if (string.IsNullOrWhiteSpace(deliverySite))
+                        throw new InvalidOperationException("Không tìm thấy SiteCode của phiếu giao.");
+                }
+            }
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(delivery ? "MES.usp_FVN_DeliveryGenealogy_Timeline" : "MES.usp_FVN_ProductionWorkflow_Timeline", cn))
             {
@@ -141,7 +156,7 @@ WHERE l.ProductionLotId=@EntityId";
                 if (delivery)
                 {
                     cmd.Parameters.Add("@DeliveryRowId", SqlDbType.BigInt).Value = entityId;
-                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = deliverySite;
                 }
                 else
                 {
