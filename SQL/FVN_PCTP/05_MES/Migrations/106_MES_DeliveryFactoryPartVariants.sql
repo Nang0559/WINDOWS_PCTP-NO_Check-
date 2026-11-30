@@ -257,6 +257,7 @@ RETURN
     (
         SELECT COUNT(DISTINCT StockPartNo) AS MatchPartCount,
                COUNT(DISTINCT CatalogNo) AS MatchCatalogCount,
+               MAX(CASE WHEN CatalogCount > 1 THEN 1 ELSE 0 END) AS CatalogAmbiguous,
                MAX(CASE WHEN SourceKind = 'DIRECT_INVENTORY' THEN 1 ELSE 0 END) AS DirectMatch,
                MIN(StockPartNo) AS StockPartNo,
                CASE WHEN MAX(CASE WHEN QtyConversion = 'REQUIRED' THEN 1 ELSE 0 END) = 1 THEN 'REQUIRED'
@@ -270,16 +271,19 @@ RETURN
                 WHEN (SELECT MatchPartCount FROM m) > 1 THEN 'MISMATCH'
                 WHEN (SELECT DirectMatch FROM m) = 1 THEN 'MISMATCH'
                 WHEN (SELECT MatchCatalogCount FROM m) <> 1 THEN 'MISMATCH'
+                WHEN (SELECT CatalogAmbiguous FROM m) = 1 THEN 'MISMATCH'
                 WHEN (SELECT QtyConversion FROM m) = 'NONE' THEN 'MATCH'
                 ELSE 'MATCH_CONVERSION' END AS CheckStatus,
            (SELECT COUNT(DISTINCT StockPartNo) FROM c) AS CandidateCount,
            CASE WHEN (SELECT MatchPartCount FROM m) = 1
                      AND (SELECT DirectMatch FROM m) = 0
                      AND (SELECT MatchCatalogCount FROM m) = 1
+                     AND (SELECT CatalogAmbiguous FROM m) = 0
                 THEN (SELECT StockPartNo FROM m) ELSE NULL END AS MatchedStockPartNo,
            CASE WHEN (SELECT MatchPartCount FROM m) = 1
                      AND (SELECT DirectMatch FROM m) = 0
                      AND (SELECT MatchCatalogCount FROM m) = 1
+                     AND (SELECT CatalogAmbiguous FROM m) = 0
                 THEN (SELECT QtyConversion FROM m) ELSE NULL END AS MatchedQtyConversion
 );
 GO
