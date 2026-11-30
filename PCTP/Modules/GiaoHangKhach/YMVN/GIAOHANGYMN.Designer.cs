@@ -56,6 +56,7 @@ namespace PCTP.QRCODE_HVN.YMN
             this.tonkho = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.SLTHIEU = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.GioThieu = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
+            this.NguyenNhanThieu = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.gridCTTGL = new DevExpress.XtraGrid.GridControl();
             this.GridVTTGL = new DevExpress.XtraGrid.Views.BandedGrid.BandedGridView();
             this.gridBand1 = new DevExpress.XtraGrid.Views.BandedGrid.GridBand();
@@ -360,7 +361,8 @@ namespace PCTP.QRCODE_HVN.YMN
             this.slgiao,
             this.tonkho,
             this.SLTHIEU,
-            this.GioThieu});
+            this.GioThieu,
+            this.NguyenNhanThieu});
             this.listHANGTHIEU.GridLines = true;
             this.listHANGTHIEU.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Nonclickable;
             this.listHANGTHIEU.HideSelection = false;
@@ -394,6 +396,10 @@ namespace PCTP.QRCODE_HVN.YMN
             // GioThieu
             // 
             this.GioThieu.Text = "Giờ Thiếu";
+            // NguyenNhanThieu
+            // 
+            this.NguyenNhanThieu.Text = "Nguyên nhân / cảnh báo";
+            this.NguyenNhanThieu.Width = 280;
             // 
             // gridCTTGL
             // 
@@ -783,6 +789,7 @@ namespace PCTP.QRCODE_HVN.YMN
         private System.Windows.Forms.ColumnHeader tonkho;
         private System.Windows.Forms.ColumnHeader SLTHIEU;
         private System.Windows.Forms.ColumnHeader GioThieu;
+        private System.Windows.Forms.ColumnHeader NguyenNhanThieu;
         private SimpleButton CMD_INGHEPLOT;
         private SimpleButton CMD_INPHIEUGIAO;
         private SimpleButton cmd_Update_Stock;
