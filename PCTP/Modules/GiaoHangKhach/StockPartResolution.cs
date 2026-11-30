@@ -30,7 +30,7 @@ namespace PCTP.Modules.GiaoHangKhach
         {
             get
             {
-                return ResolveStatus == Unique && !string.IsNullOrWhiteSpace(StockPartNo) && QtyConversion != "REQUIRED";
+                return ResolveStatus == Unique && !string.IsNullOrWhiteSpace(StockPartNo) && string.Equals(QtyConversion, "NONE", StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -44,8 +44,13 @@ namespace PCTP.Modules.GiaoHangKhach
                 switch (ResolveStatus)
                 {
                     case Unique:
-                        return "Mã khách " + code + " tra ra mã nhà máy " + StockPartNo + " nhưng đơn vị / hệ số quy đổi khác 1: " +
-                               "số lượng giao chưa tự quy đổi sang đơn vị kho được. Cần quy đổi trước khi trừ tồn.";
+                        if (string.Equals(QtyConversion, "REQUIRED", StringComparison.OrdinalIgnoreCase))
+                            return "Mã khách " + code + " tra ra mã nhà máy " + StockPartNo + " nhưng đơn vị / hệ số quy đổi khác 1. " +
+                                   "Cần xác nhận công thức quy đổi trước khi giao hoặc trừ tồn.";
+                        if (string.Equals(QtyConversion, "UNKNOWN", StringComparison.OrdinalIgnoreCase))
+                            return "Mã khách " + code + " tra ra mã nhà máy " + StockPartNo + " nhưng hệ số quy đổi IFS chưa đầy đủ. " +
+                                   "Đồng bộ / xác nhận hệ số trước khi giao hoặc trừ tồn.";
+                        return "Mã khách " + code + " chưa có mã nhà máy dùng được.";
                     case Ambiguous:
                         return "Mã khách " + code + " ứng với " + CandidateCount + " mã nhà máy khác nhau trong IFS (Cross Reference / Sales Part). " +
                                "Không đoán mã: sửa Cross Reference trong IFS rồi đồng bộ lại.";
