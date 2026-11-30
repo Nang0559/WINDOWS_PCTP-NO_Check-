@@ -18,12 +18,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     public sealed class PhieuLotRepository : SqlRepositoryBase, IPhieuLotRepository
     {
         private readonly ISiteContext _site;
+        private readonly string _customerNo;
 
         protected override string AmbientSiteCode => _site.SiteCode;
 
-        public PhieuLotRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork, ISiteContext site = null) : base(sql, unitOfWork)
+        public PhieuLotRepository(PhieuSqlExecutor sql, IUnitOfWork unitOfWork, ISiteContext site = null, string customerNo = null) : base(sql, unitOfWork)
         {
             _site = site ?? AppSettingsSiteContext.Default;
+            _customerNo = (customerNo ?? string.Empty).Trim();
         }
 
         public string GetLotNo(string maHang, int stt, int dem, int slGiao, PhieuTableSet tables)
@@ -219,7 +221,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             // MAHANG là mã KHÁCH; hiển thị LOT từ toàn bộ tập PartNo hợp lệ.
             // Chọn LOT không tự chốt biến thể; FCC scan xác nhận PartNo thực tế.
             var resolver = new DeliveryStockPartResolver();
-            var candidates = resolver.ResolveCandidates(_site.SiteCode, null, maHang)
+            var candidates = resolver.ResolveCandidates(_site.SiteCode, _customerNo, maHang)
                 .Where(x => x.IsUsable)
                 .Select(x => x.StockPartNo)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -227,7 +229,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 .ToList();
             if (candidates.Count == 0)
             {
-                System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + resolver.Resolve(_site.SiteCode, null, maHang).Message);
+                System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + resolver.Resolve(_site.SiteCode, _customerNo, maHang).Message);
                 return new DataTable();
             }
 
