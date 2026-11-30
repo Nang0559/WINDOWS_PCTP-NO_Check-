@@ -118,7 +118,28 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
             {
                 int stt = row["STT"] == DBNull.Value ? 0 : Convert.ToInt32(row["STT"]);
                 int qty = row["SOLUONG"] == DBNull.Value ? 0 : Convert.ToInt32(row["SOLUONG"]);
-                state.ConsumeExisting(-Math.Abs(stt), row["MAHANG"]?.ToString(), row["LOT"]?.ToString(), qty);
+                string customerPartNo = row["MAHANG"]?.ToString()?.Trim() ?? string.Empty;
+                string lot = row["LOT"]?.ToString() ?? string.Empty;
+                string factoryPartNo = _partResolver.ResolveFactoryPartForLot(_siteCode, lot);
+
+                if (string.IsNullOrWhiteSpace(factoryPartNo))
+                {
+                    bool fifoRequiredForCandidate = _partResolver.ResolveCandidates(_siteCode, _customerNo, customerPartNo)
+                        .Where(x => x != null && x.IsUsable && !string.IsNullOrWhiteSpace(x.StockPartNo))
+                        .Any(x => _configRepository.GetEnforceFifo(x.StockPartNo));
+                    if (fifoRequiredForCandidate)
+                        throw new InvalidOperationException("Không thể khởi tạo FIFO: LOT đã phân bổ không resolve được duy nhất mã nhà máy từ StockTP. LOT: " + lot);
+                    continue;
+                }
+
+                IList<StockPartCandidate> allowedCandidates = _partResolver.ResolveCandidates(_siteCode, _customerNo, customerPartNo);
+                bool isAllowedFactoryPart = allowedCandidates.Any(x => x != null && x.IsUsable &&
+                    string.Equals(x.StockPartNo, factoryPartNo, StringComparison.OrdinalIgnoreCase));
+                if (!isAllowedFactoryPart)
+                    throw new InvalidOperationException("LOT đã phân bổ có mã nhà máy không thuộc mapping IFS/MES của mã khách [" + customerPartNo + "]. LOT: " + lot);
+
+                if (_configRepository.GetEnforceFifo(factoryPartNo))
+                    state.ConsumeExisting(-Math.Abs(stt), factoryPartNo, lot, qty);
             }
 
             // Trừ lượng LOT của các tem đã đọc (chưa DG) trước đó.
