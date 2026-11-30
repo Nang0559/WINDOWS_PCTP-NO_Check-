@@ -131,7 +131,83 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 closed++;
             }
+            if (closed != command.PendingStt.Count)
+                throw new InvalidOperationException("Not all canonical delivery lines were archived; rollback.");
+
+            if (command.PendingStt.Count == 1)
+            {
+                int headerLink = ExecuteNonQuery(
+                    @"UPDATE dbo.FVN_DeliveryCommandLedger
+                      SET DeliveryRowId=(SELECT DeliveryRowId FROM dbo.FVN_DeliveryCommandDeliveryRow WHERE SiteCode=@site AND LedgerId=@ledger)
+                      WHERE SiteCode=@site AND Id=@ledger AND DeliveryRowId IS NULL",
+                    new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
+                    new SqlParameter("@ledger", SqlDbType.Int) { Value = ledgerId });
+                if (headerLink != 1)
+                    throw new InvalidOperationException("Single-row delivery ledger link failed; rollback.");
+            }
+
+            ArchiveAndRemoveClaimedQr(command, ledgerId, qrTable);
             return closed;
+        }
+
+        private void ArchiveAndRemoveClaimedQr(DeliveryStockCommand command, int ledgerId, string qrTable)
+        {
+            var qrIds = command.Parts.SelectMany(p => p.QrKeys)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(x =>
+                {
+                    long id;
+                    if (!long.TryParse(x, out id) || id <= 0)
+                        throw new InvalidOperationException("Canonical QR claim key must be a positive QrRowId.");
+                    return id;
+                }).ToList();
+            if (qrIds.Count == 0)
+                throw new InvalidOperationException("Delivery command has no QR rows to archive.");
+
+            var names = new System.Collections.Generic.List<string>();
+            var parameters = new System.Collections.Generic.List<SqlParameter>
+            {
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode },
+                new SqlParameter("@ledger", SqlDbType.Int) { Value = ledgerId },
+                new SqlParameter("@stream", SqlDbType.VarChar, 10) { Value = command.QrStream },
+                new SqlParameter("@expected", SqlDbType.Int) { Value = qrIds.Count }
+            };
+            for (int i = 0; i < qrIds.Count; i++)
+            {
+                string name = "@qr" + i;
+                names.Add(name);
+                parameters.Add(new SqlParameter(name, SqlDbType.BigInt) { Value = qrIds[i] });
+            }
+            string idFilter = string.Join(",", names);
+            string source = "dbo." + qrTable;
+            object archivedValue = ExecuteScalar(
+                @"DECLARE @n int;
+                  INSERT dbo.FVN_DeliveryQrArchive
+                    (SiteCode,QrStream,QrRowId,DeliveryRowId,LOTFCC,MAHANGFCC,SLTEMFCC,LOTHVN,MAHANGHVN,SLTEMHVN,
+                     [STATUS],MAFCC,STT,KETQUA,CUA,TRUYEN,GIO,STTBAN,SUALOTHVN,SourceTgluu,FindTem,SOPHIEU,
+                     PartNoFcc,PartNoHvn,SourceCreatedAtUtc)
+                  SELECT @site,@stream,q.QrRowId,c.DeliveryRowId,q.LOTFCC,q.MAHANGFCC,q.SLTEMFCC,q.LOTHVN,q.MAHANGHVN,q.SLTEMHVN,
+                         q.[STATUS],q.MAFCC,q.STT,q.KETQUA,q.CUA,q.TRUYEN,q.GIO,q.STTBAN,q.SUALOTHVN,
+                         CONVERT(binary(8),q.TGLUU),q.FindTem,q.SOPHIEU,q.PartNoFcc,q.PartNoHvn,q.CreatedAtUtc
+                  FROM " + source + @" q
+                  JOIN dbo.FVN_DeliveryCommandQr c
+                    ON c.SiteCode=q.SiteCode AND c.LedgerId=@ledger
+                   AND c.QrKey=CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
+                   AND c.DeliveryRowId IS NOT NULL
+                  WHERE q.SiteCode=@site AND q.QrRowId IN (" + idFilter + @") AND q.KETQUA=N'DG';
+                  SET @n=@@ROWCOUNT;
+                  IF @n<>@expected THROW 52193,N'Không lưu đủ QR vào archive; huỷ command.',1;
+                  DELETE q FROM " + source + @" q
+                  JOIN dbo.FVN_DeliveryCommandQr c
+                    ON c.SiteCode=q.SiteCode AND c.LedgerId=@ledger
+                   AND c.QrKey=CONVERT(nvarchar(450),q.QrRowId) AND c.PartNo=q.PartNoFcc
+                   AND c.DeliveryRowId IS NOT NULL
+                  WHERE q.SiteCode=@site AND q.QrRowId IN (" + idFilter + @") AND q.KETQUA=N'DG';
+                  IF @@ROWCOUNT<>@n THROW 52194,N'Xóa QR nguồn không khớp số đã archive; huỷ command.',1;
+                  SELECT @n;",
+                parameters.ToArray());
+            if (archivedValue == null || archivedValue == DBNull.Value || Convert.ToInt32(archivedValue) != qrIds.Count)
+                throw new InvalidOperationException("Not all claimed QR rows were archived and removed from the active stream; rollback.");
         }
 
         private void ValidateCommandMatchesStaging(DeliveryStockCommand command)
