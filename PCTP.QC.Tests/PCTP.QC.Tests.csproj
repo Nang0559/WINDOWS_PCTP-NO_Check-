@@ -215,6 +215,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/105_MES_DeliveryPartKeysOnSave.sql" Link="105_MES_DeliveryPartKeysOnSave.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/106_MES_DeliveryFactoryPartVariants.sql" Link="106_MES_DeliveryFactoryPartVariants.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/107_MES_DeliveryPartGenealogyTimeline.sql" Link="107_MES_DeliveryPartGenealogyTimeline.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/108_MES_ReportStockHistory.sql" Link="108_MES_ReportStockHistory.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/109_MES_QrReaderLockProcedures.sql" Link="109_MES_QrReaderLockProcedures.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/StockHistoryRepository.cs" Link="StockHistoryRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DocQRScanEngine.cs" Link="DocQRScanEngine.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Configuration/GiaoHangKhachConfiguration.cs" Link="GiaoHangKhachConfiguration.giaodb.source.cs" CopyToOutputDirectory="PreserveNewest" />
