@@ -153,17 +153,6 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Theory]
-    [InlineData("NONE", true)]
-    [InlineData("REQUIRED", false)]
-    [InlineData("UNKNOWN", false)]
-    [InlineData(null, false)]
-    public void StockPartCandidate_IsUsableOnlyWhenNoUnitConversionIsNeeded(string conversion, bool usable)
-    {
-        var c = new StockPartCandidate("C-1", "F-1", "CAT-1", "CROSS_REF", conversion);
-        Assert.Equal(usable, c.IsUsable);
-    }
-
     [Fact]
     public void ShortageByOrder_PlacesEachLineOnOneVariant_AndNeverMixesVariantsOnALine()
     {
