@@ -49,7 +49,9 @@ namespace PCTP.Modules.MesPlanning
                 sql = "SELECT SiteCode FROM MES.FVN_ProductionOrder WHERE ProductionOrderId=@EntityId";
             else if (string.Equals(entityType, "OPERATION", StringComparison.OrdinalIgnoreCase))
                 sql = "SELECT SiteCode FROM MES.FVN_ProductionLot WHERE ProductionLotId=@EntityId";
-            else throw new ArgumentException("EntityType chỉ nhận PLAN, ORDER hoặc OPERATION.");
+            else if (string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase))
+                sql = "SELECT SiteCode FROM dbo.FVN_LUUPHIEUGIAOHANG WHERE DeliveryRowId=@EntityId";
+            else throw new ArgumentException("EntityType chỉ nhận PLAN, ORDER, OPERATION hoặc DELIVERY.");
 
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(sql, cn))
@@ -131,12 +133,21 @@ WHERE l.ProductionLotId=@EntityId";
 
         public DataTable GetTimeline(string entityType, long entityId)
         {
+            bool delivery = string.Equals(entityType, "DELIVERY", StringComparison.OrdinalIgnoreCase);
             using (var cn = new SqlConnection(_connectionString))
-            using (var cmd = new SqlCommand("MES.usp_FVN_ProductionWorkflow_Timeline", cn))
+            using (var cmd = new SqlCommand(delivery ? "MES.usp_FVN_DeliveryGenealogy_Timeline" : "MES.usp_FVN_ProductionWorkflow_Timeline", cn))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
-                cmd.Parameters.Add("@EntityType", SqlDbType.VarChar, 20).Value = entityType;
-                cmd.Parameters.Add("@EntityId", SqlDbType.BigInt).Value = entityId;
+                if (delivery)
+                {
+                    cmd.Parameters.Add("@DeliveryRowId", SqlDbType.BigInt).Value = entityId;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+                }
+                else
+                {
+                    cmd.Parameters.Add("@EntityType", SqlDbType.VarChar, 20).Value = entityType;
+                    cmd.Parameters.Add("@EntityId", SqlDbType.BigInt).Value = entityId;
+                }
                 var result = new DataTable();
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
                 return result;
