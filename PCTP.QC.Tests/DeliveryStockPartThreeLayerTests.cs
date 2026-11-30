@@ -218,7 +218,7 @@ public sealed class DeliveryStockPartThreeLayerTests
 
         Assert.Contains("ResolveCandidates(_siteCode, _customerNo, item.ItemCode)", fifo);
         Assert.Contains("GetEnforceFifo(factoryPartNo)", fifo);
-        Assert.Contains("GetDanhSachLotTuKho(factoryPartNo)", fifo);
+        Assert.Contains("GetDanhSachLotTuKhoByFactoryPart(factoryPartNo)", fifo);
         Assert.Contains("ItemCode = customerPartNo", fifo);
         Assert.Contains("ResolveFactoryPartForLot(_siteCode, lot)", fifo);
         Assert.Contains("state.ConsumeExisting(-Math.Abs(stt), factoryPartNo, lot, qty)", fifo);
