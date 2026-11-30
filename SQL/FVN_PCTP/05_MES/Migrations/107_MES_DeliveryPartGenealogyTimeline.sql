@@ -94,6 +94,14 @@ BEGIN
 END;
 GO
 
-INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('107',N'Delivery timeline resolves actual factory PartNo and follows delivered LOT genealogy');
+IF NOT EXISTS
+(
+    SELECT 1
+    FROM MES.FVN_SchemaMigration
+    WHERE MigrationVersion = '107'
+)
+BEGIN
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('107',N'Delivery timeline resolves actual factory PartNo and follows delivered LOT genealogy');
+END;
 GO
