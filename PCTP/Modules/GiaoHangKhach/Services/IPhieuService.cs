@@ -1,4 +1,5 @@
 ﻿using PCTP.Domain.Entities;
+using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Shared.Enums;
 using PCTP.Shared.Models;
 using System;
@@ -47,6 +48,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// <summary>Lưu ngay Ghi Chú của 1 dòng vừa sửa trên lưới xuống bảng TMP.</summary>
         void LuuGhiChuMotDong(int stt, string note);
         void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "");
+        DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command);
         void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang);
         void HoanThanhYMVN(bool isLoaiSP = false);
         List<string> GetDanhSachGioYMVN(string ngayXuatMDY);
