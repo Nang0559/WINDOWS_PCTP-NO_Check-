@@ -95,6 +95,24 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void MesVariantMappingHasSiteScopedUiAndAuditedSave()
+        {
+            string repository = Read("SalesPartInventoryVariantRepository.source.cs");
+            Assert.Contains("MES.usp_FVN_SalesPartInventoryVariant_Save", repository);
+            Assert.Contains("DemandActionAndScope", repository);
+            Assert.Contains("GetVariants", repository);
+
+            string form = Read("FormSalesPartInventoryVariant.source.cs");
+            Assert.Contains("AuthorizationGuard.Demand", form);
+            Assert.Contains("SaveVariant", form);
+            Assert.Contains("MappingSource", form);
+
+            string menu = Read("Main_APP.Menu.source.cs");
+            Assert.Contains("OpenSalesPartInventoryVariant", menu);
+            Assert.Contains("FormSalesPartInventoryVariant", menu);
+        }
+
+        [Fact]
         public void Migration105_ResolvesSavedKeysAndClearsStaleAmbiguousFactoryPart()
         {
             string sql = Read("105_MES_DeliveryPartKeysOnSave.source.sql");
