@@ -140,7 +140,8 @@ BEGIN
         SET @sql = N'    
         UPDATE t    
         SET    
-            t.LOT       = l.LOT_GHEP,    
+            -- Chỉ ghi LOT khi đã đọc đủ SL giao; thiếu thì giữ nguyên LOT cũ, không tổng hợp.    
+            t.LOT       = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN l.LOT_GHEP ELSE t.LOT END,    
             -- t.STATUS    = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''OK'' ELSE N''NG'' END,    
             t.STATUSDOC = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''OK'' ELSE N''NG'' END,    
             t.TTPHIEU   = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''DG'' ELSE N'''' END    
@@ -271,10 +272,10 @@ BEGIN
             FROM #Qr
             WHERE MAHANG = @mh AND (Owner = @stt OR Owner = 0);
 
-            IF @need > 0 AND @avail > 0
+            IF @need > 0 AND @avail >= @need
             BEGIN
-                -- Tổng hợp cả khi mới đọc một phần: dòng có QR luôn nhận LOT_GHEP.
-                -- Không đủ số lượng chỉ khiến IsOK=0/STATUSDOC=NG, không xóa LOT.
+                -- Chỉ tổng hợp khi đã đọc ĐỦ số lượng giao của dòng (@avail >= @need).
+                -- Đọc thiếu (vd 150/300) rơi xuống nhánh ELSE: không tạo LOT, không claim QR.
                 IF @avail > @need
                     THROW 51215, N'Số lượng QR YMVN đã đọc vượt số lượng giao của dòng phiếu.', 1;
 
@@ -308,7 +309,7 @@ BEGIN
             END
             ELSE
             BEGIN
-                -- Không có QR cho dòng này: không tạo LOT và không claim dữ liệu.
+                -- Chưa có QR hoặc đọc chưa đủ SL giao: không tạo LOT, không claim dữ liệu (TONG_SLHVN < SL_GIAO => IsOK=0).
                 UPDATE #Qr SET Owner = 0 WHERE MAHANG = @mh AND Owner = @stt;
 
                 INSERT INTO #Res (STT, MAHANG, LOT_GHEP, TONG_SLHVN, SL_GIAO, IsOK)

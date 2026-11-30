@@ -85,26 +85,46 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return false;
             }
 
-            // Hoàn thành một phần: chỉ xác thực các nhóm PART+GEAR thực sự đã đọc.
-            // Dòng chưa đọc không phải lỗi và không được ngăn LOT của dòng khác được tổng hợp.
+            // Dòng chưa đọc QR nào thì bỏ qua (không chặn dòng khác), nhưng mã hàng ĐÃ đọc QR
+            // thì mọi nhóm PART+GEAR của mã đó trong Order phải đọc ĐỦ đúng số lượng giao.
+            var scannedParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, int> pair in actual)
             {
+                string[] key = pair.Key.Split('|');
+                scannedParts.Add(key[0]);
+
                 int requiredQty;
                 if (!required.TryGetValue(pair.Key, out requiredQty))
                 {
-                    string[] key = pair.Key.Split('|');
                     error = string.Format(
-                        "QR YMVN có Gear không tồn tại trong Order.\\r\\n\\r\\nMã hàng: [{0}]\\r\\nGear: {1}.",
+                        "QR YMVN có Gear không tồn tại trong Order.\r\n\r\nMã hàng: [{0}]\r\nGear: {1}.",
                         key[0], key[1]);
                     return false;
                 }
 
                 if (pair.Value > requiredQty)
                 {
-                    string[] key = pair.Key.Split('|');
                     error = string.Format(
-                        "Số lượng QR YMVN vượt số lượng giao.\\r\\n\\r\\nMã hàng: [{0}]\\r\\nGear: {1}\\r\\nĐã bắn: {2}\\r\\nĐược giao: {3}",
+                        "Số lượng QR YMVN vượt số lượng giao.\r\n\r\nMã hàng: [{0}]\r\nGear: {1}\r\nĐã bắn: {2}\r\nĐược giao: {3}",
                         key[0], key[1], pair.Value, requiredQty);
+                    return false;
+                }
+            }
+
+            foreach (KeyValuePair<string, int> pair in required)
+            {
+                string[] key = pair.Key.Split('|');
+                if (!scannedParts.Contains(key[0]))
+                    continue;
+
+                int actualQty;
+                actual.TryGetValue(pair.Key, out actualQty);
+                if (actualQty < pair.Value)
+                {
+                    error = string.Format(
+                        "Chưa đủ số lượng YMVN theo Gear.\r\n\r\nMã hàng: [{0}]\r\nGear: {1}\r\nĐã bắn: {2}\r\nPhải giao: {3}\r\n\r\n" +
+                        "Bắn đủ số lượng giao trước khi tổng hợp LOT.",
+                        key[0], key[1], actualQty, pair.Value);
                     return false;
                 }
             }

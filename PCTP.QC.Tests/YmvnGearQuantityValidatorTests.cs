@@ -79,14 +79,37 @@ public sealed class YmvnGearQuantityValidatorTests
     }
 
     [Fact]
-    public void CompletionAllowsPartialPartGearQuantitiesButKeepsGearValidation()
+    public void CompletionRejectsWhenAnyGearOfScannedPartIsShort()
     {
-        // Gear A đủ; Gear B mới đọc một phần. Chỉ Gear A/B đã đọc được tổng hợp,
-        // không yêu cầu phần còn thiếu của Gear B phải được đọc trong lần hoàn thành này.
+        // Gear A đủ; Gear B mới đọc 2/3 => mã hàng đã đọc phải đủ theo từng Gear, không được tổng hợp.
         var ok = YmvnGearQuantityValidator.ValidateCompletion(
             Order(("PART01", "A", 5), ("PART01", "B", 3)),
             Scans(("PART01", Lot('1'), 5), ("PART01", Lot('2'), 2)), out var error);
-        Assert.True(ok, error);
+        Assert.False(ok);
+        Assert.Contains("Chưa đủ", error);
+        Assert.Contains("Gear: B", error);
+    }
+
+    [Fact]
+    public void CompletionRejectsWhenAnotherGearOfScannedPartIsUnread()
+    {
+        var ok = YmvnGearQuantityValidator.ValidateCompletion(
+            Order(("PART01", "A", 5), ("PART01", "B", 3)),
+            Scans(("PART01", Lot('1'), 5)), out var error);
+        Assert.False(ok);
+        Assert.Contains("Chưa đủ", error);
+    }
+
+    [Fact]
+    public void CompletionRejects150ScannedOf300Required()
+    {
+        var ok = YmvnGearQuantityValidator.ValidateCompletion(
+            Order(("PART01", "A", 300)),
+            Scans(("PART01", Lot('1'), 100), ("PART01", Lot('1'), 50)), out var error);
+        Assert.False(ok);
+        Assert.Contains("Đã bắn: 150", error);
+        Assert.Contains("Phải giao: 300", error);
+        Assert.DoesNotContain("\\r\\n", error);
     }
 
     [Fact]
@@ -138,9 +161,9 @@ public sealed class YmvnGearQuantityValidatorTests
     }
 
     [Fact]
-    public void CompletionAllowsPartialQuantityForScannedLine()
+    public void CompletionRejectsPartialQuantityForScannedLineEvenWhenOthersAreUnread()
     {
-        // Có 5 dòng trong phiếu; chỉ dòng 4/5 có QR. Hai dòng đã đọc vẫn phải được tổng hợp LOT.
+        // PART04 đủ, PART05 chỉ 7/10 => chặn; PART01-03 chưa đọc thì không liên quan.
         var order = Order(
             ("PART01", "A", 10),
             ("PART02", "A", 10),
@@ -148,8 +171,24 @@ public sealed class YmvnGearQuantityValidatorTests
             ("PART04", "A", 10),
             ("PART05", "B", 10));
         var scans = Scans(
-            ("PART04", Lot('1'), 5),
+            ("PART04", Lot('1'), 10),
             ("PART05", Lot('2'), 7));
+
+        var ok = YmvnGearQuantityValidator.ValidateCompletion(order, scans, out var error);
+        Assert.False(ok);
+        Assert.Contains("PART05", error);
+    }
+
+    [Fact]
+    public void CompletionAllowsFullyScannedLinesWhileOtherLinesAreUnread()
+    {
+        var order = Order(
+            ("PART01", "A", 10),
+            ("PART04", "A", 10),
+            ("PART05", "B", 10));
+        var scans = Scans(
+            ("PART04", Lot('1'), 10),
+            ("PART05", Lot('2'), 10));
 
         var ok = YmvnGearQuantityValidator.ValidateCompletion(order, scans, out var error);
         Assert.True(ok, error);
