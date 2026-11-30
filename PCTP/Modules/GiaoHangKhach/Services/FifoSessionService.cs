@@ -184,7 +184,7 @@ WHERE t.LOT IS NOT NULL AND t.LOT <> ''
                 if (!_configRepository.GetEnforceFifo(factoryPartNo))
                     continue;
 
-                DataTable stockTable = _lotRepository.GetDanhSachLotTuKho(factoryPartNo);
+                DataTable stockTable = _lotRepository.GetDanhSachLotTuKhoByFactoryPart(factoryPartNo);
                 var stock = new List<FifoStockLine>();
 
                 foreach (DataRow row in stockTable.Rows)
