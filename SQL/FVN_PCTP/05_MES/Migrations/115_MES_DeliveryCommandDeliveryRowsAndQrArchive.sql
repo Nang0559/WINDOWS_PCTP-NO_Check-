@@ -46,6 +46,11 @@ BEGIN
 END;
 GO
 
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.FVN_DeliveryCommandDeliveryRow') AND name=N'UX_FVN_DeliveryCommandDeliveryRow_SiteDelivery')
+    CREATE UNIQUE INDEX UX_FVN_DeliveryCommandDeliveryRow_SiteDelivery
+        ON dbo.FVN_DeliveryCommandDeliveryRow(SiteCode,DeliveryRowId);
+GO
+
 IF OBJECT_ID(N'dbo.FVN_DeliveryQrArchive',N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.FVN_DeliveryQrArchive
