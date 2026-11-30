@@ -232,6 +232,24 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 System.Diagnostics.Trace.TraceWarning("GetDanhSachLotTuKho: " + resolver.Resolve(_site.SiteCode, _customerNo, maHang).Message);
                 return new DataTable();
             }
+            return LoadLotsByFactoryParts(candidates);
+        }
+
+        /// <summary>FIFO session calls this with a confirmed factory Inventory PartNo; do not resolve it as CustomerPartNo.</summary>
+        public DataTable GetDanhSachLotTuKhoByFactoryPart(string factoryPartNo)
+        {
+            if (string.IsNullOrWhiteSpace(factoryPartNo)) return new DataTable();
+            return LoadLotsByFactoryParts(new List<string> { factoryPartNo.Trim() });
+        }
+
+        private DataTable LoadLotsByFactoryParts(IList<string> factoryPartNos)
+        {
+            var candidates = (factoryPartNos ?? new List<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (candidates.Count == 0) return new DataTable();
 
             const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
             var names = new List<string>();
