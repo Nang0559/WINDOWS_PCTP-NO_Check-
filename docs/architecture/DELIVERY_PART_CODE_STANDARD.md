@@ -76,6 +76,7 @@ Only `MATCH` is success. No `tbl_QR_ComparePart` lookup and no direct string equ
 4. Apply 105 after 100 and 104. It automatically resolves saved header keys after insert/update; ambiguous results clear stale `CatalogNo` / `PartNo`.
 6. Deploy the application commit that uses IFS only.
 7. Run `MES.vw_FVN_DeliveryPartKeyCheck` and `MES.vw_FVN_StockPartCoverage`; resolve ambiguous, missing or conversion-required rows in IFS before live delivery.
+8. Apply 107 after 106 to enable the delivery genealogy timeline by `DeliveryRowId`. It follows the factory `PartNo` saved from actual StockTP LOT details and traverses `MES.FVN_FinishedLotGenealogy`; it does not derive a factory variant from planned BOM.
 
 ## 7. Diagnostics
 
