@@ -60,6 +60,7 @@ SELECT sp.SiteCode, sp.CatalogNo, sp.InventoryPartNo AS FactoryPartNo,
        CONVERT(bit, 1) AS IsActive,
        CONVERT(nvarchar(500), NULL) AS Reason,
        CONVERT(nvarchar(100), NULL) AS CreatedBy,
+       CONVERT(nvarchar(100), NULL) AS ModifiedBy,
        sp.SyncedAtUtc AS UpdatedAtUtc
 FROM IFS.FVN_SalesPart AS sp
 LEFT JOIN IFS.FVN_InventoryPart AS ip
@@ -68,7 +69,7 @@ UNION ALL
 SELECT v.SiteCode, v.CatalogNo, v.InventoryPartNo,
        CONVERT(varchar(12), 'MES_VARIANT'),
        CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1 AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END),
-       v.IsActive, v.Reason, v.CreatedBy, v.ModifiedAtUtc
+       v.IsActive, v.Reason, v.CreatedBy, v.ModifiedBy, v.ModifiedAtUtc
 FROM MES.FVN_SalesPartInventoryVariant AS v
 JOIN IFS.FVN_SalesPart AS sp ON sp.SiteCode = v.SiteCode AND sp.CatalogNo = v.CatalogNo
 LEFT JOIN IFS.FVN_InventoryPart AS ip ON ip.SiteCode = v.SiteCode AND ip.PartNo = v.InventoryPartNo;
