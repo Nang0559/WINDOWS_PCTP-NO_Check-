@@ -267,3 +267,13 @@ Migration versions 130 and 131 are intentionally unassigned/reserved in this bra
 ## CI guard against legacy-reference growth
 
 Added `.github/workflows/canonical-stock-legacy-growth.yml` and `.github/scripts/check-canonical-stock-legacy-growth.ps1`. The check compares added and removed occurrences of `FVN_STOCKTP`, `vFVN_STOCKTP`, `FVN_SlotLot` and `SlotLotId` in C#/SQL/project changes against reviewed baseline `a79732651450696762b9899b21f5906bba3f89c9`; it fails when the branch increases the total occurrence count for any token. The fixed baseline avoids flagging legacy references already present in the long-running feature branch. This is a growth guard, not proof that every existing reference is safe or that runtime has migrated. The commit has no reported status checks yet; the workflow's first GitHub Actions execution must be observed before treating the guard as validated.
+
+
+## Delivery profile revision and first View-client seam (source only)
+
+- Migration 142 now uses `DeliveryMode='MP'|'SP'` (no `NORMAL`/`CUSTOMER` mode), includes `RequireShipment`, append-only before/after JSON audit, a required-profile lookup that throws when missing/inactive, and `MES.vFVN_DeliveryCustomerProfile_Active`.
+- `142_ProfileMapping_Worksheet.sql` requires explicit Site + CustomerNo + MP/SP rows; it does not infer mappings from ConfigKey. HVN/HTN/YMVN/GiaoDB aliases are worksheet guidance only until their actual CustomerNo and mode are confirmed.
+- Session migration 137 and the C# session context/repository/adapter now use the same `DeliveryMode` MP/SP discriminator.
+- Added read-only `DeliverySessionViewClient` and exposed it from `GiaoHangKhachModuleFactory.Module`; it calls the existing session read procedure using DeliverySessionId and has no hostname table/DDL/write API. This is the first View-side integration seam, but the legacy `PhieuLoadService` and View form have not yet been switched to acquire/pass a DeliverySessionContext. Therefore hostname snapshot runtime is not removed.
+- PO/delivery schedule rules (calendar, requested vs approved window, capacity) remain unimplemented and are recorded in the ADR.
+- Migration runner review: the checked DB57 workflows seed/assert legacy delivery fixture data and the self-hosted workflow builds PCTP; none of the reviewed workflow files applies migrations 129–142. The migration README still instructs one-file-at-a-time SSMS deployment. A clean-database run and SQL concurrency tests remain outstanding.
