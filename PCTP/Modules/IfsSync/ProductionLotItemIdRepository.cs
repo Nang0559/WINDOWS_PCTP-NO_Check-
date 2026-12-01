@@ -145,6 +145,38 @@ ORDER BY CASE MapStatus WHEN 'OK' THEN 1 ELSE 0 END, PartNo;", site);
             };
         }
 
+        /// <summary>
+        /// Bảng so sánh (chỉ đọc, migration 124): mỗi mã nhà máy khớp B20Item.Id nào theo mã nhà máy / mã bán / mã khách.
+        /// partNo = null thì lấy mọi mã của Site. Không ghi dữ liệu.
+        /// </summary>
+        public DataTable CompareWithBravo(string siteCode, string partNo)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
+            string database = ConfigurationManager.AppSettings["BravoDatabase"];
+            if (string.IsNullOrWhiteSpace(database)) database = "B7R2_FCC";
+
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ProductionLotItemId_BravoCompare", cn)
+            {
+                CommandType = CommandType.StoredProcedure,
+                CommandTimeout = 180
+            })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@BravoDatabase", SqlDbType.NVarChar, 128).Value = database.Trim();
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value =
+                    string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim();
+                try { new SqlDataAdapter(cmd).Fill(table); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+            return table;
+        }
+
         private DataTable Query(string sql, string site)
         {
             var table = new DataTable();

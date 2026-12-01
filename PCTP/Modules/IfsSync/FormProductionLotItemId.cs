@@ -73,6 +73,7 @@ namespace PCTP.Modules.IfsSync
 
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6, 6, 6, 0) };
             toolbar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
+            toolbar.Controls.Add(Button("SO SÁNH 3 MÃ", 120, (s, e) => ShowCompare()));
             toolbar.Controls.Add(Button("KIỂM TRA TỪ BRAVO", 160, (s, e) => ImportFromBravo(true)));
             var apply = Button("LẤY ID TỪ BRAVO", 150, (s, e) => ImportFromBravo(false));
             var save = Button("LƯU ITEM ID", 110, (s, e) => SaveItemId());
@@ -178,6 +179,74 @@ namespace PCTP.Modules.IfsSync
                     + result.SkippedRows + " bỏ qua.", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        /// <summary>
+        /// Mỗi mã nhà máy khớp B20Item.Id nào theo mã nhà máy, mã bán và mã khách (chỉ đọc). Đang chọn một dòng thì chỉ hiện mã đó,
+        /// chưa chọn thì hiện cả Site. Verdict: NO_MATCH / SINGLE_SOURCE / AGREE / CONFLICT (nhiều Id khác nhau, import bỏ qua).
+        /// </summary>
+        private void ShowCompare()
+        {
+            try
+            {
+                DataRow row = Current();
+                string part = _partFilter ?? Cell(row, "PartNo");
+                DataTable table = _repository.CompareWithBravo(_site, part.Length == 0 ? null : part);
+                var grid = new GridControl { Dock = DockStyle.Fill };
+                var view = new GridView(grid);
+                grid.MainView = view;
+                grid.ViewCollection.Add(view);
+                view.OptionsBehavior.Editable = false;
+                view.OptionsView.ShowAutoFilterRow = true;
+                view.OptionsView.ColumnAutoWidth = false;
+                view.RowCellStyle += (s, e) =>
+                {
+                    DataRow r = view.GetDataRow(e.RowHandle);
+                    string verdict = Cell(r, "Verdict");
+                    if (verdict == "NO_MATCH") e.Appearance.BackColor = Color.FromArgb(255, 244, 214);
+                    else if (verdict == "CONFLICT") e.Appearance.BackColor = Color.FromArgb(255, 222, 220);
+                };
+                grid.DataSource = table.DefaultView;
+                foreach (string pair in new[]
+                {
+                    "PartNo|Inventory PartNo (nhà máy)",
+                    "CatalogNos|CatalogNo (mã bán)",
+                    "CustomerPartNos|Mã khách (CustomerNo: CustomerPartNo)",
+                    "ByPart|Bravo Id theo mã nhà máy",
+                    "ByCatalog|Bravo Id theo mã bán",
+                    "ByCustomer|Bravo Id theo mã khách",
+                    "DistinctIds|Số Id khác nhau",
+                    "SourceCount|Số loại mã khớp",
+                    "Verdict|Kết luận",
+                    "LegacyItemId5|ItemId5 đã lưu",
+                    "StockLotItemId5|ItemId5 trong LOT StockTP",
+                    "MapStatus|Trạng thái"
+                })
+                {
+                    string[] parts = pair.Split('|');
+                    if (view.Columns[parts[0]] != null) view.Columns[parts[0]].Caption = parts[1];
+                }
+                view.BestFitColumns();
+                int noMatch = 0, conflict = 0;
+                foreach (DataRow r in table.Rows)
+                {
+                    string verdict = Cell(r, "Verdict");
+                    if (verdict == "NO_MATCH") noMatch++;
+                    else if (verdict == "CONFLICT") conflict++;
+                }
+                using (var form = new XtraForm
+                {
+                    Text = "So sánh Bravo B20Item.Code với mã nhà máy / mã bán / mã khách - Site " + _site
+                        + " (" + table.Rows.Count + " mã, không khớp: " + noMatch + ", nhiều Id: " + conflict + ")",
+                    StartPosition = FormStartPosition.CenterParent,
+                    Size = new Size(1500, 720)
+                })
+                {
+                    form.Controls.Add(grid);
+                    form.ShowDialog(this);
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message + " (cần migration 124).", true); }
         }
 
         private static string SkippedText(ProductionLotItemIdImportResult r)

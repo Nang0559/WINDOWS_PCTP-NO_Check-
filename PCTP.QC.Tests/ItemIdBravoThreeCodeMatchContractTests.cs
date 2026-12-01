@@ -125,5 +125,34 @@ namespace PCTP.QC.Tests
             Assert.Contains("Theo lý do:", form);
             Assert.Contains("SortedDictionary<string, int>", form);
         }
+
+        [Fact]
+        public void Migration_124_compare_report_is_read_only_and_checks_all_three_codes_with_or()
+        {
+            string sql = Read("124_MES_ItemIdBravoCompareReport.sql");
+            Assert.Contains("MigrationVersion = '123'", sql);
+            Assert.Contains("VALUES ('124'", sql);
+            Assert.Contains("b.CodeKey = UPPER(p.PartNo)", sql);
+            Assert.Contains("b.CodeKey = UPPER(LTRIM(RTRIM(v.CatalogNo)))", sql);
+            Assert.Contains("b.CodeKey = UPPER(LTRIM(RTRIM(t.CustomerPartNo)))", sql);
+            Assert.Contains("AS ByPart", sql);
+            Assert.Contains("AS ByCatalog", sql);
+            Assert.Contains("AS ByCustomer", sql);
+            Assert.Contains("'CONFLICT'", sql);
+            Assert.DoesNotContain("INSERT MES.FVN_ProductionLotItemCodeMap", sql);
+            Assert.DoesNotContain("UPDATE MES.", sql);
+            Assert.DoesNotContain("DELETE MES.", sql);
+        }
+
+        [Fact]
+        public void Item_id_screen_has_a_compare_button_wired_to_the_read_only_report()
+        {
+            string repo = Read("ProductionLotItemIdRepository.source.cs");
+            string form = Read("FormProductionLotItemId.source.cs");
+            Assert.Contains("MES.usp_FVN_ProductionLotItemId_BravoCompare", repo);
+            Assert.Contains("CompareWithBravo(", repo);
+            Assert.Contains("SO SÁNH 3 MÃ", form);
+            Assert.Contains("ByCustomer|Bravo Id theo mã khách", form);
+        }
     }
 }
