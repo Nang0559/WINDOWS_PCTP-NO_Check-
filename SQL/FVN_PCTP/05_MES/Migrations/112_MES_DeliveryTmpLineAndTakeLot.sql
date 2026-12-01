@@ -111,7 +111,7 @@ BEGIN
                  LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(LOTFCC,CHAR(13),N''''),CHAR(10),N''''),CHAR(9),N''''))),
                  ISNULL(SLTEMFCC,0), ISNULL(SLTEMHVN,0), PartNoFcc
           FROM dbo.' + QUOTENAME(@qrTable) + N' WITH (UPDLOCK,HOLDLOCK)
-          WHERE SiteCode=@site AND MAHANGFCC=@ma AND ISNULL(KETQUA,N'''')<>N''DG'' AND ISNULL(SLTEMFCC,0)>0
+          WHERE SiteCode=@site AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''')<>N''DG'' AND ISNULL(SLTEMFCC,0)>0
             AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(LOTFCC,CHAR(13),N''''),CHAR(10),N''''),CHAR(9),N''''))),N'''') IS NOT NULL;';
         EXEC sys.sp_executesql @sql, N'@site nvarchar(30),@ma nvarchar(100)', @SiteCode, @CustomerPartNo;
 
