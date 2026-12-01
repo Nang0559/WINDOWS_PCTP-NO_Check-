@@ -290,6 +290,17 @@ namespace PCTP.Presentation.Presenters
                 try
                 {
                     var activeSession = ActiveDeliverySessionView;
+                    DateTime selectedSessionDate = DateTime.MinValue;
+                    bool selectedSessionIsSp = false;
+                    RunOnUi(() =>
+                    {
+                        selectedSessionDate = View.SelectedDate.Date;
+                        selectedSessionIsSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+                    });
+                    if (selectedSessionDate != activeSession.SessionDate.Date)
+                        throw new InvalidOperationException("MES session cố định theo ngày. Nhấn Mở MES Session để thoát/chọn lại session cho ngày đang xem.");
+                    if (!string.Equals(selectedSessionIsSp ? "SP" : "MP", activeSession.DeliveryMode, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("MP/SP đang chọn khác DeliveryMode của session. Thoát session View hoặc chọn đúng loại phiếu.");
                     DataTable readModel = PhieuSvc.LoadDeliverySessionView(activeSession);
                     Bus.Publish(new PhieuLoadedEvent(
                         readModel ?? new DataTable(),
