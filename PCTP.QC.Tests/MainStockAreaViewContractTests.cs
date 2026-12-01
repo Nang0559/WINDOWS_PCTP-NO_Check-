@@ -50,4 +50,16 @@ public sealed class MainStockAreaViewContractTests
         Assert.DoesNotContain("Location = new System.Drawing.Point(590, 9)", cs);
         Assert.DoesNotContain("Location = new System.Drawing.Point(532, 17)", cs);
     }
+
+    [Fact]
+    public void Canvas_is_docked_last_so_the_toolbar_never_covers_the_legend_and_rack_headers()
+    {
+        var ui = Read("MainStockSV.Dashboard.source.cs");
+        Assert.Contains("private void ArrangeDockOrder()", ui);
+        // Fill (canvas) at index 0 = processed last; edges above it
+        Assert.Contains("Controls.SetChildIndex(pnlMain, 0);", ui);
+        Assert.DoesNotContain("panelTop.BringToFront();", ui);
+        // KPI chips are sized to their text (long A0 warehouse names are not cut)
+        Assert.Contains("FitChip(_lblDashTongA0);", ui);
+    }
 }

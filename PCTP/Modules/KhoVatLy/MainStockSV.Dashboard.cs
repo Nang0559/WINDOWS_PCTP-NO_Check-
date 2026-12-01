@@ -1,3 +1,4 @@
+using System;
 using DevExpress.XtraEditors;
 using PCTP.Common;
 using PCTP.Security;
@@ -13,10 +14,12 @@ namespace PCTP.Modules.KhoVatLy
     {
         // Thẻ KPI trên đầu bản đồ kho: mỗi chỉ số một thẻ có vạch màu bên trái.
         private Panel _chipStockTp, _chipLech;
+        private PanelControl _dashHost;
 
         private void BuildDashboardBar()
         {
             var pnl = new PanelControl { Dock = DockStyle.Top, Height = 52, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
+            _dashHost = pnl;
             var flow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -43,10 +46,31 @@ namespace PCTP.Modules.KhoVatLy
             pnl.Controls.Add(flow);
             Controls.Add(pnl);
 
-            // Dashboard là thanh thông tin phụ, không được phép phủ lên toolbar.
-            // BuildDashboardBar() chạy sau InitializeComponent(), vì vậy control mới
-            // sẽ nằm phía trên panelTop nếu không đưa panelTop lên lại.
-            panelTop.BringToFront();
+            ArrangeDockOrder();
+        }
+
+        /// <summary>
+        /// WinForms dock xử lý control từ chỉ số cao xuống 0: control Fill phải ở chỉ số 0 (xử lý cuối), các cạnh ở chỉ số cao hơn.
+        /// Thứ tự cần có (ngoài cùng → trong): dashboard (Top) → thanh công cụ (Top) → panel chi tiết Slot (Right) → canvas (Fill).
+        /// Trước đây panelTop.BringToFront() đẩy canvas lên xử lý trước nên canvas phủ cả vùng dưới thanh công cụ
+        /// và che mất chú giải / tiêu đề Rack. Gọi lại sau khi mọi control đã được thêm.
+        /// </summary>
+        private void ArrangeDockOrder()
+        {
+            if (_dashHost != null) Controls.SetChildIndex(_dashHost, 0);
+            Controls.SetChildIndex(panelTop, 0);
+            if (_slotDetailPanel != null) Controls.SetChildIndex(_slotDetailPanel, 0);
+            Controls.SetChildIndex(pnlMain, 0);
+            PerformLayout();
+        }
+
+        /// <summary>Thẻ KPI rộng vừa đủ chữ (tên kho A0 dài không bị cắt).</summary>
+        private static void FitChip(LabelControl label)
+        {
+            if (label?.Parent == null) return;
+            var font = label.Appearance.Font ?? SystemFonts.DefaultFont;
+            int textWidth = TextRenderer.MeasureText(label.Text ?? string.Empty, font).Width;
+            label.Parent.Width = Math.Max(180, textWidth + 36);
         }
 
         /// <summary>Thanh công cụ gọn và dễ đọc hơn: font thống nhất, nút cao bằng nhau, nền sáng.</summary>
@@ -64,7 +88,10 @@ namespace PCTP.Modules.KhoVatLy
             btnEnterItem.Text = "Nhập kho";
             btnDKMa.Text = "ĐK Mã (KT nhập)";
             btnReset.Text = "Đặt lại hiển thị";
-            btnReset.Width = 140;
+            btnRegisterRack.Width = 140;
+            btnEnterItem.Width = 120;
+            btnDKMa.Width = 170;
+            btnReset.Width = 160;
         }
 
         private static Panel MakeChip(LabelControl label, Color accent)
@@ -132,6 +159,8 @@ namespace PCTP.Modules.KhoVatLy
             int tongA0 = area == null ? 0 : _dashboardService.GetTongTonKhoTam(area);
             _lblDashTongRack.Text = $"Trong Rack thật: {tongRack:N0}";
             _lblDashTongA0.Text = $"Trong kho A0 ({a0Name}): {tongA0:N0}";
+            FitChip(_lblDashTongRack);
+            FitChip(_lblDashTongA0);
 
             if (!isFg) return;
             int tongStockTp = _dashboardService.GetTongTonStockTp();
@@ -139,6 +168,8 @@ namespace PCTP.Modules.KhoVatLy
             _lblDashTongStockTp.Text = $"Tổng tồn STOCKTP: {tongStockTp:N0}";
             _lblDashLech.Text = demLech > 0 ? $"Lệch đối chiếu: {demLech} LOT (click xem)" : "Không lệch đối chiếu";
             _lblDashLech.Appearance.ForeColor = demLech > 0 ? Color.Red : Color.SeaGreen;
+            FitChip(_lblDashTongStockTp);
+            FitChip(_lblDashLech);
         }
 
         private void ShowDoiChieuLech()
