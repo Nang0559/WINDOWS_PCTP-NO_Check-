@@ -48,7 +48,7 @@ namespace PCTP.Modules.KhoVatLy
             label.BringToFront();
         }
 
-        private void AreaSelector_EditValueChanged(object sender, EventArgs e)
+        private async void AreaSelector_EditValueChanged(object sender, EventArgs e)
         {
             if (_initializingAreaSelector) return;
             string area = Convert.ToString(_areaSelector.EditValue);
@@ -56,7 +56,11 @@ namespace PCTP.Modules.KhoVatLy
             _selectedAreaCode = area;
             _currentSelectedSlotData = null;
             _currentFilterTemCode = string.Empty;
-            if (isFirstShown) _ = LoadAllWarehouses();
+            if (isFirstShown)
+            {
+                await LoadAllWarehouses();
+                InitPEditInput(forceRefresh: true);
+            }
         }
 
         private void FilterSlotByTemCode(string temCode)
@@ -83,9 +87,22 @@ namespace PCTP.Modules.KhoVatLy
                 return;
             }
 
-            _cachedPEditData = _slotService.GetOccupiedSlotsForLookup();
+            _cachedPEditData = FilterLookupToVisibleArea(_slotService.GetOccupiedSlotsForLookup());
             _cacheTime = DateTime.Now;
             BindPEditInput(_cachedPEditData);
+        }
+
+        private DataTable FilterLookupToVisibleArea(DataTable source)
+        {
+            if (source == null || !source.Columns.Contains("WhName")) return source ?? new DataTable();
+            var visibleWarehouses = new System.Collections.Generic.HashSet<string>(
+                _rackLayouts.Select(r => r.RackData == null ? string.Empty : r.RackData.WarehouseName),
+                StringComparer.OrdinalIgnoreCase);
+            DataTable filtered = source.Clone();
+            foreach (DataRow row in source.Rows)
+                if (visibleWarehouses.Contains(Convert.ToString(row["WhName"])))
+                    filtered.ImportRow(row);
+            return filtered;
         }
 
         private void BindPEditInput(DataTable dt)
