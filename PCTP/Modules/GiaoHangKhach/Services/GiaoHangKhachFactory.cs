@@ -33,6 +33,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             public FvnDeliveryStockCommandFactory DeliveryStockCommandFactory { get; set; }
             /// <summary>Typed session-based delivery read/scan/preflight/confirm API; legacy order loading is not switched by construction alone.</summary>
             public DeliverySessionReadModelRepository DeliverySessionRepository { get; set; }
+            /// <summary>Read-only View client scoped by DeliverySessionId; no hostname snapshot or DDL.</summary>
+            public DeliverySessionViewClient DeliverySessionViewClient { get; set; }
             public DeliverySessionOrderAdapter DeliverySessionOrderAdapter { get; set; }
             public IPhieuLotService PhieuLotService { get; set; }
             public IDocQRService DocQRService { get; set; }
@@ -73,6 +75,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 phieuUow, stockMovement, deliveryLedger, deliveryPendingGate);
             var deliveryStockCommandFactory = new FvnDeliveryStockCommandFactory(siteContext.SiteCode);
             var deliverySessionRepository = new DeliverySessionReadModelRepository(phieuDb);
+            var deliverySessionViewClient = new DeliverySessionViewClient(deliverySessionRepository);
             var deliverySessionOrderAdapter = new DeliverySessionOrderAdapter(deliverySessionRepository);
 
             var phieuRepo = new PhieuRepository(
