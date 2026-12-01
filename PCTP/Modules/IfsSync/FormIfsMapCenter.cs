@@ -98,11 +98,10 @@ namespace PCTP.Modules.IfsSync
                         a("Kiểm tra Mã bán (Sales Part)…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabSalesPart)),
                         a("Đồng bộ Sales Part từ IFS…", () => new FormIfsSync())
                     } },
-                new Stage { Code = "SALES_PART_CROSS_REF", Title = "10 MÃ KHÁCH", Hint = "Mã khách (Cross Reference) → Sales Part → mã nhà máy; đối chiếu bảng cũ", Accent = Color.FromArgb(60, 110, 170),
+                new Stage { Code = "SALES_PART_CROSS_REF", Title = "10 MÃ KHÁCH", Hint = "Mã khách (Cross Reference) → Sales Part → mã nhà máy", Accent = Color.FromArgb(60, 110, 170),
                     Actions = new[]
                     {
                         a("Kiểm tra Mã khách ↔ mã nhà máy…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabCustomerPart)),
-                        a("Đối chiếu bảng cũ tbl_QR_ComparePart…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabComparePart)),
                         a("Đồng bộ Cross Reference từ IFS…", () => new FormIfsSync())
                     } }
             };
