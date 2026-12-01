@@ -20,6 +20,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("if (!resolution.IsUsable)", coordinator);
         Assert.Contains("resolution.CatalogNo", coordinator);
         Assert.Contains("resolution.StockPartNo", coordinator);
+        Assert.Contains("_repository.RequireCustomerProfile(siteCode, customerNo, mode, sourceCode)", coordinator);
     }
 
     [Fact]
