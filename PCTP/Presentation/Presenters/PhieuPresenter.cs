@@ -750,17 +750,30 @@ namespace PCTP.Presentation.Presenters
                     return;
                 }
 
-                DataTable data = e.DonHangTable;
-                _v.SetGridCaption(e.Caption ?? string.Empty);
-                _v.BindDonHang(data ?? new DataTable());
-                _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
+                DataTable data = e.DonHangTable ?? new DataTable();
+                bool sessionView = _c.ActiveDeliverySessionView != null;
+                if (sessionView)
+                {
+                    data = PCTP.Modules.GiaoHangKhach.Services.SessionViewGridMapper.Map(data);
+                    _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.BindDonHang(data);
+                    _c.SetupDeliverySessionViewButtons();
+                }
+                else
+                {
+                    _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.BindDonHang(data);
+                    _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
+                }
                 _c.IsLoadingPhieu = false;
                 _c.AwaitingPhieuLoadedEvent = false;
                 _c.HideLoadingUnlessAwaitingPhieuLoad();
-                RestoreQrHeaderFromSnapshot();
-
-                if (_c.IsBanQR)
-                    _c.UiContext.Post(__ => RestoreQrHeaderFromSnapshot(), null);
+                if (!sessionView)
+                {
+                    RestoreQrHeaderFromSnapshot();
+                    if (_c.IsBanQR)
+                        _c.UiContext.Post(__ => RestoreQrHeaderFromSnapshot(), null);
+                }
             }, null);
         }
         private void OnKhoUpdated(KhoUpdatedEvent e)
