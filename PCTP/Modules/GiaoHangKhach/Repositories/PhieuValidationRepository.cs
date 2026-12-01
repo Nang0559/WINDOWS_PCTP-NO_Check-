@@ -340,7 +340,7 @@ SELECT CASE
          WHEN EXISTS (SELECT 1 FROM [{tenBan}] t WITH (NOLOCK)
                       WHERE ISNULL(t.LOT, '') = ''
                         AND EXISTS (SELECT 1 FROM dbo.[{qrTable}] d WITH (NOLOCK)
-                                    WHERE d.SiteCode = @site AND d.MAHANGFCC = t.MAHANG)) THEN 1
+                                    WHERE d.SiteCode = @site AND d.MAHANGHVN = t.MAHANG)) THEN 1
          WHEN NOT EXISTS (SELECT 1 FROM [{tenBan}] WITH (NOLOCK) WHERE ISNULL(LOT, '') = '')
           AND EXISTS (SELECT 1 FROM [{tenBan}] WITH (NOLOCK) WHERE ISNULL([STATUS], '') <> 'OK') THEN 2
          ELSE 0 END AS Gt;");
