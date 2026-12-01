@@ -119,12 +119,15 @@ BEGIN
     BEGIN
         SET @insertDef=OBJECT_DEFINITION(OBJECT_ID(@insertProc,N'P'));
         IF @insertDef IS NULL THROW 57960,N'Không đọc được QR insert procedure khi cập nhật DeliveryKind.',1;
-        SET @insertNew=REPLACE(@insertDef,
-            N'@DeliveryKind NOT IN (''NORMAL'',''SP'')',
-            N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
-        SET @insertNew=REPLACE(@insertNew,
-            N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',
-            N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
+        SET @insertNew=@insertDef;
+        IF CHARINDEX(N'@DeliveryKind NOT IN (''NORMAL'',''SP'')',@insertNew)>0
+            SET @insertNew=REPLACE(@insertNew,
+                N'@DeliveryKind NOT IN (''NORMAL'',''SP'')',
+                N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
+        ELSE IF CHARINDEX(N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',@insertNew)>0
+            SET @insertNew=REPLACE(@insertNew,
+                N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',
+                N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
         IF @insertNew<>@insertDef EXEC sys.sp_executesql @insertNew;
     END;
     FETCH NEXT FROM insertQr INTO @insertProc;
