@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `ebb56836974ff145662fb89fb6baa3ab123f39f9`
+Last reviewed source commit before this status update: `820915772b9d3a8f7b14eba4b87bdc32adb3af8f`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -341,6 +341,8 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - The IFS View load path no longer calls `ValidateViewSnapshot` / `LoadViewSnapshot`; it feeds source rows into the session coordinator and binds the persisted read model when creation succeeds. This removes hostname snapshot dependency from the ordinary IFS View load path.
 - Automatic session creation requires an exact active profile (`Site + Customer + MP/SP + OrderSource`) and the approved IFS resolver. Profile/mapping failures are surfaced as a load warning; no partial session is created and no code is guessed.
 - Explicitly exiting a View session suppresses session auto-creation for that one source reload, so the View does not immediately re-enter the session it just exited. View fallback grids remain read-only.
+- The coordinator now calls the exact active profile procedure before creating session+lines; until the profile worksheet is applied for Site/Customer/MP-SP/OrderSource, auto creation intentionally returns a visible warning and does not use defaults.
+- The QR terminal's MES execution-mode latch remains active after confirmation. A confirmed session is cleared from the active ID and the next MES action lists only OPEN/PREPARING sessions; legacy DOCQR/Hoàn Thành/Cập Nhập Kho remain blocked.
 - QR station fresh source loads can create and retain an execution session. The existing `Mở MES Session` action opens the session picker/execution form. Legacy DOCQR input, legacy `Hoàn Thành`, and legacy `Cập Nhập Kho` are blocked once the QR station enters MES execution mode; the session form calls ScanAndAllocate, Preflight and Confirm/Post.
 - Session execution mode remains latched after successful confirm so a confirmed session cannot fall back to legacy writers; the next session action opens the OPEN/PREPARING picker.
 - The separate direct GiaoDB load button and other legacy workflows are not yet fully redirected to this session coordinator; that remains a distinct source adapter/cutover task.
