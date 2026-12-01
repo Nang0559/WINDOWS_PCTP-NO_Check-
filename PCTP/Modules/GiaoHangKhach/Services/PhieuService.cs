@@ -301,8 +301,8 @@ VALUES
         }
 
         public bool KiemTraMaTrongPhieu(string maHang) { DemandShippingSite("VIEW"); return _phieuRepo.KiemTraMaTrongPhieu(maHang, GetTenBan(), _cfg.CustomerNo); }
-        public bool CheckCoLotChuaCNK(DataTable donHang) { foreach (DataRow row in donHang.Rows) { string lot = row["LOT"]?.ToString().Trim() ?? ""; string status = row["STATUS"]?.ToString().Trim() ?? ""; if (lot != "" && status != "OK") return true; } return false; }
-        public bool CheckCanCapNhapKho(DataTable donHang) { foreach (DataRow row in donHang.Rows) if (row["LOT"]?.ToString().Trim() != "") return true; return false; }
+        public bool CheckCoLotChuaCNK(DataTable donHang) { if (donHang == null || !donHang.Columns.Contains("LOT") || !donHang.Columns.Contains("STATUS")) return false; foreach (DataRow row in donHang.Rows) { string lot = row.IsNull("LOT") ? "" : row["LOT"].ToString().Trim(); string status = row.IsNull("STATUS") ? "" : row["STATUS"].ToString().Trim(); if (lot != "" && status != "OK") return true; } return false; }
+        public bool CheckCanCapNhapKho(DataTable donHang) { if (donHang == null || !donHang.Columns.Contains("LOT")) return false; foreach (DataRow row in donHang.Rows) if (!row.IsNull("LOT") && row["LOT"].ToString().Trim() != "") return true; return false; }
         public bool CheckCoMaNG() { DemandShippingSite("VIEW"); return _phieuRepo.CheckCoMaNG(GetTenBan()); }
         public DataTable TinhLechIFS(DataTable donHangBangRieng, string ngayXuatIFS) { DemandShippingSite("VIEW"); if (!_cfg.Delivery.LoadTuBangRieng || _ifsDataCache == null) return new DataTable(); return _phieuRepo.SoSanhLechIFS(donHangBangRieng, _ifsDataCache); }
         public TrangThaiBan GetTrangThaiDangBan() { DemandShippingSite("VIEW"); return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.MP }); }
