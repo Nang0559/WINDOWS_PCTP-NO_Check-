@@ -71,6 +71,7 @@ namespace PCTP.Presentation.Presenters
                         executionSelection.SiteCode, executionSelection.CustomerNo,
                         executionSelection.DeliveryMode, executionSelection.SessionDate);
                     _c.ActiveDeliveryExecutionSession = execution;
+                    _c.IsMesSessionExecutionMode = true;
                 }
                 if (execution.SessionDate.Date != _v.SelectedDate.Date
                     || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
@@ -78,6 +79,7 @@ namespace PCTP.Presentation.Presenters
                     _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
                     return;
                 }
+                _c.IsMesSessionExecutionMode = true;
                 DialogResult executionResult = _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
                 if (executionResult == DialogResult.OK)
                     _c.ActiveDeliveryExecutionSession = null; // confirmed; next open lists only OPEN/PREPARING
@@ -240,7 +242,7 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnCapNhapKho(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
         {
-            if (_c.ActiveDeliveryExecutionSession != null)
+            if (_c.IsMesSessionExecutionMode)
             {
                 _v.ShowWarning("MES Delivery Session phải Confirm/Post từ màn hình session. Không chạy legacy Cập Nhập Kho.");
                 return;
@@ -322,7 +324,7 @@ namespace PCTP.Presentation.Presenters
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
         private void OnHoanThanh(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
         {
-            if (_c.ActiveDeliveryExecutionSession != null)
+            if (_c.IsMesSessionExecutionMode)
             {
                 _v.ShowWarning("MES Delivery Session phải Confirm/Post từ màn hình session. Không chạy legacy Hoàn Thành.");
                 return;
