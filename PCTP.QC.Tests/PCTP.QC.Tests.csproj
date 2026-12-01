@@ -23,8 +23,13 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/143_MES_DeliverySessionViewGridReadModel.sql" Link="143_MES_DeliverySessionViewGridReadModel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" Link="144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/145_MES_DeliverySessionPicker.sql" Link="145_MES_DeliverySessionPicker.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_MES_TypedDeliveryCustomerProfile.sql" Link="142_MES_TypedDeliveryCustomerProfile.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionPickerForm.cs" Link="DeliverySessionPickerForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuService.cs" Link="PhieuService.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/PhieuActionBarControl.cs" Link="PhieuActionBarControl.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/PhieuGridControl.cs" Link="PhieuGridControl.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
