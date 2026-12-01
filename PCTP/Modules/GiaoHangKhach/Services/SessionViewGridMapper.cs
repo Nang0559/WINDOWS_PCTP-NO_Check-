@@ -28,6 +28,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             Add(result, "CHON", typeof(bool));
             Add(result, "PO_NO", typeof(string));
             Add(result, "PO_ITEM", typeof(string));
+            Add(result, "ORDER_SOURCE", typeof(string));
             Add(result, "QR_COUNT", typeof(int));
             Add(result, "QR_QTY", typeof(decimal));
             Add(result, "ALLOCATED_QTY", typeof(decimal));
@@ -67,8 +68,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 target["STATUS"] = shortage <= 0m ? "OK" : "CHƯA ĐỦ LOT";
                 target["STATUSDOC"] = qrCount > 0 ? "OK" : "CHƯA QUÉT QR";
                 target["CHON"] = false;
-                target["PO_NO"] = Text(source, "OrderSource");
-                target["PO_ITEM"] = Text(source, "SourceLineKey");
+                target["PO_NO"] = string.Empty; // session schema does not store the original PO number
+                target["PO_ITEM"] = string.Empty; // SourceLineKey is a technical id, not a customer PO item
+                target["ORDER_SOURCE"] = Text(source, "OrderSource");
                 target["QR_COUNT"] = qrCount;
                 target["QR_QTY"] = qrQty;
                 target["ALLOCATED_QTY"] = allocated;
