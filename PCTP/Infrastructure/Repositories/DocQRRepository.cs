@@ -872,6 +872,12 @@ namespace PCTP.Infrastructure.Repositories
                             cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
                             cmd.ExecuteNonQuery();
                         }
+                        using (var cmd = new SqlCommand($"DELETE FROM {QValidated(docQrTable)} WHERE STT=@stt", cn, tx))
+                        {
+                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
+                            if (cmd.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException("Không xóa được dòng QR legacy tương ứng.");
+                        }
                         tx.Commit();
                     }
                 }
