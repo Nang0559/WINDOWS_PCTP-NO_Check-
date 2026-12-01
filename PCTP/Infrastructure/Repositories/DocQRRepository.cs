@@ -742,6 +742,18 @@ namespace PCTP.Infrastructure.Repositories
                 return;
             }
 
+            // SP / total-label scan may insert the complete paired row in one operation.
+            // It is already present in canonical QR, so only refresh the legacy grid row.
+            if (!string.IsNullOrWhiteSpace(item.LotFCC) &&
+                !string.IsNullOrWhiteSpace(item.MaHangFCC) &&
+                !string.IsNullOrWhiteSpace(item.LotHVN) &&
+                !string.IsNullOrWhiteSpace(item.MaHangHVN))
+            {
+                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
+                    $"UPDATE {QValidated(docQrTable)} SET LOTHVN='{Esc(item.LotHVN)}',MAHANGHVN='{Esc(item.MaHangHVN)}'," +
+                    $"SLTEMHVN={item.SlTemHVN},STATUS=1,KETQUA='{Esc(item.KetQua)}' WHERE STT={item.STT}");
+                return;
+            }
             DataTable pending = _sql.LoadData1(_sql.B7R2_FCCdb,
                 $"SELECT TOP 1 LOTFCC,MAHANGFCC FROM {QValidated(docQrTable)} WHERE STT={item.STT} ORDER BY STT");
             if (pending.Rows.Count == 0)
@@ -752,7 +764,7 @@ namespace PCTP.Infrastructure.Repositories
             string stream = GetCanonicalQrStream(docQrTable);
             var resolver = new DeliveryStockPartResolver();
             string partNoFcc = resolver.ResolveFactoryPartForLot(site, lotFcc);
-            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, item.MaHangHVN, partNoFcc);
+            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, _cfg.CustomerNo, item.MaHangHVN, partNoFcc);
             if (string.IsNullOrWhiteSpace(partNoFcc) || string.IsNullOrWhiteSpace(partNoHvn))
                 throw new InvalidOperationException("Không resolve được mã Inventory Part của tem FCC/HVN; không ghép QR MES.");
 
