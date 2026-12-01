@@ -92,6 +92,9 @@ BEGIN
     SET @Actor=LTRIM(RTRIM(ISNULL(@Actor,N'')));
     IF @SiteCode=N'' OR @CustomerNo=N'' OR @LabelProfile=N'' OR @Actor=N''
         THROW 58224,N'Thiếu Site, Customer, LabelProfile hoặc Actor.',1;
+    IF @DeliveryKind IS NULL OR @OrderSource IS NULL OR @PartMappingPolicy IS NULL
+       OR @RequirePoRelease IS NULL OR @RequirePick IS NULL OR @AllowGearGrouping IS NULL OR @IsActive IS NULL
+        THROW 58229,N'Thiếu trường cấu hình bắt buộc của Delivery Profile.',1;
     IF @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
         THROW 58225,N'DeliveryKind không hợp lệ.',1;
     IF @OrderSource NOT IN('IFS','TABLE_ORDER','GIAODB','UPLOAD')
