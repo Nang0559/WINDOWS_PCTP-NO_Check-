@@ -53,7 +53,7 @@ Run one file at a time, in order:
 | 139 | 139_MES_DeliveryScanFifoReserve.sql | Register QR idempotently and reserve canonical FIFO quantity across LOTs/locations; requires 129, 135, 136, 137 and 138 |
 | 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
 | 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
-| 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryKind business profile; preserves legacy CustomerMap/ConfigKey, no auto-seeding; requires 092 and 141 |
+| 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryMode (MP/SP) profile, RequireShipment, append-only audit, required-profile procedure and active-only view; preserves CustomerMap/ConfigKey; requires 092 and 141 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -63,6 +63,8 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 ```
 
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
+
+Mapping worksheet: `142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
 
 ## Migration numbering note
 
