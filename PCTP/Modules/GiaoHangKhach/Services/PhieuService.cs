@@ -47,6 +47,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IPhieuYmvnService _ymvnService;
         private readonly IStockMovementService _stockMovement;
         private readonly DeliverySessionViewClient _deliverySessionViewClient;
+        private readonly DeliverySessionLoadCoordinator _deliverySessionLoadCoordinator;
+        public DeliverySessionContext LatestLoadedDeliverySession { get; private set; }
         private bool _isBanQR;
         private bool _isLoaiSP;
         // Phiếu đang hiển thị là Giao DB (nạp từ TMPPHIEUGIAOHANGDB). LoadPhieu() (giao thường) xoá cờ này.
@@ -54,7 +56,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private DataTable _ifsDataCache;
         private string _ifsLoadWarning;
 
-        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null)
+        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null, DeliverySessionLoadCoordinator deliverySessionLoadCoordinator = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
@@ -64,12 +66,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _stockMovement = stockMovement;
             _deliverySessionViewClient = deliverySessionViewClient;
+            _deliverySessionLoadCoordinator = deliverySessionLoadCoordinator;
             _isMayBanQR = isMayBanQR;
             _tableOrderRepo = tableOrderRepo ?? throw new ArgumentNullException(nameof(tableOrderRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
             _rowCategoryFilter = rowCategoryFilter ?? throw new ArgumentNullException(nameof(rowCategoryFilter));
             _workingState = workingState ?? new DeliveryWorkingState(_phieuRepo, _phieuRepo);
-            _loadService = loadService ?? new PhieuLoadService(_phieuRepo, _ifsRepo, _orderSourceFactory, _rowCategoryFilter, _workingState, _cfg, _tenBan);
+            _loadService = loadService ?? new PhieuLoadService(_phieuRepo, _ifsRepo, _orderSourceFactory, _rowCategoryFilter, _workingState, _cfg, _tenBan, _deliverySessionLoadCoordinator, AppSettingsSiteContext.Default.SiteCode);
             _khoService = khoService ?? new PhieuKhoService(_phieuRepo, _bus, _cfg, stockMovement);
             _giaoDbService = new PhieuGiaoDbService(_phieuRepo, giaoDbRepo ?? throw new ArgumentNullException(nameof(giaoDbRepo)), _orderSourceFactory, _cfg, () => _isLoaiSP, stockMovement);
             _ymvnService = ymvnService ?? new PhieuYmvnService(_phieuRepo, _tableOrderRepo, _bus, _cfg, stockMovement);
@@ -125,6 +128,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             {
                 var context = CreateOrderLoadContext(dt, nhaMay, gioFcc, gioFccMoTa, addNm, isMayBanQR, isBanQR, checkedGios, isLoaiSP, loadRequestId);
                 OrderLoadResult result = _loadService.Load(context) ?? OrderLoadResult.Empty(context);
+                LatestLoadedDeliverySession = result.DeliverySession;
                 _ifsDataCache = context.IfsDataDaLoc;
                 _ifsLoadWarning = context.IfsLoadError;
                 PublishPhieuLoaded(result);
@@ -138,7 +142,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DataTable donHang = result.Orders ?? new DataTable();
             DataTable hangThieu = result.HangThieu ?? new DataTable();
             string caption = result.Caption ?? string.Empty;
-            if (result.Source == OrderSourceKind.TableOrder && !string.IsNullOrWhiteSpace(result.Warning))
+            if (!string.IsNullOrWhiteSpace(result.Warning))
             {
                 _bus.Publish(new PhieuLoadedEvent(donHang, hangThieu, caption, result.HasMaNG, result.Warning, result.Category == OrderCategory.SP, result.LoadRequestId));
                 return;
