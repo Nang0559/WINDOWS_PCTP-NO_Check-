@@ -72,3 +72,25 @@ A deeper read of the current C# implementations confirms these concrete cutover 
 5. Run source-wide search for legacy quantity writers; remove them, then prepare destructive cleanup migration.
 
 This audit is source inspection only; it has not been compiled or executed against SQL Server.
+
+
+## Follow-up implementation (2026-12-01)
+
+| Item | Status | Commit |
+|---|---|---|
+| FIFO allocation preview across canonical LOTs and locations | Added migration 136, SQL not executed | `33c389b2` |
+| Migration README for 136 and corrected 135 prerequisite (025 + 129) | Updated | `d3c09dc9` |
+
+Migration 136 adds `MES.usp_FVN_Inventory_FifoAllocate`. It computes allocation across FIFO LOTs and across locations within each LOT, with full allocation by default and optional partial allocation for shortage display. It is read-only and is not a reservation/posting API.
+
+### Remaining implementation blockers are unchanged
+
+The application runtime has not yet been cut over. The following still need code changes and verification before clean-up migration:
+- replace `StockMovementService` dual writes (legacy SlotLot quantity + MES ledger) with MES-only movement posting;
+- convert receiving `StockTPRepository` from legacy stock table insert/update to canonical receipt posting;
+- convert `StockExportRepository` and delivery TakeLot/ConfirmStock to canonical allocation + atomic movement posting;
+- convert NG, return, adjustment and reporting paths;
+- remove old repository/adapter/interface code and all SQL dependencies;
+- create destructive legacy cleanup migration only after static dependency search and clean-database integration tests pass.
+
+No destructive drop migration has been created. No SQL Server execution or WinForms build has been performed in this environment.
