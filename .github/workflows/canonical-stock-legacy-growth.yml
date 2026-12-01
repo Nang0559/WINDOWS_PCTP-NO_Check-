@@ -1,0 +1,28 @@
+name: Canonical stock legacy-reference guard
+
+on:
+  pull_request:
+    branches:
+      - feature/mes-product-genealogy-timeline
+  push:
+    branches:
+      - feature/mes-product-genealogy-timeline
+
+jobs:
+  legacy-reference-growth:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check legacy stock reference growth
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if (-not $env:BASE_REF -or $env:BASE_REF -match '^0+$') {
+            $env:BASE_REF = (git rev-parse "$env:HEAD_REF^").Trim()
+          }
+          ./.github/scripts/check-canonical-stock-legacy-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
