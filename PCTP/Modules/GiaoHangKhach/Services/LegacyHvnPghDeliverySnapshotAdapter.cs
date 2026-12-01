@@ -7,10 +7,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     /// <summary>
     /// Compatibility boundary for the legacy HVN-PGH snapshot tables.
     /// MES delivery orchestration should call this adapter instead of
-    /// manipulating physical snapshot table names directly. This adapter
-    /// intentionally does not create schema; EnsureViewTable is retained
-    /// only for existing installations until the canonical session read
-    /// model replaces host-specific snapshots.
+    /// manipulating physical snapshot table names directly. This adapter does not create schema on its own. The explicit
+    /// EnsureViewSnapshot compatibility method still delegates legacy
+    /// host-table creation for existing installations; callers must be
+    /// migrated to the canonical session read model before that method
+    /// and the legacy snapshot tables can be retired.
     /// </summary>
     internal sealed class LegacyHvnPghDeliverySnapshotAdapter
     {
