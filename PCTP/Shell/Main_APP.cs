@@ -13,7 +13,6 @@ using PCTP.Modules.KhoVatLy;
 using PCTP.Modules.MesBom;
 using PCTP.Modules.KhoLinhKien.UI;
 using PCTP.Modules.MesPlanning.UI;
-using PCTP.QRCODE_HVN.ComaprePart;
 using PCTP.Shared.Helpers;
 using PCTP.Shell.Composition;
 using PCTP.Shell.Help;
