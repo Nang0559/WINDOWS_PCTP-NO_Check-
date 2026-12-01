@@ -1,9 +1,9 @@
 using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.Services;
+using PCTP.Infrastructure.Security;
 using System;
 using System.Data;
 using System.Drawing;
-using System.Security.Principal;
 using System.Windows.Forms;
 
 namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
@@ -76,7 +76,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 string qr = _qr.Text.Trim();
                 if (qr.Length == 0) throw new InvalidOperationException("QR payload không được rỗng.");
                 DataSet result = _service.ScanDeliverySession(_session, SelectedLineId(), qr, _qty.Value,
-                    WindowsIdentity.GetCurrent().Name, Environment.MachineName);
+                    AuthorizationGuard.ActorCode, Environment.MachineName);
                 string scanId = result != null && result.Tables.Count > 0 && result.Tables[0].Rows.Count > 0
                     && result.Tables[0].Columns.Contains("DeliveryScanId")
                     ? Convert.ToString(result.Tables[0].Rows[0]["DeliveryScanId"]) : "OK";
