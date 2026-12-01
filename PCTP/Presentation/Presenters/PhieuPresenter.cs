@@ -755,12 +755,14 @@ namespace PCTP.Presentation.Presenters
                 if (sessionView)
                 {
                     data = PCTP.Modules.GiaoHangKhach.Services.SessionViewGridMapper.Map(data);
+                    _v.SetDeliverySessionViewReadOnly(true);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
                     _v.BindDonHang(data);
                     _c.SetupDeliverySessionViewButtons();
                 }
                 else
                 {
+                    _v.SetDeliverySessionViewReadOnly(false);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
                     _v.BindDonHang(data);
                     _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
