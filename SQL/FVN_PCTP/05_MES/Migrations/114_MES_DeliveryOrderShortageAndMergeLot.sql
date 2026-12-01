@@ -61,7 +61,7 @@ BEGIN
       (
           SELECT SUM(CONVERT(decimal(18,4),ISNULL(d.SLTEMFCC,0))) AS QrQty
           FROM dbo.FVN_DocQrCode d
-          WHERE d.SiteCode=s.SiteCode AND d.MAHANGFCC=s.MAHANG
+          WHERE d.SiteCode=s.SiteCode AND d.MAHANGHVN=s.MAHANG
             AND ISNULL(d.KETQUA,N'''')<>N''DG''
             AND (d.PartNoFcc=s.PartNo OR (d.PartNoFcc IS NULL AND s.PartNo IS NULL))
       ) q
@@ -196,7 +196,7 @@ BEGIN
       (
           SELECT SUM(CONVERT(int,ISNULL(d.SLTEMFCC,0))) AS ScannedQty
           FROM dbo.'+QUOTENAME(@qrTable)+N' d
-          WHERE d.SiteCode=l.SiteCode AND d.MAHANGFCC=l.MAHANG
+          WHERE d.SiteCode=l.SiteCode AND d.MAHANGHVN=l.MAHANG
             AND ISNULL(d.KETQUA,N'''')=N''DG'' AND d.STTBAN=l.STT
             AND (l.PartNo IS NULL OR d.PartNoFcc=l.PartNo)
       ) q
@@ -247,12 +247,12 @@ BEGIN
     DECLARE cur CURSOR LOCAL FAST_FORWARD FOR
       SELECT LOTFCC,CONVERT(int,ISNULL(SLTEMFCC,0))
       FROM dbo.FVN_DocQrCode WITH (UPDLOCK,HOLDLOCK)
-      WHERE @QrStream='MAIN' AND SiteCode=@SiteCode AND MAHANGFCC=@CustomerPartNo
+      WHERE @QrStream='MAIN' AND SiteCode=@SiteCode AND MAHANGHVN=@CustomerPartNo
         AND STTBAN=@STT AND KETQUA=N'DG' AND (@partNo IS NULL OR PartNoFcc=@partNo)
       UNION ALL
       SELECT LOTFCC,CONVERT(int,ISNULL(SLTEMFCC,0))
       FROM dbo.FVN_DocQrCodeDb WITH (UPDLOCK,HOLDLOCK)
-      WHERE @QrStream='DB' AND SiteCode=@SiteCode AND MAHANGFCC=@CustomerPartNo
+      WHERE @QrStream='DB' AND SiteCode=@SiteCode AND MAHANGHVN=@CustomerPartNo
         AND STTBAN=@STT AND KETQUA=N'DG' AND (@partNo IS NULL OR PartNoFcc=@partNo);
     OPEN cur;
     FETCH NEXT FROM cur INTO @raw,@qrQty;
