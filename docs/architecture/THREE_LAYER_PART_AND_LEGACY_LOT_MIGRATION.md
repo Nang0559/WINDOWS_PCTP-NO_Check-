@@ -20,7 +20,17 @@ WHERE IsInventoryPart = 0
 ORDER BY SiteCode, ReferenceKind, ReferencedCode;
 ```
 
-Review SuggestedInventoryPartNo only as a hint when the raw code equals an IFS Sales Part CatalogNo. It is not an automatic conversion. Correct the source BOM in IFS to use the actual Inventory Part; then re-sync BOM_HEADER, BOM_ALTERNATIVE, and BOM_COMPONENT. Never update the IFS mirror tables manually and never resolve an ambiguous customer code with MIN/TOP 1.
+Review SuggestedInventoryPartNo only as a hint when the raw code equals an IFS Sales Part CatalogNo. If the old structure used customer part numbers, also query:
+
+```sql
+SELECT *
+FROM MES.vw_FVN_BomCustomerPartCandidateAudit
+WHERE CandidateStatus <> 'UNIQUE_FACTORY_PART_CANDIDATE'
+   OR CandidateInventoryPartCount = 1
+ORDER BY SiteCode, ReferenceKind, ReferencedCode;
+```
+
+UniqueCandidateInventoryPartNo is only a candidate; CustomerCount and CandidateInventoryPartCount must be reviewed. The BOM itself has no customer context, so an ambiguous customer code cannot be automatically converted. Correct the source BOM in IFS to use the actual Inventory Part; then re-sync BOM_HEADER, BOM_ALTERNATIVE, and BOM_COMPONENT. Never update the IFS mirror tables manually and never resolve an ambiguous customer code with MIN/TOP 1.
 
 Production plan ProductPartNo must likewise contain the factory Inventory Part. CustomerPartNo and CatalogNo are separate order/label fields.
 
