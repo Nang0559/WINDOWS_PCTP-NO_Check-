@@ -220,3 +220,17 @@ The IFS View order-load path now checks that its configured host-specific snapsh
 Important rollout requirement: provision any currently used View snapshot tables before deploying this change. Otherwise View order loading will intentionally fail with the missing-table message. This source change does not yet replace the snapshot data model with `DeliverySessionId`, and does not remove the legacy table-name APIs.
 
 Validation remains pending: no Windows MSBuild compile, SQL Server runtime test, or two-machine VIEW/QR acceptance test was run in this environment.
+
+## Delivery session runtime progression (2026-12-01)
+
+| Item | Status | Commit |
+|---|---|---|
+| Correct duplicate migration number: 135 inventory views, 136 FIFO preview, 137 delivery session read model | Source committed | `5828764b`, `5dc26b85`, `5a79985b`, `082a9bbb` |
+| Persist session QR scan + LOT/location allocation schema with session-scoped QR hash uniqueness | Source committed; SQL not run | `24f6a606`, `318cd07f`, `fd3614ea`, `dbc0b403` |
+| Register QR and reserve canonical FIFO stock across active IFS locations, serialized per session and row-locked | Source committed; SQL not run | `3c3e7b12`, `a5664ac0`, `6dd0f8c0`, `13b0e1c5` |
+| Add location-native posting adapter and read-only Preflight | Source committed; SQL not run | `208167c8`, `4bb1c7d2`, `7e432c30` |
+| Confirm by session: release reservation, post canonical ISSUE, persist transaction ID, close session atomically | Source committed; SQL not run | `ac54194c`, `f022c323` |
+| Typed C# repository API for scan/reserve, preflight, confirm, and multi-result read | Source committed; not compiled | `4f964d50`, `9d9d34a8` |
+
+This establishes a SQL-side session path from QR scan through FIFO reservation and confirmation without requiring `SlotId` in the new confirmation procedure. It does not yet redirect the existing HVN-PGH order loader, View/scanner UI, or legacy 119 caller. Migration 139 requires the caller to supply a session line and quantity; QR format parsing and customer-code-to-factory-part resolution remain in the adapter/UI work. No SQL Server execution, clean-database migration, WinForms build, or integration test has been performed.
+
