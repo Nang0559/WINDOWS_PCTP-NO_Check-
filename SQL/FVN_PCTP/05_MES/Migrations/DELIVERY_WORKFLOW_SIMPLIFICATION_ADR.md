@@ -164,7 +164,7 @@ The following are transitional adapter concerns and must not remain business-pro
 
 
 
-## Durable session read-model foundation (migration 135)
+## Durable session read-model foundation (migration 137)
 
 Added:
 - `MES.FVN_DeliverySession` with server-generated `DeliverySessionId`, site/customer/kind/source/date/hour, lifecycle status, actor and rowversion.
@@ -172,7 +172,7 @@ Added:
 - TVP `MES.FVN_DeliverySessionLineInput` and procedures to create a session, replace its unallocated order lines, and read the session/line projection.
 - C# `DeliverySessionContext` and `DeliverySessionReadModelRepository`, including a typed session-context API and TVP payload factory.
 
-Migration 135 is non-destructive and requires 134. It does not copy live TMP rows automatically; the source mapping differs across IFS, TableOrder, GiaoDB and customer-specific legacy tables, and an unreviewed conversion could silently alter delivery quantities or customer-part mapping.
+Migration 137 is non-destructive and requires 134. Migration 135 is reserved for canonical inventory balance views and migration 136 for canonical FIFO allocation. It does not copy live TMP rows automatically; the source mapping differs across IFS, TableOrder, GiaoDB and customer-specific legacy tables, and an unreviewed conversion could silently alter delivery quantities or customer-part mapping.
 
 ## Cutover status — explicitly incomplete
 
@@ -183,6 +183,6 @@ Migration 135 is non-destructive and requires 134. It does not copy live TMP row
 | 3. Audit every `EnsureViewTable` caller | Factory-time DDL removed; known IFS View load path now validates pre-provisioned table only. Full repository-wide caller audit still required |
 | 4. Remove host snapshots and legacy APIs | Not safe yet. View order loading and legacy QR/lot workflow still read/write these tables; removal now would break delivery |
 
-Migration 135 and the new C# files are source commits only. Before production cutover, wire every order source to session creation + line replacement, switch View/QR/lot/confirmation reads and writes to the session/read model, migrate active session data with reconciliation, and add tests for concurrent View/QR stations. Only then remove legacy table provisioning and repository APIs in a separate breaking migration.
+Migration 137 and the new C# files are source commits only. Before production cutover, wire every order source to session creation + line replacement, switch View/QR/lot/confirmation reads and writes to the session/read model, migrate active session data with reconciliation, and add tests for concurrent View/QR stations. Only then remove legacy table provisioning and repository APIs in a separate breaking migration.
 
 No Windows build or SQL Server execution was performed during this source-only change.
