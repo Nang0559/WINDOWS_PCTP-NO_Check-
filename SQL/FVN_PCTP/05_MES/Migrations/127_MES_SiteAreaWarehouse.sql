@@ -149,8 +149,9 @@ DECLARE @UP nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'SEC.usp_Admin_SaveUserDa
 DECLARE @Old nvarchar(200)=N'(''ALL'',''SITE'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
 DECLARE @New nvarchar(200)=N'(''ALL'',''SITE'',''AREA'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
 IF @RP IS NULL OR @UP IS NULL OR CHARINDEX(@Old,@RP)=0 OR CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC save-scope definitions differ from 038; procedures not patched.',1;
-EXEC sys.sp_executesql REPLACE(@RP,@Old,@New);
-EXEC sys.sp_executesql REPLACE(@UP,@Old,@New);
+SET @RP=REPLACE(@RP,@Old,@New); SET @UP=REPLACE(@UP,@Old,@New);
+EXEC sys.sp_executesql @RP;
+EXEC sys.sp_executesql @UP;
 GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='127')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('127',N'Site-Area-Warehouse-Rack hierarchy, per-area A0, AREA scope');
