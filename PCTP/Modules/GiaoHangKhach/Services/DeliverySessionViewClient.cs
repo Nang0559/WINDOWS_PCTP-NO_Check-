@@ -2,6 +2,7 @@ using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.Repositories;
 using System;
 using System.Data;
+using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -29,6 +30,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DataTable readModel = _repository.LoadReadModel(session.DeliverySessionId);
             if (readModel == null || readModel.Rows.Count == 0)
                 throw new InvalidOperationException("Không tìm thấy DeliverySessionId trên MES server.");
+            if (!readModel.Columns.Contains("DeliverySessionLineId")
+                || !readModel.Rows.Cast<DataRow>().Any(row => !row.IsNull("DeliverySessionLineId")))
+                throw new InvalidOperationException("Delivery Session tồn tại nhưng chưa có dòng đơn. Không thể mở grid giao hàng rỗng.");
 
             string returnedId = Convert.ToString(readModel.Rows[0]["DeliverySessionId"]);
             string returnedSite = Convert.ToString(readModel.Rows[0]["SiteCode"]);
