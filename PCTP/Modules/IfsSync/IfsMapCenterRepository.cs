@@ -21,6 +21,9 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Map một Kho PCTP sang Kho IFS; ifsWarehouseCode rỗng = gỡ map. Đổi / gỡ Kho IFS làm Location của Kho (nếu không còn thuộc Kho IFS mới) bị bỏ.</summary>
         void MapWarehouse(string siteCode, int warehouseId, string ifsWarehouseCode);
 
+        /// <summary>Gán AreaCode (PART / WIP / FG) cho Warehouse của Site.</summary>
+        void SetWarehouseArea(string siteCode, int warehouseId, string areaCode);
+
         /// <summary>Location IFS đang hoạt động thuộc đúng một Kho IFS (IFS chỉ có Kho + Location, không có Rack / Slot).</summary>
         DataTable GetIfsLocations(string siteCode, string ifsWarehouseCode);
 
@@ -93,11 +96,14 @@ ORDER BY StageOrder;", site);
             string site = RequireSite(siteCode);
             AuthorizationGuard.DemandScope(WarehouseMapFunctionCode, "SITE", site, site);
             return Query(@"
-SELECT SiteCode, WarehouseId, WarehouseName, IfsWarehouseCode, IfsDescription, RackCount, SlotCount, IfsLocationCount, MapStatus,
-       IfsLocationNo, IfsLocationDescription, LocationMapStatus, SlotLocationCount
-FROM MES.vw_FVN_WarehouseIfsMapStatus
-WHERE SiteCode = @SiteCode
-ORDER BY CASE MapStatus WHEN 'NO_IFS_MAP' THEN 0 WHEN 'IFS_ONLY' THEN 1 WHEN 'IFS_INACTIVE' THEN 2 ELSE 3 END, WarehouseName, IfsWarehouseCode;", site);
+SELECT v.SiteCode, v.WarehouseId, v.WarehouseName, w.AreaCode, a.AreaName,
+       v.IfsWarehouseCode, v.IfsDescription, v.RackCount, v.SlotCount, v.IfsLocationCount, v.MapStatus,
+       v.IfsLocationNo, v.IfsLocationDescription, v.LocationMapStatus, v.SlotLocationCount
+FROM MES.vw_FVN_WarehouseIfsMapStatus v
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=v.SiteCode AND w.WarehouseId=v.WarehouseId
+LEFT JOIN dbo.FVN_Area a ON a.SiteCode=w.SiteCode AND a.AreaCode=w.AreaCode
+WHERE v.SiteCode = @SiteCode
+ORDER BY CASE v.MapStatus WHEN 'NO_IFS_MAP' THEN 0 WHEN 'IFS_ONLY' THEN 1 WHEN 'IFS_INACTIVE' THEN 2 ELSE 3 END, v.WarehouseName, v.IfsWarehouseCode;", site);
         }
 
         public DataTable GetIfsWarehouses(string siteCode)
@@ -182,6 +188,28 @@ ORDER BY LocationNo;", cn) { CommandTimeout = 60 })
                 cmd.Parameters.Add("@WarehouseId", SqlDbType.Int).Value = warehouseId;
                 cmd.Parameters.Add("@IfsWarehouseCode", SqlDbType.NVarChar, 60).Value =
                     string.IsNullOrWhiteSpace(ifsWarehouseCode) ? (object)DBNull.Value : ifsWarehouseCode.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+        }
+
+        public void SetWarehouseArea(string siteCode, int warehouseId, string areaCode)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(WarehouseMapFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            if (warehouseId <= 0) throw new ArgumentException("WarehouseId không hợp lệ.", nameof(warehouseId));
+            if (string.IsNullOrWhiteSpace(areaCode)) throw new ArgumentException("AreaCode là bắt buộc.", nameof(areaCode));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Warehouse_SetAreaCode", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@WarehouseId", SqlDbType.Int).Value = warehouseId;
+                cmd.Parameters.Add("@AreaCode", SqlDbType.VarChar, 8).Value = areaCode.Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cn.Open();
                 try { cmd.ExecuteNonQuery(); }
