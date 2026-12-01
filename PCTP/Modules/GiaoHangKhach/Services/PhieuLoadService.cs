@@ -162,7 +162,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     DataTable dangDoc = _workingState.LoadCurrentOrder(context);
                     // TMP không lưu HOP (tính lúc nạp đơn) → tính lại, KHÔNG đổi STT để còn khớp dòng trong TMP.
                     if (_cfg.Delivery.CoGear) FillHopTuQuyCach(dangDoc);
-                    return BuildTableResult(context, dangDoc, gioMoTa, false);
+                    return BuildTableResult(context, dangDoc, gioMoTa, false, isQrData: true);
                 }
             }
             OrderSourceResult sourceResult = _orderSourceFactory.GetSource(context).Load(context);
@@ -204,12 +204,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return BuildTableResult(context, donHang, gioMoTa, HasRows(sourceResult.Difference), sourceResult.Warning);
         }
 
-        private OrderLoadResult BuildTableResult(OrderLoadContext context, DataTable donHang, string gioMoTa, bool hasDifference, string warning = null)
+        private OrderLoadResult BuildTableResult(OrderLoadContext context, DataTable donHang, string gioMoTa, bool hasDifference, string warning = null, bool isQrData = false)
         {
             bool isSP = context.Category == OrderCategory.SP;
             DataTable hangThieu = _phieuRepo.TinhHangThieuTuDonHang(donHang, _cfg.CustomerNo) ?? new DataTable();
             string caption = BuildOrderCaption(context, gioMoTa);
-            return BuildResult(context, donHang, hangThieu, caption, false, hasDifference, warning ?? context.IfsLoadError, context.MachineRole == MachineRole.DuocBanQR && context.IsBanQR);
+            return BuildResult(context, donHang, hangThieu, caption, false, hasDifference, warning ?? context.IfsLoadError, isQrData);
         }
 
         private OrderLoadResult LoadFromGiaoDb(OrderLoadContext context)
