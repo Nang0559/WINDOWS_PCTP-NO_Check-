@@ -126,6 +126,39 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 AppSettingsSiteContext.Default.SiteCode, _cfg.CustomerNo, sessionDate, deliveryMode);
         }
 
+        public DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null)
+        {
+            DemandShippingSite("EDIT");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode);
+        }
+
+        public DataSet PreflightDeliverySession(DeliverySessionContext session)
+        {
+            DemandShippingSite("VIEW");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.Preflight(session);
+        }
+
+        public DataSet ConfirmDeliverySession(DeliverySessionContext session, string actor)
+        {
+            DemandShippingSite("CONFIRM");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.Confirm(session, actor);
+        }
+
+        private void ValidateDeliverySessionScope(DeliverySessionContext session)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (!string.Equals(session.SiteCode, AppSettingsSiteContext.Default.SiteCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(session.CustomerNo, _cfg.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+        }
+
         private string GetDocQrTableActive(bool isSP) => _cfg.Delivery.GetDocQRTable(isSP, _isGiaoDb);
 
         public void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0)
