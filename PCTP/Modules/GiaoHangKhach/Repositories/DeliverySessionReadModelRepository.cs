@@ -117,6 +117,42 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 scanId);
         }
 
+
+        /// <summary>
+        /// Returns the session preflight summary and issue list as a DataSet.
+        /// The procedure is read-only; it does not post or release reservations.
+        /// </summary>
+        public DataSet Preflight(DeliverySessionContext session)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (session.DeliverySessionId == Guid.Empty)
+                throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
+            var canConfirm = new SqlParameter("@CanConfirm", SqlDbType.Bit)
+            {
+                Direction = ParameterDirection.Output
+            };
+            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Preflight",
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                canConfirm,
+                new SqlParameter("@EmitDetails", SqlDbType.Bit) { Value = true });
+        }
+
+        /// <summary>
+        /// Confirms a prepared delivery session. SQL releases reservation and posts
+        /// ISSUE transactions atomically; result sets contain confirmation and posted allocations.
+        /// </summary>
+        public DataSet Confirm(DeliverySessionContext session, string confirmer)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (session.DeliverySessionId == Guid.Empty)
+                throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
+            if (string.IsNullOrWhiteSpace(confirmer))
+                throw new ArgumentException("Người xác nhận không được rỗng.", nameof(confirmer));
+            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Confirm",
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                new SqlParameter("@ConfirmedBy", SqlDbType.NVarChar, 128) { Value = confirmer });
+        }
+
         public DataTable LoadReadModel(Guid deliverySessionId)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
