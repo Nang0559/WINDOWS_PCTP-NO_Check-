@@ -22,6 +22,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     public sealed class PhieuLoadService : IPhieuLoadService
     {
         private readonly IPhieuRepository _phieuRepo;
+        private readonly LegacyHvnPghDeliverySnapshotAdapter _legacySnapshot;
         private readonly IIFSRepository _ifsRepo;
         private readonly IOrderSourceFactory _orderSourceFactory;
         private readonly IRowCategoryFilter _rowCategoryFilter;
@@ -32,6 +33,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public PhieuLoadService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState, CustomerConfig cfg, string tenBan)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
+            _legacySnapshot = new LegacyHvnPghDeliverySnapshotAdapter(_phieuRepo);
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
             _rowCategoryFilter = rowCategoryFilter ?? throw new ArgumentNullException(nameof(rowCategoryFilter));
@@ -95,8 +97,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string tenBanView = context.MachineRole == MachineRole.DuocBanQR ? _cfg.Delivery.GetTmpTable(isSP) : _tenBan;
             // Máy VIEW dùng bảng riêng theo tên máy; SP LOAD_PHIEU_DOCQRView2405 không tự tạo bảng này nên phải có sẵn.
             if (context.MachineRole != MachineRole.DuocBanQR)
-                _phieuRepo.EnsureViewTable(tenBanView, _cfg.Delivery.GetTmpTable(false));
-            DataTable donHangView = SWLog.Measure("4. LuuVaLoad [IFSView→TMPView]", () => _phieuRepo.LuuVaLoad(ifsViewTable, "Usp_Qrcode_LOAD_PHIEU_DOCQRView2405", donHangIFS, ngayGiaoSP, context.NhaMay, gioFccSP, context.AddNm, tenBanView, docQRTable, ifsViewTable));
+                _legacySnapshot.EnsureViewSnapshot(tenBanView, _cfg.Delivery.GetTmpTable(false));
+            DataTable donHangView = SWLog.Measure("4. LuuVaLoad [IFSView→TMPView]", () => _legacySnapshot.LoadViewSnapshot(ifsViewTable, "Usp_Qrcode_LOAD_PHIEU_DOCQRView2405", donHangIFS, ngayGiaoSP, context.NhaMay, gioFccSP, context.AddNm, tenBanView, docQRTable, ifsViewTable));
             bool coMaNGView = !_cfg.Delivery.CoGear && _phieuRepo.CheckCoMaNG(tenBanView);
             return BuildResult(context, donHangView, new DataTable(), caption, coMaNGView, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
         }
@@ -188,7 +190,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             try
             {
                 DataTable ifsData = _ifsRepo.GetFullCustomerOrder(ngayXuatIFS, _cfg);
-                _phieuRepo.PushIfsSnapshot(ifsTable, ifsData);
+                _legacySnapshot.PushSnapshot(ifsTable, ifsData);
                 DataTable ifsScoped = ifsData;
                 if (_cfg.Delivery.CoGear) ifsScoped = GioRowFilter.Filter(ifsScoped, context.CheckedGios ?? new List<string>());
                 if (_cfg.Delivery.CoLoaiSP) ifsScoped = _rowCategoryFilter.Filter(ifsScoped, context.Category, _cfg);
