@@ -317,3 +317,20 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - The order adapter deliberately requires a trusted `CustomerPartNo → CatalogNo → FactoryPartNo` resolver. The current legacy order-loading path does not expose an approved resolver/profile binding that can be used without guessing that `MAHANG` equals one of those codes. I did not create sessions from an unverified code equivalence.
 - Scanner and confirm UI are still on legacy pathways; migration 143 only makes the read model ready to display scan/allocation details.
 - Migrations 143/144 have not been run on SQL Server; no Windows build or QC test execution has been confirmed.
+
+
+## Runtime session load/picker/execution wiring (source implementation)
+
+- `PhieuLoadService.Load` now calls `DeliverySessionLoadCoordinator` after a fresh order load. The coordinator uses the existing approved `DeliveryStockPartResolver` (IFS Cross Reference → CatalogNo → InventoryPart); it accepts only `resolution.IsUsable` and never treats `MAHANG` as a factory code. If any row is ambiguous, direct-inventory-only, missing, or requires unit conversion, session creation is skipped atomically and the legacy order result remains visible with a warning.
+- `DeliverySessionOrderAdapter.CreateSessionFromOrders` creates session+lines through the repository's transactional method. View terminals replace the displayed order table with the session read model and pin that DeliverySessionId before the async bind; QR terminals retain the legacy grid for compatibility while retaining the new session context.
+- Replaced GUID input with a scoped picker backed by migration 145 (`Site + Customer + Date + MP/SP`, OPEN/PREPARING). The picker returns session metadata, not just a GUID.
+- Added `DeliverySessionExecutionForm` for session-line selection, QR payload + scan quantity, `ScanAndAllocate`, preflight and confirm. Confirm is gated by preflight `CanConfirm` and calls session atomic confirm/post. Service methods enforce Site/Customer scope and EDIT/VIEW/CONFIRM authorization.
+- Legacy DOCQR input is blocked when a MES execution session is active; legacy `Hoàn Thành` and `Cập Nhập Kho` are also blocked for that active session, preventing parallel writes. Operators use the MES session action and execution form.
+- Added QC source-contract tests for coordinator mapping, automatic loader wiring, picker and scan/preflight/confirm entry points.
+
+## Remaining runtime/verification boundaries
+
+- Source changes are present, but no Windows build or QC test run has been observed for this commit.
+- Migrations 143–145 have not been executed on SQL Server. The picker will not work until 145 is applied; session creation/read/scan also require 137–144 and relevant IFS sync/mapping objects.
+- Scan quantity is entered in the session execution form. A production QR parser that extracts quantity from the exact customer/FCC label format still needs to be connected and validated; do not assume one QR equals one unit.
+- The old legacy QR screen remains visible for compatibility, but its submit path is blocked when an active MES execution session exists. Full removal of legacy DOCQR/TMP and all old confirm paths remains a later cleanup after validation.
