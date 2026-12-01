@@ -231,6 +231,9 @@ BEGIN
   N'        THROW 57946, N''AreaCode chưa được khai báo tại Site.'', 1;'+CHAR(10)+@P2);
  SET @CreateProc=REPLACE(@CreateProc,@P3,N'INSERT dbo.FVN_Warehouse (SiteCode, Name, IsActive, CreatedBy, AreaCode, IfsWarehouseCode, IfsLocationNo)');
  SET @CreateProc=REPLACE(@CreateProc,@P4,N'VALUES (@SiteCode, @Name, 1, @ActorCode, @AreaCode, @IfsWarehouseCode, @LocationNo);');
+ DECLARE @CreateProcAt int=CHARINDEX(N'CREATE PROCEDURE',@CreateProc);
+ IF @CreateProcAt=0 THROW 57948,N'Không tìm thấy CREATE PROCEDURE trong định nghĩa Warehouse_Create.',1;
+ SET @CreateProc=STUFF(@CreateProc,@CreateProcAt,LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @CreateProc;
 END;
 GO
@@ -255,12 +258,18 @@ IF CHARINDEX(@New,@RP)=0
 BEGIN
  IF CHARINDEX(@Old,@RP)=0 THROW 57943,N'SEC.usp_Admin_SaveRoleDataScope differs from 038; cannot patch.',1;
  SET @RP=REPLACE(@RP,@Old,@New);
+ DECLARE @RoleProcAt int=CHARINDEX(N'CREATE PROCEDURE',@RP);
+ IF @RoleProcAt=0 THROW 57949,N'Không tìm thấy CREATE PROCEDURE trong RoleDataScope.',1;
+ SET @RP=STUFF(@RP,@RoleProcAt,LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @RP;
 END;
 IF CHARINDEX(@New,@UP)=0
 BEGIN
  IF CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC.usp_Admin_SaveUserDataScope differs from 038; cannot patch.',1;
  SET @UP=REPLACE(@UP,@Old,@New);
+ DECLARE @UserProcAt int=CHARINDEX(N'CREATE PROCEDURE',@UP);
+ IF @UserProcAt=0 THROW 57950,N'Không tìm thấy CREATE PROCEDURE trong UserDataScope.',1;
+ SET @UP=STUFF(@UP,@UserProcAt,LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @UP;
 END;
 GO
