@@ -74,12 +74,13 @@ namespace PCTP.Modules.XuatKho.Repositories
                 @"INSERT INTO FVN_HangChoGiao
                 (SiteCode, MaHang, PartNo, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
                  PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
-                 TrangThai, NgayXuatKho, NguoiXuatKho, Note)
+                 TrangThai, NgayXuatKho, NguoiXuatKho, Note, MaterialLotId)
               OUTPUT INSERTED.Id
               VALUES
                 (@site, @maHang, @maHang, @lotThung, @lotGoc, @sl, @slotId, @loai,
                  @pkt, @pxl, @ddpg,
-                 @trangThai, GETDATE(), @nguoiXuat, @note)",
+                 @trangThai, GETDATE(), @nguoiXuat, @note,
+                 dbo.ufn_FVN_ResolveMaterialLotId(@site, @maHang, @lotGoc, 1))",
                 new SqlParameter("@maHang", item.MaHang),
                 new SqlParameter("@lotThung", (object)item.LotThung ?? DBNull.Value),
                 new SqlParameter("@lotGoc", (object)item.LotGoc ?? DBNull.Value),
@@ -114,8 +115,9 @@ namespace PCTP.Modules.XuatKho.Repositories
 
                 ExecuteNonQuery(
                     @"INSERT INTO FVN_HangChoGiaoPickDetail
-                      (SiteCode, HangChoGiaoId, SlotIdNguon, ItemCode, PartNo, LotNo, Quantity, TemCode, QrData, ImportDate, PhieuStatus)
-                      VALUES (@site, @id, @slot, @item, @item, @lot, @qty, @tem, @qr, @date, @status)",
+                      (SiteCode, HangChoGiaoId, SlotIdNguon, ItemCode, PartNo, LotNo, Quantity, TemCode, QrData, ImportDate, PhieuStatus, MaterialLotId)
+                      VALUES (@site, @id, @slot, @item, @item, @lot, @qty, @tem, @qr, @date, @status,
+                              dbo.ufn_FVN_ResolveMaterialLotId(@site, @item, @lot, 1))",
                     new SqlParameter("@id", hangChoGiaoId),
                     new SqlParameter("@slot", slotId),
                     new SqlParameter("@item", lot.ItemCode),

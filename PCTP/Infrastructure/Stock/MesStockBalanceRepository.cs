@@ -40,15 +40,21 @@ namespace PCTP.Infrastructure.Stock
             string lot = lotNo.Trim();
 
             object id = ExecuteScalar(@"
-DECLARE @id bigint;
-SELECT @id = MaterialLotId
-FROM MES.FVN_MaterialLot WITH (UPDLOCK, HOLDLOCK)
-WHERE SiteCode = @site AND PartNo = @part AND LotNo = @lot;
-IF @id IS NULL AND @create = 1
+DECLARE @id bigint, @created bit = 0;
+IF @create = 1
 BEGIN
-    INSERT INTO MES.FVN_MaterialLot (SiteCode, PartNo, LotNo, LotType, LotStatus, SourceSystem, SourceReference)
-    VALUES (@site, @part, @lot, 'FG', 'AVAILABLE', 'PCTP', N'PCTP receiving');
-    SET @id = SCOPE_IDENTITY();
+    -- Chuẩn tạo LOT (migration 129): kiểm Site/PartNo (IFS)/LotNo rồi tạo trong transaction hiện tại.
+    -- @EnforceLotType = 0: LOT đã có (WIP/FG/PACK) vẫn được dùng như trước; chỉ LOT MỚI mới bị kiểm tra.
+    EXEC MES.usp_FVN_MaterialLot_Ensure
+        @SiteCode = @site, @PartNo = @part, @LotNo = @lot, @LotType = 'FG',
+        @SourceSystem = 'PCTP', @SourceReference = N'PCTP receiving', @EnforceLotType = 0,
+        @MaterialLotId = @id OUTPUT, @WasCreated = @created OUTPUT;
+END
+ELSE
+BEGIN
+    SELECT @id = MaterialLotId
+    FROM MES.FVN_MaterialLot WITH (UPDLOCK, HOLDLOCK)
+    WHERE SiteCode = @site AND PartNo = @part AND LotNo = @lot;
 END
 SELECT @id;",
                 new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site },

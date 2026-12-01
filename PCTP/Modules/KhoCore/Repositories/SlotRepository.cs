@@ -502,9 +502,10 @@ WHERE SiteCode=@site AND SlotId = @SlotId;";
 
             const string sql = @"
 INSERT INTO dbo.FVN_SlotLot
-    (SiteCode, SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate, PhieuStatus)
+    (SiteCode, SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate, PhieuStatus, MaterialLotId)
 VALUES
-    (@site, @SlotId, @ItemCode, @LotNo, @Quantity, @TemCode, @QrData, @ImportDate, GETDATE(), @PhieuStatus);";
+    (@site, @SlotId, @ItemCode, @LotNo, @Quantity, @TemCode, @QrData, @ImportDate, GETDATE(), @PhieuStatus,
+     dbo.ufn_FVN_ResolveMaterialLotId(@site, @ItemCode, @LotNo, 1));";
 
             ExecuteNonQuery(sql,
                 SiteParam(),

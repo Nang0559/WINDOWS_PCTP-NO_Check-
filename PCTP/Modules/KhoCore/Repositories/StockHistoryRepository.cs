@@ -52,7 +52,8 @@ namespace PCTP.Modules.KhoVatLy.Repositories
                 ToSlotId,
                 QrData,
                 MaPhieu,
-                PerformedBy
+                PerformedBy,
+                MaterialLotId
             )
             VALUES
             (
@@ -67,7 +68,8 @@ namespace PCTP.Modules.KhoVatLy.Repositories
                 @ToSlotId,
                 @QrData,
                 @MaPhieu,
-                @PerformedBy
+                @PerformedBy,
+                dbo.ufn_FVN_ResolveMaterialLotId(@site, @ItemCode, @LotNo, 1)
             );";
 
             ExecuteNonQuery(
