@@ -28,7 +28,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             RequireTableName(templateTable, nameof(templateTable));
             if (string.Equals(viewTable, templateTable, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Bảng snapshot VIEW không được trùng bảng TMP dùng chung.");
-            _repository.EnsureViewTable(viewTable, templateTable);
+            _repository.ValidateViewTable(viewTable, templateTable);
         }
 
         public DataTable LoadViewSnapshot(
