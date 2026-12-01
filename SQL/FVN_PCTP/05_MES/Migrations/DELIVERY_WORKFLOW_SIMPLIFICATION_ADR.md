@@ -103,3 +103,62 @@ Use normalized DeliveryKind/OrderSource/LabelProfile fields instead of boolean c
 - Two simultaneous shipment confirmations cannot overdraw canonical inventory; duplicate command is idempotent.
 - New customer can be configured without adding a table or code branch.
 - All order/customer part references resolve to one factory PartNo; no guessing when cross-reference is ambiguous.
+
+
+
+## HVN-PGH compatibility decision — retain profile, remove storage coupling
+
+Date: 2026-12-01
+Status: Approved direction for implementation; runtime migration is not yet complete.
+
+The current delivery UI is shared with the existing HVN-PGH architecture and depends on customer configuration. Therefore, do **not** delete or bypass the customer configuration table as a first step. Preserve the existing profile and its values during migration, but progressively change its responsibility from physical-storage configuration to business delivery profile.
+
+### Three-layer boundary
+
+1. **Customer Delivery Profile (master data)** — customer identity, enabled delivery kinds, order source, customer-part mapping policy, required PO/release/pick checks, label profile and only genuinely customer-specific business policies.
+2. **HVN-PGH Delivery Adapter (compatibility boundary)** — reads existing HVN-PGH order/configuration data and maps it into canonical delivery DTOs. It is the only layer allowed to know legacy column/table layout during the transition. Do not let UI or MES core resolve customer-specific table names.
+3. **MES Delivery Core** — session, scan, allocation, preflight, shipment confirmation and inventory posting. It uses canonical tables/procedures and Site + Customer + DeliveryKind + SessionId.
+
+### Keep for compatibility; migrate out of profile
+
+Keep the customer configuration record and current HVN-PGH settings operational while adapter coverage is incomplete. Map legacy values to typed fields such as CustomerNo, DeliveryKind, OrderSource, CustomerPartMappingPolicy, LabelProfile, RequirePoRelease, RequirePick and enabled workflow policies.
+
+The following are transitional adapter concerns and must not remain business-profile fields after migration: TMP/DOCQR physical table names, host-derived view-table prefixes/names, physical table variants for MP/SP/GiaoDB, SQL object names, and client hostname. Store these in a fixed adapter implementation or a centrally deployed compatibility mapping if absolutely required; never accept arbitrary runtime table names from a customer row. Any unavoidable dynamic SQL must use a server-owned allowlist of object names and validated identifiers, not user/customer input.
+
+### Stations and view clients
+
+- A view client queries canonical session state by DeliverySessionId and is read-only by default; it does not create or initialize a host-specific table.
+- A scanner station sends a Scan command to the active session. It does not choose a customer table or hold authoritative FIFO state.
+- Writer exclusivity, if needed during rollout, is a server-side lease scoped to Site + DeliverySessionId + scan stream and enforced with RBAC. It is not a customer-profile flag and is not a view-client lock.
+- Keep existing machine registration/heartbeat temporarily if required for safe rollout. Remove only after the replacement lease and permission checks pass multi-client tests.
+
+### Compatibility-first migration sequence
+
+1. Add typed profile fields and an adapter interface without removing the current configuration schema.
+2. Implement IHvnPghDeliveryAdapter (or equivalent) to load legacy order/configuration data and return canonical order/line records.
+3. Add/verify canonical DeliverySessionId on commands and read model; migrate existing session-scoped procedures incrementally.
+4. Change view screen to read canonical session state. Remove view-host table creation only after all callers are moved.
+5. Change scanner screen to submit idempotent scan commands against the same session.
+6. Move scan validation and allocation authority from RAM to persisted server state; RAM may cache display state only.
+7. Replace customer table selection with DeliveryKind/OrderSource discriminators in repositories/procedures.
+8. Convert confirm to one transaction: idempotency claim, allocation revalidation, canonical MES ISSUE posting, shipment record and transaction references.
+9. Run dependency search and tests; then retire legacy profile columns, machine locks and physical tables in separate cleanup migrations.
+
+### Migration safety rules
+
+- Do not drop or rename the current customer configuration table while HVN-PGH UI still reads it.
+- Do not create or alter tables from form/scanner/view startup.
+- Do not perform a second quantity write to StockTP/SlotLot after MES movement posting.
+- Do not use an in-memory FIFO cache as stock authority.
+- Do not mark a shipment complete unless canonical inventory posting and shipment state commit atomically.
+- A new customer should be onboarded through profile + part cross-reference + order adapter configuration, not new physical tables or customer-specific UI branches.
+
+### Acceptance criteria for HVN-PGH
+
+- Existing HVN-PGH configuration still loads and its order source remains readable through the adapter.
+- Opening View on a clean migrated database executes no DDL and does not acquire a scan writer lease.
+- Scanner and View display the same DeliverySessionId and persisted scan/allocation state across machines.
+- Duplicate scan and duplicate confirm are idempotent.
+- Concurrent shipment confirmation cannot overdraw canonical available balance.
+- A new customer can be configured without adding a host-specific table or changing MES core code.
+
