@@ -73,6 +73,25 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             bool useGiaoDbTables = isGiaoDb && _cfg.Delivery.CoConfigGiaoDB;
             if (useGiaoDbTables) isSP = false;
 
+            // Explicit MES cutover switch. When enabled, the legacy CapNhapKho/CapNhapKhoHTN/
+            // CapNhapKhoSP stored-procedure path is not reached; migration 119 owns the atomic
+            // stock/LOT/QR/ledger confirmation. Its preflight is authoritative and fail-closed.
+            string mesEngine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "").Trim();
+            if (string.Equals(mesEngine, "SP", StringComparison.OrdinalIgnoreCase))
+            {
+                string deliveryKind = useGiaoDbTables ? "DB" : (isSP ? "SP" : "NORMAL");
+                string qrStream = useGiaoDbTables ? "DB" : "MAIN";
+                var session = AuthorizationGuard.DemandActionAndScope(
+                    "SHIPPING.DISPATCH", "CONFIRM", "SITE", _stockMovement.SiteCode, _stockMovement.SiteCode);
+                var result = _phieuRepo.ConfirmStockMes(deliveryKind, _cfg.CustomerNo, qrStream, session.ActorCode);
+                if (result == null || !result.Success)
+                    throw new InvalidOperationException(result == null
+                        ? "MES delivery confirmation returned no result."
+                        : (result.Message ?? "MES delivery confirmation was rejected."));
+                _bus.Publish(new KhoUpdatedEvent(result.CommittedQuantity, new DataTable()));
+                return;
+            }
+
             string tmpTable = _cfg.Delivery.GetTmpTable(isSP, useGiaoDbTables);
             string docQrTable = _cfg.Delivery.GetDocQRTable(isSP, useGiaoDbTables);
 
