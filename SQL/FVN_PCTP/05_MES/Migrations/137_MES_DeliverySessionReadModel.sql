@@ -24,7 +24,7 @@ BEGIN
             CONSTRAINT DF_FVN_DeliverySession_Id DEFAULT NEWSEQUENTIALID(),
         SiteCode nvarchar(30) NOT NULL,
         CustomerNo nvarchar(30) NOT NULL,
-        DeliveryKind varchar(20) NOT NULL,
+        DeliveryMode varchar(20) NOT NULL,
         OrderSource varchar(20) NOT NULL,
         SessionDate date NOT NULL,
         DeliveryHour nvarchar(100) NULL,
@@ -37,14 +37,14 @@ BEGIN
         ClosedAtUtc datetime2(3) NULL,
         RowVersion rowversion NOT NULL,
         CONSTRAINT PK_FVN_DeliverySession PRIMARY KEY(DeliverySessionId),
-        CONSTRAINT CK_FVN_DeliverySession_Kind CHECK(DeliveryKind IN('NORMAL','SP','DB','CUSTOMER')),
+        CONSTRAINT CK_FVN_DeliverySession_Kind CHECK(DeliveryMode IN('MP','SP')),
         CONSTRAINT CK_FVN_DeliverySession_Source CHECK(OrderSource IN('IFS','TABLE_ORDER','GIAODB','UPLOAD')),
         CONSTRAINT CK_FVN_DeliverySession_Status CHECK(SessionStatus IN('OPEN','PREPARING','CONFIRMED','CLOSED','CANCELLED')),
         CONSTRAINT FK_FVN_DeliverySession_Site FOREIGN KEY(SiteCode) REFERENCES dbo.FVN_PCTPSite(SiteCode)
     );
     CREATE INDEX IX_FVN_DeliverySession_Scope
       ON MES.FVN_DeliverySession(SiteCode,CustomerNo,SessionDate,SessionStatus)
-      INCLUDE(DeliveryKind,OrderSource,DeliveryHour,CreatedAtUtc);
+      INCLUDE(DeliveryMode,OrderSource,DeliveryHour,CreatedAtUtc);
 END;
 GO
 
@@ -107,7 +107,7 @@ GO
 ALTER PROCEDURE MES.usp_FVN_DeliverySession_Create
     @SiteCode nvarchar(30),
     @CustomerNo nvarchar(30),
-    @DeliveryKind varchar(20),
+    @DeliveryMode varchar(20),
     @OrderSource varchar(20),
     @SessionDate date,
     @CreatedBy nvarchar(128),
@@ -122,8 +122,8 @@ BEGIN
     SET @CreatedBy=LTRIM(RTRIM(ISNULL(@CreatedBy,N'')));
     IF @SiteCode=N'' OR @CustomerNo=N'' OR @CreatedBy=N'' OR @SessionDate IS NULL
         THROW 58203,N'Thiếu Site, khách hàng, ngày giao hoặc người tạo phiên.',1;
-    IF @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
-        THROW 58204,N'DeliveryKind không hợp lệ.',1;
+    IF @DeliveryMode NOT IN('MP','SP')
+        THROW 58204,N'DeliveryMode không hợp lệ.',1;
     IF @OrderSource NOT IN('IFS','TABLE_ORDER','GIAODB','UPLOAD')
         THROW 58205,N'OrderSource không hợp lệ.',1;
     IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
@@ -131,9 +131,9 @@ BEGIN
 
     SET @DeliverySessionId=NEWID();
     INSERT MES.FVN_DeliverySession
-      (DeliverySessionId,SiteCode,CustomerNo,DeliveryKind,OrderSource,SessionDate,DeliveryHour,CreatedBy)
+      (DeliverySessionId,SiteCode,CustomerNo,DeliveryMode,OrderSource,SessionDate,DeliveryHour,CreatedBy)
     VALUES
-      (@DeliverySessionId,@SiteCode,@CustomerNo,@DeliveryKind,@OrderSource,@SessionDate,NULLIF(@DeliveryHour,N''),@CreatedBy);
+      (@DeliverySessionId,@SiteCode,@CustomerNo,@DeliveryMode,@OrderSource,@SessionDate,NULLIF(@DeliveryHour,N''),@CreatedBy);
     SELECT @DeliverySessionId AS DeliverySessionId;
 END;
 GO
@@ -184,7 +184,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     IF @DeliverySessionId IS NULL THROW 58212,N'DeliverySessionId bắt buộc.',1;
-    SELECT s.DeliverySessionId,s.SiteCode,s.CustomerNo,s.DeliveryKind,s.OrderSource,
+    SELECT s.DeliverySessionId,s.SiteCode,s.CustomerNo,s.DeliveryMode,s.OrderSource,
            s.SessionDate,s.DeliveryHour,s.SessionStatus,s.CreatedBy,s.CreatedAtUtc,
            l.DeliverySessionLineId,l.SourceLineKey,l.CustomerPartNo,l.CatalogNo,l.FactoryPartNo,
            l.Description,l.Uom,l.RequiredQty,l.AllocatedQty,l.ShippedQty,l.DueAt,l.LineStatus
