@@ -278,6 +278,14 @@ namespace PCTP.Presentation.Presenters
 
         private void OnQRCodeSubmitted(object sender, string rawQr)
         {
+            if (_c.ActiveDeliveryExecutionSession != null)
+            {
+                _v.ClearQRInput();
+                _c.RunOnUi(() => _c.PhieuView.ShowWarning(
+                    "Phiên này đang dùng MES Delivery Session. Scan bằng nút Mở MES Session; không ghi QR vào DOCQR legacy."));
+                return;
+            }
+
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
             {
                 _v.ClearQRInput();
