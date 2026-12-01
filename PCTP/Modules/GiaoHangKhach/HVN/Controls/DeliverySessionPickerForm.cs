@@ -30,7 +30,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 48 };
             var choose = new Button { Text = "Mở session", Width = 130, Height = 30, Anchor = AnchorStyles.Right | AnchorStyles.Top, Left = 790, Top = 8 };
             var cancel = new Button { Text = "Hủy", Width = 90, Height = 30, Anchor = AnchorStyles.Right | AnchorStyles.Top, Left = 930, Top = 8, DialogResult = DialogResult.Cancel };
-            choose.Click += (s, e) => { ReadSelection(); if (_selected.HasValue) DialogResult = DialogResult.OK; };
+            choose.Click += (s, e) => { ReadSelection(); if (_selected != null) DialogResult = DialogResult.OK; };
             footer.Controls.Add(choose);
             footer.Controls.Add(cancel);
             Controls.Add(_grid);
