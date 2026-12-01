@@ -323,11 +323,29 @@ ORDER BY
             return DbValueHelper.SafeInt(raw);
         }
 
+        /// <summary>
+        /// Replaces the legacy scalar function dbo.ufn_QRcode_ADD_CMD_MANG(), which does not exist in FVN_PCTP (Msg 4121).
+        /// Same rule, evaluated on the staging table of the active delivery stream and the canonical, Site-scoped QR stream:
+        /// 1 = a line without LOT whose FCC part already has a QR row; 2 = every line has a LOT but one is not OK; 0 = otherwise.
+        /// The Giao DB stream (staging table name ending in DB) reads dbo.FVN_DocQrCodeDb, every other stream dbo.FVN_DocQrCode.
+        /// Table names are validated by <see cref="PhieuSqlExecutor.ValidateTableName"/>; the Site comes from the ambient Site context.
+        /// </summary>
         public bool CheckCoMaNG(string tenBan)
         {
-            object raw = Db.ExecuteScalar("SELECT dbo.ufn_QRcode_ADD_CMD_MANG()");
-            string value = raw?.ToString() ?? "0";
-            return int.TryParse(value, out int result) && (result == 1 || result == 2);
+            Db.ValidateTableName(tenBan);
+            string qrTable = tenBan.TrimEnd().EndsWith("DB", StringComparison.OrdinalIgnoreCase)
+                ? "FVN_DocQrCodeDb" : "FVN_DocQrCode";
+            DataTable dt = LoadData($@"
+SELECT CASE
+         WHEN EXISTS (SELECT 1 FROM [{tenBan}] t WITH (NOLOCK)
+                      WHERE ISNULL(t.LOT, '') = ''
+                        AND EXISTS (SELECT 1 FROM dbo.[{qrTable}] d WITH (NOLOCK)
+                                    WHERE d.SiteCode = @site AND d.MAHANGFCC = t.MAHANG)) THEN 1
+         WHEN NOT EXISTS (SELECT 1 FROM [{tenBan}] WITH (NOLOCK) WHERE ISNULL(LOT, '') = '')
+          AND EXISTS (SELECT 1 FROM [{tenBan}] WITH (NOLOCK) WHERE ISNULL([STATUS], '') <> 'OK') THEN 2
+         ELSE 0 END AS Gt;");
+            int result = dt != null && dt.Rows.Count > 0 ? DbValueHelper.SafeInt(dt.Rows[0]["Gt"]) : 0;
+            return result == 1 || result == 2;
         }
 
         /// <summary>Legacy signature retained for callers; now performs the same customer-scoped IFS/MES FCC validation.</summary>

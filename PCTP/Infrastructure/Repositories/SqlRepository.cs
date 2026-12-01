@@ -104,10 +104,10 @@ namespace PCTP.Infrastructure.Repositories
             return kq?.ToString() ?? "";
         }
 
+        [Obsolete("dbo.ufn_QRcode_ADD_CMD_MANG does not exist in FVN_PCTP. Use IPhieuValidationRepository.CheckCoMaNG(tenBan).")]
         public int GetAddCmdMang()
         {
-            object kq = ExecuteScalar("SELECT dbo.ufn_QRcode_ADD_CMD_MANG()");
-            return int.TryParse(kq?.ToString(), out int result) ? result : 0;
+            throw new NotSupportedException("dbo.ufn_QRcode_ADD_CMD_MANG was retired; use IPhieuValidationRepository.CheckCoMaNG.");
         }
 
         public PhieuMeta GetPhieuMeta()
