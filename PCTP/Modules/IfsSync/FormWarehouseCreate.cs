@@ -69,7 +69,7 @@ namespace PCTP.Modules.IfsSync
             _lookArea.Properties.DisplayMember = "AreaName";
             _lookArea.Properties.Columns.Clear();
             _lookArea.Properties.Columns.Add(new LookUpColumnInfo("AreaName", "Khu vực"));
-            _lookArea.EditValue = "FG";
+            _lookArea.EditValue = null;
             Controls.Add(_lookArea);
 
             Controls.Add(new LabelControl { Text = "Kho IFS (bắt buộc)", Left = labelLeft, Top = 102 });
@@ -96,7 +96,7 @@ namespace PCTP.Modules.IfsSync
             _hint.Left = labelLeft; _hint.Top = 220; _hint.Width = 528; _hint.Height = 56;
             _hint.AutoSizeMode = LabelAutoSizeMode.None;
             _hint.Appearance.ForeColor = Color.FromArgb(70, 85, 100);
-            _hint.Text = "Kho gắn đúng một Kho IFS của Site; Location chọn trong các Location của Kho IFS đó (có thể chọn sau ở màn Map Kho). "
+            _hint.Text = "Kho thuộc một khu vực PART / WIP / FG và gắn đúng một Kho IFS của Site; Location chọn trong các Location của Kho IFS đó. "
                        + "Rack / Slot khai báo ở màn Đăng ký Rack, chọn Kho đã khai báo ở đây.";
             Controls.Add(_hint);
 
