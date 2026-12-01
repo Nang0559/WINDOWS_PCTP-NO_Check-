@@ -207,3 +207,11 @@ Added `MES.usp_FVN_Delivery_ScanAndAllocate`:
 
 This is the first delivery runtime operation wired to the durable session/allocation model. It is not the complete delivery cutover: the caller must still resolve legacy/customer QR formats into the session line; the legacy order loader and View/scanner UI remain; Preflight and Confirm are not yet session-native. Confirm must release reservation and post ISSUE through 025 atomically, retaining the transaction ID on the allocation. No SQL execution/build validation was performed.
 
+## Session-native preflight and confirmation (migrations 140-141)
+
+Migration 140 adds a location-native PCTP posting adapter that accepts `LocationNo` directly, validates it against active IFS location master data and delegates to the canonical `MES.usp_PostInventoryMovement`. This is a SlotId-free sibling of the original migration 025 adapter, which remains for legacy callers. The same migration adds read-only `MES.usp_FVN_Delivery_Preflight` and exposes a decision output for atomic confirmation.
+
+Migration 141 adds `MES.usp_FVN_Delivery_Confirm`. In one transaction it locks the session, runs preflight, releases each reserved quantity, posts canonical ISSUE with a stable allocation idempotency key, records `InventoryTransactionId`, marks allocations/scans/lines and closes the session. A repeated confirm on a CONFIRMED session returns the posted rows without re-posting.
+
+This completes a **SQL-side session Scan → FIFO reserve → Preflight → Confirm path**, but not the application cutover. The typed repository now exposes `ScanAndAllocate`, `Preflight` and `Confirm`, yet no existing View/scanner/order loader has been wired to those methods in this step. The old 119 flow, TMP/DOCQR order sources, host snapshot and machine-lock mechanism remain until the adapter and UI are migrated. The SQL has not been executed against SQL Server and the WinForms project has not been built; treat these as committed source, not runtime-validated production code.
+
