@@ -28,6 +28,14 @@ public sealed class FvnDeliveryPendingGateContractTests
     }
 
     [Fact]
+    public void CanonicalGate_matches_qr_to_staged_customer_part_not_factory_label_code()
+    {
+        string source = Read();
+        Assert.Contains("q.MAHANGHVN=@customerPart", source);
+        Assert.DoesNotContain("q.MAHANGFCC=@customerPart", source);
+    }
+
+    [Fact]
     public void CanonicalGate_does_not_mutate_legacy_delivery_or_stock_tables()
     {
         string source = Read();
