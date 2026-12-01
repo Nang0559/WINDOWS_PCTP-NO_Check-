@@ -298,3 +298,22 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - The View mode is sticky: subsequent reloads route back to the active persisted session rather than silently falling through to TMP/hostname snapshots. The same toolbar command exits session mode and reloads legacy order source. Date and MP/SP drift are rejected with an explicit error; the returned server session date is also checked.
 - The client validates the returned session ID, SiteCode, CustomerNo and DeliveryMode before binding.
 - This is an explicit **session View screen path**, not automatic session discovery or session creation. User must supply a session ID already created on MES. Existing default order loading remains legacy until the order adapter/profile mapping is implemented and session creation is integrated. No SQL migration was run; no Windows build has yet confirmed the UI changes.
+
+
+## Session View grid contract corrections (source changes, SQL not yet applied)
+
+- Added `SessionViewGridMapper`: maps the session read model to legacy grid fields (`STT/GIOGIAO/MAHANG/TENHANG/DVT/SOLUONG/LOT/STATUS/STATUSDOC`) and exposes QR count/qty, allocated/shipped qty, shortage, LOT/location, FactoryPartNo/CatalogNo and source line key.
+- The presenter now maps the read model before binding; it no longer passes the MES schema directly to the legacy grid or calls `CheckCoLotChuaCNK` on the canonical schema.
+- Session View disables legacy write/scan/confirm buttons and skips QR header restore from TMP/snapshot.
+- `CheckCoLotChuaCNK` and `CheckCanCapNhapKho` are defensive when `LOT`/`STATUS` columns are missing.
+- Client rejects header-only/empty session rows; migration 143 changes the read model to `INNER JOIN` real lines and adds line-linked QR scans, allocated LOT/location and shortage.
+- Migration 138 adds nullable `DeliverySessionLineId` to scan rows; 139 writes it from the procedure's explicit line parameter; 143 backfills from unique allocation links and adds the FK/index.
+- Added unit/contract tests for mapper fields, empty/header-only rows, required columns, client Site/MP-SP identity, and migration read-model shape. These are source tests; they have not been executed here.
+- Migration 144 makes the canonical customer profile view active-only and denies public ALTER on the immutable audit table (TRUNCATE requires ALTER). Profile lookup already takes `OrderSource` explicitly; the PK is not ambiguous when the caller supplies that key.
+
+## Runtime creation boundary remains
+
+- The UI still asks for a persisted session GUID to open an existing session. Session creation is not yet automatically called from order loading.
+- The order adapter deliberately requires a trusted `CustomerPartNo → CatalogNo → FactoryPartNo` resolver. The current legacy order-loading path does not expose an approved resolver/profile binding that can be used without guessing that `MAHANG` equals one of those codes. I did not create sessions from an unverified code equivalence.
+- Scanner and confirm UI are still on legacy pathways; migration 143 only makes the read model ready to display scan/allocation details.
+- Migrations 143/144 have not been run on SQL Server; no Windows build or QC test execution has been confirmed.
