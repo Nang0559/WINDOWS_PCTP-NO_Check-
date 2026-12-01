@@ -61,6 +61,7 @@ BEGIN TRY
             CONSTRAINT FK_FVN_DeliveryScan_MaterialLot FOREIGN KEY(MaterialLotId)
                 REFERENCES MES.FVN_MaterialLot(MaterialLotId),
             CONSTRAINT UQ_FVN_DeliveryScan_SessionQrHash UNIQUE(DeliverySessionId,QrHash),
+            CONSTRAINT UQ_FVN_DeliveryScan_SessionScan UNIQUE(DeliverySessionId,DeliveryScanId),
             CONSTRAINT CK_FVN_DeliveryScan_Qty CHECK(ScanQty>=0),
             CONSTRAINT CK_FVN_DeliveryScan_Status CHECK
                 (ScanStatus IN('RECEIVED','ACCEPTED','REJECTED','ALLOCATED','POSTED'))
@@ -69,6 +70,24 @@ BEGIN TRY
             ON MES.FVN_DeliveryScan(DeliverySessionId,ScanStatus,DeliveryScanId)
             INCLUDE(FactoryPartNo,LotNo,MaterialLotId,ScanQty,ScannedAtUtc);
     END;
+
+    IF NOT EXISTS
+    (
+        SELECT 1 FROM sys.indexes
+        WHERE object_id=OBJECT_ID(N'MES.FVN_DeliverySessionLine')
+          AND name=N'UX_FVN_DeliverySessionLine_SessionLine'
+    )
+        CREATE UNIQUE INDEX UX_FVN_DeliverySessionLine_SessionLine
+            ON MES.FVN_DeliverySessionLine(DeliverySessionId,DeliverySessionLineId);
+
+    IF NOT EXISTS
+    (
+        SELECT 1 FROM sys.indexes
+        WHERE object_id=OBJECT_ID(N'MES.FVN_DeliverySession')
+          AND name=N'UX_FVN_DeliverySession_SessionSite'
+    )
+        CREATE UNIQUE INDEX UX_FVN_DeliverySession_SessionSite
+            ON MES.FVN_DeliverySession(DeliverySessionId,SiteCode);
 
     IF OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
     BEGIN
@@ -93,12 +112,12 @@ BEGIN TRY
             PostedAtUtc datetime2(3) NULL,
             RowVersion rowversion NOT NULL,
             CONSTRAINT PK_FVN_DeliveryAllocation PRIMARY KEY(DeliveryAllocationId),
-            CONSTRAINT FK_FVN_DeliveryAllocation_Session FOREIGN KEY(DeliverySessionId)
-                REFERENCES MES.FVN_DeliverySession(DeliverySessionId),
-            CONSTRAINT FK_FVN_DeliveryAllocation_Line FOREIGN KEY(DeliverySessionLineId)
-                REFERENCES MES.FVN_DeliverySessionLine(DeliverySessionLineId),
-            CONSTRAINT FK_FVN_DeliveryAllocation_Scan FOREIGN KEY(DeliveryScanId)
-                REFERENCES MES.FVN_DeliveryScan(DeliveryScanId),
+            CONSTRAINT FK_FVN_DeliveryAllocation_SessionSite FOREIGN KEY(DeliverySessionId,SiteCode)
+                REFERENCES MES.FVN_DeliverySession(DeliverySessionId,SiteCode),
+            CONSTRAINT FK_FVN_DeliveryAllocation_Line FOREIGN KEY(DeliverySessionId,DeliverySessionLineId)
+                REFERENCES MES.FVN_DeliverySessionLine(DeliverySessionId,DeliverySessionLineId),
+            CONSTRAINT FK_FVN_DeliveryAllocation_Scan FOREIGN KEY(DeliverySessionId,DeliveryScanId)
+                REFERENCES MES.FVN_DeliveryScan(DeliverySessionId,DeliveryScanId),
             CONSTRAINT FK_FVN_DeliveryAllocation_MaterialLot FOREIGN KEY(MaterialLotId)
                 REFERENCES MES.FVN_MaterialLot(MaterialLotId),
             CONSTRAINT FK_FVN_DeliveryAllocation_InventoryTxn FOREIGN KEY(InventoryTransactionId)
