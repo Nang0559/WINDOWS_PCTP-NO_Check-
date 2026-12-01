@@ -41,4 +41,6 @@ Apply in order after the existing delivery foundation:
 
 The canonical C# path is composed in `GiaoHangKhachModuleFactory` and exposed through `PhieuService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy)`. It validates staging and physical SlotLot allocations, posts through the MES inventory movement service, archives delivery rows and QR evidence, and commits them with the command ledger atomically.
 
-**Boundary:** the existing legacy `CapNhapKho` button and legacy QR scanner are not yet switched to this canonical path; they still use the old QR tables/procedure until the UI scan/order-loading integration is migrated. Do not claim the old UI has been retired by applying these SQL migrations alone. No procedure in migrations 113-115 directly updates STOCKTP or SlotLot.
+4. `116_MES_CanonicalDeliveryQrScannerBridge.sql` — canonical QR insert/pair/delete/quantity procedures and upgrade of the installed TakeLot customer-part filter.
+
+**Cutover:** the standard IFS MP/SP QR session stages the exact filtered order rows with their existing scanner STT, mirrors QR scan writes to canonical FVN QR storage while retaining the legacy grid row in the same transaction, and routes the old `CapNhapKho` button to the MES command/stock movement handler. Gear/YMVN, uploaded/table-order and Giao DB sessions remain on their separate legacy workflows. Migrations 113-116 do not directly update STOCKTP or SlotLot; stock posting remains through `IStockMovementService`.
