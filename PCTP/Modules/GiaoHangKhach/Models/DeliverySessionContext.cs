@@ -18,10 +18,13 @@ namespace PCTP.Modules.GiaoHangKhach.Models
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode bắt buộc.", nameof(siteCode));
             if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo bắt buộc.", nameof(customerNo));
             if (string.IsNullOrWhiteSpace(deliveryMode)) throw new ArgumentException("DeliveryMode bắt buộc.", nameof(deliveryMode));
+            var normalizedMode = deliveryMode.Trim().ToUpperInvariant();
+            if (normalizedMode != "MP" && normalizedMode != "SP")
+                throw new ArgumentException("DeliveryMode chỉ nhận MP hoặc SP.", nameof(deliveryMode));
             DeliverySessionId = deliverySessionId;
             SiteCode = siteCode.Trim();
             CustomerNo = customerNo.Trim();
-            DeliveryMode = deliveryMode.Trim().ToUpperInvariant();
+            DeliveryMode = normalizedMode;
             SessionDate = sessionDate.Date;
         }
     }
