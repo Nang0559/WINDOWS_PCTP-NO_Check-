@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `820915772b9d3a8f7b14eba4b87bdc32adb3af8f`
+Last reviewed source commit before this status update: `6fe4bb46bf2f9da2c04be847c7768e1f5dfbd31c`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -342,10 +342,19 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - Automatic session creation requires an exact active profile (`Site + Customer + MP/SP + OrderSource`) and the approved IFS resolver. Profile/mapping failures are surfaced as a load warning; no partial session is created and no code is guessed.
 - Explicitly exiting a View session suppresses session auto-creation for that one source reload, so the View does not immediately re-enter the session it just exited. View fallback grids remain read-only.
 - The coordinator now calls the exact active profile procedure before creating session+lines; until the profile worksheet is applied for Site/Customer/MP-SP/OrderSource, auto creation intentionally returns a visible warning and does not use defaults.
-- The QR terminal's MES execution-mode latch remains active after confirmation. A confirmed session is cleared from the active ID and the next MES action lists only OPEN/PREPARING sessions; legacy DOCQR/Hoàn Thành/Cập Nhập Kho remain blocked.
+- The QR terminal's MES execution-mode latch remains active after confirmation. A confirmed session is cleared from the active ID and the next MES action lists only OPEN/PREPARING sessions; legacy DOCQR/Hoàn Thành/Cập Nhập Kho remain blocked. The QR action bar now exposes MES Session Scan/Confirm directly, and the normal legacy action bar is replaced by a session-only bar while execution mode is active.
+- Migration 146 now repeats the exact active-profile check inside `MES.usp_FVN_DeliverySession_Create`; the application pre-check is not the only guard.
 - QR station fresh source loads can create and retain an execution session. The existing `Mở MES Session` action opens the session picker/execution form. Legacy DOCQR input, legacy `Hoàn Thành`, and legacy `Cập Nhập Kho` are blocked once the QR station enters MES execution mode; the session form calls ScanAndAllocate, Preflight and Confirm/Post.
 - Session execution mode remains latched after successful confirm so a confirmed session cannot fall back to legacy writers; the next session action opens the OPEN/PREPARING picker.
 - The separate direct GiaoDB load button and other legacy workflows are not yet fully redirected to this session coordinator; that remains a distinct source adapter/cutover task.
 - QR scan quantity is currently entered in the MES execution form. The label-specific QR quantity parser has not been validated/connected, so production use must not assume a scanned label means quantity 1.
 
 Source only: migration 145 and UI/service code are committed, but no SQL 143–145 execution, Windows build, or QC test result has been confirmed.
+
+
+## Current source verification summary
+
+- Canonical stock legacy-reference guard has succeeded on source commits through `82091577`; the run for later commits is pending/in progress.
+- Windows self-hosted build remains queued on an earlier source commit and has not completed successfully. The latest code has not been compiled here.
+- `pctp-schema-5-runs.yml` is marked failed on recent commits; GitHub's jobs endpoint returns zero jobs, so no SQL test diagnosis or successful migration execution can be claimed.
+- Migrations 143–146 are source-only and must be applied in order after the existing prerequisites; profile worksheet rows must be explicitly configured before automatic session creation succeeds.
