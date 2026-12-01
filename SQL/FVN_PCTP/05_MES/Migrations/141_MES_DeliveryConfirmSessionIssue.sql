@@ -64,7 +64,8 @@ BEGIN
 
         EXEC MES.usp_FVN_Delivery_Preflight
             @DeliverySessionId=@DeliverySessionId,
-            @CanConfirm=@CanConfirm OUTPUT;
+            @CanConfirm=@CanConfirm OUTPUT,
+            @EmitDetails=0;
 
         IF ISNULL(@CanConfirm,0)=0
             THROW 58442,N'Delivery preflight failed. Read preflight issues before confirming.',1;
