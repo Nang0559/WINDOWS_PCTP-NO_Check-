@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Reviewed branch tip before this register update: `80a49b6b58398219bb8566b6cee00af4c4e4bd4f`
+Reviewed branch tip before this register update: `12604d32ba98b57ce463a11b3055a02f893fbd29`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -266,4 +266,4 @@ Migration versions 130 and 131 are intentionally unassigned/reserved in this bra
 
 ## CI guard against legacy-reference growth
 
-Added `.github/workflows/canonical-stock-legacy-growth.yml` and `.github/scripts/check-canonical-stock-legacy-growth.ps1`. The check compares added and removed occurrences of `FVN_STOCKTP`, `vFVN_STOCKTP`, `FVN_SlotLot` and `SlotLotId` in changed C#/SQL/project files; it fails when a change increases the total occurrence count for any token. This is a growth guard, not proof that every existing reference is safe or that runtime has migrated. The guard was committed to the branch; its first GitHub Actions execution is still required to validate the workflow in CI.
+Added `.github/workflows/canonical-stock-legacy-growth.yml` and `.github/scripts/check-canonical-stock-legacy-growth.ps1`. The check compares added and removed occurrences of `FVN_STOCKTP`, `vFVN_STOCKTP`, `FVN_SlotLot` and `SlotLotId` in C#/SQL/project changes against reviewed baseline `a79732651450696762b9899b21f5906bba3f89c9`; it fails when the branch increases the total occurrence count for any token. The fixed baseline avoids flagging legacy references already present in the long-running feature branch. This is a growth guard, not proof that every existing reference is safe or that runtime has migrated. Its first GitHub Actions execution still needs to be checked.
