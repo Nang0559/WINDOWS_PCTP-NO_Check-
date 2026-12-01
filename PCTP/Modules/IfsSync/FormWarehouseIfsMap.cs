@@ -25,6 +25,7 @@ namespace PCTP.Modules.IfsSync
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _view;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
+        private readonly LookUpEdit _areaToAssign = new LookUpEdit();
 
         private static bool CanEdit
         {
@@ -71,13 +72,31 @@ namespace PCTP.Modules.IfsSync
             var unmap = Button("Gỡ map", 90, (s, e) => UnmapSelected());
             var create = Button("Tạo Kho từ Kho IFS…", 170, (s, e) => CreateFromIfs());
             var declare = Button("Khai báo Kho mới…", 150, (s, e) => DeclareWarehouse());
+            var assignArea = Button("Gán khu vực", 110, (s, e) => SetAreaForSelected());
+            var areaList = new DataTable();
+            areaList.Columns.Add("AreaCode", typeof(string));
+            areaList.Columns.Add("AreaName", typeof(string));
+            areaList.Rows.Add("PART", "PART - Kho linh kiện");
+            areaList.Rows.Add("WIP", "WIP - Kho sản xuất");
+            areaList.Rows.Add("FG", "FG - Kho thành phẩm");
+            _areaToAssign.Properties.DataSource = areaList;
+            _areaToAssign.Properties.ValueMember = "AreaCode";
+            _areaToAssign.Properties.DisplayMember = "AreaName";
+            _areaToAssign.Properties.NullText = "Chọn Area";
+            _areaToAssign.Properties.ShowHeader = false;
+            _areaToAssign.Properties.Columns.Add(new LookUpColumnInfo("AreaName", "Khu vực"));
+            _areaToAssign.Width = 150;
+            _areaToAssign.Height = 30;
+            _areaToAssign.EditValue = "FG";
             string tip = CanEdit ? null : "Bạn chỉ có quyền xem; cần " + IfsMapCenterRepository.WarehouseMapFunctionCode + " / EDIT.";
-            foreach (SimpleButton b in new[] { declare, map, location, unmap, create, sync })
+            foreach (SimpleButton b in new[] { declare, map, location, unmap, create, sync, assignArea })
             {
                 b.Enabled = CanEdit;
                 if (tip != null) b.ToolTip = tip;
                 bar.Controls.Add(b);
             }
+            _areaToAssign.Enabled = CanEdit;
+            bar.Controls.Add(_areaToAssign);
             map.ToolTip = map.ToolTip ?? "Chọn một Kho PCTP rồi chọn Kho IFS tương ứng.";
             declare.ToolTip = declare.ToolTip ?? "Khai báo một Kho PCTP mới của Site, gắn ngay Kho IFS + Location IFS (không tạo Kho chỉ có tên).";
             create.ToolTip = create.ToolTip ?? "Tạo Kho PCTP cho Kho IFS chưa có Kho (xem trước danh sách trước khi tạo).";
@@ -131,11 +150,11 @@ namespace PCTP.Modules.IfsSync
                         : "Kho IFS đã ngừng";
                 }
                 _grid.DataSource = table.DefaultView;
-                Caption("WarehouseName", "Kho PCTP"); Caption("IfsWarehouseCode", "Kho IFS"); Caption("IfsDescription", "Mô tả Kho IFS");
+                Caption("WarehouseName", "Kho PCTP"); Caption("AreaCode", "Khu vực"); Caption("AreaName", "Tên khu vực"); Caption("IfsWarehouseCode", "Kho IFS"); Caption("IfsDescription", "Mô tả Kho IFS");
                 Caption("RackCount", "Số Rack"); Caption("SlotCount", "Số Slot"); Caption("IfsLocationCount", "Số Location IFS");
                 Caption("IfsLocationNo", "Location IFS của Kho"); Caption("IfsLocationDescription", "Mô tả Location");
                 Caption("StatusText", "Trạng thái Kho IFS"); Caption("LocationStatusText", "Trạng thái Location");
-                foreach (string hidden in new[] { "SiteCode", "WarehouseId", "MapStatus", "LocationMapStatus", "SlotLocationCount" })
+                foreach (string hidden in new[] { "SiteCode", "WarehouseId", "AreaName", "MapStatus", "LocationMapStatus", "SlotLocationCount" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _view.BestFitColumns();
                 SetStatus(table.Rows.Count == 0
@@ -270,6 +289,32 @@ namespace PCTP.Modules.IfsSync
                 if (dialog.ShowDialog(this) != DialogResult.OK || combo.EditValue == null) return null;
                 return Convert.ToString(combo.EditValue);
             }
+        }
+
+        private void SetAreaForSelected()
+        {
+            if (!CanEdit) return;
+            DataRow row = Current();
+            if (row == null || Cell(row, "WarehouseId").Length == 0)
+            {
+                SetStatus("Chọn một Kho PCTP để gán khu vực.", true);
+                return;
+            }
+            string warehouseName = Cell(row, "WarehouseName");
+            if (warehouseName == "KHO_AO_NHAP_LOAT" || warehouseName == "KHO_AO_PART" || warehouseName == "KHO_AO_WIP")
+            {
+                SetStatus("A0 là kho ảo hệ thống; không đổi AreaCode.", true);
+                return;
+            }
+            string area = Convert.ToString(_areaToAssign.EditValue);
+            if (string.IsNullOrWhiteSpace(area)) { SetStatus("Chọn AreaCode PART / WIP / FG.", true); return; }
+            try
+            {
+                _repository.SetWarehouseArea(_site, Convert.ToInt32(row["WarehouseId"]), area);
+                Reload();
+                SetStatus("Đã gán Kho "" + warehouseName + "" vào khu vực " + area + ".", false);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }
 
         private void DeclareWarehouse()
