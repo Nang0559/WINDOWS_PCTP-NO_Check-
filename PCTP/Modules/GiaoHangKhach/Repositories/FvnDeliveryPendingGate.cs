@@ -122,7 +122,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                             WHERE q.SiteCode=c.SiteCode
                               AND q.QrRowId=TRY_CONVERT(bigint,SUBSTRING(c.QrKey,CHARINDEX(N':',c.QrKey)+1,450))
                               AND LEFT(c.QrKey,LEN(@stream)+1)=CONVERT(nvarchar(10),@stream)+N':'
-                              AND q.STTBAN=@stt AND q.MAHANGFCC=@customerPart
+                              AND q.STTBAN=@stt AND q.MAHANGHVN=@customerPart
                               AND q.PartNoFcc=c.PartNo AND q.KETQUA=N'DG'
                         )",
                     new SqlParameter("@delivery", SqlDbType.BigInt) { Value = id },
