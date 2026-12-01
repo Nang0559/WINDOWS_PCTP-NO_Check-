@@ -72,7 +72,7 @@ namespace PCTP.Modules.GiaoHangKhach
 
                 DataTable qrRows = Query(
                     "SELECT QrRowId,ISNULL(SLTEMFCC,0) AS QrQty,PartNoFcc FROM dbo." + qrTable +
-                    " WHERE SiteCode=@site AND MAHANGFCC=@customerPart AND STTBAN=@stt AND KETQUA=N'DG' AND PartNoFcc=@part ORDER BY QrRowId",
+                    " WHERE SiteCode=@site AND MAHANGHVN=@customerPart AND STTBAN=@stt AND KETQUA=N'DG' AND PartNoFcc=@part ORDER BY QrRowId",
                     P("@site", 30, _siteCode), P("@customerPart", 100, customerPart),
                     new SqlParameter("@stt", SqlDbType.Int) { Value = stt }, P("@part", 100, partNo));
                 int qrTotal = 0;
