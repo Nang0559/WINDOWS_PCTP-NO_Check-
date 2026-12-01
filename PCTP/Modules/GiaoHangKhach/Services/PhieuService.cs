@@ -403,7 +403,10 @@ SELECT CASE WHEN EXISTS
             string site = AppSettingsSiteContext.Default.SiteCode;
             string customer = _cfg.CustomerNo;
             string kind = _isGiaoDb || qrStream == "DB" ? "DB" : (isSP ? "SP" : "NORMAL");
-            string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, qrStream == "DB"));
+            string legacyQrName = qrStream == "DB"
+                ? (_cfg.Delivery.CoConfigGiaoDB ? _cfg.Delivery.DocQRTableGiaoDB : "DOCQRCODE_DB")
+                : _cfg.Delivery.GetDocQRTable(isSP, false);
+            string legacyQrTable = ValidateLegacyQrTable(legacyQrName);
             string canonicalQrTable = qrStream == "DB" ? "dbo.FVN_DocQrCodeDb" : "dbo.FVN_DocQrCode";
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             {
