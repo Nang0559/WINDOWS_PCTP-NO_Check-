@@ -819,15 +819,29 @@ namespace PCTP.Infrastructure.Repositories
             if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
-                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_UpdateHvnQty", cn))
                 {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
-                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
-                    cmd.Parameters.Add("@Quantity", SqlDbType.SmallInt).Value = checked((short)slMoi);
-                    cn.Open(); cmd.ExecuteNonQuery();
+                    cn.Open();
+                    using (var tx = cn.BeginTransaction())
+                    {
+                        using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_UpdateHvnQty", cn, tx))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
+                            cmd.Parameters.Add("@Quantity", SqlDbType.SmallInt).Value = checked((short)slMoi);
+                            cmd.ExecuteNonQuery();
+                        }
+                        using (var cmd = new SqlCommand($"UPDATE {QValidated(docQrTable)} SET SLTEMHVN=@qty WHERE STT=@stt", cn, tx))
+                        {
+                            cmd.Parameters.Add("@qty", SqlDbType.Int).Value = slMoi;
+                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
+                            cmd.ExecuteNonQuery();
+                        }
+                        tx.Commit();
+                    }
                 }
+                return;
             }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                 $"UPDATE {QValidated(docQrTable)} SET SLTEMHVN = {slMoi} WHERE STT = {stt}");
@@ -838,15 +852,28 @@ namespace PCTP.Infrastructure.Repositories
             if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
-                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
                 {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
-                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
-                    cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = false;
-                    cn.Open(); cmd.ExecuteNonQuery();
+                    cn.Open();
+                    using (var tx = cn.BeginTransaction())
+                    {
+                        using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn, tx))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
+                            cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = false;
+                            cmd.ExecuteNonQuery();
+                        }
+                        using (var cmd = new SqlCommand($"DELETE FROM {QValidated(docQrTable)} WHERE STT=@stt", cn, tx))
+                        {
+                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
+                            cmd.ExecuteNonQuery();
+                        }
+                        tx.Commit();
+                    }
                 }
+                return;
             }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                 $"DELETE FROM {QValidated(docQrTable)} WHERE STT = {stt}");
@@ -857,15 +884,25 @@ namespace PCTP.Infrastructure.Repositories
             if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
-                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
                 {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
-                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = DBNull.Value;
-                    cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = true;
-                    cn.Open(); cmd.ExecuteNonQuery();
+                    cn.Open();
+                    using (var tx = cn.BeginTransaction())
+                    {
+                        using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn, tx))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@STT", SqlDbType.Int).Value = DBNull.Value;
+                            cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = true;
+                            cmd.ExecuteNonQuery();
+                        }
+                        using (var cmd = new SqlCommand($"DELETE FROM {QValidated(docQrTable)}", cn, tx))
+                            cmd.ExecuteNonQuery();
+                        tx.Commit();
+                    }
                 }
+                return;
             }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                 $"DELETE FROM {QValidated(docQrTable)}");
