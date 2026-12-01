@@ -50,6 +50,7 @@ Run one file at a time, in order:
 | 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
 | 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
 | 138 | 138_MES_DeliveryScanAndAllocation.sql | Persist session-scoped QR scans with `(DeliverySessionId, QrHash)` idempotency and canonical LOT/location allocations; requires 025, 129, 136 and 137 |
+| 139 | 139_MES_DeliveryScanFifoReserve.sql | Register QR idempotently and reserve canonical FIFO quantity across LOTs/locations; requires 129, 135, 136, 137 and 138 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -854,4 +855,10 @@ This is a non-destructive foundation only: it does not backfill TMP/DOCQR snapsh
 Apply after 136 and 137 in `FVN_PCTP`. Creates `MES.FVN_DeliveryScan` with a unique `(DeliverySessionId, QrHash)` key and scan validation state, plus `MES.FVN_DeliveryAllocation` linking the session line, scan, `MaterialLotId`, `LocationNo`, stock state and quantity. A posted allocation can retain its canonical `InventoryTransactionId`.
 
 This migration creates persistence only. It does not implement Scan/FIFO allocation, Preflight or Confirm; it does not reserve or change inventory and does not migrate legacy TMP/DOCQR data. Those procedures must revalidate and post through the canonical ledger in a single transaction.
+
+### Migration 139 - delivery scan and FIFO reservation
+
+Apply after 138. `MES.usp_FVN_Delivery_ScanAndAllocate` accepts a durable session ID, session-line ID, raw QR payload, quantity and scanner identity. It hashes the payload in SQL, serializes retries within the session, rejects a duplicate QR retried with a different line/quantity, validates the resolved factory part and remaining order-line quantity, and reserves available canonical balance across FIFO LOT/location rows by increasing `ReservedQty` under update/hold locks. It inserts `FVN_DeliveryAllocation` rows and updates the session-line allocated quantity in the same transaction.
+
+The procedure does **not** decrement `OnHandQty` or post ISSUE. Confirm must atomically release the allocation reservation and post each ISSUE via migration 025, then set allocation `InventoryTransactionId`/POSTED. The procedure currently expects the caller to resolve the QR to a valid session line and quantity; it does not parse customer QR formats or read legacy TMP/DOCQR tables.
 
