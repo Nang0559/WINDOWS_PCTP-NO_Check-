@@ -186,8 +186,10 @@ IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH(UPDLOCK,HOLDLOCK)
           WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
             AND ISNULL(STATUS,N'NG')<>N'OK')
     THROW 52220,N'Phiên MES giao hàng cũ chưa xác nhận; không ghi đè staging.',1;
-IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
-    THROW 52221,N'QR MAIN còn tem chưa claim; không thay staging MES.',1;
+IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode
+          WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind
+            AND ISNULL(KETQUA,N'')<>N'DG')
+    THROW 52221,N'QR của phiên giao hàng này còn tem chưa claim; không thay staging MES.',1;
 DELETE dbo.FVN_DeliveryTmpLine WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer;", cn, tx))
                     {
                         guard.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
@@ -392,15 +394,16 @@ SELECT CASE WHEN EXISTS
             DemandShippingSite("CONFIRM");
             if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb)
                 throw new InvalidOperationException("Luồng Gear/YMVN, table-order và Giao DB chưa thuộc MES QR lot-taking.");
-            if (qrStream != "MAIN")
-                throw new InvalidOperationException("MES QR lot-taking hiện chỉ cutover stream MAIN.");
+            if (qrStream != "MAIN" && qrStream != "DB")
+                throw new InvalidOperationException("QrStream phải là MAIN hoặc DB.");
             if (deliveryLines == null || deliveryLines.Rows.Count == 0)
                 throw new InvalidOperationException("Không có dòng đơn cần claim QR/ghép LOT.");
 
             string site = AppSettingsSiteContext.Default.SiteCode;
             string customer = _cfg.CustomerNo;
             string kind = isSP ? "SP" : "NORMAL";
-            string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, false));
+            string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, qrStream == "DB"));
+            string canonicalQrTable = qrStream == "DB" ? "dbo.FVN_DocQrCodeDb" : "dbo.FVN_DocQrCode";
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             {
                 cn.Open();
@@ -429,11 +432,14 @@ SELECT CASE WHEN EXISTS
 
                         var qrStts = new List<int>();
                         using (var select = new SqlCommand(@"
-SELECT STT FROM dbo.FVN_DocQrCode WITH(UPDLOCK,HOLDLOCK)
-WHERE SiteCode=@site AND STTBAN=@deliveryStt AND MAHANGHVN=@customerPart AND KETQUA=N'DG'
+SELECT STT FROM " + canonicalQrTable + @" WITH(UPDLOCK,HOLDLOCK)
+WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind
+  AND STTBAN=@deliveryStt AND MAHANGHVN=@customerPart AND KETQUA=N'DG'
 ORDER BY QrRowId;", cn, tx))
                         {
                             select.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                            select.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = customer;
+                            select.Parameters.Add("@kind", SqlDbType.VarChar, 20).Value = kind;
                             select.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
                             select.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = customerPart;
                             using (var reader = select.ExecuteReader())
