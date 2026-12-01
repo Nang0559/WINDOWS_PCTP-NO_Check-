@@ -30,7 +30,7 @@ namespace PCTP.Modules.KhoVatLy
             }
 
             var label = new LabelControl { Text = "Khu vực:", Location = new System.Drawing.Point(532, 17), AutoSizeMode = LabelAutoSizeMode.Default };
-            _areaSelector = new ComboBoxEdit { Location = new System.Drawing.Point(590, 9), Size = new System.Drawing.Size(135, 30), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            _areaSelector = new ComboBoxEdit { Location = new System.Drawing.Point(590, 9), Size = new System.Drawing.Size(120, 30), Anchor = AnchorStyles.Top | AnchorStyles.Left };
             _areaSelector.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _areaSelector.Properties.NullText = "Không có quyền AREA";
             _areaSelector.Properties.DataSource = areas;
