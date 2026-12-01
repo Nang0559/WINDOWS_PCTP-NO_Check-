@@ -166,9 +166,87 @@ LEFT JOIN IFS.FVN_SalesPart sp ON sp.SiteCode=m.SiteCode AND sp.InventoryPartNo=
 LEFT JOIN IFS.FVN_SalesPartCrossReference xr ON xr.SiteCode=sp.SiteCode AND xr.CatalogNo=sp.CatalogNo AND xr.IsPresentInIfs=1;
 GO
 
-/* Recreate the existing 20-character builder contract.
-   YYMMDD(6) + legacy ItemId(5) + Shift(2) + LotLine(3) + Department/Machine segment(4) = 20.
-   The current repo's production-line map calls the last segment DepartmentCode. */
+/* Historical final four-character machine segment.
+   Existing production order creation supplies LotLineCode + DepartmentCode; this map resolves that pair
+   to the exact old four-character MachineCode. The machine segment is not derived from the customer part. */
+IF OBJECT_ID(N'MES.FVN_ProductionLotMachineCodeMap',N'U') IS NULL
+BEGIN
+    CREATE TABLE MES.FVN_ProductionLotMachineCodeMap
+    (
+        SiteCode nvarchar(30) NOT NULL,
+        LotLineCode varchar(3) NOT NULL,
+        DepartmentCode varchar(4) NOT NULL,
+        MachineCode4 char(4) NOT NULL,
+        IsActive bit NOT NULL CONSTRAINT DF_FVN_LotMachineMap_Active DEFAULT(1),
+        Reason nvarchar(500) NULL,
+        CreatedBy nvarchar(100) NOT NULL,
+        CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_LotMachineMap_Created DEFAULT(SYSUTCDATETIME()),
+        ModifiedBy nvarchar(100) NULL,
+        ModifiedAtUtc datetime2(3) NULL,
+        CONSTRAINT PK_FVN_ProductionLotMachineCodeMap PRIMARY KEY(SiteCode,LotLineCode,DepartmentCode),
+        CONSTRAINT FK_FVN_ProductionLotMachineCodeMap_Site FOREIGN KEY(SiteCode) REFERENCES dbo.FVN_PCTPSite(SiteCode),
+        CONSTRAINT CK_FVN_ProductionLotMachineCodeMap_Line CHECK(LEN(LotLineCode)=3),
+        CONSTRAINT CK_FVN_ProductionLotMachineCodeMap_Dept CHECK(LEN(DepartmentCode)=4),
+        CONSTRAINT CK_FVN_ProductionLotMachineCodeMap_Machine CHECK(LEN(MachineCode4)=4)
+    );
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_ProductionLotMachineCodeMap_Save',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionLotMachineCodeMap_Save AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionLotMachineCodeMap_Save
+    @SiteCode nvarchar(30),
+    @LotLineCode varchar(3),
+    @DepartmentCode varchar(4),
+    @MachineCode4 varchar(4),
+    @IsActive bit,
+    @Reason nvarchar(500),
+    @UserName nvarchar(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+    SET @LotLineCode=LTRIM(RTRIM(ISNULL(@LotLineCode,'')));
+    SET @DepartmentCode=LTRIM(RTRIM(ISNULL(@DepartmentCode,'')));
+    SET @MachineCode4=LTRIM(RTRIM(ISNULL(@MachineCode4,'')));
+    SET @Reason=NULLIF(LTRIM(RTRIM(@Reason)),N'');
+    SET @UserName=NULLIF(LTRIM(RTRIM(@UserName)),N'');
+    IF @SiteCode=N'' OR LEN(@LotLineCode)<>3 OR LEN(@DepartmentCode)<>4 OR LEN(@MachineCode4)<>4
+       OR @IsActive IS NULL OR @UserName IS NULL
+        THROW 55419,N'Site, LotLine(3), Department(4), MachineCode(4), active status and audit user are required.',1;
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionLotCodeMap
+                  WHERE SiteCode=@SiteCode AND LotLineCode=@LotLineCode AND DepartmentCode=@DepartmentCode AND IsActive=1)
+        THROW 55420,N'Active production line LOT mapping for Site + Line + Department is required first.',1;
+
+    BEGIN TRANSACTION;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ProductionLotMachineCodeMap WITH(UPDLOCK,HOLDLOCK)
+              WHERE SiteCode=@SiteCode AND LotLineCode=@LotLineCode AND DepartmentCode=@DepartmentCode)
+        UPDATE MES.FVN_ProductionLotMachineCodeMap
+           SET MachineCode4=@MachineCode4,IsActive=@IsActive,Reason=@Reason,
+               ModifiedBy=@UserName,ModifiedAtUtc=SYSUTCDATETIME()
+         WHERE SiteCode=@SiteCode AND LotLineCode=@LotLineCode AND DepartmentCode=@DepartmentCode;
+    ELSE
+        INSERT MES.FVN_ProductionLotMachineCodeMap
+            (SiteCode,LotLineCode,DepartmentCode,MachineCode4,IsActive,Reason,CreatedBy)
+        VALUES(@SiteCode,@LotLineCode,@DepartmentCode,@MachineCode4,@IsActive,@Reason,@UserName);
+    COMMIT TRANSACTION;
+END;
+GO
+
+IF OBJECT_ID(N'MES.vw_FVN_ProductionLotMachineCodeMapAdmin',N'V') IS NOT NULL
+    DROP VIEW MES.vw_FVN_ProductionLotMachineCodeMapAdmin;
+GO
+CREATE VIEW MES.vw_FVN_ProductionLotMachineCodeMapAdmin
+AS
+SELECT m.SiteCode,m.LotLineCode,m.DepartmentCode,m.MachineCode4,m.IsActive,m.Reason,
+       m.CreatedBy,m.CreatedAtUtc,m.ModifiedBy,m.ModifiedAtUtc
+FROM MES.FVN_ProductionLotMachineCodeMap m;
+GO
+
+/* 20-character contract: YYMMDD(6) + legacy ItemId(5) + Shift(2) + LotLine(3) + MachineCode(4) = 20.
+   @DepartmentCode is retained as the machine-map lookup key for existing production callers. */
 IF OBJECT_ID(N'MES.usp_FVN_BuildProductionLotNo', N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_BuildProductionLotNo AS RETURN 0;');
 GO
@@ -184,6 +262,7 @@ ALTER PROCEDURE MES.usp_FVN_BuildProductionLotNo
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @MachineCode4 char(4);
     SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
     SET @PartNo=LTRIM(RTRIM(ISNULL(@PartNo,N'')));
     SET @ShiftCode=LTRIM(RTRIM(ISNULL(@ShiftCode,N'')));
@@ -192,13 +271,18 @@ BEGIN
     IF @RequestDate IS NULL OR @SiteCode=N'' OR @PartNo=N''
         THROW 55413,N'RequestDate, SiteCode and Inventory Part are required for production LOT.',1;
     IF LEN(@ShiftCode)<>2 OR LEN(@LineCode)<>3 OR LEN(@DepartmentCode)<>4
-        THROW 55414,N'Legacy LOT segment lengths must be Shift=2, Line=3 and final segment=4.',1;
+        THROW 55414,N'Legacy LOT segment lengths must be Shift=2, Line=3, Department lookup=4.',1;
     SELECT @ItemId5=LegacyItemId5
     FROM MES.FVN_ProductionLotItemCodeMap
     WHERE SiteCode=@SiteCode AND PartNo=@PartNo;
     IF @ItemId5 IS NULL
         THROW 55415,N'Historical ItemId5 is not configured for this Site + Inventory Part. Configure MES.FVN_ProductionLotItemCodeMap before production.',1;
-    SET @LotNo=CONVERT(char(6),@RequestDate,12)+@ItemId5+CONVERT(char(2),@ShiftCode)+@LineCode+@DepartmentCode;
+    SELECT @MachineCode4=MachineCode4
+    FROM MES.FVN_ProductionLotMachineCodeMap
+    WHERE SiteCode=@SiteCode AND LotLineCode=@LineCode AND DepartmentCode=@DepartmentCode AND IsActive=1;
+    IF @MachineCode4 IS NULL
+        THROW 55421,N'Legacy MachineCode4 is not configured for this Site + LotLine + Department. Configure MES.FVN_ProductionLotMachineCodeMap before production.',1;
+    SET @LotNo=CONVERT(char(6),@RequestDate,12)+@ItemId5+CONVERT(char(2),@ShiftCode)+@LineCode+@MachineCode4;
     IF LEN(@LotNo)<>20
         THROW 55416,N'Generated production LOT is not exactly 20 characters.',1;
 END;
