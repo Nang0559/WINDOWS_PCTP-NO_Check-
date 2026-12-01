@@ -77,6 +77,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var deliverySessionRepository = new DeliverySessionReadModelRepository(phieuDb);
             var deliverySessionViewClient = new DeliverySessionViewClient(deliverySessionRepository);
             var deliverySessionOrderAdapter = new DeliverySessionOrderAdapter(deliverySessionRepository);
+            var deliverySessionLoadCoordinator = new DeliverySessionLoadCoordinator(
+                deliverySessionOrderAdapter, new DeliveryStockPartResolver(), deliverySessionRepository);
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
@@ -125,7 +127,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
                     stockMovement: stockMovement,
                     khoService: phieuKhoService,
-                    deliverySessionViewClient: deliverySessionViewClient);
+                    deliverySessionViewClient: deliverySessionViewClient,
+                    deliverySessionLoadCoordinator: deliverySessionLoadCoordinator);
 
                 var lotSvc = new PhieuLotService(phieuRepo, phieuRepo, bus);
                 var hangThieuCaNgaySvc = new HangThieuCaNgayService(ifsRepo, luuTruRepo, phieuDb, orderSourceFactory);
