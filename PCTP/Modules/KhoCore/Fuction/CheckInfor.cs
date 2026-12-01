@@ -178,7 +178,7 @@ VALUES
                     FROM dbo.FVN_Slot s
                     JOIN dbo.FVN_Rack r     ON s.RackId      = r.RackId
                     JOIN dbo.FVN_Warehouse w ON r.WarehouseId = w.WarehouseId
-                    WHERE w.Name <> @BulkWh   -- ✅ THÊM: loại bỏ Slot ảo khỏi kết quả chọn thường
+                    WHERE w.Name NOT IN (@BulkWhFg, @BulkWhPart, @BulkWhWip)   -- loại Slot ảo A0 của MỌI khu vực khỏi kết quả chọn thường
                       AND (
                         (s.ItemCode = @ItemCode AND (s.Capacity - s.Quantity) >= @SoLuongNhap)
                         OR 
@@ -191,7 +191,9 @@ VALUES
                 {
                     cmd.Parameters.AddWithValue("@ItemCode", itemCode);
                     cmd.Parameters.AddWithValue("@SoLuongNhap", soLuongNhap);
-                    cmd.Parameters.AddWithValue("@BulkWh", BulkImportConfig.WarehouseName);
+                    cmd.Parameters.AddWithValue("@BulkWhFg", BulkImportConfig.WarehouseName);
+                    cmd.Parameters.AddWithValue("@BulkWhPart", BulkImportConfig.PartWarehouseName);
+                    cmd.Parameters.AddWithValue("@BulkWhWip", BulkImportConfig.WipWarehouseName);
                     using (SqlDataReader reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())

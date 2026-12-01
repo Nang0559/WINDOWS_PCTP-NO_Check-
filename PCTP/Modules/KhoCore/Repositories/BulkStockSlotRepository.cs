@@ -17,7 +17,7 @@ using System.Linq;
 
 namespace PCTP.Modules.KhoVatLy.Repositories
 {
-    public sealed class BulkStockSlotRepository : SqlRepositoryBase, IBulkStockSlotRepository, IStockSlotRepository
+    public sealed class BulkStockSlotRepository : SqlRepositoryBase, IBulkStockSlotRepository, IStockSlotRepository, IStockSlotAreaResolver
     {
         private readonly string _movementGuardTable = string.Empty;
         private readonly bool _useQcTempTables;
@@ -232,6 +232,24 @@ namespace PCTP.Modules.KhoVatLy.Repositories
 
         public string GetItemCode(int slotLotId)
             => Convert.ToString(ExecuteScalar("SELECT ItemCode FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)));
+
+        public string GetAreaCodeBySlotId(int slotId)
+        {
+            if (slotId <= 0) return null;
+            DataTable dt = LoadData(
+                @"SELECT TOP 1 w.Name AS WarehouseName, w.AreaCode
+                  FROM Slot s
+                  INNER JOIN Rack r ON r.RackId = s.RackId
+                  INNER JOIN Warehouse w ON w.WarehouseId = r.WarehouseId
+                  WHERE s.SlotId = @slotId",
+                new SqlParameter("@slotId", slotId));
+            if (dt.Rows.Count == 0) return null;
+            // A0 xác định khu vực theo tên Kho; Kho thường theo dbo.FVN_Warehouse.AreaCode (NULL = chưa gán).
+            string byName = BulkImportConfig.AreaOfWarehouse(Convert.ToString(dt.Rows[0]["WarehouseName"]));
+            if (byName != null) return byName;
+            object area = dt.Rows[0]["AreaCode"];
+            return area == DBNull.Value ? null : WarehouseAreaCodes.Normalize(Convert.ToString(area));
+        }
 
         public string GetWarehouseNameBySlotId(int slotId)
         {

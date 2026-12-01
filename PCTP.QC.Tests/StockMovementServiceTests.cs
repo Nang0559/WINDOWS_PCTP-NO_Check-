@@ -308,6 +308,43 @@ public sealed class StockMovementServiceTests
     }
 
     [Fact]
+    public void Move_RejectsDirectMoveBetweenAreasBeforeMutation()
+    {
+        var slots = new FakeSlots
+        {
+            Status = 0, LotQuantity = 10,
+            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10 }
+        };
+        slots.Areas[1] = "PART";   // FakeSlots.GetSlotId luôn trả về Slot nguồn = 1
+        slots.Areas[12] = "WIP";
+        var service = Create(slots);
+
+        var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 });
+
+        Assert.False(result.Success);
+        Assert.Equal(0, slots.DecreaseCalls);
+        Assert.Empty(slots.AddedLots);
+    }
+
+    [Fact]
+    public void Move_AllowsMoveWithinSameArea()
+    {
+        var slots = new FakeSlots
+        {
+            Status = 0, LotQuantity = 10,
+            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10 }
+        };
+        slots.Areas[1] = "PART";
+        slots.Areas[12] = "PART";
+        var service = Create(slots);
+
+        var result = service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 });
+
+        Assert.True(result.Success);
+        Assert.Equal(1, slots.DecreaseCalls);
+    }
+
+    [Fact]
     public void Move_RejectsQuarantinedLotBeforeMutation()
     {
         var slots = new FakeSlots { Status = 3, LotQuantity = 10 };
@@ -384,8 +421,10 @@ public sealed class StockMovementServiceTests
         }
     }
 
-    private sealed class FakeSlots : IStockSlotRepository
+    private sealed class FakeSlots : IStockSlotRepository, IStockSlotAreaResolver
     {
+        public System.Collections.Generic.Dictionary<int, string> Areas { get; } = new();
+        public string GetAreaCodeBySlotId(int slotId) => Areas.TryGetValue(slotId, out var a) ? a : null;
         public byte Status { get; set; }
         public int LotQuantity { get; set; }
         public string LotNo { get; set; }

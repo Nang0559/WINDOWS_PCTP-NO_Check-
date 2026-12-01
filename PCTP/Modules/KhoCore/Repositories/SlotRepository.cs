@@ -625,7 +625,7 @@ ORDER BY w.Name, r.RackName, s.SlotNumber;";
         FROM dbo.FVN_Slot s
         JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND s.RackId = r.RackId
         JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND r.WarehouseId = w.WarehouseId
-        WHERE s.SiteCode=@site AND r.SiteCode=@site AND w.SiteCode=@site AND w.Name <> @BulkWh
+        WHERE s.SiteCode=@site AND r.SiteCode=@site AND w.SiteCode=@site AND w.Name NOT IN (@BulkWhFg, @BulkWhPart, @BulkWhWip)
           AND (
                 (s.ItemCode = @ItemCode AND (s.Capacity - s.Quantity) >= @SoLuongNhap)
                 OR (s.IsOccupied = 0)
@@ -637,7 +637,9 @@ ORDER BY w.Name, r.RackName, s.SlotNumber;";
                 SiteParam(),
                 new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = (object)itemCode ?? DBNull.Value },
                 new SqlParameter("@SoLuongNhap", SqlDbType.Int) { Value = soLuongNhap },
-                new SqlParameter("@BulkWh", SqlDbType.NVarChar, 100) { Value = BulkImportConfig.WarehouseName });
+                new SqlParameter("@BulkWhFg", SqlDbType.NVarChar, 100) { Value = BulkImportConfig.WarehouseName },
+                new SqlParameter("@BulkWhPart", SqlDbType.NVarChar, 100) { Value = BulkImportConfig.PartWarehouseName },
+                new SqlParameter("@BulkWhWip", SqlDbType.NVarChar, 100) { Value = BulkImportConfig.WipWarehouseName });
 
             var result = new List<string>();
             foreach (DataRow row in dt.Rows)

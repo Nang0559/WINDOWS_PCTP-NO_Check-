@@ -328,6 +328,8 @@
     <Compile Include="../PCTP/Infrastructure/Security/AuthorizationGuard.cs" Link="Sut/AuthorizationGuard.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockBalanceRepository.cs" Link="Sut/IStockBalanceRepository.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockSlotRepository.cs" Link="Sut/IStockSlotRepository.cs" />
+    <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockSlotAreaResolver.cs" Link="Sut/IStockSlotAreaResolver.cs" />
+    <Compile Include="../PCTP/Shared/Models/WarehouseAreaInfo.cs" Link="Sut/WarehouseAreaInfo.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockReceivingRepository.cs" Link="Sut/IStockReceivingRepository.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/StockMovementRequest.cs" Link="Sut/StockMovementRequest.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Contracts/Delivery/DeliveryStockCommand.cs" Link="Sut/DeliveryStockCommand.cs" />

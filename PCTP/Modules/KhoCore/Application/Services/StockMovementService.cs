@@ -111,6 +111,11 @@ namespace PCTP.Modules.KhoCore.Application.Services
             if (request.Quantity <= 0)
                 return StockMovementResult.Fail("Quantity phải lớn hơn 0.");
 
+            // Quyền theo Kho + Khu vực của CẢ Slot nguồn lẫn Slot đích (trước khi đọc/ghi tồn). Ném UnauthorizedAccessException, không bị nuốt thành Fail.
+            string crossAreaError = DemandMoveScope(request.SlotLotId.Value, request.TargetSlotId.Value);
+            if (crossAreaError != null)
+                return StockMovementResult.Fail(crossAreaError);
+
             try
             {
                 byte sourceStatus = _slots.GetPhieuStatus(request.SlotLotId.Value);
@@ -198,6 +203,40 @@ namespace PCTP.Modules.KhoCore.Application.Services
             {
                 return StockMovementResult.Fail("Lỗi di chuyển tồn kho: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// MOVE chỉ di chuyển TRONG MỘT khu vực: người dùng phải có quyền WAREHOUSE.MOVE trên Kho (và Area, nếu xác định được) của
+        /// cả Slot nguồn và Slot đích. Chuyển giữa các khu vực (PART → WIP cấp phát, WIP → FG nhập thành phẩm) có chứng từ riêng
+        /// và đổi trạng thái tồn, nên không đi qua MOVE. Trả về thông báo lỗi nghiệp vụ, hoặc null nếu hợp lệ.
+        /// </summary>
+        private string DemandMoveScope(int sourceSlotLotId, int targetSlotId)
+        {
+            int? sourceSlot = _slots.GetSlotId(sourceSlotLotId);
+            if (!sourceSlot.HasValue || sourceSlot.Value <= 0)
+                return "Không xác định được Slot nguồn của SlotLot.";
+
+            string sourceArea = DemandSlotScope(sourceSlot.Value);
+            string targetArea = DemandSlotScope(targetSlotId);
+            if (sourceArea != null && targetArea != null
+                && !string.Equals(sourceArea, targetArea, StringComparison.OrdinalIgnoreCase))
+                return "Không di chuyển trực tiếp giữa hai khu vực (" + sourceArea + " → " + targetArea
+                    + "). Dùng chứng từ cấp phát / nhập thành phẩm tương ứng.";
+            return null;
+        }
+
+        private string DemandSlotScope(int slotId)
+        {
+            string warehouse = _slots.GetWarehouseNameBySlotId(slotId);
+            if (string.IsNullOrWhiteSpace(warehouse))
+                throw new UnauthorizedAccessException("Slot " + slotId + " không tồn tại trong Site hiện tại hoặc không xác định được kho.");
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "WAREHOUSE", warehouse, _balance.SiteCode);
+
+            var resolver = _slots as IStockSlotAreaResolver;
+            string area = resolver == null ? null : PCTP.Shared.Models.WarehouseAreaCodes.Normalize(resolver.GetAreaCodeBySlotId(slotId));
+            if (area != null)
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "AREA", area, _balance.SiteCode);
+            return area;
         }
 
         public StockMovementResult ReturnFromRework(StockMovementRequest request)

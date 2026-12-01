@@ -177,7 +177,8 @@ namespace PCTP.Modules.NhapKho
         JOIN dbo.FVN_Slot s ON s.SlotId = sl.SlotId
         JOIN dbo.FVN_Rack r ON r.RackId = s.RackId
         JOIN dbo.FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
-        WHERE sl.PhieuStatus = 0 AND w.Name <> @BulkWarehouseName",
+        WHERE sl.PhieuStatus = 0 AND w.Name <> @BulkWarehouseName
+          AND (w.AreaCode = 'FG' OR w.AreaCode IS NULL)   -- dashboard thành phẩm: không cộng tồn Kho PART / WIP (AreaCode NULL = chưa gán, giai đoạn chuyển tiếp)",
                 new SqlParameter("@BulkWarehouseName", BulkImportConfig.WarehouseName));
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }

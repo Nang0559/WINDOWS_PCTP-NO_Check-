@@ -462,6 +462,7 @@
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\IStockBalanceRepository.cs" />
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\IStockMovementService.cs" />
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\IStockReceivingRepository.cs" />
+    <Compile Include="Modules\KhoCore\Application\Contracts\Stock\IStockSlotAreaResolver.cs" />
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\IStockSlotRepository.cs" />
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\StockMovementRequest.cs" />
     <Compile Include="Modules\KhoCore\Application\Contracts\Stock\StockMovementResult.cs" />
