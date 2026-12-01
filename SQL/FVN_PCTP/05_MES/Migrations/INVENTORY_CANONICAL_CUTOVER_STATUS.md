@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `de5399ae3bd46e435f28e39393fc3bb1439f1864`
+Last reviewed source commit before this status update: `ebb56836974ff145662fb89fb6baa3ab123f39f9`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -334,3 +334,16 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - Migrations 143–145 have not been executed on SQL Server. The picker will not work until 145 is applied; session creation/read/scan also require 137–144 and relevant IFS sync/mapping objects.
 - Scan quantity is entered in the session execution form. A production QR parser that extracts quantity from the exact customer/FCC label format still needs to be connected and validated; do not assume one QR equals one unit.
 - The old legacy QR screen remains visible for compatibility, but its submit path is blocked when an active MES execution session exists. Full removal of legacy DOCQR/TMP and all old confirm paths remains a later cleanup after validation.
+
+
+### Current delivery runtime status — supersedes older session-runtime notes above
+
+- The IFS View load path no longer calls `ValidateViewSnapshot` / `LoadViewSnapshot`; it feeds source rows into the session coordinator and binds the persisted read model when creation succeeds. This removes hostname snapshot dependency from the ordinary IFS View load path.
+- Automatic session creation requires an exact active profile (`Site + Customer + MP/SP + OrderSource`) and the approved IFS resolver. Profile/mapping failures are surfaced as a load warning; no partial session is created and no code is guessed.
+- Explicitly exiting a View session suppresses session auto-creation for that one source reload, so the View does not immediately re-enter the session it just exited. View fallback grids remain read-only.
+- QR station fresh source loads can create and retain an execution session. The existing `Mở MES Session` action opens the session picker/execution form. Legacy DOCQR input, legacy `Hoàn Thành`, and legacy `Cập Nhập Kho` are blocked once the QR station enters MES execution mode; the session form calls ScanAndAllocate, Preflight and Confirm/Post.
+- Session execution mode remains latched after successful confirm so a confirmed session cannot fall back to legacy writers; the next session action opens the OPEN/PREPARING picker.
+- The separate direct GiaoDB load button and other legacy workflows are not yet fully redirected to this session coordinator; that remains a distinct source adapter/cutover task.
+- QR scan quantity is currently entered in the MES execution form. The label-specific QR quantity parser has not been validated/connected, so production use must not assume a scanned label means quantity 1.
+
+Source only: migration 145 and UI/service code are committed, but no SQL 143–145 execution, Windows build, or QC test result has been confirmed.
