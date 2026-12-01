@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit (this status update follows it): `270dc03fa70a015b512ea186c93645181979cb84`
+Last reviewed source commit before this status update: `161f93c6ee770c4fbc86558e6838d8ecb3e9123a`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -271,7 +271,7 @@ Added `.github/workflows/canonical-stock-legacy-growth.yml` and `.github/scripts
 
 ## Delivery profile revision and first View-client seam (source only)
 
-- Migration 142 now uses `DeliveryMode='MP'|'SP'` (no `NORMAL`/`CUSTOMER` mode), includes `RequireShipment`, append-only before/after JSON audit, a required-profile lookup that throws when missing/inactive, and `MES.vFVN_DeliveryCustomerProfile_Active`.
+- Migration 142 now uses `DeliveryMode='MP'|'SP'` (no `NORMAL`/`CUSTOMER` mode), includes `RequireShipment`, append-only before/after JSON audit (UPDATE/DELETE blocked by trigger), a required-profile lookup that throws when missing/inactive, and `MES.vFVN_DeliveryCustomerProfile_Active`.
 - `142_ProfileMapping_Worksheet.sql` requires explicit Site + CustomerNo + MP/SP rows; it does not infer mappings from ConfigKey. HVN/HTN/YMVN/GiaoDB aliases are worksheet guidance only until their actual CustomerNo and mode are confirmed.
 - Session migration 137 and the C# session context/repository/adapter now use the same `DeliveryMode` MP/SP discriminator.
 - Added read-only `DeliverySessionViewClient` and exposed it from `GiaoHangKhachModuleFactory.Module`; it calls the existing session read procedure using DeliverySessionId and has no hostname table/DDL/write API. This is the first View-side integration seam, but the legacy `PhieuLoadService` and View form have not yet been switched to acquire/pass a DeliverySessionContext. Therefore hostname snapshot runtime is not removed.
