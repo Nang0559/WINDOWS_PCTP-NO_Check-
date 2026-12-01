@@ -11,7 +11,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
     /// This is the canonical API for new delivery code; legacy TMP/DOCQR
     /// repositories remain isolated until their callers are migrated.
     /// </summary>
-    public sealed class DeliverySessionReadModelRepository
+    public sealed class DeliverySessionReadModelRepository : PCTP.Modules.GiaoHangKhach.Services.IDeliverySessionReadModelSource
     {
         private readonly PhieuSqlExecutor _db;
 
