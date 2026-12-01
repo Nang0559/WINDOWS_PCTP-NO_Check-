@@ -86,7 +86,7 @@ namespace PCTP.Security
         }
 
         /// <summary>Chiều dữ liệu nằm DƯỚI một Site. Cấp quyền SITE cho một Site là cấp mọi chiều này trong Site đó.</summary>
-        private static readonly string[] SiteChildScopeTypes = { "DEPARTMENT", "WAREHOUSE", "LINE", "PROCESS" };
+        private static readonly string[] SiteChildScopeTypes = { "AREA", "DEPARTMENT", "WAREHOUSE", "LINE", "PROCESS" };
 
         /// <summary>
         /// Quy tắc phạm vi dữ liệu DUY NHẤT của toàn hệ thống (mọi chức năng đều đi qua đây):
