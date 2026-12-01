@@ -17,6 +17,7 @@ namespace PCTP.Presentation.Views
         void SetupNhaMayUI(CustomerConfig cfg);
         void BindDonHang(DataTable dt);
         void SetDeliverySessionViewReadOnly(bool readOnly);
+        void ConfigureDeliverySessionViewActionBar();
         void BindHangThieu(DataTable dt);
         void BindGhepLot(DataTable dt);
         void SetGridCaption(string caption);
