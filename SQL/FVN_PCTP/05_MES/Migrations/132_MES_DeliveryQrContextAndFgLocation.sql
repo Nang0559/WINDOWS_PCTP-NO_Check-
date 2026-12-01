@@ -86,7 +86,7 @@ BEGIN
             SET @def=REPLACE(@def,N'@SiteCode nvarchar(30),',
                 N'@SiteCode nvarchar(30),'+CHAR(10)+N'        @CustomerNo nvarchar(30),'+CHAR(10)+N'        @DeliveryKind varchar(20),');
             SET @def=REPLACE(@def,N'IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)',
-                N'IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'''') IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')'+CHAR(10)+
+                N'IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'''') IS NULL OR @DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')'+CHAR(10)+
                 N'            THROW 57954, ''CustomerNo/DeliveryKind bắt buộc cho QR giao hàng.'', 1;'+CHAR(10)+
                 N'        IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)');
             SET @def=REPLACE(@def,N'SiteCode, LOTFCC, MAHANGFCC, SLTEMFCC, LOTHVN, MAHANGHVN, SLTEMHVN,',
@@ -105,6 +105,31 @@ BEGIN
     FETCH NEXT FROM qr INTO @p;
 END;
 CLOSE qr; DEALLOCATE qr;
+GO
+
+/* Ensure already-upgraded insert procedures accept every supported delivery kind. */
+DECLARE @insertProc sysname,@insertDef nvarchar(max),@insertNew nvarchar(max);
+DECLARE insertQr CURSOR LOCAL FAST_FORWARD FOR
+SELECT N'dbo.usp_FVN_DocQrCode_Insert' UNION ALL
+SELECT N'dbo.usp_FVN_DocQrCodeDb_Insert';
+OPEN insertQr; FETCH NEXT FROM insertQr INTO @insertProc;
+WHILE @@FETCH_STATUS=0
+BEGIN
+    IF OBJECT_ID(@insertProc,N'P') IS NOT NULL
+    BEGIN
+        SET @insertDef=OBJECT_DEFINITION(OBJECT_ID(@insertProc,N'P'));
+        IF @insertDef IS NULL THROW 57960,N'Không đọc được QR insert procedure khi cập nhật DeliveryKind.',1;
+        SET @insertNew=REPLACE(@insertDef,
+            N'@DeliveryKind NOT IN (''NORMAL'',''SP'')',
+            N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
+        SET @insertNew=REPLACE(@insertNew,
+            N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',
+            N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
+        IF @insertNew<>@insertDef EXEC sys.sp_executesql @insertNew;
+    END;
+    FETCH NEXT FROM insertQr INTO @insertProc;
+END;
+CLOSE insertQr; DEALLOCATE insertQr;
 GO
 
 /* Scope QR candidate selection and atomic claim to the same delivery session. */
