@@ -56,7 +56,7 @@ namespace PCTP.Modules.KhoVatLy
         private readonly IInspectionLogRepository _inspectionLogRepo;
         private readonly IStockTpLookupService _stockTpLookupService;
         private readonly IWaitFormService _waitForm;
-        private List<RackRenderInfo> LoadRackRenderInfosSync() => _rackService.GetRackRenderInfos();
+        private List<RackRenderInfo> LoadRackRenderInfosSync(string areaCode) => _rackService.GetRackRenderInfos(areaCode);
 
         public MainStockSV()
         {
