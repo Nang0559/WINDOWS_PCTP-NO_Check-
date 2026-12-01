@@ -431,6 +431,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuGiaoDbService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuKhoService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLoadService.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\LegacyHvnPghDeliverySnapshotAdapter.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLotService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuYmvnService.cs" />
