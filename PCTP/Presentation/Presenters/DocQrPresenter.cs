@@ -278,7 +278,7 @@ namespace PCTP.Presentation.Presenters
 
         private void OnQRCodeSubmitted(object sender, string rawQr)
         {
-            if (_c.ActiveDeliveryExecutionSession != null)
+            if (_c.IsMesSessionExecutionMode)
             {
                 _v.ClearQRInput();
                 _c.RunOnUi(() => _c.PhieuView.ShowWarning(
