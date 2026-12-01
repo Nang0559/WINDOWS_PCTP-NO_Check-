@@ -83,9 +83,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 }
                 catch (Exception ex)
                 {
-                    // Keep legacy order loading available, but surface why session
-                    // creation was skipped. Never fabricate a code mapping/session.
-                    result.DeliverySessionWarning = "Chưa tạo MES Delivery Session: " + ex.Message;
+                    // A session may have been persisted before a read-model fetch
+                    // failed. Do not mark it active for this load; it remains
+                    // discoverable in the picker and can be reopened safely.
+                    result.DeliverySession = null;
+                    result.DeliverySessionWarning = "Chưa hoàn tất mở MES Delivery Session: " + ex.Message;
                     result.Warning = string.IsNullOrWhiteSpace(result.Warning)
                         ? result.DeliverySessionWarning
                         : result.Warning + Environment.NewLine + result.DeliverySessionWarning;
