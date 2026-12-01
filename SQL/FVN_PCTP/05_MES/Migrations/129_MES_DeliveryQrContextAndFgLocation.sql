@@ -1,0 +1,126 @@
+/*
+ Migration 129: delivery identity on canonical QR + FG-only inventory allocation.
+ Prerequisites: 118, 127. SQL Server 2016. Re-runnable.
+ Delivery identity is (SiteCode, CustomerNo, DeliveryKind); inventory source is
+ SITE -> FG AREA -> WAREHOUSE -> RACK -> SLOT -> LOT.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+GO
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 57950,N'Migration 129 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='118')
+    THROW 57951,N'Phải chạy migration 118 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='127')
+    THROW 57952,N'Phải chạy migration 127 trước.',1;
+GO
+IF COL_LENGTH(N'dbo.FVN_DocQrCode',N'CustomerNo') IS NULL
+    ALTER TABLE dbo.FVN_DocQrCode ADD CustomerNo nvarchar(30) NULL;
+IF COL_LENGTH(N'dbo.FVN_DocQrCode',N'DeliveryKind') IS NULL
+    ALTER TABLE dbo.FVN_DocQrCode ADD DeliveryKind varchar(20) NULL;
+IF OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH(N'dbo.FVN_DocQrCodeDb',N'CustomerNo') IS NULL
+        ALTER TABLE dbo.FVN_DocQrCodeDb ADD CustomerNo nvarchar(30) NULL;
+    IF COL_LENGTH(N'dbo.FVN_DocQrCodeDb',N'DeliveryKind') IS NULL
+        ALTER TABLE dbo.FVN_DocQrCodeDb ADD DeliveryKind varchar(20) NULL;
+END;
+GO
+/* Backfill only when the old QR uniquely matches a delivery staging row. */
+;WITH MatchMain AS
+(
+    SELECT q.QrRowId,MIN(l.CustomerNo) CustomerNo,MIN(l.DeliveryKind) DeliveryKind,
+           COUNT_BIG(*) MatchCount
+    FROM dbo.FVN_DocQrCode q
+    JOIN dbo.FVN_DeliveryTmpLine l
+      ON l.SiteCode=q.SiteCode AND l.STT=q.STTBAN AND l.MAHANG=q.MAHANGHVN
+     AND (q.PartNoHvn IS NULL OR l.PartNo=q.PartNoHvn)
+    WHERE q.CustomerNo IS NULL OR q.DeliveryKind IS NULL
+    GROUP BY q.QrRowId
+)
+UPDATE q SET CustomerNo=m.CustomerNo,DeliveryKind=m.DeliveryKind
+FROM dbo.FVN_DocQrCode q JOIN MatchMain m ON m.QrRowId=q.QrRowId
+WHERE m.MatchCount=1;
+IF OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NOT NULL
+BEGIN
+    ;WITH MatchDb AS
+    (
+        SELECT q.QrRowId,MIN(l.CustomerNo) CustomerNo,MIN(l.DeliveryKind) DeliveryKind,
+               COUNT_BIG(*) MatchCount
+        FROM dbo.FVN_DocQrCodeDb q
+        JOIN dbo.FVN_DeliveryTmpLine l
+          ON l.SiteCode=q.SiteCode AND l.STT=q.STTBAN AND l.MAHANG=q.MAHANGHVN
+         AND (q.PartNoHvn IS NULL OR l.PartNo=q.PartNoHvn)
+        WHERE q.CustomerNo IS NULL OR q.DeliveryKind IS NULL
+        GROUP BY q.QrRowId
+    )
+    UPDATE q SET CustomerNo=m.CustomerNo,DeliveryKind=m.DeliveryKind
+    FROM dbo.FVN_DocQrCodeDb q JOIN MatchDb m ON m.QrRowId=q.QrRowId
+    WHERE m.MatchCount=1;
+END;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.FVN_DocQrCode') AND name=N'IX_FVN_DocQrCode_DeliveryContext')
+    CREATE INDEX IX_FVN_DocQrCode_DeliveryContext
+      ON dbo.FVN_DocQrCode(SiteCode,CustomerNo,DeliveryKind,STT)
+      INCLUDE(STTBAN,MAHANGHVN,PartNoHvn,PartNoFcc,LOTFCC,SLTEMFCC,KETQUA);
+IF OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.FVN_DocQrCodeDb') AND name=N'IX_FVN_DocQrCodeDb_DeliveryContext')
+    CREATE INDEX IX_FVN_DocQrCodeDb_DeliveryContext
+      ON dbo.FVN_DocQrCodeDb(SiteCode,CustomerNo,DeliveryKind,STT)
+      INCLUDE(STTBAN,MAHANGHVN,PartNoHvn,PartNoFcc,LOTFCC,SLTEMFCC,KETQUA);
+GO
+/* Upgrade the already-deployed insert procedures without changing their payload contract. */
+DECLARE @p sysname,@def nvarchar(max);
+DECLARE qr CURSOR LOCAL FAST_FORWARD FOR
+SELECT N'dbo.usp_FVN_DocQrCode_Insert' UNION ALL
+SELECT N'dbo.usp_FVN_DocQrCodeDb_Insert';
+OPEN qr; FETCH NEXT FROM qr INTO @p;
+WHILE @@FETCH_STATUS=0
+BEGIN
+    IF OBJECT_ID(@p,N'P') IS NOT NULL
+    BEGIN
+        SET @def=OBJECT_DEFINITION(OBJECT_ID(@p,N'P'));
+        IF @def IS NULL THROW 57953,N'Không đọc được định nghĩa QR insert procedure.',1;
+        IF CHARINDEX(N'@CustomerNo nvarchar(30)',@def)=0
+        BEGIN
+            SET @def=REPLACE(@def,N'@SiteCode nvarchar(30),',
+                N'@SiteCode nvarchar(30),'+CHAR(10)+N'        @CustomerNo nvarchar(30),'+CHAR(10)+N'        @DeliveryKind varchar(20),');
+            SET @def=REPLACE(@def,N'IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)',
+                N'IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'''') IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'')'+CHAR(10)+
+                N'            THROW 57954, ''CustomerNo/DeliveryKind bắt buộc cho QR giao hàng.'', 1;'+CHAR(10)+
+                N'        IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)');
+            SET @def=REPLACE(@def,N'SiteCode, LOTFCC, MAHANGFCC, SLTEMFCC, LOTHVN, MAHANGHVN, SLTEMHVN,',
+                N'SiteCode, CustomerNo, DeliveryKind, LOTFCC, MAHANGFCC, SLTEMFCC, LOTHVN, MAHANGHVN, SLTEMHVN,');
+            SET @def=REPLACE(@def,N'@SiteCode, @LOTFCC, @MAHANGFCC, @SLTEMFCC, @LOTHVN, @MAHANGHVN, @SLTEMHVN,',
+                N'@SiteCode, @CustomerNo, @DeliveryKind, @LOTFCC, @MAHANGFCC, @SLTEMFCC, @LOTHVN, @MAHANGHVN, @SLTEMHVN,');
+            IF CHARINDEX(N'CustomerNo, DeliveryKind, LOTFCC',@def)=0
+                THROW 57955,N'Không thể nâng cấp QR insert procedure theo mẫu an toàn.',1;
+            EXEC sys.sp_executesql @def;
+        END;
+    END;
+    FETCH NEXT FROM qr INTO @p;
+END;
+CLOSE qr; DEALLOCATE qr;
+GO
+/* Restrict delivery stock planning to active, correctly mapped FG warehouse/rack/slot rows. */
+DECLARE @plan nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P'));
+DECLARE @old nvarchar(1000)=N'JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=@SiteCode AND sl.ItemCode=l.PartNo AND sl.LotNo=n.LotNo AND sl.Quantity>0';
+DECLARE @new nvarchar(3000)=N'JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=@SiteCode AND sl.ItemCode=l.PartNo AND sl.LotNo=n.LotNo AND sl.Quantity>0
+        JOIN dbo.FVN_Slot s ON s.SiteCode=sl.SiteCode AND s.SlotId=sl.SlotId AND s.IsActive=1
+        JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
+        JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode=''FG''
+        JOIN dbo.FVN_InventoryAreaSlot ia ON ia.SiteCode=s.SiteCode AND ia.SlotId=s.SlotId AND ia.IsActive=1 AND ia.AreaCode=w.AreaCode';
+IF @plan IS NULL THROW 57956,N'dbo.usp_FVN_Delivery_ConfirmStockPlan không tồn tại.',1;
+IF CHARINDEX(N'ia.AreaCode=w.AreaCode',@plan)=0
+BEGIN
+    IF CHARINDEX(@old,@plan)=0 THROW 57957,N'Không tìm thấy join SlotLot trong plan; dừng để tránh sửa sai.',1;
+    SET @plan=REPLACE(@plan,@old,@new);
+    EXEC sys.sp_executesql @plan;
+END;
+GO
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='129')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('129',N'Delivery QR identity scope and FG warehouse/rack/slot allocation');
+GO
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='129';
+GO
