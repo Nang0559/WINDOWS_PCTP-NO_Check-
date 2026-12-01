@@ -147,8 +147,12 @@ BEGIN
       IF EXISTS(SELECT 1 FROM dbo.'+QUOTENAME(@table)+N' WITH(UPDLOCK,HOLDLOCK)
                 WHERE SiteCode=@site AND (@all=1 OR STT=@stt) AND KETQUA=N''DG'')
           THROW 52205,''Claimed QR rows cannot be deleted from the scanner session.'',1;
-      DELETE dbo.'+QUOTENAME(@table)+N' WHERE SiteCode=@site AND (@all=1 OR STT=@stt);';
-    EXEC sys.sp_executesql @sql,N'@site nvarchar(30),@stt int,@all bit',@SiteCode,@STT,@DeleteAll;
+      DELETE dbo.'+QUOTENAME(@table)+N' WHERE SiteCode=@site AND (@all=1 OR STT=@stt);
+      SET @deleted=@@ROWCOUNT;
+      IF @all=0 AND @deleted<>1 THROW 52212,''Pending QR row was not found for delete.'',1;';
+    DECLARE @deleted int=0;
+    EXEC sys.sp_executesql @sql,N'@site nvarchar(30),@stt int,@all bit,@deleted int OUTPUT',
+        @SiteCode,@STT,@DeleteAll,@deleted OUTPUT;
 END;
 GO
 IF OBJECT_ID(N'dbo.usp_FVN_DocQrCode_UpdateHvnQty',N'P') IS NULL
