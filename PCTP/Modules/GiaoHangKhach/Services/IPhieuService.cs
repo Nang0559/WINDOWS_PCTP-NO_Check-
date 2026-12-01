@@ -19,6 +19,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// <summary>Read-only session View; returns only rows for the supplied DeliverySessionId.</summary>
         DataTable LoadDeliverySessionView(DeliverySessionContext session);
         DeliverySessionContext LatestLoadedDeliverySession { get; }
+        DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode);
         void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0);
         void SyncIfsPhieuChoDocQR(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm);
         bool KiemTraMaTrongPhieu(string maHang);
