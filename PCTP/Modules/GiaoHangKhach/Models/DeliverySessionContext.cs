@@ -8,20 +8,20 @@ namespace PCTP.Modules.GiaoHangKhach.Models
         public Guid DeliverySessionId { get; private set; }
         public string SiteCode { get; private set; }
         public string CustomerNo { get; private set; }
-        public string DeliveryKind { get; private set; }
+        public string DeliveryMode { get; private set; }
         public DateTime SessionDate { get; private set; }
 
         public DeliverySessionContext(Guid deliverySessionId, string siteCode,
-            string customerNo, string deliveryKind, DateTime sessionDate)
+            string customerNo, string deliveryMode, DateTime sessionDate)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode bắt buộc.", nameof(siteCode));
             if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo bắt buộc.", nameof(customerNo));
-            if (string.IsNullOrWhiteSpace(deliveryKind)) throw new ArgumentException("DeliveryKind bắt buộc.", nameof(deliveryKind));
+            if (string.IsNullOrWhiteSpace(deliveryMode)) throw new ArgumentException("DeliveryMode bắt buộc.", nameof(deliveryMode));
             DeliverySessionId = deliverySessionId;
             SiteCode = siteCode.Trim();
             CustomerNo = customerNo.Trim();
-            DeliveryKind = deliveryKind.Trim().ToUpperInvariant();
+            DeliveryMode = deliveryMode.Trim().ToUpperInvariant();
             SessionDate = sessionDate.Date;
         }
     }
