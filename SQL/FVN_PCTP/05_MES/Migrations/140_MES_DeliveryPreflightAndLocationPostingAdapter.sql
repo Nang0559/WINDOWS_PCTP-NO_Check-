@@ -85,7 +85,8 @@ IF OBJECT_ID(N'MES.usp_FVN_Delivery_Preflight',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_Delivery_Preflight AS RETURN 0;');
 GO
 ALTER PROCEDURE MES.usp_FVN_Delivery_Preflight
-    @DeliverySessionId uniqueidentifier
+    @DeliverySessionId uniqueidentifier,
+    @CanConfirm bit OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -153,8 +154,9 @@ BEGIN
         WHERE b.MaterialLotId IS NULL OR b.ReservedQty<a.Qty
     );
 
+    SET @CanConfirm=CONVERT(bit,CASE WHEN EXISTS(SELECT 1 FROM #Issues) THEN 0 ELSE 1 END);
     SELECT @DeliverySessionId AS DeliverySessionId,
-           CONVERT(bit,CASE WHEN EXISTS(SELECT 1 FROM #Issues) THEN 0 ELSE 1 END) AS CanConfirm,
+           @CanConfirm AS CanConfirm,
            (SELECT COUNT(*) FROM #Issues) AS IssueCount;
     SELECT CheckCode,DeliverySessionLineId,Message FROM #Issues ORDER BY CheckCode,DeliverySessionLineId;
 END;
