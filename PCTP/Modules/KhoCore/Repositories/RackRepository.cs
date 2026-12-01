@@ -431,7 +431,9 @@ WHERE r.SiteCode=@site AND r.RackId=@Id;",
                 new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = (object)actorCode ?? DBNull.Value });
         }
 
-        public List<RackRenderInfo> GetRackRenderInfos()
+        public List<RackRenderInfo> GetRackRenderInfos() => GetRackRenderInfos(null);
+
+        public List<RackRenderInfo> GetRackRenderInfos(string areaCode)
         {
             const string sql = @"
         SELECT
@@ -447,9 +449,11 @@ WHERE r.SiteCode=@site AND r.RackId=@Id;",
         LEFT JOIN dbo.FVN_Slot s ON s.SiteCode=r.SiteCode AND s.RackId = r.RackId
         LEFT JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=s.SiteCode AND sl.SlotId = s.SlotId AND sl.PhieuStatus <> 3
         WHERE w.SiteCode=@site AND r.SiteCode=@site
+          AND (@AreaCode IS NULL OR w.AreaCode=@AreaCode)
         ORDER BY w.Name, r.RackName, s.SlotNumber, sl.LotNo";
 
-            DataTable dt = LoadData(sql, SiteParam());
+            DataTable dt = LoadData(sql, SiteParam(),
+                new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = (object)areaCode ?? DBNull.Value });
 
             var rackDict = new Dictionary<string, RackRenderInfo>();
             var slotDict = new Dictionary<int, Slot>();
