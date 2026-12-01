@@ -128,3 +128,16 @@ Reviewed migration 025 and the current `MesStockBalanceRepository` implementatio
 Do not retain a second quantity mutation in SlotLot/StockTP, and do not remove old tables until all consumers follow this transaction shape.
 
 This is a source-contract review only. It does not establish SQL execution, concurrency correctness, or a successful application build.
+
+
+## Delivery workflow simplification decision (2026-12-01)
+
+Added `DELIVERY_WORKFLOW_SIMPLIFICATION_ADR.md` (commit `f8e50c7b`). It establishes one canonical delivery session/data model across customers and stations; scanner/view are client roles, not separate table families. New customer setup should be master data/cross-reference, not new TMP/DOCQR table names or host-specific tables. Runtime UI startup must never execute DDL.
+
+Source review confirms current complexity is real: `GiaoHangKhachCustomerOptions` contains customer-specific TMP/IFS/DOCQR table names and separate SP/GiaoDB table variants; `DocQRTableResolver` selects physical tables; `QrReaderMachineService` manages registration by IP and `MachinePermissionService` adds cached role, heartbeat and writer lock; `DocQRService` maintains a RAM FIFO state. Some of these may protect existing workflows, so they must be replaced behind a verified session/permission model, not deleted blindly.
+
+### Delivery implementation status
+
+- Architecture simplified and documented; no runtime behavior changed in this commit.
+- Still required: identify and remove host-derived view-table creation; consolidate customer part resolution; make scanner and view clients use the same canonical DeliverySessionId; migrate MAIN/SP/DB table families to a discriminator; make SQL-persisted validation/allocation authoritative; convert shipment confirm to atomic canonical MES ISSUE posting.
+- Do not claim delivery simplification is implemented until source and SQL migrations are changed and clean-start, two-client, duplicate-scan, concurrency and shipment tests pass.
