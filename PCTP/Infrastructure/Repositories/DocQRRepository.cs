@@ -687,49 +687,228 @@ namespace PCTP.Infrastructure.Repositories
         public void InsertFCC(DocQRCode item, string docQrTable,
             bool coGear = false)
         {
-            string sql = coGear
-                ? $"INSERT INTO {Q(docQrTable)} " +
-                  $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear,SOPHIEU) " +
-                  $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
-                  $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}'," +
-                  $"'{Esc(item.Gear)}','{Esc(item.SoPhieu)}')"
-                : $"INSERT INTO {Q(docQrTable)} " +
-                  $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
-                  $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
-                  $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}'," +
-                  $"'{Esc(item.SoPhieu)}')";
-            _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, sql);
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            if (coGear)
+            {
+                // YMVN/Gear remains on its dedicated legacy workflow; it is not yet a MES delivery command.
+                string legacyGearSql = $"INSERT INTO {QValidated(docQrTable)} " +
+                    $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear,SOPHIEU) " +
+                    $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
+                    $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}','{Esc(item.Gear)}','{Esc(item.SoPhieu)}')";
+                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyGearSql);
+                return;
+            }
+
+            string site = GetCanonicalSiteCode();
+            string stream = GetCanonicalQrStream(docQrTable);
+            var resolver = new DeliveryStockPartResolver();
+            string partNoFcc = resolver.ResolveFactoryPartForLot(site, item.LotFCC);
+            if (string.IsNullOrWhiteSpace(partNoFcc))
+                throw new InvalidOperationException("Không resolve được duy nhất Inventory Part từ LOT FCC; QR không được ghi vào MES.");
+            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, item.MaHangHVN, partNoFcc);
+
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn);
+                    using (var cmd = new SqlCommand(
+                        $"INSERT INTO {QValidated(docQrTable)} (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
+                        "VALUES (@stt,@lot,@part,@mafcc,@qty,@gio,@sophieu)", cn, tx))
+                    {
+                        cmd.Parameters.Add("@stt", SqlDbType.Int).Value = item.STT;
+                        cmd.Parameters.Add("@lot", SqlDbType.NVarChar, 1000).Value = (object)item.LotFCC ?? DBNull.Value;
+                        cmd.Parameters.Add("@part", SqlDbType.NVarChar, 100).Value = (object)item.MaHangFCC ?? DBNull.Value;
+                        cmd.Parameters.Add("@mafcc", SqlDbType.NVarChar, 50).Value = (object)item.MaFCC ?? DBNull.Value;
+                        cmd.Parameters.Add("@qty", SqlDbType.Int).Value = item.SlTemFCC;
+                        cmd.Parameters.Add("@gio", SqlDbType.NVarChar, 50).Value = (object)item.Gio ?? DBNull.Value;
+                        cmd.Parameters.Add("@sophieu", SqlDbType.NVarChar, 50).Value = (object)item.SoPhieu ?? DBNull.Value;
+                        cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
+                }
+            }
         }
 
         public void UpdateHVN(DocQRCode item, string docQrTable)
         {
-            string sql =
-                $"UPDATE {Q(docQrTable)} " +
-                $"SET LOTHVN    = '{Esc(item.LotHVN)}', " +
-                $"    MAHANGHVN = '{Esc(item.MaHangHVN)}', " +
-                $"    SLTEMHVN  = {item.SlTemHVN}, " +
-                $"    STATUS    = 1, " +
-                $"    KETQUA    = '{Esc(item.KetQua)}' " +
-                $"WHERE STT = {item.STT}";
-            _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, sql);
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            if (_cfg.Delivery.CoGear)
+            {
+                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
+                    $"UPDATE {QValidated(docQrTable)} SET LOTHVN='{Esc(item.LotHVN)}',MAHANGHVN='{Esc(item.MaHangHVN)}'," +
+                    $"SLTEMHVN={item.SlTemHVN},STATUS=1,KETQUA='{Esc(item.KetQua)}' WHERE STT={item.STT}");
+                return;
+            }
+
+            DataTable pending = _sql.LoadData1(_sql.B7R2_FCCdb,
+                $"SELECT TOP 1 LOTFCC,MAHANGFCC FROM {QValidated(docQrTable)} WHERE STT={item.STT} ORDER BY STT");
+            if (pending.Rows.Count == 0)
+                throw new InvalidOperationException("Không tìm thấy dòng QR FCC legacy cần ghép.");
+            string lotFcc = Convert.ToString(pending.Rows[0]["LOTFCC"]).Trim();
+            string factoryCode = Convert.ToString(pending.Rows[0]["MAHANGFCC"]).Trim();
+            string site = GetCanonicalSiteCode();
+            string stream = GetCanonicalQrStream(docQrTable);
+            var resolver = new DeliveryStockPartResolver();
+            string partNoFcc = resolver.ResolveFactoryPartForLot(site, lotFcc);
+            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, item.MaHangHVN, partNoFcc);
+            if (string.IsNullOrWhiteSpace(partNoFcc) || string.IsNullOrWhiteSpace(partNoHvn))
+                throw new InvalidOperationException("Không resolve được mã Inventory Part của tem FCC/HVN; không ghép QR MES.");
+
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_UpdatePair", cn, tx))
+                    {
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                        cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = stream;
+                        cmd.Parameters.Add("@STT", SqlDbType.Int).Value = item.STT;
+                        cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = factoryCode;
+                        cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = lotFcc;
+                        cmd.Parameters.Add("@LOTHVN", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
+                        cmd.Parameters.Add("@MAHANGHVN", SqlDbType.NVarChar, 60).Value = (object)item.MaHangHVN ?? DBNull.Value;
+                        cmd.Parameters.Add("@SLTEMHVN", SqlDbType.SmallInt).Value = checked((short)item.SlTemHVN);
+                        cmd.Parameters.Add("@PartNoHvn", SqlDbType.NVarChar, 100).Value = partNoHvn;
+                        cmd.Parameters.Add("@STATUS", SqlDbType.SmallInt).Value = 1;
+                        cmd.Parameters.Add("@KETQUA", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? "OK";
+                        cmd.ExecuteNonQuery();
+                    }
+                    using (var cmd = new SqlCommand(
+                        $"UPDATE {QValidated(docQrTable)} SET LOTHVN=@lot,MAHANGHVN=@customer,SLTEMHVN=@qty,STATUS=1,KETQUA=@result WHERE STT=@stt", cn, tx))
+                    {
+                        cmd.Parameters.Add("@lot", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
+                        cmd.Parameters.Add("@customer", SqlDbType.NVarChar, 100).Value = (object)item.MaHangHVN ?? DBNull.Value;
+                        cmd.Parameters.Add("@qty", SqlDbType.Int).Value = item.SlTemHVN;
+                        cmd.Parameters.Add("@result", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? "OK";
+                        cmd.Parameters.Add("@stt", SqlDbType.Int).Value = item.STT;
+                        cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
+                }
+            }
         }
 
         public void UpdateSlHvn(int stt, int slMoi, string docQrTable)
         {
+            if (!_cfg.Delivery.CoGear)
+            {
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_UpdateHvnQty", cn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
+                    cmd.Parameters.Add("@Quantity", SqlDbType.SmallInt).Value = checked((short)slMoi);
+                    cn.Open(); cmd.ExecuteNonQuery();
+                }
+            }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
-                $"UPDATE {Q(docQrTable)} SET SLTEMHVN = {slMoi} WHERE STT = {stt}");
+                $"UPDATE {QValidated(docQrTable)} SET SLTEMHVN = {slMoi} WHERE STT = {stt}");
         }
 
         public void Delete(int stt, string docQrTable)
         {
+            if (!_cfg.Delivery.CoGear)
+            {
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
+                    cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = false;
+                    cn.Open(); cmd.ExecuteNonQuery();
+                }
+            }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
-                $"DELETE FROM {Q(docQrTable)} WHERE STT = {stt}");
+                $"DELETE FROM {QValidated(docQrTable)} WHERE STT = {stt}");
         }
 
         public void DeleteAll(string docQrTable)
         {
+            if (!_cfg.Delivery.CoGear)
+            {
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
+                    cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                    cmd.Parameters.Add("@STT", SqlDbType.Int).Value = DBNull.Value;
+                    cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = true;
+                    cn.Open(); cmd.ExecuteNonQuery();
+                }
+            }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
-                $"DELETE FROM {Q(docQrTable)}");
+                $"DELETE FROM {QValidated(docQrTable)}");
+        }
+
+        private string GetCanonicalSiteCode()
+        {
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            if (string.IsNullOrWhiteSpace(site))
+                throw new InvalidOperationException("Chưa cấu hình SiteCode; không ghi QR vào MES.");
+            return site.Trim();
+        }
+
+        private string GetCanonicalQrStream(string docQrTable)
+        {
+            string dbTable = _cfg.Delivery.GetDocQRTable(false, true);
+            return string.Equals(docQrTable, dbTable, StringComparison.OrdinalIgnoreCase) ||
+                   (docQrTable ?? string.Empty).IndexOf("DB", StringComparison.OrdinalIgnoreCase) >= 0
+                ? "DB" : "MAIN";
+        }
+
+        private static string ResolveCanonicalCustomerPart(DeliveryStockPartResolver resolver, string site,
+            string customerPartNo, string partNoFcc)
+        {
+            if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
+            StockPartResolution resolution = resolver.Resolve(site, PCTP.Shared.Models.CustomerTableConfig.GetForDelivery(customerPartNo).CustomerNo, customerPartNo);
+            if (resolution == null || !resolution.IsUsable || string.IsNullOrWhiteSpace(resolution.StockPartNo))
+                throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] chưa resolve duy nhất qua IFS Cross Reference/Sales Part.");
+            if (!string.IsNullOrWhiteSpace(partNoFcc) &&
+                !string.Equals(NormalizeCode(resolution.StockPartNo), NormalizeCode(partNoFcc), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] không ánh xạ tới Inventory Part của tem FCC.");
+            return resolution.StockPartNo;
+        }
+
+        private static void ExecuteCanonicalQrInsert(SqlConnection cn, SqlTransaction tx, DocQRCode item,
+            string site, string stream, string partNoFcc, string partNoHvn)
+        {
+            string procedure = stream == "DB" ? "dbo.usp_FVN_DocQrCodeDb_Insert" : "dbo.usp_FVN_DocQrCode_Insert";
+            using (var cmd = new SqlCommand(procedure, cn, tx))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = (object)item.LotFCC ?? DBNull.Value;
+                cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = (object)item.MaHangFCC ?? DBNull.Value;
+                cmd.Parameters.Add("@SLTEMFCC", SqlDbType.SmallInt).Value = checked((short)item.SlTemFCC);
+                cmd.Parameters.Add("@LOTHVN", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
+                cmd.Parameters.Add("@MAHANGHVN", SqlDbType.NVarChar, 60).Value = (object)item.MaHangHVN ?? DBNull.Value;
+                cmd.Parameters.Add("@SLTEMHVN", SqlDbType.SmallInt).Value = checked((short)item.SlTemHVN);
+                cmd.Parameters.Add("@STATUS", SqlDbType.SmallInt).Value = checked((short)item.Status);
+                cmd.Parameters.Add("@MAFCC", SqlDbType.NVarChar, 50).Value = (object)item.MaFCC ?? DBNull.Value;
+                cmd.Parameters.Add("@STT", SqlDbType.SmallInt).Value = checked((short)item.STT);
+                cmd.Parameters.Add("@KETQUA", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? DBNull.Value;
+                cmd.Parameters.Add("@CUA", SqlDbType.NVarChar, 10).Value = (object)item.Cua ?? DBNull.Value;
+                cmd.Parameters.Add("@TRUYEN", SqlDbType.NVarChar, 50).Value = (object)item.Truyen ?? DBNull.Value;
+                cmd.Parameters.Add("@GIO", SqlDbType.NVarChar, 50).Value = (object)item.Gio ?? DBNull.Value;
+                cmd.Parameters.Add("@STTBAN", SqlDbType.Int).Value = item.SttBan > 0 ? (object)item.SttBan : DBNull.Value;
+                cmd.Parameters.Add("@SUALOTHVN", SqlDbType.NChar, 30).Value = (object)item.SuaLotHVN ?? DBNull.Value;
+                cmd.Parameters.Add("@FindTem", SqlDbType.NVarChar, 50).Value = (object)item.FindTem ?? DBNull.Value;
+                cmd.Parameters.Add("@SOPHIEU", SqlDbType.NVarChar, 50).Value = (object)item.SoPhieu ?? DBNull.Value;
+                cmd.Parameters.Add("@PartNoFcc", SqlDbType.NVarChar, 100).Value = partNoFcc;
+                cmd.Parameters.Add("@PartNoHvn", SqlDbType.NVarChar, 100).Value = (object)partNoHvn ?? DBNull.Value;
+                var output = cmd.Parameters.Add("@QrRowId", SqlDbType.BigInt);
+                output.Direction = ParameterDirection.Output;
+                cmd.ExecuteNonQuery();
+            }
         }
 
         private static DocQRCode MapRow(DataRow r) => new DocQRCode
