@@ -110,8 +110,8 @@ ALTER PROCEDURE MES.usp_FVN_DeliverySession_Create
     @DeliveryKind varchar(20),
     @OrderSource varchar(20),
     @SessionDate date,
-    @DeliveryHour nvarchar(100)=NULL,
     @CreatedBy nvarchar(128),
+    @DeliveryHour nvarchar(100)=NULL,
     @DeliverySessionId uniqueidentifier OUTPUT
 AS
 BEGIN
@@ -151,6 +151,7 @@ BEGIN
     SET XACT_ABORT ON;
     IF @DeliverySessionId IS NULL OR NULLIF(LTRIM(RTRIM(@Actor)),N'') IS NULL
         THROW 58207,N'Thiếu DeliverySessionId hoặc Actor.',1;
+    BEGIN TRANSACTION;
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_DeliverySession WITH(UPDLOCK,HOLDLOCK)
                   WHERE DeliverySessionId=@DeliverySessionId AND SessionStatus='OPEN')
         THROW 58208,N'Phiên không tồn tại hoặc không còn mở để thay đơn.',1;
@@ -163,7 +164,6 @@ BEGIN
               WHERE DeliverySessionId=@DeliverySessionId AND (AllocatedQty>0 OR ShippedQty>0))
         THROW 58211,N'Không thể thay dòng đơn sau khi đã phân bổ hoặc giao hàng.',1;
 
-    BEGIN TRANSACTION;
     DELETE MES.FVN_DeliverySessionLine WHERE DeliverySessionId=@DeliverySessionId;
     INSERT MES.FVN_DeliverySessionLine
       (DeliverySessionId,SourceLineKey,CustomerPartNo,CatalogNo,FactoryPartNo,Description,Uom,
