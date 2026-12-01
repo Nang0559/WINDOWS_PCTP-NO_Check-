@@ -802,7 +802,7 @@ namespace PCTP.Presentation.Presenters
                 }
                 else
                 {
-                    _v.SetDeliverySessionViewReadOnly(false);
+                    _v.SetDeliverySessionViewReadOnly(!_c.IsMayBanQR);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
                     _v.BindDonHang(data);
                     _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
