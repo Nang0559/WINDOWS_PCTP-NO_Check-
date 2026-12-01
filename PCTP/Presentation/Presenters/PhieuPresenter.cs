@@ -161,11 +161,12 @@ namespace PCTP.Presentation.Presenters
 
             // QR terminal on IFS MP/SP now confirms through the canonical MES command.
             // Uploaded/table-order and Giao DB sessions remain on their explicitly separate legacy flows.
-            if (_c.IsBanQR && !_c.Cfg.Delivery.LoadTuBangRieng && _c.GioXuatHienTai.Ma != "#")
+            bool isSpMes = _v.IsLoaiSP && _c.Cfg.Delivery.CoConfigSP;
+            bool hasReadyMes = !_c.IsBanQR && _c.PhieuSvc.HasMesDeliveryReady(isSpMes);
+            if ((_c.IsBanQR || hasReadyMes) && !_c.Cfg.Delivery.LoadTuBangRieng && _c.GioXuatHienTai.Ma != "#")
             {
                 if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; }
                 _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
-                bool isSpMes = _c.CategoryResolver.Resolve(new OrderLoadContext { GioFccMoTa = _c.GioXuatHienTai.MoTa }) == OrderCategory.SP;
                 var result = _c.PhieuSvc.ConfirmMesDeliveryStock(_c.Cfg.CustomerNo,
                     isSpMes ? "SP" : "NORMAL", "MAIN", AuthorizationGuard.ActorCode);
                 if (result == null || !result.Success)
