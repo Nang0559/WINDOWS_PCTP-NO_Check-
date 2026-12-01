@@ -52,3 +52,23 @@ There is no live inventory data to preserve at this stage. Build the canonical i
 ## Validation note
 
 GitHub source edits and schema review are not a substitute for executing SQL Server migrations or compiling the WinForms solution. Migration 135 is currently a foundation/read model step, not a destructive cleanup migration. Do not run stock synchronization until the cutover gates above are satisfied.
+
+## Follow-up source audit (2026-12-01)
+
+A deeper read of the current C# implementations confirms these concrete cutover blockers:
+
+- `StockTPRepository.cs`: `InsertStockTp` still inserts into `FVN_STOCKTP`; `UpdateStockTp` still updates it. Read methods use `vFVN_STOCKTP`. The repository has many interface methods, so replace it as a coherent MES-backed repository rather than patching only one method.
+- `StockExportRepository.cs`: `DecreaseStockTp`, `AdjustSlConLai`, and `TryDecreaseSlConLai` directly mutate `FVN_STOCKTP`. Lot/item and internal-transfer selectors query `vFVN_STOCKTP` and `FVN_SlotLot`. These are direct legacy writes and must be removed before table cleanup.
+- `StockMovementService.cs`: `Move` validates and decreases a `SlotLotId`, posts a MES `MOVE`, then adds the destination SlotLot. `Correct` similarly changes SlotLot and posts MES ledger. This is dual-write, not a canonical-only implementation; both operations need to be redesigned to resolve physical Slot→LocationNo and post one MES movement, with QR/label data handled as non-quantity metadata.
+- `MesStockBalanceRepository.cs`: already provides canonical LOT resolution and MES ledger posting, including Slot→MES location mapping. It is a useful foundation, but the existing movement service still mixes it with legacy quantity mutation.
+- `MES.FVN_InventoryBalance` primary key already includes SiteCode, PartNo, MaterialLotId, LocationNo and StockState. Do not add another quantity table or a separate LOT-level balance.
+
+### Immediate implementation order
+
+1. Replace the legacy stock movement service's quantity mutations with canonical ledger posting; keep authorization checks on source and target warehouse/area.
+2. Introduce location-level FIFO allocation contract (LOT candidate + list of source locations/quantities) and use it for delivery/export.
+3. Convert receiving/stock selectors to canonical MES views and receipt posting.
+4. Convert internal transfer, correction, return and NG flows.
+5. Run source-wide search for legacy quantity writers; remove them, then prepare destructive cleanup migration.
+
+This audit is source inspection only; it has not been compiled or executed against SQL Server.
