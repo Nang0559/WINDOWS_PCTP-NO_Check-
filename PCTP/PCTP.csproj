@@ -1345,6 +1345,7 @@
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliveryCommandLedgerRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliverySessionReadModelRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionViewClient.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\SessionViewGridMapper.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionOrderAdapter.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliveryTmpPendingGate.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\FvnDeliveryPendingGate.cs" />
