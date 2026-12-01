@@ -807,7 +807,8 @@ namespace PCTP.Infrastructure.Repositories
                         cmd.Parameters.Add("@qty", SqlDbType.Int).Value = item.SlTemHVN;
                         cmd.Parameters.Add("@result", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? "OK";
                         cmd.Parameters.Add("@stt", SqlDbType.Int).Value = item.STT;
-                        cmd.ExecuteNonQuery();
+                        if (cmd.ExecuteNonQuery() != 1)
+                            throw new InvalidOperationException("Không cập nhật được dòng QR legacy sau khi ghép canonical.");
                     }
                     tx.Commit();
                 }
