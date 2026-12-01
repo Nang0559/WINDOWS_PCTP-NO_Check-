@@ -137,6 +137,86 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 tmpTable: TmpTableGiaoDB,
                 ifsTable: IfsTableGiaoDB,
                 docQrTable: DocQrTableGiaoDB);
+
+            // Mirror pending Giao DB lines into canonical MES staging. The legacy table
+            // remains a compatibility grid only; MES owns the session used for QR claim
+            // and FG stock confirmation.
+            StageMesDeliveryDbRows(donHang);
+        }
+
+
+        private void StageMesDeliveryDbRows(DataTable source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            string site = _stockMovement?.SiteCode;
+            string customer = _cfg.CustomerNo;
+            if (string.IsNullOrWhiteSpace(site) || string.IsNullOrWhiteSpace(customer))
+                throw new InvalidOperationException("Thiếu SiteCode/CustomerNo để stage Giao DB vào MES.");
+
+            var pending = source.AsEnumerable().Where(row =>
+                !string.Equals(Convert.ToString(row["STATUS"]).Trim(), "OK", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(Convert.ToString(row["LOT"]).Trim())).ToList();
+
+            using (var cn = new System.Data.SqlClient.SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    using (var guard = new System.Data.SqlClient.SqlCommand(@"
+IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH(UPDLOCK,HOLDLOCK)
+          WHERE SiteCode=@site AND DeliveryKind='DB' AND CustomerNo=@customer
+            AND ISNULL(STATUS,N'NG')<>N'OK')
+    THROW 58200,N'Phiên MES Giao DB trước còn dòng chưa xác nhận; không ghi đè staging.',1;
+IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCodeDb
+          WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind='DB'
+            AND ISNULL(KETQUA,N'')<>N'DG')
+    THROW 58201,N'Giao DB còn QR chưa claim; không thay staging MES.',1;
+DELETE dbo.FVN_DeliveryTmpLine
+WHERE SiteCode=@site AND DeliveryKind='DB' AND CustomerNo=@customer
+  AND ISNULL(STATUS,N'NG')=N'OK';", cn, tx))
+                    {
+                        guard.Parameters.Add("@site", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = site.Trim();
+                        guard.Parameters.Add("@customer", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = customer.Trim();
+                        guard.ExecuteNonQuery();
+                    }
+
+                    foreach (DataRow row in pending)
+                    {
+                        int stt = Convert.ToInt32(row["STT"]);
+                        int qty = Convert.ToInt32(row["SOLUONG"]);
+                        if (stt <= 0 || qty <= 0 || string.IsNullOrWhiteSpace(Convert.ToString(row["MAHANG"]).Trim()))
+                            throw new InvalidOperationException("Dòng Giao DB có STT/mã khách/số lượng không hợp lệ.");
+
+                        using (var cmd = new System.Data.SqlClient.SqlCommand(@"
+INSERT dbo.FVN_DeliveryTmpLine
+(SiteCode,DeliveryKind,CustomerNo,STT,CUA,TRUYEN,MAHANG,TENHANG,SOLUONG,DV,LOT,NGAYGIAO,GIOGIAO,
+ STATUS,TTPHIEU,NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUSDOC,Note,PO_NO,PO_ITEM,GEAR,CatalogNo,PartNo)
+VALUES
+(@site,'DB',@customer,@stt,@cua,@truyen,@part,@name,@qty,@unit,NULL,@date,@hour,
+ N'NG',N'Chờ QR',@factory,@hour,@addNm,NULL,N'NG',@note,@po,@poItem,NULL,NULL,NULL);", cn, tx))
+                        {
+                            cmd.Parameters.Add("@site", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = site.Trim();
+                            cmd.Parameters.Add("@customer", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = customer.Trim();
+                            cmd.Parameters.Add("@stt", System.Data.SqlClient.SqlDbType.Int).Value = stt;
+                            cmd.Parameters.Add("@cua", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["CUA"]);
+                            cmd.Parameters.Add("@truyen", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["TRUYEN"]);
+                            cmd.Parameters.Add("@part", System.Data.SqlClient.SqlDbType.NVarChar, 100).Value = Convert.ToString(row["MAHANG"]);
+                            cmd.Parameters.Add("@name", System.Data.SqlClient.SqlDbType.NVarChar, 100).Value = Convert.ToString(row["TENHANG"]);
+                            cmd.Parameters.Add("@qty", System.Data.SqlClient.SqlDbType.Int).Value = qty;
+                            cmd.Parameters.Add("@unit", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["DV"]);
+                            cmd.Parameters.Add("@date", System.Data.SqlClient.SqlDbType.SmallDateTime).Value = row["NGAYGIAO"] == DBNull.Value ? (object)DateTime.Today : Convert.ToDateTime(row["NGAYGIAO"]);
+                            cmd.Parameters.Add("@hour", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["GIOGIAO"]);
+                            cmd.Parameters.Add("@factory", System.Data.SqlClient.SqlDbType.VarChar, 50).Value = Convert.ToString(row["NHAMAY"]);
+                            cmd.Parameters.Add("@addNm", System.Data.SqlClient.SqlDbType.Int).Value = Convert.ToInt32(row["ADDNM"]);
+                            cmd.Parameters.Add("@note", System.Data.SqlClient.SqlDbType.NVarChar, 250).Value = Convert.ToString(row["Note"]);
+                            cmd.Parameters.Add("@po", System.Data.SqlClient.SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_NO"]);
+                            cmd.Parameters.Add("@poItem", System.Data.SqlClient.SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_ITEM"]);
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                    tx.Commit();
+                }
+            }
         }
 
         public string CanhBaoLuoiRong(DateTime ngayGiao, int addNm)
