@@ -1,5 +1,8 @@
 using DevExpress.XtraEditors;
 using PCTP.Common;
+using PCTP.Security;
+using PCTP.Shared.Common;
+using PCTP.Shared.Models;
 using PCTP.Modules.KhoVatLy.UCControls;
 using System.Drawing;
 using System.Windows.Forms;
@@ -67,6 +70,20 @@ namespace PCTP.Modules.KhoVatLy
 
         private void RefreshDashboardBar()
         {
+            var session = UserSession.Current;
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            var areaScope = session.ResolveScopeValues("WAREHOUSE.STOCK_VIEW", "AREA", site);
+            var warehouseScope = session.ResolveScopeValues("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", site);
+            // The dashboard APIs return Site-wide totals. Do not expose them to an Area- or Warehouse-restricted user.
+            if (!areaScope.Unrestricted || !warehouseScope.Unrestricted)
+            {
+                _lblDashTongStockTp.Text = "Tổng tồn: ẩn theo phạm vi AREA";
+                _lblDashTongRack.Text = "Rack: ẩn";
+                _lblDashTongA0.Text = "A0: ẩn";
+                _lblDashLech.Text = "Đối chiếu: ẩn";
+                _lblDashLech.Appearance.ForeColor = Color.Gray;
+                return;
+            }
             int tongStockTp = _dashboardService.GetTongTonStockTp();
             int tongRack = _dashboardService.GetTongTonRackThat();
             int tongA0 = _dashboardService.GetTongTonKhoTam();
