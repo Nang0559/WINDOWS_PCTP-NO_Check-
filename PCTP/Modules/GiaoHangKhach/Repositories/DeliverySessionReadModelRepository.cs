@@ -100,8 +100,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
             if (sessionLineId <= 0) throw new ArgumentOutOfRangeException(nameof(sessionLineId));
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("QR payload không được rỗng.", nameof(qrPayload));
+            if (qrPayload.Length > 1000) throw new ArgumentException("QR payload vượt 1000 ký tự.", nameof(qrPayload));
             if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
             if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Actor không được rỗng.", nameof(actor));
+            if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
+            if (scannerStationCode != null && scannerStationCode.Length > 100)
+                throw new ArgumentException("ScannerStationCode vượt 100 ký tự.", nameof(scannerStationCode));
 
             var scanId = new SqlParameter("@DeliveryScanId", SqlDbType.BigInt)
             {
