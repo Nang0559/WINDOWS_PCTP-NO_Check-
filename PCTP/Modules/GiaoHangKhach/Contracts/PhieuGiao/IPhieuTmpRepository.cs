@@ -41,6 +41,12 @@ namespace PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao
         /// Tạo bảng snapshot riêng của máy VIEW (vd. TMPPHIEUGIAOHANGView_&lt;MachineName&gt;) nếu chưa có, bằng cách
         /// sao schema từ bảng TMP chuẩn (<paramref name="templateTable"/>). Không đụng dữ liệu nếu bảng đã tồn tại.
         /// </summary>
+        /// <summary>
+        /// Read-only validation for a pre-provisioned VIEW snapshot. Runtime delivery
+        /// loading must not create host-specific tables or require CREATE TABLE rights.
+        /// </summary>
+        void ValidateViewTable(string viewTable, string templateTable);
+
         void EnsureViewTable(string viewTable, string templateTable);
 
         /// <summary>
