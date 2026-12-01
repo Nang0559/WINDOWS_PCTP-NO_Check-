@@ -872,7 +872,8 @@ namespace PCTP.Infrastructure.Repositories
         private string GetCanonicalQrStream(string docQrTable)
         {
             string dbTable = _cfg.Delivery.GetDocQRTable(false, true);
-            return string.Equals(docQrTable, dbTable, StringComparison.OrdinalIgnoreCase) ||
+            return (_cfg.Delivery.CoConfigGiaoDB &&
+                    string.Equals(docQrTable, dbTable, StringComparison.OrdinalIgnoreCase)) ||
                    (docQrTable ?? string.Empty).IndexOf("DB", StringComparison.OrdinalIgnoreCase) >= 0
                 ? "DB" : "MAIN";
         }
