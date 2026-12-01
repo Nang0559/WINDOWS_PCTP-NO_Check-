@@ -901,3 +901,8 @@ Apply after 143. Makes `MES.vFVN_DeliveryCustomerProfile` active-only using an i
 ### Migration 145 - MES delivery session picker
 
 Apply after 144. Adds `MES.usp_FVN_DeliverySession_List`, scoped by Site, Customer, optional date and MP/SP, and limited to OPEN/PREPARING sessions. Line totals and scan counts are aggregated independently to avoid join multiplication. Used by the UI picker; users no longer need to type a session GUID.
+
+
+### Migration 146 - authoritative profile guard at session creation
+
+Apply after 145. Replaces `MES.usp_FVN_DeliverySession_Create` so SQL itself requires an active profile for the exact `SiteCode + CustomerNo + DeliveryMode + OrderSource` key. The C# pre-check provides a clearer early warning, but this SQL guard is authoritative inside the session+line creation transaction.
