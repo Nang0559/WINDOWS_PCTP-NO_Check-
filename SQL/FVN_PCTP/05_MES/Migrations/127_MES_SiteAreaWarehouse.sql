@@ -70,7 +70,7 @@ BEGIN
  IF @WhId IS NULL BEGIN
   INSERT dbo.FVN_Warehouse(SiteCode,Name,IsActive,CreatedBy,AreaCode) VALUES(@Site,@WhName,1,N'MIGRATION:127',@Area);
   SET @WhId=SCOPE_IDENTITY();
- END ELSE UPDATE dbo.FVN_Warehouse SET AreaCode=@Area WHERE SiteCode=@Site AND WarehouseId=@WhId AND AreaCode IS NULL;
+ END ELSE UPDATE dbo.FVN_Warehouse SET AreaCode=@Area,IsActive=1 WHERE SiteCode=@Site AND WarehouseId=@WhId;
  SELECT @RackId=RackId FROM dbo.FVN_Rack WHERE SiteCode=@Site AND WarehouseId=@WhId AND RackName=N'RACK_AO';
  IF @RackId IS NULL BEGIN
   INSERT dbo.FVN_Rack(SiteCode,WarehouseId,RackName,RackRowCount,ColumnCount,IsActive) VALUES(@Site,@WhId,N'RACK_AO',1,1,1);
