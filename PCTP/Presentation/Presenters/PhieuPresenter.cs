@@ -239,20 +239,33 @@ namespace PCTP.Presentation.Presenters
 
                 DataTable t = _c.PhieuSvc.GetDonHangChuaLot(isSp);
                 if (t != null && t.Rows.Count > 0)
-                    _c.LotSvc.TinhTongLot(
-                        t,
-                        activeTmpTable,
-                        activeDocQrTable,
-                        activeTmpTable,
-                        rows =>
-                        {
-                            // Đóng wait form TRƯỚC khi mở popup chọn dòng trùng (ShowDialog chặn luồng
-                            // UI nên wait form nếu còn mở sẽ đè lên popup); xong thì bật lại để tiếp tục
-                            // tổng hợp. ShowLoading(false) cũng hủy timer auto-close 30s trong lúc chờ chọn.
-                            _v.ShowLoading(false);
-                            try { return _v.ShowChonSttTrungMa(rows); }
-                            finally { _v.ShowLoading(true, "Đang tổng hợp dữ liệu hoàn thành..."); }
-                        });
+                {
+                    bool useMesLotTaking = _c.IsBanQR && !_c.Cfg.Delivery.CoGear &&
+                        !_c.Cfg.Delivery.LoadTuBangRieng && !isGiaoDb;
+                    if (useMesLotTaking)
+                    {
+                        // Claim the exact selected IFS order STTs, consolidate canonical QR LOT,
+                        // and mirror DG to the legacy grid inside the same SQL transaction.
+                        _c.PhieuSvc.TakeMesDeliveryLots(t, isSp, "MAIN");
+                    }
+                    else
+                    {
+                        _c.LotSvc.TinhTongLot(
+                            t,
+                            activeTmpTable,
+                            activeDocQrTable,
+                            activeTmpTable,
+                            rows =>
+                            {
+                                // Đóng wait form TRƯỚC khi mở popup chọn dòng trùng (ShowDialog chặn luồng
+                                // UI nên wait form nếu còn mở sẽ đè lên popup); xong thì bật lại để tiếp tục
+                                // tổng hợp. ShowLoading(false) cũng hủy timer auto-close 30s trong lúc chờ chọn.
+                                _v.ShowLoading(false);
+                                try { return _v.ShowChonSttTrungMa(rows); }
+                                finally { _v.ShowLoading(true, "Đang tổng hợp dữ liệu hoàn thành..."); }
+                            });
+                    }
+                }
                 int conLai = _c.QrSvc.CountChuaDG();
                 if (conLai > 0)
                 {
