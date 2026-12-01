@@ -51,6 +51,8 @@ Run one file at a time, in order:
 | 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
 | 138 | 138_MES_DeliveryScanAndAllocation.sql | Persist session-scoped QR scans with `(DeliverySessionId, QrHash)` idempotency and canonical LOT/location allocations; requires 025, 129, 136 and 137 |
 | 139 | 139_MES_DeliveryScanFifoReserve.sql | Register QR idempotently and reserve canonical FIFO quantity across LOTs/locations; requires 129, 135, 136, 137 and 138 |
+| 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
+| 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -861,4 +863,14 @@ This migration creates persistence only. It does not implement Scan/FIFO allocat
 Apply after 138. `MES.usp_FVN_Delivery_ScanAndAllocate` accepts a durable session ID, session-line ID, raw QR payload, quantity and scanner identity. It hashes the payload in SQL, serializes retries within the session, rejects a duplicate QR retried with a different line/quantity, validates the resolved factory part and remaining order-line quantity, and reserves available canonical balance across FIFO LOT/location rows by increasing `ReservedQty` under update/hold locks. It inserts `FVN_DeliveryAllocation` rows and updates the session-line allocated quantity in the same transaction.
 
 The procedure does **not** decrement `OnHandQty` or post ISSUE. Confirm must atomically release the allocation reservation and post each ISSUE via migration 025, then set allocation `InventoryTransactionId`/POSTED. The procedure currently expects the caller to resolve the QR to a valid session line and quantity; it does not parse customer QR formats or read legacy TMP/DOCQR tables.
+
+### Migration 140 - location-native delivery preflight and posting adapter
+
+Adds `dbo.usp_FVN_PCTP_PostStockMovementByLocation`, a sibling of the existing 025 slot-mapped adapter. It accepts canonical `LocationNo` directly, validates the active IFS location/site and LOT/part, and delegates the movement to `MES.usp_PostInventoryMovement`. Also adds `MES.usp_FVN_Delivery_Preflight` to report session state, scan, line-allocation and reservation issues without changing stock.
+
+### Migration 141 - session-native delivery confirmation
+
+Adds `MES.usp_FVN_Delivery_Confirm`. It locks the session, runs preflight, releases each allocation's `ReservedQty`, posts ISSUE through the location-native PCTP adapter, stores the returned `InventoryTransactionId` on the allocation, updates scan/line status and closes the session, all in one transaction. Retry after successful confirmation returns the already-posted allocation rows without posting again.
+
+Migration 141 removes the delivery-confirm path's direct `SlotId` dependency, but the legacy 119 procedure and UI are not retired or redirected yet. Apply only after migrations 140 and 139 and validate on a clean database before cutover.
 
