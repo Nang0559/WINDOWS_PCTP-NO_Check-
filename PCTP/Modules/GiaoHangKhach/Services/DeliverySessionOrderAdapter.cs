@@ -27,7 +27,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DataTable sourceOrders,
             string siteCode,
             string customerNo,
-            string deliveryKind,
+            string deliveryMode,
             string orderSource,
             DateTime sessionDate,
             string deliveryHour,
@@ -79,7 +79,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 lines.Rows.Add(line);
             }
 
-            return _repository.CreateSessionWithLines(siteCode, customerNo, deliveryKind,
+            return _repository.CreateSessionWithLines(siteCode, customerNo, deliveryMode,
                 orderSource, sessionDate, deliveryHour, actor, lines);
         }
 
