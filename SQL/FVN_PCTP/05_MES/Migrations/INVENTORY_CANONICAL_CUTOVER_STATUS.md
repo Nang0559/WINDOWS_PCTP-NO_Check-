@@ -180,3 +180,14 @@ The host-specific View table is not merely a display cache: the current code pas
 5. Keep machine registration as transitional security until server-side session lease + RBAC is implemented and tested.
 
 No runtime source has been changed in this source-trace update. The above behavior is confirmed by repository source inspection; build and SQL execution remain pending in the local Windows/SQL environment.
+
+
+## Delivery source change (2026-12-01)
+
+| Change | Status |
+|---|---|
+| GiaoHangKhachFactory no longer calls EnsureViewTable when the delivery form is constructed | Committed in aa959ee74e3f85daf49b0c1d7f596417c5bbb6b3 |
+| Legacy view snapshot creation when an order is actually loaded | Retained for compatibility in PhieuLoadService; not yet removed |
+| Replace TMP table-name repository contract with canonical DeliverySessionId contract | Pending |
+
+This is a safe first cut: it removes startup-time DDL from form construction without deleting the legacy snapshot that current load/scan code still depends on. It does **not** yet remove hostname-derived table names or all runtime DDL. Local Windows build and multi-machine/SQL validation are required before deploying.
