@@ -170,6 +170,7 @@ DECLARE @new nvarchar(3000)=N'JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=@SiteCode A
         JOIN dbo.FVN_Slot s ON s.SiteCode=sl.SiteCode AND s.SlotId=sl.SlotId AND s.IsActive=1
         JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
         JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode=''FG''
+        JOIN dbo.FVN_Area a ON a.SiteCode=w.SiteCode AND a.AreaCode=w.AreaCode AND a.IsActive=1 AND a.AreaCode=''FG''
         JOIN dbo.FVN_InventoryAreaSlot ia ON ia.SiteCode=s.SiteCode AND ia.SlotId=s.SlotId AND ia.IsActive=1 AND ia.AreaCode=w.AreaCode';
 IF @plan IS NULL THROW 57956,N'dbo.usp_FVN_Delivery_ConfirmStockPlan không tồn tại.',1;
 IF CHARINDEX(N'ia.AreaCode=w.AreaCode',@plan)=0
