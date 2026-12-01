@@ -921,7 +921,7 @@ namespace PCTP.Infrastructure.Repositories
                 cmd.Parameters.Add("@LOTHVN", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
                 cmd.Parameters.Add("@MAHANGHVN", SqlDbType.NVarChar, 60).Value = (object)item.MaHangHVN ?? DBNull.Value;
                 cmd.Parameters.Add("@SLTEMHVN", SqlDbType.SmallInt).Value = checked((short)item.SlTemHVN);
-                cmd.Parameters.Add("@STATUS", SqlDbType.SmallInt).Value = checked((short)item.Status);
+                cmd.Parameters.Add("@STATUS", SqlDbType.SmallInt).Value = checked((short)(item.Status > 0 || !string.IsNullOrWhiteSpace(item.LotHVN) ? 1 : item.Status));
                 cmd.Parameters.Add("@MAFCC", SqlDbType.NVarChar, 50).Value = (object)item.MaFCC ?? DBNull.Value;
                 cmd.Parameters.Add("@STT", SqlDbType.SmallInt).Value = checked((short)item.STT);
                 cmd.Parameters.Add("@KETQUA", SqlDbType.NVarChar, 30).Value = (object)item.KetQua ?? DBNull.Value;
