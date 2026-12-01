@@ -133,6 +133,86 @@ FROM dbo.FVN_Warehouse w OUTER APPLY(
  LEFT JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1
  WHERE r.SiteCode=w.SiteCode AND r.WarehouseId=w.WarehouseId AND r.IsActive=1)x WHERE w.IsActive=1;
 GO
+/* Reusable seed routines: new Sites receive all Areas and one A0 per Area. */
+IF OBJECT_ID(N'MES.usp_FVN_Area_EnsureForSite',N'P') IS NULL EXEC(N'CREATE PROCEDURE MES.usp_FVN_Area_EnsureForSite AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_Area_EnsureForSite @SiteCode nvarchar(30)
+AS
+BEGIN
+ SET NOCOUNT ON;
+ SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+ IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
+  THROW 57947,N'Site không tồn tại hoặc không hoạt động.',1;
+ INSERT dbo.FVN_Area(SiteCode,AreaCode,AreaName)
+ SELECT @SiteCode,v.AreaCode,v.AreaName FROM(VALUES('PART',N'Kho linh kiện'),('WIP',N'Kho sản xuất'),('FG',N'Kho thành phẩm'))v(AreaCode,AreaName)
+ WHERE NOT EXISTS(SELECT 1 FROM dbo.FVN_Area a WHERE a.SiteCode=@SiteCode AND a.AreaCode=v.AreaCode);
+END;
+GO
+IF OBJECT_ID(N'MES.usp_FVN_Area_EnsureA0',N'P') IS NULL EXEC(N'CREATE PROCEDURE MES.usp_FVN_Area_EnsureA0 AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_Area_EnsureA0 @SiteCode nvarchar(30)
+AS
+BEGIN
+ SET NOCOUNT ON; SET XACT_ABORT ON;
+ SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+ EXEC MES.usp_FVN_Area_EnsureForSite @SiteCode=@SiteCode;
+ DECLARE @A0 TABLE(AreaCode varchar(8),WhName nvarchar(200));
+ INSERT @A0 VALUES('FG',N'KHO_AO_NHAP_LOAT'),('PART',N'KHO_AO_PART'),('WIP',N'KHO_AO_WIP');
+ UPDATE w SET AreaCode=a.AreaCode,IsActive=1
+ FROM dbo.FVN_Warehouse w JOIN @A0 a ON a.WhName=w.Name
+ WHERE w.SiteCode=@SiteCode;
+ INSERT dbo.FVN_Warehouse(SiteCode,Name,IsActive,CreatedBy,AreaCode)
+ SELECT @SiteCode,a.WhName,1,N'AREA_A0_SEED',a.AreaCode FROM @A0 a
+ WHERE NOT EXISTS(SELECT 1 FROM dbo.FVN_Warehouse w WHERE w.SiteCode=@SiteCode AND w.Name=a.WhName);
+ INSERT dbo.FVN_Rack(SiteCode,WarehouseId,RackName,RackRowCount,ColumnCount,IsActive)
+ SELECT @SiteCode,w.WarehouseId,N'RACK_AO',1,1,1 FROM dbo.FVN_Warehouse w JOIN @A0 a ON a.WhName=w.Name
+ WHERE w.SiteCode=@SiteCode AND NOT EXISTS(SELECT 1 FROM dbo.FVN_Rack r WHERE r.SiteCode=w.SiteCode AND r.WarehouseId=w.WarehouseId AND r.RackName=N'RACK_AO');
+ INSERT dbo.FVN_Slot(SiteCode,RackId,SlotNumber,IsOccupied,Capacity,Quantity,IsActive)
+ SELECT @SiteCode,r.RackId,1,0,999999999,0,1 FROM dbo.FVN_Rack r JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+ JOIN @A0 a ON a.WhName=w.Name WHERE r.SiteCode=@SiteCode AND r.RackName=N'RACK_AO'
+ AND NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s WHERE s.SiteCode=r.SiteCode AND s.RackId=r.RackId AND s.SlotNumber=1);
+ UPDATE x SET AreaCode=a.AreaCode,IsActive=1
+ FROM dbo.FVN_InventoryAreaSlot x JOIN dbo.FVN_Slot s ON s.SiteCode=x.SiteCode AND s.SlotId=x.SlotId
+ JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+ JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+ JOIN @A0 a ON a.WhName=w.Name WHERE x.SiteCode=@SiteCode AND r.RackName=N'RACK_AO';
+ INSERT dbo.FVN_InventoryAreaSlot(SiteCode,SlotId,AreaCode,IsActive,CreatedBy)
+ SELECT @SiteCode,s.SlotId,a.AreaCode,1,N'AREA_A0_SEED'
+ FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+ JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+ JOIN @A0 a ON a.WhName=w.Name WHERE s.SiteCode=@SiteCode AND r.RackName=N'RACK_AO'
+ AND NOT EXISTS(SELECT 1 FROM dbo.FVN_InventoryAreaSlot x WHERE x.SiteCode=s.SiteCode AND x.SlotId=s.SlotId);
+END;
+GO
+/* Replace seed-only trigger with full Area + A0 seeding. */
+IF OBJECT_ID(N'dbo.TR_FVN_PCTPSite_SeedAreas',N'TR') IS NOT NULL DROP TRIGGER dbo.TR_FVN_PCTPSite_SeedAreas;
+GO
+CREATE TRIGGER dbo.TR_FVN_PCTPSite_SeedAreas ON dbo.FVN_PCTPSite AFTER INSERT AS
+BEGIN
+ SET NOCOUNT ON;
+ DECLARE @SiteCode nvarchar(30);
+ DECLARE site_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT SiteCode FROM inserted WHERE IsActive=1;
+ OPEN site_cursor; FETCH NEXT FROM site_cursor INTO @SiteCode;
+ WHILE @@FETCH_STATUS=0
+ BEGIN
+  EXEC MES.usp_FVN_Area_EnsureForSite @SiteCode=@SiteCode;
+  EXEC MES.usp_FVN_Area_EnsureA0 @SiteCode=@SiteCode;
+  FETCH NEXT FROM site_cursor INTO @SiteCode;
+ END;
+ CLOSE site_cursor; DEALLOCATE site_cursor;
+END;
+GO
+DECLARE @SeedSite nvarchar(30);
+DECLARE seed_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT SiteCode FROM dbo.FVN_PCTPSite WHERE IsActive=1;
+OPEN seed_cursor; FETCH NEXT FROM seed_cursor INTO @SeedSite;
+WHILE @@FETCH_STATUS=0
+BEGIN
+ EXEC MES.usp_FVN_Area_EnsureA0 @SiteCode=@SeedSite;
+ FETCH NEXT FROM seed_cursor INTO @SeedSite;
+END;
+CLOSE seed_cursor; DEALLOCATE seed_cursor;
+GO
+
 /* Require AreaCode for newly created warehouses (migration 126 procedure, updated in-place). */
 DECLARE @CreateProc nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Warehouse_Create'));
 DECLARE @P1 nvarchar(200)=N'@Name             nvarchar(200),';
