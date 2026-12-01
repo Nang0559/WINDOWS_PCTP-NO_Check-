@@ -19,10 +19,6 @@ IF OBJECT_ID(N'MES.FVN_DeliveryScan',N'U') IS NULL
 IF OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
     THROW 58404,N'Thiếu MES.FVN_DeliveryAllocation (migration 138).',1;
 GO
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='143')
-    RETURN;
-GO
-
 IF COL_LENGTH(N'MES.FVN_DeliveryScan',N'DeliverySessionLineId') IS NULL
     ALTER TABLE MES.FVN_DeliveryScan ADD DeliverySessionLineId bigint NULL;
 GO
@@ -143,6 +139,7 @@ BEGIN
 END;
 GO
 
-INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('143',N'Delivery session View read model: line scan, LOT/location and shortage');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='143')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('143',N'Delivery session View read model: line scan, LOT/location and shortage');
 GO
