@@ -239,21 +239,25 @@ VALUES
             {
                 if (!row.Table.Columns.Contains(name) || row[name] == DBNull.Value) continue;
                 object raw = row[name];
+                decimal number;
+                if (raw is string || raw is char)
+                {
+                    string value = Convert.ToString(raw, CultureInfo.CurrentCulture);
+                    if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out number))
+                        return number == decimal.Truncate(number) && number >= int.MinValue && number <= int.MaxValue
+                            ? decimal.ToInt32(number) : 0;
+                    if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out number))
+                        return number == decimal.Truncate(number) && number >= int.MinValue && number <= int.MaxValue
+                            ? decimal.ToInt32(number) : 0;
+                    return 0;
+                }
                 try
                 {
-                    decimal number = Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
-                    if (number == decimal.Truncate(number) && number >= int.MinValue && number <= int.MaxValue)
-                        return decimal.ToInt32(number);
+                    number = Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
+                    return number == decimal.Truncate(number) && number >= int.MinValue && number <= int.MaxValue
+                        ? decimal.ToInt32(number) : 0;
                 }
-                catch { }
-                string value = Convert.ToString(raw, CultureInfo.CurrentCulture);
-                int parsed;
-                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.CurrentCulture, out parsed))
-                    return parsed;
-                decimal parsedDecimal;
-                if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out parsedDecimal) &&
-                    parsedDecimal == decimal.Truncate(parsedDecimal) && parsedDecimal >= int.MinValue && parsedDecimal <= int.MaxValue)
-                    return decimal.ToInt32(parsedDecimal);
+                catch { return 0; }
             }
             return 0;
         }
