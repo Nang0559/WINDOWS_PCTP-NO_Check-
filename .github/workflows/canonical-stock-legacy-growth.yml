@@ -2,8 +2,6 @@ name: Canonical stock legacy-reference guard
 
 on:
   pull_request:
-    branches:
-      - feature/mes-product-genealogy-timeline
   push:
     branches:
       - feature/mes-product-genealogy-timeline
