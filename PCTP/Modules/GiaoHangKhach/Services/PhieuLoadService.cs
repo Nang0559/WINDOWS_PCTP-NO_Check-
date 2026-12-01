@@ -95,9 +95,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             string ifsViewTable = _cfg.Delivery.GetIfsViewTable();
             string tenBanView = context.MachineRole == MachineRole.DuocBanQR ? _cfg.Delivery.GetTmpTable(isSP) : _tenBan;
-            // Máy VIEW dùng bảng riêng theo tên máy; SP LOAD_PHIEU_DOCQRView2405 không tự tạo bảng này nên phải có sẵn.
+            // Máy VIEW dùng snapshot legacy đã được provision trước; nạp đơn chỉ kiểm tra, không tạo DDL.
             if (context.MachineRole != MachineRole.DuocBanQR)
-                _legacySnapshot.EnsureViewSnapshot(tenBanView, _cfg.Delivery.GetTmpTable(false));
+                _legacySnapshot.ValidateViewSnapshot(tenBanView, _cfg.Delivery.GetTmpTable(false));
             DataTable donHangView = SWLog.Measure("4. LuuVaLoad [IFSView→TMPView]", () => _legacySnapshot.LoadViewSnapshot(ifsViewTable, "Usp_Qrcode_LOAD_PHIEU_DOCQRView2405", donHangIFS, ngayGiaoSP, context.NhaMay, gioFccSP, context.AddNm, tenBanView, docQRTable, ifsViewTable));
             bool coMaNGView = !_cfg.Delivery.CoGear && _phieuRepo.CheckCoMaNG(tenBanView);
             return BuildResult(context, donHangView, new DataTable(), caption, coMaNGView, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
