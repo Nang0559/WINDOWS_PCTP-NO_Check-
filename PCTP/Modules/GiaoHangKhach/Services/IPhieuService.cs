@@ -50,6 +50,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "");
         DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command);
         DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy);
+        /// <summary>Claims canonical QR rows and merges LOT payload for each current delivery STT in one transaction.</summary>
+        void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN");
         void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang);
         void HoanThanhYMVN(bool isLoaiSP = false);
         List<string> GetDanhSachGioYMVN(string ngayXuatMDY);
