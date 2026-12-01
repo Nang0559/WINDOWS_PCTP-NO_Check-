@@ -20,6 +20,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         DataTable LoadDeliverySessionView(DeliverySessionContext session);
         DeliverySessionContext LatestLoadedDeliverySession { get; }
         DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode);
+        DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null);
+        DataSet PreflightDeliverySession(DeliverySessionContext session);
+        DataSet ConfirmDeliverySession(DeliverySessionContext session, string actor);
         void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0);
         void SyncIfsPhieuChoDocQR(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm);
         bool KiemTraMaTrongPhieu(string maHang);
