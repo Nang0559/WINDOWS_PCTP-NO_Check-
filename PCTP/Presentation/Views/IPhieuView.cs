@@ -1,5 +1,6 @@
 using PCTP.Domain.Entities;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Domain.Events;
 using PCTP.Shared.Models;
 using System;
