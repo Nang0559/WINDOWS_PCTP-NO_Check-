@@ -896,3 +896,8 @@ Apply after 142 in `FVN_PCTP`. Adds a line reference to persisted scans (138/139
 ### Migration 144 - active customer profile view and audit permission
 
 Apply after 143. Makes `MES.vFVN_DeliveryCustomerProfile` active-only using an inner join; the profile lookup continues to require the complete key `SiteCode + CustomerNo + DeliveryMode + OrderSource`. Denies `ALTER` to `public` on the immutable audit table, preventing ordinary principals from using `TRUNCATE` (which requires ALTER). Database owner/sysadmin remain privileged and must be controlled operationally.
+
+
+### Migration 145 - MES delivery session picker
+
+Apply after 144. Adds `MES.usp_FVN_DeliverySession_List`, scoped by Site, Customer, optional date and MP/SP, and limited to OPEN/PREPARING sessions. Line totals and scan counts are aggregated independently to avoid join multiplication. Used by the UI picker; users no longer need to type a session GUID.
