@@ -86,6 +86,21 @@ BEGIN
 END;
 GO
 
+IF TYPE_ID(N'MES.FVN_DeliverySessionLineInput') IS NULL
+    EXEC(N'CREATE TYPE MES.FVN_DeliverySessionLineInput AS TABLE
+    (
+        SourceLineKey nvarchar(150) NOT NULL,
+        CustomerPartNo nvarchar(100) NOT NULL,
+        CatalogNo nvarchar(100) NULL,
+        FactoryPartNo nvarchar(100) NULL,
+        Description nvarchar(300) NULL,
+        Uom nvarchar(20) NULL,
+        RequiredQty decimal(19,6) NOT NULL,
+        DueAt datetime2(3) NULL,
+        SourcePayload nvarchar(max) NULL
+    );');
+GO
+
 IF OBJECT_ID(N'MES.usp_FVN_DeliverySession_Create',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliverySession_Create AS RETURN 0;');
 GO
