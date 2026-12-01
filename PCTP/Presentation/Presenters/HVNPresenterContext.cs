@@ -86,6 +86,8 @@ namespace PCTP.Presentation.Presenters
         internal long LatestLoadRequestId => Interlocked.Read(ref _loadRequestSequence);
 
         internal DeliverySessionIdentity DeliverySession { get; private set; }
+        /// <summary>Persisted MES session currently displayed in the delivery grid; null means legacy order loading.</summary>
+        internal DeliverySessionContext ActiveDeliverySessionView { get; set; }
 
         private int _busy;
 
