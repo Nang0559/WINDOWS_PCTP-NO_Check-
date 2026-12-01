@@ -11,6 +11,7 @@ using PCTP.Modules.GiaoHangKhach.SubForm;
 using PCTP.Presentation.Views;
 using PCTP.QRCODE_HVN.Report;
 using PCTP.Shared.Models;
+using PCTP.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -42,9 +43,66 @@ namespace PCTP.Presentation.Presenters
         internal PhieuPresenter(HVNPresenterContext context)
         {
             _c = context; _v = _c.PhieuView; var v = _v;
-            v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited;
+            v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited; v.DeliverySessionViewRequested += OnDeliverySessionViewRequested;
             _c.Bus.Subscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Subscribe<TinhTongCompletedEvent>(OnTinhTongCompleted);
         }
+        private void OnDeliverySessionViewRequested(object sender, EventArgs e)
+        {
+            if (_c.IsBanQR)
+            {
+                _v.ShowWarning("Không mở View session khi máy đang giữ phiên quét QR. Hoàn tất hoặc thoát phiên QR trước.");
+                return;
+            }
+
+            Guid? selectedId = _v.PromptDeliverySessionId();
+            if (!selectedId.HasValue) return;
+
+            string siteCode = AppSettingsSiteContext.Default.SiteCode;
+            if (string.IsNullOrWhiteSpace(siteCode))
+            {
+                _v.ShowError("Chưa cấu hình SiteCode hiện tại.");
+                return;
+            }
+
+            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+            var session = new DeliverySessionContext(
+                selectedId.Value,
+                siteCode,
+                _c.Cfg.CustomerNo,
+                isSp ? "SP" : "MP",
+                _v.SelectedDate);
+
+            long requestId = _c.BeginLoadRequest();
+            _c.IsLoadingPhieu = true;
+            _c.AwaitingPhieuLoadedEvent = true;
+            _c.RunWithLoading(() =>
+            {
+                try
+                {
+                    DataTable readModel = _c.PhieuSvc.LoadDeliverySessionView(session);
+                    _c.UiContext.Send(_ =>
+                    {
+                        if (requestId != _c.LatestLoadRequestId) return;
+                        _v.BindDonHang(readModel ?? new DataTable());
+                        _v.BindHangThieu(new DataTable());
+                        _v.SetGridCaption("MES Delivery Session | " + selectedId.Value.ToString("D"));
+                        _v.SwitchToPhieuView();
+                    }, null);
+                }
+                finally
+                {
+                    _c.UiContext.Send(_ =>
+                    {
+                        if (requestId == _c.LatestLoadRequestId)
+                        {
+                            _c.IsLoadingPhieu = false;
+                            _c.AwaitingPhieuLoadedEvent = false;
+                        }
+                    }, null);
+                }
+            }, "Đang tải MES Delivery Session...");
+        }
+
         private void OnFormLoaded(object sender, EventArgs e)
         {
             // DevExpress binding may synchronously raise Date/Tab/GioXuat/
@@ -779,6 +837,6 @@ namespace PCTP.Presentation.Presenters
             }
         }
 
-        public void Dispose() { var v = _v; v.FormLoaded -= OnFormLoaded; v.DateChanged -= OnDateChanged; v.GioXuatChanged -= OnGioXuatChanged; v.TabChanged -= OnTabChanged; v.CapNhapKhoClicked -= OnCapNhapKho; v.InPhieuClicked -= OnInPhieu; v.InGhepLotClicked -= OnInGhepLot; v.InTachLotClicked -= OnInTachLot; v.KiemTraGhepLotClicked -= OnKiemTraGhepLot; v.KiemTraMaNGClicked -= OnKiemTraMaNG; v.HoanThanhClicked -= OnHoanThanh; v.LoaiPhieuChanged -= OnLoaiPhieuChanged; v.ChonLotThuCongClicked -= OnChonLotThuCong; v.XemHangThieuCaNgayClicked -= OnXemHangThieuCaNgay; v.LayLaiLotNoClicked -= OnLayLaiLotNo; v.CapNhapTTPHIEUClicked -= OnCapNhapTTPHIEU; v.NoteEdited -= OnNoteEdited; _c.Bus.Unsubscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Unsubscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Unsubscribe<TinhTongCompletedEvent>(OnTinhTongCompleted); }
+        public void Dispose() { var v = _v; v.FormLoaded -= OnFormLoaded; v.DateChanged -= OnDateChanged; v.GioXuatChanged -= OnGioXuatChanged; v.TabChanged -= OnTabChanged; v.CapNhapKhoClicked -= OnCapNhapKho; v.InPhieuClicked -= OnInPhieu; v.InGhepLotClicked -= OnInGhepLot; v.InTachLotClicked -= OnInTachLot; v.KiemTraGhepLotClicked -= OnKiemTraGhepLot; v.KiemTraMaNGClicked -= OnKiemTraMaNG; v.HoanThanhClicked -= OnHoanThanh; v.LoaiPhieuChanged -= OnLoaiPhieuChanged; v.ChonLotThuCongClicked -= OnChonLotThuCong; v.XemHangThieuCaNgayClicked -= OnXemHangThieuCaNgay; v.LayLaiLotNoClicked -= OnLayLaiLotNo; v.CapNhapTTPHIEUClicked -= OnCapNhapTTPHIEU; v.NoteEdited -= OnNoteEdited; v.DeliverySessionViewRequested -= OnDeliverySessionViewRequested; _c.Bus.Unsubscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Unsubscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Unsubscribe<TinhTongCompletedEvent>(OnTinhTongCompleted); }
     }
 }
