@@ -50,7 +50,7 @@ namespace PCTP.Presentation.Views
         bool CoHangChuaOK();
         int ShowChonSttTrungMa(DataTable danhSachTrung);
         int ShowChonSttTrungMa(ListView danhSachTrung);
-        Guid? PromptDeliverySessionId();
+        Guid? PromptDeliverySession(DataTable sessions);
         void ShowKiemTraMaNG(string maHang);
         void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
