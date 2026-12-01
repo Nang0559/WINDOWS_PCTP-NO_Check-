@@ -872,5 +872,5 @@ Adds `dbo.usp_FVN_PCTP_PostStockMovementByLocation`, a sibling of the existing 0
 
 Adds `MES.usp_FVN_Delivery_Confirm`. It locks the session, runs preflight, releases each allocation's `ReservedQty`, posts ISSUE through the location-native PCTP adapter, stores the returned `InventoryTransactionId` on the allocation, updates scan/line status and closes the session, all in one transaction. Retry after successful confirmation returns the already-posted allocation rows without posting again.
 
-Migration 141 removes the delivery-confirm path's direct `SlotId` dependency, but the legacy 119 procedure and UI are not retired or redirected yet. Apply only after migrations 140 and 139 and validate on a clean database before cutover.
+Migration 141 removes the new session-confirm path's direct `SlotId` dependency, but the legacy 119 procedure and UI are not retired or redirected yet. The C# `DeliverySessionReadModelRepository` now exposes typed `ScanAndAllocate`, `Preflight` and `Confirm` methods using `DeliverySessionContext`; it returns a DataSet so summary and allocation result sets are preserved. Apply only after migrations 140 and 139 and validate on a clean database before cutover.
 
