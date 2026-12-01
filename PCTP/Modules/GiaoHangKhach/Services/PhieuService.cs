@@ -55,6 +55,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private bool _isLoaiSP;
         // Phiếu đang hiển thị là Giao DB (nạp từ TMPPHIEUGIAOHANGDB). LoadPhieu() (giao thường) xoá cờ này.
         private bool _isGiaoDb;
+        private bool _suppressNextDeliverySessionCreation;
         private DataTable _ifsDataCache;
         private string _ifsLoadWarning;
 
@@ -82,6 +83,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         }
 
         public void SetTrangThaiBan(bool isBanQR, bool isLoaiSP) { _isBanQR = isBanQR; _isLoaiSP = isLoaiSP; }
+        public void SuppressNextDeliverySessionCreation() { _suppressNextDeliverySessionCreation = true; }
         private string GetTenBan() => GetTenBan(_isLoaiSP);
         private string GetTenBan(bool isSP)
         {
@@ -170,9 +172,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string ngayGiaoDate = string.IsNullOrEmpty(ngayGiao) ? string.Empty : (ngayGiao.Length >= 10 ? ngayGiao.Substring(0, 10) : ngayGiao);
             if (!PCTP.Shared.Helpers.DateText.TryParseApp(ngayGiaoDate, out DateTime dt) || dt.Year < 2000) { PublishEmptyPhieuLoaded(); return; }
             LatestLoadedDeliverySession = null;
+            bool suppressSessionCreation = _suppressNextDeliverySessionCreation;
+            _suppressNextDeliverySessionCreation = false;
             try
             {
                 var context = CreateOrderLoadContext(dt, nhaMay, gioFcc, gioFccMoTa, addNm, isMayBanQR, isBanQR, checkedGios, isLoaiSP, loadRequestId);
+                context.SuppressDeliverySessionCreation = suppressSessionCreation;
                 OrderLoadResult result = _loadService.Load(context) ?? OrderLoadResult.Empty(context);
                 LatestLoadedDeliverySession = result.DeliverySession;
                 _ifsDataCache = context.IfsDataDaLoc;
