@@ -17,7 +17,8 @@ public sealed class DeliveryMesQrCutoverSourceContractTests
         Assert.Contains("dbo.usp_FVN_DocQrCode_UpdatePair", source);
         Assert.Contains("GetCanonicalQrStream(docQrTable) == \"MAIN\"", source);
         Assert.Contains("tx.Commit()", source);
-        Assert.Contains("YMVN/Gear and Giao DB", source);
+        Assert.Contains("YMVN/Gear remains", source);
+        Assert.Contains("Giao DB stays legacy", source);
     }
 
     [Fact]
