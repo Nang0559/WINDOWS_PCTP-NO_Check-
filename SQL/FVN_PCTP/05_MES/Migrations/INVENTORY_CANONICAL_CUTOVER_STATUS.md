@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Reviewed branch tip before this register update: `e7e4e290daf795f04f89e1fab9fe0e8c86949c5e`
+Reviewed branch tip before this register update: `80a49b6b58398219bb8566b6cee00af4c4e4bd4f`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -258,6 +258,11 @@ This adds a parallel SQL-side session path from QR scan through FIFO reservation
 
 Migration versions 130 and 131 are intentionally unassigned/reserved in this branch. The sequence resumes at 132 because earlier work was numbered and deployed in parallel. Do not renumber existing migrations or infer a missing script; migration ledger and prerequisite checks determine what is applied.
 
+
+## Typed delivery profile and CI guard
+
+- Added migration 142 `MES.FVN_DeliveryCustomerProfile`, keyed by Site + Customer + DeliveryKind. It carries typed business settings and preserves legacy `MES.FVN_CustomerMap.ConfigKey`.
+- No profile values are auto-seeded from ConfigKey; the mapping must be explicitly reviewed. Migration 142 is not applied, and the current UI/adapter does not consume it yet.
 
 ## CI guard against legacy-reference growth
 
