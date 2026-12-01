@@ -155,3 +155,28 @@ Source review confirms current complexity is real: `GiaoHangKhachCustomerOptions
 | Retire host-specific tables and machine lock complexity | Deferred until adapter, session lease, RBAC and multi-client acceptance tests pass |
 
 Important: the configuration table is retained for compatibility. The simplification is not “remove customer configuration”; it is “stop storing physical SQL table names and station-specific storage choices in customer business configuration.”
+
+
+## Delivery View-table source trace (2026-12-01)
+
+| Source | Verified behavior | Refactor requirement |
+|---|---|---|
+| GiaoHangKhachConfiguration.cs | Customer options contain TMP/IFS/DOCQR table names for default, SP and GiaoDB; ViewTablePrefix; GetTmpViewTable(hostName) | Preserve the configuration object/table for HVN-PGH compatibility, but move physical table selection behind a fixed adapter |
+| GiaoHangKhachFactory.cs | Factory calls MachinePermissionService.IsRegisteredForAnyMode(); chooses the configured TMP for registered scanner or host-derived TMP view name for view; invokes EnsureViewTable during form construction | Remove startup DDL after the screen/repository is changed to canonical session read model; View must not initialize a private table |
+| PhieuTmpRepository.EnsureViewTable | Creates dbo host-specific table with SELECT TOP 0 * INTO from configured template; requires CREATE TABLE permission | Replace with read-only session query; schema changes must be migration-managed, not application-startup DDL |
+| PhieuTmpRepository | TMP is directly read/written through table-name parameters; many methods expect per-host physical table | Refactor repository contract from string table names to DeliverySessionId / typed session context; keep legacy overloads only inside adapter during transition |
+| DocQRTableResolver | Resolves configured physical QR table names from CustomerConfig | Retain as temporary legacy adapter; core services should consume a session/stream discriminator instead |
+
+### Confirmed root cause
+
+The host-specific View table is not merely a display cache: the current code passes its table name through order loading, lot selection, FIFO checks, QR workflow and delivery operations. Therefore deleting EnsureViewTable or changing the name to a shared table alone would break current behavior. The safe conversion boundary is the repository/service API: first replace table-name contracts with a persisted DeliverySession read/write contract, then remove host-table creation and legacy table routing.
+
+### Next source refactor sequence
+
+1. Introduce typed DeliverySession identity/context at the existing service boundary; include SiteCode, CustomerNo, DeliveryKind/stream and SessionId.
+2. Create a compatibility adapter that maps the existing HVN-PGH TMP/DOCQR rows into session records and maps existing customer config to typed profile options.
+3. Migrate View read paths first (no write lock, no DDL), then scanner command writes, then allocation and shipment confirm.
+4. Only after all consumers stop passing TMP/DOCQR table names, remove GetTmpViewTable(hostName), EnsureViewTable, and customer physical-table selection.
+5. Keep machine registration as transitional security until server-side session lease + RBAC is implemented and tested.
+
+No runtime source has been changed in this source-trace update. The above behavior is confirmed by repository source inspection; build and SQL execution remain pending in the local Windows/SQL environment.
