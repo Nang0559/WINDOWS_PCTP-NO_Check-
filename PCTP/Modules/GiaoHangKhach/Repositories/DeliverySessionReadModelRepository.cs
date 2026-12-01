@@ -36,6 +36,41 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return (Guid)result.Rows[0]["DeliverySessionId"];
         }
 
+        public static DataTable CreateLinePayload()
+        {
+            var table = new DataTable();
+            table.Columns.Add("SourceLineKey", typeof(string));
+            table.Columns.Add("CustomerPartNo", typeof(string));
+            table.Columns.Add("CatalogNo", typeof(string));
+            table.Columns.Add("FactoryPartNo", typeof(string));
+            table.Columns.Add("Description", typeof(string));
+            table.Columns.Add("Uom", typeof(string));
+            table.Columns.Add("RequiredQty", typeof(decimal));
+            table.Columns.Add("DueAt", typeof(DateTime));
+            table.Columns.Add("SourcePayload", typeof(string));
+            return table;
+        }
+
+        public DeliverySessionContext CreateSessionContext(string siteCode, string customerNo,
+            string deliveryKind, string orderSource, DateTime sessionDate, string deliveryHour, string actor)
+        {
+            Guid id = CreateSession(siteCode, customerNo, deliveryKind, orderSource,
+                sessionDate, deliveryHour, actor);
+            return new DeliverySessionContext(id, siteCode, customerNo, deliveryKind, sessionDate);
+        }
+
+        public void ReplaceLines(DeliverySessionContext session, DataTable lines, string actor)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            ReplaceLines(session.DeliverySessionId, lines, actor);
+        }
+
+        public DataTable LoadReadModel(DeliverySessionContext session)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            return LoadReadModel(session.DeliverySessionId);
+        }
+
         public void ReplaceLines(Guid deliverySessionId, DataTable lines, string actor)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
