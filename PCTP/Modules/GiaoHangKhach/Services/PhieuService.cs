@@ -2,6 +2,7 @@ using DevExpress.DataAccess.DataFederation;
 using DevExpress.Office;
 using DevExpress.Pdf.Native;
 using PCTP.Domain.Entities;
+using PCTP.ClassSQL;
 using PCTP.Domain.Events;
 using PCTP.Domain.Interfaces;
 using PCTP.FuctionMain;
@@ -21,6 +22,7 @@ using PCTP.VIEWSTOCK.Models;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
@@ -128,6 +130,115 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             EnrichSttHop(ifs);
             var context = CreateOrderLoadContext(dt, nhaMay, gioFccSP, gioMoTaSP, addNm, true, true, null, isSP, 0);
             _workingState.SaveFromSource(context, ifs, "Usp_Qrcode_LOAD_PHIEU_DOCQR2405");
+
+            // MES staging is built from the exact same filtered IFS rows/STT that the scanner grid sees.
+            // This avoids re-numbering a whole-day SQL snapshot and claiming a different order line.
+            if (!_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear)
+                StageMesDeliveryRows(ifs, dt.Date, isSP, gioFccSP, nhaMay, addNm);
+        }
+
+        private void StageMesDeliveryRows(DataTable orderRows, DateTime deliveryDate, bool isSP,
+            string deliveryHour, string factoryName, int addNm)
+        {
+            if (orderRows == null || orderRows.Rows.Count == 0)
+                throw new InvalidOperationException("Không có dòng IFS để tạo staging MES giao hàng.");
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            if (string.IsNullOrWhiteSpace(site) || string.IsNullOrWhiteSpace(_cfg.CustomerNo))
+                throw new InvalidOperationException("Thiếu SiteCode/CustomerNo để tạo staging MES giao hàng.");
+            string kind = isSP ? "SP" : "NORMAL";
+            var rows = new List<DataRow>();
+            var stts = new HashSet<int>();
+            foreach (DataRow row in orderRows.Rows)
+            {
+                string customerPart = GetText(row, "MAHANG", "CUSTOMER_PART_NO", "CustomerPartNo");
+                int qty = GetIntValue(row, "SOLUONG", "QTY", "Quantity");
+                int stt = GetIntValue(row, "STT");
+                if (stt <= 0) stt = rows.Count + 1;
+                if (string.IsNullOrWhiteSpace(customerPart) || qty <= 0 || !stts.Add(stt))
+                    throw new InvalidOperationException("IFS staging có mã khách/số lượng/STT không hợp lệ hoặc STT trùng.");
+                rows.Add(row);
+            }
+
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    using (var guard = new SqlCommand(@"
+IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH(UPDLOCK,HOLDLOCK)
+          WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+            AND ISNULL(STATUS,N'NG')<>N'OK')
+    THROW 52220,N'Phiên MES giao hàng cũ chưa xác nhận; không ghi đè staging.',1;
+IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
+    THROW 52221,N'QR MAIN còn tem chưa claim; không thay staging MES.',1;
+IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCodeDb WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
+    THROW 52222,N'QR DB còn tem chưa claim; không thay staging MES.',1;
+DELETE dbo.FVN_DeliveryTmpLine WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer;", cn, tx))
+                    {
+                        guard.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                        guard.Parameters.Add("@kind", SqlDbType.VarChar, 20).Value = kind;
+                        guard.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo.Trim();
+                        guard.ExecuteNonQuery();
+                    }
+
+                    foreach (DataRow row in rows)
+                    {
+                        int stt = GetIntValue(row, "STT");
+                        if (stt <= 0) stt = rows.IndexOf(row) + 1;
+                        using (var cmd = new SqlCommand(@"
+INSERT dbo.FVN_DeliveryTmpLine
+(SiteCode,DeliveryKind,CustomerNo,STT,CUA,TRUYEN,MAHANG,TENHANG,SOLUONG,DV,LOT,NGAYGIAO,GIOGIAO,
+ STATUS,TTPHIEU,NHAMAY,GIOGIAOFCC,ADDNM,HOP,STATUSDOC,Note,PO_NO,PO_ITEM,GEAR,CatalogNo,PartNo)
+VALUES
+(@site,@kind,@customer,@stt,@cua,@truyen,@customerPart,@name,@qty,@unit,NULL,@date,@hour,
+ N'NG',N'Chờ QR',@factory,@fccHour,@addNm,@box,N'NG',@note,@po,@poItem,@gear,@catalog,NULL);", cn, tx))
+                        {
+                            cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                            cmd.Parameters.Add("@kind", SqlDbType.VarChar, 20).Value = kind;
+                            cmd.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo.Trim();
+                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
+                            cmd.Parameters.Add("@cua", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"CUA") ?? DBNull.Value;
+                            cmd.Parameters.Add("@truyen", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"TRUYEN") ?? DBNull.Value;
+                            cmd.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = GetText(row,"MAHANG","CUSTOMER_PART_NO","CustomerPartNo");
+                            cmd.Parameters.Add("@name", SqlDbType.NVarChar, 100).Value = (object)GetText(row,"TENHANG","DESCRIPTION","Description") ?? DBNull.Value;
+                            cmd.Parameters.Add("@qty", SqlDbType.Int).Value = GetIntValue(row,"SOLUONG","QTY","Quantity");
+                            cmd.Parameters.Add("@unit", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"DV","UNIT","Unit") ?? DBNull.Value;
+                            cmd.Parameters.Add("@date", SqlDbType.SmallDateTime).Value = deliveryDate;
+                            cmd.Parameters.Add("@hour", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"GIOGIAO","DELIVERY_HOUR") ?? deliveryHour ?? string.Empty;
+                            cmd.Parameters.Add("@factory", SqlDbType.VarChar, 50).Value = (object)GetText(row,"NHAMAY","FACTORY") ?? factoryName ?? string.Empty;
+                            cmd.Parameters.Add("@fccHour", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"GIOGIAOFCC") ?? deliveryHour ?? string.Empty;
+                            cmd.Parameters.Add("@addNm", SqlDbType.Int).Value = GetIntValue(row,"ADDNM")>0 ? GetIntValue(row,"ADDNM") : addNm;
+                            int box = GetIntValue(row,"HOP","ADDNM");
+                            cmd.Parameters.Add("@box", SqlDbType.Int).Value = box>0 ? (object)box : DBNull.Value;
+                            cmd.Parameters.Add("@note", SqlDbType.NVarChar, 250).Value = (object)GetText(row,"NOTE","Note") ?? DBNull.Value;
+                            cmd.Parameters.Add("@po", SqlDbType.NVarChar, 200).Value = (object)GetText(row,"PO_NO","ORDER_NO","OrderNo") ?? DBNull.Value;
+                            cmd.Parameters.Add("@poItem", SqlDbType.NVarChar, 200).Value = (object)GetText(row,"PO_ITEM","ORDER_ITEM","OrderItem") ?? DBNull.Value;
+                            cmd.Parameters.Add("@gear", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"GEAR","Gear") ?? DBNull.Value;
+                            cmd.Parameters.Add("@catalog", SqlDbType.NVarChar, 100).Value = (object)GetText(row,"CATALOG_NO","CatalogNo","CATALOGNO") ?? DBNull.Value;
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                    tx.Commit();
+                }
+            }
+        }
+
+        private static string GetText(DataRow row, params string[] names)
+        {
+            foreach (string name in names)
+                if (row.Table.Columns.Contains(name) && row[name] != DBNull.Value)
+                {
+                    string value = Convert.ToString(row[name]).Trim();
+                    if (!string.IsNullOrWhiteSpace(value)) return value;
+                }
+            return null;
+        }
+
+        private static int GetIntValue(DataRow row, params string[] names)
+        {
+            string value = GetText(row,names);
+            int parsed;
+            return int.TryParse(value, out parsed) ? parsed : 0;
         }
 
         public bool KiemTraMaTrongPhieu(string maHang) { DemandShippingSite("VIEW"); return _phieuRepo.KiemTraMaTrongPhieu(maHang, GetTenBan(), _cfg.CustomerNo); }
