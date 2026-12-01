@@ -83,7 +83,9 @@ namespace PCTP.Modules.KhoVatLy
 
         public async Task LoadAllWarehouses()
         {
-            var rackInfos = await Task.Run(() => LoadRackRenderInfosSync());
+            string selectedArea = _selectedAreaCode;
+            if (string.IsNullOrWhiteSpace(selectedArea)) return;
+            var rackInfos = await Task.Run(() => LoadRackRenderInfosSync(selectedArea));
             int currentY = RACK_PADDING;
             var newLayouts = new List<RackLayoutInfo>();
             int availableWidth = pnlMain.ClientSize.Width - (RACK_PADDING * 2) - 15;
@@ -154,7 +156,7 @@ namespace PCTP.Modules.KhoVatLy
                     g.FillRectangle(Brushes.LightGray, rack.HeaderBounds);
                     g.DrawRectangle(Pens.DimGray, rack.HeaderBounds);
 
-                    string titleText = $"WH: {rack.RackData.WarehouseName} | Rack: {rack.RackData.RackName}";
+                    string titleText = $"Area: {rack.RackData.AreaCode} | WH: {rack.RackData.WarehouseName} | Rack: {rack.RackData.RackName}";
                     g.DrawString(titleText, headerFont, Brushes.Black, rack.HeaderBounds.X + 8, rack.HeaderBounds.Y + 8);
                     string trongText = $"Trống: {rack.RackData.EmptySlotCount}/{rack.RackData.SlotCount}";
                     SizeF trongSize = g.MeasureString(trongText, summaryFont);
