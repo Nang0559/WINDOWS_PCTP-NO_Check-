@@ -392,6 +392,7 @@ SELECT CASE WHEN EXISTS
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
+            if (_isGiaoDb) qrStream = "DB";
             if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng)
                 throw new InvalidOperationException("Luồng Gear/YMVN và table-order chưa thuộc MES QR lot-taking.");
             if (qrStream != "MAIN" && qrStream != "DB")
