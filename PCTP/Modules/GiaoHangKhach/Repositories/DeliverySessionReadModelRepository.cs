@@ -30,7 +30,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
                 new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
                 new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value },
-                new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor });
+                new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor },
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Direction = ParameterDirection.Output });
             if (result.Rows.Count == 0 || result.Rows[0]["DeliverySessionId"] == DBNull.Value)
                 throw new InvalidOperationException("SQL không trả DeliverySessionId vừa tạo.");
             return (Guid)result.Rows[0]["DeliverySessionId"];
@@ -190,7 +191,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                             new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
                             new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
                             new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor.Trim() },
-                            new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value });
+                            new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value },
+                            new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Direction = ParameterDirection.Output });
 
                         if (created.Rows.Count == 0 || created.Rows[0]["DeliverySessionId"] == DBNull.Value)
                             throw new InvalidOperationException("SQL không trả DeliverySessionId vừa tạo.");
