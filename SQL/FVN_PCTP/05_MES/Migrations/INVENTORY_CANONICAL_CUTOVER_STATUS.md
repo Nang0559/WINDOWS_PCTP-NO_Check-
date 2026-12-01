@@ -191,3 +191,15 @@ No runtime source has been changed in this source-trace update. The above behavi
 | Replace TMP table-name repository contract with canonical DeliverySessionId contract | Pending |
 
 This is a safe first cut: it removes startup-time DDL from form construction without deleting the legacy snapshot that current load/scan code still depends on. It does **not** yet remove hostname-derived table names or all runtime DDL. Local Windows build and multi-machine/SQL validation are required before deploying.
+
+
+## Delivery compatibility-boundary implementation (2026-12-01)
+
+| Item | Status | Commit |
+|---|---|---|
+| Added `LegacyHvnPghDeliverySnapshotAdapter` as an explicit compatibility boundary for legacy snapshot table operations | Source committed; not compiled | `f0d09f25` |
+| Routed IFS View snapshot creation/load and IFS baseline snapshot through the adapter in `PhieuLoadService` | Source committed; not compiled | `07983b1a` |
+
+The adapter validates required table-name inputs and rejects using the shared TMP table as the View snapshot. It deliberately preserves the existing HVN-PGH repository behavior for compatibility; it does **not** claim to eliminate host-specific tables or runtime DDL. The next migration must replace `EnsureViewTable` and string table-name repository APIs with a persisted `DeliverySessionId` read model, then remove the adapter and legacy snapshot tables after caller/test verification.
+
+Validation: source changes were committed through GitHub. WinForms compilation, SQL Server execution, multi-client behavior, and delivery integration tests have not been run here.
