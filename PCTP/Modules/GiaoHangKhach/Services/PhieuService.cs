@@ -80,7 +80,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private string GetTenBan(bool isSP)
         {
             if (_isMayBanQR) return _cfg.Delivery.GetTmpTable(isSP, _isGiaoDb);
-            EnsureMachineViewTable();
+            ValidateMachineViewTable();
             return _tenBan;
         }
 
@@ -311,7 +311,7 @@ VALUES
         public DataTable GetDonHangHienTai(string tenbang)
         {
             DemandShippingSite("VIEW");
-            if (!_isMayBanQR && string.Equals(tenbang, _tenBan, StringComparison.OrdinalIgnoreCase)) EnsureMachineViewTable();
+            if (!_isMayBanQR && string.Equals(tenbang, _tenBan, StringComparison.OrdinalIgnoreCase)) ValidateMachineViewTable();
             return _phieuRepo.GetDonHangHienTai(tenbang);
         }
         public DataTable GetDonHangYmvnTuTmp() { DemandShippingSite("VIEW"); return _phieuRepo.LoadTmpOrderForGear(GetTenBan()); }
