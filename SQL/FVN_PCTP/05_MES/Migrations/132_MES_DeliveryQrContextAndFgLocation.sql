@@ -86,7 +86,7 @@ BEGIN
             SET @def=REPLACE(@def,N'@SiteCode nvarchar(30),',
                 N'@SiteCode nvarchar(30),'+CHAR(10)+N'        @CustomerNo nvarchar(30),'+CHAR(10)+N'        @DeliveryKind varchar(20),');
             SET @def=REPLACE(@def,N'IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)',
-                N'IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'''') IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'')'+CHAR(10)+
+                N'IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'''') IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')'+CHAR(10)+
                 N'            THROW 57954, ''CustomerNo/DeliveryKind bắt buộc cho QR giao hàng.'', 1;'+CHAR(10)+
                 N'        IF NOT EXISTS (SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)');
             SET @def=REPLACE(@def,N'SiteCode, LOTFCC, MAHANGFCC, SLTEMFCC, LOTHVN, MAHANGHVN, SLTEMHVN,',
