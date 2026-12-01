@@ -215,3 +215,9 @@ Migration 141 adds `MES.usp_FVN_Delivery_Confirm`. In one transaction it locks t
 
 This completes a **SQL-side session Scan → FIFO reserve → Preflight → Confirm path**, but not the application cutover. The typed repository now exposes `ScanAndAllocate`, `Preflight` and `Confirm`, yet no existing View/scanner/order loader has been wired to those methods in this step. `DeliverySessionReadModelRepository` now exposes typed `ScanAndAllocate`, `Preflight` and `Confirm` methods and returns all SQL resultsets through `DataSet`. The old 119 flow, TMP/DOCQR order sources, host snapshot and machine-lock mechanism remain until the adapter and UI are migrated. The SQL has not been executed against SQL Server and the WinForms project has not been built; treat these as committed source, not runtime-validated production code.
 
+## Atomic customer order → session adapter
+
+Added `DeliverySessionOrderAdapter` and `DeliverySessionReadModelRepository.CreateSessionWithLines`. The adapter converts a loaded source `DataTable` into canonical session lines and creates the session plus lines in a single SQL transaction; a line-validation failure rolls back the session creation. It accepts a code-resolution callback returning `CustomerPartNo`, `CatalogNo` and `FactoryPartNo`, preserving the one-point code translation rule rather than treating customer part numbers as factory inventory part numbers.
+
+The adapter is compiled into the WinForms project and exposed through the delivery module factory. It is not yet called by `PhieuLoadService`; the current UI still loads through TMP/DOCQR. This is a ready integration boundary, not the completed order-source cutover. The resolver must be implemented against the approved mapping/master data before replacing the legacy loader.
+
