@@ -17,6 +17,15 @@ public sealed class DeliverySessionViewWiringContractTests
     }
 
     [Fact]
+    public void Profile_hardening_uses_active_inner_join_and_denies_audit_alter()
+    {
+        string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "144_MES_DeliveryProfileActiveViewAndAuditPermission.sql"));
+        Assert.Contains("INNER JOIN MES.FVN_DeliveryCustomerProfile", sql);
+        Assert.Contains("WHERE p.IsActive=1", sql);
+        Assert.Contains("DENY ALTER ON OBJECT::MES.FVN_DeliveryCustomerProfileAudit TO public", sql);
+    }
+
+    [Fact]
     public void Legacy_grid_checks_guard_missing_LOT_and_STATUS_columns()
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.session-view.source.cs"));
