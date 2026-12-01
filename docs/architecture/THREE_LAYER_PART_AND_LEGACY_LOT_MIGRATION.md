@@ -25,8 +25,6 @@ Review SuggestedInventoryPartNo only as a hint when the raw code equals an IFS S
 ```sql
 SELECT *
 FROM MES.vw_FVN_BomCustomerPartCandidateAudit
-WHERE CandidateStatus <> 'UNIQUE_FACTORY_PART_CANDIDATE'
-   OR CandidateInventoryPartCount = 1
 ORDER BY SiteCode, ReferenceKind, ReferencedCode;
 ```
 
