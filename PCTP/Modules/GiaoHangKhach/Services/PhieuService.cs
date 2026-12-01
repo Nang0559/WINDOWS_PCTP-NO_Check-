@@ -133,7 +133,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             // MES staging is built from the exact same filtered IFS rows/STT that the scanner grid sees.
             // This avoids re-numbering a whole-day SQL snapshot and claiming a different order line.
-            if (!_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear)
+            if (!_cfg.Delivery.LoadTuBangRieng && !_cfg.Delivery.CoGear && !_isGiaoDb)
                 StageMesDeliveryRows(ifs, dt.Date, isSP, gioFccSP, nhaMay, addNm);
         }
 
