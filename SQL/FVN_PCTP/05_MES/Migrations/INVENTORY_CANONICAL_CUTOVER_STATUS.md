@@ -103,3 +103,28 @@ No destructive drop migration has been created. No SQL Server execution or WinFo
 - This is an access layer for the canonical allocator; existing delivery/export runtime paths have not yet been switched to it. It is preview-only and must be followed by transactional revalidation/posting.
 
 Commits: `49c70631` (repository method), `f270bcbe` (DTO).
+
+
+## Adapter contract verification (2026-12-01)
+
+Reviewed migration 025 and the current `MesStockBalanceRepository` implementation:
+
+- `dbo.usp_FVN_PCTP_PostStockMovement` already accepts a Site + Part + MaterialLotId movement, resolves the IFS UOM, validates LOT ownership, maps source/destination Slot to the active primary MES LocationNo, and delegates to `MES.usp_PostInventoryMovement`.
+- Therefore a separate location posting adapter is not required for the first cutover of legacy Slot-based screens, provided each Slot has exactly one active primary MES location mapping. The existing adapter is the intended canonical posting boundary.
+- `MesStockBalanceRepository.Post` requires the caller's UnitOfWork transaction. The business document, idempotency claim, and ledger movement must share that transaction; do not catch a posting exception and continue committing the document.
+- The current `StockMovementService.Move` posts the canonical movement but then mutates `FVN_SlotLot` quantities on both source and destination. This is the clearest dual-write defect; deleting only those two calls is not sufficient until source validation, partial-label behavior, QR pick/restore, and UI selectors no longer depend on SlotLot quantity as an authority.
+- Migration 136 and `AllocateFifo` are intentionally preview-only. They do not lock balances or reserve quantity. A delivery/export caller must perform allocation and posting inside a transaction with server-side balance revalidation; otherwise concurrent picks can overdraw.
+
+### Required transaction shape for the next runtime conversion
+
+1. Begin the existing UnitOfWork.
+2. Claim the business/QR idempotency key.
+3. Resolve (SiteCode, PartNo, LotNo) to MaterialLotId.
+4. Revalidate canonical AVAILABLE balance at the source location under the posting procedure's locks.
+5. Post one canonical movement (or a set of FIFO location allocations) through migration 025.
+6. Persist the returned InventoryTransactionId on the business document/detail.
+7. Commit once; on any exception, rollback the entire UnitOfWork.
+
+Do not retain a second quantity mutation in SlotLot/StockTP, and do not remove old tables until all consumers follow this transaction shape.
+
+This is a source-contract review only. It does not establish SQL execution, concurrency correctness, or a successful application build.
