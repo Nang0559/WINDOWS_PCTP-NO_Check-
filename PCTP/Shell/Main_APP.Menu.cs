@@ -183,11 +183,9 @@ namespace PCTP
             accordionControlElement20.Elements.Remove(accordionControlElement21);
             accordionControlElement20.Elements.Remove(accordionControlElement19);
             accordionControlElement20.Elements.Remove(accordionControlElement38);
-            accordionControlElement20.Elements.Remove(accordionControlElement29);
             accordionControlElement21.Text = "Cấu hình giờ (đổi thời gian)";
             accordionControlElement19.Text = "Cấu hình tem: Layout Ghép LOT";
             accordionControlElement38.Text = "Cấu hình FIFO theo mã hàng";
-            accordionControlElement29.Text = "Map mã hàng HVN ↔ FCC (Compare Part)";
             _menuGiaoCauHinh.Elements.Add(accordionControlElement24);   // máy đọc QR / máy giao
             _menuGiaoCauHinh.Elements.Add(accordionControlElement21);   // giờ
             _menuGiaoCauHinh.Elements.Add(accordionControlElement19);   // tem: layout ghép LOT
@@ -196,7 +194,6 @@ namespace PCTP
                 "Thiết kế layout tem (tem thùng / palet / ghép LOT)",
                 OpenLabelCenter));
             _menuGiaoCauHinh.Elements.Add(accordionControlElement38);   // FIFO
-            _menuGiaoCauHinh.Elements.Add(accordionControlElement29);   // Compare Part
 
             accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang));
             accordionControlElement22.Elements.Add(menuGiaoKhach);
@@ -293,7 +290,6 @@ namespace PCTP
             _menuActions["accordionControlElement19"] = accordionControlElement19_Click;
             _menuActions["accordionControlElement21"] = accordionControlElement21_Click;
             _menuActions["accordionControlElement24"] = accordionControlElement24_Click;
-            _menuActions["accordionControlElement29"] = accordionControlElement29_Click;
             _menuActions["accordionControlElement38"] = accordionControlElement38_Click;
             _menuActions["acrImageControl"] = acrImageControl_Click;
         }
@@ -387,7 +383,6 @@ namespace PCTP
                 ["accordionControlElement21"] = "SYSTEM.TIME_CONFIG",
                 ["accordionControlElement19"] = "LOT.MERGE",
                 ["accordionControlElement24"] = "SYSTEM.QR_READER_ADMIN",
-                ["accordionControlElement29"] = "SYSTEM.COMPARE_PART",
                 ["acrImageControl"] = "SYSTEM.IMAGE_CONTROL",
                 ["cmdRackControl"] = "WAREHOUSE.STOCK_VIEW",
                 ["accordionControlElement38"] = "SYSTEM.FIFO_CONFIG",
