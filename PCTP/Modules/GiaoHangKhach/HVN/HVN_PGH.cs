@@ -269,7 +269,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public bool CoHangChuaOK() => _phieuGridControl.HasUnconfirmedRows();
         public int ShowChonSttTrungMa(ListView danhSachTrung) => _phieuDialogControl.ShowChonSttTrungMa(danhSachTrung);
 
-        public Guid? PromptDeliverySession(DataTable sessions)
+        public PCTP.Modules.GiaoHangKhach.Models.DeliverySessionSelection PromptDeliverySession(DataTable sessions)
             => Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
         public void ShowTachLot() => _phieuDialogControl.ShowTachLot();
