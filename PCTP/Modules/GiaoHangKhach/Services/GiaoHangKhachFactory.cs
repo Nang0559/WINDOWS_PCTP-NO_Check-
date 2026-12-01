@@ -91,7 +91,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!isMayBanQR)
             {
                 try { phieuTmpRepo.EnsureViewTable(tenBan, cfg.Delivery.GetTmpTable(false)); }
-                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("[Factory] EnsureViewTable: " + ex.Message); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[Factory] EnsureViewTable: " + ex); } // PhieuService tạo lại khi dùng và ném lỗi thật
             }
 
             // Chỉ kiểm tra máy đã đăng ký ít nhất một chế độ; KHÔNG giành khoá ở bước dựng form.

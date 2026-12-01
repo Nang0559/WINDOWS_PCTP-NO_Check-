@@ -75,7 +75,23 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public void SetTrangThaiBan(bool isBanQR, bool isLoaiSP) { _isBanQR = isBanQR; _isLoaiSP = isLoaiSP; }
         private string GetTenBan() => GetTenBan(_isLoaiSP);
-        private string GetTenBan(bool isSP) => _isMayBanQR ? _cfg.Delivery.GetTmpTable(isSP, _isGiaoDb) : _tenBan;
+        private string GetTenBan(bool isSP)
+        {
+            if (_isMayBanQR) return _cfg.Delivery.GetTmpTable(isSP, _isGiaoDb);
+            EnsureMachineViewTable();
+            return _tenBan;
+        }
+
+        // Máy VIEW đọc/ghi bảng snapshot riêng theo tên máy (vd. TMPPHIEUGIAOHANGView_<MachineName>). Mọi đường đọc đều đi qua
+        // GetTenBan / GetDonHangHienTai nên bảng được bảo đảm tồn tại ngay tại đây (lỗi thật được ném ra, không nuốt).
+        // Cờ chỉ bật sau khi tạo/kiểm tra thành công; bảng bị xoá giữa chừng thì lần khởi động sau tạo lại.
+        private bool _machineViewTableReady;
+        private void EnsureMachineViewTable()
+        {
+            if (_machineViewTableReady || _isMayBanQR || string.IsNullOrWhiteSpace(_tenBan)) return;
+            _phieuRepo.EnsureViewTable(_tenBan, _cfg.Delivery.GetTmpTable(false));
+            _machineViewTableReady = true;
+        }
         private string GetDocQrTableActive(bool isSP) => _cfg.Delivery.GetDocQRTable(isSP, _isGiaoDb);
 
         public void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0)
@@ -270,7 +286,12 @@ VALUES
         public TrangThaiBan GetTrangThaiDangBan() { DemandShippingSite("VIEW"); return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.MP }); }
         public TrangThaiBan GetTrangThaiDangBanSP() { DemandShippingSite("VIEW"); if (!_cfg.Delivery.CoConfigSP) return new TrangThaiBan { DangBan = false }; return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.SP }); }
         public bool XoaDocQRCode(bool isSP = false) { DemandShippingSite("DELETE"); _phieuRepo.XoaDocQRCode(GetDocQrTableActive(isSP)); return true; }
-        public DataTable GetDonHangHienTai(string tenbang) { DemandShippingSite("VIEW"); return _phieuRepo.GetDonHangHienTai(tenbang); }
+        public DataTable GetDonHangHienTai(string tenbang)
+        {
+            DemandShippingSite("VIEW");
+            if (!_isMayBanQR && string.Equals(tenbang, _tenBan, StringComparison.OrdinalIgnoreCase)) EnsureMachineViewTable();
+            return _phieuRepo.GetDonHangHienTai(tenbang);
+        }
         public DataTable GetDonHangYmvnTuTmp() { DemandShippingSite("VIEW"); return _phieuRepo.LoadTmpOrderForGear(GetTenBan()); }
         public DataTable GetDonHangChuaLot(bool isSP = false) { DemandShippingSite("VIEW"); return _phieuRepo.GetDonHangChuaLot(GetTenBan(isSP), GetDocQrTableActive(isSP)); }
 

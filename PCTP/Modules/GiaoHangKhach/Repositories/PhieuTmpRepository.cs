@@ -630,9 +630,20 @@ ORDER BY STT");
                     "Không tạo được bảng máy view [" + viewTable + "]: thiếu bảng mẫu [" + templateTable + "].");
 
             // Một lệnh IF ... để hai tiến trình cùng khởi động không tạo trùng; sao đúng schema bảng TMP chuẩn, không sao dữ liệu.
-            ExecuteNonQuery(
-                "IF OBJECT_ID(N'[dbo].[" + viewTable + "]', N'U') IS NULL " +
-                "SELECT TOP 0 * INTO [dbo].[" + viewTable + "] FROM [dbo].[" + templateTable + "]");
+            try
+            {
+                ExecuteNonQuery(
+                    "IF OBJECT_ID(N'[dbo].[" + viewTable + "]', N'U') IS NULL " +
+                    "SELECT TOP 0 * INTO [dbo].[" + viewTable + "] FROM [dbo].[" + templateTable + "]");
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException(
+                    "Không tạo được bảng máy view [" + viewTable + "] từ [" + templateTable + "]: " + ex.Message +
+                    " (tài khoản SQL của ứng dụng cần quyền CREATE TABLE trên schema dbo).", ex);
+            }
+            if (!TableExists(viewTable))
+                throw new InvalidOperationException("Đã chạy lệnh tạo bảng máy view [" + viewTable + "] nhưng bảng vẫn không tồn tại trong schema dbo.");
         }
 
         // ============================================================
