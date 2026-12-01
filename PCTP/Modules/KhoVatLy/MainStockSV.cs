@@ -30,7 +30,7 @@ namespace PCTP.Modules.KhoVatLy
         private string _currentFilterTemCode = "";
         private string _selectedAreaCode;
         private bool _initializingAreaSelector;
-        private DevExpress.XtraEditors.ComboBoxEdit _areaSelector;
+        private DevExpress.XtraEditors.LookUpEdit _areaSelector;
         private const int STABLE_COLUMNS = 15;
         private const int SLOT_HEIGHT = 55;
         private const int SLOT_MARGIN = 6;
