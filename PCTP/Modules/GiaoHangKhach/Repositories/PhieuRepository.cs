@@ -146,6 +146,19 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return dt;
         }
 
+        /// <summary>
+        /// Lấy LOT theo Inventory PartNo đã được xác nhận từ tem/IFS.
+        /// Không resolve lại mã này như CustomerPartNo.
+        /// </summary>
+        public DataTable GetDanhSachLotTuKhoByFactoryPart(string factoryPartNo)
+        {
+            DataTable dt = _lot.GetDanhSachLotTuKhoByFactoryPart(factoryPartNo);
+            // Giữ metadata FIFO/Gear giống API lấy LOT theo mã khách.
+            if (_fifoPerGear && dt != null)
+                dt.ExtendedProperties["FIFO_PER_GEAR"] = true;
+            return dt;
+        }
+
         public int CapNhapKho(string gioGiaoFcc, string nhaMay, PhieuTableSet tables, out DataTable errors) => _kho.CapNhapKho(gioGiaoFcc, nhaMay, tables, out errors);
         public int CapNhapKho(string gioGiaoFcc, string nhaMay, string tmpTable, string docQRTable, out DataTable errors) => _kho.CapNhapKho(gioGiaoFcc, nhaMay, tmpTable, docQRTable, out errors);
         public int CapNhapKhoHTN(string nhaMay, PhieuTableSet tables, out DataTable errors) => _kho.CapNhapKhoHTN(nhaMay, tables, out errors);
