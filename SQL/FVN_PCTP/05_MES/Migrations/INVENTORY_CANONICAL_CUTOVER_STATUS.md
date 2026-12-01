@@ -289,3 +289,12 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - `IPhieuService.LoadDeliverySessionView(DeliverySessionContext)` is now a read-only API guarded by current Site and configured Customer. It loads by the persisted `DeliverySessionId` through `DeliverySessionViewClient`.
 - `PhieuService` no longer calls `EnsureMachineViewTable`; legacy host snapshots are validated only. `PhieuTmpRepository.EnsureViewTable` is retained as a compatibility method but now only validates and cannot create a table. The `SELECT TOP 0 * INTO` provisioning statement was removed from that method.
 - The existing legacy `LoadPhieu` event/grid pipeline still does not acquire a session or call `LoadDeliverySessionView`. Thus this is a service-level runtime entry point and DDL safety change, not yet a complete View screen cutover. Legacy TMP creation and other generic `PhieuSqlExecutor` table-creation code remain for the old workflow and require separate caller migration.
+
+
+## Session View grid wiring (manual session ID, source change only)
+
+- Added action-bar command `Mở MES Session` on the delivery View/grid toolbar. It prompts for a persisted `DeliverySessionId` GUID; it does not accept the in-memory QR identity as a substitute.
+- The presenter creates a typed context from the current Site, customer, MP/SP selection and calls the service through the existing load-request arbitration. The grid binds the `MES.usp_FVN_DeliverySession_ReadModel` result and clears the legacy shortage grid.
+- The View mode is sticky: subsequent date/hour reloads route back to the active persisted session rather than silently falling through to TMP/hostname snapshots. Clicking the same toolbar command exits session mode and reloads the legacy order source.
+- The client validates the returned session ID, SiteCode, CustomerNo and DeliveryMode before binding.
+- This is an explicit **session View screen path**, not automatic session discovery or session creation. User must supply a session ID already created on MES. Existing default order loading remains legacy until the order adapter/profile mapping is implemented and session creation is integrated. No SQL migration was run; no Windows build has yet confirmed the UI changes.
