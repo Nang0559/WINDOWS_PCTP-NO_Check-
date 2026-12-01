@@ -43,6 +43,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy)
         {
+            // Công tắc triển khai: appSettings["PctpDeliveryConfirmEngine"] = "SP" -> usp_FVN_Delivery_ConfirmStock (migration 119).
+            // Mặc định (không khai báo) vẫn là handler C# cũ để không đổi hành vi trước khi 118/119 được chạy thử trên DB thật.
+            string engine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "").Trim();
+            if (string.Equals(engine, "SP", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_stockMovement == null)
+                    throw new InvalidOperationException("Thiếu IStockMovementService để xác định SiteCode và kiểm tra phạm vi giao hàng.");
+                var session = AuthorizationGuard.DemandActionAndScope("SHIPPING.DISPATCH", "CONFIRM",
+                    "SITE", _stockMovement.SiteCode, _stockMovement.SiteCode);
+                if (!string.Equals(performedBy, session.ActorCode, StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("Người thực hiện trong lệnh giao hàng không khớp tài khoản đang đăng nhập.");
+                return _phieuRepo.ConfirmStockMes(deliveryKind, customerNo, qrStream, performedBy);
+            }
             if (_deliveryCommandFactory == null || _deliveryCommandHandler == null)
                 throw new InvalidOperationException("Canonical MES delivery command factory/handler is not configured.");
             DeliveryStockCommand command = _deliveryCommandFactory.Build(customerNo, deliveryKind, qrStream, performedBy);

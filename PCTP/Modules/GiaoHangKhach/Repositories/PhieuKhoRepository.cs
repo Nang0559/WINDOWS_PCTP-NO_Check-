@@ -18,6 +18,9 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Linq;
+using System.Text;
+using System.Security.Cryptography;
+using System.Globalization;
 
 namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
@@ -230,6 +233,99 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             if (coAnhHuongA0) StockChangedNotifier.RaiseStockChanged();
             return stok.Rows.Count;
+        }
+        #endregion
+
+        #region ConfirmStockMes
+        public DeliveryStockCommandResult ConfirmStockMes(string deliveryKind, string customerNo, string qrStream,
+            string performedBy, bool allowFifoException = false)
+        {
+            if (deliveryKind != "NORMAL" && deliveryKind != "SP")
+                throw new ArgumentException("ConfirmStock chỉ hỗ trợ DeliveryKind NORMAL hoặc SP (staging IFS).", nameof(deliveryKind));
+            if (qrStream != "MAIN" && qrStream != "DB")
+                throw new ArgumentException("QrStream phải là MAIN hoặc DB.", nameof(qrStream));
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("Thiếu CustomerNo.", nameof(customerNo));
+            if (string.IsNullOrWhiteSpace(performedBy)) throw new ArgumentException("Thiếu PerformedBy.", nameof(performedBy));
+
+            string site = _site.SiteCode;
+            customerNo = customerNo.Trim();
+            string qrTable = qrStream == "DB" ? "FVN_DocQrCodeDb" : "FVN_DocQrCode";
+
+            // BusinessKey ổn định theo nội dung staging + QR đã claim: gọi lại cùng nội dung -> SP trả ALREADY_CONFIRMED.
+            DataTable ready = LoadData(
+                @"SELECT l.TmpLineId,l.STT,l.MAHANG,l.PartNo,l.LOT,l.SOLUONG
+                  FROM dbo.FVN_DeliveryTmpLine l
+                  WHERE l.SiteCode=@site AND l.DeliveryKind=@kind AND l.CustomerNo=@customer
+                    AND l.STATUSDOC=N'OK' AND ISNULL(l.STATUS,N'NG')<>N'OK'
+                    AND NULLIF(l.LOT,N'') IS NOT NULL AND NULLIF(l.PartNo,N'') IS NOT NULL
+                  ORDER BY l.TmpLineId",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site },
+                new SqlParameter("@kind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                new SqlParameter("@customer", SqlDbType.NVarChar, 30) { Value = customerNo });
+            if (ready.Rows.Count == 0)
+                return DeliveryStockCommandResult.Fail("Không có dòng staging đã ghép LOT để xác nhận giao hàng.");
+
+            DataTable qr = LoadData(
+                "SELECT q.QrRowId FROM dbo." + qrTable + @" q
+                  JOIN dbo.FVN_DeliveryTmpLine l ON l.SiteCode=q.SiteCode AND l.STT=q.STTBAN AND l.PartNo=q.PartNoFcc AND l.MAHANG=q.MAHANGHVN
+                  WHERE l.SiteCode=@site AND l.DeliveryKind=@kind AND l.CustomerNo=@customer
+                    AND l.STATUSDOC=N'OK' AND ISNULL(l.STATUS,N'NG')<>N'OK'
+                    AND NULLIF(l.LOT,N'') IS NOT NULL AND NULLIF(l.PartNo,N'') IS NOT NULL AND q.KETQUA=N'DG'
+                  ORDER BY q.QrRowId",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site },
+                new SqlParameter("@kind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                new SqlParameter("@customer", SqlDbType.NVarChar, 30) { Value = customerNo });
+
+            var fp = new StringBuilder();
+            foreach (DataRow r in ready.Rows)
+                fp.Append("|L:").Append(Convert.ToString(r["TmpLineId"], CultureInfo.InvariantCulture)).Append(':')
+                  .Append(Convert.ToString(r["STT"], CultureInfo.InvariantCulture)).Append(':')
+                  .Append(Convert.ToString(r["PartNo"]).Trim()).Append(':')
+                  .Append(Convert.ToString(r["LOT"]).Trim()).Append(':')
+                  .Append(Convert.ToString(r["SOLUONG"], CultureInfo.InvariantCulture));
+            foreach (DataRow r in qr.Rows)
+                fp.Append("|Q:").Append(Convert.ToString(r["QrRowId"], CultureInfo.InvariantCulture));
+
+            string digest;
+            using (SHA256 sha = SHA256.Create())
+                digest = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(
+                    site + "|" + deliveryKind + "|" + qrStream + "|" + customerNo + fp))).Replace("-", string.Empty);
+            string businessKey = "FVN-DELIVERY-" + digest;
+            string reference = "FVN/" + deliveryKind + "/" + customerNo + "/" + digest.Substring(0, 24);
+
+            DataSet ds;
+            try
+            {
+                ds = ExecuteStoredProcedureDataSet(
+                    "dbo.usp_FVN_Delivery_ConfirmStock",
+                    new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = site },
+                    new SqlParameter("@DeliveryKind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                    new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo },
+                    new SqlParameter("@BusinessKey", SqlDbType.NVarChar, 200) { Value = businessKey },
+                    new SqlParameter("@DeliveryReference", SqlDbType.NVarChar, 100) { Value = reference },
+                    new SqlParameter("@PerformedBy", SqlDbType.NVarChar, 100) { Value = performedBy.Trim() },
+                    new SqlParameter("@QrStream", SqlDbType.VarChar, 10) { Value = qrStream },
+                    new SqlParameter("@AllowFifoException", SqlDbType.Bit) { Value = allowFifoException });
+            }
+            catch (SqlException ex)
+            {
+                // SP tự rollback (SET XACT_ABORT ON + THROW 522xx). Báo nguyên văn lý do, không đoán.
+                return DeliveryStockCommandResult.Fail("Không xác nhận được giao hàng (đã rollback): " + ex.Message);
+            }
+
+            DataTable head = ds != null && ds.Tables.Count > 0 ? ds.Tables[0] : null;
+            if (head == null || head.Rows.Count == 0)
+                return DeliveryStockCommandResult.Fail("usp_FVN_Delivery_ConfirmStock không trả kết quả.");
+
+            string status = Convert.ToString(head.Rows[0]["CommandStatus"]);
+            int total = head.Rows[0]["TotalQuantity"] == DBNull.Value ? 0 : Convert.ToInt32(head.Rows[0]["TotalQuantity"]);
+            if (status == "ALREADY_CONFIRMED")
+                return DeliveryStockCommandResult.AlreadyProcessed("Lệnh giao hàng đã được xác nhận trước đó; không trừ tồn lần nữa.", total);
+            if (status != "CONFIRMED")
+                return DeliveryStockCommandResult.Fail("Trạng thái lệnh giao hàng không hợp lệ: " + status);
+
+            StockChangedNotifier.RaiseStockChanged();
+            return DeliveryStockCommandResult.Ok(total);
         }
         #endregion
 

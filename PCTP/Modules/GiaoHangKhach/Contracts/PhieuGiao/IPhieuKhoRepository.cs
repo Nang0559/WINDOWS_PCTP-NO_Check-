@@ -1,4 +1,5 @@
 ﻿using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
 using PCTP.Shared.Models;
 using PCTP.VIEWSTOCK.Models;
@@ -31,6 +32,14 @@ namespace PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao
 
         int CapNhapKho(string gioGiaoFcc, string nhaMay, string tmpTable, string docQRTable, out DataTable errors);
         int CapNhapKhoHTN(string nhaMay, string tmpTable, string docQRTable, out DataTable errors);
+
+        /// <summary>
+        /// Xác nhận giao hàng qua dbo.usp_FVN_Delivery_ConfirmStock (migration 119): trừ tồn theo (SiteCode, mã NHÀ MÁY),
+        /// đọc dòng staging dbo.FVN_DeliveryTmpLine + QR đã quét, KHÔNG dùng bảng TMP cấu hình. Chỉ dùng cho luồng IFS MP/SP
+        /// (deliveryKind NORMAL/SP). Lỗi nghiệp vụ/SQL trả về Fail(message) (SP đã rollback), không ném.
+        /// </summary>
+        DeliveryStockCommandResult ConfirmStockMes(string deliveryKind, string customerNo, string qrStream,
+            string performedBy, bool allowFifoException = false);
     }
 
 }

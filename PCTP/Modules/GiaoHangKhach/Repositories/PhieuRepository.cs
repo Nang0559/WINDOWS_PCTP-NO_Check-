@@ -10,6 +10,7 @@ using PCTP.Shared.Common;
 using PCTP.Shared.Models;
 using PCTP.VIEWSTOCK.Models;
 using PCTP.YMN;
+using PCTP.Modules.GiaoHangKhach.Services;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -167,6 +168,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public int CapNhapKhoSP(string gioGiaoFcc, string nhaMay, string tmpTable, string docQRTable, out DataTable errors) => _kho.CapNhapKhoSP(gioGiaoFcc, nhaMay, tmpTable, docQRTable, out errors);
         public bool CapNhapKhoYMVN(int stt, string lotSl, string maHang, string ngayGiao, string gioGiao, string nhaMay, out DS_ERR_CNK error) => _kho.CapNhapKhoYMVN(stt, lotSl, maHang, ngayGiao, gioGiao, nhaMay, out error);
         public int DanhDauDaGiao(OrderLineKey key, CustomerConfig cfg) => _kho.DanhDauDaGiao(key, cfg);
+        public DeliveryStockCommandResult ConfirmStockMes(string deliveryKind, string customerNo, string qrStream, string performedBy, bool allowFifoException = false)
+            => _kho.ConfirmStockMes(deliveryKind, customerNo, qrStream, performedBy, allowFifoException);
 
         public DataTable LoadLuuPhieu(string nhaMay, string ngayGiao, string gioGiaoFcc) => _luuTru.LoadLuuPhieu(nhaMay, ngayGiao, gioGiaoFcc);
         public int LuuPhieuSP(string nhaMay, string ngayGiao, string gioGiaoFcc, string loaiPhieu) => _luuTru.LuuPhieuSP(nhaMay, ngayGiao, gioGiaoFcc, loaiPhieu);
