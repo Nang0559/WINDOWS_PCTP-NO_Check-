@@ -467,6 +467,7 @@ SELECT CASE WHEN EXISTS
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("TakeMesDeliveryLots");
             if (_isGiaoDb) qrStream = "DB";
             if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng)
                 throw new InvalidOperationException("Luồng Gear/YMVN và table-order chưa thuộc MES QR lot-taking.");
@@ -559,11 +560,26 @@ ORDER BY QrRowId;", cn, tx))
             return "[dbo].[" + table + "]";
         }
 
-        public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "") => _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
+        public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "")
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("CapNhapKho");
+            _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
+        }
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command) => _khoService.ConfirmMesDeliveryStock(command);
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy) => _khoService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy);
-        public void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang) => _ymvnService.CapNhapKho(ngayGiao, gioXuat, nhaMay, donHang);
-        public void HoanThanhYMVN(bool isLoaiSP = false) => _ymvnService.HoanThanh(isLoaiSP);
+        public void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang)
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("CapNhapKhoYMVN");
+            _ymvnService.CapNhapKho(ngayGiao, gioXuat, nhaMay, donHang);
+        }
+        public void HoanThanhYMVN(bool isLoaiSP = false)
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("HoanThanhYMVN");
+            _ymvnService.HoanThanh(isLoaiSP);
+        }
         public List<string> GetDanhSachGioYMVN(string ngayXuatMDY) => _ymvnService.GetDanhSachGio(ngayXuatMDY);
 
         public List<string> GetGioDaGiao(string nhaMay, string ngayGiao)
@@ -639,6 +655,21 @@ ORDER BY QrRowId;", cn, tx))
                 LoadRequestId = loadRequestId
             };
         }
+        /// <summary>
+        /// Once an order is bound to a persisted MES DeliverySession, all legacy
+        /// QR/stock/confirm writers are forbidden. Session execution must use
+        /// ScanAndAllocate, Preflight and atomic Confirm/Post on the server.
+        /// UI button disabling is not sufficient to protect the inventory ledger.
+        /// </summary>
+        private void DemandLegacyDeliveryWriteAllowed(string operation)
+        {
+            if (LatestLoadedDeliverySession != null)
+                throw new InvalidOperationException(
+                    operation + " bị chặn: đơn đang gắn MES Delivery Session " +
+                    LatestLoadedDeliverySession.DeliverySessionId.ToString("D") +
+                    ". Hãy thực hiện scan/preflight/confirm qua MES Delivery Session.");
+        }
+
         private void DemandShippingSite(string action)
         {
             if (_stockMovement == null)
