@@ -208,7 +208,7 @@ VALUES
                             cmd.Parameters.Add("@factory", SqlDbType.VarChar, 50).Value = (object)GetText(row,"NHAMAY","FACTORY") ?? factoryName ?? string.Empty;
                             cmd.Parameters.Add("@fccHour", SqlDbType.NVarChar, 50).Value = (object)GetText(row,"GIOGIAOFCC") ?? deliveryHour ?? string.Empty;
                             cmd.Parameters.Add("@addNm", SqlDbType.Int).Value = GetIntValue(row,"ADDNM")>0 ? GetIntValue(row,"ADDNM") : addNm;
-                            int box = GetIntValue(row,"HOP","ADDNM");
+                            int box = GetIntValue(row,"HOP");
                             cmd.Parameters.Add("@box", SqlDbType.Int).Value = box>0 ? (object)box : DBNull.Value;
                             cmd.Parameters.Add("@note", SqlDbType.NVarChar, 250).Value = (object)GetText(row,"NOTE","Note") ?? DBNull.Value;
                             cmd.Parameters.Add("@po", SqlDbType.NVarChar, 200).Value = (object)GetText(row,"PO_NO","ORDER_NO","OrderNo") ?? DBNull.Value;
