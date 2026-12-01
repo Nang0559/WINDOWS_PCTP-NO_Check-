@@ -101,9 +101,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private static string Text(DataRow row, string column)
         {
-            return row.Table.Columns.Contains(column) || row.IsNull(column)
-                ? (row.IsNull(column) ? string.Empty : Convert.ToString(row[column]).Trim())
-                : string.Empty;
+            if (!row.Table.Columns.Contains(column) || row.IsNull(column))
+                return string.Empty;
+            return Convert.ToString(row[column]).Trim();
         }
 
         private static decimal Decimal(DataRow row, string column)
