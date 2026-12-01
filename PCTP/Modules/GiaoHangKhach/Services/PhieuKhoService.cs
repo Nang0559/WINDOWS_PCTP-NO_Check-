@@ -43,9 +43,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy)
         {
-            // Công tắc triển khai: appSettings["PctpDeliveryConfirmEngine"] = "SP" -> usp_FVN_Delivery_ConfirmStock (migration 119).
-            // Mặc định (không khai báo) vẫn là handler C# cũ để không đổi hành vi trước khi 118/119 được chạy thử trên DB thật.
-            string engine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "").Trim();
+            // Production default is the MES SQL command (migration 119). Do not silently fall back to legacy stock procedures.
+            string engine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "SP").Trim();
+            if (string.IsNullOrWhiteSpace(engine)) engine = "SP";
+            if (!string.Equals(engine, "SP", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Legacy/C# delivery stock engine is disabled. Set PctpDeliveryConfirmEngine=SP and apply migrations 118/119.");
             if (string.Equals(engine, "SP", StringComparison.OrdinalIgnoreCase))
             {
                 if (_stockMovement == null)
@@ -76,8 +78,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // Explicit MES cutover switch. When enabled, the legacy CapNhapKho/CapNhapKhoHTN/
             // CapNhapKhoSP stored-procedure path is not reached; migration 119 owns the atomic
             // stock/LOT/QR/ledger confirmation. Its preflight is authoritative and fail-closed.
-            string mesEngine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "").Trim();
-            if (string.Equals(mesEngine, "SP", StringComparison.OrdinalIgnoreCase))
+            string mesEngine = (System.Configuration.ConfigurationManager.AppSettings["PctpDeliveryConfirmEngine"] ?? "SP").Trim();
+            if (string.IsNullOrWhiteSpace(mesEngine)) mesEngine = "SP";
+            if (!string.Equals(mesEngine, "SP", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Legacy delivery stock engine is disabled. Apply migrations 118/119 and use PctpDeliveryConfirmEngine=SP.");
+
             {
                 string deliveryKind = useGiaoDbTables ? "DB" : (isSP ? "SP" : "NORMAL");
                 string qrStream = useGiaoDbTables ? "DB" : "MAIN";
