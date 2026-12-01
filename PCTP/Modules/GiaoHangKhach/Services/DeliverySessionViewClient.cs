@@ -34,6 +34,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string returnedSite = Convert.ToString(readModel.Rows[0]["SiteCode"]);
             string returnedCustomer = Convert.ToString(readModel.Rows[0]["CustomerNo"]);
             string returnedMode = Convert.ToString(readModel.Rows[0]["DeliveryMode"]);
+            DateTime returnedDate = Convert.ToDateTime(readModel.Rows[0]["SessionDate"]).Date;
             if (!string.Equals(returnedId, session.DeliverySessionId.ToString("D"), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Read model trả về session ID không khớp.");
             if (!string.Equals(returnedSite, session.SiteCode, StringComparison.OrdinalIgnoreCase))
@@ -42,6 +43,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
             if (!string.Equals(returnedMode, session.DeliveryMode, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("DeliveryMode trên session không khớp MP/SP đang chọn.");
+            if (returnedDate != session.SessionDate.Date)
+                throw new InvalidOperationException("SessionDate trên server không khớp ngày đang mở.");
 
             return readModel;
         }
