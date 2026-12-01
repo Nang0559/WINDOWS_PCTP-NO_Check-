@@ -1,6 +1,6 @@
 /*
  Migration 135: canonical inventory read model.
- Prerequisite: 129 (MaterialLotId standard) and 134 (delivery LOT session scope).
+ Prerequisite: 025 (canonical inventory posting adapter) and 129 (MaterialLotId standard).
  Purpose:
    - MES.FVN_InventoryBalance is the only quantity authority.
    - A LOT may have multiple location balances; total LOT quantity is aggregated from them.
@@ -17,8 +17,8 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 58501,N'Run MES migrations 000..013 first.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='129')
     THROW 58502,N'Migration 129 (MaterialLotId standard) is required.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='134')
-    THROW 58503,N'Migration 134 (delivery LOT session scope) is required.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='025')
+    THROW 58503,N'Migration 025 (canonical MES inventory posting) is required.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='135')
     RETURN;
 GO
