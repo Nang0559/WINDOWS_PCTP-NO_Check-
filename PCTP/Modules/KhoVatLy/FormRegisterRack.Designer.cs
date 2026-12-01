@@ -36,8 +36,8 @@
             this.btnCancel = new DevExpress.XtraEditors.SimpleButton();
             this.labelControl3 = new DevExpress.XtraEditors.LabelControl();
             this.labelControl4 = new DevExpress.XtraEditors.LabelControl();
-            this.cmbRack = new DevExpress.XtraEditors.ListBoxControl();
-            this.txtWarehouseName = new DevExpress.XtraEditors.TextEdit();
+            this.lblWarehouseInfo = new DevExpress.XtraEditors.LabelControl();
+            this.lookWarehouse = new DevExpress.XtraEditors.LookUpEdit();
             this.labelControl5 = new DevExpress.XtraEditors.LabelControl();
             this.spinRowCount = new DevExpress.XtraEditors.SpinEdit();
             this.labelControl6 = new DevExpress.XtraEditors.LabelControl();
@@ -46,8 +46,7 @@
             this.spinCapacity = new DevExpress.XtraEditors.SpinEdit();
             ((System.ComponentModel.ISupportInitialize)(this.txtRackName.Properties)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinSlotCount.Properties)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.cmbRack)).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)(this.txtWarehouseName.Properties)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.lookWarehouse.Properties)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinRowCount.Properties)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinColumnCount.Properties)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinCapacity.Properties)).BeginInit();
@@ -102,7 +101,7 @@
             // 
             // btnOK
             // 
-            this.btnOK.Location = new System.Drawing.Point(83, 227);
+            this.btnOK.Location = new System.Drawing.Point(83, 285);
             this.btnOK.Name = "btnOK";
             this.btnOK.Size = new System.Drawing.Size(124, 31);
             this.btnOK.TabIndex = 3;
@@ -111,7 +110,7 @@
             // 
             // btnCancel
             // 
-            this.btnCancel.Location = new System.Drawing.Point(413, 227);
+            this.btnCancel.Location = new System.Drawing.Point(413, 285);
             this.btnCancel.Name = "btnCancel";
             this.btnCancel.Size = new System.Drawing.Size(124, 31);
             this.btnCancel.TabIndex = 3;
@@ -126,7 +125,7 @@
             this.labelControl3.Name = "labelControl3";
             this.labelControl3.Size = new System.Drawing.Size(375, 45);
             this.labelControl3.TabIndex = 4;
-            this.labelControl3.Text = "khai báo thông tin slot";
+            this.labelControl3.Text = "đăng ký Rack";
             // 
             // labelControl4
             // 
@@ -134,22 +133,25 @@
             this.labelControl4.Name = "labelControl4";
             this.labelControl4.Size = new System.Drawing.Size(92, 16);
             this.labelControl4.TabIndex = 0;
-            this.labelControl4.Text = "Tên WareHouse";
+            this.labelControl4.Text = "Warehouse";
             // 
-            // cmbRack
+            // lblWarehouseInfo
             // 
-            this.cmbRack.Location = new System.Drawing.Point(353, 66);
-            this.cmbRack.Name = "cmbRack";
-            this.cmbRack.Size = new System.Drawing.Size(155, 26);
-            this.cmbRack.TabIndex = 5;
+            this.lblWarehouseInfo.Appearance.ForeColor = System.Drawing.Color.FromArgb(70, 85, 100);
+            this.lblWarehouseInfo.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
+            this.lblWarehouseInfo.Location = new System.Drawing.Point(72, 222);
+            this.lblWarehouseInfo.Name = "lblWarehouseInfo";
+            this.lblWarehouseInfo.Size = new System.Drawing.Size(436, 40);
+            this.lblWarehouseInfo.TabIndex = 5;
+            this.lblWarehouseInfo.Text = "";
             // 
-            // txtWarehouseName
+            // lookWarehouse
             // 
-            this.txtWarehouseName.Location = new System.Drawing.Point(176, 69);
-            this.txtWarehouseName.Name = "txtWarehouseName";
-            this.txtWarehouseName.Size = new System.Drawing.Size(162, 22);
-            this.txtWarehouseName.TabIndex = 6;
-            this.txtWarehouseName.Leave += new System.EventHandler(this.txtWarehouseName_Leave);
+            this.lookWarehouse.Location = new System.Drawing.Point(176, 69);
+            this.lookWarehouse.Name = "lookWarehouse";
+            this.lookWarehouse.Size = new System.Drawing.Size(332, 22);
+            this.lookWarehouse.TabIndex = 6;
+            this.lookWarehouse.EditValueChanged += new System.EventHandler(this.lookWarehouse_EditValueChanged);
             // 
             // labelControl5
             // 
@@ -251,9 +253,9 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(640, 292);
-            this.Controls.Add(this.txtWarehouseName);
-            this.Controls.Add(this.cmbRack);
+            this.ClientSize = new System.Drawing.Size(640, 340);
+            this.Controls.Add(this.lookWarehouse);
+            this.Controls.Add(this.lblWarehouseInfo);
             this.Controls.Add(this.labelControl3);
             this.Controls.Add(this.btnCancel);
             this.Controls.Add(this.btnOK);
@@ -272,8 +274,7 @@
             this.Text = "FormRegisterRack";
             ((System.ComponentModel.ISupportInitialize)(this.txtRackName.Properties)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinSlotCount.Properties)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.cmbRack)).EndInit();
-            ((System.ComponentModel.ISupportInitialize)(this.txtWarehouseName.Properties)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.lookWarehouse.Properties)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinRowCount.Properties)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinColumnCount.Properties)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.spinCapacity.Properties)).EndInit();
@@ -292,8 +293,8 @@
         private DevExpress.XtraEditors.SimpleButton btnCancel;
         private DevExpress.XtraEditors.LabelControl labelControl3;
         private DevExpress.XtraEditors.LabelControl labelControl4;
-        private DevExpress.XtraEditors.ListBoxControl cmbRack;
-        private DevExpress.XtraEditors.TextEdit txtWarehouseName;
+        private DevExpress.XtraEditors.LabelControl lblWarehouseInfo;
+        private DevExpress.XtraEditors.LookUpEdit lookWarehouse;
         private DevExpress.XtraEditors.LabelControl labelControl5;
         private DevExpress.XtraEditors.SpinEdit spinRowCount;
         private DevExpress.XtraEditors.LabelControl labelControl6;

@@ -19,6 +19,8 @@ namespace PCTP.Modules.KhoVatLy.Repository
         int GetIdByName(string warehouseName);
         List<string> GetRackNames(string warehouseName);
         DataTable GetActiveItemList();
+        /// <summary>Kho đang hoạt động của Site: WarehouseId, Name, IfsWarehouseCode, IfsLocationNo, RackCount.</summary>
+        DataTable GetWarehouseOptions();
 
     }
 }

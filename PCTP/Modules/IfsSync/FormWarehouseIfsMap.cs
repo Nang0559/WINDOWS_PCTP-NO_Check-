@@ -70,14 +70,16 @@ namespace PCTP.Modules.IfsSync
             var sync = Button("Đồng bộ lại Slot", 140, (s, e) => SyncSlots());
             var unmap = Button("Gỡ map", 90, (s, e) => UnmapSelected());
             var create = Button("Tạo Kho từ Kho IFS…", 170, (s, e) => CreateFromIfs());
+            var declare = Button("Khai báo Kho mới…", 150, (s, e) => DeclareWarehouse());
             string tip = CanEdit ? null : "Bạn chỉ có quyền xem; cần " + IfsMapCenterRepository.WarehouseMapFunctionCode + " / EDIT.";
-            foreach (SimpleButton b in new[] { map, location, unmap, create, sync })
+            foreach (SimpleButton b in new[] { declare, map, location, unmap, create, sync })
             {
                 b.Enabled = CanEdit;
                 if (tip != null) b.ToolTip = tip;
                 bar.Controls.Add(b);
             }
             map.ToolTip = map.ToolTip ?? "Chọn một Kho PCTP rồi chọn Kho IFS tương ứng.";
+            declare.ToolTip = declare.ToolTip ?? "Khai báo một Kho PCTP mới của Site, gắn ngay Kho IFS + Location IFS (không tạo Kho chỉ có tên).";
             create.ToolTip = create.ToolTip ?? "Tạo Kho PCTP cho Kho IFS chưa có Kho (xem trước danh sách trước khi tạo).";
             location.ToolTip = location.ToolTip ?? "Chọn Location IFS cho Kho đã map Kho IFS. Mọi Slot của Kho dùng Location này (IFS không có Rack / Slot).";
             sync.ToolTip = sync.ToolTip ?? "Ghi lại Location của Kho xuống các Slot (dùng khi Slot / Rack mới được chuyển sang Kho này).";
@@ -268,6 +270,21 @@ namespace PCTP.Modules.IfsSync
                 if (dialog.ShowDialog(this) != DialogResult.OK || combo.EditValue == null) return null;
                 return Convert.ToString(combo.EditValue);
             }
+        }
+
+        private void DeclareWarehouse()
+        {
+            if (!CanEdit) return;
+            try
+            {
+                using (var form = new FormWarehouseCreate(_site, _repository))
+                {
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                    Reload();
+                    SetStatus("Đã khai báo Kho \"" + form.CreatedWarehouseName + "\" cho Site " + _site + ". Khai báo Rack / Slot ở màn Đăng ký Rack.", false);
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }
 
         private void CreateFromIfs(string onlyIfsCode = null)

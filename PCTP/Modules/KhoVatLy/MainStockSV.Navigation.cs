@@ -18,18 +18,17 @@ namespace PCTP.Modules.KhoVatLy
                         {
                             if (form.ShowDialog() != DialogResult.OK) return;
 
-                            string whName = form.WhName;
+                            int warehouseId = form.WarehouseId;
                             string rackName = form.RackName;
-                        int rowCount = form.RowCount;
-                        int columnCount = form.ColumnCount;
-                        int slotCapacity = form.SlotCapacity;
+                            int rowCount = form.RowCount;
+                            int columnCount = form.ColumnCount;
+                            int slotCapacity = form.SlotCapacity;
 
                             try
                             {
-                                // Giả định layout 1 hàng x slotCount cột — giữ đúng hành vi cũ (danh sách
-                                // Slot phẳng đánh số 1..slotCount, không phân hàng/cột thật).
-                                _warehouseService.RegisterWarehouseAndRack(
-                                    whName, rackName, rowCount: rowCount, columnCount: columnCount, slotCapacity: slotCapacity);
+                                // Rack thuộc Warehouse đã khai báo (Site + Kho IFS); layout rowCount x columnCount Slot.
+                                _warehouseService.RegisterRack(
+                                    warehouseId, rackName, rowCount: rowCount, columnCount: columnCount, slotCapacity: slotCapacity);
 
                                 _ = LoadAllWarehouses();
                             }

@@ -419,6 +419,18 @@ WHERE r.SiteCode=@site AND r.RackId=@Id;",
                 new SqlParameter("@Capacity", SqlDbType.Int) { Value = capacity });
         }
 
+        public void SyncSlotLocations(int warehouseId, string actorCode)
+        {
+            if (warehouseId <= 0)
+                throw new ArgumentException("WarehouseId không hợp lệ.", nameof(warehouseId));
+
+            ExecuteNonQuery(
+                "EXEC MES.usp_FVN_Warehouse_SyncSlotLocations @SiteCode = @site, @WarehouseId = @WarehouseId, @ActorCode = @ActorCode;",
+                SiteParam(),
+                new SqlParameter("@WarehouseId", SqlDbType.Int) { Value = warehouseId },
+                new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = (object)actorCode ?? DBNull.Value });
+        }
+
         public List<RackRenderInfo> GetRackRenderInfos()
         {
             const string sql = @"

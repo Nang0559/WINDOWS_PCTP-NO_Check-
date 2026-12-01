@@ -36,6 +36,9 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         /// <summary>Tạo 1 Slot trống trong Rack — dùng khi đăng ký Rack mới với N Slot.</summary>
         void InsertSlot(int rackId, int slotNumber, int capacity);
 
+        /// <summary>Đồng bộ Location IFS của Kho xuống Slot (MES.usp_FVN_Warehouse_SyncSlotLocations); dùng sau khi thêm Slot mới vào Kho đã có Location.</summary>
+        void SyncSlotLocations(int warehouseId, string actorCode);
+
         List<RackRenderInfo> GetRackRenderInfos();
         /// <summary>Xóa Rack cùng toàn bộ Slot của nó trong 1 transaction.</summary>
         void DeleteCascade(int rackId);

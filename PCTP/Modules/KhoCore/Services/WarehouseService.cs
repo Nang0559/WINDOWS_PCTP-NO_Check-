@@ -28,13 +28,28 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
             _uow = uow
                 ?? throw new ArgumentNullException(nameof(uow));
         }
-        public void RegisterWarehouseAndRack(
-        string warehouseName, string rackName,
-        int rowCount, int columnCount, int slotCapacity)
+        public DataTable GetWarehouseOptions()
         {
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "ADMIN", "WAREHOUSE", warehouseName, AppSettingsSiteContext.Default.SiteCode);
-            if (string.IsNullOrWhiteSpace(warehouseName))
-                throw new ArgumentException("Tên kho không được rỗng.");
+            var session = AuthorizationGuard.Demand("WAREHOUSE.STOCK_VIEW", "VIEW");
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            DataTable all = _repository.GetWarehouseOptions();
+            if (all == null) return new DataTable();
+            DataTable result = all.Clone();
+            foreach (DataRow row in all.Rows)
+            {
+                string name = row["Name"] == DBNull.Value ? string.Empty : Convert.ToString(row["Name"]);
+                if (session.HasDataScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", name, site))
+                    result.ImportRow(row);
+            }
+            return result;
+        }
+
+        public void RegisterRack(
+            int warehouseId, string rackName,
+            int rowCount, int columnCount, int slotCapacity)
+        {
+            if (warehouseId <= 0)
+                throw new ArgumentException("Chọn Kho đã khai báo.");
             if (string.IsNullOrWhiteSpace(rackName))
                 throw new ArgumentException("Tên Rack không được rỗng.");
             if (rowCount <= 0 || columnCount <= 0)
@@ -42,18 +57,37 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
             if (slotCapacity <= 0)
                 throw new ArgumentException("Sức chứa Slot phải lớn hơn 0.");
 
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            DataRow warehouse = null;
+            foreach (DataRow row in _repository.GetWarehouseOptions().Rows)
+            {
+                if (Convert.ToInt32(row["WarehouseId"]) == warehouseId) { warehouse = row; break; }
+            }
+            if (warehouse == null)
+                throw new InvalidOperationException("Kho không tồn tại hoặc đang ngừng dùng trong Site " + site + ". Khai báo Kho ở Thiết lập master → Đăng ký Warehouse.");
+
+            string warehouseName = Convert.ToString(warehouse["Name"]);
+            var session = AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "ADMIN", "WAREHOUSE", warehouseName, site);
+
+            if (warehouse["IfsWarehouseCode"] == DBNull.Value || string.IsNullOrWhiteSpace(Convert.ToString(warehouse["IfsWarehouseCode"])))
+                throw new InvalidOperationException("Kho \"" + warehouseName + "\" chưa gắn Kho IFS. Map Kho PCTP ↔ Kho IFS ở Thiết lập master → Đăng ký Warehouse trước khi khai báo Rack.");
+            bool hasLocation = warehouse["IfsLocationNo"] != DBNull.Value && !string.IsNullOrWhiteSpace(Convert.ToString(warehouse["IfsLocationNo"]));
+
             _uow.Begin();
             try
             {
-                int warehouseId = _repository.GetIdByName(warehouseName);
-                if (warehouseId <= 0)
-                    warehouseId = _repository.Insert(warehouseName);
+                if (_rackRepo.Exists(warehouseId, rackName))
+                    throw new InvalidOperationException("Rack \"" + rackName.Trim() + "\" đã tồn tại trong Kho \"" + warehouseName + "\".");
 
                 int rackId = _rackRepo.Create(warehouseId, rackName, rowCount, columnCount);
 
                 int slotCount = rowCount * columnCount;
                 for (int i = 1; i <= slotCount; i++)
                     _rackRepo.InsertSlot(rackId, i, slotCapacity);
+
+                // Slot mới thừa hưởng Location IFS của Kho (IFS không có Rack / Slot).
+                if (hasLocation)
+                    _rackRepo.SyncSlotLocations(warehouseId, session.ActorCode);
 
                 _uow.Commit();
             }

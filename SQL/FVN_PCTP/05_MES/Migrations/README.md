@@ -810,3 +810,7 @@ Apply sau 123 trong `FVN_PCTP`. `MES.usp_FVN_ProductionLotItemId_BravoCompare` t
 ### Migration 125 - view ba tầng mã (chỉ đọc)
 
 Apply sau 124 trong `FVN_PCTP`. `MES.vw_FVN_PartCodeThreeLayer`: mỗi dòng = Sales Part (`CatalogNo`) + mã khách (`CustomerNo`, `CustomerPartNo`) + Inventory Part nhà máy (`FactoryPartNo`) + `ItemId5` (Bravo) và `ItemIdStatus` (OK / MISSING_ITEM_ID / INACTIVE). Màn Biến thể có nút **XEM 3 MÃ** (mở `FormPartCodeThreeLayer`) và **XUẤT EXCEL**.
+
+### Migration 126 - tạo Kho PCTP gắn Site + Kho IFS
+
+Apply sau 125 trong `FVN_PCTP`. `MES.usp_FVN_Warehouse_Create(@SiteCode, @Name, @IfsWarehouseCode, @LocationNo, @ActorCode)` tạo `dbo.FVN_Warehouse` trong MỘT transaction và bắt buộc: Site đang hoạt động trong `dbo.FVN_PCTPSite`, Kho IFS có trong `MES.FVN_IfsWarehouse` và chưa map Kho PCTP khác, Location (tùy chọn) thuộc đúng Kho IFS và chưa Kho khác dùng, tên Kho không trùng trong Site. Màn **⑤ Đăng ký Warehouse** có nút **Khai báo Kho mới…** gọi proc này; màn **Đăng ký Rack** chỉ chọn Kho đã khai báo.

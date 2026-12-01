@@ -200,6 +200,18 @@ namespace PCTP.Modules.KhoVatLy.Repository
 
             return warehouses;
         }
+        public DataTable GetWarehouseOptions()
+        {
+            const string sql = @"
+            SELECT w.WarehouseId, w.Name, w.IfsWarehouseCode, w.IfsLocationNo,
+                   (SELECT COUNT(1) FROM dbo.FVN_Rack r
+                     WHERE r.SiteCode = w.SiteCode AND r.WarehouseId = w.WarehouseId AND r.IsActive = 1) AS RackCount
+            FROM dbo.FVN_Warehouse w
+            WHERE w.SiteCode = @site AND w.IsActive = 1
+            ORDER BY w.Name;";
+            return LoadData(sql, SiteParam());
+        }
+
         public DataTable GetActiveItemList()
         {
             const string sql = @"

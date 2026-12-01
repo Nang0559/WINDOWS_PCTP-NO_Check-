@@ -33,6 +33,12 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Xem trước (preview = true) hoặc tạo Kho PCTP từ Kho IFS; ifsWarehouseCode rỗng = mọi Kho IFS chưa có Kho PCTP.</summary>
         DataTable CreateWarehousesFromIfs(string siteCode, string ifsWarehouseCode, bool preview);
 
+        /// <summary>Site (dbo.vFVN_Site) để hiển thị: SiteCode, SiteName, SiteStatus. Rỗng nếu Site không có.</summary>
+        DataTable GetSiteInfo(string siteCode);
+
+        /// <summary>Tạo Kho PCTP gắn Site + Kho IFS (bắt buộc) + Location IFS (tùy chọn) trong một transaction (MES.usp_FVN_Warehouse_Create, migration 126). Trả về WarehouseId mới.</summary>
+        int CreateWarehouse(string siteCode, string warehouseName, string ifsWarehouseCode, string locationNo);
+
         /// <summary>Công đoạn DÙNG CHUNG toàn công ty (SUPPLIER, CUSTOMER) - không thuộc Site: Total / Mapped / Pending (migration 090).</summary>
         DataTable GetMasterHub();
 
@@ -205,6 +211,47 @@ ORDER BY LocationNo;", cn) { CommandTimeout = 60 })
                     throw new InvalidOperationException(ex.Message, ex);
                 }
                 return table;
+            }
+        }
+
+        public DataTable GetSiteInfo(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(WarehouseMapFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT SiteCode, SiteName, SiteStatus
+FROM dbo.vFVN_Site
+WHERE SiteCode = @SiteCode;", site);
+        }
+
+        public int CreateWarehouse(string siteCode, string warehouseName, string ifsWarehouseCode, string locationNo)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(WarehouseMapFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Warehouse_Create", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@Name", SqlDbType.NVarChar, 200).Value = (warehouseName ?? string.Empty).Trim();
+                cmd.Parameters.Add("@IfsWarehouseCode", SqlDbType.NVarChar, 60).Value =
+                    string.IsNullOrWhiteSpace(ifsWarehouseCode) ? (object)DBNull.Value : ifsWarehouseCode.Trim();
+                cmd.Parameters.Add("@LocationNo", SqlDbType.NVarChar, 100).Value =
+                    string.IsNullOrWhiteSpace(locationNo) ? (object)DBNull.Value : locationNo.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                try
+                {
+                    object id = null;
+                    using (var rd = cmd.ExecuteReader())
+                        if (rd.Read()) id = rd["WarehouseId"];
+                    int warehouseId = id == null || id == DBNull.Value ? 0 : Convert.ToInt32(id);
+                    if (warehouseId <= 0) throw new InvalidOperationException("Không tạo được Kho PCTP.");
+                    return warehouseId;
+                }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
             }
         }
 
