@@ -54,4 +54,17 @@ public sealed class DeliveryConfirmStockProcedureTests
         string stage = Read("114_MES_DeliveryOrderShortageAndMergeLot.source.sql");
         Assert.Contains("GIOGIAOFCC", stage);
     }
+
+    [Fact]
+    public void Migration119_closes_wait_to_deliver_with_history_and_blocks_double_issue_of_picked_lots()
+    {
+        string sql = Read("119_MES_DeliveryConfirmStock.source.sql");
+        Assert.Contains("THROW 52217", sql);
+        Assert.Contains("h.InventoryTransactionId IS NOT NULL OR h.NgayXuatKho IS NOT NULL", sql);
+        Assert.Contains("UPDATE h SET TrangThai=N'DaGiao'", sql);
+        Assert.Contains("EXPORT_CONFIRMED_HVN", sql);
+        Assert.Contains("INSERT dbo.FVN_StockHistory", sql);
+        Assert.True(sql.IndexOf("EXEC dbo.usp_FVN_Slot_SaveLots", StringComparison.Ordinal)
+                    < sql.IndexOf("UPDATE h SET TrangThai=N'DaGiao'", StringComparison.Ordinal));
+    }
 }

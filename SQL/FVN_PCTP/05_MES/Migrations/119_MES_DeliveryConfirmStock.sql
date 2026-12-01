@@ -18,6 +18,12 @@
               FVN_STOCKTP.SLCONLAI / FVN_SlotLot.Quantity are never updated directly.
    6. QR    : claim (usp_FVN_DeliveryCommandQr_Claim), archive (FVN_DeliveryQrArchive), then delete the scans from the active stream.
    7. staging lines of the confirmed rows get STATUS = OK.
+   8. wait-to-deliver (dbo.FVN_HangChoGiao): rows in 'ChoGiao' of the delivered (PartNo, LOT) are closed ('DaGiao') and one
+      EXPORT_CONFIRMED_HVN history row each is written (parity with C# HoanTatSauKhiTruKho/DeliveryHangChoGiaoPostStep).
+      Guard 52217: a 'ChoGiao' row of the same (PartNo, LOT) that already left its slot (InventoryTransactionId/NgayXuatKho set)
+      stops the command - issuing it again from the slot would deduct twice. The pick-required flow (HTN 100003, BatBuocPickChoGiao)
+      therefore stays on the legacy path until a dedicated reserve-issue mode exists.
+   No virtual-slot (A0) deduction: this procedure only issues from physical FVN_SlotLot (the plan fails closed otherwise).
  Lines of the staging table without a LOT stay untouched (they are the pending lines).
  SQL Server 2016 RTM compatible (no CREATE OR ALTER). Re-runnable. NOT executed by the author: run 118 plan on real data first.
 */
@@ -39,6 +45,8 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion IN (
    OR OBJECT_ID(N'dbo.usp_FVN_Slot_SaveLots', N'P') IS NULL
    OR OBJECT_ID(N'dbo.FVN_DeliveryCommandDeliveryRow', N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_DeliveryQrArchive', N'U') IS NULL
+   OR OBJECT_ID(N'dbo.FVN_HangChoGiao', N'U') IS NULL
+   OR OBJECT_ID(N'dbo.FVN_StockHistory', N'U') IS NULL
 BEGIN
     RAISERROR(N'Migration 119 needs migrations 019, 025, 112, 114, 115 and 118. Nothing was changed.', 16, 1);
     SET NOEXEC ON;
@@ -152,6 +160,13 @@ BEGIN
             THROW 52207, N'LotNo dài hơn 200 ký tự không ghi được vào bảng chiếu slot (FVN_SlotLotTableType).', 1;
         IF EXISTS (SELECT 1 FROM #Plan WHERE PlanStatus='OK' GROUP BY STT,LotNo HAVING MIN(MaterialLotId)<>MAX(MaterialLotId))
             THROW 52208, N'Một LOT của dòng giao ứng với nhiều MaterialLotId; dừng, không đoán.', 1;
+
+        IF EXISTS (SELECT 1 FROM #Plan p JOIN dbo.FVN_HangChoGiao h ON h.SiteCode=@SiteCode AND h.TrangThai=N'ChoGiao'
+                   AND h.PartNo=p.FactoryPartNo
+                   AND (h.MaterialLotId=p.MaterialLotId
+                        OR (h.MaterialLotId IS NULL AND LEFT(h.LotGoc,CASE WHEN LEN(p.LotNo)>=20 THEN 20 ELSE 13 END)=LEFT(p.LotNo,CASE WHEN LEN(p.LotNo)>=20 THEN 20 ELSE 13 END)))
+                   WHERE p.PlanStatus='OK' AND (h.InventoryTransactionId IS NOT NULL OR h.NgayXuatKho IS NOT NULL))
+            THROW 52217, N'LOT đang nằm trong hàng chờ giao đã xuất khỏi slot lúc pick; xuất lần nữa từ slot sẽ trừ tồn hai lần. Dùng luồng chờ giao bắt buộc pick.', 1;
 
         SELECT @Total=SUM(TakeQty) FROM #Plan WHERE PlanStatus='OK';
         SELECT @pending=STUFF((SELECT N','+CONVERT(nvarchar(20),l.STT)
@@ -323,6 +338,21 @@ BEGIN
         UPDATE l SET [STATUS]=N'OK', TTPHIEU=N'Đã giao', STATUSDOC=N'OK'
         FROM dbo.FVN_DeliveryTmpLine l JOIN #Conf c ON c.TmpLineId=l.TmpLineId;
 
+        /* 8. Wait-to-deliver: close ChoGiao rows of the delivered (PartNo, LOT) and write EXPORT_CONFIRMED_HVN history. */
+        CREATE TABLE #Closed(Id int NOT NULL, MaHang nvarchar(100) NULL, LotThung nvarchar(50) NULL, LotGoc nvarchar(50) NULL,
+                             SoLuong int NOT NULL, SlotIdNguon int NULL);
+        UPDATE h SET TrangThai=N'DaGiao', NgayGiao=GETDATE(), NguoiGiao=LEFT(@PerformedBy,50)
+        OUTPUT inserted.Id,inserted.MaHang,inserted.LotThung,inserted.LotGoc,inserted.SoLuong,inserted.SlotIdNguon INTO #Closed
+        FROM dbo.FVN_HangChoGiao h
+        WHERE h.SiteCode=@SiteCode AND h.TrangThai=N'ChoGiao'
+          AND EXISTS (SELECT 1 FROM #Plan p
+                      WHERE p.PlanStatus='OK' AND p.FactoryPartNo=h.PartNo
+                        AND (h.MaterialLotId=p.MaterialLotId
+                             OR (h.MaterialLotId IS NULL AND LEFT(h.LotGoc,CASE WHEN LEN(p.LotNo)>=20 THEN 20 ELSE 13 END)=LEFT(p.LotNo,CASE WHEN LEN(p.LotNo)>=20 THEN 20 ELSE 13 END))));
+        INSERT dbo.FVN_StockHistory(SiteCode,ActionType,ItemCode,TemCode,LotNo,Quantity,[Date],FromSlotId,ToSlotId,QrData,MaPhieu,PerformedBy)
+        SELECT @SiteCode,N'EXPORT_CONFIRMED_HVN',c.MaHang,c.LotThung,c.LotGoc,c.SoLuong,GETDATE(),c.SlotIdNguon,NULL,NULL,NULL,@PerformedBy
+        FROM #Closed c;
+
         SELECT CAST('CONFIRMED' AS varchar(20)) AS CommandStatus, @LedgerId AS LedgerId, @Total AS TotalQuantity,
                c.STT, l.MAHANG AS CustomerPartNo, c.PartNo AS FactoryPartNo, c.DeliveryRowId, l.SOLUONG AS Quantity, l.LOT
         FROM #Conf c JOIN dbo.FVN_DeliveryTmpLine l ON l.TmpLineId=c.TmpLineId
@@ -342,7 +372,7 @@ END;
 GO
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='119')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('119',N'usp_FVN_Delivery_ConfirmStock: factory-part MES ISSUE, slot projection, QR archive; repairs FVN_DeliveryTmpLine.GIOGIAOFCC');
+    VALUES('119',N'usp_FVN_Delivery_ConfirmStock: factory-part MES ISSUE, slot projection, QR archive, wait-to-deliver close; repairs FVN_DeliveryTmpLine.GIOGIAOFCC');
 GO
 SET NOEXEC OFF;
 GO
