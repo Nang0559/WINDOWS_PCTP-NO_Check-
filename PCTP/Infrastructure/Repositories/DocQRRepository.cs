@@ -698,17 +698,6 @@ namespace PCTP.Infrastructure.Repositories
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyGearSql);
                 return;
             }
-            if (GetCanonicalQrStream(docQrTable) == "DB")
-            {
-                // Giao DB stays legacy: its table schema and stock workflow are separate from MAIN MES delivery.
-                string legacyDbSql = $"INSERT INTO {QValidated(docQrTable)} " +
-                    $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
-                    $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
-                    $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}','{Esc(item.SoPhieu)}')";
-                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyDbSql);
-                return;
-            }
-
             string site = GetCanonicalSiteCode();
             string stream = GetCanonicalQrStream(docQrTable);
             var resolver = new DeliveryStockPartResolver();
@@ -744,7 +733,7 @@ namespace PCTP.Infrastructure.Repositories
         public void UpdateHVN(DocQRCode item, string docQrTable)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-            if (_cfg.Delivery.CoGear || GetCanonicalQrStream(docQrTable) == "DB")
+            if (_cfg.Delivery.CoGear)
             {
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                     $"UPDATE {QValidated(docQrTable)} SET LOTHVN='{Esc(item.LotHVN)}',MAHANGHVN='{Esc(item.MaHangHVN)}'," +
@@ -819,7 +808,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void UpdateSlHvn(int stt, int slMoi, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
