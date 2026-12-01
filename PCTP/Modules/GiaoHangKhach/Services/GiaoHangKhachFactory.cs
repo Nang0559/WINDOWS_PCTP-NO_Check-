@@ -153,6 +153,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     DeliveryStockCommandHandler = deliveryStockCommandHandler,
                     DeliveryStockCommandFactory = deliveryStockCommandFactory,
                     DeliverySessionRepository = deliverySessionRepository,
+                    DeliverySessionViewClient = deliverySessionViewClient,
                     DeliverySessionOrderAdapter = deliverySessionOrderAdapter,
                 };
             }
