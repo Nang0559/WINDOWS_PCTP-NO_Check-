@@ -219,19 +219,20 @@ DECLARE @P1 nvarchar(200)=N'@Name             nvarchar(200),';
 DECLARE @P2 nvarchar(300)=N'IF @IfsWarehouseCode IS NULL THROW 57903, N''Kho PCTP phải gắn một Kho IFS (chọn Kho IFS của Site).'', 1;';
 DECLARE @P3 nvarchar(200)=N'INSERT dbo.FVN_Warehouse (SiteCode, Name, IsActive, CreatedBy, IfsWarehouseCode, IfsLocationNo)';
 DECLARE @P4 nvarchar(200)=N'VALUES (@SiteCode, @Name, 1, @ActorCode, @IfsWarehouseCode, @LocationNo);';
-IF @CreateProc IS NULL OR CHARINDEX(@P1,@CreateProc)=0 OR CHARINDEX(@P3,@CreateProc)=0 OR CHARINDEX(@P4,@CreateProc)=0
- THROW 57944,N'MES.usp_FVN_Warehouse_Create differs from migration 126; cannot safely patch.',1;
-SET @CreateProc=REPLACE(@CreateProc,@P1,@P1+CHAR(10)+N'    @AreaCode         varchar(8),');
-SET @CreateProc=REPLACE(@CreateProc,@P2,
- N'IF @AreaCode NOT IN (''PART'',''WIP'',''FG'') THROW 57945, N''AreaCode phải là PART, WIP hoặc FG.'', 1;'+CHAR(10)+
- N'    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Area WHERE SiteCode=@SiteCode AND AreaCode=@AreaCode AND IsActive=1)'+CHAR(10)+
- N'        THROW 57946, N''AreaCode chưa được khai báo tại Site.'', 1;'+CHAR(10)+
- @P2);
-SET @CreateProc=REPLACE(@CreateProc,@P3,
- N'INSERT dbo.FVN_Warehouse (SiteCode, Name, IsActive, CreatedBy, AreaCode, IfsWarehouseCode, IfsLocationNo)');
-SET @CreateProc=REPLACE(@CreateProc,@P4,
- N'VALUES (@SiteCode, @Name, 1, @ActorCode, @AreaCode, @IfsWarehouseCode, @LocationNo);');
-EXEC sys.sp_executesql @CreateProc;
+IF @CreateProc IS NULL THROW 57944,N'MES.usp_FVN_Warehouse_Create missing.',1;
+IF CHARINDEX(N'@AreaCode         varchar(8),',@CreateProc)=0
+BEGIN
+ IF CHARINDEX(@P1,@CreateProc)=0 OR CHARINDEX(@P3,@CreateProc)=0 OR CHARINDEX(@P4,@CreateProc)=0 OR CHARINDEX(@P2,@CreateProc)=0
+  THROW 57944,N'MES.usp_FVN_Warehouse_Create differs from migration 126; cannot safely patch.',1;
+ SET @CreateProc=REPLACE(@CreateProc,@P1,@P1+CHAR(10)+N'    @AreaCode         varchar(8),');
+ SET @CreateProc=REPLACE(@CreateProc,@P2,
+  N'IF @AreaCode NOT IN (''PART'',''WIP'',''FG'') THROW 57945, N''AreaCode phải là PART, WIP hoặc FG.'', 1;'+CHAR(10)+
+  N'    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Area WHERE SiteCode=@SiteCode AND AreaCode=@AreaCode AND IsActive=1)'+CHAR(10)+
+  N'        THROW 57946, N''AreaCode chưa được khai báo tại Site.'', 1;'+CHAR(10)+@P2);
+ SET @CreateProc=REPLACE(@CreateProc,@P3,N'INSERT dbo.FVN_Warehouse (SiteCode, Name, IsActive, CreatedBy, AreaCode, IfsWarehouseCode, IfsLocationNo)');
+ SET @CreateProc=REPLACE(@CreateProc,@P4,N'VALUES (@SiteCode, @Name, 1, @ActorCode, @AreaCode, @IfsWarehouseCode, @LocationNo);');
+ EXEC sys.sp_executesql @CreateProc;
+END;
 GO
 
 /* AREA is a SITE child scope in the central security policy. */
@@ -249,10 +250,14 @@ DECLARE @RP nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'SEC.usp_Admin_SaveRoleDa
 DECLARE @UP nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'SEC.usp_Admin_SaveUserDataScope'));
 DECLARE @Old nvarchar(200)=N'(''ALL'',''SITE'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
 DECLARE @New nvarchar(200)=N'(''ALL'',''SITE'',''AREA'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
-IF @RP IS NULL OR @UP IS NULL OR CHARINDEX(@Old,@RP)=0 OR CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC save-scope definitions differ from 038; procedures not patched.',1;
-SET @RP=REPLACE(@RP,@Old,@New); SET @UP=REPLACE(@UP,@Old,@New);
-EXEC sys.sp_executesql @RP;
-EXEC sys.sp_executesql @UP;
+IF @RP IS NULL OR @UP IS NULL THROW 57943,N'SEC save-scope procedures missing.',1;
+IF CHARINDEX(@New,@RP)=0 OR CHARINDEX(@New,@UP)=0
+BEGIN
+ IF CHARINDEX(@Old,@RP)=0 OR CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC save-scope definitions differ from 038; procedures not patched.',1;
+ SET @RP=REPLACE(@RP,@Old,@New); SET @UP=REPLACE(@UP,@Old,@New);
+ EXEC sys.sp_executesql @RP;
+ EXEC sys.sp_executesql @UP;
+END;
 GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='127')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('127',N'Site-Area-Warehouse-Rack hierarchy, per-area A0, AREA scope');
