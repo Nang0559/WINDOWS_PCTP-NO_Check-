@@ -141,3 +141,17 @@ Source review confirms current complexity is real: `GiaoHangKhachCustomerOptions
 - Architecture simplified and documented; no runtime behavior changed in this commit.
 - Still required: identify and remove host-derived view-table creation; consolidate customer part resolution; make scanner and view clients use the same canonical DeliverySessionId; migrate MAIN/SP/DB table families to a discriminator; make SQL-persisted validation/allocation authoritative; convert shipment confirm to atomic canonical MES ISSUE posting.
 - Do not claim delivery simplification is implemented until source and SQL migrations are changed and clean-start, two-client, duplicate-scan, concurrency and shipment tests pass.
+
+
+## HVN-PGH delivery compatibility update (2026-12-01)
+
+| Decision / work item | Status |
+|---|---|
+| Preserve existing customer configuration required by shared HVN-PGH delivery UI | Confirmed; do not drop or bypass during migration |
+| Separate business Customer Delivery Profile from physical table configuration | Design recorded in DELIVERY_WORKFLOW_SIMPLIFICATION_ADR.md |
+| Introduce HVN-PGH adapter as the only legacy order/configuration boundary | Required; not yet implemented |
+| View client reads canonical DeliverySessionId and performs no startup DDL | Required; source implementation and runtime verification pending |
+| Scanner submits idempotent scan commands; persisted server state is authoritative | Required; source implementation and runtime verification pending |
+| Retire host-specific tables and machine lock complexity | Deferred until adapter, session lease, RBAC and multi-client acceptance tests pass |
+
+Important: the configuration table is retained for compatibility. The simplification is not “remove customer configuration”; it is “stop storing physical SQL table names and station-specific storage choices in customer business configuration.”
