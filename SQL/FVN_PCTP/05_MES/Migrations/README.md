@@ -823,8 +823,19 @@ Apply sau 127 trong `FVN_PCTP`. Thêm `SiteCode / AreaCode / WarehouseId` vào `
 
 ### Migration 135 - canonical inventory balance read model
 
-Apply after 129 and 134, before initial IFS inventory / stock synchronization. Creates two read-only views from `MES.FVN_InventoryBalance` and `MES.FVN_MaterialLot`:
+Apply after 025 and 129, before initial IFS inventory / stock synchronization. Creates two read-only views from `MES.FVN_InventoryBalance` and `MES.FVN_MaterialLot`:
 - `MES.vw_FVN_InventoryLocationBalance`: balance per canonical LOT + MES location + stock state, with available quantity derived as `OnHandQty - ReservedQty`.
 - `MES.vw_FVN_InventoryLotBalance`: aggregates a LOT across all locations; FIFO date is based on the earliest posted `RECEIPT / PROD_RECEIPT / RETURN` in `MES.FVN_InventoryTransaction`, falling back to LOT creation time. It does not read `FVN_STOCKTP` or `FVN_SlotLot`.
 
 No stock data is copied or modified. The delivery shortage preview now reads this canonical LOT balance view. This is the first cutover step; before dropping the old tables, the remaining receiving, slot, move, NG, export and delivery-posting writers must be migrated to the MES balance and the legacy table dependencies removed in a subsequent clean-cutover migration.
+
+
+### Migration 136 - canonical FIFO allocation across LOTs and locations
+
+Apply after 135 in `FVN_PCTP`. Adds read-only `MES.usp_FVN_Inventory_FifoAllocate`:
+- selects available LOTs by canonical FIFO timestamp;
+- allocates requested quantity across LOTs and then across MES locations within each LOT;
+- returns the LOT, MaterialLotId, LocationNo, StockState, available quantity and planned pick quantity;
+- supports full allocation (default) or partial allocation for shortage display.
+
+This is an allocation preview, not a reservation or stock posting. The caller must revalidate and post each movement through the canonical MES posting procedure inside its own UnitOfWork transaction; concurrent picks must not rely on this result alone.
