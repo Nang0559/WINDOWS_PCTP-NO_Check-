@@ -39,6 +39,7 @@ BEGIN TRY
         (
             DeliveryScanId bigint IDENTITY(1,1) NOT NULL,
             DeliverySessionId uniqueidentifier NOT NULL,
+            DeliverySessionLineId bigint NULL,
             QrHash binary(32) NOT NULL,
             QrPayload nvarchar(1000) NULL,
             FactoryPartNo nvarchar(100) NULL,
