@@ -271,11 +271,11 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
 
         public PCTP.Modules.GiaoHangKhach.Models.DeliverySessionSelection PromptDeliverySession(DataTable sessions)
             => Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
-        public void ShowDeliverySessionExecution(IPhieuService service, PCTP.Modules.GiaoHangKhach.Models.DeliverySessionContext session)
+        public DialogResult ShowDeliverySessionExecution(IPhieuService service, PCTP.Modules.GiaoHangKhach.Models.DeliverySessionContext session)
         {
             DataTable readModel = service.LoadDeliverySessionView(session);
             using (var form = new Controls.DeliverySessionExecutionForm(service, session, readModel))
-                form.ShowDialog(this);
+                return form.ShowDialog(this);
         }
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
         public void ShowTachLot() => _phieuDialogControl.ShowTachLot();
