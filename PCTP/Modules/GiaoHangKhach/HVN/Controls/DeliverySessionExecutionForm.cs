@@ -121,7 +121,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 }
                 if (MessageBox.Show(this, "Preflight đã đạt. Xác nhận và post ISSUE ledger cho session này?",
                     "MES Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                DataSet confirmed = _service.ConfirmDeliverySession(_session, WindowsIdentity.GetCurrent().Name);
+                DataSet confirmed = _service.ConfirmDeliverySession(_session, AuthorizationGuard.ActorCode);
                 _status.Text = "Session đã Confirm/Post thành công.";
                 MessageBox.Show(this, "MES session đã xác nhận. Không thực hiện legacy CapNhapKho.", "MES Confirm",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
