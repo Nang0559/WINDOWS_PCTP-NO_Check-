@@ -12,6 +12,7 @@ using PCTP.Modules.NhapKho.Services;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Models;
+using PCTP.Shared.Common;
 using PCTP.Shared.Notifiers;
 using PCTP.Shared.Services;
 
@@ -27,6 +28,9 @@ namespace PCTP.Modules.KhoVatLy
         private List<RackLayoutInfo> _rackLayouts = new List<RackLayoutInfo>();
         private Slot _currentSelectedSlotData = null;
         private string _currentFilterTemCode = "";
+        private string _selectedAreaCode;
+        private bool _initializingAreaSelector;
+        private DevExpress.XtraEditors.ComboBoxEdit _areaSelector;
         private const int STABLE_COLUMNS = 15;
         private const int SLOT_HEIGHT = 55;
         private const int SLOT_MARGIN = 6;
@@ -71,6 +75,7 @@ namespace PCTP.Modules.KhoVatLy
 
             BuildDashboardBar();
             BuildSlotDetailPanel();
+            BuildAreaSelector();
 
             PEditInput.TextChanged += PEditInput_TextChanged;
             PEditInput.Closed += PEditInput_Closed;
