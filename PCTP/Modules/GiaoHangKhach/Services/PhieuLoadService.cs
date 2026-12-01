@@ -61,7 +61,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // Do not recreate a session while the QR station is reloading an
             // already active in-memory QR order. Fresh order loads get a durable
             // session only after every part has a unique approved IFS mapping.
-            if (_sessionCoordinator != null && result != null && !result.IsQr
+            if (_sessionCoordinator != null && !context.SuppressDeliverySessionCreation && result != null && !result.IsQr
                 && result.Orders != null && result.Orders.Rows.Count > 0)
             {
                 try
