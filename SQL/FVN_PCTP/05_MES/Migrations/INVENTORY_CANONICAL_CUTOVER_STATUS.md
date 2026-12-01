@@ -94,3 +94,12 @@ The application runtime has not yet been cut over. The following still need code
 - create destructive legacy cleanup migration only after static dependency search and clean-database integration tests pass.
 
 No destructive drop migration has been created. No SQL Server execution or WinForms build has been performed in this environment.
+
+
+### C# FIFO allocation access layer
+
+- Added `MesFifoAllocation` DTO.
+- Added `MesStockBalanceRepository.AllocateFifo(partNo, requestedQty, stockState, allowPartial)` to call migration 136 and map location-level allocation rows.
+- This is an access layer for the canonical allocator; existing delivery/export runtime paths have not yet been switched to it. It is preview-only and must be followed by transactional revalidation/posting.
+
+Commits: `49c70631` (repository method), `f270bcbe` (DTO).
