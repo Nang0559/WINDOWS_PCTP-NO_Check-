@@ -48,6 +48,7 @@ namespace PCTP.Presentation.Views
         bool CoHangChuaOK();
         int ShowChonSttTrungMa(DataTable danhSachTrung);
         int ShowChonSttTrungMa(ListView danhSachTrung);
+        Guid? PromptDeliverySessionId();
         void ShowKiemTraMaNG(string maHang);
         void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
@@ -66,6 +67,7 @@ namespace PCTP.Presentation.Views
         event EventHandler InGhepLotClicked;
         event EventHandler InTachLotClicked;
         event EventHandler DocQRCodeClicked;
+        event EventHandler DeliverySessionViewRequested;
         event EventHandler KiemTraGhepLotClicked;
         event EventHandler KiemTraMaNGClicked;
         event EventHandler HoanThanhClicked;
