@@ -31,6 +31,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
             public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
             public FvnDeliveryStockCommandFactory DeliveryStockCommandFactory { get; set; }
+            /// <summary>Typed session-based delivery read/scan/preflight/confirm API; legacy order loading is not switched by construction alone.</summary>
+            public DeliverySessionReadModelRepository DeliverySessionRepository { get; set; }
             public IPhieuLotService PhieuLotService { get; set; }
             public IDocQRService DocQRService { get; set; }
             public IInPhieuService InPhieuService { get; set; }
@@ -69,6 +71,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var deliveryStockCommandHandler = new DeliveryStockCommandHandler(
                 phieuUow, stockMovement, deliveryLedger, deliveryPendingGate);
             var deliveryStockCommandFactory = new FvnDeliveryStockCommandFactory(siteContext.SiteCode);
+            var deliverySessionRepository = new DeliverySessionReadModelRepository(phieuDb);
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
@@ -144,6 +147,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     QrRegistered = isMayBanQR,
                     DeliveryStockCommandHandler = deliveryStockCommandHandler,
                     DeliveryStockCommandFactory = deliveryStockCommandFactory,
+                    DeliverySessionRepository = deliverySessionRepository,
                 };
             }
             catch
