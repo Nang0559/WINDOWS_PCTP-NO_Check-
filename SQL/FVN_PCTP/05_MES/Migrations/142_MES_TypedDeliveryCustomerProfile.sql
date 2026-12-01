@@ -94,6 +94,16 @@ BEGIN TRY
             ON MES.FVN_DeliveryCustomerProfileAudit(SiteCode,CustomerNo,DeliveryMode,OrderSource,ChangedAtUtc);
     END;
 
+    IF OBJECT_ID(N'MES.tr_FVN_DeliveryCustomerProfileAudit_Immutable',N'TR') IS NULL
+        EXEC(N'CREATE TRIGGER MES.tr_FVN_DeliveryCustomerProfileAudit_Immutable
+        ON MES.FVN_DeliveryCustomerProfileAudit
+        INSTEAD OF UPDATE, DELETE
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            THROW 58232, N''Delivery profile audit is append-only.'', 1;
+        END;');
+
     IF OBJECT_ID(N'MES.usp_FVN_DeliveryCustomerProfile_Save',N'P') IS NULL
         EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryCustomerProfile_Save AS RETURN 0;');
     COMMIT TRANSACTION;
