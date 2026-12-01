@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.SqlClient;
 using PCTP.Modules.KhoCore.Models;
@@ -49,6 +49,18 @@ namespace PCTP.Modules.XuatKho.Repositories
             _site = site ?? AppSettingsSiteContext.Default;
         }
 
+        /// <summary>
+        /// Chuyển / thu hồi nội bộ phải là lệnh MOVE trong sổ MES (Slot nguồn -> Location IFS của Kho đích và ngược lại), ghi InventoryTransactionId
+        /// vào FVN_InternalTransfer / FVN_InternalReturn. Đường cũ (xuất kho rồi cộng vào bảng tồn riêng) làm hàng rời khỏi MES và bị migration 017
+        /// cấm, nên bị chặn cho tới khi có lệnh MOVE đó; không ghi gì trước khi chặn.
+        /// </summary>
+        internal static void RequireMesMoveImplementation()
+        {
+            throw new NotSupportedException(
+                "Chuyển / thu hồi hàng nội bộ chưa có lệnh MOVE trong sổ MES (Slot -> Location IFS của Kho). "
+                + "Không dùng đường cũ vì nó đưa hàng ra khỏi MES. Chưa ghi gì.");
+        }
+
         public TransferResult ExecuteTransfer(
             IUnitOfWork uow,
             IStockMovementService movement,
@@ -61,6 +73,7 @@ namespace PCTP.Modules.XuatKho.Repositories
             string performedBy,
             Guid requestKey)
         {
+            RequireMesMoveImplementation();
             if (uow == null || movement == null || history == null || slotService == null)
                 throw new ArgumentNullException("Thiếu dependency điều chuyển kho.");
             if (source == null || source.SlotLotId <= 0 || source.SlotId <= 0)
@@ -114,7 +127,6 @@ namespace PCTP.Modules.XuatKho.Repositories
                 if (result == null || !result.Success)
                     throw new InvalidOperationException(result == null ? "Không nhận được kết quả trừ tồn." : result.Message);
 
-                IncreaseDestinationStock(transferId, src, source.ItemCode, source.LotNo, quantity);
                 history.SaveHistory(
                     "MOVE_INT",
                     source.ItemCode,
@@ -144,14 +156,17 @@ namespace PCTP.Modules.XuatKho.Repositories
 
         public DataTable GetInternalStock(string lotFilter)
         {
+            // Tồn nội bộ = số dư MES tại Location IFS của vị trí nội bộ (MES.FVN_InventoryBalance); không còn bảng tồn thứ hai (migration 017/128).
             const string sql = @"
-SELECT l.SiteCode, l.AreaCode, l.LocationName AS WarehouseName, s.ItemCode, s.LotNo, s.Quantity, s.UpdatedAt
-FROM PCTP_InternalStock s
-JOIN PCTP_InternalLocation l ON l.LocationId = s.LocationId
-WHERE s.Quantity > 0
+SELECT l.SiteCode, l.AreaCode, l.LocationName AS WarehouseName, b.PartNo AS ItemCode, m.LotNo,
+       CONVERT(int, b.OnHandQty) AS Quantity, b.UpdatedAtUtc AS UpdatedAt
+FROM dbo.FVN_InternalLocation l
+JOIN MES.FVN_InventoryBalance b ON b.SiteCode = l.SiteCode AND b.LocationNo = l.MESLocationNo
+JOIN MES.FVN_MaterialLot m ON m.SiteCode = b.SiteCode AND m.PartNo = b.PartNo AND m.MaterialLotId = b.MaterialLotId
+WHERE b.OnHandQty > 0
   AND l.SiteCode = @site AND l.WarehouseId IS NOT NULL
-  AND (@LotNo = N'' OR LTRIM(RTRIM(s.LotNo)) = LTRIM(RTRIM(@LotNo)))
-ORDER BY l.AreaCode, l.LocationName, s.ItemCode, s.LotNo;";
+  AND (@LotNo = N'' OR LTRIM(RTRIM(m.LotNo)) = LTRIM(RTRIM(@LotNo)))
+ORDER BY l.AreaCode, l.LocationName, b.PartNo, m.LotNo;";
             DataTable table = LoadData(sql,
                 new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = (lotFilter ?? string.Empty).Trim() });
             return FilterByAreaScope(table, "AreaCode");
@@ -278,14 +293,17 @@ WHERE w.WarehouseId = @WarehouseId AND w.SiteCode = @site AND w.IsActive = 1;",
 
         private int CreateTransfer(SlotLotViewInfo source, WarehouseRef src, WarehouseRef dest, int locationId, string reason, int quantity, string performedBy, Guid requestKey)
         {
+            // FVN_InternalTransfer khoá theo (SiteCode, PartNo, MaterialLotId): MaterialLotId lấy từ MES.FVN_MaterialLot của đúng LOT,
+            // không có thì không ghi (không đoán).
             object id = ExecuteScalar(@"
-INSERT INTO PCTP_InternalTransfer
-    (RequestKey, LocationId, LotNo, ItemCode, Quantity, SourceSlotId, Reason, PerformedBy, CreatedAt,
-     SiteCode, AreaCode, SourceWarehouseId, DestWarehouseId)
+INSERT INTO dbo.FVN_InternalTransfer
+    (SiteCode, RequestKey, LocationId, PartNo, MaterialLotId, LotNo, Quantity, SourceSlotId, Reason, PerformedBy, CreatedAt,
+     AreaCode, SourceWarehouseId, DestWarehouseId)
 OUTPUT INSERTED.TransferId
-VALUES
-    (@RequestKey, @LocationId, @LotNo, @ItemCode, @Quantity, @SourceSlotId, @Reason, @PerformedBy, GETDATE(),
-     @SiteCode, @AreaCode, @SourceWarehouseId, @DestWarehouseId);",
+SELECT @SiteCode, @RequestKey, @LocationId, @ItemCode, m.MaterialLotId, @LotNo, @Quantity, @SourceSlotId, @Reason, @PerformedBy, GETDATE(),
+       @AreaCode, @SourceWarehouseId, @DestWarehouseId
+FROM MES.FVN_MaterialLot m
+WHERE m.SiteCode = @SiteCode AND m.PartNo = @ItemCode AND m.LotNo = @LotNo;",
                 new SqlParameter("@RequestKey", SqlDbType.UniqueIdentifier) { Value = requestKey },
                 new SqlParameter("@LocationId", SqlDbType.Int) { Value = locationId },
                 new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = source.LotNo },
@@ -298,38 +316,14 @@ VALUES
                 new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = src.AreaCode },
                 new SqlParameter("@SourceWarehouseId", SqlDbType.Int) { Value = src.WarehouseId },
                 new SqlParameter("@DestWarehouseId", SqlDbType.Int) { Value = dest.WarehouseId });
+            if (id == null || id == DBNull.Value)
+                throw new InvalidOperationException("LOT '" + source.LotNo + "' của mã nhà máy '" + source.ItemCode
+                    + "' chưa có MaterialLotId trong MES.FVN_MaterialLot; không thể ghi chứng từ chuyển nội bộ.");
             int transferId = Convert.ToInt32(id);
-            ExecuteNonQuery("UPDATE PCTP_InternalTransfer SET TransferNo = @No WHERE TransferId = @Id;",
+            ExecuteNonQuery("UPDATE dbo.FVN_InternalTransfer SET TransferNo = @No WHERE TransferId = @Id;",
                 new SqlParameter("@No", SqlDbType.NVarChar, 40) { Value = "INT-" + transferId.ToString("D10") },
                 new SqlParameter("@Id", SqlDbType.Int) { Value = transferId });
             return transferId;
-        }
-
-        private void IncreaseDestinationStock(int transferId, WarehouseRef src, string itemCode, string lotNo, int quantity)
-        {
-            // HOLDLOCK + unique key serialize the update/insert race for a destination + item + LOT.
-            int changed = ExecuteNonQuery(@"
-UPDATE PCTP_InternalStock WITH (UPDLOCK, HOLDLOCK)
-SET Quantity = Quantity + @Quantity, UpdatedAt = GETDATE(), SiteCode = @SiteCode, AreaCode = @AreaCode
-WHERE LocationId = (SELECT LocationId FROM PCTP_InternalTransfer WHERE TransferId = @TransferId)
-  AND ItemCode = @ItemCode AND LotNo = @LotNo;",
-                new SqlParameter("@Quantity", SqlDbType.Int) { Value = quantity },
-                new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId },
-                new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = itemCode },
-                new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = lotNo },
-                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = src.SiteCode },
-                new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = src.AreaCode });
-            if (changed == 0)
-                ExecuteNonQuery(@"
-INSERT INTO PCTP_InternalStock(LocationId, ItemCode, LotNo, Quantity, UpdatedAt, SiteCode, AreaCode)
-SELECT LocationId, @ItemCode, @LotNo, @Quantity, GETDATE(), @SiteCode, @AreaCode
-FROM PCTP_InternalTransfer WHERE TransferId = @TransferId;",
-                    new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = itemCode },
-                    new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = lotNo },
-                    new SqlParameter("@Quantity", SqlDbType.Int) { Value = quantity },
-                    new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId },
-                    new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = src.SiteCode },
-                    new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = src.AreaCode });
         }
     }
 }

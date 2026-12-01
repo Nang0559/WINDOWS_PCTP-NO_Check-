@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.SqlClient;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
@@ -21,20 +21,24 @@ namespace PCTP.Modules.XuatKho.Repositories
             string sql = $@"
 SELECT t.TransferId, t.TransferNo, t.LocationId, l.LocationName,
        t.SiteCode, t.AreaCode, t.DestWarehouseId,
-       t.ItemCode, t.LotNo, t.Quantity AS TransferQuantity,
+       t.PartNo AS ItemCode, t.LotNo, t.Quantity AS TransferQuantity,
        ISNULL(r.ReturnedQuantity, 0) AS ReturnedQuantity,
        t.Quantity - ISNULL(r.ReturnedQuantity, 0) AS RemainingFromTransfer,
        ISNULL(s.Quantity, 0) AS InternalQuantity
-FROM PCTP_InternalTransfer t
-JOIN PCTP_InternalLocation l ON l.LocationId = t.LocationId
+FROM dbo.FVN_InternalTransfer t
+JOIN dbo.FVN_InternalLocation l ON l.SiteCode = t.SiteCode AND l.LocationId = t.LocationId
 LEFT JOIN
 (
     SELECT TransferId, SUM(Quantity) AS ReturnedQuantity
-    FROM PCTP_InternalReturn
+    FROM dbo.FVN_InternalReturn
     GROUP BY TransferId
 ) r ON r.TransferId = t.TransferId
-LEFT JOIN PCTP_InternalStock s
-  ON s.LocationId = t.LocationId AND s.ItemCode = t.ItemCode AND s.LotNo = t.LotNo
+LEFT JOIN
+(
+    SELECT SiteCode, LocationNo, PartNo, MaterialLotId, SUM(OnHandQty) AS Quantity
+    FROM MES.FVN_InventoryBalance
+    GROUP BY SiteCode, LocationNo, PartNo, MaterialLotId
+) s ON s.SiteCode = t.SiteCode AND s.LocationNo = l.MESLocationNo AND s.PartNo = t.PartNo AND s.MaterialLotId = t.MaterialLotId
 WHERE t.Quantity > ISNULL(r.ReturnedQuantity, 0)
   AND ISNULL(s.Quantity, 0) > 0
   AND t.SiteCode = @site AND t.AreaCode IS NOT NULL AND t.DestWarehouseId IS NOT NULL   -- chỉ lần chuyển đã chuẩn Site/Area/Kho (cũ chưa gán: xem MES.vw_FVN_InternalLocationAssignment)
@@ -43,7 +47,7 @@ WHERE t.Quantity > ISNULL(r.ReturnedQuantity, 0)
       @Search = N''
       OR t.TransferNo LIKE N'%' + @Search + N'%'
       OR l.LocationName LIKE N'%' + @Search + N'%'
-      OR t.ItemCode LIKE N'%' + @Search + N'%'
+      OR t.PartNo LIKE N'%' + @Search + N'%'
       OR t.LotNo LIKE N'%' + @Search + N'%'
       OR (LEN(@Search) >= 13 AND {LotCodeHelper.BuildLotMatchSql("t.LotNo", "@Search")})
   )
@@ -119,6 +123,7 @@ ORDER BY w.Name, r.RackName, s.SlotNumber;";
             string performedBy,
             Guid requestKey)
         {
+            RequireMesMoveImplementation();
             if (uow == null || movement == null || history == null || slotService == null)
                 throw new ArgumentNullException("Thiếu dependency thu hồi nội bộ.");
             if (transferId <= 0 || targetSlotId <= 0 || quantity <= 0)
@@ -131,7 +136,7 @@ ORDER BY w.Name, r.RackName, s.SlotNumber;";
             {
                 DataTable priorRequest = LoadData(@"
 SELECT ReturnId, ReturnNo
-FROM PCTP_InternalReturn WITH (UPDLOCK, HOLDLOCK)
+FROM dbo.FVN_InternalReturn WITH (UPDLOCK, HOLDLOCK)
 WHERE RequestKey = @RequestKey;",
                     new SqlParameter("@RequestKey", SqlDbType.UniqueIdentifier) { Value = requestKey });
                 if (priorRequest.Rows.Count == 1)
@@ -147,8 +152,8 @@ WHERE RequestKey = @RequestKey;",
                 }
 
                 DataTable transfer = LoadData(@"
-SELECT TransferId, LocationId, ItemCode, LotNo, Quantity, SiteCode, AreaCode, DestWarehouseId
-FROM PCTP_InternalTransfer WITH (UPDLOCK, HOLDLOCK)
+SELECT TransferId, LocationId, PartNo AS ItemCode, LotNo, Quantity, SiteCode, AreaCode, DestWarehouseId
+FROM dbo.FVN_InternalTransfer WITH (UPDLOCK, HOLDLOCK)
 WHERE TransferId = @TransferId;",
                     new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId });
                 if (transfer.Rows.Count != 1)
@@ -176,22 +181,13 @@ WHERE TransferId = @TransferId;",
                 DemandScope(holder);
 
                 object returnedValue = ExecuteScalar(
-                    "SELECT ISNULL(SUM(Quantity),0) FROM PCTP_InternalReturn WITH (UPDLOCK, HOLDLOCK) WHERE TransferId=@TransferId",
+                    "SELECT ISNULL(SUM(Quantity),0) FROM dbo.FVN_InternalReturn WITH (UPDLOCK, HOLDLOCK) WHERE TransferId=@TransferId",
                     new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId });
                 int returned = Convert.ToInt32(returnedValue);
                 if (quantity > transferred - returned)
                     throw new InvalidOperationException("Số lượng thu hồi vượt phần chưa thu hồi của lần điều chuyển gốc.");
 
-                object internalValue = ExecuteScalar(@"
-SELECT Quantity FROM PCTP_InternalStock WITH (UPDLOCK, HOLDLOCK)
-WHERE LocationId=@LocationId AND ItemCode=@ItemCode AND LotNo=@LotNo;",
-                    new SqlParameter("@LocationId", SqlDbType.Int) { Value = locationId },
-                    new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = itemCode },
-                    new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = lotNo });
-                int internalAvailable = internalValue == null || internalValue == DBNull.Value ? 0 : Convert.ToInt32(internalValue);
-                if (internalAvailable < quantity)
-                    throw new InvalidOperationException("Số dư tại vị trí nội bộ không đủ hoặc đã được thu hồi ở giao dịch khác.");
-
+                // Số dư nội bộ nằm trong sổ MES (Location IFS của Kho đang giữ hàng); kiểm tra và trừ bằng lệnh MOVE MES khi có (RequireMesMoveImplementation).
                 slotService.LockSlotForUpdate(targetSlotId);
                 DataTable slot = LoadData(@"
 SELECT ISNULL(x.Quantity,0) AS Quantity, ISNULL(s.Capacity,0) AS Capacity,
@@ -226,17 +222,6 @@ WHERE s.SlotId=@SlotId;",
                     throw new InvalidOperationException("Slot nhận không đủ sức chứa cho số lượng thu hồi.");
 
                 int returnId = CreateReturn(requestKey, transferId, targetSlotId, target, quantity, reason, performedBy);
-                int changed = ExecuteNonQuery(@"
-UPDATE PCTP_InternalStock
-SET Quantity = Quantity - @Quantity, UpdatedAt = GETDATE()
-WHERE LocationId=@LocationId AND ItemCode=@ItemCode AND LotNo=@LotNo AND Quantity >= @Quantity;",
-                    new SqlParameter("@Quantity", SqlDbType.Int) { Value = quantity },
-                    new SqlParameter("@LocationId", SqlDbType.Int) { Value = locationId },
-                    new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = itemCode },
-                    new SqlParameter("@LotNo", SqlDbType.NVarChar, 200) { Value = lotNo });
-                if (changed != 1)
-                    throw new InvalidOperationException("Không thể trừ tồn nội bộ; dữ liệu đã thay đổi.");
-
                 var movementResult = movement.Receive(new StockMovementRequest
                 {
                     MovementType = StockMovementRequest.Types.Receive,
@@ -307,7 +292,7 @@ WHERE s.SlotId=@SlotId;",
         private int CreateReturn(Guid requestKey, int transferId, int targetSlotId, WarehouseRef target, int quantity, string reason, string performedBy)
         {
             object id = ExecuteScalar(@"
-INSERT INTO PCTP_InternalReturn
+INSERT INTO dbo.FVN_InternalReturn
     (RequestKey, TransferId, TargetSlotId, Quantity, Reason, PerformedBy, CreatedAt, SiteCode, AreaCode, TargetWarehouseId)
 OUTPUT INSERTED.ReturnId
 VALUES
@@ -322,7 +307,7 @@ VALUES
                 new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = target.AreaCode },
                 new SqlParameter("@TargetWarehouseId", SqlDbType.Int) { Value = target.WarehouseId });
             int returnId = Convert.ToInt32(id);
-            ExecuteNonQuery("UPDATE PCTP_InternalReturn SET ReturnNo=@No WHERE ReturnId=@Id;",
+            ExecuteNonQuery("UPDATE dbo.FVN_InternalReturn SET ReturnNo=@No WHERE ReturnId=@Id;",
                 new SqlParameter("@No", SqlDbType.NVarChar, 40) { Value = "IR-" + returnId.ToString("D10") },
                 new SqlParameter("@Id", SqlDbType.Int) { Value = returnId });
             return returnId;

@@ -53,6 +53,7 @@ namespace PCTP.Modules.NhapKho
                        MAX(s.NAME) AS ItemName,
                        SUM(ISNULL(s.SLCONLAI,0)) AS Qty
                 FROM dbo.vFVN_STOCKTP s
+                WHERE s.SiteCode = @site
                 GROUP BY {LotKeyStockTp}
             ),
             ActiveSlot AS
@@ -62,7 +63,11 @@ namespace PCTP.Modules.NhapKho
                        MAX(sl.ItemCode) AS ItemCode,
                        SUM(ISNULL(sl.Quantity,0)) AS Qty
                 FROM dbo.FVN_SlotLot sl
+                JOIN dbo.FVN_Slot sls ON sls.SiteCode = sl.SiteCode AND sls.SlotId = sl.SlotId
+                JOIN dbo.FVN_Rack slr ON slr.SiteCode = sls.SiteCode AND slr.RackId = sls.RackId
+                JOIN dbo.FVN_Warehouse slw ON slw.SiteCode = slr.SiteCode AND slw.WarehouseId = slr.WarehouseId
                 WHERE sl.PhieuStatus = 0
+                  AND sl.SiteCode = @site AND slw.AreaCode = @FgArea   -- đối chiếu thành phẩm: chỉ Kho FG của Site hiện tại
                 GROUP BY {LotKeySlotLot}
             ),
             Pending AS
@@ -72,8 +77,9 @@ namespace PCTP.Modules.NhapKho
                        MAX(h.LotGoc) AS LotNo,
                        MAX(h.MaHang) AS ItemCode,
                        SUM(ISNULL(h.SoLuong,0)) AS Qty
-                FROM FVN_HangChoGiao h
-                WHERE h.TrangThai = 'ChoGiao'
+                FROM dbo.FVN_HangChoGiao h
+                WHERE h.SiteCode = @site
+                  AND h.TrangThai = 'ChoGiao'
                   AND ISNULL(h.SoLuong,0) > 0
                   AND NULLIF(LTRIM(RTRIM(h.LotGoc)), '') IS NOT NULL
                 GROUP BY {LotKeyPending}
@@ -108,12 +114,12 @@ namespace PCTP.Modules.NhapKho
             // BuildSqlLech() bắt đầu bằng WITH (CTE). Không được nhúng CTE vào
             // derived table "FROM ( ... )" vì SQL Server yêu cầu WITH ở cấp statement.
             // Dùng cùng CTE nhưng đổi projection thành COUNT(*) để giữ đúng semantics.
-            object kq = ExecuteScalar(BuildSqlLech("SELECT COUNT(*)"));
+            object kq = ExecuteScalar(BuildSqlLech("SELECT COUNT(*)"), FgAreaParameter());
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
         public DataTable GetGridLechDoiChieu()
-            => LoadData(BuildSqlLech());
+            => LoadData(BuildSqlLech(), FgAreaParameter());
 
         // ── các method khác giữ nguyên như bản trước ──
 
@@ -134,7 +140,13 @@ namespace PCTP.Modules.NhapKho
         public int DemDaNhapHomNay()
         {
             object kq = ExecuteScalar(
-                "SELECT COUNT(*) FROM dbo.FVN_SlotLot WHERE PhieuStatus = 0 AND CAST(CreatedDate AS DATE) = CAST(GETDATE() AS DATE)");
+                @"SELECT COUNT(*) FROM dbo.FVN_SlotLot sl
+JOIN dbo.FVN_Slot s ON s.SiteCode = sl.SiteCode AND s.SlotId = sl.SlotId
+JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DATE)
+  AND sl.SiteCode = @site AND w.AreaCode = @FgArea",
+                FgAreaParameter());
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
@@ -148,25 +160,29 @@ namespace PCTP.Modules.NhapKho
                    sl.Quantity, sl.TemCode, sl.CreatedDate,
                    s.SlotNumber, r.RackName, w.Name AS WarehouseName
             FROM dbo.FVN_SlotLot sl
-            JOIN dbo.FVN_Slot s ON s.SlotId = sl.SlotId
-            JOIN dbo.FVN_Rack r ON r.RackId = s.RackId
-            JOIN dbo.FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+            JOIN dbo.FVN_Slot s ON s.SiteCode = sl.SiteCode AND s.SlotId = sl.SlotId
+            JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+            JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
             -- OUTER APPLY TOP 1: mỗi SlotLot đúng 1 dòng (không nhân dòng khi STOCKTP/dbo.vFVN_PCTP_ItemCatalog có bản ghi trùng khoá).
             OUTER APPLY (SELECT TOP (1) t.MODEL, t.NAME, t.CASX, t.NGAYSX
                          FROM dbo.vFVN_STOCKTP t
-                         WHERE {LotKeyStockTpT} = {LotKeySlotLot}
+                         WHERE t.SiteCode = sl.SiteCode AND {LotKeyStockTpT} = {LotKeySlotLot}
                          ORDER BY CASE WHEN t.LOT = sl.LotNo THEN 0 ELSE 1 END) st
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
                          FROM dbo.vFVN_PCTP_ItemCatalog i
                          WHERE i.Code = sl.ItemCode
                          ORDER BY ISNULL(i.IsActive, 0) DESC, i.Id DESC) it
             WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DATE)
-            ORDER BY sl.CreatedDate DESC");
+              AND sl.SiteCode = @site AND w.AreaCode = @FgArea
+            ORDER BY sl.CreatedDate DESC", FgAreaParameter());
+
+        private static SqlParameter FgAreaParameter()
+            => new SqlParameter("@FgArea", SqlDbType.VarChar, 8) { Value = WarehouseAreaCodes.Fg };
 
         public int GetTongTonStockTp()
         {
             object kq = ExecuteScalar(
-                "SELECT ISNULL(SUM(SLCONLAI),0) FROM dbo.vFVN_STOCKTP WHERE ISNULL(SLCONLAI,0) > 0");
+                "SELECT ISNULL(SUM(SLCONLAI),0) FROM dbo.vFVN_STOCKTP WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site");
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
