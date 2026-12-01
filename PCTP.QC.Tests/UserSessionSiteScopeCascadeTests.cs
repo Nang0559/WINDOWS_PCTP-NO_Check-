@@ -33,6 +33,18 @@ public sealed class UserSessionSiteScopeCascadeTests
     }
 
     [Fact]
+    public void Area_allow_list_limits_map_to_the_assigned_area()
+    {
+        var s = S(Sc("SITE", "FVN"), Sc("AREA", "PART", "FVN"));
+        var areas = s.ResolveScopeValues(F, "AREA", "FVN");
+        Assert.False(areas.Unrestricted);
+        Assert.True(areas.Contains("PART"));
+        Assert.False(areas.Contains("WIP"));
+        Assert.True(s.HasDataScope(F, "AREA", "PART", "FVN"));
+        Assert.False(s.HasDataScope(F, "AREA", "FG", "FVN"));
+    }
+
+    [Fact]
     public void OWN_is_never_granted_by_a_site_scope() => Assert.False(S(Sc("SITE", "FVN")).HasDataScope(F, "OWN", "E9", "FVN"));
 
     [Fact]
