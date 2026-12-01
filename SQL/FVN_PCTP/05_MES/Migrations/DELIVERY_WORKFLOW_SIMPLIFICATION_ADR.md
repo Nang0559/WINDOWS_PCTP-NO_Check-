@@ -162,3 +162,27 @@ The following are transitional adapter concerns and must not remain business-pro
 - Concurrent shipment confirmation cannot overdraw canonical available balance.
 - A new customer can be configured without adding a host-specific table or changing MES core code.
 
+
+
+## Durable session read-model foundation (migration 135)
+
+Added:
+- `MES.FVN_DeliverySession` with server-generated `DeliverySessionId`, site/customer/kind/source/date/hour, lifecycle status, actor and rowversion.
+- `MES.FVN_DeliverySessionLine` with stable source-line key, customer/catalog/factory part identifiers and required/allocated/shipped quantities.
+- TVP `MES.FVN_DeliverySessionLineInput` and procedures to create a session, replace its unallocated order lines, and read the session/line projection.
+- C# `DeliverySessionContext` and `DeliverySessionReadModelRepository`, including a typed session-context API and TVP payload factory.
+
+Migration 135 is non-destructive and requires 134. It does not copy live TMP rows automatically; the source mapping differs across IFS, TableOrder, GiaoDB and customer-specific legacy tables, and an unreviewed conversion could silently alter delivery quantities or customer-part mapping.
+
+## Cutover status — explicitly incomplete
+
+| Requested outcome | Current state |
+|---|---|
+| 1. Move order data to a `DeliverySessionId` read model | Persistent schema and repository foundation added; existing order-load flows are not yet switched and legacy rows are not backfilled |
+| 2. Replace TMP/DOCQR table-name APIs with session context | New typed API exists for new code; old interfaces and callers remain active |
+| 3. Audit every `EnsureViewTable` caller | Factory-time DDL removed; known IFS View load path now validates pre-provisioned table only. Full repository-wide caller audit still required |
+| 4. Remove host snapshots and legacy APIs | Not safe yet. View order loading and legacy QR/lot workflow still read/write these tables; removal now would break delivery |
+
+Migration 135 and the new C# files are source commits only. Before production cutover, wire every order source to session creation + line replacement, switch View/QR/lot/confirmation reads and writes to the session/read model, migrate active session data with reconciliation, and add tests for concurrent View/QR stations. Only then remove legacy table provisioning and repository APIs in a separate breaking migration.
+
+No Windows build or SQL Server execution was performed during this source-only change.
