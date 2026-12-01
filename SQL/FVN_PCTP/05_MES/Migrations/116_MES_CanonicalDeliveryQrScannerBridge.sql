@@ -24,8 +24,8 @@ BEGIN
     SET @definition=REPLACE(@definition,N'AND MAHANGFCC=@ma',N'AND MAHANGHVN=@ma');
     IF LEFT(LTRIM(@definition),16)=N'CREATE PROCEDURE'
         SET @definition=STUFF(@definition,CHARINDEX(N'CREATE PROCEDURE',@definition),16,N'ALTER PROCEDURE');
-    ELSE IF LEFT(LTRIM(@definition),26)=N'CREATE OR ALTER PROCEDURE'
-        SET @definition=STUFF(@definition,CHARINDEX(N'CREATE OR ALTER PROCEDURE',@definition),26,N'ALTER PROCEDURE');
+    ELSE IF LEFT(LTRIM(@definition),25)=N'CREATE OR ALTER PROCEDURE'
+        SET @definition=STUFF(@definition,CHARINDEX(N'CREATE OR ALTER PROCEDURE',@definition),25,N'ALTER PROCEDURE');
     EXEC sys.sp_executesql @definition;
 END
 ELSE IF CHARINDEX(N'AND MAHANGHVN=@ma',@definition)=0
