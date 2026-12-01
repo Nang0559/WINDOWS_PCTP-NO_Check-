@@ -62,9 +62,6 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            Guid? selectedId = _v.PromptDeliverySessionId();
-            if (!selectedId.HasValue) return;
-
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
             if (string.IsNullOrWhiteSpace(siteCode))
             {
@@ -73,12 +70,25 @@ namespace PCTP.Presentation.Presenters
             }
 
             bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+            string mode = isSp ? "SP" : "MP";
+            DataTable sessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+            var selection = _v.PromptDeliverySession(sessions);
+            if (selection == null) return;
+            if (!string.Equals(selection.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(selection.CustomerNo, _c.Cfg.CustomerNo, StringComparison.OrdinalIgnoreCase)
+                || selection.SessionDate.Date != _v.SelectedDate.Date
+                || !string.Equals(selection.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
+            {
+                _v.ShowError("Session được chọn không khớp Site/khách/ngày/MP-SP hiện tại. Hãy tải lại danh sách session.");
+                return;
+            }
+
             var session = new DeliverySessionContext(
-                selectedId.Value,
-                siteCode,
-                _c.Cfg.CustomerNo,
-                isSp ? "SP" : "MP",
-                _v.SelectedDate);
+                selection.DeliverySessionId,
+                selection.SiteCode,
+                selection.CustomerNo,
+                selection.DeliveryMode,
+                selection.SessionDate);
 
             _c.ActiveDeliverySessionView = session;
             _c.RunWithLoading(() =>
