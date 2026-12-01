@@ -163,7 +163,7 @@ namespace PCTP.Presentation.Presenters
             // Uploaded/table-order and Giao DB sessions remain on their explicitly separate legacy flows.
             bool isSpMes = _v.IsLoaiSP && _c.Cfg.Delivery.CoConfigSP;
             bool hasReadyMes = !_c.IsBanQR && _c.PhieuSvc.HasMesDeliveryReady(isSpMes);
-            if ((_c.IsBanQR || hasReadyMes) && !_c.Cfg.Delivery.LoadTuBangRieng && _c.GioXuatHienTai.Ma != "#")
+            if ((_c.IsBanQR || hasReadyMes) && !_c.Cfg.Delivery.LoadTuBangRieng && !_c.QrSvc.IsGiaoDB && _c.GioXuatHienTai.Ma != "#")
             {
                 if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; }
                 _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
