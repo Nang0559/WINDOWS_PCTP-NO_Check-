@@ -1,5 +1,4 @@
 using PCTP.Modules.GiaoHangKhach.Models;
-using PCTP.Modules.GiaoHangKhach.Repositories;
 using System;
 using System.Data;
 using System.Linq;
