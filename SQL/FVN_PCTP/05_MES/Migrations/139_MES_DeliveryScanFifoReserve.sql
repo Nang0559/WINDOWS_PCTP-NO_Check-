@@ -135,6 +135,8 @@ BEGIN
             FROM MES.FVN_InventoryBalance b WITH(UPDLOCK,HOLDLOCK)
             INNER JOIN MES.vw_FVN_InventoryLotBalance l
               ON l.SiteCode=b.SiteCode AND l.PartNo=b.PartNo AND l.MaterialLotId=b.MaterialLotId
+            INNER JOIN MES.FVN_IfsInventoryLocation loc
+              ON loc.SiteCode=b.SiteCode AND loc.LocationNo=b.LocationNo AND loc.IsActive=1
             WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
               AND b.StockState IN('AVAILABLE','FG')
               AND b.OnHandQty>b.ReservedQty
