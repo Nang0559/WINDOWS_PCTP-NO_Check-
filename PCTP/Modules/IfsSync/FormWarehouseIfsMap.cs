@@ -9,6 +9,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.Models;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -301,7 +302,7 @@ namespace PCTP.Modules.IfsSync
                 return;
             }
             string warehouseName = Cell(row, "WarehouseName");
-            if (warehouseName == "KHO_AO_NHAP_LOAT" || warehouseName == "KHO_AO_PART" || warehouseName == "KHO_AO_WIP")
+            if (BulkImportConfig.IsBulkWarehouse(warehouseName))
             {
                 SetStatus("A0 là kho ảo hệ thống; không đổi AreaCode.", true);
                 return;
