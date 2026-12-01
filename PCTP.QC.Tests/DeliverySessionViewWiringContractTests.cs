@@ -17,6 +17,24 @@ public sealed class DeliverySessionViewWiringContractTests
     }
 
     [Fact]
+    public void Session_view_toolbar_is_exit_only_and_grid_disables_edit_add_delete()
+    {
+        string toolbar = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuActionBarControl.session-view.source.cs"));
+        int start = toolbar.IndexOf("public void ConfigureSessionView()", StringComparison.Ordinal);
+        int end = toolbar.IndexOf("public void ConfigureDocQr()", start, StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        string sessionToolbar = toolbar.Substring(start, end - start);
+        Assert.Contains("Thoát MES Session View", sessionToolbar);
+        Assert.DoesNotContain("DOC QRCODE", sessionToolbar);
+        Assert.DoesNotContain("In Phiếu", sessionToolbar);
+
+        string grid = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuGridControl.session-view.source.cs"));
+        Assert.Contains("GridViewDONHANG.OptionsBehavior.Editable = !readOnly", grid);
+        Assert.Contains("OptionsBehavior.AllowAddRows", grid);
+        Assert.Contains("OptionsBehavior.AllowDeleteRows", grid);
+    }
+
+    [Fact]
     public void Profile_hardening_uses_active_inner_join_and_denies_audit_alter()
     {
         string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "144_MES_DeliveryProfileActiveViewAndAuditPermission.sql"));
