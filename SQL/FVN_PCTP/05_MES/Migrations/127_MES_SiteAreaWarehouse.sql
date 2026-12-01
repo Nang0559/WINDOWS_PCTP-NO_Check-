@@ -47,7 +47,7 @@ END;
 GO
 /* Backfill only unambiguous existing Warehouse area; unknown stays NULL for manual assignment. */
 ;WITH a AS(
- SELECT w.SiteCode,w.WarehouseId,COUNT(DISTINCT x.AreaCode) AreaCount,MIN(x.AreaCode) AreaCode,
+ SELECT w.SiteCode,w.WarehouseId,COUNT(DISTINCT x.AreaCode) AreaCount,MIN(ISNULL(x.AreaCode,'')) AreaCode,
         COUNT(DISTINCT s.SlotId) SlotCount,COUNT(DISTINCT CASE WHEN x.SlotId IS NOT NULL THEN s.SlotId END) AreaSlotCount
  FROM dbo.FVN_Warehouse w JOIN dbo.FVN_Rack r ON r.SiteCode=w.SiteCode AND r.WarehouseId=w.WarehouseId AND r.IsActive=1
  JOIN dbo.FVN_Slot s ON s.SiteCode=r.SiteCode AND s.RackId=r.RackId AND s.IsActive=1
@@ -128,7 +128,7 @@ SELECT w.SiteCode,w.WarehouseId,w.Name WarehouseName,w.AreaCode,x.SlotAreaCount,
  WHEN x.SlotAreaCount<x.SlotCount THEN 'AREA_INCOMPLETE' ELSE 'OK' END AssignmentStatus
 FROM dbo.FVN_Warehouse w OUTER APPLY(
  SELECT COUNT(DISTINCT s.SlotId) SlotCount,COUNT(DISTINCT CASE WHEN a.SlotId IS NOT NULL THEN s.SlotId END) SlotAreaCount,
- COUNT(DISTINCT a.AreaCode) AreaCount,MIN(a.AreaCode) SlotAreaCode
+ COUNT(DISTINCT a.AreaCode) AreaCount,MIN(ISNULL(a.AreaCode,'')) SlotAreaCode
  FROM dbo.FVN_Rack r JOIN dbo.FVN_Slot s ON s.SiteCode=r.SiteCode AND s.RackId=r.RackId AND s.IsActive=1
  LEFT JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1
  WHERE r.SiteCode=w.SiteCode AND r.WarehouseId=w.WarehouseId AND r.IsActive=1)x WHERE w.IsActive=1;
