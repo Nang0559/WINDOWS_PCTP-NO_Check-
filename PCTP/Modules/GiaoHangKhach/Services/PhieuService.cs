@@ -453,9 +453,10 @@ ORDER BY QrRowId;", cn, tx))
                         {
                             using (var updateLegacy = new SqlCommand(
                                 "UPDATE " + legacyQrTable + " SET KETQUA=N'DG',STATUS=1,STTBAN=@deliveryStt,GIO=CONVERT(nvarchar(50),@deliveryStt) " +
-                                "WHERE STT=@qrStt AND ISNULL(KETQUA,N'')<>N'DG';", cn, tx))
+                                "WHERE STT=@qrStt AND MAHANGHVN=@customerPart AND ISNULL(KETQUA,N'')<>N'DG';", cn, tx))
                             {
                                 updateLegacy.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
+                                updateLegacy.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = customerPart;
                                 updateLegacy.Parameters.Add("@qrStt", SqlDbType.Int).Value = qrStt;
                                 if (updateLegacy.ExecuteNonQuery() != 1)
                                     throw new InvalidOperationException("Không đồng bộ được trạng thái QR legacy STT=" + qrStt + " sau khi claim MES.");
