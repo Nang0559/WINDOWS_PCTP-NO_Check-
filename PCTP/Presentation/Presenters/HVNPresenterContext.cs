@@ -391,6 +391,12 @@ namespace PCTP.Presentation.Presenters
                     checkedGios,
                     isLoaiSP,
                     loadRequestId);
+
+                // On a VIEW terminal, the load pipeline may have created a
+                // durable session from the exact order rows using IFS cross-ref.
+                // Pin it before the asynchronous PhieuLoadedEvent is bound.
+                if (!IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                    ActiveDeliverySessionView = PhieuSvc.LatestLoadedDeliverySession;
             }
             catch (Exception ex)
             {
