@@ -223,6 +223,17 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 deliveryMode, sessionDate);
         }
 
+        public DataTable ListSessions(string siteCode, string customerNo, DateTime? sessionDate, string deliveryMode)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode bắt buộc.", nameof(siteCode));
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo bắt buộc.", nameof(customerNo));
+            return _db.ExecuteStoredProcedure("MES.usp_FVN_DeliverySession_List",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
+                new SqlParameter("@SessionDate", SqlDbType.Date) { Value = (object)sessionDate?.Date ?? DBNull.Value },
+                new SqlParameter("@DeliveryMode", SqlDbType.VarChar, 20) { Value = string.IsNullOrWhiteSpace(deliveryMode) ? (object)DBNull.Value : deliveryMode.Trim().ToUpperInvariant() });
+        }
+
         public DataTable LoadReadModel(Guid deliverySessionId)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
