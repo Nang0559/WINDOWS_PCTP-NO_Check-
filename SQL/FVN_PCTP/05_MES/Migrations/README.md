@@ -53,6 +53,7 @@ Run one file at a time, in order:
 | 139 | 139_MES_DeliveryScanFifoReserve.sql | Register QR idempotently and reserve canonical FIFO quantity across LOTs/locations; requires 129, 135, 136, 137 and 138 |
 | 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
 | 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
+| 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryKind business profile; preserves legacy CustomerMap/ConfigKey, no auto-seeding; requires 092 and 141 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
