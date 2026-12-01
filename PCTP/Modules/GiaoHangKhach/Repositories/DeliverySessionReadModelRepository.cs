@@ -23,20 +23,17 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public Guid CreateSession(string siteCode, string customerNo, string deliveryKind,
             string orderSource, DateTime sessionDate, string deliveryHour, string actor)
         {
-            var id = new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier)
-            {
-                Direction = ParameterDirection.Output
-            };
-            _db.ExecuteStoredProcedureNonQuery("MES.usp_FVN_DeliverySession_Create",
+            DataTable result = _db.ExecuteStoredProcedure("MES.usp_FVN_DeliverySession_Create",
                 new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode },
                 new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo },
                 new SqlParameter("@DeliveryKind", SqlDbType.VarChar, 20) { Value = deliveryKind },
                 new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
                 new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
                 new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value },
-                new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor },
-                id);
-            return id.Value == DBNull.Value ? Guid.Empty : (Guid)id.Value;
+                new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor });
+            if (result.Rows.Count == 0 || result.Rows[0]["DeliverySessionId"] == DBNull.Value)
+                throw new InvalidOperationException("SQL không trả DeliverySessionId vừa tạo.");
+            return (Guid)result.Rows[0]["DeliverySessionId"];
         }
 
         public void ReplaceLines(Guid deliverySessionId, DataTable lines, string actor)
