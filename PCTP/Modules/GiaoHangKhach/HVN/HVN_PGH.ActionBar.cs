@@ -17,6 +17,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
                     DocQRCodeClicked.Invoke(this, EventArgs.Empty);
                     break;
 
+                case PhieuActionBarAction.OpenDeliverySessionView:
+                    DeliverySessionViewRequested.Invoke(this, EventArgs.Empty);
+                    break;
+
                 case PhieuActionBarAction.KiemTraGhepLot:
                     // Chỉ khách có bảng đơn hàng riêng (LoadTuBangRieng) mới có 2 grid Lệch IFS / Ghép lot
                     // để đảo qua lại. Khách thường (HVN) chỉ có grid Ghép lot: luôn hiện grid này.
