@@ -53,13 +53,24 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (qty <= 0)
                     throw new InvalidOperationException("Số lượng đơn phải lớn hơn 0 tại dòng " + ordinal + ".");
 
+                string customerPartNo = mapped.CustomerPartNo.Trim();
+                string factoryPartNo = mapped.FactoryPartNo.Trim();
+                string catalogNo = mapped.CatalogNo == null ? null : mapped.CatalogNo.Trim();
+                string description = mapped.Description ?? ReadText(row, "TENHANG");
+                string uom = mapped.Uom ?? ReadText(row, "DVT");
+                if (customerPartNo.Length > 100 || factoryPartNo.Length > 100
+                    || (catalogNo != null && catalogNo.Length > 100)
+                    || (description != null && description.Length > 300)
+                    || (uom != null && uom.Length > 20))
+                    throw new InvalidOperationException("Mã hàng/mô tả/đơn vị vượt độ dài read model tại dòng " + ordinal + ".");
+
                 DataRow line = lines.NewRow();
-                line["SourceLineKey"] = BuildSourceLineKey(row, ordinal, mapped.CustomerPartNo, qty);
-                line["CustomerPartNo"] = mapped.CustomerPartNo.Trim();
-                line["CatalogNo"] = DbValue(mapped.CatalogNo);
-                line["FactoryPartNo"] = mapped.FactoryPartNo.Trim();
-                line["Description"] = DbValue(mapped.Description ?? ReadText(row, "TENHANG"));
-                line["Uom"] = DbValue(mapped.Uom ?? ReadText(row, "DVT"));
+                line["SourceLineKey"] = BuildSourceLineKey(row, ordinal, customerPartNo, qty);
+                line["CustomerPartNo"] = customerPartNo;
+                line["CatalogNo"] = DbValue(catalogNo);
+                line["FactoryPartNo"] = factoryPartNo;
+                line["Description"] = DbValue(description);
+                line["Uom"] = DbValue(uom);
                 line["RequiredQty"] = qty;
                 DateTime due;
                 line["DueAt"] = DateTime.TryParse(ReadText(row, "NGAYGIAO"), CultureInfo.CurrentCulture,
