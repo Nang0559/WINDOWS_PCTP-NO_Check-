@@ -321,6 +321,44 @@ LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=c.SiteCode AND ip.PartNo=c.Com
 LEFT JOIN IFS.FVN_SalesPart sp ON sp.SiteCode=c.SiteCode AND sp.CatalogNo=c.ComponentPartNo AND sp.IsPresentInIfs=1;
 GO
 
+/* If the old structure was keyed by a customer part, report all possible mappings.
+   The BOM has no customer context; only a single distinct Inventory Part is a safe suggestion. */
+IF OBJECT_ID(N'MES.vw_FVN_BomCustomerPartCandidateAudit',N'V') IS NOT NULL
+    DROP VIEW MES.vw_FVN_BomCustomerPartCandidateAudit;
+GO
+CREATE VIEW MES.vw_FVN_BomCustomerPartCandidateAudit
+AS
+WITH BomCodes AS
+(
+    SELECT 'BOM_HEADER_PRODUCT' AS ReferenceKind,SiteCode,PartNo AS ReferencedCode
+    FROM IFS.FVN_BomHeader
+    UNION
+    SELECT 'BOM_COMPONENT_PARENT',SiteCode,PartNo
+    FROM IFS.FVN_BomComponent
+    UNION
+    SELECT 'BOM_COMPONENT_MATERIAL',SiteCode,ComponentPartNo
+    FROM IFS.FVN_BomComponent
+)
+SELECT b.SiteCode,b.ReferenceKind,b.ReferencedCode,
+       COUNT(DISTINCT xr.CustomerNo) AS CustomerCount,
+       COUNT(DISTINCT sp.InventoryPartNo) AS CandidateInventoryPartCount,
+       CASE WHEN COUNT(DISTINCT sp.InventoryPartNo)=1 THEN MIN(sp.InventoryPartNo) ELSE NULL END AS UniqueCandidateInventoryPartNo,
+       CASE WHEN COUNT(DISTINCT sp.InventoryPartNo)=0 THEN 'NO_CUSTOMER_PART_MAPPING'
+            WHEN COUNT(DISTINCT sp.InventoryPartNo)>1 THEN 'AMBIGUOUS_CUSTOMER_PART_MAPPING'
+            ELSE 'UNIQUE_FACTORY_PART_CANDIDATE' END AS CandidateStatus
+FROM BomCodes b
+LEFT JOIN IFS.FVN_SalesPartCrossReference xr
+  ON xr.SiteCode=b.SiteCode AND xr.IsPresentInIfs=1
+ AND UPPER(LTRIM(RTRIM(ISNULL(xr.CustomerPartNo,N''))))=UPPER(LTRIM(RTRIM(ISNULL(b.ReferencedCode,N''))))
+LEFT JOIN IFS.FVN_SalesPart sp
+  ON sp.SiteCode=xr.SiteCode AND sp.CatalogNo=xr.CatalogNo AND sp.IsPresentInIfs=1
+ AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart,N'')))) IN (N'Y',N'YES',N'1',N'TRUE',N'ACTIVE')
+ AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus,N'')))) NOT IN (N'N',N'NO',N'0',N'FALSE',N'INACTIVE',N'OBSOLETE',N'BLOCKED',N'CLOSED')
+JOIN IFS.FVN_InventoryPart ip
+  ON ip.SiteCode=sp.SiteCode AND ip.PartNo=sp.InventoryPartNo
+GROUP BY b.SiteCode,b.ReferenceKind,b.ReferencedCode;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='120')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('120',N'Active IFS Sales Part resolution; legacy ItemId5 mapping for 20-character production LOT; BOM Inventory Part audit');
