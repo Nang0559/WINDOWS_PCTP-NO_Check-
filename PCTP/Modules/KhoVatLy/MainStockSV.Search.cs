@@ -29,8 +29,23 @@ namespace PCTP.Modules.KhoVatLy
                     areas.Add(new WarehouseAreaInfo { AreaCode = code, AreaName = WarehouseAreaCodes.DefaultName(code) });
             }
 
-            var label = new LabelControl { Text = "Khu vực:", Location = new System.Drawing.Point(532, 17), AutoSizeMode = LabelAutoSizeMode.Default };
-            _areaSelector = new LookUpEdit { Location = new System.Drawing.Point(590, 9), Size = new System.Drawing.Size(120, 30), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            // Bộ chọn khu vực nằm trong một khung dock bên trái thanh công cụ (không dùng toạ độ cố định, không đè lên nút khác).
+            var host = new PanelControl
+            {
+                Dock = DockStyle.Left,
+                Width = 270,
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder
+            };
+            var label = new LabelControl
+            {
+                Text = "Khu vực",
+                Location = new System.Drawing.Point(14, 17),
+                AutoSizeMode = LabelAutoSizeMode.Default,
+                Appearance = { Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold) }
+            };
+            _areaSelector = new LookUpEdit { Location = new System.Drawing.Point(76, 10), Size = new System.Drawing.Size(184, 30) };
+            _areaSelector.Properties.Appearance.Font = new System.Drawing.Font("Segoe UI", 10F);
+            _areaSelector.Properties.Appearance.Options.UseFont = true;
             _areaSelector.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _areaSelector.Properties.NullText = "Không có quyền AREA";
             _areaSelector.Properties.DataSource = areas;
@@ -38,16 +53,18 @@ namespace PCTP.Modules.KhoVatLy
             _areaSelector.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("AreaName", "Khu vực"));
             _areaSelector.Properties.DisplayMember = "AreaName";
             _areaSelector.Properties.ValueMember = "AreaCode";
+            _areaSelector.Properties.ShowHeader = false;
             _areaSelector.Enabled = areas.Count > 0;
             _initializingAreaSelector = true;
             if (areas.Count > 0) _areaSelector.EditValue = areas[0].AreaCode;
             _selectedAreaCode = areas.Count > 0 ? areas[0].AreaCode : null;
             _initializingAreaSelector = false;
             _areaSelector.EditValueChanged += AreaSelector_EditValueChanged;
-            panelTop.Controls.Add(label);
-            panelTop.Controls.Add(_areaSelector);
-            _areaSelector.BringToFront();
-            label.BringToFront();
+            host.Controls.Add(label);
+            host.Controls.Add(_areaSelector);
+            panelTop.Controls.Add(host);
+            // Dock Left được xử lý từ chỉ số cao xuống 0: đặt ở 0 để khung này nằm ngay sau nút "ĐK Mã (KT Nhập)".
+            panelTop.Controls.SetChildIndex(host, 0);
         }
 
         private async void AreaSelector_EditValueChanged(object sender, EventArgs e)

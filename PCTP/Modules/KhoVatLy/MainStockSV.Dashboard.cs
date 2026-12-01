@@ -11,24 +11,35 @@ namespace PCTP.Modules.KhoVatLy
 {
     public partial class MainStockSV
     {
+        // Thẻ KPI trên đầu bản đồ kho: mỗi chỉ số một thẻ có vạch màu bên trái.
+        private Panel _chipStockTp, _chipLech;
+
         private void BuildDashboardBar()
         {
-            var pnl = new PanelControl { Dock = DockStyle.Top, Height = 40 };
+            var pnl = new PanelControl { Dock = DockStyle.Top, Height = 52, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder };
             var flow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
-                Padding = new Padding(10, 8, 0, 0)
+                WrapContents = false,
+                Padding = new Padding(10, 7, 0, 0)
             };
 
             _lblDashTongStockTp = MakeDashLabel("Tổng tồn STOCKTP: --");
-            _lblDashTongRack = MakeDashLabel("Tổng trong Rack thật: --");
-            _lblDashTongA0 = MakeDashLabel("Tổng trong kho tạm A0: --");
+            _lblDashTongRack = MakeDashLabel("Trong Rack thật: --");
+            _lblDashTongA0 = MakeDashLabel("Trong kho tạm A0: --");
             _lblDashLech = MakeDashLabel("Lệch đối chiếu: --");
             _lblDashLech.Click += (s, e) => ShowDoiChieuLech();
             _lblDashLech.Cursor = Cursors.Hand;
 
-            flow.Controls.AddRange(new Control[] { _lblDashTongStockTp, _lblDashTongRack, _lblDashTongA0, _lblDashLech });
+            _chipStockTp = MakeChip(_lblDashTongStockTp, Color.FromArgb(37, 99, 235));
+            Panel chipRack = MakeChip(_lblDashTongRack, Color.FromArgb(245, 158, 11));
+            Panel chipA0 = MakeChip(_lblDashTongA0, Color.FromArgb(13, 148, 136));
+            _chipLech = MakeChip(_lblDashLech, Color.FromArgb(220, 38, 38));
+            _chipLech.Cursor = Cursors.Hand;
+            _chipLech.Click += (s, e) => ShowDoiChieuLech();
+
+            flow.Controls.AddRange(new Control[] { _chipStockTp, chipRack, chipA0, _chipLech });
             pnl.Controls.Add(flow);
             Controls.Add(pnl);
 
@@ -38,12 +49,48 @@ namespace PCTP.Modules.KhoVatLy
             panelTop.BringToFront();
         }
 
+        /// <summary>Thanh công cụ gọn và dễ đọc hơn: font thống nhất, nút cao bằng nhau, nền sáng.</summary>
+        private void ApplyToolbarStyle()
+        {
+            BackColor = Color.FromArgb(244, 246, 250);
+            panelTop.Height = 56;
+            foreach (SimpleButton button in new[] { btnRegisterRack, btnEnterItem, btnDKMa, btnReset })
+            {
+                button.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+                button.Appearance.Options.UseFont = true;
+                button.Height = 56;
+            }
+            btnRegisterRack.Text = "Đăng ký Rack";
+            btnEnterItem.Text = "Nhập kho";
+            btnDKMa.Text = "ĐK Mã (KT nhập)";
+            btnReset.Text = "Đặt lại hiển thị";
+            btnReset.Width = 140;
+        }
+
+        private static Panel MakeChip(LabelControl label, Color accent)
+        {
+            var chip = new Panel
+            {
+                Height = 38,
+                Width = 250,
+                Margin = new Padding(0, 0, 12, 0),
+                Padding = new Padding(0),
+                BackColor = Color.White
+            };
+            label.AutoSizeMode = LabelAutoSizeMode.None;
+            label.Dock = DockStyle.Fill;
+            label.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+            label.Padding = new Padding(10, 0, 8, 0);
+            chip.Controls.Add(label);
+            chip.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accent });
+            return chip;
+        }
+
         private LabelControl MakeDashLabel(string text) => new LabelControl
         {
             Text = text,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 25, 0),
-            Appearance = { Font = new Font("Tahoma", 9.5F, FontStyle.Bold) }
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Appearance = { Font = new Font("Segoe UI", 10F, FontStyle.Bold) }
         };
 
         private void BuildSlotDetailPanel()
@@ -68,31 +115,29 @@ namespace PCTP.Modules.KhoVatLy
             _ = LoadAllWarehouses();
         }
 
+        /// <summary>
+        /// Số liệu theo khu vực đang chọn. STOCKTP và "Lệch đối chiếu" là số liệu của luồng thành phẩm nên chỉ hiện ở khu vực FG;
+        /// Rack thật và A0 luôn tính theo khu vực đang chọn (A0 = KHO_AO_NHAP_LOAT / KHO_AO_PART / KHO_AO_WIP).
+        /// </summary>
         private void RefreshDashboardBar()
         {
-            var session = UserSession.Current;
-            string site = AppSettingsSiteContext.Default.SiteCode;
-            var areaScope = session.ResolveScopeValues("WAREHOUSE.STOCK_VIEW", "AREA", site);
-            var warehouseScope = session.ResolveScopeValues("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", site);
-            // The dashboard APIs return Site-wide totals. Do not expose them to an Area- or Warehouse-restricted user.
-            if (!areaScope.Unrestricted || !warehouseScope.Unrestricted)
-            {
-                _lblDashTongStockTp.Text = "Tổng tồn: ẩn theo phạm vi AREA";
-                _lblDashTongRack.Text = "Rack: ẩn";
-                _lblDashTongA0.Text = "A0: ẩn";
-                _lblDashLech.Text = "Đối chiếu: ẩn";
-                _lblDashLech.Appearance.ForeColor = Color.Gray;
-                return;
-            }
-            int tongStockTp = _dashboardService.GetTongTonStockTp();
-            int tongRack = _dashboardService.GetTongTonRackThat();
-            int tongA0 = _dashboardService.GetTongTonKhoTam();
-            int demLech = _dashboardService.DemLechDoiChieu();
+            string area = WarehouseAreaCodes.Normalize(_selectedAreaCode);
+            bool isFg = area == WarehouseAreaCodes.Fg;
+            string a0Name = BulkImportConfig.WarehouseNameForArea(area) ?? "A0";
 
-            _lblDashTongStockTp.Text = $"📦 Tổng tồn STOCKTP: {tongStockTp:N0}";
-            _lblDashTongRack.Text = $"🏭 Trong Rack thật: {tongRack:N0}";
-            _lblDashTongA0.Text = $"📥 Trong kho tạm A0: {tongA0:N0}";
-            _lblDashLech.Text = demLech > 0 ? $"⚠ Lệch đối chiếu: {demLech} LOT (click xem)" : "✅ Không lệch đối chiếu";
+            if (_chipStockTp != null) _chipStockTp.Visible = isFg;
+            if (_chipLech != null) _chipLech.Visible = isFg;
+
+            int tongRack = area == null ? 0 : _dashboardService.GetTongTonRackThat(area);
+            int tongA0 = area == null ? 0 : _dashboardService.GetTongTonKhoTam(area);
+            _lblDashTongRack.Text = $"Trong Rack thật: {tongRack:N0}";
+            _lblDashTongA0.Text = $"Trong kho A0 ({a0Name}): {tongA0:N0}";
+
+            if (!isFg) return;
+            int tongStockTp = _dashboardService.GetTongTonStockTp();
+            int demLech = _dashboardService.DemLechDoiChieu();
+            _lblDashTongStockTp.Text = $"Tổng tồn STOCKTP: {tongStockTp:N0}";
+            _lblDashLech.Text = demLech > 0 ? $"Lệch đối chiếu: {demLech} LOT (click xem)" : "Không lệch đối chiếu";
             _lblDashLech.Appearance.ForeColor = demLech > 0 ? Color.Red : Color.SeaGreen;
         }
 

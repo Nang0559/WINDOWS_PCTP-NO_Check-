@@ -17,5 +17,7 @@ namespace PCTP.Modules.NhapKho
         int GetTongTonStockTp();
         int GetTongTonRackThat();
         int GetTongTonKhoTam();
+        int GetTongTonRackThat(string areaCode);
+        int GetTongTonKhoTam(string areaCode);
     }
 }

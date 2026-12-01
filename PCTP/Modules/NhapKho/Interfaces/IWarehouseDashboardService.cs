@@ -17,6 +17,12 @@ namespace PCTP.Modules.NhapKho.Interfaces
         int GetTongTonRackThat();
         int GetTongTonKhoTam();
 
+        /// <summary>Tồn trong Rack thật của một khu vực (PART / WIP / FG) tại Site hiện tại, không gồm A0.</summary>
+        int GetTongTonRackThat(string areaCode);
+
+        /// <summary>Tồn trong kho A0 (kho ảo) của một khu vực tại Site hiện tại.</summary>
+        int GetTongTonKhoTam(string areaCode);
+
         // ============================================================
         // TIẾN TRÌNH NHẬP KHO
         // ============================================================

@@ -14,5 +14,8 @@ namespace PCTP.Modules.KhoVatLy.CanVas
         public List<SlotLayoutInfo> Slots { get; set; } = new List<SlotLayoutInfo>();
 
         public Rectangle SummaryTextBounds { get; set; } = Rectangle.Empty;
+
+        /// <summary>Rack A0 (kho ảo, không có slot vật lý): vẽ thành một thẻ rộng thay vì lưới Slot.</summary>
+        public bool IsBulk { get; set; }
     }
 }

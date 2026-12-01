@@ -201,6 +201,43 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
+        /// <summary>Tồn Rack thật của khu vực: mọi Kho của khu vực trừ A0 của chính khu vực đó.</summary>
+        public int GetTongTonRackThat(string areaCode)
+        {
+            string area = WarehouseAreaCodes.Normalize(areaCode);
+            if (area == null) return 0;
+            object kq = ExecuteScalar(@"
+        SELECT ISNULL(SUM(sl.Quantity),0) FROM dbo.FVN_SlotLot sl
+        JOIN dbo.FVN_Slot s ON s.SiteCode = sl.SiteCode AND s.SlotId = sl.SlotId
+        JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+        JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+        WHERE sl.PhieuStatus = 0 AND w.Name <> @A0Name
+          AND s.SiteCode = @site AND w.SiteCode = @site
+          AND w.AreaCode = @Area",
+                new SqlParameter("@A0Name", SqlDbType.NVarChar, 200) { Value = (object)BulkImportConfig.WarehouseNameForArea(area) ?? string.Empty },
+                new SqlParameter("@Area", SqlDbType.VarChar, 8) { Value = area });
+            return int.TryParse(kq?.ToString(), out int v) ? v : 0;
+        }
+
+        /// <summary>Tồn trong A0 (KHO_AO_NHAP_LOAT / KHO_AO_PART / KHO_AO_WIP) của khu vực tại Site hiện tại.</summary>
+        public int GetTongTonKhoTam(string areaCode)
+        {
+            string area = WarehouseAreaCodes.Normalize(areaCode);
+            string a0 = BulkImportConfig.WarehouseNameForArea(area);
+            if (area == null || a0 == null) return 0;
+            object kq = ExecuteScalar(@"
+        SELECT ISNULL(SUM(sl.Quantity),0) FROM dbo.FVN_SlotLot sl
+        JOIN dbo.FVN_Slot s ON s.SiteCode = sl.SiteCode AND s.SlotId = sl.SlotId
+        JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+        JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+        WHERE sl.PhieuStatus = 0 AND w.Name = @A0Name
+          AND s.SiteCode = @site AND w.SiteCode = @site
+          AND w.AreaCode = @Area",
+                new SqlParameter("@A0Name", SqlDbType.NVarChar, 200) { Value = a0 },
+                new SqlParameter("@Area", SqlDbType.VarChar, 8) { Value = area });
+            return int.TryParse(kq?.ToString(), out int v) ? v : 0;
+        }
+
         public int GetTongTonKhoTam()
         {
             object kq = ExecuteScalar(@"

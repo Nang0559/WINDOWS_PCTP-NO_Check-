@@ -278,6 +278,9 @@
     <None Include="../SQL/PCTP_vNhapTP.sql" Link="PCTP_vNhapTP.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_vNhapTP.sql')" />
     <None Include="../PCTP/Modules/NhapKho/ReceivingWorklistFilter.cs" Link="ReceivingWorklistFilter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/NhapKhoDashboardRepository.cs" Link="NhapKhoDashboardRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/MainStockSV.Canvas.cs" Link="MainStockSV.Canvas.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/MainStockSV.Dashboard.cs" Link="MainStockSV.Dashboard.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/MainStockSV.Search.cs" Link="MainStockSV.Search.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/Repository/StockTpProductionRepository.cs" Link="StockTpProductionRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuKhoRepository.cs" Link="PhieuKhoRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuRepository.cs" Link="PhieuRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

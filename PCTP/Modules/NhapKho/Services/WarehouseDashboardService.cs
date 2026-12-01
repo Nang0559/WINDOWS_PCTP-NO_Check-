@@ -33,6 +33,16 @@ namespace PCTP.Modules.NhapKho.Services
             return _repo.GetTongTonKhoTam();
         }
 
+        public int GetTongTonRackThat(string areaCode)
+        {
+            return _repo.GetTongTonRackThat(areaCode);
+        }
+
+        public int GetTongTonKhoTam(string areaCode)
+        {
+            return _repo.GetTongTonKhoTam(areaCode);
+        }
+
         // ============================================================
         // TIẾN TRÌNH NHẬP KHO
         // ============================================================

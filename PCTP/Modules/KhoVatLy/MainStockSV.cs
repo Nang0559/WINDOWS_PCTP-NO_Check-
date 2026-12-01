@@ -76,6 +76,7 @@ namespace PCTP.Modules.KhoVatLy
             BuildDashboardBar();
             BuildSlotDetailPanel();
             BuildAreaSelector();
+            ApplyToolbarStyle();
 
             PEditInput.TextChanged += PEditInput_TextChanged;
             PEditInput.Closed += PEditInput_Closed;

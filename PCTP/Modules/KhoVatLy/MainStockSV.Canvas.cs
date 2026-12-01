@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -81,12 +82,49 @@ namespace PCTP.Modules.KhoVatLy
             _hidePopupTimer.Start();
         }
 
+        private const int LEGEND_HEIGHT = 30;
+        private const int BANNER_HEIGHT = 40;
+        private const int A0_SLOT_HEIGHT = 72;
+        private string _emptyStateMessage;
+        private string _a0MissingMessage;
+
+        private static bool IsBulkRack(RackRenderInfo rack) =>
+            rack != null &&
+            BulkImportConfig.IsBulkWarehouse(rack.WarehouseName) &&
+            string.Equals(rack.RackName, BulkImportConfig.RackName, StringComparison.OrdinalIgnoreCase);
+
         public async Task LoadAllWarehouses()
         {
             string selectedArea = _selectedAreaCode;
-            if (string.IsNullOrWhiteSpace(selectedArea)) return;
-            var rackInfos = await Task.Run(() => LoadRackRenderInfosSync(selectedArea));
-            int currentY = RACK_PADDING;
+            if (string.IsNullOrWhiteSpace(selectedArea))
+            {
+                _rackLayouts = new List<RackLayoutInfo>();
+                _a0MissingMessage = null;
+                _emptyStateMessage = "Tài khoản chưa được cấp quyền khu vực (AREA) nào cho Bản đồ kho.";
+                pnlMain.AutoScrollMinSize = new Size(0, 0);
+                pnlMain.Invalidate();
+                return;
+            }
+
+            var rackInfos = await Task.Run(() => LoadRackRenderInfosSync(selectedArea)) ?? new List<RackRenderInfo>();
+            // A0 (kho ảo) luôn đứng đầu khu vực, sau đó theo tên Kho / Rack.
+            rackInfos = rackInfos
+                .OrderBy(r => IsBulkRack(r) ? 0 : 1)
+                .ThenBy(r => r.WarehouseName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.RackName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            string a0Name = BulkImportConfig.WarehouseNameForArea(selectedArea);
+            bool hasA0 = rackInfos.Any(IsBulkRack);
+            _a0MissingMessage = (!hasA0 && a0Name != null)
+                ? $"Chưa có kho A0 ({a0Name}) cho khu vực này tại Site hiện tại. Chạy migration 127 hoặc tạo kho A0 để nhận hàng không cần Slot."
+                : null;
+            _emptyStateMessage = rackInfos.Count == 0
+                ? $"{WarehouseAreaCodes.DefaultName(selectedArea)} chưa có Kho / Rack nào. Dùng \"Đăng ký Rack\" hoặc Thiết lập master → Map Kho PCTP ↔ Kho IFS."
+                : null;
+
+            int currentY = RACK_PADDING + LEGEND_HEIGHT;
+            if (_a0MissingMessage != null) currentY += BANNER_HEIGHT + RACK_PADDING;
             var newLayouts = new List<RackLayoutInfo>();
             int availableWidth = pnlMain.ClientSize.Width - (RACK_PADDING * 2) - 15;
             if (availableWidth < 300) availableWidth = 300;
@@ -96,26 +134,42 @@ namespace PCTP.Modules.KhoVatLy
 
             foreach (var rackInfo in rackInfos)
             {
-                var rackLayout = new RackLayoutInfo { RackData = rackInfo, Slots = new List<SlotLayoutInfo>() };
-                int currentSlotX = RACK_PADDING + SLOT_MARGIN;
-                int currentSlotY = currentY + HEADER_HEIGHT + SLOT_MARGIN;
+                var rackLayout = new RackLayoutInfo { RackData = rackInfo, Slots = new List<SlotLayoutInfo>(), IsBulk = IsBulkRack(rackInfo) };
                 int maxRackWidth = availableWidth;
-                int count = 0;
+                int rackHeight;
 
-                foreach (var slotInfo in rackInfo.Slots)
+                if (rackLayout.IsBulk)
                 {
-                    if (count > 0 && count % STABLE_COLUMNS == 0)
+                    // A0 không có Slot vật lý: một thẻ rộng, vẫn dùng Slot của A0 để mở form nhập / xem lô số lượng lớn.
+                    int y = currentY + HEADER_HEIGHT + SLOT_MARGIN;
+                    foreach (var slotInfo in rackInfo.Slots.Take(1))
+                        rackLayout.Slots.Add(new SlotLayoutInfo
+                        {
+                            SlotData = slotInfo.Slot,
+                            Bounds = new Rectangle(RACK_PADDING + SLOT_MARGIN, y, maxRackWidth - (SLOT_MARGIN * 2), A0_SLOT_HEIGHT)
+                        });
+                    rackHeight = HEADER_HEIGHT + SLOT_MARGIN + A0_SLOT_HEIGHT + SLOT_MARGIN;
+                }
+                else
+                {
+                    int currentSlotX = RACK_PADDING + SLOT_MARGIN;
+                    int currentSlotY = currentY + HEADER_HEIGHT + SLOT_MARGIN;
+                    int count = 0;
+                    foreach (var slotInfo in rackInfo.Slots)
                     {
-                        currentSlotX = RACK_PADDING + SLOT_MARGIN;
-                        currentSlotY += SLOT_HEIGHT + SLOT_MARGIN;
+                        if (count > 0 && count % STABLE_COLUMNS == 0)
+                        {
+                            currentSlotX = RACK_PADDING + SLOT_MARGIN;
+                            currentSlotY += SLOT_HEIGHT + SLOT_MARGIN;
+                        }
+                        var slotBounds = new Rectangle(currentSlotX, currentSlotY, dynamicSlotWidth, SLOT_HEIGHT);
+                        rackLayout.Slots.Add(new SlotLayoutInfo { SlotData = slotInfo.Slot, Bounds = slotBounds });
+                        currentSlotX += dynamicSlotWidth + SLOT_MARGIN;
+                        count++;
                     }
-                    var slotBounds = new Rectangle(currentSlotX, currentSlotY, dynamicSlotWidth, SLOT_HEIGHT);
-                    rackLayout.Slots.Add(new SlotLayoutInfo { SlotData = slotInfo.Slot, Bounds = slotBounds });
-                    currentSlotX += dynamicSlotWidth + SLOT_MARGIN;
-                    count++;
+                    rackHeight = (currentSlotY + SLOT_HEIGHT + SLOT_MARGIN) - currentY;
                 }
 
-                int rackHeight = (currentSlotY + SLOT_HEIGHT + SLOT_MARGIN) - currentY;
                 rackLayout.Bounds = new Rectangle(RACK_PADDING, currentY, maxRackWidth, rackHeight);
                 rackLayout.HeaderBounds = new Rectangle(RACK_PADDING, currentY, maxRackWidth, HEADER_HEIGHT);
                 newLayouts.Add(rackLayout);
@@ -123,23 +177,84 @@ namespace PCTP.Modules.KhoVatLy
             }
 
             _rackLayouts = newLayouts;
+            pnlMain.BackColor = Color.FromArgb(244, 246, 250);
             pnlMain.AutoScrollMinSize = new Size(pnlMain.ClientSize.Width - 30, currentY + RACK_PADDING);
+            // Nội dung vừa màn hình thì luôn về đầu trang (tránh tiêu đề Rack bị cuộn mất như trước).
+            if (pnlMain.AutoScrollMinSize.Height <= pnlMain.ClientSize.Height) pnlMain.AutoScrollPosition = new Point(0, 0);
             pnlMain.Invalidate();
             RefreshDashboardBar();
+        }
+
+        private static Color AreaAccent(string areaCode, bool isBulk)
+        {
+            if (isBulk) return Color.FromArgb(13, 148, 136);
+            switch (WarehouseAreaCodes.Normalize(areaCode))
+            {
+                case WarehouseAreaCodes.Part: return Color.FromArgb(37, 99, 235);
+                case WarehouseAreaCodes.Wip: return Color.FromArgb(217, 119, 6);
+                case WarehouseAreaCodes.Fg: return Color.FromArgb(22, 163, 74);
+                default: return Color.FromArgb(100, 116, 139);
+            }
+        }
+
+        private static GraphicsPath RoundRect(Rectangle r, int radius)
+        {
+            int d = Math.Max(2, radius * 2);
+            var path = new GraphicsPath();
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private static void FillRound(Graphics g, Rectangle r, int radius, Color fill, Color border, float borderWidth = 1f)
+        {
+            using (var path = RoundRect(r, radius))
+            using (var brush = new SolidBrush(fill))
+            using (var pen = new Pen(border, borderWidth))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
         }
 
         private void PnlMain_Paint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             Point scrollOffset = pnlMain.AutoScrollPosition;
             g.TranslateTransform(scrollOffset.X, scrollOffset.Y);
 
-            using (Font headerFont = new Font("Tahoma", 10, FontStyle.Bold))
-            using (Font slotFont = new Font("Tahoma", 8, FontStyle.Regular))
-            using (Font boldSlotFont = new Font("Tahoma", 8, FontStyle.Bold))
-            using (Font summaryFont = new Font("Tahoma", 9, FontStyle.Regular))
+            using (Font headerFont = new Font("Segoe UI", 10.5F, FontStyle.Bold))
+            using (Font slotFont = new Font("Segoe UI", 8F, FontStyle.Regular))
+            using (Font boldSlotFont = new Font("Segoe UI", 8F, FontStyle.Bold))
+            using (Font summaryFont = new Font("Segoe UI", 9F, FontStyle.Regular))
+            using (Font bigFont = new Font("Segoe UI", 11F, FontStyle.Bold))
+            using (var darkBrush = new SolidBrush(Color.FromArgb(30, 41, 59)))
+            using (var mutedBrush = new SolidBrush(Color.FromArgb(100, 116, 139)))
+            using (var blueBrush = new SolidBrush(Color.FromArgb(29, 78, 216)))
+            using (var redBrush = new SolidBrush(Color.FromArgb(185, 28, 28)))
             {
+                DrawLegend(g, slotFont);
+
+                if (_a0MissingMessage != null)
+                {
+                    var banner = new Rectangle(RACK_PADDING, RACK_PADDING + LEGEND_HEIGHT, Math.Max(300, pnlMain.ClientSize.Width - (RACK_PADDING * 2) - 15), BANNER_HEIGHT);
+                    FillRound(g, banner, 6, Color.FromArgb(254, 243, 199), Color.FromArgb(245, 158, 11));
+                    g.DrawString("⚠ " + _a0MissingMessage, summaryFont, darkBrush, new RectangleF(banner.X + 10, banner.Y + 4, banner.Width - 20, banner.Height - 6));
+                }
+
+                if (_rackLayouts.Count == 0 && !string.IsNullOrEmpty(_emptyStateMessage))
+                {
+                    var box = new Rectangle(RACK_PADDING, RACK_PADDING + LEGEND_HEIGHT + (_a0MissingMessage != null ? BANNER_HEIGHT + RACK_PADDING : 0),
+                        Math.Max(300, pnlMain.ClientSize.Width - (RACK_PADDING * 2) - 15), 90);
+                    FillRound(g, box, 8, Color.White, Color.FromArgb(226, 232, 240));
+                    g.DrawString(_emptyStateMessage, summaryFont, mutedBrush, new RectangleF(box.X + 16, box.Y + 16, box.Width - 32, box.Height - 24));
+                }
+
                 var inputTemCodes = string.IsNullOrWhiteSpace(_currentFilterTemCode) ? new HashSet<string>() :
                     _currentFilterTemCode.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                         .Select(code => code.Split('-')[0].Trim())
@@ -151,27 +266,44 @@ namespace PCTP.Modules.KhoVatLy
                     virtualClip.Offset(-scrollOffset.X, -scrollOffset.Y);
                     if (!virtualClip.IntersectsWith(rack.Bounds)) continue;
 
-                    g.FillRectangle(Brushes.White, rack.Bounds);
-                    g.DrawRectangle(Pens.DarkGray, rack.Bounds);
-                    g.FillRectangle(Brushes.LightGray, rack.HeaderBounds);
-                    g.DrawRectangle(Pens.DimGray, rack.HeaderBounds);
+                    Color accent = AreaAccent(rack.RackData.AreaCode, rack.IsBulk);
+                    FillRound(g, rack.Bounds, 8, Color.White, Color.FromArgb(226, 232, 240));
+                    var header = rack.HeaderBounds;
+                    FillRound(g, header, 8, Color.FromArgb(241, 245, 249), Color.FromArgb(226, 232, 240));
+                    using (var accentBrush = new SolidBrush(accent))
+                        g.FillRectangle(accentBrush, header.X + 1, header.Y + 6, 5, header.Height - 12);
 
-                    string titleText = $"Area: {rack.RackData.AreaCode} | WH: {rack.RackData.WarehouseName} | Rack: {rack.RackData.RackName}";
-                    g.DrawString(titleText, headerFont, Brushes.Black, rack.HeaderBounds.X + 8, rack.HeaderBounds.Y + 8);
-                    string trongText = $"Trống: {rack.RackData.EmptySlotCount}/{rack.RackData.SlotCount}";
-                    SizeF trongSize = g.MeasureString(trongText, summaryFont);
-                    float trongX = rack.HeaderBounds.Right - trongSize.Width - 10;
-                    g.DrawString(trongText, summaryFont, Brushes.DarkBlue, trongX, rack.HeaderBounds.Y + 9);
-
+                    string titleText = rack.IsBulk
+                        ? $"A0 · {rack.RackData.WarehouseName}"
+                        : $"{rack.RackData.WarehouseName}  ›  {rack.RackData.RackName}";
+                    g.DrawString(titleText, headerFont, darkBrush, header.X + 14, header.Y + 7);
                     SizeF titleSize = g.MeasureString(titleText, headerFont);
-                    float summaryStartX = rack.HeaderBounds.X + 8 + titleSize.Width + 20;
+
+                    int occupied = Math.Max(0, rack.RackData.SlotCount - rack.RackData.EmptySlotCount);
+                    string trongText = rack.IsBulk ? "KHO ẢO" : $"Trống {rack.RackData.EmptySlotCount}/{rack.RackData.SlotCount}";
+                    SizeF trongSize = g.MeasureString(trongText, summaryFont);
+                    float trongX = header.Right - trongSize.Width - 12;
+                    g.DrawString(trongText, summaryFont, rack.IsBulk ? blueBrush : darkBrush, trongX, header.Y + 9);
+
+                    if (!rack.IsBulk && rack.RackData.SlotCount > 0)
+                    {
+                        // Thanh mức lấp đầy của Rack.
+                        var bar = new Rectangle((int)trongX - 96, header.Y + 14, 84, 7);
+                        FillRound(g, bar, 3, Color.FromArgb(226, 232, 240), Color.FromArgb(226, 232, 240));
+                        int fillW = (int)Math.Round(bar.Width * (occupied / (double)rack.RackData.SlotCount));
+                        if (fillW > 4)
+                            FillRound(g, new Rectangle(bar.X, bar.Y, fillW, bar.Height), 3, accent, accent);
+                        trongX -= 104;
+                    }
+
+                    float summaryStartX = header.X + 14 + titleSize.Width + 20;
                     float summaryMaxWidth = trongX - summaryStartX - 10;
                     if (rack.RackData.ItemSummary.Count > 0 && summaryMaxWidth > 30)
                     {
                         string fullSummary = string.Join(" | ", rack.RackData.ItemSummary.Select(kvp => $"[{kvp.Key}: vị trí {kvp.Value.Item1}, SL {kvp.Value.Item2}]"));
                         string displayText = TruncateToWidth(g, fullSummary, summaryFont, summaryMaxWidth);
-                        var summaryRect = new RectangleF(summaryStartX, rack.HeaderBounds.Y + 9, summaryMaxWidth, 18);
-                        g.DrawString(displayText, summaryFont, Brushes.DimGray, summaryRect);
+                        var summaryRect = new RectangleF(summaryStartX, header.Y + 9, summaryMaxWidth, 18);
+                        g.DrawString(displayText, summaryFont, mutedBrush, summaryRect);
                         rack.SummaryTextBounds = Rectangle.Round(summaryRect);
                     }
                     else rack.SummaryTextBounds = Rectangle.Empty;
@@ -179,47 +311,82 @@ namespace PCTP.Modules.KhoVatLy
                     foreach (var slotLayout in rack.Slots)
                     {
                         Slot slot = slotLayout.SlotData;
+                        bool dim = false;
                         if (inputTemCodes.Count > 0)
                         {
-                            if (string.IsNullOrWhiteSpace(slot.TemCode)) continue;
-                            var slotTemCodes = slot.TemCode.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(code => code.Split('-')[0].Trim());
-                            if (!slotTemCodes.Any(code => inputTemCodes.Contains(code))) continue;
+                            var slotTemCodes = string.IsNullOrWhiteSpace(slot.TemCode)
+                                ? Enumerable.Empty<string>()
+                                : slot.TemCode.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(code => code.Split('-')[0].Trim());
+                            dim = !slotTemCodes.Any(code => inputTemCodes.Contains(code));
                         }
 
-                        Brush slotBackground = Brushes.White;
-                        Pen slotBorder = Pens.Black;
-                        if (slot == _currentSelectedSlotData)
+                        bool selected = slot == _currentSelectedSlotData;
+                        Color fill, border;
+                        float borderWidth = 1f;
+                        if (dim) { fill = Color.FromArgb(248, 250, 252); border = Color.FromArgb(226, 232, 240); }
+                        else if (selected) { fill = Color.FromArgb(219, 234, 254); border = Color.FromArgb(37, 99, 235); borderWidth = 2f; }
+                        else if (rack.IsBulk) { fill = Color.FromArgb(224, 247, 244); border = Color.FromArgb(13, 148, 136); }
+                        else if (slot.IsOccupied) { fill = Color.FromArgb(255, 237, 213); border = Color.FromArgb(245, 158, 11); }
+                        else { fill = Color.FromArgb(238, 242, 247); border = Color.FromArgb(203, 213, 225); }
+                        FillRound(g, slotLayout.Bounds, 5, fill, border, borderWidth);
+                        if (dim) continue;
+
+                        var b = slotLayout.Bounds;
+                        if (rack.IsBulk)
                         {
-                            slotBackground = Brushes.LightCyan;
-                            slotBorder = new Pen(Color.DeepSkyBlue, 2);
+                            int lots = slot.Lots == null ? 0 : slot.Lots.Count;
+                            int qty = slot.Lots == null ? 0 : slot.Lots.Sum(l => l.Quantity);
+                            g.DrawString("A0 · kho ảo, không cần Slot vật lý", bigFont, darkBrush, b.X + 14, b.Y + 8);
+                            g.DrawString(lots > 0 ? $"{lots:N0} LOT · SL {qty:N0}" : "Chưa có LOT nào trong A0", summaryFont, lots > 0 ? blueBrush : mutedBrush, b.X + 14, b.Y + 32);
+                            g.DrawString("Nhấp đúp để nhập / xem lô số lượng lớn", slotFont, mutedBrush, b.X + 14, b.Y + 52);
+                            continue;
                         }
-                        else if (slot.IsOccupied) slotBackground = Brushes.Orange;
-                        else slotBackground = Brushes.LightGray;
 
-                        g.FillRectangle(slotBackground, slotLayout.Bounds);
-                        g.DrawRectangle(slotBorder, slotLayout.Bounds);
-
-                        string headerSlotStr = slot.IsOccupied ? $"{slot.SlotNumber}-{slot.Capacity}:{slot.TemCode}" : $"Slot {slot.SlotNumber} - Trống";
-                        if (headerSlotStr.Length > 12) headerSlotStr = headerSlotStr.Substring(0, 10) + "..";
-                        g.DrawString(headerSlotStr, slotFont, Brushes.Black, slotLayout.Bounds.X + 2, slotLayout.Bounds.Y + 3);
-
+                        g.DrawString($"Slot {slot.SlotNumber}", boldSlotFont, darkBrush, b.X + 5, b.Y + 4);
                         if (slot.IsOccupied)
                         {
                             var distinctItemCodes = slot.Lots.Select(l => l.QRInfo?.ItemCode).Where(ic => !string.IsNullOrEmpty(ic)).Distinct().ToList();
                             string itemCodeStr;
                             if (distinctItemCodes.Count == 0) itemCodeStr = "";
-                            else if (distinctItemCodes.Count == 1) itemCodeStr = distinctItemCodes[0].Length > 8 ? distinctItemCodes[0].Substring(0, 7) + ".." : distinctItemCodes[0];
+                            else if (distinctItemCodes.Count == 1) itemCodeStr = distinctItemCodes[0].Length > 9 ? distinctItemCodes[0].Substring(0, 8) + ".." : distinctItemCodes[0];
                             else itemCodeStr = $"{distinctItemCodes.Count} mã hàng";
-                            g.DrawString(itemCodeStr, boldSlotFont, Brushes.DarkRed, slotLayout.Bounds.X + 4, slotLayout.Bounds.Y + 16);
+                            g.DrawString(itemCodeStr, boldSlotFont, redBrush, b.X + 5, b.Y + 17);
 
-                            string lotNoStr = !string.IsNullOrEmpty(slot.LotNo) ? (slot.LotNo.Length > 8 ? slot.LotNo.Substring(0, 7) + ".." : slot.LotNo) : "";
-                            g.DrawString(lotNoStr, slotFont, Brushes.DimGray, slotLayout.Bounds.X + 4, slotLayout.Bounds.Y + 27);
-                            g.DrawString($"SL: {slot.Quantity}", boldSlotFont, Brushes.Blue, slotLayout.Bounds.X + 4, slotLayout.Bounds.Y + 38);
+                            string lotNoStr = !string.IsNullOrEmpty(slot.LotNo) ? (slot.LotNo.Length > 10 ? slot.LotNo.Substring(0, 9) + ".." : slot.LotNo) : "";
+                            g.DrawString(lotNoStr, slotFont, mutedBrush, b.X + 5, b.Y + 29);
+                            g.DrawString($"SL {slot.Quantity:N0}", boldSlotFont, blueBrush, b.X + 5, b.Y + 41);
+                        }
+                        else
+                        {
+                            g.DrawString("Trống", slotFont, mutedBrush, b.X + 5, b.Y + 20);
                         }
                     }
                 }
             }
             g.ResetTransform();
+        }
+
+        /// <summary>Chú giải màu của Bản đồ kho (một dòng ở đầu canvas).</summary>
+        private void DrawLegend(Graphics g, Font font)
+        {
+            var items = new[]
+            {
+                (Color.FromArgb(238, 242, 247), Color.FromArgb(203, 213, 225), "Slot trống"),
+                (Color.FromArgb(255, 237, 213), Color.FromArgb(245, 158, 11), "Có hàng"),
+                (Color.FromArgb(219, 234, 254), Color.FromArgb(37, 99, 235), "Đang chọn"),
+                (Color.FromArgb(224, 247, 244), Color.FromArgb(13, 148, 136), "A0 (kho ảo)")
+            };
+            int x = RACK_PADDING;
+            int y = (RACK_PADDING / 2) + 4;
+            using (var textBrush = new SolidBrush(Color.FromArgb(71, 85, 105)))
+            {
+                foreach (var item in items)
+                {
+                    FillRound(g, new Rectangle(x, y, 16, 12), 3, item.Item1, item.Item2);
+                    g.DrawString(item.Item3, font, textBrush, x + 21, y - 2);
+                    x += 21 + (int)g.MeasureString(item.Item3, font).Width + 18;
+                }
+            }
         }
 
         private string TruncateToWidth(Graphics g, string text, Font font, float maxWidth)
