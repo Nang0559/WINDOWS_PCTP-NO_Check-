@@ -38,6 +38,18 @@ WHERE v.SiteCode = @SiteCode
 ORDER BY v.CatalogNo, v.MappingSource, v.FactoryPartNo;", site);
         }
 
+        /// <summary>Ba tầng mã cạnh nhau (Sales Part / mã khách / Inventory Part / Item ID LOT), mỗi khách một dòng. Cần migration 125.</summary>
+        public DataTable GetPartCodeThreeLayer(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT SiteCode, CatalogNo, CustomerNo, CustomerPartNo, FactoryPartNo, MappingSource, IsAvailable, IsActive, ItemId5, ItemIdStatus
+FROM MES.vw_FVN_PartCodeThreeLayer
+WHERE SiteCode = @SiteCode
+ORDER BY CatalogNo, FactoryPartNo, CustomerNo, CustomerPartNo;", site);
+        }
+
         public DataTable GetSalesParts(string siteCode)
         {
             string site = RequireSite(siteCode);

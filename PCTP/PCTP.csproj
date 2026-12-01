@@ -594,6 +594,11 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\IfsSync\SalesPartInventoryVariantRepository.cs" />
+    <Compile Include="Modules\IfsSync\ExcelExportHelper.cs" />
+    <Compile Include="Modules\IfsSync\FormPartCodeThreeLayer.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
     <Compile Include="Modules\IfsSync\FormProductionLotItemId.cs">
       <SubType>Form</SubType>

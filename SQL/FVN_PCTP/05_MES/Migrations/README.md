@@ -806,3 +806,7 @@ Apply sau 122 trong `FVN_PCTP` (chạy lại được). Sau 122, nhiều mã nh�
 
 Apply sau 123 trong `FVN_PCTP`. `MES.usp_FVN_ProductionLotItemId_BravoCompare` trả mỗi mã nhà máy một dòng: `B20Item.Id` (Code) khớp theo mã nhà máy (`ByPart`), mã bán (`ByCatalog`), mã khách (`ByCustomer`), số Id khác nhau và kết luận `NO_MATCH` / `SINGLE_SOURCE` / `AGREE` / `CONFLICT`. Không ghi dữ liệu. Màn Item ID LOT có nút **SO SÁNH 3 MÃ**.
 
+
+### Migration 125 - view ba tầng mã (chỉ đọc)
+
+Apply sau 124 trong `FVN_PCTP`. `MES.vw_FVN_PartCodeThreeLayer`: mỗi dòng = Sales Part (`CatalogNo`) + mã khách (`CustomerNo`, `CustomerPartNo`) + Inventory Part nhà máy (`FactoryPartNo`) + `ItemId5` (Bravo) và `ItemIdStatus` (OK / MISSING_ITEM_ID / INACTIVE). Màn Biến thể có nút **XEM 3 MÃ** (mở `FormPartCodeThreeLayer`) và **XUẤT EXCEL**.

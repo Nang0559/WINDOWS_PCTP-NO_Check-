@@ -77,6 +77,8 @@ namespace PCTP.Modules.IfsSync
             var save = Button("LƯU THEO TRẠNG THÁI", 150, (s, e) => SaveVariant(_active.Checked));
             var disable = Button("NGƯNG BIẾN THỂ", 145, (s, e) => DeactivateSelectedVariant());
             toolbar.Controls.Add(Button("ITEM ID LOT…", 120, (s, e) => OpenItemIdForSelected()));
+            toolbar.Controls.Add(Button("XEM 3 MÃ", 90, (s, e) => OpenThreeLayer()));
+            toolbar.Controls.Add(Button("XUẤT EXCEL", 100, (s, e) => ExportExcel()));
             foreach (SimpleButton button in new[] { save, disable })
             {
                 button.Enabled = CanEdit;
@@ -170,6 +172,30 @@ namespace PCTP.Modules.IfsSync
                 using (var form = new FormProductionLotItemId(_site, part.Length == 0 ? null : part))
                     form.ShowDialog(this);
                 Reload();
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        /// <summary>Xuất đúng những gì đang hiển thị (đã lọc / sắp xếp) ra Excel; cột hiển thị theo caption tiếng Việt.</summary>
+        private void ExportExcel()
+        {
+            if (_view.RowCount == 0) { SetStatus("Không có dữ liệu để xuất.", true); return; }
+            try
+            {
+                string file = ExcelExportHelper.AskPath(this, "BienThe_InventoryPart_" + _site);
+                if (file == null) return;
+                _view.ExportToXlsx(file);
+                SetStatus("Đã xuất " + _view.RowCount + " dòng: " + file, false);
+            }
+            catch (Exception ex) { SetStatus("Xuất Excel lỗi: " + ex.GetBaseException().Message, true); }
+        }
+
+        private void OpenThreeLayer()
+        {
+            try
+            {
+                using (var form = new FormPartCodeThreeLayer(_site, _repository))
+                    form.ShowDialog(this);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }

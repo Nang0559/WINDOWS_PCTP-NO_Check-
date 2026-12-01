@@ -187,6 +187,7 @@ namespace PCTP
         private void Main_APP_Load(object sender, EventArgs e)
         {
             DevExpress.LookAndFeel.UserLookAndFeel.Default.SetSkinStyle("Caramel");
+            PCTP.Shell.UI.GridFocusStyle.Install(); // chữ dòng focus không còn trắng trên nền nhạt
             InitializeShellComposition();
             _systemInfo = new ShellSystemInfoRibbon(ribbonControl, ribbonPage);
             InitializeUserIdentityStatus();
