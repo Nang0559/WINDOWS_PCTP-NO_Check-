@@ -232,6 +232,11 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnCapNhapKho(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
         {
+            if (_c.ActiveDeliveryExecutionSession != null)
+            {
+                _v.ShowWarning("MES Delivery Session phải Confirm/Post từ màn hình session. Không chạy legacy Cập Nhập Kho.");
+                return;
+            }
             if (_c.Cfg.Delivery.CoGear)
             {
                 var gs = _c.YmvnView.GetCheckedGioXuat();
@@ -309,6 +314,11 @@ namespace PCTP.Presentation.Presenters
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
         private void OnHoanThanh(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
         {
+            if (_c.ActiveDeliveryExecutionSession != null)
+            {
+                _v.ShowWarning("MES Delivery Session phải Confirm/Post từ màn hình session. Không chạy legacy Hoàn Thành.");
+                return;
+            }
             int n = _c.QrSvc.CountChuaDG();
             if (n > 0)
             {
