@@ -1,0 +1,54 @@
+# MES canonical inventory cutover — progress register
+
+Branch: `feature/mes-product-genealogy-timeline`  
+Last reviewed commit: `9a51cf523d1f0b776a2718aa5b9732ac50833cab`
+
+## Target decision (confirmed)
+
+There is no live inventory data to preserve at this stage. Build the canonical inventory schema and all business writers/readers first; synchronize/import inventory only after the cutover is verified.
+
+- `MES.FVN_MaterialLot`: LOT identity and attributes; no stock quantity.
+- `MES.FVN_InventoryBalance`: sole current quantity authority, keyed by Site + Part + MaterialLot + location + stock state.
+- `MES.FVN_InventoryTransaction`: immutable movement ledger.
+- A LOT may have balance rows in multiple locations. LOT total is the sum of its canonical location/state balances.
+- FIFO chooses LOT by canonical receipt/production receipt/return timestamp; pick allocation distributes the requested quantity across locations.
+- No compatibility stock projection, dual-write, or continued dependency on `FVN_STOCKTP` / `FVN_SlotLot` after final cutover.
+
+## Completed in repository
+
+| Item | Status | Evidence / commit |
+|---|---|---|
+| Canonical MES LOT identity by `MaterialLotId` and composite (SiteCode, PartNo, LotNo) | Implemented in prior migrations | 129 |
+| MES stock movement posting adapter | Implemented in prior migrations; callers still need cutover | 025 |
+| Delivery QR take is session-scoped | Implemented | 134 |
+| Canonical location and LOT balance views + FIFO timestamp | Added; SQL not executed in this environment | 135, commit `f82db118` |
+| Delivery shortage/FIFO preview reads canonical LOT balance instead of `vFVN_STOCKTP` | Updated; delivery posting still has legacy dependencies | commit `b93c1d927f5e68944b617923c157639bc792cf2f` |
+| Migration README documents canonical inventory first step | Updated | commit `9a51cf523d1f0b776a2718aa5b9732ac50833cab` |
+
+## Incomplete / blockers — do not call clean cutover yet
+
+| Area | Current state found | Required change |
+|---|---|---|
+| Receiving / StockTP repository | Still inserts/updates `dbo.FVN_STOCKTP`; reads legacy view | Replace with canonical LOT ensure + one MES receipt movement; no stock quantity write to StockTP |
+| Slot/warehouse adapter | `LegacyStockSlotRepositoryAdapter` and `StockSlotRepositoryAdapter` still use `FVN_SlotLot` | Replace quantity operations with location balance queries and canonical movement posting; retain slot only as physical-location master/mapping |
+| Central stock movement service | Move/pick paths still call legacy slot repository and SlotLotId | Refactor to MaterialLotId + source/target LocationNo; one transaction with ledger and business document |
+| Delivery take/confirm | QR staging has canonical work, but actual take/confirm still tied to legacy slot/StockTP paths in parts | Allocate FIFO LOT and multiple locations from canonical balances; atomically post ISSUE and update delivery detail |
+| Stock export / internal transfer | `StockExportRepository` still selects `vFVN_STOCKTP`, updates `FVN_STOCKTP`, and joins `FVN_SlotLot` | Convert export, adjustment, transfer choices and posting to canonical balances/ledger |
+| Production/component issue and receipt | MES procedures exist, but all PCTP receiving/production/issue adapters need caller-by-caller audit | Ensure each operation posts canonical movement exactly once and records transaction id |
+| NG / quarantine / release / return | Legacy workflow paths may still change SlotLot/StockTP quantities | Route to QUARANTINE/RELEASE/RETURN/SCRAP movements; verify stock states and audit |
+| Reports / stock selectors | Some reports still call legacy current-stock procedures/views | Repoint to canonical location/LOT views; total by LOT must aggregate locations |
+| Old schema/code removal | `FVN_STOCKTP`, `FVN_SlotLot`, old adapters/interfaces/procs/views remain | Remove only after every runtime caller and SQL dependency is migrated; then drop old objects and remove obsolete code |
+| Tests/build | Not run here; remote repository editing only | Build solution, run focused tests and SQL integration against clean FVN_PCTP |
+
+## Cutover gates
+
+1. All receiving, production, component issue, transfer, delivery, NG, adjustment, return and report paths use canonical MES inventory only.
+2. FIFO allocation returns one LOT candidate with one or more location allocations; sum(location picks) equals requested quantity.
+3. Concurrency test: two simultaneous picks cannot overdraw; duplicate idempotency key cannot post twice.
+4. Reconciliation: balance projection equals ledger; no negative available balance; every posted movement has a business reference and actor.
+5. Static search in C# and SQL has no operational references to `FVN_STOCKTP`, `vFVN_STOCKTP`, `FVN_SlotLot`, `SlotLotId` quantity APIs (except explicit one-time cleanup/diagnostics).
+6. Clean database: apply migrations in order, run SQL integration tests, then start inventory sync/import.
+
+## Validation note
+
+GitHub source edits and schema review are not a substitute for executing SQL Server migrations or compiling the WinForms solution. Migration 135 is currently a foundation/read model step, not a destructive cleanup migration. Do not run stock synchronization until the cutover gates above are satisfied.
