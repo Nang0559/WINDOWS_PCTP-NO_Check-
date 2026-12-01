@@ -269,21 +269,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public bool CoHangChuaOK() => _phieuGridControl.HasUnconfirmedRows();
         public int ShowChonSttTrungMa(ListView danhSachTrung) => _phieuDialogControl.ShowChonSttTrungMa(danhSachTrung);
 
-        public Guid? PromptDeliverySessionId()
-        {
-            string input = XtraInputBox.Show(
-                "Nhập DeliverySessionId đã được tạo trên MES server. Không nhập ID phiên QR trong RAM.",
-                "Mở MES Delivery Session",
-                string.Empty);
-            if (string.IsNullOrWhiteSpace(input)) return null;
-            Guid sessionId;
-            if (!Guid.TryParse(input.Trim(), out sessionId) || sessionId == Guid.Empty)
-            {
-                ShowError("DeliverySessionId không hợp lệ. Vui lòng nhập GUID của session đã lưu trên server.");
-                return null;
-            }
-            return sessionId;
-        }
+        public Guid? PromptDeliverySession(DataTable sessions)
+            => Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
         public void ShowTachLot() => _phieuDialogControl.ShowTachLot();
         public void ShowLoiCapNhapKho(DataTable errors) => _phieuDialogControl.ShowLoiCapNhapKho(errors, () => Enabled = false);
