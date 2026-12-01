@@ -56,8 +56,8 @@ BEGIN
     DECLARE @QrHash binary(32)=HASHBYTES('SHA2_256',CONVERT(varbinary(max),@QrPayload));
     DECLARE @SiteCode nvarchar(30),@PartNo nvarchar(100),@LineRequired decimal(19,6),
             @LineAllocated decimal(19,6),@LineShipped decimal(19,6),
-            @SessionStatus varchar(20),@ExistingScanId bigint,
-            @Remaining decimal(19,6),@Need decimal(19,6),@Pick decimal(19,6),
+            @SessionStatus varchar(20),@ExistingScanId bigint,@ExistingLineId bigint,
+            @ExistingQty decimal(19,6),@Remaining decimal(19,6),@Need decimal(19,6),@Pick decimal(19,6),
             @LotId bigint,@LocationNo nvarchar(100),@StockState varchar(16),
             @Available decimal(19,6),@FifoAtUtc datetime2(3),@LotNo nvarchar(120),
             @RowsPicked int=0;
@@ -75,9 +75,17 @@ BEGIN
         IF @SessionStatus NOT IN('OPEN','PREPARING')
             THROW 58322,N'Delivery session is not open for scanning.',1;
 
-        SELECT @ExistingScanId=DeliveryScanId
+        SELECT @ExistingScanId=DeliveryScanId,@ExistingQty=ScanQty
         FROM MES.FVN_DeliveryScan WITH(UPDLOCK,HOLDLOCK)
         WHERE DeliverySessionId=@DeliverySessionId AND QrHash=@QrHash;
+        IF @ExistingScanId IS NOT NULL
+        BEGIN
+            SELECT @ExistingLineId=DeliverySessionLineId
+            FROM MES.FVN_DeliveryAllocation
+            WHERE DeliverySessionId=@DeliverySessionId AND DeliveryScanId=@ExistingScanId;
+            IF @ExistingLineId<>@DeliverySessionLineId OR @ExistingQty<>@ScanQty
+                THROW 58326,N'This QR was already processed with a different order line or quantity.',1;
+        END;
 
         IF @ExistingScanId IS NOT NULL
         BEGIN
