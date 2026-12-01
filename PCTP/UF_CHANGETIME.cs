@@ -27,7 +27,7 @@ namespace PCTP
         private void LoadHVNTime()
         {
             DataTable Tbl = new DataTable();
-            string sql = "select * from QRCODE_CHANGETIME order by GIOHVN";
+            string sql = "select * from dbo.FVN_QRCODE_CHANGETIME order by GIOHVN";
             Tbl = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
             gridControl1.DataSource = Tbl;
         }
@@ -51,7 +51,7 @@ namespace PCTP
             }
 
             const string updateSql = @"
-UPDATE QRCODE_CHANGETIME
+UPDATE dbo.FVN_QRCODE_CHANGETIME
 SET GioFCCVP = @GioFCCVP,
     GIOFCCHN = @GIOFCCHN
 WHERE GIOHVN = @GIOHVN;";

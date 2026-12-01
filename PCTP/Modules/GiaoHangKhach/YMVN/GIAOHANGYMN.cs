@@ -46,10 +46,15 @@ namespace PCTP.QRCODE_HVN.YMN
         /// </summary>
         private readonly PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver _stockParts = new PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver();
 
+        /// <summary>Biến thể (mã nhà máy) người dùng đã chọn cho từng mã khách có nhiều Sales Part hợp lệ; làm mới mỗi lần tải đơn.</summary>
+        private readonly Dictionary<string, string> _variantChoice = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Mã nhà máy của mã khách (migration 101); null khi không dùng được (không tra ra / nhiều mã / cần quy đổi) - đã báo ở <see cref="KiemTraMaNhaMay"/>.</summary>
         private string StockPartOf(string customerPartNo)
         {
             if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
+            string chosen;
+            if (_variantChoice.TryGetValue(customerPartNo.Trim(), out chosen)) return chosen.Replace("'", "''");   // biến thể người dùng đã chọn cho mã khách này
             var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, customerPartNo);
             return r.IsUsable ? r.StockPartNo.Replace("'", "''") : null;
         }
@@ -62,15 +67,63 @@ namespace PCTP.QRCODE_HVN.YMN
         {
             if (donHang == null || !donHang.Columns.Contains("CUSTOMER_PART_NO")) return true;
             _stockParts.Reset();   // IFS có thể vừa đồng bộ lại từ lần tải trước
+            _variantChoice.Clear();
             var codes = donHang.Rows.Cast<DataRow>().Select(r => r.Field<string>("CUSTOMER_PART_NO"));
-            var problems = _stockParts.ResolveMany(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, codes)
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            var problems = _stockParts.ResolveMany(site, YmvnCustomerNo, codes)
                 .Values.Where(x => !x.IsUsable).OrderBy(x => x.CustomerPartNo, StringComparer.OrdinalIgnoreCase).ToList();
+
+            // Mã khách có NHIỀU mã nhà máy hợp lệ (mỗi biến thể là một Sales Part, quy đổi NONE): một dòng giao chỉ một mã nhà máy,
+            // nên người dùng chọn biến thể trước khi duyệt LOT (tem FCC sẽ xác nhận lại khi quét). Không tự chọn, không trộn biến thể.
+            foreach (var p in problems.Where(x => x.ResolveStatus == StockPartResolution.Ambiguous).ToList())
+            {
+                var usable = _stockParts.ResolveCandidates(site, YmvnCustomerNo, p.CustomerPartNo)
+                    .Where(c => c.IsUsable).Select(c => c.StockPartNo).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToList();
+                if (usable.Count < 2) continue;
+                string picked = ChonBienThe(p.CustomerPartNo, usable, _stockParts.StockOnHand(site, usable, true));
+                if (picked == null) continue;   // không chọn: giữ trong danh sách lỗi, dừng
+                _variantChoice[p.CustomerPartNo] = picked;
+                problems.Remove(p);
+            }
             if (problems.Count == 0) return true;
             var text = new System.Text.StringBuilder("Không thể duyệt LOT / trừ tồn vì có mã khách chưa tra được mã nhà máy:\n\n");
             foreach (var p in problems.Take(15)) text.AppendLine("• " + p.Message);
             if (problems.Count > 15) text.AppendLine("… và " + (problems.Count - 15) + " mã khác (xem MES.vw_FVN_StockPartCoverage).");
             MessageBox.Show(this, text.ToString(), "Mã hàng giao", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
+        }
+
+        /// <summary>Hộp chọn biến thể mã nhà máy cho một mã khách; trả null nếu hủy. Hiển thị tồn hiện có để người dùng quyết định.</summary>
+        private string ChonBienThe(string customerPartNo, IList<string> variants, IDictionary<string, int> onHand)
+        {
+            using (var dlg = new Form())
+            using (var lbl = new Label())
+            using (var list = new ListBox())
+            using (var ok = new Button())
+            using (var cancel = new Button())
+            {
+                dlg.Text = "Chọn mã nhà máy - " + customerPartNo;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.MinimizeBox = false; dlg.MaximizeBox = false;
+                dlg.ClientSize = new System.Drawing.Size(520, 260);
+                lbl.Text = "Mã khách " + customerPartNo + " có " + variants.Count + " mã nhà máy hợp lệ. Một dòng giao chỉ dùng MỘT mã; " +
+                           "chọn mã sẽ duyệt LOT (FIFO trong mã đó). Tem FCC sẽ xác nhận lại khi quét.";
+                lbl.SetBounds(12, 10, 496, 56);
+                foreach (string v in variants)
+                {
+                    int qty; onHand.TryGetValue(v, out qty);
+                    list.Items.Add(v + "   (tồn " + qty.ToString("N0") + ")");
+                }
+                list.SetBounds(12, 72, 496, 140);
+                ok.Text = "Chọn"; ok.DialogResult = DialogResult.OK; ok.SetBounds(332, 222, 85, 28);
+                cancel.Text = "Hủy"; cancel.DialogResult = DialogResult.Cancel; cancel.SetBounds(423, 222, 85, 28);
+                dlg.Controls.AddRange(new Control[] { lbl, list, ok, cancel });
+                dlg.AcceptButton = ok; dlg.CancelButton = cancel;
+                if (list.Items.Count > 0) list.SelectedIndex = 0;
+                if (dlg.ShowDialog(this) != DialogResult.OK || list.SelectedIndex < 0) return null;
+                return variants[list.SelectedIndex];
+            }
         }
 
         /// <summary>LOT của phiếu vừa lưu chưa liên kết được với MES.FVN_MaterialLot (gom theo lần bấm lưu).</summary>
@@ -907,10 +960,6 @@ namespace PCTP.QRCODE_HVN.YMN
                      
                         PartNo = T_B.Rows[j].Field<string>("CUSTOMER_PART_NO");   // mã KHÁCH: hiển thị / phiếu
                         StockPart = StockPartOf(PartNo);                           // mã NHÀ MÁY: tìm và trừ tồn
-                        if (PartNo == "2ND-E6300-00-00-80")
-                        {
-                            int check = 0;
-                        }
                         LOT = T_B.Rows[j].Field<string>("LOT");
                         STATUS = T_B.Rows[j].Field<string>("STATUS");
                         if (STATUS == "NG")
@@ -961,8 +1010,6 @@ namespace PCTP.QRCODE_HVN.YMN
                                         G_SL = A_Gear[i].Split(':');
                                         In_Gear = F_Gear(G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1));
                                         SLGIAO = int.Parse(G_SL[1].Trim().Substring(0, G_SL[1].Trim().Length - 3));
-                                        if (PartNo == "1FP-E6611-11-00-80")
-                                            PartNo = "1FP-E6611-11-00-80";
                                         sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 and right(substring(LOT,1,13),1) = '" + In_Gear.ToString() + "' order by lot";
                                         DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
                                     }

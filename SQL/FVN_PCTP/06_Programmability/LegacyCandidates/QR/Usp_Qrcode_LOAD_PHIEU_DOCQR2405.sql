@@ -66,7 +66,7 @@ BEGIN
         ELSE ct.GioFCCVP    
     END    
     FROM LUUPHIEUGIAOHANG luu    
-    INNER JOIN QRCODE_CHANGETIME ct    
+    INNER JOIN dbo.FVN_QRCODE_CHANGETIME ct    
            ON  ct.GIOHVN        = luu.GIOGIAOFCC    
     WHERE  luu.NHAMAY          LIKE @NHAMAY    
       AND  luu.NGAYGIAO         = @NGAYGIAO    

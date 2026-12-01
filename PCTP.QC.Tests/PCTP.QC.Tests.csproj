@@ -291,6 +291,8 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FRM_SUALOTHVN.cs" Link="FRM_SUALOTHVN.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Edit_DH.cs" Link="Edit_DH.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/UF_CHANGETIME.cs" Link="UF_CHANGETIME.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Infrastructure/Repositories/GioXuatRepository.cs" Link="GioXuatRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/117_MES_QrChangeTimeTable.sql" Link="117_QrChangeTime.source.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Infrastructure/Sql/QcSqlOverride.cs" Link="Sut/QcSqlOverride.cs" />

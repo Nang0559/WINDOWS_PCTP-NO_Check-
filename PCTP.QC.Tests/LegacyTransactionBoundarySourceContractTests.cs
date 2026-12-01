@@ -119,7 +119,7 @@ public sealed class LegacyTransactionBoundarySourceContractTests
     public void QrChangeTimeUpdate_UsesParametersAndChecksSingleRow()
     {
         string body = Method(Read("UF_CHANGETIME.source.cs"), "private void cmdsua_ButtonClick(");
-        Assert.Contains("UPDATE QRCODE_CHANGETIME", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("UPDATE dbo.FVN_QRCODE_CHANGETIME", body, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("@GioFCCVP", body, StringComparison.Ordinal);
         Assert.Contains("@GIOFCCHN", body, StringComparison.Ordinal);
         Assert.Contains("@GIOHVN", body, StringComparison.Ordinal);

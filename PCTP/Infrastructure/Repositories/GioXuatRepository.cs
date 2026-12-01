@@ -27,7 +27,7 @@ namespace PCTP.Infrastructure.Repositories
         // Load danh sách giờ xuất — GROUP BY cột giờ VP hoặc HN
         // Form gốc loadKGXSQL():
         //   "select A.GioFCCVP FROM
-        //    (select GioFCCVP, MAX(ID) AS GIOHVN from QRCODE_CHANGETIME
+        //    (select GioFCCVP, MAX(ID) AS GIOHVN from dbo.FVN_QRCODE_CHANGETIME
         //     group by GioFCCVP) A order by A.GIOHVN"
         // ════════════════════════════════════════════════════════════════════
         private IReadOnlyList<GioXuat> Load(string colName)
@@ -40,12 +40,12 @@ namespace PCTP.Infrastructure.Repositories
                 $"           MIN(ID) AS MinID, " +
                 $"           STUFF( " +
                 $"               (SELECT ',' + RIGHT('0' + CAST(b.GIOHVN AS VARCHAR(2)), 2) " +
-                $"                FROM QRCODE_CHANGETIME b " +
+                $"                FROM dbo.FVN_QRCODE_CHANGETIME b " +
                 $"                WHERE b.{colName} = a.{colName} " +
                 $"                ORDER BY b.ID " +
                 $"                FOR XML PATH('')), " +
                 $"               1, 1, '') AS DanhSachGio " +
-                $"    FROM QRCODE_CHANGETIME a " +
+                $"    FROM dbo.FVN_QRCODE_CHANGETIME a " +
                 $"    GROUP BY {colName} " +
                 $") A " +
                 $"ORDER BY A.MinID";
@@ -66,14 +66,14 @@ namespace PCTP.Infrastructure.Repositories
         // ════════════════════════════════════════════════════════════════════
         // LoadDict — map GIOHVN (giờ Oracle "06") → moTa ("(6+7+8+9)H")
         // Dùng trong InPhieuService để fill cột KGX
-        // Form gốc: "select GioFCCVP,GIOHVN from QRCODE_CHANGETIME"
+        // Form gốc: "select GioFCCVP,GIOHVN from dbo.FVN_QRCODE_CHANGETIME"
         // ════════════════════════════════════════════════════════════════════
         private IReadOnlyDictionary<string, string> LoadDict(string colName)
         {
             string sql =
                 $"SELECT {colName}, " +
                 $"RIGHT('0' + CAST(GIOHVN AS VARCHAR(2)), 2) AS GIOHVN " + // ← đảm bảo 2 chữ số
-                $"FROM QRCODE_CHANGETIME";
+                $"FROM dbo.FVN_QRCODE_CHANGETIME";
 
             DataTable dt = LoadData( sql);
             var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

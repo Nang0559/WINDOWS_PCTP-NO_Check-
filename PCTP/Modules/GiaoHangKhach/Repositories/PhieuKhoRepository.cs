@@ -566,14 +566,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         }
         #endregion
 
-        public DataTable LoadHangThieu(bool isMayBanQR, string tenBan)
-        {
-            if (isMayBanQR) return ExecuteStoredProcedure("Usp_Qrcode_LOAD_HANGTHIEU");
-            if (string.IsNullOrWhiteSpace(tenBan)) throw new ArgumentException("Tên bảng không được rỗng.", nameof(tenBan));
-            Db.ValidateTableName(tenBan);
-            return ExecuteStoredProcedure("Usp_Qrcode_LOAD_HANGTHIEUView", new SqlParameter("@TENBAN", tenBan));
-        }
-
         #region Bắt buộc pick chờ giao (HTN)
         private sealed class PickNeed
         {

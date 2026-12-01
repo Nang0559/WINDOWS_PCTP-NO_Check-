@@ -21,6 +21,7 @@ public sealed class SiteScopePerDocumentContractTests
     [InlineData("091_SiteAccess.source.sql")]
     [InlineData("092_CustomerMapPerSite.source.sql")]
     [InlineData("101_StockPart.source.sql")]
+    [InlineData("117_QrChangeTime.source.sql")]
     public void Migrations_UseOnlySyntaxThatRunsOnSqlServer2016Rtm(string file)
     {
         string sql = Regex.Replace(Read(file), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
