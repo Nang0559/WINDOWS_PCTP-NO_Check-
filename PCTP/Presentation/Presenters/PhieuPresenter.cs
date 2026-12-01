@@ -54,8 +54,14 @@ namespace PCTP.Presentation.Presenters
             {
                 // QR station opens the persisted execution form. It does not
                 // route scan/confirm through legacy DOCQR/TMP or CapNhapKho.
-                DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession
-                    ?? _c.PhieuSvc.LatestLoadedDeliverySession;
+                DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
+                if (execution != null && (execution.SessionDate.Date != _v.SelectedDate.Date
+                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // A changed date/category must not keep forcing an old session.
+                    _c.ActiveDeliveryExecutionSession = null;
+                    execution = null;
+                }
                 if (execution == null)
                 {
                     DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
@@ -72,7 +78,9 @@ namespace PCTP.Presentation.Presenters
                     _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
                     return;
                 }
-                _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
+                DialogResult executionResult = _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
+                if (executionResult == DialogResult.OK)
+                    _c.ActiveDeliveryExecutionSession = null; // confirmed; next open lists only OPEN/PREPARING
                 return;
             }
 
