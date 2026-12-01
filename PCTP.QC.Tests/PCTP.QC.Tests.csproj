@@ -223,6 +223,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/113_MES_DeliveryCommandQrClaimPartNo.sql" Link="113_MES_DeliveryCommandQrClaimPartNo.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/114_MES_DeliveryOrderShortageAndMergeLot.sql" Link="114_MES_DeliveryOrderShortageAndMergeLot.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/115_MES_DeliveryCommandDeliveryRowsAndQrArchive.sql" Link="115_MES_DeliveryCommandDeliveryRowsAndQrArchive.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/116_MES_CanonicalDeliveryQrScannerBridge.sql" Link="116_MES_CanonicalDeliveryQrScannerBridge.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/FvnDeliveryPendingGate.cs" Link="FvnDeliveryPendingGate.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/FvnDeliveryStockCommandFactory.cs" Link="FvnDeliveryStockCommandFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliveryCommandLedgerRepository.cs" Link="DeliveryCommandLedgerRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
