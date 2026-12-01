@@ -1,6 +1,6 @@
 /*
  Migration 134: replace TakeLot with a reviewed, complete session-scoped definition.
- Prerequisite: migration 133. Replaces migration 129's source-text patch for TakeLot.
+ Prerequisite: migration 133. Replaces migration 132's source-text patch for TakeLot.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
