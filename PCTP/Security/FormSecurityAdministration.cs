@@ -600,7 +600,7 @@ namespace PCTP.Security
                 title.Appearance.ForeColor = Color.FromArgb(35,75,120);
                 title.SetBounds(22,16,470,28); panel.Controls.Add(title);
                 _type.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-                _type.Properties.Items.AddRange(new object[]{"ALL","SITE","DEPARTMENT","WAREHOUSE","LINE","PROCESS","OWN"});
+                _type.Properties.Items.AddRange(new object[]{"ALL","SITE","AREA","DEPARTMENT","WAREHOUSE","LINE","PROCESS","OWN"});
                 _type.SelectedIndex=1;
                 Add(panel,"Loại phạm vi",_type,58);
                 Add(panel,"Giá trị (* với ALL)",_value,112);
