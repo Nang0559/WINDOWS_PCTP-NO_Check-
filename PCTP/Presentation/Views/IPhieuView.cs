@@ -53,7 +53,7 @@ namespace PCTP.Presentation.Views
         int ShowChonSttTrungMa(DataTable danhSachTrung);
         int ShowChonSttTrungMa(ListView danhSachTrung);
         DeliverySessionSelection PromptDeliverySession(DataTable sessions);
-        void ShowDeliverySessionExecution(IPhieuService service, DeliverySessionContext session);
+        DialogResult ShowDeliverySessionExecution(IPhieuService service, DeliverySessionContext session);
         void ShowKiemTraMaNG(string maHang);
         void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
