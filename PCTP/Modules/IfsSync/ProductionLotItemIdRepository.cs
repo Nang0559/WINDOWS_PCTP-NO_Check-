@@ -21,7 +21,7 @@ namespace PCTP.Modules.IfsSync
     /// <summary>
     /// ItemId5 (5 số của LOT sản xuất 20 ký tự: YYMMDD + ItemId5 + Shift2 + Line3 + Machine4) theo Site + Inventory Part.
     /// Nguồn chuẩn là Bravo B20Item.Id (đã nằm sẵn trong LOT của StockTP / SlotLot). Ghi qua MES.usp_FVN_ProductionLotItemCodeMap_Save
-    /// (migration 120) và MES.usp_FVN_ProductionLotItemId_ImportBravo (migration 121). Permission: MES.IFS_MAP_CENTER (VIEW / EDIT theo Site).
+    /// (migration 120) và MES.usp_FVN_ProductionLotItemId_ImportBravo (migration 121; so khớp cả mã nhà máy / mã bán / mã khách từ migration 122). Permission: MES.IFS_MAP_CENTER (VIEW / EDIT theo Site).
     /// </summary>
     public sealed class ProductionLotItemIdRepository
     {
@@ -51,7 +51,8 @@ ORDER BY StageOrder;", site);
             string site = RequireSite(siteCode);
             AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
             return Query(@"
-SELECT SiteCode, PartNo, Description, CatalogNo, CatalogCount, LegacyItemId5, StockLotItemId5, StockLotItemIdCount,
+SELECT SiteCode, PartNo, Description, CatalogNo, CatalogCount, CustomerCount, CustomerPartNos,
+       LegacyItemId5, StockLotItemId5, StockLotItemIdCount,
        MapStatus, Reason, ModifiedBy, ModifiedAtUtc
 FROM MES.vw_FVN_ProductionLotItemIdStatus
 WHERE SiteCode = @SiteCode

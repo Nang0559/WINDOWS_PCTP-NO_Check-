@@ -111,6 +111,7 @@ namespace PCTP.Modules.IfsSync
             _catalog.Properties.DisplayMember = "CatalogNo";
             _catalog.Properties.Columns.Add(new LookUpColumnInfo("CatalogNo", "CatalogNo", 120));
             _catalog.Properties.Columns.Add(new LookUpColumnInfo("DefaultFactoryPartNo", "IFS mặc định", 160));
+            _catalog.Properties.Columns.Add(new LookUpColumnInfo("CustomerPairs", "Mã khách", 260));
             _catalog.Properties.NullText = "";
             _catalog.Properties.SearchMode = SearchMode.AutoComplete;
             _catalog.Properties.TextEditStyle = TextEditStyles.Standard;
@@ -223,6 +224,7 @@ namespace PCTP.Modules.IfsSync
                 foreach (string pair in new[]
                 {
                     "CatalogNo|CatalogNo (Sales Part)",
+                    "CustomerPairs|Mã khách (CustomerNo: CustomerPartNo)",
                     "FactoryPartNo|Inventory PartNo (nhà máy)",
                     "ItemId5|Item ID LOT (Bravo)",
                     "ItemIdStatus|Trạng thái Item ID",
@@ -239,10 +241,15 @@ namespace PCTP.Modules.IfsSync
                     if (_view.Columns[parts[0]] != null) _view.Columns[parts[0]].Caption = parts[1];
                 }
                 if (_view.Columns["SiteCode"] != null) _view.Columns["SiteCode"].Visible = false;
+                if (_view.Columns["CustomerCount"] != null) _view.Columns["CustomerCount"].Visible = false;
+                // Thứ tự cột = ba tầng mã: Sales Part -> Mã khách -> Inventory Part (nhà máy) -> Item ID LOT.
+                string[] order = { "CatalogNo", "CustomerPairs", "FactoryPartNo", "ItemId5", "ItemIdStatus" };
+                for (int i = 0; i < order.Length; i++)
+                    if (_view.Columns[order[i]] != null) _view.Columns[order[i]].VisibleIndex = i;
                 _view.BestFitColumns();
-                SetStatus("Site " + _site + ": " + table.Rows.Count + " mã mặc định / biến thể. Dòng xanh nhạt là IFS mặc định; dòng vàng cần kiểm tra; ô đỏ nhạt: mã chưa có Item ID LOT.", false);
+                SetStatus("Site " + _site + ": " + table.Rows.Count + " mã mặc định / biến thể. Dòng xanh nhạt là IFS mặc định; dòng vàng cần kiểm tra; ô đỏ nhạt: mã chưa có Item ID LOT. Mã khách lấy từ IFS Sales Part Cross Reference (một mã bán có thể có nhiều khách).", false);
             }
-            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
+            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message + " (cần migration 122).", true); }
         }
 
         private void SetStatus(string message, bool error)

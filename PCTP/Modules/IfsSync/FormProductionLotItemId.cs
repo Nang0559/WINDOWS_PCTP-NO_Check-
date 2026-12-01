@@ -14,7 +14,8 @@ namespace PCTP.Modules.IfsSync
     /// <summary>
     /// ItemId5 của LOT sản xuất 20 ký tự (YYMMDD + ItemId5 + Shift2 + Line3 + Machine4) theo Inventory Part (mã nhà máy) của Site.
     /// ItemId5 = Bravo B20Item.Id (5 số): đúng số này mới dùng lại được các LOT đang có trong StockTP / SlotLot.
-    /// "LẤY ID TỪ BRAVO" chỉ gán mã không mơ hồ (B20Item.Code = mã nhà máy hoặc = mã bán của mã đó); mã còn lại nhập tay kèm lý do.
+    /// Bravo B20Item.Code là mã KHÁCH: "LẤY ID TỪ BRAVO" so cả ba mã (mã nhà máy, mã bán, mã khách trong Sales Part Cross Reference);
+    /// chỉ gán khi mọi mã khớp cùng MỘT B20Item.Id. Khác Id thì bỏ qua và liệt kê các Id; mã còn lại nhập tay kèm lý do.
     /// Permission: MES.IFS_MAP_CENTER (VIEW / EDIT theo Site).
     /// </summary>
     public sealed class FormProductionLotItemId : XtraForm
@@ -191,7 +192,9 @@ namespace PCTP.Modules.IfsSync
                 {
                     if (++shown > 25) { sb.AppendLine("..."); break; }
                     sb.AppendLine(Cell(row, "PartNo") + " [" + Cell(row, "Reason") + "]"
-                        + (Cell(row, "BravoCode").Length > 0 ? " Bravo " + Cell(row, "BravoCode") + " = " + Cell(row, "BravoId") : string.Empty));
+                        + (Cell(row, "CustomerPartNos").Length > 0 ? " mã khách: " + Cell(row, "CustomerPartNos") : string.Empty)
+                        + (Cell(row, "BravoCode").Length > 0 ? " Bravo " + Cell(row, "BravoCode") + " = " + Cell(row, "BravoId") : string.Empty)
+                        + (Cell(row, "Candidates").Length > 0 ? " các Id Bravo khác nhau: " + Cell(row, "Candidates") : string.Empty));
                 }
             }
             return sb.ToString();
@@ -209,6 +212,8 @@ namespace PCTP.Modules.IfsSync
                     "Description|Mô tả",
                     "CatalogNo|CatalogNo (mã bán)",
                     "CatalogCount|Số mã bán",
+                    "CustomerCount|Số mã khách",
+                    "CustomerPartNos|Mã khách (CustomerNo: CustomerPartNo)",
                     "LegacyItemId5|ItemId5 (Bravo)",
                     "StockLotItemId5|ItemId5 trong LOT StockTP",
                     "StockLotItemIdCount|Số ItemId5 trong StockTP",
@@ -235,7 +240,7 @@ namespace PCTP.Modules.IfsSync
                 SetStatus("Site " + _site + ": " + table.Rows.Count + " mã nhà máy, thiếu ItemId5: " + missing + ", lệch LOT StockTP: " + mismatch
                     + ". Dòng vàng thiếu ItemId5; dòng đỏ nhạt khác số đang nằm trong LOT của StockTP.", false);
             }
-            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message + " (cần migration 121).", true); }
+            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message + " (cần migration 121 và 122).", true); }
         }
 
         private void SetStatus(string message, bool error)

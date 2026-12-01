@@ -25,12 +25,15 @@ namespace PCTP.Modules.IfsSync
             return Query(@"
 SELECT v.SiteCode, v.CatalogNo, v.FactoryPartNo, v.MappingSource, v.IsAvailable, v.IsActive, v.Reason,
        v.CreatedBy, v.ModifiedBy, v.UpdatedAtUtc,
+       cc.CustomerPairs,
+       ISNULL(cc.CustomerCount, 0) AS CustomerCount,
        m.LegacyItemId5 AS ItemId5,
        CASE WHEN v.IsAvailable = 1 AND v.IsActive = 1
             THEN CASE WHEN m.LegacyItemId5 IS NULL THEN 'MISSING_ITEM_ID' ELSE 'OK' END
        END AS ItemIdStatus
 FROM MES.vw_FVN_SalesPartInventoryVariantAdmin AS v
 LEFT JOIN MES.FVN_ProductionLotItemCodeMap AS m ON m.SiteCode = v.SiteCode AND m.PartNo = v.FactoryPartNo
+LEFT JOIN MES.vw_FVN_SalesPartCustomerCodes AS cc ON cc.SiteCode = v.SiteCode AND cc.CatalogNo = v.CatalogNo
 WHERE v.SiteCode = @SiteCode
 ORDER BY v.CatalogNo, v.MappingSource, v.FactoryPartNo;", site);
         }
@@ -40,11 +43,12 @@ ORDER BY v.CatalogNo, v.MappingSource, v.FactoryPartNo;", site);
             string site = RequireSite(siteCode);
             AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
             return Query(@"
-SELECT CatalogNo, InventoryPartNo AS DefaultFactoryPartNo
-FROM IFS.FVN_SalesPart
-WHERE SiteCode = @SiteCode AND IsPresentInIfs = 1
-  AND NULLIF(LTRIM(RTRIM(InventoryPartNo)), N'') IS NOT NULL
-ORDER BY CatalogNo;", site);
+SELECT sp.CatalogNo, sp.InventoryPartNo AS DefaultFactoryPartNo, cc.CustomerPairs
+FROM IFS.FVN_SalesPart AS sp
+LEFT JOIN MES.vw_FVN_SalesPartCustomerCodes AS cc ON cc.SiteCode = sp.SiteCode AND cc.CatalogNo = sp.CatalogNo
+WHERE sp.SiteCode = @SiteCode AND sp.IsPresentInIfs = 1
+  AND NULLIF(LTRIM(RTRIM(sp.InventoryPartNo)), N'') IS NOT NULL
+ORDER BY sp.CatalogNo;", site);
         }
 
         public DataTable GetInventoryParts(string siteCode)
