@@ -1,7 +1,9 @@
-# MES canonical inventory cutover — progress register
+# MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed commit: `9a51cf523d1f0b776a2718aa5b9732ac50833cab`
+Last reviewed commit: `a79732651450696762b9899b21f5906bba3f89c9` (current branch HEAD when this register was reviewed)
+
+> **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
 ## Target decision (confirmed)
 
@@ -14,7 +16,7 @@ There is no live inventory data to preserve at this stage. Build the canonical i
 - FIFO chooses LOT by canonical receipt/production receipt/return timestamp; pick allocation distributes the requested quantity across locations.
 - No compatibility stock projection, dual-write, or continued dependency on `FVN_STOCKTP` / `FVN_SlotLot` after final cutover.
 
-## Completed in repository
+## Canonical foundation present in repository (not yet runtime cutover)
 
 | Item | Status | Evidence / commit |
 |---|---|---|
@@ -40,7 +42,7 @@ There is no live inventory data to preserve at this stage. Build the canonical i
 | Old schema/code removal | `FVN_STOCKTP`, `FVN_SlotLot`, old adapters/interfaces/procs/views remain | Remove only after every runtime caller and SQL dependency is migrated; then drop old objects and remove obsolete code |
 | Tests/build | Not run here; remote repository editing only | Build solution, run focused tests and SQL integration against clean FVN_PCTP |
 
-## Cutover gates
+## Runtime migration / cutover gates (not yet passed)
 
 1. All receiving, production, component issue, transfer, delivery, NG, adjustment, return and report paths use canonical MES inventory only.
 2. FIFO allocation returns one LOT candidate with one or more location allocations; sum(location picks) equals requested quantity.
@@ -221,7 +223,7 @@ Important rollout requirement: provision any currently used View snapshot tables
 
 Validation remains pending: no Windows MSBuild compile, SQL Server runtime test, or two-machine VIEW/QR acceptance test was run in this environment.
 
-## Delivery session runtime progression (2026-12-01)
+## Delivery session parallel-path progression (2026-12-01)
 
 | Item | Status | Commit |
 |---|---|---|
@@ -237,5 +239,21 @@ Validation remains pending: no Windows MSBuild compile, SQL Server runtime test,
 | Convert source order DataTable to canonical session lines via explicit part-code resolver | Source committed; not compiled; resolver must be supplied by caller | `81cc4750`, `cb1262f5` |
 | Include adapter in project and expose it from module factory | Source committed; not compiled; legacy loader still not switched | `e126bf66`, `911d7e34` |
 
-This establishes a SQL-side session path from QR scan through FIFO reservation and confirmation without requiring `SlotId` in the new confirmation procedure. The order-to-session adapter and atomic session+line creation are now present, but they do not yet redirect the existing HVN-PGH order loader, View/scanner UI, or legacy 119 caller. The adapter requires the approved customer/catalog/factory part resolver at invocation. Migration 139 requires the caller to supply a session line and quantity; QR format parsing and customer-code-to-factory-part resolution remain in the adapter/UI work. No SQL Server execution, clean-database migration, WinForms build, or integration test has been performed.
+This adds a parallel SQL-side session path from QR scan through FIFO reservation and confirmation without requiring `SlotId` in the new confirmation procedure. It is not yet the active delivery runtime. The order-to-session adapter and atomic session+line creation are now present, but they do not yet redirect the existing HVN-PGH order loader, View/scanner UI, or legacy 119 caller. The adapter requires the approved customer/catalog/factory part resolver at invocation. Migration 139 requires the caller to supply a session line and quantity; QR format parsing and customer-code-to-factory-part resolution remain in the adapter/UI work. No SQL Server execution, clean-database migration, WinForms build, or integration test has been performed.
 
+
+
+## State separation — source vs runtime
+
+| Layer | State |
+|---|---|
+| Canonical inventory SQL migrations 129, 135–141 | Written in repository; **not executed on SQL Server** |
+| C# session repository and order adapter | Source written; **not compiled** |
+| HVN-PGH order load, View/scanner UI, session wiring | Legacy runtime remains active; adapter not called by current loader |
+| Delivery confirm | Still uses legacy migration 119 caller; migration 141 session confirm is not wired into UI |
+| Receiving, issue, transfer, NG, adjustment, reports | Not converted as a complete canonical-only runtime |
+| SQL integration tests / WinForms build | Not run in this environment |
+
+## Migration numbering note
+
+Migration versions 130 and 131 are intentionally unassigned/reserved in this branch. The sequence resumes at 132 because earlier work was numbered and deployed in parallel. Do not renumber existing migrations or infer a missing script; migration ledger and prerequisite checks determine what is applied.
