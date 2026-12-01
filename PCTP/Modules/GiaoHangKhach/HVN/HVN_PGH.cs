@@ -124,6 +124,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         }
 
         public void BindDonHang(DataTable dt) => _phieuGridControl.Bind(dt);
+        public void SetDeliverySessionViewReadOnly(bool readOnly) => _phieuGridControl.SetReadOnly(readOnly);
         public void BindHangThieu(DataTable dt) => _hangThieuControl.Bind(dt);
         public void BindLechIFS(DataTable dt) => _phieuBottomStateControl.BindLech(dt);
         public void BindDocQRCode(DataTable dt) { _docQrControl.Bind(dt); _docQrControl.MoveLastVisible(); }
