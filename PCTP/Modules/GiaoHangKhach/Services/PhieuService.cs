@@ -368,9 +368,9 @@ VALUES
         public bool HasMesDeliveryReady(bool isSP)
         {
             DemandShippingSite("VIEW");
-            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb) return false;
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng) return false;
             string site = AppSettingsSiteContext.Default.SiteCode;
-            string kind = isSP ? "SP" : "NORMAL";
+            string kind = _isGiaoDb ? "DB" : (isSP ? "SP" : "NORMAL");
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new SqlCommand(@"
 SELECT CASE WHEN EXISTS
@@ -392,8 +392,8 @@ SELECT CASE WHEN EXISTS
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
-            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb)
-                throw new InvalidOperationException("Luồng Gear/YMVN, table-order và Giao DB chưa thuộc MES QR lot-taking.");
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng)
+                throw new InvalidOperationException("Luồng Gear/YMVN và table-order chưa thuộc MES QR lot-taking.");
             if (qrStream != "MAIN" && qrStream != "DB")
                 throw new InvalidOperationException("QrStream phải là MAIN hoặc DB.");
             if (deliveryLines == null || deliveryLines.Rows.Count == 0)
@@ -401,7 +401,7 @@ SELECT CASE WHEN EXISTS
 
             string site = AppSettingsSiteContext.Default.SiteCode;
             string customer = _cfg.CustomerNo;
-            string kind = isSP ? "SP" : "NORMAL";
+            string kind = _isGiaoDb || qrStream == "DB" ? "DB" : (isSP ? "SP" : "NORMAL");
             string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, qrStream == "DB"));
             string canonicalQrTable = qrStream == "DB" ? "dbo.FVN_DocQrCodeDb" : "dbo.FVN_DocQrCode";
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
@@ -411,6 +411,11 @@ SELECT CASE WHEN EXISTS
                 {
                     foreach (DataRow line in deliveryLines.Rows)
                     {
+                        // The loaded DB/order grid may include already-delivered rows.
+                        // They are immutable history and must not be claimed a second time.
+                        if (string.Equals(GetText(line, "STATUS"), "OK", StringComparison.OrdinalIgnoreCase)
+                            || !string.IsNullOrWhiteSpace(GetText(line, "LOT")))
+                            continue;
                         int stt = GetIntValue(line, "STT");
                         string customerPart = GetText(line, "MAHANG", "CUSTOMER_PART_NO", "CustomerPartNo");
                         int qty = GetIntValue(line, "SOLUONG", "QTY", "Quantity");
