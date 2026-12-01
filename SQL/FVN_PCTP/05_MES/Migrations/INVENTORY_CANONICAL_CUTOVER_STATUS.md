@@ -203,3 +203,20 @@ This is a safe first cut: it removes startup-time DDL from form construction wit
 The adapter validates required table-name inputs and rejects using the shared TMP table as the View snapshot. It deliberately preserves the existing HVN-PGH repository behavior for compatibility; it does **not** claim to eliminate host-specific tables or runtime DDL. The next migration must replace `EnsureViewTable` and string table-name repository APIs with a persisted `DeliverySessionId` read model, then remove the adapter and legacy snapshot tables after caller/test verification.
 
 Validation: source changes were committed through GitHub. WinForms compilation, SQL Server execution, multi-client behavior, and delivery integration tests have not been run here.
+
+
+## Delivery View runtime DDL removal — source implementation (2026-12-01)
+
+| Item | Status | Commit |
+|---|---|---|
+| Added read-only `ValidateViewTable` repository contract and implementation | Committed | `9d90786d`, `1f294564` |
+| Routed the legacy adapter through validation rather than `EnsureViewTable` | Committed | `a9203d96` |
+| Renamed adapter entry point to `ValidateViewSnapshot` and clarified behavior | Committed | `00c18b53`, `10991b51` |
+| Delegated validation through aggregate `PhieuRepository` | Committed | `54963603` |
+| Added adapter to explicit legacy project compile list | Committed | `6806f087` |
+
+The IFS View order-load path now checks that its configured host-specific snapshot table and template table already exist; it no longer invokes table creation during order loading. Missing snapshot tables produce an actionable provisioning error instead of runtime DDL. The old `EnsureViewTable` API remains for explicit legacy provisioning/other callers and is not deleted yet.
+
+Important rollout requirement: provision any currently used View snapshot tables before deploying this change. Otherwise View order loading will intentionally fail with the missing-table message. This source change does not yet replace the snapshot data model with `DeliverySessionId`, and does not remove the legacy table-name APIs.
+
+Validation remains pending: no Windows MSBuild compile, SQL Server runtime test, or two-machine VIEW/QR acceptance test was run in this environment.
