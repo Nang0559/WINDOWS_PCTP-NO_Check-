@@ -20,6 +20,7 @@ namespace PCTP.Presentation.Views
         void BindDonHang(DataTable dt);
         void SetDeliverySessionViewReadOnly(bool readOnly);
         void ConfigureDeliverySessionViewActionBar();
+        void ConfigureDeliverySessionExecutionActionBar();
         void BindHangThieu(DataTable dt);
         void BindGhepLot(DataTable dt);
         void SetGridCaption(string caption);
