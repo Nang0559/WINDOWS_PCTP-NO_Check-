@@ -135,14 +135,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return BuildResult(context, donHang, new DataTable(), caption, coMaNG, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
             }
 
-            string ifsViewTable = _cfg.Delivery.GetIfsViewTable();
-            string tenBanView = context.MachineRole == MachineRole.DuocBanQR ? _cfg.Delivery.GetTmpTable(isSP) : _tenBan;
-            // Máy VIEW dùng snapshot legacy đã được provision trước; nạp đơn chỉ kiểm tra, không tạo DDL.
-            if (context.MachineRole != MachineRole.DuocBanQR)
-                _legacySnapshot.ValidateViewSnapshot(tenBanView, _cfg.Delivery.GetTmpTable(false));
-            DataTable donHangView = SWLog.Measure("4. LuuVaLoad [IFSView→TMPView]", () => _legacySnapshot.LoadViewSnapshot(ifsViewTable, "Usp_Qrcode_LOAD_PHIEU_DOCQRView2405", donHangIFS, ngayGiaoSP, context.NhaMay, gioFccSP, context.AddNm, tenBanView, docQRTable, ifsViewTable));
-            bool coMaNGView = !_cfg.Delivery.CoGear && _phieuRepo.CheckCoMaNG(tenBanView);
-            return BuildResult(context, donHangView, new DataTable(), caption, coMaNGView, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
+            // VIEW terminal now consumes the source rows directly. Session creation
+            // below resolves each customer code through IFS and replaces this table
+            // with the persisted MES read model. No host snapshot validation/load
+            // is performed on the View order-loading path.
+            return BuildResult(context, donHangIFS, new DataTable(), caption, false,
+                HasRows(sourceResult.Difference), sourceResult.Warning, false);
         }
 
         private OrderLoadResult LoadFromTableOrder(OrderLoadContext context)
