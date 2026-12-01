@@ -688,9 +688,9 @@ namespace PCTP.Infrastructure.Repositories
             bool coGear = false)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-            if (coGear)
+            if (coGear || GetCanonicalQrStream(docQrTable) == "DB")
             {
-                // YMVN/Gear remains on its dedicated legacy workflow; it is not yet a MES delivery command.
+                // YMVN/Gear and Giao DB remain on their dedicated legacy workflows; they are not part of this IFS MP/SP cutover.
                 string legacyGearSql = $"INSERT INTO {QValidated(docQrTable)} " +
                     $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear,SOPHIEU) " +
                     $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
@@ -734,7 +734,7 @@ namespace PCTP.Infrastructure.Repositories
         public void UpdateHVN(DocQRCode item, string docQrTable)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-            if (_cfg.Delivery.CoGear)
+            if (_cfg.Delivery.CoGear || GetCanonicalQrStream(docQrTable) == "DB")
             {
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                     $"UPDATE {QValidated(docQrTable)} SET LOTHVN='{Esc(item.LotHVN)}',MAHANGHVN='{Esc(item.MaHangHVN)}'," +
@@ -806,7 +806,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void UpdateSlHvn(int stt, int slMoi, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear)
+            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_UpdateHvnQty", cn))
@@ -825,7 +825,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void Delete(int stt, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear)
+            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
