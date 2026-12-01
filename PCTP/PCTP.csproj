@@ -598,6 +598,7 @@
     <Compile Include="Modules\IfsSync\FormPartCodeThreeLayer.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Shared\Models\WarehouseAreaInfo.cs" />
     <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
     <Compile Include="Modules\IfsSync\FormProductionLotItemId.cs">
