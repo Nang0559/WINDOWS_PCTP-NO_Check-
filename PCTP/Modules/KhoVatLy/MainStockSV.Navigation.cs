@@ -14,7 +14,7 @@ namespace PCTP.Modules.KhoVatLy
     {
         private void btnRegisterRack_Click(object sender, EventArgs e)
                     {
-                        using (var form = new FormRegisterRack(_warehouseService))
+                        using (var form = new FormRegisterRack(_warehouseService, _selectedAreaCode))
                         {
                             if (form.ShowDialog() != DialogResult.OK) return;
 

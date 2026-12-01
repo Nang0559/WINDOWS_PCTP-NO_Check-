@@ -231,6 +231,8 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuLienKetWorkCenter", "③ Liên kết Work Center IFS ↔ Bộ phận", OpenLienKetWorkCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoChuyenSanXuat", "④ Khai báo chuyền sản xuất theo Site", OpenKhaiBaoChuyenSanXuat));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse: Map Kho PCTP ↔ Kho IFS + Location IFS", OpenWarehouseIfsMap));
+            // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseAreaSetup", "⑤b Khu vực (Area): gán Kho vào PART / WIP / FG", OpenWarehouseAreaSetup));
             // Khai báo Slot (MES) nào là kho PART / WIP; Location IFS đã chọn ở cấp Kho (bước ⑤, IFS không có Rack / Slot): điều kiện để Kiểm kê hàng về có Slot nhập kho.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSlotMesLocation", "⑥ Map Slot kho MES ↔ Vùng PART / WIP", OpenSlotMesLocation));
 
@@ -350,6 +352,7 @@ namespace PCTP
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
+                ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
                 ["menuNhanLinhKien"] = "WAREHOUSE.COMPONENT_RECEIPT",
                 ["menuUploadKeHoachSanXuat"] = "MES.PLAN_UPLOAD",
@@ -712,6 +715,7 @@ namespace PCTP
             if (string.IsNullOrWhiteSpace(title)) return null;
             if (title.IndexOf("Trung tâm đồng bộ", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.IFS_MAP_CENTER";
             if (title.IndexOf("Map Kho PCTP", StringComparison.OrdinalIgnoreCase) >= 0) return "WAREHOUSE.WAREHOUSE_IFS_MAP";
+            if (title.IndexOf("Khu vực (Area)", StringComparison.OrdinalIgnoreCase) >= 0) return "WAREHOUSE.WAREHOUSE_IFS_MAP";
             if (title.IndexOf("Map Slot", StringComparison.OrdinalIgnoreCase) >= 0) return "WAREHOUSE.SLOT_MES_LOCATION";
             if (title.IndexOf("Kho linh kiện", StringComparison.OrdinalIgnoreCase) >= 0) return "WAREHOUSE.COMPONENT_STOCK";
             if (title.IndexOf("Điều hành sản xuất", StringComparison.OrdinalIgnoreCase) >= 0) return "MES.PRODUCTION_EXECUTION";
@@ -858,6 +862,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormWarehouseIfsMap(site),
                     "WarehouseIfsMap:" + site);
             }, "Map Kho PCTP ↔ Kho IFS");
+        }
+
+        /// <summary>Khu vực (Area) PART / WIP / FG của một Site: gán Kho vào khu vực. Quyền WAREHOUSE.WAREHOUSE_IFS_MAP (VIEW xem / EDIT gán + SITE).</summary>
+        private void OpenWarehouseAreaSetup(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("WAREHOUSE.WAREHOUSE_IFS_MAP");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormWarehouseAreaSetup(site),
+                    "WarehouseAreaSetup:" + site);
+            }, "Khu vực (Area): gán Kho vào PART / WIP / FG");
         }
 
         private void OpenNhanLinhKien(object sender, EventArgs e)

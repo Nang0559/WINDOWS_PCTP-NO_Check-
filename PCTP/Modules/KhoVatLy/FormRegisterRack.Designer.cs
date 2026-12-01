@@ -54,7 +54,7 @@
             // 
             // labelControl1
             // 
-            this.labelControl1.Location = new System.Drawing.Point(72, 102);
+            this.labelControl1.Location = new System.Drawing.Point(72, 138);
             this.labelControl1.Name = "labelControl1";
             this.labelControl1.Size = new System.Drawing.Size(54, 16);
             this.labelControl1.TabIndex = 0;
@@ -62,14 +62,14 @@
             // 
             // txtRackName
             // 
-            this.txtRackName.Location = new System.Drawing.Point(176, 102);
+            this.txtRackName.Location = new System.Drawing.Point(176, 138);
             this.txtRackName.Name = "txtRackName";
             this.txtRackName.Size = new System.Drawing.Size(332, 22);
             this.txtRackName.TabIndex = 1;
             // 
             // labelControl2
             // 
-            this.labelControl2.Location = new System.Drawing.Point(72, 145);
+            this.labelControl2.Location = new System.Drawing.Point(72, 181);
             this.labelControl2.Name = "labelControl2";
             this.labelControl2.Size = new System.Drawing.Size(80, 16);
             this.labelControl2.TabIndex = 0;
@@ -82,7 +82,7 @@
             0,
             0,
             0});
-            this.spinSlotCount.Location = new System.Drawing.Point(176, 137);
+            this.spinSlotCount.Location = new System.Drawing.Point(176, 173);
             this.spinSlotCount.Name = "spinSlotCount";
             this.spinSlotCount.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
             new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
@@ -101,7 +101,7 @@
             // 
             // btnOK
             // 
-            this.btnOK.Location = new System.Drawing.Point(83, 285);
+            this.btnOK.Location = new System.Drawing.Point(83, 321);
             this.btnOK.Name = "btnOK";
             this.btnOK.Size = new System.Drawing.Size(124, 31);
             this.btnOK.TabIndex = 3;
@@ -110,7 +110,7 @@
             // 
             // btnCancel
             // 
-            this.btnCancel.Location = new System.Drawing.Point(413, 285);
+            this.btnCancel.Location = new System.Drawing.Point(413, 321);
             this.btnCancel.Name = "btnCancel";
             this.btnCancel.Size = new System.Drawing.Size(124, 31);
             this.btnCancel.TabIndex = 3;
@@ -129,7 +129,7 @@
             // 
             // labelControl4
             // 
-            this.labelControl4.Location = new System.Drawing.Point(72, 66);
+            this.labelControl4.Location = new System.Drawing.Point(72, 102);
             this.labelControl4.Name = "labelControl4";
             this.labelControl4.Size = new System.Drawing.Size(92, 16);
             this.labelControl4.TabIndex = 0;
@@ -139,7 +139,7 @@
             // 
             this.lblWarehouseInfo.Appearance.ForeColor = System.Drawing.Color.FromArgb(70, 85, 100);
             this.lblWarehouseInfo.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
-            this.lblWarehouseInfo.Location = new System.Drawing.Point(72, 222);
+            this.lblWarehouseInfo.Location = new System.Drawing.Point(72, 258);
             this.lblWarehouseInfo.Name = "lblWarehouseInfo";
             this.lblWarehouseInfo.Size = new System.Drawing.Size(436, 40);
             this.lblWarehouseInfo.TabIndex = 5;
@@ -147,7 +147,7 @@
             // 
             // lookWarehouse
             // 
-            this.lookWarehouse.Location = new System.Drawing.Point(176, 69);
+            this.lookWarehouse.Location = new System.Drawing.Point(176, 105);
             this.lookWarehouse.Name = "lookWarehouse";
             this.lookWarehouse.Size = new System.Drawing.Size(332, 22);
             this.lookWarehouse.TabIndex = 6;
@@ -155,7 +155,7 @@
             // 
             // labelControl5
             // 
-            this.labelControl5.Location = new System.Drawing.Point(72, 181);
+            this.labelControl5.Location = new System.Drawing.Point(72, 217);
             this.labelControl5.Name = "labelControl5";
             this.labelControl5.Size = new System.Drawing.Size(87, 16);
             this.labelControl5.TabIndex = 0;
@@ -168,7 +168,7 @@
             0,
             0,
             0});
-            this.spinRowCount.Location = new System.Drawing.Point(176, 173);
+            this.spinRowCount.Location = new System.Drawing.Point(176, 209);
             this.spinRowCount.Name = "spinRowCount";
             this.spinRowCount.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
             new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
@@ -187,7 +187,7 @@
             // 
             // labelControl6
             // 
-            this.labelControl6.Location = new System.Drawing.Point(315, 181);
+            this.labelControl6.Location = new System.Drawing.Point(315, 217);
             this.labelControl6.Name = "labelControl6";
             this.labelControl6.Size = new System.Drawing.Size(77, 16);
             this.labelControl6.TabIndex = 0;
@@ -200,7 +200,7 @@
             0,
             0,
             0});
-            this.spinColumnCount.Location = new System.Drawing.Point(413, 173);
+            this.spinColumnCount.Location = new System.Drawing.Point(413, 209);
             this.spinColumnCount.Name = "spinColumnCount";
             this.spinColumnCount.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
             new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
@@ -219,7 +219,7 @@
             // 
             // labelControl7
             // 
-            this.labelControl7.Location = new System.Drawing.Point(312, 145);
+            this.labelControl7.Location = new System.Drawing.Point(312, 181);
             this.labelControl7.Name = "labelControl7";
             this.labelControl7.Size = new System.Drawing.Size(105, 16);
             this.labelControl7.TabIndex = 0;
@@ -232,7 +232,7 @@
             0,
             0,
             0});
-            this.spinCapacity.Location = new System.Drawing.Point(436, 137);
+            this.spinCapacity.Location = new System.Drawing.Point(436, 173);
             this.spinCapacity.Name = "spinCapacity";
             this.spinCapacity.Properties.Buttons.AddRange(new DevExpress.XtraEditors.Controls.EditorButton[] {
             new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
@@ -253,7 +253,7 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(640, 340);
+            this.ClientSize = new System.Drawing.Size(640, 376);
             this.Controls.Add(this.lookWarehouse);
             this.Controls.Add(this.lblWarehouseInfo);
             this.Controls.Add(this.labelControl3);

@@ -26,6 +26,11 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/085_IFS_WarehouseMapAndMapCenter.sql" Link="085_IFS_WarehouseMapAndMapCenter.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/086_IFS_LocationPerWarehouse.sql" Link="086_IFS_LocationPerWarehouse.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormWarehouseIfsMap.cs" Link="FormWarehouseIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormWarehouseAreaSetup.cs" Link="FormWarehouseAreaSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/FormRegisterRack.cs" Link="FormRegisterRack.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/FormRegisterRack.Designer.cs" Link="FormRegisterRack.Designer.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoVatLy/MainStockSV.Navigation.cs" Link="MainStockSV.Navigation.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoCore/Repositories/WarehouseRepository.cs" Link="WarehouseRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/IfsMapCenterRepository.cs" Link="IfsMapCenterRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="src/ISiteContext.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Repository/NoiBoLookupRepository.cs" Link="src/NoiBoLookupRepository.cs" CopyToOutputDirectory="PreserveNewest" />

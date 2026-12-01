@@ -203,10 +203,11 @@ namespace PCTP.Modules.KhoVatLy.Repository
         public DataTable GetWarehouseOptions()
         {
             const string sql = @"
-            SELECT w.WarehouseId, w.Name, w.IfsWarehouseCode, w.IfsLocationNo,
+            SELECT w.WarehouseId, w.Name, w.IfsWarehouseCode, w.IfsLocationNo, w.AreaCode, a.AreaName,
                    (SELECT COUNT(1) FROM dbo.FVN_Rack r
                      WHERE r.SiteCode = w.SiteCode AND r.WarehouseId = w.WarehouseId AND r.IsActive = 1) AS RackCount
             FROM dbo.FVN_Warehouse w
+            LEFT JOIN dbo.FVN_Area a ON a.SiteCode = w.SiteCode AND a.AreaCode = w.AreaCode
             WHERE w.SiteCode = @site AND w.IsActive = 1
             ORDER BY w.Name;";
             return LoadData(sql, SiteParam());
