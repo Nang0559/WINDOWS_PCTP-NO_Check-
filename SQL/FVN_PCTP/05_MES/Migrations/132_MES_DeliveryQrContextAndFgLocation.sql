@@ -124,7 +124,8 @@ BEGIN
             SET @insertNew=REPLACE(@insertNew,
                 N'@DeliveryKind NOT IN (''NORMAL'',''SP'')',
                 N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
-        ELSE IF CHARINDEX(N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',@insertNew)>0
+        ELSE IF CHARINDEX(N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',@insertNew)=0
+            AND CHARINDEX(N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',@insertNew)>0
             SET @insertNew=REPLACE(@insertNew,
                 N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',
                 N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
