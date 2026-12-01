@@ -23,6 +23,10 @@ public sealed class DeliverySessionViewWiringContractTests
         Assert.Contains("INNER JOIN MES.FVN_DeliveryCustomerProfile", sql);
         Assert.Contains("WHERE p.IsActive=1", sql);
         Assert.Contains("DENY ALTER ON OBJECT::MES.FVN_DeliveryCustomerProfileAudit TO public", sql);
+        string profileSql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "142_MES_TypedDeliveryCustomerProfile.sql"));
+        Assert.Contains("PRIMARY KEY(SiteCode,CustomerNo,DeliveryMode,OrderSource)", profileSql);
+        Assert.Contains("@OrderSource varchar(20)", profileSql);
+        Assert.Contains("MES.vFVN_DeliveryCustomerProfile_Active", profileSql);
     }
 
     [Fact]
