@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
+using PCTP.Shared.Models;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -18,6 +19,7 @@ namespace PCTP.Modules.IfsSync
         private readonly IIfsMapCenterRepository _repository;
         private readonly TextEdit _txtSite = new TextEdit();
         private readonly LookUpEdit _lookIfsWarehouse = new LookUpEdit();
+        private readonly LookUpEdit _lookArea = new LookUpEdit();
         private readonly LookUpEdit _lookLocation = new LookUpEdit();
         private readonly TextEdit _txtName = new TextEdit();
         private readonly LabelControl _hint = new LabelControl();
@@ -25,6 +27,7 @@ namespace PCTP.Modules.IfsSync
 
         public int CreatedWarehouseId { get; private set; }
         public string CreatedWarehouseName { get; private set; }
+        public string AreaCode => Convert.ToString(_lookArea.EditValue);
 
         public FormWarehouseCreate(string siteCode, IIfsMapCenterRepository repository)
         {
@@ -36,7 +39,7 @@ namespace PCTP.Modules.IfsSync
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(560, 300);
+            ClientSize = new Size(560, 340);
             BuildUi();
             Load += (s, e) => LoadLists();
         }
@@ -50,37 +53,56 @@ namespace PCTP.Modules.IfsSync
             _txtSite.Properties.ReadOnly = true;
             Controls.Add(_txtSite);
 
-            Controls.Add(new LabelControl { Text = "Kho IFS (bắt buộc)", Left = labelLeft, Top = 62 });
-            _lookIfsWarehouse.Left = editLeft; _lookIfsWarehouse.Top = 58; _lookIfsWarehouse.Width = editWidth;
+            Controls.Add(new LabelControl { Text = "Khu vực (bắt buộc)", Left = labelLeft, Top = 62 });
+            _lookArea.Left = editLeft; _lookArea.Top = 58; _lookArea.Width = editWidth;
+            _lookArea.Properties.NullText = string.Empty;
+            _lookArea.Properties.ShowHeader = false;
+            _lookArea.Properties.SearchMode = SearchMode.AutoComplete;
+            var areaList = new DataTable();
+            areaList.Columns.Add("AreaCode", typeof(string));
+            areaList.Columns.Add("AreaName", typeof(string));
+            areaList.Rows.Add("PART", "Kho linh kiện");
+            areaList.Rows.Add("WIP", "Kho sản xuất");
+            areaList.Rows.Add("FG", "Kho thành phẩm");
+            _lookArea.Properties.DataSource = areaList;
+            _lookArea.Properties.ValueMember = "AreaCode";
+            _lookArea.Properties.DisplayMember = "AreaName";
+            _lookArea.Properties.Columns.Clear();
+            _lookArea.Properties.Columns.Add(new LookUpColumnInfo("AreaName", "Khu vực"));
+            _lookArea.EditValue = "FG";
+            Controls.Add(_lookArea);
+
+            Controls.Add(new LabelControl { Text = "Kho IFS (bắt buộc)", Left = labelLeft, Top = 102 });
+            _lookIfsWarehouse.Left = editLeft; _lookIfsWarehouse.Top = 98; _lookIfsWarehouse.Width = editWidth;
             _lookIfsWarehouse.Properties.NullText = string.Empty;
             _lookIfsWarehouse.Properties.ShowHeader = false;
             _lookIfsWarehouse.Properties.SearchMode = SearchMode.AutoComplete;
             _lookIfsWarehouse.EditValueChanged += (s, e) => OnIfsWarehouseChanged();
             Controls.Add(_lookIfsWarehouse);
 
-            Controls.Add(new LabelControl { Text = "Location IFS của Kho", Left = labelLeft, Top = 102 });
-            _lookLocation.Left = editLeft; _lookLocation.Top = 98; _lookLocation.Width = editWidth;
+            Controls.Add(new LabelControl { Text = "Location IFS của Kho", Left = labelLeft, Top = 142 });
+            _lookLocation.Left = editLeft; _lookLocation.Top = 138; _lookLocation.Width = editWidth;
             _lookLocation.Properties.NullText = string.Empty;
             _lookLocation.Properties.ShowHeader = false;
             _lookLocation.Properties.SearchMode = SearchMode.AutoComplete;
             Controls.Add(_lookLocation);
 
-            Controls.Add(new LabelControl { Text = "Tên Kho PCTP", Left = labelLeft, Top = 142 });
-            _txtName.Left = editLeft; _txtName.Top = 138; _txtName.Width = editWidth;
+            Controls.Add(new LabelControl { Text = "Tên Kho PCTP", Left = labelLeft, Top = 182 });
+            _txtName.Left = editLeft; _txtName.Top = 178; _txtName.Width = editWidth;
             _txtName.Properties.MaxLength = 200;
             _txtName.EditValueChanged += (s, e) => { if (_txtName.ContainsFocus) _nameEditedByUser = true; };
             Controls.Add(_txtName);
 
-            _hint.Left = labelLeft; _hint.Top = 180; _hint.Width = 528; _hint.Height = 56;
+            _hint.Left = labelLeft; _hint.Top = 220; _hint.Width = 528; _hint.Height = 56;
             _hint.AutoSizeMode = LabelAutoSizeMode.None;
             _hint.Appearance.ForeColor = Color.FromArgb(70, 85, 100);
             _hint.Text = "Kho gắn đúng một Kho IFS của Site; Location chọn trong các Location của Kho IFS đó (có thể chọn sau ở màn Map Kho). "
                        + "Rack / Slot khai báo ở màn Đăng ký Rack, chọn Kho đã khai báo ở đây.";
             Controls.Add(_hint);
 
-            var ok = new SimpleButton { Text = "TẠO KHO", Left = 330, Top = 252, Width = 100, Height = 30 };
+            var ok = new SimpleButton { Text = "TẠO KHO", Left = 330, Top = 292, Width = 100, Height = 30 };
             ok.Click += (s, e) => Save();
-            var cancel = new SimpleButton { Text = "HỦY", Left = 444, Top = 252, Width = 100, Height = 30, DialogResult = DialogResult.Cancel };
+            var cancel = new SimpleButton { Text = "HỦY", Left = 444, Top = 292, Width = 100, Height = 30, DialogResult = DialogResult.Cancel };
             Controls.Add(ok);
             Controls.Add(cancel);
             AcceptButton = ok;
@@ -181,7 +203,14 @@ namespace PCTP.Modules.IfsSync
             string location = _lookLocation.EditValue == null ? null : Convert.ToString(_lookLocation.EditValue);
             try
             {
-                CreatedWarehouseId = _repository.CreateWarehouse(_site, name, ifsCode, location);
+                string area = AreaCode;
+                if (area != "PART" && area != "WIP" && area != "FG")
+                {
+                    XtraMessageBox.Show(this, "Chọn khu vực kho (PART / WIP / FG).", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _lookArea.Focus();
+                    return;
+                }
+                CreatedWarehouseId = _repository.CreateWarehouse(_site, name, area, ifsCode, location);
                 CreatedWarehouseName = name;
                 DialogResult = DialogResult.OK;
                 Close();
