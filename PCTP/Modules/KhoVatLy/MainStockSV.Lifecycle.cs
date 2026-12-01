@@ -19,8 +19,8 @@ namespace PCTP.Modules.KhoVatLy
             await _waitForm.RunAsync(async () =>
             {
                 InitCanvasSettings();
-                InitPEditInput();
                 await LoadAllWarehouses();
+                InitPEditInput(forceRefresh: true);
             }, "Đang tải cấu trúc kho...");
 
             this.WindowState = FormWindowState.Maximized;
@@ -45,8 +45,8 @@ namespace PCTP.Modules.KhoVatLy
 
         public async void OnSlotUpdated()
         {
-            InitPEditInput(forceRefresh: true);
             await LoadAllWarehouses();
+            InitPEditInput(forceRefresh: true);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
