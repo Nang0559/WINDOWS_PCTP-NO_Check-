@@ -837,7 +837,8 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.Parameters.Add("@qty", SqlDbType.Int).Value = slMoi;
                             cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
-                            cmd.ExecuteNonQuery();
+                            if (cmd.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException("Không cập nhật được số lượng QR legacy.");
                         }
                         tx.Commit();
                     }
