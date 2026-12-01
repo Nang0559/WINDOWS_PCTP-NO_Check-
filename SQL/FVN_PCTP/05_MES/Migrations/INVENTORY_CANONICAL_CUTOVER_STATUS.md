@@ -231,6 +231,8 @@ Validation remains pending: no Windows MSBuild compile, SQL Server runtime test,
 | Add location-native posting adapter and read-only Preflight | Source committed; SQL not run | `208167c8`, `4bb1c7d2`, `7e432c30` |
 | Confirm by session: release reservation, post canonical ISSUE, persist transaction ID, close session atomically | Source committed; SQL not run | `ac54194c`, `f022c323` |
 | Typed C# repository API for scan/reserve, preflight, confirm, and multi-result read | Source committed; not compiled | `4f964d50`, `9d9d34a8` |
+| Expose the typed delivery-session repository through `GiaoHangKhachModuleFactory.Module` | Source committed; not compiled; existing UI does not yet call it | `aa70e6d1` |
+| Validate QR/user/station input lengths before SQL binding | Source committed; not compiled | `5ad55338` |
 
 This establishes a SQL-side session path from QR scan through FIFO reservation and confirmation without requiring `SlotId` in the new confirmation procedure. It does not yet redirect the existing HVN-PGH order loader, View/scanner UI, or legacy 119 caller. Migration 139 requires the caller to supply a session line and quantity; QR format parsing and customer-code-to-factory-part resolution remain in the adapter/UI work. No SQL Server execution, clean-database migration, WinForms build, or integration test has been performed.
 
