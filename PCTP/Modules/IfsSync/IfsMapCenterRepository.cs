@@ -37,7 +37,7 @@ namespace PCTP.Modules.IfsSync
         DataTable GetSiteInfo(string siteCode);
 
         /// <summary>Tạo Kho PCTP gắn Site + Kho IFS (bắt buộc) + Location IFS (tùy chọn) trong một transaction (MES.usp_FVN_Warehouse_Create, migration 126). Trả về WarehouseId mới.</summary>
-        int CreateWarehouse(string siteCode, string warehouseName, string ifsWarehouseCode, string locationNo);
+        int CreateWarehouse(string siteCode, string warehouseName, string areaCode, string ifsWarehouseCode, string locationNo);
 
         /// <summary>Công đoạn DÙNG CHUNG toàn công ty (SUPPLIER, CUSTOMER) - không thuộc Site: Total / Mapped / Pending (migration 090).</summary>
         DataTable GetMasterHub();
@@ -224,7 +224,7 @@ FROM dbo.vFVN_Site
 WHERE SiteCode = @SiteCode;", site);
         }
 
-        public int CreateWarehouse(string siteCode, string warehouseName, string ifsWarehouseCode, string locationNo)
+        public int CreateWarehouse(string siteCode, string warehouseName, string areaCode, string ifsWarehouseCode, string locationNo)
         {
             string site = RequireSite(siteCode);
             string actor = AuthorizationGuard.DemandActionAndScope(WarehouseMapFunctionCode, "EDIT", "SITE", site, site).ActorCode;
@@ -233,6 +233,7 @@ WHERE SiteCode = @SiteCode;", site);
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@Name", SqlDbType.NVarChar, 200).Value = (warehouseName ?? string.Empty).Trim();
+                cmd.Parameters.Add("@AreaCode", SqlDbType.VarChar, 8).Value = (areaCode ?? string.Empty).Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@IfsWarehouseCode", SqlDbType.NVarChar, 60).Value =
                     string.IsNullOrWhiteSpace(ifsWarehouseCode) ? (object)DBNull.Value : ifsWarehouseCode.Trim();
                 cmd.Parameters.Add("@LocationNo", SqlDbType.NVarChar, 100).Value =
