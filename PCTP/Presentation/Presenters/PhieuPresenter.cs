@@ -48,9 +48,31 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnDeliverySessionViewRequested(object sender, EventArgs e)
         {
+            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+            string mode = isSp ? "SP" : "MP";
             if (_c.IsBanQR)
             {
-                _v.ShowWarning("Không mở View session khi máy đang giữ phiên quét QR. Hoàn tất hoặc thoát phiên QR trước.");
+                // QR station opens the persisted execution form. It does not
+                // route scan/confirm through legacy DOCQR/TMP or CapNhapKho.
+                DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession
+                    ?? _c.PhieuSvc.LatestLoadedDeliverySession;
+                if (execution == null)
+                {
+                    DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                    var executionSelection = _v.PromptDeliverySession(executionSessions);
+                    if (executionSelection == null) return;
+                    execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
+                        executionSelection.SiteCode, executionSelection.CustomerNo,
+                        executionSelection.DeliveryMode, executionSelection.SessionDate);
+                    _c.ActiveDeliveryExecutionSession = execution;
+                }
+                if (execution.SessionDate.Date != _v.SelectedDate.Date
+                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
+                {
+                    _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
+                    return;
+                }
+                _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
                 return;
             }
 
@@ -69,8 +91,6 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
-            string mode = isSp ? "SP" : "MP";
             DataTable sessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
             var selection = _v.PromptDeliverySession(sessions);
             if (selection == null) return;
