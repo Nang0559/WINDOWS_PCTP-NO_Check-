@@ -107,11 +107,11 @@ BEGIN
                          OR TRY_CONVERT(date,NGAYGIAO,23)=@date);
 
       IF NOT EXISTS(SELECT 1 FROM #OrderRows)
-          THROW 52183,N'Không có dòng đơn giao trong IFS snapshot theo Site/Customer/Date đã chọn.',1;
+          THROW 52183,N''Không có dòng đơn giao trong IFS snapshot theo Site/Customer/Date đã chọn.'',1;
       IF EXISTS(SELECT 1 FROM #OrderRows
                 WHERE SOLUONG IS NULL OR SOLUONG<=0 OR SOLUONG<>CONVERT(decimal(18,4),TRY_CONVERT(int,SOLUONG))
                    OR TRY_CONVERT(int,SOLUONG) IS NULL)
-          THROW 52184,N'Số lượng IFS phải là số nguyên dương theo đơn vị kho; cần xử lý quy đổi trước khi nạp.',1;
+          THROW 52184,N''Số lượng IFS phải là số nguyên dương theo đơn vị kho; cần xử lý quy đổi trước khi nạp.'',1;
       IF EXISTS(SELECT 1 FROM #OrderRows
                 WHERE LEN(ISNULL(CUA,N''))>50 OR LEN(ISNULL(TRUYEN,N''))>50
                    OR LEN(ISNULL(MAHANG,N''))>100 OR LEN(ISNULL(TENHANG,N''))>100
@@ -122,14 +122,14 @@ BEGIN
                    OR (NULLIF(LTRIM(RTRIM(ADDNM)),N'''') IS NOT NULL AND TRY_CONVERT(int,ADDNM) IS NULL)
                    OR (NULLIF(LTRIM(RTRIM(HOP)),N'''') IS NOT NULL AND TRY_CONVERT(int,HOP) IS NULL)
                    )
-          THROW 52198,N'IFS snapshot có trường vượt độ dài staging hoặc ADDNM/HOP không hợp lệ; không nạp dữ liệu bị cắt.',1;
+          THROW 52198,N''IFS snapshot có trường vượt độ dài staging hoặc ADDNM/HOP không hợp lệ; không nạp dữ liệu bị cắt.'',1;
 
       BEGIN TRY
           BEGIN TRANSACTION;
           IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH (UPDLOCK,HOLDLOCK)
                     WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
                       AND ISNULL(STATUS,N''NG'')<>N''OK'')
-              THROW 52185,N'Phiên giao hàng cũ còn dòng chưa xác nhận; không ghi đè dữ liệu đang quét.',1;
+              THROW 52185,N''Phiên giao hàng cũ còn dòng chưa xác nhận; không ghi đè dữ liệu đang quét.'',1;
 
           DELETE dbo.FVN_DeliveryTmpLine
           WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
@@ -147,7 +147,7 @@ BEGIN
                  TRY_CONVERT(int,ADDNM),TRY_CONVERT(int,HOP),N''NG'',NOTE,PO_NO,PO_ITEM,NULL,CATALOG_NO,NULL
           FROM #OrderRows
           WHERE NULLIF(LTRIM(RTRIM(MAHANG)),N'''') IS NOT NULL;
-          IF @@ROWCOUNT=0 THROW 52186,N'Không có dòng có CustomerPartNo hợp lệ để nạp.',1;
+          IF @@ROWCOUNT=0 THROW 52186,N''Không có dòng có CustomerPartNo hợp lệ để nạp.'',1;
           COMMIT TRANSACTION;
       END TRY
       BEGIN CATCH
