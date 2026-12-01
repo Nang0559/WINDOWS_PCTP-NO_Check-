@@ -48,6 +48,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IStockMovementService _stockMovement;
         private readonly DeliverySessionViewClient _deliverySessionViewClient;
         private readonly DeliverySessionLoadCoordinator _deliverySessionLoadCoordinator;
+        private readonly DeliverySessionReadModelRepository _deliverySessionRepository;
         public DeliverySessionContext LatestLoadedDeliverySession { get; private set; }
         private bool _isBanQR;
         private bool _isLoaiSP;
@@ -56,7 +57,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private DataTable _ifsDataCache;
         private string _ifsLoadWarning;
 
-        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null, DeliverySessionLoadCoordinator deliverySessionLoadCoordinator = null)
+        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null, DeliverySessionLoadCoordinator deliverySessionLoadCoordinator = null, DeliverySessionReadModelRepository deliverySessionRepository = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
@@ -67,6 +68,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _stockMovement = stockMovement;
             _deliverySessionViewClient = deliverySessionViewClient;
             _deliverySessionLoadCoordinator = deliverySessionLoadCoordinator;
+            _deliverySessionRepository = deliverySessionRepository;
             _isMayBanQR = isMayBanQR;
             _tableOrderRepo = tableOrderRepo ?? throw new ArgumentNullException(nameof(tableOrderRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
@@ -113,6 +115,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (_deliverySessionViewClient == null)
                 throw new InvalidOperationException("DeliverySessionViewClient chưa được cấu hình.");
             return _deliverySessionViewClient.Load(session);
+        }
+
+        public DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode)
+        {
+            DemandShippingSite("VIEW");
+            if (_deliverySessionRepository == null)
+                throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.ListSessions(
+                AppSettingsSiteContext.Default.SiteCode, _cfg.CustomerNo, sessionDate, deliveryMode);
         }
 
         private string GetDocQrTableActive(bool isSP) => _cfg.Delivery.GetDocQRTable(isSP, _isGiaoDb);
