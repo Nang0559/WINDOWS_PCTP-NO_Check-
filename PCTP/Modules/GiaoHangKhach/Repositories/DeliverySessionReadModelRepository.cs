@@ -20,13 +20,13 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _db = db ?? throw new ArgumentNullException(nameof(db));
         }
 
-        public Guid CreateSession(string siteCode, string customerNo, string deliveryKind,
+        public Guid CreateSession(string siteCode, string customerNo, string deliveryMode,
             string orderSource, DateTime sessionDate, string deliveryHour, string actor)
         {
             DataTable result = _db.ExecuteStoredProcedure("MES.usp_FVN_DeliverySession_Create",
                 new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode },
                 new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo },
-                new SqlParameter("@DeliveryKind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                new SqlParameter("@DeliveryMode", SqlDbType.VarChar, 20) { Value = deliveryMode },
                 new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
                 new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
                 new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value },
@@ -53,11 +53,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         }
 
         public DeliverySessionContext CreateSessionContext(string siteCode, string customerNo,
-            string deliveryKind, string orderSource, DateTime sessionDate, string deliveryHour, string actor)
+            string deliveryMode, string orderSource, DateTime sessionDate, string deliveryHour, string actor)
         {
-            Guid id = CreateSession(siteCode, customerNo, deliveryKind, orderSource,
+            Guid id = CreateSession(siteCode, customerNo, deliveryMode, orderSource,
                 sessionDate, deliveryHour, actor);
-            return new DeliverySessionContext(id, siteCode, customerNo, deliveryKind, sessionDate);
+            return new DeliverySessionContext(id, siteCode, customerNo, deliveryMode, sessionDate);
         }
 
         public void ReplaceLines(DeliverySessionContext session, DataTable lines, string actor)
@@ -164,7 +164,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// This prevents an orphan OPEN session when line validation fails.
         /// </summary>
         public DeliverySessionContext CreateSessionWithLines(string siteCode, string customerNo,
-            string deliveryKind, string orderSource, DateTime sessionDate, string deliveryHour,
+            string deliveryMode, string orderSource, DateTime sessionDate, string deliveryHour,
             string actor, DataTable lines)
         {
             if (lines == null) throw new ArgumentNullException(nameof(lines));
@@ -187,7 +187,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                             "MES.usp_FVN_DeliverySession_Create",
                             new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
                             new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
-                            new SqlParameter("@DeliveryKind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                            new SqlParameter("@DeliveryMode", SqlDbType.VarChar, 20) { Value = deliveryMode },
                             new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
                             new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
                             new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor.Trim() },
@@ -220,7 +220,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             }
 
             return new DeliverySessionContext(sessionId, siteCode, customerNo,
-                deliveryKind, sessionDate);
+                deliveryMode, sessionDate);
         }
 
         public DataTable LoadReadModel(Guid deliverySessionId)
