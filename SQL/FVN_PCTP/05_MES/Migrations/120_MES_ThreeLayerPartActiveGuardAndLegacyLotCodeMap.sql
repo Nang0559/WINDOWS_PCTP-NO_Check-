@@ -19,6 +19,8 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='119
     THROW 55403, 'Migration 119 must be applied before 120.', 1;
 IF OBJECT_ID(N'IFS.FVN_InventoryPart',N'U') IS NULL
     THROW 55404, 'IFS.FVN_InventoryPart is missing.', 1;
+IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='120')
+    RETURN;
 GO
 
 /* IFS Sales Part is selectable only when its IFS active indicator says active.
@@ -28,38 +30,64 @@ DECLARE @fn nvarchar(max), @patched nvarchar(max);
 SET @fn = OBJECT_DEFINITION(OBJECT_ID(N'MES.fn_FVN_StockPartCandidates', N'IF'));
 IF @fn IS NULL THROW 55405, 'MES.fn_FVN_StockPartCandidates is missing; apply migration 106 first.', 1;
 
-SET @patched = REPLACE
-(
-    @fn,
-    N'sp.IsPresentInIfs = 1',
-    N'sp.IsPresentInIfs = 1
+IF CHARINDEX(N'ISNULL(sp.ActivePart', @fn)=0
+BEGIN
+    SET @patched = REPLACE
+    (
+        @fn,
+        N'sp.IsPresentInIfs = 1',
+        N'sp.IsPresentInIfs = 1
           AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart, N'''')))) IN (N''Y'', N''YES'', N''1'', N''TRUE'', N''ACTIVE'')
           AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus, N'''')))) NOT IN (N''N'', N''NO'', N''0'', N''FALSE'', N''INACTIVE'', N''OBSOLETE'', N''BLOCKED'', N''CLOSED'')'
-);
-IF @patched = @fn
-    THROW 55406, 'Could not patch Sales Part active-state predicate; source definition differs. Stop and review.', 1;
-SET @patched = REPLACE(@patched, N'CREATE OR ALTER FUNCTION', N'ALTER FUNCTION');
-SET @patched = REPLACE(@patched, N'CREATE FUNCTION', N'ALTER FUNCTION');
-EXEC sys.sp_executesql @patched;
+    );
+    IF @patched = @fn
+        THROW 55406, 'Could not patch Sales Part active-state predicate; source definition differs. Stop and review.', 1;
+    SET @patched = REPLACE(@patched, N'CREATE OR ALTER FUNCTION', N'ALTER FUNCTION');
+    SET @patched = REPLACE(@patched, N'CREATE FUNCTION', N'ALTER FUNCTION');
+    EXEC sys.sp_executesql @patched;
+END;
+GO
+
+/* Existing deployments may have migration 106 already recorded; patch its view as well. */
+DECLARE @view nvarchar(max), @viewPatched nvarchar(max);
+SET @view=OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_SalesPartInventoryVariantAdmin',N'V'));
+IF @view IS NULL THROW 55417, 'MES.vw_FVN_SalesPartInventoryVariantAdmin is missing.', 1;
+IF CHARINDEX(N'ISNULL(sp.ActivePart',@view)=0
+BEGIN
+    SET @viewPatched=REPLACE
+    (
+        @view,
+        N'sp.IsPresentInIfs = 1',
+        N'sp.IsPresentInIfs = 1
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart, N'''')))) IN (N''Y'', N''YES'', N''1'', N''TRUE'', N''ACTIVE'')
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus, N'''')))) NOT IN (N''N'', N''NO'', N''0'', N''FALSE'', N''INACTIVE'', N''OBSOLETE'', N''BLOCKED'', N''CLOSED'')'
+    );
+    IF @viewPatched=@view THROW 55418, 'Could not patch Sales Part variant admin view; source definition differs.', 1;
+    SET @viewPatched=REPLACE(@viewPatched,N'CREATE VIEW',N'ALTER VIEW');
+    EXEC sys.sp_executesql @viewPatched;
+END;
 GO
 
 /* Apply the same active-state rule to MES variant administration/save validation. */
 DECLARE @proc nvarchar(max), @procPatched nvarchar(max);
 SET @proc = OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_SalesPartInventoryVariant_Save', N'P'));
 IF @proc IS NULL THROW 55407, 'MES.usp_FVN_SalesPartInventoryVariant_Save is missing.', 1;
-SET @procPatched = REPLACE
-(
-    @proc,
-    N'AND IsPresentInIfs = 1',
-    N'AND IsPresentInIfs = 1
+IF CHARINDEX(N'ISNULL(ActivePart',@proc)=0
+BEGIN
+    SET @procPatched = REPLACE
+    (
+        @proc,
+        N'AND IsPresentInIfs = 1',
+        N'AND IsPresentInIfs = 1
                      AND UPPER(LTRIM(RTRIM(ISNULL(ActivePart, N'''')))) IN (N''Y'', N''YES'', N''1'', N''TRUE'', N''ACTIVE'')
                      AND UPPER(LTRIM(RTRIM(ISNULL(SalesPartStatus, N'''')))) NOT IN (N''N'', N''NO'', N''0'', N''FALSE'', N''INACTIVE'', N''OBSOLETE'', N''BLOCKED'', N''CLOSED'')'
-);
-IF @procPatched = @proc
-    THROW 55408, 'Could not patch Sales Part variant save guard; source definition differs. Stop and review.', 1;
-SET @procPatched = REPLACE(@procPatched, N'CREATE OR ALTER PROCEDURE', N'ALTER PROCEDURE');
-SET @procPatched = REPLACE(@procPatched, N'CREATE PROCEDURE', N'ALTER PROCEDURE');
-EXEC sys.sp_executesql @procPatched;
+    );
+    IF @procPatched = @proc
+        THROW 55408, 'Could not patch Sales Part variant save guard; source definition differs. Stop and review.', 1;
+    SET @procPatched = REPLACE(@procPatched, N'CREATE OR ALTER PROCEDURE', N'ALTER PROCEDURE');
+    SET @procPatched = REPLACE(@procPatched, N'CREATE PROCEDURE', N'ALTER PROCEDURE');
+    EXEC sys.sp_executesql @procPatched;
+END;
 GO
 
 /* Historical ItemId5 mapping. This is intentionally NOT auto-derived from customer or Sales Part codes. */
