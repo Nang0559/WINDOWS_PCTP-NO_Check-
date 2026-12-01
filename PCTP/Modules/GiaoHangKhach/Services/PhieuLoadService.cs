@@ -29,8 +29,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IDeliveryWorkingState _workingState;
         private readonly CustomerConfig _cfg;
         private readonly string _tenBan;
+        private readonly DeliverySessionLoadCoordinator _sessionCoordinator;
+        private readonly string _siteCode;
 
-        public PhieuLoadService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState, CustomerConfig cfg, string tenBan)
+        public PhieuLoadService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState, CustomerConfig cfg, string tenBan, DeliverySessionLoadCoordinator sessionCoordinator = null, string siteCode = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _legacySnapshot = new LegacyHvnPghDeliverySnapshotAdapter(_phieuRepo);
@@ -40,18 +42,55 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _workingState = workingState ?? throw new ArgumentNullException(nameof(workingState));
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _tenBan = tenBan;
+            _sessionCoordinator = sessionCoordinator;
+            _siteCode = siteCode;
         }
 
         public OrderLoadResult Load(OrderLoadContext context)
         {
             ValidateContext(context);
+            OrderLoadResult result;
             switch (context.Source)
             {
-                case OrderSourceKind.IFS: return LoadFromIfs(context);
-                case OrderSourceKind.TableOrder: return LoadFromTableOrder(context);
-                case OrderSourceKind.GiaoDB: return LoadFromGiaoDb(context);
+                case OrderSourceKind.IFS: result = LoadFromIfs(context); break;
+                case OrderSourceKind.TableOrder: result = LoadFromTableOrder(context); break;
+                case OrderSourceKind.GiaoDB: result = LoadFromGiaoDb(context); break;
                 default: throw new ArgumentOutOfRangeException(nameof(context.Source));
             }
+
+            // Do not recreate a session while the QR station is reloading an
+            // already active in-memory QR order. Fresh order loads get a durable
+            // session only after every part has a unique approved IFS mapping.
+            if (_sessionCoordinator != null && !(context.MachineRole == MachineRole.DuocBanQR && context.IsBanQR)
+                && result != null && result.Orders != null && result.Orders.Rows.Count > 0)
+            {
+                try
+                {
+                    string hour = context.Category == OrderCategory.SP || _cfg.Delivery.LoadTheoNgay
+                        ? string.Empty : context.GioFcc;
+                    DeliverySessionContext session = _sessionCoordinator.Create(
+                        result.Orders, _siteCode, _cfg.CustomerNo, context.Category,
+                        context.Source, context.NgayGiao, hour);
+                    result.DeliverySession = session;
+                    // View terminals switch to the canonical read model immediately.
+                    // QR terminals retain their existing scan grid until the session
+                    // execution UI is explicitly entered.
+                    if (context.MachineRole != MachineRole.DuocBanQR)
+                    {
+                        result.Orders = _sessionCoordinator.LoadReadModel(session);
+                        result.Caption = "MES Session | " + session.DeliverySessionId.ToString("D");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Keep legacy order loading available, but surface why session
+                    // creation was skipped. Never fabricate a code mapping/session.
+                    result.DeliverySessionWarning = "Chưa tạo MES Delivery Session: " + ex.Message;
+                    if (string.IsNullOrWhiteSpace(result.Warning))
+                        result.Warning = result.DeliverySessionWarning;
+                }
+            }
+            return result;
         }
 
         private OrderLoadResult LoadFromIfs(OrderLoadContext context)
