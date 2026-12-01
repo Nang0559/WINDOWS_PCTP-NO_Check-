@@ -21,6 +21,19 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='142')
     RETURN;
 GO
 
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 58220,N'Migration 142 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+    THROW 58221,N'Thiếu MES.FVN_SchemaMigration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092')
+    THROW 58222,N'Phải chạy migration 092 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
+    THROW 58223,N'Phải chạy migration 141 trước.',1;
+
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='142')
+    RETURN;
+GO
+
 BEGIN TRY
     BEGIN TRANSACTION;
 
@@ -89,6 +102,15 @@ BEGIN CATCH
     THROW;
 END CATCH;
 GO
+
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 58220,N'Migration 142 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+    THROW 58221,N'Thiếu MES.FVN_SchemaMigration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092')
+    THROW 58222,N'Phải chạy migration 092 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
+    THROW 58223,N'Phải chạy migration 141 trước.',1;
 
 ALTER PROCEDURE MES.usp_FVN_DeliveryCustomerProfile_Save
     @SiteCode nvarchar(30),
@@ -159,6 +181,15 @@ BEGIN
 END;
 GO
 
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 58220,N'Migration 142 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+    THROW 58221,N'Thiếu MES.FVN_SchemaMigration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092')
+    THROW 58222,N'Phải chạy migration 092 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
+    THROW 58223,N'Phải chạy migration 141 trước.',1;
+
 IF OBJECT_ID(N'MES.vFVN_DeliveryCustomerProfile',N'V') IS NOT NULL
     DROP VIEW MES.vFVN_DeliveryCustomerProfile;
 GO
@@ -173,6 +204,15 @@ LEFT JOIN MES.FVN_DeliveryCustomerProfile p
   ON p.SiteCode=m.SiteCode AND p.CustomerNo=m.CustomerNo;
 GO
 
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 58220,N'Migration 142 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+    THROW 58221,N'Thiếu MES.FVN_SchemaMigration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092')
+    THROW 58222,N'Phải chạy migration 092 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
+    THROW 58223,N'Phải chạy migration 141 trước.',1;
+
 IF OBJECT_ID(N'MES.vFVN_DeliveryCustomerProfile_Active',N'V') IS NOT NULL
     DROP VIEW MES.vFVN_DeliveryCustomerProfile_Active;
 GO
@@ -183,6 +223,15 @@ SELECT SiteCode,CustomerNo,DeliveryMode,OrderSource,PartMappingPolicy,LabelProfi
 FROM MES.FVN_DeliveryCustomerProfile
 WHERE IsActive=1;
 GO
+
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 58220,N'Migration 142 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+    THROW 58221,N'Thiếu MES.FVN_SchemaMigration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092')
+    THROW 58222,N'Phải chạy migration 092 trước.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
+    THROW 58223,N'Phải chạy migration 141 trước.',1;
 
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='142')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
