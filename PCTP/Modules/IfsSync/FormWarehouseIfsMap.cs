@@ -312,7 +312,7 @@ namespace PCTP.Modules.IfsSync
             {
                 _repository.SetWarehouseArea(_site, Convert.ToInt32(row["WarehouseId"]), area);
                 Reload();
-                SetStatus("Đã gán Kho "" + warehouseName + "" vào khu vực " + area + ".", false);
+                SetStatus("Đã gán Kho " + warehouseName + " vào khu vực " + area + ".", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }
