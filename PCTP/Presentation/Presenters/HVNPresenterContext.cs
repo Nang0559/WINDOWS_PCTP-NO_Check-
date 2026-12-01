@@ -280,6 +280,36 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
+            // Persisted MES session View is sticky: date/hour refreshes must not
+            // silently fall back to legacy TMP/hostname snapshots.
+            if (ActiveDeliverySessionView != null)
+            {
+                long sessionLoadId = BeginLoadRequest();
+                IsLoadingPhieu = true;
+                AwaitingPhieuLoadedEvent = true;
+                try
+                {
+                    var activeSession = ActiveDeliverySessionView;
+                    DataTable readModel = PhieuSvc.LoadDeliverySessionView(activeSession);
+                    Bus.Publish(new PhieuLoadedEvent(
+                        readModel ?? new DataTable(),
+                        new DataTable(),
+                        "MES Delivery Session | " + activeSession.DeliverySessionId.ToString("D") +
+                            " | " + activeSession.SessionDate.ToString("yyyy-MM-dd"),
+                        false,
+                        null,
+                        activeSession.DeliveryMode == "SP",
+                        sessionLoadId));
+                }
+                catch
+                {
+                    IsLoadingPhieu = false;
+                    AwaitingPhieuLoadedEvent = false;
+                    throw;
+                }
+                return;
+            }
+
             // Không chặn lệnh gọi mới chỉ vì còn 1 kết quả cũ đang chờ bind lên
             // UI — LoadRequestId sẽ quyết định kết quả nào là "chính thức".
             IsLoadingPhieu = true;
