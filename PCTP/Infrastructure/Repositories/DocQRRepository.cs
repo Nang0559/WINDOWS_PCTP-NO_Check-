@@ -844,7 +844,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void DeleteAll(string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear)
+            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 using (var cmd = new SqlCommand("dbo.usp_FVN_DocQrCode_DeletePending", cn))
