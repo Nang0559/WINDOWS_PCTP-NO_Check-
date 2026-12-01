@@ -99,5 +99,31 @@ namespace PCTP.QC.Tests
             Assert.Contains("CustomerPartNos|Mã khách (CustomerNo: CustomerPartNo)", form);
             Assert.Contains("Cell(row, \"Candidates\")", form);
         }
+
+        [Fact]
+        public void Migration_123_lets_the_part_equal_to_the_bravo_code_take_the_id_and_reports_variants()
+        {
+            string sql = Read("123_MES_ItemIdBravoExactPartWins.sql");
+            Assert.Contains("MigrationVersion = '122'", sql);
+            Assert.Contains("VALUES ('123'", sql);
+            Assert.Contains("SET Reason = 'VARIANT_SHARES_BRAVO_ID'", sql);
+            Assert.Contains("c.PartNo = k.PartNo AND c.BravoId = k.BravoId AND c.Priority = 1", sql);
+            Assert.Contains("c2.BravoId = k.BravoId AND c2.Priority = 1 AND c2.PartNo <> k.PartNo", sql);
+            // The variant rule must run before the generic duplicate guard, which stays for parts with no exact owner.
+            Assert.True(sql.IndexOf("'VARIANT_SHARES_BRAVO_ID'", StringComparison.Ordinal) < sql.IndexOf("'DUPLICATE_ID_IN_BATCH'", StringComparison.Ordinal));
+            // Padding to five digits and the dry-run default are unchanged.
+            Assert.Contains("RIGHT('00000' + CONVERT(varchar(10), BravoId), 5)", sql);
+            Assert.Contains("@DryRun        bit = 1", sql);
+            Assert.DoesNotContain("UPDATE MES.FVN_ProductionLotItemCodeMap", sql);
+            Assert.DoesNotContain("DROP CONSTRAINT", sql);
+        }
+
+        [Fact]
+        public void Skipped_dialog_summarises_the_skip_reasons()
+        {
+            string form = Read("FormProductionLotItemId.source.cs");
+            Assert.Contains("Theo lý do:", form);
+            Assert.Contains("SortedDictionary<string, int>", form);
+        }
     }
 }

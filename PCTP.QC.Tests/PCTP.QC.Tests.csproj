@@ -146,6 +146,7 @@
     <None Include="../PCTP/Modules/IfsSync/FormProductionLotItemId.cs" Link="FormProductionLotItemId.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/121_MES_ProductionLotItemIdFromBravo.sql" Link="121_MES_ProductionLotItemIdFromBravo.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/122_MES_ItemIdBravoThreeCodeMatch.sql" Link="122_MES_ItemIdBravoThreeCodeMatch.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/123_MES_ItemIdBravoExactPartWins.sql" Link="123_MES_ItemIdBravoExactPartWins.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/099_IFS_SalesPartMapHub.sql" Link="099_IfsSalesPartMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Services/WarehouseService.cs" Link="WarehouseService.source.cs" CopyToOutputDirectory="PreserveNewest" />

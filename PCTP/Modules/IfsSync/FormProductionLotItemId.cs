@@ -186,6 +186,16 @@ namespace PCTP.Modules.IfsSync
             sb.AppendLine("Tổng mã nhà máy: " + r.TotalParts + " | gán được: " + r.InsertRows + " | đã đúng: " + r.UnchangedRows + " | bỏ qua: " + r.SkippedRows);
             if (r.Skipped != null && r.Skipped.Rows.Count > 0)
             {
+                // Tóm tắt theo lý do trước (danh sách chi tiết chỉ hiện 25 dòng đầu).
+                var byReason = new System.Collections.Generic.SortedDictionary<string, int>();
+                foreach (DataRow row in r.Skipped.Rows)
+                {
+                    string reason = Cell(row, "Reason");
+                    int n;
+                    byReason[reason] = byReason.TryGetValue(reason, out n) ? n + 1 : 1;
+                }
+                sb.AppendLine().AppendLine("Theo lý do:");
+                foreach (var pair in byReason) sb.AppendLine("  " + pair.Key + ": " + pair.Value);
                 sb.AppendLine().AppendLine("Mã bỏ qua (nhập tay hoặc sửa dữ liệu Bravo / IFS):");
                 int shown = 0;
                 foreach (DataRow row in r.Skipped.Rows)
@@ -240,7 +250,7 @@ namespace PCTP.Modules.IfsSync
                 SetStatus("Site " + _site + ": " + table.Rows.Count + " mã nhà máy, thiếu ItemId5: " + missing + ", lệch LOT StockTP: " + mismatch
                     + ". Dòng vàng thiếu ItemId5; dòng đỏ nhạt khác số đang nằm trong LOT của StockTP.", false);
             }
-            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message + " (cần migration 121 và 122).", true); }
+            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message + " (cần migration 121, 122 và 123).", true); }
         }
 
         private void SetStatus(string message, bool error)

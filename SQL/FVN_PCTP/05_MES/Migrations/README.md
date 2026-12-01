@@ -798,3 +798,7 @@ Apply sau 121 trong `FVN_PCTP` (chạy lại được). Bravo định nghĩa `B2
 - `MES.usp_FVN_ProductionLotItemId_ImportBravo` so `B20Item.Code` với cả ba mã. Chỉ nhận khi MỌI mã khớp ra cùng một `B20Item.Id` (cột Source ví dụ `PART+CUSTOMER_PART`). Hai Id khác nhau trở lên thì bỏ qua với `MULTIPLE_BRAVO_IDS` và liệt kê Id ở cột `Candidates` (không còn chọn theo thứ tự ưu tiên như 121). Các chốt chặn khác giữ nguyên (`STOCK_LOT_MISMATCH`, `DIFFERS_FROM_EXISTING_MAP`, `DUPLICATE_ID_IN_BATCH`, `ID_USED_BY_OTHER_PART`; map đã có không bị ghi đè; `@DryRun = 1` mặc định).
 - Hai biến thể (hai mã nhà máy) dưới cùng một mã bán/mã khách cho ra cùng một Id Bravo sẽ bị `DUPLICATE_ID_IN_BATCH` vì `UNIQUE(SiteCode, LegacyItemId5)`; nhập tay bằng màn Item ID LOT sau khi đối chiếu LOT thật trong StockTP.
 
+### Migration 123 - mã nhà máy trùng mã Bravo nhận ID, biến thể được báo riêng
+
+Apply sau 122 trong `FVN_PCTP` (chạy lại được). Sau 122, nhiều mã nhà máy cùng ra **một** `B20Item.Id` (mã gốc `22110-K35-J000` và các biến thể `-SEAL`, `-Y2-HEAT`, `-EXP` dùng chung mã khách) nên cả nhóm bị `DUPLICATE_ID_IN_BATCH` và không mã nào được gán, kể cả mã gốc. 123 chỉ đổi `usp_FVN_ProductionLotItemId_ImportBravo`: mã nhà máy có `PartNo = B20Item.Code` nhận Id; mã khác mà Id đó thuộc về PartNo của một mã nhà máy khác được báo `VARIANT_SHARES_BRAVO_ID` (không đoán). Biến thể vẫn chưa có ItemId5: cần quyết định có cho biến thể dùng chung ItemId5 với mã gốc (bỏ `UNIQUE(SiteCode, LegacyItemId5)`) hay cấp số riêng.
+
