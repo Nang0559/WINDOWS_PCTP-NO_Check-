@@ -1,6 +1,6 @@
 /*
  Migration 133: enforce delivery-session isolation for canonical QR scanner commands.
- Prerequisite: 129.
+ Prerequisite: 132.
  Session identity: SiteCode + CustomerNo + DeliveryKind + QrStream.
  SQL Server 2016.
 */
@@ -33,9 +33,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    IF @QrStream NOT IN('MAIN','DB') THROW 58003,'QrStream must be MAIN or DB.',1;
+    IF @QrStream IS NULL OR @QrStream NOT IN('MAIN','DB') THROW 58003,'QrStream must be MAIN or DB.',1;
     IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'') IS NULL
-       OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
+       OR @DeliveryKind IS NULL OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
        THROW 58004,'CustomerNo/DeliveryKind is required for QR pairing.',1;
     IF NULLIF(LTRIM(RTRIM(@MAHANGHVN)),N'') IS NULL OR @PartNoHvn IS NULL
        THROW 58005,'Customer part and resolved PartNoHvn are required.',1;
@@ -77,9 +77,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    IF @QrStream NOT IN('MAIN','DB') THROW 58008,'QrStream must be MAIN or DB.',1;
+    IF @QrStream IS NULL OR @QrStream NOT IN('MAIN','DB') THROW 58008,'QrStream must be MAIN or DB.',1;
     IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'') IS NULL
-       OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
+       OR @DeliveryKind IS NULL OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
        THROW 58009,'CustomerNo/DeliveryKind is required for QR deletion.',1;
     IF @DeleteAll=0 AND (@STT IS NULL OR @STT<=0)
        THROW 58010,'STT is required when deleting one QR row.',1;
@@ -113,9 +113,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    IF @QrStream NOT IN('MAIN','DB') THROW 58013,'QrStream must be MAIN or DB.',1;
+    IF @QrStream IS NULL OR @QrStream NOT IN('MAIN','DB') THROW 58013,'QrStream must be MAIN or DB.',1;
     IF NULLIF(LTRIM(RTRIM(@CustomerNo)),N'') IS NULL
-       OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
+       OR @DeliveryKind IS NULL OR @DeliveryKind NOT IN('NORMAL','SP','DB','CUSTOMER')
        THROW 58014,'CustomerNo/DeliveryKind is required for QR quantity update.',1;
     IF @Quantity<=0 THROW 58015,'Quantity must be positive.',1;
     DECLARE @table sysname=CASE @QrStream WHEN 'DB' THEN N'FVN_DocQrCodeDb' ELSE N'FVN_DocQrCode' END;
