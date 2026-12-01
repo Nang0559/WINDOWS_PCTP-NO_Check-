@@ -191,6 +191,11 @@ BEGIN
     );
 END;
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_ProductionLotMachineCodeMap')
+               AND name=N'UQ_FVN_ProductionLotMachineCodeMap_Machine')
+    CREATE UNIQUE INDEX UQ_FVN_ProductionLotMachineCodeMap_Machine
+        ON MES.FVN_ProductionLotMachineCodeMap(SiteCode,LotLineCode,MachineCode4);
+GO
 
 IF OBJECT_ID(N'MES.usp_FVN_ProductionLotMachineCodeMap_Save',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionLotMachineCodeMap_Save AS RETURN 0;');
