@@ -705,7 +705,7 @@ namespace PCTP.Infrastructure.Repositories
             string partNoFcc = resolver.ResolveFactoryPartForLot(site, item.LotFCC);
             if (string.IsNullOrWhiteSpace(partNoFcc))
                 throw new InvalidOperationException("Không resolve được duy nhất Inventory Part từ LOT FCC; QR không được ghi vào MES.");
-            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, item.MaHangHVN, partNoFcc);
+            string partNoHvn = ResolveCanonicalCustomerPart(resolver, site, _cfg.CustomerNo, item.MaHangHVN, partNoFcc);
 
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             {
@@ -866,10 +866,10 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         private static string ResolveCanonicalCustomerPart(DeliveryStockPartResolver resolver, string site,
-            string customerPartNo, string partNoFcc)
+            string customerNo, string customerPartNo, string partNoFcc)
         {
             if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
-            StockPartResolution resolution = resolver.Resolve(site, PCTP.Shared.Models.CustomerTableConfig.GetForDelivery(customerPartNo).CustomerNo, customerPartNo);
+            StockPartResolution resolution = resolver.Resolve(site, customerNo, customerPartNo);
             if (resolution == null || !resolution.IsUsable || string.IsNullOrWhiteSpace(resolution.StockPartNo))
                 throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] chưa resolve duy nhất qua IFS Cross Reference/Sales Part.");
             if (!string.IsNullOrWhiteSpace(partNoFcc) &&
