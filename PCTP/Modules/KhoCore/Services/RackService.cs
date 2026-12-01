@@ -127,5 +127,20 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
             return (_repository.GetRackRenderInfos() ?? new List<RackRenderInfo>())
                 .Where(x => x != null && session.HasDataScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", x.WarehouseName, AppSettingsSiteContext.Default.SiteCode)).ToList();
         }
+
+        public List<RackRenderInfo> GetRackRenderInfos(string areaCode)
+        {
+            string area = WarehouseAreaCodes.Normalize(areaCode);
+            if (area != WarehouseAreaCodes.Part && area != WarehouseAreaCodes.Wip && area != WarehouseAreaCodes.Fg)
+                throw new ArgumentException("AreaCode phải là PART, WIP hoặc FG.", nameof(areaCode));
+
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            var session = AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", area, site);
+            return (_repository.GetRackRenderInfos() ?? new List<RackRenderInfo>())
+                .Where(x => x != null
+                    && string.Equals(x.AreaCode, area, StringComparison.OrdinalIgnoreCase)
+                    && session.HasDataScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", x.WarehouseName, site))
+                .ToList();
+        }
     }
 }
