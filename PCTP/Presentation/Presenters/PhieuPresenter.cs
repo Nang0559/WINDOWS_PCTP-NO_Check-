@@ -3,6 +3,7 @@ using PCTP.Applications.Services;
 using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Infrastructure.Repositories;
+using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
@@ -146,7 +147,54 @@ namespace PCTP.Presentation.Presenters
                 _c.LoadPhieuHienTai();
             }, "Chuyển giờ xuất...");
         }
-        private void OnCapNhapKho(object sender, EventArgs e) => _c.RunWithLoadingSync(() => { if (_c.Cfg.Delivery.CoGear) { var gs = _c.YmvnView.GetCheckedGioXuat(); if (!gs.Any()) { _v.ShowInfo("Bạn chưa chọn giờ xuất!"); return; } _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable()); _c.PhieuSvc.CapNhapKhoYMVN(_v.SelectedDate.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture), string.Join(",", gs.Select(g => $"'{g}'")), _c.GetNhaMay(), _v.GetDonHangTable()); return; } if (_c.Cfg.Delivery.LoadTuBangRieng) { if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; } _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable()); _c.PhieuSvc.CapNhapKho("", _c.GetNhaMay()); return; } bool isLoaiSP = _c.CategoryResolver.Resolve(new OrderLoadContext { GioFccMoTa = _c.GioXuatHienTai.MoTa }) == OrderCategory.SP; if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; } string nhaMay = _c.GetNhaMay(); string ngayGiao = _v.SelectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); if (isLoaiSP) _c.PhieuSvc.LuuPhieuSP(nhaMay, ngayGiao, _c.GioXuatHienTai.MoTa, _c.GioXuatHienTai.Ma); _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable()); _c.PhieuSvc.CapNhapKho(_c.GioXuatHienTai.MoTa, nhaMay, _c.GioXuatHienTai.Ma); }, "Đang cập nhật kho...");
+        private void OnCapNhapKho(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
+        {
+            if (_c.Cfg.Delivery.CoGear)
+            {
+                var gs = _c.YmvnView.GetCheckedGioXuat();
+                if (!gs.Any()) { _v.ShowInfo("Bạn chưa chọn giờ xuất!"); return; }
+                _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
+                _c.PhieuSvc.CapNhapKhoYMVN(_v.SelectedDate.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                    string.Join(",", gs.Select(g => $"'{g}'")), _c.GetNhaMay(), _v.GetDonHangTable());
+                return;
+            }
+
+            // QR terminal on IFS MP/SP now confirms through the canonical MES command.
+            // Uploaded/table-order and Giao DB sessions remain on their explicitly separate legacy flows.
+            if (_c.IsBanQR && !_c.Cfg.Delivery.LoadTuBangRieng && _c.GioXuatHienTai.Ma != "#")
+            {
+                if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; }
+                _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
+                bool isSpMes = _c.CategoryResolver.Resolve(new OrderLoadContext { GioFccMoTa = _c.GioXuatHienTai.MoTa }) == OrderCategory.SP;
+                var result = _c.PhieuSvc.ConfirmMesDeliveryStock(_c.Cfg.CustomerNo,
+                    isSpMes ? "SP" : "NORMAL", "MAIN", AuthorizationGuard.ActorCode);
+                if (result == null || !result.Success)
+                {
+                    _v.ShowWarning(result == null ? "MES không trả kết quả xác nhận giao hàng." : result.Message);
+                    return;
+                }
+                _v.ShowInfo(result.Duplicate
+                    ? (result.Message ?? "Command giao hàng đã được xử lý trước đó; không trừ tồn lần nữa.")
+                    : "MES đã xác nhận giao hàng: " + result.CommittedQuantity + " pcs.");
+                _c.LoadPhieuHienTai();
+                return;
+            }
+
+            if (_c.Cfg.Delivery.LoadTuBangRieng)
+            {
+                if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; }
+                _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
+                _c.PhieuSvc.CapNhapKho("", _c.GetNhaMay());
+                return;
+            }
+            bool isLoaiSP = _c.CategoryResolver.Resolve(new OrderLoadContext { GioFccMoTa = _c.GioXuatHienTai.MoTa }) == OrderCategory.SP;
+            if (!_v.CoLotDeLuuKho()) { _v.ShowInfo("Không có dữ liệu cho CNK !!!!!"); return; }
+            string nhaMay = _c.GetNhaMay();
+            string ngayGiao = _v.SelectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            if (isLoaiSP) _c.PhieuSvc.LuuPhieuSP(nhaMay, ngayGiao, _c.GioXuatHienTai.MoTa, _c.GioXuatHienTai.Ma);
+            _c.PhieuSvc.LuuGhiChuTuLuoi(_v.GetDonHangTable());
+            _c.PhieuSvc.CapNhapKho(_c.GioXuatHienTai.MoTa, nhaMay, _c.GioXuatHienTai.Ma);
+        }, "Đang cập nhật kho...");
         // Lưu Ghi Chú ngay khi người dùng sửa xong ô; lỗi ở đây không chặn thao tác (CNK sẽ lưu lại lần nữa).
         private void OnNoteEdited(object sender, TTPHIEUEventArgs e)
         {
