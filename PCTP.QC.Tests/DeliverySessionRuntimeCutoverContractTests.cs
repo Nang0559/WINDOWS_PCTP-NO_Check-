@@ -14,6 +14,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("result.DeliverySession = session", loader);
         Assert.Contains("_sessionCoordinator.LoadReadModel(session)", loader);
         Assert.Contains("result.IsQr", loader);
+        Assert.Contains("context.SuppressDeliverySessionCreation", loader);
 
         string coordinator = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionLoadCoordinator.source.cs"));
         Assert.Contains("_partResolver.Resolve(siteCode, customerNo, customerPart)", coordinator);
@@ -39,6 +40,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         string presenter = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuPresenter.session-view.source.cs"));
         Assert.Contains("ListDeliverySessions", presenter);
         Assert.Contains("PromptDeliverySession(sessions)", presenter);
+        Assert.Contains("SuppressNextDeliverySessionCreation()", presenter);
     }
 
     [Fact]
