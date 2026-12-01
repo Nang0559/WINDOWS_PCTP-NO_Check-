@@ -106,6 +106,10 @@ Use normalized DeliveryKind/OrderSource/LabelProfile fields instead of boolean c
 
 
 
+## Typed customer delivery profile — migration 142
+
+Migration `142_MES_TypedDeliveryCustomerProfile.sql` adds `MES.FVN_DeliveryCustomerProfile` keyed by Site + Customer + DeliveryKind, with typed OrderSource, PartMappingPolicy, LabelProfile, RequirePoRelease, RequirePick, Gear grouping and active/audit fields. It retains `MES.FVN_CustomerMap.ConfigKey` for compatibility and exposes a typed view/save procedure. It deliberately does not seed from legacy `ConfigKey`; each current customer profile must be mapped and reviewed explicitly before the adapter consumes it. The migration is source-only until applied and validated on SQL Server.
+
 ## HVN-PGH compatibility decision — retain profile, remove storage coupling
 
 Date: 2026-12-01
@@ -134,7 +138,8 @@ The following are transitional adapter concerns and must not remain business-pro
 
 ### Compatibility-first migration sequence
 
-1. Add typed profile fields and an adapter interface without removing the current configuration schema.
+1. Apply and validate migration 142; explicitly map existing Site/customer/ConfigKey rows to typed profile values (do not infer physical table names as business rules).
+2. Add the HVN-PGH adapter interface without removing the current configuration schema.
 2. Implement IHvnPghDeliveryAdapter (or equivalent) to load legacy order/configuration data and return canonical order/line records.
 3. Add/verify canonical DeliverySessionId on commands and read model; migrate existing session-scoped procedures incrementally.
 4. Change view screen to read canonical session state. Remove view-host table creation only after all callers are moved.
