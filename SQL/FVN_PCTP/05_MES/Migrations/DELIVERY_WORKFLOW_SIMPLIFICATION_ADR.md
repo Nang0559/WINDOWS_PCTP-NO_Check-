@@ -65,7 +65,7 @@ Remove from customer profiles as the refactor proceeds:
 - customer-specific physical QR storage;
 - duplicate MAIN/SP/DB table selection where a DeliveryKind/stream discriminator suffices.
 
-Use normalized DeliveryKind/OrderSource/LabelProfile fields instead of boolean combinations. A new customer should be onboarded by master data and cross-reference, not by creating SQL tables or editing application code.
+Use normalized `DeliveryMode` (`MP` or `SP`), `OrderSource`, and `LabelProfile` instead of ambiguous combinations. `MP` is the normal/main order mode; `SP` is the special order mode. `DB` is an order source (`GIAODB`), not a delivery mode. `CustomerNo` identifies the customer; never use `CUSTOMER` as a mode. A new customer should be onboarded by master data and cross-reference, not by creating SQL tables or editing application code.
 
 ## Database lifecycle
 
@@ -226,3 +226,8 @@ Added `DeliverySessionOrderAdapter` and `DeliverySessionReadModelRepository.Crea
 
 The adapter is compiled into the WinForms project and exposed through the delivery module factory. It is not yet called by `PhieuLoadService`; the current UI still loads through TMP/DOCQR. This is a ready integration boundary, not the completed order-source cutover. The resolver must be implemented against the approved mapping/master data before replacing the legacy loader.
 
+
+
+## Remaining delivery policy rules
+
+The typed profile currently records PO release and shipment requirements, but does not yet model delivery calendar/schedule validation (customer delivery windows, requested-vs-approved date/time, or shipment slot capacity). These rules remain an explicit ADR follow-up and must be implemented before profiles are used to authorize shipment. `RequireShipment` is a profile policy flag, not proof that an actual shipment document has been created.
