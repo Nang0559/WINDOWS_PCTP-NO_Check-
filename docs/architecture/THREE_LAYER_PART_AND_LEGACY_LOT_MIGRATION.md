@@ -13,12 +13,12 @@ The production structure is an IFS BOM. Its header PartNo and component Componen
 
 After migration 120, run:
 
-\`\`\`sql
+```sql
 SELECT *
 FROM MES.vw_FVN_BomInventoryPartAudit
 WHERE IsInventoryPart = 0
 ORDER BY SiteCode, ReferenceKind, ReferencedCode;
-\`\`\`
+```
 
 Review SuggestedInventoryPartNo only as a hint when the raw code equals an IFS Sales Part CatalogNo. It is not an automatic conversion. Correct the source BOM in IFS to use the actual Inventory Part; then re-sync BOM_HEADER, BOM_ALTERNATIVE, and BOM_COMPONENT. Never update the IFS mirror tables manually and never resolve an ambiguous customer code with MIN/TOP 1.
 
@@ -34,59 +34,78 @@ The LegacyItemId5 value must be the exact five-digit ItemId segment from old BRA
 
 Use this query to find missing mappings:
 
-\`\`\`sql
+```sql
 SELECT ip.SiteCode, ip.PartNo, ip.Description
 FROM IFS.FVN_InventoryPart ip
 LEFT JOIN MES.FVN_ProductionLotItemCodeMap m
   ON m.SiteCode=ip.SiteCode AND m.PartNo=ip.PartNo
 WHERE m.PartNo IS NULL
 ORDER BY ip.SiteCode, ip.PartNo;
-\`\`\`
+```
 
 Configure each verified historical mapping:
 
-\`\`\`sql
+```sql
 EXEC MES.usp_FVN_ProductionLotItemCodeMap_Save
     @SiteCode = N'SWARM',
     @PartNo = N'<factory Inventory Part>',
     @LegacyItemId5 = '01234',
     @Reason = N'Preserved BRAVO ItemId segment from historical LOT',
     @UserName = N'<operator>';
-\`\`\`
+```
 
 Replace the example Site, factory PartNo, ItemId5 and operator with verified values. The procedure rejects duplicate historical ItemId5 values within a Site and requires the Inventory Part to exist in IFS.
 
 Review the configuration:
 
-\`\`\`sql
+```sql
 SELECT *
 FROM MES.vw_FVN_ProductionLotItemCodeMapAdmin
 ORDER BY SiteCode, PartNo;
-\`\`\`
+```
+
+Configure the final four-character machine segment from old LOT samples (after the production-line LOT map is configured):
+
+```sql
+EXEC MES.usp_FVN_ProductionLotMachineCodeMap_Save
+    @SiteCode=N'SWARM',
+    @LotLineCode='001',
+    @DepartmentCode='PD-2',
+    @MachineCode4='0007',
+    @IsActive=1,
+    @Reason=N'Preserve machine segment from legacy 20-char LOT',
+    @UserName=N'<operator>';
+
+SELECT *
+FROM MES.vw_FVN_ProductionLotMachineCodeMapAdmin
+ORDER BY SiteCode, LotLineCode, DepartmentCode;
+```
+
+Replace the sample line, department lookup key, machine code and operator with values confirmed from the legacy LOT format. MachineCode4 is the exact last four characters of the old production LOT.
 
 ## 20-character LOT format
 
 The existing repository's production LOT contract is:
 
-YYMMDD + ItemId5(5) + Shift(2) + LotLine(3) + DepartmentCode(4)
+YYMMDD + ItemId5(5) + Shift(2) + LotLine(3) + MachineCode(4)
 
 Total: 6 + 5 + 2 + 3 + 4 = 20.
 
 Migration 120 restores/defines the MES.usp_FVN_BuildProductionLotNo contract used by production LOT creation and label generation. It fails closed if the Site + Inventory Part historical ItemId5 mapping is missing.
 
-The current repository names the final four-character segment DepartmentCode (MES.FVN_ProductionLotCodeMap). If the actual historical LOT samples prove that segment was a machine code rather than department code, do not load department values into it; first confirm the old segment's meaning and update the production line map/builder consistently.
+The current production-line setup still supplies DepartmentCode as a lookup key. Migration 120 resolves that key together with SiteCode + LotLineCode to a separate, explicitly configured MachineCode4; the final LOT segment is MachineCode4, not DepartmentCode.
 
 ## Deployment and verification
 
 1. Confirm migrations 106 and 119 are applied.
 2. Review actual IFS ActivePart values before migration 120:
 
-\`\`\`sql
+```sql
 SELECT ActivePart, SalesPartStatus, COUNT(*) AS RowCount
 FROM IFS.FVN_SalesPart
 GROUP BY ActivePart, SalesPartStatus
 ORDER BY ActivePart, SalesPartStatus;
-\`\`\`
+```
 
 Migration 120 permits known affirmative ActivePart values (Y, YES, 1, TRUE, ACTIVE) and rejects known inactive SalesPartStatus values. Unknown/null ActivePart is intentionally not selectable. If the source IFS environment uses a different affirmative code, verify it with the IFS administrator and adjust the allow-list before production deployment.
 
