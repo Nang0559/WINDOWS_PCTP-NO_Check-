@@ -15,6 +15,7 @@ public sealed class DeliverySessionViewGridMapperTests
         DataRow row = source.NewRow();
         row["DeliverySessionLineId"] = 42L;
         row["DeliveryHour"] = "08";
+        row["OrderSource"] = "IFS";
         row["CustomerPartNo"] = "CUS-01";
         row["FactoryPartNo"] = "FACT-01";
         row["CatalogNo"] = "CAT-01";
@@ -43,6 +44,9 @@ public sealed class DeliverySessionViewGridMapperTests
         Assert.Equal(4m, mapped.Rows[0]["SHORTAGE_QTY"]);
         Assert.Equal(2, mapped.Rows[0]["QR_COUNT"]);
         Assert.Equal("A-01, A-02", mapped.Rows[0]["LOCATION_NO"]);
+        Assert.Equal(string.Empty, mapped.Rows[0]["PO_NO"]);
+        Assert.Equal(string.Empty, mapped.Rows[0]["PO_ITEM"]);
+        Assert.Equal("IFS", mapped.Rows[0]["ORDER_SOURCE"]);
     }
 
     [Fact]
@@ -85,6 +89,7 @@ public sealed class DeliverySessionViewGridMapperTests
         var table = new DataTable();
         table.Columns.Add("DeliverySessionLineId", typeof(long));
         table.Columns.Add("DeliveryHour", typeof(string));
+        table.Columns.Add("OrderSource", typeof(string));
         table.Columns.Add("CustomerPartNo", typeof(string));
         table.Columns.Add("FactoryPartNo", typeof(string));
         table.Columns.Add("CatalogNo", typeof(string));
