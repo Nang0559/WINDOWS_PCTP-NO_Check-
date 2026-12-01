@@ -722,7 +722,7 @@ namespace PCTP.Infrastructure.Repositories
                 cn.Open();
                 using (var tx = cn.BeginTransaction())
                 {
-                    ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn);
+                    ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn, _cfg.CustomerNo, GetCanonicalDeliveryKind(docQrTable));
                     using (var cmd = new SqlCommand(
                         $"INSERT INTO {QValidated(docQrTable)} (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
                         "VALUES (@stt,@lot,@part,@mafcc,@qty,@gio,@sophieu)", cn, tx))
@@ -916,6 +916,12 @@ namespace PCTP.Infrastructure.Repositories
                 $"DELETE FROM {QValidated(docQrTable)}");
         }
 
+        private string GetCanonicalDeliveryKind(string docQrTable)
+        {
+            string spTable = GetDocQRTable(true);
+            return string.Equals(docQrTable, spTable, StringComparison.OrdinalIgnoreCase) ? "SP" : "NORMAL";
+        }
+
         private string GetCanonicalSiteCode()
         {
             string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
@@ -953,13 +959,15 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         private static void ExecuteCanonicalQrInsert(SqlConnection cn, SqlTransaction tx, DocQRCode item,
-            string site, string stream, string partNoFcc, string partNoHvn)
+            string site, string stream, string partNoFcc, string partNoHvn, string customerNo, string deliveryKind)
         {
             string procedure = stream == "DB" ? "dbo.usp_FVN_DocQrCodeDb_Insert" : "dbo.usp_FVN_DocQrCode_Insert";
             using (var cmd = new SqlCommand(procedure, cn, tx))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)customerNo?.Trim() ?? DBNull.Value;
+                cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = deliveryKind;
                 cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = (object)item.LotFCC ?? DBNull.Value;
                 cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = (object)item.MaHangFCC ?? DBNull.Value;
                 cmd.Parameters.Add("@SLTEMFCC", SqlDbType.SmallInt).Value = checked((short)item.SlTemFCC);
