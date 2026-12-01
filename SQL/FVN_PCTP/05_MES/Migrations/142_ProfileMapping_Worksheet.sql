@@ -27,7 +27,7 @@ DECLARE @ProfileMap TABLE
     RequirePick bit NOT NULL,
     AllowGearGrouping bit NOT NULL,
     IsActive bit NOT NULL,
-    PRIMARY KEY(SiteCode,CustomerNo,DeliveryMode)
+    PRIMARY KEY(SiteCode,CustomerNo,DeliveryMode,OrderSource)
 );
 
 /*
@@ -36,9 +36,12 @@ Example format (replace every placeholder; do not copy values blindly):
 INSERT @ProfileMap VALUES
 (N'HVN',N'<SiteCode>',N'<CustomerNo>', 'MP','IFS',
  'CUSTOMER_CATALOG_FACTORY',N'<LabelProfile>',1,1,1,0,1);
-Repeat for HTN, YMVN and GiaoDB only where the customer actually exists
-and for each supported MP/SP mode. Do not use CustomerNo='HVN' unless that
-is the real CustomerNo in MES.FVN_CustomerMap.
+Known legacy customer IDs from CustomerTableConfig / migration 089: HVN=100001,
+YMVN=100002, Honda Trading/HTN=100003. Confirm the SiteCode and active map
+rows in the query below before adding mapping rows. GiaoDB is an OrderSource
+for the relevant customer flow, not a CustomerNo; model it as OrderSource='GIAODB'.
+Do not assume all three customers operate at every Site or that each mode/source
+combination is used.
 */
 
 IF NOT EXISTS(SELECT 1 FROM @ProfileMap)
@@ -49,6 +52,11 @@ IF EXISTS(SELECT 1 FROM @ProfileMap WHERE
     OR OrderSource NOT IN('IFS','TABLE_ORDER','GIAODB','UPLOAD')
     OR PartMappingPolicy NOT IN('CUSTOMER_CATALOG_FACTORY','CUSTOMER_FACTORY','CATALOG_FACTORY'))
     THROW 58244,N'Mapping còn placeholder hoặc giá trị không hợp lệ.',1;
+SELECT SiteCode,CustomerNo,ConfigKey,ShortName,IsActive
+FROM MES.FVN_CustomerMap
+WHERE CustomerNo IN(N'100001',N'100002',N'100003')
+ORDER BY SiteCode,CustomerNo;
+
 IF EXISTS(SELECT 1 FROM @ProfileMap p
           LEFT JOIN MES.FVN_CustomerMap c ON c.SiteCode=p.SiteCode AND c.CustomerNo=p.CustomerNo AND c.IsActive=1
           WHERE c.CustomerNo IS NULL)
@@ -56,7 +64,6 @@ IF EXISTS(SELECT 1 FROM @ProfileMap p
 
 BEGIN TRANSACTION;
 DECLARE @Actor nvarchar(128)=N'PROFILE-MAPPING-REVIEW';
-DECLARE @rowCount int=(SELECT COUNT(*) FROM @ProfileMap);
 DECLARE @mapped int=0;
 DECLARE @SiteCode nvarchar(30),@CustomerNo nvarchar(30),@DeliveryMode varchar(10),
         @OrderSource varchar(20),@PartMappingPolicy varchar(40),@LabelProfile nvarchar(80),
