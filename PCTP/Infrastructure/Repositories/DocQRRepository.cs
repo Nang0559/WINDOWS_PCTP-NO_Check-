@@ -688,14 +688,24 @@ namespace PCTP.Infrastructure.Repositories
             bool coGear = false)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-            if (coGear || GetCanonicalQrStream(docQrTable) == "DB")
+            if (coGear)
             {
-                // YMVN/Gear and Giao DB remain on their dedicated legacy workflows; they are not part of this IFS MP/SP cutover.
+                // YMVN/Gear remains on its dedicated legacy workflow.
                 string legacyGearSql = $"INSERT INTO {QValidated(docQrTable)} " +
                     $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear,SOPHIEU) " +
                     $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
                     $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}','{Esc(item.Gear)}','{Esc(item.SoPhieu)}')";
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyGearSql);
+                return;
+            }
+            if (GetCanonicalQrStream(docQrTable) == "DB")
+            {
+                // Giao DB stays legacy: its table schema and stock workflow are separate from MAIN MES delivery.
+                string legacyDbSql = $"INSERT INTO {QValidated(docQrTable)} " +
+                    $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
+                    $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
+                    $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}','{Esc(item.SoPhieu)}')";
+                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyDbSql);
                 return;
             }
 
