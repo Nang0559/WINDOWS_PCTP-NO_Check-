@@ -88,6 +88,7 @@ namespace PCTP.Presentation.Presenters
         internal DeliverySessionIdentity DeliverySession { get; private set; }
         /// <summary>Persisted MES session currently displayed in the delivery grid; null means legacy order loading.</summary>
         internal DeliverySessionContext ActiveDeliverySessionView { get; set; }
+        internal DeliverySessionContext ActiveDeliveryExecutionSession { get; set; }
 
         private int _busy;
 
@@ -397,6 +398,8 @@ namespace PCTP.Presentation.Presenters
                 // Pin it before the asynchronous PhieuLoadedEvent is bound.
                 if (!IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
                     ActiveDeliverySessionView = PhieuSvc.LatestLoadedDeliverySession;
+                if (IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                    ActiveDeliveryExecutionSession = PhieuSvc.LatestLoadedDeliverySession;
             }
             catch (Exception ex)
             {
