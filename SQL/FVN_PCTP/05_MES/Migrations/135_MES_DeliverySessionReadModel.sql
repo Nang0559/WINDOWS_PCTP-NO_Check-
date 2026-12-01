@@ -134,6 +134,7 @@ BEGIN
       (DeliverySessionId,SiteCode,CustomerNo,DeliveryKind,OrderSource,SessionDate,DeliveryHour,CreatedBy)
     VALUES
       (@DeliverySessionId,@SiteCode,@CustomerNo,@DeliveryKind,@OrderSource,@SessionDate,NULLIF(@DeliveryHour,N''),@CreatedBy);
+    SELECT @DeliverySessionId AS DeliverySessionId;
 END;
 GO
 
