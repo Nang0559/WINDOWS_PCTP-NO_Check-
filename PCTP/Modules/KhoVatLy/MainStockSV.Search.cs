@@ -1,4 +1,6 @@
 using DevExpress.XtraEditors;
+using PCTP.Security;
+using PCTP.Shared.Models;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid.Views.Grid;
 
@@ -6,11 +8,56 @@ using System;
 using System.Data;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.Common;
 
 namespace PCTP.Modules.KhoVatLy
 {
     public partial class MainStockSV
     {
+
+        private void BuildAreaSelector()
+        {
+            AuthorizationGuard.Demand("WAREHOUSE.STOCK_VIEW", "VIEW");
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            var session = UserSession.Current;
+            var scope = session.ResolveScopeValues("WAREHOUSE.STOCK_VIEW", "AREA", site);
+            var areas = new System.Collections.Generic.List<WarehouseAreaInfo>();
+            foreach (string code in new[] { WarehouseAreaCodes.Part, WarehouseAreaCodes.Wip, WarehouseAreaCodes.Fg })
+            {
+                if (scope.Unrestricted || scope.Contains(code))
+                    areas.Add(new WarehouseAreaInfo { AreaCode = code, AreaName = WarehouseAreaCodes.DefaultName(code) });
+            }
+
+            var label = new LabelControl { Text = "Khu vực:", Location = new System.Drawing.Point(532, 17), AutoSizeMode = LabelAutoSizeMode.Default };
+            _areaSelector = new ComboBoxEdit { Location = new System.Drawing.Point(590, 9), Size = new System.Drawing.Size(135, 30), Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            _areaSelector.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _areaSelector.Properties.NullText = "Không có quyền AREA";
+            _areaSelector.Properties.DataSource = areas;
+            _areaSelector.Properties.DisplayMember = "AreaName";
+            _areaSelector.Properties.ValueMember = "AreaCode";
+            _areaSelector.Enabled = areas.Count > 0;
+            _initializingAreaSelector = true;
+            if (areas.Count > 0) _areaSelector.EditValue = areas[0].AreaCode;
+            _selectedAreaCode = areas.Count > 0 ? areas[0].AreaCode : null;
+            _initializingAreaSelector = false;
+            _areaSelector.EditValueChanged += AreaSelector_EditValueChanged;
+            panelTop.Controls.Add(label);
+            panelTop.Controls.Add(_areaSelector);
+            _areaSelector.BringToFront();
+            label.BringToFront();
+        }
+
+        private void AreaSelector_EditValueChanged(object sender, EventArgs e)
+        {
+            if (_initializingAreaSelector) return;
+            string area = Convert.ToString(_areaSelector.EditValue);
+            if (string.IsNullOrWhiteSpace(area)) return;
+            _selectedAreaCode = area;
+            _currentSelectedSlotData = null;
+            _currentFilterTemCode = string.Empty;
+            if (isFirstShown) _ = LoadAllWarehouses();
+        }
+
         private void FilterSlotByTemCode(string temCode)
         {
             _currentFilterTemCode = temCode;
