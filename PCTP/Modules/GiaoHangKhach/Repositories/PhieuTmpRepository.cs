@@ -616,6 +616,23 @@ ORDER BY STT");
         }
 
         // ============================================================
+        // ValidateViewTable (read-only; runtime load path)
+        // ============================================================
+        public void ValidateViewTable(string viewTable, string templateTable)
+        {
+            Db.ValidateTableName(viewTable);
+            Db.ValidateTableName(templateTable);
+            if (string.Equals(viewTable, templateTable, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Bảng snapshot VIEW không được trùng bảng TMP dùng chung.");
+            if (!TableExists(templateTable))
+                throw new InvalidOperationException("Thiếu bảng mẫu TMP [" + templateTable + "].");
+            if (!TableExists(viewTable))
+                throw new InvalidOperationException(
+                    "Bảng snapshot VIEW [" + viewTable + "] chưa được cấp phát. " +
+                    "Không tạo bảng tự động khi nạp đơn; hãy chạy quy trình provisioning dành cho quản trị trước.");
+        }
+
+        // ============================================================
         // EnsureViewTable
         // ============================================================
         public void EnsureViewTable(string viewTable, string templateTable)
