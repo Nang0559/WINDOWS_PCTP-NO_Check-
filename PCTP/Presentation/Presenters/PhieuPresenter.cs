@@ -780,6 +780,8 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnKhoUpdated(KhoUpdatedEvent e)
         {
+            if (_c.ActiveDeliverySessionView != null)
+                return; // session View must never trigger a legacy TMP reload
             _c.UiContext.Post(_ =>
             {
                 if (e != null && e.Errors != null && e.Errors.Rows.Count > 0)
@@ -827,6 +829,8 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnTinhTongCompleted(TinhTongCompletedEvent e)
         {
+            if (_c.ActiveDeliverySessionView != null)
+                return; // legacy LOT calculation must not mutate a session read model
             var results = e?.Results;
             _c.UiContext.Post(_ =>
             {
