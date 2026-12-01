@@ -134,6 +134,13 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Add(CreateButton("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView));
         }
 
+        public void ConfigureSessionView()
+        {
+            if (_panel == null) return;
+            Clear();
+            Add("Thoát MES Session View", "Previous;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+        }
+
         public void ConfigureDocQr()
         {
             if (_panel == null) return;
