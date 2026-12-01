@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `04d5e860bffb020afadfc2d7ef02db8beaa059e0`
+Last reviewed source commit before this status update: `f7ac2895af9622ed10ba6a27c8f2ce624614c869`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
