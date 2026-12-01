@@ -21,7 +21,7 @@ public sealed class DeliverySessionViewWiringContractTests
     {
         string toolbar = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuActionBarControl.session-view.source.cs"));
         int start = toolbar.IndexOf("public void ConfigureSessionView()", StringComparison.Ordinal);
-        int end = toolbar.IndexOf("public void ConfigureDocQr()", start, StringComparison.Ordinal);
+        int end = start < 0 ? -1 : toolbar.IndexOf("public void ConfigureDocQr()", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         string sessionToolbar = toolbar.Substring(start, end - start);
         Assert.Contains("Thoát MES Session View", sessionToolbar);
