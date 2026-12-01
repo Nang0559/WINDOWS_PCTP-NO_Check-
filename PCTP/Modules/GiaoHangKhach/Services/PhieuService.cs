@@ -169,9 +169,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DemandShippingSite("VIEW");
             SetTrangThaiBan(isBanQR, isLoaiSP);
             _isGiaoDb = false;
+            LatestLoadedDeliverySession = null;
             string ngayGiaoDate = string.IsNullOrEmpty(ngayGiao) ? string.Empty : (ngayGiao.Length >= 10 ? ngayGiao.Substring(0, 10) : ngayGiao);
             if (!PCTP.Shared.Helpers.DateText.TryParseApp(ngayGiaoDate, out DateTime dt) || dt.Year < 2000) { PublishEmptyPhieuLoaded(); return; }
-            LatestLoadedDeliverySession = null;
             bool suppressSessionCreation = _suppressNextDeliverySessionCreation;
             _suppressNextDeliverySessionCreation = false;
             try
