@@ -86,8 +86,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     // Keep legacy order loading available, but surface why session
                     // creation was skipped. Never fabricate a code mapping/session.
                     result.DeliverySessionWarning = "Chưa tạo MES Delivery Session: " + ex.Message;
-                    if (string.IsNullOrWhiteSpace(result.Warning))
-                        result.Warning = result.DeliverySessionWarning;
+                    result.Warning = string.IsNullOrWhiteSpace(result.Warning)
+                        ? result.DeliverySessionWarning
+                        : result.Warning + Environment.NewLine + result.DeliverySessionWarning;
                 }
             }
             return result;
