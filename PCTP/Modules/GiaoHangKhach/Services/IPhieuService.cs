@@ -1,5 +1,6 @@
 ﻿using PCTP.Domain.Entities;
 using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
+using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Shared.Enums;
 using PCTP.Shared.Models;
 using System;
@@ -15,6 +16,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     public interface IPhieuService
     {
         void SetTrangThaiBan(bool isBanQR, bool isLoaiSP);
+        /// <summary>Read-only session View; returns only rows for the supplied DeliverySessionId.</summary>
+        DataTable LoadDeliverySessionView(DeliverySessionContext session);
         void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0);
         void SyncIfsPhieuChoDocQR(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm);
         bool KiemTraMaTrongPhieu(string maHang);
