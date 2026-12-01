@@ -2,13 +2,14 @@ using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using PCTP.Modules.GiaoHangKhach.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 {
     internal sealed class DeliverySessionPickerForm : Form
     {
         private readonly DataGridView _grid = new DataGridView();
-        private Guid? _selected;
+        private DeliverySessionSelection _selected;
 
         private DeliverySessionPickerForm(DataTable sessions)
         {
@@ -40,7 +41,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             ReadSelection();
         }
 
-        public static Guid? ShowPicker(IWin32Window owner, DataTable sessions)
+        public static DeliverySessionSelection ShowPicker(IWin32Window owner, DataTable sessions)
         {
             if (sessions == null || sessions.Rows.Count == 0)
             {
@@ -58,8 +59,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             if (_grid.CurrentRow == null || _grid.CurrentRow.IsNewRow) return;
             object value = _grid.CurrentRow.Cells["DeliverySessionId"].Value;
             Guid id;
-            if (value != null && Guid.TryParse(Convert.ToString(value), out id) && id != Guid.Empty)
-                _selected = id;
+            if (value == null || !Guid.TryParse(Convert.ToString(value), out id) || id == Guid.Empty) return;
+            DataRow row = (_grid.CurrentRow.DataBoundItem as DataRowView)?.Row;
+            if (row == null) return;
+            _selected = new DeliverySessionSelection(id,
+                Convert.ToString(row["SiteCode"]), Convert.ToString(row["CustomerNo"]),
+                Convert.ToDateTime(row["SessionDate"]), Convert.ToString(row["DeliveryMode"]));
         }
     }
 }
