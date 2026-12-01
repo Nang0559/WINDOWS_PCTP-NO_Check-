@@ -12,6 +12,10 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='112'
     THROW 52191,'Migration 112 must be applied before migration 116.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='022')
     THROW 52192,'Migration 022 must be applied before migration 116.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='114')
+    THROW 52209,'Migration 114 must be applied before migration 116.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='115')
+    THROW 52211,'Migration 115 must be applied before migration 116.',1;
 GO
 /* Upgrade already-installed migration 112 without editing its deployed object manually.
    TakeLot must associate the scanned QR by MAHANGHVN (customer part), not MAHANGFCC
