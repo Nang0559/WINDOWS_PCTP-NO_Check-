@@ -97,7 +97,7 @@ BEGIN
                 N'@SiteCode, @CustomerNo, @DeliveryKind, @LOTFCC, @MAHANGFCC, @SLTEMFCC, @LOTHVN, @MAHANGHVN, @SLTEMHVN,');
             SET @def=REPLACE(@def,N'@SiteCode,@LOTFCC,@MAHANGFCC,@SLTEMFCC,@LOTHVN,@MAHANGHVN,@SLTEMHVN,',
                 N'@SiteCode,@CustomerNo,@DeliveryKind,@LOTFCC,@MAHANGFCC,@SLTEMFCC,@LOTHVN,@MAHANGHVN,@SLTEMHVN,');
-            IF CHARINDEX(N'CustomerNo, DeliveryKind, LOTFCC',@def)=0
+            IF CHARINDEX(N'CustomerNo, DeliveryKind, LOTFCC',@def)=0 AND CHARINDEX(N'CustomerNo,DeliveryKind,LOTFCC',@def)=0
                 THROW 57955,N'Không thể nâng cấp QR insert procedure theo mẫu an toàn.',1;
             EXEC sys.sp_executesql @def;
         END;
