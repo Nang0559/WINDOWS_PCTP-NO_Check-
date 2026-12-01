@@ -46,6 +46,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IPhieuGiaoDbService _giaoDbService;
         private readonly IPhieuYmvnService _ymvnService;
         private readonly IStockMovementService _stockMovement;
+        private readonly DeliverySessionViewClient _deliverySessionViewClient;
         private bool _isBanQR;
         private bool _isLoaiSP;
         // Phiếu đang hiển thị là Giao DB (nạp từ TMPPHIEUGIAOHANGDB). LoadPhieu() (giao thường) xoá cờ này.
@@ -53,7 +54,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private DataTable _ifsDataCache;
         private string _ifsLoadWarning;
 
-        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null)
+        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
@@ -62,6 +63,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _tenBan = tenBan;
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _stockMovement = stockMovement;
+            _deliverySessionViewClient = deliverySessionViewClient;
             _isMayBanQR = isMayBanQR;
             _tableOrderRepo = tableOrderRepo ?? throw new ArgumentNullException(nameof(tableOrderRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
@@ -82,16 +84,34 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return _tenBan;
         }
 
-        // Máy VIEW đọc/ghi bảng snapshot riêng theo tên máy (vd. TMPPHIEUGIAOHANGView_<MachineName>). Mọi đường đọc đều đi qua
-        // GetTenBan / GetDonHangHienTai nên bảng được bảo đảm tồn tại ngay tại đây (lỗi thật được ném ra, không nuốt).
-        // Cờ chỉ bật sau khi tạo/kiểm tra thành công; bảng bị xoá giữa chừng thì lần khởi động sau tạo lại.
-        private bool _machineViewTableReady;
-        private void EnsureMachineViewTable()
+        // Legacy VIEW snapshots are compatibility-only and must be provisioned by an administrator.
+        // Reading/opening a View form never creates or alters a table.
+        private void ValidateMachineViewTable()
         {
-            if (_machineViewTableReady || _isMayBanQR || string.IsNullOrWhiteSpace(_tenBan)) return;
-            _phieuRepo.EnsureViewTable(_tenBan, _cfg.Delivery.GetTmpTable(false));
-            _machineViewTableReady = true;
+            if (_isMayBanQR) return;
+            if (string.IsNullOrWhiteSpace(_tenBan))
+                throw new InvalidOperationException("Máy VIEW chưa có DeliverySessionId hoặc cấu hình snapshot hợp lệ.");
+            _phieuRepo.ValidateViewTable(_tenBan, _cfg.Delivery.GetTmpTable(false));
         }
+
+        /// <summary>
+        /// Canonical read-only View entry point. Loads only the persisted session
+        /// identified by DeliverySessionId; does not use hostname snapshots.
+        /// </summary>
+        public DataTable LoadDeliverySessionView(DeliverySessionContext session)
+        {
+            DemandShippingSite("VIEW");
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            string currentSite = AppSettingsSiteContext.Default.SiteCode;
+            if (!string.Equals(session.SiteCode, currentSite, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(session.CustomerNo, _cfg.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+            if (_deliverySessionViewClient == null)
+                throw new InvalidOperationException("DeliverySessionViewClient chưa được cấu hình.");
+            return _deliverySessionViewClient.Load(session);
+        }
+
         private string GetDocQrTableActive(bool isSP) => _cfg.Delivery.GetDocQRTable(isSP, _isGiaoDb);
 
         public void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0)
