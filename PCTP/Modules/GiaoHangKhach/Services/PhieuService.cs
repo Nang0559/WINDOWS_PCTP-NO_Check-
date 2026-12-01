@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
@@ -234,9 +235,27 @@ VALUES
 
         private static int GetIntValue(DataRow row, params string[] names)
         {
-            string value = GetText(row,names);
-            int parsed;
-            return int.TryParse(value, out parsed) ? parsed : 0;
+            foreach (string name in names)
+            {
+                if (!row.Table.Columns.Contains(name) || row[name] == DBNull.Value) continue;
+                object raw = row[name];
+                try
+                {
+                    decimal number = Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
+                    if (number == decimal.Truncate(number) && number >= int.MinValue && number <= int.MaxValue)
+                        return decimal.ToInt32(number);
+                }
+                catch { }
+                string value = Convert.ToString(raw, CultureInfo.CurrentCulture);
+                int parsed;
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.CurrentCulture, out parsed))
+                    return parsed;
+                decimal parsedDecimal;
+                if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out parsedDecimal) &&
+                    parsedDecimal == decimal.Truncate(parsedDecimal) && parsedDecimal >= int.MinValue && parsedDecimal <= int.MaxValue)
+                    return decimal.ToInt32(parsedDecimal);
+            }
+            return 0;
         }
 
         public bool KiemTraMaTrongPhieu(string maHang) { DemandShippingSite("VIEW"); return _phieuRepo.KiemTraMaTrongPhieu(maHang, GetTenBan(), _cfg.CustomerNo); }
