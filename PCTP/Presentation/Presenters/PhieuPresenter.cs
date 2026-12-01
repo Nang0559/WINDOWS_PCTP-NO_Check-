@@ -54,6 +54,14 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
+            // The same toolbar action toggles back to legacy order loading.
+            if (_c.ActiveDeliverySessionView != null)
+            {
+                _c.ActiveDeliverySessionView = null;
+                _c.RunWithLoading(() => _c.LoadPhieuHienTai(), "Đang quay về nạp đơn hàng...");
+                return;
+            }
+
             Guid? selectedId = _v.PromptDeliverySessionId();
             if (!selectedId.HasValue) return;
 
@@ -72,33 +80,20 @@ namespace PCTP.Presentation.Presenters
                 isSp ? "SP" : "MP",
                 _v.SelectedDate);
 
-            long requestId = _c.BeginLoadRequest();
-            _c.IsLoadingPhieu = true;
-            _c.AwaitingPhieuLoadedEvent = true;
+            _c.ActiveDeliverySessionView = session;
             _c.RunWithLoading(() =>
             {
                 try
                 {
-                    DataTable readModel = _c.PhieuSvc.LoadDeliverySessionView(session);
-                    _c.UiContext.Send(_ =>
-                    {
-                        if (requestId != _c.LatestLoadRequestId) return;
-                        _v.BindDonHang(readModel ?? new DataTable());
-                        _v.BindHangThieu(new DataTable());
-                        _v.SetGridCaption("MES Delivery Session | " + selectedId.Value.ToString("D"));
-                        _v.SwitchToPhieuView();
-                    }, null);
+                    // LoadPhieuHienTai routes to this persisted session while the
+                    // mode is active, and publishes through the normal request-id
+                    // arbiter so stale legacy loads cannot overwrite the grid.
+                    _c.LoadPhieuHienTai();
                 }
-                finally
+                catch
                 {
-                    _c.UiContext.Send(_ =>
-                    {
-                        if (requestId == _c.LatestLoadRequestId)
-                        {
-                            _c.IsLoadingPhieu = false;
-                            _c.AwaitingPhieuLoadedEvent = false;
-                        }
-                    }, null);
+                    _c.ActiveDeliverySessionView = null;
+                    throw;
                 }
             }, "Đang tải MES Delivery Session...");
         }
