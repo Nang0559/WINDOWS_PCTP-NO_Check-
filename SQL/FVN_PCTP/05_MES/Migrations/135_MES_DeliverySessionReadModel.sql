@@ -193,3 +193,8 @@ BEGIN
     ORDER BY l.DeliverySessionLineId;
 END;
 GO
+
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='135')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('135',N'Durable delivery session and normalized session-line read model');
+GO
