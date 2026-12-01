@@ -30,20 +30,25 @@ BEGIN
     SELECT TOP(200)
         s.DeliverySessionId,s.SiteCode,s.CustomerNo,s.SessionDate,s.DeliveryMode,
         s.OrderSource,s.DeliveryHour,s.SessionStatus,s.CreatedBy,s.CreatedAtUtc,
-        COUNT(DISTINCT l.DeliverySessionLineId) AS LineCount,
-        COUNT(DISTINCT q.DeliveryScanId) AS ScanCount,
-        ISNULL(SUM(l.RequiredQty),0) AS RequiredQty,
-        ISNULL(SUM(l.AllocatedQty),0) AS AllocatedQty,
-        ISNULL(SUM(l.RequiredQty-l.AllocatedQty),0) AS ShortageQty
+        ISNULL(l.LineCount,0) AS LineCount,ISNULL(q.ScanCount,0) AS ScanCount,
+        ISNULL(l.RequiredQty,0) AS RequiredQty,ISNULL(l.AllocatedQty,0) AS AllocatedQty,
+        ISNULL(l.ShortageQty,0) AS ShortageQty
     FROM MES.FVN_DeliverySession s
-    LEFT JOIN MES.FVN_DeliverySessionLine l ON l.DeliverySessionId=s.DeliverySessionId
-    LEFT JOIN MES.FVN_DeliveryScan q ON q.DeliverySessionId=s.DeliverySessionId
+    OUTER APPLY
+    (
+        SELECT COUNT(*) AS LineCount,SUM(RequiredQty) AS RequiredQty,
+               SUM(AllocatedQty) AS AllocatedQty,SUM(RequiredQty-AllocatedQty) AS ShortageQty
+        FROM MES.FVN_DeliverySessionLine WHERE DeliverySessionId=s.DeliverySessionId
+    ) l
+    OUTER APPLY
+    (
+        SELECT COUNT(*) AS ScanCount
+        FROM MES.FVN_DeliveryScan WHERE DeliverySessionId=s.DeliverySessionId
+    ) q
     WHERE s.SiteCode=@SiteCode AND s.CustomerNo=@CustomerNo
       AND s.SessionStatus IN('OPEN','PREPARING')
       AND (@SessionDate IS NULL OR s.SessionDate=@SessionDate)
       AND (@DeliveryMode IS NULL OR s.DeliveryMode=@DeliveryMode)
-    GROUP BY s.DeliverySessionId,s.SiteCode,s.CustomerNo,s.SessionDate,s.DeliveryMode,
-        s.OrderSource,s.DeliveryHour,s.SessionStatus,s.CreatedBy,s.CreatedAtUtc
     ORDER BY s.CreatedAtUtc DESC;
 END;
 GO
