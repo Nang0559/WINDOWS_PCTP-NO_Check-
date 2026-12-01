@@ -277,3 +277,8 @@ Added `.github/workflows/canonical-stock-legacy-growth.yml` and `.github/scripts
 - Added read-only `DeliverySessionViewClient` and exposed it from `GiaoHangKhachModuleFactory.Module`; it calls the existing session read procedure using DeliverySessionId and has no hostname table/DDL/write API. This is the first View-side integration seam, but the legacy `PhieuLoadService` and View form have not yet been switched to acquire/pass a DeliverySessionContext. Therefore hostname snapshot runtime is not removed.
 - PO/delivery schedule rules (calendar, requested vs approved window, capacity) remain unimplemented and are recorded in the ADR.
 - Migration runner review: the checked DB57 workflows seed/assert legacy delivery fixture data and the self-hosted workflow builds PCTP; none of the reviewed workflow files applies migrations 129–142. The migration README still instructs one-file-at-a-time SSMS deployment. A clean-database run and SQL concurrency tests remain outstanding.
+
+
+## Profile key refinement
+
+The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) + OrderSource`, because a customer can use more than one source in the same MP/SP mode (for example, a separate GiaoDB order-source path). GiaoDB is an `OrderSource`, not a customer. Legacy customer IDs confirmed in `CustomerTableConfig` / migration 089 are HVN=100001, YMVN=100002 and Honda Trading/HTN=100003; site/mode/source flags still require explicit review. The mapping worksheet reports actual site-scoped CustomerMap rows and rejects blank/placeholder mappings.
