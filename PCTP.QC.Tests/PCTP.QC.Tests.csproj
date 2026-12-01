@@ -19,6 +19,8 @@
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/143_MES_DeliverySessionViewGridReadModel.sql" Link="143_MES_DeliverySessionViewGridReadModel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/068_IFS_SiteWorkCenterSyncAndProductionLink.sql" Link="068_IFS_SiteWorkCenterSyncAndProductionLink.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/079_MES_LineCodeCrossRef5To3.sql" Link="079_MES_LineCodeCrossRef5To3.sql" CopyToOutputDirectory="PreserveNewest" />
