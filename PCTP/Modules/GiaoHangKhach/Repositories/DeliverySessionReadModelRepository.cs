@@ -86,6 +86,37 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 new SqlParameter("@Actor", SqlDbType.NVarChar, 128) { Value = actor });
         }
 
+
+        /// <summary>
+        /// Registers one QR against a durable session line and reserves canonical FIFO
+        /// LOT/location stock. Returns a DataSet because SQL returns scan summary and
+        /// allocation rows as separate result sets.
+        /// </summary>
+        public DataSet ScanAndAllocate(DeliverySessionContext session, long sessionLineId,
+            string qrPayload, decimal quantity, string actor, string scannerStationCode = null)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (session.DeliverySessionId == Guid.Empty)
+                throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
+            if (sessionLineId <= 0) throw new ArgumentOutOfRangeException(nameof(sessionLineId));
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("QR payload không được rỗng.", nameof(qrPayload));
+            if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Actor không được rỗng.", nameof(actor));
+
+            var scanId = new SqlParameter("@DeliveryScanId", SqlDbType.BigInt)
+            {
+                Direction = ParameterDirection.Output
+            };
+            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_ScanAndAllocate",
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = sessionLineId },
+                new SqlParameter("@QrPayload", SqlDbType.NVarChar, 1000) { Value = qrPayload },
+                new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
+                new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
+                new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
+                scanId);
+        }
+
         public DataTable LoadReadModel(Guid deliverySessionId)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
