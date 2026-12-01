@@ -874,3 +874,9 @@ Adds `MES.usp_FVN_Delivery_Confirm`. It locks the session, runs preflight, relea
 
 Migration 141 removes the new session-confirm path's direct `SlotId` dependency, but the legacy 119 procedure and UI are not retired or redirected yet. The C# `DeliverySessionReadModelRepository` now exposes typed `ScanAndAllocate`, `Preflight` and `Confirm` methods using `DeliverySessionContext`; it returns a DataSet so summary and allocation result sets are preserved. Apply only after migrations 140 and 139 and validate on a clean database before cutover.
 
+## C# order-source adapter (no new SQL migration)
+
+`DeliverySessionOrderAdapter` converts a loaded customer-order `DataTable` into `MES.FVN_DeliverySession` and `MES.FVN_DeliverySessionLine` through `DeliverySessionReadModelRepository.CreateSessionWithLines`. Session creation and line replacement share one SQL transaction, so invalid line payloads roll back the session instead of leaving an orphan OPEN session.
+
+The adapter requires a caller-supplied `Func<DataRow, DeliverySessionPartMapping>` to resolve the approved code chain `CustomerPartNo → CatalogNo → FactoryPartNo`. It does not assume the customer's `MAHANG` is the factory `PartNo` and does not read/write TMP or DOCQR. It currently maps common source columns `SOLUONG`, `CUA`, `TRUYEN`, `GIOGIAO`, `TENHANG`, `DVT` when present. The adapter is exposed by `GiaoHangKhachModuleFactory.Module.DeliverySessionOrderAdapter`, but the existing `PhieuLoadService`/View/scanner pipeline is intentionally not switched until the actual customer-code resolver and UI binding are supplied.
+
