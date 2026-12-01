@@ -50,7 +50,7 @@ BEGIN
 
     IF @DeliverySessionId IS NULL OR @DeliverySessionLineId IS NULL
        OR NULLIF(LTRIM(RTRIM(@QrPayload)),N'') IS NULL
-       OR @ScanQty<=0 OR NULLIF(LTRIM(RTRIM(@ScannedBy)),N'') IS NULL
+       OR @ScanQty IS NULL OR @ScanQty<=0 OR NULLIF(LTRIM(RTRIM(@ScannedBy)),N'') IS NULL
         THROW 58320,N'Session, order line, QR payload, positive quantity and user are required.',1;
 
     DECLARE @QrHash binary(32)=HASHBYTES('SHA2_256',CONVERT(varbinary(max),@QrPayload));
@@ -83,7 +83,7 @@ BEGIN
             SELECT @ExistingLineId=DeliverySessionLineId
             FROM MES.FVN_DeliveryAllocation
             WHERE DeliverySessionId=@DeliverySessionId AND DeliveryScanId=@ExistingScanId;
-            IF @ExistingLineId<>@DeliverySessionLineId OR @ExistingQty<>@ScanQty
+            IF ISNULL(@ExistingLineId,-1)<>@DeliverySessionLineId OR ISNULL(@ExistingQty,-1)<>@ScanQty
                 THROW 58326,N'This QR was already processed with a different order line or quantity.',1;
         END;
 
