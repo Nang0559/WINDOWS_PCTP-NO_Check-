@@ -844,7 +844,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void Delete(int stt, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
@@ -879,7 +879,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void DeleteAll(string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
@@ -910,6 +910,8 @@ namespace PCTP.Infrastructure.Repositories
 
         private string GetCanonicalDeliveryKind(string docQrTable)
         {
+            if (GetCanonicalQrStream(docQrTable) == "DB")
+                return "DB";
             string spTable = GetDocQRTable(true);
             return string.Equals(docQrTable, spTable, StringComparison.OrdinalIgnoreCase) ? "SP" : "NORMAL";
         }
