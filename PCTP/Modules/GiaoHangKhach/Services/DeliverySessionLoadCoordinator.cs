@@ -36,6 +36,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!orderRows.Columns.Contains("MAHANG"))
                 throw new InvalidOperationException("Nguồn đơn không có MAHANG (CustomerPartNo); không thể resolve mã khách.");
             string sourceCode = ToSourceCode(source);
+            string mode = category == OrderCategory.SP ? "SP" : "MP";
+            // No implicit profile defaults: require the exact source/mode mapping
+            // before the transaction creates a session or its order lines.
+            _repository.RequireCustomerProfile(siteCode, customerNo, mode, sourceCode);
             string actor = WindowsIdentity.GetCurrent().Name;
             return _adapter.CreateSessionFromOrders(orderRows, siteCode, customerNo,
                 category == OrderCategory.SP ? "SP" : "MP", sourceCode,
