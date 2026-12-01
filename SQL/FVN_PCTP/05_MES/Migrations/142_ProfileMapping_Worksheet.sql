@@ -31,17 +31,23 @@ DECLARE @ProfileMap TABLE
 );
 
 /*
-Add one confirmed row for each actual customer/site/mode.
-Example format (replace every placeholder; do not copy values blindly):
+Known legacy customer IDs from CustomerTableConfig / migration 089:
+  HVN=100001; YMVN=100002; Honda Trading/HTN=100003.
+GiaoDB is an OrderSource for HVN's special DB order path, not a CustomerNo.
+The following rows document the legacy combinations to review. They are examples
+inside a comment, not automatic inserts. Confirm actual SiteCode, current order
+source, part mapping and label profile with the owner before uncommenting.
 INSERT @ProfileMap VALUES
-(N'HVN',N'<SiteCode>',N'<CustomerNo>', 'MP','IFS',
- 'CUSTOMER_CATALOG_FACTORY',N'<LabelProfile>',1,1,1,0,1);
-Known legacy customer IDs from CustomerTableConfig / migration 089: HVN=100001,
-YMVN=100002, Honda Trading/HTN=100003. Confirm the SiteCode and active map
-rows in the query below before adding mapping rows. GiaoDB is an OrderSource
-for the relevant customer flow, not a CustomerNo; model it as OrderSource='GIAODB'.
-Do not assume all three customers operate at every Site or that each mode/source
-combination is used.
+(N'HVN',N'<SiteCode>',N'100001','MP','IFS','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',1,1,0,0,1),
+(N'HVN-SP',N'<SiteCode>',N'100001','SP','IFS','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',1,1,0,0,1),
+(N'HVN-GiaoDB',N'<SiteCode>',N'100001','MP','GIAODB','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',1,1,0,0,1),
+(N'HTN',N'<SiteCode>',N'100003','MP','TABLE_ORDER','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',0,1,1,0,1),
+(N'YMVN',N'<SiteCode>',N'100002','MP','TABLE_ORDER','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',0,1,0,1,1),
+(N'YMVN-SP',N'<SiteCode>',N'100002','SP','TABLE_ORDER','<CONFIRM_MAPPING_POLICY>',N'<CONFIRM_LABEL_PROFILE>',0,1,0,1,1);
+Do not assume these source/mode combinations are current for every Site. Query
+the active map below, verify against current customer configuration, then copy
+only approved rows into the @ProfileMap insert. Placeholder values intentionally
+fail the validation below.
 */
 
 IF NOT EXISTS(SELECT 1 FROM @ProfileMap)
