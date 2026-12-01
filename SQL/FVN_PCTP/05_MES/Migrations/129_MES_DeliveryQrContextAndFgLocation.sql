@@ -106,6 +106,35 @@ BEGIN
 END;
 CLOSE qr; DEALLOCATE qr;
 GO
+
+/* Scope QR candidate selection and atomic claim to the same delivery session. */
+DECLARE @take nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'));
+DECLARE @takeOld nvarchar(1000)=N'WHERE SiteCode=@site AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''' )<>N''DG'' AND ISNULL(SLTEMFCC,0)>0';
+DECLARE @takeNew nvarchar(1200)=N'WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''' )<>N''DG'' AND ISNULL(SLTEMFCC,0)>0';
+IF @take IS NULL THROW 57958,N'dbo.usp_FVN_Delivery_TakeLot không tồn tại.',1;
+IF CHARINDEX(N'CustomerNo=@customer AND DeliveryKind=@kind',@take)=0
+BEGIN
+    /* Preserve exact deployed source text; fail closed if it has drifted. */
+    SET @take=REPLACE(@take,N'WHERE SiteCode=@site AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''' )<>N''DG'' AND ISNULL(SLTEMFCC,0)>0',
+        N'WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''' )<>N''DG'' AND ISNULL(SLTEMFCC,0)>0');
+    SET @take=REPLACE(@take,N'WHERE SiteCode=@site AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''')<>N''DG'' AND ISNULL(SLTEMFCC,0)>0',
+        N'WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind AND MAHANGHVN=@ma AND ISNULL(KETQUA,N'''')<>N''DG'' AND ISNULL(SLTEMFCC,0)>0');
+    SET @take=REPLACE(@take,N'@site nvarchar(30),@ma nvarchar(100)',N'@site nvarchar(30),@ma nvarchar(100),@customer nvarchar(30),@kind varchar(20)');
+    SET @take=REPLACE(@take,N'@SiteCode, @CustomerPartNo;',N'@SiteCode, @CustomerPartNo, @CustomerNo, @DeliveryKind;');
+    SET @take=REPLACE(@take,N'@SiteCode,@CustomerPartNo;',N'@SiteCode,@CustomerPartNo,@CustomerNo,@DeliveryKind;');
+    SET @take=REPLACE(@take,N'WHERE q.SiteCode=@site AND ISNULL(q.KETQUA,N'''' )<>N''DG'';',
+        N'WHERE q.SiteCode=@site AND q.CustomerNo=@customer AND q.DeliveryKind=@kind AND ISNULL(q.KETQUA,N'''' )<>N''DG'';');
+    SET @take=REPLACE(@take,N'WHERE q.SiteCode=@site AND ISNULL(q.KETQUA,N'''')<>N''DG'';',
+        N'WHERE q.SiteCode=@site AND q.CustomerNo=@customer AND q.DeliveryKind=@kind AND ISNULL(q.KETQUA,N'''')<>N''DG'';');
+    SET @take=REPLACE(@take,N'@stt int,@site nvarchar(30),@n int OUTPUT',N'@stt int,@site nvarchar(30),@customer nvarchar(30),@kind varchar(20),@n int OUTPUT');
+    SET @take=REPLACE(@take,N'@STT, @SiteCode, @affected OUTPUT',N'@STT, @SiteCode, @CustomerNo, @DeliveryKind, @affected OUTPUT');
+    SET @take=REPLACE(@take,N'@STT,@SiteCode,@affected OUTPUT',N'@STT,@SiteCode,@CustomerNo,@DeliveryKind,@affected OUTPUT');
+    IF CHARINDEX(N'q.CustomerNo=@customer AND q.DeliveryKind=@kind',@take)=0
+        THROW 57959,N'Không thể nâng cấp TakeLot theo customer/delivery session.',1;
+    EXEC sys.sp_executesql @take;
+END;
+GO
+
 /* Restrict delivery stock planning to active, correctly mapped FG warehouse/rack/slot rows. */
 DECLARE @plan nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P'));
 DECLARE @old nvarchar(1000)=N'JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=@SiteCode AND sl.ItemCode=l.PartNo AND sl.LotNo=n.LotNo AND sl.Quantity>0';
