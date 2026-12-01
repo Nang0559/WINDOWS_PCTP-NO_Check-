@@ -4,8 +4,8 @@
    CARTON  Tem thùng thành phẩm   (Ca SX / Ngày SX / Tên hàng / Mã hàng / QR / Nơi SX / Xuất xứ / SL / số LOT 28 ký tự)
    PALLET  Phiếu quản lý nhập hàng thành phẩm ca (Pallet, Tên SP, Mã SP, Lot No, Số lượng, QR, khung xác nhận giao nhận)
 
- Số tem (LabelNo, 28 ký tự) = LOT sản xuất 20 ký tự của lệnh (yymmdd + ItemId5 + Ca + Line + Bộ phận, do
- MES.usp_FVN_BuildProductionLotNo dựng, giống MES.usp_FVN_ProductionLot_Create) + STT tem (4 số) + SL (4 số).
+ Số tem (LabelNo, 28 ký tự) = LOT sản xuất 20 ký tự của lệnh (YYMMDD + LegacyItemId5 + Shift(2) + LotLine(3) + MachineCode4(4), do
+ MES.usp_FVN_BuildProductionLotNo dựng; migration 120 ánh xạ ItemId5 theo Site + Inventory Part và MachineCode4 theo Site + LotLine + Department lookup) + STT tem (4 số) + SL (4 số).
 
  QR (khớp hai mẫu tem thực tế, phân tách bằng dấu ':'):
    CARTON  <LabelNo>:<PartNo>:<dd/MM/yyyy>:<SL>
