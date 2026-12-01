@@ -818,3 +818,12 @@ Apply sau 125 trong `FVN_PCTP`. `MES.usp_FVN_Warehouse_Create(@SiteCode, @Name, 
 ### Migration 128 - chuyển hàng nội bộ theo Site → Area → Warehouse
 
 Apply sau 127 trong `FVN_PCTP`. Thêm `SiteCode / AreaCode / WarehouseId` vào `PCTP_InternalLocation`, `PCTP_InternalTransfer`, `PCTP_InternalStock`, `PCTP_InternalReturn`; vị trí nội bộ = một Kho chuẩn (cùng Site + Area, có Kho IFS, không phải A0). Thêm `MES.usp_FVN_InternalLocation_EnsureForWarehouse`, `MES.usp_FVN_InternalLocation_MapToWarehouse`, `MES.vw_FVN_InternalLocationAssignment`. Vị trí nội bộ cũ không được đoán (chỉ tự gán khi tên trùng đúng một Kho của Site đã phát sinh chuyển); phần còn lại gán tay. Chạy lại được. Chi tiết: `docs/architecture/SITE_AREA_WAREHOUSE_RACK_STANDARD.md`.
+
+
+### Migration 135 - canonical inventory balance read model
+
+Apply after 129 and 134, before initial IFS inventory / stock synchronization. Creates two read-only views from `MES.FVN_InventoryBalance` and `MES.FVN_MaterialLot`:
+- `MES.vw_FVN_InventoryLocationBalance`: balance per canonical LOT + MES location + stock state, with available quantity derived as `OnHandQty - ReservedQty`.
+- `MES.vw_FVN_InventoryLotBalance`: aggregates a LOT across all locations; FIFO date is based on the earliest posted `RECEIPT / PROD_RECEIPT / RETURN` in `MES.FVN_InventoryTransaction`, falling back to LOT creation time. It does not read `FVN_STOCKTP` or `FVN_SlotLot`.
+
+No stock data is copied or modified. The delivery shortage preview now reads this canonical LOT balance view. This is the first cutover step; before dropping the old tables, the remaining receiving, slot, move, NG, export and delivery-posting writers must be migrated to the MES balance and the legacy table dependencies removed in a subsequent clean-cutover migration.
