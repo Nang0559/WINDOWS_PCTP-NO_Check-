@@ -128,7 +128,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     stockMovement: stockMovement,
                     khoService: phieuKhoService,
                     deliverySessionViewClient: deliverySessionViewClient,
-                    deliverySessionLoadCoordinator: deliverySessionLoadCoordinator);
+                    deliverySessionLoadCoordinator: deliverySessionLoadCoordinator,
+                    deliverySessionRepository: deliverySessionRepository);
 
                 var lotSvc = new PhieuLotService(phieuRepo, phieuRepo, bus);
                 var hangThieuCaNgaySvc = new HangThieuCaNgayService(ifsRepo, luuTruRepo, phieuDb, orderSourceFactory);
