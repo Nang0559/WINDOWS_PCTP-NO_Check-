@@ -26,7 +26,24 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             // Stored procedure MES.usp_FVN_DeliverySession_ReadModel filters on this ID.
             // No dynamic table names or client-side snapshot are involved.
-            return _repository.LoadReadModel(session.DeliverySessionId);
+            DataTable readModel = _repository.LoadReadModel(session.DeliverySessionId);
+            if (readModel == null || readModel.Rows.Count == 0)
+                throw new InvalidOperationException("Không tìm thấy DeliverySessionId trên MES server.");
+
+            string returnedId = Convert.ToString(readModel.Rows[0]["DeliverySessionId"]);
+            string returnedSite = Convert.ToString(readModel.Rows[0]["SiteCode"]);
+            string returnedCustomer = Convert.ToString(readModel.Rows[0]["CustomerNo"]);
+            string returnedMode = Convert.ToString(readModel.Rows[0]["DeliveryMode"]);
+            if (!string.Equals(returnedId, session.DeliverySessionId.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Read model trả về session ID không khớp.");
+            if (!string.Equals(returnedSite, session.SiteCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(returnedCustomer, session.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+            if (!string.Equals(returnedMode, session.DeliveryMode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliveryMode trên session không khớp MP/SP đang chọn.");
+
+            return readModel;
         }
     }
 }
