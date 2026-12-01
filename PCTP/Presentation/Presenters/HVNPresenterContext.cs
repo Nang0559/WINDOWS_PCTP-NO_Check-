@@ -409,7 +409,11 @@ namespace PCTP.Presentation.Presenters
         {
             // Session View is strictly read-only. Do not call CheckCoMaNG(),
             // which probes the legacy snapshot table.
-            RunOnUi(() => View.SetupPhieuButtons(false, false, false, false, false, false, false));
+            RunOnUi(() =>
+            {
+                View.SetupPhieuButtons(false, false, false, false, false, false, false);
+                View.ConfigureDeliverySessionViewActionBar();
+            });
         }
 
         internal void SetupPhieuButtonsDefault(bool showCapNhapKho = false, bool showKiemTraMaNG = false, bool showLayLaiLot = false, bool showStop = false)
