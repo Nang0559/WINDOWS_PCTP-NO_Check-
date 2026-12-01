@@ -97,3 +97,9 @@ Migration 120 permits known affirmative ActivePart values (Y, YES, 1, TRUE, ACTI
 7. Verify generated LOTs against several historical 20-character LOTs before production label printing.
 
 Do not mass-update existing LOTs, STOCKTP, SlotLot, or genealogy keys to new customer/Sales Part codes. Existing LOT identity is preserved; only its factory Inventory Part association is normalized.
+
+## Delivery cutover note
+
+The application now defaults to PctpDeliveryConfirmEngine=SP and routes the normal CapNhapKho confirmation through dbo.usp_FVN_Delivery_ConfirmStock. The old Usp_Qrcode_Update_Stock*, CapNhapKhoHTN and CapNhapKhoSP stock-deduction fallback is disabled in this service. Migration 118/119 must be applied and verified before running delivery.
+
+The mandatory-pick flow for customer HTN 100003 (BatBuocPickChoGiao) is intentionally fail-closed: migration 119 detects a LOT already picked out of its Slot and prevents a second stock issue. It still needs a dedicated MES reserve/pick-to-delivery confirmation mode that consumes the existing pick transaction without issuing the same stock again. Do not re-enable legacy stock deduction to bypass this guard. Until that mode is implemented and tested, mandatory-pick confirmation is a deployment blocker.
