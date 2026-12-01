@@ -810,8 +810,8 @@ namespace PCTP.Presentation.Presenters
                 _c.IsLoadingPhieu = false;
                 _c.AwaitingPhieuLoadedEvent = false;
                 _c.HideLoadingUnlessAwaitingPhieuLoad();
-                if (!string.IsNullOrWhiteSpace(e.Warning))
-                    _v.ShowWarning(e.Warning);
+                if (!string.IsNullOrWhiteSpace(e.CanhBao))
+                    _v.ShowWarning(e.CanhBao);
                 if (!sessionView)
                 {
                     RestoreQrHeaderFromSnapshot();
