@@ -171,8 +171,6 @@ IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH(UPDLOCK,HOLDLOCK)
     THROW 52220,N'Phiên MES giao hàng cũ chưa xác nhận; không ghi đè staging.',1;
 IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
     THROW 52221,N'QR MAIN còn tem chưa claim; không thay staging MES.',1;
-IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCodeDb WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
-    THROW 52222,N'QR DB còn tem chưa claim; không thay staging MES.',1;
 DELETE dbo.FVN_DeliveryTmpLine WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer;", cn, tx))
                     {
                         guard.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
