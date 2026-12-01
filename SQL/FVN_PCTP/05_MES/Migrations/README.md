@@ -47,6 +47,8 @@ Run one file at a time, in order:
 | 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
 | 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
 | 135 | 135_MES_CanonicalInventoryBalanceViews.sql | Canonical location/LOT balance views and FIFO date; no legacy stock projection; requires 025 and 129 |
+| 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
+| 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -839,3 +841,10 @@ Apply after 135 in `FVN_PCTP`. Adds read-only `MES.usp_FVN_Inventory_FifoAllocat
 - supports full allocation (default) or partial allocation for shortage display.
 
 This is an allocation preview, not a reservation or stock posting. The caller must revalidate and post each movement through the canonical MES posting procedure inside its own UnitOfWork transaction; concurrent picks must not rely on this result alone.
+
+### Migration 137 - durable delivery session read model
+
+Apply after 134 in `FVN_PCTP`. Creates `MES.FVN_DeliverySession`, `MES.FVN_DeliverySessionLine`, TVP `MES.FVN_DeliverySessionLineInput`, and procedures to create a session, replace order lines while the session is still OPEN and unallocated, and read the session/line projection by `DeliverySessionId`. The C# typed context/repository is the client boundary for new callers.
+
+This is a non-destructive foundation only: it does not backfill TMP/DOCQR snapshots or switch existing IFS/TableOrder/GiaoDB order loaders, QR scanning, LOT allocation or shipment confirmation. Do not retire legacy tables until those callers are wired and reconciled.
+
