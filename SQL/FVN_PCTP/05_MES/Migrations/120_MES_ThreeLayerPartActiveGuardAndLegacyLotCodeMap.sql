@@ -341,10 +341,10 @@ WITH BomCodes AS
 )
 SELECT b.SiteCode,b.ReferenceKind,b.ReferencedCode,
        COUNT(DISTINCT xr.CustomerNo) AS CustomerCount,
-       COUNT(DISTINCT sp.InventoryPartNo) AS CandidateInventoryPartCount,
-       CASE WHEN COUNT(DISTINCT sp.InventoryPartNo)=1 THEN MIN(sp.InventoryPartNo) ELSE NULL END AS UniqueCandidateInventoryPartNo,
-       CASE WHEN COUNT(DISTINCT sp.InventoryPartNo)=0 THEN 'NO_CUSTOMER_PART_MAPPING'
-            WHEN COUNT(DISTINCT sp.InventoryPartNo)>1 THEN 'AMBIGUOUS_CUSTOMER_PART_MAPPING'
+       COUNT(DISTINCT ip.PartNo) AS CandidateInventoryPartCount,
+       CASE WHEN COUNT(DISTINCT ip.PartNo)=1 THEN MIN(ip.PartNo) ELSE NULL END AS UniqueCandidateInventoryPartNo,
+       CASE WHEN COUNT(DISTINCT ip.PartNo)=0 THEN 'NO_CUSTOMER_PART_MAPPING'
+            WHEN COUNT(DISTINCT ip.PartNo)>1 THEN 'AMBIGUOUS_CUSTOMER_PART_MAPPING'
             ELSE 'UNIQUE_FACTORY_PART_CANDIDATE' END AS CandidateStatus
 FROM BomCodes b
 LEFT JOIN IFS.FVN_SalesPartCrossReference xr
