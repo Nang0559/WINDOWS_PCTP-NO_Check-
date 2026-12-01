@@ -431,6 +431,15 @@ namespace PCTP.Presentation.Presenters
 
         internal void SetupPhieuButtonsDefault(bool showCapNhapKho = false, bool showKiemTraMaNG = false, bool showLayLaiLot = false, bool showStop = false)
         {
+            if (IsMesSessionExecutionMode)
+            {
+                RunOnUi(() =>
+                {
+                    View.SetupPhieuButtons(false, false, false, false, false, false, false);
+                    View.ConfigureDeliverySessionExecutionActionBar();
+                });
+                return;
+            }
             bool coMaNG = showKiemTraMaNG || PhieuSvc.CheckCoMaNG();
             // YMVN ghép LOT is a planning/check action, not a QR-scanner-only action.
             // Keep it available for MP on read-only/view terminals as well; SP has
