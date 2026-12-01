@@ -1,4 +1,5 @@
 using PCTP.Domain.Entities;
+using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Domain.Events;
 using PCTP.Shared.Models;
 using System;
@@ -50,7 +51,7 @@ namespace PCTP.Presentation.Views
         bool CoHangChuaOK();
         int ShowChonSttTrungMa(DataTable danhSachTrung);
         int ShowChonSttTrungMa(ListView danhSachTrung);
-        Guid? PromptDeliverySession(DataTable sessions);
+        DeliverySessionSelection PromptDeliverySession(DataTable sessions);
         void ShowKiemTraMaNG(string maHang);
         void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
