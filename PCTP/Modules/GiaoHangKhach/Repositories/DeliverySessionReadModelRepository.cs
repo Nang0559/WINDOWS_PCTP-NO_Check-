@@ -157,6 +157,70 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 new SqlParameter("@ConfirmedBy", SqlDbType.NVarChar, 128) { Value = confirmer });
         }
 
+
+        /// <summary>
+        /// Creates a session and replaces its order lines in one SQL transaction.
+        /// This prevents an orphan OPEN session when line validation fails.
+        /// </summary>
+        public DeliverySessionContext CreateSessionWithLines(string siteCode, string customerNo,
+            string deliveryKind, string orderSource, DateTime sessionDate, string deliveryHour,
+            string actor, DataTable lines)
+        {
+            if (lines == null) throw new ArgumentNullException(nameof(lines));
+            if (string.IsNullOrWhiteSpace(siteCode) || siteCode.Length > 30)
+                throw new ArgumentException("SiteCode không hợp lệ.", nameof(siteCode));
+            if (string.IsNullOrWhiteSpace(customerNo) || customerNo.Length > 30)
+                throw new ArgumentException("CustomerNo không hợp lệ.", nameof(customerNo));
+            if (string.IsNullOrWhiteSpace(actor) || actor.Length > 128)
+                throw new ArgumentException("Actor không hợp lệ.", nameof(actor));
+
+            Guid sessionId;
+            using (var conn = new SqlConnection(_db.Sql.B7R2_FCCdb))
+            {
+                conn.Open();
+                using (var tran = conn.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    try
+                    {
+                        DataTable created = _db.ExecuteStoredProcedure(conn, tran,
+                            "MES.usp_FVN_DeliverySession_Create",
+                            new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                            new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
+                            new SqlParameter("@DeliveryKind", SqlDbType.VarChar, 20) { Value = deliveryKind },
+                            new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource },
+                            new SqlParameter("@SessionDate", SqlDbType.Date) { Value = sessionDate.Date },
+                            new SqlParameter("@CreatedBy", SqlDbType.NVarChar, 128) { Value = actor.Trim() },
+                            new SqlParameter("@DeliveryHour", SqlDbType.NVarChar, 100) { Value = (object)deliveryHour ?? DBNull.Value });
+
+                        if (created.Rows.Count == 0 || created.Rows[0]["DeliverySessionId"] == DBNull.Value)
+                            throw new InvalidOperationException("SQL không trả DeliverySessionId vừa tạo.");
+                        sessionId = (Guid)created.Rows[0]["DeliverySessionId"];
+
+                        var tvp = new SqlParameter("@Lines", SqlDbType.Structured)
+                        {
+                            TypeName = "MES.FVN_DeliverySessionLineInput",
+                            Value = lines
+                        };
+                        _db.ExecuteStoredProcedureNonQuery(conn, tran,
+                            "MES.usp_FVN_DeliverySession_ReplaceLines",
+                            new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = sessionId },
+                            tvp,
+                            new SqlParameter("@Actor", SqlDbType.NVarChar, 128) { Value = actor.Trim() });
+
+                        tran.Commit();
+                    }
+                    catch
+                    {
+                        if (tran.Connection != null) tran.Rollback();
+                        throw;
+                    }
+                }
+            }
+
+            return new DeliverySessionContext(sessionId, siteCode, customerNo,
+                deliveryKind, sessionDate);
+        }
+
         public DataTable LoadReadModel(Guid deliverySessionId)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
