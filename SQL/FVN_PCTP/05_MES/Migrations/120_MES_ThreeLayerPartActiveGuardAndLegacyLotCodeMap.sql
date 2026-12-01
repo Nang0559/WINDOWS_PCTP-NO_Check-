@@ -354,7 +354,7 @@ LEFT JOIN IFS.FVN_SalesPart sp
   ON sp.SiteCode=xr.SiteCode AND sp.CatalogNo=xr.CatalogNo AND sp.IsPresentInIfs=1
  AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart,N'')))) IN (N'Y',N'YES',N'1',N'TRUE',N'ACTIVE')
  AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus,N'')))) NOT IN (N'N',N'NO',N'0',N'FALSE',N'INACTIVE',N'OBSOLETE',N'BLOCKED',N'CLOSED')
-JOIN IFS.FVN_InventoryPart ip
+LEFT JOIN IFS.FVN_InventoryPart ip
   ON ip.SiteCode=sp.SiteCode AND ip.PartNo=sp.InventoryPartNo
 GROUP BY b.SiteCode,b.ReferenceKind,b.ReferencedCode;
 GO
