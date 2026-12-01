@@ -6,15 +6,20 @@ using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
+    public interface IDeliverySessionReadModelSource
+    {
+        DataTable LoadReadModel(Guid deliverySessionId);
+    }
+
     /// <summary>
     /// Read-only View station facade. Every read is scoped by the persisted
     /// DeliverySessionId; it has no hostname table, DDL, scan or stock-write API.
     /// </summary>
     public sealed class DeliverySessionViewClient
     {
-        private readonly DeliverySessionReadModelRepository _repository;
+        private readonly IDeliverySessionReadModelSource _repository;
 
-        public DeliverySessionViewClient(DeliverySessionReadModelRepository repository)
+        public DeliverySessionViewClient(IDeliverySessionReadModelSource repository)
         {
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         }
