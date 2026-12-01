@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `f7ac2895af9622ed10ba6a27c8f2ce624614c869`
+Last reviewed source commit before this status update: `feb62807c3d643e579c61757e089a14be209d4d8`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -308,7 +308,7 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 - `CheckCoLotChuaCNK` and `CheckCanCapNhapKho` are defensive when `LOT`/`STATUS` columns are missing.
 - Client rejects header-only/empty session rows; migration 143 changes the read model to `INNER JOIN` real lines and adds line-linked QR scans, allocated LOT/location and shortage.
 - Migration 138 adds nullable `DeliverySessionLineId` to scan rows; 139 writes it from the procedure's explicit line parameter; 143 backfills from unique allocation links and adds the FK/index.
-- Added unit/contract tests for mapper fields, empty/header-only rows, required columns, client Site/MP-SP identity, and migration read-model shape. These are source tests; they have not been executed here.
+- Added unit/contract tests for mapper fields, empty/header-only rows, required columns, client Site/MP-SP identity, presenter mapping/read-only wiring, legacy column guards, migration 143 shape, and profile 142/144 key/view/audit shape. These are source tests; they have not been executed here.
 - Migration 144 makes the canonical customer profile view active-only and denies public ALTER on the immutable audit table (TRUNCATE requires ALTER). Profile lookup already takes `OrderSource` explicitly; the PK is not ambiguous when the caller supplies that key.
 
 ## Runtime creation boundary remains
