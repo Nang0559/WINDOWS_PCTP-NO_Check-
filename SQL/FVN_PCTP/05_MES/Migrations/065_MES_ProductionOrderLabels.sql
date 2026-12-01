@@ -122,7 +122,7 @@ GO
 /* ---------------------------------------------------------------- procedures */
 
 /* Ngữ cảnh một lệnh cho hộp thoại in: Site / bộ phận (để kiểm quyền), trạng thái, SL đã tạo tem và quy cách đóng gói. */
- Create PROCEDURE MES.usp_FVN_ProductionOrder_LabelContext
+ alter PROCEDURE MES.usp_FVN_ProductionOrder_LabelContext
     @ProductionOrderId bigint
 AS
 BEGIN
@@ -146,7 +146,7 @@ GO
    @QtyPerPack SL / thùng (CARTON) hoặc SL / palet (PALLET); mặc định lấy từ MES.FVN_ProductionPackSpec.
  Tem cuối có thể lẻ (SL còn lại < SL / gói).
 */
-CREATE  PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild
+alter  PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild
     @ProductionOrderId bigint,
     @LabelKind         varchar(10),
     @ActorCode         nvarchar(100),
@@ -227,7 +227,7 @@ END;
 GO
 
 /* Dữ liệu in. LabelKind = CARTON hoặc PALLET; @OnlyUnprinted = 1 chỉ lấy tem chưa in lần đầu. */
-CREATE  PROCEDURE MES.usp_FVN_ProductionOrder_LabelData
+alter  PROCEDURE MES.usp_FVN_ProductionOrder_LabelData
     @ProductionOrderId bigint,
     @LabelKind         varchar(10),
     @OnlyUnprinted     bit = 0
@@ -259,7 +259,7 @@ BEGIN
 END;
 GO
 
-CREATE  PROCEDURE MES.usp_FVN_ProductionOrder_LabelLog
+alter  PROCEDURE MES.usp_FVN_ProductionOrder_LabelLog
     @ProductionOrderId bigint,
     @ActionCode        varchar(20),
     @Reason            nvarchar(300) = NULL,

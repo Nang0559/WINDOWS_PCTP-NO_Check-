@@ -80,7 +80,7 @@ LEFT JOIN IFS.FVN_InventoryPart AS ip ON ip.SiteCode = v.SiteCode AND ip.PartNo 
 GO
 
 /* Audited save for MES-owned variants. IFS sync never calls or overwrites this procedure/table. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_SalesPartInventoryVariant_Save
+ ALTER PROCEDURE MES.usp_FVN_SalesPartInventoryVariant_Save
     @SiteCode nvarchar(30),
     @CatalogNo nvarchar(100),
     @InventoryPartNo nvarchar(100),
