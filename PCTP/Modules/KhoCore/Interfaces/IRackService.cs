@@ -29,5 +29,8 @@ namespace PCTP.Modules.KhoVatLy.Application.Interfaces
         void Delete(int rackId);
 
         List<RackRenderInfo> GetRackRenderInfos();
+
+        /// <summary>Rack / Slot của một Area; kiểm tra quyền AREA và WAREHOUSE trước khi trả dữ liệu.</summary>
+        List<RackRenderInfo> GetRackRenderInfos(string areaCode);
     }
 }
