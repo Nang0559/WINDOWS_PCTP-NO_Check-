@@ -195,3 +195,15 @@ Added a persistence layer after migrations 136/137:
 
 Migration 138 is schema-only. It does not yet implement the Scan, FIFO allocation, Preflight or Confirm procedures, and does not reserve or decrement stock. Those operations remain the next runtime cutover step and must revalidate/post through the canonical inventory ledger in one transaction. No SQL Server execution was performed for migrations 137/138.
 
+## Session scan and FIFO reservation runtime (migration 139)
+
+Added `MES.usp_FVN_Delivery_ScanAndAllocate`:
+- accepts `DeliverySessionId` and `DeliverySessionLineId` rather than table names;
+- hashes QR payload in SQL and enforces one scan per `(session, hash)`;
+- rejects retries that reuse a QR with a changed line or quantity;
+- validates the line's resolved `FactoryPartNo` and outstanding quantity;
+- reserves canonical available stock FIFO by LOT/location with `UPDLOCK, HOLDLOCK`, increasing `InventoryBalance.ReservedQty` and recording allocation rows in the same transaction;
+- updates the line's allocated quantity and moves the session to PREPARING.
+
+This is the first delivery runtime operation wired to the durable session/allocation model. It is not the complete delivery cutover: the caller must still resolve legacy/customer QR formats into the session line; the legacy order loader and View/scanner UI remain; Preflight and Confirm are not yet session-native. Confirm must release reservation and post ISSUE through 025 atomically, retaining the transaction ID on the allocation. No SQL execution/build validation was performed.
+
