@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class DeliverySessionRuntimeCutoverContractTests
+{
+    [Fact]
+    public void Load_service_invokes_session_coordinator_and_never_guesses_code_equivalence()
+    {
+        string loader = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuLoadService.session-load.source.cs"));
+        Assert.Contains("_sessionCoordinator.Create(", loader);
+        Assert.Contains("result.DeliverySession = session", loader);
+        Assert.Contains("_sessionCoordinator.LoadReadModel(session)", loader);
+        Assert.Contains("result.IsQr", loader);
+
+        string coordinator = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionLoadCoordinator.source.cs"));
+        Assert.Contains("_partResolver.Resolve(siteCode, customerNo, customerPart)", coordinator);
+        Assert.Contains("if (!resolution.IsUsable)", coordinator);
+        Assert.Contains("resolution.CatalogNo", coordinator);
+        Assert.Contains("resolution.StockPartNo", coordinator);
+    }
+
+    [Fact]
+    public void Session_picker_replaces_guid_entry_and_execution_calls_session_commands()
+    {
+        string picker = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionPickerForm.source.cs"));
+        Assert.Contains("DeliverySessionId", picker);
+        Assert.Contains("DeliverySessionSelection", picker);
+
+        string execution = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionExecutionForm.source.cs"));
+        Assert.Contains("ScanDeliverySession", execution);
+        Assert.Contains("PreflightDeliverySession", execution);
+        Assert.Contains("ConfirmDeliverySession", execution);
+        Assert.Contains("Không thực hiện legacy CapNhapKho", execution);
+
+        string presenter = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuPresenter.session-view.source.cs"));
+        Assert.Contains("ListDeliverySessions", presenter);
+        Assert.Contains("PromptDeliverySession(sessions)", presenter);
+    }
+
+    [Fact]
+    public void Session_picker_migration_is_scoped_and_uses_independent_line_scan_aggregates()
+    {
+        string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "145_MES_DeliverySessionPicker.sql"));
+        Assert.Contains("@SiteCode", sql);
+        Assert.Contains("@CustomerNo", sql);
+        Assert.Contains("@SessionDate", sql);
+        Assert.Contains("@DeliveryMode", sql);
+        Assert.Contains("OUTER APPLY", sql);
+        Assert.Contains("SessionStatus IN('OPEN','PREPARING')", sql);
+    }
+}
