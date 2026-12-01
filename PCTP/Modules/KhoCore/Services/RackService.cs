@@ -136,7 +136,7 @@ namespace PCTP.Modules.KhoVatLy.Application.Services
 
             string site = AppSettingsSiteContext.Default.SiteCode;
             var session = AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", area, site);
-            return (_repository.GetRackRenderInfos() ?? new List<RackRenderInfo>())
+            return (_repository.GetRackRenderInfos(area) ?? new List<RackRenderInfo>())
                 .Where(x => x != null
                     && string.Equals(x.AreaCode, area, StringComparison.OrdinalIgnoreCase)
                     && session.HasDataScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", x.WarehouseName, site))
