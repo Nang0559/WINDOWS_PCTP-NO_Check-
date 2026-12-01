@@ -907,6 +907,7 @@
     <Compile Include="Security\UserSession.cs" />
     <Compile Include="Security\AuthenticationRepository.cs" />
     <Compile Include="Security\AuthenticationService.cs" />
+    <Compile Include="Security\LoginCredentialStore.cs" />
     <Compile Include="Security\LoginForm.cs">
       <SubType>Form</SubType>
     </Compile>

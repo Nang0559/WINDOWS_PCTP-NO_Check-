@@ -616,8 +616,34 @@ ORDER BY STT");
         }
 
         // ============================================================
+        // EnsureViewTable
+        // ============================================================
+        public void EnsureViewTable(string viewTable, string templateTable)
+        {
+            Db.ValidateTableName(viewTable);
+            Db.ValidateTableName(templateTable);
+            if (string.Equals(viewTable, templateTable, StringComparison.OrdinalIgnoreCase)) return;
+
+            if (TableExists(viewTable)) return;
+            if (!TableExists(templateTable))
+                throw new InvalidOperationException(
+                    "Không tạo được bảng máy view [" + viewTable + "]: thiếu bảng mẫu [" + templateTable + "].");
+
+            // Một lệnh IF ... để hai tiến trình cùng khởi động không tạo trùng; sao đúng schema bảng TMP chuẩn, không sao dữ liệu.
+            ExecuteNonQuery(
+                "IF OBJECT_ID(N'[dbo].[" + viewTable + "]', N'U') IS NULL " +
+                "SELECT TOP 0 * INTO [dbo].[" + viewTable + "] FROM [dbo].[" + templateTable + "]");
+        }
+
+        // ============================================================
         // Private
         // ============================================================
+        private bool TableExists(string table)
+        {
+            return DbValueHelper.ToInt(ExecuteScalar(
+                "SELECT COUNT(*) FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[" + table + "]') AND type = 'U'")) == 1;
+        }
+
         private void ConvertDateTimeColumns(DataTable donHang)
         {
             var dateTimeColumns = donHang.Columns.Cast<DataColumn>()

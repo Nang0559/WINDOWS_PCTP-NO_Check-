@@ -38,6 +38,12 @@ namespace PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao
         void EnsureTablesExist();
 
         /// <summary>
+        /// Tạo bảng snapshot riêng của máy VIEW (vd. TMPPHIEUGIAOHANGView_&lt;MachineName&gt;) nếu chưa có, bằng cách
+        /// sao schema từ bảng TMP chuẩn (<paramref name="templateTable"/>). Không đụng dữ liệu nếu bảng đã tồn tại.
+        /// </summary>
+        void EnsureViewTable(string viewTable, string templateTable);
+
+        /// <summary>
         /// Insert 1 dòng trực tiếp vào bảng TMP theo đúng schema chuẩn (STT, CUA, TRUYEN,
         /// MAHANG, TENHANG, LOT, DV, SOLUONG, NGAYGIAO, GEAR, GIOGIAO, STATUS, PO_NO, TTPHIEU).
         /// Dùng cho các nguồn đơn hàng ghi từng dòng một (VD: <c>TableOrderRepo</c> khi đồng

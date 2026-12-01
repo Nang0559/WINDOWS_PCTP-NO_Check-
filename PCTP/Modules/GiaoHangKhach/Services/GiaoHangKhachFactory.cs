@@ -85,6 +85,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             bool isMayBanQR = machinePermissionService.IsRegisteredForAnyMode();
             string tenBan = isMayBanQR ? cfg.Delivery.TmpTable : cfg.Delivery.GetTmpViewTable(Environment.MachineName);
 
+            // Máy VIEW có bảng snapshot riêng theo tên máy. Tạo sẵn (sao schema từ TMP chuẩn) để các thao tác đọc
+            // trước lần nạp đầu tiên không lỗi "Invalid object name". Lỗi ở đây không chặn dựng form: lúc nạp đơn
+            // PhieuLoadService sẽ tạo lại và báo lỗi rõ ràng nếu vẫn không tạo được.
+            if (!isMayBanQR)
+            {
+                try { phieuTmpRepo.EnsureViewTable(tenBan, cfg.Delivery.GetTmpTable(false)); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("[Factory] EnsureViewTable: " + ex.Message); }
+            }
+
             // Chỉ kiểm tra máy đã đăng ký ít nhất một chế độ; KHÔNG giành khoá ở bước dựng form.
             // Khóa MP/SP chỉ được lấy sau khi người dùng chọn đúng chế độ và mở DOCQRCODE.
             try

@@ -127,6 +127,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public TrangThaiBan GetTrangThaiDangBanYMVN(PhieuTableSet tables) => _tmp.GetTrangThaiDangBanYMVN(tables);
         public TrangThaiBan GetTrangThaiDangBanYMVN(string tmpTable, string docQRTable) => _tmp.GetTrangThaiDangBanYMVN(tmpTable, docQRTable);
         public void EnsureTablesExist() => _tmp.EnsureTablesExist();
+        public void EnsureViewTable(string viewTable, string templateTable) => _tmp.EnsureViewTable(viewTable, templateTable);
         public void InsertTmpRow(string tmpTable, string stt, string cua, string truyen, string maHang, string tenHang, string lot, string dv, int slXuat, string ngayGiao, string gear, string gioXuat, string poNo = "", string cusPoNo = "", string poItem = "") => _tmp.InsertTmpRow(tmpTable, stt, cua, truyen, maHang, tenHang, lot, dv, slXuat, ngayGiao, gear, gioXuat, poNo, cusPoNo, poItem);
         //public void ReplaceTmpRows(string tmpTable, DataTable orders) => _tmp.ReplaceTmpRows(tmpTable, orders);
 
