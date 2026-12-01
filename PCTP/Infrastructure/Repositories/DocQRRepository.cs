@@ -882,12 +882,18 @@ namespace PCTP.Infrastructure.Repositories
             string customerNo, string customerPartNo, string partNoFcc)
         {
             if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
+            if (!string.IsNullOrWhiteSpace(partNoFcc))
+            {
+                var matched = resolver.ResolveCandidates(site, customerNo, customerPartNo)
+                    .Where(x => x != null && string.Equals(NormalizeCode(x.StockPartNo), NormalizeCode(partNoFcc), StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (matched.Count == 0 || matched.Any(x => !x.IsUsable))
+                    throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] không có Sales Part/Cross Reference dùng được tới Inventory Part [" + partNoFcc + "].");
+                return matched[0].StockPartNo;
+            }
             StockPartResolution resolution = resolver.Resolve(site, customerNo, customerPartNo);
             if (resolution == null || !resolution.IsUsable || string.IsNullOrWhiteSpace(resolution.StockPartNo))
                 throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] chưa resolve duy nhất qua IFS Cross Reference/Sales Part.");
-            if (!string.IsNullOrWhiteSpace(partNoFcc) &&
-                !string.Equals(NormalizeCode(resolution.StockPartNo), NormalizeCode(partNoFcc), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("CustomerPartNo [" + customerPartNo + "] không ánh xạ tới Inventory Part của tem FCC.");
             return resolution.StockPartNo;
         }
 
