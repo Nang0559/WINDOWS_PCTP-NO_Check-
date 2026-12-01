@@ -16,6 +16,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     public interface IPhieuService
     {
         void SetTrangThaiBan(bool isBanQR, bool isLoaiSP);
+        void SuppressNextDeliverySessionCreation();
         /// <summary>Read-only session View; returns only rows for the supplied DeliverySessionId.</summary>
         DataTable LoadDeliverySessionView(DeliverySessionContext session);
         DeliverySessionContext LatestLoadedDeliverySession { get; }
