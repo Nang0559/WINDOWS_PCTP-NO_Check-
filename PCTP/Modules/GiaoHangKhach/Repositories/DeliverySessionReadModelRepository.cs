@@ -223,6 +223,18 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 deliveryMode, sessionDate);
         }
 
+        public DataTable RequireCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode) || string.IsNullOrWhiteSpace(customerNo)
+                || string.IsNullOrWhiteSpace(deliveryMode) || string.IsNullOrWhiteSpace(orderSource))
+                throw new ArgumentException("Site/Customer/MP-SP/OrderSource bắt buộc.");
+            return _db.ExecuteStoredProcedure("MES.usp_FVN_DeliveryCustomerProfile_GetRequired",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                new SqlParameter("@CustomerNo", SqlDbType.NVarChar, 30) { Value = customerNo.Trim() },
+                new SqlParameter("@DeliveryMode", SqlDbType.VarChar, 10) { Value = deliveryMode.Trim().ToUpperInvariant() },
+                new SqlParameter("@OrderSource", SqlDbType.VarChar, 20) { Value = orderSource.Trim().ToUpperInvariant() });
+        }
+
         public DataTable ListSessions(string siteCode, string customerNo, DateTime? sessionDate, string deliveryMode)
         {
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode bắt buộc.", nameof(siteCode));
