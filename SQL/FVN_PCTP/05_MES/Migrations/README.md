@@ -65,7 +65,7 @@ Run migration 013 only after 000–012 have completed successfully. Run 014–03
 
 ## Migration numbering note
 
-Versions 130 and 131 are intentionally reserved/unassigned in this branch; the migration sequence resumes at 132 to preserve previously assigned migration numbers. Do not renumber existing scripts or assume a missing migration should be recreated. Check the target database's `MES.FVN_SchemaMigration` ledger and each script's prerequisite contract before applying later versions.
+Migration scripts 130 and 131 are absent from this repository; the sequence resumes at 132. The historical reason is not yet verified, so do not label these numbers intentional reservations until branch/commit history and the target migration ledger have been checked. Do not renumber existing scripts or invent a missing migration. Confirm whether 130/131 were skipped, retired, or omitted before deployment.
 
 ## Architecture rules
 
