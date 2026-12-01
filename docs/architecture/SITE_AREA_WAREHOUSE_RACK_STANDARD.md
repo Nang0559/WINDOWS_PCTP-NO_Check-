@@ -66,11 +66,31 @@ WHERE WarehouseName IN (N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP')
 ORDER BY SiteCode, AreaCode;
 ```
 
+## Chuyển hàng nội bộ (migration 128)
+
+Chuyển nội bộ là chuyển giữa các Kho chuẩn của Site, giống lệnh chuyển kho TT của IFS — không còn vị trí gõ tay.
+
+- **Kho đích** = một Warehouse của cùng Site, **cùng Area** với Slot nguồn, đang hoạt động, đã gắn Kho IFS, không phải A0 và khác Kho nguồn. Chuyển giữa các Area có chứng từ riêng (cấp phát / nhập thành phẩm), không đi qua chuyển nội bộ.
+- Kho nguồn hoặc đích chưa gán Area (`AreaCode` NULL) bị **chặn cứng**.
+- Cần quyền `WAREHOUSE.MOVE` với scope WAREHOUSE **và** AREA trên cả Kho nguồn lẫn Kho đích; danh sách tồn nội bộ / lần chuyển có thể thu hồi chỉ hiện các Area trong scope.
+- `PCTP_InternalLocation` thêm `SiteCode, AreaCode, WarehouseId` (mỗi Kho tối đa một vị trí / Site); `PCTP_InternalTransfer` thêm `SiteCode, AreaCode, SourceWarehouseId, DestWarehouseId`; `PCTP_InternalStock` / `PCTP_InternalReturn` thêm `SiteCode, AreaCode` (Return thêm `TargetWarehouseId`).
+- **Thu hồi** chỉ về Slot cùng Site + cùng Area với lần chuyển gốc.
+- Vị trí nội bộ cũ (chuỗi tự do) không bị đoán: chỉ tự gán khi tên trùng đúng một Kho của Site đã phát sinh chuyển; còn lại xem `MES.vw_FVN_InternalLocationAssignment` (`UNMAPPED`, ...) và gán tay bằng `MES.usp_FVN_InternalLocation_MapToWarehouse(@LocationId, @SiteCode, @WarehouseId, @ActorCode)`. Lần chuyển cũ chưa gán không thu hồi được cho tới khi gán.
+
+```powershell
+sqlcmd -b -I -f 65001 -S "192.168.200.14\BRAVO" -d "FVN_PCTP" -i "SQL\FVN_PCTP\05_MES\Migrations\128_MES_InternalTransferSiteAreaWarehouse.sql"
+```
+
+## Dashboard FG và chặn cứng Area
+
+- `GetTongTonRackThat` / `GetTongTonKhoTam` (Dashboard nhập kho FG) lọc theo Site hiện tại và `AreaCode = 'FG'`; Kho chưa gán Area không còn được cộng vào FG.
+- `StockMovementService` (MOVE): Slot nguồn hoặc đích thuộc Kho chưa gán Area → từ chối (trước đây bỏ qua kiểm tra Area). Gán hết Area bằng `MES.vw_FVN_WarehouseAreaAssignment` + `MES.usp_FVN_Warehouse_SetAreaCode` **trước** khi deploy bản app này.
+
 ## Triển khai an toàn
 
 1. Sao lưu database / chạy migration trên staging trước.
-2. Chạy 127 trước khi deploy app có Area selector.
-3. Gán Area cho các Warehouse còn `UNASSIGNED`.
+2. Chạy 127 (rồi 128) trước khi deploy app tương ứng.
+3. Gán Area cho các Warehouse còn `UNASSIGNED` (bắt buộc trước bản có chặn cứng).
 4. Gán scope AREA cho tài khoản / role.
 5. Mở bản đồ và xác nhận tài khoản PART không thấy WIP / FG; thử cả scope SITE, AREA và WAREHOUSE.
 6. Không chạy migration 127 trên production trước khi kiểm tra migration output và các Warehouse A0 hiện có.

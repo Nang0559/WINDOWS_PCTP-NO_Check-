@@ -326,6 +326,25 @@ public sealed class StockMovementServiceTests
         Assert.Empty(slots.AddedLots);
     }
 
+    [Theory]
+    [InlineData(1)]    // Slot nguồn (FakeSlots.GetSlotId luôn trả về 1) thuộc Kho chưa gán Area
+    [InlineData(12)]   // Slot đích thuộc Kho chưa gán Area
+    public void Move_BlocksWhenEitherWarehouseHasNoAreaAssigned(int unassignedSlot)
+    {
+        var slots = new FakeSlots
+        {
+            Status = 0, LotQuantity = 10,
+            Details = new StockSlotLot { LotNo = "LOT-00000001", ItemCode = "PART-01", Quantity = 10 }
+        };
+        slots.UnassignedSlots.Add(unassignedSlot);
+        var service = Create(slots);
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            service.Move(new StockMovementRequest { SlotLotId = 11, TargetSlotId = 12, Quantity = 4 }));
+        Assert.Equal(0, slots.DecreaseCalls);
+        Assert.Empty(slots.AddedLots);
+    }
+
     [Fact]
     public void Move_AllowsMoveWithinSameArea()
     {
@@ -424,7 +443,10 @@ public sealed class StockMovementServiceTests
     private sealed class FakeSlots : IStockSlotRepository, IStockSlotAreaResolver
     {
         public System.Collections.Generic.Dictionary<int, string> Areas { get; } = new();
-        public string GetAreaCodeBySlotId(int slotId) => Areas.TryGetValue(slotId, out var a) ? a : null;
+        public System.Collections.Generic.HashSet<int> UnassignedSlots { get; } = new();
+        // Mặc định mọi Slot thuộc PART (Kho đã gán Area); Slot trong UnassignedSlots mô phỏng Kho AreaCode NULL.
+        public string GetAreaCodeBySlotId(int slotId) =>
+            UnassignedSlots.Contains(slotId) ? null : (Areas.TryGetValue(slotId, out var a) ? a : "PART");
         public byte Status { get; set; }
         public int LotQuantity { get; set; }
         public string LotNo { get; set; }

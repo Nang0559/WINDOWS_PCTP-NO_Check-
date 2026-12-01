@@ -218,8 +218,7 @@ namespace PCTP.Modules.KhoCore.Application.Services
 
             string sourceArea = DemandSlotScope(sourceSlot.Value);
             string targetArea = DemandSlotScope(targetSlotId);
-            if (sourceArea != null && targetArea != null
-                && !string.Equals(sourceArea, targetArea, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(sourceArea, targetArea, StringComparison.OrdinalIgnoreCase))
                 return "Không di chuyển trực tiếp giữa hai khu vực (" + sourceArea + " → " + targetArea
                     + "). Dùng chứng từ cấp phát / nhập thành phẩm tương ứng.";
             return null;
@@ -232,10 +231,14 @@ namespace PCTP.Modules.KhoCore.Application.Services
                 throw new UnauthorizedAccessException("Slot " + slotId + " không tồn tại trong Site hiện tại hoặc không xác định được kho.");
             AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "WAREHOUSE", warehouse, _balance.SiteCode);
 
+            // Kho chưa gán Area (AreaCode NULL) bị chặn cứng: không còn bỏ qua kiểm tra Area ở giai đoạn chuyển tiếp.
+            // Không có resolver (adapter cũ) cũng coi như không xác định được Area → chặn, để quyền AREA không bao giờ bị bỏ qua.
             var resolver = _slots as IStockSlotAreaResolver;
             string area = resolver == null ? null : PCTP.Shared.Models.WarehouseAreaCodes.Normalize(resolver.GetAreaCodeBySlotId(slotId));
-            if (area != null)
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "AREA", area, _balance.SiteCode);
+            if (area == null)
+                throw new UnauthorizedAccessException("Kho '" + warehouse + "' (Slot " + slotId + ") chưa gán khu vực (AreaCode). "
+                    + "Gán bằng MES.usp_FVN_Warehouse_SetAreaCode (xem MES.vw_FVN_WarehouseAreaAssignment) trước khi di chuyển hàng.");
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.MOVE", "CONFIRM", "AREA", area, _balance.SiteCode);
             return area;
         }
 

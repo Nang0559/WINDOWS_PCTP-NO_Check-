@@ -175,11 +175,13 @@ namespace PCTP.Modules.NhapKho
             object kq = ExecuteScalar(@"
         SELECT ISNULL(SUM(sl.Quantity),0) FROM dbo.FVN_SlotLot sl
         JOIN dbo.FVN_Slot s ON s.SlotId = sl.SlotId
-        JOIN dbo.FVN_Rack r ON r.RackId = s.RackId
-        JOIN dbo.FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+        JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+        JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
         WHERE sl.PhieuStatus = 0 AND w.Name <> @BulkWarehouseName
-          AND (w.AreaCode = 'FG' OR w.AreaCode IS NULL)   -- dashboard thành phẩm: không cộng tồn Kho PART / WIP (AreaCode NULL = chưa gán, giai đoạn chuyển tiếp)",
-                new SqlParameter("@BulkWarehouseName", BulkImportConfig.WarehouseName));
+          AND s.SiteCode = @site AND w.SiteCode = @site
+          AND w.AreaCode = @FgArea   -- dashboard thành phẩm: chỉ Kho FG của Site hiện tại; AreaCode NULL (chưa gán) không còn được tính",
+                new SqlParameter("@BulkWarehouseName", BulkImportConfig.WarehouseName),
+                new SqlParameter("@FgArea", SqlDbType.VarChar, 8) { Value = WarehouseAreaCodes.Fg });
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 
@@ -188,10 +190,13 @@ namespace PCTP.Modules.NhapKho
             object kq = ExecuteScalar(@"
         SELECT ISNULL(SUM(sl.Quantity),0) FROM dbo.FVN_SlotLot sl
         JOIN dbo.FVN_Slot s ON s.SlotId = sl.SlotId
-        JOIN dbo.FVN_Rack r ON r.RackId = s.RackId
-        JOIN dbo.FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
-        WHERE sl.PhieuStatus = 0 AND w.Name = @BulkWarehouseName",
-                new SqlParameter("@BulkWarehouseName", BulkImportConfig.WarehouseName));
+        JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+        JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+        WHERE sl.PhieuStatus = 0 AND w.Name = @BulkWarehouseName
+          AND s.SiteCode = @site AND w.SiteCode = @site
+          AND w.AreaCode = @FgArea   -- A0 của khu vực FG tại Site hiện tại",
+                new SqlParameter("@BulkWarehouseName", BulkImportConfig.WarehouseName),
+                new SqlParameter("@FgArea", SqlDbType.VarChar, 8) { Value = WarehouseAreaCodes.Fg });
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
     }

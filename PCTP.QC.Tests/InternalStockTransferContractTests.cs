@@ -90,4 +90,86 @@ public sealed class InternalStockTransferContractTests
         Assert.Contains("TargetSlotId int NOT NULL", sql, StringComparison.Ordinal);
         Assert.Contains("Quantity int NOT NULL", sql, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Transfer_UsesStandardWarehouseInsideOneSiteAndArea_NotFreeText()
+    {
+        var source = Read("InternalTransferRepository.source.cs");
+        var start = source.IndexOf("public TransferResult ExecuteTransfer(", StringComparison.Ordinal);
+        var end = source.IndexOf("public DataTable GetInternalStock(", start, StringComparison.Ordinal);
+        var method = source.Substring(start, end - start);
+
+        Assert.Contains("int destinationWarehouseId", method, StringComparison.Ordinal);
+        Assert.DoesNotContain("destinationName", method, StringComparison.Ordinal);
+        Assert.Contains("RequireAssignedArea(src", method, StringComparison.Ordinal);
+        Assert.Contains("RequireAssignedArea(dest", method, StringComparison.Ordinal);
+        Assert.Contains("Không chuyển nội bộ giữa hai khu vực", method, StringComparison.Ordinal);
+        Assert.Contains("BulkImportConfig.IsBulkWarehouse(dest.WarehouseName)", method, StringComparison.Ordinal);
+        Assert.Contains("IfsWarehouseCode", method, StringComparison.Ordinal);
+        // Quyền WAREHOUSE + AREA của CẢ nguồn lẫn đích được kiểm trước khi ghi bất cứ gì (trước movement.Export).
+        var scopeSrc = method.IndexOf("DemandScope(src)", StringComparison.Ordinal);
+        var scopeDest = method.IndexOf("DemandScope(dest)", StringComparison.Ordinal);
+        var ensure = method.IndexOf("EnsureDestinationLocation(", StringComparison.Ordinal);
+        var export = method.IndexOf("movement.Export(", StringComparison.Ordinal);
+        Assert.True(scopeSrc > 0 && scopeSrc < scopeDest && scopeDest < ensure && ensure < export);
+
+        Assert.Contains("\"AREA\", wh.AreaCode", source, StringComparison.Ordinal);
+        Assert.Contains("SiteCode, AreaCode, SourceWarehouseId, DestWarehouseId", source, StringComparison.Ordinal);
+        Assert.Contains("l.SiteCode = @site", source, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_InternalLocation_EnsureForWarehouse", source, StringComparison.Ordinal);
+        // Không còn tự tạo vị trí nội bộ từ chuỗi tự do.
+        Assert.DoesNotContain("INSERT INTO PCTP_InternalLocation", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Recall_StaysInTransferSiteAndAreaAndBlocksUnassignedData()
+    {
+        var source = Read("InternalTransferRecallRepository.source.cs");
+        Assert.Contains("t.SiteCode = @site AND t.AreaCode IS NOT NULL AND t.DestWarehouseId IS NOT NULL", source, StringComparison.Ordinal);
+        Assert.Contains("w.AreaCode = @AreaCode", source, StringComparison.Ordinal);
+        Assert.Contains("RequireAssignedArea(target", source, StringComparison.Ordinal);
+        Assert.Contains("Chỉ thu hồi về cùng khu vực", source, StringComparison.Ordinal);
+        Assert.Contains("TargetWarehouseId", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Forms_PickDestinationFromStandardWarehouses()
+    {
+        var transfer = Read("FormChuyenHangNoiBo.source.cs");
+        Assert.DoesNotContain("_txtDestination", transfer, StringComparison.Ordinal);
+        Assert.Contains("_lookDestination", transfer, StringComparison.Ordinal);
+        Assert.Contains("GetTransferDestinations(", transfer, StringComparison.Ordinal);
+        var recall = Read("FormThuHoiHangNoiBo.source.cs");
+        Assert.Contains("GetReturnSlots(itemCode, Convert.ToString(row[\"AreaCode\"]))", recall, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration128_AddsSiteAreaWarehouseToInternalLedgers()
+    {
+        var sql = Read("Migration128.source.sql");
+        foreach (var table in new[] { "PCTP_InternalLocation", "PCTP_InternalTransfer", "PCTP_InternalStock", "PCTP_InternalReturn" })
+            Assert.Contains("dbo." + table + "',N'SiteCode'", sql.Replace(" ", string.Empty), StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_InternalLocation_EnsureForWarehouse", sql, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_InternalLocation_MapToWarehouse", sql, StringComparison.Ordinal);
+        Assert.Contains("MES.vw_FVN_InternalLocationAssignment", sql, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='127'", sql, StringComparison.Ordinal);
+        Assert.Contains("VALUES('128'", sql, StringComparison.Ordinal);
+        Assert.Contains("KHO_AO_NHAP_LOAT", sql, StringComparison.Ordinal);   // A0 không phải Kho đích
+    }
+
+    [Fact]
+    public void FgDashboard_FiltersBySiteAndStandardArea_WithoutNullAreaFallback()
+    {
+        var source = Read("NhapKhoDashboardRepository.source.cs");
+        foreach (var method in new[] { "public int GetTongTonRackThat()", "public int GetTongTonKhoTam()" })
+        {
+            var start = source.IndexOf(method, StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            var next = source.IndexOf("public ", start + method.Length, StringComparison.Ordinal);
+            var body = next < 0 ? source.Substring(start) : source.Substring(start, next - start);
+            Assert.Contains("s.SiteCode = @site", body, StringComparison.Ordinal);
+            Assert.Contains("w.AreaCode = @FgArea", body, StringComparison.Ordinal);
+            Assert.DoesNotContain("AreaCode IS NULL", body, StringComparison.Ordinal);
+        }
+    }
 }

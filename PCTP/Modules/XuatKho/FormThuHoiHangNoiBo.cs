@@ -16,7 +16,7 @@ using PCTP.Shared.Helpers;
 
 namespace PCTP.Modules.XuatKho
 {
-    /// <summary>Thu hồi tồn từ vị trí nội bộ không thuộc Slot về Slot vật lý và STOCKTP.</summary>
+    /// <summary>Thu hồi tồn từ Kho đích của lần chuyển nội bộ về Slot vật lý cùng Site + cùng khu vực và STOCKTP.</summary>
     public sealed class FormThuHoiHangNoiBo : XtraForm
     {
     
@@ -74,7 +74,7 @@ namespace PCTP.Modules.XuatKho
             AddField(fields, 2, 0, "Slot nhận", _lookSlot);
             AddField(fields, 0, 1, "Số lượng", _spinQuantity);
             AddField(fields, 2, 1, "Lý do thu hồi", _memoReason);
-            _txtLot.Properties.NullValuePrompt = "Tìm theo phiếu / vị trí nội bộ / mã hàng / LOT";
+            _txtLot.Properties.NullValuePrompt = "Tìm theo phiếu / kho đang giữ / mã hàng / LOT";
             _lookSlot.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.Standard;
             _lookSlot.Properties.SearchMode = DevExpress.XtraEditors.Controls.SearchMode.AutoFilter;
             _lookSlot.Properties.PopupFilterMode = DevExpress.XtraEditors.PopupFilterMode.Contains;
@@ -172,7 +172,8 @@ namespace PCTP.Modules.XuatKho
         {
             _view.Columns.Clear();
             AddColumn("TransferNo", "Phiếu điều chuyển", 130);
-            AddColumn("LocationName", "Vị trí nội bộ", 160);
+            AddColumn("AreaCode", "Khu vực", 70);
+            AddColumn("LocationName", "Kho đang giữ", 160);
             AddColumn("ItemCode", "Mã hàng", 130);
             AddColumn("LotNo", "LOT", 180);
             AddColumn("TransferQuantity", "Đã chuyển", 85);
@@ -208,7 +209,7 @@ namespace PCTP.Modules.XuatKho
 
             try
             {
-                DataTable slots = _repository.GetReturnSlots(itemCode);
+                DataTable slots = _repository.GetReturnSlots(itemCode, Convert.ToString(row["AreaCode"]));
                 _lookSlot.Properties.DataSource = slots;
                 _lookSlot.Properties.ValueMember = "SlotId";
                 _lookSlot.Properties.DisplayMember = "DisplayText";
@@ -221,7 +222,7 @@ namespace PCTP.Modules.XuatKho
                 _lookSlot.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("Capacity", "Sức chứa", 75));
                 _lookSlot.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("SlotState", "Trạng thái", 150));
                 _lookSlot.EditValue = null;
-                _lblSummary.Text = string.Format("LOT {0} / {1}: tồn nội bộ {2:n0}; còn được thu hồi {3:n0}. Có {4:n0} Slot phù hợp (gồm Slot trống và Slot cùng mã hàng còn sức chứa).",
+                _lblSummary.Text = string.Format("LOT {0} / {1}: tồn nội bộ {2:n0}; còn được thu hồi {3:n0}. Có {4:n0} Slot cùng khu vực phù hợp (gồm Slot trống và Slot cùng mã hàng còn sức chứa).",
                     row["LotNo"], itemCode, internalQty, max, slots.Rows.Count);
                 UpdateReturnButtonState();
             }

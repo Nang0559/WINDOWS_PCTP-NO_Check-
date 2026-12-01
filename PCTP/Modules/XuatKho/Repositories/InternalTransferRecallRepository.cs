@@ -8,6 +8,8 @@ using PCTP.Modules.KhoVatLy.Kho.Models;
 using PCTP.Shared.Common;
 using PCTP.Common;
 using PCTP.Shared.Models;
+using PCTP.Infrastructure.Security;
+using PCTP.Security;
 
 namespace PCTP.Modules.XuatKho.Repositories
 {
@@ -18,6 +20,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         {
             string sql = $@"
 SELECT t.TransferId, t.TransferNo, t.LocationId, l.LocationName,
+       t.SiteCode, t.AreaCode, t.DestWarehouseId,
        t.ItemCode, t.LotNo, t.Quantity AS TransferQuantity,
        ISNULL(r.ReturnedQuantity, 0) AS ReturnedQuantity,
        t.Quantity - ISNULL(r.ReturnedQuantity, 0) AS RemainingFromTransfer,
@@ -34,6 +37,7 @@ LEFT JOIN PCTP_InternalStock s
   ON s.LocationId = t.LocationId AND s.ItemCode = t.ItemCode AND s.LotNo = t.LotNo
 WHERE t.Quantity > ISNULL(r.ReturnedQuantity, 0)
   AND ISNULL(s.Quantity, 0) > 0
+  AND t.SiteCode = @site AND t.AreaCode IS NOT NULL AND t.DestWarehouseId IS NOT NULL   -- chỉ lần chuyển đã chuẩn Site/Area/Kho (cũ chưa gán: xem MES.vw_FVN_InternalLocationAssignment)
   AND
   (
       @Search = N''
@@ -44,11 +48,12 @@ WHERE t.Quantity > ISNULL(r.ReturnedQuantity, 0)
       OR (LEN(@Search) >= 13 AND {LotCodeHelper.BuildLotMatchSql("t.LotNo", "@Search")})
   )
 ORDER BY l.LocationName, t.LotNo, t.CreatedAt DESC, t.TransferId DESC;";
-            return LoadData(sql,
+            DataTable table = LoadData(sql,
                 new SqlParameter("@Search", SqlDbType.NVarChar, 200) { Value = (lotFilter ?? string.Empty).Trim() });
+            return FilterByAreaScope(table, "AreaCode");
         }
 
-        public DataTable GetReturnSlots(string itemCode)
+        public DataTable GetReturnSlots(string itemCode, string areaCode)
         {
             const string sql = @"
 SELECT s.SlotId,
@@ -68,8 +73,8 @@ SELECT s.SlotId,
        + N' / ' + CASE WHEN ISNULL(s.Capacity, 0) <= 0 THEN N'∞' ELSE CONVERT(nvarchar(20), s.Capacity) END
        + N' | ' + CASE WHEN ISNULL(x.Quantity, 0) <= 0 THEN N'Trống' ELSE N'Đang chứa' END AS DisplayText
 FROM dbo.FVN_Slot s
-JOIN dbo.FVN_Rack r ON r.RackId = s.RackId
-JOIN dbo.FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
 OUTER APPLY
 (
     SELECT SUM(Quantity) AS Quantity,
@@ -78,13 +83,22 @@ OUTER APPLY
     FROM dbo.FVN_SlotLot
     WHERE SlotId = s.SlotId AND PhieuStatus = 0 AND Quantity > 0
 ) x
-WHERE ISNULL(x.HasOtherItem, 0) = 0
+WHERE s.SiteCode = @site AND w.AreaCode = @AreaCode   -- cùng Site + cùng Area với lần chuyển gốc; Kho chưa gán Area không được nhận
+  AND ISNULL(x.HasOtherItem, 0) = 0
   AND (NULLIF(LTRIM(RTRIM(s.ItemCode)), N'') IS NULL
        OR UPPER(LTRIM(RTRIM(s.ItemCode))) = UPPER(LTRIM(RTRIM(@ItemCode))))
   AND (ISNULL(s.Capacity, 0) <= 0 OR ISNULL(x.Quantity, 0) < ISNULL(s.Capacity, 0))
 ORDER BY w.Name, r.RackName, s.SlotNumber;";
-            return LoadData(sql,
-                new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = (itemCode ?? string.Empty).Trim() });
+            if (string.IsNullOrWhiteSpace(areaCode))
+                throw new InvalidOperationException("Lần điều chuyển chưa có khu vực (AreaCode); không tải được Slot nhận.");
+            DataTable table = LoadData(sql,
+                new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = (itemCode ?? string.Empty).Trim() },
+                new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = areaCode.Trim().ToUpperInvariant() });
+            UserSession session = UserSession.Current;
+            for (int i = table.Rows.Count - 1; i >= 0; i--)
+                if (session == null || !session.HasDataScope(MoveFunction, "WAREHOUSE", Convert.ToString(table.Rows[i]["WarehouseName"]), _site.SiteCode))
+                    table.Rows.RemoveAt(i);
+            return table;
         }
 
         public sealed class ReturnResult
@@ -133,7 +147,7 @@ WHERE RequestKey = @RequestKey;",
                 }
 
                 DataTable transfer = LoadData(@"
-SELECT TransferId, LocationId, ItemCode, LotNo, Quantity
+SELECT TransferId, LocationId, ItemCode, LotNo, Quantity, SiteCode, AreaCode, DestWarehouseId
 FROM PCTP_InternalTransfer WITH (UPDLOCK, HOLDLOCK)
 WHERE TransferId = @TransferId;",
                     new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId });
@@ -145,6 +159,21 @@ WHERE TransferId = @TransferId;",
                 string itemCode = Convert.ToString(t["ItemCode"]);
                 string lotNo = Convert.ToString(t["LotNo"]);
                 int transferred = Convert.ToInt32(t["Quantity"]);
+
+                // Site → Area → Warehouse: lần chuyển phải thuộc Site hiện tại và đã chuẩn hoá (migration 128); không đoán dữ liệu cũ.
+                if (t["SiteCode"] == DBNull.Value || t["AreaCode"] == DBNull.Value || t["DestWarehouseId"] == DBNull.Value)
+                    throw new InvalidOperationException("Lần điều chuyển này chưa có Site / khu vực / Kho (dữ liệu trước migration 128). Gán vị trí nội bộ vào Kho bằng MES.usp_FVN_InternalLocation_MapToWarehouse rồi thu hồi.");
+                string transferSite = Convert.ToString(t["SiteCode"]);
+                string transferArea = WarehouseAreaCodes.Normalize(Convert.ToString(t["AreaCode"]));
+                if (!string.Equals(transferSite, _site.SiteCode, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Lần điều chuyển thuộc Site " + transferSite + ", khác Site hiện tại " + _site.SiteCode + ".");
+                WarehouseRef holder = ResolveWarehouse(Convert.ToInt32(t["DestWarehouseId"]));
+                if (holder == null)
+                    throw new InvalidOperationException("Kho đang giữ hàng nội bộ không còn hoạt động trong Site.");
+                RequireAssignedArea(holder, "đang giữ hàng");
+                if (!string.Equals(holder.AreaCode, transferArea, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Khu vực Kho đang giữ hàng (" + holder.AreaCode + ") khác khu vực lần chuyển (" + transferArea + "). Kiểm tra MES.vw_FVN_InternalLocationAssignment.");
+                DemandScope(holder);
 
                 object returnedValue = ExecuteScalar(
                     "SELECT ISNULL(SUM(Quantity),0) FROM PCTP_InternalReturn WITH (UPDLOCK, HOLDLOCK) WHERE TransferId=@TransferId",
@@ -180,6 +209,13 @@ WHERE s.SlotId=@SlotId;",
                     new SqlParameter("@ItemCode", SqlDbType.NVarChar, 100) { Value = itemCode });
                 if (slot.Rows.Count != 1)
                     throw new InvalidOperationException("Không tìm thấy Slot nhận hàng.");
+                WarehouseRef target = ResolveSlotWarehouse(targetSlotId);
+                if (target == null)
+                    throw new InvalidOperationException("Slot nhận không thuộc Site hiện tại.");
+                RequireAssignedArea(target, "nhận");
+                if (!string.Equals(target.AreaCode, transferArea, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Slot nhận thuộc khu vực " + target.AreaCode + ", khác khu vực lần chuyển (" + transferArea + "). Chỉ thu hồi về cùng khu vực.");
+                DemandScope(target);
                 int slotQty = Convert.ToInt32(slot.Rows[0]["Quantity"]);
                 int capacity = Convert.ToInt32(slot.Rows[0]["Capacity"]);
                 string slotItem = Convert.ToString(slot.Rows[0]["ItemCode"]);
@@ -189,7 +225,7 @@ WHERE s.SlotId=@SlotId;",
                 if (capacity > 0 && slotQty + quantity > capacity)
                     throw new InvalidOperationException("Slot nhận không đủ sức chứa cho số lượng thu hồi.");
 
-                int returnId = CreateReturn(requestKey, transferId, targetSlotId, quantity, reason, performedBy);
+                int returnId = CreateReturn(requestKey, transferId, targetSlotId, target, quantity, reason, performedBy);
                 int changed = ExecuteNonQuery(@"
 UPDATE PCTP_InternalStock
 SET Quantity = Quantity - @Quantity, UpdatedAt = GETDATE()
@@ -268,20 +304,23 @@ WHERE s.SlotId=@SlotId;",
                 new SqlParameter("@SlotId", SqlDbType.Int) { Value = slotId });
         }
 
-        private int CreateReturn(Guid requestKey, int transferId, int targetSlotId, int quantity, string reason, string performedBy)
+        private int CreateReturn(Guid requestKey, int transferId, int targetSlotId, WarehouseRef target, int quantity, string reason, string performedBy)
         {
             object id = ExecuteScalar(@"
 INSERT INTO PCTP_InternalReturn
-    (RequestKey, TransferId, TargetSlotId, Quantity, Reason, PerformedBy, CreatedAt)
+    (RequestKey, TransferId, TargetSlotId, Quantity, Reason, PerformedBy, CreatedAt, SiteCode, AreaCode, TargetWarehouseId)
 OUTPUT INSERTED.ReturnId
 VALUES
-    (@RequestKey, @TransferId, @TargetSlotId, @Quantity, @Reason, @PerformedBy, GETDATE());",
+    (@RequestKey, @TransferId, @TargetSlotId, @Quantity, @Reason, @PerformedBy, GETDATE(), @SiteCode, @AreaCode, @TargetWarehouseId);",
                 new SqlParameter("@RequestKey", SqlDbType.UniqueIdentifier) { Value = requestKey },
                 new SqlParameter("@TransferId", SqlDbType.Int) { Value = transferId },
                 new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId },
                 new SqlParameter("@Quantity", SqlDbType.Int) { Value = quantity },
                 new SqlParameter("@Reason", SqlDbType.NVarChar, 500) { Value = reason.Trim() },
-                new SqlParameter("@PerformedBy", SqlDbType.NVarChar, 100) { Value = (object)performedBy ?? Environment.UserName });
+                new SqlParameter("@PerformedBy", SqlDbType.NVarChar, 100) { Value = (object)performedBy ?? Environment.UserName },
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = target.SiteCode },
+                new SqlParameter("@AreaCode", SqlDbType.VarChar, 8) { Value = target.AreaCode },
+                new SqlParameter("@TargetWarehouseId", SqlDbType.Int) { Value = target.WarehouseId });
             int returnId = Convert.ToInt32(id);
             ExecuteNonQuery("UPDATE PCTP_InternalReturn SET ReturnNo=@No WHERE ReturnId=@Id;",
                 new SqlParameter("@No", SqlDbType.NVarChar, 40) { Value = "IR-" + returnId.ToString("D10") },

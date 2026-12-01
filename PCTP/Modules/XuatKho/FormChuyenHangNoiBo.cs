@@ -20,7 +20,7 @@ using PCTP.Modules.GiaoHangKhach;
 
 namespace PCTP.Modules.XuatKho
 {
-    /// <summary>Điều chuyển tồn từ Slot sang vị trí nội bộ không thuộc bản đồ Slot.</summary>
+    /// <summary>Điều chuyển tồn từ Slot sang một Kho chuẩn khác của cùng Site + cùng khu vực (như lệnh chuyển kho TT của IFS); tồn đích được giữ riêng, không thuộc bản đồ Slot.</summary>
     public sealed class FormChuyenHangNoiBo : XtraForm
     {
     
@@ -32,7 +32,7 @@ namespace PCTP.Modules.XuatKho
         private readonly LookUpEdit _lookLot = new LookUpEdit();
         private DataTable _itemChoices;
         private string _selectedItemCode;
-        private readonly TextEdit _txtDestination = new TextEdit();
+        private readonly LookUpEdit _lookDestination = new LookUpEdit();
         private readonly MemoEdit _memoReason = new MemoEdit();
         private readonly SpinEdit _spinQuantity = new SpinEdit();
         private readonly GridControl _grid = new GridControl();
@@ -48,7 +48,7 @@ namespace PCTP.Modules.XuatKho
         public FormChuyenHangNoiBo()
         {
             AuthorizationGuard.Demand("WAREHOUSE.MOVE", "VIEW");
-            Text = "Chuyển hàng sang vị trí nội bộ";
+            Text = "Chuyển hàng sang kho đích (cùng Site / khu vực)";
             Width = 1180;
             Height = 760;
             MinimumSize = new System.Drawing.Size(980, 650);
@@ -91,11 +91,15 @@ namespace PCTP.Modules.XuatKho
             fields.SetColumnSpan(_stockLookup, 4);
 
             AddField(fields, 0, 1, "LOT có tồn", _lookLot);
-            AddField(fields, 2, 1, "Vị trí nội bộ đích", _txtDestination);
+            AddField(fields, 2, 1, "Kho đích", _lookDestination);
             AddField(fields, 0, 2, "Số lượng", _spinQuantity);
             AddField(fields, 2, 2, "Lý do", _memoReason);
             ConfigureLookup(_lookLot, "LotNo", "LOT");
-            _txtDestination.Properties.NullValuePrompt = "Ví dụ: LINE-A / QC-INTERNAL";
+            _lookDestination.Properties.NullText = "Chọn Slot nguồn để tải Kho đích cùng khu vực";
+            _lookDestination.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _lookDestination.Properties.SearchMode = DevExpress.XtraEditors.Controls.SearchMode.AutoFilter;
+            _lookDestination.Properties.ValueMember = "WarehouseId";
+            _lookDestination.Properties.DisplayMember = "DisplayText";
             _memoReason.Properties.NullValuePrompt = "Nhập lý do điều chuyển";
             _spinQuantity.Properties.MinValue = 1;
             _spinQuantity.Properties.MaxValue = int.MaxValue;
@@ -114,6 +118,7 @@ namespace PCTP.Modules.XuatKho
             _view.OptionsSelection.EnableAppearanceFocusedCell = false;
             _view.FocusRectStyle = DrawFocusRectStyle.RowFullFocus;
             ConfigureSourceColumns();
+            _view.FocusedRowChanged += (s, e) => LoadDestinations();
             root.Controls.Add(_grid, 0, 1);
 
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(2) };
@@ -374,10 +379,38 @@ namespace PCTP.Modules.XuatKho
                 else if (!_sourceBalanceConsistent)
                     XtraMessageBox.Show(this, "Tổng tồn Slot không khớp duy nhất một dòng STOCKTP theo LOT/PART. Cần đối soát trước khi chuyển.", Text);
                 _view.BestFitColumns();
+                LoadDestinations();
             }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, "Không thể tra cứu LOT: " + ex.Message, Text);
+            }
+        }
+
+        /// <summary>Kho đích = Kho chuẩn cùng Site + cùng khu vực với Slot nguồn đang chọn (không nhập chuỗi tự do).</summary>
+        private void LoadDestinations()
+        {
+            _lookDestination.EditValue = null;
+            _lookDestination.Properties.DataSource = null;
+            var source = _view.GetFocusedRow() as SlotLotViewInfo;
+            if (source == null) return;
+            try
+            {
+                DataTable destinations = _transferRepository.GetTransferDestinations(source.SlotId);
+                _lookDestination.Properties.DataSource = destinations;
+                _lookDestination.Properties.Columns.Clear();
+                _lookDestination.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("WarehouseName", "Kho"));
+                _lookDestination.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("AreaCode", "Khu vực"));
+                _lookDestination.Properties.Columns.Add(new DevExpress.XtraEditors.Controls.LookUpColumnInfo("IfsWarehouseCode", "Kho IFS"));
+                _lookDestination.Properties.NullText = destinations.Rows.Count == 0
+                    ? "Không có Kho đích hợp lệ cùng khu vực" : "Chọn Kho đích";
+                if (destinations.Rows.Count == 1)
+                    _lookDestination.EditValue = Convert.ToInt32(destinations.Rows[0]["WarehouseId"]);
+            }
+            catch (Exception ex)
+            {
+                _lookDestination.Properties.NullText = "Không tải được Kho đích";
+                _lblSummary.Text = ex.Message;
             }
         }
 
@@ -403,13 +436,14 @@ namespace PCTP.Modules.XuatKho
         private void Transfer()
         {
             var source = _view.GetFocusedRow() as SlotLotViewInfo;
-            string destination = (_txtDestination.Text ?? string.Empty).Trim();
+            int destinationWarehouseId = _lookDestination.EditValue == null ? 0 : Convert.ToInt32(_lookDestination.EditValue);
+            string destinationName = _lookDestination.EditValue == null ? string.Empty : Convert.ToString(_lookDestination.Text);
             string reason = (_memoReason.Text ?? string.Empty).Trim();
             int quantity = Convert.ToInt32(_spinQuantity.Value);
 
             if (!_sourceBalanceConsistent) { XtraMessageBox.Show(this, "Chưa có kết quả LOT hợp lệ hoặc tồn Slot không khớp STOCKTP.", Text); return; }
             if (source == null) { XtraMessageBox.Show(this, "Chọn một dòng LOT/Slot nguồn.", Text); return; }
-            if (destination.Length == 0) { XtraMessageBox.Show(this, "Nhập vị trí nội bộ đích.", Text); return; }
+            if (destinationWarehouseId <= 0) { XtraMessageBox.Show(this, "Chọn Kho đích trong danh sách (cùng Site / khu vực với Slot nguồn).", Text); return; }
             if (reason.Length == 0) { XtraMessageBox.Show(this, "Nhập lý do điều chuyển.", Text); return; }
             if (quantity <= 0 || quantity > source.Quantity) { XtraMessageBox.Show(this, "Số lượng phải lớn hơn 0 và không vượt tồn Slot đã chọn.", Text); return; }
 
@@ -418,14 +452,14 @@ namespace PCTP.Modules.XuatKho
             {
                 var result = _transferRepository.ExecuteTransfer(
                     _module.UnitOfWork, _module.StockMovement, _module.StockHistoryRepo,
-                    _module.SlotService, source, destination, reason, quantity, Environment.UserName, _requestKey);
+                    _module.SlotService, source, destinationWarehouseId, reason, quantity, Environment.UserName, _requestKey);
                 if (!result.Success) throw new InvalidOperationException(result.Message);
 
                 _transferCompleted = true;
                 _lblSummary.Text = "Đã chuyển thành công. Bấm Tìm LOT để tạo giao dịch mới.";
                 XtraMessageBox.Show(this,
                     string.Format("Đã chuyển {0:n0} sản phẩm LOT {1} sang {2}. STOCKTP đã giảm và tồn nội bộ đã tăng.",
-                        quantity, source.LotNo, destination),
+                        quantity, source.LotNo, destinationName),
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)

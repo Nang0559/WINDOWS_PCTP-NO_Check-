@@ -814,3 +814,7 @@ Apply sau 124 trong `FVN_PCTP`. `MES.vw_FVN_PartCodeThreeLayer`: mỗi dòng = S
 ### Migration 126 - tạo Kho PCTP gắn Site + Kho IFS
 
 Apply sau 125 trong `FVN_PCTP`. `MES.usp_FVN_Warehouse_Create(@SiteCode, @Name, @IfsWarehouseCode, @LocationNo, @ActorCode)` tạo `dbo.FVN_Warehouse` trong MỘT transaction và bắt buộc: Site đang hoạt động trong `dbo.FVN_PCTPSite`, Kho IFS có trong `MES.FVN_IfsWarehouse` và chưa map Kho PCTP khác, Location (tùy chọn) thuộc đúng Kho IFS và chưa Kho khác dùng, tên Kho không trùng trong Site. Màn **⑤ Đăng ký Warehouse** có nút **Khai báo Kho mới…** gọi proc này; màn **Đăng ký Rack** chỉ chọn Kho đã khai báo.
+
+### Migration 128 - chuyển hàng nội bộ theo Site → Area → Warehouse
+
+Apply sau 127 trong `FVN_PCTP`. Thêm `SiteCode / AreaCode / WarehouseId` vào `PCTP_InternalLocation`, `PCTP_InternalTransfer`, `PCTP_InternalStock`, `PCTP_InternalReturn`; vị trí nội bộ = một Kho chuẩn (cùng Site + Area, có Kho IFS, không phải A0). Thêm `MES.usp_FVN_InternalLocation_EnsureForWarehouse`, `MES.usp_FVN_InternalLocation_MapToWarehouse`, `MES.vw_FVN_InternalLocationAssignment`. Vị trí nội bộ cũ không được đoán (chỉ tự gán khi tên trùng đúng một Kho của Site đã phát sinh chuyển); phần còn lại gán tay. Chạy lại được. Chi tiết: `docs/architecture/SITE_AREA_WAREHOUSE_RACK_STANDARD.md`.
