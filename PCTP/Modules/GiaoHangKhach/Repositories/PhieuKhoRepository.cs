@@ -240,8 +240,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public DeliveryStockCommandResult ConfirmStockMes(string deliveryKind, string customerNo, string qrStream,
             string performedBy, bool allowFifoException = false)
         {
-            if (deliveryKind != "NORMAL" && deliveryKind != "SP")
-                throw new ArgumentException("ConfirmStock chỉ hỗ trợ DeliveryKind NORMAL hoặc SP (staging IFS).", nameof(deliveryKind));
+            if (deliveryKind != "NORMAL" && deliveryKind != "SP" && deliveryKind != "DB")
+                throw new ArgumentException("ConfirmStock chỉ hỗ trợ DeliveryKind NORMAL, SP hoặc DB.", nameof(deliveryKind));
             if (qrStream != "MAIN" && qrStream != "DB")
                 throw new ArgumentException("QrStream phải là MAIN hoặc DB.", nameof(qrStream));
             if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("Thiếu CustomerNo.", nameof(customerNo));
