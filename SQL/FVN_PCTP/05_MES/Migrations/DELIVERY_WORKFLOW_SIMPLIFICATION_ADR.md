@@ -186,3 +186,12 @@ Migration 137 is non-destructive and requires 134. Migration 135 is reserved for
 Migration 137 and the new C# files are source commits only. Before production cutover, wire every order source to session creation + line replacement, switch View/QR/lot/confirmation reads and writes to the session/read model, migrate active session data with reconciliation, and add tests for concurrent View/QR stations. Only then remove legacy table provisioning and repository APIs in a separate breaking migration.
 
 No Windows build or SQL Server execution was performed during this source-only change.
+
+## Persisted scan and allocation schema (migration 138)
+
+Added a persistence layer after migrations 136/137:
+- `MES.FVN_DeliveryScan` records session-scoped QR hash, parsed LOT/part/quantity, validation state and scanner audit. Unique `(DeliverySessionId, QrHash)` provides the database idempotency boundary.
+- `MES.FVN_DeliveryAllocation` records the delivery line and scan against canonical `MaterialLotId + LocationNo + StockState + AllocatedQty`; the posted `InventoryTransactionId` is retained and unique when present.
+
+Migration 138 is schema-only. It does not yet implement the Scan, FIFO allocation, Preflight or Confirm procedures, and does not reserve or decrement stock. Those operations remain the next runtime cutover step and must revalidate/post through the canonical inventory ledger in one transaction. No SQL Server execution was performed for migrations 137/138.
+
