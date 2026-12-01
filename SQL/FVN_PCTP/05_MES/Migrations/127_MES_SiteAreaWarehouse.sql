@@ -136,8 +136,7 @@ GO
 /* Require AreaCode for newly created warehouses (migration 126 procedure, updated in-place). */
 DECLARE @CreateProc nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Warehouse_Create'));
 DECLARE @P1 nvarchar(200)=N'@Name             nvarchar(200),';
-DECLARE @P2 nvarchar(300)=N'IF @IfsWarehouseCode IS NULL THROW 57903, N''Kho PCTP phải gắn một Kho IFS (chọn Kho IFS của Site).'',
-            1;';
+DECLARE @P2 nvarchar(300)=N'IF @IfsWarehouseCode IS NULL THROW 57903, N''Kho PCTP phải gắn một Kho IFS (chọn Kho IFS của Site).'', 1;';
 DECLARE @P3 nvarchar(200)=N'INSERT dbo.FVN_Warehouse (SiteCode, Name, IsActive, CreatedBy, IfsWarehouseCode, IfsLocationNo)';
 DECLARE @P4 nvarchar(200)=N'VALUES (@SiteCode, @Name, 1, @ActorCode, @IfsWarehouseCode, @LocationNo);';
 IF @CreateProc IS NULL OR CHARINDEX(@P1,@CreateProc)=0 OR CHARINDEX(@P3,@CreateProc)=0 OR CHARINDEX(@P4,@CreateProc)=0
