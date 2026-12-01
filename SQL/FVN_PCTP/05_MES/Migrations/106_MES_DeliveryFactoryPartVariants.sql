@@ -56,7 +56,9 @@ CREATE VIEW MES.vw_FVN_SalesPartInventoryVariantAdmin
 AS
 SELECT sp.SiteCode, sp.CatalogNo, sp.InventoryPartNo AS FactoryPartNo,
        CONVERT(varchar(12), 'IFS_DEFAULT') AS MappingSource,
-       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1 AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END) AS IsAvailable,
+       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart, N'')))) IN (N'Y', N'YES', N'1', N'TRUE', N'ACTIVE')
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus, N'')))) NOT IN (N'N', N'NO', N'0', N'FALSE', N'INACTIVE', N'OBSOLETE', N'BLOCKED', N'CLOSED') AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END) AS IsAvailable,
        CONVERT(bit, 1) AS IsActive,
        CONVERT(nvarchar(500), NULL) AS Reason,
        CONVERT(nvarchar(100), NULL) AS CreatedBy,
@@ -68,7 +70,9 @@ LEFT JOIN IFS.FVN_InventoryPart AS ip
 UNION ALL
 SELECT v.SiteCode, v.CatalogNo, v.InventoryPartNo,
        CONVERT(varchar(12), 'MES_VARIANT'),
-       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1 AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END),
+       CONVERT(bit, CASE WHEN sp.IsPresentInIfs = 1
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart, N'')))) IN (N'Y', N'YES', N'1', N'TRUE', N'ACTIVE')
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus, N'')))) NOT IN (N'N', N'NO', N'0', N'FALSE', N'INACTIVE', N'OBSOLETE', N'BLOCKED', N'CLOSED') AND ip.PartNo IS NOT NULL THEN 1 ELSE 0 END),
        v.IsActive, v.Reason, v.CreatedBy, v.ModifiedBy, v.ModifiedAtUtc
 FROM MES.FVN_SalesPartInventoryVariant AS v
 JOIN IFS.FVN_SalesPart AS sp ON sp.SiteCode = v.SiteCode AND sp.CatalogNo = v.CatalogNo
@@ -170,6 +174,8 @@ RETURN
         FROM IFS.FVN_SalesPartCrossReference AS xr
         JOIN IFS.FVN_SalesPart AS sp
           ON sp.SiteCode = xr.SiteCode AND sp.CatalogNo = xr.CatalogNo AND sp.IsPresentInIfs = 1
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.ActivePart, N'')))) IN (N'Y', N'YES', N'1', N'TRUE', N'ACTIVE')
+          AND UPPER(LTRIM(RTRIM(ISNULL(sp.SalesPartStatus, N'')))) NOT IN (N'N', N'NO', N'0', N'FALSE', N'INACTIVE', N'OBSOLETE', N'BLOCKED', N'CLOSED')
         JOIN IFS.FVN_InventoryPart AS ip
           ON ip.SiteCode = sp.SiteCode AND ip.PartNo = sp.InventoryPartNo
         WHERE xr.SiteCode = @SiteCode AND xr.IsPresentInIfs = 1
