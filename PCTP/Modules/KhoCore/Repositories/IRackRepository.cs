@@ -40,6 +40,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         void SyncSlotLocations(int warehouseId, string actorCode);
 
         List<RackRenderInfo> GetRackRenderInfos();
+        List<RackRenderInfo> GetRackRenderInfos(string areaCode);
         /// <summary>Xóa Rack cùng toàn bộ Slot của nó trong 1 transaction.</summary>
         void DeleteCascade(int rackId);
 
