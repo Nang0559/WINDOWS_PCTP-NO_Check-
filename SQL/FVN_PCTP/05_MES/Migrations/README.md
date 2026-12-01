@@ -63,6 +63,10 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
 
+## Migration numbering note
+
+Versions 130 and 131 are intentionally reserved/unassigned in this branch; the migration sequence resumes at 132 to preserve previously assigned migration numbers. Do not renumber existing scripts or assume a missing migration should be recreated. Check the target database's `MES.FVN_SchemaMigration` ledger and each script's prerequisite contract before applying later versions.
+
 ## Architecture rules
 
 - IFS9 is read-only and authoritative for synchronized part/site/location data. MES.Ifs* tables are read models, not manually maintained masters.
