@@ -96,6 +96,61 @@ WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b
             return value == null || value == DBNull.Value ? 0m : Convert.ToDecimal(value);
         }
 
+        /// <summary>
+        /// Reads the canonical FIFO allocation plan across LOTs and MES locations.
+        /// This is a preview only; the caller must post and revalidate inside its UoW.
+        /// Requires migration 136.
+        /// </summary>
+        public System.Collections.Generic.IList<MesFifoAllocation> AllocateFifo(
+            string partNo, decimal requestedQty, string stockState = null, bool allowPartial = false)
+        {
+            if (string.IsNullOrWhiteSpace(partNo))
+                throw new ArgumentException("PartNo là bắt buộc.", nameof(partNo));
+            if (requestedQty <= 0m)
+                throw new ArgumentOutOfRangeException(nameof(requestedQty), "RequestedQty phải lớn hơn 0.");
+            if (stockState != null && stockState != "AVAILABLE" && stockState != "FG")
+                throw new ArgumentException("StockState chỉ nhận AVAILABLE, FG hoặc null.", nameof(stockState));
+
+            var qty = new SqlParameter("@qty", SqlDbType.Decimal)
+            {
+                Precision = 19,
+                Scale = 6,
+                Value = requestedQty
+            };
+            DataTable rows = LoadData(
+                @"EXEC MES.usp_FVN_Inventory_FifoAllocate
+                    @SiteCode=@site, @PartNo=@part, @RequestedQty=@qty,
+                    @StockState=@state, @AllowPartial=@partial;",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = SiteCode },
+                new SqlParameter("@part", SqlDbType.NVarChar, 100) { Value = partNo.Trim() },
+                qty,
+                new SqlParameter("@state", SqlDbType.VarChar, 16) { Value = (object)stockState ?? DBNull.Value },
+                new SqlParameter("@partial", SqlDbType.Bit) { Value = allowPartial });
+
+            var result = new System.Collections.Generic.List<MesFifoAllocation>();
+            if (rows == null) return result;
+            foreach (DataRow row in rows.Rows)
+            {
+                result.Add(new MesFifoAllocation
+                {
+                    SiteCode = Convert.ToString(row["SiteCode"]),
+                    PartNo = Convert.ToString(row["PartNo"]),
+                    LotNo = Convert.ToString(row["LotNo"]),
+                    MaterialLotId = Convert.ToInt64(row["MaterialLotId"]),
+                    LocationNo = Convert.ToString(row["LocationNo"]),
+                    StockState = Convert.ToString(row["StockState"]),
+                    FifoAtUtc = Convert.ToDateTime(row["FifoAtUtc"]),
+                    AvailableQty = Convert.ToDecimal(row["AvailableQty"]),
+                    LotAvailableQty = Convert.ToDecimal(row["LotAvailableQty"]),
+                    LotPickQty = Convert.ToDecimal(row["LotPickQty"]),
+                    PickQty = Convert.ToDecimal(row["PickQty"]),
+                    RequestedQty = Convert.ToDecimal(row["RequestedQty"]),
+                    IsFullyAllocated = Convert.ToBoolean(row["IsFullyAllocated"])
+                });
+            }
+            return result;
+        }
+
         public long Post(StockLedgerEntry entry)
         {
             if (entry == null) throw new ArgumentNullException(nameof(entry));
