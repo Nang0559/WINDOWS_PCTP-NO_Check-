@@ -26,7 +26,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         HoanThanh,
         HoanThanhYMVN,
         UploadMilkrunSP,
-        ToggleLoaiPhieu
+        ToggleLoaiPhieu,
+        OpenDeliverySessionView
     }
 
     public sealed class PhieuActionBarEventArgs : EventArgs
@@ -95,6 +96,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(0, new WindowsUISeparator());
             if (showDocQRCode)
                 _panel.Buttons.Insert(0, CreateButton("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode));
+            Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
             if (showLayLaiLot)
                 _panel.Buttons.Insert(0, CreateButton("Lấy Lại Lot", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.LayLaiLot));
             if (showGhepLot)
@@ -129,6 +131,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(1, new WindowsUISeparator());
             _panel.Buttons.Add(ghepLot);
             _panel.Buttons.Add(CreateButton("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu));
+            _panel.Buttons.Add(CreateButton("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView));
         }
 
         public void ConfigureDocQr()
