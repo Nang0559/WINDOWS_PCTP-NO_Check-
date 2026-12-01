@@ -230,4 +230,4 @@ The adapter is compiled into the WinForms project and exposed through the delive
 
 ## Remaining delivery policy rules
 
-The typed profile currently records PO release and shipment requirements, but does not yet model delivery calendar/schedule validation (customer delivery windows, requested-vs-approved date/time, or shipment slot capacity). These rules remain an explicit ADR follow-up and must be implemented before profiles are used to authorize shipment. `RequireShipment` is a profile policy flag, not proof that an actual shipment document has been created.
+Policy flags have no database defaults; every save must provide explicit values. The typed profile currently records PO release and shipment requirements, but does not yet model delivery calendar/schedule validation (customer delivery windows, requested-vs-approved date/time, or shipment slot capacity). These rules remain an explicit ADR follow-up and must be implemented before profiles are used to authorize shipment. `RequireShipment` is a profile policy flag, not proof that an actual shipment document has been created.
