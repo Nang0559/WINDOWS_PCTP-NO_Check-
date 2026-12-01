@@ -321,6 +321,30 @@ VALUES
             DemandShippingSite("EDIT");
             _phieuRepo.LuuGhiChuVaoTmp(ResolveTmpTableForNote(), stt, note);
         }
+        public bool HasMesDeliveryReady(bool isSP)
+        {
+            DemandShippingSite("VIEW");
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb) return false;
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            string kind = isSP ? "SP" : "NORMAL";
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(@"
+SELECT CASE WHEN EXISTS
+(
+ SELECT 1 FROM dbo.FVN_DeliveryTmpLine
+ WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
+   AND STATUSDOC=N'OK' AND ISNULL(STATUS,N'NG')<>N'OK'
+   AND NULLIF(LOT,N'') IS NOT NULL AND NULLIF(PartNo,N'') IS NOT NULL
+) THEN 1 ELSE 0 END;", cn))
+            {
+                cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@kind", SqlDbType.VarChar, 20).Value = kind;
+                cmd.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                cn.Open();
+                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            }
+        }
+
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
