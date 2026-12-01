@@ -1,3 +1,4 @@
+using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.Repositories;
 using PCTP.Shared.Enums;
