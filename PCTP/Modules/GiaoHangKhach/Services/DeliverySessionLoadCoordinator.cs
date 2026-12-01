@@ -1,10 +1,10 @@
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.Repositories;
+using PCTP.Infrastructure.Security;
 using PCTP.Shared.Enums;
 using System;
 using System.Data;
-using System.Security.Principal;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -41,7 +41,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // No implicit profile defaults: require the exact source/mode mapping
             // before the transaction creates a session or its order lines.
             _repository.RequireCustomerProfile(siteCode, customerNo, mode, sourceCode);
-            string actor = WindowsIdentity.GetCurrent().Name;
+            string actor = AuthorizationGuard.ActorCode;
             return _adapter.CreateSessionFromOrders(orderRows, siteCode, customerNo,
                 category == OrderCategory.SP ? "SP" : "MP", sourceCode,
                 sessionDate, deliveryHour, actor, row =>
