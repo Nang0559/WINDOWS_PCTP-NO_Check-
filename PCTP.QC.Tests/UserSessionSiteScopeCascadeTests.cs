@@ -5,7 +5,7 @@ using Xunit;
 namespace PCTP.QC.Tests;
 
 /// <summary>
-/// Quy tắc phạm vi dữ liệu duy nhất: quyền SITE bao trùm DEPARTMENT/WAREHOUSE/LINE/PROCESS trong Site đó;
+/// Quy tắc phạm vi dữ liệu duy nhất: quyền SITE bao trùm AREA/DEPARTMENT/WAREHOUSE/LINE/PROCESS trong Site đó;
 /// danh sách riêng của một chiều thu hẹp quyền; deny Site chặn mọi chiều con; không có quyền SITE thì không cascade.
 /// </summary>
 public sealed class UserSessionSiteScopeCascadeTests
@@ -19,6 +19,7 @@ public sealed class UserSessionSiteScopeCascadeTests
         new UserSession(1, "u", "U", "E1", false, new[] { new UserPermission { FunctionCode = F, ActionCode = "VIEW", IsAllowed = true } }, scopes);
 
     [Theory]
+    [InlineData("AREA")]
     [InlineData("DEPARTMENT")]
     [InlineData("WAREHOUSE")]
     [InlineData("LINE")]
