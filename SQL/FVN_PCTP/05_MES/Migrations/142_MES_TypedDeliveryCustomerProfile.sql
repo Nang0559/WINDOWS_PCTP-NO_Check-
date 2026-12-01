@@ -57,7 +57,7 @@ BEGIN TRY
             UpdatedBy nvarchar(128) NOT NULL,
             UpdatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_DeliveryCustomerProfile_Updated DEFAULT(SYSUTCDATETIME()),
             RowVersion rowversion NOT NULL,
-            CONSTRAINT PK_FVN_DeliveryCustomerProfile PRIMARY KEY(SiteCode,CustomerNo,DeliveryMode),
+            CONSTRAINT PK_FVN_DeliveryCustomerProfile PRIMARY KEY(SiteCode,CustomerNo,DeliveryMode,OrderSource),
             CONSTRAINT FK_FVN_DeliveryCustomerProfile_CustomerMap
                 FOREIGN KEY(SiteCode,CustomerNo) REFERENCES MES.FVN_CustomerMap(SiteCode,CustomerNo),
             CONSTRAINT CK_FVN_DeliveryCustomerProfile_Mode
@@ -82,6 +82,7 @@ BEGIN TRY
             SiteCode nvarchar(30) NOT NULL,
             CustomerNo nvarchar(30) NOT NULL,
             DeliveryMode varchar(10) NOT NULL,
+            OrderSource varchar(20) NOT NULL,
             ActionCode varchar(10) NOT NULL,
             BeforeJson nvarchar(max) NULL,
             AfterJson nvarchar(max) NOT NULL,
@@ -90,7 +91,7 @@ BEGIN TRY
             CONSTRAINT CK_FVN_DeliveryCustomerProfileAudit_Action CHECK(ActionCode IN('INSERT','UPDATE'))
         );
         CREATE INDEX IX_FVN_DeliveryCustomerProfileAudit_Profile
-            ON MES.FVN_DeliveryCustomerProfileAudit(SiteCode,CustomerNo,DeliveryMode,ChangedAtUtc);
+            ON MES.FVN_DeliveryCustomerProfileAudit(SiteCode,CustomerNo,DeliveryMode,OrderSource,ChangedAtUtc);
     END;
 
     IF OBJECT_ID(N'MES.usp_FVN_DeliveryCustomerProfile_Save',N'P') IS NULL
@@ -153,7 +154,7 @@ BEGIN
     SELECT @BeforeJson=(SELECT DeliveryMode,OrderSource,PartMappingPolicy,LabelProfile,
            RequirePoRelease,RequireShipment,RequirePick,AllowGearGrouping,IsActive,UpdatedBy,UpdatedAtUtc
       FROM MES.FVN_DeliveryCustomerProfile WITH(UPDLOCK,HOLDLOCK)
-      WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode
+      WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource
       FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
     SET @ActionCode=CASE WHEN @BeforeJson IS NULL THEN 'INSERT' ELSE 'UPDATE' END;
     UPDATE MES.FVN_DeliveryCustomerProfile WITH(UPDLOCK,HOLDLOCK)
@@ -161,7 +162,7 @@ BEGIN
            LabelProfile=@LabelProfile,RequirePoRelease=@RequirePoRelease,RequireShipment=@RequireShipment,
            RequirePick=@RequirePick,AllowGearGrouping=@AllowGearGrouping,
            IsActive=@IsActive,UpdatedBy=@Actor,UpdatedAtUtc=SYSUTCDATETIME()
-     WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode;
+     WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource;
     IF @@ROWCOUNT=0
         INSERT MES.FVN_DeliveryCustomerProfile
           (SiteCode,CustomerNo,DeliveryMode,OrderSource,PartMappingPolicy,LabelProfile,
@@ -172,11 +173,11 @@ BEGIN
     SELECT @AfterJson=(SELECT DeliveryMode,OrderSource,PartMappingPolicy,LabelProfile,
            RequirePoRelease,RequireShipment,RequirePick,AllowGearGrouping,IsActive,UpdatedBy,UpdatedAtUtc
       FROM MES.FVN_DeliveryCustomerProfile
-      WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode
+      WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource
       FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
     INSERT MES.FVN_DeliveryCustomerProfileAudit
-      (SiteCode,CustomerNo,DeliveryMode,ActionCode,BeforeJson,AfterJson,ChangedBy)
-    VALUES(@SiteCode,@CustomerNo,@DeliveryMode,@ActionCode,@BeforeJson,@AfterJson,@Actor);
+      (SiteCode,CustomerNo,DeliveryMode,OrderSource,ActionCode,BeforeJson,AfterJson,ChangedBy)
+    VALUES(@SiteCode,@CustomerNo,@DeliveryMode,@OrderSource,@ActionCode,@BeforeJson,@AfterJson,@Actor);
     COMMIT TRANSACTION;
 END;
 GO
@@ -243,15 +244,15 @@ IF OBJECT_ID(N'MES.usp_FVN_DeliveryCustomerProfile_GetRequired',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryCustomerProfile_GetRequired AS RETURN 0;');
 GO
 ALTER PROCEDURE MES.usp_FVN_DeliveryCustomerProfile_GetRequired
-    @SiteCode nvarchar(30), @CustomerNo nvarchar(30), @DeliveryMode varchar(10)
+    @SiteCode nvarchar(30), @CustomerNo nvarchar(30), @DeliveryMode varchar(10), @OrderSource varchar(20)
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF @SiteCode IS NULL OR @CustomerNo IS NULL OR @DeliveryMode NOT IN('MP','SP')
+    IF @SiteCode IS NULL OR @CustomerNo IS NULL OR @DeliveryMode NOT IN('MP','SP') OR @OrderSource IS NULL
         THROW 58230,N'Site, Customer và DeliveryMode MP/SP là bắt buộc.',1;
     IF NOT EXISTS(SELECT 1 FROM MES.vFVN_DeliveryCustomerProfile_Active
-                  WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode)
+                  WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource)
         THROW 58231,N'Khách hàng chưa có Delivery Profile hoạt động; không áp dụng mặc định.',1;
     SELECT * FROM MES.vFVN_DeliveryCustomerProfile_Active
-    WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode;
+    WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource;
 END;
