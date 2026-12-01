@@ -66,5 +66,9 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("@DeliveryMode", sql);
         Assert.Contains("OUTER APPLY", sql);
         Assert.Contains("SessionStatus IN('OPEN','PREPARING')", sql);
+        string profileGuard = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "146_MES_DeliverySessionCreateProfileGuard.sql"));
+        Assert.Contains("MES.vFVN_DeliveryCustomerProfile_Active", profileGuard);
+        Assert.Contains("OrderSource=@OrderSource", profileGuard);
+        Assert.Contains("session creation bị từ chối", profileGuard);
     }
 }
