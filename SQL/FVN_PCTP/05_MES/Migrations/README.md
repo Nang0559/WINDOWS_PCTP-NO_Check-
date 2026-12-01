@@ -887,3 +887,12 @@ Migration 141 removes the new session-confirm path's direct `SlotId` dependency,
 
 The adapter requires a caller-supplied `Func<DataRow, DeliverySessionPartMapping>` to resolve the approved code chain `CustomerPartNo → CatalogNo → FactoryPartNo`. It does not assume the customer's `MAHANG` is the factory `PartNo` and does not read/write TMP or DOCQR. It currently maps common source columns `SOLUONG`, `CUA`, `TRUYEN`, `GIOGIAO`, `TENHANG`, `DVT` when present. The adapter is exposed by `GiaoHangKhachModuleFactory.Module.DeliverySessionOrderAdapter`, but the existing `PhieuLoadService`/View/scanner pipeline is intentionally not switched until the actual customer-code resolver and UI binding are supplied.
 
+
+
+### Migration 143 - session View grid read model
+
+Apply after 142 in `FVN_PCTP`. Adds a line reference to persisted scans (138/139), backfills it only from unambiguous allocation links, and replaces `MES.usp_FVN_DeliverySession_ReadModel` with a line-centric `INNER JOIN`. The read model now returns real order lines only, QR scan count/quantity, allocated LOTs and locations, and calculated shortage. Empty sessions return zero rows and are rejected by the C# View client. The migration is safe to rerun.
+
+### Migration 144 - active customer profile view and audit permission
+
+Apply after 143. Makes `MES.vFVN_DeliveryCustomerProfile` active-only using an inner join; the profile lookup continues to require the complete key `SiteCode + CustomerNo + DeliveryMode + OrderSource`. Denies `ALTER` to `public` on the immutable audit table, preventing ordinary principals from using `TRUNCATE` (which requires ALTER). Database owner/sysadmin remain privileged and must be controlled operationally.
