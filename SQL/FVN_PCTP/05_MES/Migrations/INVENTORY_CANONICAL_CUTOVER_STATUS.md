@@ -1,7 +1,7 @@
 # MES canonical inventory migration — progress register
 
 Branch: `feature/mes-product-genealogy-timeline`  
-Last reviewed source commit before this status update: `11291c5766c4f28f257e33ee577cefa41a1dd889`
+Last reviewed source commit before this status update: `04d5e860bffb020afadfc2d7ef02db8beaa059e0`
 
 > **Status terminology:** this is a staged parallel implementation, not a production cutover. The canonical SQL and session path are being added beside the legacy runtime. Until the runtime gates below pass, the legacy path remains the active application path. “Implemented/added” means source is present only; it does not imply SQL was applied, C# compiled, or UI callers switched.
 
@@ -295,6 +295,6 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 
 - Added action-bar command `Mở MES Session` on the delivery View/grid toolbar. It prompts for a persisted `DeliverySessionId` GUID; it does not accept the in-memory QR identity as a substitute.
 - The presenter creates a typed context from the current Site, customer, MP/SP selection and calls the service through the existing load-request arbitration. The grid binds the `MES.usp_FVN_DeliverySession_ReadModel` result and clears the legacy shortage grid.
-- The View mode is sticky: subsequent date/hour reloads route back to the active persisted session rather than silently falling through to TMP/hostname snapshots. Clicking the same toolbar command exits session mode and reloads the legacy order source.
+- The View mode is sticky: subsequent reloads route back to the active persisted session rather than silently falling through to TMP/hostname snapshots. The same toolbar command exits session mode and reloads legacy order source. Date and MP/SP drift are rejected with an explicit error; the returned server session date is also checked.
 - The client validates the returned session ID, SiteCode, CustomerNo and DeliveryMode before binding.
 - This is an explicit **session View screen path**, not automatic session discovery or session creation. User must supply a session ID already created on MES. Existing default order loading remains legacy until the order adapter/profile mapping is implemented and session creation is integrated. No SQL migration was run; no Windows build has yet confirmed the UI changes.
