@@ -91,7 +91,7 @@ namespace PCTP.Security
         /// <summary>
         /// Quy tắc phạm vi dữ liệu DUY NHẤT của toàn hệ thống (mọi chức năng đều đi qua đây):
         /// 1) Một chính sách USER cho chức năng là danh sách cho phép đầy đủ; không có thì dùng scope của role.
-        /// 2) DENY Site chặn mọi chiều con của Site đó. Dòng khớp trực tiếp: có bất kỳ dòng DENY nào khớp thì từ chối; có dòng ALLOW khớp thì cho phép (ALL khớp mọi loại).
+        /// 2) DENY Site chặn mọi chiều con của Site đó (AREA, DEPARTMENT, WAREHOUSE, LINE, PROCESS). Dòng khớp trực tiếp: có bất kỳ dòng DENY nào khớp thì từ chối; có dòng ALLOW khớp thì cho phép (ALL khớp mọi loại).
         /// 3) Không có dòng khớp trực tiếp: quyền SITE của Site đó bao trùm mọi chiều con trong Site (DEPARTMENT, WAREHOUSE, LINE, PROCESS)
         ///    — "mỗi Site đều có đủ chức năng, quyền theo Site". Chỉ khi chính sách có danh sách ALLOW riêng của chiều đó tại Site
         ///    (vd. DEPARTMENT=SMT) thì danh sách ấy thu hẹp quyền: giá trị ngoài danh sách bị từ chối.
