@@ -435,13 +435,14 @@ WHERE r.SiteCode=@site AND r.RackId=@Id;",
         {
             const string sql = @"
         SELECT
-            w.Name AS WarehouseName, r.RackName, r.RackId,
+            w.Name AS WarehouseName, w.AreaCode, a.AreaName, r.RackName, r.RackId,
             s.SlotId, s.SlotNumber, s.ItemCode, s.Quantity, s.Capacity,
             s.ImportDate, s.IsOccupied,
             sl.LotNo, sl.ItemCode AS LotItemCode, sl.Quantity AS LotQuantity,
             sl.TemCode AS LotTemCode, sl.QrData, sl.ImportDate AS LotImportDate,
             sl.NgaySX, sl.SoPhieuTong, sl.MaPhieu
         FROM dbo.FVN_Warehouse w
+        LEFT JOIN dbo.FVN_Area a ON a.SiteCode=w.SiteCode AND a.AreaCode=w.AreaCode
         INNER JOIN dbo.FVN_Rack r ON r.SiteCode=w.SiteCode AND r.WarehouseId = w.WarehouseId
         LEFT JOIN dbo.FVN_Slot s ON s.SiteCode=r.SiteCode AND s.RackId = r.RackId
         LEFT JOIN dbo.FVN_SlotLot sl ON sl.SiteCode=s.SiteCode AND sl.SlotId = s.SlotId AND sl.PhieuStatus <> 3
@@ -464,6 +465,8 @@ WHERE r.SiteCode=@site AND r.RackId=@Id;",
                     rackInfo = new RackRenderInfo
                     {
                         WarehouseName = whName,
+                        AreaCode = row["AreaCode"] == DBNull.Value ? null : Convert.ToString(row["AreaCode"]),
+                        AreaName = row["AreaName"] == DBNull.Value ? null : Convert.ToString(row["AreaName"]),
                         RackName = rackName,
                         RackId = Convert.ToInt32(row["RackId"]),
                         Slots = new List<SlotRenderInfo>(),
