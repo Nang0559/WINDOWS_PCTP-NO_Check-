@@ -116,10 +116,10 @@ BEGIN
             THROW 58324,N'Scan quantity exceeds the unallocated order-line quantity.',1;
 
         INSERT MES.FVN_DeliveryScan
-            (DeliverySessionId,QrHash,QrPayload,FactoryPartNo,ScanQty,ScanStatus,
+            (DeliverySessionId,DeliverySessionLineId,QrHash,QrPayload,FactoryPartNo,ScanQty,ScanStatus,
              ScannerStationCode,ScannedBy)
         VALUES
-            (@DeliverySessionId,@QrHash,@QrPayload,@PartNo,@ScanQty,'RECEIVED',
+            (@DeliverySessionId,@DeliverySessionLineId,@QrHash,@QrPayload,@PartNo,@ScanQty,'RECEIVED',
              NULLIF(@ScannerStationCode,N''),@ScannedBy);
         SET @DeliveryScanId=SCOPE_IDENTITY();
 
