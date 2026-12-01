@@ -304,7 +304,7 @@ The profile identity now includes `SiteCode + CustomerNo + DeliveryMode (MP/SP) 
 
 - Added `SessionViewGridMapper`: maps the session read model to legacy grid fields (`STT/GIOGIAO/MAHANG/TENHANG/DVT/SOLUONG/LOT/STATUS/STATUSDOC`) and exposes QR count/qty, allocated/shipped qty, shortage, LOT/location, FactoryPartNo/CatalogNo and source line key.
 - The presenter now maps the read model before binding; it no longer passes the MES schema directly to the legacy grid or calls `CheckCoLotChuaCNK` on the canonical schema.
-- Session View disables legacy write/scan/confirm buttons and skips QR header restore from TMP/snapshot.
+- Session View disables legacy write/scan/confirm buttons, sets the grid itself read-only (including edit/add/delete), and skips QR header restore from TMP/snapshot.
 - `CheckCoLotChuaCNK` and `CheckCanCapNhapKho` are defensive when `LOT`/`STATUS` columns are missing.
 - Client rejects header-only/empty session rows; migration 143 changes the read model to `INNER JOIN` real lines and adds line-linked QR scans, allocated LOT/location and shortage.
 - Migration 138 adds nullable `DeliverySessionLineId` to scan rows; 139 writes it from the procedure's explicit line parameter; 143 backfills from unique allocation links and adds the FK/index.
