@@ -19,9 +19,6 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='119
     THROW 55403, 'Migration 119 must be applied before 120.', 1;
 IF OBJECT_ID(N'IFS.FVN_InventoryPart',N'U') IS NULL
     THROW 55404, 'IFS.FVN_InventoryPart is missing.', 1;
-IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='120')
-    RETURN;
-GO
 
 /* IFS Sales Part is selectable only when its IFS active indicator says active.
    ACTIVEIND_DB normally syncs as Y/N; accept known affirmative representations,
