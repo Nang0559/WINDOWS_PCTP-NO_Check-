@@ -789,6 +789,8 @@ namespace PCTP.Infrastructure.Repositories
                         cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                         cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = stream;
                         cmd.Parameters.Add("@STT", SqlDbType.Int).Value = item.STT;
+                        cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                        cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                         cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = factoryCode;
                         cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = lotFcc;
                         cmd.Parameters.Add("@LOTHVN", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
@@ -828,7 +830,9 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
                             cmd.Parameters.Add("@Quantity", SqlDbType.SmallInt).Value = checked((short)slMoi);
                             cmd.ExecuteNonQuery();
@@ -862,7 +866,9 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
                             cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = false;
                             cmd.ExecuteNonQuery();
@@ -895,7 +901,9 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = DBNull.Value;
                             cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = true;
                             cmd.ExecuteNonQuery();
