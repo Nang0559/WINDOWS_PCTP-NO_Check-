@@ -65,6 +65,9 @@ namespace PCTP.Modules.IfsSync
                 if (source == "IFS_DEFAULT") e.Appearance.BackColor = Color.FromArgb(232, 240, 255);
                 else if (Cell(row, "IsActive") != "True" || Cell(row, "IsAvailable") != "True")
                     e.Appearance.BackColor = Color.FromArgb(255, 244, 214);
+                // Mã đang cho phép giao nhưng chưa có ItemId5 (Bravo B20Item.Id) thì chưa tạo / đọc được LOT 20 ký tự.
+                if (Cell(row, "ItemIdStatus") == "MISSING_ITEM_ID" && (e.Column.FieldName == "ItemId5" || e.Column.FieldName == "ItemIdStatus"))
+                    e.Appearance.BackColor = Color.FromArgb(255, 222, 220);
             };
             _view.DoubleClick += (s, e) => LoadSelectedVariant();
 
@@ -73,6 +76,7 @@ namespace PCTP.Modules.IfsSync
             toolbar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             var save = Button("LƯU THEO TRẠNG THÁI", 150, (s, e) => SaveVariant(_active.Checked));
             var disable = Button("NGƯNG BIẾN THỂ", 145, (s, e) => DeactivateSelectedVariant());
+            toolbar.Controls.Add(Button("ITEM ID LOT…", 120, (s, e) => OpenItemIdForSelected()));
             foreach (SimpleButton button in new[] { save, disable })
             {
                 button.Enabled = CanEdit;
@@ -155,6 +159,20 @@ namespace PCTP.Modules.IfsSync
             SetStatus("Đã nạp biến thể " + Cell(row, "CatalogNo") + " / " + Cell(row, "FactoryPartNo") + " vào vùng sửa.", false);
         }
 
+        /// <summary>Mở màn Item ID LOT (Bravo B20Item.Id) lọc theo mã nhà máy của dòng đang chọn; đóng màn đó thì số liệu làm mới.</summary>
+        private void OpenItemIdForSelected()
+        {
+            DataRow row = Current();
+            string part = Cell(row, "FactoryPartNo");
+            try
+            {
+                using (var form = new FormProductionLotItemId(_site, part.Length == 0 ? null : part))
+                    form.ShowDialog(this);
+                Reload();
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
         private void DeactivateSelectedVariant()
         {
             if (!CanEdit) return;
@@ -206,6 +224,8 @@ namespace PCTP.Modules.IfsSync
                 {
                     "CatalogNo|CatalogNo (Sales Part)",
                     "FactoryPartNo|Inventory PartNo (nhà máy)",
+                    "ItemId5|Item ID LOT (Bravo)",
+                    "ItemIdStatus|Trạng thái Item ID",
                     "MappingSource|Nguồn",
                     "IsAvailable|IFS còn hiệu lực",
                     "IsActive|Cho phép giao",
@@ -220,7 +240,7 @@ namespace PCTP.Modules.IfsSync
                 }
                 if (_view.Columns["SiteCode"] != null) _view.Columns["SiteCode"].Visible = false;
                 _view.BestFitColumns();
-                SetStatus("Site " + _site + ": " + table.Rows.Count + " mã mặc định / biến thể. Dòng xanh nhạt là IFS mặc định; dòng vàng cần kiểm tra.", false);
+                SetStatus("Site " + _site + ": " + table.Rows.Count + " mã mặc định / biến thể. Dòng xanh nhạt là IFS mặc định; dòng vàng cần kiểm tra; ô đỏ nhạt: mã chưa có Item ID LOT.", false);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
         }

@@ -786,3 +786,8 @@ Apply after 114 and after the 017/020 delivery QR schema. Adds `FVN_DeliveryComm
 ### Migration 116 - canonical delivery QR scanner bridge
 
 Apply after 114 and 115 (which require 112 and 022). Creates the DB QR insert, paired-HVN update, pending delete, and quantity update procedures; upgrades the installed `usp_FVN_Delivery_TakeLot` to filter by customer-part association. The WinForms QR repository mirrors standard QR scans to canonical FVN QR storage while retaining the legacy grid compatibility row in the same SQL transaction. IFS MP/SP QR `CapNhapKho` now executes the canonical MES stock command; the legacy Gear/YMVN, table-order upload and Giao DB workflows are not silently redirected.
+
+### Migration 121 - ItemId5 của LOT 20 ký tự từ Bravo B20Item.Id
+
+Apply sau 106 và 120 trong `FVN_PCTP` (chạy lại được). LOT sản xuất = `YYMMDD(6) + ItemId5(5) + Shift(2) + Line(3) + Machine(4)`; ItemId5 là `B20Item.Id` đã nằm trong LOT của StockTP / SlotLot nên phải đúng số cũ mới dùng lại được các LOT đó. Thêm `MES.vw_FVN_ProductionLotItemIdStatus` (mã nhà máy đang cho phép giao: ItemId5, ItemId5 đang nằm trong LOT StockTP, `MapStatus` OK / MISSING_ITEM_ID / MISMATCH_STOCK_LOT), `MES.vw_FVN_ProductionLotItemIdMapHub` (thẻ "11 ITEM ID LOT" ở trung tâm Map IFS) và `MES.usp_FVN_ProductionLotItemId_ImportBravo` (đọc `B20Item` cùng SQL Server, `@DryRun = 1` mặc định, chỉ gán khi `B20Item.Code` = mã nhà máy hoặc = mã bán của mã đó và không mơ hồ; không ghi đè map đã có; mã bỏ qua được liệt kê kèm lý do). Màn hình: `FormProductionLotItemId` (Item ID LOT), cột Item ID LOT ở `FormSalesPartInventoryVariant`, thẻ 11 ở `FormIfsMapCenter`.
+

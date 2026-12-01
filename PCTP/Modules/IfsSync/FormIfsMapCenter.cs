@@ -96,6 +96,7 @@ namespace PCTP.Modules.IfsSync
                     Actions = new[]
                     {
                         a("Kiểm tra Mã bán (Sales Part)…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabSalesPart)),
+                        a("Biến thể Inventory Part theo Sales Part…", () => new FormSalesPartInventoryVariant(site)),
                         a("Đồng bộ Sales Part từ IFS…", () => new FormIfsSync())
                     } },
                 new Stage { Code = "SALES_PART_CROSS_REF", Title = "10 MÃ KHÁCH", Hint = "Mã khách (Cross Reference) → Sales Part → mã nhà máy", Accent = Color.FromArgb(60, 110, 170),
@@ -103,6 +104,13 @@ namespace PCTP.Modules.IfsSync
                     {
                         a("Kiểm tra Mã khách ↔ mã nhà máy…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabCustomerPart)),
                         a("Đồng bộ Cross Reference từ IFS…", () => new FormIfsSync())
+                    } },
+                // Theo Site: ItemId5 (Bravo B20Item.Id) của mã nhà máy, 5 số trong LOT sản xuất 20 ký tự YYMMDD + ItemId5 + Shift2 + Line3 + Machine4 (migration 121).
+                new Stage { Code = "PRODUCTION_LOT_ITEM_ID", Title = "11 ITEM ID LOT", Hint = "Inventory Part ↔ Bravo B20Item.Id (5 số) để tạo / đọc LOT 20 ký tự", Accent = Color.FromArgb(120, 80, 160),
+                    Actions = new[]
+                    {
+                        a("Item ID LOT (Bravo B20Item.Id)…", () => new FormProductionLotItemId(site)),
+                        a("Biến thể Inventory Part theo Sales Part…", () => new FormSalesPartInventoryVariant(site))
                     } }
             };
         }
@@ -115,7 +123,7 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(sync);
             top.Controls.Add(new LabelControl
             {
-                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part). Bấm thẻ để xử lý phần còn thiếu.",
+                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part), Item ID LOT (Bravo). Bấm thẻ để xử lý phần còn thiếu.",
                 Padding = new Padding(12, 8, 0, 0), AutoSizeMode = LabelAutoSizeMode.Default
             });
 
@@ -223,6 +231,10 @@ namespace PCTP.Modules.IfsSync
                 string salesHubError = null;
                 try { hub.Merge(_repository.GetSalesHub(_site)); }
                 catch (Exception ex) { salesHubError = ex.GetBaseException().Message; }
+                // Item ID LOT thuộc Site (migration 121). Chưa chạy 121 thì chỉ thẻ này báo thiếu.
+                string lotItemIdHubError = null;
+                try { hub.Merge(new ProductionLotItemIdRepository().GetHub(_site)); }
+                catch (Exception ex) { lotItemIdHubError = ex.GetBaseException().Message; }
                 var byStage = new Dictionary<string, DataRow>();
                 foreach (DataRow r in hub.Rows) byStage[Convert.ToString(r["StageCode"])] = r;
 
@@ -237,6 +249,17 @@ namespace PCTP.Modules.IfsSync
                     {
                         count.Text = "0";
                         bool salesStage = stage.Code == "SALES_PART" || stage.Code == "SALES_PART_CROSS_REF";
+                        bool lotItemIdStage = stage.Code == "PRODUCTION_LOT_ITEM_ID";
+                        if (lotItemIdStage)
+                        {
+                            pending.Text = lotItemIdHubError != null ? "Chưa chạy migration 121" : "Chưa có mã bán / biến thể";
+                            pending.ForeColor = Color.DarkOrange;
+                            if (firstPending == null)
+                                firstPending = lotItemIdHubError != null
+                                    ? stage.Title + ": chưa đọc được số liệu (" + lotItemIdHubError + "). Chạy migration 120 và 121."
+                                    : stage.Title + ": chưa có Sales Part / biến thể đang cho phép giao, đồng bộ Sales Part trước.";
+                            continue;
+                        }
                         pending.Text = salesStage && salesHubError != null ? "Chưa chạy migration 099" : "Chưa có dữ liệu IFS";
                         pending.ForeColor = Color.DarkOrange;
                         if (firstPending == null)

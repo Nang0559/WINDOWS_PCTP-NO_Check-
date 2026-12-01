@@ -23,11 +23,16 @@ namespace PCTP.Modules.IfsSync
             string site = RequireSite(siteCode);
             AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", site, site);
             return Query(@"
-SELECT SiteCode, CatalogNo, FactoryPartNo, MappingSource, IsAvailable, IsActive, Reason,
-       CreatedBy, ModifiedBy, UpdatedAtUtc
-FROM MES.vw_FVN_SalesPartInventoryVariantAdmin
-WHERE SiteCode = @SiteCode
-ORDER BY CatalogNo, MappingSource, FactoryPartNo;", site);
+SELECT v.SiteCode, v.CatalogNo, v.FactoryPartNo, v.MappingSource, v.IsAvailable, v.IsActive, v.Reason,
+       v.CreatedBy, v.ModifiedBy, v.UpdatedAtUtc,
+       m.LegacyItemId5 AS ItemId5,
+       CASE WHEN v.IsAvailable = 1 AND v.IsActive = 1
+            THEN CASE WHEN m.LegacyItemId5 IS NULL THEN 'MISSING_ITEM_ID' ELSE 'OK' END
+       END AS ItemIdStatus
+FROM MES.vw_FVN_SalesPartInventoryVariantAdmin AS v
+LEFT JOIN MES.FVN_ProductionLotItemCodeMap AS m ON m.SiteCode = v.SiteCode AND m.PartNo = v.FactoryPartNo
+WHERE v.SiteCode = @SiteCode
+ORDER BY v.CatalogNo, v.MappingSource, v.FactoryPartNo;", site);
         }
 
         public DataTable GetSalesParts(string siteCode)
