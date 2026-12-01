@@ -251,11 +251,16 @@ DECLARE @UP nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'SEC.usp_Admin_SaveUserDa
 DECLARE @Old nvarchar(200)=N'(''ALL'',''SITE'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
 DECLARE @New nvarchar(200)=N'(''ALL'',''SITE'',''AREA'',''DEPARTMENT'',''WAREHOUSE'',''LINE'',''PROCESS'',''OWN'')';
 IF @RP IS NULL OR @UP IS NULL THROW 57943,N'SEC save-scope procedures missing.',1;
-IF CHARINDEX(@New,@RP)=0 OR CHARINDEX(@New,@UP)=0
+IF CHARINDEX(@New,@RP)=0
 BEGIN
- IF CHARINDEX(@Old,@RP)=0 OR CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC save-scope definitions differ from 038; procedures not patched.',1;
- SET @RP=REPLACE(@RP,@Old,@New); SET @UP=REPLACE(@UP,@Old,@New);
+ IF CHARINDEX(@Old,@RP)=0 THROW 57943,N'SEC.usp_Admin_SaveRoleDataScope differs from 038; cannot patch.',1;
+ SET @RP=REPLACE(@RP,@Old,@New);
  EXEC sys.sp_executesql @RP;
+END;
+IF CHARINDEX(@New,@UP)=0
+BEGIN
+ IF CHARINDEX(@Old,@UP)=0 THROW 57943,N'SEC.usp_Admin_SaveUserDataScope differs from 038; cannot patch.',1;
+ SET @UP=REPLACE(@UP,@Old,@New);
  EXEC sys.sp_executesql @UP;
 END;
 GO
