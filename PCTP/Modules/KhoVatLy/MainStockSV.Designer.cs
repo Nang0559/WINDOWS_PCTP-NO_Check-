@@ -71,9 +71,9 @@ namespace PCTP.Modules.KhoVatLy
             // 
             this.sidePanel1.Controls.Add(this.PEditInput);
             this.sidePanel1.Dock = System.Windows.Forms.DockStyle.Right;
-            this.sidePanel1.Location = new System.Drawing.Point(529, 0);
+            this.sidePanel1.Location = new System.Drawing.Point(715, 0);
             this.sidePanel1.Name = "sidePanel1";
-            this.sidePanel1.Size = new System.Drawing.Size(636, 50);
+            this.sidePanel1.Size = new System.Drawing.Size(450, 50);
             this.sidePanel1.TabIndex = 4;
             this.sidePanel1.Text = "sidePanel1";
             // 
@@ -89,7 +89,7 @@ namespace PCTP.Modules.KhoVatLy
             new DevExpress.XtraEditors.Controls.EditorButton(DevExpress.XtraEditors.Controls.ButtonPredefines.Combo)});
             this.PEditInput.Properties.NullText = "Nhập Mã Hàng Tìm Kiếm / Bắn Tem Đã Nhập Kho";
             this.PEditInput.Properties.PopupView = this.gridLookUpEdit1View;
-            this.PEditInput.Size = new System.Drawing.Size(635, 50);
+            this.PEditInput.Size = new System.Drawing.Size(449, 50);
             this.PEditInput.TabIndex = 2;
             this.PEditInput.MouseClick += new System.Windows.Forms.MouseEventHandler(this.PEditInput_MouseClick);
             // 
