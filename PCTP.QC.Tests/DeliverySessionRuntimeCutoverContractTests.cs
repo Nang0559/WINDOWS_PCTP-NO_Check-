@@ -44,6 +44,10 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         string legacyScanner = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DocQrPresenter.session-execution.source.cs"));
         Assert.Contains("if (_c.IsMesSessionExecutionMode)", legacyScanner);
         Assert.Contains("không ghi QR vào DOCQR legacy", legacyScanner);
+        Assert.Contains("if (_c.IsMesSessionExecutionMode)", legacyScanner);
+        Assert.Contains("Không xóa DOCQR legacy", legacyScanner);
+        string qrBar = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuActionBarControl.session-execution.source.cs"));
+        Assert.Contains("MES Session Scan / Confirm", qrBar);
 
         string phieuService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.session-view.source.cs"));
         Assert.Contains("DemandShippingSite(\"CONFIRM\")", phieuService);
