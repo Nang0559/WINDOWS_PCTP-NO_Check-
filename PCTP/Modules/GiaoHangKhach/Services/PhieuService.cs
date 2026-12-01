@@ -321,6 +321,87 @@ VALUES
             DemandShippingSite("EDIT");
             _phieuRepo.LuuGhiChuVaoTmp(ResolveTmpTableForNote(), stt, note);
         }
+        public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
+        {
+            DemandShippingSite("CONFIRM");
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb)
+                throw new InvalidOperationException("Luồng Gear/YMVN, table-order và Giao DB chưa thuộc MES QR lot-taking.");
+            if (qrStream != "MAIN")
+                throw new InvalidOperationException("MES QR lot-taking hiện chỉ cutover stream MAIN.");
+            if (deliveryLines == null || deliveryLines.Rows.Count == 0)
+                throw new InvalidOperationException("Không có dòng đơn cần claim QR/ghép LOT.");
+
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            string customer = _cfg.CustomerNo;
+            string kind = isSP ? "SP" : "NORMAL";
+            string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, false));
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    foreach (DataRow line in deliveryLines.Rows)
+                    {
+                        int stt = GetIntValue(line, "STT");
+                        string customerPart = GetText(line, "MAHANG", "CUSTOMER_PART_NO", "CustomerPartNo");
+                        int qty = GetIntValue(line, "SOLUONG", "QTY", "Quantity");
+                        if (stt <= 0 || string.IsNullOrWhiteSpace(customerPart) || qty <= 0)
+                            throw new InvalidOperationException("Dòng giao có STT/mã khách/số lượng không hợp lệ.");
+
+                        using (var take = new SqlCommand("dbo.usp_FVN_Delivery_TakeLotAndMerge", cn, tx))
+                        {
+                            take.CommandType = CommandType.StoredProcedure;
+                            take.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                            take.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = kind;
+                            take.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                            take.Parameters.Add("@CustomerPartNo", SqlDbType.NVarChar, 100).Value = customerPart;
+                            take.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
+                            take.Parameters.Add("@DeliveryQty", SqlDbType.Int).Value = qty;
+                            take.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = qrStream;
+                            take.ExecuteNonQuery();
+                        }
+
+                        var qrStts = new List<int>();
+                        using (var select = new SqlCommand(@"
+SELECT STT FROM dbo.FVN_DocQrCode WITH(UPDLOCK,HOLDLOCK)
+WHERE SiteCode=@site AND STTBAN=@deliveryStt AND MAHANGHVN=@customerPart AND KETQUA=N'DG'
+ORDER BY QrRowId;", cn, tx))
+                        {
+                            select.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                            select.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
+                            select.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = customerPart;
+                            using (var reader = select.ExecuteReader())
+                                while (reader.Read())
+                                    if (!reader.IsDBNull(0)) qrStts.Add(Convert.ToInt32(reader.GetValue(0)));
+                        }
+                        if (qrStts.Count == 0)
+                            throw new InvalidOperationException("TakeLot đã chạy nhưng không tìm thấy QR canonical đã claim cho STT=" + stt + ".");
+
+                        foreach (int qrStt in qrStts)
+                        {
+                            using (var updateLegacy = new SqlCommand(
+                                "UPDATE " + legacyQrTable + " SET KETQUA=N'DG',STATUS=1,STTBAN=@deliveryStt,GIO=CONVERT(nvarchar(50),@deliveryStt) " +
+                                "WHERE STT=@qrStt AND ISNULL(KETQUA,N'')<>N'DG';", cn, tx))
+                            {
+                                updateLegacy.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
+                                updateLegacy.Parameters.Add("@qrStt", SqlDbType.Int).Value = qrStt;
+                                if (updateLegacy.ExecuteNonQuery() != 1)
+                                    throw new InvalidOperationException("Không đồng bộ được trạng thái QR legacy STT=" + qrStt + " sau khi claim MES.");
+                            }
+                        }
+                    }
+                    tx.Commit();
+                }
+            }
+        }
+
+        private static string ValidateLegacyQrTable(string table)
+        {
+            if (string.IsNullOrWhiteSpace(table) || table.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '_')))
+                throw new InvalidOperationException("Tên bảng QR legacy không hợp lệ.");
+            return "[dbo].[" + table + "]";
+        }
+
         public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "") => _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command) => _khoService.ConfirmMesDeliveryStock(command);
         public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy) => _khoService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy);
