@@ -90,6 +90,7 @@ namespace PCTP.Presentation.Presenters
             if (_c.ActiveDeliverySessionView != null)
             {
                 _c.ActiveDeliverySessionView = null;
+                _c.PhieuSvc.SuppressNextDeliverySessionCreation();
                 _c.RunWithLoading(() => _c.LoadPhieuHienTai(), "Đang quay về nạp đơn hàng...");
                 return;
             }
