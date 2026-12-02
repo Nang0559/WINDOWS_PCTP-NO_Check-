@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests
+{
+    public sealed class CustomerDeliveryProfileAdministrationContractTests
+    {
+        private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
+
+        [Fact]
+        public void Migration_148_provides_dynamic_customer_map_crud_and_audit_without_customer_seeds()
+        {
+            string sql = Read("148_MES_CustomerAndDeliveryProfileAdministration.sql");
+            Assert.Contains("ALTER PROCEDURE MES.usp_FVN_CustomerMap_Save", sql);
+            Assert.Contains("MES.usp_FVN_CustomerMap_Delete", sql);
+            Assert.Contains("MES.FVN_CustomerMapAudit", sql);
+            Assert.Contains("UX_FVN_CustomerMap_Site_ConfigKey_Active", sql);
+            Assert.Contains("VALUES('148'", sql);
+            foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
+                Assert.DoesNotContain(legacyCustomerNo, sql);
+        }
+
+        [Fact]
+        public void Profile_mapping_worksheet_is_not_limited_to_three_legacy_customers()
+        {
+            string worksheet = Read("142_ProfileMapping_Worksheet.sql");
+            foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
+                Assert.DoesNotContain(legacyCustomerNo, worksheet);
+            Assert.DoesNotContain("N'HVN'", worksheet);
+            Assert.DoesNotContain("N'YMVN'", worksheet);
+            Assert.DoesNotContain("N'HONDA TRADING'", worksheet);
+            Assert.Contains("FROM MES.FVN_CustomerMap", worksheet);
+        }
+
+        [Fact]
+        public void Existing_customer_map_screen_opens_dynamic_typed_profile_manager_and_deactivates_safely()
+        {
+            string customerForm = Read("FormCustomerIfsMap.source.cs");
+            Assert.Contains("Delivery Profile…", customerForm);
+            Assert.Contains("new FormDeliveryCustomerProfile", customerForm);
+            Assert.Contains("_repository.DeleteCustomerMap", customerForm);
+            foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
+                Assert.DoesNotContain(legacyCustomerNo, customerForm);
+        }
+
+        [Fact]
+        public void Typed_profile_form_exposes_add_edit_and_logical_delete()
+        {
+            string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
+            Assert.Contains("Button("THÊM"", profileForm);
+            Assert.Contains("Button("SỬA"", profileForm);
+            Assert.Contains("Button("XÓA / NGƯNG"", profileForm);
+            Assert.Contains("SaveDeliveryCustomerProfile", profileForm);
+            Assert.Contains("DeleteDeliveryCustomerProfile", profileForm);
+        }
+
+        [Fact]
+        public void Repository_calls_the_approved_site_scoped_sql_procedures()
+        {
+            string repository = Read("IfsMapCenterRepository.source.cs");
+            Assert.Contains("MES.usp_FVN_CustomerMap_Delete", repository);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerProfile_Save", repository);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerProfile_Delete", repository);
+            Assert.Contains("DemandActionAndScope(HubFunctionCode, \"EDIT\", \"SITE\", site, site)", repository);
+        }
+    }
+}
