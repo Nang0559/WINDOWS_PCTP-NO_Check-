@@ -383,12 +383,23 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 foreach (string required in RequiredKeys(RoleNorm))
                     if (!values.ContainsKey(required)) { reason = "thiếu trường " + required; return null; }
 
-                if (string.Equals(GearSource, "LOT_CHAR", StringComparison.OrdinalIgnoreCase)
-                    && !values.ContainsKey(LabelKey.Gear))
+                if (string.Equals(GearSource, "LOT_CHAR", StringComparison.OrdinalIgnoreCase))
                 {
                     string lot;
-                    if (values.TryGetValue(LabelKey.LotNo, out lot) && lot != null && GearPosition >= 0 && lot.Length > GearPosition)
-                        values[LabelKey.Gear] = lot.Substring(GearPosition, 1);
+                    if (!values.TryGetValue(LabelKey.LotNo, out lot) || string.IsNullOrEmpty(lot))
+                    {
+                        reason = "GearSource=LOT_CHAR nhưng tem không có LotNo.";
+                        return null;
+                    }
+                    if (GearPosition < 0 || lot.Length <= GearPosition)
+                    {
+                        reason = "LotNo dài " + lot.Length + " ký tự, không có Gear tại vị trí " + GearPosition
+                            + " (GearPosition tính từ 0).";
+                        return null;
+                    }
+                    // Always derive from the configured source. Do not allow an
+                    // optional parsed Gear field to silently override LOT_CHAR.
+                    values[LabelKey.Gear] = lot.Substring(GearPosition, 1);
                 }
 
                 return new ParsedLabel(Name, RoleNorm, values, Pairing);
