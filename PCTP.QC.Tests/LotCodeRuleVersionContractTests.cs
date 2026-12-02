@@ -65,6 +65,18 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Delivery_scans_container_qr_and_reserves_the_container_lot_not_fifo()
+        {
+            string sql = Read("156_MES_DeliveryHandlingUnitQrExactLotScan.sql");
+            Assert.Contains("FVN-HU:", sql);
+            Assert.Contains("HandlingUnitStatus<>'SEALED'", sql);
+            Assert.Contains("@ContainerMaterialLotId IS NULL OR b.MaterialLotId=@ContainerMaterialLotId", sql);
+            Assert.Contains("MES.FVN_HandlingUnitDeliveryClaim", sql);
+            Assert.Contains("HandlingUnitStatus='SHIPPED'", sql);
+            Assert.Contains("ProductionLotCode", sql);
+        }
+
+        [Fact]
         public void Published_rule_is_versioned_and_production_lot_keeps_20_character_identity()
         {
             string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
@@ -74,7 +86,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("PublishedAtUtc", sql);
             Assert.Contains("RuleStatus='PUBLISHED' AND v.EffectiveFrom<=@Date", sql);
             Assert.Contains("No published rule applies", sql);
-            Assert.Contains("backward-compatible rollout", sql);
+            Assert.Contains("Rollout is backward compatible", sql);
             Assert.Contains("Published rule scope", sql);
             Assert.Contains("Keep prior published versions", sql);
         }
