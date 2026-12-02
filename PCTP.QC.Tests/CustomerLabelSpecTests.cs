@@ -297,6 +297,26 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void Validate_FixedFieldOverlapChecksAllEarlierRanges()
+    {
+        var format = new CustomerLabelFormat
+        {
+            Name = "FIXED-NESTED", Role = LabelRole.Customer, Mode = LabelMode.Fixed,
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.PartNo, Start = 0, Length = 30 },
+                new CustomerLabelField { Key = LabelKey.Qty, Start = 5, Length = 2 },
+                new CustomerLabelField { Key = "Extra", Start = 20, Length = 2 }
+            }
+        };
+
+        var errors = Spec(format).Validate();
+
+        Assert.Contains(errors, x => x.Contains("FIXED field Qty bị chồng lấn"));
+        Assert.Contains(errors, x => x.Contains("FIXED field Extra bị chồng lấn"));
+    }
+
+    [Fact]
     public void PairingModes_RequireTheirKeyFields()
     {
         var po = YamahaCard();
