@@ -159,6 +159,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 partNo, lotNo, orderNo, pairing);
         }
 
+        private static string NormalizePartNo(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            return new string(value.Where(c => !char.IsWhiteSpace(c)).ToArray()).Trim().ToUpperInvariant();
+        }
+
         private ParsedLabel ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
         {
             CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
@@ -182,20 +188,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (effectivePairing == LabelPairing.Lot && !label.Has(LabelKey.LotNo))
                 throw new InvalidOperationException("Pairing=LOT nhưng tem thiếu LotNo.");
 
-            DataTable lines = _deliverySessionRepository.LoadReadModel(session);
-            if (lines == null || !lines.Columns.Contains("DeliverySessionLineId"))
-                throw new InvalidOperationException("Read model không có DeliverySessionLineId; không thể kiểm tra mã tem với dòng đơn.");
-            DataRow selected = lines.AsEnumerable().FirstOrDefault(row =>
-                row["DeliverySessionLineId"] != DBNull.Value
-                && Convert.ToInt64(row["DeliverySessionLineId"], CultureInfo.InvariantCulture) == lineId);
-            if (selected == null) throw new InvalidOperationException("Không tìm thấy dòng đơn đã chọn trong Delivery Session.");
+            // Query only the selected line; loading the full session read model for every scan
+            // scales poorly for large customer orders.
+            DataTable lines = _deliverySessionRepository.LoadLine(session.DeliverySessionId, lineId);
+            if (lines == null || lines.Rows.Count == 0)
+                throw new InvalidOperationException("Không tìm thấy dòng đơn đang hoạt động đã chọn trong Delivery Session.");
+            DataRow selected = lines.Rows[0];
 
-            string labelPart = label.Get(LabelKey.PartNo).Trim();
+            string labelPart = NormalizePartNo(label.Get(LabelKey.PartNo));
             bool partMatches = false;
             foreach (string column in new[] { "CustomerPartNo", "FactoryPartNo", "PartNo" })
             {
                 if (!lines.Columns.Contains(column) || selected[column] == DBNull.Value) continue;
-                string expected = Convert.ToString(selected[column], CultureInfo.InvariantCulture).Trim();
+                string expected = NormalizePartNo(Convert.ToString(selected[column], CultureInfo.InvariantCulture));
                 if (expected.Length > 0 && string.Equals(expected, labelPart, StringComparison.OrdinalIgnoreCase))
                 {
                     partMatches = true;
@@ -205,15 +210,31 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!partMatches)
                 throw new InvalidOperationException("CustomerPartNo trên tem [" + labelPart + "] không khớp mã của dòng đơn MES đã chọn.");
 
-            // PO-card Q can be total ordered quantity; LOT-style Q is the scanned carton quantity.
-            if (effectivePairing == LabelPairing.Lot && label.Has(LabelKey.Qty))
+            // Q on PO_PART may be total ordered quantity, not carton quantity.
+            // It still bounds the operator-entered scan quantity; SQL separately checks
+            // the remaining delivery-line balance under transaction locks.
+            if (label.Has(LabelKey.Qty))
             {
                 int labelQuantity;
                 if (!label.TryGetInt(LabelKey.Qty, out labelQuantity) || labelQuantity <= 0)
                     throw new InvalidOperationException("Qty trên tem CUSTOMER không hợp lệ.");
-                if (scanQuantity != labelQuantity)
+                if (effectivePairing == LabelPairing.Lot && scanQuantity != labelQuantity)
                     throw new InvalidOperationException("Scan Qty (" + scanQuantity.ToString(CultureInfo.InvariantCulture)
                         + ") phải bằng Qty trên tem (" + labelQuantity.ToString(CultureInfo.InvariantCulture) + ").");
+                if (effectivePairing == LabelPairing.PoPart && scanQuantity > labelQuantity)
+                    throw new InvalidOperationException("Scan Qty không được lớn hơn Qty PO trên tem (" + labelQuantity.ToString(CultureInfo.InvariantCulture) + ").");
+            }
+
+            if (scanQuantity <= 0)
+                throw new InvalidOperationException("Scan Qty phải lớn hơn 0.");
+            if (lines.Columns.Contains("RequiredQty") && lines.Columns.Contains("AllocatedQty") && lines.Columns.Contains("ShippedQty")
+                && selected["RequiredQty"] != DBNull.Value && selected["AllocatedQty"] != DBNull.Value && selected["ShippedQty"] != DBNull.Value)
+            {
+                decimal remaining = Convert.ToDecimal(selected["RequiredQty"], CultureInfo.InvariantCulture)
+                    - Convert.ToDecimal(selected["AllocatedQty"], CultureInfo.InvariantCulture)
+                    - Convert.ToDecimal(selected["ShippedQty"], CultureInfo.InvariantCulture);
+                if (remaining <= 0 || scanQuantity > remaining)
+                    throw new InvalidOperationException("Scan Qty vượt số lượng còn lại của dòng đơn (" + remaining.ToString(CultureInfo.InvariantCulture) + ").");
             }
             return label;
         }
