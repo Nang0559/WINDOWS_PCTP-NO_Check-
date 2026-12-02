@@ -76,7 +76,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletBuild
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletBuild',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_PalletBuild AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletBuild
     @PurchaseOrderId bigint,
     @ActorCode       nvarchar(100)
 AS
@@ -151,7 +154,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletData
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_PalletData AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletData
     @PurchaseOrderId bigint,
     @OnlyUnprinted   bit = 0,
     @ActorCode       nvarchar(100)
@@ -176,7 +182,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletLabelLog
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletLabelLog',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_PalletLabelLog AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletLabelLog
     @PurchaseOrderId bigint,
     @ActionCode      varchar(20),
     @Reason          nvarchar(300) = NULL,
@@ -216,7 +225,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPallet_Lots
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPallet_Lots',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPallet_Lots AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPallet_Lots
     @SiteCode  nvarchar(30),
     @QrPayload nvarchar(500)
 AS
