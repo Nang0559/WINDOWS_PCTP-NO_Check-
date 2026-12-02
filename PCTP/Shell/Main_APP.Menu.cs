@@ -252,6 +252,8 @@ namespace PCTP
             };
             _menuQuanTri.Elements.Add(CreateFlowItem(ModuleFlowCatalog.HeThong));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
+            // Quy tắc mã Lô (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; LotNo nội bộ 20 ký tự không đổi.
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
@@ -358,6 +360,7 @@ namespace PCTP
                 ["menuKhoLinhKien"] = "WAREHOUSE.COMPONENT_STOCK",
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
+                ["menuLotCodeRule"] = "MES.LOT_CODE_RULE",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
@@ -858,6 +861,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormIfsMapCenter(site),
                     "IfsMapCenter:" + site);
             }, "Trung tâm đồng bộ & Map IFS");
+        }
+
+        /// <summary>Quy tắc mã LOT / Lô sản xuất theo Site (Draft → Validated → Published → Retired). Quyền MES.LOT_CODE_RULE (VIEW/EDIT + SITE).</summary>
+        private void OpenLotCodeRuleAdmin(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.LOT_CODE_RULE");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormLotCodeRuleAdmin(site),
+                    "LotCodeRule:" + site);
+            }, "Quy tắc mã LOT / Lô sản xuất");
         }
 
         /// <summary>Mở trực tiếp danh sách khách hàng theo Site để khai báo Customer Map và Delivery Profile.</summary>

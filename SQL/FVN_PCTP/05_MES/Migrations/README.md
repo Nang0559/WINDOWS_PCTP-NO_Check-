@@ -1103,3 +1103,12 @@ Apply after 154 (and 155/156/157 if present); safe to re-run. Follows the LOT ru
   **Behaviour change:** because these LOTs now have a registered code, FG packing (155) no longer rejects old LOTs for "no registered ProductionLotCode".
 - `MES.FVN_LotCodeRegistration` is immutable (UPDATE/DELETE rejected).
 
+### Migration 159 - LOT rule scope by Department / Line, own permission, default Lo drafts
+
+Apply after 158. Two identifiers stay separate: **LotNo** (20-character internal LOT, unchanged generator, canonical with `MaterialLotId`) and **Lo / `ProductionLotCode`** rendered from a published rule, e.g. `[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}` -> `1.190519.1.2.1` (shift 1) or `190519.1.2.1` (administrative shift).
+
+- A rule is scoped by Site + LotType and optionally PartNo, DepartmentCode (4) and LotLineCode (3); empty means all. For a LOT the most specific published rule wins: Part (4) + Department (2) + Line (1), then the newest effective version. Department/line are read from the LOT's production order. Scope is immutable once a version is published.
+- New counter scope `DAILY_SHIFT_MACHINE` (one running number per date + shift + machine). Validate requires `{Shift}` and a machine segment for it, `{PartNo}` for part counters, and rejects two published rules of the same Site + LotType with an identical template that has no `{PartNo}`/machine segment.
+- New permission `MES.LOT_CODE_RULE` (VIEW/EDIT by Site), copied from `MES.IFS_MAP_CENTER` grants so existing users keep access. New menu item **Cấu hình hệ thống -> Quy tắc mã LOT / Lô sản xuất**; the old button in the IFS Map Center remains.
+- Seeds `LOT-DEFAULT-WIP` / `LOT-DEFAULT-FG` as **DRAFT** per active Site (width 3, `DAILY_SHIFT_MACHINE`) unless the Site + LotType already has a rule. Nothing is published automatically: open the screen, VALIDATE and PUBLISH.
+

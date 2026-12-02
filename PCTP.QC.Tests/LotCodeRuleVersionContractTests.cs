@@ -192,5 +192,46 @@ namespace PCTP.QC.Tests
             Assert.Contains("AFTER UPDATE,DELETE", sql);
             Assert.Contains("MigrationVersion='158'", sql);
         }
+
+        [Fact]
+        public void Migration_159_scopes_rules_by_part_department_and_line_with_most_specific_winning()
+        {
+            string sql = Read("159_MES_LotCodeRuleDepartmentScopeAndPermission.sql");
+            Assert.Contains("MigrationVersion='158'", sql);
+            Assert.Contains("ADD DepartmentCode varchar(4) NULL", sql);
+            Assert.Contains("ADD LotLineCode varchar(3) NULL", sql);
+            Assert.Contains("r.DepartmentCode IS NULL OR r.DepartmentCode=@Dept", sql);
+            Assert.Contains("r.LotLineCode IS NULL OR r.LotLineCode=@Line", sql);
+            Assert.Contains("CASE WHEN r.PartNo=@Part THEN 4 ELSE 0 END", sql);
+            Assert.Contains("DAILY_SHIFT_MACHINE", sql);
+            Assert.Contains("MES.FVN_ProductionOrder o ON o.ProductionOrderId=pl.ProductionOrderId", sql);
+            Assert.Contains("ISNULL(r.DepartmentCode,'')=ISNULL(@Dept,'')", sql);
+        }
+
+        [Fact]
+        public void Migration_159_adds_own_permission_and_default_lo_drafts_never_published()
+        {
+            string sql = Read("159_MES_LotCodeRuleDepartmentScopeAndPermission.sql");
+            Assert.Contains("'MES.LOT_CODE_RULE'", sql);
+            Assert.Contains("'MES.IFS_MAP_CENTER'", sql);
+            Assert.Contains("[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}", sql);
+            Assert.Contains("'DRAFT',N'[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}'", sql);
+            Assert.DoesNotContain("'PUBLISHED',N'[{Shift}]", sql);
+            Assert.Contains("MigrationVersion='159'", sql);
+            string repo = Read("LotCodeRuleRepository.source.cs");
+            Assert.Contains("\"MES.LOT_CODE_RULE\"", repo);
+            Assert.DoesNotContain("IfsMapCenterRepository.HubFunctionCode", repo);
+            Assert.DoesNotContain("IfsMapCenterRepository.HubFunctionCode", Read("FormLotCodeRuleAdmin.source.cs"));
+        }
+
+        [Fact]
+        public void Main_menu_opens_the_lot_rule_screen_under_system_configuration()
+        {
+            string menu = Read("src/Main_APP.Menu.cs");
+            Assert.Contains("_menuQuanTri.Elements.Add(CreateMenuItem(\"menuLotCodeRule\"", menu);
+            Assert.Contains("[\"menuLotCodeRule\"] = \"MES.LOT_CODE_RULE\"", menu);
+            Assert.Contains("new PCTP.Modules.IfsSync.FormLotCodeRuleAdmin(site)", menu);
+            Assert.Contains("DepartmentCode", Read("FormLotCodeRuleAdmin.source.cs"));
+        }
     }
 }

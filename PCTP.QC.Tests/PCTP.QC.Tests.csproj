@@ -36,6 +36,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/157_MES_DeliveryProfileProvisioningJsonPathFix.sql" Link="157_MES_DeliveryProfileProvisioningJsonPathFix.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/154_MES_LotCodeRuleVersionAndIssuance.sql" Link="154_MES_LotCodeRuleVersionAndIssuance.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/158_MES_LotCodeRuleLifecycleHardening.sql" Link="158_MES_LotCodeRuleLifecycleHardening.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/159_MES_LotCodeRuleDepartmentScopeAndPermission.sql" Link="159_MES_LotCodeRuleDepartmentScopeAndPermission.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/155_MES_HandlingUnitAndContainerQr.sql" Link="155_MES_HandlingUnitAndContainerQr.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/156_MES_DeliveryHandlingUnitQrExactLotScan.sql" Link="156_MES_DeliveryHandlingUnitQrExactLotScan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormHandlingUnitPacking.cs" Link="FormHandlingUnitPacking.source.cs" CopyToOutputDirectory="PreserveNewest" />

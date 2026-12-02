@@ -21,6 +21,8 @@ namespace PCTP.Modules.IfsSync
         private readonly TextEdit _ruleName = new TextEdit { Width = 230 };
         private readonly ComboBoxEdit _lotType = new ComboBoxEdit { Width = 90 };
         private readonly TextEdit _partNo = new TextEdit { Width = 150 };
+        private readonly TextEdit _department = new TextEdit { Width = 60 };
+        private readonly TextEdit _lineCode = new TextEdit { Width = 50 };
         private readonly TextEdit _template = new TextEdit { Width = 420 };
         private readonly ComboBoxEdit _dateFormat = new ComboBoxEdit { Width = 100 };
         private readonly TextEdit _sequenceWidth = new TextEdit { Width = 45, Text = "1" };
@@ -42,7 +44,7 @@ namespace PCTP.Modules.IfsSync
 
         private static bool CanEdit
         {
-            get { return UserSession.Current != null && UserSession.Current.HasPermission(IfsMapCenterRepository.HubFunctionCode, "EDIT"); }
+            get { return UserSession.Current != null && UserSession.Current.HasPermission(LotCodeRuleRepository.FunctionCode, "EDIT"); }
         }
 
         public FormLotCodeRuleAdmin(string siteCode) : this(siteCode, new LotCodeRuleRepository()) { }
@@ -50,7 +52,7 @@ namespace PCTP.Modules.IfsSync
         public FormLotCodeRuleAdmin(string siteCode, LotCodeRuleRepository repository)
         {
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
-            AuthorizationGuard.Demand(IfsMapCenterRepository.HubFunctionCode, "VIEW");
+            AuthorizationGuard.Demand(LotCodeRuleRepository.FunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
             _view = new GridView(_grid);
@@ -73,7 +75,7 @@ namespace PCTP.Modules.IfsSync
 
             foreach (var pair in new[] { Tuple.Create(_lotType, new[] { "RAW", "WIP", "FG", "PACK" }),
                 Tuple.Create(_dateFormat, new[] { "ddMMyy", "yyMMdd", "yyyyMMdd", "MMddyy" }),
-                Tuple.Create(_sequenceReset, new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "GLOBAL" }),
+                Tuple.Create(_sequenceReset, new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "DAILY_SHIFT_MACHINE", "GLOBAL" }),
                 Tuple.Create(_purpose, new[] { "1", "2", "3" }) })
             {
                 pair.Item1.Properties.Items.AddRange(pair.Item2);
@@ -99,7 +101,8 @@ namespace PCTP.Modules.IfsSync
 
             var editor = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 160, Padding = new Padding(8), WrapContents = true };
             AddField(editor, "Mã rule", _ruleCode); AddField(editor, "Tên quy tắc", _ruleName);
-            AddField(editor, "Loại LOT", _lotType); AddField(editor, "PartNo (trống = mặc định Site)", _partNo);
+            AddField(editor, "Loại LOT", _lotType); AddField(editor, "PartNo (trống = mọi mã)", _partNo);
+            AddField(editor, "Bộ phận 4 ký tự (trống = mọi bộ phận)", _department); AddField(editor, "Chuyền 3 ký tự (trống = mọi chuyền)", _lineCode);
             AddField(editor, "Template", _template); AddField(editor, "Date format", _dateFormat);
             AddField(editor, "Độ rộng số lô", _sequenceWidth); AddField(editor, "Reset sequence", _sequenceReset);
             AddField(editor, "Hiệu lực từ", _effectiveFrom);
@@ -150,12 +153,12 @@ namespace PCTP.Modules.IfsSync
             _loading = true;
             _ruleId = _versionId = null;
             _selectedDraft = false;
-            _ruleCode.Text = _ruleName.Text = _partNo.Text = string.Empty;
+            _ruleCode.Text = _ruleName.Text = _partNo.Text = _department.Text = _lineCode.Text = string.Empty;
             _template.Text = "[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}";
             _lotType.SelectedItem = "FG";
             _dateFormat.SelectedItem = "ddMMyy";
-            _sequenceReset.SelectedItem = "DAILY";
-            _sequenceWidth.Text = "1";
+            _sequenceReset.SelectedItem = "DAILY_SHIFT_MACHINE";
+            _sequenceWidth.Text = "3";
             _effectiveFrom.DateTime = DateTime.Today;
             _loading = false;
             SetStatus("Quy tắc mới ở trạng thái DRAFT. Lưu, preview rồi mới phát hành.", false);
@@ -169,10 +172,12 @@ namespace PCTP.Modules.IfsSync
             _loading = true;
             _ruleId = ParseNullableLong(Cell(row, "RuleId"));
             _versionId = ParseNullableLong(Cell(row, "RuleVersionId"));
-            _selectedDraft = Cell(row, "RuleStatus") == "DRAFT";
+            _selectedDraft = Cell(row, "RuleStatus") == "DRAFT" || Cell(row, "RuleStatus") == "VALIDATED";
             _ruleCode.Text = Cell(row, "RuleCode");
             _ruleName.Text = Cell(row, "RuleName");
             _partNo.Text = Cell(row, "PartNo");
+            _department.Text = Cell(row, "DepartmentCode");
+            _lineCode.Text = Cell(row, "LotLineCode");
             _template.Text = Cell(row, "FormatTemplate");
             _lotType.SelectedItem = Cell(row, "LotType");
             _dateFormat.SelectedItem = Cell(row, "DateFormat");
@@ -196,7 +201,8 @@ namespace PCTP.Modules.IfsSync
                 var ids = _repository.SaveDraft(_site, _ruleId, _selectedDraft ? _versionId : null,
                     Convert.ToString(_lotType.SelectedItem), _partNo.Text, _ruleCode.Text, _ruleName.Text,
                     _template.Text, Convert.ToString(_dateFormat.SelectedItem), width,
-                    Convert.ToString(_sequenceReset.SelectedItem), _effectiveFrom.DateTime, actor);
+                    Convert.ToString(_sequenceReset.SelectedItem), _effectiveFrom.DateTime, actor,
+                    _department.Text, _lineCode.Text);
                 _ruleId = ids.Item1; _versionId = ids.Item2; _selectedDraft = true;
                 Reload();
                 SetStatus("Đã lưu bản nháp RuleId=" + _ruleId + ", VersionId=" + _versionId + ". Chưa có hiệu lực cho LOT mới.", false);
@@ -271,7 +277,7 @@ namespace PCTP.Modules.IfsSync
                 foreach (string pair in new[] {
                     "MaterialLotId|MaterialLotId","PartNo|Inventory Part","InternalLotNo|LOT nội bộ 20 ký tự",
                     "ProductionLotCode|Mã LOT phát hành","LotType|Loại LOT","RequestDate|Ngày lô",
-                    "ShiftCode|Ca","MachineCode|Máy","LotPurposeCode|Loại 1/2/3",
+                    "RuleDepartmentCode|Bộ phận (rule)","RuleLotLineCode|Chuyền (rule)","ShiftCode|Ca","MachineCode|Máy","LotPurposeCode|Loại 1/2/3",
                     "SequenceNo|Số lô","RuleCode|Rule","VersionNo|Version",
                     "RegisteredBy|Người cấp","RegisteredAtUtc|Thời điểm cấp"
                 })
@@ -317,7 +323,7 @@ namespace PCTP.Modules.IfsSync
             {
                 _grid.DataSource = _repository.GetRules(_site).DefaultView;
                 foreach (string pair in new[] {
-                    "RuleCode|Mã rule","RuleName|Tên quy tắc","LotType|Loại LOT","PartNo|Inventory Part",
+                    "RuleCode|Mã rule","RuleName|Tên quy tắc","LotType|Loại LOT","PartNo|Inventory Part","DepartmentCode|Bộ phận","LotLineCode|Chuyền",
                     "VersionNo|Version","RuleStatus|Trạng thái","FormatTemplate|Template","DateFormat|Ngày",
                     "SequenceWidth|Độ rộng số","SequenceReset|Reset sequence","EffectiveFrom|Hiệu lực từ",
                     "PublishedAtUtc|Ngày phát hành","PublishedBy|Người phát hành"
@@ -330,12 +336,12 @@ namespace PCTP.Modules.IfsSync
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _view.BestFitColumns();
             }
-            catch (Exception ex) { SetStatus("Không tải được rule LOT. Cần migration 154: " + ex.GetBaseException().Message, true); }
+            catch (Exception ex) { SetStatus("Không tải được rule LOT. Cần migration 154, 158 và 159: " + ex.GetBaseException().Message, true); }
         }
 
         private void SetEditable(bool enabled)
         {
-            foreach (Control c in new Control[] { _ruleCode, _ruleName, _lotType, _partNo, _template, _dateFormat, _sequenceWidth, _sequenceReset, _effectiveFrom })
+            foreach (Control c in new Control[] { _ruleCode, _ruleName, _lotType, _partNo, _department, _lineCode, _template, _dateFormat, _sequenceWidth, _sequenceReset, _effectiveFrom })
                 c.Enabled = enabled;
         }
 

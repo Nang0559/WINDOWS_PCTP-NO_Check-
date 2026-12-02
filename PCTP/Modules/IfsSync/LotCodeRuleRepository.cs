@@ -18,6 +18,9 @@ namespace PCTP.Modules.IfsSync
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
+        /// <summary>Function code of the LOT code rule screen (migration 159 copies grants from MES.IFS_MAP_CENTER).</summary>
+        public const string FunctionCode = "MES.LOT_CODE_RULE";
+
         public DataTable GetRules(string site)
         {
             Demand(site, "VIEW");
@@ -48,7 +51,8 @@ namespace PCTP.Modules.IfsSync
 
         public Tuple<long, long> SaveDraft(string site, long? ruleId, long? versionId, string lotType,
             string partNo, string ruleCode, string ruleName, string template, string dateFormat,
-            int sequenceWidth, string sequenceReset, DateTime effectiveFrom, string actor)
+            int sequenceWidth, string sequenceReset, DateTime effectiveFrom, string actor,
+            string departmentCode = null, string lotLineCode = null)
         {
             Demand(site, "EDIT");
             using (var cn = new SqlConnection(_connectionString))
@@ -68,6 +72,8 @@ namespace PCTP.Modules.IfsSync
                 cmd.Parameters.Add("@SequenceReset", SqlDbType.VarChar, 24).Value = sequenceReset;
                 cmd.Parameters.Add("@EffectiveFrom", SqlDbType.Date).Value = effectiveFrom.Date;
                 cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@DepartmentCode", SqlDbType.VarChar, 4).Value = string.IsNullOrWhiteSpace(departmentCode) ? (object)DBNull.Value : departmentCode.Trim();
+                cmd.Parameters.Add("@LotLineCode", SqlDbType.VarChar, 3).Value = string.IsNullOrWhiteSpace(lotLineCode) ? (object)DBNull.Value : lotLineCode.Trim();
                 cn.Open();
                 using (var reader = cmd.ExecuteReader())
                 {
@@ -188,8 +194,8 @@ namespace PCTP.Modules.IfsSync
 
         private static void Demand(string site, string action)
         {
-            AuthorizationGuard.Demand(IfsMapCenterRepository.HubFunctionCode, action);
-            AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", NormalizeSite(site), NormalizeSite(site));
+            AuthorizationGuard.Demand(FunctionCode, action);
+            AuthorizationGuard.DemandScope(FunctionCode, "SITE", NormalizeSite(site), NormalizeSite(site));
         }
 
         private static string NormalizeSite(string site)
