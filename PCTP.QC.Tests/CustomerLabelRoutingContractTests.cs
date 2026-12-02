@@ -1,0 +1,55 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class CustomerLabelRoutingContractTests
+{
+    private static string ReadCopiedSource(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, fileName);
+        Assert.True(File.Exists(path), "QC source contract file missing: " + path);
+        return File.ReadAllText(path);
+    }
+
+    [Fact]
+    public void ConfiguredScanRoutesFromParsedLabelWithoutLegacyStringRoundTrip()
+    {
+        string source = ReadCopiedSource("DocQRScanEngine.source.cs");
+        Assert.Contains("ScanYMVN_SixParts(label", source);
+        Assert.Contains("label.Pairing", source);
+        Assert.DoesNotContain("label.ToLegacyParts()", source);
+        Assert.DoesNotContain("string.Join(\":\", parts)", source);
+    }
+
+    [Fact]
+    public void ConfiguredMesScanPassesPartLotAndPoPairingToSql()
+    {
+        string source = ReadCopiedSource("DeliverySessionReadModelRepository.lifecycle.source.cs");
+        Assert.Contains("@ParsedPartNo", source);
+        Assert.Contains("@ParsedLotNo", source);
+        Assert.Contains("@ParsedOrderNo", source);
+        Assert.Contains("@Pairing", source);
+    }
+
+    [Fact]
+    public void MesSqlMigrationEnforcesSelectedPartPoAndExactLotKey()
+    {
+        string sql = ReadCopiedSource("162_MES_DeliverySessionConfiguredLabelPairing.sql");
+        Assert.Contains("@ParsedPartNo", sql);
+        Assert.Contains("@ParsedOrderNo", sql);
+        Assert.Contains("PO_PART", sql);
+        Assert.Contains("@ParsedLotNo", sql);
+        Assert.Contains("LEFT(l.LotNo,20)", sql);
+        Assert.Contains("OPENJSON(@LineSourcePayload)", sql);
+    }
+
+    [Fact]
+    public void SessionOrderAdapterPreservesOrderReferenceForPoPartValidation()
+    {
+        string source = ReadCopiedSource("DeliverySessionOrderAdapter.source.cs");
+        Assert.Contains("SerializeOrderReferencePayload(row)", source);
+        Assert.Contains("payload[column.ColumnName]", source);
+    }
+}
