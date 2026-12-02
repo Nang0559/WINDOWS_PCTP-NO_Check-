@@ -142,7 +142,7 @@ namespace PCTP.Modules.IfsSync
             _ruleId = _versionId = null;
             _selectedDraft = false;
             _ruleCode.Text = _ruleName.Text = _partNo.Text = string.Empty;
-            _template.Text = "{Shift}.{Date}.{LotSeq}.{Machine}.{LotPurpose}";
+            _template.Text = "[{Shift}].{Date}.{LotSeq}.{Machine}.{LotPurpose}";
             _lotType.SelectedItem = "FG";
             _dateFormat.SelectedItem = "ddMMyy";
             _sequenceReset.SelectedItem = "DAILY";
