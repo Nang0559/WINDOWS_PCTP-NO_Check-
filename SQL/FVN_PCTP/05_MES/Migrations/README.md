@@ -1069,3 +1069,12 @@ Example JSON structure (replace every empty identifier with the customer-approve
 }
 ```
 Set `NhaMayStrategy` to `EMPTY`, `FIXED` (uses `TenNhaMay`), or `SHIP_ADDR_NO` (uses the configured ShipAddr number and both display labels). Do not put SQL expressions in `NhaMayCase` or `DockFilterExpr`; those raw-fragment properties are rejected. Profile flags (RequirePoRelease/Shipment/Pick and AllowGearGrouping) remain in the typed profile columns and are applied by the resolver.
+
+
+### Migration 150 - restore the legacy delivery profiles
+
+Apply after 149 to restore the delivery behavior that was previously compiled in `CustomerTableConfig`. This is a controlled one-time data migration for the legacy customer keys 100001 (HVN), 100002 (YMVN), and 100003 (Honda Trading), applied only to active Site mappings already present in `MES.FVN_CustomerMap`.
+
+It creates the missing profile keys required by the dynamic Main_APP delivery picker and fills `DeliveryConfigJson` only when it is blank or `{}`. Existing non-empty JSON is preserved. The seeded runtime data restores the legacy TMP/IFS/DOCQR/order tables, MP/SP variants, HVN GiaoDB table set, plant-name strategies, YMVN Gear settings and Honda Trading pick requirement. It does not create customer mappings or alter the IFS customer master.
+
+After applying migration 150, verify its result set shows active profiles with `HasRuntimeConfig=1` for the mapped legacy customers at the current Site. Then reopen **Giao hàng khách hàng** from Main_APP; the picker should list the customer and the dynamic factory should resolve its SQL profile. If a customer is not listed, verify its mapping is active at the selected Site and that the profile is active. Migration 150 is safe to rerun: it does not replace non-empty user JSON.
