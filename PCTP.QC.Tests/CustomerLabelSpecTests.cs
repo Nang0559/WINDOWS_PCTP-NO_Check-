@@ -246,6 +246,17 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void GearSource_LotCharacterRejectsLabelWhenConfiguredPositionIsMissing()
+    {
+        var format = Fcc4();
+        format.GearSource = "LOT_CHAR";
+        format.GearPosition = 12;
+
+        Assert.False(Spec(format).TryParse("SHORTLOT:P:D:5", out _, out var error));
+        Assert.Contains("không có Gear tại vị trí 12", error);
+    }
+
+    [Fact]
     public void GearSource_FieldRequiresAndUsesExplicitGearField()
     {
         var format = Fcc4();
