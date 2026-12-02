@@ -30,6 +30,9 @@ public sealed class CustomerLabelRoutingContractTests
         Assert.Contains("label.Pairing", source);
         Assert.DoesNotContain("label.ToLegacyParts()", source);
         Assert.DoesNotContain("string.Join(\":\", parts)", source);
+        Assert.Contains("return ScanTemYamaha(label.Get(LabelKey.PartNo)", source);
+        Assert.Contains("private ScanResult ScanTemYamaha(string partNo, string orderNo, int slTem)", source);
+        Assert.Contains("return ScanTemYamaha(partNo, orderNo, slTem)", source);
     }
 
     [Fact]
