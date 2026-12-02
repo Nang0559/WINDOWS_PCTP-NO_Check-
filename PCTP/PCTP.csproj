@@ -617,7 +617,9 @@
     <Compile Include="Modules\IfsSync\FormWarehouseCreate.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Modules\IfsSync\FormWarehouseAreaSetup.cs" />
+    <Compile Include="Modules\IfsSync\FormWarehouseAreaSetup.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormWarehouseIfsMap.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -1346,8 +1348,12 @@
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliveryCommandLedgerRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliverySessionReadModelRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionViewClient.cs" />
-    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionPickerForm.cs" />
-    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionExecutionForm.cs" />
+    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionPickerForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionExecutionForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\Services\SessionViewGridMapper.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionOrderAdapter.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionLoadCoordinator.cs" />
