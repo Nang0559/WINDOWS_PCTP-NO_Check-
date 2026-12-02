@@ -308,9 +308,9 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         {
             reason = null;
             string expanded = raw ?? string.Empty;
-            expanded = Regex.Replace(expanded, "<GS>", "\\u001D", RegexOptions.IgnoreCase);
-            expanded = Regex.Replace(expanded, "<RS>", "\\u001E", RegexOptions.IgnoreCase);
-            expanded = Regex.Replace(expanded, "<EOT>", "\\u0004", RegexOptions.IgnoreCase);
+            expanded = Regex.Replace(expanded, "<GS>", ((char)29).ToString(), RegexOptions.IgnoreCase);
+            expanded = Regex.Replace(expanded, "<RS>", ((char)30).ToString(), RegexOptions.IgnoreCase);
+            expanded = Regex.Replace(expanded, "<EOT>", ((char)4).ToString(), RegexOptions.IgnoreCase);
             string s = expanded.Trim().ToUpperInvariant();
             if (s.Length == 0) { reason = "rỗng"; return null; }
 
