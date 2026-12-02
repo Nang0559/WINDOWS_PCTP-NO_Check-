@@ -1,0 +1,213 @@
+using System;
+using System.Data;
+using System.Drawing;
+using System.Windows.Forms;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Security;
+
+namespace PCTP.Modules.IfsSync
+{
+    /// <summary>
+    /// Quản lý typed Delivery Profile theo Site + Customer + DeliveryMode + OrderSource.
+    /// Quyền dùng MES.IFS_MAP_CENTER VIEW/EDIT tại Site.
+    /// </summary>
+    public sealed class FormDeliveryCustomerProfile : XtraForm
+    {
+        private readonly string _site;
+        private readonly string _customerNo;
+        private readonly string _customerName;
+        private readonly IIfsMapCenterRepository _repository;
+        private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _view;
+        private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
+
+        private static bool CanEdit
+        {
+            get { return UserSession.Current != null && UserSession.Current.HasPermission(IfsMapCenterRepository.HubFunctionCode, "EDIT"); }
+        }
+
+        public FormDeliveryCustomerProfile(string siteCode, string customerNo, string customerName)
+            : this(siteCode, customerNo, customerName, new IfsMapCenterRepository()) { }
+
+        public FormDeliveryCustomerProfile(string siteCode, string customerNo, string customerName, IIfsMapCenterRepository repository)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", nameof(siteCode));
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            _site = siteCode.Trim().ToUpperInvariant();
+            _customerNo = customerNo.Trim();
+            _customerName = customerName ?? string.Empty;
+            _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", _site, _site);
+            _view = new GridView(_grid);
+            Text = "Delivery Profile — " + _site + " / " + _customerNo + " " + _customerName;
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1180, 620);
+            BuildUi();
+            Shown += (s, e) => Reload();
+        }
+
+        private void BuildUi()
+        {
+            _grid.MainView = _view;
+            _grid.ViewCollection.Add(_view);
+            _view.OptionsBehavior.Editable = false;
+            _view.OptionsView.ShowAutoFilterRow = true;
+            _view.OptionsView.ColumnAutoWidth = false;
+
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 6, 6, 0) };
+            bar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
+            SimpleButton add = Button("THÊM", 80, (s, e) => EditProfile(null));
+            SimpleButton edit = Button("SỬA", 80, (s, e) => EditProfile(_view.GetFocusedDataRow()));
+            SimpleButton disable = Button("XÓA / NGƯNG", 120, (s, e) => Deactivate());
+            foreach (SimpleButton b in new[] { add, edit, disable })
+            {
+                b.Enabled = CanEdit;
+                if (!CanEdit) b.ToolTip = "Cần quyền " + IfsMapCenterRepository.HubFunctionCode + " / EDIT.";
+                bar.Controls.Add(b);
+            }
+            Controls.Add(_grid);
+            Controls.Add(bar);
+            Controls.Add(_status);
+        }
+
+        private static SimpleButton Button(string text, int width, EventHandler click)
+        {
+            var b = new SimpleButton { Text = text, Width = width, Height = 30 };
+            b.Click += click;
+            return b;
+        }
+
+        private void SetStatus(string text, bool error)
+        {
+            _status.Text = text;
+            _status.Appearance.ForeColor = error ? Color.Firebrick : Color.FromArgb(70, 85, 100);
+        }
+
+        private void Reload()
+        {
+            try
+            {
+                DataTable table = _repository.GetDeliveryCustomerProfiles(_site, _customerNo);
+                _grid.DataSource = table.DefaultView;
+                Cap("DeliveryMode", "MP / SP");
+                Cap("OrderSource", "Nguồn đơn");
+                Cap("PartMappingPolicy", "Quy tắc mã");
+                Cap("LabelProfile", "Profile tem");
+                Cap("RequirePoRelease", "Bắt buộc PO release");
+                Cap("RequireShipment", "Bắt buộc Shipment");
+                Cap("RequirePick", "Bắt buộc Pick");
+                Cap("AllowGearGrouping", "Cho ghép Gear");
+                Cap("IsActive", "Đang dùng");
+                Cap("UpdatedBy", "Người sửa");
+                Cap("UpdatedAtUtc", "Sửa lúc (UTC)");
+                _view.BestFitColumns();
+                SetStatus(table.Rows.Count + " profile cho khách hàng này tại Site.", false);
+            }
+            catch (Exception ex) { SetStatus("Không tải được profile: " + ex.GetBaseException().Message, true); }
+        }
+
+        private void Cap(string field, string caption)
+        {
+            if (_view.Columns[field] != null) _view.Columns[field].Caption = caption;
+        }
+
+        private void EditProfile(DataRow row)
+        {
+            if (!CanEdit) { SetStatus("Bạn không có quyền sửa Delivery Profile.", true); return; }
+            bool isNew = row == null;
+            string modeValue = isNew ? "MP" : Convert.ToString(row["DeliveryMode"]);
+            string sourceValue = isNew ? "IFS" : Convert.ToString(row["OrderSource"]);
+            string policyValue = isNew ? "CUSTOMER_CATALOG_FACTORY" : Convert.ToString(row["PartMappingPolicy"]);
+            string labelValue = isNew || row["LabelProfile"] == DBNull.Value ? string.Empty : Convert.ToString(row["LabelProfile"]);
+
+            using (var dialog = new XtraForm())
+            {
+                dialog.Text = (isNew ? "Thêm" : "Sửa") + " Delivery Profile — " + _customerNo;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.MaximizeBox = false;
+                dialog.MinimizeBox = false;
+                dialog.ClientSize = new Size(590, 440);
+
+                var mode = Combo(18, 38, 250, new[] { "MP", "SP" }, modeValue);
+                var source = Combo(310, 38, 250, new[] { "IFS", "TABLE_ORDER", "GIAODB", "UPLOAD" }, sourceValue);
+                var policy = Combo(18, 100, 542, new[] { "CUSTOMER_CATALOG_FACTORY", "CUSTOMER_FACTORY", "CATALOG_FACTORY" }, policyValue);
+                var label = new DevExpress.XtraEditors.TextEdit { Left = 18, Top = 162, Width = 542, Text = labelValue };
+                var po = Check(18, 224, "RequirePoRelease", GetBool(row, "RequirePoRelease"));
+                var shipment = Check(300, 224, "RequireShipment", GetBool(row, "RequireShipment"));
+                var pick = Check(18, 260, "RequirePick", GetBool(row, "RequirePick"));
+                var gear = Check(300, 260, "AllowGearGrouping", GetBool(row, "AllowGearGrouping"));
+                var active = Check(18, 296, "IsActive", isNew || GetBool(row, "IsActive"));
+
+                var ok = new SimpleButton { Text = "LƯU", Left = 360, Top = 382, Width = 90, Height = 30, DialogResult = DialogResult.OK };
+                var cancel = new SimpleButton { Text = "HỦY", Left = 460, Top = 382, Width = 100, Height = 30, DialogResult = DialogResult.Cancel };
+                dialog.Controls.AddRange(new Control[]
+                {
+                    new LabelControl { Text = "DeliveryMode:", Left = 18, Top = 18 }, mode,
+                    new LabelControl { Text = "OrderSource:", Left = 310, Top = 18 }, source,
+                    new LabelControl { Text = "PartMappingPolicy:", Left = 18, Top = 80 }, policy,
+                    new LabelControl { Text = "LabelProfile (mã template đã được app hỗ trợ):", Left = 18, Top = 142 }, label,
+                    po, shipment, pick, gear, active,
+                    new LabelControl { Text = "Key profile: Site + Customer + Mode + Source. Các cờ nghiệp vụ phải được xác nhận với chủ quy trình.", Left = 18, Top = 340, Width = 542 },
+                    ok, cancel
+                });
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (string.IsNullOrWhiteSpace(Convert.ToString(label.EditValue)))
+                {
+                    SetStatus("LabelProfile không được để trống.", true);
+                    return;
+                }
+
+                try
+                {
+                    _repository.SaveDeliveryCustomerProfile(_site, _customerNo,
+                        Convert.ToString(mode.EditValue), Convert.ToString(source.EditValue),
+                        Convert.ToString(policy.EditValue), label.Text.Trim(),
+                        po.Checked, shipment.Checked, pick.Checked, gear.Checked, active.Checked);
+                    Reload();
+                }
+                catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+            }
+        }
+
+        private void Deactivate()
+        {
+            if (!CanEdit) { SetStatus("Bạn không có quyền ngừng profile.", true); return; }
+            DataRow row = _view.GetFocusedDataRow();
+            if (row == null) { SetStatus("Chưa chọn profile.", true); return; }
+            string mode = Convert.ToString(row["DeliveryMode"]);
+            string source = Convert.ToString(row["OrderSource"]);
+            if (XtraMessageBox.Show(this, "Ngừng Delivery Profile " + mode + " / " + source + "?\r\nLịch sử giao hàng sẽ được giữ nguyên.",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                _repository.DeleteDeliveryCustomerProfile(_site, _customerNo, mode, source);
+                Reload();
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private static ComboBoxEdit Combo(int left, int top, int width, string[] values, string selected)
+        {
+            var combo = new ComboBoxEdit { Left = left, Top = top, Width = width };
+            combo.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            combo.Properties.Items.AddRange(values);
+            combo.EditValue = selected;
+            return combo;
+        }
+
+        private static CheckEdit Check(int left, int top, string text, bool value)
+        {
+            return new CheckEdit { Left = left, Top = top, Width = 260, Text = text, Checked = value };
+        }
+
+        private static bool GetBool(DataRow row, string field)
+        {
+            return row != null && row[field] != DBNull.Value && Convert.ToBoolean(row[field]);
+        }
+    }
+}
