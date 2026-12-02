@@ -37,6 +37,34 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Migration_154_has_corrected_sql_exec_and_machine_conversion_syntax()
+        {
+            string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
+            Assert.DoesNotContain("@ShiftCode=CASE", sql);
+            Assert.Contains("@ShiftCode=@ResolvedShift", sql);
+            Assert.DoesNotContain("SET @MachineCode=NULLIF(LTRIM(RTRIM(@MachineCode)),N''));", sql);
+            Assert.Contains("SET @MachineNo=NULLIF(LTRIM(RTRIM(@MachineCode)),N'');", sql);
+        }
+
+        [Fact]
+        public void Container_qr_is_a_unique_handling_unit_linked_to_one_canonical_lot()
+        {
+            string sql = Read("155_MES_HandlingUnitAndContainerQr.sql");
+            Assert.Contains("MES.FVN_HandlingUnit", sql);
+            Assert.Contains("MES.FVN_HandlingUnitContent", sql);
+            Assert.Contains("UQ_FVN_HandlingUnit_Qr", sql);
+            Assert.Contains("UQ_FVN_HandlingUnitContent_OneLot", sql);
+            Assert.Contains("MES.usp_FVN_HandlingUnit_ResolveQr", sql);
+            Assert.Contains("FVN-HU:", sql);
+            Assert.Contains("ProductionLotCode", sql);
+            string form = Read("FormHandlingUnitPacking.source.cs");
+            Assert.Contains("Đóng gói LOT / phát hành QR thùng", form);
+            Assert.Contains("IN TEM QR THÙNG", form);
+            Assert.Contains("InternalLotNo", form);
+            Assert.Contains("ProductionLotCode", form);
+        }
+
+        [Fact]
         public void Published_rule_is_versioned_and_production_lot_keeps_20_character_identity()
         {
             string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
