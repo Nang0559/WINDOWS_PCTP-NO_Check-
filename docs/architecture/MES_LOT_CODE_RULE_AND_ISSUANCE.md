@@ -29,11 +29,11 @@ A PartNo-specific rule takes precedence over the Site default (PartNo NULL). A p
 - `{Date}`: formatted by DateFormat (`ddMMyy`, `yyMMdd`, `yyyyMMdd`, `MMddyy`).
 - `[{Shift}].`: optional shift segment; if shift is empty, the segment and following delimiter are removed.
 - `{LotSeq}`: sequence padded to SequenceWidth.
-- `{Machine}`: machine code supplied at issuance.
+- `{Machine}`: raw machine code supplied at issuance.\n- `{MachineNo}`: numeric machine code without leading zeroes (e.g. `0002` → `2`); nonnumeric values are preserved.
 - `{LotPurpose}`: 1 normal / initial-change point, 2 repair, 3 special application.
 - `{PartNo}`, `{Site}`: context tokens.
 
-Example template: `[{Shift}].{Date}.{LotSeq}.{Machine}.{LotPurpose}`
+Example template: `[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}`
 
 With shift 1, date 2019-05-19, sequence 1, machine 2, purpose 1:
 `1.190519.1.2.1`
@@ -53,7 +53,7 @@ Migration 154 adds `LotPurposeCode` to `MES.FVN_ProductionLot`, extends `MES.usp
 
 The production-lot trigger registers the code when a published rule applies. During rollout, no published rule means the existing internal 20-character LOT is still created and the business code remains NULL. Once a published rule requires a machine segment, production fails closed if the configured machine mapping is missing.
 
-The automatic production machine value currently comes from the existing `MES.FVN_ProductionLotMachineCodeMap.MachineCode4`. Manual registration of an existing MaterialLotId accepts a machine string explicitly. If the business LOT machine number must differ from the existing 4-character internal mapping, add a dedicated Site + Line + Department → BusinessMachineCode mapping before changing production labels.
+The automatic production machine value currently comes from the existing `MES.FVN_ProductionLotMachineCodeMap.MachineCode4`; `{MachineNo}` removes numeric leading zeroes for the document-style machine number. Manual registration of an existing MaterialLotId accepts a machine string explicitly. If the business LOT machine number must differ from the existing 4-character internal mapping, add a dedicated Site + Line + Department → BusinessMachineCode mapping before changing production labels.
 
 ## UI
 
