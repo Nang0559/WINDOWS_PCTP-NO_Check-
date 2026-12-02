@@ -1046,6 +1046,7 @@ Example JSON structure (replace every empty identifier with the customer-approve
     "IfsTableGiaoDB": "",
     "DocQRTableGiaoDB": "",
     "OrderTable": "",
+    "GearHistoryColumn": "",
     "OrderTableGiaoDacBiet": "",
     "CoGear": false,
     "CoLoaiSP": false,
