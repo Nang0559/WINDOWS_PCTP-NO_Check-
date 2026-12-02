@@ -199,7 +199,7 @@ IF OBJECT_ID(N'MES.usp_FVN_LotCode_Register',N'P') IS NOT NULL DROP PROCEDURE ME
 GO
 CREATE PROCEDURE MES.usp_FVN_LotCode_Register
  @MaterialLotId bigint,@RequestDate date=NULL,@ShiftCode nvarchar(20)=NULL,@MachineCode nvarchar(40)=NULL,
- @LotPurposeCode varchar(3)='1',@Actor nvarchar(100),@RequireRule bit=0,@ProductionLotCode nvarchar(120)=NULL OUTPUT
+ @LotPurposeCode varchar(3)='1',@Actor nvarchar(100),@RequireRule bit=0,@ReturnResult bit=1,@ProductionLotCode nvarchar(120)=NULL OUTPUT
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -248,7 +248,7 @@ BEGIN
  SET @Code=REPLACE(@Code,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @Code=REPLACE(@Code,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
  SET @Code=REPLACE(@Code,N'{PartNo}',@Part); SET @Code=REPLACE(@Code,N'{Site}',@Site);
- IF @Code LIKE N'%{%' OR @Code LIKE N'%}%' OR LEN(@Code)>120 THROW 55482,N'Generated LOT code invalid/unresolved/too long.',1;
+ IF @T LIKE N'%{Machine}%' AND NULLIF(LTRIM(RTRIM(@MachineCode)),N'') IS NULL\n  THROW 55482,N'The published LOT rule requires a MachineCode, but no active machine mapping was resolved.',1;\n IF @Code LIKE N'%{%' OR @Code LIKE N'%}%' OR LEN(@Code)>120 THROW 55483,N'Generated LOT code invalid/unresolved/too long.',1;
  INSERT MES.FVN_LotCodeRegistration(SiteCode,PartNo,MaterialLotId,InternalLotNo,LotType,RuleId,RuleVersionId,
   ProductionLotCode,RequestDate,ShiftCode,MachineCode,LotPurposeCode,SequenceNo,RegisteredBy)
  VALUES(@Site,@Part,@MaterialLotId,@Lot,@Kind,@Rule,@Version,@Code,@Date,@ShiftCode,@MachineCode,@LotPurposeCode,@Seq,@Actor);
@@ -277,7 +277,7 @@ BEGIN
   SELECT @Machine=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@Line AND DepartmentCode=@Dept AND IsActive=1;
   EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=@Shift,
-   @MachineCode=@Machine,@LotPurposeCode='1',@Actor=@Actor,@RequireRule=0,@ProductionLotCode=@Code OUTPUT;
+   @MachineCode=@Machine,@LotPurposeCode='1',@Actor=@Actor,@RequireRule=0,@ReturnResult=0,@ProductionLotCode=@Code OUTPUT;
   SET @Machine=NULL; SET @Code=NULL;
   FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Actor;
  END;
