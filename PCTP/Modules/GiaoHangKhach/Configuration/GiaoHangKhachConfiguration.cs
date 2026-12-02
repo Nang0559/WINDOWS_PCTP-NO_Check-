@@ -65,6 +65,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
         /// <summary>Tên bảng đơn hàng riêng (TableOrder) thay vì IFS Oracle. Rỗng = dùng IFS.</summary>
         public string OrderTable { get; set; } = "";
+        /// <summary>Optional column storing gear code in the legacy delivery-history table; configured per customer.</summary>
+        public string GearHistoryColumn { get; set; } = "";
         public bool LoadTuBangRieng => !string.IsNullOrEmpty(OrderTable);
 
         /// <summary>
