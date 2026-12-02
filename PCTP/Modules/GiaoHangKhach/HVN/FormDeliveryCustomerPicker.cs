@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Common;
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Shared.Common;
 
