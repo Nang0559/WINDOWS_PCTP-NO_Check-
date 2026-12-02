@@ -123,11 +123,16 @@ BEGIN
         IF @Pairing='PO_PART'
         BEGIN
             SET @LineOrderNo=NULL;
+            DECLARE @OrderRefs TABLE(OrderNo nvarchar(100) NOT NULL);
             IF ISJSON(@LineSourcePayload)=1
-                SELECT TOP(1) @LineOrderNo=NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'')
+                INSERT @OrderRefs(OrderNo)
+                SELECT DISTINCT NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'')
                 FROM OPENJSON(@LineSourcePayload)
                 WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
-                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO',N'SOPHIEU');
+                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO');
+            IF (SELECT COUNT(DISTINCT OrderNo) FROM @OrderRefs)>1
+                THROW 58353,N'Delivery line SourcePayload contains conflicting PO/order references.',1;
+            SELECT TOP(1) @LineOrderNo=OrderNo FROM @OrderRefs;
             IF @ParsedOrderNo IS NULL OR @LineOrderNo IS NULL
                 THROW 58349,N'PO_PART label requires OrderNo retained in the delivery line SourcePayload.',1;
             IF @ParsedOrderNo<>@LineOrderNo
