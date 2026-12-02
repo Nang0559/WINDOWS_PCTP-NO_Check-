@@ -21,10 +21,12 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/143_MES_DeliverySessionViewGridReadModel.sql" Link="143_MES_DeliverySessionViewGridReadModel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" Link="144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/145_MES_DeliverySessionPicker.sql" Link="145_MES_DeliverySessionPicker.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/146_MES_DeliverySessionCreateProfileGuard.sql" Link="146_MES_DeliverySessionCreateProfileGuard.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/147_MES_DeliveryLegacyWriteFence.sql" Link="147_MES_DeliveryLegacyWriteFence.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_MES_TypedDeliveryCustomerProfile.sql" Link="142_MES_TypedDeliveryCustomerProfile.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
