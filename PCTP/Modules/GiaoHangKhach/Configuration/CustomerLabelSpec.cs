@@ -230,8 +230,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             }
             else if (string.Equals(GearSource, "FIELD", StringComparison.OrdinalIgnoreCase))
             {
-                if (Fields == null || !Fields.Any(x => x != null && string.Equals(x.Key, LabelKey.Gear, StringComparison.OrdinalIgnoreCase)))
+                CustomerLabelField gearField = Fields == null ? null : Fields.FirstOrDefault(x => x != null
+                    && string.Equals(x.Key, LabelKey.Gear, StringComparison.OrdinalIgnoreCase));
+                if (gearField == null)
                     errors.Add(where + ": GearSource=FIELD cần trường Gear.");
+                else if (!gearField.Required)
+                    errors.Add(where + ": GearSource=FIELD cần trường Gear có Required=true.");
             }
             else errors.Add(where + ": GearSource phải là FIELD hoặc LOT_CHAR.");
 
@@ -283,7 +287,7 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                         int groupNumber;
                         if (int.TryParse(fld.Group, NumberStyles.None, CultureInfo.InvariantCulture, out groupNumber))
                         {
-                            if (groupNumber < 0 || groupNumber > rx.GetGroupNumbers().Max())
+                            if (!rx.GetGroupNumbers().Contains(groupNumber))
                                 errors.Add(where + ": Group '" + fld.Group + "' không tồn tại.");
                         }
                         else if (!rx.GetGroupNames().Contains(fld.Group.Trim()))
