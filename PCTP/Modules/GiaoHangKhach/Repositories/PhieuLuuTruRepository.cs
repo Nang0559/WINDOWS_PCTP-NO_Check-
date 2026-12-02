@@ -72,7 +72,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                   AND NGAYGIAO = @ng
                   AND GIOGIAOFCC = @gg";
 
-            return Db.LoadData(
+            // Use the repository wrapper so @site is supplied from the active SiteContext.
+            // Calling Db.LoadData directly bypasses SqlRepositoryBase.WithAmbientSite
+            // and leaves @site undeclared in this query.
+            return LoadData(
                 sql,
                 new SqlParameter(
                     "@nm",
