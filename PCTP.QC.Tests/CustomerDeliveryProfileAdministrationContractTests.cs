@@ -94,6 +94,22 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void TABLE_ORDER_profile_can_provision_and_validate_its_source_table()
+        {
+            string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
+            string migration = Read("152_MES_DeliveryOrderSourceTableProvisioning.sql");
+            Assert.Contains("TẠO / KIỂM TRA BẢNG ORDER", profileForm);
+            Assert.Contains("MES.usp_FVN_DeliveryOrderSource_EnsureTable", profileForm);
+            Assert.Contains("OrderSource = TABLE_ORDER", profileForm);
+            Assert.Contains("CREATE TABLE dbo.", migration);
+            Assert.Contains("Oder_no", migration);
+            Assert.Contains("NgayGiao", migration);
+            Assert.Contains("Part_no", migration);
+            Assert.Contains("Slgiao", migration);
+            Assert.Contains("không nhập dữ liệu PO", profileForm);
+        }
+
+        [Fact]
         public void Delivery_entry_points_resolve_customer_profiles_from_SQL_not_a_compiled_registry()
         {
             string config = Read("CustomerTableConfig.source.cs");
