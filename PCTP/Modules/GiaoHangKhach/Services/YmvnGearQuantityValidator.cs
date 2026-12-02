@@ -84,7 +84,25 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return true;
 
             string part = NormalizePart(label.Get(LabelKey.PartNo));
-            string gear = NormalizeGear(label.Get(LabelKey.Gear));
+            string rawGear = label.Get(LabelKey.Gear);
+            string gear;
+            int gearCode;
+            if (TryGetInt(rawGear, out gearCode) && gearCode >= 0 && gearCode <= 9)
+            {
+                if (gearCode == 0)
+                    gear = "0";
+                else
+                {
+                    string catalogGear = null;
+                    try { catalogGear = gearNameByCode == null ? null : gearNameByCode(gearCode); }
+                    catch { catalogGear = null; }
+                    gear = NormalizeGear(catalogGear);
+                    if (string.IsNullOrEmpty(gear))
+                        gear = NormalizeGear(rawGear);
+                }
+            }
+            else
+                gear = NormalizeGear(rawGear);
             int quantity;
             if (string.IsNullOrEmpty(part))
             {
