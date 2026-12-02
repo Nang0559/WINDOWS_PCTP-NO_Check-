@@ -16,6 +16,7 @@ using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.WorkingState;
 using PCTP.Modules.GiaoHangKhach.WorkingState;
 using PCTP.Shared.Common;
+using PCTP.Common;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
 using PCTP.Infrastructure.Security;
 using PCTP.Shared.Enums;
@@ -146,7 +147,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     || (string.Equals(parsed.Pairing, LabelPairing.Auto, StringComparison.OrdinalIgnoreCase) && parsed.Has(LabelKey.OrderNo))
                     ? LabelPairing.PoPart : LabelPairing.Lot;
                 if (pairing == LabelPairing.PoPart) orderNo = parsed.Get(LabelKey.OrderNo);
-                else lotNo = parsed.Get(LabelKey.LotNo);
+                else
+                {
+                    string rawLot = parsed.Get(LabelKey.LotNo);
+                    if (rawLot.IndexOf(',') >= 0)
+                        throw new InvalidOperationException("MES Delivery Session Pairing=LOT chỉ nhận một LOT trên mỗi scan; LOT ghép phải được tách thành các lần scan.");
+                    lotNo = LotCodeHelper.GetSearchKey(rawLot);
+                    if (LotCodeHelper.ClassifyLotKey(lotNo) == LotKeyKind.Unknown)
+                        throw new InvalidOperationException("LOT trên tem không có khóa 13/20 ký tự hợp lệ để allocation MES so khớp.");
+                }
             }
             return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode,
                 partNo, lotNo, orderNo, pairing);
