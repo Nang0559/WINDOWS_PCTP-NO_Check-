@@ -317,7 +317,7 @@ namespace PCTP.Modules.IfsSync
                             : "FAIL — " + (!qtyOk ? "Qty không hợp lệ. " : string.Empty)
                                 + (!gearOk ? "Thiếu Gear theo cấu hình." : string.Empty);
 
-                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role
+                        output.Text = "MATCH\r\nAsOf: " + asOf.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role
                             + "\r\nPairing: " + label.Pairing
                             + "\r\nLuồng dự kiến: " + route
                             + "\r\nKiểm tra parse Gear/Qty: " + parseValidator
