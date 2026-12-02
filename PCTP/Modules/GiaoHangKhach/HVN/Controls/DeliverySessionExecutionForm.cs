@@ -50,7 +50,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             preflight.Click += PreflightClick; top.Controls.Add(preflight);
             var confirm = new Button { Text = "Confirm & Post", Left = 225, Top = 48, Width = 150, Height = 28 };
             confirm.Click += ConfirmClick; top.Controls.Add(confirm);
-            var close = new Button { Text = "Đóng", Left = 385, Top = 48, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
+            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 48, Width = 110, Height = 28 };
+            cancelSession.Click += CancelSessionClick; top.Controls.Add(cancelSession);
+            var close = new Button { Text = "Đóng", Left = 505, Top = 48, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
             top.Controls.Add(close);
             _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8); _status.Text = "Chọn dòng đơn, nhập QR và số lượng tem.";
             Controls.Add(_lines); Controls.Add(top); Controls.Add(_status);
@@ -129,6 +131,25 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 Close();
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Confirm", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        private void CancelSessionClick(object sender, EventArgs e)
+        {
+            try
+            {
+                if (MessageBox.Show(this,
+                    "Hủy phiên giao hàng này? Toàn bộ QR đã scan và tồn kho đang giữ (reservation) sẽ được giải phóng. Không thể hoàn tác.",
+                    "MES Hủy phiên", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                DataSet cancelled = _service.CancelDeliverySession(_session, AuthorizationGuard.ActorCode, "Hủy thủ công từ màn hình scan");
+                DataRow row = cancelled != null && cancelled.Tables.Count > 0 && cancelled.Tables[0].Rows.Count > 0
+                    ? cancelled.Tables[0].Rows[0] : null;
+                _status.Text = row == null ? "Đã hủy phiên."
+                    : "Đã hủy phiên; giải phóng " + Convert.ToString(row["ReleasedAllocationCount"]) + " phân bổ.";
+                MessageBox.Show(this, _status.Text, "MES Hủy phiên", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                DialogResult = DialogResult.OK;   // presenter clears the active execution session
+                Close();
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Hủy phiên", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         private void ReloadReadModel()

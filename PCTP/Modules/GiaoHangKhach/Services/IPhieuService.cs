@@ -24,6 +24,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null);
         DataSet PreflightDeliverySession(DeliverySessionContext session);
         DataSet ConfirmDeliverySession(DeliverySessionContext session, string actor);
+        /// <summary>Cancels an OPEN/PREPARING session and releases its reservations (migration 161).</summary>
+        DataSet CancelDeliverySession(DeliverySessionContext session, string actor, string reason = null);
         void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0);
         void SyncIfsPhieuChoDocQR(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm);
         bool KiemTraMaTrongPhieu(string maHang);

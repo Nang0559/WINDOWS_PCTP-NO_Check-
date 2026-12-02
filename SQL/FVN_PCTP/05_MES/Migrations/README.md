@@ -161,6 +161,7 @@ The supplemental table above lists the MES migration files that exist in the rep
 | 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
 | 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
 | 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryMode (MP/SP) + OrderSource profile, RequireShipment, append-only audit (UPDATE/DELETE blocked by trigger), required-profile procedure and active-only view; business flags have no defaults; preserves CustomerMap/ConfigKey; requires 092 and 141 |
+| 161 | 161_MES_DeliverySessionLifecycleHardening.sql | `usp_FVN_Delivery_CancelSession` (releases ReservedQty, scans, lines and handling-unit claims atomically; refuses posted sessions), `usp_FVN_Delivery_ReleaseStaleSessions` (explicit, bounded sweep of idle sessions holding reservations), append-only `FVN_DeliveryScanRejection` + `usp_FVN_Delivery_LogRejectedScan`, and Preflight/Confirm `@AllowPartial` (default 1 = unchanged) with new `LINE_OVER_REQUIRED` / `ONHAND_SHORT` / strict `LINE_SHORT` checks; requires 141 and 156; guarded by `SET NOEXEC` so it never half-applies |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -172,6 +173,15 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
 
 Mapping worksheet: `142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
+
+## Migration 161 — operational notes
+
+- Rows for 143–160 are not listed in the table above; they are applied in numeric order and recorded in `MES.FVN_SchemaMigration`.
+- 161 does not schedule anything. To release abandoned sessions run, for example:
+  `EXEC MES.usp_FVN_Delivery_ReleaseStaleSessions @IdleHours=24, @Actor=N'job:delivery-sweep', @MaxSessions=50;`
+  from an explicit admin action or a SQL Agent job, after reviewing the returned `Outcome` rows (`CANCELLED` / `FAILED`).
+- A session with POSTED allocations cannot be cancelled (error 58453); correct it with a controlled return/reversal.
+- Not changed by 161: QR payloads that are not `FVN-HU:` are still reserved by FIFO, not by the physical LOT, and the same legacy QR can be scanned in two different sessions while stock exists. Closing that needs a business decision on whether legacy QR payloads are unique per container.
 
 ## Migration numbering note
 
