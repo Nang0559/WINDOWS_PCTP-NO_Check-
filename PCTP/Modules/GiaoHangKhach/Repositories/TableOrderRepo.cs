@@ -328,10 +328,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             dt.Columns.Add("SLTHIEU", typeof(int));
             dt.Columns.Add("NGUYENNHAN", typeof(string));
 
-            string dockWhere = isLoaiSP ? "AND CUA = 'VSP1'" : "AND CUA <> 'VSP1'";
+            string orderTable = GetConfiguredOrderTable();
+            string dockCode = GetConfiguredSpDockCode().Replace("'", "''");
+            string dockWhere = isLoaiSP ? $"AND CUA = '{dockCode}'" : $"AND CUA <> '{dockCode}'";
             string safeDate = (ngayXuatMDY ?? "").Replace("'", "''");
             string sqlGiao = "SELECT Part_no AS MAHANG, SUM(Slgiao) AS SLGIAO, MIN(NgayGiao) AS THOIGIAODAU " +
-                "FROM Purchase_Order_YMVN " +
+                $"FROM [{orderTable}] " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 dockWhere + " GROUP BY Part_no";
             DataTable giao = _db.LoadData(sqlGiao);
@@ -349,7 +351,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             {
                 string key = normalizeCustomerPart(customerPart);
                 if (candidatesByCustomerPart.ContainsKey(key)) continue;
-                var allCandidates = resolver.ResolveCandidates(site, YmvnCustomerNo, customerPart);
+                string customerNo = GetConfiguredCustomerNo();
+                var allCandidates = resolver.ResolveCandidates(site, customerNo, customerPart);
                 var usable = allCandidates.Where(x => x.IsUsable)
                     .Select(x => x.StockPartNo).Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -357,7 +360,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 var invalid = allCandidates.Where(x => !x.IsUsable).ToList();
                 if (usable.Count == 0)
-                    reasonByCustomerPart[key] = resolver.Resolve(site, YmvnCustomerNo, customerPart).Message;
+                    reasonByCustomerPart[key] = resolver.Resolve(site, customerNo, customerPart).Message;
                 else if (invalid.Count > 0)
                     reasonByCustomerPart[key] = "Cảnh báo: một số biến thể không được tính tồn vì chưa đủ điều kiện mapping/quy đổi: " +
                         string.Join("; ", invalid.Select(x => x.StockPartNo + " [" + x.QtyConversion +
@@ -418,7 +421,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sql =
                 "SELECT DISTINCT " +
                 "    CONVERT(VARCHAR(8), NgayGiao, 108) AS TIMES " +
-                "FROM Purchase_Order_YMVN " +
+                `FROM [${GetConfiguredOrderTable()}] ` +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 "ORDER BY TIMES";
 
@@ -446,7 +449,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 "    + ':' + " +
                 "    RIGHT('0' + CAST(DATEPART(MI, NgayGiao) AS VARCHAR), 2) " +
                 "    AS GIO " +
-                "FROM Purchase_Order_YMVN " +
+                `FROM [${GetConfiguredOrderTable()}] ` +
                 $"WHERE CAST(NgayGiao AS DATE) = '{safeDate}' " +
                 "ORDER BY GIO";
 
@@ -501,7 +504,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 string dockCode =
                     row["DOCK_CODE"]?.ToString() ?? "";
 
-                if (!dockCode.Contains("VSP"))
+                if (!string.Equals(dockCode.Trim(), GetConfiguredSpDockCode(), StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 string po =
@@ -520,14 +523,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 _db.ExecuteNonQuery(
                     conn,
                     tran,
-                    @"IF NOT EXISTS
+                    $@"IF NOT EXISTS
                 (
                     SELECT 1
-                    FROM Purchase_Order_YMVN WITH (UPDLOCK, HOLDLOCK)
+                    FROM [{GetConfiguredOrderTable()}] WITH (UPDLOCK, HOLDLOCK)
                     WHERE Oder_no = @po
                       AND Part_no = @pno
                 )
-                INSERT INTO Purchase_Order_YMVN
+                INSERT INTO [{GetConfiguredOrderTable()}]
                 (
                     Oder_no,
                     Part_no,
@@ -551,7 +554,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     new SqlParameter("@pno", pno),
                     new SqlParameter("@name", name),
                     new SqlParameter("@ng", ngayGiao),
-                    new SqlParameter("@sl", sl));
+                    new SqlParameter("@sl", sl),\n                    new SqlParameter("@dock", GetConfiguredSpDockCode()));
             }
         }
 
