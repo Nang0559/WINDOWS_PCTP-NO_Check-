@@ -25,6 +25,124 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
+        public CustomerConfig ResolveIdentity(string siteCode, string customerNo)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            string customer = Require(customerNo, nameof(customerNo));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT TOP(1) c.CustomerNo,c.ShortName,p.DeliveryConfigJson
+FROM MES.FVN_CustomerMap c
+OUTER APPLY
+(
+    SELECT TOP(1) DeliveryConfigJson
+    FROM MES.FVN_DeliveryCustomerProfile dp
+    WHERE dp.SiteCode=c.SiteCode AND dp.CustomerNo=c.CustomerNo AND dp.IsActive=1
+    ORDER BY CASE WHEN dp.DeliveryConfigJson<>N'{}' THEN 0 ELSE 1 END,
+             CASE dp.DeliveryMode WHEN 'MP' THEN 0 ELSE 1 END,
+             CASE dp.OrderSource WHEN 'IFS' THEN 0 ELSE 1 END
+) p
+WHERE c.SiteCode=@SiteCode AND c.CustomerNo=@CustomerNo AND c.IsActive=1;", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cn.Open();
+                using (var reader = cmd.ExecuteReader(CommandBehavior.SingleRow))
+                {
+                    if (!reader.Read()) throw new KeyNotFoundException("Khách hàng chưa được map hoạt động tại Site " + site + ".");
+                    return BuildIdentity(reader);
+                }
+            }
+        }
+
+        public System.Collections.Generic.IList<CustomerConfig> GetAllCustomerConfigs(string siteCode)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            var result = new System.Collections.Generic.List<CustomerConfig>();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT c.CustomerNo,c.ShortName,p.DeliveryConfigJson
+FROM MES.FVN_CustomerMap c
+OUTER APPLY
+(
+    SELECT TOP(1) DeliveryConfigJson
+    FROM MES.FVN_DeliveryCustomerProfile dp
+    WHERE dp.SiteCode=c.SiteCode AND dp.CustomerNo=c.CustomerNo AND dp.IsActive=1
+    ORDER BY CASE WHEN dp.DeliveryConfigJson<>N'{}' THEN 0 ELSE 1 END,
+             CASE dp.DeliveryMode WHEN 'MP' THEN 0 ELSE 1 END,
+             CASE dp.OrderSource WHEN 'IFS' THEN 0 ELSE 1 END
+) p
+WHERE c.SiteCode=@SiteCode AND c.IsActive=1
+ORDER BY c.CustomerNo;", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                    while (reader.Read()) result.Add(BuildIdentity(reader));
+            }
+            return result;
+        }
+
+        public System.Collections.Generic.IList<string> GetCustomerConfigKeys(string siteCode)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            var result = new System.Collections.Generic.List<string>();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT DISTINCT ConfigKey FROM MES.FVN_CustomerMap
+WHERE SiteCode=@SiteCode AND IsActive=1 AND NULLIF(LTRIM(RTRIM(ConfigKey)),N'') IS NOT NULL
+ORDER BY ConfigKey;", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                    while (reader.Read()) result.Add(Convert.ToString(reader[0]));
+            }
+            return result;
+        }
+
+        public bool IsMapped(string siteCode, string customerNo)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            string customer = Require(customerNo, nameof(customerNo));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT CASE WHEN EXISTS
+(SELECT 1 FROM MES.FVN_CustomerMap WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND IsActive=1)
+THEN 1 ELSE 0 END;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cn.Open();
+                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            }
+        }
+
+        private static CustomerConfig BuildIdentity(IDataRecord row)
+        {
+            string customerNo = Convert.ToString(row["CustomerNo"]);
+            string shortName = Convert.ToString(row["ShortName"]);
+            var config = new CustomerConfig
+            {
+                CustomerNo = customerNo,
+                DisplayName = string.IsNullOrWhiteSpace(shortName) ? customerNo : shortName,
+                CustomerName = string.IsNullOrWhiteSpace(shortName) ? customerNo : shortName,
+                NhaMayMatchPatterns = new string[0]
+            };
+            string json = row["DeliveryConfigJson"] == DBNull.Value ? null : Convert.ToString(row["DeliveryConfigJson"]);
+            if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}") return config;
+            CustomerDeliveryRuntimeConfig runtime;
+            try { runtime = JsonConvert.DeserializeObject<CustomerDeliveryRuntimeConfig>(json); }
+            catch (JsonException ex) { throw new InvalidOperationException("DeliveryConfigJson không đúng cấu trúc runtime của khách " + customerNo + ".", ex); }
+            if (runtime == null) return config;
+            if (!string.IsNullOrWhiteSpace(runtime.CustomerName)) config.CustomerName = runtime.CustomerName.Trim();
+            config.NhaMayMatchPatterns = runtime.NhaMayMatchPatterns ?? new string[0];
+            if (runtime.Delivery != null)
+            {
+                Validate(runtime.Delivery);
+                config.Delivery = runtime.Delivery;
+            }
+            return config;
+        }
+
         public DataTable GetActiveCustomers(string siteCode)
         {
             string site = Require(siteCode, nameof(siteCode));
