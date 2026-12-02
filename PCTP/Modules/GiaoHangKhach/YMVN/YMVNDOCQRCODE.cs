@@ -14,6 +14,7 @@ using DevExpress.Pdf.Native;
 using PCTP.QRCODE_HVN.YMN;
 using DevExpress.CodeParser;
 using PCTP.Shared.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.YMN
 {
@@ -30,6 +31,8 @@ namespace PCTP.YMN
                 throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
             _customerNo = CustomerTableConfig.GetForDelivery(customerNo.Trim()).CustomerNo;
             var config = CustomerTableConfig.GetForDelivery(_customerNo);
+            CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(
+                PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, _customerNo, nameof(YMVNDOCQRCODE));
             _docQrTable = YMVN_CHONGIAO.MP_SP == "SP" && !string.IsNullOrWhiteSpace(config.Delivery.DocQRTableSP)
                 ? config.Delivery.DocQRTableSP : config.Delivery.DocQRTable;
             if (string.IsNullOrWhiteSpace(_docQrTable) ||
