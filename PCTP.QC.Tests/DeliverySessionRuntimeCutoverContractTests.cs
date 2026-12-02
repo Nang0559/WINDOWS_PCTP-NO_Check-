@@ -60,7 +60,8 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"CapNhapKhoYMVN\")", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"HoanThanhYMVN\")", phieuService);
         Assert.Contains("LegacyDeliverySessionWriteGuard.DemandAllowed(LatestLoadedDeliverySession, operation)", phieuService);
-        Assert.Contains("Hãy thực hiện scan/preflight/confirm qua MES Delivery Session", phieuService);
+        string legacyGuard = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "LegacyDeliverySessionWriteGuard.source.cs"));
+        Assert.Contains("Hãy thực hiện scan/preflight/confirm qua MES Delivery Session", legacyGuard);
     }
 
     [Fact]
