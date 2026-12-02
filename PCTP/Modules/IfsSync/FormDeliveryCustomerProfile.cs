@@ -2,6 +2,9 @@ using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Configuration;
+using System.Data.SqlClient;
+using Newtonsoft.Json.Linq;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -249,17 +252,64 @@ namespace PCTP.Modules.IfsSync
                     var editor = new MemoEdit { Dock = DockStyle.Fill, Text = current };
                     var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
                     var save = new SimpleButton { Text = "LƯU JSON", Width = 110, Height = 30 };
+                    var ensureOrderTable = new SimpleButton { Text = "TẠO / KIỂM TRA BẢNG ORDER", Width = 220, Height = 30 };
                     var cancel = new SimpleButton { Text = "HỦY", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
                     save.Click += (s, e) =>
                     {
                         if (string.IsNullOrWhiteSpace(editor.Text)) editor.Text = "{}";
                         dialog.DialogResult = DialogResult.OK;
                     };
+                    ensureOrderTable.Click += (s, e) =>
+                    {
+                        try
+                        {
+                            if (!CanEdit)
+                                throw new UnauthorizedAccessException("Bạn không có quyền cấu hình Delivery Profile.");
+                            if (!string.Equals(source, "TABLE_ORDER", StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidOperationException("Chỉ tạo bảng nguồn cho OrderSource = TABLE_ORDER. IFS/GIAODB/UPLOAD có quy trình nguồn riêng.");
+
+                            JObject root = JObject.Parse(editor.Text);
+                            JToken delivery = root["Delivery"];
+                            string orderTable = Convert.ToString(delivery == null ? null : delivery["OrderTable"]);
+                            if (string.IsNullOrWhiteSpace(orderTable))
+                                throw new InvalidOperationException("Delivery.OrderTable đang trống. Hãy nhập tên bảng trước.");
+
+                            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
+                                ? null : ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString;
+                            if (string.IsNullOrWhiteSpace(connectionString))
+                                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+
+                            using (var connection = new SqlConnection(connectionString))
+                            using (var command = new SqlCommand("MES.usp_FVN_DeliveryOrderSource_EnsureTable", connection))
+                            {
+                                command.CommandType = System.Data.CommandType.StoredProcedure;
+                                command.CommandTimeout = 60;
+                                command.Parameters.Add("@TableName", System.Data.SqlDbType.NVarChar, 128).Value = orderTable.Trim();
+                                string actor = PCTP.Security.UserSession.Current == null
+                                    ? Environment.UserName : PCTP.Security.UserSession.Current.ActorCode;
+                                command.Parameters.Add("@Actor", System.Data.SqlDbType.NVarChar, 128).Value =
+                                    string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor;
+                                connection.Open();
+                                command.ExecuteNonQuery();
+                            }
+
+                            XtraMessageBox.Show(this,
+                                "Bảng dbo." + orderTable.Trim() + " đã được tạo hoặc kiểm tra cấu trúc thành công.\r\n\r\n"
+                                + "Lưu ý: thao tác này chỉ tạo cấu trúc bảng, chưa nhập dữ liệu PO.",
+                                "Delivery Order Source", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        catch (Exception ex)
+                        {
+                            XtraMessageBox.Show(this, ex.GetBaseException().Message,
+                                "Không tạo/kiểm tra được bảng nguồn", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
+                    };
                     footer.Controls.Add(save);
+                    footer.Controls.Add(ensureOrderTable);
                     footer.Controls.Add(cancel);
                     dialog.Controls.Add(editor);
                     dialog.Controls.Add(footer);
-                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "JSON phải có object Delivery. Chỉ khai báo tên bảng/identifier; không nhập SQL vào NhaMayCase hoặc DockFilterExpr. Bảng bắt buộc: TmpTable, IfsTable, DocQRTable, ViewTablePrefix." });
+                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "JSON lưu metadata profile. Với OrderSource=TABLE_ORDER, nhập Delivery.OrderTable rồi dùng nút TẠO / KIỂM TRA BẢNG ORDER. Nút này tạo schema nguồn chuẩn trong dbo nhưng không nhập dữ liệu PO. Các bảng TMP/QR/session là MES-managed, không tạo bằng tên tùy ý." });
                     dialog.AcceptButton = save;
                     dialog.CancelButton = cancel;
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
