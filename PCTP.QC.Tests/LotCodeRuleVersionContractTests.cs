@@ -27,6 +27,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_LotCode_Register", sql);
             Assert.Contains("MES.usp_FVN_LotCode_Resolve", sql);
             Assert.Contains("MES.vw_FVN_LotCodeRegistrationAdmin", sql);
+            string repo = Read("LotCodeRuleRepository.source.cs");
+            Assert.Contains("MES.usp_FVN_LotCode_Resolve", repo);
+            Assert.Contains("ResolveBusinessCode", repo);
             Assert.Contains("MES.tr_FVN_ProductionLot_RegisterBusinessLotCode", sql);
             Assert.Contains("MaterialLotId", sql);
             Assert.Contains("InternalLotNo", sql);
