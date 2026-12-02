@@ -32,6 +32,20 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
+        public DataTable GetRegistrations(string site)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT * FROM MES.vw_FVN_LotCodeRegistrationAdmin
+                WHERE SiteCode=@SiteCode ORDER BY RegisteredAtUtc DESC;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                return table;
+            }
+        }
+
         public Tuple<long, long> SaveDraft(string site, long? ruleId, long? versionId, string lotType,
             string partNo, string ruleCode, string ruleName, string template, string dateFormat,
             int sequenceWidth, string sequenceReset, DateTime effectiveFrom, string actor)
