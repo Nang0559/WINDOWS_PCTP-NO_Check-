@@ -159,7 +159,8 @@ BEGIN
     INNER JOIN MES.FVN_CustomerMap c
       ON c.SiteCode=p.SiteCode AND c.CustomerNo=p.CustomerNo AND c.IsActive=1
     WHERE p.SiteCode=@SiteCode AND p.CustomerNo=@CustomerNo AND p.IsActive=1
-    ORDER BY CASE p.DeliveryMode WHEN 'MP' THEN 0 ELSE 1 END,
+    ORDER BY CASE WHEN p.DeliveryConfigJson IS NOT NULL AND p.DeliveryConfigJson<>N'{}' THEN 0 ELSE 1 END,
+             CASE p.DeliveryMode WHEN 'MP' THEN 0 ELSE 1 END,
              CASE p.OrderSource WHEN 'IFS' THEN 0 WHEN 'UPLOAD' THEN 1 WHEN 'TABLE_ORDER' THEN 2 ELSE 3 END;
     IF @@ROWCOUNT=0
         THROW 58313,N'Khách hàng chưa có Delivery Profile hoạt động tại Site này.',1;
