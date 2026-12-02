@@ -59,7 +59,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock))", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"CapNhapKhoYMVN\")", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"HoanThanhYMVN\")", phieuService);
-        Assert.Contains("if (LatestLoadedDeliverySession != null)", phieuService);
+        Assert.Contains("LegacyDeliverySessionWriteGuard.DemandAllowed(LatestLoadedDeliverySession, operation)", phieuService);
         Assert.Contains("Hãy thực hiện scan/preflight/confirm qua MES Delivery Session", phieuService);
     }
 
