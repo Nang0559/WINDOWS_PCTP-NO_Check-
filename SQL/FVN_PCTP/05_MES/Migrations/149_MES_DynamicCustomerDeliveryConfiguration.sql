@@ -17,15 +17,24 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='148'
     THROW 58303,N'Phải chạy migration 148 trước.',1;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 58300,N'Migration 149 chỉ chạy trong FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_DeliveryCustomerProfile',N'U') IS NULL
+    THROW 58314,N'Thiếu MES.FVN_DeliveryCustomerProfile.',1;
+
+/* Execute each schema change dynamically so SQL Server does not compile
+   the CHECK expression against the pre-ALTER table metadata. */
 IF COL_LENGTH(N'MES.FVN_DeliveryCustomerProfile',N'DeliveryConfigJson') IS NULL
-BEGIN
-    ALTER TABLE MES.FVN_DeliveryCustomerProfile
+    EXEC(N'ALTER TABLE MES.FVN_DeliveryCustomerProfile
       ADD DeliveryConfigJson nvarchar(max) NOT NULL
-          CONSTRAINT DF_FVN_DeliveryCustomerProfile_ConfigJson DEFAULT(N'{}') WITH VALUES;
-    ALTER TABLE MES.FVN_DeliveryCustomerProfile
+          CONSTRAINT DF_FVN_DeliveryCustomerProfile_ConfigJson DEFAULT(N''{}'') WITH VALUES;');
+GO
+IF COL_LENGTH(N'MES.FVN_DeliveryCustomerProfile',N'DeliveryConfigJson') IS NULL
+    THROW 58315,N'Không tạo được cột DeliveryConfigJson trong MES.FVN_DeliveryCustomerProfile.',1;
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints
+              WHERE parent_object_id=OBJECT_ID(N'MES.FVN_DeliveryCustomerProfile')
+                AND name=N'CK_FVN_DeliveryCustomerProfile_ConfigJson')
+    EXEC(N'ALTER TABLE MES.FVN_DeliveryCustomerProfile
       ADD CONSTRAINT CK_FVN_DeliveryCustomerProfile_ConfigJson
-          CHECK(ISJSON(DeliveryConfigJson)=1);
-END;
+          CHECK(ISJSON(DeliveryConfigJson)=1);');
 GO
 IF OBJECT_ID(N'MES.FVN_DeliveryCustomerConfigAudit',N'U') IS NULL
 BEGIN
