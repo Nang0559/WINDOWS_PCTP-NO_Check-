@@ -474,7 +474,7 @@ namespace PCTP
             // 
             // TabHVN
             // 
-            this.TabHVN.Caption = "HVN";
+            this.TabHVN.Caption = "Giao hàng MP";
             this.TabHVN.Controls.Add(this.CharHVN);
             this.TabHVN.Name = "TabHVN";
             this.TabHVN.Size = new System.Drawing.Size(942, 293);
@@ -490,7 +490,7 @@ namespace PCTP
             // 
             // TabYMVN
             // 
-            this.TabYMVN.Caption = "YMVN";
+            this.TabYMVN.Caption = "Giao hàng SP";
             this.TabYMVN.Controls.Add(this.CharYMVN);
             this.TabYMVN.Name = "TabYMVN";
             this.TabYMVN.Size = new System.Drawing.Size(200, 100);
