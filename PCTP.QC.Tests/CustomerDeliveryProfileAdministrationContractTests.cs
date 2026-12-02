@@ -127,6 +127,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("DEPRECATED", migration);
             Assert.Contains("ValidateOptionalIdentifier(options.ViewTablePrefix", resolver);
             Assert.Contains("Không tạo bảng hostname", migration);
+            Assert.Contains("PROFILE_PREFLIGHT", resolver);
+            Assert.Contains("@Provision", resolver);
+            Assert.Contains("Runtime preflight is read-only", resolver);
         }
 
         [Fact]
