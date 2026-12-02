@@ -48,6 +48,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 : GetIfsTable(isSP);
 
         public string NhaMayCase { get; set; }
+        // Safe data-driven plant-name strategy; never store raw SQL fragments in customer profiles.
+        // EMPTY returns '', FIXED uses TenNhaMay, SHIP_ADDR_NO uses the configured numeric branch and labels.
+        public string NhaMayStrategy { get; set; } = "EMPTY";
+        public int NhaMayShipAddrNo { get; set; } = 1;
+        public string NhaMayShipAddrNoValue { get; set; } = "";
+        public string NhaMayShipAddrOtherValue { get; set; } = "";
         public string ViewTablePrefix { get; set; }
 
         public bool CoGear { get; set; } = false;
