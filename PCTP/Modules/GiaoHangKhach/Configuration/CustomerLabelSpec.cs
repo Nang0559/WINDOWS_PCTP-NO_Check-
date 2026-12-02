@@ -722,25 +722,5 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             return int.TryParse(Get(key), NumberStyles.None, CultureInfo.InvariantCulture, out value);
         }
 
-        /// <summary>
-        /// Mảng vị trí mà các luồng quét hiện có đang dùng:
-        /// [0]=LotNo [1]=PartNo [2]=Date [3]=Qty (+ [4]=Counter [5]=TemCode khi tem tổng 6 trường).
-        /// Giữ nguyên nghiệp vụ ScanFCC*/ScanHVN, chỉ thay phần tách chuỗi bằng cấu hình.
-        /// </summary>
-        public string[] ToLegacyParts()
-        {
-            bool sixFields = Has(LabelKey.Counter) || Has(LabelKey.TemCode);
-            var parts = new string[sixFields ? 6 : 4];
-            parts[0] = Get(LabelKey.LotNo);
-            parts[1] = Get(LabelKey.PartNo);
-            parts[2] = Get(LabelKey.Date);
-            parts[3] = Get(LabelKey.Qty);
-            if (sixFields)
-            {
-                parts[4] = Get(LabelKey.Counter);
-                parts[5] = Get(LabelKey.TemCode);
-            }
-            return parts;
-        }
     }
 }
