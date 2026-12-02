@@ -142,7 +142,7 @@ namespace PCTP.Modules.IfsSync
                 dialog.ClientSize = new Size(420, 190);
                 var nameLabel = new LabelControl { Text = "Tên hiển thị trên PCTP:", Left = 14, Top = 14 };
                 var name = new TextEdit { Left = 14, Top = 34, Width = 390, Text = currentName };
-                var keyLabel = new LabelControl { Text = "ConfigKey legacy (trống = không dùng luồng legacy):", Left = 14, Top = 68 };
+                var keyLabel = new LabelControl { Text = "ConfigKey legacy (tùy chọn, tương thích cũ):", Left = 14, Top = 68 };
                 var key = new ComboBoxEdit { Left = 14, Top = 88, Width = 390 };
                 key.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
                 key.Properties.Items.Add(string.Empty);
