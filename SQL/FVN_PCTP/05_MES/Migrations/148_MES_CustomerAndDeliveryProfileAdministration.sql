@@ -41,6 +41,19 @@ BEGIN TRY
             ON MES.FVN_CustomerMapAudit(SiteCode,CustomerNo,ChangedAtUtc);
     END;
 
+    IF EXISTS
+       (SELECT SiteCode,ConfigKey FROM MES.FVN_CustomerMap
+        WHERE IsActive=1 AND ConfigKey IS NOT NULL
+        GROUP BY SiteCode,ConfigKey HAVING COUNT(*)>1)
+        THROW 58292,N'Có ConfigKey trùng trong cùng Site; hãy xử lý trước migration 148.',1;
+
+    IF NOT EXISTS(SELECT 1 FROM sys.indexes
+                  WHERE object_id=OBJECT_ID(N'MES.FVN_CustomerMap')
+                    AND name=N'UX_FVN_CustomerMap_Site_ConfigKey_Active')
+        CREATE UNIQUE INDEX UX_FVN_CustomerMap_Site_ConfigKey_Active
+            ON MES.FVN_CustomerMap(SiteCode,ConfigKey)
+            WHERE IsActive=1 AND ConfigKey IS NOT NULL;
+
     IF OBJECT_ID(N'MES.tr_FVN_CustomerMapAudit_Immutable',N'TR') IS NULL
         EXEC(N'CREATE TRIGGER MES.tr_FVN_CustomerMapAudit_Immutable
         ON MES.FVN_CustomerMapAudit
