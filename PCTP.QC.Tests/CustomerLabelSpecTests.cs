@@ -326,6 +326,23 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void Samples_AreValidatedAgainstExpectedParsedValues()
+    {
+        var spec = Spec(HvnCustomer());
+        spec.Samples.Add(new CustomerLabelSample
+        {
+            Raw = "LOT-1:PART-9:X:5",
+            ExpectedFormat = "HVN",
+            ExpectedRole = LabelRole.Customer,
+            ExpectedValues = new Dictionary<string, string> { { LabelKey.PartNo, "PART-9" }, { LabelKey.Qty, "5" } }
+        });
+        Assert.Empty(spec.Validate());
+
+        spec.Samples[0].ExpectedValues[LabelKey.Qty] = "99";
+        Assert.Contains(spec.Validate(), x => x.Contains("Qty mong '99'"));
+    }
+
+    [Fact]
     public void ValidDefaultSet_HasNoErrors()
     {
         Assert.Empty(Spec(Fcc6(), Fcc4(), HvnCustomer(), YamahaCard()).Validate());
