@@ -149,7 +149,10 @@ IF OBJECT_ID(N'IFS.FVN_ProductionLine', N'U') IS NULL
     THROW 55708, 'IFS.FVN_ProductionLine was not created; fix the error above and re-run 067.', 1;
 GO
 
-CREATE OR ALTER VIEW MES.vFVN_ProductionLineSetup
+IF OBJECT_ID(N'MES.vFVN_ProductionLineSetup',N'V') IS NULL
+    EXEC(N'CREATE VIEW MES.vFVN_ProductionLineSetup AS SELECT CAST(NULL AS int) AS __migration_stub;');
+GO
+ALTER VIEW MES.vFVN_ProductionLineSetup
 AS
 /* One row per IFS production line of a Site, with its LOT-code mapping. Mappings whose IFS line is gone are listed with ExistsInIfs = 0. */
 SELECT l.SiteCode, l.ProductionLineCode, l.Description, l.CalendarId, l.TaktTime, l.TaktDailyDemand, l.DailyOperatingMinutes,
@@ -170,7 +173,10 @@ FROM MES.FVN_ProductionLotCodeMap AS m
 WHERE NOT EXISTS (SELECT 1 FROM IFS.FVN_ProductionLine AS l WHERE l.SiteCode = m.SiteCode AND l.ProductionLineCode = m.PlanProductionLineCode);
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ProductionLotCodeMap_Save
+IF OBJECT_ID(N'MES.usp_FVN_ProductionLotCodeMap_Save',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionLotCodeMap_Save AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionLotCodeMap_Save
     @SiteCode              nvarchar(30),
     @PlanProductionLineCode nvarchar(30),
     @LotLineCode           varchar(3),
