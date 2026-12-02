@@ -24,7 +24,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_LotCodeRule_SaveDraft", sql);
             Assert.Contains("MES.usp_FVN_LotCodeRule_Publish", sql);
             Assert.Contains("MES.usp_FVN_LotCodeRule_Preview", sql);
-            Assert.Contains("MES.usp_FVN_LotCode_Register", sql);\n            Assert.Contains("MES.usp_FVN_LotCode_Resolve", sql);\n            Assert.Contains("MES.vw_FVN_LotCodeRegistrationAdmin", sql);
+            Assert.Contains("MES.usp_FVN_LotCode_Register", sql);
+            Assert.Contains("MES.usp_FVN_LotCode_Resolve", sql);
+            Assert.Contains("MES.vw_FVN_LotCodeRegistrationAdmin", sql);
             Assert.Contains("MES.tr_FVN_ProductionLot_RegisterBusinessLotCode", sql);
             Assert.Contains("MaterialLotId", sql);
             Assert.Contains("InternalLotNo", sql);
@@ -55,7 +57,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("XEM TRƯỚC", form);
             Assert.Contains("PHÁT HÀNH", form);
             Assert.Contains("NGỪNG HIỆU LỰC", form);
-            Assert.Contains("ĐĂNG KÝ / CẤP MÃ", form);\n            Assert.Contains("LOT CODE ĐÃ CẤP", form);
+            Assert.Contains("ĐĂNG KÝ / CẤP MÃ", form);
+            Assert.Contains("LOT CODE ĐÃ CẤP", form);
             Assert.Contains("QUY TẮC / PHÁT HÀNH LOT", menu);
         }
 
