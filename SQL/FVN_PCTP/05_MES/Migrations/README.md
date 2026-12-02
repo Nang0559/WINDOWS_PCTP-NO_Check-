@@ -52,6 +52,102 @@ Run one file at a time, in order:
 | 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |
 | 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
 | 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
+### Supplemental MES migrations 037–129
+
+Run the existing supplemental MES migration files in the order below, after their declared prerequisites are satisfied. Each script's prerequisite guards and the actual migration ledger take precedence over assuming every numeric version exists.
+
+| Version | File |
+|---:|---|
+| 037 | 037_IFS_SelectiveEntitySync.sql |
+| 038 | 038_MES_FirmPlanAutoComponentDemand.sql |
+| 039 | 039_MES_DocumentMetadataRegistry.sql |
+| 045 | 045 MES ComponentPoLabelPrint.sql |
+| 046 | 046_MES_ProductionOrderRequiresFirmPlan.sql |
+| 047 | 047_MES_ProductionFlowControlTower.sql |
+| 048 | 048_MES_ProductionOrderRequiresFulfilledComponents.sql |
+| 049 | 049_MES_ProductionFlowChangeVersionAndBomVisibility.sql |
+| 050 | 050_MES_ComponentDemandDocumentViewsAndMetadata.sql |
+| 051 | 051_MES_DocumentDesignerMetadataWrite.sql |
+| 052 | 052_MES_DocumentDesignerCreateAndMenu.sql |
+| 053 | 053_MES_UiDesignerTrustedRegistryOnly.sql |
+| 054 | 054_MES_UiDesignerMenuConcurrency.sql |
+| 055 | 055_MES_UiMenuRuntimeList.sql |
+| 056 | 056 MES UiLayoutDesigner.sql |
+| 057 | 057_MES_UiScreenCatalog.sql |
+| 058 | 058_MES_UiScreenAuditList.sql |
+| 059 | 059_MES_UiMenuProfiles.sql |
+| 060 | 060_MES_UiMenuProfileOrderDelete.sql |
+| 061 | 061_MES_ComponentPackSpecAndQrLabels.sql |
+| 062 | 062_MES_ComponentReceiptIdempotencyAndLabelLog.sql |
+| 063 | 063_MES_ComponentPalletLabels.sql |
+| 064 | 064_MES_ComponentPackSpecImportBravo.sql |
+| 065 | 065_MES_ProductionOrderLabels.sql |
+| 066 | 066_MES_ProductionUiScreens.sql |
+| 067 | 067_IFS_ProductionLineSync.sql |
+| 068 | 068_IFS_SiteWorkCenterSyncAndProductionLink.sql |
+| 069 | 069_IFS_SyncRuntimeSelectedEntitiesCompatibility.sql |
+| 070 | 070_IFS_SyncBatchModeConstraint.sql |
+| 071 | 071_IFS_SelectiveApplyGuardFvnCompatibility.sql |
+| 072 | 072_IFS_SelectiveApplyGuardSemicolonFix.sql |
+| 073 | 073_IFS_SelectiveApplyGuardExactTerminator.sql |
+| 075 | 075_MES_ProductionLineSiteAndMappingConsistency.sql |
+| 076 | 076_MES_MasterDataUnification.sql |
+| 077 | 077_MES_WorkCenterDepartmentConsistencyAndSiteSetup.sql |
+| 078 | 078_MES_WorkCenterLinkCodesFromIfs.sql |
+| 079 | 079_MES_LineCodeCrossRef5To3.sql |
+| 079b | 079b_MES_LineCodeCrossRefSeed.sql |
+| 080 | 080_MES_DepartmentCodeCrossRefAndMaintenance.sql |
+| 081 | 081_MES_StrictMasterDataChain.sql |
+| 082 | 082_MES_ControlTowerExtrasAndComponentFlow.sql |
+| 083 | 083_MES_SlotMesLocationMapping.sql |
+| 084 | 084_IFS_InventoryLocationSync.sql |
+| 085 | 085_IFS_WarehouseMapAndMapCenter.sql |
+| 086 | 086_IFS_LocationPerWarehouse.sql |
+| 088 | 088_MES_FinishedGoodsShippingFlow.sql |
+| 089 | 089_IFS_CustomerSyncAndCustomerMap.sql |
+| 090 | 090_IFS_MasterDataMapHub.sql |
+| 091 | 091_SEC_SiteAccessAdministration.sql |
+| 092 | 092_MES_CustomerMapPerSite.sql |
+| 093 | 093_PCTP_ReportCurrentStockPerSite.sql |
+| 094 | 094_PCTP_NhapTPReceivingWorklistView.sql |
+| 095 | 095_PCTP_DeliveryLotMaterialLotLink.sql |
+| 096 | 096_MES_OneAreaOneLocationPerWarehouse.sql |
+| 097 | 097_IFS_SalesPartAndCrossReferenceSync.sql |
+| 098 | 098_DeliveryPart_IfsCompare.sql |
+| 099 | 099_IFS_SalesPartMapHub.sql |
+| 100 | 100_PCTP_DeliveryPartSalesPartKeys.sql |
+| 101 | 101_MES_StockPartOfCustomerPart.sql |
+| 102 | 102_MES_StockPartCandidatesOfCustomerPart.sql |
+| 103 | 103_MES_DeliveryPartCheckConversionGuard.sql |
+| 104 | 104_MES_DeliveryPartIfsOnlyAndRetireComparePart.sql |
+| 105 | 105_MES_DeliveryPartKeysOnSave.sql |
+| 106 | 106_MES_DeliveryFactoryPartVariants.sql |
+| 107 | 107_MES_DeliveryPartGenealogyTimeline.sql |
+| 108 | 108_MES_ReportStockHistory.sql |
+| 109 | 109_MES_QrReaderLockProcedures.sql |
+| 110 | 110_MES_DeliveryCommandLedgerProcedures.sql |
+| 111 | 111_MES_RetireBravoNhapTPView.sql |
+| 112 | 112_MES_DeliveryTmpLineAndTakeLot.sql |
+| 113 | 113_MES_DeliveryCommandQrClaimPartNo.sql |
+| 114 | 114_MES_DeliveryOrderShortageAndMergeLot.sql |
+| 115 | 115_MES_DeliveryCommandDeliveryRowsAndQrArchive.sql |
+| 116 | 116_MES_CanonicalDeliveryQrScannerBridge.sql |
+| 117 | 117_MES_QrChangeTimeTable.sql |
+| 118 | 118_MES_DeliveryPreflightAndConfirmStockPlan.sql |
+| 119 | 119_MES_DeliveryConfirmStock.sql |
+| 120 | 120_MES_ThreeLayerPartActiveGuardAndLegacyLotCodeMap.sql |
+| 121 | 121_MES_ProductionLotItemIdFromBravo.sql |
+| 122 | 122_MES_ItemIdBravoThreeCodeMatch.sql |
+| 123 | 123_MES_ItemIdBravoExactPartWins.sql |
+| 124 | 124_MES_ItemIdBravoCompareReport.sql |
+| 125 | 125_MES_PartCodeThreeLayerView.sql |
+| 126 | 126_MES_WarehouseCreateLinkedToSiteAndIfs.sql |
+| 127 | 127_MES_SiteAreaWarehouse.sql |
+| 128 | 128_MES_InternalTransferSiteAreaWarehouse.sql |
+| 129 | 129_MES_MaterialLotIdStandard.sql |
+
+The supplemental table above lists the MES migration files that exist in the repository for versions 037–129. Numbering gaps are real: do not create placeholder scripts or infer a migration from a missing number. Security scripts under `08_Security` (including 037–044, 074 and 087) are a separate deployment package and must be reviewed/applied according to `08_Security/README.md`; they are not interchangeable with same-numbered MES migration files.
+
 | 135 | 135_MES_CanonicalInventoryBalanceViews.sql | Canonical location/LOT balance views and FIFO date; no legacy stock projection; requires 025 and 129 |
 | 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
 | 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
