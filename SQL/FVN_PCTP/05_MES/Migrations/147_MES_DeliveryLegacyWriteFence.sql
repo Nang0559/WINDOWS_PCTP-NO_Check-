@@ -134,9 +134,9 @@ GO
 /* Migration 119 inserts delivery history before posting ISSUE. Match that insert
    back to its staging row, then fence before the stock movement starts. */
 IF OBJECT_ID(N'dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence',N'TR') IS NOT NULL
-    DROP TRIGGER dbo.tr_FVN_LUUPHIEUGIAHANG_SessionWriteFence;
+    DROP TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence;
 GO
-CREATE TRIGGER dbo.tr_FVN_LUUPHIEUGIAHANG_SessionWriteFence
+CREATE TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence
 ON dbo.FVN_LUUPHIEUGIAHANG
 AFTER INSERT
 AS
