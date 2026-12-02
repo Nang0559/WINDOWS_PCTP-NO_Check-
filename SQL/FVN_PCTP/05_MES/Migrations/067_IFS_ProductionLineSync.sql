@@ -10,7 +10,7 @@
                                      and department code (4 chars) used by the plan upload and LOT/QR generation.
  Site master stays dbo.FVN_PCTPSite (PCTP-owned list of sites the application works with); a synced line of a Site that is not in
  that list is kept but flagged IsKnownSite = 0 and cannot be mapped until the Site is declared.
- Apply after migration 066, in FVN_PCTP. SQL Server 2016 SP1+. Oracle remains read-only.
+ Apply after migration 066, in FVN_PCTP. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER). Oracle remains read-only.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
