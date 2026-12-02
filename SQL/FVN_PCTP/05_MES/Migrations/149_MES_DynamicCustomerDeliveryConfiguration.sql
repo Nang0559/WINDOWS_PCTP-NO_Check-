@@ -82,7 +82,7 @@ BEGIN
     (
       SELECT 1 FROM OPENJSON(@DeliveryConfigJson, N'$.Delivery')
       WHERE [key] IN('TmpTable','IfsTable','DocQRTable','ViewTablePrefix','TmpTableSP',
-        'IfsTableSP','DocQRTableSP','TmpTableGiaoDB','IfsTableGiaoDB','DocQRTableGiaoDB','OrderTable','OrderTableGiaoDacBiet')
+        'IfsTableSP','DocQRTableSP','TmpTableGiaoDB','IfsTableGiaoDB','DocQRTableGiaoDB','OrderTable','OrderTableGiaoDacBiet','GearHistoryColumn')
         AND (type<>1 OR value LIKE N'%[^A-Za-z0-9_]%' OR LEN(value)>128)
     )
         THROW 58309,N'Tên đối tượng trong JSON chỉ được chứa A-Z, a-z, 0-9 và dấu gạch dưới.',1;
