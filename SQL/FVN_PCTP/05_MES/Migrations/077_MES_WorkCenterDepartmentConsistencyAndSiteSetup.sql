@@ -12,7 +12,7 @@
    5. dbo.FVN_PCTPSite management: MES.FVN_PCTPSiteAudit, MES.usp_FVN_PCTPSite_Save (allow / enable / disable / rename),
       SEC function MES.SITE_SETUP. A site can be allowed only when IFS.FVN_Site has it (run the SITE sync first); the name comes from
       IFS and a PCTP name is kept only when IFS has none. Nothing is deleted.
- SQL Server 2016 SP1+. Apply after 076.
+ SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER). Apply after 076.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
