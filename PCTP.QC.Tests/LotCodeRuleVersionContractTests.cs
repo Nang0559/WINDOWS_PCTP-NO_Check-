@@ -62,6 +62,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("NGỪNG HIỆU LỰC", form);
             Assert.Contains("ĐĂNG KÝ / CẤP MÃ", form);
             Assert.Contains("LOT CODE ĐÃ CẤP", form);
+            Assert.Contains("LotNo nội bộ", form);
+            Assert.Contains("FindMaterialLotId", form);
             Assert.Contains("QUY TẮC / PHÁT HÀNH LOT", menu);
         }
 
