@@ -63,6 +63,22 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Production_execution_passes_lot_purpose_and_receives_the_business_code()
+        {
+            string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
+            string productionUi = Read("FormDieuHanhSanXuat.lot-purpose.source.cs");
+            string executionRepository = Read("ProductionExecutionRepository.lot-purpose.source.cs");
+            Assert.Contains("@LotPurposeCode varchar(3)='1'", sql);
+            Assert.Contains("LotPurposeCode=@LotPurposeCode", sql);
+            Assert.Contains("@ProductionLotCode ProductionLotCode", sql);
+            Assert.Contains("1 - Bình thường", productionUi);
+            Assert.Contains("2 - Hàng sửa", productionUi);
+            Assert.Contains("3 - Hàng áp dụng đặc biệt", productionUi);
+            Assert.Contains("@LotPurposeCode", executionRepository);
+            Assert.Contains("ProductionLotCode", productionUi);
+        }
+
+        [Fact]
         public void Template_supports_document_segments_and_safe_sequence_scopes()
         {
             string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
