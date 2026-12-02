@@ -41,7 +41,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("PublishedAtUtc", sql);
             Assert.Contains("RuleStatus='PUBLISHED' AND v.EffectiveFrom<=@Date", sql);
             Assert.Contains("No published rule applies", sql);
-            Assert.Contains("backward-compatible rollout", sql);\n            Assert.Contains("Published rule scope", sql);\n            Assert.Contains("Keep prior published versions", sql);
+            Assert.Contains("backward-compatible rollout", sql);
+            Assert.Contains("Published rule scope", sql);
+            Assert.Contains("Keep prior published versions", sql);
         }
 
         [Fact]
@@ -65,7 +67,8 @@ namespace PCTP.QC.Tests
                 Assert.Contains(token, sql);
             foreach (string reset in new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "GLOBAL" })
                 Assert.Contains(reset, sql);
-            Assert.Contains("UPDLOCK,HOLDLOCK", sql);\n            Assert.Contains("[{Shift}].", sql);
+            Assert.Contains("UPDLOCK,HOLDLOCK", sql);
+            Assert.Contains("[{Shift}].", sql);
             Assert.Contains("UQ_FVN_LotCodeReg_Code", sql);
         }
     }
