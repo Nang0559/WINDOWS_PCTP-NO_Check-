@@ -22,6 +22,7 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/143_MES_DeliverySessionViewGridReadModel.sql" Link="143_MES_DeliverySessionViewGridReadModel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" Link="144_MES_DeliveryProfileActiveViewAndAuditPermission.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/145_MES_DeliverySessionPicker.sql" Link="145_MES_DeliverySessionPicker.sql" CopyToOutputDirectory="PreserveNewest" />
