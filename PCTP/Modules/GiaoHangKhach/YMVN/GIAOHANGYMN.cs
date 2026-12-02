@@ -1714,7 +1714,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 if (KT == 2)
                 {
 
-                    YAMAHAQRCDE_SP FRM_DOCQRCODE_SP = new YAMAHAQRCDE_SP();
+                    YAMAHAQRCDE_SP FRM_DOCQRCODE_SP = new YAMAHAQRCDE_SP(_customerNo);
                     FRM_DOCQRCODE_SP.Show();
                     this.Close();
                 }
