@@ -126,7 +126,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("ViewTablePrefix", migration);
             Assert.Contains("DEPRECATED", migration);
             Assert.Contains("ValidateOptionalIdentifier(options.ViewTablePrefix", resolver);
-            Assert.Contains("Do not create hostname", migration);
+            Assert.Contains("Không tạo bảng hostname", migration);
         }
 
         [Fact]
