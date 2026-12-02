@@ -294,6 +294,7 @@ namespace PCTP.Modules.IfsSync
                                     ? Environment.UserName : PCTP.Security.UserSession.Current.ActorCode;
                                 command.Parameters.Add("@Actor", System.Data.SqlDbType.NVarChar, 128).Value =
                                     string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor;
+                                command.Parameters.Add("@Provision", System.Data.SqlDbType.Bit).Value = true;
                                 connection.Open();
                                 using (var adapter = new SqlDataAdapter(command))
                                 {
