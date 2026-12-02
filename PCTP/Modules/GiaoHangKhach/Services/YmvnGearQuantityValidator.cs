@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Text.RegularExpressions;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -63,6 +64,56 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return false;
             }
 
+            return true;
+        }
+
+        public static bool ValidateScan(
+            ParsedLabel label,
+            DataTable orderRows,
+            DataTable scannedRows,
+            out string error,
+            Func<int, string> gearNameByCode = null)
+        {
+            error = null;
+            if (label == null)
+            {
+                error = "Không có ParsedLabel để kiểm tra Gear/số lượng.";
+                return false;
+            }
+            if (!label.IsRole(LabelRole.Fcc))
+                return true;
+
+            string part = NormalizePart(label.Get(LabelKey.PartNo));
+            string gear = NormalizeGear(label.Get(LabelKey.Gear));
+            int quantity;
+            if (string.IsNullOrEmpty(part))
+            {
+                error = "Tem FCC cấu hình thiếu PartNo để kiểm tra đơn.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(gear))
+            {
+                error = "Tem FCC cấu hình thiếu Gear (GearSource=FIELD hoặc LOT_CHAR).";
+                return false;
+            }
+            if (!label.TryGetInt(LabelKey.Qty, out quantity) || quantity <= 0)
+            {
+                error = "Số lượng tem FCC cấu hình không hợp lệ.";
+                return false;
+            }
+
+            int required;
+            if (!TryGetRequiredQuantity(orderRows, part, gear, out required, out error))
+                return false;
+
+            int alreadyScanned = SumScannedQuantity(scannedRows, part, gear, gearNameByCode);
+            if (alreadyScanned + quantity > required)
+            {
+                error = string.Format(
+                    "YMVN: Gear {0} của mã hàng [{1}] vượt số lượng giao.\r\n\r\nĐã bắn: {2}\r\nTem hiện tại: {3}\r\nĐược giao: {4}",
+                    gear, part, alreadyScanned, quantity, required);
+                return false;
+            }
             return true;
         }
 
@@ -309,24 +360,31 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (table == null) return result;
 
             string partColumn = FindColumn(table, PartColumns);
+            string gearColumn = FindColumn(table, GearColumns);
             string lotColumn = FindColumn(table, "LOTFCC", "LotFCC", "LOTHVN", "LotHVN");
             string quantityColumn = FindColumn(table, "SLTEMFCC", "SlTemFCC", "SLTEM", "SlTemHVN");
 
-            if (partColumn == null || lotColumn == null || quantityColumn == null)
+            if (partColumn == null || quantityColumn == null || (gearColumn == null && lotColumn == null))
                 return result;
 
             foreach (DataRow row in table.Rows)
             {
                 string part = NormalizePart(row[partColumn]);
-                string lot = row[lotColumn] == DBNull.Value ? string.Empty : row[lotColumn].ToString().Trim();
+                string lot = lotColumn == null || row[lotColumn] == DBNull.Value ? string.Empty : row[lotColumn].ToString().Trim();
                 int quantity;
 
-                if (string.IsNullOrEmpty(part) || lot.Length < 13)
+                if (string.IsNullOrEmpty(part))
                     continue;
                 if (!TryGetInt(row[quantityColumn], out quantity) || quantity <= 0)
                     continue;
 
-                string gear = GearFromLot(lot, gearNameByCode);
+                // Gear đã được resolve và lưu cùng dòng QR khi tem được scan theo profile.
+                // Chỉ fallback sang LOT[12] cho dữ liệu legacy không có Gear lưu trữ.
+                string gear = gearColumn == null || row[gearColumn] == DBNull.Value
+                    ? string.Empty
+                    : NormalizeGear(row[gearColumn]);
+                if (string.IsNullOrEmpty(gear))
+                    gear = GearFromLot(lot, gearNameByCode);
                 if (string.IsNullOrEmpty(gear))
                     continue;
 
