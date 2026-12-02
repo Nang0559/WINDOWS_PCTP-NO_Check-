@@ -37,6 +37,8 @@
     <None Include="../PCTP/Modules/IfsSync/FormLotCodeRuleAdmin.cs" Link="FormLotCodeRuleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/LotCodeRuleRepository.cs" Link="LotCodeRuleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormIfsMapCenter.cs" Link="FormIfsMapCenter.lot-rule.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.lot-purpose.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionRepository.cs" Link="ProductionExecutionRepository.lot-purpose.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_ProfileMapping_Worksheet.sql" Link="142_ProfileMapping_Worksheet.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
