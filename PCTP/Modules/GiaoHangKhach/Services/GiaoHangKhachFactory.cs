@@ -27,6 +27,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public sealed class Module
         {
             public CustomerConfig Cfg { get; set; }
+            public CustomerDeliveryProfile ResolvedProfile { get; set; }
             public IPhieuService PhieuService { get; set; }
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
             public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
@@ -54,9 +55,24 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             public bool QrRegistered { get; set; }
         }
 
+        [Obsolete("Legacy build uses the compiled customer registry. Migrate caller to Build(site, customer, mode, source).")]
         public static Module Build(string customerNo)
         {
-            var cfg = CustomerTableConfig.GetForDelivery(customerNo);
+            return BuildCore(CustomerTableConfig.GetForDelivery(customerNo), null);
+        }
+
+        public static Module Build(string siteCode, string customerNo, string deliveryMode, string orderSource)
+        {
+            var resolver = new CustomerDeliveryProfileResolver();
+            var profile = resolver.Resolve(siteCode, customerNo, deliveryMode, orderSource);
+            profile.Customer.Delivery.RequirePoRelNo = profile.RequirePoRelease;
+            profile.Customer.Delivery.BatBuocPickChoGiao = profile.RequirePick;
+            profile.Customer.Delivery.CoGear = profile.AllowGearGrouping;
+            return BuildCore(profile.Customer, profile);
+        }
+
+        private static Module BuildCore(CustomerConfig cfg, CustomerDeliveryProfile resolvedProfile)
+        {
             var sql = new SQLPROVIDER();
             var bus = new InProcessEventBus();
             var phieuDb = new PhieuSqlExecutor(sql);
@@ -140,6 +156,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return new Module
                 {
                     Cfg = cfg,
+                    ResolvedProfile = resolvedProfile,
                     PhieuService = phieuSvc,
                     PhieuLotService = lotSvc,
                     DocQRService = qrSvc,
