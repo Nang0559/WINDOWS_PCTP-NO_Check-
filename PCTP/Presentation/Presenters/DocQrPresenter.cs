@@ -3,6 +3,7 @@ using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Infrastructure.Repositories;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Presentation.Views;
 using PCTP.Shared.Helpers;
@@ -297,13 +298,24 @@ namespace PCTP.Presentation.Presenters
 
             if (_c.Cfg.Delivery.CoGear)
             {
-                DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
-                DataTable scannedRows = _c.QrSvc.LoadAll();
-                string ymvnError;
-                if (!YmvnGearQuantityValidator.ValidateScan(rawQr, orderRows, scannedRows, out ymvnError, code => _c.QrSvc.GetGearName(code)))
+                // Delivery.Labels is the authoritative parser when a customer profile
+                // defines formats. Do not run the legacy YMVN parser first: it only
+                // accepts colon-delimited labels and assumes Gear is LOT[12], so it
+                // rejects valid configured CUSTOMER labels before the scan engine can
+                // process them. The configured parser/engine will report format errors.
+                bool hasConfiguredLabels = _c.Cfg.Delivery.Labels != null
+                    && _c.Cfg.Delivery.Labels.HasFormats;
+
+                if (!hasConfiguredLabels)
                 {
-                    ShowBlockingScanError(ymvnError);
-                    return;
+                    DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
+                    DataTable scannedRows = _c.QrSvc.LoadAll();
+                    string ymvnError;
+                    if (!YmvnGearQuantityValidator.ValidateScan(rawQr, orderRows, scannedRows, out ymvnError, code => _c.QrSvc.GetGearName(code)))
+                    {
+                        ShowBlockingScanError(ymvnError);
+                        return;
+                    }
                 }
             }
 
