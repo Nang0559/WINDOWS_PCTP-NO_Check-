@@ -274,7 +274,7 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
             RequireIdentifier(options.TmpTable, "Delivery.TmpTable");
             RequireIdentifier(options.IfsTable, "Delivery.IfsTable");
             RequireIdentifier(options.DocQRTable, "Delivery.DocQRTable");
-            RequireIdentifier(options.ViewTablePrefix, "Delivery.ViewTablePrefix");
+            ValidateOptionalIdentifier(options.ViewTablePrefix, "Delivery.ViewTablePrefix");
             ValidateOptionalIdentifier(options.TmpTableSP, "Delivery.TmpTableSP");
             ValidateOptionalIdentifier(options.IfsTableSP, "Delivery.IfsTableSP");
             ValidateOptionalIdentifier(options.DocQRTableSP, "Delivery.DocQRTableSP");
