@@ -309,6 +309,17 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void Validate_RejectsInvalidDateFormatTokens()
+    {
+        var format = Fcc4();
+        format.Fields.Add(new CustomerLabelField
+        {
+            Key = "Date2", Index = 2, Type = "DATE", Format = "not-a-date-format"
+        });
+        Assert.Contains(Spec(format).Validate(), x => x.Contains("Format DATE không hợp lệ"));
+    }
+
+    [Fact]
     public void RegexMatching_IsCaseInsensitive()
     {
         var f = new CustomerLabelFormat
