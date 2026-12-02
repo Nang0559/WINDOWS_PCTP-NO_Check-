@@ -39,7 +39,7 @@ public sealed class CustomerLabelSpecTests
 
     private static CustomerLabelFormat HvnCustomer() => new CustomerLabelFormat
     {
-        Name = "HVN", Role = LabelRole.Customer, Mode = LabelMode.Delimited, Delimiter = ":", MinFieldCount = 4,
+        Name = "HVN", Role = LabelRole.Customer, Pairing = LabelPairing.Lot, Mode = LabelMode.Delimited, Delimiter = ":", MinFieldCount = 4,
         Fields = new List<CustomerLabelField>
         {
             F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Qty, 3, type: "INT")
@@ -48,7 +48,7 @@ public sealed class CustomerLabelSpecTests
 
     private static CustomerLabelFormat YamahaCard() => new CustomerLabelFormat
     {
-        Name = "YMVN-CARD", Role = LabelRole.Customer, Mode = LabelMode.Identifier,
+        Name = "YMVN-CARD", Role = LabelRole.Customer, Pairing = LabelPairing.PoPart, Mode = LabelMode.Identifier,
         // Máy quét hay làm rơi GS/RS: Pattern dự phòng lấy theo vị trí, tên nhóm = Key trường.
         Pattern = @"P(?<PartNo>[A-Z0-9]{14}).*?K(?<OrderNo>\d{5}).*?Q(?<Qty>\d{6})",
         Fields = new List<CustomerLabelField>
@@ -283,6 +283,18 @@ public sealed class CustomerLabelSpecTests
         var errors = Spec(regex, fixedFormat).Validate();
         Assert.Contains(errors, x => x.Contains("Group 'missing'"));
         Assert.Contains(errors, x => x.Contains("chồng lấn"));
+    }
+
+    [Fact]
+    public void PairingModes_RequireTheirKeyFields()
+    {
+        var po = YamahaCard();
+        po.Fields.RemoveAll(x => x.Key == LabelKey.OrderNo);
+        var lot = HvnCustomer();
+        lot.Fields.RemoveAll(x => x.Key == LabelKey.LotNo);
+        var errors = Spec(po, lot).Validate();
+        Assert.Contains(errors, x => x.Contains("Pairing=PO_PART cần trường OrderNo"));
+        Assert.Contains(errors, x => x.Contains("Pairing=LOT cần trường LotNo"));
     }
 
     [Fact]
