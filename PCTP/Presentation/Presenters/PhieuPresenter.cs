@@ -831,7 +831,6 @@ namespace PCTP.Presentation.Presenters
                     _v.SetDeliverySessionViewReadOnly(true);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
                     _v.BindDonHang(data);
-                    _v.SetDeliverySessionViewReadOnly(true);
                 }
                 else
                 {
