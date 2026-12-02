@@ -477,4 +477,35 @@ public sealed class CustomerLabelSpecTests
     {
         Assert.Empty(Spec(Fcc6(), Fcc4(), HvnCustomer(), YamahaCard()).Validate());
     }
+
+    [Fact]
+    public void EffectiveDates_SelectTheFormatValidOnTheGivenDay()
+    {
+        var oldFmt = HvnCustomer(); oldFmt.Name = "HVN-OLD"; oldFmt.EffectiveTo = new System.DateTime(2026, 12, 31);
+        var newFmt = HvnCustomer(); newFmt.Name = "HVN-NEW"; newFmt.EffectiveFrom = new System.DateTime(2027, 1, 1);
+        var spec = Spec(newFmt, oldFmt);   // Format mới đứng đầu danh sách
+
+        Assert.True(spec.TryParse("LOT-1:PART-9:X:5", new System.DateTime(2026, 12, 31), out var before, out var e1), e1);
+        Assert.Equal("HVN-OLD", before.FormatName);
+
+        Assert.True(spec.TryParse("LOT-1:PART-9:X:5", new System.DateTime(2027, 1, 1), out var after, out var e2), e2);
+        Assert.Equal("HVN-NEW", after.FormatName);
+
+        Assert.False(Spec(oldFmt).TryParse("LOT-1:PART-9:X:5", new System.DateTime(2027, 1, 1), out _, out var e3));
+        Assert.Contains("hiệu lực", e3);
+    }
+
+    [Fact]
+    public void EffectiveDates_RejectInvertedRange_AndSampleAsOfKeepsOldSamples()
+    {
+        var f = HvnCustomer();
+        f.EffectiveFrom = new System.DateTime(2027, 2, 1);
+        f.EffectiveTo = new System.DateTime(2027, 1, 1);
+        Assert.Contains(Spec(f).Validate(), x => x.Contains("EffectiveFrom"));
+
+        var oldFmt = HvnCustomer(); oldFmt.EffectiveTo = new System.DateTime(2020, 1, 1);
+        var spec = Spec(oldFmt);
+        spec.Samples.Add(new CustomerLabelSample { Raw = "LOT-1:PART-9:X:5", ExpectedFormat = "HVN", AsOf = new System.DateTime(2019, 6, 1) });
+        Assert.Empty(spec.Validate());
+    }
 }

@@ -25,6 +25,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// <summary>Thử lần lượt từng định dạng theo thứ tự khai báo; định dạng đầu tiên khớp thắng.</summary>
         public bool TryParse(string raw, out ParsedLabel label, out string error)
         {
+            return TryParse(raw, DateTime.Today, out label, out error);
+        }
+
+        /// <summary>Như TryParse nhưng chọn định dạng đang hiệu lực tại <paramref name="asOf"/> (EffectiveFrom/EffectiveTo, gồm cả hai đầu).</summary>
+        public bool TryParse(string raw, DateTime asOf, out ParsedLabel label, out string error)
+        {
             label = null;
             error = null;
             if (string.IsNullOrWhiteSpace(raw))
@@ -42,6 +48,11 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             foreach (CustomerLabelFormat format in Formats)
             {
                 if (format == null) continue;
+                if (!format.IsEffectiveOn(asOf))
+                {
+                    reasons.Add("[" + format.Name + "] ngoài thời gian hiệu lực (" + asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ")");
+                    continue;
+                }
                 string reason;
                 ParsedLabel parsed = format.TryParse(raw, out reason);
                 if (parsed != null)
@@ -92,7 +103,7 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                     }
                     ParsedLabel parsed;
                     string parseError;
-                    if (!TryParse(sample.Raw, out parsed, out parseError))
+                    if (!TryParse(sample.Raw, sample.AsOf ?? DateTime.Today, out parsed, out parseError))
                     {
                         errors.Add(where + ": sample không parse được: " + parseError);
                         continue;
@@ -118,6 +129,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public string Raw { get; set; }
         public string ExpectedFormat { get; set; }
         public string ExpectedRole { get; set; }
+        /// <summary>Ngày dùng để chọn Format hiệu lực khi kiểm sample; rỗng = hôm nay. Dùng để giữ sample của tem cũ sau EffectiveTo.</summary>
+        public DateTime? AsOf { get; set; }
         public Dictionary<string, string> ExpectedValues { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -199,6 +212,19 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// <summary>Zero-based character position when GearSource=LOT_CHAR. Legacy YMVN was index 12.</summary>
         public int GearPosition { get; set; } = 12;
 
+        /// <summary>Tùy chọn: ngày đầu tiên định dạng được dùng (gồm ngày này). Rỗng = không giới hạn.</summary>
+        public DateTime? EffectiveFrom { get; set; }
+        /// <summary>Tùy chọn: ngày cuối cùng định dạng được dùng (gồm ngày này). Rỗng = không giới hạn.</summary>
+        public DateTime? EffectiveTo { get; set; }
+
+        public bool IsEffectiveOn(DateTime date)
+        {
+            DateTime d = date.Date;
+            if (EffectiveFrom.HasValue && d < EffectiveFrom.Value.Date) return false;
+            if (EffectiveTo.HasValue && d > EffectiveTo.Value.Date) return false;
+            return true;
+        }
+
         public List<CustomerLabelField> Fields { get; set; } = new List<CustomerLabelField>();
 
         private string RoleNorm { get { return (Role ?? string.Empty).Trim().ToUpperInvariant(); } }
@@ -213,6 +239,9 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             if (RoleNorm == LabelRole.Customer && pairing != LabelPairing.Auto
                 && pairing != LabelPairing.PoPart && pairing != LabelPairing.Lot)
                 errors.Add(where + ": Pairing phải là AUTO, PO_PART hoặc LOT.");
+
+            if (EffectiveFrom.HasValue && EffectiveTo.HasValue && EffectiveFrom.Value.Date > EffectiveTo.Value.Date)
+                errors.Add(where + ": EffectiveFrom phải <= EffectiveTo.");
 
             string mode = ModeNorm;
             if (mode != LabelMode.Delimited && mode != LabelMode.Regex && mode != LabelMode.Identifier && mode != LabelMode.Fixed)
