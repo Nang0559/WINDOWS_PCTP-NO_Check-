@@ -23,6 +23,37 @@ namespace PCTP.Modules.IfsSync
         private readonly GridView _view;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
 
+        private const string DeliveryConfigTemplate = @"{
+  ""CustomerName"": """",
+  ""NhaMayMatchPatterns"": [],
+  ""Delivery"": {
+    ""TmpTable"": """",
+    ""IfsTable"": """",
+    ""DocQRTable"": """",
+    ""ViewTablePrefix"": """",
+    ""TmpTableSP"": """",
+    ""IfsTableSP"": """",
+    ""DocQRTableSP"": """",
+    ""TmpTableGiaoDB"": """",
+    ""IfsTableGiaoDB"": """",
+    ""DocQRTableGiaoDB"": """",
+    ""OrderTable"": """",
+    ""OrderTableGiaoDacBiet"": """",
+    ""CoGear"": false,
+    ""CoLoaiSP"": false,
+    ""DockCodeSP"": """",
+    ""CustomerNoIFS"": """",
+    ""LabelDocQR"": """",
+    ""BatBuocPickChoGiao"": false,
+    ""CoNhieuNhaMay"": false,
+    ""AddNmMacDinh"": 0,
+    ""TenNhaMay"": """",
+    ""LoadTheoNgay"": false,
+    ""RequirePoRelNo"": true,
+    ""CoHoanThanhYMVN"": false,
+    ""DanhSachAddNm"": []
+  }
+}";
         private static bool CanEdit
         {
             get { return UserSession.Current != null && UserSession.Current.HasPermission(IfsMapCenterRepository.HubFunctionCode, "EDIT"); }
@@ -203,12 +234,13 @@ namespace PCTP.Modules.IfsSync
             try
             {
                 string current = _repository.GetDeliveryCustomerConfigJson(_site, _customerNo, mode, source);
+                if (string.IsNullOrWhiteSpace(current) || current.Trim() == "{}") current = DeliveryConfigTemplate;
                 using (var dialog = new XtraForm())
                 {
                     dialog.Text = "Cấu hình động — " + _customerNo + " / " + mode + " / " + source;
                     dialog.StartPosition = FormStartPosition.CenterParent;
                     dialog.Size = new Size(900, 650);
-                    var editor = new MemoEdit { Dock = DockStyle.Fill, Text = string.IsNullOrWhiteSpace(current) ? "{}" : current };
+                    var editor = new MemoEdit { Dock = DockStyle.Fill, Text = current };
                     var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
                     var save = new SimpleButton { Text = "LƯU JSON", Width = 110, Height = 30 };
                     var cancel = new SimpleButton { Text = "HỦY", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
@@ -221,6 +253,7 @@ namespace PCTP.Modules.IfsSync
                     footer.Controls.Add(cancel);
                     dialog.Controls.Add(editor);
                     dialog.Controls.Add(footer);
+                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "JSON phải có object Delivery. Chỉ khai báo tên bảng/identifier; không nhập SQL vào NhaMayCase hoặc DockFilterExpr. Bảng bắt buộc: TmpTable, IfsTable, DocQRTable, ViewTablePrefix." });
                     dialog.AcceptButton = save;
                     dialog.CancelButton = cancel;
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
