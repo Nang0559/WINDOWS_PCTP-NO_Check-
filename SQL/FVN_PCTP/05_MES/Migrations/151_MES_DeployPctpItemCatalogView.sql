@@ -1,23 +1,30 @@
 /*
- Migration 151: deploy the PCTP item catalog compatibility view used by delivery lookups.
- Requires migration 014, which creates dbo.vFVN_PCTP_Part from IFS-backed part identity.
- This is a PCTP read-only compatibility view; it does not recreate or depend on B20Item.
- Run in FVN_PCTP. Safe to rerun: CREATE OR ALTER VIEW and guarded migration marker.
+Migration 151: deploy dbo.vFVN_PCTP_ItemCatalog for delivery lookups.
+Requires migration 014 and dbo.vFVN_PCTP_Part.
+Compatible with SQL Server versions that do not support CREATE OR ALTER VIEW.
+Run in FVN_PCTP. Safe to rerun.
 */
 SET NOCOUNT ON;
+GO
 IF DB_NAME() <> N'FVN_PCTP'
-    THROW 51510, 'Migration 151 may run only in FVN_PCTP.', 1;
+    THROW 51510, N'Migration 151 chỉ chạy trong FVN_PCTP.', 1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
-    THROW 51511, 'MES.FVN_SchemaMigration is missing. Apply MES base migrations first.', 1;
+    THROW 51511, N'Thiếu MES.FVN_SchemaMigration. Hãy chạy MES base migrations trước.', 1;
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '014')
-    THROW 51512, 'Migration 014 must be applied before 151.', 1;
+    THROW 51512, N'Phải chạy migration 014 trước migration 151.', 1;
 IF OBJECT_ID(N'dbo.vFVN_PCTP_Part', N'V') IS NULL
-    THROW 51513, 'dbo.vFVN_PCTP_Part is missing. Re-run migration 014 first.', 1;
+    THROW 51513, N'Thiếu dbo.vFVN_PCTP_Part. Hãy kiểm tra migration 014.', 1;
+IF OBJECT_ID(N'dbo.vFVN_PCTP_ItemCatalog') IS NOT NULL
+   AND OBJECT_ID(N'dbo.vFVN_PCTP_ItemCatalog', N'V') IS NULL
+    THROW 51514, N'dbo.vFVN_PCTP_ItemCatalog đã tồn tại nhưng không phải VIEW.', 1;
 GO
 
-CREATE OR ALTER VIEW dbo.vFVN_PCTP_ItemCatalog
-AS
-SELECT
+/*
+CREATE VIEW / ALTER VIEW must be the first statement in its batch.
+Execute the DDL as its own dynamic batch; avoid CREATE OR ALTER for older SQL Server.
+*/
+DECLARE @ViewSql nvarchar(max) =
+N'SELECT
     p.LegacyB20ItemId AS Id,
     p.PartNo          AS Code,
     p.Description     AS Name,
@@ -25,7 +32,12 @@ SELECT
     p.UnitMeas        AS UnitMeas,
     p.DefaultPackageQty AS MinCloseQty,
     p.SiteCode        AS SiteCode
-FROM dbo.vFVN_PCTP_Part AS p;
+FROM dbo.vFVN_PCTP_Part AS p;';
+
+IF OBJECT_ID(N'dbo.vFVN_PCTP_ItemCatalog', N'V') IS NULL
+    EXEC(N'CREATE VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql);
+ELSE
+    EXEC(N'ALTER VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '151')
