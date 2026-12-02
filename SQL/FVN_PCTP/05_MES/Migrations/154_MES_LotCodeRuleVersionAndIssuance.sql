@@ -144,6 +144,18 @@ BEGIN
  IF @T IS NULL OR @RequestDate IS NULL OR @SequenceNo<1 THROW 55470,N'Rule version/date/sequence invalid.',1;
  IF @SequenceNo>=POWER(CONVERT(bigint,10),@W) THROW 55471,N'Sequence exceeds configured width.',1;
  SET @C=REPLACE(@T,N'{Date}',FORMAT(@RequestDate,@F,'en-US'));
+ IF NULLIF(LTRIM(RTRIM(@ShiftCode)),N'') IS NULL
+ BEGIN
+  SET @C=REPLACE(@C,N'[{Shift}].',N'');
+  SET @C=REPLACE(@C,N'.[{Shift}]',N'');
+  SET @C=REPLACE(@C,N'[{Shift}]',N'');
+ END
+ ELSE
+ BEGIN
+  SET @C=REPLACE(@C,N'[{Shift}].',@ShiftCode+N'.');
+  SET @C=REPLACE(@C,N'.[{Shift}]',N'.'+@ShiftCode);
+  SET @C=REPLACE(@C,N'[{Shift}]',@ShiftCode);
+ END;
  SET @C=REPLACE(@C,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @C=REPLACE(@C,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@SequenceNo),@W));
  SET @C=REPLACE(@C,N'{Machine}',ISNULL(@MachineCode,N''));
@@ -174,8 +186,7 @@ BEGIN
   WHERE v.RuleStatus='PUBLISHED' AND r.IsEnabled=1 AND r.SiteCode=@SiteCode AND r.LotType=@Kind
    AND ISNULL(r.PartNo,N'')=ISNULL(@Part,N'') AND r.RuleId<>@R AND v.EffectiveFrom<=@Eff)
   THROW 55476,N'Another published rule already covers this Site + LotType + Part scope.',1;
- UPDATE MES.FVN_LotCodeRuleVersion SET RuleStatus='RETIRED',ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME()
-  WHERE RuleId=@R AND RuleStatus='PUBLISHED';
+ /* Keep prior published versions for historical and future-effective resolution. The resolver selects the latest effective version. */
  UPDATE MES.FVN_LotCodeRuleVersion SET RuleStatus='PUBLISHED',PublishedAtUtc=SYSUTCDATETIME(),PublishedBy=@Actor,
   ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME() WHERE RuleVersionId=@RuleVersionId;
  COMMIT;
@@ -243,6 +254,18 @@ BEGIN
   WHERE RuleVersionId=@Version AND SequenceDate=@SeqDate AND ScopeKey=@Scope;
  IF @Seq>=POWER(CONVERT(bigint,10),@W) THROW 55481,N'Sequence capacity reached; publish a wider rule version.',1;
  SET @Code=REPLACE(@T,N'{Date}',FORMAT(@Date,@F,'en-US'));
+ IF NULLIF(LTRIM(RTRIM(@ShiftCode)),N'') IS NULL
+ BEGIN
+  SET @Code=REPLACE(@Code,N'[{Shift}].',N'');
+  SET @Code=REPLACE(@Code,N'.[{Shift}]',N'');
+  SET @Code=REPLACE(@Code,N'[{Shift}]',N'');
+ END
+ ELSE
+ BEGIN
+  SET @Code=REPLACE(@Code,N'[{Shift}].',@ShiftCode+N'.');
+  SET @Code=REPLACE(@Code,N'.[{Shift}]',N'.'+@ShiftCode);
+  SET @Code=REPLACE(@Code,N'[{Shift}]',@ShiftCode);
+ END;
  SET @Code=REPLACE(@Code,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @Code=REPLACE(@Code,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@Seq),@W));
  SET @Code=REPLACE(@Code,N'{Machine}',ISNULL(@MachineCode,N''));
