@@ -59,7 +59,7 @@ namespace PCTP.Modules.IfsSync
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6, 6, 6, 0) };
             bar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             SimpleButton add = Button("THÊM", 80, (s, e) => EditProfile(null));
-            SimpleButton edit = Button("SỬA", 80, (s, e) => EditProfile(_view.GetFocusedDataRow()));
+            SimpleButton edit = Button("SỬA", 80, (s, e) => EditSelected());
             SimpleButton disable = Button("XÓA / NGƯNG", 120, (s, e) => Deactivate());
             foreach (SimpleButton b in new[] { add, edit, disable })
             {
@@ -113,6 +113,13 @@ namespace PCTP.Modules.IfsSync
             if (_view.Columns[field] != null) _view.Columns[field].Caption = caption;
         }
 
+        private void EditSelected()
+        {
+            DataRow row = _view.GetFocusedDataRow();
+            if (row == null) { SetStatus("Chưa chọn Delivery Profile để sửa.", true); return; }
+            EditProfile(row);
+        }
+
         private void EditProfile(DataRow row)
         {
             if (!CanEdit) { SetStatus("Bạn không có quyền sửa Delivery Profile.", true); return; }
@@ -141,7 +148,16 @@ namespace PCTP.Modules.IfsSync
                 var gear = Check(300, 260, "AllowGearGrouping", GetBool(row, "AllowGearGrouping"));
                 var active = Check(18, 296, "IsActive", isNew || GetBool(row, "IsActive"));
 
-                var ok = new SimpleButton { Text = "LƯU", Left = 360, Top = 382, Width = 90, Height = 30, DialogResult = DialogResult.OK };
+                var ok = new SimpleButton { Text = "LƯU", Left = 360, Top = 382, Width = 90, Height = 30, DialogResult = DialogResult.None };
+                ok.Click += (s, e) =>
+                {
+                    if (string.IsNullOrWhiteSpace(label.Text))
+                    {
+                        SetStatus("LabelProfile không được để trống.", true);
+                        return;
+                    }
+                    dialog.DialogResult = DialogResult.OK;
+                };
                 var cancel = new SimpleButton { Text = "HỦY", Left = 460, Top = 382, Width = 100, Height = 30, DialogResult = DialogResult.Cancel };
                 dialog.Controls.AddRange(new Control[]
                 {
