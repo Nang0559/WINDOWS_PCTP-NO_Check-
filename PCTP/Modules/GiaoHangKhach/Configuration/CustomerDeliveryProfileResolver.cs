@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.SqlClient;
 using Newtonsoft.Json;
 using PCTP.Shared.Models;
+using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.GiaoHangKhach.Configuration
 {
@@ -22,6 +23,29 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(_connectionString))
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        public DataTable GetActiveCustomers(string siteCode)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            AuthorizationGuard.DemandScope("SHIPPING.DISPATCH", "SITE", site, site);
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT c.CustomerNo,
+       COALESCE(NULLIF(c.ShortName,N''),c.CustomerNo) AS CustomerName,
+       MAX(CASE WHEN p.DeliveryConfigJson IS NOT NULL AND p.DeliveryConfigJson<>N'{}' THEN 1 ELSE 0 END) AS HasRuntimeConfig
+FROM MES.FVN_CustomerMap c
+INNER JOIN MES.FVN_DeliveryCustomerProfile p
+  ON p.SiteCode=c.SiteCode AND p.CustomerNo=c.CustomerNo AND p.IsActive=1
+WHERE c.SiteCode=@SiteCode AND c.IsActive=1
+GROUP BY c.CustomerNo,c.ShortName
+ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                new SqlDataAdapter(cmd).Fill(table);
+            }
+            return table;
         }
 
         public CustomerDeliveryProfile Resolve(string siteCode, string customerNo,
