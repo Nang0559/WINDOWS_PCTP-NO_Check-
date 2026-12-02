@@ -272,7 +272,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public int ShowChonSttTrungMa(ListView danhSachTrung) => _phieuDialogControl.ShowChonSttTrungMa(danhSachTrung);
 
         public PCTP.Modules.GiaoHangKhach.Models.DeliverySessionSelection PromptDeliverySession(DataTable sessions)
-            => Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
+            => PCTP.Modules.GiaoHangKhach.HVN.Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
         public DialogResult ShowDeliverySessionExecution(IPhieuService service, PCTP.Modules.GiaoHangKhach.Models.DeliverySessionContext session)
         {
             DataTable readModel = service.LoadDeliverySessionView(session);
