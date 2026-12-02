@@ -156,6 +156,7 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuKho);                    // Kho & Slot thành phẩm
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
+            _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitPacking", "Đóng gói LOT / phát hành QR thùng", OpenHandlingUnitPacking));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
             _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
 
@@ -810,6 +811,19 @@ namespace PCTP
         {
             // lotFilter rỗng → chế độ xem "Tồn kho hiện tại" (không phải điều chỉnh 1 LOT).
             OpenFromMenu(() => TONKHOTP.ShowForLot(this, string.Empty), "Tồn kho thành phẩm");
+        }
+
+        /// <summary>Đóng gói LOT thành các handling unit riêng, mỗi thùng có QR định danh độc lập.</summary>
+        private void OpenHandlingUnitPacking(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("SHIPPING.FG_TOWER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking(site),
+                    "HandlingUnitPacking:" + site);
+            }, "Đóng gói LOT / phát hành QR thùng");
         }
 
         private void OpenKhoLinhKien(object sender, EventArgs e)
