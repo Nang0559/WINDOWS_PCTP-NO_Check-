@@ -1112,3 +1112,12 @@ Apply after 158. Two identifiers stay separate: **LotNo** (20-character internal
 - New permission `MES.LOT_CODE_RULE` (VIEW/EDIT by Site), copied from `MES.IFS_MAP_CENTER` grants so existing users keep access. New menu item **Cấu hình hệ thống -> Quy tắc mã LOT / Lô sản xuất**; the old button in the IFS Map Center remains.
 - Seeds `LOT-DEFAULT-WIP` / `LOT-DEFAULT-FG` as **DRAFT** per active Site (width 3, `DAILY_SHIFT_MACHINE`) unless the Site + LotType already has a rule. Nothing is published automatically: open the screen, VALIDATE and PUBLISH.
 
+### Migration 160 - LOT code scope comes from the Site master data
+
+Apply after 159. Part / Department / Line / Shift / Machine of a LOT code rule or a LOT registration are chosen from the Site master data and never typed (same rule as migration 081).
+
+- New `MES.usp_FVN_LotCodeScope_Assert @SiteCode,@PartNo,@DepartmentCode,@LotLineCode,@ShiftCode,@MachineCode`: checks only the values that are given (NULL/empty = all). Part in `IFS.FVN_InventoryPart` (55666), Line active in `dbo.FVN_ProductionLine` (55662), Department active in `dbo.FVN_ProductionDepartment` (55661) and belonging to the Line (55663), Shift active in `MES.FVN_ProductionShift` (55664), Machine active in `MES.FVN_ProductionLotMachineCodeMap` and inside the Department + Line (55665).
+- `MES.usp_FVN_LotCodeRule_SaveDraft` is the 159 text plus one call to the assert proc, so a draft can no longer be saved with a Department / Line that is only length-checked. `MES.usp_FVN_LotCode_Register` is unchanged (other flows call it); the LOT code screen asserts Shift / Machine before registering an existing LOT.
+- Nothing existing is rewritten. The migration ends with two read-only result sets (`RULE_SCOPE_NOT_IN_MASTER`, `MACHINE_MAP_NOT_IN_MASTER`) listing rules and machine-map rows outside the master data: complete `dbo.FVN_ProductionLine` / `dbo.FVN_ProductionDepartment` / `MES.FVN_ProductionShift` for the Site before editing those rules again, otherwise the screen offers no Line / Department to choose.
+- App side: `FvnMasterDataDirectory` (completed) plus the shared lookups `FvnProductionLineLookupEdit`, `FvnDepartmentLookupEdit` (filtered by Line), `FvnShiftLookupEdit`, `FvnMachineLookupEdit`, `FvnPartLookupEdit`; `FormLotCodeRuleAdmin` uses them everywhere.
+

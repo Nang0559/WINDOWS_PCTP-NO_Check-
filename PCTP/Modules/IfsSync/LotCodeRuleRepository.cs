@@ -222,10 +222,38 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
+        /// <summary>
+        /// Rejects Part / Department / Line / Shift / Machine codes that are not in the Site master data
+        /// (<c>MES.usp_FVN_LotCodeScope_Assert</c>, migration 160). Empty values are skipped (= "all" / not given).
+        /// </summary>
+        private void AssertScope(string site, string partNo, string department, string line, string shift, string machine)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_LotCodeScope_Assert", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = NullIfBlank(partNo);
+                cmd.Parameters.Add("@DepartmentCode", SqlDbType.VarChar, 4).Value = NullIfBlank(department);
+                cmd.Parameters.Add("@LotLineCode", SqlDbType.VarChar, 3).Value = NullIfBlank(line);
+                cmd.Parameters.Add("@ShiftCode", SqlDbType.NVarChar, 20).Value = NullIfBlank(shift);
+                cmd.Parameters.Add("@MachineCode", SqlDbType.NVarChar, 40).Value = NullIfBlank(machine);
+                cn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static object NullIfBlank(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value.Trim();
+        }
+
         public DataTable RegisterExistingLot(string site, long materialLotId, DateTime date,
             string shift, string machine, string purpose, string actor)
         {
             Demand(site, "EDIT");
+            // Shift / machine must come from the Site master data (migration 160), not from whatever was typed.
+            AssertScope(site, null, null, null, shift, machine);
             var result = new DataTable();
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_LotCode_Register", cn))

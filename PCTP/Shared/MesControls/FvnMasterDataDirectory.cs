@@ -45,3 +45,33 @@ FROM MES.FVN_ProductionLotMachineCodeMap WHERE SiteCode = @SiteCode AND IsActive
         public static DataTable Machines(string siteCode) { return Load(MachinesSql, "Machine", siteCode); }
 
         /// <summary>Chuẩn hóa mã Site (cắt khoảng trắng, chữ hoa); ném lỗi khi rỗng.</summary>
+        public static string NormalizeSite(string siteCode)
+        {
+            string site = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (site.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
+            return site;
+        }
+
+        private static string ConnectionString()
+        {
+            ConnectionStringSettings settings = ConfigurationManager.ConnectionStrings["FVN_PCTP"];
+            if (settings == null || string.IsNullOrWhiteSpace(settings.ConnectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            return settings.ConnectionString;
+        }
+
+        private static DataTable Load(string sql, string tableName, string siteCode)
+        {
+            string site = NormalizeSite(siteCode);
+            var table = new DataTable(tableName);
+            using (var cn = new SqlConnection(ConnectionString()))
+            using (var cmd = new SqlCommand(sql, cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+            }
+            table.AcceptChanges();
+            return table;
+        }
+    }
+}

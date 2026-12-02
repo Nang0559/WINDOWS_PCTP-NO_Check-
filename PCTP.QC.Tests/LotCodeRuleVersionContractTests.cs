@@ -240,10 +240,10 @@ namespace PCTP.QC.Tests
             string form = Read("FormLotCodeRuleAdmin.source.cs");
             string repo = Read("LotCodeRuleRepository.source.cs");
 
-            // Scope: Part / Department / Line are drop-downs fed from master data; empty = all.
-            Assert.Contains("ComboBoxEdit _partNo", form);
-            Assert.Contains("ComboBoxEdit _department", form);
-            Assert.Contains("ComboBoxEdit _lineCode", form);
+            // Scope: Part / Department / Line are standard lookups fed from master data (no typing); empty = all.
+            Assert.Contains("FvnPartLookupEdit _partNo", form);
+            Assert.Contains("FvnDepartmentLookupEdit _department", form);
+            Assert.Contains("FvnProductionLineLookupEdit _lineCode", form);
             Assert.Contains("GetScopeLookups", repo);
             Assert.Contains("MES.FVN_ProductionLotMachineCodeMap", repo);
             Assert.Contains("GetPartNos", repo);
