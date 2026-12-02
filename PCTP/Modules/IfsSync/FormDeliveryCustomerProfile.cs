@@ -277,7 +277,7 @@ namespace PCTP.Modules.IfsSync
                             output.Text = "KHÔNG KHỚP\r\n" + error;
                             return;
                         }
-                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role
+                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role + "\r\nPairing: " + label.Pairing
                             + "\r\n\r\n" + string.Join("\r\n", label.Values.Select(x => x.Key + " = " + x.Value));
                     }
                     catch (Exception ex) { output.Text = ex.GetBaseException().Message; }
