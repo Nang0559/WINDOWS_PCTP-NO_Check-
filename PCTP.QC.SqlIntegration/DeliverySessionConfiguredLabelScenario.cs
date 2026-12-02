@@ -56,6 +56,8 @@ internal static class DeliverySessionConfiguredLabelScenario
     private static async Task VerifyMigration162Async(SqlConnection connection)
     {
         const string sql = @"
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='162')
+    THROW 58360,N'Migration 162 is not recorded in MES.FVN_SchemaMigration.',1;
 SELECT COUNT(*)
 FROM sys.parameters
 WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate')
