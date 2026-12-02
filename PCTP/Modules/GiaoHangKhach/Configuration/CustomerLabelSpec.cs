@@ -83,6 +83,16 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public const string Customer = "CUSTOMER";
     }
 
+    public static class LabelPairing
+    {
+        /// <summary>Legacy compatibility: infer from presence of OrderNo.</summary>
+        public const string Auto = "AUTO";
+        /// <summary>Customer label pairs by purchase order + customer part.</summary>
+        public const string PoPart = "PO_PART";
+        /// <summary>Customer label pairs by lot + customer part.</summary>
+        public const string Lot = "LOT";
+    }
+
     public static class LabelMode
     {
         /// <summary>Tách theo ký tự phân cách (ví dụ ':'), lấy trường theo Index.</summary>
@@ -117,6 +127,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public string Name { get; set; }
         /// <summary>FCC | CUSTOMER.</summary>
         public string Role { get; set; } = LabelRole.Customer;
+        /// <summary>CUSTOMER pairing: AUTO (legacy), PO_PART, or LOT.</summary>
+        public string Pairing { get; set; } = LabelPairing.Auto;
         /// <summary>DELIMITED | REGEX | IDENTIFIER | FIXED.</summary>
         public string Mode { get; set; } = LabelMode.Delimited;
 
@@ -151,6 +163,10 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             var errors = new List<string>();
             if (RoleNorm != LabelRole.Fcc && RoleNorm != LabelRole.Customer)
                 errors.Add(where + ": Role phải là FCC hoặc CUSTOMER.");
+            string pairing = (Pairing ?? LabelPairing.Auto).Trim().ToUpperInvariant();
+            if (RoleNorm == LabelRole.Customer && pairing != LabelPairing.Auto
+                && pairing != LabelPairing.PoPart && pairing != LabelPairing.Lot)
+                errors.Add(where + ": Pairing phải là AUTO, PO_PART hoặc LOT.");
 
             string mode = ModeNorm;
             if (mode != LabelMode.Delimited && mode != LabelMode.Regex && mode != LabelMode.Identifier && mode != LabelMode.Fixed)
@@ -198,6 +214,10 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
             foreach (string required in RequiredKeys(RoleNorm))
                 if (!keys.Contains(required)) errors.Add(where + ": Role " + RoleNorm + " cần trường " + required + ".");
+            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.PoPart && !keys.Contains(LabelKey.OrderNo))
+                errors.Add(where + ": Pairing=PO_PART cần trường OrderNo.");
+            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.Lot && !keys.Contains(LabelKey.LotNo))
+                errors.Add(where + ": Pairing=LOT cần trường LotNo.");
             if (keys.Contains(LabelKey.Counter) != keys.Contains(LabelKey.TemCode))
                 errors.Add(where + ": tem tổng cần khai báo đồng thời Counter và TemCode.");
             if (mode == LabelMode.Fixed)
@@ -290,7 +310,7 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                         values[LabelKey.Gear] = lot.Substring(GearPosition, 1);
                 }
 
-                return new ParsedLabel(Name, RoleNorm, values);
+                return new ParsedLabel(Name, RoleNorm, values, Pairing);
             }
             catch (RegexMatchTimeoutException)
             {
@@ -500,15 +520,17 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
     {
         private readonly Dictionary<string, string> _values;
 
-        public ParsedLabel(string formatName, string role, IDictionary<string, string> values)
+        public ParsedLabel(string formatName, string role, IDictionary<string, string> values, string pairing = null)
         {
             FormatName = formatName ?? string.Empty;
             Role = role ?? string.Empty;
+            Pairing = string.IsNullOrWhiteSpace(pairing) ? LabelPairing.Auto : pairing.Trim().ToUpperInvariant();
             _values = new Dictionary<string, string>(values ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
         }
 
         public string FormatName { get; private set; }
         public string Role { get; private set; }
+        public string Pairing { get; private set; }
         public IDictionary<string, string> Values { get { return _values; } }
 
         public bool IsRole(string role)
