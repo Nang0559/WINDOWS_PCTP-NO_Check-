@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using PCTP.Modules.GiaoHangKhach.Configuration;
+using PCTP.Modules.GiaoHangKhach.Services;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -233,6 +235,53 @@ public sealed class CustomerLabelSpecTests
         var errors = Spec(format).Validate();
 
         Assert.Contains(errors, e => e.Contains("CustomerSerial") && e.Contains("engine hỗ trợ"));
+    }
+
+    [Fact]
+    public void ConfiguredParsedLabelScanRejectsGearQuantityOverrun()
+    {
+        var order = new DataTable();
+        order.Columns.Add("MAHANGFCC", typeof(string));
+        order.Columns.Add("GEAR", typeof(string));
+        order.Columns.Add("SLTEMFCC", typeof(int));
+        order.Rows.Add("P-100", "D", 10);
+
+        var scanned = new DataTable();
+        scanned.Columns.Add("MAHANGFCC", typeof(string));
+        scanned.Columns.Add("LOTFCC", typeof(string));
+        scanned.Columns.Add("SLTEMFCC", typeof(int));
+        scanned.Columns.Add("GEAR", typeof(string));
+        scanned.Rows.Add("P-100", "LOT-OLD", 5, "D");
+
+        var label = new ParsedLabel("CUSTOM-FCC", LabelRole.Fcc,
+            new Dictionary<string, string>
+            {
+                [LabelKey.PartNo] = "P-100",
+                [LabelKey.Gear] = "D",
+                [LabelKey.Qty] = "6"
+            });
+
+        Assert.False(YmvnGearQuantityValidator.ValidateScan(label, order, scanned, out var error));
+        Assert.Contains("vượt số lượng giao", error);
+    }
+
+    [Fact]
+    public void CompletionUsesPersistedConfiguredGearInsteadOfLotCharacterThirteen()
+    {
+        var order = new DataTable();
+        order.Columns.Add("MAHANGFCC", typeof(string));
+        order.Columns.Add("GEAR", typeof(string));
+        order.Columns.Add("SLTEMFCC", typeof(int));
+        order.Rows.Add("P-100", "D", 10);
+
+        var scanned = new DataTable();
+        scanned.Columns.Add("MAHANGFCC", typeof(string));
+        scanned.Columns.Add("LOTFCC", typeof(string));
+        scanned.Columns.Add("SLTEMFCC", typeof(int));
+        scanned.Columns.Add("GEAR", typeof(string));
+        scanned.Rows.Add("P-100", "LOT-CHAR-IS-NOT-GEAR", 5, "D");
+
+        Assert.True(YmvnGearQuantityValidator.ValidateCompletion(order, scanned, out var error), error);
     }
 
     [Fact]
