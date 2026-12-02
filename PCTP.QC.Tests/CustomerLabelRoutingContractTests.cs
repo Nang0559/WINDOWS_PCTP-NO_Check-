@@ -52,6 +52,8 @@ public sealed class CustomerLabelRoutingContractTests
         Assert.Contains("@ParsedLotNo", sql);
         Assert.Contains("LEFT(l.LotNo,20)", sql);
         Assert.Contains("OPENJSON(@LineSourcePayload)", sql);
+        Assert.Contains("161", sql);
+        Assert.Contains("NCHAR(9)", sql);
     }
 
     [Fact]
