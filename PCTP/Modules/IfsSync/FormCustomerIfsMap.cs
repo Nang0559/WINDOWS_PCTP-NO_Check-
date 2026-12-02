@@ -12,8 +12,8 @@ namespace PCTP.Modules.IfsSync
 {
     /// <summary>
     /// Khách hàng IFS (IFS.FVN_Customer, đồng bộ nhóm CUSTOMER) ↔ khách hàng PCTP làm việc (MES.FVN_CustomerMap).
-    /// Khách hàng là dữ liệu DÙNG CHUNG toàn công ty, không thuộc Site. Đồng bộ KHÔNG tự tạo map: khách hàng chỉ dùng được ở màn hình PCTP
-    /// sau khi được khai báo ở đây. Delivery profile (ConfigKey) chỉ chọn được trong các khóa đang có trong code (CustomerTableConfig).
+    /// IFS là master khách hàng dùng chung; CustomerMap là allow-list theo Site. Đồng bộ IFS không tự tạo mapping.
+    /// ConfigKey ở màn này là legacy compatibility key; typed Delivery Profile được quản lý riêng bằng nút Delivery Profile.
     /// Quyền: MES.IFS_MAP_CENTER (VIEW xem, EDIT khai báo).
     /// </summary>
     public sealed class FormCustomerIfsMap : XtraForm
@@ -100,7 +100,7 @@ namespace PCTP.Modules.IfsSync
                 Cap("CustomerNo", "Mã KH (IFS)"); Cap("CustomerName", "Tên trong IFS"); Cap("DisplayName", "Tên hiển thị PCTP");
                 Cap("Country", "Quốc gia"); Cap("CustomerCategory", "Nhóm"); Cap("ExistsInIfs", "Còn trong IFS");
                 Cap("ConfigKey", "Delivery profile"); Cap("IsMapped", "Đã khai báo"); Cap("MapIsActive", "Đang dùng");
-                Cap("HasDeliveryProfile", "Có cấu hình giao hàng"); Cap("SyncedAtUtc", "Đồng bộ IFS (UTC)");
+                Cap("HasDeliveryProfile", "Có legacy ConfigKey"); Cap("SyncedAtUtc", "Đồng bộ IFS (UTC)");
                 ApplyFilter();
                 _view.BestFitColumns();
                 int mapped = 0, noProfile = 0;
@@ -111,7 +111,7 @@ namespace PCTP.Modules.IfsSync
                     if (!Convert.ToBoolean(r["HasDeliveryProfile"])) noProfile++;
                 }
                 SetStatus(table.Rows.Count + " khách hàng IFS, " + mapped + " đã khai báo, " + noProfile +
-                          " chưa có cấu hình giao hàng. Khách hàng chưa có trong danh sách: đồng bộ nhóm CUSTOMER ở \"Đồng bộ dữ liệu IFS\".", false);
+                          " chưa có legacy ConfigKey. Typed Delivery Profile được quản lý bằng nút riêng. Khách hàng chưa có trong danh sách: đồng bộ nhóm CUSTOMER ở \"Đồng bộ dữ liệu IFS\".", false);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
         }
@@ -142,7 +142,7 @@ namespace PCTP.Modules.IfsSync
                 dialog.ClientSize = new Size(420, 190);
                 var nameLabel = new LabelControl { Text = "Tên hiển thị trên PCTP:", Left = 14, Top = 14 };
                 var name = new TextEdit { Left = 14, Top = 34, Width = 390, Text = currentName };
-                var keyLabel = new LabelControl { Text = "Delivery profile (trống = chưa có cấu hình giao hàng):", Left = 14, Top = 68 };
+                var keyLabel = new LabelControl { Text = "ConfigKey legacy (trống = không dùng luồng legacy):", Left = 14, Top = 68 };
                 var key = new ComboBoxEdit { Left = 14, Top = 88, Width = 390 };
                 key.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
                 key.Properties.Items.Add(string.Empty);
