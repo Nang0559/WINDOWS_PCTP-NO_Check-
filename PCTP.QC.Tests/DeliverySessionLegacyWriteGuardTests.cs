@@ -52,5 +52,7 @@ public sealed class DeliverySessionLegacyWriteGuardTests
         Assert.Contains("AllocationStatus='ALLOCATED'", sql);
         Assert.Contains("tr_FVN_DeliveryTmpLine_SessionWriteFence", sql);
         Assert.Contains("tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence", sql);
+        Assert.Contains("tr_FVN_DocQrCode_SessionWriteFence", sql);
+        Assert.Contains("tr_FVN_DocQrCodeDb_SessionWriteFence", sql);
     }
 }
