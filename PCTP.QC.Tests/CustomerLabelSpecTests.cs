@@ -224,6 +224,18 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void Validate_RejectsCustomFieldKeysThatAreNotConsumedByTheScanEngine()
+    {
+        var format = Fcc4();
+        format.Fields.Add(F("CustomerSerial", 4));
+        format.FieldCount = 5;
+
+        var errors = Spec(format).Validate();
+
+        Assert.Contains(errors, e => e.Contains("CustomerSerial") && e.Contains("engine hỗ trợ"));
+    }
+
+    [Fact]
     public void Validate_RequiresTheFieldsTheScanFlowsNeed()
     {
         var fcc = Fcc4();
