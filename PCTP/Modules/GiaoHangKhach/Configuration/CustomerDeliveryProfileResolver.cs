@@ -1,0 +1,162 @@
+using System;
+using System.Configuration;
+using System.Data;
+using System.Data.SqlClient;
+using Newtonsoft.Json;
+using PCTP.Shared.Models;
+
+namespace PCTP.Modules.GiaoHangKhach.Configuration
+{
+    /// <summary>
+    /// SQL-backed resolver for a complete Site/Customer/Mode/Source delivery profile.
+    /// Unlike CustomerTableConfig's legacy static registry, this class resolves the
+    /// profile that SQL has approved for the active Site and requested workflow.
+    /// </summary>
+    public sealed class CustomerDeliveryProfileResolver
+    {
+        private readonly string _connectionString;
+
+        public CustomerDeliveryProfileResolver(string connectionString = null)
+        {
+            _connectionString = connectionString ??
+                ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(_connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        public CustomerDeliveryProfile Resolve(string siteCode, string customerNo,
+            string deliveryMode, string orderSource)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            string customer = Require(customerNo, nameof(customerNo));
+            string mode = Require(deliveryMode, nameof(deliveryMode)).ToUpperInvariant();
+            string source = Require(orderSource, nameof(orderSource)).ToUpperInvariant();
+
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryCustomerConfig_Resolve", cn)
+            {
+                CommandType = CommandType.StoredProcedure,
+                CommandTimeout = 60
+            })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = mode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = source;
+                cn.Open();
+
+                using (var reader = cmd.ExecuteReader(CommandBehavior.SingleRow))
+                {
+                    if (!reader.Read())
+                        throw new InvalidOperationException("SQL không trả về Delivery Profile.");
+                    string json = Convert.ToString(reader["DeliveryConfigJson"]);
+                    if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}")
+                        throw new InvalidOperationException(
+                            "Delivery Profile đã khai báo nhưng chưa có DeliveryConfigJson. Hãy cấu hình JSON trong màn hình Customer Delivery Profile.");
+
+                    CustomerDeliveryRuntimeConfig runtime;
+                    try { runtime = JsonConvert.DeserializeObject<CustomerDeliveryRuntimeConfig>(json); }
+                    catch (JsonException ex)
+                    {
+                        throw new InvalidOperationException("DeliveryConfigJson không đúng cấu trúc runtime.", ex);
+                    }
+                    if (runtime == null || runtime.Delivery == null)
+                        throw new InvalidOperationException("JSON phải có object Delivery chứa cấu hình xử lý đơn.");
+                    Validate(runtime.Delivery);
+
+                    return new CustomerDeliveryProfile
+                    {
+                        SiteCode = Convert.ToString(reader["SiteCode"]),
+                        CustomerNo = Convert.ToString(reader["CustomerNo"]),
+                        CustomerName = Convert.ToString(reader["ShortName"]),
+                        DeliveryMode = Convert.ToString(reader["DeliveryMode"]),
+                        OrderSource = Convert.ToString(reader["OrderSource"]),
+                        PartMappingPolicy = Convert.ToString(reader["PartMappingPolicy"]),
+                        LabelProfile = Convert.ToString(reader["LabelProfile"]),
+                        RequirePoRelease = Convert.ToBoolean(reader["RequirePoRelease"]),
+                        RequireShipment = Convert.ToBoolean(reader["RequireShipment"]),
+                        RequirePick = Convert.ToBoolean(reader["RequirePick"]),
+                        AllowGearGrouping = Convert.ToBoolean(reader["AllowGearGrouping"]),
+                        Customer = new CustomerConfig
+                        {
+                            CustomerNo = Convert.ToString(reader["CustomerNo"]),
+                            DisplayName = string.IsNullOrWhiteSpace(Convert.ToString(reader["ShortName"]))
+                                ? Convert.ToString(reader["CustomerNo"]) : Convert.ToString(reader["ShortName"]),
+                            CustomerName = string.IsNullOrWhiteSpace(runtime.CustomerName)
+                                ? Convert.ToString(reader["ShortName"]) : runtime.CustomerName.Trim(),
+                            NhaMayMatchPatterns = runtime.NhaMayMatchPatterns ?? new string[0],
+                            Delivery = runtime.Delivery
+                        }
+                    };
+                }
+            }
+        }
+
+        private static void Validate(GiaoHangKhachCustomerOptions options)
+        {
+            RequireIdentifier(options.TmpTable, "Delivery.TmpTable");
+            RequireIdentifier(options.IfsTable, "Delivery.IfsTable");
+            RequireIdentifier(options.DocQRTable, "Delivery.DocQRTable");
+            RequireIdentifier(options.ViewTablePrefix, "Delivery.ViewTablePrefix");
+            ValidateOptionalIdentifier(options.TmpTableSP, "Delivery.TmpTableSP");
+            ValidateOptionalIdentifier(options.IfsTableSP, "Delivery.IfsTableSP");
+            ValidateOptionalIdentifier(options.DocQRTableSP, "Delivery.DocQRTableSP");
+            ValidateOptionalIdentifier(options.TmpTableGiaoDB, "Delivery.TmpTableGiaoDB");
+            ValidateOptionalIdentifier(options.IfsTableGiaoDB, "Delivery.IfsTableGiaoDB");
+            ValidateOptionalIdentifier(options.DocQRTableGiaoDB, "Delivery.DocQRTableGiaoDB");
+            ValidateOptionalIdentifier(options.OrderTable, "Delivery.OrderTable");
+            ValidateOptionalIdentifier(options.OrderTableGiaoDacBiet, "Delivery.OrderTableGiaoDacBiet");
+            if (!string.IsNullOrWhiteSpace(options.NhaMayCase))
+                throw new InvalidOperationException(
+                    "Delivery.NhaMayCase không được chứa SQL tùy ý. Hãy dùng cấu hình NhaMay theo strategy an toàn.");
+        }
+
+        private static void ValidateOptionalIdentifier(string value, string field)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) RequireIdentifier(value, field);
+        }
+
+        private static void RequireIdentifier(string value, string field)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 128)
+                throw new InvalidOperationException(field + " thiếu hoặc quá dài.");
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                if (!(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z') &&
+                    !(ch >= '0' && ch <= '9') && ch != '_')
+                    throw new InvalidOperationException(field + " chỉ được chứa A-Z, a-z, 0-9 và '_'.");
+            }
+        }
+
+        private static string Require(string value, string name)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException("Giá trị bắt buộc.", name);
+            return value.Trim();
+        }
+    }
+
+    public sealed class CustomerDeliveryRuntimeConfig
+    {
+        public string CustomerName { get; set; }
+        public string[] NhaMayMatchPatterns { get; set; }
+        public GiaoHangKhachCustomerOptions Delivery { get; set; }
+    }
+
+    public sealed class CustomerDeliveryProfile
+    {
+        public string SiteCode { get; set; }
+        public string CustomerNo { get; set; }
+        public string CustomerName { get; set; }
+        public string DeliveryMode { get; set; }
+        public string OrderSource { get; set; }
+        public string PartMappingPolicy { get; set; }
+        public string LabelProfile { get; set; }
+        public bool RequirePoRelease { get; set; }
+        public bool RequireShipment { get; set; }
+        public bool RequirePick { get; set; }
+        public bool AllowGearGrouping { get; set; }
+        public CustomerConfig Customer { get; set; }
+    }
+}
