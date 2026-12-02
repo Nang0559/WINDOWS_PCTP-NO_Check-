@@ -10,6 +10,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Security;
 
 namespace PCTP.Modules.IfsSync
@@ -235,6 +236,64 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
+        private static void ValidateConfiguredLabels(string json)
+        {
+            JObject root = JObject.Parse(json);
+            JToken labelsToken = root["Delivery"] == null ? null : root["Delivery"]["Labels"];
+            if (labelsToken == null) return;
+            CustomerLabelSpec spec = labelsToken.ToObject<CustomerLabelSpec>();
+            if (spec == null || !spec.HasFormats) return;
+            var errors = spec.Validate();
+            if (errors.Count > 0)
+                throw new InvalidOperationException("Labels cấu hình không hợp lệ:\r\n- " + string.Join("\r\n- ", errors));
+        }
+
+        private void ShowLabelTest(string json, string mode, string source)
+        {
+            try
+            {
+                JObject root = JObject.Parse(json);
+                JToken token = root["Delivery"] == null ? null : root["Delivery"]["Labels"];
+                CustomerLabelSpec spec = token == null ? null : token.ToObject<CustomerLabelSpec>();
+                if (spec == null || !spec.HasFormats)
+                    throw new InvalidOperationException("Delivery.Labels.Formats chưa được cấu hình.");
+                var dialog = new XtraForm
+                {
+                    Text = "TEST TEM — " + _customerNo + " / " + mode + " / " + source,
+                    StartPosition = FormStartPosition.CenterParent,
+                    Size = new Size(760, 480)
+                };
+                var raw = new MemoEdit { Dock = DockStyle.Top, Height = 90 };
+                var parse = new SimpleButton { Text = "PARSE", Dock = DockStyle.Top, Height = 34 };
+                var output = new MemoEdit { Dock = DockStyle.Fill, ReadOnly = true };
+                parse.Click += (s, e) =>
+                {
+                    try
+                    {
+                        ParsedLabel label;
+                        string error;
+                        if (!spec.TryParse(raw.Text, out label, out error))
+                        {
+                            output.Text = "KHÔNG KHỚP\r\n" + error;
+                            return;
+                        }
+                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role
+                            + "\r\n\r\n" + string.Join("\r\n", label.Values.Select(x => x.Key + " = " + x.Value));
+                    }
+                    catch (Exception ex) { output.Text = ex.GetBaseException().Message; }
+                };
+                dialog.Controls.Add(output);
+                dialog.Controls.Add(parse);
+                dialog.Controls.Add(raw);
+                dialog.ShowDialog(this);
+                dialog.Dispose();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, "TEST TEM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         private void EditConfigJson()
         {
             if (!CanEdit) { SetStatus("Bạn không có quyền sửa cấu hình khách hàng.", true); return; }
@@ -258,9 +317,20 @@ namespace PCTP.Modules.IfsSync
                     var cancel = new SimpleButton { Text = "HỦY", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
                     save.Click += (s, e) =>
                     {
-                        if (string.IsNullOrWhiteSpace(editor.Text)) editor.Text = "{}";
-                        dialog.DialogResult = DialogResult.OK;
+                        try
+                        {
+                            if (string.IsNullOrWhiteSpace(editor.Text)) editor.Text = "{}";
+                            ValidateConfiguredLabels(editor.Text);
+                            dialog.DialogResult = DialogResult.OK;
+                        }
+                        catch (Exception ex)
+                        {
+                            XtraMessageBox.Show(dialog, ex.GetBaseException().Message, "Cấu hình tem chưa hợp lệ",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
                     };
+                    var testLabel = new SimpleButton { Text = "TEST TEM", Width = 110, Height = 30 };
+                    testLabel.Click += (s, e) => ShowLabelTest(editor.Text, mode, source);
                     provisionProfile.Click += (s, e) =>
                     {
                         try
@@ -271,6 +341,7 @@ namespace PCTP.Modules.IfsSync
                             JObject root = JObject.Parse(editor.Text);
                             if (root["Delivery"] == null)
                                 throw new InvalidOperationException("JSON phải có object Delivery.");
+                            ValidateConfiguredLabels(editor.Text);
 
                             // Adapter naming: tên bảng lõi để trống được suy ra theo quy ước trước khi lưu/dựng,
                             // và JSON đã điền được hiện lại trong editor để người quản trị thấy đúng tên sẽ dùng.
@@ -326,6 +397,7 @@ namespace PCTP.Modules.IfsSync
                     };
                     footer.Controls.Add(save);
                     footer.Controls.Add(provisionProfile);
+                    footer.Controls.Add(testLabel);
                     footer.Controls.Add(cancel);
                     dialog.Controls.Add(editor);
                     dialog.Controls.Add(footer);
