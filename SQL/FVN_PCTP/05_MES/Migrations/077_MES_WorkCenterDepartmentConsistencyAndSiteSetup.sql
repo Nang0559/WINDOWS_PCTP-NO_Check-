@@ -25,7 +25,10 @@ IF OBJECT_ID(N'MES.vw_FVN_MasterDataConsistency', N'V') IS NULL OR OBJECT_ID(N'M
     THROW 57722, 'Migrations 068 and 076 objects are missing.', 1;
 GO
 
-CREATE OR ALTER VIEW MES.vw_FVN_MasterDataConsistency
+IF OBJECT_ID(N'MES.vw_FVN_MasterDataConsistency',N'V') IS NULL
+    EXEC(N'CREATE VIEW MES.vw_FVN_MasterDataConsistency AS SELECT CAST(NULL AS int) AS __migration_stub;');
+GO
+ALTER VIEW MES.vw_FVN_MasterDataConsistency
 AS
 SELECT CONVERT(varchar(40), 'SITE_NOT_IN_IFS') AS IssueCode, CONVERT(varchar(10), 'WARN') AS Severity,
        p.SiteCode, CONVERT(nvarchar(200), p.SiteCode) AS ObjectKey,
@@ -107,7 +110,10 @@ JOIN IFS.FVN_WorkCenter AS w ON w.SiteCode = d.SiteCode AND w.WorkCenterNo = d.W
 WHERE LEN(w.IfsProductionLine) = 3 AND w.IfsProductionLine <> d.LineCode;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_SiteDepartmentLine_Link
+IF OBJECT_ID(N'MES.usp_FVN_SiteDepartmentLine_Link',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_SiteDepartmentLine_Link AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_SiteDepartmentLine_Link
     @SiteCode nvarchar(30), @WorkCenterNo nvarchar(30),
     @DepartmentCode varchar(4), @LineCode varchar(3),
     @LineName nvarchar(120) = NULL, @DepartmentName nvarchar(120) = NULL,
@@ -211,7 +217,10 @@ BEGIN
 END
 GO
 
-CREATE OR ALTER VIEW MES.vw_FVN_LotCodeMapIntegrity
+IF OBJECT_ID(N'MES.vw_FVN_LotCodeMapIntegrity',N'V') IS NULL
+    EXEC(N'CREATE VIEW MES.vw_FVN_LotCodeMapIntegrity AS SELECT CAST(NULL AS int) AS __migration_stub;');
+GO
+ALTER VIEW MES.vw_FVN_LotCodeMapIntegrity
 AS
 SELECT m.SiteCode, m.PlanProductionLineCode, m.LotLineCode, m.DepartmentCode,
        CASE WHEN l.LineCode IS NULL THEN 'LINE_NOT_DEFINED'
@@ -228,7 +237,10 @@ LEFT JOIN IFS.FVN_WorkCenter w ON w.SiteCode = d.SiteCode AND w.WorkCenterNo = d
 WHERE m.IsActive = 1;
 GO
 
-CREATE OR ALTER TRIGGER MES.trg_FVN_ProductionLotCodeMap_WorkCenterLine
+IF OBJECT_ID(N'MES.trg_FVN_ProductionLotCodeMap_WorkCenterLine',N'TR') IS NULL
+    EXEC(N'CREATE TRIGGER MES.trg_FVN_ProductionLotCodeMap_WorkCenterLine ON MES.FVN_ProductionLotCodeMap AFTER INSERT, UPDATE AS RETURN;');
+GO
+ALTER TRIGGER MES.trg_FVN_ProductionLotCodeMap_WorkCenterLine
 ON MES.FVN_ProductionLotCodeMap
 AFTER INSERT, UPDATE
 AS
@@ -263,7 +275,10 @@ IF OBJECT_ID(N'MES.FVN_PCTPSiteAudit', N'U') IS NULL
     );
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_PCTPSite_Save
+IF OBJECT_ID(N'MES.usp_FVN_PCTPSite_Save',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_PCTPSite_Save AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_PCTPSite_Save
     @SiteCode  nvarchar(30),
     @SiteName  nvarchar(120) = NULL,
     @IsActive  bit,
