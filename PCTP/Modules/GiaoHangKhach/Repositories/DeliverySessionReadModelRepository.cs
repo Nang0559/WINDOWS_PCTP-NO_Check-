@@ -110,6 +110,27 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
             if (scannerStationCode != null && scannerStationCode.Length > 100)
                 throw new ArgumentException("ScannerStationCode vượt 100 ký tự.", nameof(scannerStationCode));
+            if (parsedPartNo != null && parsedPartNo.Length > 100)
+                throw new ArgumentException("ParsedPartNo vượt 100 ký tự.", nameof(parsedPartNo));
+            if (parsedLotNo != null && parsedLotNo.Length > 120)
+                throw new ArgumentException("ParsedLotNo vượt 120 ký tự.", nameof(parsedLotNo));
+            if (parsedOrderNo != null && parsedOrderNo.Length > 100)
+                throw new ArgumentException("ParsedOrderNo vượt 100 ký tự.", nameof(parsedOrderNo));
+            if (!string.IsNullOrWhiteSpace(pairing))
+            {
+                pairing = pairing.Trim().ToUpperInvariant();
+                if (pairing == "PO_PART")
+                {
+                    if (string.IsNullOrWhiteSpace(parsedPartNo) || string.IsNullOrWhiteSpace(parsedOrderNo) || parsedLotNo != null)
+                        throw new ArgumentException("PO_PART cần ParsedPartNo + ParsedOrderNo và không nhận ParsedLotNo.", nameof(pairing));
+                }
+                else if (pairing == "LOT")
+                {
+                    if (string.IsNullOrWhiteSpace(parsedPartNo) || string.IsNullOrWhiteSpace(parsedLotNo) || parsedOrderNo != null)
+                        throw new ArgumentException("LOT cần ParsedPartNo + ParsedLotNo và không nhận ParsedOrderNo.", nameof(pairing));
+                }
+                else throw new ArgumentException("Pairing chỉ nhận PO_PART hoặc LOT.", nameof(pairing));
+            }
 
             try
             {
