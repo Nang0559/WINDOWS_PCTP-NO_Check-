@@ -1,0 +1,32 @@
+# Migration 148 — quản trị khách hàng và Delivery Profile động
+
+## Phạm vi
+
+- Không seed cố định HVN / YMVN / HONDA TRADING.
+- IFS vẫn là master khách hàng; PCTP không tạo/sửa khách hàng trong IFS.
+- Admin chọn khách hàng đã đồng bộ ở `IFS.FVN_Customer`, sau đó khai báo mapping theo Site trong `MES.FVN_CustomerMap`.
+- Một CustomerNo có thể được map tại nhiều Site.
+- Thêm/sửa mapping: `MES.usp_FVN_CustomerMap_Save`.
+- Xóa mapping trên UI: gọi `MES.usp_FVN_CustomerMap_Delete`; đây là **ngừng hoạt động**, không xóa vật lý.
+- Thêm/sửa Delivery Profile: `MES.usp_FVN_DeliveryCustomerProfile_Save` (migration 142).
+- Xóa Delivery Profile trên UI: gọi `MES.usp_FVN_DeliveryCustomerProfile_Delete`; đây là **ngừng hoạt động**, audit/historical rows được giữ.
+
+## UI quản trị cần dùng
+
+Danh sách khách hàng có thể đọc từ `MES.vFVN_CustomerSetup` hoặc `MES.FVN_CustomerMap` kết hợp `IFS.FVN_Customer`. Lọc theo Site, CustomerNo, tên, trạng thái. Không giới hạn CustomerNo bằng danh sách hard-coded.
+
+Thao tác:
+1. **Thêm**: chọn Site đang hoạt động + khách hàng IFS đang hiện diện; nhập ShortName/ConfigKey tùy chọn; gọi Save với IsActive=1.
+2. **Sửa**: chỉnh ShortName/ConfigKey/trạng thái; gọi Save.
+3. **Xóa/ngừng**: xác nhận; gọi CustomerMap_Delete. Procedure sẽ ngừng các Delivery Profile đang hoạt động trước, rồi ngừng mapping khách hàng; không phá lịch sử.
+4. **Profile**: thêm/sửa bằng Profile_Save; xóa/ngừng bằng Profile_Delete. Chọn DeliveryMode MP/SP, OrderSource và LabelProfile phù hợp với template đã được ứng dụng đăng ký.
+
+## Audit và bảo toàn lịch sử
+
+Migration tạo `MES.FVN_CustomerMapAudit` append-only. Profile thay đổi vẫn được ghi vào `MES.FVN_DeliveryCustomerProfileAudit` của migration 142. Các thao tác xóa là soft-delete để giữ session/chứng từ và không làm mất khóa lịch sử. Không cho tài khoản ứng dụng trực tiếp sửa/xóa audit; cấp EXECUTE cho procedure quản trị theo role.
+
+## Cài đặt
+
+Chạy migration 148 sau 092 và 142, trong database `FVN_PCTP`. Migration được thiết kế rerunnable. Kiểm tra ledger có version 148.
+
+Lưu ý: migration này bổ sung SQL backend/procedures. Form WinForms quản trị và gán menu/permission cần gọi các procedures trên; không được coi UI đã hoàn tất chỉ vì migration SQL đã chạy.
