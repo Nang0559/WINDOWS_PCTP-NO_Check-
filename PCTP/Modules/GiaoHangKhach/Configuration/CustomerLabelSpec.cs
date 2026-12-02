@@ -678,8 +678,13 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         {
             FormatName = formatName ?? string.Empty;
             Role = role ?? string.Empty;
-            Pairing = string.IsNullOrWhiteSpace(pairing) ? LabelPairing.Auto : pairing.Trim().ToUpperInvariant();
             _values = new Dictionary<string, string>(values ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+            string configuredPairing = string.IsNullOrWhiteSpace(pairing) ? LabelPairing.Auto : pairing.Trim().ToUpperInvariant();
+            // Resolve legacy AUTO once at parse time. All consumers read the same
+            // actual pairing value from ParsedLabel instead of re-inferring it.
+            Pairing = configuredPairing == LabelPairing.Auto
+                ? (Has(LabelKey.OrderNo) ? LabelPairing.PoPart : LabelPairing.Lot)
+                : configuredPairing;
         }
 
         public string FormatName { get; private set; }
@@ -687,18 +692,10 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public string Pairing { get; private set; }
 
         /// <summary>
-        /// Cách ghép tem khách thực tế, là nguồn duy nhất cho engine, MES Session và label tester.
-        /// AUTO (profile cũ) suy ra từ OrderNo: có OrderNo thì PO_PART, không thì LOT.
-        /// Giá trị không hỗ trợ được trả nguyên để nơi gọi từ chối, không âm thầm coi là LOT.
+        /// Compatibility alias. Pairing is already resolved when ParsedLabel is created:
+        /// PO_PART, LOT, or an unsupported value which callers must reject.
         /// </summary>
-        public string EffectivePairing
-        {
-            get
-            {
-                if (Pairing == LabelPairing.Auto)
-                    return Has(LabelKey.OrderNo) ? LabelPairing.PoPart : LabelPairing.Lot;
-                return Pairing;
-            }
+        public string EffectivePairing { get { return Pairing; } 
         }
 
         public IDictionary<string, string> Values { get { return _values; } }
