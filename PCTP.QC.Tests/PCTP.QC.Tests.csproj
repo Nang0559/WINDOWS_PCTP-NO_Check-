@@ -29,6 +29,11 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/146_MES_DeliverySessionCreateProfileGuard.sql" Link="146_MES_DeliverySessionCreateProfileGuard.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/147_MES_DeliveryLegacyWriteFence.sql" Link="147_MES_DeliveryLegacyWriteFence.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_MES_TypedDeliveryCustomerProfile.sql" Link="142_MES_TypedDeliveryCustomerProfile.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/148_MES_CustomerAndDeliveryProfileAdministration.sql" Link="148_MES_CustomerAndDeliveryProfileAdministration.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_ProfileMapping_Worksheet.sql" Link="142_ProfileMapping_Worksheet.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/IfsMapCenterRepository.cs" Link="IfsMapCenterRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
