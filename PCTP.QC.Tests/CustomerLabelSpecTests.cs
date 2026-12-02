@@ -235,6 +235,85 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void GearSource_LotCharacterIsExtractedAtConfiguredIndex()
+    {
+        var format = Fcc4();
+        format.GearSource = "LOT_CHAR";
+        format.GearPosition = 12;
+        string lot = "2610290059917ABC00005730005";
+        Assert.True(Spec(format).TryParse(lot + ":P:29/10/2026:5", out var label, out var error), error);
+        Assert.Equal(lot.Substring(12, 1), label.Get(LabelKey.Gear));
+    }
+
+    [Fact]
+    public void GearSource_FieldRequiresAndUsesExplicitGearField()
+    {
+        var format = Fcc4();
+        format.GearSource = "FIELD";
+        format.Fields.Add(F(LabelKey.Gear, 4));
+        format.FieldCount = 5;
+        Assert.Empty(Spec(format).Validate());
+        Assert.True(Spec(format).TryParse("LOT123:ABC:D:5:7", out var label, out var error), error);
+        Assert.Equal("7", label.Get(LabelKey.Gear));
+    }
+
+    [Fact]
+    public void Validate_RejectsMissingRegexGroupAndOverlappingFixedFields()
+    {
+        var regex = new CustomerLabelFormat
+        {
+            Name = "RX-BAD", Role = LabelRole.Customer, Mode = LabelMode.Regex,
+            Pattern = @"^PN=(?<part>.+)$",
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.PartNo, Group = "missing" },
+                new CustomerLabelField { Key = LabelKey.Qty, Group = "1", Type = "INT" }
+            }
+        };
+        var fixedFormat = new CustomerLabelFormat
+        {
+            Name = "FIXED-BAD", Role = LabelRole.Fcc, Mode = LabelMode.Fixed,
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.LotNo, Start = 0, Length = 8 },
+                new CustomerLabelField { Key = LabelKey.PartNo, Start = 5, Length = 10 },
+                new CustomerLabelField { Key = LabelKey.Qty, Start = 15, Length = 2, Type = "INT" }
+            }
+        };
+        var errors = Spec(regex, fixedFormat).Validate();
+        Assert.Contains(errors, x => x.Contains("Group 'missing'"));
+        Assert.Contains(errors, x => x.Contains("chồng lấn"));
+    }
+
+    [Fact]
+    public void Validate_RequiresCounterAndTemCodeTogetherAndDateFormat()
+    {
+        var format = Fcc6();
+        format.Fields.RemoveAll(x => x.Key == LabelKey.TemCode);
+        format.Fields.Add(new CustomerLabelField { Key = LabelKey.Date, Index = 2, Type = "DATE" });
+        var errors = Spec(format).Validate();
+        Assert.Contains(errors, x => x.Contains("Counter và TemCode"));
+        Assert.Contains(errors, x => x.Contains("DATE cần Format"));
+    }
+
+    [Fact]
+    public void RegexMatching_IsCaseInsensitive()
+    {
+        var f = new CustomerLabelFormat
+        {
+            Name = "RX-CASE", Role = LabelRole.Customer, Mode = LabelMode.Regex,
+            Pattern = @"^pn=(?<p>[^|]+)\\|q=(?<q>\\d+)$",
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.PartNo, Group = "p" },
+                new CustomerLabelField { Key = LabelKey.Qty, Group = "q", Type = "INT" }
+            }
+        };
+        Assert.True(Spec(f).TryParse("pn=abc|q=5", out var label, out var error), error);
+        Assert.Equal("ABC", label.Get(LabelKey.PartNo));
+    }
+
+    [Fact]
     public void ValidDefaultSet_HasNoErrors()
     {
         Assert.Empty(Spec(Fcc6(), Fcc4(), HvnCustomer(), YamahaCard()).Validate());
