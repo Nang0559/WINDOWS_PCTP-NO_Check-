@@ -32,7 +32,10 @@ IF OBJECT_ID(N'MES.FVN_ComponentPackSpec', N'U') IS NULL
     THROW 54802, 'MES.FVN_ComponentPackSpec is missing: apply migration 061 first.', 1;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPackSpec_ImportBravo',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo
     @SiteCode      nvarchar(30),
     @ActorCode     nvarchar(100),
     @BravoDatabase sysname = N'B7R2_FCC',
