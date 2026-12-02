@@ -191,17 +191,23 @@ BEGIN
 
     DECLARE @OrderTable sysname=NULLIF(LTRIM(RTRIM(JSON_VALUE(@Delivery,N'$.OrderTable'))),N'');
     DECLARE @SpecialOrderTable sysname=NULLIF(LTRIM(RTRIM(JSON_VALUE(@Delivery,N'$.OrderTableGiaoDacBiet'))),N'');
+    DECLARE @OrderSourceResult table
+    (
+        FullTableName nvarchar(261),Result nvarchar(50),Message nvarchar(500),ProvisionedBy nvarchar(128)
+    );
     IF @OrderSource='TABLE_ORDER'
     BEGIN
         IF @OrderTable IS NULL
             THROW 51546,N'OrderSource=TABLE_ORDER nhưng Delivery.OrderTable chưa khai báo.',1;
-        EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@OrderTable,@Actor=@Actor;
+        INSERT @OrderSourceResult
+            EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@OrderTable,@Actor=@Actor;
         INSERT @Results VALUES(N'OrderTable',N'dbo.'+QUOTENAME(@OrderTable),'ORDER','CREATED_OR_VALIDATED',
             N'Bảng nguồn TABLE_ORDER đã được kiểm tra; cần nhập dữ liệu PO.');
     END;
     IF @SpecialOrderTable IS NOT NULL
     BEGIN
-        EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@SpecialOrderTable,@Actor=@Actor;
+        INSERT @OrderSourceResult
+            EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@SpecialOrderTable,@Actor=@Actor;
         INSERT @Results VALUES(N'OrderTableGiaoDacBiet',N'dbo.'+QUOTENAME(@SpecialOrderTable),'ORDER','CREATED_OR_VALIDATED',
             N'Bảng nguồn giao đặc biệt đã được kiểm tra; cần nhập dữ liệu PO.');
     END;
