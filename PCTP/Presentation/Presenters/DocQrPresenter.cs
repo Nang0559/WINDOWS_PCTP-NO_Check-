@@ -296,17 +296,38 @@ namespace PCTP.Presentation.Presenters
             if (!EnsureQrLockOwnership())
                 return;
 
+            ParsedLabel configuredLabel = null;
             if (_c.Cfg.Delivery.CoGear)
             {
-                // Delivery.Labels is the authoritative parser when a customer profile
-                // defines formats. Do not run the legacy YMVN parser first: it only
-                // accepts colon-delimited labels and assumes Gear is LOT[12], so it
-                // rejects valid configured CUSTOMER labels before the scan engine can
-                // process them. The configured parser/engine will report format errors.
                 bool hasConfiguredLabels = _c.Cfg.Delivery.Labels != null
                     && _c.Cfg.Delivery.Labels.HasFormats;
 
-                if (!hasConfiguredLabels)
+                if (hasConfiguredLabels)
+                {
+                    string parseError;
+                    if (!_c.Cfg.Delivery.Labels.TryParse(rawQr, out configuredLabel, out parseError))
+                    {
+                        ShowBlockingScanError(parseError);
+                        return;
+                    }
+
+                    // Parse the configured label once here and reuse this ParsedLabel in
+                    // both the Gear/quantity validator and the scan engine.
+                    if (configuredLabel.IsRole(LabelRole.Fcc))
+                    {
+                        DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
+                        DataTable scannedRows = _c.QrSvc.LoadAll();
+                        string validationError;
+                        if (!YmvnGearQuantityValidator.ValidateScan(
+                            configuredLabel, orderRows, scannedRows, out validationError,
+                            code => _c.QrSvc.GetGearName(code)))
+                        {
+                            ShowBlockingScanError(validationError);
+                            return;
+                        }
+                    }
+                }
+                else
                 {
                     DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
                     DataTable scannedRows = _c.QrSvc.LoadAll();
@@ -318,9 +339,10 @@ namespace PCTP.Presentation.Presenters
                     }
                 }
             }
-
             ScanResult result = _c.Cfg.Delivery.CoGear
-                ? _c.QrSvc.ProcessScanYMVN(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl))
+                ? (configuredLabel != null
+                    ? _c.QrSvc.ProcessScanYMVN(rawQr, configuredLabel, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl))
+                    : _c.QrSvc.ProcessScanYMVN(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl)))
                 : _c.QrSvc.ProcessScan(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl));
 
             if (result.IsOK) return;
