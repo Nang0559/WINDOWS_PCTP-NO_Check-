@@ -67,6 +67,7 @@
     <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.customer-picker.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionOrderAdapter.cs" Link="DeliverySessionOrderAdapter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/161_MES_DeliverySessionLifecycleHardening.sql" Link="161_MES_DeliverySessionLifecycleHardening.sql" CopyToOutputDirectory="PreserveNewest" />
