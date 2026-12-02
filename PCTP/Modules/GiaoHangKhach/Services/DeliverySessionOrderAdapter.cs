@@ -5,6 +5,8 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -75,12 +77,31 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 DateTime due;
                 line["DueAt"] = DateTime.TryParse(ReadText(row, "NGAYGIAO"), CultureInfo.CurrentCulture,
                     DateTimeStyles.None, out due) ? (object)due : DBNull.Value;
-                line["SourcePayload"] = DBNull.Value;
+                line["SourcePayload"] = SerializeOrderReferencePayload(row);
                 lines.Rows.Add(line);
             }
 
             return _repository.CreateSessionWithLines(siteCode, customerNo, deliveryMode,
                 orderSource, sessionDate, deliveryHour, actor, lines);
+        }
+
+        private static object SerializeOrderReferencePayload(DataRow row)
+        {
+            if (row == null || row.Table == null) return DBNull.Value;
+            var payload = new JObject();
+            foreach (DataColumn column in row.Table.Columns)
+            {
+                string normalized = (column.ColumnName ?? string.Empty).Replace("_", string.Empty)
+                    .Replace("-", string.Empty).Trim().ToUpperInvariant();
+                if (!(normalized.Contains("PO") || normalized.Contains("ORDER")
+                    || normalized.Contains("DONHANG") || normalized.Contains("SOPHIEU")))
+                    continue;
+                object value = row[column];
+                if (value == null || value == DBNull.Value) continue;
+                try { payload[column.ColumnName] = JToken.FromObject(value); }
+                catch { payload[column.ColumnName] = Convert.ToString(value, CultureInfo.InvariantCulture); }
+            }
+            return payload.Properties().Any() ? payload.ToString(Formatting.None) : (object)DBNull.Value;
         }
 
         private static object DbValue(string value)
