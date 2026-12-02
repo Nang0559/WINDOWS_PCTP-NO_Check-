@@ -33,6 +33,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/149_MES_DynamicCustomerDeliveryConfiguration.sql" Link="149_MES_DynamicCustomerDeliveryConfiguration.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/152_MES_DeliveryOrderSourceTableProvisioning.sql" Link="152_MES_DeliveryOrderSourceTableProvisioning.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/153_MES_DeliveryProfileObjectProvisioning.sql" Link="153_MES_DeliveryProfileObjectProvisioning.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/157_MES_DeliveryProfileProvisioningJsonPathFix.sql" Link="157_MES_DeliveryProfileProvisioningJsonPathFix.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/154_MES_LotCodeRuleVersionAndIssuance.sql" Link="154_MES_LotCodeRuleVersionAndIssuance.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/155_MES_HandlingUnitAndContainerQr.sql" Link="155_MES_HandlingUnitAndContainerQr.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/156_MES_DeliveryHandlingUnitQrExactLotScan.sql" Link="156_MES_DeliveryHandlingUnitQrExactLotScan.sql" CopyToOutputDirectory="PreserveNewest" />
