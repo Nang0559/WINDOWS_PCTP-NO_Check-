@@ -802,6 +802,18 @@ namespace PCTP.Presentation.Presenters
                 }
 
                 DataTable data = e.DonHangTable ?? new DataTable();
+
+                // The load service publishes PhieuLoadedEvent before the caller
+                // returns from LoadPhieu and pins LatestLoadedDeliverySession.
+                // Resolve that race here as well: otherwise this event can run
+                // the legacy button/status setup (GetTenBan -> ValidateViewTable)
+                // against TMPPHIEUGIAOHANG before the MES session is recognized.
+                if (!_c.IsBanQR && _c.ActiveDeliverySessionView == null
+                    && _c.PhieuSvc.LatestLoadedDeliverySession != null)
+                {
+                    _c.ActiveDeliverySessionView = _c.PhieuSvc.LatestLoadedDeliverySession;
+                }
+
                 bool sessionView = _c.ActiveDeliverySessionView != null;
                 if (sessionView)
                 {
@@ -811,9 +823,21 @@ namespace PCTP.Presentation.Presenters
                     _v.BindDonHang(data);
                     _c.SetupDeliverySessionViewButtons();
                 }
+                else if (!_c.IsMayBanQR)
+                {
+                    // MES is the only supported View-terminal read path. If order
+                    // mapping/profile/session creation failed, show the source rows
+                    // read-only and the warning; never fall back to a hostname TMP.
+                    _v.SetDeliverySessionViewReadOnly(true);
+                    _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.BindDonHang(data);
+                    _v.SetDeliverySessionViewReadOnly(true);
+                }
                 else
                 {
-                    _v.SetDeliverySessionViewReadOnly(!_c.IsMayBanQR);
+                    // QR station remains on its existing scan working state until
+                    // its durable MES execution session is explicitly opened.
+                    _v.SetDeliverySessionViewReadOnly(false);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
                     _v.BindDonHang(data);
                     _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
