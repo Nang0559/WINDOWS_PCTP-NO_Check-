@@ -1078,3 +1078,16 @@ Apply after 149 to restore the delivery behavior that was previously compiled in
 It creates the missing profile keys required by the dynamic Main_APP delivery picker and fills `DeliveryConfigJson` only when it is blank or `{}`. Existing non-empty JSON is preserved. The seeded runtime data restores the legacy TMP/IFS/DOCQR/order tables, MP/SP variants, HVN GiaoDB table set, plant-name strategies, YMVN Gear settings and Honda Trading pick requirement. It does not create customer mappings or alter the IFS customer master.
 
 After applying migration 150, verify its result set shows active profiles with `HasRuntimeConfig=1` for the mapped legacy customers at the current Site. Then reopen **Giao hàng khách hàng** from Main_APP; the picker should list the customer and the dynamic factory should resolve its SQL profile. If a customer is not listed, verify its mapping is active at the selected Site and that the profile is active. Migration 150 is safe to rerun: it does not replace non-empty user JSON.
+
+
+### Migration 154 - versioned business LOT code rules and issuance
+
+Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). It keeps canonical `MaterialLotId` and internal 20-character `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
+
+### Migration 155 - handling unit / container QR
+
+Apply after successful 154. Adds `MES.FVN_HandlingUnit` and `MES.FVN_HandlingUnitContent`. Each box has a unique `FVN-HU:<GUID>` QR and contains one Site + PartNo + MaterialLotId. One production LOT may be split into multiple boxes. FG packing requires a registered `ProductionLotCode`. The Finished Goods menu adds **Đóng gói LOT / phát hành QR thùng** for create/add/seal/print.
+
+### Migration 156 - delivery scan exact container LOT
+
+Apply after 139, 154 and 155. The MES session scanner recognizes a sealed Handling Unit QR, validates Site/PartNo/packed quantity, and reserves inventory from the exact `MaterialLotId` instead of applying FIFO across other LOTs. The container is claimed once and becomes SHIPPED on delivery ISSUE posting. Unposted claims can be released with `MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim`. Legacy non-container QR keeps the existing FIFO path.
