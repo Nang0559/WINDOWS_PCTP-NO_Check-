@@ -38,6 +38,7 @@ namespace PCTP.Modules.IfsSync
     ""IfsTableGiaoDB"": """",
     ""DocQRTableGiaoDB"": """",
     ""OrderTable"": """",
+    ""GearHistoryColumn"": """",
     ""OrderTableGiaoDacBiet"": """",
     ""CoGear"": false,
     ""CoLoaiSP"": false,
