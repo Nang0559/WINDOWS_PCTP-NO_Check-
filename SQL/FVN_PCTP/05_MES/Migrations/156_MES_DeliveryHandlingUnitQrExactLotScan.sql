@@ -175,7 +175,7 @@ BEGIN
             THROW 58345,N'Handling unit PartNo does not match the selected delivery order line.',1;
         IF @HandlingUnitId IS NOT NULL AND EXISTS
             (SELECT 1 FROM MES.FVN_HandlingUnitDeliveryClaim WITH(UPDLOCK,HOLDLOCK)
-             WHERE HandlingUnitId=@HandlingUnitId)
+             WHERE HandlingUnitId=@HandlingUnitId AND ClaimStatus<>'RELEASED')
             THROW 58346,N'This handling unit has already been claimed by another delivery scan/session.',1;
 
         SET @Remaining=@LineRequired-@LineAllocated-@LineShipped;
@@ -190,8 +190,17 @@ BEGIN
              NULLIF(@ScannerStationCode,N''),@ScannedBy,@HandlingUnitId,@ContainerBusinessCode);
         SET @DeliveryScanId=SCOPE_IDENTITY();
         IF @HandlingUnitId IS NOT NULL
-            INSERT MES.FVN_HandlingUnitDeliveryClaim(HandlingUnitId,DeliverySessionId,DeliveryScanId,ClaimStatus,ClaimedBy)
-            VALUES(@HandlingUnitId,@DeliverySessionId,@DeliveryScanId,'RESERVED',@ScannedBy);
+        BEGIN
+            IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitDeliveryClaim WITH(UPDLOCK,HOLDLOCK)
+                      WHERE HandlingUnitId=@HandlingUnitId AND ClaimStatus='RELEASED')
+                UPDATE MES.FVN_HandlingUnitDeliveryClaim
+                   SET DeliverySessionId=@DeliverySessionId,DeliveryScanId=@DeliveryScanId,
+                       ClaimStatus='RESERVED',ClaimedBy=@ScannedBy,ClaimedAtUtc=SYSUTCDATETIME(),ShippedAtUtc=NULL
+                WHERE HandlingUnitId=@HandlingUnitId AND ClaimStatus='RELEASED';
+            ELSE
+                INSERT MES.FVN_HandlingUnitDeliveryClaim(HandlingUnitId,DeliverySessionId,DeliveryScanId,ClaimStatus,ClaimedBy)
+                VALUES(@HandlingUnitId,@DeliverySessionId,@DeliveryScanId,'RESERVED',@ScannedBy);
+        END;
 
         SET @Need=@ScanQty;
         /*
@@ -284,6 +293,70 @@ BEGIN
         THROW;
     END CATCH;
 END;
+GO
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim',N'P') IS NOT NULL
+    DROP PROCEDURE MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim;
+GO
+CREATE PROCEDURE MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim
+    @HandlingUnitId bigint,@Actor nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @Actor=NULLIF(LTRIM(RTRIM(@Actor)),N'');
+    IF @HandlingUnitId IS NULL OR @Actor IS NULL THROW 55655,N'HandlingUnitId and Actor are required.',1;
+    BEGIN TRY
+        BEGIN TRAN;
+        DECLARE @SessionId uniqueidentifier,@ScanId bigint,@Qty decimal(19,6),@SessionStatus varchar(20);
+        SELECT @SessionId=DeliverySessionId,@ScanId=DeliveryScanId
+        FROM MES.FVN_HandlingUnitDeliveryClaim WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@HandlingUnitId AND ClaimStatus='RESERVED';
+        IF @SessionId IS NULL THROW 55656,N'No active RESERVED delivery claim exists for this container.',1;
+        SELECT @SessionStatus=SessionStatus FROM MES.FVN_DeliverySession WITH(UPDLOCK,HOLDLOCK)
+        WHERE DeliverySessionId=@SessionId;
+        IF @SessionStatus NOT IN('OPEN','PREPARING')
+            THROW 55657,N'Cannot release a container from a confirmed/closed delivery session.',1;
+        SELECT @Qty=ScanQty FROM MES.FVN_DeliveryScan WHERE DeliveryScanId=@ScanId;
+        IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation WHERE DeliveryScanId=@ScanId AND AllocationStatus='POSTED')
+            THROW 55658,N'Posted container allocation cannot be released.',1;
+
+        ;WITH QtyByBalance AS
+        (
+            SELECT SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SUM(AllocatedQty) Qty
+            FROM MES.FVN_DeliveryAllocation
+            WHERE DeliveryScanId=@ScanId AND AllocationStatus='ALLOCATED'
+            GROUP BY SiteCode,PartNo,MaterialLotId,LocationNo,StockState
+        )
+        UPDATE b SET ReservedQty=CASE WHEN b.ReservedQty>=q.Qty THEN b.ReservedQty-q.Qty ELSE 0 END,
+                      UpdatedAtUtc=SYSUTCDATETIME()
+        FROM MES.FVN_InventoryBalance b
+        JOIN QtyByBalance q ON q.SiteCode=b.SiteCode AND q.PartNo=b.PartNo
+          AND q.MaterialLotId=b.MaterialLotId AND q.LocationNo=b.LocationNo AND q.StockState=b.StockState;
+
+        UPDATE MES.FVN_DeliveryAllocation SET AllocationStatus='CANCELLED'
+        WHERE DeliveryScanId=@ScanId AND AllocationStatus='ALLOCATED';
+
+        UPDATE l SET AllocatedQty=CASE WHEN l.AllocatedQty>=@Qty THEN l.AllocatedQty-@Qty ELSE 0 END,
+            LineStatus=CASE WHEN l.AllocatedQty-@Qty+l.ShippedQty>=l.RequiredQty THEN 'ALLOCATED'
+                           WHEN l.AllocatedQty-@Qty>0 THEN 'PARTIAL' ELSE 'OPEN' END
+        FROM MES.FVN_DeliverySessionLine l
+        JOIN MES.FVN_DeliveryScan s ON s.DeliverySessionLineId=l.DeliverySessionLineId
+          AND s.DeliverySessionId=l.DeliverySessionId
+        WHERE s.DeliveryScanId=@ScanId;
+
+        UPDATE MES.FVN_DeliveryScan SET ScanStatus='REJECTED',ValidationCode='HU_RELEASED',
+            ValidationMessage=N'Handling Unit claim released by '+@Actor
+        WHERE DeliveryScanId=@ScanId;
+        UPDATE MES.FVN_HandlingUnitDeliveryClaim SET ClaimStatus='RELEASED'
+        WHERE HandlingUnitId=@HandlingUnitId AND ClaimStatus='RESERVED';
+        COMMIT;
+        SELECT @HandlingUnitId HandlingUnitId,'RELEASED' ClaimStatus;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
 GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='156')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
