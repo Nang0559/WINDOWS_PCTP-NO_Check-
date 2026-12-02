@@ -65,38 +65,40 @@ public sealed class CustomerLabelSpecTests
         new CustomerLabelSpec { Formats = formats.ToList() };
 
     [Fact]
-    public void Fcc4FieldTem_ProducesTheSamePartsArrayAsTheLegacySplit()
+    public void Fcc4ConfiguredLabelProducesCanonicalFields()
     {
         const string raw = "2610290059924081170005730005:1FP-E6300-01-00-80:29/10/2026:5";
         Assert.True(Spec(Fcc6(), Fcc4()).TryParse(raw, out var label, out var error), error);
 
         Assert.True(label.IsRole(LabelRole.Fcc));
         Assert.Equal("FCC-4", label.FormatName);
-        Assert.Equal(raw.Split(':'), label.ToLegacyParts());
+        Assert.Equal("2610290059924081170005730005", label.Get(LabelKey.LotNo));
+        Assert.Equal("1FP-E6300-01-00-80", label.Get(LabelKey.PartNo));
+        Assert.Equal("5", label.Get(LabelKey.Qty));
     }
 
     [Fact]
-    public void Fcc6FieldTotalTem_ProducesTheSameSixPartsAsTheLegacySplit()
+    public void Fcc6ConfiguredTotalLabelProducesCanonicalCounterAndTemCode()
     {
         const string raw = "LOT123:ABC 100:29/10/2026:12:PH0001:TEM777";
         Assert.True(Spec(Fcc4(), Fcc6()).TryParse(raw, out var label, out var error), error);
 
-        string[] legacy = raw.Split(':');
-        legacy[1] = legacy[1].Replace(" ", "");   // legacy FCC tổng tem cũng bỏ khoảng trắng ở mã hàng
-        Assert.Equal(legacy, label.ToLegacyParts());
+        Assert.Equal("LOT123", label.Get(LabelKey.LotNo));
+        Assert.Equal("ABC100", label.Get(LabelKey.PartNo));
+        Assert.Equal("12", label.Get(LabelKey.Qty));
         Assert.Equal("PH0001", label.Get(LabelKey.Counter));
+        Assert.Equal("TEM777", label.Get(LabelKey.TemCode));
     }
 
     [Fact]
-    public void CustomerTem_RemovesSpacesInPartAndKeepsLegacyPositions()
+    public void CustomerTem_RemovesConfiguredSpacesFromCanonicalPartNo()
     {
         Assert.True(Spec(HvnCustomer()).TryParse("hvn-lot-9:40 100 ABC:x:20", out var label, out var error), error);
 
-        string[] parts = label.ToLegacyParts();
         Assert.True(label.IsRole(LabelRole.Customer));
-        Assert.Equal("HVN-LOT-9", parts[0]);
-        Assert.Equal("40100ABC", parts[1]);
-        Assert.Equal("20", parts[3]);
+        Assert.Equal("HVN-LOT-9", label.Get(LabelKey.LotNo));
+        Assert.Equal("40100ABC", label.Get(LabelKey.PartNo));
+        Assert.Equal("20", label.Get(LabelKey.Qty));
     }
 
     [Theory]
