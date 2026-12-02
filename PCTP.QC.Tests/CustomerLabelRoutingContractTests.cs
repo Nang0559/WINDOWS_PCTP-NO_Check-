@@ -61,6 +61,16 @@ public sealed class CustomerLabelRoutingContractTests
     }
 
     [Fact]
+    public void MesSessionValidationUsesSelectedLineAndBoundsPoPartQuantity()
+    {
+        string source = ReadCopiedSource("PhieuService.session-view.source.cs");
+        Assert.Contains("LoadLine(session.DeliverySessionId, lineId)", source);
+        Assert.Contains("NormalizePartNo", source);
+        Assert.Contains("scanQuantity > labelQuantity", source);
+        Assert.Contains("RequiredQty", source);
+    }
+
+    [Fact]
     public void SessionOrderAdapterPreservesOrderReferenceForPoPartValidation()
     {
         string source = ReadCopiedSource("DeliverySessionOrderAdapter.source.cs");
