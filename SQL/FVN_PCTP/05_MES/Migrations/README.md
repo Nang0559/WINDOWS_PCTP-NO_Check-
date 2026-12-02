@@ -1,7 +1,13 @@
 ﻿# FVN_PCTP / MES SQL deployment package
 
 **Target:** the new FVN_PCTP database. Select the target database in SSMS before executing.
-**Compatibility:** SQL Server 2016. Scripts do not use STRING_AGG, do not hardcode USE, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
+**Compatibility:** SQL Server 2016 RTM or later, with database compatibility level 130 or later for JSON and `STRING_SPLIT` migrations. The migration source avoids `CREATE OR ALTER` (introduced in SQL Server 2016 SP1) and uses SQL Server RTM-compatible create-stub + `ALTER` patterns where an object must be upgraded without dropping it. Scripts do not use `STRING_AGG`, do not hardcode `USE`, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
+
+## SQL Server RTM compatibility repairs
+
+The following historical migrations contained executable `CREATE OR ALTER` statements and have been converted to RTM-compatible object creation/upgrade patterns: 061, 062, 063, 064, 067, 077 and 105. The object definitions are now created as a minimal stub only when absent, followed by `ALTER`; existing procedures/views/triggers are not dropped merely to change their definition. References to `CREATE OR ALTER` inside comments or dynamic-definition conversion logic (for example migrations 075, 116 and 120) are not executable top-level syntax.
+
+SQL Server 2014 or earlier is not supported by this package as currently designed: migrations 012 and later use SQL Server 2016 JSON functionality, and migrations 095/100/112/118 use `STRING_SPLIT`. Those features require SQL Server 2016 and database compatibility level 130. If the actual engine is older than 2016, the JSON and split logic must be rewritten; removing `CREATE OR ALTER` alone is insufficient.
 
 ## Migration order
 
