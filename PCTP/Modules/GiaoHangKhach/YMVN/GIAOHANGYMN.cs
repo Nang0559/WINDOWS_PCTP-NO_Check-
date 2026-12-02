@@ -372,8 +372,8 @@ namespace PCTP.QRCODE_HVN.YMN
                         " '' as HOP ,'NG' as STATUS, '' as LOT " +
 
 
-                        "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
-                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "' and DOCK_CODE <> 'VSP1'  " +
+                        $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
+                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + $"' and DOCK_CODE <> '{_dockCodeSql}'  " +
 
                         " Order by PO,CUSTOMER_PART_NO ";
             }
@@ -383,8 +383,8 @@ namespace PCTP.QRCODE_HVN.YMN
                         " '' as HOP ,'NG' as STATUS, '' as LOT " +
 
 
-                        "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
-                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "' and DOCK_CODE = 'VSP1' " +
+                        $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
+                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + $"' and DOCK_CODE = '{_dockCodeSql}' " +
 
                         " Order by PO,CUSTOMER_PART_NO ";
             }    
@@ -469,7 +469,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 PO_PART = "''";
             string sql = "select  TO_DATE( WANTED_DELIVERY_DATE) AS WANTED_DELIVERY_DATE,SUB_DOCK_CODE as PO,CUSTOMER_PART_NO,BUY_QTY_DUE " +
 
-                       "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                       $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "'" +
                         " and CONCAT(SUB_DOCK_CODE,CUSTOMER_PART_NO)  not in (" + PO_PART + ") "+
                        " Order by PO,CUSTOMER_PART_NO ";
@@ -511,7 +511,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* from " +
                         "(" +
-                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from Purchase_Order_YMVN where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CUA <> 'VSP1'" +
+                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from " + "[" + _orderTable + "]" + " where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + $"' and CUA <> '{_dockCodeSql}'" +
                                 " group by Oder_no,Part_no,Part_name,NgayGiao,QCDG,Gear " +
 
                          " ) as S " +
@@ -523,7 +523,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* from " +
                         "(" +
-                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from Purchase_Order_YMVN where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CUA = 'VSP1'" +
+                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from " + "[" + _orderTable + "]" + " where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + $"' and CUA = '{_dockCodeSql}'" +
                                 " group by Oder_no,Part_no,Part_name,NgayGiao,QCDG,Gear " +
 
                          " ) as S " +
@@ -535,12 +535,12 @@ namespace PCTP.QRCODE_HVN.YMN
                 if (YMVN_CHONGIAO.MP_SP == "MP")
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* " +
-                 " from Purchase_Order_YMVN where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + ") and CUA <> 'VSP1' order by NgayGiao";
+                 " from " + "[" + _orderTable + "]" + " where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + $") and CUA <> '{_dockCodeSql}' order by NgayGiao";
                 }
                 else
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* " +
-                                     " from Purchase_Order_YMVN where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + ") and CUA = 'VSP1' order by NgayGiao";
+                                     " from " + "[" + _orderTable + "]" + " where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + $") and CUA = '{_dockCodeSql}' order by NgayGiao";
                 }    
             }
             TB_SQL = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
@@ -585,10 +585,10 @@ namespace PCTP.QRCODE_HVN.YMN
 
                            //and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "''
 
-                           "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                           $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                            " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) " +
 
-                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + "' and   DOCK_CODE <> 'VSP1'  ";
+                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + $"' and   DOCK_CODE <> '{_dockCodeSql}'  ";
                     }
                     else
                     {
@@ -596,10 +596,10 @@ namespace PCTP.QRCODE_HVN.YMN
 
                            //and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "''
 
-                           "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                           $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                            " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) " +
 
-                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + "' and  DOCK_CODE = 'VSP1' ";
+                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + $"' and  DOCK_CODE = '{_dockCodeSql}' ";
                     }    
                     tb_dc_dv = IFS.ExecuteQuery(sql);
                     if (tb_dc_dv.Rows.Count > 0)
@@ -862,7 +862,7 @@ namespace PCTP.QRCODE_HVN.YMN
             DataTable tblGX = new DataTable();
             sql = "select CONVERT(VARCHAR, NgayGiao, 108) AS TIMES " +
                      //  " CONVERT(VARCHAR(8), NgayGiao, 101) AS DATES " +
-                     " from Purchase_Order_YMVN " +
+                     " from " + "[" + _orderTable + "]" + " " +
                      " where CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHG + "' group by NgayGiao order by NgayGiao ";
             tblGX = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
       
@@ -1269,7 +1269,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
 
 
-                       "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                       $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                        " (OBJSTATE = (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Released') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "'" +
                        " Group by CUSTOMER_PART_NO " +
                        " Order by CUSTOMER_PART_NO ";
@@ -2286,11 +2286,11 @@ namespace PCTP.QRCODE_HVN.YMN
 
                 if(DOCK_CODE.Contains("VSP") == true)
                 {
-                    sql = "select count(*) from Purchase_Order_YMVN where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
+                    sql = "select count(*) from " + "[" + _orderTable + "]" + " where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
                     string DEM = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
                     if (DEM == "0")
                     {
-                        sql = "insert into Purchase_Order_YMVN (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + ",0,'VSP1')";
+                        sql = "insert into " + "[" + _orderTable + "]" + " (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + $",0,'{_dockCodeSql}')";
                         sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
                     }
                     else
@@ -2298,9 +2298,9 @@ namespace PCTP.QRCODE_HVN.YMN
                         DialogResult rs = MessageBox.Show("Đã tồn tại Milkrun Mã hàng : " + PSP_NO  + " Số PO : " + POSP_NO + "Bạn có muốn Update thông tin ? ", "Thông Báo", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
                         if(rs == DialogResult.Yes)
                         {
-                            sql = "delete Purchase_Order_YMVN  where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
+                            sql = "delete " + "[" + _orderTable + "]" + "  where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
-                            sql = "insert into Purchase_Order_YMVN (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + ",0,'VSP1')";
+                            sql = "insert into " + "[" + _orderTable + "]" + " (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + $",0,'{_dockCodeSql}')";
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
                         }    
                         else
