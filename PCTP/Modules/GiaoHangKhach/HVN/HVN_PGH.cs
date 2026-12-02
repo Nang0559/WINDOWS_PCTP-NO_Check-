@@ -42,12 +42,13 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         private GioXuatRepository _gioRepo;
         private readonly IWaitFormService _waitForm;
 
-        public HVN_PGH(string customerNo = "100001")
+        public HVN_PGH(string customerNo)
         {
             AuthorizationGuard.Demand("SHIPPING.DISPATCH", "VIEW");
             InitializeComponent();
             _waitForm = new WaitFormService(this);
-            _customerNo = CustomerTableConfig.NormalizeCustomerNo(customerNo);
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
+            _customerNo = customerNo.Trim();
             _presenter = BuildPresenter();
             Shown += HVN_PGH_ShownQrLockNotice;
         }
