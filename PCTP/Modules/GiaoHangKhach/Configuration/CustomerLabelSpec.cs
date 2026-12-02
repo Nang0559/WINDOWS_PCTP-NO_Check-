@@ -307,7 +307,11 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public ParsedLabel TryParse(string raw, out string reason)
         {
             reason = null;
-            string s = (raw ?? string.Empty).Trim().ToUpperInvariant();
+            string expanded = raw ?? string.Empty;
+            expanded = Regex.Replace(expanded, "<GS>", "\\u001D", RegexOptions.IgnoreCase);
+            expanded = Regex.Replace(expanded, "<RS>", "\\u001E", RegexOptions.IgnoreCase);
+            expanded = Regex.Replace(expanded, "<EOT>", "\\u0004", RegexOptions.IgnoreCase);
+            string s = expanded.Trim().ToUpperInvariant();
             if (s.Length == 0) { reason = "rỗng"; return null; }
 
             try
