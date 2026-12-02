@@ -167,9 +167,13 @@ namespace PCTP
                 Text = "Giao hàng theo khách hàng",
                 Expanded = true
             };
-            menuGiaoKhach.Elements.Add(E_GHHVN_MP);
-            menuGiaoKhach.Elements.Add(E_GHHVN_SP);
-            menuGiaoKhach.Elements.Add(HTDelever);
+            // Một điểm vào duy nhất cho phiếu giao hàng. Customer picker đọc danh sách
+            // khách hàng đang active theo Site; HVN/YMVN/HTN chỉ là profile dữ liệu,
+            // không phải ba menu/form riêng trỏ cùng một handler.
+            menuGiaoKhach.Elements.Add(CreateMenuItem(
+                "menuDeliveryCustomerPicker",
+                "Phiếu giao hàng (chọn khách hàng)",
+                (s, e) => WarehouseProcessNavigator.OpenGiaoHangCustomerPicker(this)));
 
             // Cấu hình giao hàng: trước đây rải ở "Công Cụ" (Đổi thời gian, Layout Ghép LOT, máy bắn QR, FIFO, Compare Part)
             // và "Quản trị hệ thống" (Thiết kế layout tem). Gom lại đúng module sử dụng.
@@ -353,6 +357,7 @@ namespace PCTP
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
+                ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
