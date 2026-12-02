@@ -179,7 +179,6 @@ ORDER BY rs.SequenceNo;", cn))
                 cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = planLineId;
                 cmd.Parameters.Add("@OrderNo", SqlDbType.NVarChar, 80).Value = orderNo;
                 cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 100).Value = actor;
-                cmd.Parameters.Add("@LotPurposeCode", SqlDbType.VarChar, 3).Value = lotPurposeCode;
             });
         }
 
@@ -193,6 +192,7 @@ ORDER BY rs.SequenceNo;", cn))
                 AddDecimal(cmd, "@GoodQty", goodQty);
                 AddDecimal(cmd, "@NgQty", ngQty);
                 cmd.Parameters.Add("@IsFinishedProduct", SqlDbType.Bit).Value = finished;
+                cmd.Parameters.Add("@LotPurposeCode", SqlDbType.VarChar, 3).Value = lotPurposeCode;
                 cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 100).Value = actor;
             });
         }
