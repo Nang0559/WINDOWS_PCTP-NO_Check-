@@ -35,6 +35,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/153_MES_DeliveryProfileObjectProvisioning.sql" Link="153_MES_DeliveryProfileObjectProvisioning.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/154_MES_LotCodeRuleVersionAndIssuance.sql" Link="154_MES_LotCodeRuleVersionAndIssuance.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/155_MES_HandlingUnitAndContainerQr.sql" Link="155_MES_HandlingUnitAndContainerQr.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/156_MES_DeliveryHandlingUnitQrExactLotScan.sql" Link="156_MES_DeliveryHandlingUnitQrExactLotScan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormHandlingUnitPacking.cs" Link="FormHandlingUnitPacking.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormLotCodeRuleAdmin.cs" Link="FormLotCodeRuleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/LotCodeRuleRepository.cs" Link="LotCodeRuleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
