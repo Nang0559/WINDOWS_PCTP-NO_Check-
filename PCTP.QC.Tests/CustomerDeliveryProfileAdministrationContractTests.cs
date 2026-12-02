@@ -100,7 +100,7 @@ namespace PCTP.QC.Tests
             string migration = Read("152_MES_DeliveryOrderSourceTableProvisioning.sql");
             Assert.Contains("TẠO / KIỂM TRA BẢNG ORDER", profileForm);
             Assert.Contains("MES.usp_FVN_DeliveryOrderSource_EnsureTable", profileForm);
-            Assert.Contains("OrderSource = TABLE_ORDER", profileForm);
+            Assert.Contains("\"TABLE_ORDER\"", profileForm);
             Assert.Contains("CREATE TABLE dbo.", migration);
             Assert.Contains("Oder_no", migration);
             Assert.Contains("NgayGiao", migration);
