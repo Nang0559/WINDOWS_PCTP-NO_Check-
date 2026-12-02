@@ -89,9 +89,11 @@ namespace PCTP.Modules.IfsSync
             toolbar.Controls.Add(Button("LƯU BẢN NHÁP", 130, (s, e) => SaveDraft()));
             toolbar.Controls.Add(Button("XEM TRƯỚC", 100, (s, e) => Preview()));
             toolbar.Controls.Add(Button("LOT CODE ĐÃ CẤP", 145, (s, e) => ShowIssuedCodes()));
+            var validate = Button("KIỂM TRA", 100, (s, e) => Validate());
             var publish = Button("PHÁT HÀNH", 110, (s, e) => Publish());
             var retire = Button("NGỪNG HIỆU LỰC", 140, (s, e) => Retire());
-            publish.Enabled = retire.Enabled = CanEdit;
+            validate.Enabled = publish.Enabled = retire.Enabled = CanEdit;
+            toolbar.Controls.Add(validate);
             toolbar.Controls.Add(publish);
             toolbar.Controls.Add(retire);
 
@@ -216,6 +218,18 @@ namespace PCTP.Modules.IfsSync
                 string code = _repository.Preview(_versionId.Value, _registerDate.DateTime,
                     _shift.Text, _machine.Text, Convert.ToString(_purpose.SelectedItem), sequence);
                 SetStatus("PREVIEW: " + code + " | Chưa cấp số / chưa phát hành.", false);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void Validate()
+        {
+            if (!CanEdit || !_versionId.HasValue) { SetStatus("Lưu bản nháp trước khi kiểm tra.", true); return; }
+            try
+            {
+                _repository.Validate(_site, _versionId.Value, Actor());
+                Reload();
+                SetStatus("Version đạt kiểm tra (VALIDATED). Chưa có hiệu lực cho tới khi phát hành.", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }

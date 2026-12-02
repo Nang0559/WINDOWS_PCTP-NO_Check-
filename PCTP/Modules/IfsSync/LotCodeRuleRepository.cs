@@ -94,6 +94,12 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
+        public void Validate(string site, long versionId, string actor)
+        {
+            Demand(site, "EDIT");
+            ExecuteSiteProcedure("MES.usp_FVN_LotCodeRule_Validate", site, versionId, actor);
+        }
+
         public void Publish(string site, long versionId, string actor)
         {
             Demand(site, "EDIT");

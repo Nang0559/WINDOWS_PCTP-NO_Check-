@@ -1091,3 +1091,15 @@ Apply after successful 154. Adds `MES.FVN_HandlingUnit` and `MES.FVN_HandlingUni
 ### Migration 156 - delivery scan exact container LOT
 
 Apply after 139, 154 and 155. The MES session scanner recognizes a sealed Handling Unit QR, validates Site/PartNo/packed quantity, and reserves inventory from the exact `MaterialLotId` instead of applying FIFO across other LOTs. The container is claimed once and becomes SHIPPED on delivery ISSUE posting. Unposted claims can be released with `MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim`. Legacy non-container QR keeps the existing FIFO path.
+
+### Migration 158 - LOT code rule lifecycle hardening
+
+Apply after 154 (and 155/156/157 if present); safe to re-run. Follows the LOT rule architecture document:
+
+- Lifecycle is `DRAFT -> VALIDATED -> PUBLISHED -> RETIRED`. `MES.usp_FVN_LotCodeRule_Validate` checks tokens, counter scope vs template (PartNo/Shift/Machine), machine mapping, worst-case length (<=120) and back-dated `EffectiveFrom`. `Publish` re-runs the same checks, so existing callers keep working. Editing a VALIDATED version returns it to DRAFT.
+- `Retire` now retires only the selected version; the rule and other versions stay enabled and visible (154 retired every version and disabled the rule).
+- `MES.fn_FVN_LotCode_Render` is the single renderer for Preview and Register. Empty optional segments (administrative shift) no longer leave stray `.`/`-`/`_`, including templates written as `{Shift}.{Date}...` without brackets.
+- Legacy 20-character LOT is recorded as retired V1 (`LEGACY20-WIP` / `LEGACY20-FG` per Site, `ProductionLotCode = LotNo`). Existing production LOTs without a registration are backfilled (the script prints how many were skipped because of duplicate LotNo in a Site). LOTs created while no rule is published are registered under V1.
+  **Behaviour change:** because these LOTs now have a registered code, FG packing (155) no longer rejects old LOTs for "no registered ProductionLotCode".
+- `MES.FVN_LotCodeRegistration` is immutable (UPDATE/DELETE rejected).
+

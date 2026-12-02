@@ -137,5 +137,60 @@ namespace PCTP.QC.Tests
             Assert.Contains("{MachineNo}", sql);
             Assert.Contains("UQ_FVN_LotCodeReg_Code", sql);
         }
+
+        [Fact]
+        public void Migration_158_adds_validated_state_and_validation_procedure()
+        {
+            string sql = Read("158_MES_LotCodeRuleLifecycleHardening.sql");
+            Assert.Contains("MigrationVersion='154'", sql);
+            Assert.Contains("'DRAFT','VALIDATED','PUBLISHED','RETIRED'", sql);
+            Assert.Contains("MES.usp_FVN_LotCodeRule_ValidateCore", sql);
+            Assert.Contains("MES.usp_FVN_LotCodeRule_Validate ", sql);
+            Assert.Contains("@S NOT IN('DRAFT','VALIDATED')", sql);
+            Assert.Contains("EffectiveFrom is on/before the date of LOTs already issued", sql);
+            Assert.Contains("Worst-case LOT code is longer than 120", sql);
+            string repo = Read("LotCodeRuleRepository.source.cs");
+            Assert.Contains("MES.usp_FVN_LotCodeRule_Validate", repo);
+            Assert.Contains("KIỂM TRA", Read("FormLotCodeRuleAdmin.source.cs"));
+        }
+
+        [Fact]
+        public void Migration_158_retires_only_the_selected_version_and_keeps_rule_enabled()
+        {
+            string sql = Read("158_MES_LotCodeRuleLifecycleHardening.sql");
+            int start = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_LotCodeRule_Retire", StringComparison.Ordinal);
+            Assert.True(start > 0);
+            int end = sql.IndexOf("\nGO", start, StringComparison.Ordinal);
+            string retire = sql.Substring(start, end - start);
+            Assert.Contains("WHERE RuleVersionId=@RuleVersionId", retire);
+            Assert.DoesNotContain("IsEnabled=0", retire);
+            Assert.DoesNotContain("WHERE RuleId=", retire);
+        }
+
+        [Fact]
+        public void Migration_158_uses_one_renderer_without_stray_separators()
+        {
+            string sql = Read("158_MES_LotCodeRuleLifecycleHardening.sql");
+            Assert.Contains("MES.fn_FVN_LotCode_Normalize", sql);
+            Assert.Contains("MES.fn_FVN_LotCode_Render", sql);
+            Assert.Contains("REPLACE(@C,N'..',N'.')", sql);
+            int reg = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_LotCode_Register", StringComparison.Ordinal);
+            int prev = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_LotCodeRule_Preview", StringComparison.Ordinal);
+            Assert.True(reg > 0 && prev > 0);
+            Assert.Contains("MES.fn_FVN_LotCode_Render(", sql.Substring(reg));
+            Assert.DoesNotContain("REPLACE(@Code,N'{Shift}'", sql.Substring(reg));
+        }
+
+        [Fact]
+        public void Migration_158_records_legacy_v1_and_protects_registrations()
+        {
+            string sql = Read("158_MES_LotCodeRuleLifecycleHardening.sql");
+            Assert.Contains("LEGACY20-", sql);
+            Assert.Contains("{LegacyLotNo}", sql);
+            Assert.Contains("MIGRATION-158", sql);
+            Assert.Contains("MES.tr_FVN_LotCodeRegistration_Immutable", sql);
+            Assert.Contains("AFTER UPDATE,DELETE", sql);
+            Assert.Contains("MigrationVersion='158'", sql);
+        }
     }
 }
