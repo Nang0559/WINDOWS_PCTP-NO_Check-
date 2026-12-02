@@ -13,6 +13,7 @@ using PCTP.ClassSQL;
 using DevExpress.XtraReports.UI;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.QRCODE_HVN.YMN;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.YMN
 {
@@ -24,6 +25,12 @@ namespace PCTP.YMN
             //this.Load += YAMAHAQRCDE_SP_Load;
             //end-users cannot add rows
             //GridVTTDH.OptionsBehavior.AllowAddRows = DevExpress.Utils.DefaultBoolean.False;
+        }
+
+        public YAMAHAQRCDE_SP(string customerNo) : this()
+        {
+            CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(
+                PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, customerNo, nameof(YAMAHAQRCDE_SP));
         }
         IFSPROVIDER iFSPROVIDER = new IFSPROVIDER();
         SQLPROVIDER sqlBRV = new SQLPROVIDER();
