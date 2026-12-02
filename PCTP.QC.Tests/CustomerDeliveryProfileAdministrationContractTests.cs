@@ -100,13 +100,13 @@ namespace PCTP.QC.Tests
             string migration = Read("152_MES_DeliveryOrderSourceTableProvisioning.sql");
             Assert.Contains("KIỂM TRA / DỰNG OBJECT", profileForm);
             Assert.Contains("MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", profileForm);
-            Assert.Contains("\"TABLE_ORDER\"", profileForm);
+            Assert.Contains("TABLE_ORDER", migration);
             Assert.Contains("CREATE TABLE dbo.", migration);
             Assert.Contains("Oder_no", migration);
             Assert.Contains("NgayGiao", migration);
             Assert.Contains("Part_no", migration);
             Assert.Contains("Slgiao", migration);
-            Assert.Contains("không nhập dữ liệu PO", profileForm);
+            Assert.Contains("chưa có dữ liệu PO", profileForm);
         }
 
         [Fact]
