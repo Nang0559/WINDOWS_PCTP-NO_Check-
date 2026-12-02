@@ -11,7 +11,7 @@
     (REPRINT is allowed in every state, including CLOSED).
  4. MES.usp_FVN_ComponentPallet_Lots   LOTs of a scanned pallet QR; receiving then posts each LOT through the existing
     usp_FVN_ComponentReceipt_Post (one idempotent receipt per LOT).
- Apply after migration 062. SQL Server 2016 SP1+.
+ Apply after migration 062. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
