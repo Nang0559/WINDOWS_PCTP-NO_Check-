@@ -7,9 +7,9 @@ using PCTP.Modules.GiaoHangKhach.Configuration;
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
     /// <summary>
-    /// YMVN business validation: Gear is derived from character 13 of the FCC LOT
-    /// and quantity is always the FCC quantity. Order quantity is aggregated by
-    /// PART + GEAR so a correct total with a wrong Gear can never pass.
+    /// YMVN business validation: configured labels supply the resolved Gear field,
+    /// and scanned rows persist that Gear for completion. Character 13 is retained
+    /// only as a fallback for legacy rows that do not store Gear.
     /// </summary>
     internal static class YmvnGearQuantityValidator
     {
