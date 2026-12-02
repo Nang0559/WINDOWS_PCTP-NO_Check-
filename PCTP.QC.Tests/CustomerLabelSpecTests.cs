@@ -306,6 +306,17 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void GearSource_LotCharacterUsesConfiguredNonLegacyPosition()
+    {
+        var format = Fcc4();
+        format.GearSource = "LOT_CHAR";
+        format.GearPosition = 4;
+        string lot = "LOT-D-123456";
+        Assert.True(Spec(format).TryParse(lot + ":P:DATE:5", out var label, out var error), error);
+        Assert.Equal("D", label.Get(LabelKey.Gear));
+    }
+
+    [Fact]
     public void GearSource_LotCharacterRejectsLabelWhenConfiguredPositionIsMissing()
     {
         var format = Fcc4();
