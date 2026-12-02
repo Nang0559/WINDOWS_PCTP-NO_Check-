@@ -283,9 +283,18 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
             ValidateOptionalIdentifier(options.DocQRTableGiaoDB, "Delivery.DocQRTableGiaoDB");
             ValidateOptionalIdentifier(options.OrderTable, "Delivery.OrderTable");
             ValidateOptionalIdentifier(options.OrderTableGiaoDacBiet, "Delivery.OrderTableGiaoDacBiet");
-            if (!string.IsNullOrWhiteSpace(options.NhaMayCase))
+            if (!string.IsNullOrWhiteSpace(options.NhaMayCase) || !string.IsNullOrWhiteSpace(options.DockFilterExpr))
                 throw new InvalidOperationException(
-                    "Delivery.NhaMayCase không được chứa SQL tùy ý. Hãy dùng cấu hình NhaMay theo strategy an toàn.");
+                    "Delivery.NhaMayCase/DockFilterExpr không được chứa SQL tùy ý. Hãy dùng strategy dữ liệu an toàn.");
+            string plantStrategy = (options.NhaMayStrategy ?? "EMPTY").Trim().ToUpperInvariant();
+            if (plantStrategy == "FIXED" && string.IsNullOrWhiteSpace(options.TenNhaMay))
+                throw new InvalidOperationException("NhaMayStrategy=FIXED yêu cầu TenNhaMay.");
+            if (plantStrategy == "SHIP_ADDR_NO" &&
+                (options.NhaMayShipAddrNo < 0 || string.IsNullOrWhiteSpace(options.NhaMayShipAddrNoValue) ||
+                 string.IsNullOrWhiteSpace(options.NhaMayShipAddrOtherValue)))
+                throw new InvalidOperationException("NhaMayStrategy=SHIP_ADDR_NO yêu cầu số ShipAddr và hai tên nhà máy.");
+            if (plantStrategy != "EMPTY" && plantStrategy != "FIXED" && plantStrategy != "SHIP_ADDR_NO")
+                throw new InvalidOperationException("NhaMayStrategy không hợp lệ: " + plantStrategy);
         }
 
         private static void ValidateOptionalIdentifier(string value, string field)
