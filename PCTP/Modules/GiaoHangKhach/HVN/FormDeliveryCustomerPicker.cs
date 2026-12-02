@@ -40,6 +40,11 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
             _view.OptionsView.ShowAutoFilterRow = true;
             _view.OptionsView.ColumnAutoWidth = false;
             _view.DoubleClick += (s, e) => OpenSelected();
+            _view.CustomColumnDisplayText += (s, e) =>
+            {
+                if (e.Column != null && e.Column.FieldName == "HasRuntimeConfig" && e.Value != null && e.Value != DBNull.Value)
+                    e.DisplayText = Convert.ToInt32(e.Value) == 1 ? "Đã cấu hình" : "Chưa cấu hình";
+            };
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6) };
             var reload = new SimpleButton { Text = "TẢI LẠI", Width = 90, Height = 28 };
@@ -67,7 +72,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
                 if (_view.Columns["HasRuntimeConfig"] != null)
                 {
                     _view.Columns["HasRuntimeConfig"].Caption = "Đã cấu hình runtime";
-                    _view.Columns["HasRuntimeConfig"].Visible = false;
+                    _view.Columns["HasRuntimeConfig"].Visible = true;
                 }
                 _view.BestFitColumns();
                 _status.Text = table.Rows.Count + " khách hàng có Delivery Profile tại Site.";
