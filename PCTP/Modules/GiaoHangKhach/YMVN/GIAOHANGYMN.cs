@@ -12,6 +12,7 @@ using PCTP.Modules.GiaoHangKhach.HVN.SubForm;
 using PCTP.QRCODE_HVN.PGH;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.YMN;
 using System;
 using System.Collections.Generic;
@@ -194,6 +195,8 @@ namespace PCTP.QRCODE_HVN.YMN
                 throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
             _customerConfig = CustomerTableConfig.GetForDelivery(customerNo.Trim());
             _customerNo = _customerConfig.CustomerNo;
+            CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(
+                PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, _customerNo, nameof(GIAOHANGYMN));
             _customerNoSql = _customerNo.Replace("'", "''");
             _dockCodeSql = (_customerConfig.Delivery.DockCodeSP ?? string.Empty).Replace("'", "''");
             _orderTable = _customerConfig.Delivery.OrderTable;
