@@ -14,6 +14,15 @@ public sealed class CustomerLabelRoutingContractTests
     }
 
     [Fact]
+    public void PresenterSkipsLegacyGearValidatorWhenLabelFormatsExist()
+    {
+        string source = ReadCopiedSource("DocQrPresenter.source.cs");
+        Assert.Contains("hasConfiguredLabels", source);
+        Assert.Contains("if (!hasConfiguredLabels)", source);
+        Assert.Contains("ValidateScan(rawQr", source);
+    }
+
+    [Fact]
     public void ConfiguredScanRoutesFromParsedLabelWithoutLegacyStringRoundTrip()
     {
         string source = ReadCopiedSource("DocQRScanEngine.source.cs");
