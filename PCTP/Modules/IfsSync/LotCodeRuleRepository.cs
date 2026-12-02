@@ -83,13 +83,81 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
-        public string Preview(long versionId, DateTime date, string shift, string machine, string purpose, long sequence)
+        /// <summary>
+        /// Department / line / machine combinations of the Site (active rows of MES.FVN_ProductionLotMachineCodeMap).
+        /// Columns: DepartmentCode, LotLineCode, MachineCode4. Feeds the scope drop-downs and the automatic machine of a preview.
+        /// </summary>
+        public DataTable GetScopeLookups(string site)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT DepartmentCode, LotLineCode, RTRIM(MachineCode4) AS MachineCode4
+                FROM MES.FVN_ProductionLotMachineCodeMap
+                WHERE SiteCode=@SiteCode AND IsActive=1 ORDER BY DepartmentCode, LotLineCode;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                return table;
+            }
+        }
+
+        /// <summary>IFS Inventory Parts of the Site for the Part scope drop-down (capped; the box stays editable for any other PartNo).</summary>
+        public DataTable GetPartNos(string site)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT TOP (5000) PartNo FROM IFS.FVN_InventoryPart
+                WHERE SiteCode=@SiteCode ORDER BY PartNo;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                return table;
+            }
+        }
+
+        /// <summary>
+        /// Which PUBLISHED rule a LOT of this Site + LotType + Part + Department + Line would get on the date.
+        /// Same selection and ordering as MES.usp_FVN_LotCode_Register (most specific wins: Part 4 + Department 2 + Line 1, then newest version).
+        /// Returns null when no published rule applies (the LOT then keeps only its internal 20-character LotNo).
+        /// </summary>
+        public DataRow ResolveApplicableRule(string site, string lotType, string partNo, string departmentCode, string lotLineCode, DateTime date)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT TOP (1) r.RuleCode, r.RuleName, r.PartNo, r.DepartmentCode, r.LotLineCode,
+                    v.VersionNo, v.FormatTemplate, v.EffectiveFrom
+                FROM MES.FVN_LotCodeRule r JOIN MES.FVN_LotCodeRuleVersion v ON v.RuleId=r.RuleId
+                WHERE r.SiteCode=@SiteCode AND r.LotType=@LotType AND r.IsEnabled=1
+                  AND (r.PartNo=@PartNo OR r.PartNo IS NULL)
+                  AND (r.DepartmentCode IS NULL OR r.DepartmentCode=@DepartmentCode)
+                  AND (r.LotLineCode IS NULL OR r.LotLineCode=@LotLineCode)
+                  AND v.RuleStatus='PUBLISHED' AND v.EffectiveFrom<=@RequestDate
+                ORDER BY (CASE WHEN r.PartNo=@PartNo THEN 4 ELSE 0 END
+                        + CASE WHEN r.DepartmentCode IS NOT NULL THEN 2 ELSE 0 END
+                        + CASE WHEN r.LotLineCode IS NOT NULL THEN 1 ELSE 0 END) DESC, v.EffectiveFrom DESC, v.VersionNo DESC;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                cmd.Parameters.Add("@LotType", SqlDbType.VarChar, 12).Value = (lotType ?? string.Empty).Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim();
+                cmd.Parameters.Add("@DepartmentCode", SqlDbType.VarChar, 4).Value = string.IsNullOrWhiteSpace(departmentCode) ? (object)DBNull.Value : departmentCode.Trim();
+                cmd.Parameters.Add("@LotLineCode", SqlDbType.VarChar, 3).Value = string.IsNullOrWhiteSpace(lotLineCode) ? (object)DBNull.Value : lotLineCode.Trim();
+                cmd.Parameters.Add("@RequestDate", SqlDbType.Date).Value = date.Date;
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                return table.Rows.Count == 0 ? null : table.Rows[0];
+            }
+        }
+
+        public string Preview(long versionId, DateTime date, string shift, string machine, string purpose, long sequence, string partNo = null)
         {
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_LotCodeRule_Preview", cn))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.Add("@RuleVersionId", SqlDbType.BigInt).Value = versionId;
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim();
                 cmd.Parameters.Add("@RequestDate", SqlDbType.Date).Value = date.Date;
                 cmd.Parameters.Add("@ShiftCode", SqlDbType.NVarChar, 20).Value = string.IsNullOrWhiteSpace(shift) ? (object)DBNull.Value : shift.Trim();
                 cmd.Parameters.Add("@MachineCode", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(machine) ? (object)DBNull.Value : machine.Trim();

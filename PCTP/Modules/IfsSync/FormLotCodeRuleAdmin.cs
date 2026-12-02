@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
@@ -20,23 +22,34 @@ namespace PCTP.Modules.IfsSync
         private readonly TextEdit _ruleCode = new TextEdit { Width = 130 };
         private readonly TextEdit _ruleName = new TextEdit { Width = 230 };
         private readonly ComboBoxEdit _lotType = new ComboBoxEdit { Width = 90 };
-        private readonly TextEdit _partNo = new TextEdit { Width = 150 };
-        private readonly TextEdit _department = new TextEdit { Width = 60 };
-        private readonly TextEdit _lineCode = new TextEdit { Width = 50 };
+        // Scope of a rule = Site (fixed by this screen) + LotType + Part + Department + Line; an empty box means "all".
+        private readonly ComboBoxEdit _partNo = new ComboBoxEdit { Width = 170 };
+        private readonly ComboBoxEdit _department = new ComboBoxEdit { Width = 75 };
+        private readonly ComboBoxEdit _lineCode = new ComboBoxEdit { Width = 65 };
+        private readonly LabelControl _scopeSummary = new LabelControl { Dock = DockStyle.Bottom, Height = 24, Padding = new Padding(10, 4, 0, 0) };
         private readonly TextEdit _template = new TextEdit { Width = 420 };
         private readonly ComboBoxEdit _dateFormat = new ComboBoxEdit { Width = 100 };
         private readonly TextEdit _sequenceWidth = new TextEdit { Width = 45, Text = "1" };
         private readonly ComboBoxEdit _sequenceReset = new ComboBoxEdit { Width = 155 };
         private readonly DateEdit _effectiveFrom = new DateEdit { Width = 120, EditValue = DateTime.Today };
+        // "CẤP MÃ CHO LOT ĐÃ CÓ": registers an existing MaterialLot. Independent from the preview boxes below.
         private readonly TextEdit _shift = new TextEdit { Width = 70 };
         private readonly TextEdit _machine = new TextEdit { Width = 90 };
         private readonly ComboBoxEdit _purpose = new ComboBoxEdit { Width = 70 };
-        private readonly TextEdit _previewSequence = new TextEdit { Width = 45, Text = "1" };
         private readonly TextEdit _materialLotId = new TextEdit { Width = 100 };
         private readonly TextEdit _registerPartNo = new TextEdit { Width = 150 };
         private readonly TextEdit _internalLotNo = new TextEdit { Width = 220 };
         private readonly DateEdit _registerDate = new DateEdit { Width = 120, EditValue = DateTime.Today };
-        private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 28 };
+        // "XEM TRƯỚC MÃ / TEM": sample inputs used only to render a code and a label; nothing is issued or stored.
+        private readonly DateEdit _pvDate = new DateEdit { Width = 120, EditValue = DateTime.Today };
+        private readonly TextEdit _pvShift = new TextEdit { Width = 50 };
+        private readonly TextEdit _pvMachine = new TextEdit { Width = 70 };
+        private readonly ComboBoxEdit _pvPurpose = new ComboBoxEdit { Width = 60 };
+        private readonly TextEdit _pvSequence = new TextEdit { Width = 45, Text = "1" };
+        private readonly TextEdit _pvPart = new TextEdit { Width = 150 };
+        private readonly TextEdit _pvQty = new TextEdit { Width = 60, Text = "100" };
+        private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 44, AutoSizeMode = LabelAutoSizeMode.Vertical, Padding = new Padding(10, 4, 10, 4) };
+        private DataTable _scopeLookups = new DataTable();
         private long? _ruleId;
         private long? _versionId;
         private bool _selectedDraft;
@@ -60,7 +73,7 @@ namespace PCTP.Modules.IfsSync
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1450, 820);
             BuildUi();
-            Load += (s, e) => Reload();
+            Load += (s, e) => { LoadLookups(); Reload(); UpdateScopeSummary(); };
         }
 
         private void BuildUi()
@@ -76,7 +89,8 @@ namespace PCTP.Modules.IfsSync
             foreach (var pair in new[] { Tuple.Create(_lotType, new[] { "RAW", "WIP", "FG", "PACK" }),
                 Tuple.Create(_dateFormat, new[] { "ddMMyy", "yyMMdd", "yyyyMMdd", "MMddyy" }),
                 Tuple.Create(_sequenceReset, new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "DAILY_SHIFT_MACHINE", "GLOBAL" }),
-                Tuple.Create(_purpose, new[] { "1", "2", "3" }) })
+                Tuple.Create(_purpose, new[] { "1", "2", "3" }),
+                Tuple.Create(_pvPurpose, new[] { "1", "2", "3" }) })
             {
                 pair.Item1.Properties.Items.AddRange(pair.Item2);
             }
@@ -84,12 +98,25 @@ namespace PCTP.Modules.IfsSync
             _dateFormat.SelectedIndex = 0;
             _sequenceReset.SelectedIndex = 0;
             _purpose.SelectedIndex = 0;
+            _pvPurpose.SelectedIndex = 0;
+
+            _department.Properties.MaxLength = 4;
+            _lineCode.Properties.MaxLength = 3;
+            foreach (ComboBoxEdit scope in new[] { _partNo, _department, _lineCode })
+            {
+                scope.EditValueChanged += (s, e) => UpdateScopeSummary();
+            }
+            _lotType.SelectedIndexChanged += (s, e) => UpdateScopeSummary();
+            _status.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+            _scopeSummary.Appearance.ForeColor = Color.FromArgb(0, 70, 140);
 
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6, 6, 6, 0) };
             toolbar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             toolbar.Controls.Add(Button("THÊM QUY TẮC", 130, (s, e) => NewRule()));
             toolbar.Controls.Add(Button("LƯU BẢN NHÁP", 130, (s, e) => SaveDraft()));
             toolbar.Controls.Add(Button("XEM TRƯỚC", 100, (s, e) => Preview()));
+            toolbar.Controls.Add(Button("XEM TEM", 90, (s, e) => PreviewLabel()));
+            toolbar.Controls.Add(Button("RULE ÁP DỤNG", 120, (s, e) => ShowApplicableRule()));
             toolbar.Controls.Add(Button("LOT CODE ĐÃ CẤP", 145, (s, e) => ShowIssuedCodes()));
             var validate = Button("KIỂM TRA", 100, (s, e) => Validate());
             var publish = Button("PHÁT HÀNH", 110, (s, e) => Publish());
@@ -99,13 +126,26 @@ namespace PCTP.Modules.IfsSync
             toolbar.Controls.Add(publish);
             toolbar.Controls.Add(retire);
 
-            var editor = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 160, Padding = new Padding(8), WrapContents = true };
+            var editor = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(8), WrapContents = true };
             AddField(editor, "Mã rule", _ruleCode); AddField(editor, "Tên quy tắc", _ruleName);
             AddField(editor, "Loại LOT", _lotType); AddField(editor, "PartNo (trống = mọi mã)", _partNo);
             AddField(editor, "Bộ phận 4 ký tự (trống = mọi bộ phận)", _department); AddField(editor, "Chuyền 3 ký tự (trống = mọi chuyền)", _lineCode);
             AddField(editor, "Template", _template); AddField(editor, "Date format", _dateFormat);
             AddField(editor, "Độ rộng số lô", _sequenceWidth); AddField(editor, "Reset sequence", _sequenceReset);
             AddField(editor, "Hiệu lực từ", _effectiveFrom);
+
+            // Preview of the business code and of the printed box label. Uses its own sample inputs (not the "existing LOT" boxes).
+            var preview = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 74, Padding = new Padding(8, 5, 8, 0), WrapContents = true };
+            preview.Controls.Add(new LabelControl { Text = "XEM TRƯỚC MÃ / TEM (dữ liệu mẫu, không cấp số)", Padding = new Padding(0, 8, 0, 0) });
+            AddField(preview, "Ngày", _pvDate);
+            AddField(preview, "Ca", _pvShift);
+            AddField(preview, "Máy (trống = tự lấy theo Bộ phận + Chuyền)", _pvMachine);
+            AddField(preview, "Loại 1/2/3", _pvPurpose);
+            AddField(preview, "Số lô mẫu", _pvSequence);
+            AddField(preview, "Part mẫu (khi rule áp dụng mọi part)", _pvPart);
+            AddField(preview, "SL mẫu", _pvQty);
+            preview.Controls.Add(Button("XEM MÃ", 80, (s, e) => Preview()));
+            preview.Controls.Add(Button("XEM TEM", 80, (s, e) => PreviewLabel()));
 
             var register = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 70, Padding = new Padding(8, 5, 8, 0), WrapContents = true };
             register.Controls.Add(new LabelControl { Text = "CẤP MÃ CHO LOT ĐÃ CÓ", Padding = new Padding(0, 8, 0, 0) });
@@ -115,11 +155,14 @@ namespace PCTP.Modules.IfsSync
             AddField(register, "LotNo nội bộ", _internalLotNo);
             AddField(register, "Ngày", _registerDate);
             AddField(register, "Ca", _shift); AddField(register, "Máy", _machine);
-            AddField(register, "Loại 1/2/3", _purpose); AddField(register, "Preview Seq", _previewSequence);
+            AddField(register, "Loại 1/2/3", _purpose);
             register.Controls.Add(Button("ĐĂNG KÝ / CẤP MÃ", 160, (s, e) => RegisterExistingLot()));
 
+            // Docking order: later bottom-docked controls sit closer to the bottom edge.
             Controls.Add(_grid);
             Controls.Add(editor);
+            Controls.Add(_scopeSummary);
+            Controls.Add(preview);
             Controls.Add(register);
             Controls.Add(toolbar);
             Controls.Add(_status);
@@ -161,7 +204,8 @@ namespace PCTP.Modules.IfsSync
             _sequenceWidth.Text = "3";
             _effectiveFrom.DateTime = DateTime.Today;
             _loading = false;
-            SetStatus("Quy tắc mới ở trạng thái DRAFT. Lưu, preview rồi mới phát hành.", false);
+            UpdateScopeSummary();
+            SetStatus("Quy tắc mới ở trạng thái DRAFT. Chọn phạm vi (Part / Bộ phận / Chuyền, trống = tất cả), lưu, xem trước rồi mới phát hành.", false);
         }
 
         private void LoadSelected()
@@ -186,6 +230,7 @@ namespace PCTP.Modules.IfsSync
             DateTime effective;
             if (DateTime.TryParse(Cell(row, "EffectiveFrom"), out effective)) _effectiveFrom.DateTime = effective;
             _loading = false;
+            UpdateScopeSummary();
             SetStatus("Rule " + Cell(row, "RuleCode") + " / V" + Cell(row, "VersionNo") + " / " + Cell(row, "RuleStatus")
                 + ". Published version không sửa trực tiếp; LƯU sẽ tạo version mới.", false);
         }
@@ -210,22 +255,163 @@ namespace PCTP.Modules.IfsSync
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }
 
+        /// <summary>
+        /// Renders the business LOT code of the SAVED version from the sample inputs of the preview panel.
+        /// The machine is taken from the Department + Line scope (MES.FVN_ProductionLotMachineCodeMap) when the box is empty.
+        /// Nothing is issued: no sequence is reserved and nothing is stored.
+        /// </summary>
+        private bool TryBuildPreview(out string code, out string part, out string machine)
+        {
+            code = part = machine = string.Empty;
+            if (!_versionId.HasValue)
+            {
+                SaveDraft();
+                if (!_versionId.HasValue) return false;
+            }
+            part = _partNo.Text.Trim().Length > 0 ? _partNo.Text.Trim() : _pvPart.Text.Trim();
+            machine = _pvMachine.Text.Trim();
+            if (machine.Length == 0)
+            {
+                machine = MachineFor(_department.Text.Trim(), _lineCode.Text.Trim());
+                if (machine.Length > 0) _pvMachine.Text = machine;
+            }
+            if ((_template.Text.Contains("{Machine}") || _template.Text.Contains("{MachineNo}")) && machine.Length == 0)
+            {
+                SetStatus("Rule có đoạn Máy ({MachineNo}) nhưng chưa xác định được máy: chọn Bộ phận + Chuyền của Site (hệ thống tự lấy mã máy) hoặc nhập Máy ở khung XEM TRƯỚC.", true);
+                return false;
+            }
+            long sequence;
+            if (!long.TryParse(_pvSequence.Text, out sequence) || sequence < 1) sequence = 1;
+            code = _repository.Preview(_versionId.Value, _pvDate.DateTime, _pvShift.Text, machine,
+                Convert.ToString(_pvPurpose.SelectedItem), sequence, part);
+            return true;
+        }
+
         private void Preview()
         {
             try
             {
-                if (!_versionId.HasValue)
-                {
-                    SaveDraft();
-                    if (!_versionId.HasValue) return;
-                }
-                long sequence;
-                if (!long.TryParse(_previewSequence.Text, out sequence) || sequence < 1) sequence = 1;
-                string code = _repository.Preview(_versionId.Value, _registerDate.DateTime,
-                    _shift.Text, _machine.Text, Convert.ToString(_purpose.SelectedItem), sequence);
-                SetStatus("PREVIEW: " + code + " | Chưa cấp số / chưa phát hành.", false);
+                string code, part, machine;
+                if (!TryBuildPreview(out code, out part, out machine)) return;
+                SetStatus("PREVIEW mã lô: " + code + "  (theo bản đã LƯU; Máy=" + (machine.Length == 0 ? "-" : machine)
+                    + "). Chưa cấp số / chưa phát hành. LotNo nội bộ 20 ký tự vẫn do MES cấp riêng.", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        /// <summary>
+        /// Shows the box label (the same HandlingUnitLabelReport that FormHandlingUnitPacking prints) with the previewed LOT code.
+        /// The QR / container / internal LotNo are placeholders and the page carries a watermark: it is a layout preview, not a label to use.
+        /// </summary>
+        private void PreviewLabel()
+        {
+            try
+            {
+                string code, part, machine;
+                if (!TryBuildPreview(out code, out part, out machine)) return;
+                decimal qty;
+                if (!decimal.TryParse(_pvQty.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out qty) || qty <= 0) qty = 1;
+                var table = new DataTable();
+                foreach (string column in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
+                    table.Columns.Add(column, typeof(string));
+                table.Rows.Add(part.Length == 0 ? "(PartNo)" : part, code, "(MES tự cấp khi tạo LOT)",
+                    qty.ToString("#,##0.###", CultureInfo.InvariantCulture), "(MẪU - chưa phát hành)",
+                    "FVN-HU:00000000-0000-0000-0000-000000000000");
+                using (var report = new PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking.HandlingUnitLabelReport())
+                {
+                    report.DataSource = table;
+                    report.Watermark.Text = "MẪU XEM TRƯỚC";
+                    new DevExpress.XtraReports.UI.ReportPrintTool(report).ShowPreviewDialog();
+                }
+                SetStatus("Tem mẫu với mã lô " + code + ". Đây là bản xem trước bố cục: QR / thùng / LotNo là giá trị giả, không ghi vào hệ thống. "
+                    + "Tem thật được in ở màn Đóng gói LOT / QR thùng.", false);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        /// <summary>Which published rule a LOT of the chosen LotType / Part / Department / Line would get on the preview date.</summary>
+        private void ShowApplicableRule()
+        {
+            try
+            {
+                string scope = DescribeScope(_partNo.Text.Trim(), _department.Text.Trim(), _lineCode.Text.Trim());
+                DataRow rule = _repository.ResolveApplicableRule(_site, Convert.ToString(_lotType.SelectedItem),
+                    _partNo.Text, _department.Text, _lineCode.Text, _pvDate.DateTime);
+                if (rule == null)
+                {
+                    SetStatus("Phạm vi [" + scope + "] chưa có rule PUBLISHED nào áp dụng ngày " + _pvDate.DateTime.ToString("yyyy-MM-dd")
+                        + ". LOT mới chỉ có LotNo nội bộ 20 ký tự, chưa có mã lô. Hãy KIỂM TRA rồi PHÁT HÀNH một rule.", true);
+                    return;
+                }
+                SetStatus("Phạm vi [" + scope + "] sẽ dùng rule " + Cell(rule, "RuleCode") + " / V" + Cell(rule, "VersionNo")
+                    + " (phạm vi rule: " + DescribeScope(Cell(rule, "PartNo"), Cell(rule, "DepartmentCode"), Cell(rule, "LotLineCode"))
+                    + "; template " + Cell(rule, "FormatTemplate") + "). Rule cụ thể hơn (Part > Bộ phận > Chuyền) được ưu tiên.", false);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void LoadLookups()
+        {
+            try
+            {
+                _scopeLookups = _repository.GetScopeLookups(_site);
+                FillScopeCombo(_department, DistinctValues(_scopeLookups, "DepartmentCode"));
+                FillScopeCombo(_lineCode, DistinctValues(_scopeLookups, "LotLineCode"));
+                FillScopeCombo(_partNo, DistinctValues(_repository.GetPartNos(_site), "PartNo"));
+            }
+            catch (Exception ex) { SetStatus("Không tải được danh mục Part / Bộ phận / Chuyền của Site: " + ex.GetBaseException().Message, true); }
+        }
+
+        private static List<string> DistinctValues(DataTable table, string column)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var values = new List<string>();
+            if (table == null || !table.Columns.Contains(column)) return values;
+            foreach (DataRow row in table.Rows)
+            {
+                string value = Cell(row, column);
+                if (value.Length > 0 && seen.Add(value)) values.Add(value);
+            }
+            return values;
+        }
+
+        private static void FillScopeCombo(ComboBoxEdit combo, List<string> values)
+        {
+            combo.Properties.Items.Clear();
+            combo.Properties.Items.Add(string.Empty);   // empty = all
+            foreach (string value in values) combo.Properties.Items.Add(value);
+        }
+
+        /// <summary>Machine code of the Department + Line scope; empty when the scope is incomplete or maps to several machines.</summary>
+        private string MachineFor(string department, string line)
+        {
+            var machines = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow row in _scopeLookups.Rows)
+            {
+                if (department.Length > 0 && !string.Equals(Cell(row, "DepartmentCode"), department, StringComparison.OrdinalIgnoreCase)) continue;
+                if (line.Length > 0 && !string.Equals(Cell(row, "LotLineCode"), line, StringComparison.OrdinalIgnoreCase)) continue;
+                string machine = Cell(row, "MachineCode4");
+                if (machine.Length > 0) machines.Add(machine);
+            }
+            if (machines.Count != 1) return string.Empty;
+            foreach (string machine in machines) return machine;
+            return string.Empty;
+        }
+
+        private static string DescribeScope(string part, string department, string line)
+        {
+            part = part ?? string.Empty; department = department ?? string.Empty; line = line ?? string.Empty;
+            if (part.Length == 0 && department.Length == 0 && line.Length == 0) return "Toàn Site (mọi part / bộ phận / chuyền)";
+            return (part.Length == 0 ? "mọi part" : "Part " + part) + " · "
+                 + (department.Length == 0 ? "mọi bộ phận" : "Bộ phận " + department) + " · "
+                 + (line.Length == 0 ? "mọi chuyền" : "Chuyền " + line);
+        }
+
+        private void UpdateScopeSummary()
+        {
+            _scopeSummary.Text = "Rule này áp dụng cho: Site " + _site + " · LOT " + Convert.ToString(_lotType.SelectedItem) + " · "
+                + DescribeScope(_partNo.Text.Trim(), _department.Text.Trim(), _lineCode.Text.Trim())
+                + "   (trống = tất cả; rule cụ thể hơn được ưu tiên: Part > Bộ phận > Chuyền)";
         }
 
         private void Validate()
@@ -321,12 +507,17 @@ namespace PCTP.Modules.IfsSync
         {
             try
             {
-                _grid.DataSource = _repository.GetRules(_site).DefaultView;
+                DataTable rules = _repository.GetRules(_site);
+                if (!rules.Columns.Contains("ScopeText")) rules.Columns.Add("ScopeText", typeof(string));
+                foreach (DataRow rule in rules.Rows)
+                    rule["ScopeText"] = DescribeScope(Cell(rule, "PartNo"), Cell(rule, "DepartmentCode"), Cell(rule, "LotLineCode"));
+                _grid.DataSource = rules.DefaultView;
                 foreach (string pair in new[] {
-                    "RuleCode|Mã rule","RuleName|Tên quy tắc","LotType|Loại LOT","PartNo|Inventory Part","DepartmentCode|Bộ phận","LotLineCode|Chuyền",
+                    "RuleCode|Mã rule","RuleName|Tên quy tắc","LotType|Loại LOT","ScopeText|Phạm vi áp dụng","PartNo|Inventory Part","DepartmentCode|Bộ phận","LotLineCode|Chuyền",
                     "VersionNo|Version","RuleStatus|Trạng thái","FormatTemplate|Template","DateFormat|Ngày",
                     "SequenceWidth|Độ rộng số","SequenceReset|Reset sequence","EffectiveFrom|Hiệu lực từ",
-                    "PublishedAtUtc|Ngày phát hành","PublishedBy|Người phát hành"
+                    "PublishedAtUtc|Ngày phát hành","PublishedBy|Người phát hành",
+                    "ValidatedAtUtc|Kiểm tra lúc (UTC)","ValidatedBy|Người kiểm tra","RetiredAtUtc|Ngừng lúc (UTC)","RetiredBy|Người ngừng"
                 })
                 {
                     string[] p = pair.Split('|');
@@ -334,6 +525,11 @@ namespace PCTP.Modules.IfsSync
                 }
                 foreach (string hidden in new[] { "SiteCode", "RuleId", "RuleVersionId", "IsEnabled", "CreatedBy", "CreatedAtUtc", "ModifiedBy", "ModifiedAtUtc", "VersionModifiedBy", "VersionModifiedAtUtc" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
+                // Scope columns right after the rule identity so the scope is visible without scrolling.
+                int index = 0;
+                foreach (string name in new[] { "RuleCode", "RuleName", "LotType", "ScopeText", "VersionNo", "RuleStatus", "FormatTemplate",
+                    "DateFormat", "SequenceWidth", "SequenceReset", "EffectiveFrom" })
+                    if (_view.Columns[name] != null && _view.Columns[name].Visible) _view.Columns[name].VisibleIndex = index++;
                 _view.BestFitColumns();
             }
             catch (Exception ex) { SetStatus("Không tải được rule LOT. Cần migration 154, 158 và 159: " + ex.GetBaseException().Message, true); }

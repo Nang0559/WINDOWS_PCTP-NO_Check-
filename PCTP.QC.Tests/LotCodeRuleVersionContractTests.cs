@@ -233,5 +233,38 @@ namespace PCTP.QC.Tests
             Assert.Contains("new PCTP.Modules.IfsSync.FormLotCodeRuleAdmin(site)", menu);
             Assert.Contains("DepartmentCode", Read("FormLotCodeRuleAdmin.source.cs"));
         }
+
+        [Fact]
+        public void Screen_registers_rules_for_site_part_department_and_line_with_a_separate_code_and_label_preview()
+        {
+            string form = Read("FormLotCodeRuleAdmin.source.cs");
+            string repo = Read("LotCodeRuleRepository.source.cs");
+
+            // Scope: Part / Department / Line are drop-downs fed from master data; empty = all.
+            Assert.Contains("ComboBoxEdit _partNo", form);
+            Assert.Contains("ComboBoxEdit _department", form);
+            Assert.Contains("ComboBoxEdit _lineCode", form);
+            Assert.Contains("GetScopeLookups", repo);
+            Assert.Contains("MES.FVN_ProductionLotMachineCodeMap", repo);
+            Assert.Contains("GetPartNos", repo);
+            Assert.Contains("Toàn Site", form);
+            Assert.Contains("RULE ÁP DỤNG", form);
+
+            // "Which rule applies" must mirror usp_FVN_LotCode_Register: Part 4 + Department 2 + Line 1, published only.
+            Assert.Contains("ResolveApplicableRule", repo);
+            Assert.Contains("v.RuleStatus='PUBLISHED'", repo);
+            Assert.Contains("CASE WHEN r.PartNo=@PartNo THEN 4 ELSE 0 END", repo);
+            Assert.Contains("CASE WHEN r.DepartmentCode IS NOT NULL THEN 2 ELSE 0 END", repo);
+            Assert.Contains("CASE WHEN r.LotLineCode IS NOT NULL THEN 1 ELSE 0 END", repo);
+
+            // Preview has its own sample inputs, separate from "register an existing LOT"; machine comes from Department + Line.
+            Assert.Contains("_pvMachine", form);
+            Assert.Contains("MachineFor(", form);
+            Assert.DoesNotContain("_previewSequence", form);
+            Assert.Contains("XEM TEM", form);
+            Assert.Contains("HandlingUnitLabelReport", form);
+            Assert.Contains("MẪU XEM TRƯỚC", form);
+            Assert.Contains("string partNo = null", repo);
+        }
     }
 }

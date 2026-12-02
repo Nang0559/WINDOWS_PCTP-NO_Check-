@@ -246,7 +246,9 @@ namespace PCTP.Modules.MesPlanning.UI
             XtraMessageBox.Show(ex.Message, "Đóng gói / QR thùng", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        private sealed class HandlingUnitLabelReport : XtraReport
+        /// <summary>Box label layout; internal so the LOT code rule screen previews the exact label that is printed.
+        /// DataSource columns: PartNo, ProductionLotCode, InternalLotNo, PackedQty, ContainerCode, QrPayload.</summary>
+        internal sealed class HandlingUnitLabelReport : XtraReport
         {
             public HandlingUnitLabelReport()
             {
