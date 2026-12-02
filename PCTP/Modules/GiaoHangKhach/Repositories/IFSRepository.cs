@@ -8,6 +8,7 @@ using System.Data;
 using System.Linq;
 
 using PCTP.Shared.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.Infrastructure.Repositories
 {
@@ -117,26 +118,8 @@ namespace PCTP.Infrastructure.Repositories
             string customerNo =
                 EscapeOracle(cfg.CustomerNo);
 
-            /*
-             * NhaMayCase là SQL fragment.
-             *
-             * Không EscapeOracle().
-             *
-             * Ví dụ:
-             *
-             * CASE
-             *     WHEN ...
-             *     THEN ...
-             * END
-             */
-            string nhaMayCase =
-                cfg.Delivery.NhaMayCase;
-
-
-            if (string.IsNullOrWhiteSpace(nhaMayCase))
-            {
-                nhaMayCase = "''";
-            }
+            // Build a validated expression from typed customer data; raw SQL fragments are forbidden.
+            string nhaMayCase = BuildNhaMayExpression(cfg.Delivery);
 
 
             string sql =
@@ -569,6 +552,32 @@ namespace PCTP.Infrastructure.Repositories
         ///
         /// Empty => ""
         /// </summary>
+        private static string BuildNhaMayExpression(GiaoHangKhachCustomerOptions delivery)
+        {
+            if (delivery == null) throw new ArgumentNullException(nameof(delivery));
+            string strategy = (delivery.NhaMayStrategy ?? "EMPTY").Trim().ToUpperInvariant();
+            switch (strategy)
+            {
+                case "EMPTY":
+                    return "''";
+                case "FIXED":
+                    if (string.IsNullOrWhiteSpace(delivery.TenNhaMay))
+                        throw new InvalidOperationException("NhaMayStrategy=FIXED yêu cầu TenNhaMay.");
+                    return "'" + EscapeOracle(delivery.TenNhaMay) + "'";
+                case "SHIP_ADDR_NO":
+                    if (delivery.NhaMayShipAddrNo < 0)
+                        throw new InvalidOperationException("NhaMayShipAddrNo không hợp lệ.");
+                    if (string.IsNullOrWhiteSpace(delivery.NhaMayShipAddrNoValue) ||
+                        string.IsNullOrWhiteSpace(delivery.NhaMayShipAddrOtherValue))
+                        throw new InvalidOperationException("NhaMayStrategy=SHIP_ADDR_NO yêu cầu cả hai tên nhà máy.");
+                    return "CASE WHEN col.SHIP_ADDR_NO = " + delivery.NhaMayShipAddrNo.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                           " THEN '" + EscapeOracle(delivery.NhaMayShipAddrNoValue) +
+                           "' ELSE '" + EscapeOracle(delivery.NhaMayShipAddrOtherValue) + "' END";
+                default:
+                    throw new InvalidOperationException("NhaMayStrategy không được hỗ trợ: " + strategy);
+            }
+        }
+
         private static string BuildOracleInClause(
             string gioXuat)
         {
