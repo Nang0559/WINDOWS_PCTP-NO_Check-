@@ -5,6 +5,7 @@ using PCTP.Infrastructure;
 using PCTP.Infrastructure.Repositories;
 using PCTP.Infrastructure.Stock;
 using PCTP.Modules.GiaoHangKhach;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.OrderLoading;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
