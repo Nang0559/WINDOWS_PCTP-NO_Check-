@@ -85,12 +85,12 @@ namespace PCTP.QC.Tests
         public void Template_supports_document_segments_and_safe_sequence_scopes()
         {
             string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
-            foreach (string token in new[] { "{Date}", "{Shift}", "{LotSeq}", "{Machine}", "{LotPurpose}", "{PartNo}", "{Site}" })
+            foreach (string token in new[] { "{Date}", "{Shift}", "{LotSeq}", "{Machine}", "{MachineNo}", "{LotPurpose}", "{PartNo}", "{Site}" })
                 Assert.Contains(token, sql);
             foreach (string reset in new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "GLOBAL" })
                 Assert.Contains(reset, sql);
             Assert.Contains("UPDLOCK,HOLDLOCK", sql);
-            Assert.Contains("[{Shift}].", sql);
+            Assert.Contains("[{Shift}].", sql);\n            Assert.Contains("{MachineNo}", sql);
             Assert.Contains("UQ_FVN_LotCodeReg_Code", sql);
         }
     }
