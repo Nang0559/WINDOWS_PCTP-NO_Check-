@@ -156,6 +156,19 @@ BEGIN
         )
             THROW 51544,N'Bảng TMP đã tồn tại nhưng thiếu cột schema chuẩn; không tự ALTER bảng có dữ liệu.',1;
 
+        IF @Kind='IFS' AND EXISTS
+        (
+            SELECT c.name FROM (VALUES
+                (N'STT'),(N'CUA'),(N'TRUYEN'),(N'MAHANG'),(N'TENHANG'),
+                (N'SOLUONG'),(N'NGAYGIAO'),(N'GIOGIAO'),(N'GIOGIAOFCC'),
+                (N'NHAMAY'),(N'ADDNM'),(N'LOT'),(N'STATUS'),(N'STATUSDOC'),
+                (N'PO_NO'),(N'PO_ITEM')
+            ) c(name)
+            LEFT JOIN sys.columns sc ON sc.object_id=OBJECT_ID(@Full) AND sc.name=c.name
+            WHERE sc.column_id IS NULL
+        )
+            THROW 51549,N'Bảng snapshot IFS đã tồn tại nhưng thiếu cột dữ liệu giao hàng chuẩn.',1;
+
         IF @Kind='QR' AND EXISTS
         (
             SELECT c.name FROM (VALUES
