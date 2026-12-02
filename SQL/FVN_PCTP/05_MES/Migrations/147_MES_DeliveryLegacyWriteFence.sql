@@ -20,7 +20,9 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='147')
     RETURN;
 IF OBJECT_ID(N'dbo.FVN_DeliveryTmpLine',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG',N'U') IS NULL
-    THROW 58602,N'Thiếu bảng legacy delivery cần đặt write fence.',1;
+   OR OBJECT_ID(N'dbo.FVN_DocQrCode',N'U') IS NULL
+   OR OBJECT_ID(N'dbo.FVN_DocQrCodeDb',N'U') IS NULL
+    THROW 58602,N'Thiếu bảng legacy delivery/TMP/DOCQR cần đặt write fence (bao gồm DOCQRCODE_DB).',1;
 GO
 
 IF OBJECT_ID(N'MES.usp_FVN_Delivery_DemandNoActiveSession',N'P') IS NULL
@@ -252,8 +254,9 @@ BEGIN
 END;
 GO
 
-INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('147',N'Database fence blocks legacy delivery writers for active scanned/reserved MES sessions');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='147')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('147',N'Database fence blocks legacy delivery writers for active scanned/reserved MES sessions');
 GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='147';
 GO
