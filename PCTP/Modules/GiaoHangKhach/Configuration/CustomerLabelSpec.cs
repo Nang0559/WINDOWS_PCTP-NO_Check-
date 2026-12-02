@@ -260,6 +260,11 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                     errors.Add(fw + ": Format chỉ dùng cho Type DATE.");
                 if (IsDateType(fld.Type) && string.IsNullOrWhiteSpace(fld.Format))
                     errors.Add(fw + ": Type DATE cần Format nhận vào rõ ràng.");
+                else if (IsDateType(fld.Type))
+                {
+                    try { DateTime.MinValue.ToString(fld.Format.Trim(), CultureInfo.InvariantCulture); }
+                    catch (FormatException) { errors.Add(fw + ": Format DATE không hợp lệ."); }
+                }
             }
 
             foreach (string required in RequiredKeys(RoleNorm))
@@ -580,9 +585,17 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             else if (CustomerLabelFormat.IsDateType(Type) && !string.IsNullOrWhiteSpace(Format))
             {
                 DateTime d;
-                if (!DateTime.TryParseExact(v, Format.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                try
                 {
-                    error = "ngày không đúng định dạng " + Format + ": '" + v + "'";
+                    if (!DateTime.TryParseExact(v, Format.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                    {
+                        error = "ngày không đúng định dạng " + Format + ": '" + v + "'";
+                        return string.Empty;
+                    }
+                }
+                catch (FormatException)
+                {
+                    error = "Format DATE không hợp lệ: " + Format;
                     return string.Empty;
                 }
                 v = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
