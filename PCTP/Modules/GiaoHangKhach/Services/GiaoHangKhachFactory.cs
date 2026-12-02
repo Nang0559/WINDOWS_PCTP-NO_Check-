@@ -106,7 +106,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 ifsRepo: null, stockMovement: stockMovement);
 
             var phieuTmpRepo = new PhieuTmpRepository(phieuDb, phieuUow);
-            var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo);
+            var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo, cfg: cfg);
             var gioRepo = new GioXuatRepository(phieuDb, phieuUow);
             var qrRepo = new DocQRRepository(sql, cfg);
             var sqlRepo = new SqlRepository(phieuDb, phieuUow);
