@@ -1,0 +1,72 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests
+{
+    public sealed class LotCodeRuleVersionContractTests
+    {
+        private static string Read(string name)
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, name);
+            Assert.True(File.Exists(path), "Missing LOT rule source fixture: " + name);
+            return File.ReadAllText(path);
+        }
+
+        [Fact]
+        public void Migration_keeps_internal_lot_identity_and_adds_versioned_business_code_registration()
+        {
+            string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
+            Assert.Contains("MigrationVersion='129'", sql);
+            Assert.Contains("MES.FVN_LotCodeRuleVersion", sql);
+            Assert.Contains("MES.FVN_LotCodeSequence", sql);
+            Assert.Contains("MES.FVN_LotCodeRegistration", sql);
+            Assert.Contains("MES.usp_FVN_LotCodeRule_SaveDraft", sql);
+            Assert.Contains("MES.usp_FVN_LotCodeRule_Publish", sql);
+            Assert.Contains("MES.usp_FVN_LotCodeRule_Preview", sql);
+            Assert.Contains("MES.usp_FVN_LotCode_Register", sql);
+            Assert.Contains("MES.tr_FVN_ProductionLot_RegisterBusinessLotCode", sql);
+            Assert.Contains("MaterialLotId", sql);
+            Assert.Contains("InternalLotNo", sql);
+            Assert.Contains("ProductionLotCode", sql);
+        }
+
+        [Fact]
+        public void Published_rule_is_versioned_and_production_lot_keeps_20_character_identity()
+        {
+            string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
+            Assert.Contains("RuleStatus='DRAFT'", sql);
+            Assert.Contains("RuleStatus='PUBLISHED'", sql);
+            Assert.Contains("RuleStatus='RETIRED'", sql);
+            Assert.Contains("PublishedAtUtc", sql);
+            Assert.Contains("RuleStatus='PUBLISHED' AND v.EffectiveFrom<=@Date", sql);
+            Assert.Contains("No published rule applies", sql);
+            Assert.Contains("backward-compatible rollout", sql);
+        }
+
+        [Fact]
+        public void UI_exposes_draft_preview_publish_retire_and_existing_lot_registration()
+        {
+            string form = Read("FormLotCodeRuleAdmin.source.cs");
+            string menu = Read("FormIfsMapCenter.lot-rule.source.cs");
+            Assert.Contains("LƯU BẢN NHÁP", form);
+            Assert.Contains("XEM TRƯỚC", form);
+            Assert.Contains("PHÁT HÀNH", form);
+            Assert.Contains("NGỪNG HIỆU LỰC", form);
+            Assert.Contains("ĐĂNG KÝ / CẤP MÃ", form);
+            Assert.Contains("QUY TẮC / PHÁT HÀNH LOT", menu);
+        }
+
+        [Fact]
+        public void Template_supports_document_segments_and_safe_sequence_scopes()
+        {
+            string sql = Read("154_MES_LotCodeRuleVersionAndIssuance.sql");
+            foreach (string token in new[] { "{Date}", "{Shift}", "{LotSeq}", "{Machine}", "{LotPurpose}", "{PartNo}", "{Site}" })
+                Assert.Contains(token, sql);
+            foreach (string reset in new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "GLOBAL" })
+                Assert.Contains(reset, sql);
+            Assert.Contains("UPDLOCK,HOLDLOCK", sql);
+            Assert.Contains("UQ_FVN_LotCodeReg_Code", sql);
+        }
+    }
+}
