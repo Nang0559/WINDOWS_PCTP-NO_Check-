@@ -351,6 +351,20 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(orderNo) || slTem <= 0)
                 return ScanResult.Fail("Dữ liệu QR YMVN thiếu CustomerPartNo, PO hoặc số lượng.");
 
+            return ScanTemYamaha(partNo, orderNo, slTem);
+        }
+
+        /// <summary>
+        /// Shared business route for legacy Yamaha raw cards and configured ParsedLabel cards.
+        /// The caller supplies canonical fields, so this method never re-parses a QR string.
+        /// </summary>
+        private ScanResult ScanTemYamaha(string partNo, string orderNo, int slTem)
+        {
+            partNo = (partNo ?? string.Empty).Trim().ToUpperInvariant();
+            orderNo = (orderNo ?? string.Empty).Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(orderNo) || slTem <= 0)
+                return ScanResult.Fail("Dữ liệu QR YMVN thiếu CustomerPartNo, PO hoặc số lượng.");
+
             if (!_repo.KiemTraOrderTrongPhieu(orderNo, TmpTable))
                 return ScanResult.Fail($"Không tồn tại PO [{orderNo}] trên phiếu đã chọn.");
 
