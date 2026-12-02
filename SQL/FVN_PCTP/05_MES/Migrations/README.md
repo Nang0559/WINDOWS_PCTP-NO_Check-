@@ -1056,6 +1056,10 @@ Example JSON structure (replace every empty identifier with the customer-approve
     "CoNhieuNhaMay": false,
     "AddNmMacDinh": 1,
     "TenNhaMay": "",
+    "NhaMayStrategy": "EMPTY",
+    "NhaMayShipAddrNo": 1,
+    "NhaMayShipAddrNoValue": "",
+    "NhaMayShipAddrOtherValue": "",
     "LoadTheoNgay": false,
     "RequirePoRelNo": true,
     "CoHoanThanhYMVN": false,
@@ -1063,4 +1067,4 @@ Example JSON structure (replace every empty identifier with the customer-approve
   }
 }
 ```
-Do not put SQL expressions in `NhaMayCase` or `DockFilterExpr`; those raw-fragment properties are rejected. Profile flags (RequirePoRelease/Shipment/Pick and AllowGearGrouping) remain in the typed profile columns and are applied by the resolver.
+Set `NhaMayStrategy` to `EMPTY`, `FIXED` (uses `TenNhaMay`), or `SHIP_ADDR_NO` (uses the configured ShipAddr number and both display labels). Do not put SQL expressions in `NhaMayCase` or `DockFilterExpr`; those raw-fragment properties are rejected. Profile flags (RequirePoRelease/Shipment/Pick and AllowGearGrouping) remain in the typed profile columns and are applied by the resolver.
