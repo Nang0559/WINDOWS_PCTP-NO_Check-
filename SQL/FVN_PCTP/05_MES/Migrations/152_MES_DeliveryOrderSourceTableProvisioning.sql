@@ -38,6 +38,9 @@ BEGIN
         THROW 51524, N'Actor bắt buộc để audit thao tác tạo bảng.', 1;
 
     DECLARE @ObjectName nvarchar(261) = N'dbo.' + QUOTENAME(@TableName);
+    IF OBJECT_ID(@ObjectName) IS NOT NULL
+       AND OBJECT_ID(@ObjectName, N'U') IS NULL
+        THROW 51527, N'Tên bảng nguồn đã được sử dụng bởi object không phải user table.', 1;
     DECLARE @ObjectId int = OBJECT_ID(@ObjectName, N'U');
 
     IF @ObjectId IS NULL
