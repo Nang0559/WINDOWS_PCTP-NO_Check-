@@ -135,17 +135,30 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DemandShippingSite("EDIT");
             ValidateDeliverySessionScope(session);
             if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
-            ValidateConfiguredSessionLabel(session, lineId, qrPayload, quantity);
-            return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode);
+            ParsedLabel parsed = ValidateConfiguredSessionLabel(session, lineId, qrPayload, quantity);
+            string partNo = parsed == null ? null : parsed.Get(LabelKey.PartNo);
+            string pairing = null;
+            string lotNo = null;
+            string orderNo = null;
+            if (parsed != null)
+            {
+                pairing = string.Equals(parsed.Pairing, LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase)
+                    || (string.Equals(parsed.Pairing, LabelPairing.Auto, StringComparison.OrdinalIgnoreCase) && parsed.Has(LabelKey.OrderNo))
+                    ? LabelPairing.PoPart : LabelPairing.Lot;
+                if (pairing == LabelPairing.PoPart) orderNo = parsed.Get(LabelKey.OrderNo);
+                else lotNo = parsed.Get(LabelKey.LotNo);
+            }
+            return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode,
+                partNo, lotNo, orderNo, pairing);
         }
 
-        private void ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
+        private ParsedLabel ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
         {
             CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
-            if (spec == null || !spec.HasFormats) return;
+            if (spec == null || !spec.HasFormats) return null;
 
             // Registered handling-unit QR remains an MES-native identity and is validated by SQL.
-            if (qrPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)) return;
+            if (qrPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)) return null;
 
             ParsedLabel label;
             string parseError;
@@ -153,6 +166,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 throw new InvalidOperationException("Tem không khớp Delivery.Labels của khách hàng: " + parseError);
             if (!label.IsRole(LabelRole.Customer))
                 throw new InvalidOperationException("MES Delivery Session chỉ nhận tem CUSTOMER hoặc QR Handling Unit FVN-HU.");
+
+            string effectivePairing = string.Equals(label.Pairing, LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase)
+                || (string.Equals(label.Pairing, LabelPairing.Auto, StringComparison.OrdinalIgnoreCase) && label.Has(LabelKey.OrderNo))
+                ? LabelPairing.PoPart : LabelPairing.Lot;
+            if (effectivePairing == LabelPairing.PoPart && !label.Has(LabelKey.OrderNo))
+                throw new InvalidOperationException("Pairing=PO_PART nhưng tem thiếu OrderNo.");
+            if (effectivePairing == LabelPairing.Lot && !label.Has(LabelKey.LotNo))
+                throw new InvalidOperationException("Pairing=LOT nhưng tem thiếu LotNo.");
 
             DataTable lines = _deliverySessionRepository.LoadReadModel(session);
             if (lines == null || !lines.Columns.Contains("DeliverySessionLineId"))
@@ -177,9 +198,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!partMatches)
                 throw new InvalidOperationException("CustomerPartNo trên tem [" + labelPart + "] không khớp mã của dòng đơn MES đã chọn.");
 
-            // A PO card's Qty is often the whole PO quantity, not a carton quantity.
-            // Only enforce the scanned carton quantity for LOT-style customer labels.
-            if (!label.Has(LabelKey.OrderNo) && label.Has(LabelKey.Qty))
+            // PO-card Q can be total ordered quantity; LOT-style Q is the scanned carton quantity.
+            if (effectivePairing == LabelPairing.Lot && label.Has(LabelKey.Qty))
             {
                 int labelQuantity;
                 if (!label.TryGetInt(LabelKey.Qty, out labelQuantity) || labelQuantity <= 0)
@@ -188,6 +208,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     throw new InvalidOperationException("Scan Qty (" + scanQuantity.ToString(CultureInfo.InvariantCulture)
                         + ") phải bằng Qty trên tem (" + labelQuantity.ToString(CultureInfo.InvariantCulture) + ").");
             }
+            return label;
         }
 
         public DataSet PreflightDeliverySession(DeliverySessionContext session)
