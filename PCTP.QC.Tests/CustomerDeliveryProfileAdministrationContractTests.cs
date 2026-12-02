@@ -88,5 +88,27 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Save", repository);
         }
 
+        [Fact]
+        public void Delivery_entry_points_resolve_customer_profiles_from_SQL_not_a_compiled_registry()
+        {
+            string config = Read("CustomerTableConfig.source.cs");
+            string factory = Read("GiaoHangKhachFactory.source.cs");
+            string navigator = Read("WarehouseProcessNavigator.customer-picker.source.cs");
+            string shell = Read("Main_APP.customer-picker.source.cs");
+            string picker = Read("FormDeliveryCustomerPicker.source.cs");
+            Assert.DoesNotContain("_configs", config);
+            Assert.DoesNotContain("HondaVietnam", config);
+            Assert.DoesNotContain("YamahaVietnam", config);
+            Assert.DoesNotContain("Customer100003", config);
+            Assert.Contains("ResolveAny", config);
+            Assert.Contains("ResolveAny", factory);
+            Assert.DoesNotContain("CustomerTableConfig.GetForDelivery", factory);
+            Assert.Contains("FormDeliveryCustomerPicker", navigator);
+            Assert.Contains("OpenGiaoHangCustomerPicker", shell);
+            foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
+                Assert.DoesNotContain(legacyCustomerNo, shell);
+            Assert.Contains("GetActiveCustomers", picker);
+        }
+
     }
 }
