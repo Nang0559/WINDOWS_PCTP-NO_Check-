@@ -1,5 +1,6 @@
 ﻿using PCTP.ClassSQL;
 using PCTP.Modules.GiaoHangKhach;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.HVN;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.Repositories;
@@ -188,6 +189,13 @@ namespace PCTP.Common
                 module.Phase5To9Service);
         }
 
+        public static void OpenGiaoHangCustomerPicker(IWin32Window owner)
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            using (var picker = new FormDeliveryCustomerPicker(site))
+                picker.ShowDialog(owner);
+        }
+
         public static void OpenGiaoHangHVN(string customerNo)
         {
             OpenGiaoHangHVN(null, customerNo);
@@ -198,8 +206,8 @@ namespace PCTP.Common
             if (string.IsNullOrWhiteSpace(customerNo))
                 throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
 
-            CustomerTableConfig.GetForDelivery(customerNo);
-            string normalizedCustomerNo = CustomerTableConfig.NormalizeCustomerNo(customerNo);
+            new CustomerDeliveryProfileResolver().ResolveAny(AppSettingsSiteContext.Default.SiteCode, customerNo);
+            string normalizedCustomerNo = customerNo.Trim();
             string instanceKey = typeof(HVN_PGH).FullName + ":" + normalizedCustomerNo;
 
             // Mỗi khách hàng có một cửa sổ Phiếu giao hàng riêng; cùng khách không mở trùng.
