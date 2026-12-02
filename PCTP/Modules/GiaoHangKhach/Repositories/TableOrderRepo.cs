@@ -250,6 +250,23 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 : _cfg.Delivery.CustomerNoIFS.Trim();
         }
 
+        private string GetGearHistorySelect()
+        {
+            if (_cfg == null || _cfg.Delivery == null || !_cfg.Delivery.CoGear)
+                return "    '' AS GEAR, ";
+            string column = _cfg.Delivery.GearHistoryColumn;
+            if (string.IsNullOrWhiteSpace(column) || column.Length > 128)
+                throw new InvalidOperationException("Delivery.GearHistoryColumn chưa được cấu hình.");
+            for (int i = 0; i < column.Length; i++)
+            {
+                char ch = column[i];
+                if (!(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z') &&
+                    !(ch >= '0' && ch <= '9') && ch != '_')
+                    throw new InvalidOperationException("GearHistoryColumn chỉ được chứa A-Z, a-z, 0-9 và '_'.");
+            }
+            return "    ISNULL([" + column + "],'') AS GEAR, ";
+        }
+
         private string GetConfiguredSpDockCode()
         {
             if (_cfg == null || _cfg.Delivery == null || string.IsNullOrWhiteSpace(_cfg.Delivery.DockCodeSP))
@@ -714,7 +731,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 noteSelect +
                 "    ISNULL(PO_NO,'') AS PO_NO, " +
                 "    ISNULL(SOLUONG,0) AS SOLUONG, " +
-                "    ISNULL(GearYMVN,'') AS GEAR " +
+                GetGearHistorySelect() +
                 "FROM dbo.FVN_LUUPHIEUGIAOHANG " +
                 $"WHERE CAST(NGAYGIAO AS DATE) = '{safeNgay}' " +
                 $"AND NHAMAY = '{safeNhaMay}'";
