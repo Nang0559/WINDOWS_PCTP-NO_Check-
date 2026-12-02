@@ -11,7 +11,7 @@
  2. MES.usp_FVN_ComponentPO_LabelLog (replaces the 061 version): INITIAL_PRINT is recorded once per LOT (a second user or a
     double click no longer adds a second first-print row); REPRINT always records. Serialized per PO. Returns the number
     of rows really logged.
- Apply after migration 061. SQL Server 2016 SP1+ (CREATE OR ALTER).
+ Apply after migration 061. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
