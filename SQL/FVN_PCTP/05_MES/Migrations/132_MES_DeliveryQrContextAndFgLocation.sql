@@ -200,6 +200,8 @@ IF OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P') IS NULL
    OR OBJECT_ID(N'dbo.usp_FVN_DocQrCodeDb_Insert',N'P') IS NULL
    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@CustomerNo nvarchar(30)%'
    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@DeliveryKind varchar(20)%'
+   OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCodeDb_Insert',N'P')) NOT LIKE N'%@CustomerNo nvarchar(30)%'
+   OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCodeDb_Insert',N'P')) NOT LIKE N'%@DeliveryKind varchar(20)%'
     THROW 57961,N'Migration 132 chưa nâng cấp đủ QR insert procedure.',1;
 DECLARE @verifyTake nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'));
 IF @verifyTake IS NULL
