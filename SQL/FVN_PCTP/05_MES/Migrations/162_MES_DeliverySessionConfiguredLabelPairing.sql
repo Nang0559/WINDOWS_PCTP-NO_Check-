@@ -115,11 +115,11 @@ BEGIN
             THROW 58323,N'Order line not found, not active, or FactoryPartNo is not resolved.',1;
 
         IF @ParsedPartNo IS NOT NULL
-           AND REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(@ParsedPartNo)),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N'')
+           AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(@ParsedPartNo)),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),NCHAR(160),N'')
                NOT IN
                (
-                   REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@CustomerPartNo,N''),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),
-                   REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@PartNo,N''),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N'')
+                   REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@CustomerPartNo,N''),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),NCHAR(160),N''),
+                   REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(ISNULL(@PartNo,N''),N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),NCHAR(160),N'')
                )
             THROW 58347,N'Configured customer label PartNo does not match the selected delivery line.',1;
 
