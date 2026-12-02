@@ -20,7 +20,10 @@ GO
 
 /* SQL Server 2016 SP1+ supports CREATE OR ALTER; this keeps IntelliSense and
    deployment compilation aware of the procedure before the trigger/backfill. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve
+IF OBJECT_ID(N'MES.usp_FVN_DeliveryPartKey_Resolve',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve
     @SiteCode nvarchar(30),
     @DeliveryRowId bigint
 AS
