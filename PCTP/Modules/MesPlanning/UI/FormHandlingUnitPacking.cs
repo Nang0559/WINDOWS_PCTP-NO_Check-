@@ -5,6 +5,8 @@ using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using DevExpress.Drawing;
+using DevExpress.Drawing.Printing;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -251,10 +253,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 Bands.Add(new TopMarginBand { HeightF = 10F });
                 Bands.Add(detail);
                 Bands.Add(new BottomMarginBand { HeightF = 10F });
-                PaperKind = System.Drawing.Printing.PaperKind.A5;
+                PaperKind = DXPaperKind.A5;
                 Landscape = false;
-                Margins = new System.Drawing.Printing.Margins(20, 20, 10, 10);
-                var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new Font("Arial", 16, FontStyle.Bold), LocationF = new PointF(20, 10), SizeF = new SizeF(500, 35) };
+                Margins = new DXMargins(20F, 20F, 10F, 10F);
+                var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new DXFont("Arial", 16F, DXFontStyle.Bold), LocationF = new PointF(20, 10), SizeF = new SizeF(500, 35) };
                 detail.Controls.Add(title);
                 AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20, 55, 500, 35, 13, true);
                 AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20, 95, 500, 35, 13, true);
@@ -273,7 +275,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             private static void AddFieldLabel(DetailBand band, string prefix, string column, float x, float y, float w, float h, float size, bool bold)
             {
-                var label = new XRLabel { LocationF = new PointF(x, y), SizeF = new SizeF(w, h), Font = new Font("Arial", size, bold ? FontStyle.Bold : FontStyle.Regular), Multiline = true };
+                var label = new XRLabel { LocationF = new PointF(x, y), SizeF = new SizeF(w, h), Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular), Multiline = true };
                 label.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
                 band.Controls.Add(label);
             }
