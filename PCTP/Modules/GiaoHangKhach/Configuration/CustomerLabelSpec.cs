@@ -252,6 +252,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 string fw = where + ".Fields[" + i + "]";
                 if (fld == null || string.IsNullOrWhiteSpace(fld.Key)) { errors.Add(fw + ": thiếu Key."); continue; }
                 if (!keys.Add(fld.Key.Trim())) errors.Add(fw + ": Key '" + fld.Key + "' bị trùng.");
+                if (!IsSupportedFieldKey(fld.Key.Trim()))
+                    errors.Add(fw + ": Key '" + fld.Key + "' không được engine hỗ trợ. Chỉ dùng LotNo, PartNo, Date, Qty, Counter, TemCode, OrderNo, Gear.");
                 if (mode == LabelMode.Delimited && fld.Index < 0) errors.Add(fw + ": DELIMITED cần Index >= 0.");
                 if (mode == LabelMode.Identifier && string.IsNullOrEmpty(fld.Identifier)) errors.Add(fw + ": IDENTIFIER cần Identifier.");
                 if (mode == LabelMode.Regex && string.IsNullOrWhiteSpace(fld.Group)) errors.Add(fw + ": REGEX cần Group.");
@@ -550,6 +552,18 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             return string.Equals((type ?? string.Empty).Trim(), "INT", StringComparison.OrdinalIgnoreCase);
         }
 
+        private static bool IsSupportedFieldKey(string key)
+        {
+            return string.Equals(key, LabelKey.LotNo, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.PartNo, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.Date, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.Qty, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.Counter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.TemCode, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.OrderNo, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, LabelKey.Gear, StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static bool IsDateType(string type)
         {
             return string.Equals((type ?? string.Empty).Trim(), "DATE", StringComparison.OrdinalIgnoreCase);
@@ -558,7 +572,7 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
     public sealed class CustomerLabelField
     {
-        /// <summary>Tên trường chuẩn: LotNo, PartNo, Date, Qty, Counter, TemCode, OrderNo, Gear (hoặc tên tự đặt).</summary>
+        /// <summary>Engine chỉ hỗ trợ các key chuẩn; key tự đặt bị từ chối khi Validate().</summary>
         public string Key { get; set; }
 
         // Cách lấy giá trị — dùng thuộc tính phù hợp Mode của định dạng.
