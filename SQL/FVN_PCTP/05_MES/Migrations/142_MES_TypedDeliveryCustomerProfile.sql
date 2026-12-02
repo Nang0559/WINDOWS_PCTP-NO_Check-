@@ -122,6 +122,7 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='092'
     THROW 58222,N'Phải chạy migration 092 trước.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='141')
     THROW 58223,N'Phải chạy migration 141 trước.',1;
+GO
 
 ALTER PROCEDURE MES.usp_FVN_DeliveryCustomerProfile_Save
     @SiteCode nvarchar(30),
