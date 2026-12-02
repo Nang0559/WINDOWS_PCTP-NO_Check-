@@ -252,7 +252,7 @@ AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
  SET @ShiftCode=NULLIF(LTRIM(RTRIM(@ShiftCode)),N'');
- SET @MachineCode=NULLIF(LTRIM(RTRIM(@MachineCode)),N''));
+ SET @MachineCode=NULLIF(LTRIM(RTRIM(@MachineCode)),N'');
  SET @LotPurposeCode=NULLIF(LTRIM(RTRIM(@LotPurposeCode)),'');
  SET @Actor=NULLIF(LTRIM(RTRIM(@Actor)),N'');
  IF @LotPurposeCode IS NULL SET @LotPurposeCode='1';
@@ -314,10 +314,10 @@ BEGIN
  END;
  SET @Code=REPLACE(@Code,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @Code=REPLACE(@Code,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@Seq),@W));
- SET @MachineNo=CASE WHEN TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N'')) IS NOT NULL
-  THEN CONVERT(nvarchar(40),TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N''))))
-  ELSE NULLIF(LTRIM(RTRIM(@MachineCode)),N'') END;
- SET @Code=REPLACE(@Code,N'{MachineNo}',ISNULL(@MachineNo,N''));
+ SET @MachineNo=NULLIF(LTRIM(RTRIM(@MachineCode)),N'');
+ IF TRY_CONVERT(bigint,@MachineNo) IS NOT NULL
+  SET @MachineNo=CONVERT(nvarchar(40),TRY_CONVERT(bigint,@MachineNo));
+SET @Code=REPLACE(@Code,N'{MachineNo}',ISNULL(@MachineNo,N''));
  SET @Code=REPLACE(@Code,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @Code=REPLACE(@Code,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
  SET @Code=REPLACE(@Code,N'{PartNo}',@Part); SET @Code=REPLACE(@Code,N'{Site}',@Site);
