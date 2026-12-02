@@ -29,7 +29,8 @@ A PartNo-specific rule takes precedence over the Site default (PartNo NULL). A p
 - `{Date}`: formatted by DateFormat (`ddMMyy`, `yyMMdd`, `yyyyMMdd`, `MMddyy`).
 - `[{Shift}].`: optional shift segment; if shift is empty, the segment and following delimiter are removed.
 - `{LotSeq}`: sequence padded to SequenceWidth.
-- `{Machine}`: raw machine code supplied at issuance.\n- `{MachineNo}`: numeric machine code without leading zeroes (e.g. `0002` → `2`); nonnumeric values are preserved.
+- `{Machine}`: raw machine code supplied at issuance.
+- `{MachineNo}`: numeric machine code without leading zeroes (e.g. `0002` → `2`); nonnumeric values are preserved.
 - `{LotPurpose}`: 1 normal / initial-change point, 2 repair, 3 special application.
 - `{PartNo}`, `{Site}`: context tokens.
 
