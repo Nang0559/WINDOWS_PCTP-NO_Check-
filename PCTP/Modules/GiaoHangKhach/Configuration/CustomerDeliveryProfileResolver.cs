@@ -222,11 +222,13 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                 }
                 cn.Open();
 
+                CustomerDeliveryProfile resolved;
+                string json;
                 using (var reader = cmd.ExecuteReader(CommandBehavior.SingleRow))
                 {
                     if (!reader.Read())
                         throw new InvalidOperationException("SQL không trả về Delivery Profile.");
-                    string json = Convert.ToString(reader["DeliveryConfigJson"]);
+                    json = Convert.ToString(reader["DeliveryConfigJson"]);
                     if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}")
                         throw new InvalidOperationException(
                             "Delivery Profile đã khai báo nhưng chưa có DeliveryConfigJson. Hãy cấu hình JSON trong màn hình Customer Delivery Profile.");
@@ -241,13 +243,15 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                         throw new InvalidOperationException("JSON phải có object Delivery chứa cấu hình xử lý đơn.");
                     Validate(runtime.Delivery);
 
-                    return new CustomerDeliveryProfile
+                    string resolvedMode = Convert.ToString(reader["DeliveryMode"]);
+                    string resolvedSource = Convert.ToString(reader["OrderSource"]);
+                    resolved = new CustomerDeliveryProfile
                     {
                         SiteCode = Convert.ToString(reader["SiteCode"]),
                         CustomerNo = Convert.ToString(reader["CustomerNo"]),
                         CustomerName = Convert.ToString(reader["ShortName"]),
-                        DeliveryMode = Convert.ToString(reader["DeliveryMode"]),
-                        OrderSource = Convert.ToString(reader["OrderSource"]),
+                        DeliveryMode = resolvedMode,
+                        OrderSource = resolvedSource,
                         PartMappingPolicy = Convert.ToString(reader["PartMappingPolicy"]),
                         LabelProfile = Convert.ToString(reader["LabelProfile"]),
                         RequirePoRelease = Convert.ToBoolean(reader["RequirePoRelease"]),
@@ -266,6 +270,25 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                         }
                     };
                 }
+
+                // Runtime preflight is read-only: it verifies every configured object and
+                // refuses to open the delivery form if a required table is missing/invalid.
+                using (var preflight = new SqlCommand(
+                    "MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", cn))
+                {
+                    preflight.CommandType = CommandType.StoredProcedure;
+                    preflight.CommandTimeout = 60;
+                    preflight.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                    preflight.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                    preflight.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = resolved.DeliveryMode;
+                    preflight.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = resolved.OrderSource;
+                    preflight.Parameters.Add("@DeliveryConfigJson", SqlDbType.NVarChar, -1).Value = json;
+                    preflight.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = "PROFILE_PREFLIGHT";
+                    preflight.Parameters.Add("@Provision", SqlDbType.Bit).Value = false;
+                    preflight.ExecuteNonQuery();
+                }
+
+                return resolved;
             }
         }
 
