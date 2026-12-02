@@ -514,10 +514,12 @@ public sealed class CustomerLabelSpecTests
     {
         var withOrder = new ParsedLabel("X", LabelRole.Customer,
             new Dictionary<string, string> { { LabelKey.OrderNo, "12345" }, { LabelKey.LotNo, "L1" } }, LabelPairing.Auto);
+        Assert.Equal(LabelPairing.PoPart, withOrder.Pairing);
         Assert.Equal(LabelPairing.PoPart, withOrder.EffectivePairing);
 
         var noOrder = new ParsedLabel("X", LabelRole.Customer,
             new Dictionary<string, string> { { LabelKey.LotNo, "L1" } }, LabelPairing.Auto);
+        Assert.Equal(LabelPairing.Lot, noOrder.Pairing);
         Assert.Equal(LabelPairing.Lot, noOrder.EffectivePairing);
 
         // Khai báo tường minh thắng việc có OrderNo hay không.
