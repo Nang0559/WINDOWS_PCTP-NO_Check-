@@ -65,14 +65,32 @@ BEGIN
         IsRequired bit NOT NULL
     );
 
+    IF EXISTS
+    (
+        SELECT 1
+        FROM OPENJSON(@Delivery)
+        WHERE [key] IN
+        (
+            N'TmpTable',N'IfsTable',N'DocQRTable',
+            N'TmpTableSP',N'IfsTableSP',N'DocQRTableSP',
+            N'TmpTableGiaoDB',N'IfsTableGiaoDB',N'DocQRTableGiaoDB'
+        )
+          AND [type]<>1
+    )
+        THROW 51555,N'Tên object trong Delivery phải là chuỗi JSON.',1;
+
+    -- SQL Server 2016 requires a literal JSON path for JSON_VALUE.
+    -- Resolve configured keys through OPENJSON instead of concatenating a path.
     INSERT @Objects(ConfigKey,ObjectName,ObjectKind,IsRequired)
-    SELECT v.ConfigKey, NULLIF(LTRIM(RTRIM(JSON_VALUE(@Delivery,N'$.'+v.ConfigKey))),N''),
+    SELECT v.ConfigKey, NULLIF(LTRIM(RTRIM(j.[value])),N''),
            v.ObjectKind,v.IsRequired
     FROM (VALUES
         (N'TmpTable','TMP',1),(N'IfsTable','IFS',1),(N'DocQRTable','QR',1),
         (N'TmpTableSP','TMP',0),(N'IfsTableSP','IFS',0),(N'DocQRTableSP','QR',0),
         (N'TmpTableGiaoDB','TMP',0),(N'IfsTableGiaoDB','IFS',0),(N'DocQRTableGiaoDB','QR',0)
-    ) v(ConfigKey,ObjectKind,IsRequired);
+    ) v(ConfigKey,ObjectKind,IsRequired)
+    LEFT JOIN OPENJSON(@Delivery) j
+      ON j.[key]=v.ConfigKey AND j.[type]=1;
 
     UPDATE @Objects
        SET ObjectName=CASE WHEN ObjectName IS NULL AND IsRequired=1 THEN N'' ELSE ObjectName END;
