@@ -222,6 +222,7 @@ namespace PCTP
             };
             _menuIfsMap.Elements.Add(CreateFlowItem(ModuleFlowCatalog.Master));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuCustomerDeliveryProfiles", "Khách hàng & Delivery Profile theo Site", OpenCustomerDeliveryProfiles));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
@@ -351,6 +352,7 @@ namespace PCTP
                 ["menuKhoLinhKien"] = "WAREHOUSE.COMPONENT_STOCK",
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
+                ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
@@ -836,6 +838,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormIfsMapCenter(site),
                     "IfsMapCenter:" + site);
             }, "Trung tâm đồng bộ & Map IFS");
+        }
+
+        /// <summary>Mở trực tiếp danh sách khách hàng theo Site để khai báo Customer Map và Delivery Profile.</summary>
+        private void OpenCustomerDeliveryProfiles(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.IFS_MAP_CENTER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormCustomerIfsMap(site),
+                    "CustomerDeliveryProfiles:" + site);
+            }, "Khách hàng & Delivery Profile theo Site");
         }
 
         /// <summary>Quản lý các Inventory Part biến thể do MES cho phép giao theo CatalogNo; IFS default vẫn do IFS quản lý.</summary>
