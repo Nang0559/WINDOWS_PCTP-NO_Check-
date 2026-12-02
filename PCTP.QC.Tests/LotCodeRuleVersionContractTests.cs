@@ -69,9 +69,10 @@ namespace PCTP.QC.Tests
         {
             string sql = Read("156_MES_DeliveryHandlingUnitQrExactLotScan.sql");
             Assert.Contains("FVN-HU:", sql);
-            Assert.Contains("HandlingUnitStatus<>'SEALED'", sql);
+            Assert.Contains("@ContainerStatus<>'SEALED'", sql);
             Assert.Contains("@ContainerMaterialLotId IS NULL OR b.MaterialLotId=@ContainerMaterialLotId", sql);
             Assert.Contains("MES.FVN_HandlingUnitDeliveryClaim", sql);
+            Assert.Contains("MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim", sql);
             Assert.Contains("HandlingUnitStatus='SHIPPED'", sql);
             Assert.Contains("ProductionLotCode", sql);
         }
