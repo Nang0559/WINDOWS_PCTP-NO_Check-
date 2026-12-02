@@ -271,24 +271,49 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                     };
                 }
 
-                // Runtime preflight is read-only: it verifies every configured object and
-                // refuses to open the delivery form if a required table is missing/invalid.
-                using (var preflight = new SqlCommand(
-                    "MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", cn))
+                // Preflight kiểm tra mọi object khai báo trong profile. Nếu THIẾU bảng (lần đầu dùng
+                // khách/mode/nguồn này) thì tự dựng bảng theo đúng cấu hình profile rồi kiểm tra lại.
+                // Bảng đã tồn tại nhưng sai schema thì KHÔNG tự ALTER — lỗi được ném ra nguyên văn.
+                try
                 {
-                    preflight.CommandType = CommandType.StoredProcedure;
-                    preflight.CommandTimeout = 60;
-                    preflight.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
-                    preflight.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
-                    preflight.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = resolved.DeliveryMode;
-                    preflight.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = resolved.OrderSource;
-                    preflight.Parameters.Add("@DeliveryConfigJson", SqlDbType.NVarChar, -1).Value = json;
-                    preflight.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = "PROFILE_PREFLIGHT";
-                    preflight.Parameters.Add("@Provision", SqlDbType.Bit).Value = false;
-                    preflight.ExecuteNonQuery();
+                    RunProfileObjects(cn, site, customer, resolved, json, false);
+                }
+                catch (SqlException ex) when (IsMissingProfileObject(ex))
+                {
+                    RunProfileObjects(cn, site, customer, resolved, json, true);
+                    RunProfileObjects(cn, site, customer, resolved, json, false);
                 }
 
                 return resolved;
+            }
+        }
+
+        // 51550 thiếu bảng TMP/IFS/QR, 51551 thiếu OrderTable, 51553 thiếu OrderTableGiaoDacBiet.
+        private static bool IsMissingProfileObject(SqlException ex)
+        {
+            return ex.Number == 51550 || ex.Number == 51551 || ex.Number == 51553;
+        }
+
+        private static void RunProfileObjects(SqlConnection cn, string site, string customer,
+            CustomerDeliveryProfile resolved, string json, bool provision)
+        {
+            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = provision ? 120 : 60;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = resolved.DeliveryMode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = resolved.OrderSource;
+                cmd.Parameters.Add("@DeliveryConfigJson", SqlDbType.NVarChar, -1).Value = json;
+                string actor = null;
+                try { actor = PCTP.Security.UserSession.Current == null ? null : PCTP.Security.UserSession.Current.ActorCode; }
+                catch { }
+                if (string.IsNullOrWhiteSpace(actor)) actor = Environment.UserName;
+                cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value =
+                    provision ? actor : "PROFILE_PREFLIGHT";
+                cmd.Parameters.Add("@Provision", SqlDbType.Bit).Value = provision;
+                cmd.ExecuteNonQuery();
             }
         }
 

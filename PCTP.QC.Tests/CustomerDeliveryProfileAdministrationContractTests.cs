@@ -129,7 +129,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("Không tạo bảng hostname", migration);
             Assert.Contains("PROFILE_PREFLIGHT", resolver);
             Assert.Contains("@Provision", resolver);
-            Assert.Contains("Runtime preflight is read-only", resolver);
+            Assert.Contains("tự dựng bảng theo đúng cấu hình profile", resolver);
+            Assert.Contains("IsMissingProfileObject", resolver);
         }
 
         [Fact]
