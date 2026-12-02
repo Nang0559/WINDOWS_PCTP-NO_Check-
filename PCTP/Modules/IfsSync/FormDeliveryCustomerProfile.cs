@@ -252,27 +252,27 @@ namespace PCTP.Modules.IfsSync
                     var editor = new MemoEdit { Dock = DockStyle.Fill, Text = current };
                     var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
                     var save = new SimpleButton { Text = "LƯU JSON", Width = 110, Height = 30 };
-                    var ensureOrderTable = new SimpleButton { Text = "TẠO / KIỂM TRA BẢNG ORDER", Width = 220, Height = 30 };
+                    var provisionProfile = new SimpleButton { Text = "KIỂM TRA / DỰNG OBJECT", Width = 220, Height = 30 };
                     var cancel = new SimpleButton { Text = "HỦY", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
                     save.Click += (s, e) =>
                     {
                         if (string.IsNullOrWhiteSpace(editor.Text)) editor.Text = "{}";
                         dialog.DialogResult = DialogResult.OK;
                     };
-                    ensureOrderTable.Click += (s, e) =>
+                    provisionProfile.Click += (s, e) =>
                     {
                         try
                         {
                             if (!CanEdit)
                                 throw new UnauthorizedAccessException("Bạn không có quyền cấu hình Delivery Profile.");
-                            if (!string.Equals(source, "TABLE_ORDER", StringComparison.OrdinalIgnoreCase))
-                                throw new InvalidOperationException("Chỉ tạo bảng nguồn cho OrderSource = TABLE_ORDER. IFS/GIAODB/UPLOAD có quy trình nguồn riêng.");
 
                             JObject root = JObject.Parse(editor.Text);
-                            JToken delivery = root["Delivery"];
-                            string orderTable = Convert.ToString(delivery == null ? null : delivery["OrderTable"]);
-                            if (string.IsNullOrWhiteSpace(orderTable))
-                                throw new InvalidOperationException("Delivery.OrderTable đang trống. Hãy nhập tên bảng trước.");
+                            if (root["Delivery"] == null)
+                                throw new InvalidOperationException("JSON phải có object Delivery.");
+
+                            // Persist the exact JSON being provisioned, so SQL and the saved profile
+                            // cannot diverge if the administrator closes the editor afterward.
+                            _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, editor.Text.Trim());
 
                             string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
                                 ? null : ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString;
@@ -280,43 +280,54 @@ namespace PCTP.Modules.IfsSync
                                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
 
                             using (var connection = new SqlConnection(connectionString))
-                            using (var command = new SqlCommand("MES.usp_FVN_DeliveryOrderSource_EnsureTable", connection))
+                            using (var command = new SqlCommand("MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", connection))
                             {
                                 command.CommandType = System.Data.CommandType.StoredProcedure;
-                                command.CommandTimeout = 60;
-                                command.Parameters.Add("@TableName", System.Data.SqlDbType.NVarChar, 128).Value = orderTable.Trim();
+                                command.CommandTimeout = 120;
+                                command.Parameters.Add("@SiteCode", System.Data.SqlDbType.NVarChar, 30).Value = _site;
+                                command.Parameters.Add("@CustomerNo", System.Data.SqlDbType.NVarChar, 30).Value = _customerNo;
+                                command.Parameters.Add("@DeliveryMode", System.Data.SqlDbType.VarChar, 10).Value = mode;
+                                command.Parameters.Add("@OrderSource", System.Data.SqlDbType.VarChar, 20).Value = source;
+                                command.Parameters.Add("@DeliveryConfigJson", System.Data.SqlDbType.NVarChar, -1).Value = editor.Text.Trim();
                                 string actor = PCTP.Security.UserSession.Current == null
                                     ? Environment.UserName : PCTP.Security.UserSession.Current.ActorCode;
                                 command.Parameters.Add("@Actor", System.Data.SqlDbType.NVarChar, 128).Value =
                                     string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor;
                                 connection.Open();
-                                command.ExecuteNonQuery();
+                                using (var adapter = new SqlDataAdapter(command))
+                                {
+                                    var result = new DataTable();
+                                    adapter.Fill(result);
+                                    string report = string.Join(Environment.NewLine, result.Rows.Cast<DataRow>()
+                                        .Select(x => Convert.ToString(x["ConfigKey"]) + " — "
+                                            + Convert.ToString(x["ProvisionStatus"]) + " — "
+                                            + Convert.ToString(x["Details"])));
+                                    XtraMessageBox.Show(this,
+                                        "Đã kiểm tra/cấp phát các object trong profile:\r\n\r\n" + report
+                                        + "\r\n\r\nCác bảng nguồn mới tạo chưa có dữ liệu PO.",
+                                        "Delivery Profile Provisioning", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                }
                             }
-
-                            XtraMessageBox.Show(this,
-                                "Bảng dbo." + orderTable.Trim() + " đã được tạo hoặc kiểm tra cấu trúc thành công.\r\n\r\n"
-                                + "Lưu ý: thao tác này chỉ tạo cấu trúc bảng, chưa nhập dữ liệu PO.",
-                                "Delivery Order Source", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                         catch (Exception ex)
                         {
                             XtraMessageBox.Show(this, ex.GetBaseException().Message,
-                                "Không tạo/kiểm tra được bảng nguồn", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                "Không kiểm tra/cấp phát được Delivery Profile", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         }
                     };
                     footer.Controls.Add(save);
-                    footer.Controls.Add(ensureOrderTable);
+                    footer.Controls.Add(provisionProfile);
                     footer.Controls.Add(cancel);
                     dialog.Controls.Add(editor);
                     dialog.Controls.Add(footer);
-                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "JSON lưu metadata profile. Với OrderSource=TABLE_ORDER, nhập Delivery.OrderTable rồi dùng nút TẠO / KIỂM TRA BẢNG ORDER. Nút này tạo schema nguồn chuẩn trong dbo nhưng không nhập dữ liệu PO. Các bảng TMP/QR/session là MES-managed, không tạo bằng tên tùy ý." });
+                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "Lưu JSON rồi dùng KIỂM TRA / DỰNG OBJECT để cấp phát các bảng TMP, snapshot IFS, DOCQR và bảng nguồn theo schema MES đã duyệt. Không chạy SQL từ JSON. Bảng nguồn mới tạo chưa có dữ liệu PO. ViewTablePrefix là cấu hình legacy theo máy, không còn tạo bảng hostname." });
                     dialog.AcceptButton = save;
                     dialog.CancelButton = cancel;
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                     _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, editor.Text.Trim());
                 }
                 Reload();
-                SetStatus("Đã lưu cấu hình JSON. TABLE_ORDER cần tạo/kiểm tra bảng nguồn và nhập dữ liệu PO trước khi mở phiếu.", false);
+                SetStatus("Đã lưu cấu hình JSON. Hãy dùng KIỂM TRA / DỰNG OBJECT để chuẩn bị các bảng profile trước khi mở phiếu.", false);
             }
             catch (Exception ex) { SetStatus("Không lưu được cấu hình động: " + ex.GetBaseException().Message, true); }
         }
