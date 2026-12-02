@@ -148,7 +148,7 @@ ORDER BY CASE WHEN LEN(l.LotNo)>=20 THEN 0 ELSE 1 END,l.FifoAtUtc,l.LotNo,b.Loca
 
     private static async Task ExpectSuccessfulAllocationAndRollbackAsync(string connectionString,
         Guid sessionId, long lineId, string qr, string siteCode, string factoryPartNo,
-        string partNo, string lotNo, string orderNo, string pairing, string description)
+        string partNo, string? lotNo, string? orderNo, string pairing, string description)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
@@ -223,7 +223,7 @@ WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId;";
     }
 
     private static SqlCommand CreateScanCommand(SqlConnection connection, SqlTransaction transaction,
-        Guid sessionId, long lineId, string qr, string partNo, string lotNo, string orderNo, string pairing)
+        Guid sessionId, long lineId, string qr, string partNo, string? lotNo, string? orderNo, string pairing)
     {
         var command = new SqlCommand("MES.usp_FVN_Delivery_ScanAndAllocate", connection, transaction)
         {
