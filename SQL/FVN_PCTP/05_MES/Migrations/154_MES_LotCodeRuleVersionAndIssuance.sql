@@ -296,6 +296,36 @@ BEGIN
  SELECT @MaterialLotId MaterialLotId,@ProductionLotCode ProductionLotCode,@Version RuleVersionId,@Seq SequenceNo;
 END;
 GO
+IF OBJECT_ID(N'MES.vw_FVN_LotCodeRegistrationAdmin',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_LotCodeRegistrationAdmin;
+GO
+CREATE VIEW MES.vw_FVN_LotCodeRegistrationAdmin AS
+SELECT g.SiteCode,g.PartNo,g.MaterialLotId,g.InternalLotNo,g.LotType,g.ProductionLotCode,
+       g.RequestDate,g.ShiftCode,g.MachineCode,g.LotPurposeCode,g.SequenceNo,
+       g.RuleId,r.RuleCode,g.RuleVersionId,v.VersionNo,g.RegisteredBy,g.RegisteredAtUtc
+FROM MES.FVN_LotCodeRegistration g
+JOIN MES.FVN_LotCodeRule r ON r.RuleId=g.RuleId
+JOIN MES.FVN_LotCodeRuleVersion v ON v.RuleVersionId=g.RuleVersionId;
+GO
+IF OBJECT_ID(N'MES.usp_FVN_LotCode_Resolve',N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_LotCode_Resolve;
+GO
+CREATE PROCEDURE MES.usp_FVN_LotCode_Resolve
+    @SiteCode nvarchar(30),@ProductionLotCode nvarchar(120)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+    SET @ProductionLotCode=NULLIF(LTRIM(RTRIM(@ProductionLotCode)),N'');
+    IF @SiteCode=N'' OR @ProductionLotCode IS NULL
+        THROW 55490,N'SiteCode and ProductionLotCode are required.',1;
+    SELECT g.MaterialLotId,g.SiteCode,g.PartNo,g.InternalLotNo,g.LotType,g.ProductionLotCode,
+           g.RuleVersionId,v.VersionNo,g.RequestDate,g.SequenceNo
+    FROM MES.FVN_LotCodeRegistration g
+    JOIN MES.FVN_LotCodeRuleVersion v ON v.RuleVersionId=g.RuleVersionId
+    WHERE g.SiteCode=@SiteCode AND g.ProductionLotCode=@ProductionLotCode;
+    IF @@ROWCOUNT=0 THROW 55491,N'ProductionLotCode is not registered in this Site.',1;
+END;
+GO
+
 /* Automatically issue business LOT code when a production LOT is born. Rollout is backward compatible:
    without a published rule, production still creates the existing 20-character internal LotNo. */
 IF OBJECT_ID(N'MES.tr_FVN_ProductionLot_RegisterBusinessLotCode',N'TR') IS NOT NULL
