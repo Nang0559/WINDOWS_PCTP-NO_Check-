@@ -180,9 +180,9 @@ BEGIN
  END;
  SET @C=REPLACE(@C,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @C=REPLACE(@C,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@SequenceNo),@W));
- SET @MachineNo=CASE WHEN TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N'')) IS NOT NULL
-  THEN CONVERT(nvarchar(40),TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N''))))
-  ELSE NULLIF(LTRIM(RTRIM(@MachineCode)),N'') END;
+ SET @MachineNo=NULLIF(LTRIM(RTRIM(@MachineCode)),N'');
+ IF TRY_CONVERT(bigint,@MachineNo) IS NOT NULL
+  SET @MachineNo=CONVERT(nvarchar(40),TRY_CONVERT(bigint,@MachineNo));
  SET @C=REPLACE(@C,N'{MachineNo}',ISNULL(@MachineNo,N''));
  SET @C=REPLACE(@C,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @C=REPLACE(@C,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
@@ -371,7 +371,7 @@ CREATE TRIGGER MES.tr_FVN_ProductionLot_RegisterBusinessLotCode ON MES.FVN_Produ
 AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;
- DECLARE @Id bigint,@Site nvarchar(30),@Shift nvarchar(20),@Line varchar(3),@Dept varchar(4),
+ DECLARE @Id bigint,@Site nvarchar(30),@Shift nvarchar(20),@ResolvedShift nvarchar(20),@Line varchar(3),@Dept varchar(4),
  @Machine nvarchar(40),@Date date,@Purpose varchar(3),@Actor nvarchar(100),@Code nvarchar(120);
  DECLARE c CURSOR LOCAL FAST_FORWARD FOR
  SELECT i.MaterialLotId,i.SiteCode,o.ShiftCode,o.LotLineCode,o.DepartmentCode,o.ProductionDate,
@@ -382,7 +382,8 @@ BEGIN
  BEGIN
   SELECT @Machine=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@Line AND DepartmentCode=@Dept AND IsActive=1;
-  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END,
+  SET @ResolvedShift=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END;
+  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=@ResolvedShift,
    @MachineCode=@Machine,@LotPurposeCode=@Purpose,@Actor=@Actor,@RequireRule=0,@ReturnResult=0,@ProductionLotCode=@Code OUTPUT;
   SET @Machine=NULL; SET @Code=NULL;
   FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Purpose,@Actor;
@@ -407,7 +408,7 @@ BEGIN
   DECLARE @Site nvarchar(30),@Part nvarchar(100),@Shift nvarchar(20),@PlanLine nvarchar(30),
    @Dept nvarchar(4),@ProdDate date,@PlannedQty decimal(19,6),@LotLine varchar(3),@LotDept varchar(4),
    @Lot char(20),@ItemId5 char(5),@MaterialLotId bigint,@ProductionLotId bigint,@Status varchar(20),
-   @MachineCode nvarchar(40),@ProductionLotCode nvarchar(120);
+   @MachineCode nvarchar(40),@ResolvedShift nvarchar(20),@ProductionLotCode nvarchar(120);
   SELECT @Site=SiteCode,@Part=ProductPartNo,@Shift=ShiftCode,@PlanLine=ProductionLineCode,
    @Dept=DepartmentCode,@ProdDate=ProductionDate,@PlannedQty=PlannedQty,@Status=Status,
    @LotLine=LotLineCode,@LotDept=DepartmentCode
@@ -451,7 +452,8 @@ BEGIN
    VALUES(@ProductionLotId,@ProductionOrderId,@MaterialLotId);
   SELECT @MachineCode=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@LotLine AND DepartmentCode=@LotDept AND IsActive=1;
-  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@MaterialLotId,@RequestDate=@ProdDate,@ShiftCode=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END,
+  SET @ResolvedShift=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END;
+  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@MaterialLotId,@RequestDate=@ProdDate,@ShiftCode=@ResolvedShift,
    @MachineCode=@MachineCode,@LotPurposeCode=@LotPurposeCode,@Actor=@CreatedBy,@RequireRule=0,
    @ReturnResult=0,@ProductionLotCode=@ProductionLotCode OUTPUT;
   UPDATE MES.FVN_ProductionOrder SET Status='RUNNING' WHERE ProductionOrderId=@ProductionOrderId;
