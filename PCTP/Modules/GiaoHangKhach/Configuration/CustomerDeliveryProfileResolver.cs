@@ -283,6 +283,9 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
             ValidateOptionalIdentifier(options.DocQRTableGiaoDB, "Delivery.DocQRTableGiaoDB");
             ValidateOptionalIdentifier(options.OrderTable, "Delivery.OrderTable");
             ValidateOptionalIdentifier(options.OrderTableGiaoDacBiet, "Delivery.OrderTableGiaoDacBiet");
+            ValidateOptionalIdentifier(options.GearHistoryColumn, "Delivery.GearHistoryColumn");
+            if (options.CoGear && string.IsNullOrWhiteSpace(options.GearHistoryColumn))
+                throw new InvalidOperationException("CoGear yêu cầu Delivery.GearHistoryColumn để đọc lịch sử Gear.");
             if (!string.IsNullOrWhiteSpace(options.NhaMayCase) || !string.IsNullOrWhiteSpace(options.DockFilterExpr))
                 throw new InvalidOperationException(
                     "Delivery.NhaMayCase/DockFilterExpr không được chứa SQL tùy ý. Hãy dùng strategy dữ liệu an toàn.");
