@@ -1019,3 +1019,8 @@ This is a database-side boundary for the legacy writers that touch these tables;
 ### Migration 146 - authoritative profile guard at session creation
 
 Apply after 145. Replaces `MES.usp_FVN_DeliverySession_Create` so SQL itself requires an active profile for the exact `SiteCode + CustomerNo + DeliveryMode + OrderSource` key. The C# pre-check provides a clearer early warning, but this SQL guard is authoritative inside the session+line creation transaction.
+
+
+### Migration 148 - dynamic customer and delivery-profile administration
+
+Apply after 092 and 142. Customer master remains IFS-owned; PCTP administrators can map any synchronized IFS customer to an active Site. Replaces `MES.usp_FVN_CustomerMap_Save` with an audited upsert, adds `MES.usp_FVN_CustomerMap_Delete` (safe deactivation, including deactivation of active typed profiles), and adds `MES.usp_FVN_DeliveryCustomerProfile_Delete` (profile deactivation through the audited 142 save procedure). `MES.FVN_CustomerMapAudit` is append-only. Customer/profile history is preserved; no hard delete is performed. See `148_CustomerDeliveryProfile_AdminGuide.md`. This migration adds SQL backend procedures; the WinForms administration screen/menu/permission wiring remains a separate application task.
