@@ -96,7 +96,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// allocation rows as separate result sets.
         /// </summary>
         public DataSet ScanAndAllocate(DeliverySessionContext session, long sessionLineId,
-            string qrPayload, decimal quantity, string actor, string scannerStationCode = null)
+            string qrPayload, decimal quantity, string actor, string scannerStationCode = null,
+            string parsedPartNo = null, string parsedLotNo = null, string parsedOrderNo = null, string pairing = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (session.DeliverySessionId == Guid.Empty)
@@ -126,6 +127,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
                         new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
                         new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
+                        new SqlParameter("@ParsedPartNo", SqlDbType.NVarChar, 100) { Value = (object)parsedPartNo ?? DBNull.Value },
+                        new SqlParameter("@ParsedLotNo", SqlDbType.NVarChar, 120) { Value = (object)parsedLotNo ?? DBNull.Value },
+                        new SqlParameter("@ParsedOrderNo", SqlDbType.NVarChar, 100) { Value = (object)parsedOrderNo ?? DBNull.Value },
+                        new SqlParameter("@Pairing", SqlDbType.VarChar, 20) { Value = (object)pairing ?? DBNull.Value },
                         scanId);
                 });
             }
