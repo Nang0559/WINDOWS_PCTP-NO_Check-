@@ -263,13 +263,35 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             }
 
             foreach (string required in RequiredKeys(RoleNorm))
+            {
                 if (!keys.Contains(required)) errors.Add(where + ": Role " + RoleNorm + " cần trường " + required + ".");
-            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.PoPart && !keys.Contains(LabelKey.OrderNo))
-                errors.Add(where + ": Pairing=PO_PART cần trường OrderNo.");
-            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.Lot && !keys.Contains(LabelKey.LotNo))
-                errors.Add(where + ": Pairing=LOT cần trường LotNo.");
+                CustomerLabelField requiredField = Fields.FirstOrDefault(x => x != null
+                    && string.Equals(x.Key, required, StringComparison.OrdinalIgnoreCase));
+                if (requiredField != null && !requiredField.Required)
+                    errors.Add(where + ": trường " + required + " phải có Required=true.");
+            }
+            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.PoPart)
+            {
+                CustomerLabelField orderField = Fields.FirstOrDefault(x => x != null
+                    && string.Equals(x.Key, LabelKey.OrderNo, StringComparison.OrdinalIgnoreCase));
+                if (orderField == null) errors.Add(where + ": Pairing=PO_PART cần trường OrderNo.");
+                else if (!orderField.Required) errors.Add(where + ": Pairing=PO_PART yêu cầu OrderNo Required=true.");
+            }
+            if (RoleNorm == LabelRole.Customer && pairing == LabelPairing.Lot)
+            {
+                CustomerLabelField lotField = Fields.FirstOrDefault(x => x != null
+                    && string.Equals(x.Key, LabelKey.LotNo, StringComparison.OrdinalIgnoreCase));
+                if (lotField == null) errors.Add(where + ": Pairing=LOT cần trường LotNo.");
+                else if (!lotField.Required) errors.Add(where + ": Pairing=LOT yêu cầu LotNo Required=true.");
+            }
             if (keys.Contains(LabelKey.Counter) != keys.Contains(LabelKey.TemCode))
                 errors.Add(where + ": tem tổng cần khai báo đồng thời Counter và TemCode.");
+            if (keys.Contains(LabelKey.Counter) && keys.Contains(LabelKey.TemCode))
+            {
+                if (!Fields.First(x => x != null && string.Equals(x.Key, LabelKey.Counter, StringComparison.OrdinalIgnoreCase)).Required
+                    || !Fields.First(x => x != null && string.Equals(x.Key, LabelKey.TemCode, StringComparison.OrdinalIgnoreCase)).Required)
+                    errors.Add(where + ": Counter và TemCode phải có Required=true.");
+            }
             if (mode == LabelMode.Fixed)
             {
                 var fixedFields = Fields.Where(x => x != null && x.Start >= 0 && x.Length > 0).OrderBy(x => x.Start).ToList();
