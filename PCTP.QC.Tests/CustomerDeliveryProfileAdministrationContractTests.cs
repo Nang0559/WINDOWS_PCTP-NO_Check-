@@ -135,6 +135,20 @@ namespace PCTP.QC.Tests
             Assert.Contains("_customerNoSql", legacyForm);
             Assert.Contains("_orderTable", legacyForm);
             Assert.Contains("_dockCodeSql", legacyForm);
+            Assert.Contains("CurrentTmpTable", legacyForm);
+            Assert.Contains("CurrentDocQrTable", legacyForm);
+        }
+
+        [Fact]
+        public void Legacy_DOCQR_form_resolves_customer_and_qr_table_from_profile()
+        {
+            string docQr = Read("LegacyYMVNDOCQRCODE.dynamic-customer.source.cs");
+            Assert.DoesNotContain("100002", docQr);
+            Assert.DoesNotContain("100001", docQr);
+            Assert.DoesNotContain("100003", docQr);
+            Assert.Contains("CustomerTableConfig.GetForDelivery", docQr);
+            Assert.Contains("_docQrTable", docQr);
+            Assert.Contains("new GIAOHANGYMN(_customerNo)", docQr);
         }
 
     }
