@@ -127,7 +127,7 @@ BEGIN
                 SELECT TOP(1) @LineOrderNo=NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'')
                 FROM OPENJSON(@LineSourcePayload)
                 WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
-                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO');
+                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO',N'SOPHIEU');
             IF @ParsedOrderNo IS NULL OR @LineOrderNo IS NULL
                 THROW 58349,N'PO_PART label requires OrderNo retained in the delivery line SourcePayload.',1;
             IF @ParsedOrderNo<>@LineOrderNo
