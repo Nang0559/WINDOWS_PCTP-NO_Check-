@@ -27,13 +27,26 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public CustomerDeliveryProfile Resolve(string siteCode, string customerNo,
             string deliveryMode, string orderSource)
         {
+            return ResolveCore(siteCode, customerNo, deliveryMode, orderSource, false);
+        }
+
+        public CustomerDeliveryProfile ResolveAny(string siteCode, string customerNo)
+        {
+            return ResolveCore(siteCode, customerNo, null, null, true);
+        }
+
+        private CustomerDeliveryProfile ResolveCore(string siteCode, string customerNo,
+            string deliveryMode, string orderSource, bool anyProfile)
+        {
             string site = Require(siteCode, nameof(siteCode));
             string customer = Require(customerNo, nameof(customerNo));
-            string mode = Require(deliveryMode, nameof(deliveryMode)).ToUpperInvariant();
-            string source = Require(orderSource, nameof(orderSource)).ToUpperInvariant();
+            string mode = anyProfile ? null : Require(deliveryMode, nameof(deliveryMode)).ToUpperInvariant();
+            string source = anyProfile ? null : Require(orderSource, nameof(orderSource)).ToUpperInvariant();
 
             using (var cn = new SqlConnection(_connectionString))
-            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryCustomerConfig_Resolve", cn)
+            using (var cmd = new SqlCommand(anyProfile
+                ? "MES.usp_FVN_DeliveryCustomerConfig_ResolveAny"
+                : "MES.usp_FVN_DeliveryCustomerConfig_Resolve", cn)
             {
                 CommandType = CommandType.StoredProcedure,
                 CommandTimeout = 60
@@ -41,8 +54,11 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                 cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
-                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = mode;
-                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = source;
+                if (!anyProfile)
+                {
+                    cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = mode;
+                    cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = source;
+                }
                 cn.Open();
 
                 using (var reader = cmd.ExecuteReader(CommandBehavior.SingleRow))
