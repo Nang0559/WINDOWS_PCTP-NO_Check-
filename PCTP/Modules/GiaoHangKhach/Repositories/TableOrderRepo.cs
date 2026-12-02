@@ -44,14 +44,17 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// </summary>
         private readonly IPhieuTmpRepository _phieuTmpRepo;
         private readonly ISiteContext _site;
+        private readonly CustomerConfig _cfg;
 
         public TableOrderRepo(
             PhieuSqlExecutor db,
             IPhieuTmpRepository phieuTmpRepo,
             IIFSRepository ifsRepo = null,
-            ISiteContext site = null)
+            ISiteContext site = null,
+            CustomerConfig cfg = null)
         {
             _site = site ?? AppSettingsSiteContext.Default;
+            _cfg = cfg;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _phieuTmpRepo = phieuTmpRepo ?? throw new ArgumentNullException(nameof(phieuTmpRepo));
             _ifsRepo = ifsRepo ?? IFSRepository.Create();
@@ -227,6 +230,33 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 : "AND (" + string.Join(" OR ", conditions) + ") ";
         }
 
+        private string GetConfiguredOrderTable()
+        {
+            if (_cfg == null || _cfg.Delivery == null)
+                throw new InvalidOperationException("TableOrderRepo chưa nhận CustomerConfig động.");
+            string table = _cfg.Delivery.OrderTable;
+            if (string.IsNullOrWhiteSpace(table))
+                throw new InvalidOperationException("Delivery.OrderTable chưa được cấu hình cho khách hàng " + _cfg.CustomerNo + ".");
+            _db.ValidateTableName(table);
+            return table;
+        }
+
+        private string GetConfiguredCustomerNo()
+        {
+            if (_cfg == null || _cfg.Delivery == null)
+                throw new InvalidOperationException("TableOrderRepo chưa nhận CustomerConfig động.");
+            return string.IsNullOrWhiteSpace(_cfg.Delivery.CustomerNoIFS)
+                ? _cfg.CustomerNo
+                : _cfg.Delivery.CustomerNoIFS.Trim();
+        }
+
+        private string GetConfiguredSpDockCode()
+        {
+            if (_cfg == null || _cfg.Delivery == null || string.IsNullOrWhiteSpace(_cfg.Delivery.DockCodeSP))
+                throw new InvalidOperationException("Delivery.DockCodeSP chưa được cấu hình.");
+            return _cfg.Delivery.DockCodeSP.Trim();
+        }
+
         // ============================================================
         // Load phiếu đang đọc YMVN
         // ============================================================
@@ -281,7 +311,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return _db.LoadData(sqlNormal);
         }
 
-        private const string YmvnCustomerNo = "100002";   // IFS CUSTOMER_NO của YMVN (Purchase_Order_YMVN)
+
 
         // ============================================================
         // Hàng thiếu YMVN
