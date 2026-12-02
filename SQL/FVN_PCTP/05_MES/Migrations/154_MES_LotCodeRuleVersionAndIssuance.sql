@@ -408,7 +408,7 @@ BEGIN
   DECLARE @Site nvarchar(30),@Part nvarchar(100),@Shift nvarchar(20),@PlanLine nvarchar(30),
    @Dept nvarchar(4),@ProdDate date,@PlannedQty decimal(19,6),@LotLine varchar(3),@LotDept varchar(4),
    @Lot char(20),@ItemId5 char(5),@MaterialLotId bigint,@ProductionLotId bigint,@Status varchar(20),
-   @MachineCode nvarchar(40),@ResolvedShift nvarchar(20),@ProductionLotCode nvarchar(120);
+   @MachineCode nvarchar(40),@ResolvedShift nvarchar(20),@ExpectedOutputLotType varchar(12),@ProductionLotCode nvarchar(120);
   SELECT @Site=SiteCode,@Part=ProductPartNo,@Shift=ShiftCode,@PlanLine=ProductionLineCode,
    @Dept=DepartmentCode,@ProdDate=ProductionDate,@PlannedQty=PlannedQty,@Status=Status,
    @LotLine=LotLineCode,@LotDept=DepartmentCode
@@ -417,8 +417,10 @@ BEGIN
   IF @Status NOT IN('RELEASED','RUNNING') THROW 53422,N'Only released/running order can create production LOT.',1;
   IF @GoodQty+@NgQty>@PlannedQty THROW 53426,N'Production output quantity exceeds the order planned quantity.',1;
   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionPartPolicy WHERE SiteCode=@Site AND PartNo=@Part
-   AND IsActive=1 AND OutputLotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END)
-   THROW 53425,N'IsFinishedProduct does not match the configured WIP/FG policy for this part.',1;
+   SET @ExpectedOutputLotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END;
+   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionPartPolicy WHERE SiteCode=@Site AND PartNo=@Part
+    AND IsActive=1 AND OutputLotType=@ExpectedOutputLotType)
+    THROW 53425,N'IsFinishedProduct does not match the configured WIP/FG policy for this part.',1;
   EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
    @ShiftCode=@Shift,@LineCode=@LotLine,@DepartmentCode=@LotDept,@LotNo=@Lot OUTPUT,@ItemId5=@ItemId5 OUTPUT;
   SELECT @MaterialLotId=MaterialLotId FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK)
