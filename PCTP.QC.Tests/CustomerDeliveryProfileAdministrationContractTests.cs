@@ -98,8 +98,8 @@ namespace PCTP.QC.Tests
         {
             string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
             string migration = Read("152_MES_DeliveryOrderSourceTableProvisioning.sql");
-            Assert.Contains("TẠO / KIỂM TRA BẢNG ORDER", profileForm);
-            Assert.Contains("MES.usp_FVN_DeliveryOrderSource_EnsureTable", profileForm);
+            Assert.Contains("KIỂM TRA / DỰNG OBJECT", profileForm);
+            Assert.Contains("MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects", profileForm);
             Assert.Contains("\"TABLE_ORDER\"", profileForm);
             Assert.Contains("CREATE TABLE dbo.", migration);
             Assert.Contains("Oder_no", migration);
@@ -107,6 +107,26 @@ namespace PCTP.QC.Tests
             Assert.Contains("Part_no", migration);
             Assert.Contains("Slgiao", migration);
             Assert.Contains("không nhập dữ liệu PO", profileForm);
+        }
+
+        [Fact]
+        public void Profile_provisioning_covers_all_configured_object_types_with_approved_templates()
+        {
+            string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
+            string migration = Read("153_MES_DeliveryProfileObjectProvisioning.sql");
+            string resolver = Read("CustomerDeliveryProfileResolver.source.cs");
+            Assert.Contains("KIỂM TRA / DỰNG OBJECT", profileForm);
+            Assert.Contains("TmpTableSP", migration);
+            Assert.Contains("TmpTableGiaoDB", migration);
+            Assert.Contains("IfsTableSP", migration);
+            Assert.Contains("DocQRTableGiaoDB", migration);
+            Assert.Contains("MES.usp_FVN_DeliveryOrderSource_EnsureTable", migration);
+            Assert.Contains("CREATE TABLE", migration);
+            Assert.Contains("FVN_IFSPHIEUGIAOHANG", migration);
+            Assert.Contains("ViewTablePrefix", migration);
+            Assert.Contains("DEPRECATED", migration);
+            Assert.Contains("ValidateOptionalIdentifier(options.ViewTablePrefix", resolver);
+            Assert.Contains("Do not create hostname", migration);
         }
 
         [Fact]
