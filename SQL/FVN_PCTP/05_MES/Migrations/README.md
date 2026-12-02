@@ -1028,3 +1028,39 @@ Apply as migration 148 after the existing delivery migrations 143–147 (and aft
 ### Migration 149 - dynamic customer delivery configuration
 
 Apply after 148. Adds `DeliveryConfigJson` to each typed profile key (Site + Customer + MP/SP + OrderSource), an append-only configuration audit, `MES.usp_FVN_DeliveryCustomerConfig_Save`, and the profile resolver `MES.usp_FVN_DeliveryCustomerConfig_Resolve`. It does not seed customer numbers; new customer behavior is stored as profile data. The Customer Delivery Profile screen includes a JSON configuration editor, guarded by the existing `MES.IFS_MAP_CENTER` EDIT Site permission. SQL validates JSON and identifier tokens before saving. Existing profiles are initialized to `{}`; populate and validate each profile before switching runtime callers. This migration alone does not remove the legacy `CustomerTableConfig` registry or route all delivery handlers through the new resolver; that caller cutover remains a separate required step.
+
+Example JSON structure (replace every empty identifier with the customer-approved SQL object name; keep table names in the nested `Delivery` object):
+```json
+{
+  "CustomerName": "Customer display name",
+  "NhaMayMatchPatterns": ["customer-specific plant label"],
+  "Delivery": {
+    "TmpTable": "approved_tmp_table",
+    "IfsTable": "approved_ifs_table",
+    "DocQRTable": "approved_docqr_table",
+    "ViewTablePrefix": "approved_view_prefix",
+    "TmpTableSP": "",
+    "IfsTableSP": "",
+    "DocQRTableSP": "",
+    "TmpTableGiaoDB": "",
+    "IfsTableGiaoDB": "",
+    "DocQRTableGiaoDB": "",
+    "OrderTable": "",
+    "OrderTableGiaoDacBiet": "",
+    "CoGear": false,
+    "CoLoaiSP": false,
+    "DockCodeSP": "",
+    "CustomerNoIFS": "",
+    "LabelDocQR": "",
+    "BatBuocPickChoGiao": false,
+    "CoNhieuNhaMay": false,
+    "AddNmMacDinh": 1,
+    "TenNhaMay": "",
+    "LoadTheoNgay": false,
+    "RequirePoRelNo": true,
+    "CoHoanThanhYMVN": false,
+    "DanhSachAddNm": [1]
+  }
+}
+```
+Do not put SQL expressions in `NhaMayCase` or `DockFilterExpr`; those raw-fragment properties are rejected. Profile flags (RequirePoRelease/Shipment/Pick and AllowGearGrouping) remain in the typed profile columns and are applied by the resolver.
