@@ -248,7 +248,9 @@ BEGIN
  SET @Code=REPLACE(@Code,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @Code=REPLACE(@Code,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
  SET @Code=REPLACE(@Code,N'{PartNo}',@Part); SET @Code=REPLACE(@Code,N'{Site}',@Site);
- IF @T LIKE N'%{Machine}%' AND NULLIF(LTRIM(RTRIM(@MachineCode)),N'') IS NULL\n  THROW 55482,N'The published LOT rule requires a MachineCode, but no active machine mapping was resolved.',1;\n IF @Code LIKE N'%{%' OR @Code LIKE N'%}%' OR LEN(@Code)>120 THROW 55483,N'Generated LOT code invalid/unresolved/too long.',1;
+ IF @T LIKE N'%{Machine}%' AND NULLIF(LTRIM(RTRIM(@MachineCode)),N'') IS NULL
+  THROW 55482,N'The published LOT rule requires a MachineCode, but no active machine mapping was resolved.',1;
+ IF @Code LIKE N'%{%' OR @Code LIKE N'%}%' OR LEN(@Code)>120 THROW 55483,N'Generated LOT code invalid/unresolved/too long.',1;
  INSERT MES.FVN_LotCodeRegistration(SiteCode,PartNo,MaterialLotId,InternalLotNo,LotType,RuleId,RuleVersionId,
   ProductionLotCode,RequestDate,ShiftCode,MachineCode,LotPurposeCode,SequenceNo,RegisteredBy)
  VALUES(@Site,@Part,@MaterialLotId,@Lot,@Kind,@Rule,@Version,@Code,@Date,@ShiftCode,@MachineCode,@LotPurposeCode,@Seq,@Actor);
