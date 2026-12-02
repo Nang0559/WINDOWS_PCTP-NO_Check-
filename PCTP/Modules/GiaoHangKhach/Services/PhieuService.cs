@@ -664,11 +664,7 @@ ORDER BY QrRowId;", cn, tx))
         /// </summary>
         private void DemandLegacyDeliveryWriteAllowed(string operation)
         {
-            if (LatestLoadedDeliverySession != null)
-                throw new InvalidOperationException(
-                    operation + " bị chặn: đơn đang gắn MES Delivery Session " +
-                    LatestLoadedDeliverySession.DeliverySessionId.ToString("D") +
-                    ". Hãy thực hiện scan/preflight/confirm qua MES Delivery Session.");
+            LegacyDeliverySessionWriteGuard.DemandAllowed(LatestLoadedDeliverySession, operation);
         }
 
         private void DemandShippingSite(string action)
