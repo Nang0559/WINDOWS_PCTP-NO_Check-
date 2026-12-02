@@ -30,6 +30,7 @@ public sealed class DeliverySessionLegacyWriteGuardTests
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.session-view.source.cs"));
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock))", source);
+        Assert.Equal(2, source.Split(new[] { "DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock))" }, StringSplitOptions.None).Length - 1);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(XoaDocQRCode))", source);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(LayLaiLotNo))", source);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(NhapLotThuCong))", source);
