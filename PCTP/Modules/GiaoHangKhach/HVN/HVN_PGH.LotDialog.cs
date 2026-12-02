@@ -42,8 +42,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         private void ApplySpModeUi(bool isSP)
         {
             // SP chỉ bỏ phần chọn KHUNG GIỜ.
-            // Không ẩn sidePanel1/tabPaneHVN vì tab HÀ NAM/VĨNH PHÚC
-            // vẫn phải dùng để chọn nhà máy của khách hàng 100001.
+            // Không ẩn sidePanel1/tabPaneHVN vì profile có thể dùng các tab
+            // nhà máy để chọn đúng địa điểm giao hàng.
             if (groupControl1 != null)
             {
                 groupControl1.Visible = !isSP;
