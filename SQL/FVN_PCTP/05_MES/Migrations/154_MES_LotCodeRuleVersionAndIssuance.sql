@@ -160,7 +160,7 @@ CREATE PROCEDURE MES.usp_FVN_LotCodeRule_Preview
 AS
 BEGIN
  SET NOCOUNT ON;
- DECLARE @T nvarchar(300),@F varchar(12),@W tinyint,@C nvarchar(300);
+ DECLARE @T nvarchar(300),@F varchar(12),@W tinyint,@C nvarchar(300),@MachineNo nvarchar(40);
  SELECT @T=FormatTemplate,@F=DateFormat,@W=SequenceWidth FROM MES.FVN_LotCodeRuleVersion
  WHERE RuleVersionId=@RuleVersionId AND RuleStatus IN('DRAFT','PUBLISHED');
  IF @T IS NULL OR @RequestDate IS NULL OR @SequenceNo<1 THROW 55470,N'Rule version/date/sequence invalid.',1;
@@ -180,6 +180,10 @@ BEGIN
  END;
  SET @C=REPLACE(@C,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @C=REPLACE(@C,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@SequenceNo),@W));
+ SET @MachineNo=CASE WHEN TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N'')) IS NOT NULL
+  THEN CONVERT(nvarchar(40),TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N''))))
+  ELSE NULLIF(LTRIM(RTRIM(@MachineCode)),N'') END;
+ SET @C=REPLACE(@C,N'{MachineNo}',ISNULL(@MachineNo,N''));
  SET @C=REPLACE(@C,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @C=REPLACE(@C,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
  SET @C=REPLACE(@C,N'{PartNo}',N'PART'); SET @C=REPLACE(@C,N'{Site}',N'SITE');
@@ -202,7 +206,14 @@ BEGIN
   THROW 55473,N'Only enabled draft rule may be published.',1;
  IF @T NOT LIKE N'%{Date}%' OR @T NOT LIKE N'%{LotSeq}%' THROW 55474,N'Template requires {Date} and {LotSeq}.',1;
  DECLARE @Check nvarchar(300)=@T;
- SET @Check=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@Check,N'{Date}',N''),N'{Shift}',N''),N'{LotSeq}',N''),N'{Machine}',N''),N'{LotPurpose}',N''),N'{PartNo}',N''),N'{Site}',N'');
+ SET @Check=REPLACE(@Check,N'{Date}',N'');
+ SET @Check=REPLACE(@Check,N'{Shift}',N'');
+ SET @Check=REPLACE(@Check,N'{LotSeq}',N'');
+ SET @Check=REPLACE(@Check,N'{Machine}',N'');
+ SET @Check=REPLACE(@Check,N'{MachineNo}',N'');
+ SET @Check=REPLACE(@Check,N'{LotPurpose}',N'');
+ SET @Check=REPLACE(@Check,N'{PartNo}',N'');
+ SET @Check=REPLACE(@Check,N'{Site}',N'');
  IF @Check LIKE N'%{%' OR @Check LIKE N'%}%' THROW 55475,N'Unsupported token in template.',1;
  IF EXISTS(SELECT 1 FROM MES.FVN_LotCodeRuleVersion v JOIN MES.FVN_LotCodeRule r ON r.RuleId=v.RuleId
   WHERE v.RuleStatus='PUBLISHED' AND r.IsEnabled=1 AND r.SiteCode=@SiteCode AND r.LotType=@Kind
@@ -260,7 +271,7 @@ BEGIN
  END;
  DECLARE @Site nvarchar(30),@Part nvarchar(100),@Lot nvarchar(120),@Kind varchar(12),@Date date,
  @Rule bigint,@Version bigint,@T nvarchar(300),@F varchar(12),@W tinyint,@Reset varchar(24),
- @SeqDate date,@Scope nvarchar(300),@Seq bigint,@Code nvarchar(300);
+ @SeqDate date,@Scope nvarchar(300),@Seq bigint,@Code nvarchar(300),@MachineNo nvarchar(40);
  SELECT @Site=SiteCode,@Part=PartNo,@Lot=LotNo,@Kind=LotType,@Date=ISNULL(@RequestDate,ManufacturedDate)
  FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK) WHERE MaterialLotId=@MaterialLotId;
  IF @Site IS NULL THROW 55479,N'MaterialLotId not found.',1;
@@ -303,10 +314,14 @@ BEGIN
  END;
  SET @Code=REPLACE(@Code,N'{Shift}',ISNULL(@ShiftCode,N''));
  SET @Code=REPLACE(@Code,N'{LotSeq}',RIGHT(REPLICATE('0',@W)+CONVERT(varchar(20),@Seq),@W));
+ SET @MachineNo=CASE WHEN TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N'')) IS NOT NULL
+  THEN CONVERT(nvarchar(40),TRY_CONVERT(bigint,NULLIF(LTRIM(RTRIM(@MachineCode)),N''))))
+  ELSE NULLIF(LTRIM(RTRIM(@MachineCode)),N'') END;
+ SET @Code=REPLACE(@Code,N'{MachineNo}',ISNULL(@MachineNo,N''));
  SET @Code=REPLACE(@Code,N'{Machine}',ISNULL(@MachineCode,N''));
  SET @Code=REPLACE(@Code,N'{LotPurpose}',ISNULL(@LotPurposeCode,''));
  SET @Code=REPLACE(@Code,N'{PartNo}',@Part); SET @Code=REPLACE(@Code,N'{Site}',@Site);
- IF @T LIKE N'%{Machine}%' AND NULLIF(LTRIM(RTRIM(@MachineCode)),N'') IS NULL
+ IF (@T LIKE N'%{Machine}%' OR @T LIKE N'%{MachineNo}%') AND NULLIF(LTRIM(RTRIM(@MachineCode)),N'') IS NULL
   THROW 55482,N'The published LOT rule requires a MachineCode, but no active machine mapping was resolved.',1;
  IF @Code LIKE N'%{%' OR @Code LIKE N'%}%' OR LEN(@Code)>120 THROW 55483,N'Generated LOT code invalid/unresolved/too long.',1;
  INSERT MES.FVN_LotCodeRegistration(SiteCode,PartNo,MaterialLotId,InternalLotNo,LotType,RuleId,RuleVersionId,
