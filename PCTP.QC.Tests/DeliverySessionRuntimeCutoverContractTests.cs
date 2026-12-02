@@ -12,6 +12,10 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         string loader = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuLoadService.session-load.source.cs"));
         Assert.Contains("_sessionCoordinator.Create(", loader);
         Assert.Contains("result.DeliverySession = session", loader);
+        string presenter = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuPresenter.session-view.source.cs"));
+        Assert.Contains("LatestLoadedDeliverySession", presenter);
+        Assert.Contains("never fall back to a hostname TMP", presenter);
+        Assert.Contains("else if (!_c.IsMayBanQR)", presenter);
         Assert.Contains("_sessionCoordinator.LoadReadModel(session)", loader);
         Assert.Contains("result.IsQr", loader);
         Assert.Contains("context.SuppressDeliverySessionCreation", loader);
