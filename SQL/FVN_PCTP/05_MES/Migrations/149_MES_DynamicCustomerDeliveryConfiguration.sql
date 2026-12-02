@@ -142,6 +142,30 @@ BEGIN
         THROW 58310,N'Không có customer delivery profile đang hoạt động cho Site/Customer/Mode/Source này.',1;
 END;
 GO
+
+IF OBJECT_ID(N'MES.usp_FVN_DeliveryCustomerConfig_ResolveAny',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryCustomerConfig_ResolveAny AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_DeliveryCustomerConfig_ResolveAny
+    @SiteCode nvarchar(30),
+    @CustomerNo nvarchar(30)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP(1) p.SiteCode,p.CustomerNo,c.ShortName,p.DeliveryMode,p.OrderSource,
+           p.PartMappingPolicy,p.LabelProfile,p.RequirePoRelease,p.RequireShipment,
+           p.RequirePick,p.AllowGearGrouping,p.DeliveryConfigJson
+    FROM MES.FVN_DeliveryCustomerProfile p
+    INNER JOIN MES.FVN_CustomerMap c
+      ON c.SiteCode=p.SiteCode AND c.CustomerNo=p.CustomerNo AND c.IsActive=1
+    WHERE p.SiteCode=@SiteCode AND p.CustomerNo=@CustomerNo AND p.IsActive=1
+    ORDER BY CASE p.DeliveryMode WHEN 'MP' THEN 0 ELSE 1 END,
+             CASE p.OrderSource WHEN 'IFS' THEN 0 WHEN 'UPLOAD' THEN 1 WHEN 'TABLE_ORDER' THEN 2 ELSE 3 END;
+    IF @@ROWCOUNT=0
+        THROW 58313,N'Khách hàng chưa có Delivery Profile hoạt động tại Site này.',1;
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='149')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('149',N'Dynamic customer delivery configuration JSON and resolver');
