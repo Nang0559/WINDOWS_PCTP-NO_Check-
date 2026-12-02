@@ -9,8 +9,8 @@ namespace PCTP.Modules.GiaoHangKhach.OrderLoading.Category
     /// Lọc MP/SP theo DockCode cấu hình.
     /// IFS hiện tại trả DOCK_CODE dưới alias TRUYEN; một số luồng/table
     /// có thể trả DOCKCODE hoặc DOCK_CODE trực tiếp, dữ liệu legacy dùng CUA.
-    /// Ưu tiên cột phản ánh DOCK_CODE thật để điều kiện SP của 100001
-    /// thực hiện đúng: DOCK_CODE = cfg.Delivery.DockCodeSP (HVN).
+    /// Ưu tiên cột phản ánh DOCK_CODE thật để điều kiện SP theo cấu hình
+    /// của profile thực hiện đúng: DOCK_CODE = cfg.Delivery.DockCodeSP.
     /// </summary>
     public class DockCodeRowCategoryFilter : IRowCategoryFilter
     {
