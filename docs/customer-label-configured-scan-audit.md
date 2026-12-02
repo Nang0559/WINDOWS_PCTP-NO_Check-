@@ -19,6 +19,18 @@ Branch: `fix/customer-label-scan-routing`
 
 The legacy forms are not deleted because they still contain legacy delivery/printing functions and their full removal requires confirming all menu and historical workflow dependencies. The configured-profile guard prevents those fixed parsers from silently handling new customer labels.
 
+## Direct legacy-form review
+
+Reviewed the actual source files (not only commit messages):
+
+- `YMVNDOCQRCODE.cs` calls `CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(...)` in its customer constructor.
+- `GIAOHANGYMN.cs` calls the same guard in its customer constructor.
+- `YAMAHAQRCDE_SP.cs` calls the same guard in its customer constructor.
+- `HVN_PGH.DocQrUi.cs` reads configured display text and wires UI; it does not parse the customer QR payload.
+- `SubForm/FormGhepLotThuCong.cs` is a manual stock LOT merge/print utility. It accepts the legacy 4-field stock LOT QR, looks up the stored LOT in `STOCKTP`, checks stock, groups LOTs for the same YMVN Gear, and prints through the existing merge procedure. It is not a customer delivery-label scanner, so keeping it is consistent with routing customer scans to MES Session.
+
+Important boundary: the manual merge utility still derives Gear from stored production LOT character 13 (`text[12]`). This is independent of `Delivery.Labels.GearPosition`, which configures parsing of a customer's external label. Keep this legacy LOT offset only while the internal production LOT contract continues to define Gear at character 13. If internal LOT layout itself becomes configurable, this utility and all stock LOT consumers must be migrated together.
+
 ## SQL deployment
 
 Apply migrations in order:
