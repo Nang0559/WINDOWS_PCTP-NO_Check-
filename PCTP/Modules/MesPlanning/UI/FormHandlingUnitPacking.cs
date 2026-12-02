@@ -213,7 +213,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 using (var report = new HandlingUnitLabelReport())
                 {
                     report.DataSource = table;
-                    report.ShowPreviewDialog();
+                    new ReportPrintTool(report).ShowPreviewDialog();
                 }
             }
             catch (Exception ex) { ShowError(ex); }
@@ -256,11 +256,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 Margins = new System.Drawing.Printing.Margins(20, 20, 10, 10);
                 var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new Font("Arial", 16, FontStyle.Bold), LocationF = new PointF(20, 10), SizeF = new SizeF(500, 35) };
                 detail.Controls.Add(title);
-                AddLabel(detail, "Mã hàng: [PartNo]", 20, 55, 500, 35, 13, true);
-                AddLabel(detail, "Mã lô sản xuất: [ProductionLotCode]", 20, 95, 500, 35, 13, true);
-                AddLabel(detail, "LotNo nội bộ: [InternalLotNo]", 20, 135, 500, 35, 11, true);
-                AddLabel(detail, "Số lượng: [PackedQty]", 20, 175, 500, 35, 13, true);
-                AddLabel(detail, "Container: [ContainerCode]", 20, 215, 500, 30, 10, false);
+                AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20, 55, 500, 35, 13, true);
+                AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20, 95, 500, 35, 13, true);
+                AddFieldLabel(detail, "LotNo nội bộ: ", "InternalLotNo", 20, 135, 500, 35, 11, true);
+                AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20, 175, 500, 35, 13, true);
+                AddFieldLabel(detail, "Container: ", "ContainerCode", 20, 215, 500, 30, 10, false);
                 var qr = new XRBarCode
                 {
                     LocationF = new PointF(150, 260), SizeF = new SizeF(220, 150),
@@ -271,9 +271,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 detail.Controls.Add(qr);
             }
 
-            private static void AddLabel(DetailBand band, string text, float x, float y, float w, float h, float size, bool bold)
+            private static void AddFieldLabel(DetailBand band, string prefix, string column, float x, float y, float w, float h, float size, bool bold)
             {
-                var label = new XRLabel { Text = text, LocationF = new PointF(x, y), SizeF = new SizeF(w, h), Font = new Font("Arial", size, bold ? FontStyle.Bold : FontStyle.Regular), Multiline = true };
+                var label = new XRLabel { LocationF = new PointF(x, y), SizeF = new SizeF(w, h), Font = new Font("Arial", size, bold ? FontStyle.Bold : FontStyle.Regular), Multiline = true };
+                label.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
                 band.Controls.Add(label);
             }
         }
