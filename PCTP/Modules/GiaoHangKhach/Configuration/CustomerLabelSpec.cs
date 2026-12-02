@@ -192,6 +192,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 if (mode == LabelMode.Fixed && (fld.Start < 0 || fld.Length <= 0)) errors.Add(fw + ": FIXED cần Start >= 0 và Length > 0.");
                 if (!string.IsNullOrWhiteSpace(fld.Format) && !IsDateType(fld.Type))
                     errors.Add(fw + ": Format chỉ dùng cho Type DATE.");
+                if (IsDateType(fld.Type) && string.IsNullOrWhiteSpace(fld.Format))
+                    errors.Add(fw + ": Type DATE cần Format nhận vào rõ ràng.");
             }
 
             foreach (string required in RequiredKeys(RoleNorm))
