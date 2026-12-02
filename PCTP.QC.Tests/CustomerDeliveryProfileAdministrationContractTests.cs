@@ -48,9 +48,9 @@ namespace PCTP.QC.Tests
         public void Typed_profile_form_exposes_add_edit_and_logical_delete()
         {
             string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
-            Assert.Contains("Button(\\"THÊM\\"", profileForm);
-            Assert.Contains("Button(\\"SỬA\\"", profileForm);
-            Assert.Contains("Button(\\"XÓA / NGƯNG\\"", profileForm);
+            Assert.Contains("Button(\"THÊM\"", profileForm);
+            Assert.Contains("Button(\"SỬA\"", profileForm);
+            Assert.Contains("Button(\"XÓA / NGƯNG\"", profileForm);
             Assert.Contains("SaveDeliveryCustomerProfile", profileForm);
             Assert.Contains("DeleteDeliveryCustomerProfile", profileForm);
         }
