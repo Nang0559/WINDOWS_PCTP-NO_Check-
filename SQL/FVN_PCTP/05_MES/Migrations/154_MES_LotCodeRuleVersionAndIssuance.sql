@@ -234,8 +234,9 @@ BEGIN
  BEGIN
   SELECT @ProductionLotCode=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
   COMMIT;
-  SELECT MaterialLotId,@ProductionLotCode ProductionLotCode,RuleVersionId,SequenceNo
-   FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId; RETURN;
+  IF @ReturnResult=1 SELECT MaterialLotId,@ProductionLotCode ProductionLotCode,RuleVersionId,SequenceNo
+   FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
+  RETURN;
  END;
  DECLARE @Site nvarchar(30),@Part nvarchar(100),@Lot nvarchar(120),@Kind varchar(12),@Date date,
  @Rule bigint,@Version bigint,@T nvarchar(300),@F varchar(12),@W tinyint,@Reset varchar(24),
