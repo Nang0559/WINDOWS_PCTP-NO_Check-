@@ -35,6 +35,12 @@
     <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/IfsMapCenterRepository.cs" Link="IfsMapCenterRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Configuration/CustomerDeliveryProfileResolver.cs" Link="CustomerDeliveryProfileResolver.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/GiaoHangKhachFactory.cs" Link="GiaoHangKhachFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Main_APP.cs" Link="Main_APP.customer-picker.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/FormDeliveryCustomerPicker.cs" Link="FormDeliveryCustomerPicker.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.customer-picker.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
