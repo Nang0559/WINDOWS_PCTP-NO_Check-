@@ -685,6 +685,22 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public string FormatName { get; private set; }
         public string Role { get; private set; }
         public string Pairing { get; private set; }
+
+        /// <summary>
+        /// Cách ghép tem khách thực tế, là nguồn duy nhất cho engine, MES Session và label tester.
+        /// AUTO (profile cũ) suy ra từ OrderNo: có OrderNo thì PO_PART, không thì LOT.
+        /// Giá trị không hỗ trợ được trả nguyên để nơi gọi từ chối, không âm thầm coi là LOT.
+        /// </summary>
+        public string EffectivePairing
+        {
+            get
+            {
+                if (Pairing == LabelPairing.Auto)
+                    return Has(LabelKey.OrderNo) ? LabelPairing.PoPart : LabelPairing.Lot;
+                return Pairing;
+            }
+        }
+
         public IDictionary<string, string> Values { get { return _values; } }
 
         public bool IsRole(string role)

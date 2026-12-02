@@ -293,10 +293,12 @@ namespace PCTP.Modules.IfsSync
                             else
                                 route = "FCC/MP — ScanFCC";
                         }
-                        else if (string.Equals((label.Pairing ?? LabelPairing.Auto).Trim(), LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase))
+                        else if (label.EffectivePairing == LabelPairing.PoPart)
                             route = "CUSTOMER — PO_PART / ScanTemYamaha";
-                        else
+                        else if (label.EffectivePairing == LabelPairing.Lot)
                             route = "CUSTOMER — LOT / ScanHVN";
+                        else
+                            route = "CUSTOMER — Pairing không hỗ trợ: " + label.EffectivePairing;
 
                         int qty;
                         bool qtyOk = label.TryGetInt(LabelKey.Qty, out qty) && qty > 0;

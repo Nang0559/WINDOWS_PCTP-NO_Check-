@@ -143,9 +143,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string orderNo = null;
             if (parsed != null)
             {
-                pairing = string.Equals(parsed.Pairing, LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase)
-                    || (string.Equals(parsed.Pairing, LabelPairing.Auto, StringComparison.OrdinalIgnoreCase) && parsed.Has(LabelKey.OrderNo))
-                    ? LabelPairing.PoPart : LabelPairing.Lot;
+                pairing = parsed.EffectivePairing;
                 if (pairing == LabelPairing.PoPart) orderNo = parsed.Get(LabelKey.OrderNo);
                 else
                 {
@@ -176,9 +174,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (!label.IsRole(LabelRole.Customer))
                 throw new InvalidOperationException("MES Delivery Session chỉ nhận tem CUSTOMER hoặc QR Handling Unit FVN-HU.");
 
-            string effectivePairing = string.Equals(label.Pairing, LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase)
-                || (string.Equals(label.Pairing, LabelPairing.Auto, StringComparison.OrdinalIgnoreCase) && label.Has(LabelKey.OrderNo))
-                ? LabelPairing.PoPart : LabelPairing.Lot;
+            string effectivePairing = label.EffectivePairing;
+            if (effectivePairing != LabelPairing.PoPart && effectivePairing != LabelPairing.Lot)
+                throw new InvalidOperationException("Pairing khách hàng không được hỗ trợ: " + effectivePairing);
             if (effectivePairing == LabelPairing.PoPart && !label.Has(LabelKey.OrderNo))
                 throw new InvalidOperationException("Pairing=PO_PART nhưng tem thiếu OrderNo.");
             if (effectivePairing == LabelPairing.Lot && !label.Has(LabelKey.LotNo))

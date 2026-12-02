@@ -128,10 +128,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
 
             // Pairing is declared by the profile. AUTO only preserves old saved profiles.
-            string pairing = (label.Pairing ?? LabelPairing.Auto).Trim().ToUpperInvariant();
-            bool poPart = pairing == LabelPairing.PoPart
-                || (pairing == LabelPairing.Auto && label.Has(LabelKey.OrderNo));
-            if (poPart)
+            string pairing = label.EffectivePairing;
+            if (pairing == LabelPairing.PoPart)
             {
                 if (!label.Has(LabelKey.OrderNo))
                     return ScanResult.Fail("Pairing=PO_PART nhưng tem thiếu OrderNo.");
@@ -140,7 +138,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     return ScanResult.Fail("Số lượng trên tem khách không hợp lệ.");
                 return ScanTemYamaha(label.Get(LabelKey.PartNo), label.Get(LabelKey.OrderNo), qty);
             }
-            if (pairing == LabelPairing.Lot || pairing == LabelPairing.Auto)
+            if (pairing == LabelPairing.Lot)
             {
                 if (!label.Has(LabelKey.LotNo))
                     return ScanResult.Fail("Pairing=LOT nhưng tem thiếu LotNo.");

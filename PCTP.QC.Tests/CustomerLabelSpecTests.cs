@@ -508,4 +508,25 @@ public sealed class CustomerLabelSpecTests
         spec.Samples.Add(new CustomerLabelSample { Raw = "LOT-1:PART-9:X:5", ExpectedFormat = "HVN", AsOf = new System.DateTime(2019, 6, 1) });
         Assert.Empty(spec.Validate());
     }
+
+    [Fact]
+    public void EffectivePairing_ExplicitValueWins_AndAutoFollowsOrderNo()
+    {
+        var withOrder = new ParsedLabel("X", LabelRole.Customer,
+            new Dictionary<string, string> { { LabelKey.OrderNo, "12345" }, { LabelKey.LotNo, "L1" } }, LabelPairing.Auto);
+        Assert.Equal(LabelPairing.PoPart, withOrder.EffectivePairing);
+
+        var noOrder = new ParsedLabel("X", LabelRole.Customer,
+            new Dictionary<string, string> { { LabelKey.LotNo, "L1" } }, LabelPairing.Auto);
+        Assert.Equal(LabelPairing.Lot, noOrder.EffectivePairing);
+
+        // Khai báo tường minh thắng việc có OrderNo hay không.
+        var explicitLot = new ParsedLabel("X", LabelRole.Customer,
+            new Dictionary<string, string> { { LabelKey.OrderNo, "12345" }, { LabelKey.LotNo, "L1" } }, " lot ");
+        Assert.Equal(LabelPairing.Lot, explicitLot.EffectivePairing);
+
+        // Giá trị lạ không bị coi là LOT.
+        var unknown = new ParsedLabel("X", LabelRole.Customer, new Dictionary<string, string>(), "FOO");
+        Assert.Equal("FOO", unknown.EffectivePairing);
+    }
 }
