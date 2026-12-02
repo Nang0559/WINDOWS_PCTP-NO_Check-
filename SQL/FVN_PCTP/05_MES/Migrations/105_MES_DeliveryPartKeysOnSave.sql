@@ -18,8 +18,8 @@ IF OBJECT_ID(N'dbo.FVN_LUUPHIEUGIAOHANG', N'U') IS NULL
     THROW 55463, 'Delivery table or migration-100 LOT resolver is missing.', 1;
 GO
 
-/* SQL Server 2016 SP1+ supports CREATE OR ALTER; this keeps IntelliSense and
-   deployment compilation aware of the procedure before the trigger/backfill. */
+/* SQL Server 2016 RTM compatible: create stub only when missing, then ALTER;
+   this keeps compilation aware of the procedure before the trigger/backfill. */
 IF OBJECT_ID(N'MES.usp_FVN_DeliveryPartKey_Resolve',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_DeliveryPartKey_Resolve AS RETURN 0;');
 GO
