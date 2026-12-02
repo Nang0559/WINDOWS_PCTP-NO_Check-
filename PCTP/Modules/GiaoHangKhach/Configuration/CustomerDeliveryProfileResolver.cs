@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PCTP.Shared.Models;
 using PCTP.Infrastructure.Security;
 
@@ -148,6 +149,7 @@ THEN 1 ELSE 0 END;", cn))
             };
             string json = row["DeliveryConfigJson"] == DBNull.Value ? null : Convert.ToString(row["DeliveryConfigJson"]);
             if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}") return config;
+            json = NormalizeConfigJson(json, customerNo);
             CustomerDeliveryRuntimeConfig runtime;
             try { runtime = JsonConvert.DeserializeObject<CustomerDeliveryRuntimeConfig>(json); }
             catch (JsonException ex) { throw new InvalidOperationException("DeliveryConfigJson không đúng cấu trúc runtime của khách " + customerNo + ".", ex); }
@@ -233,6 +235,10 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                         throw new InvalidOperationException(
                             "Delivery Profile đã khai báo nhưng chưa có DeliveryConfigJson. Hãy cấu hình JSON trong màn hình Customer Delivery Profile.");
 
+                    // Adapter naming: tên bảng vật lý để trống trong profile được adapter suy ra theo quy ước.
+                    // JSON đã chuẩn hóa cũng là JSON đưa vào preflight/provisioning, nên SQL luôn thấy đủ tên.
+                    json = NormalizeConfigJson(json, Convert.ToString(reader["CustomerNo"]));
+
                     CustomerDeliveryRuntimeConfig runtime;
                     try { runtime = JsonConvert.DeserializeObject<CustomerDeliveryRuntimeConfig>(json); }
                     catch (JsonException ex)
@@ -315,6 +321,41 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                 cmd.Parameters.Add("@Provision", SqlDbType.Bit).Value = provision;
                 cmd.ExecuteNonQuery();
             }
+        }
+
+        /// <summary>
+        /// Fills blank core physical table names (TmpTable/IfsTable/DocQRTable/ViewTablePrefix) in the
+        /// Delivery object using DeliveryPhysicalObjectNaming. Explicit names are never changed.
+        /// Returns the input unchanged when nothing is missing, when the JSON has no Delivery object,
+        /// or when a managed key has a non-string value (the normal validators report that).
+        /// </summary>
+        public static string NormalizeConfigJson(string json, string customerNo)
+        {
+            if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}") return json;
+            JObject root;
+            try { root = JObject.Parse(json); }
+            catch (JsonException) { return json; }
+            JObject delivery = root["Delivery"] as JObject;
+            if (delivery == null) return json;
+
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string key in DeliveryPhysicalObjectNaming.ManagedKeys)
+            {
+                JProperty property = delivery.Property(key, StringComparison.OrdinalIgnoreCase);
+                if (property == null || property.Value.Type == JTokenType.Null) continue;
+                if (property.Value.Type != JTokenType.String) return json;
+                values[key] = (string)property.Value;
+            }
+
+            IList<string> filled = DeliveryPhysicalObjectNaming.FillMissing(values, customerNo);
+            if (filled.Count == 0) return json;
+            foreach (string key in filled)
+            {
+                JProperty property = delivery.Property(key, StringComparison.OrdinalIgnoreCase);
+                if (property != null) property.Value = values[key];
+                else delivery.Add(key, values[key]);
+            }
+            return root.ToString(Formatting.None);
         }
 
         private static void Validate(GiaoHangKhachCustomerOptions options)

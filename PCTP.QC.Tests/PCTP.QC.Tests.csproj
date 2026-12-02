@@ -56,6 +56,7 @@
     <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/IfsMapCenterRepository.cs" Link="IfsMapCenterRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Configuration/CustomerDeliveryProfileResolver.cs" Link="CustomerDeliveryProfileResolver.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/DeliveryPhysicalObjectNaming.cs" Link="DeliveryPhysicalObjectNaming.source.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/GiaoHangKhachFactory.cs" Link="GiaoHangKhachFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/TableOrderRepo.cs" Link="TableOrderRepo.dynamic-customer.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.cs" Link="LegacyGIAOHANGYMN.dynamic-customer.source.cs" CopyToOutputDirectory="PreserveNewest" />

@@ -271,9 +271,15 @@ namespace PCTP.Modules.IfsSync
                             if (root["Delivery"] == null)
                                 throw new InvalidOperationException("JSON phải có object Delivery.");
 
+                            // Adapter naming: tên bảng lõi để trống được suy ra theo quy ước trước khi lưu/dựng,
+                            // và JSON đã điền được hiện lại trong editor để người quản trị thấy đúng tên sẽ dùng.
+                            string configJson = PCTP.Modules.GiaoHangKhach.Configuration.CustomerDeliveryProfileResolver
+                                .NormalizeConfigJson(editor.Text.Trim(), _customerNo);
+                            editor.Text = JObject.Parse(configJson).ToString(Newtonsoft.Json.Formatting.Indented);
+
                             // Persist the exact JSON being provisioned, so SQL and the saved profile
                             // cannot diverge if the administrator closes the editor afterward.
-                            _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, editor.Text.Trim());
+                            _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, configJson);
 
                             string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
                                 ? null : ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString;
@@ -289,7 +295,7 @@ namespace PCTP.Modules.IfsSync
                                 command.Parameters.Add("@CustomerNo", System.Data.SqlDbType.NVarChar, 30).Value = _customerNo;
                                 command.Parameters.Add("@DeliveryMode", System.Data.SqlDbType.VarChar, 10).Value = mode;
                                 command.Parameters.Add("@OrderSource", System.Data.SqlDbType.VarChar, 20).Value = source;
-                                command.Parameters.Add("@DeliveryConfigJson", System.Data.SqlDbType.NVarChar, -1).Value = editor.Text.Trim();
+                                command.Parameters.Add("@DeliveryConfigJson", System.Data.SqlDbType.NVarChar, -1).Value = configJson;
                                 string actor = PCTP.Security.UserSession.Current == null
                                     ? Environment.UserName : PCTP.Security.UserSession.Current.ActorCode;
                                 command.Parameters.Add("@Actor", System.Data.SqlDbType.NVarChar, 128).Value =
@@ -322,7 +328,7 @@ namespace PCTP.Modules.IfsSync
                     footer.Controls.Add(cancel);
                     dialog.Controls.Add(editor);
                     dialog.Controls.Add(footer);
-                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 44, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "Lưu JSON rồi dùng KIỂM TRA / DỰNG OBJECT để cấp phát các bảng TMP, snapshot IFS, DOCQR và bảng nguồn theo schema MES đã duyệt. Không chạy SQL từ JSON. Bảng nguồn mới tạo chưa có dữ liệu PO. ViewTablePrefix là cấu hình legacy theo máy, không còn tạo bảng hostname." });
+                    dialog.Controls.Add(new LabelControl { Dock = DockStyle.Top, Height = 70, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Text = "Lưu JSON rồi dùng KIỂM TRA / DỰNG OBJECT để cấp phát các bảng TMP, snapshot IFS, DOCQR và bảng nguồn theo schema MES đã duyệt. Không chạy SQL từ JSON. Bảng nguồn mới tạo chưa có dữ liệu PO. ViewTablePrefix là cấu hình legacy theo máy, không còn tạo bảng hostname. Để trống TmpTable, IfsTable, DocQRTable, ViewTablePrefix: adapter tự đặt tên theo quy ước <TIỀN TỐ>_<MÃ KHÁCH>; tên đã khai (khách legacy) luôn được giữ nguyên." });
                     dialog.AcceptButton = save;
                     dialog.CancelButton = cancel;
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
