@@ -421,7 +421,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sql =
                 "SELECT DISTINCT " +
                 "    CONVERT(VARCHAR(8), NgayGiao, 108) AS TIMES " +
-                `FROM [${GetConfiguredOrderTable()}] ` +
+                $"FROM [{GetConfiguredOrderTable()}] " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 "ORDER BY TIMES";
 
