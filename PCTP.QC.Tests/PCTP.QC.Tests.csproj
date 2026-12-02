@@ -33,6 +33,10 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/149_MES_DynamicCustomerDeliveryConfiguration.sql" Link="149_MES_DynamicCustomerDeliveryConfiguration.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/152_MES_DeliveryOrderSourceTableProvisioning.sql" Link="152_MES_DeliveryOrderSourceTableProvisioning.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/153_MES_DeliveryProfileObjectProvisioning.sql" Link="153_MES_DeliveryProfileObjectProvisioning.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/154_MES_LotCodeRuleVersionAndIssuance.sql" Link="154_MES_LotCodeRuleVersionAndIssuance.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormLotCodeRuleAdmin.cs" Link="FormLotCodeRuleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/LotCodeRuleRepository.cs" Link="LotCodeRuleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormIfsMapCenter.cs" Link="FormIfsMapCenter.lot-rule.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/142_ProfileMapping_Worksheet.sql" Link="142_ProfileMapping_Worksheet.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormCustomerIfsMap.cs" Link="FormCustomerIfsMap.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormDeliveryCustomerProfile.cs" Link="FormDeliveryCustomerProfile.source.cs" CopyToOutputDirectory="PreserveNewest" />
