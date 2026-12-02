@@ -68,6 +68,18 @@ BEGIN
   CONSTRAINT UQ_FVN_LotCodeReg_Code UNIQUE(SiteCode,ProductionLotCode));
 END;
 GO
+IF COL_LENGTH(N'MES.FVN_ProductionLot',N'LotPurposeCode') IS NULL
+BEGIN
+ ALTER TABLE MES.FVN_ProductionLot ADD LotPurposeCode varchar(3) NOT NULL
+  CONSTRAINT DF_FVN_ProductionLot_LotPurposeCode DEFAULT('1') WITH VALUES;
+END;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ProductionLot_LotPurposeCode'
+              AND parent_object_id=OBJECT_ID(N'MES.FVN_ProductionLot'))
+ ALTER TABLE MES.FVN_ProductionLot ADD CONSTRAINT CK_FVN_ProductionLot_LotPurposeCode
+  CHECK(LotPurposeCode IN('1','2','3'));
+GO
+
 IF OBJECT_ID(N'MES.vw_FVN_LotCodeRuleAdmin',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_LotCodeRuleAdmin;
 GO
 CREATE VIEW MES.vw_FVN_LotCodeRuleAdmin AS
@@ -345,23 +357,97 @@ AFTER INSERT AS
 BEGIN
  SET NOCOUNT ON;
  DECLARE @Id bigint,@Site nvarchar(30),@Shift nvarchar(20),@Line varchar(3),@Dept varchar(4),
- @Machine nvarchar(40),@Date date,@Actor nvarchar(100),@Code nvarchar(120);
+ @Machine nvarchar(40),@Date date,@Purpose varchar(3),@Actor nvarchar(100),@Code nvarchar(120);
  DECLARE c CURSOR LOCAL FAST_FORWARD FOR
- SELECT i.MaterialLotId,i.SiteCode,o.ShiftCode,o.LotLineCode,o.DepartmentCode,o.ProductionDate,ISNULL(i.CreatedBy,N'MES')
+ SELECT i.MaterialLotId,i.SiteCode,o.ShiftCode,o.LotLineCode,o.DepartmentCode,o.ProductionDate,
+        i.LotPurposeCode,ISNULL(i.CreatedBy,N'MES')
  FROM inserted i JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=i.ProductionOrderId;
- OPEN c; FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Actor;
+ OPEN c; FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Purpose,@Actor;
  WHILE @@FETCH_STATUS=0
  BEGIN
   SELECT @Machine=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@Line AND DepartmentCode=@Dept AND IsActive=1;
   EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=@Shift,
-   @MachineCode=@Machine,@LotPurposeCode='1',@Actor=@Actor,@RequireRule=0,@ReturnResult=0,@ProductionLotCode=@Code OUTPUT;
+   @MachineCode=@Machine,@LotPurposeCode=@Purpose,@Actor=@Actor,@RequireRule=0,@ReturnResult=0,@ProductionLotCode=@Code OUTPUT;
   SET @Machine=NULL; SET @Code=NULL;
-  FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Actor;
+  FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Purpose,@Actor;
  END;
  CLOSE c; DEALLOCATE c;
 END;
 GO
+/* Extend the established production LOT creation contract with the 1/2/3 purpose and return both identifiers.
+   Existing callers remain compatible because the new parameter is optional and appended. */
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionLot_Create
+ @ProductionOrderId bigint,@ProducedAtUtc datetime2(3),@GoodQty decimal(19,6),
+ @NgQty decimal(19,6),@IsFinishedProduct bit,@CreatedBy nvarchar(100),@LotPurposeCode varchar(3)='1'
+AS
+BEGIN
+ SET NOCOUNT ON; SET XACT_ABORT ON;
+ IF @GoodQty<=0 OR @NgQty<0 THROW 53420,N'GoodQty must be positive and NgQty cannot be negative.',1;
+ IF @LotPurposeCode NOT IN('1','2','3') THROW 55493,N'LotPurposeCode must be 1 (normal), 2 (repair), or 3 (special).',1;
+ BEGIN TRY
+  BEGIN TRANSACTION;
+  DECLARE @Site nvarchar(30),@Part nvarchar(100),@Shift nvarchar(20),@PlanLine nvarchar(30),
+   @Dept nvarchar(4),@ProdDate date,@PlannedQty decimal(19,6),@LotLine varchar(3),@LotDept varchar(4),
+   @Lot char(20),@ItemId5 char(5),@MaterialLotId bigint,@ProductionLotId bigint,@Status varchar(20),
+   @MachineCode nvarchar(40),@ProductionLotCode nvarchar(120);
+  SELECT @Site=SiteCode,@Part=ProductPartNo,@Shift=ShiftCode,@PlanLine=ProductionLineCode,
+   @Dept=DepartmentCode,@ProdDate=ProductionDate,@PlannedQty=PlannedQty,@Status=Status,
+   @LotLine=LotLineCode,@LotDept=DepartmentCode
+  FROM MES.FVN_ProductionOrder WITH(UPDLOCK,HOLDLOCK) WHERE ProductionOrderId=@ProductionOrderId;
+  IF @Site IS NULL THROW 53421,N'Production order not found.',1;
+  IF @Status NOT IN('RELEASED','RUNNING') THROW 53422,N'Only released/running order can create production LOT.',1;
+  IF @GoodQty+@NgQty>@PlannedQty THROW 53426,N'Production output quantity exceeds the order planned quantity.',1;
+  IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionPartPolicy WHERE SiteCode=@Site AND PartNo=@Part
+   AND IsActive=1 AND OutputLotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END)
+   THROW 53425,N'IsFinishedProduct does not match the configured WIP/FG policy for this part.',1;
+  EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
+   @ShiftCode=@Shift,@LineCode=@LotLine,@DepartmentCode=@LotDept,@LotNo=@Lot OUTPUT,@ItemId5=@ItemId5 OUTPUT;
+  SELECT @MaterialLotId=MaterialLotId FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK)
+   WHERE SiteCode=@Site AND PartNo=@Part AND LotNo=@Lot;
+  IF @MaterialLotId IS NULL
+  BEGIN
+   INSERT MES.FVN_MaterialLot(SiteCode,PartNo,LotNo,LotType,ManufacturedDate,LotStatus,SourceSystem,SourceReference)
+   VALUES(@Site,@Part,@Lot,CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END,
+    @ProdDate,'AVAILABLE','MES',N'PRODUCTION_ORDER:'+CONVERT(nvarchar(30),@ProductionOrderId));
+   SET @MaterialLotId=SCOPE_IDENTITY();
+  END
+  ELSE IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId
+   AND LotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END)
+   THROW 53423,N'Existing canonical LOT has a conflicting LOT type.',1;
+  IF EXISTS(SELECT 1 FROM MES.FVN_ProductionLot WHERE MaterialLotId=@MaterialLotId)
+  BEGIN
+   SELECT @ProductionLotId=ProductionLotId FROM MES.FVN_ProductionLot WHERE MaterialLotId=@MaterialLotId;
+   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionLot WHERE ProductionLotId=@ProductionLotId
+    AND ProductionOrderId=@ProductionOrderId AND GoodQty=@GoodQty AND NgQty=@NgQty
+    AND LotPurposeCode=@LotPurposeCode)
+    THROW 53424,N'Production LOT already exists with different order, quantities, or purpose code.',1;
+  END
+  ELSE
+  BEGIN
+   INSERT MES.FVN_ProductionLot(SiteCode,ProductionOrderId,MaterialLotId,IsFinishedProduct,GoodQty,NgQty,ProducedAtUtc,CreatedBy,LotPurposeCode)
+   VALUES(@Site,@ProductionOrderId,@MaterialLotId,@IsFinishedProduct,@GoodQty,@NgQty,@ProducedAtUtc,@CreatedBy,@LotPurposeCode);
+   SET @ProductionLotId=SCOPE_IDENTITY();
+  END;
+  IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionLotTraceIndex WHERE ProductionLotId=@ProductionLotId)
+   INSERT MES.FVN_ProductionLotTraceIndex(ProductionLotId,ProductionOrderId,MaterialLotId)
+   VALUES(@ProductionLotId,@ProductionOrderId,@MaterialLotId);
+  SELECT @MachineCode=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
+   WHERE SiteCode=@Site AND LotLineCode=@LotLine AND DepartmentCode=@LotDept AND IsActive=1;
+  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@MaterialLotId,@RequestDate=@ProdDate,@ShiftCode=@Shift,
+   @MachineCode=@MachineCode,@LotPurposeCode=@LotPurposeCode,@Actor=@CreatedBy,@RequireRule=0,
+   @ReturnResult=0,@ProductionLotCode=@ProductionLotCode OUTPUT;
+  UPDATE MES.FVN_ProductionOrder SET Status='RUNNING' WHERE ProductionOrderId=@ProductionOrderId;
+  COMMIT;
+  SELECT @ProductionLotCode=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
+  SELECT @ProductionLotId ProductionLotId,@MaterialLotId MaterialLotId,@Lot LotNo,
+   @ProductionLotCode ProductionLotCode,@GoodQty GoodQty,@NgQty NgQty,@LotPurposeCode LotPurposeCode;
+ END TRY
+ BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='154')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('154',N'Versioned LOT code rules and business LOT code issuance');
