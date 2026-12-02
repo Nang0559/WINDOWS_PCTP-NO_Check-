@@ -1,4 +1,6 @@
 using PCTP.Domain.Entities;
+using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Domain.Events;
 using PCTP.Shared.Models;
 using System;
@@ -16,6 +18,9 @@ namespace PCTP.Presentation.Views
     {
         void SetupNhaMayUI(CustomerConfig cfg);
         void BindDonHang(DataTable dt);
+        void SetDeliverySessionViewReadOnly(bool readOnly);
+        void ConfigureDeliverySessionViewActionBar();
+        void ConfigureDeliverySessionExecutionActionBar();
         void BindHangThieu(DataTable dt);
         void BindGhepLot(DataTable dt);
         void SetGridCaption(string caption);
@@ -48,6 +53,8 @@ namespace PCTP.Presentation.Views
         bool CoHangChuaOK();
         int ShowChonSttTrungMa(DataTable danhSachTrung);
         int ShowChonSttTrungMa(ListView danhSachTrung);
+        DeliverySessionSelection PromptDeliverySession(DataTable sessions);
+        DialogResult ShowDeliverySessionExecution(IPhieuService service, DeliverySessionContext session);
         void ShowKiemTraMaNG(string maHang);
         void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
@@ -66,6 +73,7 @@ namespace PCTP.Presentation.Views
         event EventHandler InGhepLotClicked;
         event EventHandler InTachLotClicked;
         event EventHandler DocQRCodeClicked;
+        event EventHandler DeliverySessionViewRequested;
         event EventHandler KiemTraGhepLotClicked;
         event EventHandler KiemTraMaNGClicked;
         event EventHandler HoanThanhClicked;

@@ -22,34 +22,78 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     public sealed class PhieuLoadService : IPhieuLoadService
     {
         private readonly IPhieuRepository _phieuRepo;
+        private readonly LegacyHvnPghDeliverySnapshotAdapter _legacySnapshot;
         private readonly IIFSRepository _ifsRepo;
         private readonly IOrderSourceFactory _orderSourceFactory;
         private readonly IRowCategoryFilter _rowCategoryFilter;
         private readonly IDeliveryWorkingState _workingState;
         private readonly CustomerConfig _cfg;
         private readonly string _tenBan;
+        private readonly DeliverySessionLoadCoordinator _sessionCoordinator;
+        private readonly string _siteCode;
 
-        public PhieuLoadService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState, CustomerConfig cfg, string tenBan)
+        public PhieuLoadService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState, CustomerConfig cfg, string tenBan, DeliverySessionLoadCoordinator sessionCoordinator = null, string siteCode = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
+            _legacySnapshot = new LegacyHvnPghDeliverySnapshotAdapter(_phieuRepo);
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
             _rowCategoryFilter = rowCategoryFilter ?? throw new ArgumentNullException(nameof(rowCategoryFilter));
             _workingState = workingState ?? throw new ArgumentNullException(nameof(workingState));
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _tenBan = tenBan;
+            _sessionCoordinator = sessionCoordinator;
+            _siteCode = siteCode;
         }
 
         public OrderLoadResult Load(OrderLoadContext context)
         {
             ValidateContext(context);
+            OrderLoadResult result;
             switch (context.Source)
             {
-                case OrderSourceKind.IFS: return LoadFromIfs(context);
-                case OrderSourceKind.TableOrder: return LoadFromTableOrder(context);
-                case OrderSourceKind.GiaoDB: return LoadFromGiaoDb(context);
+                case OrderSourceKind.IFS: result = LoadFromIfs(context); break;
+                case OrderSourceKind.TableOrder: result = LoadFromTableOrder(context); break;
+                case OrderSourceKind.GiaoDB: result = LoadFromGiaoDb(context); break;
                 default: throw new ArgumentOutOfRangeException(nameof(context.Source));
             }
+
+            // Do not recreate a session while the QR station is reloading an
+            // already active in-memory QR order. Fresh order loads get a durable
+            // session only after every part has a unique approved IFS mapping.
+            if (_sessionCoordinator != null && !context.SuppressDeliverySessionCreation && result != null && !result.IsQr
+                && result.Orders != null && result.Orders.Rows.Count > 0)
+            {
+                try
+                {
+                    string hour = context.Category == OrderCategory.SP || _cfg.Delivery.LoadTheoNgay
+                        ? string.Empty : context.GioFcc;
+                    DeliverySessionContext session = _sessionCoordinator.Create(
+                        result.Orders, _siteCode, _cfg.CustomerNo, context.Category,
+                        context.Source, context.NgayGiao, hour);
+                    result.DeliverySession = session;
+                    // View terminals switch to the canonical read model immediately.
+                    // QR terminals retain their existing scan grid until the session
+                    // execution UI is explicitly entered.
+                    if (context.MachineRole != MachineRole.DuocBanQR)
+                    {
+                        result.Orders = _sessionCoordinator.LoadReadModel(session);
+                        result.Caption = "MES Session | " + session.DeliverySessionId.ToString("D");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // A session may have been persisted before a read-model fetch
+                    // failed. Do not mark it active for this load; it remains
+                    // discoverable in the picker and can be reopened safely.
+                    result.DeliverySession = null;
+                    result.DeliverySessionWarning = "Chưa hoàn tất mở MES Delivery Session: " + ex.Message;
+                    result.Warning = string.IsNullOrWhiteSpace(result.Warning)
+                        ? result.DeliverySessionWarning
+                        : result.Warning + Environment.NewLine + result.DeliverySessionWarning;
+                }
+            }
+            return result;
         }
 
         private OrderLoadResult LoadFromIfs(OrderLoadContext context)
@@ -91,14 +135,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return BuildResult(context, donHang, new DataTable(), caption, coMaNG, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
             }
 
-            string ifsViewTable = _cfg.Delivery.GetIfsViewTable();
-            string tenBanView = context.MachineRole == MachineRole.DuocBanQR ? _cfg.Delivery.GetTmpTable(isSP) : _tenBan;
-            // Máy VIEW dùng bảng riêng theo tên máy; SP LOAD_PHIEU_DOCQRView2405 không tự tạo bảng này nên phải có sẵn.
-            if (context.MachineRole != MachineRole.DuocBanQR)
-                _phieuRepo.EnsureViewTable(tenBanView, _cfg.Delivery.GetTmpTable(false));
-            DataTable donHangView = SWLog.Measure("4. LuuVaLoad [IFSView→TMPView]", () => _phieuRepo.LuuVaLoad(ifsViewTable, "Usp_Qrcode_LOAD_PHIEU_DOCQRView2405", donHangIFS, ngayGiaoSP, context.NhaMay, gioFccSP, context.AddNm, tenBanView, docQRTable, ifsViewTable));
-            bool coMaNGView = !_cfg.Delivery.CoGear && _phieuRepo.CheckCoMaNG(tenBanView);
-            return BuildResult(context, donHangView, new DataTable(), caption, coMaNGView, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()
+            // VIEW terminal now consumes the source rows directly. Session creation
+            // below resolves each customer code through IFS and replaces this table
+            // with the persisted MES read model. No host snapshot validation/load
+            // is performed on the View order-loading path.
+            return BuildResult(context, donHangIFS, new DataTable(), caption, false,
+                HasRows(sourceResult.Difference), sourceResult.Warning, false);
         }
 
         private OrderLoadResult LoadFromTableOrder(OrderLoadContext context)
@@ -120,7 +162,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     DataTable dangDoc = _workingState.LoadCurrentOrder(context);
                     // TMP không lưu HOP (tính lúc nạp đơn) → tính lại, KHÔNG đổi STT để còn khớp dòng trong TMP.
                     if (_cfg.Delivery.CoGear) FillHopTuQuyCach(dangDoc);
-                    return BuildTableResult(context, dangDoc, gioMoTa, false);
+                    return BuildTableResult(context, dangDoc, gioMoTa, false, isQrData: true);
                 }
             }
             OrderSourceResult sourceResult = _orderSourceFactory.GetSource(context).Load(context);
@@ -162,12 +204,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return BuildTableResult(context, donHang, gioMoTa, HasRows(sourceResult.Difference), sourceResult.Warning);
         }
 
-        private OrderLoadResult BuildTableResult(OrderLoadContext context, DataTable donHang, string gioMoTa, bool hasDifference, string warning = null)
+        private OrderLoadResult BuildTableResult(OrderLoadContext context, DataTable donHang, string gioMoTa, bool hasDifference, string warning = null, bool isQrData = false)
         {
             bool isSP = context.Category == OrderCategory.SP;
             DataTable hangThieu = _phieuRepo.TinhHangThieuTuDonHang(donHang, _cfg.CustomerNo) ?? new DataTable();
             string caption = BuildOrderCaption(context, gioMoTa);
-            return BuildResult(context, donHang, hangThieu, caption, false, hasDifference, warning ?? context.IfsLoadError, context.MachineRole == MachineRole.DuocBanQR && context.IsBanQR);
+            return BuildResult(context, donHang, hangThieu, caption, false, hasDifference, warning ?? context.IfsLoadError, isQrData);
         }
 
         private OrderLoadResult LoadFromGiaoDb(OrderLoadContext context)
@@ -188,7 +230,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             try
             {
                 DataTable ifsData = _ifsRepo.GetFullCustomerOrder(ngayXuatIFS, _cfg);
-                _phieuRepo.PushIfsSnapshot(ifsTable, ifsData);
+                _legacySnapshot.PushSnapshot(ifsTable, ifsData);
                 DataTable ifsScoped = ifsData;
                 if (_cfg.Delivery.CoGear) ifsScoped = GioRowFilter.Filter(ifsScoped, context.CheckedGios ?? new List<string>());
                 if (_cfg.Delivery.CoLoaiSP) ifsScoped = _rowCategoryFilter.Filter(ifsScoped, context.Category, _cfg);

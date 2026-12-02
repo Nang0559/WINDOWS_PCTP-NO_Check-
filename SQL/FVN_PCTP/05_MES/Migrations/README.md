@@ -1,7 +1,7 @@
 ﻿# FVN_PCTP / MES SQL deployment package
 
 **Target:** the new FVN_PCTP database. Select the target database in SSMS before executing.
-**Compatibility:** SQL Server 2016. Scripts do not use STRING_AGG, do not hardcode USE, and do not write to IFS9 or B7R2_FCC.
+**Compatibility:** SQL Server 2016. Scripts do not use STRING_AGG, do not hardcode USE, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
 
 ## Migration order
 
@@ -46,6 +46,14 @@ Run one file at a time, in order:
 | 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |
 | 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
 | 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
+| 135 | 135_MES_CanonicalInventoryBalanceViews.sql | Canonical location/LOT balance views and FIFO date; no legacy stock projection; requires 025 and 129 |
+| 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
+| 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
+| 138 | 138_MES_DeliveryScanAndAllocation.sql | Persist session-scoped QR scans with `(DeliverySessionId, QrHash)` idempotency and canonical LOT/location allocations; requires 025, 129, 136 and 137 |
+| 139 | 139_MES_DeliveryScanFifoReserve.sql | Register QR idempotently and reserve canonical FIFO quantity across LOTs/locations; requires 129, 135, 136, 137 and 138 |
+| 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
+| 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
+| 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryMode (MP/SP) + OrderSource profile, RequireShipment, append-only audit (UPDATE/DELETE blocked by trigger), required-profile procedure and active-only view; business flags have no defaults; preserves CustomerMap/ConfigKey; requires 092 and 141 |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -55,6 +63,12 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 ```
 
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
+
+Mapping worksheet: `142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
+
+## Migration numbering note
+
+Migration scripts 130 and 131 are absent from this repository; the sequence resumes at 132. The historical reason is not yet verified, so do not label these numbers intentional reservations until branch/commit history and the target migration ledger have been checked. Do not renumber existing scripts or invent a missing migration. Confirm whether 130/131 were skipped, retired, or omitted before deployment.
 
 ## Architecture rules
 
@@ -818,3 +832,77 @@ Apply sau 125 trong `FVN_PCTP`. `MES.usp_FVN_Warehouse_Create(@SiteCode, @Name, 
 ### Migration 128 - chuyển hàng nội bộ theo Site → Area → Warehouse
 
 Apply sau 127 trong `FVN_PCTP`. Thêm `SiteCode / AreaCode / WarehouseId` vào `PCTP_InternalLocation`, `PCTP_InternalTransfer`, `PCTP_InternalStock`, `PCTP_InternalReturn`; vị trí nội bộ = một Kho chuẩn (cùng Site + Area, có Kho IFS, không phải A0). Thêm `MES.usp_FVN_InternalLocation_EnsureForWarehouse`, `MES.usp_FVN_InternalLocation_MapToWarehouse`, `MES.vw_FVN_InternalLocationAssignment`. Vị trí nội bộ cũ không được đoán (chỉ tự gán khi tên trùng đúng một Kho của Site đã phát sinh chuyển); phần còn lại gán tay. Chạy lại được. Chi tiết: `docs/architecture/SITE_AREA_WAREHOUSE_RACK_STANDARD.md`.
+
+
+### Migration 135 - canonical inventory balance read model
+
+Apply after 025 and 129, before initial IFS inventory / stock synchronization. Creates two read-only views from `MES.FVN_InventoryBalance` and `MES.FVN_MaterialLot`:
+- `MES.vw_FVN_InventoryLocationBalance`: balance per canonical LOT + MES location + stock state, with available quantity derived as `OnHandQty - ReservedQty`.
+- `MES.vw_FVN_InventoryLotBalance`: aggregates a LOT across all locations; FIFO date is based on the earliest posted `RECEIPT / PROD_RECEIPT / RETURN` in `MES.FVN_InventoryTransaction`, falling back to LOT creation time. It does not read `FVN_STOCKTP` or `FVN_SlotLot`.
+
+No stock data is copied or modified. The delivery shortage preview now reads this canonical LOT balance view. This is the first cutover step; before dropping the old tables, the remaining receiving, slot, move, NG, export and delivery-posting writers must be migrated to the MES balance and the legacy table dependencies removed in a subsequent clean-cutover migration.
+
+
+### Migration 136 - canonical FIFO allocation across LOTs and locations
+
+Apply after 135 in `FVN_PCTP`. Adds read-only `MES.usp_FVN_Inventory_FifoAllocate`:
+- selects available LOTs by canonical FIFO timestamp;
+- allocates requested quantity across LOTs and then across MES locations within each LOT;
+- returns the LOT, MaterialLotId, LocationNo, StockState, available quantity and planned pick quantity;
+- supports full allocation (default) or partial allocation for shortage display.
+
+This is an allocation preview, not a reservation or stock posting. The caller must revalidate and post each movement through the canonical MES posting procedure inside its own UnitOfWork transaction; concurrent picks must not rely on this result alone.
+
+### Migration 137 - durable delivery session read model
+
+Apply after 134 in `FVN_PCTP`. Creates `MES.FVN_DeliverySession`, `MES.FVN_DeliverySessionLine`, TVP `MES.FVN_DeliverySessionLineInput`, and procedures to create a session, replace order lines while the session is still OPEN and unallocated, and read the session/line projection by `DeliverySessionId`. The C# typed context/repository is the client boundary for new callers.
+
+This is a non-destructive foundation only: it does not backfill TMP/DOCQR snapshots or switch existing IFS/TableOrder/GiaoDB order loaders, QR scanning, LOT allocation or shipment confirmation. Do not retire legacy tables until those callers are wired and reconciled.
+
+### Migration 138 - persisted delivery scans and LOT/location allocations
+
+Apply after 136 and 137 in `FVN_PCTP`. Creates `MES.FVN_DeliveryScan` with a unique `(DeliverySessionId, QrHash)` key and scan validation state, plus `MES.FVN_DeliveryAllocation` linking the session line, scan, `MaterialLotId`, `LocationNo`, stock state and quantity. A posted allocation can retain its canonical `InventoryTransactionId`.
+
+This migration creates persistence only. It does not implement Scan/FIFO allocation, Preflight or Confirm; it does not reserve or change inventory and does not migrate legacy TMP/DOCQR data. Those procedures must revalidate and post through the canonical ledger in a single transaction.
+
+### Migration 139 - delivery scan and FIFO reservation
+
+Apply after 138. `MES.usp_FVN_Delivery_ScanAndAllocate` accepts a durable session ID, session-line ID, raw QR payload, quantity and scanner identity. It hashes the payload in SQL, serializes retries within the session, rejects a duplicate QR retried with a different line/quantity, validates the resolved factory part and remaining order-line quantity, and reserves available canonical balance across FIFO LOT/location rows by increasing `ReservedQty` under update/hold locks. It inserts `FVN_DeliveryAllocation` rows and updates the session-line allocated quantity in the same transaction.
+
+The procedure does **not** decrement `OnHandQty` or post ISSUE. Confirm must atomically release the allocation reservation and post each ISSUE via migration 025, then set allocation `InventoryTransactionId`/POSTED. The procedure currently expects the caller to resolve the QR to a valid session line and quantity; it does not parse customer QR formats or read legacy TMP/DOCQR tables.
+
+### Migration 140 - location-native delivery preflight and posting adapter
+
+Adds `dbo.usp_FVN_PCTP_PostStockMovementByLocation`, a sibling of the existing 025 slot-mapped adapter. It accepts canonical `LocationNo` directly, validates the active IFS location/site and LOT/part, and delegates the movement to `MES.usp_PostInventoryMovement`. Also adds `MES.usp_FVN_Delivery_Preflight` to report session state, scan, line-allocation and reservation issues without changing stock.
+
+### Migration 141 - session-native delivery confirmation
+
+Adds `MES.usp_FVN_Delivery_Confirm`. It locks the session, runs preflight, releases each allocation's `ReservedQty`, posts ISSUE through the location-native PCTP adapter, stores the returned `InventoryTransactionId` on the allocation, updates scan/line status and closes the session, all in one transaction. Retry after successful confirmation returns the already-posted allocation rows without posting again.
+
+Migration 141 removes the new session-confirm path's direct `SlotId` dependency, but the legacy 119 procedure and UI are not retired or redirected yet. The C# `DeliverySessionReadModelRepository` now exposes typed `ScanAndAllocate`, `Preflight` and `Confirm` methods using `DeliverySessionContext`; it returns a DataSet so summary and allocation result sets are preserved. Apply only after migrations 140 and 139 and validate on a clean database before cutover.
+
+## C# order-source adapter (no new SQL migration)
+
+`DeliverySessionOrderAdapter` converts a loaded customer-order `DataTable` into `MES.FVN_DeliverySession` and `MES.FVN_DeliverySessionLine` through `DeliverySessionReadModelRepository.CreateSessionWithLines`. Session creation and line replacement share one SQL transaction, so invalid line payloads roll back the session instead of leaving an orphan OPEN session.
+
+The adapter requires a caller-supplied `Func<DataRow, DeliverySessionPartMapping>` to resolve the approved code chain `CustomerPartNo → CatalogNo → FactoryPartNo`. It does not assume the customer's `MAHANG` is the factory `PartNo` and does not read/write TMP or DOCQR. It currently maps common source columns `SOLUONG`, `CUA`, `TRUYEN`, `GIOGIAO`, `TENHANG`, `DVT` when present. The adapter is exposed by `GiaoHangKhachModuleFactory.Module.DeliverySessionOrderAdapter`, but the existing `PhieuLoadService`/View/scanner pipeline is intentionally not switched until the actual customer-code resolver and UI binding are supplied.
+
+
+
+### Migration 143 - session View grid read model
+
+Apply after 142 in `FVN_PCTP`. Adds a line reference to persisted scans (138/139), backfills it only from unambiguous allocation links, and replaces `MES.usp_FVN_DeliverySession_ReadModel` with a line-centric `INNER JOIN`. The read model now returns real order lines only, QR scan count/quantity, allocated LOTs and locations, and calculated shortage. Empty sessions return zero rows and are rejected by the C# View client. The migration is safe to rerun.
+
+### Migration 144 - active customer profile view and audit permission
+
+Apply after 143. Makes `MES.vFVN_DeliveryCustomerProfile` active-only using an inner join; the profile lookup continues to require the complete key `SiteCode + CustomerNo + DeliveryMode + OrderSource`. Denies `ALTER` to `public` on the immutable audit table, preventing ordinary principals from using `TRUNCATE` (which requires ALTER). Database owner/sysadmin remain privileged and must be controlled operationally.
+
+
+### Migration 145 - MES delivery session picker
+
+Apply after 144. Adds `MES.usp_FVN_DeliverySession_List`, scoped by Site, Customer, optional date and MP/SP, and limited to OPEN/PREPARING sessions. Line totals and scan counts are aggregated independently to avoid join multiplication. Used by the UI picker; users no longer need to type a session GUID.
+
+
+### Migration 146 - authoritative profile guard at session creation
+
+Apply after 145. Replaces `MES.usp_FVN_DeliverySession_Create` so SQL itself requires an active profile for the exact `SiteCode + CustomerNo + DeliveryMode + OrderSource` key. The C# pre-check provides a clearer early warning, but this SQL guard is authoritative inside the session+line creation transaction.

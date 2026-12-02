@@ -698,17 +698,6 @@ namespace PCTP.Infrastructure.Repositories
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyGearSql);
                 return;
             }
-            if (GetCanonicalQrStream(docQrTable) == "DB")
-            {
-                // Giao DB stays legacy: its table schema and stock workflow are separate from MAIN MES delivery.
-                string legacyDbSql = $"INSERT INTO {QValidated(docQrTable)} " +
-                    $"(STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
-                    $"VALUES ({item.STT},'{Esc(item.LotFCC)}','{Esc(item.MaHangFCC)}'," +
-                    $"'{Esc(item.MaFCC)}',{item.SlTemFCC},'{Esc(item.Gio)}','{Esc(item.SoPhieu)}')";
-                _sql.ExecuteNonQuery(_sql.B7R2_FCCdb, legacyDbSql);
-                return;
-            }
-
             string site = GetCanonicalSiteCode();
             string stream = GetCanonicalQrStream(docQrTable);
             var resolver = new DeliveryStockPartResolver();
@@ -722,7 +711,7 @@ namespace PCTP.Infrastructure.Repositories
                 cn.Open();
                 using (var tx = cn.BeginTransaction())
                 {
-                    ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn);
+                    ExecuteCanonicalQrInsert(cn, tx, item, site, stream, partNoFcc, partNoHvn, _cfg.CustomerNo, GetCanonicalDeliveryKind(docQrTable));
                     using (var cmd = new SqlCommand(
                         $"INSERT INTO {QValidated(docQrTable)} (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,SOPHIEU) " +
                         "VALUES (@stt,@lot,@part,@mafcc,@qty,@gio,@sophieu)", cn, tx))
@@ -744,7 +733,7 @@ namespace PCTP.Infrastructure.Repositories
         public void UpdateHVN(DocQRCode item, string docQrTable)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-            if (_cfg.Delivery.CoGear || GetCanonicalQrStream(docQrTable) == "DB")
+            if (_cfg.Delivery.CoGear)
             {
                 _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                     $"UPDATE {QValidated(docQrTable)} SET LOTHVN='{Esc(item.LotHVN)}',MAHANGHVN='{Esc(item.MaHangHVN)}'," +
@@ -789,6 +778,8 @@ namespace PCTP.Infrastructure.Repositories
                         cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
                         cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = stream;
                         cmd.Parameters.Add("@STT", SqlDbType.Int).Value = item.STT;
+                        cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                        cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                         cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = factoryCode;
                         cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = lotFcc;
                         cmd.Parameters.Add("@LOTHVN", SqlDbType.NVarChar, 500).Value = (object)item.LotHVN ?? DBNull.Value;
@@ -817,7 +808,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void UpdateSlHvn(int stt, int slMoi, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
@@ -828,7 +819,9 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
                             cmd.Parameters.Add("@Quantity", SqlDbType.SmallInt).Value = checked((short)slMoi);
                             cmd.ExecuteNonQuery();
@@ -851,7 +844,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void Delete(int stt, string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
@@ -862,14 +855,11 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = stt;
                             cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = false;
-                            cmd.ExecuteNonQuery();
-                        }
-                        using (var cmd = new SqlCommand($"DELETE FROM {QValidated(docQrTable)} WHERE STT=@stt", cn, tx))
-                        {
-                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
                             cmd.ExecuteNonQuery();
                         }
                         using (var cmd = new SqlCommand($"DELETE FROM {QValidated(docQrTable)} WHERE STT=@stt", cn, tx))
@@ -889,7 +879,7 @@ namespace PCTP.Infrastructure.Repositories
 
         public void DeleteAll(string docQrTable)
         {
-            if (!_cfg.Delivery.CoGear && GetCanonicalQrStream(docQrTable) == "MAIN")
+            if (!_cfg.Delivery.CoGear && (GetCanonicalQrStream(docQrTable) == "MAIN" || GetCanonicalQrStream(docQrTable) == "DB"))
             {
                 using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
                 {
@@ -900,7 +890,9 @@ namespace PCTP.Infrastructure.Repositories
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = GetCanonicalSiteCode();
-                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = "MAIN";
+                            cmd.Parameters.Add("@QrStream", SqlDbType.VarChar, 10).Value = GetCanonicalQrStream(docQrTable);
+                            cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = _cfg.CustomerNo;
+                            cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = GetCanonicalDeliveryKind(docQrTable);
                             cmd.Parameters.Add("@STT", SqlDbType.Int).Value = DBNull.Value;
                             cmd.Parameters.Add("@DeleteAll", SqlDbType.Bit).Value = true;
                             cmd.ExecuteNonQuery();
@@ -914,6 +906,14 @@ namespace PCTP.Infrastructure.Repositories
             }
             _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                 $"DELETE FROM {QValidated(docQrTable)}");
+        }
+
+        private string GetCanonicalDeliveryKind(string docQrTable)
+        {
+            if (GetCanonicalQrStream(docQrTable) == "DB")
+                return "DB";
+            string spTable = GetDocQRTable(true);
+            return string.Equals(docQrTable, spTable, StringComparison.OrdinalIgnoreCase) ? "SP" : "NORMAL";
         }
 
         private string GetCanonicalSiteCode()
@@ -953,13 +953,15 @@ namespace PCTP.Infrastructure.Repositories
         }
 
         private static void ExecuteCanonicalQrInsert(SqlConnection cn, SqlTransaction tx, DocQRCode item,
-            string site, string stream, string partNoFcc, string partNoHvn)
+            string site, string stream, string partNoFcc, string partNoHvn, string customerNo, string deliveryKind)
         {
             string procedure = stream == "DB" ? "dbo.usp_FVN_DocQrCodeDb_Insert" : "dbo.usp_FVN_DocQrCode_Insert";
             using (var cmd = new SqlCommand(procedure, cn, tx))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = (object)customerNo?.Trim() ?? DBNull.Value;
+                cmd.Parameters.Add("@DeliveryKind", SqlDbType.VarChar, 20).Value = deliveryKind;
                 cmd.Parameters.Add("@LOTFCC", SqlDbType.NVarChar, 1000).Value = (object)item.LotFCC ?? DBNull.Value;
                 cmd.Parameters.Add("@MAHANGFCC", SqlDbType.NVarChar, 60).Value = (object)item.MaHangFCC ?? DBNull.Value;
                 cmd.Parameters.Add("@SLTEMFCC", SqlDbType.SmallInt).Value = checked((short)item.SlTemFCC);

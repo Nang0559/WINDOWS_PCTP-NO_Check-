@@ -8,6 +8,7 @@ using PCTP.Domain.Interfaces;
 using PCTP.FuctionMain;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Repositories;
 using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Modules.GiaoHangKhach.OrderLoading;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
@@ -46,14 +47,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private readonly IPhieuGiaoDbService _giaoDbService;
         private readonly IPhieuYmvnService _ymvnService;
         private readonly IStockMovementService _stockMovement;
+        private readonly DeliverySessionViewClient _deliverySessionViewClient;
+        private readonly DeliverySessionLoadCoordinator _deliverySessionLoadCoordinator;
+        private readonly DeliverySessionReadModelRepository _deliverySessionRepository;
+        public DeliverySessionContext LatestLoadedDeliverySession { get; private set; }
         private bool _isBanQR;
         private bool _isLoaiSP;
         // Phiếu đang hiển thị là Giao DB (nạp từ TMPPHIEUGIAOHANGDB). LoadPhieu() (giao thường) xoá cờ này.
         private bool _isGiaoDb;
+        private bool _suppressNextDeliverySessionCreation;
         private DataTable _ifsDataCache;
         private string _ifsLoadWarning;
 
-        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null)
+        public PhieuService(IPhieuRepository phieuRepo, IIFSRepository ifsRepo, IEventBus bus, IGioXuatRepository gioXuatRepo, string tenBan, CustomerConfig cfg, bool isMayBanQR, ITableOrderRepository tableOrderRepo, IPhieuGiaoDBRepository giaoDbRepo, IOrderSourceFactory orderSourceFactory, IRowCategoryFilter rowCategoryFilter, IDeliveryWorkingState workingState = null, IPhieuLoadService loadService = null, IPhieuKhoService khoService = null, IPhieuGiaoDbService giaoDbService = null, IPhieuYmvnService ymvnService = null, IStockMovementService stockMovement = null, DeliverySessionViewClient deliverySessionViewClient = null, DeliverySessionLoadCoordinator deliverySessionLoadCoordinator = null, DeliverySessionReadModelRepository deliverySessionRepository = null)
         {
             _phieuRepo = phieuRepo ?? throw new ArgumentNullException(nameof(phieuRepo));
             _ifsRepo = ifsRepo ?? throw new ArgumentNullException(nameof(ifsRepo));
@@ -62,36 +68,100 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             _tenBan = tenBan;
             _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             _stockMovement = stockMovement;
+            _deliverySessionViewClient = deliverySessionViewClient;
+            _deliverySessionLoadCoordinator = deliverySessionLoadCoordinator;
+            _deliverySessionRepository = deliverySessionRepository;
             _isMayBanQR = isMayBanQR;
             _tableOrderRepo = tableOrderRepo ?? throw new ArgumentNullException(nameof(tableOrderRepo));
             _orderSourceFactory = orderSourceFactory ?? throw new ArgumentNullException(nameof(orderSourceFactory));
             _rowCategoryFilter = rowCategoryFilter ?? throw new ArgumentNullException(nameof(rowCategoryFilter));
             _workingState = workingState ?? new DeliveryWorkingState(_phieuRepo, _phieuRepo);
-            _loadService = loadService ?? new PhieuLoadService(_phieuRepo, _ifsRepo, _orderSourceFactory, _rowCategoryFilter, _workingState, _cfg, _tenBan);
+            _loadService = loadService ?? new PhieuLoadService(_phieuRepo, _ifsRepo, _orderSourceFactory, _rowCategoryFilter, _workingState, _cfg, _tenBan, _deliverySessionLoadCoordinator, AppSettingsSiteContext.Default.SiteCode);
             _khoService = khoService ?? new PhieuKhoService(_phieuRepo, _bus, _cfg, stockMovement);
             _giaoDbService = new PhieuGiaoDbService(_phieuRepo, giaoDbRepo ?? throw new ArgumentNullException(nameof(giaoDbRepo)), _orderSourceFactory, _cfg, () => _isLoaiSP, stockMovement);
             _ymvnService = ymvnService ?? new PhieuYmvnService(_phieuRepo, _tableOrderRepo, _bus, _cfg, stockMovement);
         }
 
         public void SetTrangThaiBan(bool isBanQR, bool isLoaiSP) { _isBanQR = isBanQR; _isLoaiSP = isLoaiSP; }
+        public void SuppressNextDeliverySessionCreation() { _suppressNextDeliverySessionCreation = true; }
         private string GetTenBan() => GetTenBan(_isLoaiSP);
         private string GetTenBan(bool isSP)
         {
             if (_isMayBanQR) return _cfg.Delivery.GetTmpTable(isSP, _isGiaoDb);
-            EnsureMachineViewTable();
+            ValidateMachineViewTable();
             return _tenBan;
         }
 
-        // Máy VIEW đọc/ghi bảng snapshot riêng theo tên máy (vd. TMPPHIEUGIAOHANGView_<MachineName>). Mọi đường đọc đều đi qua
-        // GetTenBan / GetDonHangHienTai nên bảng được bảo đảm tồn tại ngay tại đây (lỗi thật được ném ra, không nuốt).
-        // Cờ chỉ bật sau khi tạo/kiểm tra thành công; bảng bị xoá giữa chừng thì lần khởi động sau tạo lại.
-        private bool _machineViewTableReady;
-        private void EnsureMachineViewTable()
+        // Legacy VIEW snapshots are compatibility-only and must be provisioned by an administrator.
+        // Reading/opening a View form never creates or alters a table.
+        private void ValidateMachineViewTable()
         {
-            if (_machineViewTableReady || _isMayBanQR || string.IsNullOrWhiteSpace(_tenBan)) return;
-            _phieuRepo.EnsureViewTable(_tenBan, _cfg.Delivery.GetTmpTable(false));
-            _machineViewTableReady = true;
+            if (_isMayBanQR) return;
+            if (string.IsNullOrWhiteSpace(_tenBan))
+                throw new InvalidOperationException("Máy VIEW chưa có DeliverySessionId hoặc cấu hình snapshot hợp lệ.");
+            _phieuRepo.ValidateViewTable(_tenBan, _cfg.Delivery.GetTmpTable(false));
         }
+
+        /// <summary>
+        /// Canonical read-only View entry point. Loads only the persisted session
+        /// identified by DeliverySessionId; does not use hostname snapshots.
+        /// </summary>
+        public DataTable LoadDeliverySessionView(DeliverySessionContext session)
+        {
+            DemandShippingSite("VIEW");
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            string currentSite = AppSettingsSiteContext.Default.SiteCode;
+            if (!string.Equals(session.SiteCode, currentSite, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(session.CustomerNo, _cfg.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+            if (_deliverySessionViewClient == null)
+                throw new InvalidOperationException("DeliverySessionViewClient chưa được cấu hình.");
+            return _deliverySessionViewClient.Load(session);
+        }
+
+        public DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode)
+        {
+            DemandShippingSite("VIEW");
+            if (_deliverySessionRepository == null)
+                throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.ListSessions(
+                AppSettingsSiteContext.Default.SiteCode, _cfg.CustomerNo, sessionDate, deliveryMode);
+        }
+
+        public DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null)
+        {
+            DemandShippingSite("EDIT");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode);
+        }
+
+        public DataSet PreflightDeliverySession(DeliverySessionContext session)
+        {
+            DemandShippingSite("VIEW");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.Preflight(session);
+        }
+
+        public DataSet ConfirmDeliverySession(DeliverySessionContext session, string actor)
+        {
+            DemandShippingSite("CONFIRM");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.Confirm(session, actor);
+        }
+
+        private void ValidateDeliverySessionScope(DeliverySessionContext session)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (!string.Equals(session.SiteCode, AppSettingsSiteContext.Default.SiteCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(session.CustomerNo, _cfg.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+        }
+
         private string GetDocQrTableActive(bool isSP) => _cfg.Delivery.GetDocQRTable(isSP, _isGiaoDb);
 
         public void LoadPhieu(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios = null, bool isLoaiSP = false, long loadRequestId = 0)
@@ -99,12 +169,17 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DemandShippingSite("VIEW");
             SetTrangThaiBan(isBanQR, isLoaiSP);
             _isGiaoDb = false;
+            LatestLoadedDeliverySession = null;
+            bool suppressSessionCreation = _suppressNextDeliverySessionCreation;
+            _suppressNextDeliverySessionCreation = false;
             string ngayGiaoDate = string.IsNullOrEmpty(ngayGiao) ? string.Empty : (ngayGiao.Length >= 10 ? ngayGiao.Substring(0, 10) : ngayGiao);
             if (!PCTP.Shared.Helpers.DateText.TryParseApp(ngayGiaoDate, out DateTime dt) || dt.Year < 2000) { PublishEmptyPhieuLoaded(); return; }
             try
             {
                 var context = CreateOrderLoadContext(dt, nhaMay, gioFcc, gioFccMoTa, addNm, isMayBanQR, isBanQR, checkedGios, isLoaiSP, loadRequestId);
+                context.SuppressDeliverySessionCreation = suppressSessionCreation;
                 OrderLoadResult result = _loadService.Load(context) ?? OrderLoadResult.Empty(context);
+                LatestLoadedDeliverySession = result.DeliverySession;
                 _ifsDataCache = context.IfsDataDaLoc;
                 _ifsLoadWarning = context.IfsLoadError;
                 PublishPhieuLoaded(result);
@@ -118,7 +193,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DataTable donHang = result.Orders ?? new DataTable();
             DataTable hangThieu = result.HangThieu ?? new DataTable();
             string caption = result.Caption ?? string.Empty;
-            if (result.Source == OrderSourceKind.TableOrder && !string.IsNullOrWhiteSpace(result.Warning))
+            if (!string.IsNullOrWhiteSpace(result.Warning))
             {
                 _bus.Publish(new PhieuLoadedEvent(donHang, hangThieu, caption, result.HasMaNG, result.Warning, result.Category == OrderCategory.SP, result.LoadRequestId));
                 return;
@@ -186,8 +261,10 @@ IF EXISTS(SELECT 1 FROM dbo.FVN_DeliveryTmpLine WITH(UPDLOCK,HOLDLOCK)
           WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer
             AND ISNULL(STATUS,N'NG')<>N'OK')
     THROW 52220,N'Phiên MES giao hàng cũ chưa xác nhận; không ghi đè staging.',1;
-IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode WHERE SiteCode=@site AND ISNULL(KETQUA,N'')<>N'DG')
-    THROW 52221,N'QR MAIN còn tem chưa claim; không thay staging MES.',1;
+IF EXISTS(SELECT 1 FROM dbo.FVN_DocQrCode
+          WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind
+            AND ISNULL(KETQUA,N'')<>N'DG')
+    THROW 52221,N'QR của phiên giao hàng này còn tem chưa claim; không thay staging MES.',1;
 DELETE dbo.FVN_DeliveryTmpLine WHERE SiteCode=@site AND DeliveryKind=@kind AND CustomerNo=@customer;", cn, tx))
                     {
                         guard.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
@@ -279,8 +356,8 @@ VALUES
         }
 
         public bool KiemTraMaTrongPhieu(string maHang) { DemandShippingSite("VIEW"); return _phieuRepo.KiemTraMaTrongPhieu(maHang, GetTenBan(), _cfg.CustomerNo); }
-        public bool CheckCoLotChuaCNK(DataTable donHang) { foreach (DataRow row in donHang.Rows) { string lot = row["LOT"]?.ToString().Trim() ?? ""; string status = row["STATUS"]?.ToString().Trim() ?? ""; if (lot != "" && status != "OK") return true; } return false; }
-        public bool CheckCanCapNhapKho(DataTable donHang) { foreach (DataRow row in donHang.Rows) if (row["LOT"]?.ToString().Trim() != "") return true; return false; }
+        public bool CheckCoLotChuaCNK(DataTable donHang) { if (donHang == null || !donHang.Columns.Contains("LOT") || !donHang.Columns.Contains("STATUS")) return false; foreach (DataRow row in donHang.Rows) { string lot = row.IsNull("LOT") ? "" : row["LOT"].ToString().Trim(); string status = row.IsNull("STATUS") ? "" : row["STATUS"].ToString().Trim(); if (lot != "" && status != "OK") return true; } return false; }
+        public bool CheckCanCapNhapKho(DataTable donHang) { if (donHang == null || !donHang.Columns.Contains("LOT")) return false; foreach (DataRow row in donHang.Rows) if (!row.IsNull("LOT") && row["LOT"].ToString().Trim() != "") return true; return false; }
         public bool CheckCoMaNG() { DemandShippingSite("VIEW"); return _phieuRepo.CheckCoMaNG(GetTenBan()); }
         public DataTable TinhLechIFS(DataTable donHangBangRieng, string ngayXuatIFS) { DemandShippingSite("VIEW"); if (!_cfg.Delivery.LoadTuBangRieng || _ifsDataCache == null) return new DataTable(); return _phieuRepo.SoSanhLechIFS(donHangBangRieng, _ifsDataCache); }
         public TrangThaiBan GetTrangThaiDangBan() { DemandShippingSite("VIEW"); return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.MP }); }
@@ -289,7 +366,7 @@ VALUES
         public DataTable GetDonHangHienTai(string tenbang)
         {
             DemandShippingSite("VIEW");
-            if (!_isMayBanQR && string.Equals(tenbang, _tenBan, StringComparison.OrdinalIgnoreCase)) EnsureMachineViewTable();
+            if (!_isMayBanQR && string.Equals(tenbang, _tenBan, StringComparison.OrdinalIgnoreCase)) ValidateMachineViewTable();
             return _phieuRepo.GetDonHangHienTai(tenbang);
         }
         public DataTable GetDonHangYmvnTuTmp() { DemandShippingSite("VIEW"); return _phieuRepo.LoadTmpOrderForGear(GetTenBan()); }
@@ -366,9 +443,9 @@ VALUES
         public bool HasMesDeliveryReady(bool isSP)
         {
             DemandShippingSite("VIEW");
-            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb) return false;
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng) return false;
             string site = AppSettingsSiteContext.Default.SiteCode;
-            string kind = isSP ? "SP" : "NORMAL";
+            string kind = _isGiaoDb ? "DB" : (isSP ? "SP" : "NORMAL");
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new SqlCommand(@"
 SELECT CASE WHEN EXISTS
@@ -390,17 +467,22 @@ SELECT CASE WHEN EXISTS
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
-            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng || _isGiaoDb)
-                throw new InvalidOperationException("Luồng Gear/YMVN, table-order và Giao DB chưa thuộc MES QR lot-taking.");
-            if (qrStream != "MAIN")
-                throw new InvalidOperationException("MES QR lot-taking hiện chỉ cutover stream MAIN.");
+            if (_isGiaoDb) qrStream = "DB";
+            if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng)
+                throw new InvalidOperationException("Luồng Gear/YMVN và table-order chưa thuộc MES QR lot-taking.");
+            if (qrStream != "MAIN" && qrStream != "DB")
+                throw new InvalidOperationException("QrStream phải là MAIN hoặc DB.");
             if (deliveryLines == null || deliveryLines.Rows.Count == 0)
                 throw new InvalidOperationException("Không có dòng đơn cần claim QR/ghép LOT.");
 
             string site = AppSettingsSiteContext.Default.SiteCode;
             string customer = _cfg.CustomerNo;
-            string kind = isSP ? "SP" : "NORMAL";
-            string legacyQrTable = ValidateLegacyQrTable(_cfg.Delivery.GetDocQRTable(isSP, false));
+            string kind = _isGiaoDb || qrStream == "DB" ? "DB" : (isSP ? "SP" : "NORMAL");
+            string legacyQrName = qrStream == "DB"
+                ? (_cfg.Delivery.CoConfigGiaoDB ? _cfg.Delivery.DocQRTableGiaoDB : "DOCQRCODE_DB")
+                : _cfg.Delivery.GetDocQRTable(isSP, false);
+            string legacyQrTable = ValidateLegacyQrTable(legacyQrName);
+            string canonicalQrTable = qrStream == "DB" ? "dbo.FVN_DocQrCodeDb" : "dbo.FVN_DocQrCode";
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             {
                 cn.Open();
@@ -408,6 +490,11 @@ SELECT CASE WHEN EXISTS
                 {
                     foreach (DataRow line in deliveryLines.Rows)
                     {
+                        // The loaded DB/order grid may include already-delivered rows.
+                        // They are immutable history and must not be claimed a second time.
+                        if (string.Equals(GetText(line, "STATUS"), "OK", StringComparison.OrdinalIgnoreCase)
+                            || !string.IsNullOrWhiteSpace(GetText(line, "LOT")))
+                            continue;
                         int stt = GetIntValue(line, "STT");
                         string customerPart = GetText(line, "MAHANG", "CUSTOMER_PART_NO", "CustomerPartNo");
                         int qty = GetIntValue(line, "SOLUONG", "QTY", "Quantity");
@@ -429,11 +516,14 @@ SELECT CASE WHEN EXISTS
 
                         var qrStts = new List<int>();
                         using (var select = new SqlCommand(@"
-SELECT STT FROM dbo.FVN_DocQrCode WITH(UPDLOCK,HOLDLOCK)
-WHERE SiteCode=@site AND STTBAN=@deliveryStt AND MAHANGHVN=@customerPart AND KETQUA=N'DG'
+SELECT STT FROM " + canonicalQrTable + @" WITH(UPDLOCK,HOLDLOCK)
+WHERE SiteCode=@site AND CustomerNo=@customer AND DeliveryKind=@kind
+  AND STTBAN=@deliveryStt AND MAHANGHVN=@customerPart AND KETQUA=N'DG'
 ORDER BY QrRowId;", cn, tx))
                         {
                             select.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                            select.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = customer;
+                            select.Parameters.Add("@kind", SqlDbType.VarChar, 20).Value = kind;
                             select.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
                             select.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = customerPart;
                             using (var reader = select.ExecuteReader())
@@ -447,9 +537,10 @@ ORDER BY QrRowId;", cn, tx))
                         {
                             using (var updateLegacy = new SqlCommand(
                                 "UPDATE " + legacyQrTable + " SET KETQUA=N'DG',STATUS=1,STTBAN=@deliveryStt,GIO=CONVERT(nvarchar(50),@deliveryStt) " +
-                                "WHERE STT=@qrStt AND ISNULL(KETQUA,N'')<>N'DG';", cn, tx))
+                                "WHERE STT=@qrStt AND MAHANGHVN=@customerPart AND ISNULL(KETQUA,N'')<>N'DG';", cn, tx))
                             {
                                 updateLegacy.Parameters.Add("@deliveryStt", SqlDbType.Int).Value = stt;
+                                updateLegacy.Parameters.Add("@customerPart", SqlDbType.NVarChar, 100).Value = customerPart;
                                 updateLegacy.Parameters.Add("@qrStt", SqlDbType.Int).Value = qrStt;
                                 if (updateLegacy.ExecuteNonQuery() != 1)
                                     throw new InvalidOperationException("Không đồng bộ được trạng thái QR legacy STT=" + qrStt + " sau khi claim MES.");

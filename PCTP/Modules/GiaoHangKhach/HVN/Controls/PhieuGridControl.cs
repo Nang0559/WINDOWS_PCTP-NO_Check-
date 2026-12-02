@@ -83,6 +83,17 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         public BandedGridView OrderView { get { return GridViewDONHANG; } }
         public GridBand OrderBand { get { return gridBandDH; } }
 
+        public void SetReadOnly(bool readOnly)
+        {
+            GridViewDONHANG.OptionsBehavior.Editable = !readOnly;
+            GridViewDONHANG.OptionsBehavior.AllowAddRows = readOnly
+                ? DevExpress.Utils.DefaultBoolean.False
+                : DevExpress.Utils.DefaultBoolean.Default;
+            GridViewDONHANG.OptionsBehavior.AllowDeleteRows = readOnly
+                ? DevExpress.Utils.DefaultBoolean.False
+                : DevExpress.Utils.DefaultBoolean.Default;
+        }
+
         public void Bind(DataTable data)
         {
             gridCtrDONHANG.DataSource = data;

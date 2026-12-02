@@ -86,6 +86,10 @@ namespace PCTP.Presentation.Presenters
         internal long LatestLoadRequestId => Interlocked.Read(ref _loadRequestSequence);
 
         internal DeliverySessionIdentity DeliverySession { get; private set; }
+        /// <summary>Persisted MES session currently displayed in the delivery grid; null means legacy order loading.</summary>
+        internal DeliverySessionContext ActiveDeliverySessionView { get; set; }
+        internal DeliverySessionContext ActiveDeliveryExecutionSession { get; set; }
+        internal bool IsMesSessionExecutionMode { get; set; }
 
         private int _busy;
 
@@ -278,6 +282,47 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
+            // Persisted MES session View is sticky: date/hour refreshes must not
+            // silently fall back to legacy TMP/hostname snapshots.
+            if (ActiveDeliverySessionView != null)
+            {
+                long sessionLoadId = BeginLoadRequest();
+                IsLoadingPhieu = true;
+                AwaitingPhieuLoadedEvent = true;
+                try
+                {
+                    var activeSession = ActiveDeliverySessionView;
+                    DateTime selectedSessionDate = DateTime.MinValue;
+                    bool selectedSessionIsSp = false;
+                    RunOnUi(() =>
+                    {
+                        selectedSessionDate = View.SelectedDate.Date;
+                        selectedSessionIsSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+                    });
+                    if (selectedSessionDate != activeSession.SessionDate.Date)
+                        throw new InvalidOperationException("MES session cố định theo ngày. Nhấn Mở MES Session để thoát/chọn lại session cho ngày đang xem.");
+                    if (!string.Equals(selectedSessionIsSp ? "SP" : "MP", activeSession.DeliveryMode, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("MP/SP đang chọn khác DeliveryMode của session. Thoát session View hoặc chọn đúng loại phiếu.");
+                    DataTable readModel = PhieuSvc.LoadDeliverySessionView(activeSession);
+                    Bus.Publish(new PhieuLoadedEvent(
+                        readModel ?? new DataTable(),
+                        new DataTable(),
+                        "MES Delivery Session | " + activeSession.DeliverySessionId.ToString("D") +
+                            " | " + activeSession.SessionDate.ToString("yyyy-MM-dd"),
+                        false,
+                        null,
+                        activeSession.DeliveryMode == "SP",
+                        sessionLoadId));
+                }
+                catch
+                {
+                    IsLoadingPhieu = false;
+                    AwaitingPhieuLoadedEvent = false;
+                    throw;
+                }
+                return;
+            }
+
             // Không chặn lệnh gọi mới chỉ vì còn 1 kết quả cũ đang chờ bind lên
             // UI — LoadRequestId sẽ quyết định kết quả nào là "chính thức".
             IsLoadingPhieu = true;
@@ -348,6 +393,17 @@ namespace PCTP.Presentation.Presenters
                     checkedGios,
                     isLoaiSP,
                     loadRequestId);
+
+                // On a VIEW terminal, the load pipeline may have created a
+                // durable session from the exact order rows using IFS cross-ref.
+                // Pin it before the asynchronous PhieuLoadedEvent is bound.
+                if (!IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                    ActiveDeliverySessionView = PhieuSvc.LatestLoadedDeliverySession;
+                if (IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                {
+                    ActiveDeliveryExecutionSession = PhieuSvc.LatestLoadedDeliverySession;
+                    IsMesSessionExecutionMode = true;
+                }
             }
             catch (Exception ex)
             {
@@ -362,8 +418,28 @@ namespace PCTP.Presentation.Presenters
             }
         }
 
+        internal void SetupDeliverySessionViewButtons()
+        {
+            // Session View is strictly read-only. Do not call CheckCoMaNG(),
+            // which probes the legacy snapshot table.
+            RunOnUi(() =>
+            {
+                View.SetupPhieuButtons(false, false, false, false, false, false, false);
+                View.ConfigureDeliverySessionViewActionBar();
+            });
+        }
+
         internal void SetupPhieuButtonsDefault(bool showCapNhapKho = false, bool showKiemTraMaNG = false, bool showLayLaiLot = false, bool showStop = false)
         {
+            if (IsMesSessionExecutionMode)
+            {
+                RunOnUi(() =>
+                {
+                    View.SetupPhieuButtons(false, false, false, false, false, false, false);
+                    View.ConfigureDeliverySessionExecutionActionBar();
+                });
+                return;
+            }
             bool coMaNG = showKiemTraMaNG || PhieuSvc.CheckCoMaNG();
             // YMVN ghép LOT is a planning/check action, not a QR-scanner-only action.
             // Keep it available for MP on read-only/view terminals as well; SP has

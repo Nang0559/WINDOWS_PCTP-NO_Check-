@@ -381,6 +381,8 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\GiaoHangKhach\Models\DeliverySessionIdentity.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Models\DeliverySessionContext.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Models\DeliverySessionSelection.cs" />
     <Compile Include="Modules\GiaoHangKhach\Models\OrderLineKey.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\UploadedOrderRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_QuanLyDonUpload.cs">
@@ -431,6 +433,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuGiaoDbService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuKhoService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLoadService.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\LegacyHvnPghDeliverySnapshotAdapter.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLotService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuYmvnService.cs" />
@@ -1343,6 +1346,13 @@
     <Compile Include="Modules\GiaoHangKhach\Services\IDeliveryCommandLedger.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryStockCommandHandler.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliveryCommandLedgerRepository.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Repositories\DeliverySessionReadModelRepository.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionViewClient.cs" />
+    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionPickerForm.cs" />
+    <Compile Include="Modules\GiaoHangKhach\HVN\Controls\DeliverySessionExecutionForm.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\SessionViewGridMapper.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionOrderAdapter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionLoadCoordinator.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\DeliveryTmpPendingGate.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\FvnDeliveryPendingGate.cs" />
     <Compile Include="Modules\GiaoHangKhach\FvnDeliveryStockCommandFactory.cs" />

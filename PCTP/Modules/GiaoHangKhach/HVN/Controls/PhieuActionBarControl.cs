@@ -26,7 +26,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         HoanThanh,
         HoanThanhYMVN,
         UploadMilkrunSP,
-        ToggleLoaiPhieu
+        ToggleLoaiPhieu,
+        OpenDeliverySessionView
     }
 
     public sealed class PhieuActionBarEventArgs : EventArgs
@@ -95,6 +96,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(0, new WindowsUISeparator());
             if (showDocQRCode)
                 _panel.Buttons.Insert(0, CreateButton("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode));
+            Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
             if (showLayLaiLot)
                 _panel.Buttons.Insert(0, CreateButton("Lấy Lại Lot", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.LayLaiLot));
             if (showGhepLot)
@@ -129,6 +131,21 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(1, new WindowsUISeparator());
             _panel.Buttons.Add(ghepLot);
             _panel.Buttons.Add(CreateButton("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu));
+            _panel.Buttons.Add(CreateButton("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView));
+        }
+
+        public void ConfigureSessionExecution()
+        {
+            if (_panel == null) return;
+            Clear();
+            Add("MES Session Scan / Confirm", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+        }
+
+        public void ConfigureSessionView()
+        {
+            if (_panel == null) return;
+            Clear();
+            Add("Thoát MES Session View", "Previous;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
         }
 
         public void ConfigureDocQr()
@@ -138,6 +155,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             Add("Xóa Dòng Được Chọn", "Delete;Size16x16;Colored", PhieuActionBarAction.XoaDongQR);
             Add("Xóa Toàn Bộ Dữ Liệu", "clear;Size16x16;Colored", PhieuActionBarAction.XoaToanBoQR);
             Add("Hoàn Thành", "apply;Size16x16;Colored", PhieuActionBarAction.HoanThanh);
+            Add("MES Session Scan / Confirm", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
             _panel.Buttons.Insert(2, new WindowsUISeparator());
         }
 

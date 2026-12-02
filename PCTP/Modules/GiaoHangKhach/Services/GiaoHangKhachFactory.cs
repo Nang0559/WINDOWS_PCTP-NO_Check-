@@ -31,6 +31,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
             public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
             public FvnDeliveryStockCommandFactory DeliveryStockCommandFactory { get; set; }
+            /// <summary>Typed session-based delivery read/scan/preflight/confirm API; legacy order loading is not switched by construction alone.</summary>
+            public DeliverySessionReadModelRepository DeliverySessionRepository { get; set; }
+            /// <summary>Read-only View client scoped by DeliverySessionId; no hostname snapshot or DDL.</summary>
+            public DeliverySessionViewClient DeliverySessionViewClient { get; set; }
+            public DeliverySessionOrderAdapter DeliverySessionOrderAdapter { get; set; }
             public IPhieuLotService PhieuLotService { get; set; }
             public IDocQRService DocQRService { get; set; }
             public IInPhieuService InPhieuService { get; set; }
@@ -69,6 +74,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var deliveryStockCommandHandler = new DeliveryStockCommandHandler(
                 phieuUow, stockMovement, deliveryLedger, deliveryPendingGate);
             var deliveryStockCommandFactory = new FvnDeliveryStockCommandFactory(siteContext.SiteCode);
+            var deliverySessionRepository = new DeliverySessionReadModelRepository(phieuDb);
+            var deliverySessionViewClient = new DeliverySessionViewClient(deliverySessionRepository);
+            var deliverySessionOrderAdapter = new DeliverySessionOrderAdapter(deliverySessionRepository);
+            var deliverySessionLoadCoordinator = new DeliverySessionLoadCoordinator(
+                deliverySessionOrderAdapter, new DeliveryStockPartResolver(), deliverySessionRepository);
 
             var phieuRepo = new PhieuRepository(
                 phieuDb, phieuUow, cfg, bulkStockSlotRepo, historyRepo, hangChoGiaoRepo,
@@ -85,15 +95,11 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             bool isMayBanQR = machinePermissionService.IsRegisteredForAnyMode();
             string tenBan = isMayBanQR ? cfg.Delivery.TmpTable : cfg.Delivery.GetTmpViewTable(Environment.MachineName);
 
-            // Máy VIEW có bảng snapshot riêng theo tên máy. Tạo sẵn (sao schema từ TMP chuẩn) để các thao tác đọc
-            // trước lần nạp đầu tiên không lỗi "Invalid object name". Lỗi ở đây không chặn dựng form: lúc nạp đơn
-            // PhieuLoadService sẽ tạo lại và báo lỗi rõ ràng nếu vẫn không tạo được.
-            if (!isMayBanQR)
-            {
-                try { phieuTmpRepo.EnsureViewTable(tenBan, cfg.Delivery.GetTmpTable(false)); }
-                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[Factory] EnsureViewTable: " + ex); } // PhieuService tạo lại khi dùng và ném lỗi thật
-            }
-
+            // Không tạo bảng snapshot theo hostname khi dựng form.
+            // Snapshot legacy chỉ được chuẩn bị khi người dùng thực sự nạp đơn
+            // (PhieuLoadService), tránh DDL/CREATE TABLE ở thời điểm mở màn hình.
+            // Bước tiếp theo là thay snapshot legacy bằng read model theo DeliverySessionId.
+            
             // Chỉ kiểm tra máy đã đăng ký ít nhất một chế độ; KHÔNG giành khoá ở bước dựng form.
             // Khóa MP/SP chỉ được lấy sau khi người dùng chọn đúng chế độ và mở DOCQRCODE.
             try
@@ -120,7 +126,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     phieuRepo, ifsRepo, bus, gioRepo, tenBan, cfg, isMayBanQR,
                     tableOrderRepo, phieugiaDBRepo, orderSourceFactory, rowCategoryFilter,
                     stockMovement: stockMovement,
-                    khoService: phieuKhoService);
+                    khoService: phieuKhoService,
+                    deliverySessionViewClient: deliverySessionViewClient,
+                    deliverySessionLoadCoordinator: deliverySessionLoadCoordinator,
+                    deliverySessionRepository: deliverySessionRepository);
 
                 var lotSvc = new PhieuLotService(phieuRepo, phieuRepo, bus);
                 var hangThieuCaNgaySvc = new HangThieuCaNgayService(ifsRepo, luuTruRepo, phieuDb, orderSourceFactory);
@@ -148,6 +157,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     QrRegistered = isMayBanQR,
                     DeliveryStockCommandHandler = deliveryStockCommandHandler,
                     DeliveryStockCommandFactory = deliveryStockCommandFactory,
+                    DeliverySessionRepository = deliverySessionRepository,
+                    DeliverySessionViewClient = deliverySessionViewClient,
+                    DeliverySessionOrderAdapter = deliverySessionOrderAdapter,
                 };
             }
             catch

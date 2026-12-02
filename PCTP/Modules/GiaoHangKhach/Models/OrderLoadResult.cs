@@ -1,4 +1,5 @@
 using PCTP.Shared.Enums;
+using PCTP.Modules.GiaoHangKhach.Models;
 using System.Data;
 
 namespace PCTP.Modules.GiaoHangKhach.Models
@@ -28,6 +29,12 @@ namespace PCTP.Modules.GiaoHangKhach.Models
         public bool IsQr { get; set; }
 
         public long LoadRequestId { get; set; }
+
+        /// <summary>Persisted session created from this loaded order; null if mapping was not safely resolved.</summary>
+        public DeliverySessionContext DeliverySession { get; set; }
+
+        /// <summary>Non-blocking reason why automatic session creation was skipped.</summary>
+        public string DeliverySessionWarning { get; set; }
 
         public static OrderLoadResult Empty(OrderLoadContext context)
         {

@@ -278,6 +278,14 @@ namespace PCTP.Presentation.Presenters
 
         private void OnQRCodeSubmitted(object sender, string rawQr)
         {
+            if (_c.IsMesSessionExecutionMode)
+            {
+                _v.ClearQRInput();
+                _c.RunOnUi(() => _c.PhieuView.ShowWarning(
+                    "Phiên này đang dùng MES Delivery Session. Scan bằng nút Mở MES Session; không ghi QR vào DOCQR legacy."));
+                return;
+            }
+
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
             {
                 _v.ClearQRInput();
@@ -402,6 +410,11 @@ namespace PCTP.Presentation.Presenters
 
         private void OnXoaDongQR(object sender, EventArgs e)
         {
+            if (_c.IsMesSessionExecutionMode)
+            {
+                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                return;
+            }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
                 return;
 
@@ -412,6 +425,11 @@ namespace PCTP.Presentation.Presenters
 
         private void OnXoaToanBoQR(object sender, EventArgs e)
         {
+            if (_c.IsMesSessionExecutionMode)
+            {
+                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                return;
+            }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
                 return;
 

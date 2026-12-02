@@ -38,6 +38,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public bool IsLoaiSP => _phieuHeaderControl != null && _phieuHeaderControl.IsLoaiSP;
         public GioXuat CurrentGioXuat => _phieuHeaderControl != null ? _phieuHeaderControl.CurrentGioXuat : null;
         public event EventHandler LoaiPhieuChanged = delegate { };
+        public event EventHandler DeliverySessionViewRequested = delegate { };
         private GioXuatRepository _gioRepo;
         private readonly IWaitFormService _waitForm;
 
@@ -123,6 +124,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         }
 
         public void BindDonHang(DataTable dt) => _phieuGridControl.Bind(dt);
+        public void SetDeliverySessionViewReadOnly(bool readOnly) => _phieuGridControl.SetReadOnly(readOnly);
+        public void ConfigureDeliverySessionViewActionBar() => _phieuActionBarControl.ConfigureSessionView();
+        public void ConfigureDeliverySessionExecutionActionBar() => _phieuActionBarControl.ConfigureSessionExecution();
         public void BindHangThieu(DataTable dt) => _hangThieuControl.Bind(dt);
         public void BindLechIFS(DataTable dt) => _phieuBottomStateControl.BindLech(dt);
         public void BindDocQRCode(DataTable dt) { _docQrControl.Bind(dt); _docQrControl.MoveLastVisible(); }
@@ -265,6 +269,15 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public void ThemDongGiaoDB(DataTable danhSachMaHang) => _phieuGridControl.ConfigureGiaoDbRow(danhSachMaHang);
         public bool CoHangChuaOK() => _phieuGridControl.HasUnconfirmedRows();
         public int ShowChonSttTrungMa(ListView danhSachTrung) => _phieuDialogControl.ShowChonSttTrungMa(danhSachTrung);
+
+        public PCTP.Modules.GiaoHangKhach.Models.DeliverySessionSelection PromptDeliverySession(DataTable sessions)
+            => Controls.DeliverySessionPickerForm.ShowPicker(this, sessions);
+        public DialogResult ShowDeliverySessionExecution(IPhieuService service, PCTP.Modules.GiaoHangKhach.Models.DeliverySessionContext session)
+        {
+            DataTable readModel = service.LoadDeliverySessionView(session);
+            using (var form = new Controls.DeliverySessionExecutionForm(service, session, readModel))
+                return form.ShowDialog(this);
+        }
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
         public void ShowTachLot() => _phieuDialogControl.ShowTachLot();
         public void ShowLoiCapNhapKho(DataTable errors) => _phieuDialogControl.ShowLoiCapNhapKho(errors, () => Enabled = false);

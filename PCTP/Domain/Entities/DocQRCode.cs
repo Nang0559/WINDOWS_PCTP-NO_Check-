@@ -11,6 +11,9 @@ namespace PCTP.Domain.Entities
     /// </summary>
     public class DocQRCode
     {
+        // Canonical delivery context.
+        public string CustomerNo { get; set; } = "";
+        public string DeliveryKind { get; set; } = "NORMAL";
         // ── Khoá / thứ tự ───────────────────────────────────────────────────────
         public int STT { get; set; }
         public int SttBan { get; set; }
