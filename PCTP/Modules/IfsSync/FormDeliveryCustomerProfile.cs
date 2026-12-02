@@ -102,6 +102,7 @@ namespace PCTP.Modules.IfsSync
                 Cap("AllowGearGrouping", "Cho ghép Gear");
                 Cap("IsActive", "Đang dùng");
                 Cap("DeliveryConfigJson", "Cấu hình động JSON");
+                if (_view.Columns["DeliveryConfigJson"] != null) _view.Columns["DeliveryConfigJson"].Visible = false;
                 Cap("UpdatedBy", "Người sửa");
                 Cap("UpdatedAtUtc", "Sửa lúc (UTC)");
                 _view.BestFitColumns();
