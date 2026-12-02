@@ -117,6 +117,7 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("YmvnCustomerNo", tableOrder);
             Assert.DoesNotContain("Purchase_Order_YMVN", tableOrder);
             Assert.DoesNotContain("VSP1", tableOrder);
+            Assert.DoesNotContain("GearYMVN", tableOrder);
             Assert.Contains("GetConfiguredOrderTable", tableOrder);
             Assert.Contains("GetConfiguredCustomerNo", tableOrder);
             Assert.Contains("GetConfiguredSpDockCode", tableOrder);
