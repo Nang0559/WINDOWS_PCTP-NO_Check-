@@ -74,6 +74,30 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return LoadReadModel(session.DeliverySessionId);
         }
 
+        public DataTable LoadLine(Guid deliverySessionId, long deliverySessionLineId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            if (deliverySessionLineId <= 0) throw new ArgumentOutOfRangeException(nameof(deliverySessionLineId));
+            const string sql = @"
+SELECT DeliverySessionLineId,
+       CustomerPartNo,
+       FactoryPartNo,
+       FactoryPartNo AS PartNo,
+       SourcePayload,
+       RequiredQty,
+       AllocatedQty,
+       ShippedQty,
+       LineStatus
+FROM MES.FVN_DeliverySessionLine
+WHERE DeliverySessionId=@DeliverySessionId
+  AND DeliverySessionLineId=@DeliverySessionLineId
+  AND LineStatus IN('OPEN','ALLOCATED','PARTIAL');";
+            return _db.LoadData(sql,
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId },
+                new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = deliverySessionLineId });
+        }
+
+
         public void ReplaceLines(Guid deliverySessionId, DataTable lines, string actor)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
