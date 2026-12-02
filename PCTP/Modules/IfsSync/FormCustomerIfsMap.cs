@@ -176,13 +176,40 @@ namespace PCTP.Modules.IfsSync
         {
             DataRow row = Focused();
             if (row == null) { SetStatus("Chưa chọn khách hàng nào.", true); return; }
+
             string customerNo = Convert.ToString(row["CustomerNo"]);
             string displayName = Convert.ToString(row["DisplayName"]);
-            if (!Convert.ToBoolean(row["IsMapped"]) || !Convert.ToBoolean(row["MapIsActive"]))
+            if (string.IsNullOrWhiteSpace(displayName))
+                displayName = Convert.ToString(row["CustomerName"]);
+
+            // Profile administration must be reachable for an IFS customer even
+            // when no CustomerMap/profile has been created yet. CustomerMap is an
+            // explicit Site allow-list, so ask before activating it; SQL validates
+            // that the customer is still present in IFS and records the audit.
+            bool existsInIfs = row.Table.Columns.Contains("ExistsInIfs")
+                && row["ExistsInIfs"] != DBNull.Value
+                && Convert.ToBoolean(row["ExistsInIfs"]);
+            if (!existsInIfs)
             {
-                SetStatus("Hãy khai báo và kích hoạt khách hàng tại Site trước khi cấu hình Delivery Profile.", true);
+                SetStatus("Khách hàng chưa được đồng bộ hoặc không còn hiện diện trong IFS. Hãy đồng bộ nhóm CUSTOMER trước.", true);
                 return;
             }
+
+            bool isMapped = row["IsMapped"] != DBNull.Value && Convert.ToBoolean(row["IsMapped"]);
+            bool isActive = isMapped && row["MapIsActive"] != DBNull.Value && Convert.ToBoolean(row["MapIsActive"]);
+            if (!isActive)
+            {
+                string message = "Khách hàng " + customerNo + " chưa được khai báo hoặc đang ngưng tại Site " + _site + ".\r\n"
+                    + "Đăng ký / kích hoạt khách hàng này tại Site để tiếp tục cấu hình Delivery Profile?";
+                if (XtraMessageBox.Show(this, message, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                string configKey = row.Table.Columns.Contains("ConfigKey") && row["ConfigKey"] != DBNull.Value
+                    ? Convert.ToString(row["ConfigKey"]) : string.Empty;
+                _repository.SaveCustomerMap(_site, customerNo, configKey, displayName, true);
+                Reload();
+            }
+
             using (var dialog = new FormDeliveryCustomerProfile(_site, customerNo, displayName))
                 dialog.ShowDialog(this);
             Reload();
