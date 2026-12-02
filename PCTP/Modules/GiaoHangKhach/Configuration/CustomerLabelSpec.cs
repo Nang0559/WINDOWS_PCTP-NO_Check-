@@ -1,0 +1,504 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace PCTP.Modules.GiaoHangKhach.Configuration
+{
+    /// <summary>
+    /// Định nghĩa cấu trúc tem (FCC và tem khách) theo dữ liệu, lưu trong DeliveryConfigJson → Delivery.Labels.
+    /// Khách đổi cấu trúc tem thì sửa JSON trong màn hình Customer Delivery Profile, không phải sửa code.
+    /// Chỉ định nghĩa CÁCH TÁCH tem thành các trường chuẩn (LotNo, PartNo, Qty, OrderNo...);
+    /// các quy tắc nghiệp vụ (FIFO, mapping 3 lớp mã, số lượng...) vẫn nằm ở DocQRScanEngine.
+    /// Lớp này không phụ thuộc SQL/UI để test độc lập.
+    /// </summary>
+    public sealed class CustomerLabelSpec
+    {
+        public List<CustomerLabelFormat> Formats { get; set; } = new List<CustomerLabelFormat>();
+
+        public bool HasFormats { get { return Formats != null && Formats.Count > 0; } }
+
+        /// <summary>Thử lần lượt từng định dạng theo thứ tự khai báo; định dạng đầu tiên khớp thắng.</summary>
+        public bool TryParse(string raw, out ParsedLabel label, out string error)
+        {
+            label = null;
+            error = null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                error = "Mã QR rỗng!";
+                return false;
+            }
+            if (!HasFormats)
+            {
+                error = "Khách hàng chưa khai báo định dạng tem (Delivery.Labels).";
+                return false;
+            }
+
+            var reasons = new List<string>();
+            foreach (CustomerLabelFormat format in Formats)
+            {
+                if (format == null) continue;
+                string reason;
+                ParsedLabel parsed = format.TryParse(raw, out reason);
+                if (parsed != null)
+                {
+                    label = parsed;
+                    return true;
+                }
+                if (!string.IsNullOrEmpty(reason)) reasons.Add("[" + format.Name + "] " + reason);
+            }
+
+            error = "Tem không khớp định dạng nào đã cấu hình cho khách hàng này."
+                    + (reasons.Count > 0 ? "\n" + string.Join("\n", reasons.Take(4)) : string.Empty);
+            return false;
+        }
+
+        /// <summary>Kiểm tra cấu hình khi lưu profile; trả về danh sách lỗi (rỗng = hợp lệ).</summary>
+        public IList<string> Validate()
+        {
+            var errors = new List<string>();
+            if (!HasFormats) return errors;
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < Formats.Count; i++)
+            {
+                CustomerLabelFormat f = Formats[i];
+                string where = "Labels.Formats[" + i + "]";
+                if (f == null) { errors.Add(where + " rỗng."); continue; }
+                if (string.IsNullOrWhiteSpace(f.Name)) errors.Add(where + ": thiếu Name.");
+                else if (!names.Add(f.Name.Trim())) errors.Add(where + ": Name '" + f.Name + "' bị trùng.");
+                errors.AddRange(f.Validate(where));
+            }
+            return errors;
+        }
+    }
+
+    public static class LabelRole
+    {
+        /// <summary>Tem nhà máy (FCC) dán trên thùng thành phẩm.</summary>
+        public const string Fcc = "FCC";
+        /// <summary>Tem do khách cấp/yêu cầu (HVN, YMVN...).</summary>
+        public const string Customer = "CUSTOMER";
+    }
+
+    public static class LabelMode
+    {
+        /// <summary>Tách theo ký tự phân cách (ví dụ ':'), lấy trường theo Index.</summary>
+        public const string Delimited = "DELIMITED";
+        /// <summary>Regex có nhóm; Group là tên nhóm hoặc số thứ tự nhóm.</summary>
+        public const string Regex = "REGEX";
+        /// <summary>Kiểu mã nhận dạng dữ liệu (ISO 15434 / MH10): mỗi đoạn bắt đầu bằng 1 ký tự nhận dạng (P, K, Q...).</summary>
+        public const string Identifier = "IDENTIFIER";
+        /// <summary>Cắt theo vị trí cố định (Start, Length).</summary>
+        public const string Fixed = "FIXED";
+    }
+
+    /// <summary>Tên trường chuẩn. Phần còn lại của luồng giao hàng chỉ làm việc với các tên này, không biết tem trông thế nào.</summary>
+    public static class LabelKey
+    {
+        public const string LotNo = "LotNo";
+        public const string PartNo = "PartNo";
+        public const string Date = "Date";
+        public const string Qty = "Qty";
+        /// <summary>Số phiếu / số thứ tự tem trong LOT (tem tổng 6 trường).</summary>
+        public const string Counter = "Counter";
+        public const string TemCode = "TemCode";
+        public const string OrderNo = "OrderNo";
+        public const string Gear = "Gear";
+    }
+
+    public sealed class CustomerLabelFormat
+    {
+        private static readonly char[] DefaultSeparators = { '\u001D', '\u001E', '\u0004', '\u241D', '\u241E', '\u2404' };
+        private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+
+        public string Name { get; set; }
+        /// <summary>FCC | CUSTOMER.</summary>
+        public string Role { get; set; } = LabelRole.Customer;
+        /// <summary>DELIMITED | REGEX | IDENTIFIER | FIXED.</summary>
+        public string Mode { get; set; } = LabelMode.Delimited;
+
+        /// <summary>Tùy chọn: chuỗi tem (đã trim + upper) phải khớp regex này thì định dạng mới được thử.</summary>
+        public string Match { get; set; }
+
+        // DELIMITED
+        public string Delimiter { get; set; } = ":";
+        /// <summary>Số trường đúng bằng giá trị này (0 = không kiểm).</summary>
+        public int FieldCount { get; set; }
+        public int MinFieldCount { get; set; }
+
+        // REGEX (chính) / IDENTIFIER (dự phòng khi máy quét làm rơi ký tự phân tách)
+        public string Pattern { get; set; }
+
+        // IDENTIFIER
+        /// <summary>Các ký tự phân tách đoạn; rỗng = GS/RS/EOT chuẩn ISO 15434.</summary>
+        public string Separators { get; set; }
+
+        public List<CustomerLabelField> Fields { get; set; } = new List<CustomerLabelField>();
+
+        private string RoleNorm { get { return (Role ?? string.Empty).Trim().ToUpperInvariant(); } }
+        private string ModeNorm { get { return (Mode ?? string.Empty).Trim().ToUpperInvariant(); } }
+
+        public IList<string> Validate(string where)
+        {
+            var errors = new List<string>();
+            if (RoleNorm != LabelRole.Fcc && RoleNorm != LabelRole.Customer)
+                errors.Add(where + ": Role phải là FCC hoặc CUSTOMER.");
+
+            string mode = ModeNorm;
+            if (mode != LabelMode.Delimited && mode != LabelMode.Regex && mode != LabelMode.Identifier && mode != LabelMode.Fixed)
+                errors.Add(where + ": Mode phải là DELIMITED, REGEX, IDENTIFIER hoặc FIXED.");
+
+            if (!string.IsNullOrWhiteSpace(Match)) CheckRegex(Match, where + ".Match", errors);
+            if (!string.IsNullOrWhiteSpace(Pattern)) CheckRegex(Pattern, where + ".Pattern", errors);
+            if (mode == LabelMode.Regex && string.IsNullOrWhiteSpace(Pattern))
+                errors.Add(where + ": Mode REGEX cần Pattern.");
+            if (mode == LabelMode.Delimited && string.IsNullOrEmpty(Delimiter))
+                errors.Add(where + ": Mode DELIMITED cần Delimiter.");
+
+            if (Fields == null || Fields.Count == 0)
+            {
+                errors.Add(where + ": chưa có Fields.");
+                return errors;
+            }
+
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < Fields.Count; i++)
+            {
+                CustomerLabelField fld = Fields[i];
+                string fw = where + ".Fields[" + i + "]";
+                if (fld == null || string.IsNullOrWhiteSpace(fld.Key)) { errors.Add(fw + ": thiếu Key."); continue; }
+                if (!keys.Add(fld.Key.Trim())) errors.Add(fw + ": Key '" + fld.Key + "' bị trùng.");
+                if (mode == LabelMode.Delimited && fld.Index < 0) errors.Add(fw + ": DELIMITED cần Index >= 0.");
+                if (mode == LabelMode.Identifier && string.IsNullOrEmpty(fld.Identifier)) errors.Add(fw + ": IDENTIFIER cần Identifier.");
+                if (mode == LabelMode.Regex && string.IsNullOrWhiteSpace(fld.Group)) errors.Add(fw + ": REGEX cần Group.");
+                if (mode == LabelMode.Fixed && (fld.Start < 0 || fld.Length <= 0)) errors.Add(fw + ": FIXED cần Start >= 0 và Length > 0.");
+                if (!string.IsNullOrWhiteSpace(fld.Format) && !IsDateType(fld.Type))
+                    errors.Add(fw + ": Format chỉ dùng cho Type DATE.");
+            }
+
+            foreach (string required in RequiredKeys(RoleNorm))
+                if (!keys.Contains(required)) errors.Add(where + ": Role " + RoleNorm + " cần trường " + required + ".");
+
+            return errors;
+        }
+
+        /// <summary>Trường tối thiểu để các luồng quét hiện có (ScanFCC*, ScanHVN, ScanTemYamaha) chạy được.</summary>
+        internal static IEnumerable<string> RequiredKeys(string role)
+        {
+            if (role == LabelRole.Fcc) return new[] { LabelKey.LotNo, LabelKey.PartNo, LabelKey.Qty };
+            if (role == LabelRole.Customer) return new[] { LabelKey.PartNo, LabelKey.Qty };
+            return new string[0];
+        }
+
+        public ParsedLabel TryParse(string raw, out string reason)
+        {
+            reason = null;
+            string s = (raw ?? string.Empty).Trim().ToUpperInvariant();
+            if (s.Length == 0) { reason = "rỗng"; return null; }
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(Match) && !NewRegex(Match).IsMatch(s))
+                {
+                    reason = "không khớp Match";
+                    return null;
+                }
+
+                Dictionary<string, string> raws;
+                switch (ModeNorm)
+                {
+                    case LabelMode.Delimited: raws = ExtractDelimited(s, out reason); break;
+                    case LabelMode.Regex: raws = ExtractRegex(s, Pattern, out reason); break;
+                    case LabelMode.Identifier: raws = ExtractIdentifier(s, out reason); break;
+                    case LabelMode.Fixed: raws = ExtractFixed(s, out reason); break;
+                    default: reason = "Mode không hỗ trợ: " + Mode; return null;
+                }
+                if (raws == null) return null;
+
+                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (CustomerLabelField fld in Fields)
+                {
+                    string value;
+                    raws.TryGetValue(fld.Key.Trim(), out value);
+                    string error;
+                    string shaped = fld.Shape(value, out error);
+                    if (error != null) { reason = fld.Key + ": " + error; return null; }
+                    if (shaped.Length == 0 && fld.Required)
+                    {
+                        reason = "thiếu trường " + fld.Key;
+                        return null;
+                    }
+                    if (shaped.Length > 0) values[fld.Key.Trim()] = shaped;
+                }
+
+                foreach (string required in RequiredKeys(RoleNorm))
+                    if (!values.ContainsKey(required)) { reason = "thiếu trường " + required; return null; }
+
+                return new ParsedLabel(Name, RoleNorm, values);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                reason = "regex quá thời gian xử lý";
+                return null;
+            }
+        }
+
+        private Dictionary<string, string> ExtractDelimited(string s, out string reason)
+        {
+            reason = null;
+            string[] parts = s.Split(new[] { Delimiter }, StringSplitOptions.None);
+            if (FieldCount > 0 && parts.Length != FieldCount) { reason = "cần " + FieldCount + " trường, có " + parts.Length; return null; }
+            if (MinFieldCount > 0 && parts.Length < MinFieldCount) { reason = "cần ít nhất " + MinFieldCount + " trường, có " + parts.Length; return null; }
+
+            var raws = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CustomerLabelField fld in Fields)
+                if (fld.Index >= 0 && fld.Index < parts.Length) raws[fld.Key.Trim()] = parts[fld.Index];
+            return raws;
+        }
+
+        private Dictionary<string, string> ExtractRegex(string s, string pattern, out string reason)
+        {
+            reason = null;
+            System.Text.RegularExpressions.Match m = NewRegex(pattern).Match(s);
+            if (!m.Success) { reason = "không khớp Pattern"; return null; }
+
+            var raws = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CustomerLabelField fld in Fields)
+            {
+                if (string.IsNullOrWhiteSpace(fld.Group)) continue;
+                Group g;
+                int number;
+                g = int.TryParse(fld.Group, NumberStyles.None, CultureInfo.InvariantCulture, out number)
+                    ? m.Groups[number]
+                    : m.Groups[fld.Group.Trim()];
+                if (g != null && g.Success) raws[fld.Key.Trim()] = g.Value;
+            }
+            return raws;
+        }
+
+        private Dictionary<string, string> ExtractIdentifier(string s, out string reason)
+        {
+            reason = null;
+            char[] seps = string.IsNullOrEmpty(Separators) ? DefaultSeparators : Separators.ToCharArray();
+            string[] segments = s.Split(seps, StringSplitOptions.RemoveEmptyEntries);
+
+            var raws = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (segments.Length > 1)
+            {
+                foreach (string segment in segments)
+                {
+                    string seg = segment.Trim();
+                    foreach (CustomerLabelField fld in Fields)
+                    {
+                        if (string.IsNullOrEmpty(fld.Identifier) || raws.ContainsKey(fld.Key.Trim())) continue;
+                        string id = fld.Identifier.ToUpperInvariant();
+                        if (seg.Length > id.Length && seg.StartsWith(id, StringComparison.Ordinal))
+                        {
+                            raws[fld.Key.Trim()] = seg.Substring(id.Length);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Máy quét thường làm rơi GS/RS: dùng Pattern dự phòng để lấy theo vị trí.
+            if (!HasAllRequired(raws) && !string.IsNullOrWhiteSpace(Pattern))
+            {
+                string fallbackReason;
+                Dictionary<string, string> fallback = ExtractRegexForFallback(s, out fallbackReason);
+                if (fallback != null) raws = fallback;
+            }
+
+            if (!HasAllRequired(raws)) { reason = "thiếu mã nhận dạng bắt buộc"; return null; }
+            return raws;
+        }
+
+        private Dictionary<string, string> ExtractRegexForFallback(string s, out string reason)
+        {
+            // Với IDENTIFIER, nhóm regex dùng chính Key của trường làm tên nhóm.
+            reason = null;
+            System.Text.RegularExpressions.Match m = NewRegex(Pattern).Match(s);
+            if (!m.Success) { reason = "không khớp Pattern"; return null; }
+            var raws = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CustomerLabelField fld in Fields)
+            {
+                Group g = m.Groups[fld.Key.Trim()];
+                if (g != null && g.Success) raws[fld.Key.Trim()] = g.Value;
+            }
+            return raws;
+        }
+
+        private bool HasAllRequired(Dictionary<string, string> raws)
+        {
+            foreach (CustomerLabelField fld in Fields)
+            {
+                string v;
+                if (fld.Required && (!raws.TryGetValue(fld.Key.Trim(), out v) || string.IsNullOrWhiteSpace(v))) return false;
+            }
+            return true;
+        }
+
+        private Dictionary<string, string> ExtractFixed(string s, out string reason)
+        {
+            reason = null;
+            var raws = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CustomerLabelField fld in Fields)
+            {
+                if (fld.Start < 0 || fld.Length <= 0) continue;
+                if (fld.Start + fld.Length > s.Length)
+                {
+                    if (fld.Required) { reason = "tem ngắn hơn vị trí của " + fld.Key; return null; }
+                    continue;
+                }
+                raws[fld.Key.Trim()] = s.Substring(fld.Start, fld.Length);
+            }
+            return raws;
+        }
+
+        private static Regex NewRegex(string pattern)
+        {
+            return new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout);
+        }
+
+        private static void CheckRegex(string pattern, string where, List<string> errors)
+        {
+            try { new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout); }
+            catch (ArgumentException ex) { errors.Add(where + ": regex không hợp lệ (" + ex.Message + ")."); }
+        }
+
+        internal static bool IsIntType(string type)
+        {
+            return string.Equals((type ?? string.Empty).Trim(), "INT", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool IsDateType(string type)
+        {
+            return string.Equals((type ?? string.Empty).Trim(), "DATE", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public sealed class CustomerLabelField
+    {
+        /// <summary>Tên trường chuẩn: LotNo, PartNo, Date, Qty, Counter, TemCode, OrderNo, Gear (hoặc tên tự đặt).</summary>
+        public string Key { get; set; }
+
+        // Cách lấy giá trị — dùng thuộc tính phù hợp Mode của định dạng.
+        public int Index { get; set; } = -1;          // DELIMITED
+        public string Group { get; set; }              // REGEX (tên hoặc số nhóm)
+        public string Identifier { get; set; }         // IDENTIFIER
+        public int Start { get; set; } = -1;           // FIXED
+        public int Length { get; set; }                // FIXED
+
+        // Chuẩn hóa giá trị
+        public bool Required { get; set; } = true;
+        public bool Trim { get; set; } = true;
+        public bool RemoveSpaces { get; set; }
+        /// <summary>Các ký tự bị xóa khỏi giá trị (ví dụ "-").</summary>
+        public string RemoveChars { get; set; }
+        /// <summary>STRING (mặc định) | INT | DATE.</summary>
+        public string Type { get; set; } = "STRING";
+        /// <summary>Định dạng ngày nhận vào khi Type = DATE (ví dụ ddMMyyyy); giá trị được đổi sang yyyy-MM-dd.</summary>
+        public string Format { get; set; }
+
+        internal string Shape(string value, out string error)
+        {
+            error = null;
+            string v = value ?? string.Empty;
+            if (Trim) v = v.Trim();
+            if (RemoveSpaces) v = v.Replace(" ", string.Empty);
+            if (!string.IsNullOrEmpty(RemoveChars))
+            {
+                var sb = new StringBuilder(v.Length);
+                foreach (char c in v)
+                    if (RemoveChars.IndexOf(c) < 0) sb.Append(c);
+                v = sb.ToString();
+            }
+            if (v.Length == 0) return v;
+
+            if (CustomerLabelFormat.IsIntType(Type))
+            {
+                int n;
+                if (!int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n))
+                {
+                    error = "không phải số nguyên: '" + v + "'";
+                    return string.Empty;
+                }
+                v = n.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (CustomerLabelFormat.IsDateType(Type) && !string.IsNullOrWhiteSpace(Format))
+            {
+                DateTime d;
+                if (!DateTime.TryParseExact(v, Format.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                {
+                    error = "ngày không đúng định dạng " + Format + ": '" + v + "'";
+                    return string.Empty;
+                }
+                v = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            return v;
+        }
+    }
+
+    /// <summary>Kết quả tách tem: các trường chuẩn + vai trò (FCC / CUSTOMER).</summary>
+    public sealed class ParsedLabel
+    {
+        private readonly Dictionary<string, string> _values;
+
+        public ParsedLabel(string formatName, string role, IDictionary<string, string> values)
+        {
+            FormatName = formatName ?? string.Empty;
+            Role = role ?? string.Empty;
+            _values = new Dictionary<string, string>(values ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+        }
+
+        public string FormatName { get; private set; }
+        public string Role { get; private set; }
+        public IDictionary<string, string> Values { get { return _values; } }
+
+        public bool IsRole(string role)
+        {
+            return string.Equals(Role, role, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool Has(string key)
+        {
+            string v;
+            return _values.TryGetValue(key, out v) && v.Length > 0;
+        }
+
+        public string Get(string key)
+        {
+            string v;
+            return _values.TryGetValue(key, out v) ? v : string.Empty;
+        }
+
+        public bool TryGetInt(string key, out int value)
+        {
+            return int.TryParse(Get(key), NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>
+        /// Mảng vị trí mà các luồng quét hiện có đang dùng:
+        /// [0]=LotNo [1]=PartNo [2]=Date [3]=Qty (+ [4]=Counter [5]=TemCode khi tem tổng 6 trường).
+        /// Giữ nguyên nghiệp vụ ScanFCC*/ScanHVN, chỉ thay phần tách chuỗi bằng cấu hình.
+        /// </summary>
+        public string[] ToLegacyParts()
+        {
+            bool sixFields = Has(LabelKey.Counter) || Has(LabelKey.TemCode);
+            var parts = new string[sixFields ? 6 : 4];
+            parts[0] = Get(LabelKey.LotNo);
+            parts[1] = Get(LabelKey.PartNo);
+            parts[2] = Get(LabelKey.Date);
+            parts[3] = Get(LabelKey.Qty);
+            if (sixFields)
+            {
+                parts[4] = Get(LabelKey.Counter);
+                parts[5] = Get(LabelKey.TemCode);
+            }
+            return parts;
+        }
+    }
+}

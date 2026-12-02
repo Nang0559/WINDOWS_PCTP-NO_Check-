@@ -49,6 +49,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DateEdit _productionDate = new DateEdit();
         private readonly TextEdit _goodQty = new TextEdit();
         private readonly TextEdit _ngQty = new TextEdit();
+        private readonly ComboBoxEdit _lotPurpose = new ComboBoxEdit { Width = 180 };
         private readonly CheckEdit _finished = new CheckEdit();
         private readonly LabelControl _badge = new LabelControl();
         private readonly LabelControl _hint = new LabelControl();
@@ -257,17 +258,21 @@ namespace PCTP.Modules.MesPlanning.UI
             _productionDate.DateTime = DateTime.Now;
             Numeric(_goodQty, "Số lượng đạt (OK) của LOT");
             Numeric(_ngQty, "Số lượng lỗi (NG) - để 0 nếu không có");
+            _lotPurpose.Properties.Items.AddRange(new object[] { "1 - Bình thường", "2 - Hàng sửa", "3 - Hàng áp dụng đặc biệt" });
+            _lotPurpose.SelectedIndex = 0;
+            _lotPurpose.ToolTip = "1: LOT bình thường / đầu điểm thay đổi; 2: hàng sửa; 3: hàng áp dụng đặc biệt.";
             _finished.Text = "LOT thành phẩm (FG)";
             _finished.ToolTip = "Chọn nếu là LOT thành phẩm cuối (FG). Bỏ chọn = bán thành phẩm (WIP).";
             _finished.Dock = DockStyle.Fill;
 
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2, Padding = new Padding(8, 4, 8, 2) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 3, Padding = new Padding(8, 4, 8, 2) };
             for (int c = 0; c < 4; c++)
             {
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
             }
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
@@ -286,6 +291,7 @@ namespace PCTP.Modules.MesPlanning.UI
             put(1, 0, "Ngày/giờ sản xuất", _productionDate);
             put(1, 1, "Số lượng OK", _goodQty);
             put(1, 2, "Số lượng NG", _ngQty);
+            put(2, 0, "Loại LOT 1/2/3", _lotPurpose);
 
             _recordOutput.Text = "GHI SẢN LƯỢNG";
             _recordOutput.Width = 140;
@@ -307,8 +313,8 @@ namespace PCTP.Modules.MesPlanning.UI
             actions.Controls.Add(_finished);
             actions.Controls.Add(_recordOutput);
             actions.Controls.Add(_contextRefresh);
-            grid.Controls.Add(actions, 6, 1);
-            grid.SetColumnSpan(actions, 2);
+            grid.Controls.Add(actions, 4, 2);
+            grid.SetColumnSpan(actions, 4);
 
             return Group("THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
         }
@@ -1223,7 +1229,8 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 var result = _service.CreateLot(LongValue(_orderId, "ProductionOrderId"),
                     _productionDate.DateTime.ToUniversalTime(), DecimalValue(_goodQty, "Số lượng OK", false),
-                    OptionalDecimal(_ngQty, "Số lượng NG"), _finished.Checked, Environment.UserName);
+                    OptionalDecimal(_ngQty, "Số lượng NG"), _finished.Checked,
+                    Convert.ToString(_lotPurpose.SelectedItem).Substring(0, 1), Environment.UserName);
                 string message = "Đã tạo LOT sản xuất.";
                 if (result.Rows.Count > 0)
                 {
@@ -1232,7 +1239,11 @@ namespace PCTP.Modules.MesPlanning.UI
                     _consumeProductionLotId.Text = _lotId.Text;
                     _routingSteps.DataSource = _service.GetRoutingSteps(LongValue(_operationLotId, "ProductionLotId"));
                     _routingView.BestFitColumns();
-                    message = "Đã tạo LOT " + Convert.ToString(result.Rows[0]["LotNo"]) + " và tải routing. Chuyển sang tab Công đoạn để thao tác.";
+                    string businessLotCode = result.Columns.Contains("ProductionLotCode")
+                        ? Convert.ToString(result.Rows[0]["ProductionLotCode"]) : string.Empty;
+                    message = "Đã tạo LOT nội bộ " + Convert.ToString(result.Rows[0]["LotNo"])
+                        + (string.IsNullOrWhiteSpace(businessLotCode) ? " (chưa có rule phát hành mã lô)" : " | Mã LOT phát hành: " + businessLotCode)
+                        + " và tải routing. Chuyển sang tab Công đoạn để thao tác.";
                 }
                 _goodQty.Text = string.Empty;
                 _ngQty.Text = string.Empty;

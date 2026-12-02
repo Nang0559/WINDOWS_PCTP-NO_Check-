@@ -183,7 +183,7 @@ ORDER BY rs.SequenceNo;", cn))
         }
 
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
-            decimal ngQty, bool finished, string actor)
+            decimal ngQty, bool finished, string lotPurposeCode, string actor)
         {
             return Execute("MES.usp_FVN_ProductionLot_Create", cmd =>
             {
@@ -192,6 +192,7 @@ ORDER BY rs.SequenceNo;", cn))
                 AddDecimal(cmd, "@GoodQty", goodQty);
                 AddDecimal(cmd, "@NgQty", ngQty);
                 cmd.Parameters.Add("@IsFinishedProduct", SqlDbType.Bit).Value = finished;
+                cmd.Parameters.Add("@LotPurposeCode", SqlDbType.VarChar, 3).Value = lotPurposeCode;
                 cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 100).Value = actor;
             });
         }

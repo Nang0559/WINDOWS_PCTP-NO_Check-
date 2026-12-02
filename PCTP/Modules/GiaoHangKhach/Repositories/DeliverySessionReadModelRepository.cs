@@ -3,6 +3,8 @@ using PCTP.Modules.GiaoHangKhach.Models;
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Diagnostics;
+using System.Threading;
 
 namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
@@ -108,18 +110,130 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (scannerStationCode != null && scannerStationCode.Length > 100)
                 throw new ArgumentException("ScannerStationCode vượt 100 ký tự.", nameof(scannerStationCode));
 
-            var scanId = new SqlParameter("@DeliveryScanId", SqlDbType.BigInt)
+            try
             {
-                Direction = ParameterDirection.Output
-            };
-            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_ScanAndAllocate",
+                // The procedure is idempotent per (DeliverySessionId, QrHash), so a deadlock retry is safe.
+                return RunWithDeadlockRetry(() =>
+                {
+                    var scanId = new SqlParameter("@DeliveryScanId", SqlDbType.BigInt)
+                    {
+                        Direction = ParameterDirection.Output
+                    };
+                    return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_ScanAndAllocate",
+                        new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                        new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = sessionLineId },
+                        new SqlParameter("@QrPayload", SqlDbType.NVarChar, 1000) { Value = qrPayload },
+                        new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
+                        new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
+                        new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
+                        scanId);
+                });
+            }
+            catch (Exception ex)
+            {
+                // SQL rolls the scan row back on rejection; keep an append-only audit (migration 161).
+                SqlException sql = FindSqlException(ex);
+                if (sql != null && sql.Number >= ScanRejectionFirstError && sql.Number <= ScanRejectionLastError)
+                    TryLogRejectedScan(session, sessionLineId, qrPayload, quantity, actor, scannerStationCode, sql);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Cancels an OPEN/PREPARING session and releases all of its reservations, scans and
+        /// handling-unit claims in one SQL transaction (migration 161). Idempotent.
+        /// Result set: DeliverySessionId, SessionStatus, ReleasedAllocationCount, RejectedScanCount.
+        /// </summary>
+        public DataSet Cancel(DeliverySessionContext session, string actor, string reason = null)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (session.DeliverySessionId == Guid.Empty)
+                throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Người hủy không được rỗng.", nameof(actor));
+            if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
+            if (reason != null && reason.Length > 400) throw new ArgumentException("Lý do vượt 400 ký tự.", nameof(reason));
+            return RunWithDeadlockRetry(() => _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_CancelSession",
                 new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
-                new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = sessionLineId },
-                new SqlParameter("@QrPayload", SqlDbType.NVarChar, 1000) { Value = qrPayload },
-                new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
-                new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
-                new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
-                scanId);
+                new SqlParameter("@CancelledBy", SqlDbType.NVarChar, 128) { Value = actor },
+                new SqlParameter("@Reason", SqlDbType.NVarChar, 400) { Value = string.IsNullOrWhiteSpace(reason) ? (object)DBNull.Value : reason }));
+        }
+
+        /// <summary>
+        /// Releases idle sessions that still hold reservations (migration 161). Never called implicitly;
+        /// run it from an explicit admin action or a scheduled job. Columns: DeliverySessionId, Outcome, Detail.
+        /// </summary>
+        public DataTable ReleaseStaleSessions(int idleHours, string actor, int maxSessions = 50, string siteCode = null)
+        {
+            if (idleHours < 1) throw new ArgumentOutOfRangeException(nameof(idleHours));
+            if (maxSessions < 1 || maxSessions > 500) throw new ArgumentOutOfRangeException(nameof(maxSessions));
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Actor không được rỗng.", nameof(actor));
+            if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
+            if (siteCode != null && siteCode.Length > 30) throw new ArgumentException("SiteCode vượt 30 ký tự.", nameof(siteCode));
+            return _db.ExecuteStoredProcedure("MES.usp_FVN_Delivery_ReleaseStaleSessions",
+                new SqlParameter("@IdleHours", SqlDbType.Int) { Value = idleHours },
+                new SqlParameter("@Actor", SqlDbType.NVarChar, 128) { Value = actor },
+                new SqlParameter("@MaxSessions", SqlDbType.Int) { Value = maxSessions },
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = string.IsNullOrWhiteSpace(siteCode) ? (object)DBNull.Value : siteCode });
+        }
+
+        // ---- migration 161 helpers -------------------------------------------------------------
+
+        // SQL error range used by ScanAndAllocate (139: 58320-58326, 156: 58340-58346).
+        private const int ScanRejectionFirstError = 58300;
+        private const int ScanRejectionLastError = 58399;
+        private const int DeadlockVictimError = 1205;
+
+        private static SqlException FindSqlException(Exception ex)
+        {
+            for (Exception e = ex; e != null; e = e.InnerException)
+            {
+                var sql = e as SqlException;
+                if (sql != null) return sql;
+            }
+            return null;
+        }
+
+        /// <summary>Retries only deadlock-victim errors, for commands that are idempotent in SQL.</summary>
+        private static T RunWithDeadlockRetry<T>(Func<T> action)
+        {
+            const int maxAttempts = 3;
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return action();
+                }
+                catch (Exception ex) when (attempt < maxAttempts
+                                            && FindSqlException(ex) != null
+                                            && FindSqlException(ex).Number == DeadlockVictimError)
+                {
+                    Thread.Sleep(50 * attempt * attempt);
+                }
+            }
+        }
+
+        private void TryLogRejectedScan(DeliverySessionContext session, long sessionLineId, string qrPayload,
+            decimal quantity, string actor, string scannerStationCode, SqlException error)
+        {
+            try
+            {
+                string message = string.IsNullOrWhiteSpace(error.Message) ? "Scan rejected." : error.Message;
+                if (message.Length > 500) message = message.Substring(0, 500);
+                _db.ExecuteStoredProcedureNonQuery("MES.usp_FVN_Delivery_LogRejectedScan",
+                    new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                    new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = sessionLineId },
+                    new SqlParameter("@QrPayload", SqlDbType.NVarChar, 1000) { Value = qrPayload },
+                    new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
+                    new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
+                    new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
+                    new SqlParameter("@ErrorNumber", SqlDbType.Int) { Value = error.Number },
+                    new SqlParameter("@ErrorMessage", SqlDbType.NVarChar, 500) { Value = message });
+            }
+            catch (Exception logEx)
+            {
+                // Auditing must never mask the original scan error (also covers DBs without migration 161).
+                Debug.WriteLine("[DeliveryScanRejection] " + logEx.Message);
+            }
         }
 
 
@@ -127,7 +241,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// Returns the session preflight summary and issue list as a DataSet.
         /// The procedure is read-only; it does not post or release reservations.
         /// </summary>
-        public DataSet Preflight(DeliverySessionContext session)
+        public DataSet Preflight(DeliverySessionContext session, bool allowPartial = true)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (session.DeliverySessionId == Guid.Empty)
@@ -136,26 +250,40 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             {
                 Direction = ParameterDirection.Output
             };
-            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Preflight",
+            var parameters = new System.Collections.Generic.List<SqlParameter>
+            {
                 new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
                 canConfirm,
-                new SqlParameter("@EmitDetails", SqlDbType.Bit) { Value = true });
+                new SqlParameter("@EmitDetails", SqlDbType.Bit) { Value = true }
+            };
+            // Sent only in strict mode so the call still works on a database without migration 161.
+            if (!allowPartial) parameters.Add(new SqlParameter("@AllowPartial", SqlDbType.Bit) { Value = false });
+            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Preflight", parameters.ToArray());
         }
 
         /// <summary>
         /// Confirms a prepared delivery session. SQL releases reservation and posts
         /// ISSUE transactions atomically; result sets contain confirmation and posted allocations.
         /// </summary>
-        public DataSet Confirm(DeliverySessionContext session, string confirmer)
+        public DataSet Confirm(DeliverySessionContext session, string confirmer, bool allowPartial = true)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (session.DeliverySessionId == Guid.Empty)
                 throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(session));
             if (string.IsNullOrWhiteSpace(confirmer))
                 throw new ArgumentException("Người xác nhận không được rỗng.", nameof(confirmer));
-            return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Confirm",
-                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
-                new SqlParameter("@ConfirmedBy", SqlDbType.NVarChar, 128) { Value = confirmer });
+            // Confirm is idempotent per session/allocation in SQL (141), so a deadlock retry cannot double-post.
+            return RunWithDeadlockRetry(() =>
+            {
+                var parameters = new System.Collections.Generic.List<SqlParameter>
+                {
+                    new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                    new SqlParameter("@ConfirmedBy", SqlDbType.NVarChar, 128) { Value = confirmer }
+                };
+                // Sent only in strict mode so the call still works on a database without migration 161.
+                if (!allowPartial) parameters.Add(new SqlParameter("@AllowPartial", SqlDbType.Bit) { Value = false });
+                return _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_Confirm", parameters.ToArray());
+            });
         }
 
 

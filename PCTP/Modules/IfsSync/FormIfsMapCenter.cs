@@ -121,6 +121,10 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(Button("LÀM MỚI", 100, (s, e) => Reload()));
             var sync = Button("ĐỒNG BỘ DỮ LIỆU IFS…", 190, (s, e) => OpenForm(() => new FormIfsSync()));
             top.Controls.Add(sync);
+            var lotRules = Button("QUY TẮC / PHÁT HÀNH LOT…", 220,
+                (s, e) => OpenForm(() => new FormLotCodeRuleAdmin(_site)));
+            lotRules.ToolTip = "Đăng ký, preview, phát hành và ngừng hiệu lực phiên bản mã LOT cho Site " + _site;
+            top.Controls.Add(lotRules);
             top.Controls.Add(new LabelControl
             {
                 Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part), Item ID LOT (Bravo). Bấm thẻ để xử lý phần còn thiếu.",

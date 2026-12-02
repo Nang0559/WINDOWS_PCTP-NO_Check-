@@ -27,7 +27,7 @@ AS
 SELECT m.SiteCode,m.CustomerNo,m.ConfigKey,m.ShortName,
        p.DeliveryMode,p.OrderSource,p.PartMappingPolicy,p.LabelProfile,
        p.RequirePoRelease,p.RequireShipment,p.RequirePick,p.AllowGearGrouping,
-       p.UpdatedBy,p.UpdatedAtUtc,p.RowVersion
+       p.IsActive AS IsActive,p.UpdatedBy,p.UpdatedAtUtc,p.RowVersion
 FROM MES.FVN_CustomerMap m
 INNER JOIN MES.FVN_DeliveryCustomerProfile p
   ON p.SiteCode=m.SiteCode AND p.CustomerNo=m.CustomerNo

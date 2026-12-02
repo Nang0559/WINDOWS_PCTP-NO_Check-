@@ -153,6 +153,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return _deliverySessionRepository.Confirm(session, actor);
         }
 
+        public DataSet CancelDeliverySession(DeliverySessionContext session, string actor, string reason = null)
+        {
+            DemandShippingSite("DELETE");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.Cancel(session, actor, reason);
+        }
+
         private void ValidateDeliverySessionScope(DeliverySessionContext session)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));

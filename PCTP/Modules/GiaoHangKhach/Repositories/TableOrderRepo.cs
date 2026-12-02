@@ -44,14 +44,17 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// </summary>
         private readonly IPhieuTmpRepository _phieuTmpRepo;
         private readonly ISiteContext _site;
+        private readonly CustomerConfig _cfg;
 
         public TableOrderRepo(
             PhieuSqlExecutor db,
             IPhieuTmpRepository phieuTmpRepo,
             IIFSRepository ifsRepo = null,
-            ISiteContext site = null)
+            ISiteContext site = null,
+            CustomerConfig cfg = null)
         {
             _site = site ?? AppSettingsSiteContext.Default;
+            _cfg = cfg;
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _phieuTmpRepo = phieuTmpRepo ?? throw new ArgumentNullException(nameof(phieuTmpRepo));
             _ifsRepo = ifsRepo ?? IFSRepository.Create();
@@ -227,6 +230,50 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 : "AND (" + string.Join(" OR ", conditions) + ") ";
         }
 
+        private string GetConfiguredOrderTable()
+        {
+            if (_cfg == null || _cfg.Delivery == null)
+                throw new InvalidOperationException("TableOrderRepo chưa nhận CustomerConfig động.");
+            string table = _cfg.Delivery.OrderTable;
+            if (string.IsNullOrWhiteSpace(table))
+                throw new InvalidOperationException("Delivery.OrderTable chưa được cấu hình cho khách hàng " + _cfg.CustomerNo + ".");
+            _db.ValidateTableName(table);
+            return table;
+        }
+
+        private string GetConfiguredCustomerNo()
+        {
+            if (_cfg == null || _cfg.Delivery == null)
+                throw new InvalidOperationException("TableOrderRepo chưa nhận CustomerConfig động.");
+            return string.IsNullOrWhiteSpace(_cfg.Delivery.CustomerNoIFS)
+                ? _cfg.CustomerNo
+                : _cfg.Delivery.CustomerNoIFS.Trim();
+        }
+
+        private string GetGearHistorySelect()
+        {
+            if (_cfg == null || _cfg.Delivery == null || !_cfg.Delivery.CoGear)
+                return "    '' AS GEAR, ";
+            string column = _cfg.Delivery.GearHistoryColumn;
+            if (string.IsNullOrWhiteSpace(column) || column.Length > 128)
+                throw new InvalidOperationException("Delivery.GearHistoryColumn chưa được cấu hình.");
+            for (int i = 0; i < column.Length; i++)
+            {
+                char ch = column[i];
+                if (!(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z') &&
+                    !(ch >= '0' && ch <= '9') && ch != '_')
+                    throw new InvalidOperationException("GearHistoryColumn chỉ được chứa A-Z, a-z, 0-9 và '_'.");
+            }
+            return "    ISNULL([" + column + "],'') AS GEAR, ";
+        }
+
+        private string GetConfiguredSpDockCode()
+        {
+            if (_cfg == null || _cfg.Delivery == null || string.IsNullOrWhiteSpace(_cfg.Delivery.DockCodeSP))
+                throw new InvalidOperationException("Delivery.DockCodeSP chưa được cấu hình.");
+            return _cfg.Delivery.DockCodeSP.Trim();
+        }
+
         // ============================================================
         // Load phiếu đang đọc YMVN
         // ============================================================
@@ -281,7 +328,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return _db.LoadData(sqlNormal);
         }
 
-        private const string YmvnCustomerNo = "100002";   // IFS CUSTOMER_NO của YMVN (Purchase_Order_YMVN)
+
 
         // ============================================================
         // Hàng thiếu YMVN
@@ -298,10 +345,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             dt.Columns.Add("SLTHIEU", typeof(int));
             dt.Columns.Add("NGUYENNHAN", typeof(string));
 
-            string dockWhere = isLoaiSP ? "AND CUA = 'VSP1'" : "AND CUA <> 'VSP1'";
+            string orderTable = GetConfiguredOrderTable();
+            string dockCode = GetConfiguredSpDockCode().Replace("'", "''");
+            string dockWhere = isLoaiSP ? $"AND CUA = '{dockCode}'" : $"AND CUA <> '{dockCode}'";
             string safeDate = (ngayXuatMDY ?? "").Replace("'", "''");
             string sqlGiao = "SELECT Part_no AS MAHANG, SUM(Slgiao) AS SLGIAO, MIN(NgayGiao) AS THOIGIAODAU " +
-                "FROM Purchase_Order_YMVN " +
+                $"FROM [{orderTable}] " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 dockWhere + " GROUP BY Part_no";
             DataTable giao = _db.LoadData(sqlGiao);
@@ -319,7 +368,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             {
                 string key = normalizeCustomerPart(customerPart);
                 if (candidatesByCustomerPart.ContainsKey(key)) continue;
-                var allCandidates = resolver.ResolveCandidates(site, YmvnCustomerNo, customerPart);
+                string customerNo = GetConfiguredCustomerNo();
+                var allCandidates = resolver.ResolveCandidates(site, customerNo, customerPart);
                 var usable = allCandidates.Where(x => x.IsUsable)
                     .Select(x => x.StockPartNo).Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -327,7 +377,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 var invalid = allCandidates.Where(x => !x.IsUsable).ToList();
                 if (usable.Count == 0)
-                    reasonByCustomerPart[key] = resolver.Resolve(site, YmvnCustomerNo, customerPart).Message;
+                    reasonByCustomerPart[key] = resolver.Resolve(site, customerNo, customerPart).Message;
                 else if (invalid.Count > 0)
                     reasonByCustomerPart[key] = "Cảnh báo: một số biến thể không được tính tồn vì chưa đủ điều kiện mapping/quy đổi: " +
                         string.Join("; ", invalid.Select(x => x.StockPartNo + " [" + x.QtyConversion +
@@ -388,7 +438,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sql =
                 "SELECT DISTINCT " +
                 "    CONVERT(VARCHAR(8), NgayGiao, 108) AS TIMES " +
-                "FROM Purchase_Order_YMVN " +
+                $"FROM [{GetConfiguredOrderTable()}] " +
                 $"WHERE CONVERT(VARCHAR(10), NgayGiao, 101) = '{safeDate}' " +
                 "ORDER BY TIMES";
 
@@ -416,7 +466,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 "    + ':' + " +
                 "    RIGHT('0' + CAST(DATEPART(MI, NgayGiao) AS VARCHAR), 2) " +
                 "    AS GIO " +
-                "FROM Purchase_Order_YMVN " +
+                $"FROM [{GetConfiguredOrderTable()}] " +
                 $"WHERE CAST(NgayGiao AS DATE) = '{safeDate}' " +
                 "ORDER BY GIO";
 
@@ -471,7 +521,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 string dockCode =
                     row["DOCK_CODE"]?.ToString() ?? "";
 
-                if (!dockCode.Contains("VSP"))
+                if (!string.Equals(dockCode.Trim(), GetConfiguredSpDockCode(), StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 string po =
@@ -490,14 +540,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 _db.ExecuteNonQuery(
                     conn,
                     tran,
-                    @"IF NOT EXISTS
+                    $@"IF NOT EXISTS
                 (
                     SELECT 1
-                    FROM Purchase_Order_YMVN WITH (UPDLOCK, HOLDLOCK)
+                    FROM [{GetConfiguredOrderTable()}] WITH (UPDLOCK, HOLDLOCK)
                     WHERE Oder_no = @po
                       AND Part_no = @pno
                 )
-                INSERT INTO Purchase_Order_YMVN
+                INSERT INTO [{GetConfiguredOrderTable()}]
                 (
                     Oder_no,
                     Part_no,
@@ -515,13 +565,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     @ng,
                     @sl,
                     0,
-                    'VSP1'
+                    @dock
                 )",
                     new SqlParameter("@po", po),
                     new SqlParameter("@pno", pno),
                     new SqlParameter("@name", name),
                     new SqlParameter("@ng", ngayGiao),
-                    new SqlParameter("@sl", sl));
+                    new SqlParameter("@sl", sl),
+                    new SqlParameter("@dock", GetConfiguredSpDockCode()));
             }
         }
 
@@ -680,7 +731,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 noteSelect +
                 "    ISNULL(PO_NO,'') AS PO_NO, " +
                 "    ISNULL(SOLUONG,0) AS SOLUONG, " +
-                "    ISNULL(GearYMVN,'') AS GEAR " +
+                GetGearHistorySelect() +
                 "FROM dbo.FVN_LUUPHIEUGIAOHANG " +
                 $"WHERE CAST(NGAYGIAO AS DATE) = '{safeNgay}' " +
                 $"AND NHAMAY = '{safeNhaMay}'";

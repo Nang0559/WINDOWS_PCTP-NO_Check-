@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using PCTP.QRCODE_HVN.YMN;
+using PCTP.Common;
 
 namespace PCTP.YMN
 {
@@ -22,10 +23,8 @@ namespace PCTP.YMN
         private void simpleButton1_Click(object sender, EventArgs e)
         {
             
-            MP_SP = YMVN_MP_SP.Properties.Items[YMVN_MP_SP.SelectedIndex].AccessibleName;
+            WarehouseProcessNavigator.OpenGiaoHangCustomerPicker(this);
             this.Close();
-            GIAOHANGYMN F_Giao_YMVN = new GIAOHANGYMN();
-            F_Giao_YMVN.Show();
         }
     }
 }

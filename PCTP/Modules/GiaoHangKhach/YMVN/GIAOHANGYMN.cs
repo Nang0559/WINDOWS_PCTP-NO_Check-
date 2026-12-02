@@ -11,6 +11,7 @@ using PCTP;
 using PCTP.Modules.GiaoHangKhach.HVN.SubForm;
 using PCTP.QRCODE_HVN.PGH;
 using PCTP.Shared.Helpers;
+using PCTP.Shared.Models;
 using PCTP.YMN;
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,15 @@ namespace PCTP.QRCODE_HVN.YMN
             get { return "'" + PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode.Replace("'", "''") + "'"; }
         }
 
-        /// <summary>Khách của form này (IFS CUSTOMER_NO) - cùng giá trị với các câu lệnh đọc đơn IFS bên dưới.</summary>
-        private const string YmvnCustomerNo = "100002";
+        private readonly CustomerConfig _customerConfig;
+        private readonly string _customerNo;
+        private readonly string _customerNoSql;
+        private readonly string _dockCodeSql;
+        private readonly string _orderTable;
+        private readonly string _tmpTable;
+        private readonly string _tmpTableSP;
+        private readonly string _docQrTable;
+        private readonly string _docQrTableSP;
 
         /// <summary>
         /// Ba lớp mã: tồn kho / LOT / Slot theo MÃ NHÀ MÁY (Inventory Part); đơn, phiếu in, tem khách theo MÃ KHÁCH (CUSTOMER_PART_NO).
@@ -55,7 +63,7 @@ namespace PCTP.QRCODE_HVN.YMN
             if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
             string chosen;
             if (_variantChoice.TryGetValue(customerPartNo.Trim(), out chosen)) return chosen.Replace("'", "''");   // biến thể người dùng đã chọn cho mã khách này
-            var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, customerPartNo);
+            var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, _customerNo, customerPartNo);
             return r.IsUsable ? r.StockPartNo.Replace("'", "''") : null;
         }
 
@@ -177,16 +185,70 @@ namespace PCTP.QRCODE_HVN.YMN
         }
 
         private readonly IWaitFormService _waitForm;
-        public GIAOHANGYMN()
+
+        public GIAOHANGYMN() : this(ResolveLegacyCustomerNo()) { }
+
+        public GIAOHANGYMN(string customerNo)
         {
+            if (string.IsNullOrWhiteSpace(customerNo))
+                throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
+            _customerConfig = CustomerTableConfig.GetForDelivery(customerNo.Trim());
+            _customerNo = _customerConfig.CustomerNo;
+            _customerNoSql = _customerNo.Replace("'", "''");
+            _dockCodeSql = (_customerConfig.Delivery.DockCodeSP ?? string.Empty).Replace("'", "''");
+            _orderTable = _customerConfig.Delivery.OrderTable;
+            _tmpTable = _customerConfig.Delivery.TmpTable;
+            _tmpTableSP = _customerConfig.Delivery.TmpTableSP;
+            _docQrTable = _customerConfig.Delivery.DocQRTable;
+            _docQrTableSP = _customerConfig.Delivery.DocQRTableSP;
+            if (string.IsNullOrWhiteSpace(_dockCodeSql))
+                throw new InvalidOperationException("Delivery.DockCodeSP chưa được cấu hình cho customer profile.");
+            if (string.IsNullOrWhiteSpace(_orderTable) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(_orderTable, @"^[A-Za-z0-9_]{1,128}$"))
+                throw new InvalidOperationException("Delivery.OrderTable chưa được cấu hình hoặc không hợp lệ.");
             InitializeComponent();
             _waitForm = new WaitFormService(this);
             khoitao = 1;
             dateNG.DateTime = DateTime.Now;
-            // LOADPHIEUDANGDOC();
-              LOAD();
-            
-          khoitao = 0;
+            LOAD();
+            khoitao = 0;
+        }
+
+        private string CurrentTmpTable
+        {
+            get
+            {
+                string table = YMVN_CHONGIAO.MP_SP == "SP" && !string.IsNullOrWhiteSpace(_tmpTableSP)
+                    ? _tmpTableSP : _tmpTable;
+                if (string.IsNullOrWhiteSpace(table) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(table, @"^[A-Za-z0-9_]{1,128}$"))
+                    throw new InvalidOperationException("Delivery.TmpTable/TmpTableSP chưa được cấu hình.");
+                return table;
+            }
+        }
+
+        private string CurrentDocQrTable
+        {
+            get
+            {
+                string table = YMVN_CHONGIAO.MP_SP == "SP" && !string.IsNullOrWhiteSpace(_docQrTableSP)
+                    ? _docQrTableSP : _docQrTable;
+                if (string.IsNullOrWhiteSpace(table) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(table, @"^[A-Za-z0-9_]{1,128}$"))
+                    throw new InvalidOperationException("Delivery.DocQRTable/DocQRTableSP chưa được cấu hình.");
+                return table;
+            }
+        }
+
+        private static string ResolveLegacyCustomerNo()
+        {
+            var candidates = CustomerTableConfig.All
+                .Where(x => x.Delivery != null && x.Delivery.CoHoanThanhYMVN)
+                .ToList();
+            if (candidates.Count != 1)
+                throw new InvalidOperationException(
+                    "Form YMVN legacy yêu cầu customer được truyền rõ ràng. Khi có nhiều khách hàng, hãy dùng menu Giao hàng khách hàng động.");
+            return candidates[0].CustomerNo;
         }
         
         string N_XH;
@@ -344,8 +406,8 @@ namespace PCTP.QRCODE_HVN.YMN
                         " '' as HOP ,'NG' as STATUS, '' as LOT " +
 
 
-                        "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
-                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "' and DOCK_CODE <> 'VSP1'  " +
+                        $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
+                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + $"' and DOCK_CODE <> '{_dockCodeSql}'  " +
 
                         " Order by PO,CUSTOMER_PART_NO ";
             }
@@ -355,8 +417,8 @@ namespace PCTP.QRCODE_HVN.YMN
                         " '' as HOP ,'NG' as STATUS, '' as LOT " +
 
 
-                        "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
-                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "' and DOCK_CODE = 'VSP1' " +
+                        $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
+                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + $"' and DOCK_CODE = '{_dockCodeSql}' " +
 
                         " Order by PO,CUSTOMER_PART_NO ";
             }    
@@ -441,7 +503,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 PO_PART = "''";
             string sql = "select  TO_DATE( WANTED_DELIVERY_DATE) AS WANTED_DELIVERY_DATE,SUB_DOCK_CODE as PO,CUSTOMER_PART_NO,BUY_QTY_DUE " +
 
-                       "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                       $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                        " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "'" +
                         " and CONCAT(SUB_DOCK_CODE,CUSTOMER_PART_NO)  not in (" + PO_PART + ") "+
                        " Order by PO,CUSTOMER_PART_NO ";
@@ -483,7 +545,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* from " +
                         "(" +
-                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from Purchase_Order_YMVN where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CUA <> 'VSP1'" +
+                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from " + "[" + _orderTable + "]" + " where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + $"' and CUA <> '{_dockCodeSql}'" +
                                 " group by Oder_no,Part_no,Part_name,NgayGiao,QCDG,Gear " +
 
                          " ) as S " +
@@ -495,7 +557,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* from " +
                         "(" +
-                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from Purchase_Order_YMVN where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CUA = 'VSP1'" +
+                            " select Oder_no, Part_no, Part_name, NgayGiao, sum(Slgiao) as Slgiao,QCDG,Gear from " + "[" + _orderTable + "]" + " where  CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + $"' and CUA = '{_dockCodeSql}'" +
                                 " group by Oder_no,Part_no,Part_name,NgayGiao,QCDG,Gear " +
 
                          " ) as S " +
@@ -507,12 +569,12 @@ namespace PCTP.QRCODE_HVN.YMN
                 if (YMVN_CHONGIAO.MP_SP == "MP")
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* " +
-                 " from Purchase_Order_YMVN where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + ") and CUA <> 'VSP1' order by NgayGiao";
+                 " from " + "[" + _orderTable + "]" + " where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + $") and CUA <> '{_dockCodeSql}' order by NgayGiao";
                 }
                 else
                 {
                     sql = " select ROW_NUMBER() OVER (ORDER BY Part_no DESC) as N,* " +
-                                     " from Purchase_Order_YMVN where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + ") and CUA = 'VSP1' order by NgayGiao";
+                                     " from " + "[" + _orderTable + "]" + " where   CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHSQL + "' and CONVERT(VARCHAR, NgayGiao, 108) in (" + GX + $") and CUA = '{_dockCodeSql}' order by NgayGiao";
                 }    
             }
             TB_SQL = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
@@ -557,10 +619,10 @@ namespace PCTP.QRCODE_HVN.YMN
 
                            //and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "''
 
-                           "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                           $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                            " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) " +
 
-                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + "' and   DOCK_CODE <> 'VSP1'  ";
+                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + $"' and   DOCK_CODE <> '{_dockCodeSql}'  ";
                     }
                     else
                     {
@@ -568,10 +630,10 @@ namespace PCTP.QRCODE_HVN.YMN
 
                            //and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "''
 
-                           "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                           $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                            " (OBJSTATE <> (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Cancelled') from dual)) " +
 
-                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + "' and  DOCK_CODE = 'VSP1' ";
+                           " and SUB_DOCK_CODE = '" + PO + "' and  CUSTOMER_PART_NO = '" + PNO + $"' and  DOCK_CODE = '{_dockCodeSql}' ";
                     }    
                     tb_dc_dv = IFS.ExecuteQuery(sql);
                     if (tb_dc_dv.Rows.Count > 0)
@@ -655,11 +717,11 @@ namespace PCTP.QRCODE_HVN.YMN
         private int TONTAI()
         {
             int  KQ = -1;
-            string sql = "select count(*) from YMVN_TMPPHIEUGIAOHANG where addnm = 0";
+            string sql = "select count(*) from " + "[" + CurrentTmpTable + "]" + " where addnm = 0";
             KQ = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
             if(KQ > 0)
             {
-                sql = "select count(*) from YMVN_DOCQRCODE";
+                sql = "select count(*) from " + "[" + CurrentDocQrTable + "]" + "";
                 KQ = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
                 if(KQ >0)
                 {
@@ -785,13 +847,13 @@ namespace PCTP.QRCODE_HVN.YMN
             string sql;
 
             DataTable TMPGH = new DataTable();
-            sql = "select CONVERT(VARCHAR(10), NgayGiao, 101) as NG from YMVN_TMPPHIEUGIAOHANG group by CONVERT(VARCHAR(10), NgayGiao, 101)";
+            sql = "select CONVERT(VARCHAR(10), NgayGiao, 101) as NG from " + "[" + CurrentTmpTable + "]" + " group by CONVERT(VARCHAR(10), NgayGiao, 101)";
             TMPGH = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
             string ngayg = TMPGH.Rows[0]["NG"].ToString();
             dateNG.DateTime = Convert.ToDateTime(DateTime.ParseExact(ngayg, "MM/dd/yyyy", CultureInfo.InvariantCulture));
             LOADGX();
             KT = false;
-                sql = "select NGAYGIAO,GIOGIAO from YMVN_TMPPHIEUGIAOHANG group by NGAYGIAO,GIOGIAO";
+                sql = "select NGAYGIAO,GIOGIAO from " + "[" + CurrentTmpTable + "]" + " group by NGAYGIAO,GIOGIAO";
                 TMPGH = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
                 for (int i = 0; i < TMPGH.Rows.Count; i++)
                 {
@@ -812,7 +874,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 }
             //LoadPhieuGH_GIO(GioXuat);
             sql = " select STT, NGAYGIAO as WANTED_DELIVERY_DATE,SOLUONG as BUY_QTY_DUE,DV,NHAMAY,CUA as PO,MAHANG as CUSTOMER_PART_NO,TENHANG as CATALOG_DESC,TRUYEN as DOCK_CODE, " +
-                   " '' AS HOP,LOT,STATUS,TTPHIEU as Gear  from YMVN_TMPPHIEUGIAOHANG ";
+                   " '' AS HOP,LOT,STATUS,TTPHIEU as Gear  from " + "[" + CurrentTmpTable + "]" + " ";
                 DataTable TMPPGH = new DataTable();
                 TMPPGH = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
                 gridCtrDONHANG.DataSource = TMPPGH;
@@ -834,7 +896,7 @@ namespace PCTP.QRCODE_HVN.YMN
             DataTable tblGX = new DataTable();
             sql = "select CONVERT(VARCHAR, NgayGiao, 108) AS TIMES " +
                      //  " CONVERT(VARCHAR(8), NgayGiao, 101) AS DATES " +
-                     " from Purchase_Order_YMVN " +
+                     " from " + "[" + _orderTable + "]" + " " +
                      " where CONVERT(VARCHAR(10), NgayGiao, 101) = '" + N_XHG + "' group by NgayGiao order by NgayGiao ";
             tblGX = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
       
@@ -1218,7 +1280,7 @@ namespace PCTP.QRCODE_HVN.YMN
             return list;
         }
 
-        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach của khách 0100002, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
+        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
         private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)
         {
             var parts = (stockParts ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => "'" + x + "'")   /* StockPartOf đã nhân đôi dấu ' */.ToList();
@@ -1241,7 +1303,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
 
 
-                       "from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '100002' and " +
+                       $"from CUSTOMER_ORDER_JOIN  where CUSTOMER_NO = '{_customerNoSql}' and " +
                        " (OBJSTATE = (select CUSTOMER_ORDER_LINE_API.FINITE_STATE_ENCODE__('Released') from dual)) and to_char(WANTED_DELIVERY_DATE, 'ddmmyyyy' ) = '" + N_XH + "'" +
                        " Group by CUSTOMER_PART_NO " +
                        " Order by CUSTOMER_PART_NO ";
@@ -1377,7 +1439,7 @@ namespace PCTP.QRCODE_HVN.YMN
                     }
                     if(demST == gridVDONHANG.RowCount)
                     {
-                        string sql = "delete from YMVN_DOCQRCODE";
+                        string sql = "delete from " + "[" + CurrentDocQrTable + "]" + "";
                         sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
                     }    
                 }
@@ -1399,7 +1461,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         string TB_Name, LOT, delete;
                         if (YMVN_CHONGIAO.MP_SP == "MP")
                         {
-                            TB_Name = "YMVN_TMPPHIEUGIAOHANG";
+                            TB_Name = CurrentTmpTable;
                             LOT = "LOT";
                             delete = "delete " + TB_Name;
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, delete);
@@ -1407,7 +1469,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         }
                         else
                         {
-                            TB_Name = "SP_TMPPHIEUGIAOHANG";
+                            TB_Name = CurrentTmpTable;
                             LOT = "LOTNO";
                             delete = "delete " + TB_Name;
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, delete);
@@ -1468,7 +1530,7 @@ namespace PCTP.QRCODE_HVN.YMN
                             {
                                 if (MP_SP == "MP")
                                 {
-                                    string insert_YMVN_TMPPHIEUGIAOHANG = "insert into YMVN_TMPPHIEUGIAOHANG (STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,TTPHIEU,GIOGIAO,ADDNM,STATUS) " +
+                                    string insert_YMVN_TMPPHIEUGIAOHANG = "insert into " + "[" + CurrentTmpTable + "]" + " (STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,TTPHIEU,GIOGIAO,ADDNM,STATUS) " +
                                   "VALUES " +
                                   "('" + STT + "','" + CUA + "','" + TRUYEN + "','" + MaHang + "','" + TENHANG + "','" + LOT + "','" + DV + "'," + SLXUAT + ",'" + NXH + "','" + Gear + "','" + GXH + "','0','" + Status + "')";
                                     sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, insert_YMVN_TMPPHIEUGIAOHANG);
@@ -1503,7 +1565,7 @@ namespace PCTP.QRCODE_HVN.YMN
                     
                         if (TONTAI() == 0)
                         {
-                            string delete = "delete YMVN_TMPPHIEUGIAOHANG";
+                            string delete = "delete " + "[" + CurrentTmpTable + "]" + "";
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, delete);
 
                             if (KTTTGH() == false)
@@ -1548,7 +1610,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
                                 //                if (Status != "OK")
                                 //                {
-                                //                    string insert_YMVN_TMPPHIEUGIAOHANG = "insert into YMVN_TMPPHIEUGIAOHANG (STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,TTPHIEU,GIOGIAO,ADDNM,STATUS) " +
+                                //                    string insert_YMVN_TMPPHIEUGIAOHANG = "insert into " + "[" + CurrentTmpTable + "]" + " (STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,TTPHIEU,GIOGIAO,ADDNM,STATUS) " +
                                 //                  "VALUES " +
                                 //                  "('" + STT + "','" + CUA + "','" + TRUYEN + "','" + MaHang + "','" + TENHANG + "','" + LOT + "','" + DV + "'," + SLXUAT + ",'" + NXH + "','" + Gear + "','" + GXH + "','0','" + Status + "')";
                                 //                    sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, insert_YMVN_TMPPHIEUGIAOHANG);
@@ -1642,7 +1704,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 if (KT == 1 )
                 {
 
-                    YMVNDOCQRCODE FRM_DOCQRCODE = new YMVNDOCQRCODE();
+                    YMVNDOCQRCODE FRM_DOCQRCODE = new YMVNDOCQRCODE(_customerNo);
                     FRM_DOCQRCODE.Show();
                     this.Close();
                 }
@@ -1662,7 +1724,7 @@ namespace PCTP.QRCODE_HVN.YMN
         private Boolean KTTTGH()
         {
             Boolean KQ;
-            string sql = "select lot,status from YMVN_TMPPHIEUGIAOHANG where lot <> ''";
+            string sql = "select lot,status from " + "[" + CurrentTmpTable + "]" + " where lot <> ''";
             DataTable SKQ = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
 
             if (SKQ.Rows.Count > 1)
@@ -1689,9 +1751,9 @@ namespace PCTP.QRCODE_HVN.YMN
             {
                 if (YMVN_CHONGIAO.MP_SP == "MP")
                 {
-                    if (CHOPHEPCN("YMVN_TMPPHIEUGIAOHANG", "LOT") == 1)
+                    if (CHOPHEPCN("" + "[" + CurrentTmpTable + "]" + "", "LOT") == 1)
                     {
-                        string sql = "select count(*) from YMVN_TMPPHIEUGIAOHANG where lot = '' or lot is null";
+                        string sql = "select count(*) from " + "[" + CurrentTmpTable + "]" + " where lot = '' or lot is null";
                         int KQ = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
 
                         CAPNHAPK();
@@ -1730,7 +1792,7 @@ namespace PCTP.QRCODE_HVN.YMN
             DataTable BANGTAM = new DataTable();
             if (YMVN_CHONGIAO.MP_SP == "MP")
             {
-                sql = "select STT,LOT,MAHANG,GIOGIAO,CUA,STATUS from YMVN_TMPPHIEUGIAOHANG where LOT <> '' and (STATUS != 'OK' or STATUS is null )  order by STT";
+                sql = "select STT,LOT,MAHANG,GIOGIAO,CUA,STATUS from " + "[" + CurrentTmpTable + "]" + " where LOT <> '' and (STATUS != 'OK' or STATUS is null )  order by STT";
             }
             else
             {
@@ -1843,7 +1905,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         {
                             sqldocqr = "INSERT INTO LUUDOCQRCODE (LOTFCC,MAHANGFCC,SLTEMFCC,LOTHVN,MAHANGHVN,SLTEMHVN,STATUS,MAFCC,STT,KETQUA,NGAYXUAT,GIOXUAT,NHAMAY,GIOGIAO)" +
                                " SELECT LOTFCC,MAHANGFCC,SLTEMFCC,LOTHVN,MAHANGHVN,SLTEMHVN,STATUS,MAFCC,STT,KETQUA ,'" + NGAYGIAO + "','" + GIOGIAO + "','" + NHAMAY + "',LOTHVN" +
-                                 " FROM YMVN_DOCQRCODE where MAHANGFCC = '" + MAH + "' and LOTHVN  = '" + PO + "' and KETQUA = 'DG' ";
+                                 " FROM " + "[" + CurrentDocQrTable + "]" + " where MAHANGFCC = '" + MAH + "' and LOTHVN  = '" + PO + "' and KETQUA = 'DG' ";
                         }
                         else
                         {
@@ -1856,7 +1918,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         {
                             if (YMVN_CHONGIAO.MP_SP == "MP")
                             {
-                                sqlluudocqr = "delete from YMVN_DOCQRCODE where  MAHANGFCC = '" + MAH + "' and LOTHVN  = '" + PO + "' and KETQUA = 'DG'";
+                                sqlluudocqr = "delete from " + "[" + CurrentDocQrTable + "]" + " where  MAHANGFCC = '" + MAH + "' and LOTHVN  = '" + PO + "' and KETQUA = 'DG'";
                             }
                             else
                             {
@@ -1874,7 +1936,7 @@ namespace PCTP.QRCODE_HVN.YMN
                             {
                                 sql = "INSERT INTO dbo.FVN_LUUPHIEUGIAOHANG (SiteCode,STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,GIOGIAO,STATUS,GearYMVN,NHAMAY,GIOGIAOFCC)" +
                               " SELECT " + SiteLit + ",STT,CUA,TRUYEN,MAHANG,TENHANG,LOT,DV,SOLUONG,NGAYGIAO,GIOGIAO,'OK' as STATUS,TTPHIEU,'" + NHAMAY + "', CONVERT(VARCHAR(8), GETDATE(), 108)" +
-                                " FROM YMVN_TMPPHIEUGIAOHANG where STT = " + STT + " and STATUS = 'NG'";
+                                " FROM " + "[" + CurrentTmpTable + "]" + " where STT = " + STT + " and STATUS = 'NG'";
                             }
                             else
                             {
@@ -1927,7 +1989,7 @@ namespace PCTP.QRCODE_HVN.YMN
                             if (YMVN_CHONGIAO.MP_SP == "MP")
                             {
 
-                                sql = "update YMVN_TMPPHIEUGIAOHANG set status = 'OK' where STT= " + sttup[i] + "";
+                                sql = "update " + "[" + CurrentTmpTable + "]" + " set status = 'OK' where STT= " + sttup[i] + "";
                             }
                             else
                             {
@@ -1952,14 +2014,14 @@ namespace PCTP.QRCODE_HVN.YMN
                     LOAD();
                     if (YMVN_CHONGIAO.MP_SP == "MP")
                     {
-                        sqldocqr = "select count(*) from YMVN_DOCQRCODE ";
+                        sqldocqr = "select count(*) from " + "[" + CurrentDocQrTable + "]" + " ";
                         string KQBangQrcode = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sqldocqr);
                         if (int.Parse(KQBangQrcode) > 0)
                         {
                             DialogResult rs = MessageBox.Show("Dữ liệu đọc Qrcode vẫn còn ! bạn có muốn bỏ qua ?", "Thông Báo !", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                             if (rs == DialogResult.Yes)
                             {
-                                sqldocqr = "delete from YMVN_DOCQRCODE ";
+                                sqldocqr = "delete from " + "[" + CurrentDocQrTable + "]" + " ";
                                 sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sqldocqr);
                             }
                         }
@@ -1980,7 +2042,7 @@ namespace PCTP.QRCODE_HVN.YMN
         private Boolean KTTT()
         {
             Boolean KQ= false;
-            string sql1= "select count (*) from YMVN_TMPPHIEUGIAOHANG where STATUS <> 'OK'",KQSQL;
+            string sql1= "select count (*) from " + "[" + CurrentTmpTable + "]" + " where STATUS <> 'OK'",KQSQL;
             KQSQL = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql1);
             if (KQSQL == "0")
                 KQ = true;
@@ -2258,11 +2320,11 @@ namespace PCTP.QRCODE_HVN.YMN
 
                 if(DOCK_CODE.Contains("VSP") == true)
                 {
-                    sql = "select count(*) from Purchase_Order_YMVN where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
+                    sql = "select count(*) from " + "[" + _orderTable + "]" + " where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
                     string DEM = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
                     if (DEM == "0")
                     {
-                        sql = "insert into Purchase_Order_YMVN (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + ",0,'VSP1')";
+                        sql = "insert into " + "[" + _orderTable + "]" + " (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + $",0,'{_dockCodeSql}')";
                         sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
                     }
                     else
@@ -2270,9 +2332,9 @@ namespace PCTP.QRCODE_HVN.YMN
                         DialogResult rs = MessageBox.Show("Đã tồn tại Milkrun Mã hàng : " + PSP_NO  + " Số PO : " + POSP_NO + "Bạn có muốn Update thông tin ? ", "Thông Báo", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
                         if(rs == DialogResult.Yes)
                         {
-                            sql = "delete Purchase_Order_YMVN  where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
+                            sql = "delete " + "[" + _orderTable + "]" + "  where Oder_no = '" + POSP_NO + "' and Part_no = '" + PSP_NO + "' ";
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
-                            sql = "insert into Purchase_Order_YMVN (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + ",0,'VSP1')";
+                            sql = "insert into " + "[" + _orderTable + "]" + " (Oder_no, Part_no, Part_name, NgayGiao, Slgiao,QCDG,CUA) values ( '" + POSP_NO + "','" + PSP_NO + "','" + PSP_NAME + "','" + SP_Ngay_Giao + "'," + SLSP_GIAO + $",0,'{_dockCodeSql}')";
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
                         }    
                         else
@@ -2349,7 +2411,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
         private void simpleButton1_Click(object sender, EventArgs e)
         {
-            string delete = "delete YMVN_TMPPHIEUGIAOHANG";
+            string delete = "delete " + "[" + CurrentTmpTable + "]" + "";
             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, delete);
             loadG_SQL("MP");
             DataSet GHEPLOT = sqlBRV.ExecuteProcedureReturnDataSet(sqlBRV.B7R2_FCCdb, "Usp_Qrcode_gheplotYM2");

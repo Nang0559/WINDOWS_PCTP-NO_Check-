@@ -17,6 +17,7 @@ using PCTP.Shell.Navigation;
 using PCTP.Shared.Common;
 using PCTP.Shared.Helpers;
 using PCTP.Security;
+using PCTP.Common;
 
 namespace PCTP
 {
@@ -155,6 +156,7 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuKho);                    // Kho & Slot thành phẩm
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
+            _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitPacking", "Đóng gói LOT / phát hành QR thùng", OpenHandlingUnitPacking));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
             _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
 
@@ -167,9 +169,13 @@ namespace PCTP
                 Text = "Giao hàng theo khách hàng",
                 Expanded = true
             };
-            menuGiaoKhach.Elements.Add(E_GHHVN_MP);
-            menuGiaoKhach.Elements.Add(E_GHHVN_SP);
-            menuGiaoKhach.Elements.Add(HTDelever);
+            // Một điểm vào duy nhất cho phiếu giao hàng. Customer picker đọc danh sách
+            // khách hàng đang active theo Site; HVN/YMVN/HTN chỉ là profile dữ liệu,
+            // không phải ba menu/form riêng trỏ cùng một handler.
+            menuGiaoKhach.Elements.Add(CreateMenuItem(
+                "menuDeliveryCustomerPicker",
+                "Phiếu giao hàng (chọn khách hàng)",
+                (s, e) => WarehouseProcessNavigator.OpenGiaoHangCustomerPicker(this)));
 
             // Cấu hình giao hàng: trước đây rải ở "Công Cụ" (Đổi thời gian, Layout Ghép LOT, máy bắn QR, FIFO, Compare Part)
             // và "Quản trị hệ thống" (Thiết kế layout tem). Gom lại đúng module sử dụng.
@@ -222,6 +228,7 @@ namespace PCTP
             };
             _menuIfsMap.Elements.Add(CreateFlowItem(ModuleFlowCatalog.Master));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuCustomerDeliveryProfiles", "Khách hàng & Delivery Profile theo Site", OpenCustomerDeliveryProfiles));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
@@ -245,6 +252,8 @@ namespace PCTP
             };
             _menuQuanTri.Elements.Add(CreateFlowItem(ModuleFlowCatalog.HeThong));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
+            // Quy tắc mã Lô (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; LotNo nội bộ 20 ký tự không đổi.
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
@@ -351,6 +360,9 @@ namespace PCTP
                 ["menuKhoLinhKien"] = "WAREHOUSE.COMPONENT_STOCK",
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
+                ["menuLotCodeRule"] = "MES.LOT_CODE_RULE",
+                ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
+                ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
@@ -804,6 +816,19 @@ namespace PCTP
             OpenFromMenu(() => TONKHOTP.ShowForLot(this, string.Empty), "Tồn kho thành phẩm");
         }
 
+        /// <summary>Đóng gói LOT thành các handling unit riêng, mỗi thùng có QR định danh độc lập.</summary>
+        private void OpenHandlingUnitPacking(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("SHIPPING.FG_TOWER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking(site),
+                    "HandlingUnitPacking:" + site);
+            }, "Đóng gói LOT / phát hành QR thùng");
+        }
+
         private void OpenKhoLinhKien(object sender, EventArgs e)
         {
             OpenFromMenu(() => FormWindowManager.ShowSingle(
@@ -836,6 +861,32 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormIfsMapCenter(site),
                     "IfsMapCenter:" + site);
             }, "Trung tâm đồng bộ & Map IFS");
+        }
+
+        /// <summary>Quy tắc mã LOT / Lô sản xuất theo Site (Draft → Validated → Published → Retired). Quyền MES.LOT_CODE_RULE (VIEW/EDIT + SITE).</summary>
+        private void OpenLotCodeRuleAdmin(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.LOT_CODE_RULE");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormLotCodeRuleAdmin(site),
+                    "LotCodeRule:" + site);
+            }, "Quy tắc mã LOT / Lô sản xuất");
+        }
+
+        /// <summary>Mở trực tiếp danh sách khách hàng theo Site để khai báo Customer Map và Delivery Profile.</summary>
+        private void OpenCustomerDeliveryProfiles(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.IFS_MAP_CENTER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormCustomerIfsMap(site),
+                    "CustomerDeliveryProfiles:" + site);
+            }, "Khách hàng & Delivery Profile theo Site");
         }
 
         /// <summary>Quản lý các Inventory Part biến thể do MES cho phép giao theo CatalogNo; IFS default vẫn do IFS quản lý.</summary>

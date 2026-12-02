@@ -106,8 +106,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
                 if (_cfg != null && _cfg.Delivery.BatBuocPickChoGiao)
                 {
-                    // Khách bắt buộc pick trước (HTN 100003): hàng đã được trừ SlotLot lúc pick vào
-                    // FVN_HangChoGiao. CNK chỉ trừ STOCKTP (SP vừa chạy) + đóng chờ giao, KHÔNG trừ SlotLot.
+                    // Profile bắt buộc pick trước: hàng đã được trừ SlotLot lúc pick vào
+                    // FVN_HangChoGiao. CNK chỉ trừ STOCKTP + đóng chờ giao, KHÔNG trừ SlotLot.
                     // Thiếu/sai/không pick -> rollback cả phiếu (kể cả phần STOCKTP SP đã trừ) và báo lỗi từng LOT.
                     DataTable pickErrors = XacNhanTheoChoGiao(stok, tmpTable);
                     if (pickErrors.Rows.Count > 0)
@@ -130,7 +130,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     {
                         // Resultset #STOK của Usp_Qrcode_Update_Stock2405 chỉ có STT/LOT/SOLUONG/STATUS,
                         // KHÔNG có cột MH -> trước đây row["MH"] ném
-                        // "Column 'MH' does not belong to table Table." (HTN - 100003).
+                        // "Column 'MH' does not belong to table Table." in a legacy customer path.
                         // Khoá dòng đơn được dựng từ chính dòng TMP theo STT.
                         int stt = 0;
                         if (row.Table.Columns.Contains("STT") && row["STT"] != DBNull.Value)

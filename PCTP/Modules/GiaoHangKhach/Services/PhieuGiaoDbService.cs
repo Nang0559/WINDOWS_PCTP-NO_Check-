@@ -10,6 +10,7 @@ using PCTP.Modules.KhoCore.Application.Contracts.Stock;
 using System;
 using System.Data;
 using System.Linq;
+using PCTP.ClassSQL;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -176,8 +177,8 @@ DELETE dbo.FVN_DeliveryTmpLine
 WHERE SiteCode=@site AND DeliveryKind='DB' AND CustomerNo=@customer
   AND ISNULL(STATUS,N'NG')=N'OK';", cn, tx))
                     {
-                        guard.Parameters.Add("@site", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = site.Trim();
-                        guard.Parameters.Add("@customer", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = customer.Trim();
+                        guard.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                        guard.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = customer.Trim();
                         guard.ExecuteNonQuery();
                     }
 
@@ -196,22 +197,22 @@ VALUES
 (@site,'DB',@customer,@stt,@cua,@truyen,@part,@name,@qty,@unit,NULL,@date,@hour,
  N'NG',N'Chờ QR',@factory,@hour,@addNm,NULL,N'NG',@note,@po,@poItem,NULL,NULL,NULL);", cn, tx))
                         {
-                            cmd.Parameters.Add("@site", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = site.Trim();
-                            cmd.Parameters.Add("@customer", System.Data.SqlClient.SqlDbType.NVarChar, 30).Value = customer.Trim();
-                            cmd.Parameters.Add("@stt", System.Data.SqlClient.SqlDbType.Int).Value = stt;
-                            cmd.Parameters.Add("@cua", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["CUA"]);
-                            cmd.Parameters.Add("@truyen", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["TRUYEN"]);
-                            cmd.Parameters.Add("@part", System.Data.SqlClient.SqlDbType.NVarChar, 100).Value = Convert.ToString(row["MAHANG"]);
-                            cmd.Parameters.Add("@name", System.Data.SqlClient.SqlDbType.NVarChar, 100).Value = Convert.ToString(row["TENHANG"]);
-                            cmd.Parameters.Add("@qty", System.Data.SqlClient.SqlDbType.Int).Value = qty;
-                            cmd.Parameters.Add("@unit", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["DV"]);
-                            cmd.Parameters.Add("@date", System.Data.SqlClient.SqlDbType.SmallDateTime).Value = row["NGAYGIAO"] == DBNull.Value ? (object)DateTime.Today : Convert.ToDateTime(row["NGAYGIAO"]);
-                            cmd.Parameters.Add("@hour", System.Data.SqlClient.SqlDbType.NVarChar, 50).Value = Convert.ToString(row["GIOGIAO"]);
-                            cmd.Parameters.Add("@factory", System.Data.SqlClient.SqlDbType.VarChar, 50).Value = Convert.ToString(row["NHAMAY"]);
-                            cmd.Parameters.Add("@addNm", System.Data.SqlClient.SqlDbType.Int).Value = Convert.ToInt32(row["ADDNM"]);
-                            cmd.Parameters.Add("@note", System.Data.SqlClient.SqlDbType.NVarChar, 250).Value = Convert.ToString(row["Note"]);
-                            cmd.Parameters.Add("@po", System.Data.SqlClient.SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_NO"]);
-                            cmd.Parameters.Add("@poItem", System.Data.SqlClient.SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_ITEM"]);
+                            cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site.Trim();
+                            cmd.Parameters.Add("@customer", SqlDbType.NVarChar, 30).Value = customer.Trim();
+                            cmd.Parameters.Add("@stt", SqlDbType.Int).Value = stt;
+                            cmd.Parameters.Add("@cua", SqlDbType.NVarChar, 50).Value = Convert.ToString(row["CUA"]);
+                            cmd.Parameters.Add("@truyen", SqlDbType.NVarChar, 50).Value = Convert.ToString(row["TRUYEN"]);
+                            cmd.Parameters.Add("@part", SqlDbType.NVarChar, 100).Value = Convert.ToString(row["MAHANG"]);
+                            cmd.Parameters.Add("@name", SqlDbType.NVarChar, 100).Value = Convert.ToString(row["TENHANG"]);
+                            cmd.Parameters.Add("@qty", SqlDbType.Int).Value = qty;
+                            cmd.Parameters.Add("@unit", SqlDbType.NVarChar, 50).Value = Convert.ToString(row["DV"]);
+                            cmd.Parameters.Add("@date", SqlDbType.SmallDateTime).Value = row["NGAYGIAO"] == DBNull.Value ? (object)DateTime.Today : Convert.ToDateTime(row["NGAYGIAO"]);
+                            cmd.Parameters.Add("@hour", SqlDbType.NVarChar, 50).Value = Convert.ToString(row["GIOGIAO"]);
+                            cmd.Parameters.Add("@factory", SqlDbType.VarChar, 50).Value = Convert.ToString(row["NHAMAY"]);
+                            cmd.Parameters.Add("@addNm", SqlDbType.Int).Value = Convert.ToInt32(row["ADDNM"]);
+                            cmd.Parameters.Add("@note", SqlDbType.NVarChar, 250).Value = Convert.ToString(row["Note"]);
+                            cmd.Parameters.Add("@po", SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_NO"]);
+                            cmd.Parameters.Add("@poItem", SqlDbType.NVarChar, 200).Value = Convert.ToString(row["PO_ITEM"]);
                             cmd.ExecuteNonQuery();
                         }
                     }

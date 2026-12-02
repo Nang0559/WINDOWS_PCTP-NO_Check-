@@ -378,7 +378,7 @@ namespace PCTP
             this.E_GHHVN_MP.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("E_GHHVN_MP.ImageOptions.SvgImage")));
             this.E_GHHVN_MP.Name = "E_GHHVN_MP";
             this.E_GHHVN_MP.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
-            this.E_GHHVN_MP.Text = "HVN - MP";
+            this.E_GHHVN_MP.Text = "Giao hàng khách hàng";
             this.E_GHHVN_MP.Click += new System.EventHandler(this.E_GHHVN_MP_Click);
             // 
             // E_GHHVN_SP
@@ -386,7 +386,8 @@ namespace PCTP
             this.E_GHHVN_SP.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("E_GHHVN_SP.ImageOptions.SvgImage")));
             this.E_GHHVN_SP.Name = "E_GHHVN_SP";
             this.E_GHHVN_SP.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
-            this.E_GHHVN_SP.Text = "Giao hàng YMVN";
+            this.E_GHHVN_SP.Text = "Giao hàng khách hàng (legacy)";
+            this.E_GHHVN_SP.Visible = false;
             this.E_GHHVN_SP.Click += new System.EventHandler(this.E_GHHVN_SP_Click);
             // 
             // HTDelever
@@ -394,7 +395,8 @@ namespace PCTP
             this.HTDelever.ImageOptions.SvgImage = ((DevExpress.Utils.Svg.SvgImage)(resources.GetObject("HTDelever.ImageOptions.SvgImage")));
             this.HTDelever.Name = "HTDelever";
             this.HTDelever.Style = DevExpress.XtraBars.Navigation.ElementStyle.Item;
-            this.HTDelever.Text = "HTN";
+            this.HTDelever.Text = "HTN (legacy)";
+            this.HTDelever.Visible = false;
             this.HTDelever.Click += new System.EventHandler(this.HTDelever_Click);
             // 
             // accordionControlElement36
@@ -472,7 +474,7 @@ namespace PCTP
             // 
             // TabHVN
             // 
-            this.TabHVN.Caption = "HVN";
+            this.TabHVN.Caption = "Giao hàng MP";
             this.TabHVN.Controls.Add(this.CharHVN);
             this.TabHVN.Name = "TabHVN";
             this.TabHVN.Size = new System.Drawing.Size(942, 293);
@@ -488,7 +490,7 @@ namespace PCTP
             // 
             // TabYMVN
             // 
-            this.TabYMVN.Caption = "YMVN";
+            this.TabYMVN.Caption = "Giao hàng SP";
             this.TabYMVN.Controls.Add(this.CharYMVN);
             this.TabYMVN.Name = "TabYMVN";
             this.TabYMVN.Size = new System.Drawing.Size(200, 100);

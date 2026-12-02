@@ -1,7 +1,13 @@
 ﻿# FVN_PCTP / MES SQL deployment package
 
 **Target:** the new FVN_PCTP database. Select the target database in SSMS before executing.
-**Compatibility:** SQL Server 2016. Scripts do not use STRING_AGG, do not hardcode USE, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
+**Compatibility:** SQL Server 2016 RTM or later, with database compatibility level 130 or later for JSON and `STRING_SPLIT` migrations. The migration source avoids `CREATE OR ALTER` (introduced in SQL Server 2016 SP1) and uses SQL Server RTM-compatible create-stub + `ALTER` patterns where an object must be upgraded without dropping it. Scripts do not use `STRING_AGG`, do not hardcode `USE`, and do not write to IFS9 or B7R2_FCC. Run migrations in order, one file at a time, with a batch-aware executor (SSMS `GO` processing or equivalent). `GO` is a client batch separator, not a SQL Server statement; a generic `SqlCommand` cannot execute a file containing `GO`. A runner must stop on any batch error (`sqlcmd -b` or equivalent) and verify the migration ledger after each file. Migration 142 repeats its database/prerequisite guards across batches so a continuing batch runner cannot reach later DDL after a failed guard; this protection is not a claim that all historical migrations have identical guards.
+
+## SQL Server RTM compatibility repairs
+
+The following historical migrations contained executable `CREATE OR ALTER` statements and have been converted to RTM-compatible object creation/upgrade patterns: 061, 062, 063, 064, 067, 077 and 105. The object definitions are now created as a minimal stub only when absent, followed by `ALTER`; existing procedures/views/triggers are not dropped merely to change their definition. References to `CREATE OR ALTER` inside comments or dynamic-definition conversion logic (for example migrations 075, 116 and 120) are not executable top-level syntax.
+
+SQL Server 2014 or earlier is not supported by this package as currently designed: migrations 012 and later use SQL Server 2016 JSON functionality, and migrations 095/100/112/118 use `STRING_SPLIT`. Those features require SQL Server 2016 and database compatibility level 130. If the actual engine is older than 2016, the JSON and split logic must be rewritten; removing `CREATE OR ALTER` alone is insufficient.
 
 ## Migration order
 
@@ -46,6 +52,107 @@ Run one file at a time, in order:
 | 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |
 | 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
 | 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
+
+### Supplemental MES migrations 037–129
+
+Run the existing supplemental MES migration files in the order below, after their declared prerequisites are satisfied. Each script's prerequisite guards and the actual migration ledger take precedence over assuming every numeric version exists.
+
+| Version | File |
+|---:|---|
+| 037 | 037_IFS_SelectiveEntitySync.sql |
+| 038 | 038_MES_FirmPlanAutoComponentDemand.sql |
+| 039 | 039_MES_DocumentMetadataRegistry.sql |
+| 045 | 045 MES ComponentPoLabelPrint.sql |
+| 046 | 046_MES_ProductionOrderRequiresFirmPlan.sql |
+| 047 | 047_MES_ProductionFlowControlTower.sql |
+| 048 | 048_MES_ProductionOrderRequiresFulfilledComponents.sql |
+| 049 | 049_MES_ProductionFlowChangeVersionAndBomVisibility.sql |
+| 050 | 050_MES_ComponentDemandDocumentViewsAndMetadata.sql |
+| 051 | 051_MES_DocumentDesignerMetadataWrite.sql |
+| 052 | 052_MES_DocumentDesignerCreateAndMenu.sql |
+| 053 | 053_MES_UiDesignerTrustedRegistryOnly.sql |
+| 054 | 054_MES_UiDesignerMenuConcurrency.sql |
+| 055 | 055_MES_UiMenuRuntimeList.sql |
+| 056 | 056 MES UiLayoutDesigner.sql |
+| 057 | 057_MES_UiScreenCatalog.sql |
+| 058 | 058_MES_UiScreenAuditList.sql |
+| 059 | 059_MES_UiMenuProfiles.sql |
+| 060 | 060_MES_UiMenuProfileOrderDelete.sql |
+| 061 | 061_MES_ComponentPackSpecAndQrLabels.sql |
+| 062 | 062_MES_ComponentReceiptIdempotencyAndLabelLog.sql |
+| 063 | 063_MES_ComponentPalletLabels.sql |
+| 064 | 064_MES_ComponentPackSpecImportBravo.sql |
+| 065 | 065_MES_ProductionOrderLabels.sql |
+| 066 | 066_MES_ProductionUiScreens.sql |
+| 067 | 067_IFS_ProductionLineSync.sql |
+| 068 | 068_IFS_SiteWorkCenterSyncAndProductionLink.sql |
+| 069 | 069_IFS_SyncRuntimeSelectedEntitiesCompatibility.sql |
+| 070 | 070_IFS_SyncBatchModeConstraint.sql |
+| 071 | 071_IFS_SelectiveApplyGuardFvnCompatibility.sql |
+| 072 | 072_IFS_SelectiveApplyGuardSemicolonFix.sql |
+| 073 | 073_IFS_SelectiveApplyGuardExactTerminator.sql |
+| 075 | 075_MES_ProductionLineSiteAndMappingConsistency.sql |
+| 076 | 076_MES_MasterDataUnification.sql |
+| 077 | 077_MES_WorkCenterDepartmentConsistencyAndSiteSetup.sql |
+| 078 | 078_MES_WorkCenterLinkCodesFromIfs.sql |
+| 079 | 079_MES_LineCodeCrossRef5To3.sql |
+| 079b | 079b_MES_LineCodeCrossRefSeed.sql |
+| 080 | 080_MES_DepartmentCodeCrossRefAndMaintenance.sql |
+| 081 | 081_MES_StrictMasterDataChain.sql |
+| 082 | 082_MES_ControlTowerExtrasAndComponentFlow.sql |
+| 083 | 083_MES_SlotMesLocationMapping.sql |
+| 084 | 084_IFS_InventoryLocationSync.sql |
+| 085 | 085_IFS_WarehouseMapAndMapCenter.sql |
+| 086 | 086_IFS_LocationPerWarehouse.sql |
+| 088 | 088_MES_FinishedGoodsShippingFlow.sql |
+| 089 | 089_IFS_CustomerSyncAndCustomerMap.sql |
+| 090 | 090_IFS_MasterDataMapHub.sql |
+| 091 | 091_SEC_SiteAccessAdministration.sql |
+| 092 | 092_MES_CustomerMapPerSite.sql |
+| 093 | 093_PCTP_ReportCurrentStockPerSite.sql |
+| 094 | 094_PCTP_NhapTPReceivingWorklistView.sql |
+| 095 | 095_PCTP_DeliveryLotMaterialLotLink.sql |
+| 096 | 096_MES_OneAreaOneLocationPerWarehouse.sql |
+| 097 | 097_IFS_SalesPartAndCrossReferenceSync.sql |
+| 098 | 098_DeliveryPart_IfsCompare.sql |
+| 099 | 099_IFS_SalesPartMapHub.sql |
+| 100 | 100_PCTP_DeliveryPartSalesPartKeys.sql |
+| 101 | 101_MES_StockPartOfCustomerPart.sql |
+| 102 | 102_MES_StockPartCandidatesOfCustomerPart.sql |
+| 103 | 103_MES_DeliveryPartCheckConversionGuard.sql |
+| 104 | 104_MES_DeliveryPartIfsOnlyAndRetireComparePart.sql |
+| 105 | 105_MES_DeliveryPartKeysOnSave.sql |
+| 106 | 106_MES_DeliveryFactoryPartVariants.sql |
+| 107 | 107_MES_DeliveryPartGenealogyTimeline.sql |
+| 108 | 108_MES_ReportStockHistory.sql |
+| 109 | 109_MES_QrReaderLockProcedures.sql |
+| 110 | 110_MES_DeliveryCommandLedgerProcedures.sql |
+| 111 | 111_MES_RetireBravoNhapTPView.sql |
+| 112 | 112_MES_DeliveryTmpLineAndTakeLot.sql |
+| 113 | 113_MES_DeliveryCommandQrClaimPartNo.sql |
+| 114 | 114_MES_DeliveryOrderShortageAndMergeLot.sql |
+| 115 | 115_MES_DeliveryCommandDeliveryRowsAndQrArchive.sql |
+| 116 | 116_MES_CanonicalDeliveryQrScannerBridge.sql |
+| 117 | 117_MES_QrChangeTimeTable.sql |
+| 118 | 118_MES_DeliveryPreflightAndConfirmStockPlan.sql |
+| 119 | 119_MES_DeliveryConfirmStock.sql |
+| 120 | 120_MES_ThreeLayerPartActiveGuardAndLegacyLotCodeMap.sql |
+| 121 | 121_MES_ProductionLotItemIdFromBravo.sql |
+| 122 | 122_MES_ItemIdBravoThreeCodeMatch.sql |
+| 123 | 123_MES_ItemIdBravoExactPartWins.sql |
+| 124 | 124_MES_ItemIdBravoCompareReport.sql |
+| 125 | 125_MES_PartCodeThreeLayerView.sql |
+| 126 | 126_MES_WarehouseCreateLinkedToSiteAndIfs.sql |
+| 127 | 127_MES_SiteAreaWarehouse.sql |
+| 128 | 128_MES_InternalTransferSiteAreaWarehouse.sql |
+| 129 | 129_MES_MaterialLotIdStandard.sql |
+
+The supplemental table above lists the MES migration files that exist in the repository for versions 037–129. Numbering gaps are real: do not create placeholder scripts or infer a migration from a missing number. Security scripts under `08_Security` (including 037–044, 074 and 087) are a separate deployment package and must be reviewed/applied according to `08_Security/README.md`; they are not interchangeable with same-numbered MES migration files.
+
+### MES migrations 135+
+
+| Version | File | Contents |
+|---:|---|---|
 | 135 | 135_MES_CanonicalInventoryBalanceViews.sql | Canonical location/LOT balance views and FIFO date; no legacy stock projection; requires 025 and 129 |
 | 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
 | 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
@@ -54,6 +161,7 @@ Run one file at a time, in order:
 | 140 | 140_MES_DeliveryPreflightAndLocationPostingAdapter.sql | Add SlotId-free location posting adapter and read-only session preflight; requires 025, 135 and 139 |
 | 141 | 141_MES_DeliveryConfirmSessionIssue.sql | Confirm by DeliverySessionId, release reservations and post ISSUE with transaction IDs atomically; requires 140 |
 | 142 | 142_MES_TypedDeliveryCustomerProfile.sql | Typed Site + Customer + DeliveryMode (MP/SP) + OrderSource profile, RequireShipment, append-only audit (UPDATE/DELETE blocked by trigger), required-profile procedure and active-only view; business flags have no defaults; preserves CustomerMap/ConfigKey; requires 092 and 141 |
+| 161 | 161_MES_DeliverySessionLifecycleHardening.sql | `usp_FVN_Delivery_CancelSession` (releases ReservedQty, scans, lines and handling-unit claims atomically; refuses posted sessions), `usp_FVN_Delivery_ReleaseStaleSessions` (explicit, bounded sweep of idle sessions holding reservations), append-only `FVN_DeliveryScanRejection` + `usp_FVN_Delivery_LogRejectedScan`, and Preflight/Confirm `@AllowPartial` (default 1 = unchanged) with new `LINE_OVER_REQUIRED` / `ONHAND_SHORT` / strict `LINE_SHORT` checks; requires 141 and 156; guarded by `SET NOEXEC` so it never half-applies |
 
 The applied versions are recorded in `MES.FVN_SchemaMigration` after migration 013. Before migration 013, query `MES.SchemaMigration`; after migration 013, use the physical table:
 
@@ -65,6 +173,15 @@ FROM MES.FVN_SchemaMigration ORDER BY MigrationVersion;
 Run migration 013 only after 000–012 have completed successfully. Run 014–030 after 013 in version order; migration 024 is optional for source-data preflight, but 025 and later still require their documented prerequisites. Migration 027 requires migration 026; migration 028 requires 027; migration 029 requires 028; migration 030 requires 029.
 
 Mapping worksheet: `142_ProfileMapping_Worksheet.sql` requires explicit CustomerNo + Site + MP/SP profile rows; it aborts while empty/placeholders remain and never falls back to ConfigKey.
+
+## Migration 161 — operational notes
+
+- Rows for 143–160 are not listed in the table above; they are applied in numeric order and recorded in `MES.FVN_SchemaMigration`.
+- 161 does not schedule anything. To release abandoned sessions run, for example:
+  `EXEC MES.usp_FVN_Delivery_ReleaseStaleSessions @IdleHours=24, @Actor=N'job:delivery-sweep', @MaxSessions=50;`
+  from an explicit admin action or a SQL Agent job, after reviewing the returned `Outcome` rows (`CANCELLED` / `FAILED`).
+- A session with POSTED allocations cannot be cancelled (error 58453); correct it with a controlled return/reversal.
+- Not changed by 161: QR payloads that are not `FVN-HU:` are still reserved by FIFO, not by the physical LOT, and the same legacy QR can be scanned in two different sessions while stock exists. Closing that needs a business decision on whether legacy QR payloads are unique per container.
 
 ## Migration numbering note
 
@@ -912,3 +1029,105 @@ This is a database-side boundary for the legacy writers that touch these tables;
 ### Migration 146 - authoritative profile guard at session creation
 
 Apply after 145. Replaces `MES.usp_FVN_DeliverySession_Create` so SQL itself requires an active profile for the exact `SiteCode + CustomerNo + DeliveryMode + OrderSource` key. The C# pre-check provides a clearer early warning, but this SQL guard is authoritative inside the session+line creation transaction.
+
+
+### Migration 148 - dynamic customer and delivery-profile administration
+
+Apply as migration 148 after the existing delivery migrations 143–147 (and after prerequisites 092 and 142). Customer master remains IFS-owned; PCTP administrators can map any synchronized IFS customer to an active Site. Replaces `MES.usp_FVN_CustomerMap_Save` with an audited upsert, adds `MES.usp_FVN_CustomerMap_Delete` (safe deactivation, including deactivation of active typed profiles), and adds `MES.usp_FVN_DeliveryCustomerProfile_Delete` (profile deactivation through the audited 142 save procedure). `MES.FVN_CustomerMapAudit` is append-only. Customer/profile history is preserved; no hard delete is performed. See `148_CustomerDeliveryProfile_AdminGuide.md`. The existing `FormCustomerIfsMap` under Trung tâm đồng bộ & Map IFS now exposes add/edit/deactivate mapping and opens `FormDeliveryCustomerProfile` for typed profile CRUD. Both use `MES.IFS_MAP_CENTER` VIEW/EDIT Site scope. Migration 148 SQL must be applied before opening the forms.
+
+### Migration 149 - dynamic customer delivery configuration
+
+Apply after 148. Adds `DeliveryConfigJson` to each typed profile key (Site + Customer + MP/SP + OrderSource), an append-only configuration audit, `MES.usp_FVN_DeliveryCustomerConfig_Save`, and profile resolvers `MES.usp_FVN_DeliveryCustomerConfig_Resolve` / `ResolveAny`. It does not seed customer numbers; new customer behavior is stored as profile data. The Customer Delivery Profile screen includes a JSON configuration editor, guarded by the existing `MES.IFS_MAP_CENTER` EDIT Site permission. SQL validates JSON and identifier tokens before saving. Existing profiles are initialized to `{}`; populate and validate each profile before opening delivery. The Main_APP delivery entry is now a Site-scoped dynamic customer picker, the delivery factory resolves profiles from SQL, `CustomerTableConfig` is a SQL-backed compatibility facade (no compiled customer dictionary), and the table-order repository reads customer number/table/dock/gear-column settings from the profile. Remaining obsolete customer-specific legacy forms should be retired or migrated before claiming every historical handler has been cut over.
+
+Example JSON structure (replace every empty identifier with the customer-approved SQL object name; keep table names in the nested `Delivery` object):
+```json
+{
+  "CustomerName": "Customer display name",
+  "NhaMayMatchPatterns": ["customer-specific plant label"],
+  "Delivery": {
+    "TmpTable": "approved_tmp_table",
+    "IfsTable": "approved_ifs_table",
+    "DocQRTable": "approved_docqr_table",
+    "ViewTablePrefix": "approved_view_prefix",
+    "TmpTableSP": "",
+    "IfsTableSP": "",
+    "DocQRTableSP": "",
+    "TmpTableGiaoDB": "",
+    "IfsTableGiaoDB": "",
+    "DocQRTableGiaoDB": "",
+    "OrderTable": "",
+    "GearHistoryColumn": "",
+    "OrderTableGiaoDacBiet": "",
+    "CoGear": false,
+    "CoLoaiSP": false,
+    "DockCodeSP": "",
+    "CustomerNoIFS": "",
+    "LabelDocQR": "",
+    "BatBuocPickChoGiao": false,
+    "CoNhieuNhaMay": false,
+    "AddNmMacDinh": 1,
+    "TenNhaMay": "",
+    "NhaMayStrategy": "EMPTY",
+    "NhaMayShipAddrNo": 1,
+    "NhaMayShipAddrNoValue": "",
+    "NhaMayShipAddrOtherValue": "",
+    "LoadTheoNgay": false,
+    "RequirePoRelNo": true,
+    "CoHoanThanhYMVN": false,
+    "DanhSachAddNm": [1]
+  }
+}
+```
+Set `NhaMayStrategy` to `EMPTY`, `FIXED` (uses `TenNhaMay`), or `SHIP_ADDR_NO` (uses the configured ShipAddr number and both display labels). Do not put SQL expressions in `NhaMayCase` or `DockFilterExpr`; those raw-fragment properties are rejected. Profile flags (RequirePoRelease/Shipment/Pick and AllowGearGrouping) remain in the typed profile columns and are applied by the resolver.
+
+
+### Migration 150 - restore the legacy delivery profiles
+
+Apply after 149 to restore the delivery behavior that was previously compiled in `CustomerTableConfig`. This is a controlled one-time data migration for the legacy customer keys 100001 (HVN), 100002 (YMVN), and 100003 (Honda Trading), applied only to active Site mappings already present in `MES.FVN_CustomerMap`.
+
+It creates the missing profile keys required by the dynamic Main_APP delivery picker and fills `DeliveryConfigJson` only when it is blank or `{}`. Existing non-empty JSON is preserved. The seeded runtime data restores the legacy TMP/IFS/DOCQR/order tables, MP/SP variants, HVN GiaoDB table set, plant-name strategies, YMVN Gear settings and Honda Trading pick requirement. It does not create customer mappings or alter the IFS customer master.
+
+After applying migration 150, verify its result set shows active profiles with `HasRuntimeConfig=1` for the mapped legacy customers at the current Site. Then reopen **Giao hàng khách hàng** from Main_APP; the picker should list the customer and the dynamic factory should resolve its SQL profile. If a customer is not listed, verify its mapping is active at the selected Site and that the profile is active. Migration 150 is safe to rerun: it does not replace non-empty user JSON.
+
+
+### Migration 154 - versioned business LOT code rules and issuance
+
+Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). It keeps canonical `MaterialLotId` and internal 20-character `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
+
+### Migration 155 - handling unit / container QR
+
+Apply after successful 154. Adds `MES.FVN_HandlingUnit` and `MES.FVN_HandlingUnitContent`. Each box has a unique `FVN-HU:<GUID>` QR and contains one Site + PartNo + MaterialLotId. One production LOT may be split into multiple boxes. FG packing requires a registered `ProductionLotCode`. The Finished Goods menu adds **Đóng gói LOT / phát hành QR thùng** for create/add/seal/print.
+
+### Migration 156 - delivery scan exact container LOT
+
+Apply after 139, 154 and 155. The MES session scanner recognizes a sealed Handling Unit QR, validates Site/PartNo/packed quantity, and reserves inventory from the exact `MaterialLotId` instead of applying FIFO across other LOTs. The container is claimed once and becomes SHIPPED on delivery ISSUE posting. Unposted claims can be released with `MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim`. Legacy non-container QR keeps the existing FIFO path.
+
+### Migration 158 - LOT code rule lifecycle hardening
+
+Apply after 154 (and 155/156/157 if present); safe to re-run. Follows the LOT rule architecture document:
+
+- Lifecycle is `DRAFT -> VALIDATED -> PUBLISHED -> RETIRED`. `MES.usp_FVN_LotCodeRule_Validate` checks tokens, counter scope vs template (PartNo/Shift/Machine), machine mapping, worst-case length (<=120) and back-dated `EffectiveFrom`. `Publish` re-runs the same checks, so existing callers keep working. Editing a VALIDATED version returns it to DRAFT.
+- `Retire` now retires only the selected version; the rule and other versions stay enabled and visible (154 retired every version and disabled the rule).
+- `MES.fn_FVN_LotCode_Render` is the single renderer for Preview and Register. Empty optional segments (administrative shift) no longer leave stray `.`/`-`/`_`, including templates written as `{Shift}.{Date}...` without brackets.
+- Legacy 20-character LOT is recorded as retired V1 (`LEGACY20-WIP` / `LEGACY20-FG` per Site, `ProductionLotCode = LotNo`). Existing production LOTs without a registration are backfilled (the script prints how many were skipped because of duplicate LotNo in a Site). LOTs created while no rule is published are registered under V1.
+  **Behaviour change:** because these LOTs now have a registered code, FG packing (155) no longer rejects old LOTs for "no registered ProductionLotCode".
+- `MES.FVN_LotCodeRegistration` is immutable (UPDATE/DELETE rejected).
+
+### Migration 159 - LOT rule scope by Department / Line, own permission, default Lo drafts
+
+Apply after 158. Two identifiers stay separate: **LotNo** (20-character internal LOT, unchanged generator, canonical with `MaterialLotId`) and **Lo / `ProductionLotCode`** rendered from a published rule, e.g. `[{Shift}].{Date}.{LotSeq}.{MachineNo}.{LotPurpose}` -> `1.190519.1.2.1` (shift 1) or `190519.1.2.1` (administrative shift).
+
+- A rule is scoped by Site + LotType and optionally PartNo, DepartmentCode (4) and LotLineCode (3); empty means all. For a LOT the most specific published rule wins: Part (4) + Department (2) + Line (1), then the newest effective version. Department/line are read from the LOT's production order. Scope is immutable once a version is published.
+- New counter scope `DAILY_SHIFT_MACHINE` (one running number per date + shift + machine). Validate requires `{Shift}` and a machine segment for it, `{PartNo}` for part counters, and rejects two published rules of the same Site + LotType with an identical template that has no `{PartNo}`/machine segment.
+- New permission `MES.LOT_CODE_RULE` (VIEW/EDIT by Site), copied from `MES.IFS_MAP_CENTER` grants so existing users keep access. New menu item **Cấu hình hệ thống -> Quy tắc mã LOT / Lô sản xuất**; the old button in the IFS Map Center remains.
+- Seeds `LOT-DEFAULT-WIP` / `LOT-DEFAULT-FG` as **DRAFT** per active Site (width 3, `DAILY_SHIFT_MACHINE`) unless the Site + LotType already has a rule. Nothing is published automatically: open the screen, VALIDATE and PUBLISH.
+
+### Migration 160 - LOT code scope comes from the Site master data
+
+Apply after 159. Part / Department / Line / Shift / Machine of a LOT code rule or a LOT registration are chosen from the Site master data and never typed (same rule as migration 081).
+
+- New `MES.usp_FVN_LotCodeScope_Assert @SiteCode,@PartNo,@DepartmentCode,@LotLineCode,@ShiftCode,@MachineCode`: checks only the values that are given (NULL/empty = all). Part in `IFS.FVN_InventoryPart` (55666), Line active in `dbo.FVN_ProductionLine` (55662), Department active in `dbo.FVN_ProductionDepartment` (55661) and belonging to the Line (55663), Shift active in `MES.FVN_ProductionShift` (55664), Machine active in `MES.FVN_ProductionLotMachineCodeMap` and inside the Department + Line (55665).
+- `MES.usp_FVN_LotCodeRule_SaveDraft` is the 159 text plus one call to the assert proc, so a draft can no longer be saved with a Department / Line that is only length-checked. `MES.usp_FVN_LotCode_Register` is unchanged (other flows call it); the LOT code screen asserts Shift / Machine before registering an existing LOT.
+- Nothing existing is rewritten. The migration ends with two read-only result sets (`RULE_SCOPE_NOT_IN_MASTER`, `MACHINE_MAP_NOT_IN_MASTER`) listing rules and machine-map rows outside the master data: complete `dbo.FVN_ProductionLine` / `dbo.FVN_ProductionDepartment` / `MES.FVN_ProductionShift` for the Site before editing those rules again, otherwise the screen offers no Line / Department to choose.
+- App side: `FvnMasterDataDirectory` (completed) plus the shared lookups `FvnProductionLineLookupEdit`, `FvnDepartmentLookupEdit` (filtered by Line), `FvnShiftLookupEdit`, `FvnMachineLookupEdit`, `FvnPartLookupEdit`; `FormLotCodeRuleAdmin` uses them everywhere.
+

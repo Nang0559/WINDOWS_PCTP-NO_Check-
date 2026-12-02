@@ -3,6 +3,7 @@ using PCTP.Common;
 using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Domain.Interfaces;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Models;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
 using PCTP.Modules.GiaoHangKhach.Services;
@@ -61,6 +62,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public ScanResult ProcessScan(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
             rawQr = rawQr.Trim().ToUpper();
+            if (HasConfiguredLabels)
+                return ProcessConfiguredScan(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan);
             string[] parts = rawQr.Split(':');
             if (parts.Length == 6 && !_cfg.Delivery.CoNhieuNhaMay && !_cfg.Delivery.CoGear)
                 return ScanFCC_TongTem(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
@@ -73,6 +76,59 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (IsBanSP)
                     return ScanFCC_SP(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
                 return ScanFCC(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+            }
+            return ScanHVN(parts);
+        }
+
+        /// <summary>
+        /// true khi khách đã khai báo cấu trúc tem trong DeliveryConfigJson (Delivery.Labels).
+        /// Khi đó tem được tách theo cấu hình; khi chưa khai báo vẫn dùng cách tách cứng bên dưới.
+        /// </summary>
+        private bool HasConfiguredLabels
+        {
+            get { return _cfg.Delivery != null && _cfg.Delivery.Labels != null && _cfg.Delivery.Labels.HasFormats; }
+        }
+
+        /// <summary>
+        /// Tách tem theo cấu hình rồi chuyển vào đúng các luồng quét hiện có (ScanFCC*, ScanHVN, ScanTemYamaha).
+        /// Cấu hình chỉ thay phần TÁCH CHUỖI; mọi kiểm tra nghiệp vụ (mapping 3 lớp mã, LOT, FIFO, số lượng...) giữ nguyên.
+        /// </summary>
+        private ScanResult ProcessConfiguredScan(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        {
+            if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Mã QR rỗng!");
+
+            ParsedLabel label;
+            string error;
+            if (!_cfg.Delivery.Labels.TryParse(rawQr, out label, out error))
+                return ScanResult.Fail(error);
+
+            string[] parts = label.ToLegacyParts();
+
+            if (label.IsRole(LabelRole.Fcc))
+            {
+                if (_cfg.Delivery.CoGear)
+                {
+                    // Tem tổng 6 trường của khách có Gear: luồng cũ nhận chuỗi ':' (thêm Gear ở vị trí 7).
+                    if (parts.Length == 6)
+                        return ScanYMVN_SixParts(string.Join(":", parts) + (label.Has(LabelKey.Gear) ? ":" + label.Get(LabelKey.Gear) : string.Empty),
+                            kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                    return ScanFCC_YMVN(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                }
+                if (parts.Length == 6 && !_cfg.Delivery.CoNhieuNhaMay)
+                    return ScanFCC_TongTem(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                if (IsBanSP)
+                    return ScanFCC_SP(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                return ScanFCC(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+            }
+
+            // Tem khách: có OrderNo (PO) → ghép với tem FCC đang chờ theo PO + CustomerPartNo (kiểu thẻ Yamaha);
+            // không có OrderNo → ghép theo LOT/mã khách (kiểu HVN).
+            if (label.Has(LabelKey.OrderNo))
+            {
+                int qty;
+                if (!label.TryGetInt(LabelKey.Qty, out qty) || qty <= 0)
+                    return ScanResult.Fail("Số lượng trên tem khách không hợp lệ.");
+                return ScanTemYamaha(label.Get(LabelKey.PartNo), label.Get(LabelKey.OrderNo), qty);
             }
             return ScanHVN(parts);
         }
@@ -136,6 +192,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Mã QR rỗng!");
             string normalized = rawQr.Trim().ToUpperInvariant();
+            if (HasConfiguredLabels)
+                return ProcessConfiguredScan(normalized, kiemTraMaTrongPhieu, kiemTraSlDaBan);
 
             var fccParts = normalized.Split(':');
             if (fccParts.Length == 4) return ScanFCC_YMVN(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);

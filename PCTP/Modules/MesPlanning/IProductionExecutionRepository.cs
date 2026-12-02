@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetOrderMaterials(long orderId);
         DataTable GetRoutingSteps(long productionLotId);
         DataTable CreateOrder(long planLineId, string orderNo, string actor);
-        DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty, decimal ngQty, bool finished, string actor);
+        DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty, decimal ngQty, bool finished, string lotPurposeCode, string actor);
         DataTable CompleteOperation(long productionLotId, string operationNo, decimal inputQty,
             decimal goodQty, decimal ngQty, int? inputSlotId, int? outputSlotId,
             string actor, string idempotencyKey);

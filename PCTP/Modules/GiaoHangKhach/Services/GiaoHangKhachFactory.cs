@@ -5,6 +5,7 @@ using PCTP.Infrastructure;
 using PCTP.Infrastructure.Repositories;
 using PCTP.Infrastructure.Stock;
 using PCTP.Modules.GiaoHangKhach;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.OrderLoading;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
@@ -27,6 +28,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public sealed class Module
         {
             public CustomerConfig Cfg { get; set; }
+            public CustomerDeliveryProfile ResolvedProfile { get; set; }
             public IPhieuService PhieuService { get; set; }
             /// <summary>Canonical MES delivery stock command (migration 110/112/114); legacy CapNhapKho is not switched automatically.</summary>
             public IDeliveryStockCommandHandler DeliveryStockCommandHandler { get; set; }
@@ -56,7 +58,26 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public static Module Build(string customerNo)
         {
-            var cfg = CustomerTableConfig.GetForDelivery(customerNo);
+            var site = AppSettingsSiteContext.Default.SiteCode;
+            var profile = new CustomerDeliveryProfileResolver().ResolveAny(site, customerNo);
+            profile.Customer.Delivery.RequirePoRelNo = profile.RequirePoRelease;
+            profile.Customer.Delivery.BatBuocPickChoGiao = profile.RequirePick;
+            profile.Customer.Delivery.CoGear = profile.AllowGearGrouping;
+            return BuildCore(profile.Customer, profile);
+        }
+
+        public static Module Build(string siteCode, string customerNo, string deliveryMode, string orderSource)
+        {
+            var resolver = new CustomerDeliveryProfileResolver();
+            var profile = resolver.Resolve(siteCode, customerNo, deliveryMode, orderSource);
+            profile.Customer.Delivery.RequirePoRelNo = profile.RequirePoRelease;
+            profile.Customer.Delivery.BatBuocPickChoGiao = profile.RequirePick;
+            profile.Customer.Delivery.CoGear = profile.AllowGearGrouping;
+            return BuildCore(profile.Customer, profile);
+        }
+
+        private static Module BuildCore(CustomerConfig cfg, CustomerDeliveryProfile resolvedProfile)
+        {
             var sql = new SQLPROVIDER();
             var bus = new InProcessEventBus();
             var phieuDb = new PhieuSqlExecutor(sql);
@@ -85,7 +106,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 ifsRepo: null, stockMovement: stockMovement);
 
             var phieuTmpRepo = new PhieuTmpRepository(phieuDb, phieuUow);
-            var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo);
+            var tableOrderRepo = new TableOrderRepo(phieuDb, phieuTmpRepo, cfg: cfg);
             var gioRepo = new GioXuatRepository(phieuDb, phieuUow);
             var qrRepo = new DocQRRepository(sql, cfg);
             var sqlRepo = new SqlRepository(phieuDb, phieuUow);
@@ -140,6 +161,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return new Module
                 {
                     Cfg = cfg,
+                    ResolvedProfile = resolvedProfile,
                     PhieuService = phieuSvc,
                     PhieuLotService = lotSvc,
                     DocQRService = qrSvc,

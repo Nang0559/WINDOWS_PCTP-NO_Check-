@@ -58,13 +58,15 @@ namespace PCTP.Modules.MesPlanning
         }
 
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
-            decimal ngQty, bool finished, string actor)
+            decimal ngQty, bool finished, string lotPurposeCode, string actor)
         {
             actor = AuthorizationGuard.ActorCode;
             DemandProductionScope("CREATE", _repository.GetOrderSiteCode(orderId), _repository.GetOrderDepartmentCode(orderId));
             if (orderId <= 0 || goodQty <= 0 || ngQty < 0 || string.IsNullOrWhiteSpace(actor))
                 throw new ArgumentException("Thông tin tạo LOT sản xuất không hợp lệ.");
-            return _repository.CreateLot(orderId, producedAtUtc, goodQty, ngQty, finished, actor.Trim());
+            if (lotPurposeCode != "1" && lotPurposeCode != "2" && lotPurposeCode != "3")
+                throw new ArgumentException("LotPurposeCode phải là 1, 2 hoặc 3.", nameof(lotPurposeCode));
+            return _repository.CreateLot(orderId, producedAtUtc, goodQty, ngQty, finished, lotPurposeCode, actor.Trim());
         }
 
         public DataTable CompleteOperation(long productionLotId, string operationNo, decimal inputQty,

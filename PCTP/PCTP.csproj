@@ -375,6 +375,12 @@
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineControl.cs" />
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineNode.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\GiaoHangKhachConfiguration.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerLabelSpec.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerDeliveryProfileResolver.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Configuration\DeliveryPhysicalObjectNaming.cs" />
+    <Compile Include="Modules\GiaoHangKhach\HVN\FormDeliveryCustomerPicker.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\Controls\UploadedOrderManagerControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -435,6 +441,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuKhoService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLoadService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\LegacyHvnPghDeliverySnapshotAdapter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\LegacyDeliverySessionWriteGuard.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuLotService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\PhieuYmvnService.cs" />
@@ -512,6 +519,9 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\FgFlowService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormMesFgControlTower.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormHandlingUnitPacking.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgFlowConsole.cs">
@@ -603,9 +613,14 @@
     <Compile Include="Modules\IfsSync\FormPartCodeThreeLayer.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Shared\MesControls\FvnMasterDataDirectory.cs" />
     <Compile Include="Shared\Models\WarehouseAreaInfo.cs" />
     <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
+    <Compile Include="Modules\IfsSync\LotCodeRuleRepository.cs" />
+    <Compile Include="Modules\IfsSync\FormLotCodeRuleAdmin.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormProductionLotItemId.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -613,6 +628,9 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\IfsSync\FormCustomerIfsMap.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\IfsSync\FormDeliveryCustomerProfile.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\IfsSync\FormWarehouseCreate.cs">
@@ -809,6 +827,13 @@
     </Compile>
     <Compile Include="Shared\MesControls\FvnSiteDirectory.cs" />
     <Compile Include="Shared\MesControls\FvnSiteLookupEdit.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Shared\MesControls\FvnLookupModel.cs" />
+    <Compile Include="Shared\MesControls\FvnMasterLookupEdit.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Shared\MesControls\FvnPartLookupEdit.cs">
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="Shared\Models\HangChoGiao.cs" />

@@ -24,10 +24,10 @@ namespace PCTP.Modules.GiaoHangKhach.OrderLoading.IFS
 
         public DataTable LoadDonHangGoc(OrderLoadContext ctx)
         {
-            // SP của khách 100001 được xác định bằng DOCK_CODE = HVN,
-            // không phải bằng giờ giao. Chuẩn hóa context ngay tại source
-            // để toàn bộ pipeline phía sau (SaveFromSource/LuuVaLoad/QR)
-            // cũng không còn mang giờ MP cũ vào truy vấn SP.
+            // SP uses the full-day query mode rather than MP's hour filter.
+            // Normalize the source context here so downstream SaveFromSource/LuuVaLoad/QR
+            // does not carry an MP hour into the SP query. Customer-specific dock filtering
+            // is supplied by the active profile, not by a customer-number branch.
             if (ctx.Category == OrderCategory.SP)
             {
                 ctx.GioFcc = string.Empty;

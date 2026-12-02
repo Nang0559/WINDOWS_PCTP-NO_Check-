@@ -19,7 +19,7 @@
      PART_NOT_IN_IFS    active row whose ItemCode is not in IFS.FVN_InventoryPart of the Site
  Several Bravo rows for the same CustomerCode + ItemCode: the active, most recently modified one wins.
  Result sets: 1) one summary row, 2) the skipped rows.
- Apply after migration 063. SQL Server 2016 SP1+ (CREATE OR ALTER).
+ Apply after migration 063. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -32,7 +32,10 @@ IF OBJECT_ID(N'MES.FVN_ComponentPackSpec', N'U') IS NULL
     THROW 54802, 'MES.FVN_ComponentPackSpec is missing: apply migration 061 first.', 1;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPackSpec_ImportBravo',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_ImportBravo
     @SiteCode      nvarchar(30),
     @ActorCode     nvarchar(100),
     @BravoDatabase sysname = N'B7R2_FCC',

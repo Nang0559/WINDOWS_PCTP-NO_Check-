@@ -11,7 +11,7 @@
  2. MES.usp_FVN_ComponentPO_LabelLog (replaces the 061 version): INITIAL_PRINT is recorded once per LOT (a second user or a
     double click no longer adds a second first-print row); REPRINT always records. Serialized per PO. Returns the number
     of rows really logged.
- Apply after migration 061. SQL Server 2016 SP1+ (CREATE OR ALTER).
+ Apply after migration 061. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -22,7 +22,10 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '0
     THROW 54601, 'Migration 061 must be applied before 062.', 1;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentReceipt_Post
+IF OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentReceipt_Post AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentReceipt_Post
  @SiteCode nvarchar(30),@ReceiptNo nvarchar(80),@QrPayload nvarchar(500),
  @Quantity decimal(19,6),@TargetSlotId int,@ReceivedBy nvarchar(100),
  @IdempotencyKey nvarchar(180),@ReceivedAtUtc datetime2(3)=NULL
@@ -147,7 +150,10 @@ END;
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelLog
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_LabelLog',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_LabelLog AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelLog
     @PurchaseOrderId bigint,
     @ActionCode      varchar(20),
     @Reason          nvarchar(300) = NULL,

@@ -19,10 +19,10 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='135'
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='136')
     RETURN;
 GO
-IF OBJECT_ID(N'MES.usp_FVN_Inventory_FifoAllocate',N'P') IS NOT NULL
-    DROP PROCEDURE MES.usp_FVN_Inventory_FifoAllocate;
+IF OBJECT_ID(N'MES.usp_FVN_Inventory_FifoAllocate',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_Inventory_FifoAllocate AS RETURN 0;');
 GO
-CREATE PROCEDURE MES.usp_FVN_Inventory_FifoAllocate
+ALTER PROCEDURE MES.usp_FVN_Inventory_FifoAllocate
     @SiteCode nvarchar(30),
     @PartNo nvarchar(100),
     @RequestedQty decimal(19,6),
@@ -118,6 +118,9 @@ BEGIN
     ORDER BY FifoAtUtc,LotNo,MaterialLotId,LocationNo,StockState;
 END;
 GO
+IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Inventory_FifoAllocate',N'P')) NOT LIKE N'%@RequestedQty%'
+   OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Inventory_FifoAllocate',N'P')) NOT LIKE N'%FVN_InventoryBalance%'
+    THROW 58621,N'Migration 136 chưa tạo đúng procedure FIFO canonical.',1;
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
 VALUES('136',N'Canonical FIFO allocation preview across LOTs and locations');
 GO

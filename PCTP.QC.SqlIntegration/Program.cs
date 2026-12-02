@@ -125,6 +125,9 @@ internal static class Program
             Console.WriteLine("INFO: running delivery reliability tests in uniquely named tempdb fixtures...");
             await DeliveryReliabilityScenario.RunAsync(connectionString);
 
+            Console.WriteLine("INFO: running delivery legacy write fence (migration 147) in rolled-back transactions...");
+            await DeliveryLegacyWriteFenceScenario.RunAsync(connectionString);
+
             Console.WriteLine("INFO: running exact order-table delivery marking against a rollback-isolated SQL fixture...");
             OrderTableDeliveryMarkingScenario.Run(connectionString);
             Console.WriteLine("PASS: order-table delivery marking verified for PO + part + date + hour:minute; replay and neighboring delivery slots checked.");

@@ -48,6 +48,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 : GetIfsTable(isSP);
 
         public string NhaMayCase { get; set; }
+        // Safe data-driven plant-name strategy; never store raw SQL fragments in customer profiles.
+        // EMPTY returns '', FIXED uses TenNhaMay, SHIP_ADDR_NO uses the configured numeric branch and labels.
+        public string NhaMayStrategy { get; set; } = "EMPTY";
+        public int NhaMayShipAddrNo { get; set; } = 1;
+        public string NhaMayShipAddrNoValue { get; set; } = "";
+        public string NhaMayShipAddrOtherValue { get; set; } = "";
         public string ViewTablePrefix { get; set; }
 
         public bool CoGear { get; set; } = false;
@@ -57,8 +63,16 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
         public string LabelDocQR { get; set; } = "Đọc QRCode theo thứ tự: FCC → HVN";
 
+        /// <summary>
+        /// Định nghĩa cấu trúc tem FCC/tem khách theo dữ liệu (DeliveryConfigJson → Delivery.Labels).
+        /// null hoặc Formats rỗng = giữ cách tách tem cứng hiện tại; có Formats = tem được tách theo cấu hình này.
+        /// </summary>
+        public CustomerLabelSpec Labels { get; set; }
+
         /// <summary>Tên bảng đơn hàng riêng (TableOrder) thay vì IFS Oracle. Rỗng = dùng IFS.</summary>
         public string OrderTable { get; set; } = "";
+        /// <summary>Optional column storing gear code in the legacy delivery-history table; configured per customer.</summary>
+        public string GearHistoryColumn { get; set; } = "";
         public bool LoadTuBangRieng => !string.IsNullOrEmpty(OrderTable);
 
         /// <summary>

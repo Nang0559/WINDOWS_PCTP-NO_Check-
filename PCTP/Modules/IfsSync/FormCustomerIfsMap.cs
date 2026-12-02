@@ -12,8 +12,8 @@ namespace PCTP.Modules.IfsSync
 {
     /// <summary>
     /// Khách hàng IFS (IFS.FVN_Customer, đồng bộ nhóm CUSTOMER) ↔ khách hàng PCTP làm việc (MES.FVN_CustomerMap).
-    /// Khách hàng là dữ liệu DÙNG CHUNG toàn công ty, không thuộc Site. Đồng bộ KHÔNG tự tạo map: khách hàng chỉ dùng được ở màn hình PCTP
-    /// sau khi được khai báo ở đây. Delivery profile (ConfigKey) chỉ chọn được trong các khóa đang có trong code (CustomerTableConfig).
+    /// IFS là master khách hàng dùng chung; CustomerMap là allow-list theo Site. Đồng bộ IFS không tự tạo mapping.
+    /// ConfigKey ở màn này là legacy compatibility key; typed Delivery Profile được quản lý riêng bằng nút Delivery Profile.
     /// Quyền: MES.IFS_MAP_CENTER (VIEW xem, EDIT khai báo).
     /// </summary>
     public sealed class FormCustomerIfsMap : XtraForm
@@ -57,8 +57,9 @@ namespace PCTP.Modules.IfsSync
             bar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             SimpleButton declare = Button("Khai báo / sửa…", 120, (s, e) => Declare());
             SimpleButton deactivate = Button("Ngưng dùng", 100, (s, e) => Deactivate());
+            SimpleButton profiles = Button("Delivery Profile…", 135, (s, e) => ManageProfiles());
             string tip = CanEdit ? null : "Bạn chỉ có quyền xem; cần " + IfsMapCenterRepository.HubFunctionCode + " / EDIT.";
-            foreach (SimpleButton b in new[] { declare, deactivate })
+            foreach (SimpleButton b in new[] { declare, deactivate, profiles })
             {
                 b.Enabled = CanEdit;
                 if (tip != null) b.ToolTip = tip;
@@ -98,8 +99,8 @@ namespace PCTP.Modules.IfsSync
                 _grid.DataSource = table.DefaultView;
                 Cap("CustomerNo", "Mã KH (IFS)"); Cap("CustomerName", "Tên trong IFS"); Cap("DisplayName", "Tên hiển thị PCTP");
                 Cap("Country", "Quốc gia"); Cap("CustomerCategory", "Nhóm"); Cap("ExistsInIfs", "Còn trong IFS");
-                Cap("ConfigKey", "Delivery profile"); Cap("IsMapped", "Đã khai báo"); Cap("MapIsActive", "Đang dùng");
-                Cap("HasDeliveryProfile", "Có cấu hình giao hàng"); Cap("SyncedAtUtc", "Đồng bộ IFS (UTC)");
+                Cap("ConfigKey", "ConfigKey legacy"); Cap("IsMapped", "Đã khai báo"); Cap("MapIsActive", "Đang dùng");
+                Cap("HasDeliveryProfile", "Có legacy ConfigKey"); Cap("SyncedAtUtc", "Đồng bộ IFS (UTC)");
                 ApplyFilter();
                 _view.BestFitColumns();
                 int mapped = 0, noProfile = 0;
@@ -110,7 +111,7 @@ namespace PCTP.Modules.IfsSync
                     if (!Convert.ToBoolean(r["HasDeliveryProfile"])) noProfile++;
                 }
                 SetStatus(table.Rows.Count + " khách hàng IFS, " + mapped + " đã khai báo, " + noProfile +
-                          " chưa có cấu hình giao hàng. Khách hàng chưa có trong danh sách: đồng bộ nhóm CUSTOMER ở \"Đồng bộ dữ liệu IFS\".", false);
+                          " chưa có legacy ConfigKey. Typed Delivery Profile được quản lý bằng nút riêng. Khách hàng chưa có trong danh sách: đồng bộ nhóm CUSTOMER ở \"Đồng bộ dữ liệu IFS\".", false);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
         }
@@ -141,7 +142,7 @@ namespace PCTP.Modules.IfsSync
                 dialog.ClientSize = new Size(420, 190);
                 var nameLabel = new LabelControl { Text = "Tên hiển thị trên PCTP:", Left = 14, Top = 14 };
                 var name = new TextEdit { Left = 14, Top = 34, Width = 390, Text = currentName };
-                var keyLabel = new LabelControl { Text = "Delivery profile (trống = chưa có cấu hình giao hàng):", Left = 14, Top = 68 };
+                var keyLabel = new LabelControl { Text = "ConfigKey legacy (tùy chọn, tương thích cũ):", Left = 14, Top = 68 };
                 var key = new ComboBoxEdit { Left = 14, Top = 88, Width = 390 };
                 key.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
                 key.Properties.Items.Add(string.Empty);
@@ -163,7 +164,55 @@ namespace PCTP.Modules.IfsSync
             if (!Convert.ToBoolean(row["IsMapped"])) { SetStatus("Khách hàng này chưa được khai báo.", true); return; }
             string no = Convert.ToString(row["CustomerNo"]);
             if (XtraMessageBox.Show(this, "Ngưng dùng khách hàng " + no + " trên PCTP?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            Save(no, Convert.ToString(row["ConfigKey"]), Convert.ToString(row["DisplayName"]), false);
+            try
+            {
+                _repository.DeleteCustomerMap(_site, no);
+                Reload();
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void ManageProfiles()
+        {
+            DataRow row = Focused();
+            if (row == null) { SetStatus("Chưa chọn khách hàng nào.", true); return; }
+
+            string customerNo = Convert.ToString(row["CustomerNo"]);
+            string displayName = Convert.ToString(row["DisplayName"]);
+            if (string.IsNullOrWhiteSpace(displayName))
+                displayName = Convert.ToString(row["CustomerName"]);
+
+            // Profile administration must be reachable for an IFS customer even
+            // when no CustomerMap/profile has been created yet. CustomerMap is an
+            // explicit Site allow-list, so ask before activating it; SQL validates
+            // that the customer is still present in IFS and records the audit.
+            bool existsInIfs = row.Table.Columns.Contains("ExistsInIfs")
+                && row["ExistsInIfs"] != DBNull.Value
+                && Convert.ToBoolean(row["ExistsInIfs"]);
+            if (!existsInIfs)
+            {
+                SetStatus("Khách hàng chưa được đồng bộ hoặc không còn hiện diện trong IFS. Hãy đồng bộ nhóm CUSTOMER trước.", true);
+                return;
+            }
+
+            bool isMapped = row["IsMapped"] != DBNull.Value && Convert.ToBoolean(row["IsMapped"]);
+            bool isActive = isMapped && row["MapIsActive"] != DBNull.Value && Convert.ToBoolean(row["MapIsActive"]);
+            if (!isActive)
+            {
+                string message = "Khách hàng " + customerNo + " chưa được khai báo hoặc đang ngưng tại Site " + _site + ".\r\n"
+                    + "Đăng ký / kích hoạt khách hàng này tại Site để tiếp tục cấu hình Delivery Profile?";
+                if (XtraMessageBox.Show(this, message, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                string configKey = row.Table.Columns.Contains("ConfigKey") && row["ConfigKey"] != DBNull.Value
+                    ? Convert.ToString(row["ConfigKey"]) : string.Empty;
+                _repository.SaveCustomerMap(_site, customerNo, configKey, displayName, true);
+                Reload();
+            }
+
+            using (var dialog = new FormDeliveryCustomerProfile(_site, customerNo, displayName))
+                dialog.ShowDialog(this);
+            Reload();
         }
 
         private void Save(string customerNo, string configKey, string shortName, bool active)

@@ -168,8 +168,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
             if (tabPaneHVN != null)
                 tabPaneHVN.Enabled = true;
 
-            // Restore the visibility required by the customer configuration,
-            // not blindly "both visible" (100003/LoadTheoNgay has no plant tabs).
+            // Restore visibility from the active customer profile; date-only profiles
+            // may have no plant tabs.
             if (_cfg != null && _cfg.Delivery != null)
             {
                 if (_cfg.Delivery.CoNhieuNhaMay)

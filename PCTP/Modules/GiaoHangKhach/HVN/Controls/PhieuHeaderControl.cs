@@ -667,7 +667,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             var radioVp = FindControl<RadioGroup>("radioGroup2");
             var radioHn = FindControl<RadioGroup>("RDO_GXHN");
 
-            // 100001 SP is date-only. The MP hour controls remain in the
+            // SP profiles are date-only. MP hour controls remain in the
             // same header/tab area, but are hidden while SP is selected.
             bool showHour = !_isLoaiSP;
 

@@ -73,9 +73,16 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.ButtonClick += Panel_ButtonClick;
         }
 
+        // Panel đã bị Dispose (form đóng/đang đóng) thì DevExpress trả Buttons = null.
+        // Không thao tác lên panel đó nữa thay vì ném NullReferenceException.
+        private bool IsPanelUsable()
+        {
+            return _panel != null && !_panel.IsDisposed && _panel.Buttons != null;
+        }
+
         public void Clear()
         {
-            if (_panel == null)
+            if (!IsPanelUsable())
                 return;
 
             _panel.AllowGlyphSkinning = false;
@@ -86,7 +93,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop,
             bool showHangThieuCaNgay, DevExpress.Utils.ImageCollection imageCollection)
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu);
             Add("In Ghép Lot", "Print;Size16x16;Colored", PhieuActionBarAction.InGhepLot);
@@ -121,7 +128,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigurePhieuView(string ghepLotCaption, DevExpress.Utils.ImageCollection imageCollection)
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             var ghepLot = CreateButton(ghepLotCaption, null, PhieuActionBarAction.KiemTraGhepLot);
             ghepLot.Tag = ActionTagPrefix + "GhepLotToggle";
@@ -136,21 +143,21 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigureSessionExecution()
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("MES Session Scan / Confirm", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
         }
 
         public void ConfigureSessionView()
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("Thoát MES Session View", "Previous;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
         }
 
         public void ConfigureDocQr()
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("Xóa Dòng Được Chọn", "Delete;Size16x16;Colored", PhieuActionBarAction.XoaDongQR);
             Add("Xóa Toàn Bộ Dữ Liệu", "clear;Size16x16;Colored", PhieuActionBarAction.XoaToanBoQR);
@@ -161,7 +168,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigureGiaoDb()
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("Upload Đơn Hàng", "Import;Size16x16;Colored", PhieuActionBarAction.UploadGiaoDB);
             Add("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode);
@@ -170,7 +177,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigureYmvN(bool isLoaiSP)
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             Clear();
             Add("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu);
             Add(isLoaiSP ? "Đang xem: SP" : "Đang xem: MP", "Refresh;Size16x16;Colored", PhieuActionBarAction.ToggleLoaiPhieu);
@@ -178,7 +185,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void UpdateLoaiPhieuCaption(bool isLoaiSP)
         {
-            if (_panel == null) return;
+            if (!IsPanelUsable()) return;
             foreach (var button in _panel.Buttons)
             {
                 var windowsButton = button as WindowsUIButton;
