@@ -399,6 +399,7 @@ ALTER PROCEDURE MES.usp_FVN_ProductionLot_Create
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
+ SET @LotPurposeCode=ISNULL(NULLIF(LTRIM(RTRIM(@LotPurposeCode)),''),'1');
  IF @GoodQty<=0 OR @NgQty<0 THROW 53420,N'GoodQty must be positive and NgQty cannot be negative.',1;
  IF @LotPurposeCode NOT IN('1','2','3') THROW 55493,N'LotPurposeCode must be 1 (normal), 2 (repair), or 3 (special).',1;
  BEGIN TRY
