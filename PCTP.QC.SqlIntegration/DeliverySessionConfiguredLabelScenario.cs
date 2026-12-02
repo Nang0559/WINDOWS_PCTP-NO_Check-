@@ -25,12 +25,23 @@ internal static class DeliverySessionConfiguredLabelScenario
         var fixture = await ReadFixtureAsync(connection, sessionId, lineId);
         if (fixture.RemainingQty <= 0)
             throw new InvalidOperationException("Test line has no remaining quantity; choose an isolated active test line.");
-        if (!fixture.HasOrderReference)
-            throw new InvalidOperationException("Test line SourcePayload does not contain a recognized PO/order reference; PO_PART negative test cannot be proven.");
+        if (string.IsNullOrWhiteSpace(fixture.OrderNo))
+            throw new InvalidOperationException("Test line SourcePayload does not contain a recognized PO/order reference; PO_PART test cannot be proven.");
 
         var part = !string.IsNullOrWhiteSpace(fixture.CustomerPartNo)
             ? fixture.CustomerPartNo
             : fixture.FactoryPartNo;
+
+        var stockLot = await FindAvailableLotAsync(connection, fixture.SiteCode, fixture.FactoryPartNo);
+        await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
+            "PCTP162-LOT-OK-" + Guid.NewGuid().ToString("N"),
+            part, stockLot.LotKey, null, "LOT", stockLot.MaterialLotId,
+            "LOT pairing must allocate only from the selected 13/20-character LOT key.");
+
+        await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
+            "PCTP162-PO-OK-" + Guid.NewGuid().ToString("N"),
+            part, null, fixture.OrderNo, "PO_PART", null,
+            "PO_PART must allocate when OrderNo matches the selected line SourcePayload.");
 
         await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
             "PCTP162-PART-" + Guid.NewGuid().ToString("N"),
@@ -48,9 +59,9 @@ internal static class DeliverySessionConfiguredLabelScenario
         await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
             "PCTP162-LOT-" + Guid.NewGuid().ToString("N"),
             part, impossibleLot, null, "LOT", 58325,
-            "LOT pairing must constrain FIFO to the supplied exact 20-character LOT key.");
+            "LOT pairing must reject allocation when the exact 20-character LOT key is absent.");
 
-        Console.WriteLine("PASS: migration 162 selected-line PartNo, PO_PART reference, and LOT-key rejection checks passed. Each call was rolled back.");
+        Console.WriteLine("PASS: migration 162 valid and invalid PartNo, PO_PART and LOT pairing checks passed. Every successful or rejected call was rolled back.");
     }
 
     private static async Task VerifyMigration162Async(SqlConnection connection)
@@ -68,23 +79,28 @@ WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate')
             throw new InvalidOperationException("BLOCKED: MES.usp_FVN_Delivery_ScanAndAllocate does not expose all four migration-162 parameters. Deploy migration 162 to the isolated test database first.");
     }
 
-    private sealed record Fixture(string FactoryPartNo, string CustomerPartNo, decimal RemainingQty, bool HasOrderReference);
+    private sealed record Fixture(string SiteCode, string FactoryPartNo, string CustomerPartNo,
+        string OrderNo, decimal RemainingQty);
+
+    private sealed record AvailableLot(long MaterialLotId, string LotKey);
 
     private static async Task<Fixture> ReadFixtureAsync(SqlConnection connection, Guid sessionId, long lineId)
     {
         const string sql = @"
-SELECT l.FactoryPartNo,l.CustomerPartNo,
+SELECT s.SiteCode,l.FactoryPartNo,l.CustomerPartNo,
+       po.OrderNo,
        l.RequiredQty-l.AllocatedQty-l.ShippedQty AS RemainingQty,
-       CASE WHEN ISJSON(l.SourcePayload)=1 AND EXISTS
-       (
-           SELECT 1 FROM OPENJSON(l.SourcePayload)
-           WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
-             (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO')
-             AND NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'') IS NOT NULL
-       ) THEN 1 ELSE 0 END AS HasOrderReference,
        s.SessionStatus,l.LineStatus
 FROM MES.FVN_DeliverySessionLine l
 JOIN MES.FVN_DeliverySession s ON s.DeliverySessionId=l.DeliverySessionId
+OUTER APPLY
+(
+    SELECT TOP(1) NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'') AS OrderNo
+    FROM OPENJSON(CASE WHEN ISJSON(l.SourcePayload)=1 THEN l.SourcePayload ELSE N'{}' END)
+    WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
+      (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO')
+      AND NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'') IS NOT NULL
+) po
 WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@SessionId", sessionId);
@@ -92,17 +108,76 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             throw new InvalidOperationException("Test session/line was not found.");
-        var sessionStatus = reader.GetString(4);
-        var lineStatus = reader.GetString(5);
+        var sessionStatus = reader.GetString(5);
+        var lineStatus = reader.GetString(6);
         if (sessionStatus is not ("OPEN" or "PREPARING"))
             throw new InvalidOperationException("Test session must be OPEN or PREPARING; current status: " + sessionStatus);
         if (lineStatus is not ("OPEN" or "ALLOCATED" or "PARTIAL"))
             throw new InvalidOperationException("Test line must be active; current status: " + lineStatus);
         return new Fixture(
-            reader.IsDBNull(0) ? string.Empty : reader.GetString(0),
+            reader.GetString(0),
             reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-            reader.GetDecimal(2),
-            reader.GetInt32(3) == 1);
+            reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+            reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+            reader.GetDecimal(4));
+    }
+
+    private static async Task<AvailableLot> FindAvailableLotAsync(SqlConnection connection, string siteCode, string partNo)
+    {
+        const string sql = @"
+SELECT TOP(1) b.MaterialLotId,
+       CASE WHEN LEN(l.LotNo)>=20 THEN LEFT(l.LotNo,20) ELSE LEFT(l.LotNo,13) END AS LotKey
+FROM MES.FVN_InventoryBalance b
+JOIN MES.vw_FVN_InventoryLotBalance l
+  ON l.SiteCode=b.SiteCode AND l.PartNo=b.PartNo AND l.MaterialLotId=b.MaterialLotId
+JOIN MES.FVN_IfsInventoryLocation loc
+  ON loc.SiteCode=b.SiteCode AND loc.LocationNo=b.LocationNo AND loc.IsActive=1
+WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
+  AND LEN(l.LotNo)>=13
+  AND b.StockState IN('AVAILABLE','FG')
+  AND b.OnHandQty>b.ReservedQty
+ORDER BY CASE WHEN LEN(l.LotNo)>=20 THEN 0 ELSE 1 END,l.FifoAtUtc,l.LotNo,b.LocationNo;";
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@SiteCode", siteCode);
+        command.Parameters.AddWithValue("@PartNo", partNo);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            throw new InvalidOperationException("BLOCKED: selected test line has no available inventory LOT with a 13/20-character key. Choose a disposable line with stock.");
+        return new AvailableLot(reader.GetInt64(0), reader.GetString(1));
+    }
+
+    private static async Task ExpectSuccessfulAllocationAndRollbackAsync(string connectionString,
+        Guid sessionId, long lineId, string qr, string partNo, string lotNo, string orderNo,
+        string pairing, long? expectedMaterialLotId, string description)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        try
+        {
+            await using var command = CreateScanCommand(connection, transaction, sessionId, lineId,
+                qr, partNo, lotNo, orderNo, pairing);
+            await using var reader = await command.ExecuteReaderAsync();
+            if (!await reader.ReadAsync() || !string.Equals(reader["ScanStatus"].ToString(), "ALLOCATED", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("FAIL: SQL did not allocate configured scan: " + description);
+            if (!await reader.NextResultAsync())
+                throw new InvalidOperationException("FAIL: SQL did not return allocation rows: " + description);
+            var allocations = 0;
+            while (await reader.ReadAsync())
+            {
+                allocations++;
+                if (expectedMaterialLotId.HasValue
+                    && Convert.ToInt64(reader["MaterialLotId"]) != expectedMaterialLotId.Value)
+                    throw new InvalidOperationException("FAIL: LOT pairing allocated from a different MaterialLotId than the selected LOT key.");
+            }
+            if (allocations == 0)
+                throw new InvalidOperationException("FAIL: SQL returned zero allocation rows: " + description);
+            Console.WriteLine("PASS: SQL allocation — " + description);
+        }
+        finally
+        {
+            try { await transaction.RollbackAsync(); } catch { /* rollback if XACT_ABORT already ended it */ }
+        }
     }
 
     private static async Task ExpectSqlErrorAsync(string connectionString, Guid sessionId, long lineId,
@@ -110,27 +185,11 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
         try
         {
-            await using var command = new SqlCommand("MES.usp_FVN_Delivery_ScanAndAllocate", connection, (SqlTransaction)transaction)
-            {
-                CommandType = System.Data.CommandType.StoredProcedure,
-                CommandTimeout = 60
-            };
-            command.Parameters.AddWithValue("@DeliverySessionId", sessionId);
-            command.Parameters.AddWithValue("@DeliverySessionLineId", lineId);
-            command.Parameters.AddWithValue("@QrPayload", qr);
-            command.Parameters.Add("@ScanQty", System.Data.SqlDbType.Decimal).Precision = 19;
-            command.Parameters["@ScanQty"].Scale = 6;
-            command.Parameters["@ScanQty"].Value = 0.000001m;
-            command.Parameters.AddWithValue("@ScannedBy", "PCTP_QC_MIGRATION162");
-            command.Parameters.AddWithValue("@ScannerStationCode", "QC-ROLLBACK");
-            command.Parameters.Add("@DeliveryScanId", System.Data.SqlDbType.BigInt).Direction = System.Data.ParameterDirection.Output;
-            command.Parameters.AddWithValue("@ParsedPartNo", partNo);
-            command.Parameters.AddWithValue("@ParsedLotNo", (object?)lotNo ?? DBNull.Value);
-            command.Parameters.AddWithValue("@ParsedOrderNo", (object?)orderNo ?? DBNull.Value);
-            command.Parameters.AddWithValue("@Pairing", pairing);
+            await using var command = CreateScanCommand(connection, transaction, sessionId, lineId,
+                qr, partNo, lotNo, orderNo, pairing);
             try
             {
                 await command.ExecuteNonQueryAsync();
@@ -143,10 +202,33 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
         }
         finally
         {
-            // The test always rolls back, including when the procedure raises THROW
-            // with XACT_ABORT and leaves the transaction uncommittable.
-            try { await transaction.RollbackAsync(); } catch { /* already rolled back by SQL */ }
+            try { await transaction.RollbackAsync(); } catch { /* rollback if XACT_ABORT already ended it */ }
         }
+    }
+
+    private static SqlCommand CreateScanCommand(SqlConnection connection, SqlTransaction transaction,
+        Guid sessionId, long lineId, string qr, string partNo, string lotNo, string orderNo, string pairing)
+    {
+        var command = new SqlCommand("MES.usp_FVN_Delivery_ScanAndAllocate", connection, transaction)
+        {
+            CommandType = CommandType.StoredProcedure,
+            CommandTimeout = 60
+        };
+        command.Parameters.AddWithValue("@DeliverySessionId", sessionId);
+        command.Parameters.AddWithValue("@DeliverySessionLineId", lineId);
+        command.Parameters.AddWithValue("@QrPayload", qr);
+        var quantity = command.Parameters.Add("@ScanQty", SqlDbType.Decimal);
+        quantity.Precision = 19;
+        quantity.Scale = 6;
+        quantity.Value = 0.000001m;
+        command.Parameters.AddWithValue("@ScannedBy", "PCTP_QC_MIGRATION162");
+        command.Parameters.AddWithValue("@ScannerStationCode", "QC-ROLLBACK");
+        command.Parameters.Add("@DeliveryScanId", SqlDbType.BigInt).Direction = ParameterDirection.Output;
+        command.Parameters.AddWithValue("@ParsedPartNo", partNo);
+        command.Parameters.AddWithValue("@ParsedLotNo", (object?)lotNo ?? DBNull.Value);
+        command.Parameters.AddWithValue("@ParsedOrderNo", (object?)orderNo ?? DBNull.Value);
+        command.Parameters.AddWithValue("@Pairing", pairing);
+        return command;
     }
 
     private static string? GetOption(string[] args, string name)
