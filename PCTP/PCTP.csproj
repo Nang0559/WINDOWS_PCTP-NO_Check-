@@ -376,7 +376,9 @@
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineNode.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\GiaoHangKhachConfiguration.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerDeliveryProfileResolver.cs" />
-    <Compile Include="Modules\GiaoHangKhach\HVN\FormDeliveryCustomerPicker.cs" />
+    <Compile Include="Modules\GiaoHangKhach\HVN\FormDeliveryCustomerPicker.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\Controls\UploadedOrderManagerControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
