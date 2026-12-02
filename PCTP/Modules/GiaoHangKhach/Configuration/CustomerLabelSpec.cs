@@ -136,6 +136,11 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// <summary>Các ký tự phân tách đoạn; rỗng = GS/RS/EOT chuẩn ISO 15434.</summary>
         public string Separators { get; set; }
 
+        /// <summary>Gear source: FIELD (explicit Gear field) or LOT_CHAR (character in LotNo).</summary>
+        public string GearSource { get; set; } = "LOT_CHAR";
+        /// <summary>Zero-based character position when GearSource=LOT_CHAR. Legacy YMVN was index 12.</summary>
+        public int GearPosition { get; set; } = 12;
+
         public List<CustomerLabelField> Fields { get; set; } = new List<CustomerLabelField>();
 
         private string RoleNorm { get { return (Role ?? string.Empty).Trim().ToUpperInvariant(); } }
@@ -157,6 +162,16 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 errors.Add(where + ": Mode REGEX cần Pattern.");
             if (mode == LabelMode.Delimited && string.IsNullOrEmpty(Delimiter))
                 errors.Add(where + ": Mode DELIMITED cần Delimiter.");
+            if (string.Equals(GearSource, "LOT_CHAR", StringComparison.OrdinalIgnoreCase))
+            {
+                if (GearPosition < 0) errors.Add(where + ": GearPosition phải >= 0.");
+            }
+            else if (string.Equals(GearSource, "FIELD", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Fields == null || !Fields.Any(x => x != null && string.Equals(x.Key, LabelKey.Gear, StringComparison.OrdinalIgnoreCase)))
+                    errors.Add(where + ": GearSource=FIELD cần trường Gear.");
+            }
+            else errors.Add(where + ": GearSource phải là FIELD hoặc LOT_CHAR.");
 
             if (Fields == null || Fields.Count == 0)
             {
@@ -181,6 +196,34 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
             foreach (string required in RequiredKeys(RoleNorm))
                 if (!keys.Contains(required)) errors.Add(where + ": Role " + RoleNorm + " cần trường " + required + ".");
+            if (keys.Contains(LabelKey.Counter) != keys.Contains(LabelKey.TemCode))
+                errors.Add(where + ": tem tổng cần khai báo đồng thời Counter và TemCode.");
+            if (mode == LabelMode.Fixed)
+            {
+                var fixedFields = Fields.Where(x => x != null && x.Start >= 0 && x.Length > 0).OrderBy(x => x.Start).ToList();
+                for (int i = 1; i < fixedFields.Count; i++)
+                    if (fixedFields[i].Start < fixedFields[i - 1].Start + fixedFields[i - 1].Length)
+                        errors.Add(where + ": FIXED fields bị chồng lấn tại " + fixedFields[i].Key + ".");
+            }
+            if (mode == LabelMode.Regex)
+            {
+                try
+                {
+                    Regex rx = NewRegex(Pattern);
+                    foreach (CustomerLabelField fld in Fields.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Group)))
+                    {
+                        int groupNumber;
+                        if (int.TryParse(fld.Group, NumberStyles.None, CultureInfo.InvariantCulture, out groupNumber))
+                        {
+                            if (groupNumber < 0 || groupNumber > rx.GetGroupNumbers().Max())
+                                errors.Add(where + ": Group '" + fld.Group + "' không tồn tại.");
+                        }
+                        else if (!rx.GetGroupNames().Contains(fld.Group.Trim()))
+                            errors.Add(where + ": Group '" + fld.Group + "' không tồn tại.");
+                    }
+                }
+                catch (ArgumentException) { /* CheckRegex already reports malformed pattern. */ }
+            }
 
             return errors;
         }
@@ -236,6 +279,14 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
                 foreach (string required in RequiredKeys(RoleNorm))
                     if (!values.ContainsKey(required)) { reason = "thiếu trường " + required; return null; }
+
+                if (string.Equals(GearSource, "LOT_CHAR", StringComparison.OrdinalIgnoreCase)
+                    && !values.ContainsKey(LabelKey.Gear))
+                {
+                    string lot;
+                    if (values.TryGetValue(LabelKey.LotNo, out lot) && lot != null && GearPosition >= 0 && lot.Length > GearPosition)
+                        values[LabelKey.Gear] = lot.Substring(GearPosition, 1);
+                }
 
                 return new ParsedLabel(Name, RoleNorm, values);
             }
@@ -360,7 +411,7 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
         private static Regex NewRegex(string pattern)
         {
-            return new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout);
+            return new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
         }
 
         private static void CheckRegex(string pattern, string where, List<string> errors)
