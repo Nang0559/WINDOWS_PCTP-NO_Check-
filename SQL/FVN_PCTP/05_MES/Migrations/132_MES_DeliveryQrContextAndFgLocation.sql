@@ -81,7 +81,7 @@ BEGIN
     BEGIN
         SET @def=OBJECT_DEFINITION(OBJECT_ID(@p,N'P'));
         IF @def IS NULL THROW 57953,N'Không đọc được định nghĩa QR insert procedure.',1;
-        IF CHARINDEX(N'@CustomerNo nvarchar(30)',@def)=0
+        IF CHARINDEX(N'@CustomerNo nvarchar(30)',@def)=0 OR CHARINDEX(N'@DeliveryKind varchar(20)',@def)=0
         BEGIN
             SET @def=REPLACE(@def,N'@SiteCode nvarchar(30),',
                 N'@SiteCode nvarchar(30),'+CHAR(10)+N'        @CustomerNo nvarchar(30),'+CHAR(10)+N'        @DeliveryKind varchar(20),');
@@ -201,9 +201,10 @@ IF OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P') IS NULL
    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@CustomerNo nvarchar(30)%'
    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@DeliveryKind varchar(20)%'
     THROW 57961,N'Migration 132 chưa nâng cấp đủ QR insert procedure.',1;
-IF OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P') IS NULL
-   OR (LEN(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'))-LEN(REPLACE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P')),N'CustomerNo=@customer',N'')))/LEN(N'CustomerNo=@customer')<2
-   OR (LEN(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'))-LEN(REPLACE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P')),N'DeliveryKind=@kind',N'')))/LEN(N'DeliveryKind=@kind')<2
+DECLARE @verifyTake nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'));
+IF @verifyTake IS NULL
+   OR (LEN(@verifyTake)-LEN(REPLACE(@verifyTake,N'CustomerNo=@customer',N'')))/LEN(N'CustomerNo=@customer')<2
+   OR (LEN(@verifyTake)-LEN(REPLACE(@verifyTake,N'DeliveryKind=@kind',N'')))/LEN(N'DeliveryKind=@kind')<2
     THROW 57962,N'Migration 132 chưa nâng cấp TakeLot theo customer/delivery session.',1;
 IF OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P') IS NULL
    OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P')) NOT LIKE N'%ia.AreaCode=w.AreaCode%'
