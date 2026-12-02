@@ -44,7 +44,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_Upsert
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPackSpec_Upsert',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPackSpec_Upsert AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPackSpec_Upsert
     @SiteCode     nvarchar(30),
     @SupplierCode nvarchar(60) = N'',
     @PartNo       nvarchar(100),
@@ -84,7 +87,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_Release
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_Release',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_Release AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_Release
     @PurchaseOrderId bigint, @ReleasedBy nvarchar(100), @LotIssueDate date = NULL
 AS
 BEGIN
@@ -197,7 +203,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelData
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_LabelData',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_LabelData AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelData
     @PurchaseOrderId bigint,
     @OnlyUnprinted   bit = 0
 AS
@@ -221,7 +230,10 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelLog
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_LabelLog',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_LabelLog AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_LabelLog
     @PurchaseOrderId bigint,
     @ActionCode      varchar(20),
     @Reason          nvarchar(300) = NULL,
