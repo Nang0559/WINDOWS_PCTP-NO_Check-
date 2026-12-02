@@ -195,6 +195,19 @@ BEGIN
     EXEC sys.sp_executesql @plan;
 END;
 GO
+/* Do not record 132 unless every required procedure has the new contract. */
+IF OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P') IS NULL
+   OR OBJECT_ID(N'dbo.usp_FVN_DocQrCodeDb_Insert',N'P') IS NULL
+   OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@CustomerNo nvarchar(30)%'
+   OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_DocQrCode_Insert',N'P')) NOT LIKE N'%@DeliveryKind varchar(20)%'
+    THROW 57961,N'Migration 132 chưa nâng cấp đủ QR insert procedure.',1;
+IF OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P') IS NULL
+   OR (LEN(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'))-LEN(REPLACE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P')),N'CustomerNo=@customer',N'')))/LEN(N'CustomerNo=@customer')<2
+   OR (LEN(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P'))-LEN(REPLACE(OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_TakeLot',N'P')),N'DeliveryKind=@kind',N'')))/LEN(N'DeliveryKind=@kind')<2
+    THROW 57962,N'Migration 132 chưa nâng cấp TakeLot theo customer/delivery session.',1;
+IF OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P') IS NULL
+   OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Delivery_ConfirmStockPlan',N'P')) NOT LIKE N'%ia.AreaCode=w.AreaCode%'
+    THROW 57963,N'Migration 132 chưa nâng cấp ConfirmStockPlan theo FG location.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='132')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('132',N'Delivery QR identity scope and FG warehouse/rack/slot allocation');
