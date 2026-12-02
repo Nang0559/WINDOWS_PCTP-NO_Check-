@@ -60,6 +60,12 @@ namespace PCTP.Modules.IfsSync
 
         /// <summary>Khai báo / đổi / ngưng map một khách hàng IFS cho MỘT Site (MES.usp_FVN_CustomerMap_Save). configKey rỗng = chưa có delivery profile.</summary>
         void SaveCustomerMap(string siteCode, string customerNo, string configKey, string shortName, bool isActive);
+        void DeleteCustomerMap(string siteCode, string customerNo);
+        DataTable GetDeliveryCustomerProfiles(string siteCode, string customerNo);
+        void SaveDeliveryCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource,
+            string mappingPolicy, string labelProfile, bool requirePoRelease, bool requireShipment,
+            bool requirePick, bool allowGearGrouping, bool isActive);
+        void DeleteDeliveryCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource);
     }
 
     /// <summary>
@@ -377,6 +383,100 @@ ORDER BY CASE WHEN IsMapped = 1 THEN 0 ELSE 1 END, CustomerNo;", cn) { CommandTi
                     string.IsNullOrWhiteSpace(shortName) ? (object)DBNull.Value : shortName.Trim();
                 cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = isActive;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+        }
+
+        public void DeleteCustomerMap(string siteCode, string customerNo)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(HubFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerMap_Delete", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+        }
+
+        public DataTable GetDeliveryCustomerProfiles(string siteCode, string customerNo)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT SiteCode,CustomerNo,DeliveryMode,OrderSource,PartMappingPolicy,LabelProfile,
+       RequirePoRelease,RequireShipment,RequirePick,AllowGearGrouping,IsActive,UpdatedBy,UpdatedAtUtc
+FROM MES.FVN_DeliveryCustomerProfile
+WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo
+ORDER BY DeliveryMode,OrderSource;", cn) { CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                new SqlDataAdapter(cmd).Fill(table);
+            }
+            return table;
+        }
+
+        public void SaveDeliveryCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource,
+            string mappingPolicy, string labelProfile, bool requirePoRelease, bool requireShipment,
+            bool requirePick, bool allowGearGrouping, bool isActive)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(HubFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            if (string.IsNullOrWhiteSpace(labelProfile)) throw new ArgumentException("LabelProfile là bắt buộc.", nameof(labelProfile));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryCustomerProfile_Save", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = deliveryMode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = orderSource;
+                cmd.Parameters.Add("@PartMappingPolicy", SqlDbType.VarChar, 40).Value = mappingPolicy;
+                cmd.Parameters.Add("@LabelProfile", SqlDbType.NVarChar, 80).Value = labelProfile.Trim();
+                cmd.Parameters.Add("@RequirePoRelease", SqlDbType.Bit).Value = requirePoRelease;
+                cmd.Parameters.Add("@RequireShipment", SqlDbType.Bit).Value = requireShipment;
+                cmd.Parameters.Add("@RequirePick", SqlDbType.Bit).Value = requirePick;
+                cmd.Parameters.Add("@AllowGearGrouping", SqlDbType.Bit).Value = allowGearGrouping;
+                cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = isActive;
+                cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+        }
+
+        public void DeleteDeliveryCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(HubFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryCustomerProfile_Delete", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = deliveryMode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = orderSource;
+                cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor;
                 cn.Open();
                 try { cmd.ExecuteNonQuery(); }
                 catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
