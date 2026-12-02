@@ -1,0 +1,242 @@
+using System.Collections.Generic;
+using System.Linq;
+using PCTP.Modules.GiaoHangKhach.Configuration;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+/// <summary>
+/// Cấu trúc tem là dữ liệu (Delivery.Labels trong DeliveryConfigJson), không phải code.
+/// Các test này chứng minh cấu hình tái tạo đúng cách tách cứng trước đây (FCC 4/6 trường, tem khách HVN,
+/// thẻ Yamaha ISO 15434) và khách đổi cấu trúc tem chỉ cần sửa cấu hình.
+/// </summary>
+public sealed class CustomerLabelSpecTests
+{
+    private const string GS = "\u001D";
+
+    private static CustomerLabelField F(string key, int index, bool required = true, string type = "STRING",
+        bool removeSpaces = false) =>
+        new CustomerLabelField { Key = key, Index = index, Required = required, Type = type, RemoveSpaces = removeSpaces };
+
+    private static CustomerLabelFormat Fcc4() => new CustomerLabelFormat
+    {
+        Name = "FCC-4", Role = LabelRole.Fcc, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 4,
+        Fields = new List<CustomerLabelField>
+        {
+            F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Date, 2, required: false), F(LabelKey.Qty, 3, type: "INT")
+        }
+    };
+
+    private static CustomerLabelFormat Fcc6() => new CustomerLabelFormat
+    {
+        Name = "FCC-6", Role = LabelRole.Fcc, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 6,
+        Fields = new List<CustomerLabelField>
+        {
+            F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Date, 2, required: false),
+            F(LabelKey.Qty, 3, type: "INT"), F(LabelKey.Counter, 4), F(LabelKey.TemCode, 5)
+        }
+    };
+
+    private static CustomerLabelFormat HvnCustomer() => new CustomerLabelFormat
+    {
+        Name = "HVN", Role = LabelRole.Customer, Mode = LabelMode.Delimited, Delimiter = ":", MinFieldCount = 4,
+        Fields = new List<CustomerLabelField>
+        {
+            F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Qty, 3, type: "INT")
+        }
+    };
+
+    private static CustomerLabelFormat YamahaCard() => new CustomerLabelFormat
+    {
+        Name = "YMVN-CARD", Role = LabelRole.Customer, Mode = LabelMode.Identifier,
+        // Máy quét hay làm rơi GS/RS: Pattern dự phòng lấy theo vị trí, tên nhóm = Key trường.
+        Pattern = @"P(?<PartNo>[A-Z0-9]{14}).*?K(?<OrderNo>\d{5}).*?Q(?<Qty>\d{6})",
+        Fields = new List<CustomerLabelField>
+        {
+            new CustomerLabelField { Key = LabelKey.PartNo, Identifier = "P" },
+            new CustomerLabelField { Key = LabelKey.OrderNo, Identifier = "K" },
+            new CustomerLabelField { Key = LabelKey.Qty, Identifier = "Q", Type = "INT" }
+        }
+    };
+
+    private static CustomerLabelSpec Spec(params CustomerLabelFormat[] formats) =>
+        new CustomerLabelSpec { Formats = formats.ToList() };
+
+    [Fact]
+    public void Fcc4FieldTem_ProducesTheSamePartsArrayAsTheLegacySplit()
+    {
+        const string raw = "2610290059924081170005730005:1FP-E6300-01-00-80:29/10/2026:5";
+        Assert.True(Spec(Fcc6(), Fcc4()).TryParse(raw, out var label, out var error), error);
+
+        Assert.True(label.IsRole(LabelRole.Fcc));
+        Assert.Equal("FCC-4", label.FormatName);
+        Assert.Equal(raw.Split(':'), label.ToLegacyParts());
+    }
+
+    [Fact]
+    public void Fcc6FieldTotalTem_ProducesTheSameSixPartsAsTheLegacySplit()
+    {
+        const string raw = "LOT123:ABC 100:29/10/2026:12:PH0001:TEM777";
+        Assert.True(Spec(Fcc4(), Fcc6()).TryParse(raw, out var label, out var error), error);
+
+        string[] legacy = raw.Split(':');
+        legacy[1] = legacy[1].Replace(" ", "");   // legacy FCC tổng tem cũng bỏ khoảng trắng ở mã hàng
+        Assert.Equal(legacy, label.ToLegacyParts());
+        Assert.Equal("PH0001", label.Get(LabelKey.Counter));
+    }
+
+    [Fact]
+    public void CustomerTem_RemovesSpacesInPartAndKeepsLegacyPositions()
+    {
+        Assert.True(Spec(HvnCustomer()).TryParse("hvn-lot-9:40 100 ABC:x:20", out var label, out var error), error);
+
+        string[] parts = label.ToLegacyParts();
+        Assert.True(label.IsRole(LabelRole.Customer));
+        Assert.Equal("HVN-LOT-9", parts[0]);
+        Assert.Equal("40100ABC", parts[1]);
+        Assert.Equal("20", parts[3]);
+    }
+
+    [Theory]
+    [InlineData("[)>\u001E06" + GS + "9KY0E" + GS + "PB5VE6300000080" + GS + "V1073" + GS + "3L9204" + GS +
+                "K01289" + GS + "Q000700" + GS + "10K" + "                " + GS + "Z" + "       " + GS + "\u001E\u0004")]
+    [InlineData("[)>0699KY0EPB5VE6300000080V10733L9204K01289Q00070010K                Z       ")]
+    public void YamahaItemCard_WithOrWithoutSeparators_GivesPartOrderAndOrderedQuantity(string raw)
+    {
+        Assert.True(Spec(YamahaCard()).TryParse(raw, out var label, out var error), error);
+
+        Assert.Equal("B5VE6300000080", label.Get(LabelKey.PartNo));
+        Assert.Equal("01289", label.Get(LabelKey.OrderNo));
+        Assert.True(label.TryGetInt(LabelKey.Qty, out int qty));
+        Assert.Equal(700, qty);
+    }
+
+    [Fact]
+    public void CardWithoutPartOrOrder_IsRejectedRatherThanGuessed()
+    {
+        Assert.False(Spec(YamahaCard()).TryParse("[)>0699KY0EV10733L9204Z       ", out _, out var error));
+        Assert.Contains("không khớp", error);
+    }
+
+    [Fact]
+    public void FirstMatchingFormatWins_AndNoMatchExplainsWhy()
+    {
+        var spec = Spec(Fcc6(), Fcc4(), HvnCustomer());
+
+        Assert.True(spec.TryParse("A:B:C:5", out var label, out _));
+        Assert.Equal("FCC-4", label.FormatName);
+
+        Assert.False(spec.TryParse("ONLYONEFIELD", out _, out var error));
+        Assert.Contains("không khớp định dạng nào", error);
+        Assert.Contains("FCC-6", error);
+    }
+
+    [Fact]
+    public void MatchGuard_LetsTwoFormatsWithTheSameShapeCoexist()
+    {
+        var yamaha = new CustomerLabelFormat
+        {
+            Name = "CUS-A", Role = LabelRole.Customer, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 4,
+            Match = "^YMV:",
+            Fields = new List<CustomerLabelField> { F(LabelKey.PartNo, 1), F(LabelKey.Qty, 3, type: "INT") }
+        };
+        var other = new CustomerLabelFormat
+        {
+            Name = "CUS-B", Role = LabelRole.Customer, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 4,
+            Fields = new List<CustomerLabelField> { F(LabelKey.PartNo, 2), F(LabelKey.Qty, 3, type: "INT") }
+        };
+        var spec = Spec(yamaha, other);
+
+        Assert.True(spec.TryParse("YMV:P-1:X:9", out var a, out _));
+        Assert.Equal("CUS-A", a.FormatName);
+        Assert.Equal("P-1", a.Get(LabelKey.PartNo));
+
+        Assert.True(spec.TryParse("ABC:P-1:X:9", out var b, out _));
+        Assert.Equal("CUS-B", b.FormatName);
+        Assert.Equal("X", b.Get(LabelKey.PartNo));
+    }
+
+    [Fact]
+    public void KhachDoiCauTruc_ChiCanSuaCauHinh_FixedPositionVaDinhDangNgay()
+    {
+        // Khách đổi sang tem không phân cách: LOT(8) + PART(10) + NGÀY(ddMMyyyy) + SL(4).
+        var fixedFormat = new CustomerLabelFormat
+        {
+            Name = "FIXED-V2", Role = LabelRole.Fcc, Mode = LabelMode.Fixed,
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.LotNo, Start = 0, Length = 8 },
+                new CustomerLabelField { Key = LabelKey.PartNo, Start = 8, Length = 10 },
+                new CustomerLabelField { Key = LabelKey.Date, Start = 18, Length = 8, Type = "DATE", Format = "ddMMyyyy" },
+                new CustomerLabelField { Key = LabelKey.Qty, Start = 26, Length = 4, Type = "INT" }
+            }
+        };
+
+        Assert.True(Spec(fixedFormat).TryParse("L0000042ABCDE12345" + "05112026" + "0030", out var label, out var error), error);
+        Assert.Equal("L0000042", label.Get(LabelKey.LotNo));
+        Assert.Equal("ABCDE12345", label.Get(LabelKey.PartNo));
+        Assert.Equal("2026-11-05", label.Get(LabelKey.Date));
+        Assert.Equal("30", label.Get(LabelKey.Qty));
+    }
+
+    [Fact]
+    public void RegexMode_UsesNamedGroups()
+    {
+        var f = new CustomerLabelFormat
+        {
+            Name = "RX", Role = LabelRole.Customer, Mode = LabelMode.Regex,
+            Pattern = @"^PN=(?<p>[^|]+)\|Q=(?<q>\d+)$",
+            Fields = new List<CustomerLabelField>
+            {
+                new CustomerLabelField { Key = LabelKey.PartNo, Group = "p" },
+                new CustomerLabelField { Key = LabelKey.Qty, Group = "q", Type = "INT" }
+            }
+        };
+
+        Assert.True(Spec(f).TryParse("pn=abc-1|q=0012", out var label, out var error), error);
+        Assert.Equal("ABC-1", label.Get(LabelKey.PartNo));
+        Assert.Equal("12", label.Get(LabelKey.Qty));
+    }
+
+    [Fact]
+    public void NonNumericQuantityOrBadDate_RejectsTheLabel()
+    {
+        Assert.False(Spec(Fcc4()).TryParse("L:P:D:12x", out _, out var error));
+        Assert.Contains("không khớp", error);
+    }
+
+    [Fact]
+    public void Validate_FlagsBrokenConfigurationBeforeItReachesProduction()
+    {
+        var bad = new CustomerLabelFormat
+        {
+            Name = "BAD", Role = "WAREHOUSE", Mode = LabelMode.Regex, Pattern = "([unclosed",
+            Fields = new List<CustomerLabelField> { new CustomerLabelField { Key = LabelKey.PartNo, Group = "x" } }
+        };
+        var duplicate = HvnCustomer();
+        duplicate.Name = "BAD";
+
+        var errors = Spec(bad, duplicate).Validate();
+
+        Assert.Contains(errors, e => e.Contains("Role"));
+        Assert.Contains(errors, e => e.Contains("regex không hợp lệ"));
+        Assert.Contains(errors, e => e.Contains("bị trùng"));
+    }
+
+    [Fact]
+    public void Validate_RequiresTheFieldsTheScanFlowsNeed()
+    {
+        var fcc = Fcc4();
+        fcc.Fields.RemoveAll(x => x.Key == LabelKey.Qty);
+
+        var errors = Spec(fcc).Validate();
+
+        Assert.Contains(errors, e => e.Contains("cần trường Qty"));
+    }
+
+    [Fact]
+    public void ValidDefaultSet_HasNoErrors()
+    {
+        Assert.Empty(Spec(Fcc6(), Fcc4(), HvnCustomer(), YamahaCard()).Validate());
+    }
+}

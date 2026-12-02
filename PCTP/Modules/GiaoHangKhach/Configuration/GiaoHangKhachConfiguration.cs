@@ -63,6 +63,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
         public string LabelDocQR { get; set; } = "Đọc QRCode theo thứ tự: FCC → HVN";
 
+        /// <summary>
+        /// Định nghĩa cấu trúc tem FCC/tem khách theo dữ liệu (DeliveryConfigJson → Delivery.Labels).
+        /// null hoặc Formats rỗng = giữ cách tách tem cứng hiện tại; có Formats = tem được tách theo cấu hình này.
+        /// </summary>
+        public CustomerLabelSpec Labels { get; set; }
+
         /// <summary>Tên bảng đơn hàng riêng (TableOrder) thay vì IFS Oracle. Rỗng = dùng IFS.</summary>
         public string OrderTable { get; set; } = "";
         /// <summary>Optional column storing gear code in the legacy delivery-history table; configured per customer.</summary>

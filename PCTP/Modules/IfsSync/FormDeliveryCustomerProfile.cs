@@ -61,7 +61,8 @@ namespace PCTP.Modules.IfsSync
     ""LoadTheoNgay"": false,
     ""RequirePoRelNo"": true,
     ""CoHoanThanhYMVN"": false,
-    ""DanhSachAddNm"": []
+    ""DanhSachAddNm"": [],
+    ""Labels"": { ""Formats"": [] }
   }
 }";
         private static bool CanEdit

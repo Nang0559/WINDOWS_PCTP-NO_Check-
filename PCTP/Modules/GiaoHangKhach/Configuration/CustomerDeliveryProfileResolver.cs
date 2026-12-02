@@ -387,6 +387,12 @@ ORDER BY CustomerName,c.CustomerNo;", cn) { CommandTimeout = 60 })
                 throw new InvalidOperationException("NhaMayStrategy=SHIP_ADDR_NO yêu cầu số ShipAddr và hai tên nhà máy.");
             if (plantStrategy != "EMPTY" && plantStrategy != "FIXED" && plantStrategy != "SHIP_ADDR_NO")
                 throw new InvalidOperationException("NhaMayStrategy không hợp lệ: " + plantStrategy);
+            if (options.Labels != null)
+            {
+                var labelErrors = options.Labels.Validate();
+                if (labelErrors.Count > 0)
+                    throw new InvalidOperationException("Delivery.Labels không hợp lệ: " + string.Join("; ", labelErrors));
+            }
         }
 
         private static void ValidateOptionalIdentifier(string value, string field)
