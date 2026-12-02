@@ -265,6 +265,14 @@ namespace PCTP.Modules.IfsSync
                 };
                 var raw = new MemoEdit { Dock = DockStyle.Top, Height = 90 };
                 var parse = new SimpleButton { Text = "PARSE", Dock = DockStyle.Top, Height = 34 };
+                var asOf = new DateTimePicker
+                {
+                    Dock = DockStyle.Top,
+                    Format = DateTimePickerFormat.Custom,
+                    CustomFormat = "yyyy-MM-dd",
+                    Value = DateTime.Today,
+                    Height = 28
+                };
                 var output = new MemoEdit { Dock = DockStyle.Fill, ReadOnly = true };
                 parse.Click += (s, e) =>
                 {
@@ -272,7 +280,7 @@ namespace PCTP.Modules.IfsSync
                     {
                         ParsedLabel label;
                         string error;
-                        if (!spec.TryParse(raw.Text, out label, out error))
+                        if (!spec.TryParse(raw.Text, asOf.Value.Date, out label, out error))
                         {
                             output.Text = "KHÔNG KHỚP\r\n" + error;
                             return;
@@ -320,6 +328,7 @@ namespace PCTP.Modules.IfsSync
                 };
                 dialog.Controls.Add(output);
                 dialog.Controls.Add(parse);
+                dialog.Controls.Add(asOf);
                 dialog.Controls.Add(raw);
                 dialog.ShowDialog(this);
                 dialog.Dispose();
