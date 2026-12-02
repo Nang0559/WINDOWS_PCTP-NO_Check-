@@ -27,6 +27,22 @@ public sealed class ShellMenuContractTests
     }
 
     [Fact]
+    public void Delivery_menu_has_one_profile_driven_customer_picker()
+    {
+        string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
+        int group = menu.IndexOf("Name = \\"menuGiaoKhach\\"", StringComparison.Ordinal);
+        int end = menu.IndexOf("_menuGiaoCauHinh = new", group, StringComparison.Ordinal);
+        Assert.True(group >= 0 && end > group);
+        string block = menu.Substring(group, end - group);
+        Assert.Contains("menuDeliveryCustomerPicker", block);
+        Assert.Contains("OpenGiaoHangCustomerPicker", block);
+        Assert.DoesNotContain("menuGiaoKhach.Elements.Add(E_GHHVN_MP)", block);
+        Assert.DoesNotContain("menuGiaoKhach.Elements.Add(E_GHHVN_SP)", block);
+        Assert.DoesNotContain("menuGiaoKhach.Elements.Add(HTDelever)", block);
+        Assert.Contains("[\\"menuDeliveryCustomerPicker\\"] = \\"SHIPPING.DISPATCH\\"", menu);
+    }
+
+    [Fact]
     public void Component_ordering_items_live_in_the_Linh_kien_group_in_flow_order()
     {
         string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
