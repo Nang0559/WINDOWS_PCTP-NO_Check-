@@ -66,6 +66,8 @@ namespace PCTP.Modules.IfsSync
             string mappingPolicy, string labelProfile, bool requirePoRelease, bool requireShipment,
             bool requirePick, bool allowGearGrouping, bool isActive);
         void DeleteDeliveryCustomerProfile(string siteCode, string customerNo, string deliveryMode, string orderSource);
+        string GetDeliveryCustomerConfigJson(string siteCode, string customerNo, string deliveryMode, string orderSource);
+        void SaveDeliveryCustomerConfigJson(string siteCode, string customerNo, string deliveryMode, string orderSource, string configJson);
     }
 
     /// <summary>
@@ -476,6 +478,50 @@ ORDER BY DeliveryMode,OrderSource;", cn) { CommandTimeout = 60 })
                 cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
                 cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = deliveryMode;
                 cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = orderSource;
+                cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                try { cmd.ExecuteNonQuery(); }
+                catch (SqlException ex) when (ex.Number >= 50000 && ex.Number <= 59999)
+                {
+                    throw new InvalidOperationException(ex.Message, ex);
+                }
+            }
+        }
+
+        public string GetDeliveryCustomerConfigJson(string siteCode, string customerNo, string deliveryMode, string orderSource)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT DeliveryConfigJson FROM MES.FVN_DeliveryCustomerProfile
+WHERE SiteCode=@SiteCode AND CustomerNo=@CustomerNo AND DeliveryMode=@DeliveryMode AND OrderSource=@OrderSource;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = deliveryMode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = orderSource;
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value) throw new InvalidOperationException("Không tìm thấy Delivery Profile.");
+                return Convert.ToString(value);
+            }
+        }
+
+        public void SaveDeliveryCustomerConfigJson(string siteCode, string customerNo, string deliveryMode, string orderSource, string configJson)
+        {
+            string site = RequireSite(siteCode);
+            string actor = AuthorizationGuard.DemandActionAndScope(HubFunctionCode, "EDIT", "SITE", site, site).ActorCode;
+            if (string.IsNullOrWhiteSpace(customerNo)) throw new ArgumentException("CustomerNo là bắt buộc.", nameof(customerNo));
+            if (string.IsNullOrWhiteSpace(configJson)) configJson = "{}";
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_DeliveryCustomerConfig_Save", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customerNo.Trim();
+                cmd.Parameters.Add("@DeliveryMode", SqlDbType.VarChar, 10).Value = deliveryMode;
+                cmd.Parameters.Add("@OrderSource", SqlDbType.VarChar, 20).Value = orderSource;
+                cmd.Parameters.Add("@DeliveryConfigJson", SqlDbType.NVarChar, -1).Value = configJson;
                 cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 128).Value = actor;
                 cn.Open();
                 try { cmd.ExecuteNonQuery(); }
