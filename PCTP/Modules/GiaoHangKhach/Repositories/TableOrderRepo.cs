@@ -449,7 +449,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 "    + ':' + " +
                 "    RIGHT('0' + CAST(DATEPART(MI, NgayGiao) AS VARCHAR), 2) " +
                 "    AS GIO " +
-                `FROM [${GetConfiguredOrderTable()}] ` +
+                $"FROM [{GetConfiguredOrderTable()}] " +
                 $"WHERE CAST(NgayGiao AS DATE) = '{safeDate}' " +
                 "ORDER BY GIO";
 
@@ -548,13 +548,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     @ng,
                     @sl,
                     0,
-                    'VSP1'
+                    @dock
                 )",
                     new SqlParameter("@po", po),
                     new SqlParameter("@pno", pno),
                     new SqlParameter("@name", name),
                     new SqlParameter("@ng", ngayGiao),
-                    new SqlParameter("@sl", sl),\n                    new SqlParameter("@dock", GetConfiguredSpDockCode()));
+                    new SqlParameter("@sl", sl),
+                    new SqlParameter("@dock", GetConfiguredSpDockCode()));
             }
         }
 
