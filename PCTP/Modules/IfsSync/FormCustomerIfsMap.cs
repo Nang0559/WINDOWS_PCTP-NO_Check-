@@ -57,8 +57,9 @@ namespace PCTP.Modules.IfsSync
             bar.Controls.Add(Button("TẢI LẠI", 90, (s, e) => Reload()));
             SimpleButton declare = Button("Khai báo / sửa…", 120, (s, e) => Declare());
             SimpleButton deactivate = Button("Ngưng dùng", 100, (s, e) => Deactivate());
+            SimpleButton profiles = Button("Delivery Profile…", 135, (s, e) => ManageProfiles());
             string tip = CanEdit ? null : "Bạn chỉ có quyền xem; cần " + IfsMapCenterRepository.HubFunctionCode + " / EDIT.";
-            foreach (SimpleButton b in new[] { declare, deactivate })
+            foreach (SimpleButton b in new[] { declare, deactivate, profiles })
             {
                 b.Enabled = CanEdit;
                 if (tip != null) b.ToolTip = tip;
@@ -163,7 +164,28 @@ namespace PCTP.Modules.IfsSync
             if (!Convert.ToBoolean(row["IsMapped"])) { SetStatus("Khách hàng này chưa được khai báo.", true); return; }
             string no = Convert.ToString(row["CustomerNo"]);
             if (XtraMessageBox.Show(this, "Ngưng dùng khách hàng " + no + " trên PCTP?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            Save(no, Convert.ToString(row["ConfigKey"]), Convert.ToString(row["DisplayName"]), false);
+            try
+            {
+                _repository.DeleteCustomerMap(_site, no);
+                Reload();
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void ManageProfiles()
+        {
+            DataRow row = Focused();
+            if (row == null) { SetStatus("Chưa chọn khách hàng nào.", true); return; }
+            string customerNo = Convert.ToString(row["CustomerNo"]);
+            string displayName = Convert.ToString(row["DisplayName"]);
+            if (!Convert.ToBoolean(row["IsMapped"]) || !Convert.ToBoolean(row["MapIsActive"]))
+            {
+                SetStatus("Hãy khai báo và kích hoạt khách hàng tại Site trước khi cấu hình Delivery Profile.", true);
+                return;
+            }
+            using (var dialog = new FormDeliveryCustomerProfile(_site, customerNo, displayName))
+                dialog.ShowDialog(this);
+            Reload();
         }
 
         private void Save(string customerNo, string configKey, string shortName, bool active)
