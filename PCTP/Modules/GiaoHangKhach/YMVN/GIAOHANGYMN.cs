@@ -1469,7 +1469,7 @@ namespace PCTP.QRCODE_HVN.YMN
                         }
                         else
                         {
-                            TB_Name = "SP_TMPPHIEUGIAOHANG";
+                            TB_Name = CurrentTmpTable;
                             LOT = "LOTNO";
                             delete = "delete " + TB_Name;
                             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, delete);
