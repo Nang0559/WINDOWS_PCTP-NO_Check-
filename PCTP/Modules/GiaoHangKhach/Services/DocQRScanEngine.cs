@@ -124,15 +124,26 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return ScanFCC(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
             }
 
-            // Customer label is already parsed: use normalized values, never split the raw QR again.
-            if (label.Has(LabelKey.OrderNo))
+            // Pairing is declared by the profile. AUTO only preserves old saved profiles.
+            string pairing = (label.Pairing ?? LabelPairing.Auto).Trim().ToUpperInvariant();
+            bool poPart = pairing == LabelPairing.PoPart
+                || (pairing == LabelPairing.Auto && label.Has(LabelKey.OrderNo));
+            if (poPart)
             {
+                if (!label.Has(LabelKey.OrderNo))
+                    return ScanResult.Fail("Pairing=PO_PART nhưng tem thiếu OrderNo.");
                 int qty;
                 if (!label.TryGetInt(LabelKey.Qty, out qty) || qty <= 0)
                     return ScanResult.Fail("Số lượng trên tem khách không hợp lệ.");
                 return ScanTemYamaha(label.Get(LabelKey.PartNo), label.Get(LabelKey.OrderNo), qty);
             }
-            return ScanHVN(new[] { label.Get(LabelKey.LotNo), label.Get(LabelKey.PartNo), label.Get(LabelKey.Date), label.Get(LabelKey.Qty) });
+            if (pairing == LabelPairing.Lot || pairing == LabelPairing.Auto)
+            {
+                if (!label.Has(LabelKey.LotNo))
+                    return ScanResult.Fail("Pairing=LOT nhưng tem thiếu LotNo.");
+                return ScanHVN(new[] { label.Get(LabelKey.LotNo), label.Get(LabelKey.PartNo), label.Get(LabelKey.Date), label.Get(LabelKey.Qty) });
+            }
+            return ScanResult.Fail("Pairing khách hàng không được hỗ trợ: " + pairing);
         }
 
         private ScanResult ScanFCC_SP(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
