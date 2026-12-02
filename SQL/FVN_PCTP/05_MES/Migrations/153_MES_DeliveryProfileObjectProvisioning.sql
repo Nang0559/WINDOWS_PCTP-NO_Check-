@@ -29,7 +29,8 @@ ALTER PROCEDURE MES.usp_FVN_DeliveryProfile_ProvisionConfiguredObjects
     @DeliveryMode varchar(10),
     @OrderSource varchar(20),
     @DeliveryConfigJson nvarchar(max),
-    @Actor nvarchar(128)
+    @Actor nvarchar(128),
+    @Provision bit=0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -114,6 +115,8 @@ BEGIN
 
         IF OBJECT_ID(@Full,N'U') IS NULL
         BEGIN
+            IF @Provision=0
+                THROW 51550,N'Thiếu bảng được khai báo trong Delivery Profile. Hãy dùng KIỂM TRA / DỰNG OBJECT tại màn hình quản trị profile.',1;
             IF @Kind='TMP'
             BEGIN
                 SET @Sql=N'CREATE TABLE '+@Full+N'(
@@ -199,16 +202,44 @@ BEGIN
     BEGIN
         IF @OrderTable IS NULL
             THROW 51546,N'OrderSource=TABLE_ORDER nhưng Delivery.OrderTable chưa khai báo.',1;
-        INSERT @OrderSourceResult
-            EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@OrderTable,@Actor=@Actor;
-        INSERT @Results VALUES(N'OrderTable',N'dbo.'+QUOTENAME(@OrderTable),'ORDER','CREATED_OR_VALIDATED',
+        IF @Provision=1
+            INSERT @OrderSourceResult
+                EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@OrderTable,@Actor=@Actor;
+        ELSE
+        BEGIN
+            IF OBJECT_ID(N'dbo.'+QUOTENAME(@OrderTable),N'U') IS NULL
+                THROW 51551,N'Thiếu Delivery.OrderTable. Hãy chạy provisioning profile trước khi mở phiếu.',1;
+            IF EXISTS(SELECT required.ColumnName FROM (VALUES
+                    (N'Oder_no'),(N'NgayGiao'),(N'CUA'),(N'Part_no'),(N'Part_name'),
+                    (N'Slgiao'),(N'QCDG'),(N'Gear')
+                ) required(ColumnName)
+                LEFT JOIN sys.columns c ON c.object_id=OBJECT_ID(N'dbo.'+QUOTENAME(@OrderTable)) AND c.name=required.ColumnName
+                WHERE c.column_id IS NULL)
+                THROW 51552,N'Delivery.OrderTable thiếu cột schema nguồn đơn hàng chuẩn.',1;
+        END;
+        INSERT @Results VALUES(N'OrderTable',N'dbo.'+QUOTENAME(@OrderTable),'ORDER',
+            CASE WHEN @Provision=1 THEN 'CREATED_OR_VALIDATED' ELSE 'EXISTS_VALIDATED' END,
             N'Bảng nguồn TABLE_ORDER đã được kiểm tra; cần nhập dữ liệu PO.');
     END;
     IF @SpecialOrderTable IS NOT NULL
     BEGIN
-        INSERT @OrderSourceResult
-            EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@SpecialOrderTable,@Actor=@Actor;
-        INSERT @Results VALUES(N'OrderTableGiaoDacBiet',N'dbo.'+QUOTENAME(@SpecialOrderTable),'ORDER','CREATED_OR_VALIDATED',
+        IF @Provision=1
+            INSERT @OrderSourceResult
+                EXEC MES.usp_FVN_DeliveryOrderSource_EnsureTable @TableName=@SpecialOrderTable,@Actor=@Actor;
+        ELSE
+        BEGIN
+            IF OBJECT_ID(N'dbo.'+QUOTENAME(@SpecialOrderTable),N'U') IS NULL
+                THROW 51553,N'Thiếu Delivery.OrderTableGiaoDacBiet. Hãy chạy provisioning profile trước khi mở phiếu.',1;
+            IF EXISTS(SELECT required.ColumnName FROM (VALUES
+                    (N'Oder_no'),(N'NgayGiao'),(N'CUA'),(N'Part_no'),(N'Part_name'),
+                    (N'Slgiao'),(N'QCDG'),(N'Gear')
+                ) required(ColumnName)
+                LEFT JOIN sys.columns c ON c.object_id=OBJECT_ID(N'dbo.'+QUOTENAME(@SpecialOrderTable)) AND c.name=required.ColumnName
+                WHERE c.column_id IS NULL)
+                THROW 51554,N'Delivery.OrderTableGiaoDacBiet thiếu cột schema nguồn đơn hàng chuẩn.',1;
+        END;
+        INSERT @Results VALUES(N'OrderTableGiaoDacBiet',N'dbo.'+QUOTENAME(@SpecialOrderTable),'ORDER',
+            CASE WHEN @Provision=1 THEN 'CREATED_OR_VALIDATED' ELSE 'EXISTS_VALIDATED' END,
             N'Bảng nguồn giao đặc biệt đã được kiểm tra; cần nhập dữ liệu PO.');
     END;
 
