@@ -54,6 +54,7 @@ Migration 162 is required before the new session repository sends its optional p
 ## Second review — follow-up implementation
 
 - `ParsedLabel.Pairing` is now the resolved value at construction time. Legacy `AUTO` is resolved once from `OrderNo`; `EffectivePairing` remains a compatibility alias. Engine, MES session and tester therefore read the same stored pairing result.
+- Removed `ParsedLabel.ToLegacyParts()` after replacing its tests with assertions against canonical fields. The configured production engine no longer has a legacy-shaped projection to call.
 - MES session label validation now queries only the selected active `FVN_DeliverySessionLine` (`LoadLine`) instead of loading the entire session read model on every scan.
 - PartNo comparison removes whitespace from both the parsed label and the selected-line values, case-insensitively. Migration 162 applies matching whitespace normalization to the selected-line PartNo check.
 - C# now checks PO_PART scan quantity against the label Q upper bound and the selected line's remaining quantity. LOT pairing still requires scan quantity equal to the label Q. SQL remains the transactional final authority for line remaining quantity.
