@@ -164,7 +164,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (string.IsNullOrWhiteSpace(value)) return string.Empty;
             return value.Replace(" ", string.Empty).Replace("\\t", string.Empty)
                 .Replace("\\r", string.Empty).Replace("\\n", string.Empty).Replace("\\u00A0", string.Empty)
-                .Trim().ToUpperInvariant();
+                .ToUpperInvariant();
         }
 
         private ParsedLabel ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
