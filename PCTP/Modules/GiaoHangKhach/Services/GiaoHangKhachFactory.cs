@@ -56,10 +56,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             public bool QrRegistered { get; set; }
         }
 
-        [Obsolete("Legacy build uses the compiled customer registry. Migrate caller to Build(site, customer, mode, source).")]
         public static Module Build(string customerNo)
         {
-            return BuildCore(CustomerTableConfig.GetForDelivery(customerNo), null);
+            var site = AppSettingsSiteContext.Default.SiteCode;
+            var profile = new CustomerDeliveryProfileResolver().ResolveAny(site, customerNo);
+            profile.Customer.Delivery.RequirePoRelNo = profile.RequirePoRelease;
+            profile.Customer.Delivery.BatBuocPickChoGiao = profile.RequirePick;
+            profile.Customer.Delivery.CoGear = profile.AllowGearGrouping;
+            return BuildCore(profile.Customer, profile);
         }
 
         public static Module Build(string siteCode, string customerNo, string deliveryMode, string orderSource)
