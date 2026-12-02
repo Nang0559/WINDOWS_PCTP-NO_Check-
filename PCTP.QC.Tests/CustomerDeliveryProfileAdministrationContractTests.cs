@@ -133,6 +133,20 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Delivery_profile_preflight_uses_OPENJSON_key_lookup_and_has_deployed_hotfix()
+        {
+            string migration153 = Read("153_MES_DeliveryProfileObjectProvisioning.sql");
+            string migration157 = Read("157_MES_DeliveryProfileProvisioningJsonPathFix.sql");
+            Assert.Contains("OPENJSON(@Delivery)", migration153);
+            Assert.DoesNotContain("JSON_VALUE(@Delivery,N'$.'+v.ConfigKey)", migration153);
+            Assert.Contains("j.[key]=v.ConfigKey", migration153);
+            Assert.Contains("MigrationVersion='153'", migration157);
+            Assert.Contains("OPENJSON(@Delivery)", migration157);
+            Assert.DoesNotContain("JSON_VALUE(@Delivery,N'$.'+v.ConfigKey)", migration157);
+            Assert.Contains("MigrationVersion='157'", migration157);
+        }
+
+        [Fact]
         public void Delivery_entry_points_resolve_customer_profiles_from_SQL_not_a_compiled_registry()
         {
             string config = Read("CustomerTableConfig.source.cs");
