@@ -129,7 +129,8 @@ BEGIN
                 SELECT DISTINCT NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'')
                 FROM OPENJSON(@LineSourcePayload)
                 WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
-                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO');
+                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO')
+                  AND NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'') IS NOT NULL;
             IF (SELECT COUNT(DISTINCT OrderNo) FROM @OrderRefs)>1
                 THROW 58353,N'Delivery line SourcePayload contains conflicting PO/order references.',1;
             SELECT TOP(1) @LineOrderNo=OrderNo FROM @OrderRefs;
