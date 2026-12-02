@@ -32,3 +32,17 @@ Migration tạo `MES.FVN_CustomerMapAudit` append-only. Profile thay đổi vẫ
 Chạy migration 148 theo thứ tự sau các migration giao hàng 143–147 (và sau 092, 142), trong database `FVN_PCTP`. Migration được thiết kế rerunnable. Kiểm tra ledger có version 148.
 
 Form WinForms được nối vào màn Customer IFS ↔ PCTP hiện có; quyền dùng `MES.IFS_MAP_CENTER` / `VIEW` và `EDIT` theo Site. Menu đã có trong Trung tâm đồng bộ & Map IFS. Profile form sử dụng migration 142/148 procedures; chạy SQL migration trước khi mở màn hình.
+
+## Migration 149 — runtime configuration for every customer
+
+Run `149_MES_DynamicCustomerDeliveryConfiguration.sql` after migration 148. It adds a per-profile `DeliveryConfigJson` payload and append-only audit. Existing profiles are initialized to `{}`; open the profile form, select the exact Site/Customer/Mode/Source profile, and use **CẤU HÌNH ĐỘNG JSON** to enter the runtime configuration. A profile with `{}` is not executable.
+
+The runtime JSON is nested under `Delivery`. Required identifiers are `TmpTable`, `IfsTable`, `DocQRTable`, and `ViewTablePrefix`; configure the applicable MP/SP/GiaoDB/order-table fields for that customer's actual workflow. `CoGear` requires `GearHistoryColumn`. The plant-name strategy must be `EMPTY`, `FIXED`, or `SHIP_ADDR_NO`; do not store SQL expressions in `NhaMayCase` or `DockFilterExpr`.
+
+After the JSON has been populated:
+1. The main **Giao hàng khách hàng** menu opens a dynamic customer picker filtered by the active Site and delivery profiles.
+2. The delivery factory resolves the selected customer's profile from SQL; no compiled customer registry or customer-number branch is used for this entry point.
+3. Legacy compatibility callers of `CustomerTableConfig` now resolve from the Site-scoped SQL map/profile data.
+4. Profile-specific table, customer number, SP dock, and gear-history column values are validated before use.
+
+The old specialized YMVN screens are legacy compatibility code. Use the dynamic main delivery entry point for normal operation; any direct legacy invocation must pass an explicit customer profile or fail closed when multiple eligible profiles exist.
