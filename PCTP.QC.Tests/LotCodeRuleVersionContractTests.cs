@@ -90,7 +90,8 @@ namespace PCTP.QC.Tests
             foreach (string reset in new[] { "DAILY", "DAILY_SHIFT", "DAILY_MACHINE", "DAILY_PART", "DAILY_PART_SHIFT", "DAILY_PART_MACHINE", "GLOBAL" })
                 Assert.Contains(reset, sql);
             Assert.Contains("UPDLOCK,HOLDLOCK", sql);
-            Assert.Contains("[{Shift}].", sql);\n            Assert.Contains("{MachineNo}", sql);
+            Assert.Contains("[{Shift}].", sql);
+            Assert.Contains("{MachineNo}", sql);
             Assert.Contains("UQ_FVN_LotCodeReg_Code", sql);
         }
     }
