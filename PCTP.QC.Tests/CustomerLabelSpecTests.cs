@@ -326,6 +326,23 @@ public sealed class CustomerLabelSpecTests
     }
 
     [Fact]
+    public void HumanReadableGsEscape_IsExpandedBeforeParsing()
+    {
+        var format = new CustomerLabelFormat
+        {
+            Name = "GS-LABEL", Role = LabelRole.Customer, Pairing = LabelPairing.Lot,
+            Mode = LabelMode.Delimited, Delimiter = "\\u001D", FieldCount = 3,
+            Fields = new List<CustomerLabelField>
+            {
+                F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1), F(LabelKey.Qty, 2, type: "INT")
+            }
+        };
+        Assert.True(Spec(format).TryParse("LOT1<GS>PART1<GS>5", out var label, out var error), error);
+        Assert.Equal("PART1", label.Get(LabelKey.PartNo));
+        Assert.Equal("5", label.Get(LabelKey.Qty));
+    }
+
+    [Fact]
     public void Samples_AreValidatedAgainstExpectedParsedValues()
     {
         var spec = Spec(HvnCustomer());
