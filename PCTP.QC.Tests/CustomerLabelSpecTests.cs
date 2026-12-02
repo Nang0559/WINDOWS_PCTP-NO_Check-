@@ -302,7 +302,7 @@ public sealed class CustomerLabelSpecTests
         var f = new CustomerLabelFormat
         {
             Name = "RX-CASE", Role = LabelRole.Customer, Mode = LabelMode.Regex,
-            Pattern = @"^pn=(?<p>[^|]+)\\|q=(?<q>\\d+)$",
+            Pattern = @"^pn=(?<p>[^|]+)[|]q=(?<q>[0-9]+)$",
             Fields = new List<CustomerLabelField>
             {
                 new CustomerLabelField { Key = LabelKey.PartNo, Group = "p" },
