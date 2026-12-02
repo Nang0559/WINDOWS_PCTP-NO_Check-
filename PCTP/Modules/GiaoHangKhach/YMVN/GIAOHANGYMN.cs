@@ -1704,7 +1704,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 if (KT == 1 )
                 {
 
-                    YMVNDOCQRCODE FRM_DOCQRCODE = new YMVNDOCQRCODE();
+                    YMVNDOCQRCODE FRM_DOCQRCODE = new YMVNDOCQRCODE(_customerNo);
                     FRM_DOCQRCODE.Show();
                     this.Close();
                 }
