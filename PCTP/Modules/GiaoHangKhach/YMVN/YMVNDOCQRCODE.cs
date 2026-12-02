@@ -13,15 +13,41 @@ using DevExpress.XtraGrid;
 using DevExpress.Pdf.Native;
 using PCTP.QRCODE_HVN.YMN;
 using DevExpress.CodeParser;
+using PCTP.Shared.Models;
 
 namespace PCTP.YMN
 {
     public partial class YMVNDOCQRCODE : DevExpress.XtraEditors.XtraForm
     {
-        public YMVNDOCQRCODE()
+        private readonly string _customerNo;
+        private readonly string _docQrTable;
+
+        public YMVNDOCQRCODE() : this(ResolveLegacyCustomerNo()) { }
+
+        public YMVNDOCQRCODE(string customerNo)
         {
+            if (string.IsNullOrWhiteSpace(customerNo))
+                throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
+            _customerNo = CustomerTableConfig.GetForDelivery(customerNo.Trim()).CustomerNo;
+            var config = CustomerTableConfig.GetForDelivery(_customerNo);
+            _docQrTable = YMVN_CHONGIAO.MP_SP == "SP" && !string.IsNullOrWhiteSpace(config.Delivery.DocQRTableSP)
+                ? config.Delivery.DocQRTableSP : config.Delivery.DocQRTable;
+            if (string.IsNullOrWhiteSpace(_docQrTable) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(_docQrTable, @"^[A-Za-z0-9_]{1,128}$"))
+                throw new InvalidOperationException("Delivery.DocQRTable/DocQRTableSP chưa được cấu hình.");
             InitializeComponent();
             LoadDOCQR();
+        }
+
+        private static string ResolveLegacyCustomerNo()
+        {
+            var candidates = CustomerTableConfig.All
+                .Where(x => x.Delivery != null && x.Delivery.CoHoanThanhYMVN)
+                .ToList();
+            if (candidates.Count != 1)
+                throw new InvalidOperationException(
+                    "Form YMVN DOCQR legacy yêu cầu customer được truyền rõ ràng; hãy dùng menu giao hàng động.");
+            return candidates[0].CustomerNo;
         }
         
         IFSPROVIDER iFSPROVIDER = new IFSPROVIDER();
@@ -124,7 +150,7 @@ namespace PCTP.YMN
             if (Gear != "")
             {
                 int TTSLBAN=0, SLGear = 0;
-                string sql = "select case when sum(sltemfcc) is null then 0 else sum(sltemfcc) end as SLBAN from YMVN_DOCQRCODE where MAHANGFCC = '" + MaHang + "' and Gear = '" + Gear + "'";
+                string sql = "select case when sum(sltemfcc) is null then 0 else sum(sltemfcc) end as SLBAN from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" + MaHang + "' and Gear = '" + Gear + "'";
 
                 int TTSLBANQR = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql));
                 sql = "select TTPHIEU from YMVN_TMPPHIEUGIAOHANG where MAHANG = '" + MaHang + "' and TTPHIEU like '%" + Gear + "%' Group by TTPHIEU ";
@@ -256,7 +282,7 @@ namespace PCTP.YMN
             {
                 SLCANGIAO = int.Parse(TB_CONLAI.Rows[0]["SOLUONG"].ToString());
                
-                    sql1 = "select sum(SLTEMFCC) from YMVN_DOCQRCODE where MAHANGFCC = '" + MH + "'";
+                    sql1 = "select sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" + MH + "'";
                 
                 SL_DB = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql1);
                 if (SL_DB != "")
@@ -308,7 +334,7 @@ namespace PCTP.YMN
             }
             else
             {
-                string sql = "select SLTEMFCC from YMVN_DOCQRCODE where LOTHVN is null";
+                string sql = "select SLTEMFCC from " + "[" + _docQrTable + "]" + " where LOTHVN is null";
 
                 SLTEMFCC = int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb,sql));
 
@@ -331,7 +357,7 @@ namespace PCTP.YMN
         {
             Boolean KQ = false;
            
-            string sqlKT = "select count(*) from YMVN_DOCQRCODE where MAFCC = '" + LOTFCC + "'";
+            string sqlKT = "select count(*) from " + "[" + _docQrTable + "]" + " where MAFCC = '" + LOTFCC + "'";
                 if(int.Parse(sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sqlKT)) == 0 )
             {
                 KQ = true;
@@ -438,7 +464,7 @@ namespace PCTP.YMN
                 string QRcode = txt_DOCQRCODE.Text.Trim().ToUpper();
                 if (e.KeyChar == 13)
                 {
-                    sqlTIMSTTBAN = "select max(STT) from YMVN_DOCQRCODE";
+                    sqlTIMSTTBAN = "select max(STT) from " + "[" + _docQrTable + "]" + "";
                     TIMSTTBAN = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sqlTIMSTTBAN);
                     if (TIMSTTBAN != "")
                     {
@@ -672,7 +698,7 @@ namespace PCTP.YMN
             {
                 MessageBox.Show("Có lỗi sảy ra !", "Thông Báo !", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 this.Close();
-                YMVNDOCQRCODE YM = new YMVNDOCQRCODE();
+                YMVNDOCQRCODE YM = new YMVNDOCQRCODE(_customerNo);
                 YM.Show();
             }
         }
@@ -680,7 +706,7 @@ namespace PCTP.YMN
         {
             string sql;
             DataTable Tbl_QR;
-            sql = "select * from YMVN_DOCQRCODE order by STT asc";
+            sql = "select * from " + "[" + _docQrTable + "]" + " order by STT asc";
             Tbl_QR= sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
             gridCtrDOCQrCODE.DataSource = Tbl_QR;
             int newRowHandle = gridVDOCQRCODE.FocusedRowHandle;
@@ -699,7 +725,7 @@ namespace PCTP.YMN
             string sql;
             if (CTY == "FCC")
             {
-                sql = "insert into YMVN_DOCQRCODE (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear) " +
+                sql = "insert into " + "[" + _docQrTable + "]" + " (STT,LOTFCC,MAHANGFCC,MAFCC,SLTEMFCC,GIO,Gear) " +
                 "VALUES " +
                 "('" + STT + "' , '" + LOT + "','" + MAHANG + "','" + MAFCC + "'," + SLTEM + ",'" + STTP + "','" + Gear + "')";
             }
@@ -707,11 +733,11 @@ namespace PCTP.YMN
             {
                 if (MAHANG == "22810KTL7402" || MAHANG == "22660KWB6014M1")
                 {
-                    sql = "update YMVN_DOCQRCODE set LOTHVN = '" + LOT + "',MAHANGHVN = '" + MAHANG + "',SLTEMHVN = " + SLTEM + ", STATUS = 1 , KETQUA = '" + KQ + "'" +
+                    sql = "update " + "[" + _docQrTable + "]" + " set LOTHVN = '" + LOT + "',MAHANGHVN = '" + MAHANG + "',SLTEMHVN = " + SLTEM + ", STATUS = 1 , KETQUA = '" + KQ + "'" +
                 " WHERE " +
                 " REPLACE('" + MAFCC + "','-','') like '" + MAHANG + "%' and MAHANGHVN is null ";
                 }
-                sql = "update YMVN_DOCQRCODE set LOTHVN = '" + LOT + "',MAHANGHVN = '" + MAHANG + "',SLTEMHVN = " + SLTEM + ", STATUS = 1 , KETQUA = '" + KQ + "'" +
+                sql = "update " + "[" + _docQrTable + "]" + " set LOTHVN = '" + LOT + "',MAHANGHVN = '" + MAHANG + "',SLTEMHVN = " + SLTEM + ", STATUS = 1 , KETQUA = '" + KQ + "'" +
                   "WHERE " +
                  "REPLACE('" + MAFCC + "','-','') = '" + MAHANG + "' and MAHANGHVN is null ";
             }
@@ -727,7 +753,7 @@ namespace PCTP.YMN
             string M = gridVDOCQRCODE.GetRowCellValue(gridVDOCQRCODE.FocusedRowHandle, "MAHANGFCC").ToString().Trim();
             int TTSL;
             gridVDOCQRCODE.DeleteSelectedRows();
-            string sql = "delete YMVN_DOCQRCODE where STT =  " + int.Parse(STT) + "";
+            string sql = "delete " + "[" + _docQrTable + "]" + " where STT =  " + int.Parse(STT) + "";
             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, sql);
             if (STTPHIEU != "")
             {
@@ -773,13 +799,13 @@ namespace PCTP.YMN
             //        if (PO.ToString().Length == 1)
             //            PO = "0000" + PO;
             //    }    
-            //    sqlcheck = "select count(*) from YMVN_DOCQRCODE where mahangfcc = '" + MH.ToString() + "' and LOTHVN is null ";
+            //    sqlcheck = "select count(*) from " + "[" + _docQrTable + "]" + " where mahangfcc = '" + MH.ToString() + "' and LOTHVN is null ";
             //    sqlcheck = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sqlcheck);
             //    if (sqlcheck == "0")
             //    {
             //        if (Gear == "")
             //        {
-            //            sql = "select sum(SLTEMFCC) from YMVN_DOCQRCODE where MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "'";
+            //            sql = "select sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "'";
             //        }
             //        else
             //        {
@@ -806,7 +832,7 @@ namespace PCTP.YMN
             //                }
             //            }
             //            //select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from YMVN_DOCQRCODE group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13)
-            //            sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) as SLB from YMVN_DOCQRCODE where MAHANGFCC = '" +
+            //            sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) as SLB from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
             //                MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //        }
             //        if (sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql) == "")
@@ -825,15 +851,15 @@ namespace PCTP.YMN
 
             //            //if (Gear == "")
             //            //{
-            //            ////    sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from YMVN_DOCQRCODE where MAHANGFCC = '" +
+            //            ////    sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
             //            ////MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
-            //            //    sql1 = "update YMVN_DOCQRCODE set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "' ";
+            //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "' ";
             //            //}
             //            //else
             //            //{
-            //            //    //sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from YMVN_DOCQRCODE where MAHANGFCC = '" +
+            //            //    //sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
             //            //    //MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
-            //            //    sql1 = "update YMVN_DOCQRCODE set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "'";
+            //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "'";
             //            //}
 
             //            //QRCODE = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sql);
