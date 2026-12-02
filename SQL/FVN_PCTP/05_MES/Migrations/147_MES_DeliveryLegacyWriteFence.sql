@@ -137,7 +137,7 @@ IF OBJECT_ID(N'dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence',N'TR') IS NOT NULL
     DROP TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence;
 GO
 CREATE TRIGGER dbo.tr_FVN_LUUPHIEUGIAOHANG_SessionWriteFence
-ON dbo.FVN_LUUPHIEUGIAHANG
+ON dbo.FVN_LUUPHIEUGIAOHANG
 AFTER INSERT
 AS
 BEGIN
@@ -158,6 +158,86 @@ BEGIN
           AND i.NGAYGIAO IS NOT NULL
           AND l.DeliveryKind IN('NORMAL','SP','DB','CUSTOMER');
 
+    OPEN ScopeCursor;
+    FETCH NEXT FROM ScopeCursor INTO @SiteCode,@CustomerNo,@SessionDate,@DeliveryMode;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        EXEC MES.usp_FVN_Delivery_DemandNoActiveSession
+            @SiteCode=@SiteCode,@CustomerNo=@CustomerNo,@SessionDate=@SessionDate,
+            @DeliveryMode=@DeliveryMode,@Operation=@Operation;
+        FETCH NEXT FROM ScopeCursor INTO @SiteCode,@CustomerNo,@SessionDate,@DeliveryMode;
+    END;
+    CLOSE ScopeCursor;
+    DEALLOCATE ScopeCursor;
+END;
+GO
+
+/* Legacy QR table mutations are also fenced. Date is resolved through the matching
+   customer-part staging line, since the QR rows themselves do not carry SessionDate. */
+IF OBJECT_ID(N'dbo.tr_FVN_DocQrCode_SessionWriteFence',N'TR') IS NOT NULL
+    DROP TRIGGER dbo.tr_FVN_DocQrCode_SessionWriteFence;
+GO
+CREATE TRIGGER dbo.tr_FVN_DocQrCode_SessionWriteFence
+ON dbo.FVN_DocQrCode
+AFTER INSERT,UPDATE,DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @SiteCode nvarchar(30),@CustomerNo nvarchar(30),@SessionDate date,
+            @DeliveryMode varchar(20),@Operation nvarchar(128)=N'legacy DOCQRCODE MAIN mutation';
+    DECLARE ScopeCursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT q.SiteCode,q.CustomerNo,CONVERT(date,l.NGAYGIAO),
+               CASE WHEN q.DeliveryKind='SP' THEN 'SP' ELSE 'MP' END
+        FROM
+        (
+            SELECT SiteCode,CustomerNo,DeliveryKind,MAHANGHVN FROM inserted
+            UNION
+            SELECT SiteCode,CustomerNo,DeliveryKind,MAHANGHVN FROM deleted
+        ) q
+        INNER JOIN dbo.FVN_DeliveryTmpLine l
+          ON l.SiteCode=q.SiteCode AND l.CustomerNo=q.CustomerNo
+         AND l.DeliveryKind=q.DeliveryKind AND l.MAHANG=q.MAHANGHVN
+        WHERE q.SiteCode IS NOT NULL AND q.CustomerNo IS NOT NULL
+          AND l.NGAYGIAO IS NOT NULL AND q.DeliveryKind IN('NORMAL','SP','DB','CUSTOMER');
+    OPEN ScopeCursor;
+    FETCH NEXT FROM ScopeCursor INTO @SiteCode,@CustomerNo,@SessionDate,@DeliveryMode;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        EXEC MES.usp_FVN_Delivery_DemandNoActiveSession
+            @SiteCode=@SiteCode,@CustomerNo=@CustomerNo,@SessionDate=@SessionDate,
+            @DeliveryMode=@DeliveryMode,@Operation=@Operation;
+        FETCH NEXT FROM ScopeCursor INTO @SiteCode,@CustomerNo,@SessionDate,@DeliveryMode;
+    END;
+    CLOSE ScopeCursor;
+    DEALLOCATE ScopeCursor;
+END;
+GO
+
+IF OBJECT_ID(N'dbo.tr_FVN_DocQrCodeDb_SessionWriteFence',N'TR') IS NOT NULL
+    DROP TRIGGER dbo.tr_FVN_DocQrCodeDb_SessionWriteFence;
+GO
+CREATE TRIGGER dbo.tr_FVN_DocQrCodeDb_SessionWriteFence
+ON dbo.FVN_DocQrCodeDb
+AFTER INSERT,UPDATE,DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @SiteCode nvarchar(30),@CustomerNo nvarchar(30),@SessionDate date,
+            @DeliveryMode varchar(20),@Operation nvarchar(128)=N'legacy DOCQRCODE DB mutation';
+    DECLARE ScopeCursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT q.SiteCode,q.CustomerNo,CONVERT(date,l.NGAYGIAO),
+               CASE WHEN q.DeliveryKind='SP' THEN 'SP' ELSE 'MP' END
+        FROM
+        (
+            SELECT SiteCode,CustomerNo,DeliveryKind,MAHANGHVN FROM inserted
+            UNION
+            SELECT SiteCode,CustomerNo,DeliveryKind,MAHANGHVN FROM deleted
+        ) q
+        INNER JOIN dbo.FVN_DeliveryTmpLine l
+          ON l.SiteCode=q.SiteCode AND l.CustomerNo=q.CustomerNo
+         AND l.DeliveryKind=q.DeliveryKind AND l.MAHANG=q.MAHANGHVN
+        WHERE q.SiteCode IS NOT NULL AND q.CustomerNo IS NOT NULL
+          AND l.NGAYGIAO IS NOT NULL AND q.DeliveryKind IN('NORMAL','SP','DB','CUSTOMER');
     OPEN ScopeCursor;
     FETCH NEXT FROM ScopeCursor INTO @SiteCode,@CustomerNo,@SessionDate,@DeliveryMode;
     WHILE @@FETCH_STATUS=0
