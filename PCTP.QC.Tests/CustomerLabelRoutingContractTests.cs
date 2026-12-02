@@ -57,6 +57,7 @@ public sealed class CustomerLabelRoutingContractTests
         Assert.Contains("OPENJSON(@LineSourcePayload)", sql);
         Assert.Contains("161", sql);
         Assert.Contains("NCHAR(9)", sql);
+        Assert.Contains("NCHAR(160)", sql);
     }
 
     [Fact]
