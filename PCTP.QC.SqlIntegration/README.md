@@ -156,3 +156,13 @@ The runner now invokes `DeliveryReliabilityScenario` after the savepoint/duplica
 - SQL cancellation rolls back the preceding write.
 
 The fixture is dropped in `finally`. These are SQL-engine contract checks over a synthetic tempdb fixture; they do not invoke `Usp_Qrcode_Update_Stock2405` against the full business schema or prove that the WinForms orchestration is atomic end-to-end.
+
+## Migration 162 configured customer-label allocation contract
+
+Run only against a disposable SQL Server database after migrations through 161 and migration 162 are applied. Use an isolated OPEN/PREPARING delivery session and active line with remaining quantity, a recognized PO/order value in SourcePayload, and available inventory for its FactoryPartNo. Do not point this scenario at production.
+
+```powershell
+dotnet run --project PCTP.QC.SqlIntegration -- --user <QC_USER> --password <QC_PASSWORD> --delivery-session-label-contract --session <TEST_SESSION_GUID> --line <TEST_LINE_ID>
+```
+
+The scenario verifies migration 162 registry/parameters, valid PO_PART and LOT allocations, LOT allocation prefix matching, and expected rejection numbers 58347 (PartNo), 58350 (PO mismatch), and 58325 (no matching LOT). Every procedure call is wrapped in an outer transaction and rolled back. It does not apply the migration or create a fixture session.
