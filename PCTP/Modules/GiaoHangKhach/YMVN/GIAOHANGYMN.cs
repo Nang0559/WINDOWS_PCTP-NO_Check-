@@ -11,6 +11,7 @@ using PCTP;
 using PCTP.Modules.GiaoHangKhach.HVN.SubForm;
 using PCTP.QRCODE_HVN.PGH;
 using PCTP.Shared.Helpers;
+using PCTP.Shared.Models;
 using PCTP.YMN;
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,11 @@ namespace PCTP.QRCODE_HVN.YMN
             get { return "'" + PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode.Replace("'", "''") + "'"; }
         }
 
-        /// <summary>Khách của form này (IFS CUSTOMER_NO) - cùng giá trị với các câu lệnh đọc đơn IFS bên dưới.</summary>
-        private const string YmvnCustomerNo = "100002";
+        private readonly CustomerConfig _customerConfig;
+        private readonly string _customerNo;
+        private readonly string _customerNoSql;
+        private readonly string _dockCodeSql;
+        private readonly string _orderTable;
 
         /// <summary>
         /// Ba lớp mã: tồn kho / LOT / Slot theo MÃ NHÀ MÁY (Inventory Part); đơn, phiếu in, tem khách theo MÃ KHÁCH (CUSTOMER_PART_NO).
@@ -55,7 +59,7 @@ namespace PCTP.QRCODE_HVN.YMN
             if (string.IsNullOrWhiteSpace(customerPartNo)) return null;
             string chosen;
             if (_variantChoice.TryGetValue(customerPartNo.Trim(), out chosen)) return chosen.Replace("'", "''");   // biến thể người dùng đã chọn cho mã khách này
-            var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, YmvnCustomerNo, customerPartNo);
+            var r = _stockParts.Resolve(PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, _customerNo, customerPartNo);
             return r.IsUsable ? r.StockPartNo.Replace("'", "''") : null;
         }
 
@@ -177,16 +181,40 @@ namespace PCTP.QRCODE_HVN.YMN
         }
 
         private readonly IWaitFormService _waitForm;
-        public GIAOHANGYMN()
+
+        public GIAOHANGYMN() : this(ResolveLegacyCustomerNo()) { }
+
+        public GIAOHANGYMN(string customerNo)
         {
+            if (string.IsNullOrWhiteSpace(customerNo))
+                throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
+            _customerConfig = CustomerTableConfig.GetForDelivery(customerNo.Trim());
+            _customerNo = _customerConfig.CustomerNo;
+            _customerNoSql = _customerNo.Replace("'", "''");
+            _dockCodeSql = (_customerConfig.Delivery.DockCodeSP ?? string.Empty).Replace("'", "''");
+            _orderTable = _customerConfig.Delivery.OrderTable;
+            if (string.IsNullOrWhiteSpace(_dockCodeSql))
+                throw new InvalidOperationException("Delivery.DockCodeSP chưa được cấu hình cho customer profile.");
+            if (string.IsNullOrWhiteSpace(_orderTable) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(_orderTable, @"^[A-Za-z0-9_]{1,128}$"))
+                throw new InvalidOperationException("Delivery.OrderTable chưa được cấu hình hoặc không hợp lệ.");
             InitializeComponent();
             _waitForm = new WaitFormService(this);
             khoitao = 1;
             dateNG.DateTime = DateTime.Now;
-            // LOADPHIEUDANGDOC();
-              LOAD();
-            
-          khoitao = 0;
+            LOAD();
+            khoitao = 0;
+        }
+
+        private static string ResolveLegacyCustomerNo()
+        {
+            var candidates = CustomerTableConfig.All
+                .Where(x => x.Delivery != null && x.Delivery.CoHoanThanhYMVN)
+                .ToList();
+            if (candidates.Count != 1)
+                throw new InvalidOperationException(
+                    "Form YMVN legacy yêu cầu customer được truyền rõ ràng. Khi có nhiều khách hàng, hãy dùng menu Giao hàng khách hàng động.");
+            return candidates[0].CustomerNo;
         }
         
         string N_XH;
