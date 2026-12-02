@@ -48,9 +48,9 @@ namespace PCTP.QC.Tests
         public void Typed_profile_form_exposes_add_edit_and_logical_delete()
         {
             string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
-            Assert.Contains("Button("THÊM"", profileForm);
-            Assert.Contains("Button("SỬA"", profileForm);
-            Assert.Contains("Button("XÓA / NGƯNG"", profileForm);
+            Assert.Contains("Button(\\"THÊM\\"", profileForm);
+            Assert.Contains("Button(\\"SỬA\\"", profileForm);
+            Assert.Contains("Button(\\"XÓA / NGƯNG\\"", profileForm);
             Assert.Contains("SaveDeliveryCustomerProfile", profileForm);
             Assert.Contains("DeleteDeliveryCustomerProfile", profileForm);
         }
@@ -64,5 +64,29 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_DeliveryCustomerProfile_Delete", repository);
             Assert.Contains("DemandActionAndScope(HubFunctionCode, \"EDIT\", \"SITE\", site, site)", repository);
         }
+        [Fact]
+        public void Migration_149_stores_customer_delivery_configuration_as_data_and_audits_changes()
+        {
+            string sql = Read("149_MES_DynamicCustomerDeliveryConfiguration.sql");
+            Assert.Contains("DeliveryConfigJson", sql);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Save", sql);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Resolve", sql);
+            Assert.Contains("MES.FVN_DeliveryCustomerConfigAudit", sql);
+            Assert.Contains("OPENJSON", sql);
+            foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
+                Assert.DoesNotContain(legacyCustomerNo, sql);
+        }
+
+        [Fact]
+        public void Dynamic_customer_configuration_is_editable_from_the_profile_screen()
+        {
+            string profileForm = Read("FormDeliveryCustomerProfile.source.cs");
+            string repository = Read("IfsMapCenterRepository.source.cs");
+            Assert.Contains("CẤU HÌNH ĐỘNG JSON", profileForm);
+            Assert.Contains("GetDeliveryCustomerConfigJson", repository);
+            Assert.Contains("SaveDeliveryCustomerConfigJson", repository);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Save", repository);
+        }
+
     }
 }
