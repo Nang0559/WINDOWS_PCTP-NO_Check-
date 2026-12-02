@@ -19,7 +19,7 @@
      PART_NOT_IN_IFS    active row whose ItemCode is not in IFS.FVN_InventoryPart of the Site
  Several Bravo rows for the same CustomerCode + ItemCode: the active, most recently modified one wins.
  Result sets: 1) one summary row, 2) the skipped rows.
- Apply after migration 063. SQL Server 2016 SP1+ (CREATE OR ALTER).
+ Apply after migration 063. SQL Server 2016 RTM compatible (stub + ALTER; no CREATE OR ALTER).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
