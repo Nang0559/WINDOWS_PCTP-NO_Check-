@@ -205,6 +205,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public void SyncIfsPhieuChoDocQR(string ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm)
         {
             DemandShippingSite("EDIT");
+            DemandLegacyDeliveryWriteAllowed(nameof(SyncIfsPhieuChoDocQR));
             if (!PCTP.Shared.Helpers.DateText.TryParseApp(ngayGiao, out DateTime dt) || dt.Year < 2000) return;
             bool isSP = _isLoaiSP;
             string ngayXuat = dt.ToString("ddMMyyyy", System.Globalization.CultureInfo.InvariantCulture);
@@ -362,7 +363,7 @@ VALUES
         public DataTable TinhLechIFS(DataTable donHangBangRieng, string ngayXuatIFS) { DemandShippingSite("VIEW"); if (!_cfg.Delivery.LoadTuBangRieng || _ifsDataCache == null) return new DataTable(); return _phieuRepo.SoSanhLechIFS(donHangBangRieng, _ifsDataCache); }
         public TrangThaiBan GetTrangThaiDangBan() { DemandShippingSite("VIEW"); return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.MP }); }
         public TrangThaiBan GetTrangThaiDangBanSP() { DemandShippingSite("VIEW"); if (!_cfg.Delivery.CoConfigSP) return new TrangThaiBan { DangBan = false }; return _workingState.GetTrangThaiDangBan(new OrderLoadContext { Cfg = _cfg, Category = OrderCategory.SP }); }
-        public bool XoaDocQRCode(bool isSP = false) { DemandShippingSite("DELETE"); _phieuRepo.XoaDocQRCode(GetDocQrTableActive(isSP)); return true; }
+        public bool XoaDocQRCode(bool isSP = false) { DemandShippingSite("DELETE"); DemandLegacyDeliveryWriteAllowed(nameof(XoaDocQRCode)); _phieuRepo.XoaDocQRCode(GetDocQrTableActive(isSP)); return true; }
         public DataTable GetDonHangHienTai(string tenbang)
         {
             DemandShippingSite("VIEW");
@@ -406,7 +407,7 @@ VALUES
             dt.Columns.Add("GearName", typeof(string));
             return dt;
         }
-        public void LayLaiLotNo(int stt, bool isSP = false) { DemandShippingSite("EDIT"); _phieuRepo.LayLaiLotNo(stt, GetTenBan(isSP), GetDocQrTableActive(isSP)); }
+        public void LayLaiLotNo(int stt, bool isSP = false) { DemandShippingSite("EDIT"); DemandLegacyDeliveryWriteAllowed(nameof(LayLaiLotNo)); _phieuRepo.LayLaiLotNo(stt, GetTenBan(isSP), GetDocQrTableActive(isSP)); }
         public DataTable GetDanhSachMaHangGiaoDB() => _giaoDbService.GetDanhSachMaHang();
         public int TaoPhieuVaChiTietGiaoDB(string ten, DateTime ngayLap, int nhaMay, string nhaMayName, string note, DataTable chiTiet) => _giaoDbService.TaoPhieuVaChiTiet(ten, ngayLap, nhaMay, nhaMayName, note, chiTiet);
         public void LuuGiaoDB(DataTable donHang, GioXuat gioXuat, int addNm) => _giaoDbService.LuuGiaoDB(donHang, gioXuat, addNm);
@@ -414,10 +415,10 @@ VALUES
         public DataTable GetChiTietGiaoDB(DateTime ngayLap, int nhaMay) => _giaoDbService.GetChiTietGiaoDB(ngayLap, nhaMay);
         public int LuuPhieuGiaoDB(string ten, DateTime ngayLap, int nhaMay, string nhaMayName, string note, DataTable chiTiet) => _giaoDbService.LuuPhieuGiaoDB(ten, ngayLap, nhaMay, nhaMayName, note, chiTiet);
         public int XoaPhieuGiaoDB(DateTime ngayLap, int nhaMay) => _giaoDbService.XoaPhieuGiaoDB(ngayLap, nhaMay);
-        public DataTable LoadTmpPhieuGiaoDB(DateTime ngayGiao, int addNm) { _isGiaoDb = true; return _giaoDbService.LoadTmpPhieuGiaoDB(ngayGiao, addNm); }
+        public DataTable LoadTmpPhieuGiaoDB(DateTime ngayGiao, int addNm) { LatestLoadedDeliverySession = null; _isGiaoDb = true; return _giaoDbService.LoadTmpPhieuGiaoDB(ngayGiao, addNm); }
         public void XuLySauUploadGiaoDB() => _giaoDbService.XuLySauUpload();
         public string CanhBaoLuoiRongGiaoDB(DateTime ngayGiao, int addNm) => _giaoDbService.CanhBaoLuoiRong(ngayGiao, addNm);
-        public int LuuPhieuSP(string nhaMay, string ngayGiao, string gioGiaoFcc, string loaiPhieu) { DemandShippingSite("CREATE"); return _phieuRepo.LuuPhieuSP(nhaMay, ngayGiao, gioGiaoFcc, loaiPhieu); }
+        public int LuuPhieuSP(string nhaMay, string ngayGiao, string gioGiaoFcc, string loaiPhieu) { DemandShippingSite("CREATE"); DemandLegacyDeliveryWriteAllowed(nameof(LuuPhieuSP)); return _phieuRepo.LuuPhieuSP(nhaMay, ngayGiao, gioGiaoFcc, loaiPhieu); }
         public void CapNhapTTPHIEU(string nhaMay, string ngayGiao, string gioGiaoFcc, int stt, string ghiChu) { DemandShippingSite("EDIT"); _phieuRepo.CapNhapTTPHIEU(nhaMay, ngayGiao, gioGiaoFcc, stt, ghiChu); }
         // Bảng TMP mà các luồng Cập Nhập Kho đang đọc: YMVN (CoGear) luôn dùng TmpTable;
         // các khách còn lại theo đúng cách PhieuKhoService.CapNhapKho chọn (SP / Giao DB).
@@ -467,6 +468,7 @@ SELECT CASE WHEN EXISTS
         public void TakeMesDeliveryLots(DataTable deliveryLines, bool isSP, string qrStream = "MAIN")
         {
             DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("TakeMesDeliveryLots");
             if (_isGiaoDb) qrStream = "DB";
             if (_cfg.Delivery.CoGear || _cfg.Delivery.LoadTuBangRieng)
                 throw new InvalidOperationException("Luồng Gear/YMVN và table-order chưa thuộc MES QR lot-taking.");
@@ -559,11 +561,26 @@ ORDER BY QrRowId;", cn, tx))
             return "[dbo].[" + table + "]";
         }
 
-        public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "") => _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
-        public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command) => _khoService.ConfirmMesDeliveryStock(command);
-        public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy) => _khoService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy);
-        public void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang) => _ymvnService.CapNhapKho(ngayGiao, gioXuat, nhaMay, donHang);
-        public void HoanThanhYMVN(bool isLoaiSP = false) => _ymvnService.HoanThanh(isLoaiSP);
+        public void CapNhapKho(string gioGiaoFcc, string nhaMay, string gioMa = "")
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("CapNhapKho");
+            _khoService.CapNhapKho(gioGiaoFcc, nhaMay, gioMa, _isLoaiSP, _isGiaoDb);
+        }
+        public DeliveryStockCommandResult ConfirmMesDeliveryStock(DeliveryStockCommand command) { DemandShippingSite("CONFIRM"); DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock)); return _khoService.ConfirmMesDeliveryStock(command); }
+        public DeliveryStockCommandResult ConfirmMesDeliveryStock(string customerNo, string deliveryKind, string qrStream, string performedBy) { DemandShippingSite("CONFIRM"); DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock)); return _khoService.ConfirmMesDeliveryStock(customerNo, deliveryKind, qrStream, performedBy); }
+        public void CapNhapKhoYMVN(string ngayGiao, string gioXuat, string nhaMay, DataTable donHang)
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("CapNhapKhoYMVN");
+            _ymvnService.CapNhapKho(ngayGiao, gioXuat, nhaMay, donHang);
+        }
+        public void HoanThanhYMVN(bool isLoaiSP = false)
+        {
+            DemandShippingSite("CONFIRM");
+            DemandLegacyDeliveryWriteAllowed("HoanThanhYMVN");
+            _ymvnService.HoanThanh(isLoaiSP);
+        }
         public List<string> GetDanhSachGioYMVN(string ngayXuatMDY) => _ymvnService.GetDanhSachGio(ngayXuatMDY);
 
         public List<string> GetGioDaGiao(string nhaMay, string ngayGiao)
@@ -581,8 +598,8 @@ ORDER BY QrRowId;", cn, tx))
                 .ToList();
         }
 
-        public void UploadMilkrunSP(DataTable donHang, string ngayGiao) => _ymvnService.UploadMilkrunSP(donHang, ngayGiao);
-        public void SyncPhieuTuBangRiengChoDocQR(DataTable donHang, string ngayGiao, List<string> checkedGios = null) => _ymvnService.SyncPhieuTuBangRiengChoDocQR(donHang, ngayGiao, checkedGios);
+        public void UploadMilkrunSP(DataTable donHang, string ngayGiao) { DemandShippingSite("EDIT"); DemandLegacyDeliveryWriteAllowed(nameof(UploadMilkrunSP)); _ymvnService.UploadMilkrunSP(donHang, ngayGiao); }
+        public void SyncPhieuTuBangRiengChoDocQR(DataTable donHang, string ngayGiao, List<string> checkedGios = null) { DemandShippingSite("EDIT"); DemandLegacyDeliveryWriteAllowed(nameof(SyncPhieuTuBangRiengChoDocQR)); _ymvnService.SyncPhieuTuBangRiengChoDocQR(donHang, ngayGiao, checkedGios); }
 
         private static string NormalizeGio(string gio)
         {
@@ -617,7 +634,7 @@ ORDER BY QrRowId;", cn, tx))
 
         public static int TinhSoHop(int soLuong, int qcDongGoi) { if (qcDongGoi <= 0) return 0; int hop = soLuong / qcDongGoi; if (soLuong % qcDongGoi > 0) hop++; return hop; }
         public DataTable GetDanhSachLotTuKho(string maHang) { DemandShippingSite("VIEW"); return _phieuRepo.GetDanhSachLotTuKho(maHang); }
-        public void NhapLotThuCong(int stt, string lotNo, string tenbang) { DemandShippingSite("EDIT"); _phieuRepo.CapNhapLotTmpPhieu(stt, lotNo, GetTenBan()); }
+        public void NhapLotThuCong(int stt, string lotNo, string tenbang) { DemandShippingSite("EDIT"); DemandLegacyDeliveryWriteAllowed(nameof(NhapLotThuCong)); _phieuRepo.CapNhapLotTmpPhieu(stt, lotNo, GetTenBan()); }
 
         private OrderLoadContext CreateOrderLoadContext(DateTime ngayGiao, string nhaMay, string gioFcc, string gioFccMoTa, int addNm, bool isMayBanQR, bool isBanQR, List<string> checkedGios, bool isLoaiSP, long loadRequestId)
         {
@@ -639,6 +656,17 @@ ORDER BY QrRowId;", cn, tx))
                 LoadRequestId = loadRequestId
             };
         }
+        /// <summary>
+        /// Once an order is bound to a persisted MES DeliverySession, all legacy
+        /// QR/stock/confirm writers are forbidden. Session execution must use
+        /// ScanAndAllocate, Preflight and atomic Confirm/Post on the server.
+        /// UI button disabling is not sufficient to protect the inventory ledger.
+        /// </summary>
+        private void DemandLegacyDeliveryWriteAllowed(string operation)
+        {
+            LegacyDeliverySessionWriteGuard.DemandAllowed(LatestLoadedDeliverySession, operation);
+        }
+
         private void DemandShippingSite(string action)
         {
             if (_stockMovement == null)

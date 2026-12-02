@@ -324,6 +324,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Infrastructure\Stock\LegacyStockSlotRepositoryAdapter.cs" />
+    <Compile Include="Infrastructure\Stock\MesFifoAllocation.cs" />
     <Compile Include="Infrastructure\Stock\MesStockBalanceRepository.cs" />
     <Compile Include="Infrastructure\Stock\StockReceivingRepository.cs" />
     <Compile Include="Modules\BaoCao\Application\Contracts\HistorySearchCriteria.cs" />
