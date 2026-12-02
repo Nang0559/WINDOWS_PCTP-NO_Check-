@@ -99,6 +99,9 @@ BEGIN
                 N'@SiteCode,@CustomerNo,@DeliveryKind,@LOTFCC,@MAHANGFCC,@SLTEMFCC,@LOTHVN,@MAHANGHVN,@SLTEMHVN,');
             IF CHARINDEX(N'CustomerNo, DeliveryKind, LOTFCC',@def)=0 AND CHARINDEX(N'CustomerNo,DeliveryKind,LOTFCC',@def)=0
                 THROW 57955,N'Không thể nâng cấp QR insert procedure theo mẫu an toàn.',1;
+            /* OBJECT_DEFINITION returns CREATE PROCEDURE; execute as ALTER on SQL Server 2016. */
+            IF LEFT(LTRIM(@def),6)=N'CREATE'
+                SET @def=STUFF(@def,CHARINDEX(N'CREATE',@def),6,N'ALTER');
             EXEC sys.sp_executesql @def;
         END;
     END;
@@ -129,7 +132,12 @@ BEGIN
             SET @insertNew=REPLACE(@insertNew,
                 N'@DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')',
                 N'@DeliveryKind IS NULL OR @DeliveryKind NOT IN (''NORMAL'',''SP'',''DB'',''CUSTOMER'')');
-        IF @insertNew<>@insertDef EXEC sys.sp_executesql @insertNew;
+        IF @insertNew<>@insertDef
+        BEGIN
+            IF LEFT(LTRIM(@insertNew),6)=N'CREATE'
+                SET @insertNew=STUFF(@insertNew,CHARINDEX(N'CREATE',@insertNew),6,N'ALTER');
+            EXEC sys.sp_executesql @insertNew;
+        END;
     END;
     FETCH NEXT FROM insertQr INTO @insertProc;
 END;
@@ -158,8 +166,12 @@ BEGIN
     SET @take=REPLACE(@take,N'@stt int,@site nvarchar(30),@n int OUTPUT',N'@stt int,@site nvarchar(30),@customer nvarchar(30),@kind varchar(20),@n int OUTPUT');
     SET @take=REPLACE(@take,N'@STT, @SiteCode, @affected OUTPUT',N'@STT, @SiteCode, @CustomerNo, @DeliveryKind, @affected OUTPUT');
     SET @take=REPLACE(@take,N'@STT,@SiteCode,@affected OUTPUT',N'@STT,@SiteCode,@CustomerNo,@DeliveryKind,@affected OUTPUT');
-    IF CHARINDEX(N'q.CustomerNo=@customer AND q.DeliveryKind=@kind',@take)=0
-        THROW 57959,N'Không thể nâng cấp TakeLot theo customer/delivery session.',1;
+    /* Verify both candidate selection and atomic claim were session-scoped. */
+    IF (LEN(@take)-LEN(REPLACE(@take,N'CustomerNo=@customer',N'')))/LEN(N'CustomerNo=@customer')<2
+       OR (LEN(@take)-LEN(REPLACE(@take,N'DeliveryKind=@kind',N'')))/LEN(N'DeliveryKind=@kind')<2
+        THROW 57959,N'Không thể nâng cấp TakeLot theo customer/delivery session; candidate/claim filters thiếu.',1;
+    IF LEFT(LTRIM(@take),6)=N'CREATE'
+        SET @take=STUFF(@take,CHARINDEX(N'CREATE',@take),6,N'ALTER');
     EXEC sys.sp_executesql @take;
 END;
 GO
@@ -178,6 +190,8 @@ IF CHARINDEX(N'ia.AreaCode=w.AreaCode',@plan)=0
 BEGIN
     IF CHARINDEX(@old,@plan)=0 THROW 57957,N'Không tìm thấy join SlotLot trong plan; dừng để tránh sửa sai.',1;
     SET @plan=REPLACE(@plan,@old,@new);
+    IF LEFT(LTRIM(@plan),6)=N'CREATE'
+        SET @plan=STUFF(@plan,CHARINDEX(N'CREATE',@plan),6,N'ALTER');
     EXEC sys.sp_executesql @plan;
 END;
 GO
