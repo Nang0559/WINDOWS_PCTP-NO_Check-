@@ -122,11 +122,12 @@ BEGIN
             THROW 58348,N'Configured label Pairing must be PO_PART or LOT.',1;
         IF @Pairing='PO_PART'
         BEGIN
-            SET @LineOrderNo=COALESCE(
-                NULLIF(JSON_VALUE(@LineSourcePayload,'$.OrderNo'),N''),
-                NULLIF(JSON_VALUE(@LineSourcePayload,'$.PurchaseOrderNo'),N''),
-                NULLIF(JSON_VALUE(@LineSourcePayload,'$.PoNo'),N''),
-                NULLIF(JSON_VALUE(@LineSourcePayload,'$.CustomerOrderNo'),N''));
+            SET @LineOrderNo=NULL;
+            IF ISJSON(@LineSourcePayload)=1
+                SELECT TOP(1) @LineOrderNo=NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100),[value]))),N'')
+                FROM OPENJSON(@LineSourcePayload)
+                WHERE UPPER(REPLACE(REPLACE([key],N'_',N''),N'-',N'')) IN
+                    (N'ORDERNO',N'PURCHASEORDERNO',N'PONO',N'CUSTOMERORDERNO',N'PO');
             IF @ParsedOrderNo IS NULL OR @LineOrderNo IS NULL
                 THROW 58349,N'PO_PART label requires OrderNo retained in the delivery line SourcePayload.',1;
             IF @ParsedOrderNo<>@LineOrderNo
