@@ -29,6 +29,6 @@ Migration tạo `MES.FVN_CustomerMapAudit` append-only. Profile thay đổi vẫ
 
 ## Cài đặt
 
-Chạy migration 148 sau 092 và 142, trong database `FVN_PCTP`. Migration được thiết kế rerunnable. Kiểm tra ledger có version 148.
+Chạy migration 148 theo thứ tự sau các migration giao hàng 143–147 (và sau 092, 142), trong database `FVN_PCTP`. Migration được thiết kế rerunnable. Kiểm tra ledger có version 148.
 
 Form WinForms được nối vào màn Customer IFS ↔ PCTP hiện có; quyền dùng `MES.IFS_MAP_CENTER` / `VIEW` và `EDIT` theo Site. Menu đã có trong Trung tâm đồng bộ & Map IFS. Profile form sử dụng migration 142/148 procedures; chạy SQL migration trước khi mở màn hình.
