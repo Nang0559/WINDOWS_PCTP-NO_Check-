@@ -1,9 +1,9 @@
 /* Migration 162: enforce configured CUSTOMER label pairing in MES delivery allocation.
-   Apply after migration 156. Existing callers remain compatible because all new parameters are optional. */
+   Apply after migration 161. Existing callers remain compatible because all new parameters are optional. */
 SET XACT_ABORT ON;
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='156')
-    THROW 58352,N'Migration 156 must be applied before migration 162.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='161')
+    THROW 58352,N'Migration 161 must be applied before migration 162.',1;
 GO
 ALTER PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate
     @DeliverySessionId uniqueidentifier,
