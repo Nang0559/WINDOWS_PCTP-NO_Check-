@@ -66,3 +66,5 @@ Migration 162 is required before the new session repository sends its optional p
 The SQL harness cannot be run from this environment because no SQL Server connection or isolated test session was supplied. It must be run against a disposable database with migration 162 applied and an OPEN/PREPARING test session containing a SourcePayload PO reference and remaining line quantity. Do not use a production session.
 
 The full `ProcessConfiguredScan` / `ScanDeliverySession` repository-fake integration tests, customer label print-template workflow, Windows build, complete QC run, and SQL migration execution are still outstanding. PR remains Draft until those pass.
+- Second pass found that configured PO_PART routing called a missing `ScanTemYamaha` method. Added the shared parsed-field method and refactored legacy Yamaha raw-card parsing to delegate to it; the configured path now has a concrete target method instead of an unresolved call.
+- Added a source-contract regression assertion for the configured call and shared method declaration. This guards the prior missing-method failure, but it is not a repository-fake integration test.
