@@ -934,7 +934,7 @@ namespace PCTP.YMN
             //}
             #endregion  //////////////////////
             this.Close();
-            GIAOHANGYMN GH = new GIAOHANGYMN();
+            GIAOHANGYMN GH = new GIAOHANGYMN(_customerNo);
             
             GH.Show();
             HT = true;
