@@ -300,9 +300,20 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             if (mode == LabelMode.Fixed)
             {
                 var fixedFields = Fields.Where(x => x != null && x.Start >= 0 && x.Length > 0).OrderBy(x => x.Start).ToList();
-                for (int i = 1; i < fixedFields.Count; i++)
-                    if (fixedFields[i].Start < fixedFields[i - 1].Start + fixedFields[i - 1].Length)
-                        errors.Add(where + ": FIXED fields bị chồng lấn tại " + fixedFields[i].Key + ".");
+                int furthestEnd = -1;
+                string furthestKey = string.Empty;
+                foreach (CustomerLabelField fixedField in fixedFields)
+                {
+                    if (fixedField.Start < furthestEnd)
+                        errors.Add(where + ": FIXED field " + fixedField.Key
+                            + " bị chồng lấn với field " + furthestKey + ".");
+                    int end = fixedField.Start + fixedField.Length;
+                    if (end > furthestEnd)
+                    {
+                        furthestEnd = end;
+                        furthestKey = fixedField.Key;
+                    }
+                }
             }
             if (mode == LabelMode.Regex)
             {
