@@ -32,5 +32,8 @@ Migration 162 is required before the new session repository sends its optional p
 
 - Added parser tests plus behavior tests that parse a configured `GearSource=FIELD` label into the scan validator (and reject a quantity overrun), and verify completion uses persisted Gear rather than `LOT[12]`.
 - `CustomerLabelSpec.Validate()` now rejects field keys not consumed by the scan engine instead of implying arbitrary custom keys are supported.
-- GitHub workflow currently reports the canonical stock legacy-reference guard successful; this is not a C# build or full QC test run.
-- Build, full unit tests, and SQL execution against a test database still need to be run in the Windows development environment.
+- The profile label tester now previews the route and reports parse-stage Gear/Qty checks. It explicitly reports that order Gear membership and delivery quantity validation are not run there because the profile editor has no active order/scan context.
+- Source review of `ScanFCC`, `ScanFCC_SP`, `ScanFCC_TongTem`, `ScanFCC_YMVN`, `ScanHVN`, and `ScanYMVN_SixParts` found no consumer of the configured `Date` value (`parts[2]`). It is passed through the legacy-shaped array but currently ignored by these routes; no date-format dependency was found in this scan engine. This is source review, not an end-to-end customer-label test.
+- QC now has parser-to-validator behavior tests and completion aggregation tests, but `ProcessConfiguredScan` is not yet covered by a full integration test with a repository/session fake. The source-contract test remains supplemental only.
+- `EffectiveFrom`/`EffectiveTo` for label formats and the label print-template/test loop remain outstanding.
+- No new CI result is confirmed for the current head. Full Windows build, full QC tests, live scan/repository integration, and migration 162 execution against SQL Server remain unverified.
