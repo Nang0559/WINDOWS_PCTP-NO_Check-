@@ -117,7 +117,7 @@ AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @Actor=NULLIF(LTRIM(RTRIM(@Actor)),N'');
-    IF @HandlingUnitId IS NULL OR @MaterialLotId IS NULL OR @PackedQty<=0 OR @Actor IS NULL
+    IF @HandlingUnitId IS NULL OR @MaterialLotId IS NULL OR @PackedQty IS NULL OR @PackedQty<=0 OR @Actor IS NULL
         THROW 55555,N'HandlingUnit, MaterialLot, positive quantity and user are required.',1;
     BEGIN TRAN;
     DECLARE @Site nvarchar(30),@Status varchar(16),@Part nvarchar(100),@Lot nvarchar(120),
