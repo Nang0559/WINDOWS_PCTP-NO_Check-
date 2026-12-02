@@ -61,7 +61,8 @@ namespace PCTP.Modules.IfsSync
             SimpleButton add = Button("THÊM", 80, (s, e) => EditProfile(null));
             SimpleButton edit = Button("SỬA", 80, (s, e) => EditSelected());
             SimpleButton disable = Button("XÓA / NGƯNG", 120, (s, e) => Deactivate());
-            foreach (SimpleButton b in new[] { add, edit, disable })
+            SimpleButton config = Button("CẤU HÌNH ĐỘNG JSON", 170, (s, e) => EditConfigJson());
+            foreach (SimpleButton b in new[] { add, edit, disable, config })
             {
                 b.Enabled = CanEdit;
                 if (!CanEdit) b.ToolTip = "Cần quyền " + IfsMapCenterRepository.HubFunctionCode + " / EDIT.";
@@ -100,6 +101,7 @@ namespace PCTP.Modules.IfsSync
                 Cap("RequirePick", "Bắt buộc Pick");
                 Cap("AllowGearGrouping", "Cho ghép Gear");
                 Cap("IsActive", "Đang dùng");
+                Cap("DeliveryConfigJson", "Cấu hình động JSON");
                 Cap("UpdatedBy", "Người sửa");
                 Cap("UpdatedAtUtc", "Sửa lúc (UTC)");
                 _view.BestFitColumns();
@@ -188,6 +190,45 @@ namespace PCTP.Modules.IfsSync
                 }
                 catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
             }
+        }
+
+        private void EditConfigJson()
+        {
+            if (!CanEdit) { SetStatus("Bạn không có quyền sửa cấu hình khách hàng.", true); return; }
+            DataRow row = _view.GetFocusedDataRow();
+            if (row == null) { SetStatus("Chưa chọn Delivery Profile.", true); return; }
+            string mode = Convert.ToString(row["DeliveryMode"]);
+            string source = Convert.ToString(row["OrderSource"]);
+            try
+            {
+                string current = _repository.GetDeliveryCustomerConfigJson(_site, _customerNo, mode, source);
+                using (var dialog = new XtraForm())
+                {
+                    dialog.Text = "Cấu hình động — " + _customerNo + " / " + mode + " / " + source;
+                    dialog.StartPosition = FormStartPosition.CenterParent;
+                    dialog.Size = new Size(900, 650);
+                    var editor = new MemoEdit { Dock = DockStyle.Fill, Text = string.IsNullOrWhiteSpace(current) ? "{}" : current };
+                    var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+                    var save = new SimpleButton { Text = "LƯU JSON", Width = 110, Height = 30 };
+                    var cancel = new SimpleButton { Text = "HỦY", Width = 90, Height = 30, DialogResult = DialogResult.Cancel };
+                    save.Click += (s, e) =>
+                    {
+                        if (string.IsNullOrWhiteSpace(editor.Text)) editor.Text = "{}";
+                        dialog.DialogResult = DialogResult.OK;
+                    };
+                    footer.Controls.Add(save);
+                    footer.Controls.Add(cancel);
+                    dialog.Controls.Add(editor);
+                    dialog.Controls.Add(footer);
+                    dialog.AcceptButton = save;
+                    dialog.CancelButton = cancel;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, editor.Text.Trim());
+                }
+                Reload();
+                SetStatus("Đã lưu cấu hình JSON. Cấu hình chỉ được áp dụng sau khi runtime resolver được chuyển sang profile động.", false);
+            }
+            catch (Exception ex) { SetStatus("Không lưu được cấu hình động: " + ex.GetBaseException().Message, true); }
         }
 
         private void Deactivate()
