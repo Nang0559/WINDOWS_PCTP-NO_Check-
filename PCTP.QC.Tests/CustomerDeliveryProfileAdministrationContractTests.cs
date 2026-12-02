@@ -123,5 +123,18 @@ namespace PCTP.QC.Tests
             Assert.Contains("GetConfiguredSpDockCode", tableOrder);
         }
 
+        [Fact]
+        public void Legacy_delivery_form_no_longer_embeds_customer_order_table_or_dock_values()
+        {
+            string legacyForm = Read("LegacyGIAOHANGYMN.dynamic-customer.source.cs");
+            Assert.DoesNotContain("100002", legacyForm);
+            Assert.DoesNotContain("Purchase_Order_YMVN", legacyForm);
+            Assert.DoesNotContain("VSP1", legacyForm);
+            Assert.Contains("CustomerTableConfig.GetForDelivery", legacyForm);
+            Assert.Contains("_customerNoSql", legacyForm);
+            Assert.Contains("_orderTable", legacyForm);
+            Assert.Contains("_dockCodeSql", legacyForm);
+        }
+
     }
 }
