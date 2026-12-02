@@ -23,8 +23,8 @@ namespace PCTP.YMN
         private void simpleButton1_Click(object sender, EventArgs e)
         {
             
-            this.Close();
             WarehouseProcessNavigator.OpenGiaoHangCustomerPicker(this);
+            this.Close();
         }
     }
 }
