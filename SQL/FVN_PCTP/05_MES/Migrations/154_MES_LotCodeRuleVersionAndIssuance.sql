@@ -228,10 +228,18 @@ CREATE PROCEDURE MES.usp_FVN_LotCode_Register
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
- IF @MaterialLotId IS NULL OR NULLIF(LTRIM(RTRIM(@Actor)),N'') IS NULL THROW 55478,N'MaterialLotId and Actor required.',1;
+ SET @ShiftCode=NULLIF(LTRIM(RTRIM(@ShiftCode)),N'');
+ SET @MachineCode=NULLIF(LTRIM(RTRIM(@MachineCode)),N''));
+ SET @LotPurposeCode=NULLIF(LTRIM(RTRIM(@LotPurposeCode)),'');
+ SET @Actor=NULLIF(LTRIM(RTRIM(@Actor)),N'');
+ IF @LotPurposeCode IS NULL SET @LotPurposeCode='1';
+ IF @MaterialLotId IS NULL OR @Actor IS NULL THROW 55478,N'MaterialLotId and Actor required.',1;
  BEGIN TRAN;
  IF EXISTS(SELECT 1 FROM MES.FVN_LotCodeRegistration WITH(UPDLOCK,HOLDLOCK) WHERE MaterialLotId=@MaterialLotId)
  BEGIN
+  IF EXISTS(SELECT 1 FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId
+            AND ISNULL(LotPurposeCode,'')<>ISNULL(@LotPurposeCode,''))
+   THROW 55492,N'LOT already has a registered code with a different 1/2/3 purpose. Existing code is immutable; do not silently overwrite it.',1;
   SELECT @ProductionLotCode=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
   COMMIT;
   IF @ReturnResult=1 SELECT MaterialLotId,@ProductionLotCode ProductionLotCode,RuleVersionId,SequenceNo
