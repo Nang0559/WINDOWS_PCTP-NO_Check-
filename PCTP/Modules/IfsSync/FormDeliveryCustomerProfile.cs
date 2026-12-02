@@ -316,7 +316,7 @@ namespace PCTP.Modules.IfsSync
                     _repository.SaveDeliveryCustomerConfigJson(_site, _customerNo, mode, source, editor.Text.Trim());
                 }
                 Reload();
-                SetStatus("Đã lưu cấu hình JSON. Cấu hình chỉ được áp dụng sau khi runtime resolver được chuyển sang profile động.", false);
+                SetStatus("Đã lưu cấu hình JSON. TABLE_ORDER cần tạo/kiểm tra bảng nguồn và nhập dữ liệu PO trước khi mở phiếu.", false);
             }
             catch (Exception ex) { SetStatus("Không lưu được cấu hình động: " + ex.GetBaseException().Message, true); }
         }
