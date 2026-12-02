@@ -110,5 +110,17 @@ namespace PCTP.QC.Tests
             Assert.Contains("GetActiveCustomers", picker);
         }
 
+        [Fact]
+        public void Table_order_special_customer_rules_use_profile_customer_table_and_dock()
+        {
+            string tableOrder = Read("TableOrderRepo.dynamic-customer.source.cs");
+            Assert.DoesNotContain("YmvnCustomerNo", tableOrder);
+            Assert.DoesNotContain("Purchase_Order_YMVN", tableOrder);
+            Assert.DoesNotContain("VSP1", tableOrder);
+            Assert.Contains("GetConfiguredOrderTable", tableOrder);
+            Assert.Contains("GetConfiguredCustomerNo", tableOrder);
+            Assert.Contains("GetConfiguredSpDockCode", tableOrder);
+        }
+
     }
 }
