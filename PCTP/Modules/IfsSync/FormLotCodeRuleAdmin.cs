@@ -86,6 +86,7 @@ namespace PCTP.Modules.IfsSync
             toolbar.Controls.Add(Button("THÊM QUY TẮC", 130, (s, e) => NewRule()));
             toolbar.Controls.Add(Button("LƯU BẢN NHÁP", 130, (s, e) => SaveDraft()));
             toolbar.Controls.Add(Button("XEM TRƯỚC", 100, (s, e) => Preview()));
+            toolbar.Controls.Add(Button("LOT CODE ĐÃ CẤP", 145, (s, e) => ShowIssuedCodes()));
             var publish = Button("PHÁT HÀNH", 110, (s, e) => Publish());
             var retire = Button("NGỪNG HIỆU LỰC", 140, (s, e) => Retire());
             publish.Enabled = retire.Enabled = CanEdit;
@@ -233,6 +234,44 @@ namespace PCTP.Modules.IfsSync
             if (XtraMessageBox.Show(this, "Ngừng sử dụng version đang chọn? Các LOT đã đăng ký giữ nguyên mã.", "Ngừng hiệu lực", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try { _repository.Retire(_site, _versionId.Value, Actor()); Reload(); SetStatus("Đã ngừng hiệu lực version.", false); }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void ShowIssuedCodes()
+        {
+            try
+            {
+                DataTable table = _repository.GetRegistrations(_site);
+                var grid = new GridControl { Dock = DockStyle.Fill, DataSource = table.DefaultView };
+                var view = new GridView(grid);
+                grid.MainView = view;
+                grid.ViewCollection.Add(view);
+                view.OptionsBehavior.Editable = false;
+                view.OptionsView.ShowAutoFilterRow = true;
+                view.OptionsView.ColumnAutoWidth = false;
+                foreach (string pair in new[] {
+                    "MaterialLotId|MaterialLotId","PartNo|Inventory Part","InternalLotNo|LOT nội bộ 20 ký tự",
+                    "ProductionLotCode|Mã LOT phát hành","LotType|Loại LOT","RequestDate|Ngày lô",
+                    "ShiftCode|Ca","MachineCode|Máy","LotPurposeCode|Loại 1/2/3",
+                    "SequenceNo|Số lô","RuleCode|Rule","VersionNo|Version",
+                    "RegisteredBy|Người cấp","RegisteredAtUtc|Thời điểm cấp"
+                })
+                {
+                    string[] p = pair.Split('|');
+                    if (view.Columns[p[0]] != null) view.Columns[p[0]].Caption = p[1];
+                }
+                view.BestFitColumns();
+                using (var form = new XtraForm
+                {
+                    Text = "Danh sách LOT code đã đăng ký / phát hành - Site " + _site,
+                    StartPosition = FormStartPosition.CenterParent,
+                    Size = new Size(1400, 650)
+                })
+                {
+                    form.Controls.Add(grid);
+                    form.ShowDialog(this);
+                }
+            }
+            catch (Exception ex) { SetStatus("Không tải được danh sách LOT code: " + ex.GetBaseException().Message, true); }
         }
 
         private void RegisterExistingLot()
