@@ -44,7 +44,7 @@ Do not copy a customer's flags or source/mode to another customer without review
 */
 
 IF NOT EXISTS(SELECT 1 FROM @ProfileMap)
-    THROW 58243,N'Chưa có profile mapping được xác nhận. Điền @ProfileMap hoặc cấu hình qua UI rồi chạy lại.',1;
+    THROW 58243,N'Worksheet @ProfileMap đang rỗng. Nếu cấu hình profile qua UI thì không cần chạy worksheet này; nếu chạy worksheet, hãy điền các dòng đã được xác nhận.',1;
 IF EXISTS(SELECT 1 FROM @ProfileMap WHERE
     SiteCode LIKE N'<%' OR CustomerNo LIKE N'<%' OR LabelProfile LIKE N'<%'
     OR DeliveryMode NOT IN('MP','SP')
