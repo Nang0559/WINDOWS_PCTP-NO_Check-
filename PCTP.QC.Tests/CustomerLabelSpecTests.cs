@@ -331,7 +331,7 @@ public sealed class CustomerLabelSpecTests
         var format = new CustomerLabelFormat
         {
             Name = "GS-LABEL", Role = LabelRole.Customer, Pairing = LabelPairing.Lot,
-            Mode = LabelMode.Delimited, Delimiter = "\\u001D", FieldCount = 3,
+            Mode = LabelMode.Delimited, Delimiter = ((char)29).ToString(), FieldCount = 3,
             Fields = new List<CustomerLabelField>
             {
                 F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1), F(LabelKey.Qty, 2, type: "INT")
