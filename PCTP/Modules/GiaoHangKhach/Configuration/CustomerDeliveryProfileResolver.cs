@@ -116,6 +116,24 @@ THEN 1 ELSE 0 END;", cn))
             }
         }
 
+        public bool HasActiveDeliveryProfile(string siteCode, string customerNo)
+        {
+            string site = Require(siteCode, nameof(siteCode));
+            string customer = Require(customerNo, nameof(customerNo));
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT CASE WHEN EXISTS
+(SELECT 1 FROM MES.FVN_CustomerMap c INNER JOIN MES.FVN_DeliveryCustomerProfile p
+ ON p.SiteCode=c.SiteCode AND p.CustomerNo=c.CustomerNo AND p.IsActive=1
+ WHERE c.SiteCode=@SiteCode AND c.CustomerNo=@CustomerNo AND c.IsActive=1)
+THEN 1 ELSE 0 END;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cn.Open();
+                return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            }
+        }
+
         private static CustomerConfig BuildIdentity(IDataRecord row)
         {
             string customerNo = Convert.ToString(row["CustomerNo"]);
