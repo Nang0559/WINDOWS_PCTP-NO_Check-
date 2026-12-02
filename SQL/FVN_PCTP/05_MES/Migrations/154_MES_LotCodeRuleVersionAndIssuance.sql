@@ -382,7 +382,7 @@ BEGIN
  BEGIN
   SELECT @Machine=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@Line AND DepartmentCode=@Dept AND IsActive=1;
-  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=@Shift,
+  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@Id,@RequestDate=@Date,@ShiftCode=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END,
    @MachineCode=@Machine,@LotPurposeCode=@Purpose,@Actor=@Actor,@RequireRule=0,@ReturnResult=0,@ProductionLotCode=@Code OUTPUT;
   SET @Machine=NULL; SET @Code=NULL;
   FETCH NEXT FROM c INTO @Id,@Site,@Shift,@Line,@Dept,@Date,@Purpose,@Actor;
@@ -450,7 +450,7 @@ BEGIN
    VALUES(@ProductionLotId,@ProductionOrderId,@MaterialLotId);
   SELECT @MachineCode=MachineCode4 FROM MES.FVN_ProductionLotMachineCodeMap
    WHERE SiteCode=@Site AND LotLineCode=@LotLine AND DepartmentCode=@LotDept AND IsActive=1;
-  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@MaterialLotId,@RequestDate=@ProdDate,@ShiftCode=@Shift,
+  EXEC MES.usp_FVN_LotCode_Register @MaterialLotId=@MaterialLotId,@RequestDate=@ProdDate,@ShiftCode=CASE WHEN LEFT(@Shift,1)='0' THEN NULL ELSE LEFT(@Shift,1) END,
    @MachineCode=@MachineCode,@LotPurposeCode=@LotPurposeCode,@Actor=@CreatedBy,@RequireRule=0,
    @ReturnResult=0,@ProductionLotCode=@ProductionLotCode OUTPUT;
   UPDATE MES.FVN_ProductionOrder SET Status='RUNNING' WHERE ProductionOrderId=@ProductionOrderId;
