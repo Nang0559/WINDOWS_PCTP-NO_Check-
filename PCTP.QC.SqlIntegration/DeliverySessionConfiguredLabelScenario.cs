@@ -35,12 +35,12 @@ internal static class DeliverySessionConfiguredLabelScenario
         var stockLot = await FindAvailableLotAsync(connection, fixture.SiteCode, fixture.FactoryPartNo);
         await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
             "PCTP162-LOT-OK-" + Guid.NewGuid().ToString("N"),
-            part, stockLot.LotKey, null, "LOT", stockLot.MaterialLotId,
+            fixture.SiteCode, fixture.FactoryPartNo, part, stockLot.LotKey, null, "LOT",
             "LOT pairing must allocate only from the selected 13/20-character LOT key.");
 
         await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
             "PCTP162-PO-OK-" + Guid.NewGuid().ToString("N"),
-            part, null, fixture.OrderNo, "PO_PART", null,
+            fixture.SiteCode, fixture.FactoryPartNo, part, null, fixture.OrderNo, "PO_PART",
             "PO_PART must allocate when OrderNo matches the selected line SourcePayload.");
 
         await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
@@ -82,7 +82,7 @@ WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate')
     private sealed record Fixture(string SiteCode, string FactoryPartNo, string CustomerPartNo,
         string OrderNo, decimal RemainingQty);
 
-    private sealed record AvailableLot(long MaterialLotId, string LotKey);
+    private sealed record AvailableLot(string LotKey);
 
     private static async Task<Fixture> ReadFixtureAsync(SqlConnection connection, Guid sessionId, long lineId)
     {
@@ -125,7 +125,7 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
     private static async Task<AvailableLot> FindAvailableLotAsync(SqlConnection connection, string siteCode, string partNo)
     {
         const string sql = @"
-SELECT TOP(1) b.MaterialLotId,
+SELECT TOP(1)
        CASE WHEN LEN(l.LotNo)>=20 THEN LEFT(l.LotNo,20) ELSE LEFT(l.LotNo,13) END AS LotKey
 FROM MES.FVN_InventoryBalance b
 JOIN MES.vw_FVN_InventoryLotBalance l
@@ -143,12 +143,12 @@ ORDER BY CASE WHEN LEN(l.LotNo)>=20 THEN 0 ELSE 1 END,l.FifoAtUtc,l.LotNo,b.Loca
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             throw new InvalidOperationException("BLOCKED: selected test line has no available inventory LOT with a 13/20-character key. Choose a disposable line with stock.");
-        return new AvailableLot(reader.GetInt64(0), reader.GetString(1));
+        return new AvailableLot(reader.GetString(0));
     }
 
     private static async Task ExpectSuccessfulAllocationAndRollbackAsync(string connectionString,
-        Guid sessionId, long lineId, string qr, string partNo, string lotNo, string orderNo,
-        string pairing, long? expectedMaterialLotId, string description)
+        Guid sessionId, long lineId, string qr, string siteCode, string factoryPartNo,
+        string partNo, string lotNo, string orderNo, string pairing, string description)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
@@ -157,21 +157,37 @@ ORDER BY CASE WHEN LEN(l.LotNo)>=20 THEN 0 ELSE 1 END,l.FifoAtUtc,l.LotNo,b.Loca
         {
             await using var command = CreateScanCommand(connection, transaction, sessionId, lineId,
                 qr, partNo, lotNo, orderNo, pairing);
-            await using var reader = await command.ExecuteReaderAsync();
-            if (!await reader.ReadAsync() || !string.Equals(reader["ScanStatus"].ToString(), "ALLOCATED", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("FAIL: SQL did not allocate configured scan: " + description);
-            if (!await reader.NextResultAsync())
-                throw new InvalidOperationException("FAIL: SQL did not return allocation rows: " + description);
-            var allocations = 0;
-            while (await reader.ReadAsync())
+            var allocatedLotIds = new List<long>();
+            await using (var reader = await command.ExecuteReaderAsync())
             {
-                allocations++;
-                if (expectedMaterialLotId.HasValue
-                    && Convert.ToInt64(reader["MaterialLotId"]) != expectedMaterialLotId.Value)
-                    throw new InvalidOperationException("FAIL: LOT pairing allocated from a different MaterialLotId than the selected LOT key.");
+                if (!await reader.ReadAsync() || !string.Equals(reader["ScanStatus"].ToString(), "ALLOCATED", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("FAIL: SQL did not allocate configured scan: " + description);
+                if (!await reader.NextResultAsync())
+                    throw new InvalidOperationException("FAIL: SQL did not return allocation rows: " + description);
+                while (await reader.ReadAsync())
+                    allocatedLotIds.Add(Convert.ToInt64(reader["MaterialLotId"]));
             }
-            if (allocations == 0)
+            if (allocatedLotIds.Count == 0)
                 throw new InvalidOperationException("FAIL: SQL returned zero allocation rows: " + description);
+
+            if (!string.IsNullOrWhiteSpace(lotNo))
+            {
+                foreach (long materialLotId in allocatedLotIds.Distinct())
+                {
+                    const string lotSql = @"
+SELECT TOP(1) LotNo
+FROM MES.vw_FVN_InventoryLotBalance
+WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId;";
+                    await using var lotCommand = new SqlCommand(lotSql, connection, transaction);
+                    lotCommand.Parameters.AddWithValue("@SiteCode", siteCode);
+                    lotCommand.Parameters.AddWithValue("@PartNo", factoryPartNo);
+                    lotCommand.Parameters.AddWithValue("@MaterialLotId", materialLotId);
+                    var allocatedLot = Convert.ToString(await lotCommand.ExecuteScalarAsync()) ?? string.Empty;
+                    if (allocatedLot.Length < lotNo.Length
+                        || !string.Equals(allocatedLot.Substring(0, lotNo.Length), lotNo, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("FAIL: LOT pairing allocated a LOT outside the parsed 13/20-character key.");
+                }
+            }
             Console.WriteLine("PASS: SQL allocation — " + description);
         }
         finally
