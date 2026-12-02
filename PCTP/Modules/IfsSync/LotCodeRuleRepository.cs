@@ -106,6 +106,22 @@ namespace PCTP.Modules.IfsSync
             ExecuteSiteProcedure("MES.usp_FVN_LotCodeRule_Retire", site, versionId, actor);
         }
 
+        public DataTable ResolveBusinessCode(string site, string productionLotCode)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_LotCode_Resolve", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                cmd.Parameters.Add("@ProductionLotCode", SqlDbType.NVarChar, 120).Value = productionLotCode == null
+                    ? (object)DBNull.Value : productionLotCode.Trim();
+                var table = new DataTable();
+                new SqlDataAdapter(cmd).Fill(table);
+                return table;
+            }
+        }
+
         public DataTable RegisterExistingLot(string site, long materialLotId, DateTime date,
             string shift, string machine, string purpose, string actor)
         {
