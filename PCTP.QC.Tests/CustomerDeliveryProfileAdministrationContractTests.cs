@@ -71,6 +71,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("DeliveryConfigJson", sql);
             Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Save", sql);
             Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_Resolve", sql);
+            Assert.Contains("MES.usp_FVN_DeliveryCustomerConfig_ResolveAny", sql);
             Assert.Contains("MES.FVN_DeliveryCustomerConfigAudit", sql);
             Assert.Contains("OPENJSON", sql);
             foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
