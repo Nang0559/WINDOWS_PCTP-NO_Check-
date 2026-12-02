@@ -5,6 +5,12 @@ GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 55460,N'Migration 154 is for FVN_PCTP only.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='129')
  THROW 55461,N'Apply migration 129 first.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='120')
+ THROW 55484,N'Apply migration 120 (production LOT machine map) first.',1;
+IF OBJECT_ID(N'MES.FVN_ProductionLot',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionOrder',N'U') IS NULL
+ THROW 55485,N'Production LOT/order tables are required.',1;
+IF OBJECT_ID(N'MES.FVN_ProductionLotMachineCodeMap',N'U') IS NULL
+ THROW 55486,N'MES.FVN_ProductionLotMachineCodeMap is required.',1;
 GO
 IF OBJECT_ID(N'MES.FVN_LotCodeRule',N'U') IS NULL
 BEGIN
@@ -107,6 +113,10 @@ BEGIN
  BEGIN
   IF NOT EXISTS(SELECT 1 FROM MES.FVN_LotCodeRule WITH(UPDLOCK,HOLDLOCK) WHERE RuleId=@RuleId AND SiteCode=@SiteCode AND IsEnabled=1)
    THROW 55468,N'Rule not found/disabled.',1;
+  IF EXISTS(SELECT 1 FROM MES.FVN_LotCodeRuleVersion WHERE RuleId=@RuleId AND RuleStatus='PUBLISHED')
+     AND EXISTS(SELECT 1 FROM MES.FVN_LotCodeRule WHERE RuleId=@RuleId
+                AND (LotType<>@LotType OR ISNULL(PartNo,N'')<>ISNULL(@PartNo,N'')))
+   THROW 55487,N'Published rule scope (Site + LotType + PartNo) is immutable. Create a new rule for another scope.',1;
   UPDATE MES.FVN_LotCodeRule SET LotType=@LotType,PartNo=@PartNo,RuleCode=@RuleCode,RuleName=@RuleName,
    ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME() WHERE RuleId=@RuleId;
  END;
@@ -199,10 +209,14 @@ CREATE PROCEDURE MES.usp_FVN_LotCodeRule_Retire @SiteCode nvarchar(30),@RuleVers
 AS
 BEGIN
  SET NOCOUNT ON;
- UPDATE v SET RuleStatus='RETIRED',ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME()
- FROM MES.FVN_LotCodeRuleVersion v JOIN MES.FVN_LotCodeRule r ON r.RuleId=v.RuleId
- WHERE v.RuleVersionId=@RuleVersionId AND r.SiteCode=@SiteCode AND v.RuleStatus IN('DRAFT','PUBLISHED');
- IF @@ROWCOUNT=0 THROW 55477,N'Rule version not found/already retired.',1;
+ DECLARE @RuleId bigint;
+ SELECT @RuleId=v.RuleId FROM MES.FVN_LotCodeRuleVersion v
+ JOIN MES.FVN_LotCodeRule r ON r.RuleId=v.RuleId
+ WHERE v.RuleVersionId=@RuleVersionId AND r.SiteCode=@SiteCode AND r.IsEnabled=1;
+ IF @RuleId IS NULL THROW 55477,N'Rule version not found or rule already disabled.',1;
+ UPDATE MES.FVN_LotCodeRuleVersion SET RuleStatus='RETIRED',ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME()
+ WHERE RuleId=@RuleId AND RuleStatus IN('DRAFT','PUBLISHED');
+ UPDATE MES.FVN_LotCodeRule SET IsEnabled=0,ModifiedBy=@Actor,ModifiedAtUtc=SYSUTCDATETIME() WHERE RuleId=@RuleId;
  SELECT @RuleVersionId RuleVersionId,'RETIRED' RuleStatus;
 END;
 GO
