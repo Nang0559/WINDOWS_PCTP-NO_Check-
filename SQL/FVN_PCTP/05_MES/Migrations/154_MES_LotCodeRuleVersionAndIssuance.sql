@@ -416,11 +416,10 @@ BEGIN
   IF @Site IS NULL THROW 53421,N'Production order not found.',1;
   IF @Status NOT IN('RELEASED','RUNNING') THROW 53422,N'Only released/running order can create production LOT.',1;
   IF @GoodQty+@NgQty>@PlannedQty THROW 53426,N'Production output quantity exceeds the order planned quantity.',1;
+  SET @ExpectedOutputLotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END;
   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionPartPolicy WHERE SiteCode=@Site AND PartNo=@Part
-   SET @ExpectedOutputLotType=CASE WHEN @IsFinishedProduct=1 THEN 'FG' ELSE 'WIP' END;
-   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionPartPolicy WHERE SiteCode=@Site AND PartNo=@Part
-    AND IsActive=1 AND OutputLotType=@ExpectedOutputLotType)
-    THROW 53425,N'IsFinishedProduct does not match the configured WIP/FG policy for this part.',1;
+   AND IsActive=1 AND OutputLotType=@ExpectedOutputLotType)
+   THROW 53425,N'IsFinishedProduct does not match the configured WIP/FG policy for this part.',1;
   EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
    @ShiftCode=@Shift,@LineCode=@LotLine,@DepartmentCode=@LotDept,@LotNo=@Lot OUTPUT,@ItemId5=@ItemId5 OUTPUT;
   SELECT @MaterialLotId=MaterialLotId FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK)
