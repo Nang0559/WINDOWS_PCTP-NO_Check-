@@ -40,6 +40,10 @@ namespace PCTP.QC.Tests
             Assert.Contains("Delivery Profile…", customerForm);
             Assert.Contains("new FormDeliveryCustomerProfile", customerForm);
             Assert.Contains("_repository.DeleteCustomerMap", customerForm);
+            Assert.Contains("SaveCustomerMap(_site, customerNo, configKey, displayName, true)", customerForm);
+            Assert.Contains("đang ngưng tại Site", customerForm);
+            Assert.Contains("ExistsInIfs", customerForm);
+            Assert.DoesNotContain("Hãy khai báo và kích hoạt khách hàng tại Site trước khi cấu hình Delivery Profile.", customerForm);
             foreach (string legacyCustomerNo in new[] { "100001", "100002", "100003" })
                 Assert.DoesNotContain(legacyCustomerNo, customerForm);
         }
