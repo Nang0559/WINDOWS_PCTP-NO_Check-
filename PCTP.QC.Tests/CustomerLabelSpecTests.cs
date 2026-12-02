@@ -253,15 +253,14 @@ public sealed class CustomerLabelSpecTests
         scanned.Columns.Add("GEAR", typeof(string));
         scanned.Rows.Add("P-100", "LOT-OLD", 5, "D");
 
-        var label = new ParsedLabel("CUSTOM-FCC", LabelRole.Fcc,
-            new Dictionary<string, string>
-            {
-                [LabelKey.PartNo] = "P-100",
-                [LabelKey.Gear] = "D",
-                [LabelKey.Qty] = "6"
-            });
+        var format = Fcc4();
+        format.GearSource = "FIELD";
+        format.Fields.Add(F(LabelKey.Gear, 4));
+        format.FieldCount = 5;
+        Assert.Empty(Spec(format).Validate());
+        Assert.True(Spec(format).TryParse("LOT:P-100:D:6:D", out var parsed, out var parseError), parseError);
 
-        Assert.False(YmvnGearQuantityValidator.ValidateScan(label, order, scanned, out var error));
+        Assert.False(YmvnGearQuantityValidator.ValidateScan(parsed, order, scanned, out var error));
         Assert.Contains("vượt số lượng giao", error);
     }
 
