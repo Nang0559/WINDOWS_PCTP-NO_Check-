@@ -17,6 +17,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
     public sealed class CustomerLabelSpec
     {
         public List<CustomerLabelFormat> Formats { get; set; } = new List<CustomerLabelFormat>();
+        /// <summary>Optional regression samples checked whenever the profile is validated/saved.</summary>
+        public List<CustomerLabelSample> Samples { get; set; } = new List<CustomerLabelSample>();
 
         public bool HasFormats { get { return Formats != null && Formats.Count > 0; } }
 
@@ -59,7 +61,12 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         public IList<string> Validate()
         {
             var errors = new List<string>();
-            if (!HasFormats) return errors;
+            if (!HasFormats)
+            {
+                if (Samples != null && Samples.Count > 0)
+                    errors.Add("Labels.Samples yêu cầu ít nhất một Format.");
+                return errors;
+            }
 
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < Formats.Count; i++)
@@ -71,8 +78,47 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 else if (!names.Add(f.Name.Trim())) errors.Add(where + ": Name '" + f.Name + "' bị trùng.");
                 errors.AddRange(f.Validate(where));
             }
+
+            if (Samples != null)
+            {
+                for (int i = 0; i < Samples.Count; i++)
+                {
+                    CustomerLabelSample sample = Samples[i];
+                    string where = "Labels.Samples[" + i + "]";
+                    if (sample == null || string.IsNullOrWhiteSpace(sample.Raw))
+                    {
+                        errors.Add(where + ": thiếu Raw.");
+                        continue;
+                    }
+                    ParsedLabel parsed;
+                    string parseError;
+                    if (!TryParse(sample.Raw, out parsed, out parseError))
+                    {
+                        errors.Add(where + ": sample không parse được: " + parseError);
+                        continue;
+                    }
+                    if (!string.IsNullOrWhiteSpace(sample.ExpectedFormat)
+                        && !string.Equals(sample.ExpectedFormat, parsed.FormatName, StringComparison.OrdinalIgnoreCase))
+                        errors.Add(where + ": ExpectedFormat không khớp, nhận " + parsed.FormatName + ".");
+                    if (!string.IsNullOrWhiteSpace(sample.ExpectedRole)
+                        && !string.Equals(sample.ExpectedRole, parsed.Role, StringComparison.OrdinalIgnoreCase))
+                        errors.Add(where + ": ExpectedRole không khớp, nhận " + parsed.Role + ".");
+                    if (sample.ExpectedValues != null)
+                        foreach (var expected in sample.ExpectedValues)
+                            if (!string.Equals(parsed.Get(expected.Key), expected.Value ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                                errors.Add(where + ": " + expected.Key + " mong '" + expected.Value + "', nhận '" + parsed.Get(expected.Key) + "'.");
+                }
+            }
             return errors;
         }
+    }
+
+    public sealed class CustomerLabelSample
+    {
+        public string Raw { get; set; }
+        public string ExpectedFormat { get; set; }
+        public string ExpectedRole { get; set; }
+        public Dictionary<string, string> ExpectedValues { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
     public static class LabelRole
