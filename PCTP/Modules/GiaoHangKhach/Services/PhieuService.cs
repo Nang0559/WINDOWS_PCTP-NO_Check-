@@ -8,6 +8,7 @@ using PCTP.Domain.Interfaces;
 using PCTP.FuctionMain;
 using PCTP.Modules.GiaoHangKhach.Intefaces.PhieuGiao;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Repositories;
 using PCTP.Modules.GiaoHangKhach.Contracts.Delivery;
 using PCTP.Modules.GiaoHangKhach.OrderLoading;
@@ -134,7 +135,59 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DemandShippingSite("EDIT");
             ValidateDeliverySessionScope(session);
             if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            ValidateConfiguredSessionLabel(session, lineId, qrPayload, quantity);
             return _deliverySessionRepository.ScanAndAllocate(session, lineId, qrPayload, quantity, actor, stationCode);
+        }
+
+        private void ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
+        {
+            CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
+            if (spec == null || !spec.HasFormats) return;
+
+            // Registered handling-unit QR remains an MES-native identity and is validated by SQL.
+            if (qrPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)) return;
+
+            ParsedLabel label;
+            string parseError;
+            if (!spec.TryParse(qrPayload, out label, out parseError))
+                throw new InvalidOperationException("Tem không khớp Delivery.Labels của khách hàng: " + parseError);
+            if (!label.IsRole(LabelRole.Customer))
+                throw new InvalidOperationException("MES Delivery Session chỉ nhận tem CUSTOMER hoặc QR Handling Unit FVN-HU.");
+
+            DataTable lines = _deliverySessionRepository.LoadReadModel(session);
+            if (lines == null || !lines.Columns.Contains("DeliverySessionLineId"))
+                throw new InvalidOperationException("Read model không có DeliverySessionLineId; không thể kiểm tra mã tem với dòng đơn.");
+            DataRow selected = lines.AsEnumerable().FirstOrDefault(row =>
+                row["DeliverySessionLineId"] != DBNull.Value
+                && Convert.ToInt64(row["DeliverySessionLineId"], CultureInfo.InvariantCulture) == lineId);
+            if (selected == null) throw new InvalidOperationException("Không tìm thấy dòng đơn đã chọn trong Delivery Session.");
+
+            string labelPart = label.Get(LabelKey.PartNo).Trim();
+            bool partMatches = false;
+            foreach (string column in new[] { "CustomerPartNo", "FactoryPartNo", "PartNo" })
+            {
+                if (!lines.Columns.Contains(column) || selected[column] == DBNull.Value) continue;
+                string expected = Convert.ToString(selected[column], CultureInfo.InvariantCulture).Trim();
+                if (expected.Length > 0 && string.Equals(expected, labelPart, StringComparison.OrdinalIgnoreCase))
+                {
+                    partMatches = true;
+                    break;
+                }
+            }
+            if (!partMatches)
+                throw new InvalidOperationException("CustomerPartNo trên tem [" + labelPart + "] không khớp mã của dòng đơn MES đã chọn.");
+
+            // A PO card's Qty is often the whole PO quantity, not a carton quantity.
+            // Only enforce the scanned carton quantity for LOT-style customer labels.
+            if (!label.Has(LabelKey.OrderNo) && label.Has(LabelKey.Qty))
+            {
+                int labelQuantity;
+                if (!label.TryGetInt(LabelKey.Qty, out labelQuantity) || labelQuantity <= 0)
+                    throw new InvalidOperationException("Qty trên tem CUSTOMER không hợp lệ.");
+                if (scanQuantity != labelQuantity)
+                    throw new InvalidOperationException("Scan Qty (" + scanQuantity.ToString(CultureInfo.InvariantCulture)
+                        + ") phải bằng Qty trên tem (" + labelQuantity.ToString(CultureInfo.InvariantCulture) + ").");
+            }
         }
 
         public DataSet PreflightDeliverySession(DeliverySessionContext session)
