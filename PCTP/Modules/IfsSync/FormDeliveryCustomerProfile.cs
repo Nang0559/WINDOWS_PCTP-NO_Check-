@@ -277,7 +277,41 @@ namespace PCTP.Modules.IfsSync
                             output.Text = "KHÔNG KHỚP\r\n" + error;
                             return;
                         }
-                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role + "\r\nPairing: " + label.Pairing
+                        bool coGear = root["Delivery"] != null
+                            && root["Delivery"]["CoGear"] != null
+                            && root["Delivery"]["CoGear"].Value<bool>();
+                        bool totalLabel = label.Has(LabelKey.Counter) && label.Has(LabelKey.TemCode);
+                        string route;
+                        if (label.IsRole(LabelRole.Fcc))
+                        {
+                            if (coGear)
+                                route = totalLabel ? "FCC/YMVN — ScanYMVN_SixParts" : "FCC/YMVN — ScanFCC_YMVN";
+                            else if (totalLabel)
+                                route = "FCC — ScanFCC_TongTem";
+                            else if (string.Equals(mode, "SP", StringComparison.OrdinalIgnoreCase))
+                                route = "FCC/SP — ScanFCC_SP";
+                            else
+                                route = "FCC/MP — ScanFCC";
+                        }
+                        else if (string.Equals((label.Pairing ?? LabelPairing.Auto).Trim(), LabelPairing.PoPart, StringComparison.OrdinalIgnoreCase))
+                            route = "CUSTOMER — PO_PART / ScanTemYamaha";
+                        else
+                            route = "CUSTOMER — LOT / ScanHVN";
+
+                        int qty;
+                        bool qtyOk = label.TryGetInt(LabelKey.Qty, out qty) && qty > 0;
+                        string gear = label.Get(LabelKey.Gear);
+                        bool gearOk = !coGear || !label.IsRole(LabelRole.Fcc) || !string.IsNullOrWhiteSpace(gear);
+                        string parseValidator = qtyOk && gearOk
+                            ? "PASS — Qty=" + qty + (coGear && label.IsRole(LabelRole.Fcc) ? ", Gear=" + gear : string.Empty)
+                            : "FAIL — " + (!qtyOk ? "Qty không hợp lệ. " : string.Empty)
+                                + (!gearOk ? "Thiếu Gear theo cấu hình." : string.Empty);
+
+                        output.Text = "MATCH\r\nFormat: " + label.FormatName + "\r\nRole: " + label.Role
+                            + "\r\nPairing: " + label.Pairing
+                            + "\r\nLuồng dự kiến: " + route
+                            + "\r\nKiểm tra parse Gear/Qty: " + parseValidator
+                            + "\r\nKiểm tra Gear có trong đơn / tổng số lượng giao: CHƯA CHẠY — màn hình cấu hình không có order/scan session đang mở."
                             + "\r\n\r\n" + string.Join("\r\n", label.Values.Select(x => x.Key + " = " + x.Value));
                     }
                     catch (Exception ex) { output.Text = ex.GetBaseException().Message; }
