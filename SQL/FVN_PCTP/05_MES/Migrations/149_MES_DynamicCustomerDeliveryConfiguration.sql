@@ -80,12 +80,16 @@ BEGIN
        runtime code must still use the central identifier validator/quoting helper. */
     IF EXISTS
     (
-      SELECT 1 FROM OPENJSON(@DeliveryConfigJson)
+      SELECT 1 FROM OPENJSON(@DeliveryConfigJson, N'$.Delivery')
       WHERE [key] IN('TmpTable','IfsTable','DocQRTable','ViewTablePrefix','TmpTableSP',
         'IfsTableSP','DocQRTableSP','TmpTableGiaoDB','IfsTableGiaoDB','DocQRTableGiaoDB','OrderTable','OrderTableGiaoDacBiet')
         AND (type<>1 OR value LIKE N'%[^A-Za-z0-9_]%' OR LEN(value)>128)
     )
         THROW 58309,N'Tên đối tượng trong JSON chỉ được chứa A-Z, a-z, 0-9 và dấu gạch dưới.',1;
+
+    IF EXISTS(SELECT 1 FROM OPENJSON(@DeliveryConfigJson, N'$.Delivery')
+              WHERE [key]='NhaMayCase' AND type=1 AND NULLIF(LTRIM(RTRIM(value)),N'') IS NOT NULL)
+        THROW 58311,N'Delivery.NhaMayCase không nhận SQL expression; dùng strategy an toàn ở runtime.',1;
 
     BEGIN TRY
       BEGIN TRANSACTION;
