@@ -52,6 +52,7 @@ Run one file at a time, in order:
 | 034 | 034_MES_ProductionExecutionRoutingAndComponentTrace.sql | Routing, production LOT execution, direct/WIP transfer and actual component genealogy |
 | 035 | 035_MES_PerUnitProcessLabels.sql | Unique per-product labels reserved and printed at each operation |
 | 036 | 036_MES_ProductionLifecycleWorkflow.sql | Shared workflow transitions for plan/order/operation, state projection, guards, audit and timeline |
+
 ### Supplemental MES migrations 037–129
 
 Run the existing supplemental MES migration files in the order below, after their declared prerequisites are satisfied. Each script's prerequisite guards and the actual migration ledger take precedence over assuming every numeric version exists.
@@ -148,6 +149,10 @@ Run the existing supplemental MES migration files in the order below, after thei
 
 The supplemental table above lists the MES migration files that exist in the repository for versions 037–129. Numbering gaps are real: do not create placeholder scripts or infer a migration from a missing number. Security scripts under `08_Security` (including 037–044, 074 and 087) are a separate deployment package and must be reviewed/applied according to `08_Security/README.md`; they are not interchangeable with same-numbered MES migration files.
 
+### MES migrations 135+
+
+| Version | File | Contents |
+|---:|---|---|
 | 135 | 135_MES_CanonicalInventoryBalanceViews.sql | Canonical location/LOT balance views and FIFO date; no legacy stock projection; requires 025 and 129 |
 | 136 | 136_MES_CanonicalFifoLocationAllocation.sql | Read-only FIFO allocation preview across canonical LOTs and locations; requires canonical inventory views 135 |
 | 137 | 137_MES_DeliverySessionReadModel.sql | Durable delivery session and session-line read model; requires delivery QR/TakeLot migration 134 |
