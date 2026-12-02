@@ -34,10 +34,13 @@ N'SELECT
     p.SiteCode        AS SiteCode
 FROM dbo.vFVN_PCTP_Part AS p;';
 
+DECLARE @Ddl nvarchar(max);
 IF OBJECT_ID(N'dbo.vFVN_PCTP_ItemCatalog', N'V') IS NULL
-    EXEC(N'CREATE VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql);
+    SET @Ddl = N'CREATE VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql;
 ELSE
-    EXEC(N'ALTER VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql);
+    SET @Ddl = N'ALTER VIEW dbo.vFVN_PCTP_ItemCatalog AS ' + @ViewSql;
+
+EXEC(@Ddl);
 GO
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '151')
