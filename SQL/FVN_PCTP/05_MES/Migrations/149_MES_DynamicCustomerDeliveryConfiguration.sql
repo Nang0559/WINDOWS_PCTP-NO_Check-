@@ -91,10 +91,6 @@ BEGIN
               WHERE [key] IN('NhaMayCase','DockFilterExpr') AND type=1
                 AND NULLIF(LTRIM(RTRIM(value)),N'') IS NOT NULL)
         THROW 58312,N'Delivery.NhaMayCase/DockFilterExpr không nhận SQL expression tự do.',1;
-    IF EXISTS(SELECT 1 FROM OPENJSON(@DeliveryConfigJson, N'$.Delivery')
-              WHERE [key]='NhaMayCase' AND type=1 AND NULLIF(LTRIM(RTRIM(value)),N'') IS NOT NULL)
-        THROW 58311,N'Delivery.NhaMayCase không nhận SQL expression; dùng strategy an toàn ở runtime.',1;
-
     BEGIN TRY
       BEGIN TRANSACTION;
       DECLARE @Before nvarchar(max);
