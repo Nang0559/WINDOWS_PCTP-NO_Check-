@@ -33,7 +33,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static bool CanEdit
         {
-            get { return UserSession.Current != null && UserSession.Current.HasPermission("SHIPPING.FG_TOWER", "EDIT"); }
+            get { return UserSession.Current != null && UserSession.Current.HasPermission("SHIPPING.DISPATCH", "CONFIRM"); }
         }
 
         public FormHandlingUnitPacking(string siteCode)
