@@ -179,11 +179,12 @@ ORDER BY rs.SequenceNo;", cn))
                 cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = planLineId;
                 cmd.Parameters.Add("@OrderNo", SqlDbType.NVarChar, 80).Value = orderNo;
                 cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@LotPurposeCode", SqlDbType.VarChar, 3).Value = lotPurposeCode;
             });
         }
 
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
-            decimal ngQty, bool finished, string actor)
+            decimal ngQty, bool finished, string lotPurposeCode, string actor)
         {
             return Execute("MES.usp_FVN_ProductionLot_Create", cmd =>
             {
