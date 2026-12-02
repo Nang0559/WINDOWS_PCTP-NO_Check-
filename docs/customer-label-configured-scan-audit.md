@@ -51,3 +51,17 @@ Migration 162 is required before the new session repository sends its optional p
 - The label print-template and parse(print(x)) == x round-trip test remain outstanding.
 - Canonical stock legacy-reference guard run #499 passed on code commit `9c851a3ec807a487ff113774ff16ee44cfe33893`: https://github.com/Nang0559/WINDOWS_PCTP-NO_Check-/actions/runs/46912664497. Subsequent commits after that code commit only update the audit/PR documentation; no run is associated with those documentation-only commits. This guard is not a C# build or full QC run.
 - Full Windows build, full QC tests, live scan/repository integration, and migration 162 execution against SQL Server remain unverified.
+## Second review — follow-up implementation
+
+- `ParsedLabel.Pairing` is now the resolved value at construction time. Legacy `AUTO` is resolved once from `OrderNo`; `EffectivePairing` remains a compatibility alias. Engine, MES session and tester therefore read the same stored pairing result.
+- MES session label validation now queries only the selected active `FVN_DeliverySessionLine` (`LoadLine`) instead of loading the entire session read model on every scan.
+- PartNo comparison removes whitespace from both the parsed label and the selected-line values, case-insensitively. Migration 162 applies matching whitespace normalization to the selected-line PartNo check.
+- C# now checks PO_PART scan quantity against the label Q upper bound and the selected line's remaining quantity. LOT pairing still requires scan quantity equal to the label Q. SQL remains the transactional final authority for line remaining quantity.
+- The profile label tester now has an explicit `AsOf` date picker and passes that date to `CustomerLabelSpec.TryParse`, so operators can test current and retired/future label formats without changing the system clock.
+- Added `PCTP.QC.SqlIntegration/DeliverySessionConfiguredLabelScenario.cs` and CLI entry `--delivery-session-label-contract`. It requires an explicitly selected disposable OPEN/PREPARING session and active line, verifies migration 162 parameters, then invokes the real SQL procedure for PartNo mismatch (58347), PO mismatch (58350), and non-existent exact LOT key (58325). Each call is wrapped in a transaction and rolled back. This is a live SQL test harness, not a claim that it has already been run.
+
+## Verification boundary
+
+The SQL harness cannot be run from this environment because no SQL Server connection or isolated test session was supplied. It must be run against a disposable database with migration 162 applied and an OPEN/PREPARING test session containing a SourcePayload PO reference and remaining line quantity. Do not use a production session.
+
+The full `ProcessConfiguredScan` / `ScanDeliverySession` repository-fake integration tests, customer label print-template workflow, Windows build, complete QC run, and SQL migration execution are still outstanding. PR remains Draft until those pass.
