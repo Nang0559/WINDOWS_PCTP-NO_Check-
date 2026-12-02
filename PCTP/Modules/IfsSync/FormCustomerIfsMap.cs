@@ -99,7 +99,7 @@ namespace PCTP.Modules.IfsSync
                 _grid.DataSource = table.DefaultView;
                 Cap("CustomerNo", "Mã KH (IFS)"); Cap("CustomerName", "Tên trong IFS"); Cap("DisplayName", "Tên hiển thị PCTP");
                 Cap("Country", "Quốc gia"); Cap("CustomerCategory", "Nhóm"); Cap("ExistsInIfs", "Còn trong IFS");
-                Cap("ConfigKey", "Delivery profile"); Cap("IsMapped", "Đã khai báo"); Cap("MapIsActive", "Đang dùng");
+                Cap("ConfigKey", "ConfigKey legacy"); Cap("IsMapped", "Đã khai báo"); Cap("MapIsActive", "Đang dùng");
                 Cap("HasDeliveryProfile", "Có legacy ConfigKey"); Cap("SyncedAtUtc", "Đồng bộ IFS (UTC)");
                 ApplyFilter();
                 _view.BestFitColumns();
