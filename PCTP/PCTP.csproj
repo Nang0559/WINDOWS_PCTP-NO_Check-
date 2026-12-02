@@ -519,6 +519,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormMesFgControlTower.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormHandlingUnitPacking.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgFlowConsole.cs">
       <SubType>Form</SubType>
     </Compile>
