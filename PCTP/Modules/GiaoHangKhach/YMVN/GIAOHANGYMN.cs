@@ -1246,7 +1246,7 @@ namespace PCTP.QRCODE_HVN.YMN
             return list;
         }
 
-        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach của khách 0100002, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
+        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
         private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)
         {
             var parts = (stockParts ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => "'" + x + "'")   /* StockPartOf đã nhân đôi dấu ' */.ToList();
