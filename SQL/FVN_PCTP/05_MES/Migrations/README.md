@@ -903,6 +903,12 @@ Apply after 143. Makes `MES.vFVN_DeliveryCustomerProfile` active-only using an i
 Apply after 144. Adds `MES.usp_FVN_DeliverySession_List`, scoped by Site, Customer, optional date and MP/SP, and limited to OPEN/PREPARING sessions. Line totals and scan counts are aggregated independently to avoid join multiplication. Used by the UI picker; users no longer need to type a session GUID.
 
 
+### Migration 147 - SQL fence for legacy delivery writers
+
+Apply after 141 in `FVN_PCTP` on a test database first. Requires the legacy TMP, delivery history, MAIN DOCQR and DOCQRCODE_DB tables to be present. Adds a transaction-scoped SQL guard keyed by `SiteCode + CustomerNo + SessionDate + DeliveryMode(MP/SP)`; it rejects writes when an `OPEN/PREPARING` session has any persisted scan or an `ALLOCATED` reservation. Triggers fence changes to `FVN_DeliveryTmpLine`, delivery-history inserts (including migration 119 before its subsequent ISSUE), and both legacy QR streams. A trigger error aborts the caller's transaction.
+
+This is a database-side boundary for the legacy writers that touch these tables; it is not proof that every legacy SQL inventory writer is covered. Any writer that can change inventory without touching one of these fenced tables must call the guard inside its own transaction or be retired. Gear/YMVN/table-order is not session-bound by this migration. Do not merge or deploy until the trigger column assumptions and rollback behavior are validated on the actual SQL Server schema.
+
 ### Migration 146 - authoritative profile guard at session creation
 
 Apply after 145. Replaces `MES.usp_FVN_DeliverySession_Create` so SQL itself requires an active profile for the exact `SiteCode + CustomerNo + DeliveryMode + OrderSource` key. The C# pre-check provides a clearer early warning, but this SQL guard is authoritative inside the session+line creation transaction.
