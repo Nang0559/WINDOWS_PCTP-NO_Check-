@@ -74,3 +74,19 @@ All writes require `MES.IFS_MAP_CENTER / EDIT` and the Site scope.
 Apply migration 154 after migrations 120 and 129 (on this branch, run it after migration 153). Existing LOT records are not rewritten. Verify the new form, publish a rule for a test Site/Part, create a test production LOT with purpose 1, then verify both `LotNo` and `ProductionLotCode` and resolve the business code with `MES.usp_FVN_LotCode_Resolve`.
 
 Do not switch all label/scanner consumers to ProductionLotCode until their queries use the registration lookup and are verified. The internal LOT remains available for backward compatibility.
+
+## Container / handling unit QR (migrations 155–156)
+
+The physical label model is three-level:
+
+1. The part itself is marked with `ProductionLotCode`.
+2. Inventory and genealogy continue to use canonical `MaterialLotId` and internal `LotNo` (20 characters).
+3. Each carton/box receives a unique `HandlingUnitId`, `ContainerCode` and QR payload `FVN-HU:<GUID>`.
+
+A container is sealed after packing and contains one Site + PartNo + MaterialLotId. One production LOT may be split into multiple containers. The box label prints PartNo, ProductionLotCode, internal LotNo, packed quantity, ContainerCode and QR payload.
+
+Migration 155 creates `MES.FVN_HandlingUnit`, `MES.FVN_HandlingUnitContent`, label view and create/add/seal/resolve/mark-shipped procedures. The Finished Goods menu opens **Đóng gói LOT / phát hành QR thùng**.
+
+Migration 156 changes the MES delivery scanner: `FVN-HU:` QR is resolved to a sealed container and reserves inventory from that exact MaterialLotId (not FIFO across other LOTs). The scan must match the container's packed quantity and order-line PartNo. A handling unit can be claimed once; on delivery ISSUE posting the allocation trigger marks the container SHIPPED. An unposted claim can be released with `MES.usp_FVN_HandlingUnit_ReleaseDeliveryClaim`. Existing non-container QR continues using the prior FIFO path.
+
+Apply in order: corrected 154 → 155 → 156. Existing production labels generated under migration 065 keep their old payload and history; use the new packing/handling-unit label for physical box QR. Do not encode the internal LotNo alone as a box identity.
