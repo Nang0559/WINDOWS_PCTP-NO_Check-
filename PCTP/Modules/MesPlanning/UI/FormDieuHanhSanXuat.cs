@@ -274,6 +274,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
             Action<int, int, string, Control> put = (row, col, caption, editor) =>
             {
