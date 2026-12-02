@@ -611,6 +611,8 @@
     <Compile Include="Shared\Models\WarehouseAreaInfo.cs" />
     <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
+    <Compile Include="Modules\IfsSync\LotCodeRuleRepository.cs" />
+    <Compile Include="Modules\IfsSync\FormLotCodeRuleAdmin.cs" />
     <Compile Include="Modules\IfsSync\FormProductionLotItemId.cs">
       <SubType>Form</SubType>
     </Compile>
