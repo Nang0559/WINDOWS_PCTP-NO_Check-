@@ -56,6 +56,7 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("Confirm(session, actor)", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"TakeMesDeliveryLots\")", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"CapNhapKho\")", phieuService);
+        Assert.Contains("DemandLegacyDeliveryWriteAllowed(nameof(ConfirmMesDeliveryStock))", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"CapNhapKhoYMVN\")", phieuService);
         Assert.Contains("DemandLegacyDeliveryWriteAllowed(\"HoanThanhYMVN\")", phieuService);
         Assert.Contains("if (LatestLoadedDeliverySession != null)", phieuService);
