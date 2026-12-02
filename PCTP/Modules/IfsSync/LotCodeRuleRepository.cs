@@ -106,6 +106,26 @@ namespace PCTP.Modules.IfsSync
             ExecuteSiteProcedure("MES.usp_FVN_LotCodeRule_Retire", site, versionId, actor);
         }
 
+        public long FindMaterialLotId(string site, string partNo, string internalLotNo)
+        {
+            Demand(site, "VIEW");
+            if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(internalLotNo))
+                throw new ArgumentException("PartNo và LotNo nội bộ là bắt buộc.");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT MaterialLotId FROM MES.FVN_MaterialLot
+                WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND LotNo=@LotNo;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = partNo.Trim();
+                cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = internalLotNo.Trim();
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("Không tìm thấy MaterialLot theo Site + PartNo + LotNo nội bộ.");
+                return Convert.ToInt64(value);
+            }
+        }
+
         public DataTable ResolveBusinessCode(string site, string productionLotCode)
         {
             Demand(site, "VIEW");

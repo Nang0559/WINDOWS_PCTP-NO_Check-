@@ -30,7 +30,9 @@ namespace PCTP.Modules.IfsSync
         private readonly TextEdit _machine = new TextEdit { Width = 90 };
         private readonly ComboBoxEdit _purpose = new ComboBoxEdit { Width = 70 };
         private readonly TextEdit _previewSequence = new TextEdit { Width = 45, Text = "1" };
-        private readonly TextEdit _materialLotId = new TextEdit { Width = 120 };
+        private readonly TextEdit _materialLotId = new TextEdit { Width = 100 };
+        private readonly TextEdit _registerPartNo = new TextEdit { Width = 150 };
+        private readonly TextEdit _internalLotNo = new TextEdit { Width = 220 };
         private readonly DateEdit _registerDate = new DateEdit { Width = 120, EditValue = DateTime.Today };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 28 };
         private long? _ruleId;
@@ -102,7 +104,11 @@ namespace PCTP.Modules.IfsSync
 
             var register = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 70, Padding = new Padding(8, 5, 8, 0), WrapContents = true };
             register.Controls.Add(new LabelControl { Text = "CẤP MÃ CHO LOT ĐÃ CÓ", Padding = new Padding(0, 8, 0, 0) });
-            AddField(register, "MaterialLotId", _materialLotId); AddField(register, "Ngày", _registerDate);
+            _materialLotId.Properties.ReadOnly = true;
+            AddField(register, "MaterialLotId (tự tìm)", _materialLotId);
+            AddField(register, "PartNo", _registerPartNo);
+            AddField(register, "LotNo nội bộ", _internalLotNo);
+            AddField(register, "Ngày", _registerDate);
             AddField(register, "Ca", _shift); AddField(register, "Máy", _machine);
             AddField(register, "Loại 1/2/3", _purpose); AddField(register, "Preview Seq", _previewSequence);
             register.Controls.Add(Button("ĐĂNG KÝ / CẤP MÃ", 160, (s, e) => RegisterExistingLot()));
@@ -278,10 +284,10 @@ namespace PCTP.Modules.IfsSync
         {
             if (!CanEdit) return;
             long materialLotId;
-            if (!long.TryParse(_materialLotId.Text, out materialLotId) || materialLotId <= 0)
-            { SetStatus("Nhập MaterialLotId hợp lệ của LOT đã tồn tại.", true); return; }
             try
             {
+                materialLotId = _repository.FindMaterialLotId(_site, _registerPartNo.Text, _internalLotNo.Text);
+                _materialLotId.Text = materialLotId.ToString();
                 DataTable result = _repository.RegisterExistingLot(_site, materialLotId, _registerDate.DateTime,
                     _shift.Text, _machine.Text, Convert.ToString(_purpose.SelectedItem), Actor());
                 string code = result.Rows.Count > 0 && result.Columns.Contains("ProductionLotCode")
