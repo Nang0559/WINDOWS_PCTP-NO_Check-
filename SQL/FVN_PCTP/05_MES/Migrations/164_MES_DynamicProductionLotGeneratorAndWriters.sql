@@ -66,6 +66,11 @@ BEGIN
         THROW 55643,N'RequestDate, SiteCode and Inventory Part are required for production LOT.',1;
     IF @LotType NOT IN('WIP','FG')
         THROW 55644,N'The production LOT generator accepts WIP or FG only. RAW/PACK preserve their external LOT identity.',1;
+    SELECT @LayoutId=LayoutId
+    FROM MES.ufn_FVN_LotNoLayout_Resolve(@SiteCode,@LotType,@RequestDate);
+    IF @LayoutId IS NULL
+        THROW 55647,N'No PUBLISHED internal LOT layout applies to this Site + LotType + production date.',1;
+
     IF EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId AND ValueSource IN('SHIFT_CODE','SHIFT_CODE_CHAR'))
        AND NULLIF(@ShiftCode,N'') IS NULL
         THROW 55645,N'The selected layout requires ShiftCode but the production order has no ShiftCode.',1;
@@ -84,11 +89,6 @@ BEGIN
         IF @ItemId5 IS NULL
             THROW 55646,N'Historical ItemId5 is not configured for this Site + Inventory Part.',1;
     END;
-
-    SELECT @LayoutId=LayoutId
-    FROM MES.ufn_FVN_LotNoLayout_Resolve(@SiteCode,@LotType,@RequestDate);
-    IF @LayoutId IS NULL
-        THROW 55647,N'No PUBLISHED internal LOT layout applies to this Site + LotType + production date.',1;
 
     DECLARE @LayoutMode varchar(12),@MaxLotLength int,@SegmentCount int,@TotalLength int;
     SELECT @LayoutMode=LayoutMode,@MaxLotLength=MaxLotLength
