@@ -53,7 +53,10 @@ namespace PCTP.Common
         {
             string lotNo;
             LotNoLayout layout = GetForMaterialLot(materialLotId, out lotNo, out gearCode);
-            return LotNoLayoutReader.Read(layout, lotNo);
+            LotNoParts parts = LotNoLayoutReader.Read(layout, lotNo);
+            if (!string.Equals(gearCode ?? string.Empty, parts.GearCode ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("GearCode snapshot không khớp segment GEAR của LayoutId=" + layout.LayoutId + ".");
+            return parts;
         }
 
         public LotNoLayout GetForLot(string siteCode, string partNo, string lotNo, out long materialLotId, out string gearCode)
