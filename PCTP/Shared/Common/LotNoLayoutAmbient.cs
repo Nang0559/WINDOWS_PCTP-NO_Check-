@@ -227,6 +227,45 @@ namespace PCTP.Common
             }
         }
 
+        /// <summary>
+        /// DATE+ITEM+SHIFT+GEAR key theo layout đang publish; chỉ fallback 13 ký tự khi chưa có catalog.
+        /// Không dùng offset V1 khi catalog đã có nhưng không thể giải mã chuỗi.
+        /// </summary>
+        public static string GetGenealogyKey(string lotOrScan)
+        {
+            if (string.IsNullOrWhiteSpace(lotOrScan)) return lotOrScan;
+            LotNoLayoutCatalog catalog = Current;
+            if (catalog != null && catalog.Count > 0)
+            {
+                LotScanResolution resolved = catalog.Resolve(lotOrScan);
+                if (resolved.Success)
+                {
+                    string key;
+                    if (catalog.TryGetGenealogyKey(resolved.LotNo, out key)) return key;
+                    throw new FormatException("Layout LOT không đủ segment DATE/ITEM/SHIFT/GEAR để tạo khóa phả hệ.");
+                }
+                string dynamicKey;
+                if (catalog.TryGetGenealogyKey(lotOrScan, out dynamicKey)) return dynamicKey;
+                throw new FormatException("Không thể tạo khóa phả hệ theo Layout LOT hiện hành.");
+            }
+            string value = lotOrScan.Trim();
+            return value.Length <= 13 ? value : value.Substring(0, 13);
+        }
+
+        /// <summary>Gear theo segment GEAR; fallback ký tự V1 chỉ khi chưa có catalog layout.</summary>
+        public static string GetGearCode(string lotOrKey)
+        {
+            if (string.IsNullOrWhiteSpace(lotOrKey)) return string.Empty;
+            LotNoLayoutCatalog catalog = Current;
+            if (catalog != null && catalog.Count > 0)
+            {
+                string gear;
+                if (catalog.TryGetGearFromPrefix(lotOrKey, out gear)) return gear;
+                throw new FormatException("Không thể đọc Gear theo Layout LOT hiện hành.");
+            }
+            return LotCodeHelper.GetGearFromKey(lotOrKey.Trim());
+        }
+
         /// <summary>true nếu catalog hiện tại nhận ra chuỗi (LOT trần hoặc tem) một cách tất định.</summary>
         public static bool TryResolve(string scan, out LotScanResolution resolution)
         {
