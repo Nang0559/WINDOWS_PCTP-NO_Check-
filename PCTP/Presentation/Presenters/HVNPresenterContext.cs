@@ -424,23 +424,44 @@ namespace PCTP.Presentation.Presenters
             // which probes the legacy snapshot table.
             RunOnUi(() =>
             {
-                View.SetupPhieuButtons(false, false, false, false, false, false, false);
-                // A scanner-capable machine continues in the MES session execution form
-                // (scan / preflight / confirm); a pure View machine only gets the exit button.
-                if (IsMayBanQR) View.ConfigureDeliverySessionExecutionActionBar();
-                else View.ConfigureDeliverySessionViewActionBar();
+                // Keep the familiar toolbar (DOC QRCODE, Kiểm tra ghép LOT, In phiếu, In ghép/tách lot).
+                // Only the legacy write actions (Cập Nhập Kho, Hoàn Thành, Lấy lại lot) stay hidden: the
+                // session form owns scan / preflight / confirm. DOC QRCODE opens that form on a scanner machine.
+                SetupSessionToolbar(showOpenSession: !IsMayBanQR);
             });
+        }
+
+        /// <summary>
+        /// Toolbar for MES session mode = the old toolbar minus the legacy write actions.
+        /// Ghép LOT / print buttons read the persisted session, never the hostname TMP tables.
+        /// </summary>
+        private void SetupSessionToolbar(bool showOpenSession)
+        {
+            View.SetupPhieuButtons(
+                showCapNhapKho: false,
+                showKiemTraMaNG: false,
+                showGhepLot: true,
+                showDocQRCode: IsMayBanQR,
+                showLayLaiLot: false,
+                showStop: false,
+                showHangThieuCaNgay: false,
+                showOpenSession: showOpenSession);
+        }
+
+        /// <summary>Set by PhieuPresenter: opens the persisted MES session scan/confirm form.</summary>
+        internal Action OpenDeliverySessionExecution { get; set; }
+
+        /// <summary>True while the screen is bound to a persisted MES delivery session.</summary>
+        internal bool IsDeliverySessionBound
+        {
+            get { return IsMesSessionExecutionMode || ActiveDeliverySessionView != null || ActiveDeliveryExecutionSession != null; }
         }
 
         internal void SetupPhieuButtonsDefault(bool showCapNhapKho = false, bool showKiemTraMaNG = false, bool showLayLaiLot = false, bool showStop = false)
         {
             if (IsMesSessionExecutionMode)
             {
-                RunOnUi(() =>
-                {
-                    View.SetupPhieuButtons(false, false, false, false, false, false, false);
-                    View.ConfigureDeliverySessionExecutionActionBar();
-                });
+                RunOnUi(() => SetupSessionToolbar(showOpenSession: false));
                 return;
             }
             bool coMaNG = showKiemTraMaNG || PhieuSvc.CheckCoMaNG();

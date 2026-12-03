@@ -43,6 +43,14 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
+            // MES session mode: DOC QRCODE keeps its familiar place on the toolbar but opens the
+            // persisted session scan form (FCC tem + customer tem) instead of writing legacy DOCQR.
+            if (_c.IsDeliverySessionBound && _c.OpenDeliverySessionExecution != null)
+            {
+                _c.OpenDeliverySessionExecution();
+                return;
+            }
+
             // DOCQRCODE/TMP luôn là source of truth khi đã có phiên QR.
             // Không được lấy ngày/nhà máy/giờ hiện tại trên UI để mở lại một
             // phiên đang tồn tại. Trường hợp điển hình: TMP/DOCQRCODE đang là

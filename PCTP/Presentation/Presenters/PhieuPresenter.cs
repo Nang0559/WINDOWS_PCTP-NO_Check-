@@ -45,6 +45,7 @@ namespace PCTP.Presentation.Presenters
             _c = context; _v = _c.PhieuView; var v = _v;
             v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited; v.DeliverySessionViewRequested += OnDeliverySessionViewRequested;
             _c.Bus.Subscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Subscribe<TinhTongCompletedEvent>(OnTinhTongCompleted);
+            _c.OpenDeliverySessionExecution = () => OnDeliverySessionViewRequested(this, EventArgs.Empty);
         }
         private void OnDeliverySessionViewRequested(object sender, EventArgs e)
         {
@@ -325,7 +326,15 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnInGhepLot(object sender, EventArgs e) { var selectedRows = _v.GetSelectedGhepLotRows(); DataTable reportData = null; _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Any() ? selectedRows : null, Environment.MachineName), "Đang tổng hợp dữ liệu ghép LOT..."); if (reportData != null) new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog(); }
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
-        private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() => { DataTable dt = _c.PhieuSvc.LoadGhepLot(); _c.UiContext.Post(_ => _v.BindGhepLot(dt), null); }, "Đang kiểm tra ghép LOT...");
+        private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
+        {
+            // Session mode: the legacy TMP/IFS tables are not populated, so derive ghép LOT from the session itself.
+            DeliverySessionContext session = _c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView;
+            DataTable dt = _c.IsDeliverySessionBound && session != null
+                ? _c.PhieuSvc.LoadDeliverySessionGhepLot(session)
+                : _c.PhieuSvc.LoadGhepLot();
+            _c.UiContext.Post(_ => _v.BindGhepLot(dt), null);
+        }, "Đang kiểm tra ghép LOT...");
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
         private void OnHoanThanh(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
         {

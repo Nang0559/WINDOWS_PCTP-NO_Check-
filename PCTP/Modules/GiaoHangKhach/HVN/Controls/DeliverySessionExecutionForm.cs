@@ -14,9 +14,27 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private readonly IPhieuService _service;
         private readonly DeliverySessionContext _session;
         private readonly DataGridView _lines = new DataGridView();
-        private readonly TextBox _qr = new TextBox();
-        private readonly NumericUpDown _qty = new NumericUpDown();
+        private readonly TextBox _fcc = new TextBox();
+        private readonly TextBox _customer = new TextBox();
+        private readonly TextBox _qty = new TextBox();
         private readonly Label _status = new Label();
+
+        // Cột hiển thị (theo thứ tự) và tiêu đề; mọi cột khác của read model (SourcePayload, Id kỹ thuật...) bị ẩn.
+        private static readonly string[,] GridColumns =
+        {
+            { "DeliveryHour", "Giờ giao", "70" },
+            { "CustomerPartNo", "Mã hàng khách", "150" },
+            { "FactoryPartNo", "Mã FCC", "150" },
+            { "Description", "Tên hàng", "200" },
+            { "RequiredQty", "SL cần giao", "90" },
+            { "AllocatedQty", "SL đã phân bổ", "100" },
+            { "ShippedQty", "SL đã giao", "90" },
+            { "QrCount", "Số tem", "60" },
+            { "ScannedQty", "SL theo tem", "90" },
+            { "LotNo", "LOT", "220" },
+            { "LocationNo", "Vị trí", "120" },
+            { "LineStatus", "Trạng thái", "90" }
+        };
 
         public DeliverySessionExecutionForm(IPhieuService service, DeliverySessionContext session, DataTable readModel)
         {
@@ -34,31 +52,56 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _lines.MultiSelect = false;
             _lines.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             _lines.AutoGenerateColumns = true;
+            _lines.RowHeadersVisible = false;
             _lines.DataSource = readModel;
-            _lines.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
+            ApplyGridLayout();
 
-            var top = new Panel { Dock = DockStyle.Top, Height = 88, Padding = new Padding(8) };
-            top.Controls.Add(new Label { Text = "QR payload:", Left = 8, Top = 12, Width = 85 });
-            _qr.Left = 95; _qr.Top = 8; _qr.Width = 520; _qr.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
-            top.Controls.Add(_qr);
+            var top = new Panel { Dock = DockStyle.Top, Height = 124, Padding = new Padding(8) };
+            top.Controls.Add(new Label { Text = "Tem FCC:", Left = 8, Top = 12, Width = 85 });
+            _fcc.Left = 95; _fcc.Top = 8; _fcc.Width = 520; _fcc.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            top.Controls.Add(_fcc);
+            top.Controls.Add(new Label { Text = "Tem khách:", Left = 8, Top = 42, Width = 85 });
+            _customer.Left = 95; _customer.Top = 38; _customer.Width = 520; _customer.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            top.Controls.Add(_customer);
             top.Controls.Add(new Label { Text = "Scan Qty:", Left = 630, Top = 12, Width = 70 });
-            _qty.Left = 700; _qty.Top = 8; _qty.Width = 100; _qty.DecimalPlaces = 3; _qty.Minimum = 0.001M; _qty.Maximum = 1000000M; _qty.Value = 1M;
+            _qty.Left = 700; _qty.Top = 8; _qty.Width = 100;
             top.Controls.Add(_qty);
-            var scan = new Button { Text = "Scan + FIFO Allocate", Left = 810, Top = 7, Width = 180, Height = 30 };
+            top.Controls.Add(new Label { Text = "(trống = theo tem)", Left = 810, Top = 12, Width = 160 });
+            var scan = new Button { Text = "Quét cặp tem + phân bổ", Left = 630, Top = 36, Width = 190, Height = 28 };
             scan.Click += ScanClick; top.Controls.Add(scan);
-            var preflight = new Button { Text = "Preflight", Left = 95, Top = 48, Width = 120, Height = 28 };
+            // Bộ nút giữ như màn hình cũ: Preflight / Confirm Post / Hủy phiên / Đóng.
+            var preflight = new Button { Text = "Preflight", Left = 95, Top = 80, Width = 120, Height = 28 };
             preflight.Click += PreflightClick; top.Controls.Add(preflight);
-            var confirm = new Button { Text = "Confirm & Post", Left = 225, Top = 48, Width = 150, Height = 28 };
+            var confirm = new Button { Text = "Confirm && Post", Left = 225, Top = 80, Width = 150, Height = 28 };
             confirm.Click += ConfirmClick; top.Controls.Add(confirm);
-            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 48, Width = 110, Height = 28 };
+            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 80, Width = 110, Height = 28 };
             cancelSession.Click += CancelSessionClick; top.Controls.Add(cancelSession);
-            var close = new Button { Text = "Đóng", Left = 505, Top = 48, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
+            var close = new Button { Text = "Đóng", Left = 505, Top = 80, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
             top.Controls.Add(close);
-            _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8); _status.Text = "Chọn dòng đơn, nhập QR và số lượng tem.";
+            _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8);
+            _status.Text = "Chọn dòng đơn, quét tem FCC rồi tem khách (Enter để chuyển ô / quét).";
             Controls.Add(_lines); Controls.Add(top); Controls.Add(_status);
             CancelButton = close;
-            _qr.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ScanClick(s, EventArgs.Empty); } };
-            if (_lines.Columns.Contains("DeliverySessionLineId")) _lines.Columns["DeliverySessionLineId"].Visible = false;
+            _fcc.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _customer.Focus(); } };
+            _customer.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ScanClick(s, EventArgs.Empty); } };
+            Shown += (s, e) => _fcc.Focus();
+        }
+
+        /// <summary>Chỉ hiện các cột nghiệp vụ, đặt tiêu đề tiếng Việt, ẩn payload JSON thô và các Id kỹ thuật.</summary>
+        private void ApplyGridLayout()
+        {
+            foreach (DataGridViewColumn column in _lines.Columns) column.Visible = false;
+            int order = 0;
+            for (int i = 0; i < GridColumns.GetLength(0); i++)
+            {
+                if (!_lines.Columns.Contains(GridColumns[i, 0])) continue;
+                DataGridViewColumn column = _lines.Columns[GridColumns[i, 0]];
+                column.Visible = true;
+                column.HeaderText = GridColumns[i, 1];
+                column.Width = int.Parse(GridColumns[i, 2]);
+                column.DisplayIndex = order++;
+            }
+            _lines.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
         }
 
         private long SelectedLineId()
@@ -75,16 +118,28 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         {
             try
             {
-                string qr = _qr.Text.Trim();
-                if (qr.Length == 0) throw new InvalidOperationException("QR payload không được rỗng.");
-                DataSet result = _service.ScanDeliverySession(_session, SelectedLineId(), qr, _qty.Value,
+                string fcc = _fcc.Text.Trim();
+                string customer = _customer.Text.Trim();
+                if (fcc.Length == 0) { _fcc.Focus(); throw new InvalidOperationException("Chưa quét tem FCC."); }
+                if (customer.Length == 0) { _customer.Focus(); throw new InvalidOperationException("Chưa quét tem khách hàng."); }
+                decimal? quantity = null;
+                if (_qty.Text.Trim().Length > 0)
+                {
+                    decimal parsed;
+                    if (!decimal.TryParse(_qty.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out parsed)
+                        && !decimal.TryParse(_qty.Text.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out parsed))
+                        throw new InvalidOperationException("Scan Qty không hợp lệ.");
+                    quantity = parsed;
+                }
+                DataSet result = _service.ScanDeliverySessionPair(_session, SelectedLineId(), fcc, customer, quantity,
                     AuthorizationGuard.ActorCode, Environment.MachineName);
                 string scanId = result != null && result.Tables.Count > 0 && result.Tables[0].Rows.Count > 0
                     && result.Tables[0].Columns.Contains("DeliveryScanId")
                     ? Convert.ToString(result.Tables[0].Rows[0]["DeliveryScanId"]) : "OK";
-                _status.Text = "Scan/Allocate thành công: " + scanId;
-                _qr.Clear();
+                _status.Text = "Tem FCC khớp tem khách, đã phân bổ: " + scanId;
+                _fcc.Clear(); _customer.Clear(); _qty.Clear();
                 ReloadReadModel();
+                _fcc.Focus();
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
@@ -155,8 +210,18 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private void ReloadReadModel()
         {
             DataTable table = _service.LoadDeliverySessionView(_session);
+            long selectedId = 0;
+            if (_lines.CurrentRow != null && _lines.Columns.Contains("DeliverySessionLineId"))
+                long.TryParse(Convert.ToString(_lines.CurrentRow.Cells["DeliverySessionLineId"].Value), out selectedId);
             _lines.DataSource = table;
-            if (_lines.Columns.Contains("DeliverySessionLineId")) _lines.Columns["DeliverySessionLineId"].Visible = false;
+            ApplyGridLayout();
+            if (selectedId > 0)
+                foreach (DataGridViewRow row in _lines.Rows)
+                    if (Convert.ToString(row.Cells["DeliverySessionLineId"].Value) == selectedId.ToString())
+                    {
+                        _lines.CurrentCell = row.Cells[_lines.Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index];
+                        break;
+                    }
         }
     }
 }

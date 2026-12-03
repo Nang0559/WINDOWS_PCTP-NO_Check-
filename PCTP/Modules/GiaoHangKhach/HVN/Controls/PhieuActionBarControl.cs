@@ -91,7 +91,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigureNormal(string ghepLotCaption, bool showCapNhapKho, bool showKiemTraMaNG,
             bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop,
-            bool showHangThieuCaNgay, DevExpress.Utils.ImageCollection imageCollection)
+            bool showHangThieuCaNgay, DevExpress.Utils.ImageCollection imageCollection, bool showOpenSession = true)
         {
             if (!IsPanelUsable()) return;
             Clear();
@@ -103,7 +103,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(0, new WindowsUISeparator());
             if (showDocQRCode)
                 _panel.Buttons.Insert(0, CreateButton("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode));
-            Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+            // In MES session mode DOC QRCODE itself opens the session scan form; a second entry would only confuse.
+            if (showOpenSession)
+                Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
             if (showLayLaiLot)
                 _panel.Buttons.Insert(0, CreateButton("Lấy Lại Lot", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.LayLaiLot));
             if (showGhepLot)

@@ -401,6 +401,7 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/OrderLotMerger.cs" Link="Sut/OrderLotMerger.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnGearQuantityValidator.cs" Link="Sut/YmvnGearQuantityValidator.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/CustomerLabelSpec.cs" Link="Sut/CustomerLabelSpec.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryLabelPairComparer.cs" Link="Sut/DeliveryLabelPairComparer.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnPrintHelpers.cs" Link="Sut/YmvnPrintHelpers.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/StockMovementService.cs" Link="Sut/StockMovementService.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/QuarantineReleaseService.cs" Link="Sut/QuarantineReleaseService.cs" />

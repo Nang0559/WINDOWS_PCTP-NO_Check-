@@ -159,6 +159,89 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 partNo, lotNo, orderNo, pairing);
         }
 
+        public DataSet ScanDeliverySessionPair(DeliverySessionContext session, long lineId, string fccPayload, string customerPayload,
+            decimal? quantity, string actor, string stationCode = null)
+        {
+            DemandShippingSite("EDIT");
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            if (string.IsNullOrWhiteSpace(fccPayload)) throw new InvalidOperationException("Chưa quét tem FCC.");
+            if (string.IsNullOrWhiteSpace(customerPayload)) throw new InvalidOperationException("Chưa quét tem khách hàng.");
+            fccPayload = fccPayload.Trim();
+            customerPayload = customerPayload.Trim();
+
+            // 1) Đối chiếu hai tem với nhau, chỉ theo định nghĩa tem của khách (Delivery.Labels).
+            DeliveryLabelPairResult pair;
+            string pairError;
+            if (!DeliveryLabelPairComparer.TryCompare(_cfg.Delivery == null ? null : _cfg.Delivery.Labels,
+                    fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
+                throw new InvalidOperationException(pairError);
+
+            decimal scanQty = quantity ?? (pair.Qty.HasValue ? pair.Qty.Value : 0m);
+            if (scanQty <= 0) throw new InvalidOperationException("Không xác định được số lượng: nhập Scan Qty hoặc dùng tem có Qty.");
+
+            // 2) Tem khách phải khớp dòng đơn đã chọn (mã khách, số lượng còn lại, Qty trên tem).
+            ParsedLabel customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty);
+
+            // 3) Mã nhà máy trên tem FCC phải thuộc dòng đơn đã chọn (FactoryPartNo/PartNo do IFS cross-reference nạp vào session).
+            DataTable lines = _deliverySessionRepository.LoadLine(session.DeliverySessionId, lineId);
+            if (lines == null || lines.Rows.Count == 0)
+                throw new InvalidOperationException("Không tìm thấy dòng đơn đang hoạt động đã chọn trong Delivery Session.");
+            string fccPart = NormalizePartNo(pair.Fcc.Get(LabelKey.PartNo));
+            bool fccPartMatches = false;
+            foreach (string column in new[] { "FactoryPartNo", "PartNo" })
+            {
+                if (!lines.Columns.Contains(column) || lines.Rows[0][column] == DBNull.Value) continue;
+                if (string.Equals(NormalizePartNo(Convert.ToString(lines.Rows[0][column], CultureInfo.InvariantCulture)), fccPart, StringComparison.OrdinalIgnoreCase))
+                {
+                    fccPartMatches = true;
+                    break;
+                }
+            }
+            if (!fccPartMatches)
+                throw new InvalidOperationException("Mã FCC trên tem [" + fccPart + "] không thuộc dòng đơn đã chọn.");
+
+            string pairing = customer.EffectivePairing;
+            string lotNo = null;
+            string orderNo = null;
+            if (pairing == LabelPairing.PoPart)
+            {
+                // PO_PART: tem khách định danh theo PO, SQL phân bổ LOT theo FIFO; LOT trên tem FCC đã được kiểm hợp lệ ở bước 1.
+                orderNo = customer.Get(LabelKey.OrderNo);
+            }
+            else
+            {
+                lotNo = pair.LotNo;
+                if (LotCodeHelper.ClassifyLotKey(lotNo) == LotKeyKind.Unknown)
+                    throw new InvalidOperationException("LOT trên tem FCC không có khóa 13/20 ký tự hợp lệ để allocation MES so khớp.");
+            }
+
+            // QR dùng để chống quét trùng là tem FCC (định danh thùng vật lý), không phải tem khách.
+            return _deliverySessionRepository.ScanAndAllocate(session, lineId, fccPayload, scanQty, actor, stationCode,
+                customer.Get(LabelKey.PartNo), lotNo, orderNo, pairing);
+        }
+
+        public DataTable LoadDeliverySessionGhepLot(DeliverySessionContext session)
+        {
+            DataTable readModel = LoadDeliverySessionView(session);
+            var result = new DataTable("MESDeliverySessionGhepLot");
+            result.Columns.Add("MH", typeof(string));
+            result.Columns.Add("GG", typeof(string));
+            result.Columns.Add("LG", typeof(string));
+            foreach (DataRow row in readModel.Rows)
+            {
+                if (!readModel.Columns.Contains("DeliverySessionLineId") || row.IsNull("DeliverySessionLineId")) continue;
+                string lots = readModel.Columns.Contains("LotNo") && !row.IsNull("LotNo") ? Convert.ToString(row["LotNo"]) : string.Empty;
+                if (lots.IndexOf(',') < 0) continue; // chỉ dòng ghép từ nhiều LOT
+                DataRow r = result.NewRow();
+                r["MH"] = readModel.Columns.Contains("CustomerPartNo") ? Convert.ToString(row["CustomerPartNo"]) : string.Empty;
+                r["GG"] = readModel.Columns.Contains("DeliveryHour") && !row.IsNull("DeliveryHour") ? Convert.ToString(row["DeliveryHour"]) : string.Empty;
+                r["LG"] = lots;
+                result.Rows.Add(r);
+            }
+            return result;
+        }
+
         private static string NormalizePartNo(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return string.Empty;
