@@ -9,6 +9,19 @@ The following historical migrations contained executable `CREATE OR ALTER` state
 
 SQL Server 2014 or earlier is not supported by this package as currently designed: migrations 012 and later use SQL Server 2016 JSON functionality, and migrations 095/100/112/118 use `STRING_SPLIT`. Those features require SQL Server 2016 and database compatibility level 130. If the actual engine is older than 2016, the JSON and split logic must be rewritten; removing `CREATE OR ALTER` alone is insufficient.
 
+## SQL Server 2014 compatibility rule for migrations 163–165 and later LOT-layout work
+
+Migrations 163, 164 and 165 are maintained for SQL Server 2014. Their SQL must not use SQL Server 2016-only JSON functions (`OPENJSON`, `ISJSON`), `STRING_SPLIT`, or `CREATE OR ALTER`. Migration 165 accepts an XML segment document (`@SegmentsXml xml`) so its WinForms caller can save layouts without SQL Server JSON support. SQL Server 2014 supports `THROW`, `TRY_CONVERT`, `datetime2`, XML methods and the window functions used by these three migrations.
+
+For every new migration in this LOT-layout stream:
+- Declare the minimum tested SQL Server version in the header; target SQL Server 2014 unless the deployment baseline is deliberately raised.
+- Do not introduce `OPENJSON`, `ISJSON`, `STRING_SPLIT`, `STRING_AGG`, `CREATE OR ALTER`, or other post-2014 syntax.
+- Prefer typed parameters (including XML for structured segment collections) over requiring JSON parsing in SQL Server.
+- Use idempotent object/column/index/constraint guards, explicit prerequisite checks, and a migration-ledger write only after all changes succeed.
+- Use `GO` only as a client-side batch separator and run with an error-stopping batch-aware executor.
+
+**Scope warning:** this targeted compatibility does not make the entire historical FVN_PCTP migration package SQL Server 2014 compatible. Earlier migrations listed above still contain SQL Server 2016 dependencies (including JSON functions and `STRING_SPLIT`); do not infer that a fresh end-to-end deployment on SQL Server 2014 is supported without a separate package-wide compatibility project.
+
 ## Migration order
 
 Run one file at a time, in order:
