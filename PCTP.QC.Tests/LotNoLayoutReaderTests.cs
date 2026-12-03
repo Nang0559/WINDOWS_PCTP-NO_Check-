@@ -115,6 +115,23 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Legacy_suffix_helper_strips_only_the_exact_V1_printed_label_width()
+        {
+            const string v1Lot = "26080700748100851600";
+            const string v1Label = "2608070074810085160000120024";
+            Assert.Equal(v1Lot, LotCodeHelper.StripCounterAndQty(v1Label));
+            Assert.Equal(v1Lot, LotCodeHelper.StripCounterAndQty(v1Lot));
+        }
+
+        [Fact]
+        public void Legacy_suffix_helper_never_truncates_a_longer_layout_lot_by_length_alone()
+        {
+            const string v2Lot = "26080700748100851600VN";
+            Assert.Equal(v2Lot, LotCodeHelper.StripCounterAndQty(v2Lot));
+            Assert.Equal(v2Lot + "00120024", LotCodeHelper.StripCounterAndQty(v2Lot + "00120024"));
+        }
+
+        [Fact]
         public void LotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot()
         {
             var layout = V1();
