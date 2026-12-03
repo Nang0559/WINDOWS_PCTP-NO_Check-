@@ -40,6 +40,8 @@ namespace PCTP.QC.Tests
             Assert.Equal("0", parts.GearCode);
             Assert.Equal("085", parts.LineCode);
             Assert.Equal("1600", parts.MachineCode);
+            Assert.Equal("0", LotCodeHelper.GetGearFromKey("26080700748100851600", V1()));
+            Assert.Equal("2608070074810", LotCodeHelper.GetGenealogyKey("26080700748100851600", V1()));
         }
 
         [Fact]
@@ -62,6 +64,7 @@ namespace PCTP.QC.Tests
             Assert.Equal("1", parts.ShiftCode);
             Assert.Equal("085", parts.LineCode);
             Assert.Equal("1600", parts.MachineCode);
+            Assert.True(LotCodeHelper.AreLotKeysEquivalent("26080700748100851600", V1(), "26080700748010851600", layout));
         }
 
         [Fact]
