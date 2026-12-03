@@ -1231,4 +1231,4 @@ Apply after 169, 170 and 171. Repairs only the LOT predicate in `MES.usp_FVN_Del
 - The optional printed-label suffix is accepted only when it is exactly eight numeric characters (Counter(4)+Quantity(4)). Arbitrary extra characters, a partial segment, or a nonnumeric suffix no longer match.
 - SQL uses `DATALENGTH()/2` for strict nvarchar length checks; this avoids SQL Server's trailing-space behavior and does not assume every LOT is 20 characters.
 
-The migration requires the layout-aware scan predicate installed by 166 and writes its ledger row only after the procedure definition passes post-checks. For the current recovery state with migrations through 169 recorded, apply 170, then 171, then 172. Do not rerun 163, 164 or 166.
+The migration requires the layout-aware scan predicate installed by 166 and writes its ledger row only after the procedure definition passes post-checks. For the current recovery state with migrations through 169 recorded, apply 170, then 171, then 172. Do not rerun 163, 164 or 166. The manual `pctp-mes-migration-chain` workflow still defaults to `stop_at=169`; set `stop_at=172` when dispatching it to include this migration.
