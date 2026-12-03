@@ -49,6 +49,13 @@ namespace PCTP.Common
             return GetByLayoutId(layoutId);
         }
 
+        public LotNoParts ReadForMaterialLot(long materialLotId, out string gearCode)
+        {
+            string lotNo;
+            LotNoLayout layout = GetForMaterialLot(materialLotId, out lotNo, out gearCode);
+            return LotNoLayoutReader.Read(layout, lotNo);
+        }
+
         public LotNoLayout GetForLot(string siteCode, string partNo, string lotNo, out long materialLotId, out string gearCode)
         {
             materialLotId = 0;
