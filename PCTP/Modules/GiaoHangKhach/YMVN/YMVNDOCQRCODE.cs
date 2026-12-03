@@ -510,10 +510,10 @@ namespace PCTP.YMN
                                         if (LOTSLFCC.Length == 27)
                                         {
 
-                                            LOTFCC = LOTSLFCC.Substring(0, 13);
+                                            LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
                                             //int PartCode = int.Parse(LOTFCC.Substring(6, 5));
                                             //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                            //Gear = int.Parse(LOTSLFCC.Substring(12, 1));
+                                            //Gear = int.Parse(PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC));
                                             //if (Gear == 0)
                                             //{
                                             //    LOTFCC = LOTFCC;
@@ -530,10 +530,10 @@ namespace PCTP.YMN
                                         {
                                             if (LOTSLFCC.Length == 28)
                                             {
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
+                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
                                                 int PartCode = int.Parse(LOTFCC.Substring(6, 5));
                                                 //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                                Gear = int.Parse(LOTSLFCC.Substring(12, 1));
+                                                Gear = int.Parse(PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC));
                                                 //if (Gear == 0)
                                                 //{
                                                 //    LOTFCC = LOTFCC;
@@ -549,10 +549,10 @@ namespace PCTP.YMN
                                             else
                                                 if (kt > 29)
                                             {
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
+                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
                                             }
                                             else
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
+                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
 
                                         }
                                     }
