@@ -109,8 +109,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 var likes = new List<string>();
                 for (int i = 0; i < lotKeys.Count; i++)
                 {
+                    // Giữ nguyên full canonical LOT (bao gồm PLANT/segment V2); không rút về genealogy key,
+                    // vì các segment trong layout mới có thể không nằm liền nhau trong LOT.
                     string key = LotCodeHelper.GetSearchKey(lotKeys[i]);
-                    key = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(key);
                     string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
                     likes.Add("SH.LotNo LIKE @LotKey" + i);
                     sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));
