@@ -386,11 +386,9 @@ ORDER BY NGAYNHAP DESC;";
         {
             if (lots == null || lots.Count == 0) return new DataTable();
 
-            // Hai chuẩn LOT cùng tồn tại (xem LotCodeHelper.AreLotKeysEquivalent):
-            //  - Chuẩn mới 20 ký tự: khớp CHÍNH XÁC khóa 20 ký tự; dòng STOCKTP cũ ngắn hơn 20 ký tự
-            //    được khớp theo 13 ký tự đầu.
-            //  - Chuẩn cũ 13 ký tự (mã gốc): khớp theo tiền tố 13 ký tự, có thể trả về NHIỀU LOT vật lý
-            //    (người gọi phải chọn đúng một LOT trước khi ghi).
+            // LOT GENERATED được chuẩn hóa theo Layout đã publish; V1 hiện có canonical key 20 ký tự.
+            // Khóa phả hệ DATE+ITEM+SHIFT+GEAR chỉ dùng tương thích với dòng legacy ngắn hơn canonical LOT.
+            // LOT EXTERNAL giữ nguyên chuỗi và không bị cắt theo độ dài V1.
             var parameters = new List<SqlParameter>();
             var conditions = new List<string>();
             for (int i = 0; i < lots.Count; i++)
