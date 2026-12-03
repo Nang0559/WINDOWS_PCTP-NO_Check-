@@ -269,8 +269,8 @@ N'AND
 
     IF @ConfiguredScan IS NULL
        OR CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
-       OR CHARINDEX(N'LEFT(l.LotNo,13)',@ConfiguredScan)>0
-       OR CHARINDEX(N'LEFT(l.LotNo,20)',@ConfiguredScan)>0
+       OR CHARINDEX(N'LEFT(l.LotNo,'+N'13)',@ConfiguredScan)>0
+       OR CHARINDEX(N'LEFT(l.LotNo,'+N'20)',@ConfiguredScan)>0
         THROW 55709,N'Post-check failed: delivery scan still has fixed LOT offsets or lacks layout reader.',1;
 
     IF @LabelBuild IS NULL OR CHARINDEX(N'DECLARE @Lot nvarchar(120)',@LabelBuild)=0
