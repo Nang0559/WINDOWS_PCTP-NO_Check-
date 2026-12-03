@@ -109,6 +109,12 @@ INSERT dbo.B20ITEM(Id,code) VALUES(1,N'QC-QR-EXACT-PART');");
 
     private static async Task DeployProcedureAsync(SqlConnection connection)
     {
+        // The checked-in production candidate is ALTER PROC, while the disposable G3 database is empty.
+        // Create only a temporary stub when absent; the source batch below immediately replaces it.
+        await ExecuteAsync(connection, @"
+IF OBJECT_ID(N'dbo.Usp_Qrcode_Take_Lot2405', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE dbo.Usp_Qrcode_Take_Lot2405 AS RETURN 0;');");
+
         var path = Path.Combine(AppContext.BaseDirectory, "Usp_Qrcode_Take_Lot2405.sql");
         if (!File.Exists(path))
             throw new FileNotFoundException("Production SQL procedure source was not copied to the integration output.", path);
