@@ -165,7 +165,6 @@ N'AND
                   FROM MES.FVN_MaterialLot mlKey
                   WHERE mlKey.MaterialLotId=l.MaterialLotId
                     AND mlKey.LotLayoutId IS NOT NULL
-                    AND LEN(@ParsedLotNo)<=LEN(l.LotNo)
                     AND EXISTS
                     (
                       SELECT 1
@@ -179,8 +178,8 @@ N'AND
                       FROM MES.FVN_LotNoLayoutSegment k
                       CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) p
                       WHERE k.LayoutId=mlKey.LotLayoutId
-                        AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
                         AND p.SegmentCode=k.SegmentCode
+                        AND p.StartPosition<=LEN(@ParsedLotNo)
                         AND p.StartPosition+p.SegmentLength-1>LEN(@ParsedLotNo)
                     )
                     AND NOT EXISTS
@@ -190,7 +189,6 @@ N'AND
                       CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) p
                       CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo) s
                       WHERE k.LayoutId=mlKey.LotLayoutId
-                        AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
                         AND p.SegmentCode=k.SegmentCode
                         AND s.SegmentCode=k.SegmentCode
                         AND p.StartPosition+p.SegmentLength-1<=LEN(@ParsedLotNo)
