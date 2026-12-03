@@ -451,6 +451,12 @@ namespace PCTP.Presentation.Presenters
         /// <summary>Set by PhieuPresenter: opens the persisted MES session scan/confirm form.</summary>
         internal Action OpenDeliverySessionExecution { get; set; }
 
+        /// <summary>Set by PhieuPresenter: resolves (or asks the user to pick) the MES session to scan into; null when cancelled.</summary>
+        internal Func<DeliverySessionContext> ResolveDeliveryExecutionSession { get; set; }
+
+        /// <summary>Set by DocQrPresenter: the old DOC QRCODE screen running on the MES session architecture.</summary>
+        internal SessionDocQrWorkflow SessionDocQr { get; set; }
+
         /// <summary>True while the screen is bound to a persisted MES delivery session.</summary>
         internal bool IsDeliverySessionBound
         {

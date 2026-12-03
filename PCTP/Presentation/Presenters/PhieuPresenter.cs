@@ -46,6 +46,45 @@ namespace PCTP.Presentation.Presenters
             v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited; v.DeliverySessionViewRequested += OnDeliverySessionViewRequested;
             _c.Bus.Subscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Subscribe<TinhTongCompletedEvent>(OnTinhTongCompleted);
             _c.OpenDeliverySessionExecution = () => OnDeliverySessionViewRequested(this, EventArgs.Empty);
+            _c.ResolveDeliveryExecutionSession = ResolveExecutionSession;
+        }
+        /// <summary>
+        /// Session to scan into: the active execution session, or one the user picks for the current date + MP/SP.
+        /// Shared by the modal execution form and the old DOC QRCODE screen. Null when cancelled / mismatched.
+        /// </summary>
+        private DeliverySessionContext ResolveExecutionSession()
+        {
+            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+            string mode = isSp ? "SP" : "MP";
+            if (_c.ActiveDeliveryExecutionSession == null && _c.ActiveDeliverySessionView != null)
+                _c.ActiveDeliveryExecutionSession = _c.ActiveDeliverySessionView;
+            DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
+            if (execution != null && (execution.SessionDate.Date != _v.SelectedDate.Date
+                || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase)))
+            {
+                // A changed date/category must not keep forcing an old session.
+                _c.ActiveDeliveryExecutionSession = null;
+                execution = null;
+            }
+            if (execution == null)
+            {
+                DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                var executionSelection = _v.PromptDeliverySession(executionSessions);
+                if (executionSelection == null) return null;
+                execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
+                    executionSelection.SiteCode, executionSelection.CustomerNo,
+                    executionSelection.DeliveryMode, executionSelection.SessionDate);
+                _c.ActiveDeliveryExecutionSession = execution;
+                _c.IsMesSessionExecutionMode = true;
+            }
+            if (execution.SessionDate.Date != _v.SelectedDate.Date
+                || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
+            {
+                _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
+                return null;
+            }
+            _c.IsMesSessionExecutionMode = true;
+            return execution;
         }
         private void OnDeliverySessionViewRequested(object sender, EventArgs e)
         {
@@ -55,36 +94,10 @@ namespace PCTP.Presentation.Presenters
             // first scan) enters the execution form too; it must not toggle back to the legacy loader.
             if (_c.IsBanQR || (_c.IsMayBanQR && _c.ActiveDeliverySessionView != null))
             {
-                if (_c.ActiveDeliveryExecutionSession == null && _c.ActiveDeliverySessionView != null)
-                    _c.ActiveDeliveryExecutionSession = _c.ActiveDeliverySessionView;
                 // QR station opens the persisted execution form. It does not
                 // route scan/confirm through legacy DOCQR/TMP or CapNhapKho.
-                DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
-                if (execution != null && (execution.SessionDate.Date != _v.SelectedDate.Date
-                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase)))
-                {
-                    // A changed date/category must not keep forcing an old session.
-                    _c.ActiveDeliveryExecutionSession = null;
-                    execution = null;
-                }
-                if (execution == null)
-                {
-                    DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
-                    var executionSelection = _v.PromptDeliverySession(executionSessions);
-                    if (executionSelection == null) return;
-                    execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
-                        executionSelection.SiteCode, executionSelection.CustomerNo,
-                        executionSelection.DeliveryMode, executionSelection.SessionDate);
-                    _c.ActiveDeliveryExecutionSession = execution;
-                    _c.IsMesSessionExecutionMode = true;
-                }
-                if (execution.SessionDate.Date != _v.SelectedDate.Date
-                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
-                {
-                    _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
-                    return;
-                }
-                _c.IsMesSessionExecutionMode = true;
+                DeliverySessionContext execution = ResolveExecutionSession();
+                if (execution == null) return;
                 DialogResult executionResult = _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
                 if (executionResult == DialogResult.OK)
                     _c.ActiveDeliveryExecutionSession = null; // confirmed; next open lists only OPEN/PREPARING
@@ -336,7 +349,18 @@ namespace PCTP.Presentation.Presenters
             _c.UiContext.Post(_ => _v.BindGhepLot(dt), null);
         }, "Đang kiểm tra ghép LOT...");
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
-        private void OnHoanThanh(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
+        private void OnHoanThanh(object sender, EventArgs e)
+        {
+            // MES session mode: Hoàn Thành on the old DOC QRCODE screen = session Preflight + Confirm & Post.
+            // Runs outside the wait form so the confirmation dialog is not covered by it.
+            if (_c.IsMesSessionExecutionMode && _c.SessionDocQr != null && _c.SessionDocQr.IsActive)
+            {
+                _c.SessionDocQr.Complete();
+                return;
+            }
+            HoanThanhLegacy();
+        }
+        private void HoanThanhLegacy() => _c.RunWithLoadingSync(() =>
         {
             if (_c.IsMesSessionExecutionMode)
             {

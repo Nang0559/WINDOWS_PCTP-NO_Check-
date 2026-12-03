@@ -33,6 +33,7 @@ namespace PCTP.Presentation.Presenters
             v.XoaDongQRClicked += OnXoaDongQR;
             v.XoaToanBoQRClicked += OnXoaToanBoQR;
             _c.Bus.Subscribe<QRScannedEvent>(OnQRScanned);
+            _c.SessionDocQr = new SessionDocQrWorkflow(_c);
         }
 
         private void OnDocQRCode(object sender, EventArgs e)
@@ -43,11 +44,16 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            // MES session mode: DOC QRCODE keeps its familiar place on the toolbar but opens the
-            // persisted session scan form (FCC tem + customer tem) instead of writing legacy DOCQR.
+            // MES session mode: DOC QRCODE opens the familiar DOC QR screen (one scan box, pair grid,
+            // Xóa dòng / Xóa toàn bộ / Hoàn thành) but every action runs on the persisted delivery session
+            // (pair scan -> preflight -> confirm). Nothing is written to legacy DOCQR/TMP.
             if (_c.IsDeliverySessionBound && _c.OpenDeliverySessionExecution != null)
             {
-                _c.OpenDeliverySessionExecution();
+                // YMVN has its own Hoàn Thành command (HoanThanhYMVNClicked); it keeps the modal session form.
+                if (_c.SessionDocQr != null && _c.ResolveDeliveryExecutionSession != null && !_c.Cfg.Delivery.CoHoanThanhYMVN)
+                    _c.SessionDocQr.Open();
+                else
+                    _c.OpenDeliverySessionExecution();
                 return;
             }
 
@@ -289,9 +295,15 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
+                // MES session: scan goes to the session pair flow, never to legacy DOCQR.
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive)
+                {
+                    _c.SessionDocQr.HandleScan(rawQr);
+                    return;
+                }
                 _v.ClearQRInput();
                 _c.RunOnUi(() => _c.PhieuView.ShowWarning(
-                    "Phiên này đang dùng MES Delivery Session. Scan bằng nút Mở MES Session; không ghi QR vào DOCQR legacy."));
+                    "Phiên này đang dùng MES Delivery Session. Bấm DOC QRCODE để mở lại màn hình đọc QR của session."));
                 return;
             }
 
@@ -454,7 +466,8 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
-                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive) _c.SessionDocQr.RemoveFocusedRow();
+                else _c.PhieuView.ShowWarning("Session đang chạy MES. Bấm DOC QRCODE để mở màn hình đọc QR của session.");
                 return;
             }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
@@ -469,7 +482,8 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
-                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive) _c.SessionDocQr.CancelAll();
+                else _c.PhieuView.ShowWarning("Session đang chạy MES. Bấm DOC QRCODE để mở màn hình đọc QR của session.");
                 return;
             }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)

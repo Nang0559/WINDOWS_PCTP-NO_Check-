@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLineResolver.cs" Link="DeliverySessionLineResolver.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" />
@@ -70,6 +71,7 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionOrderAdapter.cs" Link="DeliverySessionOrderAdapter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Presentation/Presenters/SessionDocQrWorkflow.cs" Link="SessionDocQrWorkflow.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Infrastructure/Repositories/SqlRepository.cs" Link="SqlRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/171_MES_GhepLotPrintProcedure.sql" Link="171_MES_GhepLotPrintProcedure.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/161_MES_DeliverySessionLifecycleHardening.sql" Link="161_MES_DeliverySessionLifecycleHardening.sql" CopyToOutputDirectory="PreserveNewest" />

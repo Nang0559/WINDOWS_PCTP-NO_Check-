@@ -224,6 +224,50 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 customer.Get(LabelKey.PartNo), lotNo, orderNo, pairing);
         }
 
+        /// <summary>
+        /// Màn hình đọc QR cũ không có bước chọn dòng đơn: suy dòng đơn của session từ cặp tem
+        /// (mã FCC, mã khách, số lượng còn lại) rồi dùng đúng đường scan của session (ScanDeliverySessionPair).
+        /// </summary>
+        public DataSet ScanDeliverySessionPairAuto(DeliverySessionContext session, string fccPayload, string customerPayload,
+            decimal? quantity, string actor, string stationCode = null)
+        {
+            ValidateDeliverySessionScope(session);
+            if (string.IsNullOrWhiteSpace(fccPayload)) throw new InvalidOperationException("Chưa quét tem FCC.");
+            if (string.IsNullOrWhiteSpace(customerPayload)) throw new InvalidOperationException("Chưa quét tem khách hàng.");
+            fccPayload = fccPayload.Trim();
+            customerPayload = customerPayload.Trim();
+
+            CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
+            DeliveryLabelPairResult pair;
+            string pairError;
+            if (!DeliveryLabelPairComparer.TryCompare(spec, fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
+                throw new InvalidOperationException(pairError);
+
+            decimal scanQty = quantity ?? (pair.Qty.HasValue ? pair.Qty.Value : 0m);
+            string customerPart = null;
+            ParsedLabel customerLabel;
+            string parseError;
+            if (spec != null && spec.HasFormats && !customerPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)
+                && spec.TryParse(customerPayload, out customerLabel, out parseError))
+                customerPart = customerLabel.Get(LabelKey.PartNo);
+
+            long lineId;
+            string pickError;
+            if (!DeliverySessionLineResolver.TryPick(LoadDeliverySessionView(session), pair.Fcc.Get(LabelKey.PartNo), customerPart,
+                    scanQty > 0 ? (decimal?)scanQty : null, out lineId, out pickError))
+                throw new InvalidOperationException(pickError);
+
+            return ScanDeliverySessionPair(session, lineId, fccPayload, customerPayload, quantity, actor, stationCode);
+        }
+
+        /// <summary>Các cặp tem đã scan của session, đúng schema lưới màn hình đọc QR cũ (STT, LOTFCC, MAHANGFCC, SLTEMFCC, LOTHVN, MAHANGHVN, SLTEMHVN, GIO, SUALOTHVN, STATUS).</summary>
+        public DataTable LoadDeliverySessionScanGrid(DeliverySessionContext session)
+        {
+            ValidateDeliverySessionScope(session);
+            if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.LoadScanGrid(session.DeliverySessionId);
+        }
+
         public DataTable LoadDeliverySessionGhepLot(DeliverySessionContext session)
         {
             DataTable readModel = LoadDeliverySessionView(session);
