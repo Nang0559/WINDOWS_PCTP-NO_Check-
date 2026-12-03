@@ -199,8 +199,8 @@ IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_MaterialLot_Lot
 IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ProductionLot_LotNoLayout')
  ALTER TABLE MES.FVN_ProductionLot ADD CONSTRAINT FK_FVN_ProductionLot_LotNoLayout FOREIGN KEY(LotLayoutId) REFERENCES MES.FVN_LotNoLayout(LayoutId);
 GO
-ALTER TABLE MES.FVN_MaterialLot ALTER COLUMN LotLayoutId bigint NOT NULL;
-ALTER TABLE MES.FVN_ProductionLot ALTER COLUMN LotLayoutId bigint NOT NULL;
+/* Keep the new columns nullable until migration 164 switches every canonical LOT writer.
+   This avoids breaking existing RAW/PACK/production insert paths during the compatibility phase. */
 GO
 INSERT MES.FVN_LotNoLayoutAudit(LayoutId,ActionCode,Actor,Detail)
 SELECT LayoutId,'SEED',N'MIGRATION-163',N'Published V1 compatibility layout seeded by migration 163.'
