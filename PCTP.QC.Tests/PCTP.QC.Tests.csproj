@@ -429,6 +429,7 @@
     <Compile Include="../PCTP/Shared/Common/LotContext.cs" Link="Sut/LotContext.cs" />
     <Compile Include="../PCTP/Shared/Common/MaterialLotContext.cs" Link="Sut/MaterialLotContext.cs" />
     <Compile Include="../PCTP/Shared/Common/LotStockKey.cs" Link="Sut/LotStockKey.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayoutAmbient.cs" Link="Sut/LotNoLayoutAmbient.cs" />
     <Compile Include="../PCTP/Shared/Common/SqlConnectionRetryPolicy.cs" Link="Sut/SqlConnectionRetryPolicy.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/BulkStockAdjustService.cs" Link="Sut/BulkStockAdjustService.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/IBulkStockAdjustService.cs" Link="Sut/IBulkStockAdjustService.cs" />

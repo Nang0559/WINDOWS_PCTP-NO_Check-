@@ -91,6 +91,8 @@ namespace PCTP.Common
             foreach (LotNoLayout layout in layouts)
             {
                 if (layout == null || layout.IsExternal) continue; // LOT ngoài là chuỗi mờ, không tách được
+                if (string.Equals(layout.Status, "DRAFT", StringComparison.OrdinalIgnoreCase)) continue; // DRAFT không rời MES
+                if (!layout.WasEverEffective) continue; // RETIRED trước hiệu lực: chưa từng sinh LOT, SQL resolver cũng bỏ qua
                 try { layout.Validate(); }
                 catch (InvalidOperationException) { continue; }
                 _layouts.Add(layout);

@@ -25,7 +25,30 @@ namespace PCTP.Common
         public string LayoutMode { get; set; }
         public DateTime EffectiveFrom { get; set; }
         public int MaxLotLength { get; set; }
+        /// <summary>DRAFT / PUBLISHED / RETIRED. Null (layout dựng trong code/test) được coi là PUBLISHED.</summary>
+        public string Status { get; set; }
+        /// <summary>Thời điểm RETIRE (UTC) nếu có; dùng để biết layout đã từng có hiệu lực hay chưa.</summary>
+        public DateTime? RetiredAtUtc { get; set; }
         public IList<LotNoLayoutSegment> Segments { get; set; } = new List<LotNoLayoutSegment>();
+
+        public bool IsRetired
+        {
+            get { return string.Equals(Status, "RETIRED", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        /// <summary>
+        /// false khi layout bị RETIRE trước ngày EffectiveFrom: nó chưa bao giờ sinh/nhận LOT nào, nên tra theo ngày
+        /// không được chọn nó (SQL resolver chỉ nhìn PUBLISHED nên cũng không bao giờ chọn nó). Gate retire ở SQL cấm
+        /// retire layout đang hiệu lực, vì vậy mọi layout RETIRED còn lại đều từng có hiệu lực.
+        /// </summary>
+        public bool WasEverEffective
+        {
+            get
+            {
+                if (!IsRetired || !RetiredAtUtc.HasValue) return true;
+                return RetiredAtUtc.Value.Date >= EffectiveFrom.Date;
+            }
+        }
 
         public bool IsExternal
         {

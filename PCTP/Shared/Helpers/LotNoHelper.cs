@@ -21,8 +21,9 @@ namespace PCTP.Shared.Helpers
         => PCTP.Common.LotCodeHelper.NormalizeLotForSlotDisplay(rawLotNo);
 
         /// <summary>
-        /// Khoá CHUẨN DUY NHẤT dùng để ghi/so khớp cột STOCKTP.LOT (20 ký tự đầu:
-        /// Date+ItemId+Shift+Gear+Line+Machine). Mọi nơi ghi vào STOCKTP hoặc so khớp
+        /// Khoá CHUẨN DUY NHẤT dùng để ghi/so khớp cột STOCKTP.LOT (V1: 20 ký tự đầu
+        /// Date+ItemId+Shift+Gear+Line+Machine; LOT theo layout mới được catalog layout nhận ra thì giữ nguyên
+        /// toàn bộ segment, gồm cả PLANT). Mọi nơi ghi vào STOCKTP hoặc so khớp
         /// với STOCKTP đều PHẢI gọi qua hàm này — KHÔNG tự Substring riêng.
         /// </summary>
         public static string GetStockTpKey(string rawLotNo)

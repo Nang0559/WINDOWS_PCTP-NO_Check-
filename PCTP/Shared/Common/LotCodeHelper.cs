@@ -65,7 +65,11 @@ namespace PCTP.Common
             // Counter/Qty. Never infer a suffix from "length > 20": a valid V2 LOT
             // may itself be 22+ characters and must remain intact. New callers must
             // use StripCounterAndQty(value, LotNoLayout) / LotContext.
+            // Khi catalog layout đã được cài (LotNoLayoutAmbient) và nhận ra chuỗi một cách tất định,
+            // dùng layout đó; ngược lại giữ quy tắc V1 bên dưới.
             string lot = fullLot.Trim();
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(lot, out resolved)) return resolved.LotNo;
             if (lot.Length == MIN_TOTAL_LEN)
                 return lot.Substring(0, LEN_HEAD_FIXED);
             return lot;
@@ -365,11 +369,16 @@ namespace PCTP.Common
             return LotKeyKind.Unknown;
         }
 
-        /// <summary>Khóa 20 ký tự (chuẩn mới). Trả về rỗng nếu chuỗi ngắn hơn 20.</summary>
+        /// <summary>
+        /// Khóa LOT đầy đủ. Catalog layout (LotNoLayoutAmbient) nhận ra chuỗi → LOT theo layout (giữ cả PLANT);
+        /// nếu không → khóa V1 20 ký tự đầu. Trả về rỗng nếu chuỗi ngắn hơn 20 và không khớp layout nào.
+        /// </summary>
         public static string GetFullKey(string lot)
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             return t.Length >= LEN_HEAD_FIXED ? t.Substring(0, LEN_HEAD_FIXED) : string.Empty;
         }
 
@@ -381,6 +390,31 @@ namespace PCTP.Common
             return t.Length >= LEN_LEGACY_KEY ? t.Substring(0, LEN_LEGACY_KEY) : string.Empty;
         }
 
+        /// <summary>
+        /// So khớp chặt theo độ dài LOT đã biết (lấy từ layout, ví dụ 22 khi V2 có PLANT): hai vế phải trùng
+        /// <paramref name="lotLength"/> ký tự đầu, nên PLANT không bị bỏ qua. <paramref name="lotLength"/> là số
+        /// nguyên do C# tính từ layout (không nhận chuỗi người dùng). Vế ngắn hơn lotLength vẫn so theo khóa 13 ký tự cũ.
+        /// </summary>
+        public static string BuildLotMatchSql(string columnExpr, string literalOrParam, int lotLength)
+        {
+            if (lotLength < LEN_LEGACY_KEY || lotLength > 120)
+                throw new ArgumentOutOfRangeException("lotLength");
+            string n = lotLength.ToString(CultureInfo.InvariantCulture);
+            return
+                "(" +
+                "  (LEN(" + columnExpr + ") >= " + n + " AND LEN(" + literalOrParam + ") >= " + n +
+                "   AND SUBSTRING(" + columnExpr + ",1," + n + ") = SUBSTRING(" + literalOrParam + ",1," + n + ")) " +
+                "  OR " +
+                "  ((LEN(" + columnExpr + ") < " + n + " OR LEN(" + literalOrParam + ") < " + n + ") " +
+                "   AND SUBSTRING(" + columnExpr + ",1," + LEN_LEGACY_KEY + ") = SUBSTRING(" + literalOrParam + ",1," + LEN_LEGACY_KEY + ")) " +
+                ")";
+        }
+
+        /// <summary>
+        /// V1: so khớp theo 20 ký tự đầu (lỏng nhưng không bao giờ bỏ sót cùng một LOT). LOT V2 dài hơn 20 ký tự
+        /// vẫn khớp đúng chính nó; chỉ có thể khớp thừa LOT khác chung 20 ký tự đầu (khác PLANT). Nơi cần chặt
+        /// dùng overload có lotLength lấy từ layout.
+        /// </summary>
         public static string BuildLotMatchSql(string columnExpr, string literalOrParam)
         {
             return
@@ -498,6 +532,8 @@ namespace PCTP.Common
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             switch (ClassifyLotKey(t))
             {
                 case LotKeyKind.Full20: return t.Substring(0, LEN_HEAD_FIXED);

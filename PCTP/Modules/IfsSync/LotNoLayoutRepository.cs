@@ -107,12 +107,14 @@ namespace PCTP.Modules.IfsSync
         {
             Demand(site, "EDIT");
             ExecuteSiteCommand("MES.usp_FVN_LotNoLayout_Publish", site, layoutId, actor);
+            PCTP.Common.LotNoLayoutAmbient.Refresh();
         }
 
         public void Retire(string site, long layoutId, string actor)
         {
             Demand(site, "EDIT");
             ExecuteSiteCommand("MES.usp_FVN_LotNoLayout_Retire", site, layoutId, actor);
+            PCTP.Common.LotNoLayoutAmbient.Refresh();
         }
 
         public void SavePlantCode(string site, string plantCode, bool active, string actor)

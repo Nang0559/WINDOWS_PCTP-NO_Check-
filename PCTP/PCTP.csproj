@@ -889,6 +889,8 @@
     <Compile Include="Shared\Common\MaterialLotContext.cs" />
     <Compile Include="Shared\Common\LotStockKey.cs" />
     <Compile Include="Shared\Common\LotNoLayoutProvider.cs" />
+    <Compile Include="Shared\Common\LotNoLayoutAmbient.cs" />
+    <Compile Include="Shared\Common\SqlLotLayoutSource.cs" />
     <Compile Include="Shared\Common\PhieuValueObject.cs" />
     <Compile Include="Shared\Common\SqlRepositoryBase.cs" />
     <Compile Include="Shared\Common\ISiteContext.cs" />
