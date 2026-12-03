@@ -1,6 +1,7 @@
 /*
  Migration 165: controlled lifecycle and authorization catalog for internal LOT layouts.
  Published layout versions are immutable. New versions can only take effect in the future.
+ SQL Server 2014 compatible; structured segment input uses XML, not SQL Server 2016 JSON functions.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
