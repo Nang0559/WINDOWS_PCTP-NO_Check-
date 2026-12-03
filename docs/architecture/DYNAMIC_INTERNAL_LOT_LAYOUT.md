@@ -51,9 +51,9 @@ Readers require the stored LayoutId. They must not infer a layout from the LOT t
 - All four LotTypes use the same layout metadata and reader framework. RAW/PACK may use an external/opaque layout and are not forced through the production LOT generator.
 - DB57 must not call MES procedures/functions or use a linked-server dependency. Future configuration must be replicated locally before DB57 can consume a new layout.
 
-## Cutover still required
+## Cutover and remaining compatibility work
 
-Migration 163 is the foundation, not the production cutover. Before publishing a layout that changes generated LOTs, implement and verify:
+Migrations 163-165 establish the metadata, dynamic production generator and administration surface. V1 remains the only seeded production layout and continues to generate the same 20-character LOT. Before publishing a layout that changes generated LOTs, complete and verify:
 
 1. Draft/preview/publish/retire procedures with MES permission MES.IFS_MAP_CENTER / EDIT, site scope, immutable published versions and audit.
 2. Dynamic source resolver and renderer in MES.usp_FVN_BuildProductionLotNo; change @LotNo from char(20) to nvarchar(120) and append a backward-compatible optional LotType/output metadata contract.
@@ -64,4 +64,10 @@ Migration 163 is the foundation, not the production cutover. Before publishing a
 7. Replicate published configuration to DB57 locally if that database is ever required to interpret a future layout; never call back to MES.
 8. Compare every existing WIP/FG LOT with the V1 inline reader and old accessors; execute SQL and C# tests before a future layout is published.
 
-Until these steps are complete, do not publish a V2 layout and do not deploy the migration expecting production LOT generation to change.
+Migration 164/165 now make a future V2 technically possible, but do not publish V2 until the remaining legacy consumers, SQL reports, DB57-local configuration strategy and end-to-end label/trace tests are complete. V1 remains the active baseline.
+
+## Implemented application surface
+
+- `PCTP/Shared/Common/LotNoLayoutProvider.cs` resolves `LotLayoutId` and `GearCode` from the canonical `MES.FVN_MaterialLot` row and caches the immutable layout by `LayoutId`.
+- `PCTP/Modules/IfsSync/FormLotNoLayoutAdmin.cs` is a separate internal LOT layout screen. It supports Site/LOT type selection, segment editing, draft save, sample LOT preview, publish/retire and Site PlantCode maintenance.
+- Menu entry: **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)**, permission `MES.LOT_NO_LAYOUT` with Site scope. It is intentionally separate from **Quy tắc mã LOT / Lô sản xuất**.
