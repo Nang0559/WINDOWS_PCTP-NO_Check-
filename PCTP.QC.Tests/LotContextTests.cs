@@ -249,5 +249,52 @@ namespace PCTP.QC.Tests
             };
             Assert.Equal(0, new LotNoLayoutCatalog(new[] { external }).Count);
         }
+
+        /// <summary>
+        /// Round-trip in -> quét: token tem sản xuất = LOT + counter(4) + qty(4) phải được parser trả lại đúng
+        /// LOT canonical / số lượng / mã hàng / ngày cho cả V1 (20), V2 (22, có PLANT) và V3 (28, Gear dời chỗ).
+        /// </summary>
+        [Fact]
+        public void Printed_production_label_round_trips_through_parser_for_V1_V2_and_V3()
+        {
+            var catalog = new LotNoLayoutCatalog(new[] { V1(), V2Plant22(), V3GearMoved28() });
+            string[] lots =
+            {
+                V1Lot,                                                                    // V1: 20
+                "27010500748100851600AB",                                                 // V2: 22
+                "280215" + "00748" + "4" + "1" + "085" + "1600" + "XY" + "DEPT01"          // V3: 28
+            };
+            string[] dates = { "07/08/2026", "05/01/2027", "15/02/2028" };
+
+            using (LotNoLayoutAmbient.Push(catalog))
+            {
+                for (int i = 0; i < lots.Length; i++)
+                {
+                    int qty = 100 + (i * 50);
+                    string printed = lots[i] + "0007" + qty.ToString("D4");
+                    var parsed = QRCodeParser.ParseQRCode(printed + ":22110-K2T-V000:" + dates[i] + ":" + qty);
+
+                    Assert.Equal(printed, parsed.RawLotNoSL);
+                    Assert.Equal(lots[i], parsed.LotNo);
+                    Assert.Equal(lots[i], parsed.RawLotNo);
+                    Assert.Equal("22110-K2T-V000", parsed.ItemCode);
+                    Assert.Equal(dates[i], parsed.NgaySX);
+                    Assert.Equal(qty, parsed.Quantity);
+                    Assert.Equal(8, printed.Length - parsed.LotNo.Length);
+                }
+            }
+        }
+
+        [Fact]
+        public void Catalog_present_but_token_unresolvable_fails_closed_instead_of_cutting_to_20()
+        {
+            var catalog = new LotNoLayoutCatalog(new[] { V1(), V2Plant22() });
+            using (LotNoLayoutAmbient.Push(catalog))
+            {
+                // 22 (V2 LOT) + 4 ký tự: không phải LOT trần cũng không phải LOT + counter(4) + qty(4).
+                Assert.Throws<FormatException>(() =>
+                    QRCodeParser.ParseQRCode("27010500748100851600AB0007:22110-K2T-V000:05/01/2027:1"));
+            }
+        }
     }
 }

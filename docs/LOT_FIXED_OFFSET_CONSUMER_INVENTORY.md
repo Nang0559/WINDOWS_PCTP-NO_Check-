@@ -1,0 +1,46 @@
+# Kiểm kê consumer LOT dùng offset cố định (V1)
+
+Cơ sở: commit `d23ae4225f42564a6736b3017b420166c97b36a0`. Kiểm kê bằng đọc mã và grep, **chưa** build Windows,
+chưa chạy QC đầy đủ, chưa chạy SQL Server. Danh sách này là điều kiện để đặt `LegacyConsumersMigrated = 1`
+(xem `SQL/FVN_PCTP/05_MES/Migrations/README.md`, cổng `THROW 55762`).
+
+Guard chống tái phát: `PCTP.QC.Tests/LotFixedOffsetRegressionGuardTests.cs` (chỉ ba file tương thích V1 bên dưới được giữ offset).
+
+## A. Đã chuyển sang layout (không còn offset cứng)
+
+| Nơi | Cách xử lý |
+|---|---|
+| `QRCodeParser.ParseQRCode` | `RawLotNoSL` = token in; `LotNo`/`RawLotNo` = LOT canonical theo catalog; có catalog mà không nhận diện được thì ném `FormatException` (fail-closed) |
+| `QRCodeParser.ParseTachLotQr` | Xác định hậu tố từ SL field 4; không còn nhánh giả định LOT 27 ký tự |
+| `QRCodeWorkflowAdapter` | Truyền `qr.LotNo` (đã canonical) vào `StockMovementRequest` |
+| `PhieuRepository` | `LotNoLayoutAmbient.GetGenealogyKey` thay `Substring(0, 13)` |
+| `YAMAHAQRCDE_SP` (nhánh đơn) | `GetGenealogyKey` + `GetGearCode`; không còn cắt 12 so với 13 |
+| `YMVNDOCQRCODE` (nhánh có catalog) | `GetGenealogyKey` + `GetGearCode` |
+| `DocQRScanEngine` (nhánh `layoutConfigured`) | `TryResolve`, lỗi rõ ràng khi không khớp layout |
+| `StockTPRepository.GetTonKhoTheoLot` | Độ dài so khớp lấy từ LOT canonical (`canonicalLength`), không cố định 20 |
+| Migration 166 | Sửa `MES.usp_FVN_Delivery_ScanAndAllocate` lúc deploy: bỏ `LEFT(l.LotNo,13/20)`, cài bộ đọc layout, post-check `THROW 55709` |
+
+## B. Còn offset, được phép (tương thích V1, chỉ chạy khi chưa có catalog)
+
+| Nơi | Ghi chú |
+|---|---|
+| `LotCodeHelper.StripCounterAndQty(string)`, `GetFullKey`, `BuildCandidateFinds`, `TryGetShiftFromLot`, `GetReliablePrefix` | Ưu tiên catalog; fallback V1. Caller mới phải dùng `LotContext` |
+| `LotNoLayoutAmbient.GetGenealogyKey` | Fallback 13 ký tự chỉ khi chưa có catalog |
+| `QRCodeParser.NormalizePrintedLotToken` | Nhánh V1 20/28 ký tự chỉ khi chưa có catalog |
+
+## C. Còn lại, cần quyết định hoặc xác nhận nghiệp vụ
+
+| Nơi | Vấn đề | Việc cần làm |
+|---|---|---|
+| `YAMAHAQRCDE_SP` nhánh ghép lô (`LOTSLFCC.Length == 22`, `Substring(1, 6)`, `LOT.Substring(7, 5)`) | Định dạng ghép lô đời cũ, offset cứng, không đi qua layout | Xác nhận khách còn dùng; nếu còn, chuyển sang `LotContext` + test với mẫu thật |
+| `YAMAHAQRCDE_SP` ~dòng 452-460 (`Substring(6, 5)`, `Substring(11, 2)`) | Áp lên **khóa phả hệ** đã chuẩn hóa (luôn DATE6+ITEM5+SHIFT1+GEAR1), nên đúng cho cả layout dời Gear; chỉ sai nếu độ dài segment DATE/ITEM/SHIFT/GEAR thay đổi | Ghi chú rủi ro; thêm test khi có layout đổi độ dài |
+| `YMVNDOCQRCODE` nhánh `LOTSLFCC.Length == 26` | Chỉ chạy khi chưa có catalog; `int.Parse(LOT.Substring(6, 5))` là validation ngầm | Xóa khi V2 publish, hoặc thay bằng `LotContext` |
+| `DocQRScanEngine.NormalizeLotFCC_HTN`, nhánh `!layoutConfigured` | Gọi `StripCounterAndQty(string)` (V1 fallback) | Chuyển sang `LotContext.ToLotKey` |
+| `ClassifyLotKey` / `LotKeyKind.Full20` | Tên và ngưỡng `>= 20` gây hiểu nhầm với LOT dài hơn 20 | Đổi tên hoặc ghi chú; callers đã resolve qua layout trước |
+| SQL: `LegacyCandidates/QR/Usp_Qrcode_gheplot.sql` (`LEFT(LOT, 20)`) | Chưa nằm trong chuỗi migration, vẫn khóa 20 | Quyết định bỏ hay migrate trước khi dùng |
+| SQL: migration 095, 100, 106, 119, 129 (`KeyLen` 20/13, `LEFT(...,20)`) | Migration lịch sử; chưa xác minh có bị 163-169 thay thế | Kiểm tra `OBJECT_DEFINITION` trên DB thật sau khi chạy 163-169 |
+
+## D. Không liên quan LOT
+
+`BulkStockSlotRepository` (`requestId.Substring(0, 12)`), `TraceReportExporter` (`Substring(0, 28)` cắt tên sheet),
+`PhieuNoHelper` (8 ký tự cuối chỉ để đặt tên số phiếu).
