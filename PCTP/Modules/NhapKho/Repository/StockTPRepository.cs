@@ -417,9 +417,7 @@ ORDER BY NGAYNHAP DESC;";
                     }
                 }
 
-                // STOCKTP sử dụng khóa LOT chuẩn 20 ký tự đầu tiên.
-                // Không dùng StripCounterAndQty tại điểm tra cứu vì LOT có thể có
-                // định dạng độ dài khác nhau nhưng cùng khóa 20 ký tự.
+                // Chuẩn hóa theo Layout LOT đã publish (có thể dài hơn 20); chỉ V1 mới là 20.
                 if (PCTP.Common.LotCodeHelper.ClassifyLotKey(lot) == PCTP.Common.LotKeyKind.Full20)
                     lot = PCTP.Common.LotCodeHelper.GetFullKey(lot);
 
@@ -430,9 +428,12 @@ ORDER BY NGAYNHAP DESC;";
                 switch (PCTP.Common.LotCodeHelper.ClassifyLotKey(lot))
                 {
                     case PCTP.Common.LotKeyKind.Full20:
-                        parameters.Add(new SqlParameter(exact, PCTP.Common.LotCodeHelper.GetFullKey(lot)));
-                        parameters.Add(new SqlParameter(like, EscapeLike(PCTP.Common.LotCodeHelper.GetLegacyKey(lot)) + "%"));
-                        conditions.Add($"(SUBSTRING(LTRIM(RTRIM(LOT)), 1, {PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED}) = {exact} OR (LEN(LTRIM(RTRIM(LOT))) < {PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED} AND LTRIM(RTRIM(LOT)) LIKE {like}))");
+                        string canonicalLot = PCTP.Common.LotCodeHelper.GetFullKey(lot);
+                        int canonicalLength = canonicalLot.Length;
+                        string legacyKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
+                        parameters.Add(new SqlParameter(exact, canonicalLot));
+                        parameters.Add(new SqlParameter(like, EscapeLike(legacyKey) + "%"));
+                        conditions.Add($"((LEN(LTRIM(RTRIM(LOT))) >= {canonicalLength} AND LEFT(LTRIM(RTRIM(LOT)), {canonicalLength}) = {exact}) OR (LEN(LTRIM(RTRIM(LOT))) < {canonicalLength} AND LTRIM(RTRIM(LOT)) LIKE {like}))");
                         break;
 
                     case PCTP.Common.LotKeyKind.Legacy13:
