@@ -25,14 +25,14 @@ CREATE TABLE #LayoutTotals
     VersionNo int NOT NULL,
     LayoutStatus nvarchar(20) NOT NULL,
     TotalLength int NOT NULL,
-    Signature nvarchar(max) NOT NULL
+    Signature nvarchar(1000) NOT NULL
 );
 
 INSERT #LayoutTotals(SiteCode,LotType,LayoutId,VersionNo,LayoutStatus,TotalLength,Signature)
 SELECT l.SiteCode,l.LotType,l.LayoutId,l.VersionNo,l.LayoutStatus,
        CONVERT(int,SUM(CONVERT(int,s.SegmentLength))) TotalLength,
        /* Same signature = same segment structure; equal-length layouts with the same signature are NOT ambiguous. */
-       CONVERT(nvarchar(max),STUFF((SELECT ','+s2.SegmentCode+':'+CONVERT(varchar(5),s2.SegmentLength)
+       CONVERT(nvarchar(1000),STUFF((SELECT ','+s2.SegmentCode+':'+CONVERT(varchar(5),s2.SegmentLength)
               FROM MES.FVN_LotNoLayoutSegment s2 WHERE s2.LayoutId=l.LayoutId ORDER BY s2.SequenceNo
               FOR XML PATH('')),1,1,'')) Signature
 FROM MES.FVN_LotNoLayout l
