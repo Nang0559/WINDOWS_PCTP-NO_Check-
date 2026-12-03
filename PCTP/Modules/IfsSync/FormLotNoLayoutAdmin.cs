@@ -181,12 +181,12 @@ namespace PCTP.Modules.IfsSync
             if (effective != null && effective != DBNull.Value) _effectiveFrom.DateTime = Convert.ToDateTime(effective);
             _maxLength.EditValue = Convert.ToInt32(_layoutView.GetFocusedRowCellValue("MaxLotLength"));
 
-            var rows = _segments.Clone();
+            var rows = CreateEmptySegments();
             foreach (DataRow row in _segments.Select("LayoutId=" + _layoutId.Value))
-                rows.ImportRow(row);
+                rows.Rows.Add(row["SequenceNo"], row["SegmentCode"], row["SegmentLength"], row["ValueSource"],
+                    row.IsNull("SourceParameter") ? (object)DBNull.Value : row["SourceParameter"],
+                    row.IsNull("FormatCode") ? (object)DBNull.Value : row["FormatCode"], row["IsRequired"]);
             _segmentGrid.DataSource = rows;
-            foreach (string hidden in new[] { "LayoutId", "LayoutSegmentId" })
-                if (_segmentView.Columns[hidden] != null) _segmentView.Columns[hidden].Visible = false;
             _segmentView.OptionsBehavior.Editable = string.Equals(_layoutStatus, "DRAFT", StringComparison.OrdinalIgnoreCase);
             SetStatus("LayoutId=" + _layoutId + " · " + _lotType.EditValue + " · V" +
                 Convert.ToString(_layoutView.GetFocusedRowCellValue("VersionNo")) + " · " + _layoutStatus, false);
