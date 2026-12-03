@@ -89,20 +89,20 @@ namespace PCTP.Common
             return GetByLayoutId(layoutId);
         }
 
-        public LotContext GetContextForMaterialLot(long materialLotId)
+        public MaterialLotContext GetContextForMaterialLot(long materialLotId)
         {
             string lotNo;
             string gearCode;
             LotNoLayout layout = GetForMaterialLot(materialLotId, out lotNo, out gearCode);
-            return LotContext.Create(materialLotId, lotNo, gearCode, layout);
+            return MaterialLotContext.Create(materialLotId, lotNo, gearCode, layout);
         }
 
-        public LotContext GetContextForLot(string siteCode, string partNo, string lotNo)
+        public MaterialLotContext GetContextForLot(string siteCode, string partNo, string lotNo)
         {
             long materialLotId;
             string gearCode;
             LotNoLayout layout = GetForLot(siteCode, partNo, lotNo, out materialLotId, out gearCode);
-            return LotContext.Create(materialLotId, lotNo, gearCode, layout);
+            return MaterialLotContext.Create(materialLotId, lotNo, gearCode, layout);
         }
 
         public LotNoLayout GetByLayoutId(long layoutId)

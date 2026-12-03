@@ -7,6 +7,7 @@ on:
       - feature/wms-end-to-end-consistency
       - feature/wms-live-data-test-harness
       - feature/pctp-mp-fixture-phase2
+      - fix/customer-label-scan-routing
   pull_request:
     branches:
       - fix/qc-final-execution-timeout
@@ -14,6 +15,7 @@ on:
       - feature/wms-end-to-end-consistency
       - feature/wms-live-data-test-harness
       - feature/pctp-mp-fixture-phase2
+      - fix/customer-label-scan-routing
   workflow_dispatch:
     inputs:
       run_sql_integration:

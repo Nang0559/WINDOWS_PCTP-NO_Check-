@@ -75,6 +75,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql" Link="163_MES_DynamicLotNoLayoutFoundation.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/164_MES_DynamicProductionLotGeneratorAndWriters.sql" Link="164_MES_DynamicProductionLotGeneratorAndWriters.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/165_MES_LotNoLayoutLifecycleAndPermission.sql" Link="165_MES_LotNoLayoutLifecycleAndPermission.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql" Link="166_MES_RepairDynamicLotMigration164.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/167_MES_RepairLotNoLayoutPreviewFormatCode.sql" Link="167_MES_RepairLotNoLayoutPreviewFormatCode.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/168_MES_LotLayoutPublishGuardAndLabelLot.sql" Link="168_MES_LotLayoutPublishGuardAndLabelLot.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs" Link="DeliverySessionReadModelRepository.lifecycle.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionPickerForm.cs" Link="DeliverySessionPickerForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/DocQrPresenter.cs" Link="DocQrPresenter.session-execution.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -420,6 +423,8 @@
     <Compile Include="../PCTP/Shared/Common/LotNoLayout.cs" Link="Sut/LotNoLayout.cs" />
     <Compile Include="../PCTP/Shared/Common/LotNoLayoutCatalog.cs" Link="Sut/LotNoLayoutCatalog.cs" />
     <Compile Include="../PCTP/Shared/Common/LotContext.cs" Link="Sut/LotContext.cs" />
+    <Compile Include="../PCTP/Shared/Common/MaterialLotContext.cs" Link="Sut/MaterialLotContext.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotStockKey.cs" Link="Sut/LotStockKey.cs" />
     <Compile Include="../PCTP/Shared/Common/SqlConnectionRetryPolicy.cs" Link="Sut/SqlConnectionRetryPolicy.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/BulkStockAdjustService.cs" Link="Sut/BulkStockAdjustService.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/IBulkStockAdjustService.cs" Link="Sut/IBulkStockAdjustService.cs" />

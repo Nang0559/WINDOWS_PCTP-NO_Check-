@@ -90,7 +90,7 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void LotContext_distinguishes_full_V2_lot_from_label_suffix_by_layout()
+        public void MaterialLotContext_distinguishes_full_V2_lot_from_label_suffix_by_layout()
         {
             var layout = V1();
             layout.LayoutId = 105;
@@ -99,7 +99,7 @@ namespace PCTP.QC.Tests
                 SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true
             });
             string fullV2Lot = "26080700748100851600VN";
-            var context = LotContext.Create(5001, fullV2Lot, "0", layout);
+            var context = MaterialLotContext.Create(5001, fullV2Lot, "0", layout);
 
             string normalized, counter, quantity;
             Assert.True(context.TryNormalizeScannedValue(fullV2Lot, out normalized, out counter, out quantity));
@@ -124,8 +124,8 @@ namespace PCTP.QC.Tests
                 SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true
             });
             const string v2Lot = "26080700748100851600VN";
-            Assert.Equal(v2Lot, PCTP.Shared.Helpers.LotNoHelper.GetStockTpKey(v2Lot, layout));
-            Assert.Equal(v2Lot, PCTP.Shared.Helpers.LotNoHelper.GetStockTpKey(v2Lot + "00120024", layout));
+            Assert.Equal(v2Lot, LotStockKey.FromLayout(v2Lot, layout));
+            Assert.Equal(v2Lot, LotStockKey.FromLayout(v2Lot + "00120024", layout));
         }
 
         [Fact]
@@ -146,10 +146,10 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void LotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot()
+        public void MaterialLotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot()
         {
             var layout = V1();
-            var context = LotContext.Create(5002, "26080700748100851600", "0", layout);
+            var context = MaterialLotContext.Create(5002, "26080700748100851600", "0", layout);
 
             string normalized, counter, quantity;
             Assert.False(context.TryNormalizeScannedValue("2608070074810085160000120025",

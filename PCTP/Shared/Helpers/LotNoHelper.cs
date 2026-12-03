@@ -46,14 +46,7 @@ namespace PCTP.Shared.Helpers
         /// </summary>
         public static string GetStockTpKey(string rawLotNo, LotNoLayout layout)
         {
-            if (string.IsNullOrWhiteSpace(rawLotNo)) return rawLotNo;
-            if (layout == null) throw new ArgumentNullException(nameof(layout));
-            string canonical = LotCodeHelper.StripCounterAndQty(rawLotNo.Trim(), layout);
-            LotNoParts parts;
-            string error;
-            if (!LotNoLayoutReader.TryRead(layout, canonical, out parts, out error))
-                throw new FormatException("LOT không khớp LayoutId=" + layout.LayoutId + ": " + error);
-            return parts.LotNo;
+            return LotStockKey.FromLayout(rawLotNo, layout);
         }
 
         // Giữ nguyên logic cũ từ NHAP_TP — build danh sách FIND để tìm grid

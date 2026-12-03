@@ -216,144 +216,16 @@ BEGIN
 END;
 GO
 
-/* Upgrade the production LOT writer without changing its public inputs.
-   The original transaction and idempotency checks are retained; only the LOT type,
-   builder contract and persisted layout snapshot are changed. */
-DECLARE @ProductionCreate nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionLot_Create',N'P'));
-IF @ProductionCreate IS NULL THROW 55661,N'Cannot read MES.usp_FVN_ProductionLot_Create definition.',1;
-IF CHARINDEX(N'@Lot nvarchar(120)',@ProductionCreate)=0
-BEGIN
- IF CHARINDEX(N'@Lot char(20)',@ProductionCreate)=0
-  OR CHARINDEX(N'@LotNo=@Lot OUTPUT',@ProductionCreate)=0
-  THROW 55662,N'Production LOT writer source differs from the expected 20-character contract. Stop and review before patching.',1;
-
- SET @ProductionCreate=REPLACE(@ProductionCreate,N'@Lot char(20),@ItemId5 char(5),@MaterialLotId bigint',
- N'@Lot nvarchar(120),@ItemId5 char(5),@LotType varchar(12),@LayoutId bigint,@GearCode nvarchar(20),@MaterialLotId bigint');
-SET @ProductionCreate=REPLACE(@ProductionCreate,
- N'EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
-    @ShiftCode=@Shift,@LineCode=@LotLine,@DepartmentCode=@LotDept,@LotNo=@Lot OUTPUT,@ItemId5=@ItemId5 OUTPUT;',
- N'SET @LotType=CASE WHEN @IsFinishedProduct=1 THEN ''FG'' ELSE ''WIP'' END;
-   EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
-    @ShiftCode=@Shift,@LineCode=@LotLine,@DepartmentCode=@LotDept,@LotNo=@Lot OUTPUT,@ItemId5=@ItemId5 OUTPUT,
-    @LotType=@LotType,@LayoutId=@LayoutId OUTPUT,@GearCode=@GearCode OUTPUT;');
-SET @ProductionCreate=REPLACE(@ProductionCreate,
- N'INSERT MES.FVN_MaterialLot(SiteCode,PartNo,LotNo,LotType,ManufacturedDate,LotStatus,SourceSystem,SourceReference)
-    VALUES(@Site,@Part,@Lot,CASE WHEN @IsFinishedProduct=1 THEN ''FG'' ELSE ''WIP'' END,
-     @ProdDate,''AVAILABLE'',''MES'',N''PRODUCTION_ORDER:''+CONVERT(nvarchar(30),@ProductionOrderId));',
- N'INSERT MES.FVN_MaterialLot(SiteCode,PartNo,LotNo,LotType,ManufacturedDate,LotStatus,SourceSystem,SourceReference,LotLayoutId,GearCode)
-    VALUES(@Site,@Part,@Lot,@LotType,@ProdDate,''AVAILABLE'',''MES'',N''PRODUCTION_ORDER:''+CONVERT(nvarchar(30),@ProductionOrderId),@LayoutId,@GearCode);');
-SET @ProductionCreate=REPLACE(@ProductionCreate,
- N'ELSE IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId
-      AND LotType=CASE WHEN @IsFinishedProduct=1 THEN ''FG'' ELSE ''WIP'' END)
-    THROW 53423,''Existing canonical LOT has a conflicting LOT type.'',1;',
- N'ELSE IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId
-      AND LotType=@LotType AND LotLayoutId=@LayoutId)
-    THROW 55663,''Existing canonical LOT has a conflicting LotType or LayoutId.'',1;');
-END;
-IF CHARINDEX(N'@Lot nvarchar(120)',@ProductionCreate)=0
- OR CHARINDEX(N'@LayoutId=@LayoutId OUTPUT',@ProductionCreate)=0
- OR CHARINDEX(N'LotLayoutId,GearCode',@ProductionCreate)=0
- OR CHARINDEX(N'@LotType=@LotType',@ProductionCreate)=0
- THROW 55664,N'Production LOT writer patch did not replace all expected source fragments.',1;
-SET @ProductionCreate=REPLACE(@ProductionCreate,N'CREATE PROCEDURE MES.usp_FVN_ProductionLot_Create',
- N'ALTER PROCEDURE MES.usp_FVN_ProductionLot_Create');
-SET @ProductionCreate=REPLACE(@ProductionCreate,N'CREATE PROC MES.usp_FVN_ProductionLot_Create',
- N'ALTER PROCEDURE MES.usp_FVN_ProductionLot_Create');
-EXEC sys.sp_executesql @ProductionCreate;
-GO
-
-/* Replace migration 162's fixed 20/13-character LOT key comparison.
-   Pairing=LOT now compares the named DATE/ITEM/SHIFT/GEAR segments under each candidate
-   MaterialLot's stored LayoutId. A short V1 key remains compatible; a future layout can
-   move Gear without relying on the first 13 characters. */
-DECLARE @ConfiguredScan nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate',N'P'));
-IF @ConfiguredScan IS NULL THROW 55668,N'Cannot read MES.usp_FVN_Delivery_ScanAndAllocate definition.',1;
-IF CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
-BEGIN
- IF CHARINDEX(N'LEFT(l.LotNo,13)',@ConfiguredScan)=0
-    OR CHARINDEX(N'LEFT(l.LotNo,20)',@ConfiguredScan)=0
-  THROW 55669,N'Delivery scan procedure differs from migration 162 fixed LOT-key contract. Stop and review before patching.',1;
-
- SET @ConfiguredScan=REPLACE(@ConfiguredScan,
- N'AND (@ParsedLotNo IS NULL
-                   OR (LEN(@ParsedLotNo)>=20 AND LEFT(l.LotNo,20)=LEFT(@ParsedLotNo,20))
-                   OR (LEN(@ParsedLotNo)>=13 AND LEN(@ParsedLotNo)<20 AND LEFT(l.LotNo,13)=LEFT(@ParsedLotNo,13)))',
- N'AND
-              (
-                @ParsedLotNo IS NULL
-                OR l.LotNo=@ParsedLotNo
-                OR EXISTS
-                (
-                  SELECT 1
-                  FROM MES.FVN_MaterialLot mlKey
-                  WHERE mlKey.MaterialLotId=l.MaterialLotId
-                    AND EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment k
-                               WHERE k.LayoutId=mlKey.LotLayoutId
-                                 AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR''))
-                    AND NOT EXISTS
-                    (
-                      SELECT 1
-                      FROM MES.FVN_LotNoLayoutSegment k
-                      OUTER APPLY
-                      (
-                        SELECT SegmentValue FROM MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)
-                        WHERE SegmentCode=k.SegmentCode
-                      ) scanned
-                      OUTER APPLY
-                      (
-                        SELECT SegmentValue FROM MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo)
-                        WHERE SegmentCode=k.SegmentCode
-                      ) stored
-                      WHERE k.LayoutId=mlKey.LotLayoutId
-                        AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
-                        AND (scanned.SegmentValue IS NULL
-                             OR LEN(scanned.SegmentValue)<>k.SegmentLength
-                             OR ISNULL(scanned.SegmentValue,N'''')<>ISNULL(stored.SegmentValue,N''''))
-                    )
-                )
-              )');
-END;
-IF CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
- THROW 55669,N'Delivery scan LOT-key migration did not replace the fixed-offset comparison.',1;
-SET @ConfiguredScan=REPLACE(@ConfiguredScan,N'ALTER PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate',
- N'ALTER PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate');
-EXEC sys.sp_executesql @ConfiguredScan;
-GO
-
-/* Upgrade production carton/pallet label generation. The label suffix remains 8 digits,
-   so LOT length is no longer assumed to be 20 and LabelNo can grow to 68 chars. */
-DECLARE @LabelBuild nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelBuild',N'P'));
-IF @LabelBuild IS NULL THROW 55665,N'Cannot read MES.usp_FVN_ProductionOrder_LabelBuild definition.',1;
-IF CHARINDEX(N'DECLARE @Lot nvarchar(120)',@LabelBuild)=0
-BEGIN
- IF CHARINDEX(N'DECLARE @Lot char(20)',@LabelBuild)=0
-  OR CHARINDEX(N'@LabelNo varchar(28)',@LabelBuild)=0
-  THROW 55666,N'Production label builder source differs from the expected 28-character contract. Stop and review.',1;
-
- SET @LabelBuild=REPLACE(@LabelBuild,N'DECLARE @Lot char(20), @ItemId5 char(5), @ShiftCode varchar(2) = CONVERT(varchar(2), LTRIM(RTRIM(@Shift)));',
- N'DECLARE @Lot nvarchar(120), @ItemId5 char(5), @LayoutId bigint, @GearCode nvarchar(20), @LotType varchar(12),
-                @ShiftCode varchar(2) = CONVERT(varchar(2), LTRIM(RTRIM(@Shift)));
-        SELECT @LotType=OutputLotType FROM MES.FVN_ProductionPartPolicy
-         WHERE SiteCode=@Site AND PartNo=@Part AND IsActive=1;');
-SET @LabelBuild=REPLACE(@LabelBuild,N'@LotNo = @Lot OUTPUT, @ItemId5 = @ItemId5 OUTPUT;',
- N'@LotNo = @Lot OUTPUT, @ItemId5 = @ItemId5 OUTPUT,
-             @LotType=@LotType,@LayoutId=@LayoutId OUTPUT,@GearCode=@GearCode OUTPUT;');
-SET @LabelBuild=REPLACE(@LabelBuild,N'@LabelNo varchar(28)',N'@LabelNo varchar(128)');
-END;
-IF CHARINDEX(N'DECLARE @Lot nvarchar(120)',@LabelBuild)=0
- OR CHARINDEX(N'@LotType=@LotType',@LabelBuild)=0
- OR CHARINDEX(N'@LabelNo varchar(128)',@LabelBuild)=0
- THROW 55667,N'Production label builder patch did not replace all expected source fragments.',1;
-SET @LabelBuild=REPLACE(@LabelBuild,N'alter  PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild',
- N'ALTER PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild');
-SET @LabelBuild=REPLACE(@LabelBuild,N'ALTER PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild',
- N'ALTER PROCEDURE MES.usp_FVN_ProductionOrder_LabelBuild');
-EXEC sys.sp_executesql @LabelBuild;
-GO
+/* Procedure patches for ProductionLot_Create, Delivery_ScanAndAllocate and ProductionOrder_LabelBuild
+   were removed from this migration: their REPLACE anchors did not match the live definitions
+   (indentation of migration 154, ALTER vs CREATE header, double-space CREATE  PROCEDURE), so the
+   patches failed while the ledger row below was still written by tools that continue after errors.
+   Migration 166 applies those three patches against the live definitions and records its own ledger.
+   Fresh install order: 163 -> 164 -> 166 -> 167 -> 165. Databases that already ran 164 are unaffected. */
 
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='164')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
- VALUES('164',N'Dynamic production LOT renderer; WIP/FG canonical writer and carton/pallet label length cutover');
+ VALUES('164',N'Dynamic production LOT renderer and column widening; writer/scan/label patches moved to 166');
 GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='164';
 GO

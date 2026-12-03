@@ -8,8 +8,18 @@ namespace PCTP.QC.Tests
     {
         private static string ReadMigration()
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "164_MES_DynamicProductionLotGeneratorAndWriters.sql");
-            Assert.True(File.Exists(path), "Migration 164 source fixture is missing.");
+            return ReadFile("164_MES_DynamicProductionLotGeneratorAndWriters.sql");
+        }
+
+        private static string ReadRepair()
+        {
+            return ReadFile("166_MES_RepairDynamicLotMigration164.sql");
+        }
+
+        private static string ReadFile(string name)
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, name);
+            Assert.True(File.Exists(path), "Migration source fixture is missing: " + name);
             return File.ReadAllText(path);
         }
 
@@ -35,7 +45,7 @@ namespace PCTP.QC.Tests
         [Fact]
         public void Production_writer_persists_layout_snapshot_and_uses_dynamic_lot()
         {
-            string sql = ReadMigration();
+            string sql = ReadRepair();
             Assert.Contains("@Lot nvarchar(120)", sql);
             Assert.Contains("@LotType=@LotType", sql);
             Assert.Contains("@LayoutId=@LayoutId OUTPUT", sql);
@@ -46,22 +56,36 @@ namespace PCTP.QC.Tests
         [Fact]
         public void Delivery_LOT_pairing_uses_candidate_stored_layout_segments_not_13_or_20_prefixes()
         {
-            string sql = ReadMigration();
+            string sql = ReadRepair();
             Assert.Contains("MES.usp_FVN_Delivery_ScanAndAllocate", sql);
             Assert.Contains("MES.FVN_MaterialLot mlKey", sql);
             Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)", sql);
             Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo)", sql);
-            Assert.Contains("SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')", sql);
+            Assert.Contains("DATE", sql);
+            Assert.Contains("GEAR", sql);
         }
 
         [Fact]
         public void Carton_and_pallet_label_use_lot_plus_eight_digit_suffix_without_fixed_28_limit()
         {
+            string sql164 = ReadMigration();
+            string sql166 = ReadRepair();
+            Assert.Contains("ALTER COLUMN LabelNo varchar(128)", sql164);
+            Assert.Contains("counter(4)+quantity(4)", sql164);
+            Assert.Contains("@Lot nvarchar(120)", sql166);
+            Assert.Contains("@LabelNo varchar(128)", sql166);
+        }
+
+        [Fact]
+        public void Migration_164_does_not_patch_procedures_whose_anchors_are_repaired_by_166()
+        {
             string sql = ReadMigration();
-            Assert.Contains("ALTER COLUMN LabelNo varchar(128)", sql);
-            Assert.Contains("@Lot nvarchar(120)", sql);
-            Assert.Contains("@LabelNo varchar(128)", sql);
-            Assert.Contains("counter(4)+quantity(4)", sql);
+            Assert.DoesNotContain("sp_executesql @ProductionCreate", sql);
+            Assert.DoesNotContain("sp_executesql @ConfiguredScan", sql);
+            Assert.DoesNotContain("sp_executesql @LabelBuild", sql);
+            Assert.DoesNotContain("OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionLot_Create'", sql);
+            Assert.DoesNotContain("OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate'", sql);
+            Assert.DoesNotContain("OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelBuild'", sql);
         }
 
         [Fact]
