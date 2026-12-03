@@ -44,6 +44,17 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Delivery_LOT_pairing_uses_candidate_stored_layout_segments_not_13_or_20_prefixes()
+        {
+            string sql = ReadMigration();
+            Assert.Contains("MES.usp_FVN_Delivery_ScanAndAllocate", sql);
+            Assert.Contains("MES.FVN_MaterialLot mlKey", sql);
+            Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)", sql);
+            Assert.Contains("ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo)", sql);
+            Assert.Contains("SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')", sql);
+        }
+
+        [Fact]
         public void Carton_and_pallet_label_use_lot_plus_eight_digit_suffix_without_fixed_28_limit()
         {
             string sql = ReadMigration();
