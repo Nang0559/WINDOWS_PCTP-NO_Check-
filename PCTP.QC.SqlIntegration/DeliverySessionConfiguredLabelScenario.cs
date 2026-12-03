@@ -110,6 +110,7 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='172'
 DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate'));
 IF @Definition IS NULL
    OR CHARINDEX(N'layoutExact.LayoutMode=''EXTERNAL''',@Definition)=0
+   OR CHARINDEX(N'DATALENGTH(l.LotNo)=DATALENGTH(@ParsedLotNo)',@Definition)=0
    OR CHARINDEX(N'layoutKey.LayoutMode=''GENERATED''',@Definition)=0
    OR CHARINDEX(N'DATALENGTH(l.LotNo)/2',@Definition)=0
    OR CHARINDEX(N'DATALENGTH(@ParsedLotNo)/2',@Definition)=0
