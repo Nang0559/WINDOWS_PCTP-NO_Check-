@@ -288,8 +288,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// <summary>Các ký tự phân tách đoạn; rỗng = GS/RS/EOT chuẩn ISO 15434.</summary>
         public string Separators { get; set; }
 
-        /// <summary>Gear source: FIELD (explicit Gear field) or LOT_CHAR (character in LotNo).</summary>
-        public string GearSource { get; set; } = "LOT_CHAR";
+        /// <summary>Gear source: NONE (mặc định, tem không có Gear: tem khách, FCC thường), FIELD (trường Gear tường minh) hoặc LOT_CHAR (ký tự trong LotNo). Chỉ khai FIELD/LOT_CHAR cho định dạng của khách cần Gear (YMVN CoGear).</summary>
+        public string GearSource { get; set; } = "NONE";
         /// <summary>Zero-based character position when GearSource=LOT_CHAR. Legacy YMVN was index 12.</summary>
         public int GearPosition { get; set; } = 12;
 
@@ -349,7 +349,9 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 else if (!gearField.Required)
                     errors.Add(where + ": GearSource=FIELD cần trường Gear có Required=true.");
             }
-            else errors.Add(where + ": GearSource phải là FIELD hoặc LOT_CHAR.");
+            else if (!string.IsNullOrWhiteSpace(GearSource)
+                && !string.Equals(GearSource.Trim(), "NONE", StringComparison.OrdinalIgnoreCase))
+                errors.Add(where + ": GearSource phải là NONE, FIELD hoặc LOT_CHAR.");
 
             if (Fields == null || Fields.Count == 0)
             {
@@ -376,8 +378,18 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                     errors.Add(fw + ": Type DATE cần Format nhận vào rõ ràng.");
                 else if (IsDateType(fld.Type))
                 {
-                    try { DateTime.MinValue.ToString(fld.Format.Trim(), CultureInfo.InvariantCulture); }
-                    catch (FormatException) { errors.Add(fw + ": Format DATE không hợp lệ."); }
+                    // ToString gần như không bao giờ ném lỗi, nên phải thử khứ hồi: in một ngày mẫu rồi parse lại bằng chính Format.
+                    // Format thiếu ngày/tháng/năm hoặc chứa chữ lạ sẽ không khôi phục được ngày mẫu.
+                    DateTime probe = new DateTime(2026, 10, 29), reparsed;
+                    bool formatOk;
+                    try
+                    {
+                        string printed = probe.ToString(fld.Format.Trim(), CultureInfo.InvariantCulture);
+                        formatOk = DateTime.TryParseExact(printed, fld.Format.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out reparsed)
+                            && reparsed.Date == probe.Date;
+                    }
+                    catch (FormatException) { formatOk = false; }
+                    if (!formatOk) errors.Add(fw + ": Format DATE không hợp lệ (phải có đủ ngày, tháng, năm và parse lại được).");
                 }
             }
 

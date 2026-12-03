@@ -416,10 +416,10 @@ public sealed class CustomerLabelSpecTests
     public void Validate_RejectsInvalidDateFormatTokens()
     {
         var format = Fcc4();
-        format.Fields.Add(new CustomerLabelField
-        {
-            Key = "Date2", Index = 2, Type = "DATE", Format = "not-a-date-format"
-        });
+        // Key phải là key chuẩn: dùng trường Date đã có của Fcc4 (Validate bỏ qua kiểm Format khi Key lạ).
+        var date = format.Fields.First(x => x.Key == LabelKey.Date);
+        date.Type = "DATE";
+        date.Format = "not-a-date-format";
         Assert.Contains(Spec(format).Validate(), x => x.Contains("Format DATE không hợp lệ"));
     }
 
