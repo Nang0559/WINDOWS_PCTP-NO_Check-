@@ -93,8 +93,14 @@ namespace PCTP.Shared.Helpers
             if (catalog != null && catalog.Count > 0)
                 throw new FormatException("LOT QR không khớp Layout đang hiệu lực của Site: " + token);
 
-            // Tương thích dữ liệu V1 đã xác nhận: LOT 20 ký tự + counter(4) + quantity(4).
+            // Tương thích các wire format V1 đã được kiểm thử:
+            // - Tem sản xuất/tem nhận kho: LOT20 + counter(4) + quantity(4) = 28.
+            // - Tem khách cũ: LOT20 + sequence(4) = 24; SL nằm ở field QR riêng.
+            // Chỉ chấp nhận hai dạng legacy đã biết khi chưa có catalog. Khi catalog tồn tại,
+            // nhánh fail-closed ở trên luôn có quyền ưu tiên và không cắt theo độ dài.
             if (token.Length == 28 && IsDigits(token))
+                return token.Substring(0, 20);
+            if (token.Length == 24 && IsDigits(token))
                 return token.Substring(0, 20);
             if (token.Length == 20)
                 return token;
