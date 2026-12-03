@@ -21,6 +21,6 @@ public sealed class TachLotQrParserTests
     {
         var info = QRCodeParser.ParseTachLotQr("261105007581008217000300300:ITEM:05/11/26:300");
         Assert.Equal(23, info.LotNo.Length);
-        Assert.Equal("261105007581008217000", info.LotNo);
+        Assert.Equal("26110500758100821700030", info.LotNo);
     }
 }
