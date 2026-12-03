@@ -54,54 +54,7 @@ BEGIN
 END;
 GO
 
-/* Own function permission; inherit current map-center VIEW/EDIT grants and Site scopes. */
-IF OBJECT_ID(N'SEC.FunctionCatalog',N'U') IS NOT NULL
- AND OBJECT_ID(N'SEC.RoleFunctionPermission',N'U') IS NOT NULL
-BEGIN
- BEGIN TRY
-  BEGIN TRANSACTION;
-  IF NOT EXISTS(SELECT 1 FROM SEC.FunctionCatalog WHERE FunctionCode='MES.LOT_NO_LAYOUT')
-   INSERT SEC.FunctionCatalog(FunctionCode,ModuleCode,FunctionName,ParentFunctionCode,SortOrder,IsActive)
-   VALUES('MES.LOT_NO_LAYOUT','MES',N'Cấu hình cấu trúc LOT nội bộ','MES.IFS_MAP_CENTER',88,1);
-
-  INSERT SEC.RoleFunctionPermission(RoleId,FunctionCode,ActionCode,IsAllowed)
-  SELECT r.RoleId,'MES.LOT_NO_LAYOUT',a.ActionCode,1
-  FROM SEC.Role r CROSS JOIN SEC.ActionCatalog a
-  WHERE r.RoleCode='SYSTEM_ADMIN'
-    AND NOT EXISTS(SELECT 1 FROM SEC.RoleFunctionPermission p
-                   WHERE p.RoleId=r.RoleId AND p.FunctionCode='MES.LOT_NO_LAYOUT' AND p.ActionCode=a.ActionCode);
-
-  INSERT SEC.RoleFunctionPermission(RoleId,FunctionCode,ActionCode,IsAllowed)
-  SELECT p.RoleId,'MES.LOT_NO_LAYOUT',p.ActionCode,p.IsAllowed
-  FROM SEC.RoleFunctionPermission p
-  WHERE p.FunctionCode='MES.IFS_MAP_CENTER' AND p.ActionCode IN('VIEW','EDIT')
-    AND NOT EXISTS(SELECT 1 FROM SEC.RoleFunctionPermission x
-                   WHERE x.RoleId=p.RoleId AND x.FunctionCode='MES.LOT_NO_LAYOUT' AND x.ActionCode=p.ActionCode);
-
-  IF OBJECT_ID(N'SEC.RoleDataScope',N'U') IS NOT NULL
-   INSERT SEC.RoleDataScope(RoleId,FunctionCode,ScopeType,ScopeValue,SiteCode,IsAllowed)
-   SELECT s.RoleId,'MES.LOT_NO_LAYOUT',s.ScopeType,s.ScopeValue,s.SiteCode,s.IsAllowed
-   FROM SEC.RoleDataScope s
-   WHERE s.FunctionCode='MES.IFS_MAP_CENTER'
-    AND NOT EXISTS(SELECT 1 FROM SEC.RoleDataScope x WHERE x.RoleId=s.RoleId
-      AND x.FunctionCode='MES.LOT_NO_LAYOUT' AND x.ScopeType=s.ScopeType
-      AND x.ScopeValue=s.ScopeValue AND ISNULL(x.SiteCode,N'')=ISNULL(s.SiteCode,N''));
-
-  IF OBJECT_ID(N'SEC.UserDataScope',N'U') IS NOT NULL
-   INSERT SEC.UserDataScope(UserId,FunctionCode,ScopeType,ScopeValue,SiteCode,IsAllowed)
-   SELECT s.UserId,'MES.LOT_NO_LAYOUT',s.ScopeType,s.ScopeValue,s.SiteCode,s.IsAllowed
-   FROM SEC.UserDataScope s
-   WHERE s.FunctionCode='MES.IFS_MAP_CENTER'
-    AND NOT EXISTS(SELECT 1 FROM SEC.UserDataScope x WHERE x.UserId=s.UserId
-      AND x.FunctionCode='MES.LOT_NO_LAYOUT' AND x.ScopeType=s.ScopeType
-      AND x.ScopeValue=s.ScopeValue AND ISNULL(x.SiteCode,N'')=ISNULL(s.SiteCode,N''));
-  COMMIT TRANSACTION;
- END TRY
- BEGIN CATCH
-  IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
-  THROW;
- END CATCH
-END;
+/* Layout administration uses the existing MES.IFS_MAP_CENTER VIEW/EDIT + SITE authorization guard in the WinForms repository and menu. */
 GO
 
 /* Return layout headers/segments for the authorized Site; the application enforces VIEW + SITE scope. */
