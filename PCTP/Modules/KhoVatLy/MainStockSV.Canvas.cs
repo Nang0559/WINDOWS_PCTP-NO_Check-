@@ -23,7 +23,7 @@ namespace PCTP.Modules.KhoVatLy
         {
             if (slot == null) return;
 
-            if (BulkImportConfig.IsBulkSlot(slot))
+            if (BulkImportConfig.IsBulkSlot(slot.whname, slot.RackName))
             {
                 var view = new FormBulkSlotView(slot, _slotService);
                 view.ShowDialog(this);
