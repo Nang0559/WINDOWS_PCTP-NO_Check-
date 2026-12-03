@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using PCTP.Common;
+using PCTP.Shared.Helpers;
 using Xunit;
 
 namespace PCTP.QC.Tests
@@ -196,6 +197,26 @@ namespace PCTP.QC.Tests
             Assert.Equal("26080700", ctx.LotKeyOf("26080700"));
             Assert.True(ctx.IsFullLot(V1Lot));
             Assert.False(ctx.IsFullLot("2608070074810"));
+        }
+
+        [Fact]
+        public void Parser_and_ambient_bridge_use_published_dynamic_layout_without_fixed_offsets()
+        {
+            string v2Lot = "27010500748100851600AB";
+            string printedToken = v2Lot + "00070100";
+            var catalog = new LotNoLayoutCatalog(new[] { V1(), V2Plant22() });
+
+            using (LotNoLayoutAmbient.Push(catalog))
+            {
+                QRCodeInfo qr = QRCodeParser.ParseQRCode(
+                    printedToken + ":22110-K2T-V000:05/01/2027:100");
+
+                Assert.Equal(printedToken, qr.RawLotNoSL);
+                Assert.Equal(v2Lot, qr.LotNo);
+                Assert.Equal(v2Lot, qr.RawLotNo);
+                Assert.Equal("2701050074810", LotNoLayoutAmbient.GetGenealogyKey(v2Lot));
+                Assert.Equal("0", LotNoLayoutAmbient.GetGearCode(v2Lot));
+            }
         }
 
         [Fact]
