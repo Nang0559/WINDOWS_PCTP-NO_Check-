@@ -217,18 +217,18 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return false;
             }
 
-            if (lot.Length < 13)
+            string gearChar = LotCodeHelper.GetGearFromKey(lot);
+            if (string.IsNullOrEmpty(gearChar))
             {
-                error = string.Format("LOT FCC [{0}] không đủ 13 ký tự để xác định Gear.", lot);
+                error = string.Format("LOT FCC [{0}] chưa đủ dữ liệu V1 để xác định Gear. LOT cũ cần được đối chiếu theo MaterialLot/LayoutId.", lot);
                 return false;
             }
 
-            gear = GearFromChar(lot[12], gearNameByCode);
+            gear = GearFromChar(gearChar[0], gearNameByCode);
             if (string.IsNullOrEmpty(gear))
             {
-                error = string.Format(
-                    "Gear của LOT [{0}] không hợp lệ. Ký tự thứ 13 là [{1}] không có trong danh mục Gear.",
-                    lot, lot[12]);
+                error = string.Format("Gear của LOT [{0}] không hợp lệ. GearCode [{1}] không có trong danh mục Gear.",
+                    lot, gearChar);
                 return false;
             }
 
@@ -424,8 +424,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private static string GearFromLot(string lot, Func<int, string> gearNameByCode)
         {
-            if (string.IsNullOrEmpty(lot) || lot.Length < 13) return string.Empty;
-            return GearFromChar(lot[12], gearNameByCode);
+            string gearChar = LotCodeHelper.GetGearFromKey(lot);
+            if (string.IsNullOrEmpty(gearChar)) return string.Empty;
+            return GearFromChar(gearChar[0], gearNameByCode);
         }
 
         /// <summary>
