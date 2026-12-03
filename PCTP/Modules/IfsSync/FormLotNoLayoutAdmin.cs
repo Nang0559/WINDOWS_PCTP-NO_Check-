@@ -26,7 +26,7 @@ namespace PCTP.Modules.IfsSync
         private readonly DateEdit _effectiveFrom = new DateEdit { Width = 125 };
         private readonly SpinEdit _maxLength = new SpinEdit { Width = 65 };
         private readonly TextEdit _sampleLot = new TextEdit { Width = 210, Text = "26080700748100851600" };
-        private readonly TextEdit _plantCode = new TextEdit { Width = 55, MaxLength = 2 };
+        private readonly TextEdit _plantCode = new TextEdit { Width = 55 };
         private readonly CheckEdit _plantActive = new CheckEdit { Text = "Kích hoạt", Checked = true, Width = 90 };
         private readonly LabelControl _status = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(10, 5, 0, 0) };
         private DataTable _layouts;
@@ -40,6 +40,7 @@ namespace PCTP.Modules.IfsSync
             _site = (site ?? string.Empty).Trim().ToUpperInvariant();
             if (_site.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.", "site");
             _repository = new LotNoLayoutRepository();
+            _plantCode.Properties.MaxLength = 2;
             Text = "Cấu hình cấu trúc LOT nội bộ - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
