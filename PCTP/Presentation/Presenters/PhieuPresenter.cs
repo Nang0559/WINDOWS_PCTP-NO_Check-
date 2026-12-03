@@ -66,9 +66,22 @@ namespace PCTP.Presentation.Presenters
                 _c.ActiveDeliveryExecutionSession = null;
                 execution = null;
             }
+            DataTable executionSessions = null;
+            if (execution != null)
+            {
+                // Kiểm tra lại với DB: phiên còn OPEN/PREPARING và đúng giờ giao đang chọn.
+                // Đổi giờ A -> B (hoặc phiên đã xác nhận/hủy ở máy khác) thì không được dùng lại phiên cũ.
+                executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                if (!IsSessionOpenForCurrentHour(executionSessions, execution.DeliverySessionId, isSp))
+                {
+                    _c.ActiveDeliveryExecutionSession = null;
+                    execution = null;
+                }
+            }
             if (execution == null)
             {
-                DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                if (executionSessions == null)
+                    executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
                 // Tự gắn khi chỉ có đúng một session khớp ngày + MP/SP + giờ; chỉ hỏi chọn khi mơ hồ.
                 var executionSelection = SelectExecutionSession(executionSessions, isSp);
                 if (executionSelection == null) return null;
@@ -96,16 +109,12 @@ namespace PCTP.Presentation.Presenters
         {
             if (sessions != null && sessions.Rows.Count > 0)
             {
-                string wantHour = isSp || _c.Cfg.Delivery.LoadTheoNgay
-                    ? string.Empty
-                    : NormalizeSessionHour(_c.GioXuatHienTai == null ? null : _c.GioXuatHienTai.Ma);
-                bool hasHourColumn = sessions.Columns.Contains("DeliveryHour");
+                string wantHour = ExpectedSessionHour(isSp);
                 DataRow match = null;
                 int matches = 0;
                 foreach (DataRow row in sessions.Rows)
                 {
-                    string haveHour = hasHourColumn ? NormalizeSessionHour(Convert.ToString(row["DeliveryHour"])) : string.Empty;
-                    if (!string.Equals(haveHour, wantHour, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) continue;
                     match = row;
                     matches++;
                 }
@@ -125,6 +134,30 @@ namespace PCTP.Presentation.Presenters
                 }
             }
             return _v.PromptDeliverySession(sessions);
+        }
+        /// <summary>Giờ giao của session: rỗng với SP hoặc khi nạp theo ngày, ngược lại là giờ đang chọn trên phiếu.</summary>
+        private string ExpectedSessionHour(bool isSp)
+        {
+            return isSp || _c.Cfg.Delivery.LoadTheoNgay
+                ? string.Empty
+                : NormalizeSessionHour(_c.GioXuatHienTai == null ? null : _c.GioXuatHienTai.Ma);
+        }
+        private static string SessionRowHour(DataTable sessions, DataRow row)
+        {
+            return sessions.Columns.Contains("DeliveryHour")
+                ? NormalizeSessionHour(Convert.ToString(row["DeliveryHour"])) : string.Empty;
+        }
+        private bool IsSessionOpenForCurrentHour(DataTable sessions, Guid sessionId, bool isSp)
+        {
+            if (sessions == null || !sessions.Columns.Contains("DeliverySessionId")) return false;
+            string wantHour = ExpectedSessionHour(isSp);
+            foreach (DataRow row in sessions.Rows)
+            {
+                Guid id;
+                if (!Guid.TryParse(Convert.ToString(row["DeliverySessionId"]), out id) || id != sessionId) continue;
+                return string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase);
+            }
+            return false;   // không còn OPEN/PREPARING (đã xác nhận / hủy / hết hạn)
         }
         private static string NormalizeSessionHour(string hour)
         {

@@ -68,9 +68,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 {
                     string hour = context.Category == OrderCategory.SP || _cfg.Delivery.LoadTheoNgay
                         ? string.Empty : context.GioFcc;
-                    DeliverySessionContext session = _sessionCoordinator.Create(
-                        result.Orders, _siteCode, _cfg.CustomerNo, context.Category,
-                        context.Source, context.NgayGiao, hour);
+                    // Máy đọc QR tải lại phiếu (vd. quay lại giờ A sau khi làm giờ B): dùng lại phiên PREPARING
+                    // đang giữ tem/tồn của giờ đó, không tạo phiên trùng.
+                    DeliverySessionContext session = context.MachineRole == MachineRole.DuocBanQR
+                        ? _sessionCoordinator.TryResume(_siteCode, _cfg.CustomerNo, context.Category,
+                            context.Source, context.NgayGiao, hour)
+                        : null;
+                    if (session == null)
+                        session = _sessionCoordinator.Create(
+                            result.Orders, _siteCode, _cfg.CustomerNo, context.Category,
+                            context.Source, context.NgayGiao, hour);
                     result.DeliverySession = session;
                     // View terminals switch to the canonical read model immediately.
                     // QR terminals retain their existing scan grid until the session

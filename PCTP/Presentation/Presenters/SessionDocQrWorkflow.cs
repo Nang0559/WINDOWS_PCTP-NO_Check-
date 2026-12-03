@@ -105,45 +105,98 @@ namespace PCTP.Presentation.Presenters
             }
         }
 
-        /// <summary>Nút "Hoàn Thành": Preflight, hỏi xác nhận, Confirm &amp; Post. Không chạy legacy Cập Nhập Kho.</summary>
+        /// <summary>
+        /// Nút "Hoàn Thành". Luôn cho phép quay về màn hình Phiếu giao hàng (như logic cũ):
+        /// - Đủ điều kiện (Preflight đạt) và người dùng đồng ý: Confirm &amp; Post ISSUE ledger.
+        /// - Chưa quét gì / chưa đủ hàng / không xác nhận: hỏi quay về Phiếu để làm chuyến hoặc giờ khác.
+        ///   Có tem đã quét thì hỏi tiếp: GIỮ phiên (giữ tồn) để quét tiếp sau, hay NHẢ tồn và hủy phiên.
+        /// Không chạy legacy Cập Nhập Kho.
+        /// </summary>
         internal void Complete()
         {
             if (_session == null) return;
-            if (_pending.Fcc != null || _pending.Customer != null)
-            {
-                _c.DocQrView.ShowWarning("Còn một tem đang chờ cặp. Quét tem còn lại hoặc bấm Xóa Dòng Được Chọn để bỏ tem chờ.");
-                return;
-            }
+            bool hasPendingTem = _pending.Fcc != null || _pending.Customer != null;
 
             try
             {
+                int scanCount = _c.PhieuSvc.LoadDeliverySessionScanGrid(_session).Rows.Count;
+                if (scanCount == 0)
+                {
+                    // Chưa có cặp tem nào: không chạy Preflight (chỉ ra lỗi kỹ thuật khó hiểu), cho quay về Phiếu.
+                    LeaveToPhieu(hasPendingTem
+                        ? "Chưa có cặp tem nào được phân bổ (còn một tem đang chờ cặp sẽ bị bỏ)."
+                        : "Chưa đọc cặp tem nào trong phiên này.", 0);
+                    return;
+                }
+
                 DataSet preflight = _c.PhieuSvc.PreflightDeliverySession(_session);
                 DataRow summary = preflight != null && preflight.Tables.Count > 0 && preflight.Tables[0].Rows.Count > 0
                     ? preflight.Tables[0].Rows[0] : null;
                 bool canConfirm = summary != null && Convert.ToBoolean(summary["CanConfirm"], CultureInfo.InvariantCulture);
-                if (!canConfirm)
+
+                if (canConfirm && !hasPendingTem)
+                {
+                    if (_c.DocQrView.Confirm("Preflight đã đạt. Xác nhận và post ISSUE ledger cho session này?"))
+                    {
+                        _c.PhieuSvc.ConfirmDeliverySession(_session, AuthorizationGuard.ActorCode);
+                        _c.DocQrView.ShowInfo("MES session đã xác nhận.");
+                        Finish();
+                        return;
+                    }
+                    LeaveToPhieu(string.Empty, scanCount);   // chọn "không xác nhận" => vẫn cho quay về Phiếu
+                    return;
+                }
+
+                string why;
+                if (hasPendingTem)
+                {
+                    why = "Còn một tem đang chờ cặp (sẽ bị bỏ nếu quay về). Muốn xác nhận giao: bấm Xóa Dòng Được Chọn để bỏ tem chờ rồi Hoàn Thành lại.";
+                }
+                else if (summary == null)
+                {
+                    why = "Preflight không trả kết quả.";
+                }
+                else
                 {
                     string issues = string.Empty;
                     if (preflight != null && preflight.Tables.Count > 1)
                         foreach (DataRow row in preflight.Tables[1].Rows)
                             issues += Convert.ToString(row["Message"], CultureInfo.InvariantCulture) + Environment.NewLine;
-                    _c.DocQrView.ShowWarning(summary == null
-                        ? "Preflight không trả kết quả."
-                        : summary["IssueCount"] + " vấn đề, chưa thể xác nhận:" + Environment.NewLine + issues);
-                    return;                     // giữ nguyên màn hình đọc QR để xử lý tiếp
+                    why = summary["IssueCount"] + " vấn đề, chưa thể xác nhận giao:" + Environment.NewLine + issues;
                 }
-
-                if (!_c.DocQrView.Confirm("Preflight đã đạt. Xác nhận và post ISSUE ledger cho session này?"))
-                    return;
-
-                _c.PhieuSvc.ConfirmDeliverySession(_session, AuthorizationGuard.ActorCode);
-                _c.DocQrView.ShowInfo("MES session đã xác nhận.");
-                Finish();
+                LeaveToPhieu(why, scanCount);
             }
             catch (Exception ex)
             {
                 _c.DocQrView.ShowError(ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Quay về màn hình Phiếu giao hàng mà không xác nhận giao (chuyến chưa đủ hàng, đổi sang giờ khác...).
+        /// scanCount = 0: phiên chưa giữ tồn nào, chỉ rời màn hình.
+        /// scanCount &gt; 0: tồn đang được giữ cho phiên; người dùng chọn giữ (quét tiếp sau) hoặc nhả tồn + hủy phiên.
+        /// </summary>
+        private void LeaveToPhieu(string why, int scanCount)
+        {
+            string text = (why.Length > 0 ? why + Environment.NewLine + Environment.NewLine : string.Empty)
+                + "Quay về màn hình Phiếu giao hàng (chưa xác nhận giao)?";
+            if (!_c.DocQrView.Confirm(text)) return;
+
+            if (scanCount > 0)
+            {
+                bool keep = _c.DocQrView.Confirm("Phiên đã quét " + scanCount.ToString(CultureInfo.InvariantCulture)
+                    + " tem và đang giữ tồn kho." + Environment.NewLine + Environment.NewLine
+                    + "Yes: GIỮ phiên và tồn kho để quét tiếp / giao sau (mở lại DOC QRCODE đúng ngày + giờ này)." + Environment.NewLine
+                    + "No: NHẢ tồn kho và hủy phiên (các tem đã quét phải quét lại).");
+                if (!keep)
+                {
+                    _c.PhieuSvc.CancelDeliverySession(_session, AuthorizationGuard.ActorCode,
+                        "Nhả tồn khi quay về Phiếu giao hàng, chưa xác nhận giao");
+                    _c.DocQrView.ShowInfo("Đã nhả tồn kho và hủy phiên.");
+                }
+            }
+            Finish();
         }
 
         /// <summary>Nút "Xóa Toàn Bộ Dữ Liệu" (đã được màn hình xác nhận): hủy session, nhả toàn bộ phân bổ/giữ tồn.</summary>

@@ -58,6 +58,13 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         int docQrBarEnd = qrBar.IndexOf("public void ConfigureGiaoDb()", docQrBarStart, StringComparison.Ordinal);
         Assert.DoesNotContain("MES Session Scan / Confirm", qrBar.Substring(docQrBarStart, docQrBarEnd - docQrBarStart));
         Assert.Contains("SelectExecutionSession(executionSessions, isSp)", presenter);
+        Assert.Contains("IsSessionOpenForCurrentHour(executionSessions, execution.DeliverySessionId, isSp)", presenter);
+        string workflowSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SessionDocQrWorkflow.source.cs"));
+        Assert.Contains("LeaveToPhieu(", workflowSource);          // Hoàn Thành luôn cho quay về Phiếu giao hàng
+        Assert.Contains("CancelDeliverySession", workflowSource);  // chọn nhả tồn khi chưa xác nhận giao
+        string coordinatorSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionLoadCoordinator.source.cs"));
+        Assert.Contains("TryResume(", coordinatorSource);
+        Assert.Contains("TryResume(", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuLoadService.session-load.source.cs")));
 
         string phieuService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.session-view.source.cs"));
         Assert.Contains("DemandShippingSite(\"CONFIRM\")", phieuService);
