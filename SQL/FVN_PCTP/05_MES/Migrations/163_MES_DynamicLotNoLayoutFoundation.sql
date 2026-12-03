@@ -100,6 +100,13 @@ BEGIN
 END;
 GO
 
+/* Create one mapping row per Site; PlantCode remains NULL until an authorized admin assigns a real two-character code. */
+INSERT MES.FVN_SitePlantCode(SiteCode,PlantCode,IsActive,ModifiedBy,ModifiedAtUtc)
+SELECT s.SiteCode,NULL,1,N'MIGRATION-163',SYSUTCDATETIME()
+FROM dbo.FVN_PCTPSite s
+WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_SitePlantCode p WHERE p.SiteCode=s.SiteCode);
+GO
+
 /* Seed only if no layout exists. V1 is a published compatibility baseline.
    RAW/PACK preserve source LOT strings; they are not forced into the production format. */
 INSERT MES.FVN_LotNoLayout(SiteCode,LotType,VersionNo,LayoutMode,LayoutStatus,EffectiveFrom,MaxLotLength,CreatedBy,PublishedBy,PublishedAtUtc)
