@@ -53,6 +53,11 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         Assert.Contains("_c.SessionDocQr.CancelAll()", legacyScanner);
         string qrBar = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuActionBarControl.session-execution.source.cs"));
         Assert.Contains("MES Session Scan / Confirm", qrBar);
+        // Màn hình đọc QR (ConfigureDocQr) không còn nút MES Session thừa: DOC QRCODE tự gắn session.
+        int docQrBarStart = qrBar.IndexOf("public void ConfigureDocQr()", StringComparison.Ordinal);
+        int docQrBarEnd = qrBar.IndexOf("public void ConfigureGiaoDb()", docQrBarStart, StringComparison.Ordinal);
+        Assert.DoesNotContain("MES Session Scan / Confirm", qrBar.Substring(docQrBarStart, docQrBarEnd - docQrBarStart));
+        Assert.Contains("SelectExecutionSession(executionSessions, isSp)", presenter);
 
         string phieuService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.session-view.source.cs"));
         Assert.Contains("DemandShippingSite(\"CONFIRM\")", phieuService);

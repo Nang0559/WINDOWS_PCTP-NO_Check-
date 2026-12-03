@@ -164,7 +164,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             Add("Xóa Dòng Được Chọn", "Delete;Size16x16;Colored", PhieuActionBarAction.XoaDongQR);
             Add("Xóa Toàn Bộ Dữ Liệu", "clear;Size16x16;Colored", PhieuActionBarAction.XoaToanBoQR);
             Add("Hoàn Thành", "apply;Size16x16;Colored", PhieuActionBarAction.HoanThanh);
-            Add("MES Session Scan / Confirm", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+            // Không còn nút "MES Session Scan / Confirm": DOC QRCODE tự gắn session và màn hình này đã là màn hình session.
             _panel.Buttons.Insert(2, new WindowsUISeparator());
         }
 

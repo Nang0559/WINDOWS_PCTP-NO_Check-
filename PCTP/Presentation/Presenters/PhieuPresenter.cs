@@ -69,7 +69,8 @@ namespace PCTP.Presentation.Presenters
             if (execution == null)
             {
                 DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
-                var executionSelection = _v.PromptDeliverySession(executionSessions);
+                // Tự gắn khi chỉ có đúng một session khớp ngày + MP/SP + giờ; chỉ hỏi chọn khi mơ hồ.
+                var executionSelection = SelectExecutionSession(executionSessions, isSp);
                 if (executionSelection == null) return null;
                 execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
                     executionSelection.SiteCode, executionSelection.CustomerNo,
@@ -85,6 +86,49 @@ namespace PCTP.Presentation.Presenters
             }
             _c.IsMesSessionExecutionMode = true;
             return execution;
+        }
+        /// <summary>
+        /// Chọn session để đọc QR mà không bắt người dùng chọn tay trong trường hợp rõ ràng:
+        /// đúng một session OPEN/PREPARING khớp giờ giao hiện tại (MP theo giờ) hoặc cả ngày (SP / LoadTheoNgay).
+        /// Không khớp hoặc nhiều hơn một thì mở hộp chọn như cũ.
+        /// </summary>
+        private DeliverySessionSelection SelectExecutionSession(DataTable sessions, bool isSp)
+        {
+            if (sessions != null && sessions.Rows.Count > 0)
+            {
+                string wantHour = isSp || _c.Cfg.Delivery.LoadTheoNgay
+                    ? string.Empty
+                    : NormalizeSessionHour(_c.GioXuatHienTai == null ? null : _c.GioXuatHienTai.Ma);
+                bool hasHourColumn = sessions.Columns.Contains("DeliveryHour");
+                DataRow match = null;
+                int matches = 0;
+                foreach (DataRow row in sessions.Rows)
+                {
+                    string haveHour = hasHourColumn ? NormalizeSessionHour(Convert.ToString(row["DeliveryHour"])) : string.Empty;
+                    if (!string.Equals(haveHour, wantHour, StringComparison.OrdinalIgnoreCase)) continue;
+                    match = row;
+                    matches++;
+                }
+                if (matches == 1)
+                {
+                    try
+                    {
+                        return new DeliverySessionSelection(
+                            Guid.Parse(Convert.ToString(match["DeliverySessionId"])),
+                            Convert.ToString(match["SiteCode"]), Convert.ToString(match["CustomerNo"]),
+                            Convert.ToDateTime(match["SessionDate"]), Convert.ToString(match["DeliveryMode"]));
+                    }
+                    catch (Exception)
+                    {
+                        // Dữ liệu dòng không đọc được: quay về hộp chọn thủ công.
+                    }
+                }
+            }
+            return _v.PromptDeliverySession(sessions);
+        }
+        private static string NormalizeSessionHour(string hour)
+        {
+            return (hour ?? string.Empty).Replace("'", string.Empty).Trim();
         }
         private void OnDeliverySessionViewRequested(object sender, EventArgs e)
         {
