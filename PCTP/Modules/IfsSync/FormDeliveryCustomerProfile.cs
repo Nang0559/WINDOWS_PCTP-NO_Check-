@@ -12,6 +12,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Security;
+using System.Globalization;
 
 namespace PCTP.Modules.IfsSync
 {
