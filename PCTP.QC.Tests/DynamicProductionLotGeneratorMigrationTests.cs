@@ -20,6 +20,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.ufn_FVN_LotNoLayout_Resolve(@SiteCode,@LotType,@RequestDate)", sql);
             Assert.Contains("@LotNo nvarchar(120) OUTPUT", sql);
             Assert.Contains("@LotType varchar(12)='WIP'", sql);
+            Assert.Contains("LotType must be RAW, WIP, FG or PACK", sql);
             Assert.Contains("@LayoutId bigint=NULL OUTPUT", sql);
             Assert.Contains("@GearCode nvarchar(20)=NULL OUTPUT", sql);
             Assert.Contains("MES.FVN_LotNoLayoutSegment", sql);
