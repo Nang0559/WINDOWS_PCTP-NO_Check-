@@ -60,8 +60,8 @@ SET @ExactCount=(DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@ExactNe
 SET @LayoutCount=(DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@LayoutNeedle,N'')))/DATALENGTH(@LayoutNeedle);
 SET @LengthCount=(DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@LengthNeedle,N'')))/DATALENGTH(@LengthNeedle);
 
-IF @ExactCount<>1 OR @LayoutCount<>1 OR @LengthCount<>3
-    THROW 58550,N'Không khớp chính xác các anchor của migration 166 (direct match / layout / 3 vị trí LEN). Dừng để tránh sửa nhầm procedure.',1;
+IF @ExactCount<>1 OR @LayoutCount<>1 OR @LengthCount<>4
+    THROW 58550,N'Không khớp chính xác các anchor của migration 166 (direct match / layout / 4 vị trí LEN). Dừng để tránh sửa nhầm procedure.',1;
 
 /* EXTERNAL is opaque: exact value AND exact nvarchar length. Generated LOTs are checked by segments below. */
 SET @ExactReplacement=N'OR
