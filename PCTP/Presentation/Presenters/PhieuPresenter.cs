@@ -286,7 +286,7 @@ namespace PCTP.Presentation.Presenters
             // bằng một context mới khi đang có DOCQRCODE.
             if (_c.IsBanQR) return;
 
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 if (_c.Cfg.Delivery.CoGear) _c.LoadGioXuatYMVN();
                 if (_c.GioXuatHienTai.Ma == "#")
@@ -309,7 +309,7 @@ namespace PCTP.Presentation.Presenters
             if (!_c.Cfg.Delivery.CoNhieuNhaMay) return;
 
             int selectedTab = _v.SelectedTabAddNM;
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 _c.AddNM = selectedTab;
 
@@ -334,7 +334,7 @@ namespace PCTP.Presentation.Presenters
             if (_c.IsBanQR) return;
 
             _c.UpdateGioXuat(_v.CurrentGioXuat);
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 if (_c.Cfg.Delivery.CoGear)
                 {
@@ -428,7 +428,35 @@ namespace PCTP.Presentation.Presenters
             }, "Đang khởi tạo biểu mẫu in...");
             if (showReport != null) showReport();
         }
-        private void OnInGhepLot(object sender, EventArgs e) { var selectedRows = _v.GetSelectedGhepLotRows(); DataTable reportData = null; _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Any() ? selectedRows : null, Environment.MachineName), "Đang tổng hợp dữ liệu ghép LOT..."); if (reportData != null) new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog(); }
+        private void OnInGhepLot(object sender, EventArgs e)
+        {
+            var selectedRows = _v.GetSelectedGhepLotRows().ToList();   // generator: đọc lưới đúng một lần
+            DeliverySessionContext session = _c.IsDeliverySessionBound
+                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+            // Session mode: bảng staging in khóa theo (máy + session) để 2 session cùng máy không đè dữ liệu của nhau
+            // và không in lại dữ liệu cũ của session khác. MachineName của bảng staging là nvarchar(50): 15 + 1 + 32 = 48.
+            string printKey = Environment.MachineName;
+            if (session != null)
+            {
+                if (selectedRows.Count == 0)
+                {
+                    _v.ShowInfo("Chọn (tích) các dòng LOT ghép cần in trong bảng THÔNG TIN LOT CẦN GHÉP trước.");
+                    return;
+                }
+                string machine = Environment.MachineName ?? string.Empty;
+                if (machine.Length > 15) machine = machine.Substring(0, 15);
+                printKey = machine + "#" + session.DeliverySessionId.ToString("N");
+            }
+            DataTable reportData = null;
+            bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Count > 0 ? selectedRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
+            if (!ok) return;
+            if (reportData == null || reportData.Rows.Count == 0)
+            {
+                _v.ShowInfo("Không có dữ liệu ghép LOT để in.");
+                return;
+            }
+            new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog();
+        }
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
         private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
         {

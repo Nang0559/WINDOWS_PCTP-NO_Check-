@@ -43,6 +43,20 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
     }
 
     [Fact]
+    public void Context_changes_are_queued_not_dropped_and_print_staging_is_keyed_by_session()
+    {
+        string presenter = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuPresenter.session-view.source.cs"));
+        Assert.Contains("_c.RunWithLoadingLatest(() =>", presenter);
+        Assert.Contains("session.DeliverySessionId.ToString(\"N\")", presenter);
+        string ctx = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HVNPresenterContext.qrlock.source.cs"));
+        Assert.Contains("internal void RunWithLoadingLatest(", ctx);
+        Assert.Contains("_pendingLoading", ctx);
+        string coordinator = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionLoadCoordinator.source.cs"));
+        Assert.Contains("CleanupEmptySessions(", coordinator);
+        Assert.Contains("\"OPEN\"", coordinator);
+    }
+
+    [Fact]
     public void Session_picker_replaces_guid_entry_and_execution_calls_session_commands()
     {
         string picker = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionPickerForm.source.cs"));

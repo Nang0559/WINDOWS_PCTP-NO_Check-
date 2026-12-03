@@ -270,11 +270,25 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public DataTable LoadDeliverySessionGhepLot(DeliverySessionContext session)
         {
-            DataTable readModel = LoadDeliverySessionView(session);
             var result = new DataTable("MESDeliverySessionGhepLot");
             result.Columns.Add("MH", typeof(string));
             result.Columns.Add("GG", typeof(string));
             result.Columns.Add("LG", typeof(string));
+            if (_deliverySessionRepository != null)
+            {
+                // Nguồn chính: allocation theo LOT (kèm số lượng) => in tem ghép dùng được ngay.
+                DataTable lines = _deliverySessionRepository.LoadGhepLotLines(session.DeliverySessionId);
+                foreach (DataRow src in lines.Rows)
+                {
+                    DataRow t = result.NewRow();
+                    t["MH"] = Convert.ToString(src["MH"]);
+                    t["GG"] = Convert.ToString(src["GG"]).Replace("'", string.Empty).Replace("H", string.Empty).Replace("h", string.Empty).Trim();
+                    t["LG"] = Convert.ToString(src["LG"]);
+                    result.Rows.Add(t);
+                }
+                return result;
+            }
+            DataTable readModel = LoadDeliverySessionView(session);
             foreach (DataRow row in readModel.Rows)
             {
                 if (!readModel.Columns.Contains("DeliverySessionLineId") || row.IsNull("DeliverySessionLineId")) continue;

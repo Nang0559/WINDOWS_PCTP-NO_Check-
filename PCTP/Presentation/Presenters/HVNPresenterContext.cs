@@ -153,21 +153,57 @@ namespace PCTP.Presentation.Presenters
 
         internal string GetNhaMay() => !Cfg.Delivery.CoNhieuNhaMay ? Cfg.Delivery.TenNhaMay : (AddNM == 1 ? "HON DA - VIET NAM(NHA MAY VP)" : "HON DA - VIET NAM(NHA MAY HA NAM)");
 
+        private readonly object _pendingLoadingLock = new object();
+        private Action _pendingLoading;
+
         internal void RunWithLoading(Action action, string caption = "Đang xử lý...")
         {
             if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                // Trước đây lệnh bị nuốt im lặng (người dùng tưởng đã chạy). Báo như RunWithLoadingSync.
+                UiContext.Post(_ => View.ShowWarning("Đang có thao tác khác chạy dở, thao tác này chưa được thực hiện. Vui lòng thử lại sau ít giây."), null);
                 return;
+            }
+            StartBusyRun(action, caption);
+        }
 
+        /// <summary>
+        /// Dành cho thay đổi NGỮ CẢNH (đổi ngày / giờ giao / nhà máy): nếu đang bận thì KHÔNG bỏ lệnh mà xếp hàng
+        /// (chỉ giữ lệnh mới nhất) và chạy ngay khi lệnh hiện tại xong. Nếu bỏ, giờ trên UI đã đổi nhưng
+        /// lưới/session vẫn của giờ cũ => DOC QRCODE đọc nhầm session.
+        /// </summary>
+        internal void RunWithLoadingLatest(Action action, string caption = "Đang xử lý...")
+        {
+            lock (_pendingLoadingLock)
+            {
+                if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+                {
+                    _pendingLoading = action;
+                    return;
+                }
+            }
+            StartBusyRun(action, caption);
+        }
+
+        // Gọi khi _busy đã được chiếm. Chạy action, rồi chạy lệnh đang chờ (nếu có) trước khi nhả _busy.
+        private void StartBusyRun(Action action, string caption)
+        {
             View.ShowLoading(true, caption);
             Task.Run(() =>
             {
-                try { action(); }
-                catch (Exception ex) { UiContext.Post(_ => View.ShowError("Lỗi hệ thống: " + ex.Message), null); }
-                finally
+                Action current = action;
+                while (current != null)
                 {
-                    Interlocked.Exchange(ref _busy, 0);
-                    UiContext.Post(_ => View.ShowLoading(false), null);
+                    try { current(); }
+                    catch (Exception ex) { UiContext.Post(_ => View.ShowError("Lỗi hệ thống: " + ex.Message), null); }
+                    lock (_pendingLoadingLock)
+                    {
+                        current = _pendingLoading;
+                        _pendingLoading = null;
+                        if (current == null) Interlocked.Exchange(ref _busy, 0);
+                    }
                 }
+                UiContext.Post(_ => View.ShowLoading(false), null);
             });
         }
 

@@ -110,6 +110,53 @@ ORDER BY d.DeliveryScanId;";
                 new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
         }
 
+        /// <summary>
+        /// Các dòng đơn của session phải ghép từ từ 2 LOT trở lên (theo allocation ALLOCATED/POSTED).
+        /// MH = mã hàng FCC của dòng (mã in tem ghép), GG = giờ giao của session,
+        /// LG = chuỗi "LOT-SL,LOT-SL" đúng định dạng dbo.usp_FVN_Delivery_StageGhepLotPrint / usp_FVN_Report_MergeLotLabel.
+        /// </summary>
+        public DataTable LoadGhepLotLines(Guid deliverySessionId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            const string sql = @"
+SELECT l.DeliverySessionLineId,
+       ISNULL(NULLIF(l.FactoryPartNo,N''),l.CustomerPartNo) AS MH,
+       ISNULL(s.DeliveryHour,N'') AS GG,
+       STUFF
+       (
+         (
+           SELECT N','+ml.LotNo+N'-'+CONVERT(nvarchar(20),CONVERT(bigint,ROUND(q.Qty,0)))
+           FROM
+           (
+             SELECT ax.SiteCode,ax.PartNo,ax.MaterialLotId,SUM(ax.AllocatedQty) AS Qty
+             FROM MES.FVN_DeliveryAllocation ax
+             WHERE ax.DeliverySessionId=l.DeliverySessionId
+               AND ax.DeliverySessionLineId=l.DeliverySessionLineId
+               AND ax.AllocationStatus IN('ALLOCATED','POSTED')
+             GROUP BY ax.SiteCode,ax.PartNo,ax.MaterialLotId
+           ) q
+           INNER JOIN MES.FVN_MaterialLot ml
+             ON ml.SiteCode=q.SiteCode AND ml.PartNo=q.PartNo AND ml.MaterialLotId=q.MaterialLotId
+           ORDER BY ml.LotNo
+           FOR XML PATH(''),TYPE
+         ).value('.','nvarchar(max)'),1,1,N''
+       ) AS LG
+FROM MES.FVN_DeliverySessionLine l
+INNER JOIN MES.FVN_DeliverySession s ON s.DeliverySessionId=l.DeliverySessionId
+CROSS APPLY
+(
+    SELECT COUNT(DISTINCT ax.MaterialLotId) AS LotCount
+    FROM MES.FVN_DeliveryAllocation ax
+    WHERE ax.DeliverySessionId=l.DeliverySessionId
+      AND ax.DeliverySessionLineId=l.DeliverySessionLineId
+      AND ax.AllocationStatus IN('ALLOCATED','POSTED')
+) c
+WHERE l.DeliverySessionId=@DeliverySessionId AND c.LotCount>1
+ORDER BY l.DeliverySessionLineId;";
+            return _db.LoadData(sql,
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
+        }
+
         public DataTable LoadLine(Guid deliverySessionId, long deliverySessionLineId)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
