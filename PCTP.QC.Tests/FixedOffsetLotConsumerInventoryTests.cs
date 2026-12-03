@@ -9,8 +9,7 @@ using Xunit;
 namespace PCTP.QC.Tests
 {
     /// <summary>
-    /// Guard cho cổng LegacyConsumersMigrated: mọi file C# còn dùng offset LOT cứng (12/13/20/27/28,
-    /// LEN_HEAD_FIXED, [12]) phải nằm trong danh sách đã rà soát bên dưới. File mới dùng offset cứng
+    /// Guard cho cổng LegacyConsumersMigrated: mọi file C# còn dùng offset LOT lịch sử phải nằm trong danh sách đã rà soát bên dưới. File mới dùng offset cứng
     /// làm test đỏ, buộc dev đi qua LotContext / LotNoLayoutAmbient hoặc cập nhật inventory có chủ đích.
     /// Danh sách đầy đủ + lý do: docs/PCTP_LOT_FIXED_OFFSET_CONSUMER_INVENTORY.md
     /// </summary>
