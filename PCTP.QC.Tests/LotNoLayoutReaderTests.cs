@@ -90,6 +90,42 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void LotContext_distinguishes_full_V2_lot_from_label_suffix_by_layout()
+        {
+            var layout = V1();
+            layout.LayoutId = 105;
+            layout.Segments.Add(new LotNoLayoutSegment
+            {
+                SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true
+            });
+            string fullV2Lot = "26080700748100851600VN";
+            var context = LotContext.Create(5001, fullV2Lot, "0", layout);
+
+            string normalized, counter, quantity;
+            Assert.True(context.TryNormalizeScannedValue(fullV2Lot, out normalized, out counter, out quantity));
+            Assert.Equal(fullV2Lot, normalized);
+            Assert.Equal(string.Empty, counter);
+            Assert.Equal(string.Empty, quantity);
+
+            Assert.True(context.TryNormalizeScannedValue(fullV2Lot + "00120024",
+                out normalized, out counter, out quantity));
+            Assert.Equal(fullV2Lot, normalized);
+            Assert.Equal("0012", counter);
+            Assert.Equal("0024", quantity);
+        }
+
+        [Fact]
+        public void LotContext_rejects_label_suffix_when_candidate_does_not_match_material_lot()
+        {
+            var layout = V1();
+            var context = LotContext.Create(5002, "26080700748100851600", "0", layout);
+
+            string normalized, counter, quantity;
+            Assert.False(context.TryNormalizeScannedValue("2608070074810085160000120025",
+                out normalized, out counter, out quantity));
+        }
+
+        [Fact]
         public void External_supplier_lot_is_preserved_without_production_date_assumption()
         {
             var layout = new LotNoLayout
