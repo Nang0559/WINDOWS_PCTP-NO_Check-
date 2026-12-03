@@ -385,6 +385,37 @@ BEGIN
 END;
 GO
 
+/* Impact check before a new layout is published: current canonical LOT and on-hand/reserved stock by persisted GearCode. */
+IF OBJECT_ID(N'MES.usp_FVN_LotNoLayout_Impact',N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_LotNoLayout_Impact;
+GO
+CREATE PROCEDURE MES.usp_FVN_LotNoLayout_Impact
+ @SiteCode nvarchar(30),@LotType varchar(12)
+AS
+BEGIN
+ SET NOCOUNT ON;
+ SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+ SET @LotType=UPPER(LTRIM(RTRIM(ISNULL(@LotType,''))));
+ IF @SiteCode=N'' OR @LotType NOT IN('RAW','WIP','FG','PACK')
+  THROW 55704,N'SiteCode and valid LotType are required for layout impact check.',1;
+
+ SELECT ml.LotLayoutId,l.VersionNo,ml.GearCode,
+        COUNT(DISTINCT ml.MaterialLotId) LotCount,
+        COUNT(DISTINCT ml.PartNo) PartCount,
+        COUNT(DISTINCT CASE WHEN pl.ProductionLotId IS NOT NULL THEN ml.MaterialLotId END) ProductionLotCount,
+        SUM(ISNULL(b.OnHandQty,0)) OnHandQty,
+        SUM(ISNULL(b.ReservedQty,0)) ReservedQty,
+        SUM(ISNULL(b.OnHandQty,0)-ISNULL(b.ReservedQty,0)) AvailableQty
+ FROM MES.FVN_MaterialLot ml
+ LEFT JOIN MES.FVN_LotNoLayout l ON l.LayoutId=ml.LotLayoutId
+ LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId=ml.MaterialLotId
+ LEFT JOIN MES.FVN_InventoryBalance b
+   ON b.SiteCode=ml.SiteCode AND b.PartNo=ml.PartNo AND b.MaterialLotId=ml.MaterialLotId
+ WHERE ml.SiteCode=@SiteCode AND ml.LotType=@LotType
+ GROUP BY ml.LotLayoutId,l.VersionNo,ml.GearCode
+ ORDER BY l.VersionNo,ml.GearCode;
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='165')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('165',N'Internal LOT layout draft/publish/retire lifecycle, permission catalog, PlantCode maintenance');
