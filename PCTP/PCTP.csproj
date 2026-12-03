@@ -618,6 +618,8 @@
     <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
     <Compile Include="Modules\IfsSync\LotCodeRuleRepository.cs" />
+    <Compile Include="Modules\IfsSync\LotNoLayoutRepository.cs" />
+    <Compile Include="Modules\IfsSync\FormLotNoLayoutAdmin.cs" />
     <Compile Include="Modules\IfsSync\FormLotCodeRuleAdmin.cs">
       <SubType>Form</SubType>
     </Compile>
