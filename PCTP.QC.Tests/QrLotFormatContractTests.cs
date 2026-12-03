@@ -42,7 +42,7 @@ public sealed class QrLotFormatContractTests
 
         // LOTNO positions 21-24 are a different, daily label sequence.
         Assert.Equal("0751", parsed.RawLotNoSL.Substring(20, 4));
-        Assert.NotEqual(parsed.SoPhieuTong, parsed.RawLotNo.Substring(20, 4));
+        Assert.NotEqual(parsed.SoPhieuTong, parsed.RawLotNoSL.Substring(20, 4));
 
         // The receiving reference is based on the slip code + its sequence,
         // never on LOTNO's daily sequence.
@@ -130,7 +130,7 @@ public sealed class QrLotFormatContractTests
         Assert.Equal(2000, request.Quantity);
     }
 
-    [Fact(Skip = "BLOCKED: QRCodeWorkflowAdapter currently forwards the raw 28-character LotNo; enable after the production parser/adapter contract is corrected.")]
+    [Fact]
     public void DeliveryAdapter_ShouldSendNormalizedTwentyCharacterStockLotAndBoxQuantity()
     {
         const string boxQr =
