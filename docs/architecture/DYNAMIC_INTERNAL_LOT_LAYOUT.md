@@ -53,18 +53,17 @@ Readers require the stored LayoutId. They must not infer a layout from the LOT t
 
 ## Cutover and remaining compatibility work
 
-Migrations 163-165 establish the metadata, dynamic production generator and administration surface. V1 remains the only seeded production layout and continues to generate the same 20-character LOT. Before publishing a layout that changes generated LOTs, complete and verify:
+Migrations 163-165 establish the metadata, dynamic production generator, delivery-session segment matching and administration surface. V1 remains the only seeded production layout and continues to generate the same 20-character LOT. The following work remains before publishing a layout that changes LOT structure:
 
-1. Draft/preview/publish/retire procedures with MES permission MES.IFS_MAP_CENTER / EDIT, site scope, immutable published versions and audit.
-2. Dynamic source resolver and renderer in MES.usp_FVN_BuildProductionLotNo; change @LotNo from char(20) to nvarchar(120) and append a backward-compatible optional LotType/output metadata contract.
-3. Upgrade MES.usp_FVN_ProductionLot_Create to pass the selected WIP/FG layout and persist LotLayoutId/GearCode on both MaterialLot and ProductionLot in the same transaction.
-4. Upgrade every other canonical writer before making LotLayoutId NOT NULL.
-5. Replace all 13/20/28-character and fixed-offset consumers with layout-aware APIs. Keep explicit V1 compatibility only for historical data.
-6. Add the separate layout administration UI and site PlantCode editor.
-7. Replicate published configuration to DB57 locally if that database is ever required to interpret a future layout; never call back to MES.
-8. Compare every existing WIP/FG LOT with the V1 inline reader and old accessors; execute SQL and C# tests before a future layout is published.
+1. Upgrade every remaining canonical LOT writer to pass an explicit `LotLayoutId`/`GearCode`; keep nullable columns only until no insert path relies on the migration 163 AFTER INSERT compatibility trigger. Then backfill/verify and make `LotLayoutId` NOT NULL.
+2. Migrate the remaining C# consumers that currently receive only a LOT string to pass Site + Part + MaterialLotId/LayoutId. Use `LotNoLayoutProvider` and the named-segment overloads; parameterless `LotCodeHelper` methods remain V1 compatibility only.
+3. Migrate remaining SQL reports and legacy procedures that still use `LEFT(...,13)`, `LEFT(...,20)`, `SUBSTRING(...,13,1)` or fixed Gear offsets. Migration 164 already replaces migration 162 delivery allocation comparison with named DATE/ITEM/SHIFT/GEAR segments under each candidate LOT's stored LayoutId.
+4. DB57 must never call MES procedures/functions or use a linked-server dependency. If DB57 needs to interpret a future layout, its own local copy of the published layout snapshot must be provisioned; otherwise keep the DB57 procedure on the legacy V1 contract.
+5. Run exact V1 parity diagnostics, SQL Server execution of migrations 164/165, Windows build, full QC, SQL integration and real label print/scan/trace tests before publishing V2.
 
-Migration 164/165 now make a future V2 technically possible, but do not publish V2 until the remaining legacy consumers, SQL reports, DB57-local configuration strategy and end-to-end label/trace tests are complete. V1 remains the active baseline.
+A CI guard now rejects new literal Gear/13-character offsets in changed C#/SQL files. The explicit V1 compatibility helper, migration 163 backfill, migration 164 guarded replacement text and read-only V1 parity diagnostic are allowlisted because they must reference the historical representation.
+
+Migration 164/165 make a future V2 technically possible, but do not publish V2 until the remaining C# consumers, legacy SQL reports, DB57-local decision and end-to-end tests are complete. V1 remains the active baseline.
 
 ## Implemented application surface
 
