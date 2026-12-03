@@ -91,7 +91,7 @@ CREATE PROCEDURE MES.usp_FVN_LotNoLayout_SaveDraft
  @LayoutMode varchar(12),
  @EffectiveFrom date,
  @MaxLotLength smallint,
- @SegmentsJson nvarchar(max),
+ @SegmentsXml xml,
  @Actor nvarchar(100)
 AS
 BEGIN
@@ -106,27 +106,26 @@ BEGIN
     THROW 55674,N'Site, LotType, LayoutMode, EffectiveFrom, MaxLotLength and Actor are required.',1;
  IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
     THROW 55675,N'Site is not active.',1;
- IF ISJSON(@SegmentsJson)<>1 THROW 55676,N'SegmentsJson must be a JSON array.',1;
+ IF @SegmentsXml IS NULL OR @SegmentsXml.exist('/Segments/Segment[1]')<>1
+    THROW 55676,N'SegmentsXml must contain at least one Segment element.',1;
 
+ /* XML input is intentional: SQL Server 2014 has no OPENJSON/ISJSON.
+    The application sends a typed, escaped XML document; values are read as XML attributes. */
  DECLARE @Segments TABLE
  (
   SequenceNo int NOT NULL,SegmentCode varchar(30) NOT NULL,SegmentLength smallint NOT NULL,
   ValueSource varchar(40) NOT NULL,SourceParameter nvarchar(100) NULL,FormatCode varchar(20) NULL,IsRequired bit NOT NULL
  );
  INSERT @Segments(SequenceNo,SegmentCode,SegmentLength,ValueSource,SourceParameter,FormatCode,IsRequired)
- SELECT SequenceNo,UPPER(LTRIM(RTRIM(SegmentCode))),SegmentLength,UPPER(LTRIM(RTRIM(ValueSource))),
-        SourceParameter,FormatCode,ISNULL(IsRequired,1)
- FROM OPENJSON(@SegmentsJson)
- WITH
- (
-  SequenceNo int '$.SequenceNo',
-  SegmentCode varchar(30) '$.SegmentCode',
-  SegmentLength smallint '$.SegmentLength',
-  ValueSource varchar(40) '$.ValueSource',
-  SourceParameter nvarchar(100) '$.SourceParameter',
-  FormatCode varchar(20) '$.FormatCode',
-  IsRequired bit '$.IsRequired'
- );
+ SELECT
+  X.N.value('(@SequenceNo)[1]','int'),
+  UPPER(LTRIM(RTRIM(X.N.value('(@SegmentCode)[1]','varchar(30)')))),
+  X.N.value('(@SegmentLength)[1]','smallint'),
+  UPPER(LTRIM(RTRIM(X.N.value('(@ValueSource)[1]','varchar(40)')))),
+  NULLIF(X.N.value('string((@SourceParameter)[1])','nvarchar(100)'),N''),
+  NULLIF(X.N.value('string((@FormatCode)[1])','varchar(20)'),''),
+  CASE WHEN X.N.exist('@IsRequired')=1 THEN X.N.value('(@IsRequired)[1]','bit') ELSE 1 END
+ FROM @SegmentsXml.nodes('/Segments/Segment') AS X(N);
  IF NOT EXISTS(SELECT 1 FROM @Segments)
     THROW 55677,N'At least one LOT segment is required.',1;
  IF EXISTS(SELECT 1 FROM @Segments WHERE SequenceNo<=0 OR SegmentCode='' OR SegmentLength NOT BETWEEN 0 AND 120 OR ValueSource='')
