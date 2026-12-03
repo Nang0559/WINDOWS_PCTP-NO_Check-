@@ -254,6 +254,7 @@ namespace PCTP
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
             // Quy tắc mã Lô (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; LotNo nội bộ 20 ký tự không đổi.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuLotNoLayout", "Cấu trúc LOT nội bộ (Layout / Gear / Plant)", OpenLotNoLayoutAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
@@ -361,6 +362,7 @@ namespace PCTP
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
                 ["menuLotCodeRule"] = "MES.LOT_CODE_RULE",
+                ["menuLotNoLayout"] = "MES.LOT_NO_LAYOUT",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
@@ -874,6 +876,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormLotCodeRuleAdmin(site),
                     "LotCodeRule:" + site);
             }, "Quy tắc mã LOT / Lô sản xuất");
+        }
+
+        /// <summary>Cấu trúc LotNo nội bộ theo Site + LotType; tách biệt mã LOT nghiệp vụ. Quyền MES.LOT_NO_LAYOUT (VIEW/EDIT + SITE).</summary>
+        private void OpenLotNoLayoutAdmin(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.LOT_NO_LAYOUT");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormLotNoLayoutAdmin(site),
+                    "LotNoLayout:" + site);
+            }, "Cấu trúc LOT nội bộ");
         }
 
         /// <summary>Mở trực tiếp danh sách khách hàng theo Site để khai báo Customer Map và Delivery Profile.</summary>
