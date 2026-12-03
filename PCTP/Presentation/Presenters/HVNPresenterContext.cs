@@ -337,6 +337,17 @@ namespace PCTP.Presentation.Presenters
         /// <summary>true khi session đang gắn không còn đúng ngày/giờ/loại/nhà máy đang chọn trên UI.</summary>
         internal bool IsDeliverySessionBindingStale() { return SessionViewScopeChanged(); }
 
+        /// <summary>
+        /// Session đã kết thúc (xác nhận giao / hủy / rời màn hình đọc QR): bỏ liên kết với session cũ và nạp lại phiếu.
+        /// Nếu không, lưới và nhánh "sticky" vẫn bám session đã CONFIRMED/CANCELLED, DOC QRCODE kế tiếp báo
+        /// "chưa có session" và tải lại phiếu cũng chỉ nạp lại session chết thay vì sinh/tiếp tục session mới.
+        /// </summary>
+        internal void EndSessionAndReload()
+        {
+            DropDeliverySessionBinding();
+            RunWithLoadingLatest(() => LoadPhieuHienTai(), "Đang nạp lại phiếu giao hàng...");
+        }
+
         private bool SessionViewScopeChanged()
         {
             DeliverySessionContext session = ActiveDeliverySessionView;
@@ -368,7 +379,8 @@ namespace PCTP.Presentation.Presenters
             // Đổi ngày / giờ giao / MP-SP / nhà máy => session đang gắn thuộc ngữ cảnh cũ.
             // Bỏ nó để nhánh nạp bình thường bên dưới sinh session mới (hoặc dùng lại session
             // PREPARING của giờ đó) cho ngữ cảnh mới, sẵn sàng cho DOC QRCODE.
-            if (!IsBanQR && SessionViewScopeChanged())
+            // Đang mở màn hình đọc QR của session thì KHÔNG được bỏ session (đang quét vào nó).
+            if (!IsBanQR && !(SessionDocQr != null && SessionDocQr.IsActive) && SessionViewScopeChanged())
                 DropDeliverySessionBinding();
 
             // Persisted MES session View is sticky for plain refreshes (same date/hour/type):

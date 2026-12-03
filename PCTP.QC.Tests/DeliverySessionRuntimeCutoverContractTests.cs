@@ -57,6 +57,14 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
     }
 
     [Fact]
+    public void Finishing_a_session_drops_the_dead_binding_and_reloads()
+    {
+        string ctx = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HVNPresenterContext.qrlock.source.cs"));
+        Assert.Contains("internal void EndSessionAndReload()", ctx);
+        Assert.Contains("SessionDocQr.IsActive) && SessionViewScopeChanged()", ctx);
+    }
+
+    [Fact]
     public void Session_picker_replaces_guid_entry_and_execution_calls_session_commands()
     {
         string picker = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionPickerForm.source.cs"));

@@ -253,6 +253,8 @@ namespace PCTP.Presentation.Presenters
             _c.PhieuView.UnlockAllRadio();
             _c.PhieuView.UnlockDatePicker();
             _c.ClearDeliverySession();
+            // Session vừa kết thúc (hoặc được giữ PREPARING để quét tiếp): nạp lại phiếu để lưới gắn đúng session hiện hành.
+            _c.EndSessionAndReload();
         }
 
         private void Rebind()
