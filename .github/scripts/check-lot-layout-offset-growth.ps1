@@ -7,10 +7,12 @@ $ErrorActionPreference = 'Stop'
 # These files intentionally preserve/verify V1 offsets:
 # - LotCodeHelper contains the explicit historical V1 compatibility wrappers.
 # - Migration 163 backfills GearCode from the historical V1 13th character.
+# - Migration 164 mentions old 13/20 prefixes only as guarded text being replaced in the deployed procedure.
 # - The read-only diagnostic compares the V1 layout with historical SUBSTRING offsets.
 $allowList = @(
     'PCTP/Shared/Common/LotCodeHelper.cs',
     'SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql',
+    'SQL/FVN_PCTP/05_MES/Migrations/164_MES_DynamicProductionLotGeneratorAndWriters.sql',
     'SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql'
 )
 
