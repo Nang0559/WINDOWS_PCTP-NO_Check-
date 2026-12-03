@@ -9,6 +9,8 @@ GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 55670,N'Migration 165 is for FVN_PCTP only.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='164')
  THROW 55671,N'Apply migration 164 first.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='166')
+ THROW 55714,N'Apply and verify migration 166 (dynamic LOT repair) before migration 165.',1;
 GO
 
 /* A published/retired layout header is immutable except for the explicit PUBLISHED -> RETIRED transition. */
