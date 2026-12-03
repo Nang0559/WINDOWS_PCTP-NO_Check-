@@ -39,11 +39,11 @@ internal static class DeliverySessionConfiguredLabelScenario
             fixture.SiteCode, fixture.FactoryPartNo, part, stockLot.LotKey, null, "LOT",
             "LOT pairing must allocate only from the selected 13/20-character LOT key.");
 
-        var prefix13 = stockLot.LotKey.Substring(0, 13);
+        var gearPrefixKey = stockLot.LotKey.Substring(0, stockLot.GearPrefixLength);
         await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
             "PCTP172-LOT-PREFIX13-" + Guid.NewGuid().ToString("N"),
-            fixture.SiteCode, fixture.FactoryPartNo, part, prefix13, null, "LOT",
-            "A complete 13-character legacy segment key remains supported.");
+            fixture.SiteCode, fixture.FactoryPartNo, part, gearPrefixKey, null, "LOT",
+            "A complete leading segment key through GEAR remains supported (V1 is 13 characters).");
 
         await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
             "PCTP172-LOT-LABELSUFFIX-" + Guid.NewGuid().ToString("N"),
@@ -126,7 +126,7 @@ SELECT 1;";
     private sealed record Fixture(string SiteCode, string FactoryPartNo, string CustomerPartNo,
         string OrderNo, decimal RemainingQty);
 
-    private sealed record AvailableLot(string LotKey);
+    private sealed record AvailableLot(string LotKey, int GearPrefixLength);
 
     private static async Task<Fixture> ReadFixtureAsync(SqlConnection connection, Guid sessionId, long lineId)
     {
@@ -169,7 +169,18 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
     private static async Task<AvailableLot> FindAvailableLotAsync(SqlConnection connection, string siteCode, string partNo)
     {
         const string sql = @"
-SELECT TOP(1) l.LotNo AS LotKey
+SELECT TOP(1) l.LotNo AS LotKey,
+       (
+           SELECT SUM(CONVERT(int,s.SegmentLength))
+           FROM MES.FVN_LotNoLayoutSegment s
+           WHERE s.LayoutId=ml.LotLayoutId
+             AND s.SequenceNo<=
+             (
+                 SELECT g.SequenceNo
+                 FROM MES.FVN_LotNoLayoutSegment g
+                 WHERE g.LayoutId=ml.LotLayoutId AND g.SegmentCode='GEAR'
+             )
+       ) AS GearPrefixLength
 FROM MES.FVN_InventoryBalance b
 JOIN MES.vw_FVN_InventoryLotBalance l
   ON l.SiteCode=b.SiteCode AND l.PartNo=b.PartNo AND l.MaterialLotId=b.MaterialLotId
@@ -189,7 +200,7 @@ ORDER BY l.FifoAtUtc,l.LotNo,b.LocationNo;";
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
             throw new InvalidOperationException("BLOCKED: selected test line has no available canonical inventory LOT with a persisted LayoutId. Choose a disposable line with stock.");
-        return new AvailableLot(reader.GetString(0));
+        return new AvailableLot(reader.GetString(0), reader.GetInt32(1));
     }
 
     private static async Task ExpectSuccessfulAllocationAndRollbackAsync(string connectionString,
