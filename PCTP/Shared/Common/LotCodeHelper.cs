@@ -206,6 +206,23 @@ namespace PCTP.Common
             return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.LotNo : string.Empty;
         }
 
+        /// <summary>
+        /// Search/match key for a LOT whose canonical MaterialLot stores <paramref name="layout"/>.
+        /// A printed label (LOT + counter(4) + quantity(4)) is reduced to the full LOT by the layout, so every
+        /// segment, including an appended PLANT, stays part of the key. The legacy GetSearchKey(string)
+        /// compatibility method always cuts to the V1 20 characters and would drop a PLANT segment.
+        /// Returns an empty string when the value does not fit the layout.
+        /// </summary>
+        public static string GetSearchKey(string lot, LotNoLayout layout)
+        {
+            if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
+            if (layout == null) throw new ArgumentNullException("layout");
+            string canonical = StripCounterAndQty(lot.Trim(), layout);
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, canonical, out parts, out error) ? parts.LotNo : string.Empty;
+        }
+
         public static bool AreLotKeysEquivalent(string lot1, LotNoLayout layout1, string lot2, LotNoLayout layout2)
         {
             string key1 = GetGenealogyKey(lot1, layout1);

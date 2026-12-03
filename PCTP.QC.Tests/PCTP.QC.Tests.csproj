@@ -78,6 +78,10 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql" Link="166_MES_RepairDynamicLotMigration164.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/167_MES_RepairLotNoLayoutPreviewFormatCode.sql" Link="167_MES_RepairLotNoLayoutPreviewFormatCode.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/168_MES_LotLayoutPublishGuardAndLabelLot.sql" Link="168_MES_LotLayoutPublishGuardAndLabelLot.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/169_MES_LotLayoutHardeningRetireGateSeedDb57.sql" Link="169_MES_LotLayoutHardeningRetireGateSeedDb57.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/169_ROLLBACK.sql" Link="169_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Db57/DB57_LotNoLayoutLocalConfig.sql" Link="DB57_LotNoLayoutLocalConfig.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../.github/scripts/lot-layout-offset-patterns.ps1" Link="lot-layout-offset-patterns.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs" Link="DeliverySessionReadModelRepository.lifecycle.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionPickerForm.cs" Link="DeliverySessionPickerForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/DocQrPresenter.cs" Link="DocQrPresenter.session-execution.source.cs" CopyToOutputDirectory="PreserveNewest" />

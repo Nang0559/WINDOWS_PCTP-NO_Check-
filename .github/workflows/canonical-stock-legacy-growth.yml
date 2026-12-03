@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/mes-product-genealogy-timeline
+      - fix/customer-label-scan-routing
 
 jobs:
   legacy-reference-growth:
@@ -21,6 +22,11 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           ./.github/scripts/check-canonical-stock-legacy-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
+
+      - name: Self-test LOT offset guard patterns
+        shell: pwsh
+        run: |
+          ./.github/scripts/test-lot-layout-offset-guard.ps1
 
       - name: Check new hard-coded LOT offsets
         shell: pwsh

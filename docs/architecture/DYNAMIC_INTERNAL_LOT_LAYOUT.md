@@ -75,3 +75,10 @@ Migration 164/165 make a future V2 technically possible, but do not publish V2 u
 ## Read-only rollout verification
 
 After applying migrations 164 and 165, run `SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql` in FVN_PCTP. It reports migration ledger state, layouts/segments, missing or mismatched canonical LayoutId/GearCode, generated LOT length and Gear snapshot mismatches, ProductionLot-vs-MaterialLot snapshot mismatches, and label suffix lengths. Resolve every mismatch before publishing V2.
+
+## Update after migrations 168 and 169
+
+Fresh-install order is `163 -> 164 -> 166 -> 167 -> 165 -> 168 -> 169` (164 no longer patches procedures; 166 does). 168 adds the Publish allow-list, the filtered unique PUBLISHED index, the 60-character cap for GENERATED layouts and stored-LOT carton/pallet labels. 169 adds the retire guard, the SaveDraft 60 cap, the V2/DB57 readiness gate, the Site V1 seed, LOT-date layout assignment, the DB57 export/import and the exact-length check (see `SQL/FVN_PCTP/05_MES/Migrations/README.md`).
+
+Still open (not solved by a migration): phase D (remaining fixed-offset C#/SQL consumers, legacy report procedures on DB57), the layout-less `LotCodeHelper.GetSearchKey/GetFullKey/BuildLotMatchSql/StripCounterAndQty` compatibility methods (they still cut to the V1 widths; new code must use the overloads that take a `LotNoLayout`), a generator dry-run at Publish, a SQL job that runs 163-169 on an empty database, a parser configuration for supplier (RAW) LOTs, and the V2 end-to-end test. Do not publish V2 before these are closed.
+

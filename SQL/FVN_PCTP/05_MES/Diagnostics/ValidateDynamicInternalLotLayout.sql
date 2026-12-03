@@ -1,6 +1,6 @@
 /*
- Read-only verification for migrations 163, 164, 166, 167 and 165.
- Run in FVN_PCTP after applying the repair sequence: 163 -> 164 (partial ledger) -> 166 -> 167 -> 165.
+ Read-only verification for migrations 163, 164, 166, 167, 165, 168 and 169.
+ Run in FVN_PCTP after applying the sequence: 163 -> 164 -> 166 -> 167 -> 165 -> 168 -> 169.
  No rows are changed.
 */
 SET NOCOUNT ON;
@@ -8,7 +8,7 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 55720,N'Run this diagnostic in FVN_PCTP.',1;
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion IN('163','164','165','166','167')
+WHERE MigrationVersion IN('163','164','165','166','167','168','169')
 ORDER BY TRY_CONVERT(int,MigrationVersion);
 
 SELECT l.SiteCode,l.LotType,l.VersionNo,l.LayoutMode,l.LayoutStatus,l.EffectiveFrom,
@@ -95,3 +95,14 @@ SELECT TOP(100)
 FROM MES.FVN_ProductionOrderLabel
 GROUP BY LabelKind;
 GO
+
+/* Added with migration 169 (skipped when 169 is not applied). */
+IF OBJECT_ID(N'MES.ufn_FVN_LotNo_IsWellFormed',N'IF') IS NOT NULL
+ EXEC(N'SELECT TOP(500) ml.MaterialLotId,ml.SiteCode,ml.LotType,ml.LotNo,ml.LotLayoutId,''LOT_LENGTH_NOT_WELL_FORMED'' Problem
+        FROM MES.FVN_MaterialLot ml CROSS APPLY MES.ufn_FVN_LotNo_IsWellFormed(ml.LotLayoutId,ml.LotNo) w
+        WHERE w.IsWellFormed=0 ORDER BY ml.MaterialLotId DESC');
+IF OBJECT_ID(N'MES.FVN_LotLayoutSiteReadiness',N'U') IS NOT NULL
+ EXEC(N'SELECT s.SiteCode,r.Db57LocalConfigReady,r.LegacyConsumersMigrated,r.ConfirmedBy,r.ConfirmedAtUtc,r.Note
+        FROM dbo.FVN_PCTPSite s
+        OUTER APPLY (SELECT TOP(1) q.* FROM MES.FVN_LotLayoutSiteReadiness q WHERE q.SiteCode=s.SiteCode ORDER BY q.ReadinessId DESC) r
+        ORDER BY s.SiteCode');

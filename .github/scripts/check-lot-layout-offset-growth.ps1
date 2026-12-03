@@ -15,16 +15,20 @@ $allowList = @(
     'SQL/FVN_PCTP/05_MES/Migrations/162_MES_DeliverySessionConfiguredLabelPairing.sql',
     'SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql',
     'SQL/FVN_PCTP/05_MES/Migrations/164_MES_DynamicProductionLotGeneratorAndWriters.sql',
-    'SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql'
+    'SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql',
+    # Superseded compatibility text kept verbatim for rollback; replaced procedures already live in 163/165/168.
+    'SQL/FVN_PCTP/05_MES/Migrations/Rollback/169_ROLLBACK.sql',
+    # Contains the guard's own positive samples (lines that must be flagged).
+    'PCTP.QC.Tests/LotLayoutHardeningMigrationTests.cs',
+    # Tests that assert V1 compatibility behaviour / SQL text on purpose.
+    'PCTP.QC.Tests/CustomerLabelRoutingContractTests.cs',
+    'PCTP.QC.Tests/LotContextTests.cs',
+    # Migration 166 only mentions the old widths inside a comment that says they no longer remain.
+    'SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql'
 )
 
-$patterns = @(
-    '(?i)\[\s*12\s*\]',
-    '(?i)\.Substring\s*\(\s*12\s*,\s*1\s*\)',
-    '(?i)SUBSTRING\s*\([^,]+,\s*13\s*,\s*1\s*\)',
-    '(?i)SUBSTRING\s*\([^,]+,\s*1\s*,\s*13\s*\)',
-    '(?i)LEFT\s*\([^,]+,\s*13\s*\)'
-)
+. (Join-Path $PSScriptRoot 'lot-layout-offset-patterns.ps1')
+$patterns = $script:LotOffsetPatterns
 
 $diff = git diff --no-ext-diff --unified=0 "$BaseRef...$HeadRef" -- '*.cs' '*.sql'
 if ($LASTEXITCODE -ne 0) { throw 'git diff failed; verify BaseRef/HeadRef are fetched.' }
