@@ -39,6 +39,23 @@ namespace PCTP.Shared.Helpers
             string legacy13 = PCTP.Common.LotCodeHelper.GetLegacyKey(value);
             return !string.IsNullOrEmpty(legacy13) ? legacy13 : value;
         }
+        /// <summary>
+        /// Layout-aware STOCKTP key. The canonical LOT identity is read from its persisted
+        /// layout; it is never truncated to the historical first 20 characters.
+        /// Callers must supply the layout resolved from MaterialLot.LotLayoutId.
+        /// </summary>
+        public static string GetStockTpKey(string rawLotNo, LotNoLayout layout)
+        {
+            if (string.IsNullOrWhiteSpace(rawLotNo)) return rawLotNo;
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
+            string canonical = LotCodeHelper.StripCounterAndQty(rawLotNo.Trim(), layout);
+            LotNoParts parts;
+            string error;
+            if (!LotNoLayoutReader.TryRead(layout, canonical, out parts, out error))
+                throw new FormatException("LOT không khớp LayoutId=" + layout.LayoutId + ": " + error);
+            return parts.LotNo;
+        }
+
         // Giữ nguyên logic cũ từ NHAP_TP — build danh sách FIND để tìm grid
         public static List<string> BuildFindList(string lotNoSL, string idSP)
          => PCTP.Common.LotCodeHelper.BuildCandidateFinds(lotNoSL, idSP);
