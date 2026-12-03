@@ -178,6 +178,16 @@ N'AND
                       SELECT 1
                       FROM MES.FVN_LotNoLayoutSegment k
                       CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) p
+                      WHERE k.LayoutId=mlKey.LotLayoutId
+                        AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
+                        AND p.SegmentCode=k.SegmentCode
+                        AND p.StartPosition+p.SegmentLength-1>LEN(@ParsedLotNo)
+                    )
+                    AND NOT EXISTS
+                    (
+                      SELECT 1
+                      FROM MES.FVN_LotNoLayoutSegment k
+                      CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) p
                       CROSS APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo) s
                       WHERE k.LayoutId=mlKey.LotLayoutId
                         AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
@@ -194,8 +204,8 @@ N'AND
     END;
 
     IF CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
-       OR CHARINDEX(N'LEFT(l.LotNo,13)',@ConfiguredScan)>0
-       OR CHARINDEX(N'LEFT(l.LotNo,20)',@ConfiguredScan)>0
+       OR CHARINDEX(N'LEFT(l.LotNo,'+N'13)',@ConfiguredScan)>0
+       OR CHARINDEX(N'LEFT(l.LotNo,'+N'20)',@ConfiguredScan)>0
         THROW 55703,N'Delivery scan repair did not remove fixed LOT offsets or install the layout reader.',1;
 
     IF CHARINDEX(N'CREATE PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate',@ConfiguredScan)>0
