@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 namespace PCTP.QC.SqlIntegration;
 
 /// <summary>
-/// Rollback-only checks for migration 162 against an explicitly selected disposable
+/// Rollback-only checks for migrations 162 and 172 against an explicitly selected disposable
 /// MES Delivery Session fixture. Never creates, alters, or migrates business objects.
 /// </summary>
 internal static class DeliverySessionConfiguredLabelScenario
@@ -22,6 +22,7 @@ internal static class DeliverySessionConfiguredLabelScenario
         await connection.OpenAsync();
 
         await VerifyMigration162Async(connection);
+        await VerifyMigration172Async(connection);
         var fixture = await ReadFixtureAsync(connection, sessionId, lineId);
         if (fixture.RemainingQty <= 0)
             throw new InvalidOperationException("Test line has no remaining quantity; choose an isolated active test line.");
@@ -37,6 +38,18 @@ internal static class DeliverySessionConfiguredLabelScenario
             "PCTP162-LOT-OK-" + Guid.NewGuid().ToString("N"),
             fixture.SiteCode, fixture.FactoryPartNo, part, stockLot.LotKey, null, "LOT",
             "LOT pairing must allocate only from the selected 13/20-character LOT key.");
+
+        var prefix13 = stockLot.LotKey.Substring(0, 13);
+        await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
+            "PCTP172-LOT-PREFIX13-" + Guid.NewGuid().ToString("N"),
+            fixture.SiteCode, fixture.FactoryPartNo, part, prefix13, null, "LOT",
+            "A complete 13-character legacy segment key remains supported.");
+
+        await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
+            "PCTP172-LOT-LABELSUFFIX-" + Guid.NewGuid().ToString("N"),
+            fixture.SiteCode, fixture.FactoryPartNo, part, stockLot.LotKey + "00010020", null, "LOT",
+            "Full LOT plus exactly eight numeric Counter/Quantity characters remains supported.",
+            stockLot.LotKey);
 
         await ExpectSuccessfulAllocationAndRollbackAsync(connectionString, sessionId, lineId,
             "PCTP162-PO-OK-" + Guid.NewGuid().ToString("N"),
@@ -55,13 +68,23 @@ internal static class DeliverySessionConfiguredLabelScenario
             "PO_PART", 58350,
             "PO_PART must be rejected when OrderNo does not match SourcePayload.");
 
+        await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
+            "PCTP172-LOT-EXTRA-CHAR-" + Guid.NewGuid().ToString("N"),
+            part, stockLot.LotKey + "X", null, "LOT", 58325,
+            "Arbitrary characters after a complete LOT must not be treated as a valid LOT key.");
+
+        await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
+            "PCTP172-LOT-NONDIGIT-SUFFIX-" + Guid.NewGuid().ToString("N"),
+            part, stockLot.LotKey + "0001002X", null, "LOT", 58325,
+            "The optional eight-character label suffix must contain digits only.");
+
         var impossibleLot = Guid.NewGuid().ToString("N")[..20];
         await ExpectSqlErrorAsync(connectionString, sessionId, lineId,
             "PCTP162-LOT-" + Guid.NewGuid().ToString("N"),
             part, impossibleLot, null, "LOT", 58325,
-            "LOT pairing must reject allocation when the exact 20-character LOT key is absent.");
+            "LOT pairing must reject allocation when the supplied LOT key is absent.");
 
-        Console.WriteLine("PASS: migration 162 valid and invalid PartNo, PO_PART and LOT pairing checks passed. Every successful or rejected call was rolled back.");
+        Console.WriteLine("PASS: migrations 162/172 PartNo, PO_PART, legacy-prefix, full LOT, numeric label suffix and malformed LOT-boundary checks passed. Every call was rolled back.");
     }
 
     private static async Task VerifyMigration162Async(SqlConnection connection)
@@ -77,6 +100,26 @@ WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate')
         var count = Convert.ToInt32(await command.ExecuteScalarAsync());
         if (count != 4)
             throw new InvalidOperationException("BLOCKED: MES.usp_FVN_Delivery_ScanAndAllocate does not expose all four migration-162 parameters. Deploy migration 162 to the isolated test database first.");
+    }
+
+    private static async Task VerifyMigration172Async(SqlConnection connection)
+    {
+        const string sql = @"
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='172')
+    THROW 58560,N'Migration 172 is not recorded in MES.FVN_SchemaMigration.',1;
+DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate'));
+IF @Definition IS NULL
+   OR CHARINDEX(N'layoutExact.LayoutMode=''EXTERNAL''',@Definition)=0
+   OR CHARINDEX(N'layoutKey.LayoutMode=''GENERATED''',@Definition)=0
+   OR CHARINDEX(N'DATALENGTH(l.LotNo)/2',@Definition)=0
+   OR CHARINDEX(N'DATALENGTH(@ParsedLotNo)/2',@Definition)=0
+   OR CHARINDEX(N'NOT LIKE N''%[^0-9]%''',@Definition)=0
+   OR CHARINDEX(N'LEN(@ParsedLotNo)',@Definition)>0
+    THROW 58561,N'Delivery LOT boundary guard is not in the expected runtime definition.',1;
+SELECT 1;";
+        await using var command = new SqlCommand(sql, connection);
+        if (Convert.ToInt32(await command.ExecuteScalarAsync()) != 1)
+            throw new InvalidOperationException("BLOCKED: migration 172 runtime verification did not pass.");
     }
 
     private sealed record Fixture(string SiteCode, string FactoryPartNo, string CustomerPartNo,
@@ -131,6 +174,8 @@ JOIN MES.vw_FVN_InventoryLotBalance l
   ON l.SiteCode=b.SiteCode AND l.PartNo=b.PartNo AND l.MaterialLotId=b.MaterialLotId
 JOIN MES.FVN_MaterialLot ml
   ON ml.MaterialLotId=l.MaterialLotId AND ml.LotLayoutId IS NOT NULL
+JOIN MES.FVN_LotNoLayout layout
+  ON layout.LayoutId=ml.LotLayoutId AND layout.LayoutMode='GENERATED'
 JOIN MES.FVN_IfsInventoryLocation loc
   ON loc.SiteCode=b.SiteCode AND loc.LocationNo=b.LocationNo AND loc.IsActive=1
 WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
@@ -148,7 +193,8 @@ ORDER BY l.FifoAtUtc,l.LotNo,b.LocationNo;";
 
     private static async Task ExpectSuccessfulAllocationAndRollbackAsync(string connectionString,
         Guid sessionId, long lineId, string qr, string siteCode, string factoryPartNo,
-        string partNo, string? lotNo, string? orderNo, string pairing, string description)
+        string partNo, string? lotNo, string? orderNo, string pairing, string description,
+        string? expectedLotKey = null)
     {
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
@@ -172,6 +218,7 @@ ORDER BY l.FifoAtUtc,l.LotNo,b.LocationNo;";
 
             if (!string.IsNullOrWhiteSpace(lotNo))
             {
+                string expectedKey = expectedLotKey ?? lotNo;
                 foreach (long materialLotId in allocatedLotIds.Distinct())
                 {
                     const string lotSql = @"
@@ -183,9 +230,9 @@ WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId;";
                     lotCommand.Parameters.AddWithValue("@PartNo", factoryPartNo);
                     lotCommand.Parameters.AddWithValue("@MaterialLotId", materialLotId);
                     var allocatedLot = Convert.ToString(await lotCommand.ExecuteScalarAsync()) ?? string.Empty;
-                    if (allocatedLot.Length < lotNo.Length
-                        || !string.Equals(allocatedLot.Substring(0, lotNo.Length), lotNo, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("FAIL: LOT pairing allocated a LOT outside the parsed 13/20-character key.");
+                    if (allocatedLot.Length < expectedKey.Length
+                        || !allocatedLot.StartsWith(expectedKey, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("FAIL: LOT pairing allocated a LOT outside the expected canonical LOT key.");
                 }
             }
             Console.WriteLine("PASS: SQL allocation — " + description);
