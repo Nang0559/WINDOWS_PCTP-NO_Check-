@@ -13,7 +13,7 @@ namespace PCTP.Modules.IfsSync
     /// <summary>Site-scoped access to the internal LOT structure (separate from business LOT-code rules).</summary>
     public sealed class LotNoLayoutRepository
     {
-        public const string FunctionCode = "MES.LOT_NO_LAYOUT";
+        public const string FunctionCode = "MES.IFS_MAP_CENTER";
         private readonly string _connectionString;
 
         public LotNoLayoutRepository(string connectionString = null)
