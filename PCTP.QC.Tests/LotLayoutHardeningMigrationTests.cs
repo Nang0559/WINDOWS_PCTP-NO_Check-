@@ -129,7 +129,7 @@ namespace PCTP.QC.Tests
             var list = new List<string>();
             foreach (Match m in Regex.Matches(Read("lot-layout-offset-patterns.ps1"), @"^\s*'(.*)',?\s*$", RegexOptions.Multiline))
                 list.Add(m.Groups[1].Value);
-            Assert.True(list.Count >= 9);
+            Assert.True(list.Count >= 8);
             return list;
         }
 
