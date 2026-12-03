@@ -14,13 +14,13 @@ public sealed class DeliveryLabelPairComparerTests
 
     private static CustomerLabelFormat Fcc4() => new CustomerLabelFormat
     {
-        Name = "FCC-4", Role = LabelRole.Fcc, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 4,
+        Name = "FCC-4", Role = LabelRole.Fcc, Mode = LabelMode.Delimited, Delimiter = ":", FieldCount = 4, Match = @"^LOT-[0-9]+:PART-A:[0-9]{2}/[0-9]{2}/[0-9]{4}:",
         Fields = new List<CustomerLabelField> { F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Date, 2, required: false), F(LabelKey.Qty, 3, type: "INT") }
     };
 
     private static CustomerLabelFormat HvnLot() => new CustomerLabelFormat
     {
-        Name = "HVN", Role = LabelRole.Customer, Pairing = LabelPairing.Lot, Mode = LabelMode.Delimited, Delimiter = ":", MinFieldCount = 4,
+        Name = "HVN", Role = LabelRole.Customer, Pairing = LabelPairing.Lot, Mode = LabelMode.Delimited, Delimiter = ":", MinFieldCount = 4, Match = @"^LOT-[0-9]+:PART-A:X:",
         Fields = new List<CustomerLabelField> { F(LabelKey.LotNo, 0), F(LabelKey.PartNo, 1, removeSpaces: true), F(LabelKey.Qty, 3, type: "INT") }
     };
 
