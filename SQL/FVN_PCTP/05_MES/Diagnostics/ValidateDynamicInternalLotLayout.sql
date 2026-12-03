@@ -1,6 +1,6 @@
 /*
- Read-only verification for migrations 163-165.
- Run in FVN_PCTP after applying 163, 164 and 165.
+ Read-only verification for migrations 163, 164, 166, 167 and 165.
+ Run in FVN_PCTP after applying the repair sequence: 163 -> 164 (partial ledger) -> 166 -> 167 -> 165.
  No rows are changed.
 */
 SET NOCOUNT ON;
@@ -8,7 +8,7 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 55720,N'Run this diagnostic in FVN_PCTP.',1;
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion IN('163','164','165')
+WHERE MigrationVersion IN('163','164','165','166','167')
 ORDER BY TRY_CONVERT(int,MigrationVersion);
 
 SELECT l.SiteCode,l.LotType,l.VersionNo,l.LayoutMode,l.LayoutStatus,l.EffectiveFrom,
