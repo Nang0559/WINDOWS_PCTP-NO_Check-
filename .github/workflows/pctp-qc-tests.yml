@@ -236,7 +236,7 @@ jobs:
           # untouched; only the CI copies drop that line so the deploy cannot leave PCTP_QC_CI.
           mkdir -p "$RUNNER_TEMP/deploy"
           for n in Usp_Qrcode_LOAD_PHIEU_DOCQR2405 Usp_Qrcode_Take_Lot2405 Usp_Qrcode_Take_LotYMVN2405; do
-            sed -E '/^[[:space:]]*USE[[:space:]]+\[B7R2_FCC\][[:space:]]*\r?$/d' "SQL/$n.sql" > "$RUNNER_TEMP/deploy/$n.sql"
+            sed -E '/^[[:space:]]*USE[[:space:]]+\[B7R2_FCC\][[:space:]]*\r?$/d' "SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/$n.sql" > "$RUNNER_TEMP/deploy/$n.sql"
           done
           ls -l "$RUNNER_TEMP/deploy"
 
@@ -285,7 +285,7 @@ jobs:
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" \
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_Lot2405.sql" \
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_LotYMVN2405.sql" \
-                    SQL/QC_G4_DeliveryFixture_Seed.sql SQL/QC_G4_DeliveryFixture_Cleanup.sql \
+                    SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Seed.sql SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Cleanup.sql \
                     "$GITHUB_WORKSPACE/SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql"
           if [ "$coverage_status" -ne 0 ]; then
             echo "ERROR: SQL2 code/schema mismatches remain; generated DDL was checked but deployment is blocked."
@@ -357,7 +357,7 @@ jobs:
         run: |
           set -euo pipefail
           c='${{ steps.sql.outputs.container_id }}'
-          f=SQL/QC_G4_DeliveryFixture_Seed.sql
+          f=SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Seed.sql
           docker cp "$f" "$c:/tmp/QC_G4_DeliveryFixture_Seed.sql"
           docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i /tmp/QC_G4_DeliveryFixture_Seed.sql
 
@@ -412,7 +412,7 @@ jobs:
           set -euo pipefail
           c='${{ steps.sql.outputs.container_id }}'
           if docker ps -q --filter "id=$c" | grep -q .; then
-            f=SQL/QC_G4_DeliveryFixture_Cleanup.sql
+            f=SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Cleanup.sql
             docker cp "$f" "$c:/tmp/QC_G4_DeliveryFixture_Cleanup.sql"
             docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i /tmp/QC_G4_DeliveryFixture_Cleanup.sql
           fi
