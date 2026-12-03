@@ -131,6 +131,42 @@ namespace PCTP.Common
             return layout.Segments.Sum(x => x.Length);
         }
 
+        /// <summary>
+        /// True when a short scan is an exact prefix ending at a complete configured segment boundary
+        /// and already includes GEAR. It deliberately does not accept a partial segment or a suffix after
+        /// the complete LOT; SQL later compares this key against each candidate MaterialLot's LayoutId.
+        /// </summary>
+        public bool IsCompleteSegmentPrefix(string prefix)
+        {
+            string text = (prefix ?? string.Empty).Trim();
+            if (text.Length <= 0 || text.Length < DateLength) return false;
+
+            DateTime productionDate;
+            if (!TryParseDateCode(text.Substring(0, DateLength), out productionDate)) return false;
+
+            foreach (LotNoLayout layout in _layouts)
+            {
+                if (layout.EffectiveFrom.Date > productionDate.Date) continue;
+
+                int total = TotalLength(layout);
+                if (text.Length >= total) continue;
+
+                List<Placement> placements = Place(layout);
+                Placement gear = placements.FirstOrDefault(
+                    x => string.Equals(x.Code, "GEAR", StringComparison.OrdinalIgnoreCase));
+                if (gear == null || text.Length < gear.Start + gear.Length) continue;
+
+                int position = 0;
+                foreach (Placement placement in placements)
+                {
+                    position += placement.Length;
+                    if (position == text.Length) return true;
+                    if (position > text.Length) break;
+                }
+            }
+            return false;
+        }
+
         private static List<Placement> Place(LotNoLayout layout)
         {
             var result = new List<Placement>();
