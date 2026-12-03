@@ -1,6 +1,6 @@
 # PCTP QR LOT format — confirmed business contract
 
-Status: business field layout confirmed by the operator on 2026-10-30. This document is the shared reference for QC fixtures and QR-format acceptance. It does not authorize production parser or warehouse-procedure changes.
+Status: V1 business field layout confirmed by the operator on 2026-10-30; dynamic layouts are governed by the published MES LOT Layout catalog (migrations 163–169). This document defines the V1 fixture and the cross-version parser contract.
 
 ## 1. QR envelopes
 
@@ -37,7 +37,7 @@ The operator confirmed that field 5 and field 6 together identify the receiving 
 - The receiving reference key is `MaPhieu:SoPhieuTong`, for example `A010000000059140:2`.
 - This sequence is **not** the daily label sequence embedded in LOTNO positions 21–24 (the example value `0751`).
 - LOTNO's daily sequence distinguishes printed LOT/label tokens; it must never replace either part of the slip reference key.
-- Conversely, the slip reference key must never be used to derive or replace the 20-character stock LOT identity.
+- Conversely, the slip reference key must never be used to derive or replace the canonical stock LOT identity resolved from the published layout (20 characters for V1).
 
 The legacy property name `SoPhieuTong` is retained for compatibility, but its business meaning in this six-field QR is specifically the sequence number associated with `MaPhieu`, not the daily LOTNO sequence and not a count of labels on the slip.
 
@@ -56,13 +56,13 @@ The operator-confirmed total-label example is exactly 28 characters:
 | 21–24 | 4 | `0751` | Daily label sequence |
 | 25–28 | 4 | `2000` | Quantity encoded in LOTNO |
 
-Thus the canonical stock LOT identity is the first 20 characters:
+For V1, the canonical stock LOT identity is the first 20 characters:
 
 ```text
 26103000272300771700
 ```
 
-The final 8 characters (daily label sequence + embedded quantity) distinguish a printed label, not a different stock LOT. Never use the complete 28-character label token as a separate stock LOT identity when matching total and box labels. The 20-character base consists of YYMMDD (6) + ItemId5 (5) + ShiftCode (2: shift + gear) + LineCode (3) + DepartmentCode (4).
+The final 8 characters (daily label sequence + embedded quantity) distinguish a printed label, not a different stock LOT. Never use the complete printed label token as a separate stock LOT identity when matching total and box labels. For V1, the 20-character base consists of YYMMDD (6) + ItemId5 (5) + ShiftCode (2: shift + gear) + LineCode (3) + DepartmentCode (4). For later GENERATED layouts, the LOT length and segment positions come from the published Site + LotType + production-date layout; do not assume 20 characters or fixed offsets. The printed label suffix remains counter(4) + quantity(4), independent of LOT length. EXTERNAL LOTs remain opaque and are not parsed as GENERATED layouts.
 
 ## 2.1 Separate LOT identity for purchased components
 
@@ -103,7 +103,7 @@ applications must not concatenate this format independently. Production/finished
 
 1. Receiving/import uses the total label.
 2. Issue/delivery uses the box label.
-3. Total and box labels must resolve to the same 20-character stock LOT identity.
+3. Total and box labels must resolve to the same canonical stock LOT identity using the stored/published layout (V1 resolves to 20 characters).
 4. Item code and production date must also match the receiving LOT record.
 5. Issue quantity comes from the box QR's explicit quantity field and must not exceed eligible stock in that LOT.
 6. FIFO, when applicable, is evaluated only among eligible stock rows inside the already-resolved LOT. It cannot switch to another LOT.
@@ -131,7 +131,8 @@ Therefore, the supplied total and box labels are a valid matching fixture for th
 - Contract tests validate the field positions, 20-character identity, the exact operator-confirmed total/box QR pair, customer Gear mapping, and malformed-token rejection.
 - Production parser tests must execute the compiled production `QRCodeParser` and verify its parsed fields.
 - A contract-oracle test is not proof that production receiving/export services normalize the LOT correctly.
-- The current legacy `ParseTachLotQr` implementation documents a 27-character LOT and strips only the final four characters. That assumption does not match this 28-character / 20-character identity contract. Track it as a production integration blocker; do not change the production parser or central SQL in this QC-only change.
+- `QRCodeParser` preserves the printed token in `RawLotNoSL` and `RawQr`, and exposes the canonical layout-resolved LOT in `LotNo` / `RawLotNo`. With no published catalog, compatibility is deliberately limited to V1 bare LOT (20 digits) and V1 printed token (28 digits); if a catalog exists but cannot resolve a token, parsing fails closed rather than truncating to 20.
+- `ParseTachLotQr` strips the quantity suffix by comparing the numeric tail with the quantity field; it no longer branches on a 27-character LOT length. If the suffix cannot be proven, it rejects the scan instead of guessing.
 - Full acceptance additionally requires isolated SQL Server tests for receiving with total labels, issue with box labels, shared LOT reconciliation, shortage/rollback/replay/concurrency, and cleanup; then a real Windows UI journey. Do not mark G6 PASS from parser/unit tests alone.
 
 
@@ -142,6 +143,6 @@ Source inspection of `QRCodeInfo`, `QRCodeParser.ParseQRCode`, `NhapTpReceivingS
 1. `QRCodeInfo.RawLotNoSL` defaults to an empty string. `ParseQRCode` currently sets `LotNo` and `RawLotNo`, but does not set `RawLotNoSL`. In the no-`matchedPhieu` receiving path, `RawLotNoSL ?? RawLotNo ?? LotNo` selects the non-null empty string; `StripCounterAndQty` returns it unchanged. The resulting LOT is empty and receiving fails with "Không xác định được LOT."
 2. `QRCodeWorkflowAdapter.BuildReceivingRequest` and `BuildCustomerDeliveryRequest` copy `qr.LotNo` directly. The parser currently leaves that property as the full 28-character printed token, while the confirmed stock key is 20 characters. This can send the wrong LOT key into the central stock movement path.
 
-The correct parser/adapter contract should preserve the printed token in `RawLotNoSL` (and raw trace fields), while exposing the normalized 20-character stock identity in `LotNo`. The receiving service should also use a non-empty fallback, not null-coalescing alone, for legacy QR objects. Do not infer that these paths are safe merely because the isolated parser and helper tests pass.
+The parser/adapter contract is now implemented: preserve the printed token in `RawLotNoSL` and `RawQr`, while exposing the layout-normalized LOT in `LotNo`; both stock movement adapters consume `qr.LotNo`. The receiving service's legacy non-empty fallback still requires a separate runtime verification.
 
-Three explicit acceptance tests were added with `Skip` so the current CI remains truthful while production changes are outside this QC-only authorization: parser raw/normalized fields, receiving adapter normalized LOT, and delivery adapter normalized LOT + box quantity. Enable these tests only after the production fix is approved and implemented.
+Production parser and adapter contract tests now assert raw-token preservation and canonical V1 LOT mapping. Dynamic V2 behavior still requires a catalog-backed test fixture plus SQL Server integration coverage and a Windows end-to-end journey.
