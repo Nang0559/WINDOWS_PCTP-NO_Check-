@@ -30,8 +30,18 @@ BEGIN
       OR i.LayoutMode<>d.LayoutMode OR i.EffectiveFrom<>d.EffectiveFrom
       OR i.MaxLotLength<>d.MaxLotLength OR i.CreatedBy<>d.CreatedBy
       OR i.CreatedAtUtc<>d.CreatedAtUtc
-      OR (d.LayoutStatus='RETIRED' AND i.LayoutStatus<>d.LayoutStatus)
+      OR (d.LayoutStatus='RETIRED' AND
+          (i.LayoutStatus<>d.LayoutStatus OR ISNULL(i.PublishedBy,N'')<>ISNULL(d.PublishedBy,N'')
+           OR ISNULL(i.PublishedAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(d.PublishedAtUtc,CONVERT(datetime2(3),'19000101'))
+           OR ISNULL(i.RetiredBy,N'')<>ISNULL(d.RetiredBy,N'')
+           OR ISNULL(i.RetiredAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(d.RetiredAtUtc,CONVERT(datetime2(3),'19000101'))))
       OR (d.LayoutStatus='PUBLISHED' AND i.LayoutStatus NOT IN('PUBLISHED','RETIRED'))
+      OR (d.LayoutStatus='PUBLISHED' AND
+          (ISNULL(i.PublishedBy,N'')<>ISNULL(d.PublishedBy,N'')
+           OR ISNULL(i.PublishedAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(d.PublishedAtUtc,CONVERT(datetime2(3),'19000101'))))
+      OR (d.LayoutStatus='PUBLISHED' AND i.LayoutStatus='PUBLISHED'
+          AND (ISNULL(i.RetiredBy,N'')<>ISNULL(d.RetiredBy,N'')
+           OR ISNULL(i.RetiredAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(d.RetiredAtUtc,CONVERT(datetime2(3),'19000101'))))
       OR (i.LayoutStatus='PUBLISHED' AND d.LayoutStatus<>'PUBLISHED'
           AND (i.PublishedBy IS NULL OR i.PublishedAtUtc IS NULL))
       OR (i.LayoutStatus='RETIRED' AND (i.RetiredBy IS NULL OR i.RetiredAtUtc IS NULL))
