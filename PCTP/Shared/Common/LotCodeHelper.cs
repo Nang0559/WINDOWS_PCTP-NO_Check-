@@ -61,15 +61,14 @@ namespace PCTP.Common
         {
             if (string.IsNullOrWhiteSpace(fullLot)) return fullLot;
 
-            // The stock LOT uses the 20-character production identity:
-            // Date + ItemId5 + ShiftCode + LineCode + DepartmentCode. The UI and return-detail tables often pass
-            // this key directly. Only strip Counter+Qty from a full printed LOT
-            // that is longer than the base key; stripping every value longer than
-            // 8 chars corrupts a valid 20-char key (e.g. 26080700748100851600)
-            // into a 12-char value and makes stock searches return no rows.
+            // Compatibility only: V1 printed labels are exactly 20-char LOT + 8-char
+            // Counter/Qty. Never infer a suffix from "length > 20": a valid V2 LOT
+            // may itself be 22+ characters and must remain intact. New callers must
+            // use StripCounterAndQty(value, LotNoLayout) / LotContext.
             string lot = fullLot.Trim();
-            if (lot.Length <= LEN_HEAD_FIXED) return lot;
-            return lot.Substring(0, lot.Length - LEN_TAIL_FIXED);
+            if (lot.Length == MIN_TOTAL_LEN)
+                return lot.Substring(0, LEN_HEAD_FIXED);
+            return lot;
         }
 
         public static string GetCounterPart(string fullLot)
