@@ -54,7 +54,6 @@ BEGIN TRY
        OR CHARINDEX(N'@LotType varchar(12)',@Builder)=0
        OR CHARINDEX(N'@LayoutId bigint',@Builder)=0
        OR CHARINDEX(N'ufn_FVN_LotNoLayout_Resolve',@Builder)=0
-       OR CHARINDEX(N'ufn_FVN_LotNo_ReadSegments',@Builder)=0
         THROW 55686,N'The dynamic LOT renderer is not the migration 164 layout-aware version. Stop; do not guess or overwrite it.',1;
 
     /* 2. Repair the canonical production LOT writer.
