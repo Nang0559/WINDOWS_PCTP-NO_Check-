@@ -46,7 +46,7 @@ IF OBJECT_ID(N'dbo.DOCQRCODE',N'U') IS NOT NULL AND COL_LENGTH(N'dbo.DOCQRCODE',
     EXEC(N'INSERT #Values(SourceName,ValueText) SELECT ''dbo.DOCQRCODE.LOTFCC'',LTRIM(RTRIM(LOTFCC)) FROM dbo.DOCQRCODE WHERE LOTFCC IS NOT NULL;');
 
 /* 1) Length distribution per source. */
-SELECT SourceName,LEN(ValueText) ValueLength,COUNT_BIG(*) RowCount
+SELECT SourceName,LEN(ValueText) ValueLength,COUNT_BIG(*) RowCounts
 FROM #Values GROUP BY SourceName,LEN(ValueText) ORDER BY SourceName,LEN(ValueText);
 
 /* 2) Classification against every layout total (across all sites: a hit on several layouts means the length alone is ambiguous). */
@@ -68,7 +68,7 @@ SELECT v.SourceName,
        CASE WHEN h.ValueText IS NULL THEN 'UNMATCHED'
             WHEN h.LayoutHits>1 THEN 'AMBIGUOUS_STRUCTURES_NEED_LAYOUTID'
             ELSE h.MatchKind END Classification,
-       COUNT_BIG(*) RowCount,MIN(LEN(v.ValueText)) MinLength,MAX(LEN(v.ValueText)) MaxLength
+       COUNT_BIG(*) RowCounts,MIN(LEN(v.ValueText)) MinLength,MAX(LEN(v.ValueText)) MaxLength
 FROM #Values v
 LEFT JOIN hits h ON h.SourceName=v.SourceName AND h.ValueText=v.ValueText
 GROUP BY v.SourceName,
