@@ -386,9 +386,9 @@ ORDER BY NGAYNHAP DESC;";
         {
             if (lots == null || lots.Count == 0) return new DataTable();
 
-            // LOT GENERATED được chuẩn hóa theo Layout đã publish; V1 hiện có canonical key 20 ký tự.
-            // Khóa phả hệ DATE+ITEM+SHIFT+GEAR chỉ dùng tương thích với dòng legacy ngắn hơn canonical LOT.
-            // LOT EXTERNAL giữ nguyên chuỗi và không bị cắt theo độ dài V1.
+            // LotKeyKind.Full20 là tên enum tương thích, không có nghĩa canonical LOT luôn dài 20 ký tự.
+            // Khi catalog tồn tại, GetFullKey trả LOT theo Layout (có thể 22/28/... ký tự); chỉ fallback V1 mới lấy 20.
+            // Khóa phả hệ chỉ dùng để tương thích dòng legacy ngắn hơn canonical LOT; LOT EXTERNAL giữ nguyên.
             var parameters = new List<SqlParameter>();
             var conditions = new List<string>();
             for (int i = 0; i < lots.Count; i++)
