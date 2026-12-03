@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Data;
 using System.Data.SqlClient;
-using Newtonsoft.Json;
+using System.Xml.Linq;
 using PCTP.Infrastructure.Security;
 using PCTP.Common;
 
@@ -41,12 +41,17 @@ namespace PCTP.Modules.IfsSync
             DateTime effectiveFrom, int maxLength, IEnumerable<LotNoLayoutSegment> segments, string actor)
         {
             Demand(site, "EDIT");
-            var payload = (segments ?? Enumerable.Empty<LotNoLayoutSegment>()).Select(x => new
-            {
-                x.SequenceNo, x.SegmentCode, SegmentLength = x.Length, x.ValueSource,
-                x.SourceParameter, x.FormatCode, x.IsRequired
-            }).ToList();
-            string json = JsonConvert.SerializeObject(payload);
+            var payload = new XElement("Segments",
+                (segments ?? Enumerable.Empty<LotNoLayoutSegment>()).Select(x =>
+                    new XElement("Segment",
+                        new XAttribute("SequenceNo", x.SequenceNo),
+                        new XAttribute("SegmentCode", x.SegmentCode ?? string.Empty),
+                        new XAttribute("SegmentLength", x.Length),
+                        new XAttribute("ValueSource", x.ValueSource ?? string.Empty),
+                        new XAttribute("SourceParameter", x.SourceParameter ?? string.Empty),
+                        new XAttribute("FormatCode", x.FormatCode ?? string.Empty),
+                        new XAttribute("IsRequired", x.IsRequired ? "1" : "0"))));
+            string segmentsXml = payload.ToString(SaveOptions.DisableFormatting);
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_LotNoLayout_SaveDraft", cn))
             {
@@ -57,7 +62,7 @@ namespace PCTP.Modules.IfsSync
                 cmd.Parameters.Add("@LayoutMode", SqlDbType.VarChar, 12).Value = mode;
                 cmd.Parameters.Add("@EffectiveFrom", SqlDbType.Date).Value = effectiveFrom.Date;
                 cmd.Parameters.Add("@MaxLotLength", SqlDbType.SmallInt).Value = maxLength;
-                cmd.Parameters.Add("@SegmentsJson", SqlDbType.NVarChar, -1).Value = json;
+                cmd.Parameters.Add("@SegmentsXml", SqlDbType.Xml).Value = segmentsXml;
                 cmd.Parameters.Add("@Actor", SqlDbType.NVarChar, 100).Value = actor;
                 cn.Open();
                 object value = cmd.ExecuteScalar();
