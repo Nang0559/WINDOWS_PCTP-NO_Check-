@@ -19,7 +19,7 @@ GO
 /* Widen the legacy fixed 28-character label identity. The final eight characters
    remain counter(4)+quantity(4); LOT itself is now determined by LayoutId. */
 IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'MES.FVN_ProductionOrderLabel') AND name=N'LabelNo'
-          AND max_length<256)
+          AND max_length<128)
 BEGIN
  IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOrderLabel')
            AND name=N'UQ_MES_FVN_ProductionOrderLabel_No')
@@ -221,11 +221,13 @@ GO
    builder contract and persisted layout snapshot are changed. */
 DECLARE @ProductionCreate nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionLot_Create',N'P'));
 IF @ProductionCreate IS NULL THROW 55661,N'Cannot read MES.usp_FVN_ProductionLot_Create definition.',1;
-IF CHARINDEX(N'@Lot char(20)',@ProductionCreate)=0
- OR CHARINDEX(N'@LotNo=@Lot OUTPUT',@ProductionCreate)=0
- THROW 55662,N'Production LOT writer source differs from the expected 20-character contract. Stop and review before patching.',1;
+IF CHARINDEX(N'@Lot nvarchar(120)',@ProductionCreate)=0
+BEGIN
+ IF CHARINDEX(N'@Lot char(20)',@ProductionCreate)=0
+  OR CHARINDEX(N'@LotNo=@Lot OUTPUT',@ProductionCreate)=0
+  THROW 55662,N'Production LOT writer source differs from the expected 20-character contract. Stop and review before patching.',1;
 
-SET @ProductionCreate=REPLACE(@ProductionCreate,N'@Lot char(20),@ItemId5 char(5),@MaterialLotId bigint',
+ SET @ProductionCreate=REPLACE(@ProductionCreate,N'@Lot char(20),@ItemId5 char(5),@MaterialLotId bigint',
  N'@Lot nvarchar(120),@ItemId5 char(5),@LotType varchar(12),@LayoutId bigint,@GearCode nvarchar(20),@MaterialLotId bigint');
 SET @ProductionCreate=REPLACE(@ProductionCreate,
  N'EXEC MES.usp_FVN_BuildProductionLotNo @RequestDate=@ProdDate,@SiteCode=@Site,@PartNo=@Part,
@@ -247,6 +249,7 @@ SET @ProductionCreate=REPLACE(@ProductionCreate,
  N'ELSE IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId
       AND LotType=@LotType AND LotLayoutId=@LayoutId)
     THROW 55663,''Existing canonical LOT has a conflicting LotType or LayoutId.'',1;');
+END;
 IF CHARINDEX(N'@Lot nvarchar(120)',@ProductionCreate)=0
  OR CHARINDEX(N'@LayoutId=@LayoutId OUTPUT',@ProductionCreate)=0
  OR CHARINDEX(N'LotLayoutId,GearCode',@ProductionCreate)=0
@@ -263,11 +266,13 @@ GO
    so LOT length is no longer assumed to be 20 and LabelNo can grow to 68 chars. */
 DECLARE @LabelBuild nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelBuild',N'P'));
 IF @LabelBuild IS NULL THROW 55665,N'Cannot read MES.usp_FVN_ProductionOrder_LabelBuild definition.',1;
-IF CHARINDEX(N'DECLARE @Lot char(20)',@LabelBuild)=0
- OR CHARINDEX(N'@LabelNo varchar(28)',@LabelBuild)=0
- THROW 55666,N'Production label builder source differs from the expected 28-character contract. Stop and review.',1;
+IF CHARINDEX(N'DECLARE @Lot nvarchar(120)',@LabelBuild)=0
+BEGIN
+ IF CHARINDEX(N'DECLARE @Lot char(20)',@LabelBuild)=0
+  OR CHARINDEX(N'@LabelNo varchar(28)',@LabelBuild)=0
+  THROW 55666,N'Production label builder source differs from the expected 28-character contract. Stop and review.',1;
 
-SET @LabelBuild=REPLACE(@LabelBuild,N'DECLARE @Lot char(20), @ItemId5 char(5), @ShiftCode varchar(2) = CONVERT(varchar(2), LTRIM(RTRIM(@Shift)));',
+ SET @LabelBuild=REPLACE(@LabelBuild,N'DECLARE @Lot char(20), @ItemId5 char(5), @ShiftCode varchar(2) = CONVERT(varchar(2), LTRIM(RTRIM(@Shift)));',
  N'DECLARE @Lot nvarchar(120), @ItemId5 char(5), @LayoutId bigint, @GearCode nvarchar(20), @LotType varchar(12),
                 @ShiftCode varchar(2) = CONVERT(varchar(2), LTRIM(RTRIM(@Shift)));
         SELECT @LotType=OutputLotType FROM MES.FVN_ProductionPartPolicy
@@ -276,6 +281,7 @@ SET @LabelBuild=REPLACE(@LabelBuild,N'@LotNo = @Lot OUTPUT, @ItemId5 = @ItemId5 
  N'@LotNo = @Lot OUTPUT, @ItemId5 = @ItemId5 OUTPUT,
              @LotType=@LotType,@LayoutId=@LayoutId OUTPUT,@GearCode=@GearCode OUTPUT;');
 SET @LabelBuild=REPLACE(@LabelBuild,N'@LabelNo varchar(28)',N'@LabelNo varchar(128)');
+END;
 IF CHARINDEX(N'DECLARE @Lot nvarchar(120)',@LabelBuild)=0
  OR CHARINDEX(N'@LotType=@LotType',@LabelBuild)=0
  OR CHARINDEX(N'@LabelNo varchar(128)',@LabelBuild)=0
