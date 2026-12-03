@@ -184,8 +184,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
         private List<FifoViolation> EvaluateCurrentQrFifoViolations(string tmpTable, string docQRTable)
         {
-            const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
-            const int fullKeyLen = PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED;
             var result = new List<FifoViolation>();
 
             DataTable selectedRows = _db.LoadData($@"
@@ -255,38 +253,33 @@ ORDER BY tmp.MAHANG, tmp.STT;",
                 string stockPart = partGroup.Key; // Factory PartNo from the FCC scan, not customer MAHANG.
                 string maHang = (partGroup.First()["MaHang"]?.ToString() ?? string.Empty).Trim();
 
-                DataTable fifoRows = _db.LoadData($@"
-SELECT
-    CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END AS LOTKEY,
-    MIN(LOT) AS LOTDISPLAY,
-    SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
+                DataTable fifoRows = _db.LoadData(@"
+SELECT LOT AS LOTDISPLAY, SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
 FROM dbo.vFVN_STOCKTP
 WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
-  AND LEN(ISNULL(LOT, '')) >= {keyLen}
-GROUP BY PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END
-ORDER BY
-    LEFT(CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END, 6),
-    CASE SUBSTRING(CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END, 12, 1)
-        WHEN '0' THEN 0
-        WHEN '1' THEN 1
-        WHEN '2' THEN 2
-        WHEN '3' THEN 3
-        ELSE 9
-    END,
-    CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END;",
+  AND NULLIF(LTRIM(RTRIM(LOT)), '') IS NOT NULL
+GROUP BY LOT
+ORDER BY LOT;",
                     new SqlParameter("@ma", stockPart),
                     new SqlParameter("@site", _site.SiteCode));
 
+                // Chuẩn hóa khóa FIFO theo DATE+ITEM+SHIFT+GEAR của layout;
+                // không GROUP/ORDER bằng LEFT(20) hoặc vị trí Gear=12 trong SQL.
                 var fifo = fifoRows.AsEnumerable()
-                    .Select(r => new FifoStockLine
+                    .GroupBy(r => PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(
+                        r["LOTDISPLAY"]?.ToString()?.Trim() ?? string.Empty),
+                        StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new FifoStockLine
                     {
-                        Key = r["LOTKEY"]?.ToString()?.Trim() ?? string.Empty,
-                        Display = r["LOTDISPLAY"]?.ToString()?.Trim() ?? string.Empty,
-                        Stock = r["SLCONLAI"] == DBNull.Value ? 0 : Convert.ToInt32(r["SLCONLAI"])
+                        Key = g.Key,
+                        Display = g.Select(r => r["LOTDISPLAY"]?.ToString()?.Trim() ?? string.Empty).FirstOrDefault(),
+                        Stock = g.Sum(r => r["SLCONLAI"] == DBNull.Value ? 0 : Convert.ToInt32(r["SLCONLAI"]))
                     })
                     .Where(x => !string.IsNullOrEmpty(x.Key) && x.Stock > 0)
+                    .OrderBy(x => x.Key.Length >= 6 ? x.Key.Substring(0, 6) : x.Key, StringComparer.Ordinal)
+                    .ThenBy(x => GearOf(x.Key), StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 if (fifo.Count == 0)
@@ -389,7 +382,7 @@ ORDER BY
 
         private static string GearOf(string lotKey)
         {
-            return PCTP.Common.LotCodeHelper.GetGearFromKey(lotKey);
+            return PCTP.Common.LotNoLayoutAmbient.GetGearCode(lotKey);
         }
 
         private static Dictionary<string, int> BuildAllowedAllocation(List<FifoStockLine> fifo, int requiredQty)
