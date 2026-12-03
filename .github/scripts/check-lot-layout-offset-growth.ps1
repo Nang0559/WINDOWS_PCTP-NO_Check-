@@ -12,6 +12,9 @@ $ErrorActionPreference = 'Stop'
 # - The read-only diagnostic compares the V1 layout with historical SUBSTRING offsets.
 $allowList = @(
     'PCTP/Shared/Common/LotCodeHelper.cs',
+    # Explicit V1 fallback paths documented in LOT_FIXED_OFFSET_CONSUMER_INVENTORY.md.
+    'PCTP/Shared/Common/LotNoLayoutAmbient.cs',
+    'PCTP/Shared/Helpers/QRCodeParser.cs',
     'SQL/FVN_PCTP/05_MES/Migrations/162_MES_DeliverySessionConfiguredLabelPairing.sql',
     'SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql',
     'SQL/FVN_PCTP/05_MES/Migrations/164_MES_DynamicProductionLotGeneratorAndWriters.sql',
@@ -23,6 +26,8 @@ $allowList = @(
     # Tests that assert V1 compatibility behaviour / SQL text on purpose.
     'PCTP.QC.Tests/CustomerLabelRoutingContractTests.cs',
     'PCTP.QC.Tests/LotContextTests.cs',
+    'PCTP.QC.Tests/LotNoLayoutAmbientTests.cs',
+    'PCTP.QC.Tests/LotFixedOffsetRegressionGuardTests.cs',
     # Migration 166 only mentions the old widths inside a comment that says they no longer remain.
     'SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql'
 )
