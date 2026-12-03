@@ -20,7 +20,56 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// <summary>Optional regression samples checked whenever the profile is validated/saved.</summary>
         public List<CustomerLabelSample> Samples { get; set; } = new List<CustomerLabelSample>();
 
+        /// <summary>Mẫu giá trị để kiểm vòng in → quét → đối chiếu cho Format có Template; chạy khi Validate()/lưu profile.</summary>
+        public List<CustomerLabelPrintSample> PrintSamples { get; set; } = new List<CustomerLabelPrintSample>();
+
         public bool HasFormats { get { return Formats != null && Formats.Count > 0; } }
+
+        /// <summary>Dựng chuỗi tem từ Template của Format <paramref name="formatName"/> và bộ giá trị chuẩn (Date = yyyy-MM-dd, Qty = số nguyên).</summary>
+        public bool TryRender(string formatName, IDictionary<string, string> values, out string raw, out string error)
+        {
+            raw = null;
+            CustomerLabelFormat format = Formats == null ? null : Formats.FirstOrDefault(x => x != null
+                && string.Equals((x.Name ?? string.Empty).Trim(), (formatName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+            if (format == null) { error = "Không có Format '" + formatName + "'."; return false; }
+            return format.TryRender(values, out raw, out error);
+        }
+
+        /// <summary>
+        /// In → quét → đối chiếu: dựng chuỗi tem từ Template, quét lại bằng chính danh sách Formats (đúng thứ tự thật),
+        /// rồi so từng trường với giá trị đầu vào. Lỗi nếu một Format đứng trước "cướp" tem, hoặc giá trị không khôi phục được.
+        /// </summary>
+        public bool VerifyRoundTrip(string formatName, IDictionary<string, string> values, DateTime asOf, out string raw, out string error)
+        {
+            if (!TryRender(formatName, values, out raw, out error)) return false;
+            ParsedLabel parsed;
+            string parseError;
+            if (!TryParse(raw, asOf, out parsed, out parseError))
+            {
+                error = "Tem vừa dựng không quét lại được: " + parseError;
+                return false;
+            }
+            if (!string.Equals(parsed.FormatName, (formatName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                error = "Tem dựng từ '" + formatName + "' lại được quét bằng Format '" + parsed.FormatName + "'.";
+                return false;
+            }
+            CustomerLabelFormat format = Formats.First(x => x != null
+                && string.Equals((x.Name ?? string.Empty).Trim(), parsed.FormatName, StringComparison.OrdinalIgnoreCase));
+            foreach (CustomerLabelField fld in format.Fields.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Key)))
+            {
+                string expected;
+                if (!values.TryGetValue(fld.Key.Trim(), out expected)) continue;
+                string actual = parsed.Get(fld.Key.Trim());
+                if (!string.Equals(actual, expected ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = fld.Key + " in '" + expected + "' nhưng quét lại ra '" + actual + "' (tem: " + raw + ").";
+                    return false;
+                }
+            }
+            error = null;
+            return true;
+        }
 
         /// <summary>Thử lần lượt từng định dạng theo thứ tự khai báo; định dạng đầu tiên khớp thắng.</summary>
         public bool TryParse(string raw, out ParsedLabel label, out string error)
@@ -120,8 +169,32 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                                 errors.Add(where + ": " + expected.Key + " mong '" + expected.Value + "', nhận '" + parsed.Get(expected.Key) + "'.");
                 }
             }
+            if (PrintSamples != null)
+            {
+                for (int i = 0; i < PrintSamples.Count; i++)
+                {
+                    CustomerLabelPrintSample ps = PrintSamples[i];
+                    string where = "Labels.PrintSamples[" + i + "]";
+                    if (ps == null || string.IsNullOrWhiteSpace(ps.Format) || ps.Values == null)
+                    {
+                        errors.Add(where + ": cần Format và Values.");
+                        continue;
+                    }
+                    string printed, rtError;
+                    if (!VerifyRoundTrip(ps.Format, ps.Values, ps.AsOf ?? DateTime.Today, out printed, out rtError))
+                        errors.Add(where + ": " + rtError);
+                }
+            }
             return errors;
         }
+    }
+
+    public sealed class CustomerLabelPrintSample
+    {
+        public string Format { get; set; }
+        /// <summary>Giá trị chuẩn: Date = yyyy-MM-dd, Qty = số nguyên không đệm 0.</summary>
+        public Dictionary<string, string> Values { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public DateTime? AsOf { get; set; }
     }
 
     public sealed class CustomerLabelSample
@@ -183,7 +256,15 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         private static readonly char[] DefaultSeparators = { '\u001D', '\u001E', '\u0004', '\u241D', '\u241E', '\u2404' };
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
+        private static readonly Regex TemplateToken = new Regex(@"\{(?<key>[A-Za-z]+)(?::(?<fmt>[^{}]*))?\}", RegexOptions.CultureInvariant);
+
         public string Name { get; set; }
+        /// <summary>
+        /// Tùy chọn: khuôn in tem, ví dụ "{LotNo}:{PartNo}:{Date:ddMMyyyy}:{Qty:0000}". Token = {Key} hoặc {Key:định dạng}.
+        /// DATE: định dạng ngày xuất (mặc định Format của field); INT: chuỗi "0" lặp để đệm số 0; STRING: không có định dạng.
+        /// Cũng nhận &lt;GS&gt; / &lt;RS&gt; / &lt;EOT&gt; cho ký tự điều khiển. Mọi trường Required phải có trong khuôn.
+        /// </summary>
+        public string Template { get; set; }
         /// <summary>FCC | CUSTOMER.</summary>
         public string Role { get; set; } = LabelRole.Customer;
         /// <summary>CUSTOMER pairing: AUTO (legacy), PO_PART, or LOT.</summary>
@@ -242,6 +323,8 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
 
             if (EffectiveFrom.HasValue && EffectiveTo.HasValue && EffectiveFrom.Value.Date > EffectiveTo.Value.Date)
                 errors.Add(where + ": EffectiveFrom phải <= EffectiveTo.");
+
+            errors.AddRange(ValidateTemplate(where));
 
             string mode = ModeNorm;
             if (mode != LabelMode.Delimited && mode != LabelMode.Regex && mode != LabelMode.Identifier && mode != LabelMode.Fixed)
@@ -375,6 +458,95 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
             if (role == LabelRole.Fcc) return new[] { LabelKey.LotNo, LabelKey.PartNo, LabelKey.Qty };
             if (role == LabelRole.Customer) return new[] { LabelKey.PartNo, LabelKey.Qty };
             return new string[0];
+        }
+
+        private CustomerLabelField FieldFor(string key)
+        {
+            return Fields == null ? null : Fields.FirstOrDefault(x => x != null && !string.IsNullOrWhiteSpace(x.Key)
+                && string.Equals(x.Key.Trim(), key, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal IList<string> ValidateTemplate(string where)
+        {
+            var errors = new List<string>();
+            if (string.IsNullOrWhiteSpace(Template)) return errors;
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Text.RegularExpressions.Match m in TemplateToken.Matches(Template))  // "Match" là tên thuộc tính string của lớp này
+            {
+                string key = m.Groups["key"].Value;
+                CustomerLabelField fld = FieldFor(key);
+                if (fld == null) { errors.Add(where + ".Template: token {" + key + "} không có trong Fields."); continue; }
+                used.Add(fld.Key.Trim());
+                bool hasFmt = m.Groups["fmt"].Success && m.Groups["fmt"].Value.Length > 0;
+                if (IsDateType(fld.Type))
+                {
+                    string fmt = hasFmt ? m.Groups["fmt"].Value : fld.Format;
+                    if (string.IsNullOrWhiteSpace(fmt)) errors.Add(where + ".Template: {" + key + "} kiểu DATE cần định dạng.");
+                }
+                else if (IsIntType(fld.Type))
+                {
+                    if (hasFmt && !Regex.IsMatch(m.Groups["fmt"].Value, "^0+$"))
+                        errors.Add(where + ".Template: {" + key + ":" + m.Groups["fmt"].Value + "} chỉ nhận dạng 0, 00, 000...");
+                }
+                else if (hasFmt)
+                    errors.Add(where + ".Template: {" + key + "} kiểu STRING không có định dạng.");
+            }
+            string stripped = TemplateToken.Replace(Template, string.Empty);
+            if (stripped.IndexOf('{') >= 0 || stripped.IndexOf('}') >= 0)
+                errors.Add(where + ".Template: có '{' hoặc '}' không thuộc token hợp lệ.");
+            if (Fields != null)
+                foreach (CustomerLabelField fld in Fields.Where(x => x != null && x.Required && !string.IsNullOrWhiteSpace(x.Key)))
+                    if (!used.Contains(fld.Key.Trim()))
+                        errors.Add(where + ".Template: thiếu trường bắt buộc {" + fld.Key + "}, tem in ra sẽ không quét lại được.");
+            return errors;
+        }
+
+        /// <summary>Dựng chuỗi tem từ Template. Chỉ Template hợp lệ (ValidateTemplate rỗng) mới được dùng để in.</summary>
+        public bool TryRender(IDictionary<string, string> values, out string raw, out string error)
+        {
+            raw = null;
+            error = null;
+            if (string.IsNullOrWhiteSpace(Template)) { error = "Format '" + Name + "' chưa khai báo Template."; return false; }
+            IList<string> problems = ValidateTemplate("Format " + Name);
+            if (problems.Count > 0) { error = problems[0]; return false; }
+            var lookup = new Dictionary<string, string>(values ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+            string failure = null;
+            string rendered = TemplateToken.Replace(Template, m =>
+            {
+                if (failure != null) return string.Empty;
+                string key = m.Groups["key"].Value;
+                CustomerLabelField fld = FieldFor(key);
+                string v;
+                lookup.TryGetValue(key, out v);
+                v = v ?? string.Empty;
+                if (v.Length == 0)
+                {
+                    if (fld.Required) failure = "thiếu giá trị " + key;
+                    return string.Empty;
+                }
+                bool hasFmt = m.Groups["fmt"].Success && m.Groups["fmt"].Value.Length > 0;
+                if (IsDateType(fld.Type))
+                {
+                    DateTime d;
+                    if (!DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                    { failure = key + " phải có dạng yyyy-MM-dd, nhận '" + v + "'"; return string.Empty; }
+                    return d.ToString(hasFmt ? m.Groups["fmt"].Value : fld.Format.Trim(), CultureInfo.InvariantCulture);
+                }
+                if (IsIntType(fld.Type))
+                {
+                    int n;
+                    if (!int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n))
+                    { failure = key + " phải là số nguyên, nhận '" + v + "'"; return string.Empty; }
+                    return n.ToString(hasFmt ? m.Groups["fmt"].Value : "0", CultureInfo.InvariantCulture);
+                }
+                return v;
+            });
+            if (failure != null) { error = failure; return false; }
+            rendered = Regex.Replace(rendered, "<GS>", ((char)29).ToString(), RegexOptions.IgnoreCase);
+            rendered = Regex.Replace(rendered, "<RS>", ((char)30).ToString(), RegexOptions.IgnoreCase);
+            rendered = Regex.Replace(rendered, "<EOT>", ((char)4).ToString(), RegexOptions.IgnoreCase);
+            raw = rendered;
+            return true;
         }
 
         public ParsedLabel TryParse(string raw, out string reason)

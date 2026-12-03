@@ -533,4 +533,81 @@ public sealed class CustomerLabelSpecTests
         var unknown = new ParsedLabel("X", LabelRole.Customer, new Dictionary<string, string>(), "FOO");
         Assert.Equal("FOO", unknown.EffectivePairing);
     }
+
+    private static CustomerLabelFormat HvnWithTemplate(string name = "HVN-PRINT", string template = "{LotNo}:{PartNo}:X:{Qty:0000}")
+    {
+        var f = HvnCustomer();
+        f.Name = name;
+        f.Template = template;
+        return f;
+    }
+
+    private static Dictionary<string, string> V(params string[] kv)
+    {
+        var d = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i + 1 < kv.Length; i += 2) d[kv[i]] = kv[i + 1];
+        return d;
+    }
+
+    [Fact]
+    public void Template_PrintScanCompare_RoundTripsPaddedQty()
+    {
+        var spec = Spec(HvnWithTemplate());
+        Assert.True(spec.VerifyRoundTrip("HVN-PRINT", V("LotNo", "LOT-1", "PartNo", "PART-9", "Qty", "5"),
+            System.DateTime.Today, out var raw, out var error), error);
+        Assert.Equal("LOT-1:PART-9:X:0005", raw);
+    }
+
+    [Fact]
+    public void Template_DateRoundTrip_UsesFieldFormatAndCanonicalDate()
+    {
+        var f = HvnWithTemplate(template: "{LotNo}:{PartNo}:{Date}:{Qty:0000}");
+        f.Fields.Add(new CustomerLabelField { Key = LabelKey.Date, Index = 2, Type = "DATE", Format = "ddMMyyyy" });
+        var spec = Spec(f);
+        Assert.True(spec.VerifyRoundTrip("HVN-PRINT",
+            V("LotNo", "LOT-1", "PartNo", "PART-9", "Date", "2026-10-29", "Qty", "12"),
+            System.DateTime.Today, out var raw, out var error), error);
+        Assert.Equal("LOT-1:PART-9:29102026:0012", raw);
+    }
+
+    [Fact]
+    public void Template_Validate_RejectsUnknownTokenMissingRequiredAndBadFormat()
+    {
+        Assert.Contains(Spec(HvnWithTemplate(template: "{LotNo}:{PartNo}:{Nope}:{Qty}")).Validate(), e => e.Contains("{Nope}"));
+        Assert.Contains(Spec(HvnWithTemplate(template: "{LotNo}:{PartNo}:X")).Validate(), e => e.Contains("{Qty}"));
+        Assert.Contains(Spec(HvnWithTemplate(template: "{LotNo:00}:{PartNo}:X:{Qty}")).Validate(), e => e.Contains("STRING"));
+        Assert.Contains(Spec(HvnWithTemplate(template: "{LotNo}:{PartNo}:X:{Qty:abc}")).Validate(), e => e.Contains("{Qty:abc}"));
+        Assert.Contains(Spec(HvnWithTemplate(template: "{LotNo}:{PartNo}:{X:{Qty}")).Validate(), e => e.Contains("'{' hoặc '}'"));
+    }
+
+    [Fact]
+    public void Template_RoundTrip_DetectsEarlierFormatStealingTheLabel()
+    {
+        var shadow = HvnCustomer(); shadow.Name = "HVN-SHADOW";   // đứng trước, cùng cấu trúc
+        var spec = Spec(shadow, HvnWithTemplate());
+        Assert.False(spec.VerifyRoundTrip("HVN-PRINT", V("LotNo", "LOT-1", "PartNo", "PART-9", "Qty", "5"),
+            System.DateTime.Today, out _, out var error));
+        Assert.Contains("HVN-SHADOW", error);
+    }
+
+    [Fact]
+    public void Template_RoundTrip_ReportsValuesThatCannotBeRecovered()
+    {
+        var spec = Spec(HvnWithTemplate());
+        // PartNo có khoảng trắng: RemoveSpaces khi quét làm giá trị không khôi phục được.
+        Assert.False(spec.VerifyRoundTrip("HVN-PRINT", V("LotNo", "LOT-1", "PartNo", "PART 9", "Qty", "5"),
+            System.DateTime.Today, out _, out var error));
+        Assert.Contains("PartNo", error);
+    }
+
+    [Fact]
+    public void PrintSamples_AreCheckedOnValidate()
+    {
+        var spec = Spec(HvnWithTemplate());
+        spec.PrintSamples.Add(new CustomerLabelPrintSample { Format = "HVN-PRINT", Values = V("LotNo", "LOT-1", "PartNo", "PART-9", "Qty", "5") });
+        Assert.Empty(spec.Validate());
+
+        spec.PrintSamples.Add(new CustomerLabelPrintSample { Format = "HVN-PRINT", Values = V("LotNo", "LOT-1", "PartNo", "PART 9", "Qty", "5") });
+        Assert.Contains(spec.Validate(), e => e.Contains("PrintSamples[1]"));
+    }
 }
