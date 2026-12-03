@@ -40,8 +40,9 @@ namespace PCTP.Shared.Helpers
             {
                 return new QRCodeInfo
                 {
-                    LotNo = parts[0].Trim(),
-                    RawLotNo = parts[0].Trim(),
+                    LotNo = NormalizePrintedLotToken(parts[0].Trim()),
+                    RawLotNoSL = parts[0].Trim(),
+                    RawLotNo = NormalizePrintedLotToken(parts[0].Trim()),
                     ItemCode = parts[1].Trim(),
                     NgaySX = ValidateManufacturingDate(parts[2].Trim()),
                     Quantity = ParsePositiveQuantity(parts[3].Trim()),
@@ -133,7 +134,7 @@ namespace PCTP.Shared.Helpers
         /// <summary>
         /// QR riêng cho tem TÁCH LOT: "LOT+SLTEMFCC:ITEM:NGAYSX:SLTEMFCC" (4 phần).
         /// Quirk: SLTEMFCC bị in dính vào cuối LOT (không tách dấu ':'), nên phải
-        /// trừ ngược độ dài để lấy LOT sạch. LOT chuẩn 27 ký tự → luôn cắt 4 số cuối.
+        /// xác nhận hậu tố số lượng từ field 4; không suy luận theo độ dài LOT.
         /// </summary>
         public static TachLotQrInfo ParseTachLotQr(string qrText)
         {
