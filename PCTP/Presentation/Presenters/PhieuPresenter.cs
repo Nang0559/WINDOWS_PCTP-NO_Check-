@@ -123,7 +123,11 @@ namespace PCTP.Presentation.Presenters
             }
             if (best == null)
             {
-                _v.ShowWarning("Chưa có MES session cho ngày / giờ giao đang chọn. "
+                var seen = new List<string>();
+                foreach (DataRow r in sessions.Rows)
+                    seen.Add(Convert.ToString(r["DeliverySessionId"]).Substring(0, 8) + "/giờ=" + SessionRowHour(sessions, r));
+                _v.ShowWarning("Chưa có MES session cho ngày / giờ giao đang chọn (cần giờ='" + wantHour + "'; đang mở: "
+                    + (seen.Count == 0 ? "không có" : string.Join(", ", seen)) + "). "
                     + "Session được tạo khi tải phiếu của giờ này; nếu giờ này không có đơn hàng, "
                     + "hoặc tải phiếu báo lỗi mapping/profile, thì sẽ không có session. "
                     + "Kiểm tra lại giờ giao rồi bấm DOC QRCODE.");
@@ -161,7 +165,10 @@ namespace PCTP.Presentation.Presenters
             {
                 Guid id;
                 if (!Guid.TryParse(Convert.ToString(row["DeliverySessionId"]), out id) || id != sessionId) continue;
-                return string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase);
+                if (string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) return true;
+                // Session đang hiển thị trên lưới được sinh đúng ngữ cảnh hiện tại (đổi ngày/giờ/loại/nhà máy
+                // đã làm nó bị bỏ): vẫn dùng, không bắt giờ lưu trong DB trùng từng ký tự với giờ trên UI.
+                return !_c.IsDeliverySessionBindingStale();
             }
             return false;   // không còn OPEN/PREPARING (đã xác nhận / hủy / hết hạn)
         }

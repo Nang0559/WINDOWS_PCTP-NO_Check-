@@ -298,6 +298,9 @@ namespace PCTP.Presentation.Presenters
             _sessionViewScopeKey = null;
         }
 
+        /// <summary>true khi session đang gắn không còn đúng ngày/giờ/loại/nhà máy đang chọn trên UI.</summary>
+        internal bool IsDeliverySessionBindingStale() { return SessionViewScopeChanged(); }
+
         private bool SessionViewScopeChanged()
         {
             DeliverySessionContext session = ActiveDeliverySessionView;
