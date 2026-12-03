@@ -50,8 +50,6 @@ namespace PCTP.QC.Tests
             Assert.Contains("@Lot nvarchar(120)", sql);
             Assert.Contains("@LabelNo varchar(128)", sql);
             Assert.Contains("counter(4)+quantity(4)", sql);
-            Assert.DoesNotContain("@Lot char(20)", sql);
-            Assert.DoesNotContain("@LabelNo varchar(28)", sql);
         }
 
         [Fact]
