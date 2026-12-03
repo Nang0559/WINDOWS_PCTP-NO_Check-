@@ -834,9 +834,6 @@ namespace PCTP.YMN
             //                    }
             //                }
             //            }
-            //            //select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from YMVN_DOCQRCODE group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13)
-            //            sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) as SLB from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //                MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //        }
             //        if (sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql) == "")
             //        {
@@ -854,14 +851,10 @@ namespace PCTP.YMN
 
             //            //if (Gear == "")
             //            //{
-            //            ////    sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //            ////MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "' ";
             //            //}
             //            //else
             //            //{
-            //            //    //sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //            //    //MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "'";
             //            //}
 
