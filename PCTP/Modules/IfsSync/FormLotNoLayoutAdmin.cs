@@ -95,6 +95,7 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(MakeButton("Bản nháp mới", NewDraft));
             top.Controls.Add(MakeButton("Lưu bản nháp", SaveDraft));
             top.Controls.Add(MakeButton("Xem trước", Preview));
+            top.Controls.Add(MakeButton("Kiểm tra tác động", Impact));
             top.Controls.Add(MakeButton("Publish", Publish));
             top.Controls.Add(MakeButton("Retire", Retire));
             top.Controls.Add(MakeButton("Làm mới", (s, e) => Reload()));
@@ -288,6 +289,34 @@ namespace PCTP.Modules.IfsSync
                     form.ShowDialog(this);
                 }
                 SetStatus("Đã xem vị trí và giá trị từng segment. Preview không phát hành và không tạo LOT.", false);
+            }
+            catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
+        }
+
+        private void Impact(object sender, EventArgs e)
+        {
+            try
+            {
+                DataTable result = _repository.GetImpact(_site, Convert.ToString(_lotType.EditValue));
+                using (var form = new XtraForm
+                {
+                    Text = "Tác động LOT / tồn theo Gear - Site " + _site + " / " + _lotType.EditValue,
+                    StartPosition = FormStartPosition.CenterParent,
+                    Size = new Size(1050, 520)
+                })
+                {
+                    var grid = new GridControl { Dock = DockStyle.Fill, DataSource = result };
+                    var view = new GridView(grid);
+                    grid.MainView = view; grid.ViewCollection.Add(view);
+                    view.OptionsBehavior.Editable = false;
+                    view.OptionsView.ShowAutoFilterRow = true;
+                    view.OptionsView.ShowGroupPanel = false;
+                    view.OptionsView.ColumnAutoWidth = false;
+                    view.BestFitColumns();
+                    form.Controls.Add(grid);
+                    form.ShowDialog(this);
+                }
+                SetStatus("Đã thống kê LOT, LOT sản xuất và tồn OnHand/Reserved theo GearCode đã lưu. Không thay đổi dữ liệu.", false);
             }
             catch (Exception ex) { SetStatus(ex.GetBaseException().Message, true); }
         }
