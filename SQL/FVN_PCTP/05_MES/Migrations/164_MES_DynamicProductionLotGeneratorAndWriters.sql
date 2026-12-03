@@ -2,7 +2,7 @@
  Migration 164: switch canonical production LOT generation and its two SQL consumers to
  the published Site + LotType layout introduced in migration 163.
  V1 output remains byte-for-byte 20 characters. No customer/business LotCodeRule is used.
- Apply after 163. SQL Server 2016 SP1+.
+ Apply after 163. SQL Server 2014 compatible (T-SQL feature baseline: SQL Server 2012+).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
