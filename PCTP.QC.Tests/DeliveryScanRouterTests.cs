@@ -90,14 +90,28 @@ public sealed class DeliveryScanRouterTests
     }
 
     [Fact]
-    public void GhepLotPrint_Migration_Has_No_Legacy_Bravo_Dependency()
+    public void GhepLotPrint_Migration_Follows_Fvn_Naming_And_Sql2016()
     {
         string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "171_MES_GhepLotPrintProcedure.sql"));
-        Assert.Contains("ALTER PROCEDURE dbo.Usp_gheplotPrint", sql);
-        Assert.Contains("@MACHINE", sql);
-        Assert.Contains("MachineName = @MACHINE", sql);
-        string code = string.Join("\n", sql.Split('\n').Where(l => !l.TrimStart().StartsWith("/*")));
-        foreach (string legacy in new[] { "FROM dbo.B00CtTmp", "usp_sys_DefaultTable '", "FROM B20Item", "Split(@_LOTTMP" })
-            Assert.DoesNotContain(legacy, code);
+        foreach (string name in new[] { "dbo.FVN_DeliveryGhepLotPrintTmp", "dbo.FVN_GhepLotPrintLineType",
+                                        "dbo.usp_FVN_Delivery_StageGhepLotPrint", "dbo.usp_FVN_Report_MergeLotLabel" })
+            Assert.Contains(name, sql);
+        Assert.Contains("REFERENCES dbo.FVN_PCTPSite(SiteCode)", sql);
+        Assert.Contains("@SiteCode", sql);
+        // Code (bỏ phần comment đầu file) không được dùng object Bravo cũ, tên không tiền tố, hay cú pháp > SQL 2016 RTM.
+        string code = sql.Substring(sql.IndexOf("*/", StringComparison.Ordinal));
+        foreach (string forbidden in new[] { "B00CtTmp", "usp_sys_DefaultTable", "B20Item", "Split(", "TMPLOTGHEP",
+                                             "CREATE OR ALTER", "STRING_AGG", "STRING_SPLIT", "CREATE PROCEDURE dbo.Usp_gheplot" })
+            Assert.DoesNotContain(forbidden, code);
+    }
+
+    [Fact]
+    public void SqlRepository_Calls_Fvn_Procedures_Not_Legacy_Gheplot_Objects()
+    {
+        string repo = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SqlRepository.source.cs"));
+        Assert.Contains("dbo.usp_FVN_Delivery_StageGhepLotPrint", repo);
+        Assert.Contains("dbo.usp_FVN_Report_MergeLotLabel", repo);
+        Assert.DoesNotContain("INSERT INTO TMPLOTGHEP", repo);
+        Assert.DoesNotContain("\"Usp_gheplotPrint\"", repo);
     }
 }

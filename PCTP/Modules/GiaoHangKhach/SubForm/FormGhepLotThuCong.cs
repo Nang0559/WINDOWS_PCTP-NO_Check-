@@ -31,7 +31,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     ///    quét 2, 3, 4... LOT rồi bấm KẾT THÚC TEM (F2) để chốt tem.
     ///  - Tem khác (kể cả cùng mã hàng) là một DÒNG MỚI ở lưới tem, không thêm cột; các LOT của tem nằm ở lưới chi tiết,
     ///    cột "SL lấy" sửa trực tiếp được.
-    ///  - Chỉ những tem được tích "In tem" mới được in, qua TMPLOTGHEP -> Usp_gheplotPrint -> GHEPLOT (YMVN: GHEPLOT_YMVN + Gear)
+    ///  - Chỉ những tem được tích "In tem" mới được in, qua FVN_DeliveryGhepLotPrintTmp -> usp_FVN_Report_MergeLotLabel -> GHEPLOT (YMVN: GHEPLOT_YMVN + Gear)
     ///    như luồng tự động (LOT1-SL1,LOT2-SL2,...).
     ///
     /// Form chỉ kiểm tra tồn và chuẩn bị dữ liệu in; không cập nhật STOCKTP.
@@ -41,7 +41,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private const int MinLots = 2;
         private const int MaxLots = 10;
 
-        // Giới hạn của Usp_gheplotPrint: @_LOT NVARCHAR(25) cho mỗi token "LOT-SL",
+        // Giới hạn của usp_FVN_Report_MergeLotLabel: @_LOT NVARCHAR(25) cho mỗi token "LOT-SL",
         // @_LOTTMP NVARCHAR(600) cho cả chuỗi, @_QRCODE NVARCHAR(256) cho "chuỗi:mã hàng:ngày:tổng SL",
         // @_ReceiptItemCode NVARCHAR(24). Vượt giới hạn thì SQL cắt cụt âm thầm => in sai tổng SL / QR.
         private const int SpMaxTokenLength = 25;
@@ -910,7 +910,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         }
 
         /// <summary>
-        /// Chặn trước các trường hợp Usp_gheplotPrint sẽ cắt cụt dữ liệu (token LOT-SL, chuỗi ghép, chuỗi QR).
+        /// Chặn trước các trường hợp usp_FVN_Report_MergeLotLabel sẽ cắt cụt dữ liệu (token LOT-SL, chuỗi ghép, chuỗi QR).
         /// </summary>
         private static void CheckPrintLimits(string itemCode, string payload, int totalQuantity)
         {
@@ -959,7 +959,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                         throw new InvalidOperationException("Tem #" + tem["TEMID"] + " không hợp lệ: " + reason);
                 }
 
-                // 2) Usp_gheplotPrint dùng SELECT DISTINCT LOT, MAHANG: hai tem trùng payload chỉ in một tem.
+                // 2) usp_FVN_Report_MergeLotLabel dùng SELECT DISTINCT LOT, MAHANG: hai tem trùng payload chỉ in một tem.
                 var payloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (DataRow tem in picked)
                     if (!payloads.Add(ReadText(tem, "LOTGHEP")))
@@ -978,7 +978,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
                 DataTable reportData = _printService.InGhepLot(printRows, Environment.MachineName);
                 if (reportData == null || reportData.Rows.Count == 0)
-                    throw new InvalidOperationException("Usp_gheplotPrint không trả dữ liệu tem. Không mở màn hình in.");
+                    throw new InvalidOperationException("usp_FVN_Report_MergeLotLabel không trả dữ liệu tem. Không mở màn hình in.");
 
                 XtraReport report = BuildReport(reportData, picked);
                 new ReportPrintTool(report).ShowPreviewDialog();
@@ -993,7 +993,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         /// <summary>
         /// Hàng YMVN: dùng mẫu tem GHEPLOT_YMVN và điền Gear vào cột Model (ô dưới nhãn "Gear" của mẫu tem YMVN
-        /// đọc [Model]); Usp_gheplotPrint chỉ trả B20Item.model nên nếu không thay thì tem in sai Gear.
+        /// đọc [Model]); usp_FVN_Report_MergeLotLabel chỉ trả FVN_PartOperationalProfile.ModelCode nên nếu không thay thì tem in sai Gear.
         /// Khách khác: giữ nguyên mẫu GHEPLOT.
         /// </summary>
         private XtraReport BuildReport(DataTable reportData, IList<DataRow> picked)

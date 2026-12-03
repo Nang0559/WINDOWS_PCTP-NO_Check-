@@ -37,13 +37,13 @@ namespace PCTP.Domain.Interfaces
         // ── Dùng trong InGhepLot ─────────────────────────────────────────────
 
         /// <summary>
-        /// Xóa TMPLOTGHEP rồi insert các dòng user chọn.
+        /// Thay các dòng của (Site, máy) trong dbo.FVN_DeliveryGhepLotPrintTmp qua dbo.usp_FVN_Delivery_StageGhepLotPrint; xóa rồi insert các dòng user chọn.
         /// Form gốc: INGHEPLOT() — delete + insert TMPLOTGHEP
         /// </summary>
         void XoaVaInsertTmpLotGhep(IEnumerable<GhepLotItem> items, string machineName);
 
         /// <summary>
-        /// Gọi Usp_gheplotPrint → DataTable cho report ghép lot.
+        /// Gọi dbo.usp_FVN_Report_MergeLotLabel → DataTable cho report ghép lot.
         /// </summary>
         DataTable GetGhepLotPrint(string machineName);
 
