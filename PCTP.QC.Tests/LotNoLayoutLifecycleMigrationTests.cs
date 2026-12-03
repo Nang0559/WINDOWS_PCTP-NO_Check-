@@ -23,6 +23,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_LotNoLayout_Publish", sql);
             Assert.Contains("MES.usp_FVN_LotNoLayout_Retire", sql);
             Assert.Contains("MES.usp_FVN_SitePlantCode_Save", sql);
+            Assert.Contains("MES.usp_FVN_LotNoLayout_Impact", sql);
+            Assert.Contains("OnHandQty", sql);
+            Assert.Contains("ReservedQty", sql);
             Assert.Contains("MES.FVN_LotNoLayoutAudit", sql);
         }
 
