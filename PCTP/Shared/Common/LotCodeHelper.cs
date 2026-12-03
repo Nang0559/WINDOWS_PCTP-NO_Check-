@@ -14,7 +14,7 @@ namespace PCTP.Common
         Unknown = 0,
         /// <summary>Chuẩn cũ: khóa 13 ký tự (YYMMDD + ItemId5 + ShiftCode). Có thể ứng với nhiều LOT vật lý.</summary>
         Legacy13 = 1,
-        /// <summary>Chuẩn sản xuất hiện hành: 20 ký tự (YYMMDD + ItemId5 + ShiftCode(2) + LineCode(3) + DepartmentCode(4)).</summary>
+        /// <summary>V1 compatibility: historical generated LOTs used 20 characters; current length is layout-defined.</summary>
         Full20 = 2
     }
 
@@ -32,14 +32,11 @@ namespace PCTP.Common
     }
 
     /// <summary>
-    /// Shared LOT normalization and matching rules.
-    /// Production/finished LOT identity is exactly 20 characters:
-    /// YYMMDD(6) + ItemId5(5) + ShiftCode(2: shift + gear)
-    /// + LineCode(3) + DepartmentCode(4).
-    /// Printed-label counter and quantity are suffixes, not part of stock LOT identity.
-    /// Legacy 13-character keys remain readable for historical records only.
-    /// New LOT generation is centralized in MES.usp_FVN_BuildComponentLotNo and
-    /// MES.usp_FVN_BuildProductionLotNo; C# must not concatenate new LOT values.
+    /// Shared LOT helpers. The parameterless fixed-width methods and constants below are V1
+    /// compatibility APIs for historical 20/13-character LOTs only. New canonical LOTs must be
+    /// interpreted with the stored LotLayoutId through LotNoLayoutProvider / LotNoLayoutReader.
+    /// Printed-label counter and quantity remain an eight-character suffix, independent of LOT width.
+    /// New LOT generation is centralized in SQL; C# must not concatenate new LOT values.
     /// </summary>
     public static class LotCodeHelper
     {
