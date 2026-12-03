@@ -28,6 +28,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.ufn_FVN_LotNoLayout_Resolve", sql);
             Assert.Contains("MES.ufn_FVN_LotNo_ReadSegments", sql);
             Assert.Contains("MES.ufn_FVN_LotNo_Read", sql);
+            Assert.Contains("MES.tr_FVN_MaterialLot_AssignLotNoLayout", sql);
+            Assert.Contains("MES.tr_FVN_ProductionLot_CopyLotNoLayout", sql);
+            Assert.Contains("CHAR_INDEX=1", sql);
             Assert.DoesNotContain("CREATE FUNCTION MES.fn_FVN_LotNo", sql);
             Assert.Contains("LayoutMode='EXTERNAL'", sql);
             Assert.Contains("DB57", sql);
