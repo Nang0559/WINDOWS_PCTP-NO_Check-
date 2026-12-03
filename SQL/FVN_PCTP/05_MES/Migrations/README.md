@@ -1211,3 +1211,24 @@ The compatibility bridge falls back to V1 only when no layout catalog is availab
 - **DB57 export**: `MES.usp_FVN_LotNoLayout_ExportForDb57 @SiteCode` returns PUBLISHED and RETIRED layouts + segments with `MES.ufn_FVN_LotNoLayout_Checksum` (SHA2_256 over the canonical text). DB57 imports through `dbo.usp_PCTP_LotNoLayoutLocal_Import`, recomputes the checksum and refuses a changed definition or a mismatch. `dbo.usp_PCTP_LotNoLayoutLocal_Assert @LayoutId` makes a DB57 procedure fail on an unknown layout instead of guessing offsets. Nothing on DB57 reads MES.
 - `MES.ufn_FVN_LotNo_IsWellFormed(@LayoutId,@LotNo)`: exact-length check (the inline reader still truncates silently). Used by the diagnostic; writers are unchanged.
 - The ledger row is written last, after post-checks.
+
+
+### Migration 170 - delivery session read model SourcePayload
+
+Apply after 143. Adds `MES.FVN_DeliverySessionLine.SourcePayload` to the session read-model result so the delivery UI can restore order metadata (Cửa/Truyền/Xe/Hộp/Gear/Đơn vị) without adding duplicate columns to the canonical line table.
+
+### Migration 171 - FVN merge-LOT label staging and report
+
+Apply after 170. Replaces the unavailable Bravo `Usp_gheplotPrint` dependency with Site + machine-scoped FVN staging (`dbo.FVN_DeliveryGhepLotPrintTmp`), a typed line table and the procedures `dbo.usp_FVN_Delivery_StageGhepLotPrint` / `dbo.usp_FVN_Report_MergeLotLabel`. It does not recreate the old Bravo objects.
+
+### Migration 172 - delivery scan LOT-key boundary guard
+
+Apply after 169, 170 and 171. Repairs only the LOT predicate in `MES.usp_FVN_Delivery_ScanAndAllocate`; it does not change QR classification, C# parsing, FIFO ordering, reservations, Handling Unit claims, or stored LOT data.
+
+- EXTERNAL RAW/PACK LOTs remain opaque and require exact value + exact stored length. A supplier LOT of 19 characters remains 19 characters.
+- GENERATED LOTs are matched through the candidate MaterialLot's stored `LotLayoutId`. The stored LOT must have exactly the total segment width of that layout.
+- Compatibility is retained for a scanned key that ends on a complete configured segment boundary and includes GEAR (including the legacy 13-character key), or the full LOT.
+- The optional printed-label suffix is accepted only when it is exactly eight numeric characters (Counter(4)+Quantity(4)). Arbitrary extra characters, a partial segment, or a nonnumeric suffix no longer match.
+- SQL uses `DATALENGTH()/2` for strict nvarchar length checks; this avoids SQL Server's trailing-space behavior and does not assume every LOT is 20 characters.
+
+The migration requires the layout-aware scan predicate installed by 166 and writes its ledger row only after the procedure definition passes post-checks. For the current recovery state with migrations through 169 recorded, apply 170, then 171, then 172. Do not rerun 163, 164 or 166.
