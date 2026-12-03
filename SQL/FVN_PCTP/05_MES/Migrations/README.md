@@ -1092,7 +1092,7 @@ After applying migration 150, verify its result set shows active profiles with `
 
 ### Migration 154 - versioned business LOT code rules and issuance
 
-Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). It keeps canonical `MaterialLotId` and internal 20-character `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
+Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). At that migration stage it keeps canonical `MaterialLotId` and the then-current 20-character internal `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. The internal LotNo structure is later made dynamic by migrations 163-165; `ProductionLotCode` remains a separate business-code concept. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
 
 ### Migration 155 - handling unit / container QR
 
@@ -1131,3 +1131,17 @@ Apply after 159. Part / Department / Line / Shift / Machine of a LOT code rule o
 - Nothing existing is rewritten. The migration ends with two read-only result sets (`RULE_SCOPE_NOT_IN_MASTER`, `MACHINE_MAP_NOT_IN_MASTER`) listing rules and machine-map rows outside the master data: complete `dbo.FVN_ProductionLine` / `dbo.FVN_ProductionDepartment` / `MES.FVN_ProductionShift` for the Site before editing those rules again, otherwise the screen offers no Line / Department to choose.
 - App side: `FvnMasterDataDirectory` (completed) plus the shared lookups `FvnProductionLineLookupEdit`, `FvnDepartmentLookupEdit` (filtered by Line), `FvnShiftLookupEdit`, `FvnMachineLookupEdit`, `FvnPartLookupEdit`; `FormLotCodeRuleAdmin` uses them everywhere.
 
+
+### Migration 163 - dynamic internal LOT layout foundation
+
+Apply after 162. Adds Site + LotType + version layout metadata, ordered segments, Site-to-PlantCode mapping, audit, V1 seed for RAW/WIP/FG/PACK, inline layout readers and canonical `LotLayoutId` / `GearCode` snapshots on `MES.FVN_MaterialLot` and `MES.FVN_ProductionLot`. WIP/FG V1 reproduces the exact existing 20-character format. RAW/PACK use opaque EXTERNAL layouts so supplier LOTs are preserved. DB57 has no MES dependency.
+
+### Migration 164 - dynamic production LOT generator and writer cutover
+
+Apply after 163. Replaces the hard-coded 20-character `MES.usp_FVN_BuildProductionLotNo` with a segment-driven renderer using the published Site + LotType + production date layout. Existing named parameters remain compatible; `@LotType` defaults to WIP, output `@LotNo` is widened to `nvarchar(120)`, and the procedure returns `LayoutId` and `GearCode`. Updates `MES.usp_FVN_ProductionLot_Create` to pass WIP/FG type and persist the exact layout snapshot. Updates `MES.usp_FVN_ProductionOrder_LabelBuild` and widens `LabelNo` so the suffix remains `counter(4)+quantity(4)` independent of LOT length. V1 output remains byte-for-byte 20 characters. Verify SQL procedure definitions match the migration's guarded patch patterns before running.
+
+### Migration 165 - internal LOT layout lifecycle and permission
+
+Apply after 164. Adds `MES.LOT_NO_LAYOUT` permission, inheriting `MES.IFS_MAP_CENTER` VIEW/EDIT grants and Site scopes; immutable published layout headers; `SaveDraft`, `Preview`, `Publish`, `Retire`, `List`; and audited Site PlantCode maintenance. New layout versions can only be published with a future `EffectiveFrom`; no backdating. The menu **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)** is separate from business **Quy tắc mã LOT / Lô sản xuất**. The app uses `LotNoLayoutProvider` to resolve stored `LotLayoutId` and `GearCode` and cache immutable layout definitions.
+
+**Deployment note:** migration 163 is already applied by the operator. Apply 164, then 165, in order on the same FVN_PCTP database after reviewing the SQL object-definition guards. Do not publish V2 until remaining legacy fixed-offset consumers, old SQL reports and DB57-local configuration strategy are migrated and verified.
