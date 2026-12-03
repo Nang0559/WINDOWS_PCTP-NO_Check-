@@ -22,6 +22,8 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 58541,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='169')
     THROW 58542,N'Phải có migration 169 trước migration 172.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='166')
+    THROW 58554,N'Phải có migration 166 (bộ lọc LOT theo layout) trước migration 172.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='170')
     THROW 58543,N'Phải chạy migration 170 trước migration 172.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='171')
