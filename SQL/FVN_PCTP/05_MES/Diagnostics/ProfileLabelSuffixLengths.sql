@@ -14,13 +14,27 @@ SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 55790,N'Run this diagnostic in FVN_PCTP.',1;
 
 IF OBJECT_ID(N'tempdb..#LayoutTotals') IS NOT NULL DROP TABLE #LayoutTotals;
+
+/* Declare the temp-table schema explicitly. This avoids stale SELECT INTO metadata
+   when this diagnostic is rerun in the same SSMS session after a prior script version. */
+CREATE TABLE #LayoutTotals
+(
+    SiteCode nvarchar(20) NOT NULL,
+    LotType nvarchar(20) NOT NULL,
+    LayoutId bigint NOT NULL,
+    VersionNo int NOT NULL,
+    LayoutStatus nvarchar(20) NOT NULL,
+    TotalLength int NOT NULL,
+    Signature nvarchar(max) NOT NULL
+);
+
+INSERT #LayoutTotals(SiteCode,LotType,LayoutId,VersionNo,LayoutStatus,TotalLength,Signature)
 SELECT l.SiteCode,l.LotType,l.LayoutId,l.VersionNo,l.LayoutStatus,
        CONVERT(int,SUM(CONVERT(int,s.SegmentLength))) TotalLength,
        /* Same signature = same segment structure; equal-length layouts with the same signature are NOT ambiguous. */
-       STUFF((SELECT ','+s2.SegmentCode+':'+CONVERT(varchar(5),s2.SegmentLength)
+       CONVERT(nvarchar(max),STUFF((SELECT ','+s2.SegmentCode+':'+CONVERT(varchar(5),s2.SegmentLength)
               FROM MES.FVN_LotNoLayoutSegment s2 WHERE s2.LayoutId=l.LayoutId ORDER BY s2.SequenceNo
-              FOR XML PATH('')),1,1,'') Signature
-INTO #LayoutTotals
+              FOR XML PATH('')),1,1,'')) Signature
 FROM MES.FVN_LotNoLayout l
 JOIN MES.FVN_LotNoLayoutSegment s ON s.LayoutId=l.LayoutId
 WHERE l.LayoutMode='GENERATED' AND l.LayoutStatus IN('PUBLISHED','RETIRED')
