@@ -397,7 +397,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     continue;
 
                 // Gear đã được resolve và lưu cùng dòng QR khi tem được scan theo profile.
-                // Chỉ fallback sang LOT[12] cho dữ liệu legacy không có Gear lưu trữ.
+                // Chỉ fallback sang Gear segment V1 qua LotCodeHelper cho dữ liệu legacy không có Gear lưu trữ.
                 string gear = gearColumn == null || row[gearColumn] == DBNull.Value
                     ? string.Empty
                     : NormalizeGear(row[gearColumn]);
