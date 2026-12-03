@@ -40,13 +40,11 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void Dedicated_function_permission_inherits_map_center_view_edit_and_site_scopes()
+        public void Layout_administration_uses_existing_ifs_map_center_site_permission()
         {
             string sql = ReadMigration();
-            Assert.Contains("MES.LOT_NO_LAYOUT", sql);
-            Assert.Contains("MES.IFS_MAP_CENTER", sql);
-            Assert.Contains("SEC.RoleDataScope", sql);
-            Assert.Contains("SEC.UserDataScope", sql);
+            Assert.Contains("MES.IFS_MAP_CENTER VIEW/EDIT + SITE authorization guard", sql);
+            Assert.DoesNotContain("MES.LOT_NO_LAYOUT", sql);
         }
     }
 }
