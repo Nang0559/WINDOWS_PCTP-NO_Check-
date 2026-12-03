@@ -4,6 +4,7 @@ using PCTP.Modules.MesPlanning;
 using PCTP.Common;
 using PCTP.Shared.Helpers;
 using System.IO;
+using System.Collections.Generic;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -172,6 +173,49 @@ public sealed class ProductionLabelQrRoundTripTests
                 Assert.Equal("A000000000000001", parsed.MaPhieu);
             }
         }
+    }
+
+
+    [Fact]
+    public void V2_production_label_payload_round_trips_without_truncating_the_plant_segment()
+    {
+        var v1 = Layout(1, 1, new DateTime(1900, 1, 1), false);
+        var v2 = Layout(2, 2, new DateTime(2027, 1, 1), true);
+        string lot = "27010500748100851600AB";
+        string labelNo = lot + "00010005";
+        string payload = labelNo + ":23010-K1Z-J510-M1:05/01/2027:5";
+
+        using (LotNoLayoutAmbient.Push(new LotNoLayoutCatalog(new[] { v1, v2 })))
+        {
+            var parsed = QRCodeParser.ParseQRCode(payload);
+            Assert.Equal(labelNo, parsed.RawLotNoSL);
+            Assert.Equal(lot, parsed.LotNo);
+            Assert.Equal(lot, parsed.RawLotNo);
+            Assert.Equal(22, parsed.LotNo.Length);
+            Assert.Equal("23010-K1Z-J510-M1", parsed.ItemCode);
+            Assert.Equal(5, parsed.Quantity);
+        }
+    }
+
+    private static LotNoLayout Layout(long id, int version, DateTime effectiveFrom, bool includePlant)
+    {
+        var segments = new List<LotNoLayoutSegment>
+        {
+            new LotNoLayoutSegment { SequenceNo=1, SegmentCode="DATE", Length=6, ValueSource="PRODUCTION_DATE", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=2, SegmentCode="ITEM", Length=5, ValueSource="ITEM_ID5", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=3, SegmentCode="SHIFT", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=1", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=4, SegmentCode="GEAR", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=2", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=5, SegmentCode="LINE", Length=3, ValueSource="PRODUCTION_LINE_CODE", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=6, SegmentCode="MACHINE", Length=4, ValueSource="MACHINE_CODE4", IsRequired=true }
+        };
+        if (includePlant)
+            segments.Add(new LotNoLayoutSegment { SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true });
+        return new LotNoLayout
+        {
+            LayoutId = id, SiteCode = "SWARM", LotType = "FG", VersionNo = version,
+            LayoutMode = "GENERATED", Status = "PUBLISHED", EffectiveFrom = effectiveFrom,
+            MaxLotLength = 60, Segments = segments
+        };
     }
 
     private static int Count(string value, string needle)
