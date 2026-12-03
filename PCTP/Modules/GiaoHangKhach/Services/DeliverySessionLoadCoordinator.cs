@@ -56,7 +56,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                         CatalogNo = resolution.CatalogNo,
                         FactoryPartNo = resolution.StockPartNo,
                         Description = Read(row, "TENHANG"),
-                        Uom = Read(row, "DVT")
+                        Uom = !string.IsNullOrEmpty(Read(row, "DVT")) ? Read(row, "DVT") : Read(row, "DV")
                     };
                 });
         }

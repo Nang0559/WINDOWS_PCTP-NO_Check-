@@ -425,7 +425,10 @@ namespace PCTP.Presentation.Presenters
             RunOnUi(() =>
             {
                 View.SetupPhieuButtons(false, false, false, false, false, false, false);
-                View.ConfigureDeliverySessionViewActionBar();
+                // A scanner-capable machine continues in the MES session execution form
+                // (scan / preflight / confirm); a pure View machine only gets the exit button.
+                if (IsMayBanQR) View.ConfigureDeliverySessionExecutionActionBar();
+                else View.ConfigureDeliverySessionViewActionBar();
             });
         }
 

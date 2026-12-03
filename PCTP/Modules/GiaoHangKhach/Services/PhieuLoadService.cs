@@ -75,7 +75,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     // View terminals switch to the canonical read model immediately.
                     // QR terminals retain their existing scan grid until the session
                     // execution UI is explicitly entered.
-                    if (context.MachineRole != MachineRole.DuocBanQR)
+                    if (context.MachineRole != MachineRole.DuocBanQR || result.LegacyStagingSkipped)
                     {
                         result.Orders = _sessionCoordinator.LoadReadModel(session);
                         result.Caption = "MES Session | " + session.DeliverySessionId.ToString("D");
@@ -130,6 +130,17 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             if (context.MachineRole == MachineRole.DuocBanQR)
             {
+                if (_sessionCoordinator != null)
+                {
+                    // MES Delivery Session is the working state of the QR station as well.
+                    // Do not call the legacy staging SP (not deployed on the migrated DB);
+                    // Load() creates the durable session from these exact source rows and
+                    // swaps the grid to the session read model.
+                    OrderLoadResult sessionFirst = BuildResult(context, donHangIFS, new DataTable(), caption, false,
+                        HasRows(sourceResult.Difference), sourceResult.Warning, false);
+                    sessionFirst.LegacyStagingSkipped = true;
+                    return sessionFirst;
+                }
                 DataTable donHang = SWLog.Measure("4. SaveFromSource [IFS→TMP]", () => _workingState.SaveFromSource(context, donHangIFS, "Usp_Qrcode_LOAD_PHIEU_DOCQR2405"));
                 bool coMaNG = !_cfg.Delivery.CoGear && _phieuRepo.CheckCoMaNG(tmpTable);
                 return BuildResult(context, donHang, new DataTable(), caption, coMaNG, HasRows(sourceResult.Difference), sourceResult.Warning, false);   // ← thêm new DataTable()

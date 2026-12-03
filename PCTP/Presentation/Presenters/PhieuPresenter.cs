@@ -50,8 +50,12 @@ namespace PCTP.Presentation.Presenters
         {
             bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
             string mode = isSp ? "SP" : "MP";
-            if (_c.IsBanQR)
+            // A QR-capable machine that just loaded a MES session (IsBanQR is still false before the
+            // first scan) enters the execution form too; it must not toggle back to the legacy loader.
+            if (_c.IsBanQR || (_c.IsMayBanQR && _c.ActiveDeliverySessionView != null))
             {
+                if (_c.ActiveDeliveryExecutionSession == null && _c.ActiveDeliverySessionView != null)
+                    _c.ActiveDeliveryExecutionSession = _c.ActiveDeliverySessionView;
                 // QR station opens the persisted execution form. It does not
                 // route scan/confirm through legacy DOCQR/TMP or CapNhapKho.
                 DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
