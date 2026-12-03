@@ -879,6 +879,7 @@
     <Compile Include="Modules\KhoCore\Repositories\WarehouseRepository.cs" />
     <Compile Include="Shared\Common\IUnitOfWork.cs" />
     <Compile Include="Shared\Common\LotCodeHelper.cs" />
+    <Compile Include="Shared\Common\LotNoLayout.cs" />
     <Compile Include="Shared\Common\PhieuValueObject.cs" />
     <Compile Include="Shared\Common\SqlRepositoryBase.cs" />
     <Compile Include="Shared\Common\ISiteContext.cs" />
