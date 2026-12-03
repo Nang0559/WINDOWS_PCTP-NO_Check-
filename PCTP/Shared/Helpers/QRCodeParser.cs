@@ -1,4 +1,5 @@
 ﻿using PCTP.Shared.Models;
+using PCTP.Common;
 using System;
 using System.Globalization;
 
@@ -21,8 +22,9 @@ namespace PCTP.Shared.Helpers
             {
                 return new QRCodeInfo
                 {
-                    LotNo = parts[0].Trim(),
-                    RawLotNo = parts[0].Trim(),
+                    LotNo = NormalizePrintedLotToken(parts[0].Trim()),
+                    RawLotNoSL = parts[0].Trim(),
+                    RawLotNo = NormalizePrintedLotToken(parts[0].Trim()),
                     ItemCode = parts[1].Trim(),
                     NgaySX = ValidateManufacturingDate(parts[2].Trim()),
                     Quantity = ParsePositiveQuantity(parts[3].Trim()),
@@ -68,6 +70,46 @@ namespace PCTP.Shared.Helpers
             }
         }
 
+        /// <summary>
+        /// Giữ token in trên tem để audit; LotNo luôn là khóa LOT kho đã chuẩn hóa.
+        /// Ưu tiên layout đã publish của Site hiện hành. Chỉ dùng quy tắc V1 khi chưa có catalog,
+        /// không fallback sang cắt 20 ký tự nếu catalog đã tồn tại nhưng không nhận diện được token.
+        /// </summary>
+        private static string NormalizePrintedLotToken(string rawToken)
+        {
+            if (string.IsNullOrWhiteSpace(rawToken))
+                throw new FormatException("LOT trên QR không được để trống.");
+
+            string token = rawToken.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(token))
+                return token;
+
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(token, out resolved))
+                return resolved.LotNo;
+
+            LotNoLayoutCatalog catalog = LotNoLayoutAmbient.Current;
+            if (catalog != null && catalog.Count > 0)
+                throw new FormatException("LOT QR không khớp Layout đang hiệu lực của Site: " + token);
+
+            // Tương thích dữ liệu V1 đã xác nhận: LOT 20 ký tự + counter(4) + quantity(4).
+            if (token.Length == 28 && IsDigits(token))
+                return token.Substring(0, 20);
+            if (token.Length == 20)
+                return token;
+
+            throw new FormatException(
+                "Không thể chuẩn hóa LOT QR khi chưa có Layout. LOT V1 phải là 20 ký tự hoặc tem V1 28 ký tự.");
+        }
+
+        private static bool IsDigits(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            for (int i = 0; i < value.Length; i++)
+                if (value[i] < '0' || value[i] > '9') return false;
+            return true;
+        }
+
         private static int ParsePositiveQuantity(string value)
         {
             if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int quantity) ||
@@ -108,17 +150,27 @@ namespace PCTP.Shared.Helpers
             string ngaySx = parts[2].Trim();
             string slTemRaw = parts[3].Trim();
 
-            // Đuôi LOT là SL tem đã đệm 0 thành 4 số (Dien0tolot: 300 -> "0300"). Nếu 4 số cuối
-            // đúng bằng SL tem thì luôn cắt 4 ký tự, không phụ thuộc độ dài LOT. Trước đây chỉ cắt
-            // slTemRaw.Length (3 với "300") khi LOT dài 28 ký tự, để sót số 0 và tem tách bị thừa số 0.
-            bool tailIsPaddedQty = rawLotToken.Length >= 4
-                && int.TryParse(rawLotToken.Substring(rawLotToken.Length - 4), out int tailQty)
-                && int.TryParse(slTemRaw, out int slTem)
-                && tailQty == slTem;
+            // LOT+SL được in dính: xác định hậu tố theo chính SL của field 4.
+            // Ưu tiên dạng 4 số đệm (vd 300 -> 0300); không còn nhánh giả định LOT dài 27 ký tự.
+            if (!int.TryParse(slTemRaw, NumberStyles.None, CultureInfo.InvariantCulture, out int slTem) || slTem <= 0)
+                throw new FormatException("Số lượng tem tách LOT phải là số nguyên dương.");
 
-            string lot = (tailIsPaddedQty || rawLotToken.Length == 27)
-                ? rawLotToken.Substring(0, rawLotToken.Length - 4)
-                : rawLotToken.Substring(0, Math.Max(0, rawLotToken.Length - slTemRaw.Length));
+            string paddedQty = slTem.ToString("D4", CultureInfo.InvariantCulture);
+            string lot;
+            if (rawLotToken.Length > 4 &&
+                string.Equals(rawLotToken.Substring(rawLotToken.Length - 4), paddedQty, StringComparison.Ordinal))
+            {
+                lot = rawLotToken.Substring(0, rawLotToken.Length - 4);
+            }
+            else if (rawLotToken.EndsWith(slTemRaw, StringComparison.Ordinal) &&
+                     rawLotToken.Length > slTemRaw.Length)
+            {
+                lot = rawLotToken.Substring(0, rawLotToken.Length - slTemRaw.Length);
+            }
+            else
+            {
+                throw new FormatException("Không xác định được hậu tố số lượng trong LOT tách; từ chối cắt LOT theo độ dài đoán.");
+            }
 
             return new TachLotQrInfo
             {
