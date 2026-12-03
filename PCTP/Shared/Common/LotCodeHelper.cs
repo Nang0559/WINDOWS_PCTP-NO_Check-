@@ -173,6 +173,57 @@ namespace PCTP.Common
             return lot.Substring(LEN_HEAD_FIXED, end - LEN_HEAD_FIXED);
         }
 
+        /// <summary>
+        /// Layout-aware accessors for LOTs whose canonical MaterialLot row stores LotLayoutId.
+        /// The parameterless legacy methods above remain V1 compatibility wrappers only.
+        /// </summary>
+        public static bool TryRead(string lot, LotNoLayout layout, out LotNoParts parts, out string error)
+        {
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error);
+        }
+
+        public static string GetGearPart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.GearCode : string.Empty;
+        }
+
+        public static string GetLineCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.LineCode : string.Empty;
+        }
+
+        public static string GetMachineCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.MachineCode : string.Empty;
+        }
+
+        public static string GetDepartmentCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.DepartmentCode : string.Empty;
+        }
+
+        public static string GetPlantCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.PlantCode : string.Empty;
+        }
+
+        public static string StripCounterAndQty(string fullLot, LotNoLayout layout)
+        {
+            string lot, counter, quantity;
+            return LotNoLayoutReader.TryStripLabelSuffix(fullLot, layout, out lot, out counter, out quantity)
+                ? lot : fullLot;
+        }
+
         public static string PadIdItem(string rawId)
         {
             if (string.IsNullOrEmpty(rawId)) return "00000";
