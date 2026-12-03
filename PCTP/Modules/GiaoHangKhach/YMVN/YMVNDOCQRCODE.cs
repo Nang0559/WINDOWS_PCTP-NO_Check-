@@ -507,79 +507,11 @@ namespace PCTP.YMN
                                     }
                                     else
                                     {
-                                        if (LOTSLFCC.Length == 27)
-                                        {
-
-                                            LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
-                                            //int PartCode = int.Parse(LOTFCC.Substring(6, 5));
-                                            //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                            //Gear = int.Parse(PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC));
-                                            //if (Gear == 0)
-                                            //{
-                                            //    LOTFCC = LOTFCC;
-                                            //}
-                                            //else
-                                            //{
-                                            //    LOTFCC = LOTFCC + Gear.ToString();
-                                            //}
-
-                                            string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                            S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                        }
-                                        else
-                                        {
-                                            if (LOTSLFCC.Length == 28)
-                                            {
-                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
-                                                int PartCode = int.Parse(LOTFCC.Substring(6, 5));
-                                                //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                                Gear = int.Parse(PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC));
-                                                //if (Gear == 0)
-                                                //{
-                                                //    LOTFCC = LOTFCC;
-                                                //}
-                                                //else
-                                                //{
-                                                //    LOTFCC = LOTFCC + Gear.ToString();
-                                                //}
-
-                                                string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                                S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                            }
-                                            else
-                                                if (kt > 29)
-                                            {
-                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
-                                            }
-                                            else
-                                                LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
-
-                                        }
-                                    }
-
-                                }
-                                else
-                                {
-                                    if (LOTSLFCC.Length == 22)
-                                    {
-                                        string LOT = LOTSLFCC.Substring(1, LOTSLFCC.Length - 10);
-                                        string PartCode = LOT.Substring(7, 5);
-                                        LOTFCC = LOTSLFCC;
-
-                                    }
-                                    else 
-                                    {
-
-                                        //string[] arrQRFCC_GHEP1 = arrQRFCC_GHEP[0].Split('-');
-                                        //if (arrQRFCC_GHEP1[0].Length == 10)
-                                        //    Gear = 0;
-                                        //if (arrQRFCC_GHEP1[0].Length == 11)
-                                        //        Gear = int.Parse(arrQRFCC_GHEP1[0].Substring(10, 1));
-                                        //if (arrQRFCC_GHEP1[0].Length > 11)
-                                        //    Gear = int.Parse(arrQRFCC_GHEP1[0].Substring(12, 1));
-                                        //string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                        //S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                        LOTFCC = LOTSLFCC;
+                                        LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
+                                        string gearCode = PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC);
+                                        Gear = string.IsNullOrWhiteSpace(gearCode) ? 0 : int.Parse(gearCode);
+                                        string sql = "select Name from B20Gear where Code = " + Gear + "";
+                                        S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
                                     }
                                 }
 
