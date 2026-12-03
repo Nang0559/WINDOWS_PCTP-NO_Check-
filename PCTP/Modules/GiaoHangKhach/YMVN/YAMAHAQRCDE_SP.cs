@@ -451,7 +451,7 @@ namespace PCTP.YMN
                             string IDM, LTX = tb.Rows[j]["LOTNO"].ToString();
                             if(LTX.Length > 15 )
                             {
-                                LTX = LTX.Substring(0, 13);
+                                LTX = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LTX);
                                 IDM = int.Parse(LTX.Substring(6, 5)).ToString();
                                 LTX = LTX.Substring(0, 6) + IDM + LTX.Substring(11, 2);
                             }
