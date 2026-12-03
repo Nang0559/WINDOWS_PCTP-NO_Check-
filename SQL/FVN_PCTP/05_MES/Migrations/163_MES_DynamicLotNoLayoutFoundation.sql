@@ -281,6 +281,53 @@ RETURN
  FROM MES.ufn_FVN_LotNo_ReadSegments(@LayoutId,@LotNo)
 );
 GO
+/* Keep every newly born canonical LOT tied to its effective layout, including legacy writers.
+   The trigger is a compatibility bridge; production creation will pass the resolved LayoutId explicitly
+   in the later generator cutover. */
+IF OBJECT_ID(N'MES.tr_FVN_MaterialLot_AssignLotNoLayout',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_MaterialLot_AssignLotNoLayout;
+GO
+CREATE TRIGGER MES.tr_FVN_MaterialLot_AssignLotNoLayout ON MES.FVN_MaterialLot
+AFTER INSERT
+AS
+BEGIN
+ SET NOCOUNT ON;
+ DECLARE @Missing bigint;
+ SELECT TOP(1) @Missing=i.MaterialLotId
+ FROM inserted i
+ OUTER APPLY MES.ufn_FVN_LotNoLayout_Resolve(i.SiteCode,i.LotType,ISNULL(i.ManufacturedDate,CONVERT(date,GETDATE()))) r
+ WHERE r.LayoutId IS NULL;
+ IF @Missing IS NOT NULL
+  THROW 55637,N'No published internal LOT layout exists for this Site + LotType + date. LOT creation is blocked.',1;
+
+ ;WITH Resolved AS
+ (
+  SELECT i.MaterialLotId,r.LayoutId,p.GearCode
+  FROM inserted i
+  CROSS APPLY MES.ufn_FVN_LotNoLayout_Resolve(i.SiteCode,i.LotType,ISNULL(i.ManufacturedDate,CONVERT(date,GETDATE()))) r
+  OUTER APPLY MES.ufn_FVN_LotNo_Read(r.LayoutId,i.LotNo) p
+ )
+ UPDATE ml SET LotLayoutId=x.LayoutId,GearCode=x.GearCode
+ FROM MES.FVN_MaterialLot ml JOIN Resolved x ON x.MaterialLotId=ml.MaterialLotId
+ WHERE ml.LotLayoutId IS NULL;
+END;
+GO
+IF OBJECT_ID(N'MES.tr_FVN_ProductionLot_CopyLotNoLayout',N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_ProductionLot_CopyLotNoLayout;
+GO
+CREATE TRIGGER MES.tr_FVN_ProductionLot_CopyLotNoLayout ON MES.FVN_ProductionLot
+AFTER INSERT
+AS
+BEGIN
+ SET NOCOUNT ON;
+ IF EXISTS(SELECT 1 FROM inserted i JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=i.MaterialLotId WHERE ml.LotLayoutId IS NULL)
+  THROW 55638,N'Production LOT has no canonical MaterialLot LayoutId.',1;
+ UPDATE pl SET LotLayoutId=ml.LotLayoutId,GearCode=ml.GearCode
+ FROM MES.FVN_ProductionLot pl
+ JOIN inserted i ON i.ProductionLotId=pl.ProductionLotId
+ JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=i.MaterialLotId
+ WHERE pl.LotLayoutId IS NULL;
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='163')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('163',N'Dynamic internal LOT layout foundation, V1 seed, canonical LayoutId/GearCode and inline readers');
