@@ -208,7 +208,7 @@ namespace PCTP.QC.Tests
 
             using (LotNoLayoutAmbient.Push(catalog))
             {
-                QRCodeInfo qr = QRCodeParser.ParseQRCode(
+                var qr = QRCodeParser.ParseQRCode(
                     printedToken + ":22110-K2T-V000:05/01/2027:100");
 
                 Assert.Equal(printedToken, qr.RawLotNoSL);
