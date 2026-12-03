@@ -881,8 +881,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             gearCode = 0;
             string text = (lot ?? string.Empty).Trim();
-            if (text.Length < 13 || !char.IsDigit(text[12])) return false;
-            gearCode = text[12] - '0';
+            string gearPart = PCTP.Common.LotCodeHelper.GetGearFromKey(text);
+            if (gearPart.Length != 1 || !char.IsDigit(gearPart[0])) return false;
+            gearCode = gearPart[0] - '0';
             return true;
         }
 
