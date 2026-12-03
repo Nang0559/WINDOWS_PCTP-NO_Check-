@@ -64,8 +64,8 @@ BEGIN
 
     IF @RequestDate IS NULL OR @SiteCode=N'' OR @PartNo=N''
         THROW 55643,N'RequestDate, SiteCode and Inventory Part are required for production LOT.',1;
-    IF @LotType NOT IN('WIP','FG')
-        THROW 55644,N'The production LOT generator accepts WIP or FG only. RAW/PACK preserve their external LOT identity.',1;
+    IF @LotType NOT IN('RAW','WIP','FG','PACK')
+        THROW 55644,N'LotType must be RAW, WIP, FG or PACK.',1;
     SELECT @LayoutId=LayoutId
     FROM MES.ufn_FVN_LotNoLayout_Resolve(@SiteCode,@LotType,@RequestDate);
     IF @LayoutId IS NULL
@@ -95,7 +95,7 @@ BEGIN
     FROM MES.FVN_LotNoLayout WHERE LayoutId=@LayoutId;
 
     IF @LayoutMode<>'GENERATED'
-        THROW 55648,N'Production WIP/FG layout must use GENERATED mode.',1;
+        THROW 55648,N'The selected Site + LotType layout is EXTERNAL; preserve the source LOT instead of generating a new identity.',1;
 
     SELECT @SegmentCount=COUNT(*),@TotalLength=SUM(CONVERT(int,SegmentLength))
     FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId;
