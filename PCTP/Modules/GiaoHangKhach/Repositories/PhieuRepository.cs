@@ -434,7 +434,7 @@ ORDER BY
                     if (defaultQuantity <= 0) continue;
                     result.Add(new LotSelection
                     {
-                        LotKey = part.Length <= 13 ? part : part.Substring(0, 13),
+                        LotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(part),
                         Lot = part,
                         Quantity = defaultQuantity
                     });
@@ -449,7 +449,7 @@ ORDER BY
                     if (defaultQuantity <= 0) continue;
                     result.Add(new LotSelection
                     {
-                        LotKey = part.Length <= 13 ? part : part.Substring(0, 13),
+                        LotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(part),
                         Lot = part,
                         Quantity = defaultQuantity
                     });
@@ -458,7 +458,7 @@ ORDER BY
 
                 result.Add(new LotSelection
                 {
-                    LotKey = lotPart.Length <= 13 ? lotPart : lotPart.Substring(0, 13),
+                    LotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(lotPart),
                     Lot = lotPart,
                     Quantity = quantity
                 });
