@@ -125,24 +125,24 @@ WHERE l.DeliverySessionId=@SessionId AND l.DeliverySessionLineId=@LineId;";
     private static async Task<AvailableLot> FindAvailableLotAsync(SqlConnection connection, string siteCode, string partNo)
     {
         const string sql = @"
-SELECT TOP(1)
-       CASE WHEN LEN(l.LotNo)>=20 THEN LEFT(l.LotNo,20) ELSE LEFT(l.LotNo,13) END AS LotKey
+SELECT TOP(1) l.LotNo AS LotKey
 FROM MES.FVN_InventoryBalance b
 JOIN MES.vw_FVN_InventoryLotBalance l
   ON l.SiteCode=b.SiteCode AND l.PartNo=b.PartNo AND l.MaterialLotId=b.MaterialLotId
+JOIN MES.FVN_MaterialLot ml
+  ON ml.MaterialLotId=l.MaterialLotId AND ml.LotLayoutId IS NOT NULL
 JOIN MES.FVN_IfsInventoryLocation loc
   ON loc.SiteCode=b.SiteCode AND loc.LocationNo=b.LocationNo AND loc.IsActive=1
 WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
-  AND LEN(l.LotNo)>=13
   AND b.StockState IN('AVAILABLE','FG')
   AND b.OnHandQty>b.ReservedQty
-ORDER BY CASE WHEN LEN(l.LotNo)>=20 THEN 0 ELSE 1 END,l.FifoAtUtc,l.LotNo,b.LocationNo;";
+ORDER BY l.FifoAtUtc,l.LotNo,b.LocationNo;";
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.AddWithValue("@SiteCode", siteCode);
         command.Parameters.AddWithValue("@PartNo", partNo);
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
-            throw new InvalidOperationException("BLOCKED: selected test line has no available inventory LOT with a 13/20-character key. Choose a disposable line with stock.");
+            throw new InvalidOperationException("BLOCKED: selected test line has no available canonical inventory LOT with a persisted LayoutId. Choose a disposable line with stock.");
         return new AvailableLot(reader.GetString(0));
     }
 
