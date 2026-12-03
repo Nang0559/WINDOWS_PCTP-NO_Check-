@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using PCTP.Common;
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Services;
 using Xunit;
@@ -304,7 +305,7 @@ public sealed class CustomerLabelSpecTests
         format.GearPosition = 12;
         string lot = "2610290059917ABC00005730005";
         Assert.True(Spec(format).TryParse(lot + ":P:29/10/2026:5", out var label, out var error), error);
-        Assert.Equal(lot.Substring(12, 1), label.Get(LabelKey.Gear));
+        Assert.Equal(LotCodeHelper.GetGearFromKey(lot), label.Get(LabelKey.Gear));
     }
 
     [Fact]
