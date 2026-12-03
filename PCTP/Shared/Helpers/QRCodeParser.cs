@@ -173,6 +173,8 @@ namespace PCTP.Shared.Helpers
                 throw new FormatException("Không xác định được hậu tố số lượng trong LOT tách; từ chối cắt LOT theo độ dài đoán.");
             }
 
+            lot = NormalizePrintedLotToken(lot);
+
             return new TachLotQrInfo
             {
                 LotNo = lot,
