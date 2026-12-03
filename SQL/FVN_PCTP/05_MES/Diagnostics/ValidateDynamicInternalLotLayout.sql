@@ -52,6 +52,32 @@ WHERE l.LayoutMode='GENERATED'
   )
 ORDER BY ml.SiteCode,ml.LotType,ml.MaterialLotId DESC;
 
+/* Acceptance criterion 163: V1 parser must match every historical SUBSTRING offset exactly. */
+SELECT TOP(500)
+       ml.MaterialLotId,ml.SiteCode,ml.PartNo,ml.LotNo,
+       p.DateCode,p.ItemCode,p.ShiftCode,p.GearCode,p.LineCode,p.MachineCode,
+       SUBSTRING(ml.LotNo,1,6) LegacyDate,
+       SUBSTRING(ml.LotNo,7,5) LegacyItem,
+       SUBSTRING(ml.LotNo,12,1) LegacyShift,
+       SUBSTRING(ml.LotNo,13,1) LegacyGear,
+       SUBSTRING(ml.LotNo,14,3) LegacyLine,
+       SUBSTRING(ml.LotNo,17,4) LegacyMachine
+FROM MES.FVN_MaterialLot ml
+JOIN MES.FVN_LotNoLayout l ON l.LayoutId=ml.LotLayoutId
+OUTER APPLY MES.ufn_FVN_LotNo_Read(ml.LotLayoutId,ml.LotNo) p
+WHERE l.VersionNo=1 AND l.LayoutMode='GENERATED'
+  AND
+  (
+    LEN(ml.LotNo)<>20
+    OR ISNULL(p.DateCode,N'')<>SUBSTRING(ml.LotNo,1,6)
+    OR ISNULL(p.ItemCode,N'')<>SUBSTRING(ml.LotNo,7,5)
+    OR ISNULL(p.ShiftCode,N'')<>SUBSTRING(ml.LotNo,12,1)
+    OR ISNULL(p.GearCode,N'')<>SUBSTRING(ml.LotNo,13,1)
+    OR ISNULL(p.LineCode,N'')<>SUBSTRING(ml.LotNo,14,3)
+    OR ISNULL(p.MachineCode,N'')<>SUBSTRING(ml.LotNo,17,4)
+  )
+ORDER BY ml.MaterialLotId DESC;
+
 SELECT TOP(500)
        pl.ProductionLotId,pl.MaterialLotId,ml.LotNo,
        pl.LotLayoutId ProductionLotLayoutId,ml.LotLayoutId MaterialLotLayoutId,
