@@ -253,6 +253,14 @@ jobs:
           fi
           echo "PASS: found $migration"
 
+      - name: G3 — isolated SQL engine integration (independent of legacy schema export)
+        id: g3
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/gates/ci
+          dotnet run --project PCTP.QC.SqlIntegration/PCTP.QC.SqlIntegration.csproj --configuration Release -- --engine-only 2>&1 | tee artifacts/gates/ci/G3-engine.log
+
       - name: SQL2-driven schema generation and static checks
         shell: bash
         run: |
@@ -361,12 +369,6 @@ jobs:
           docker cp "$f" "$c:/tmp/QC_G4_DeliveryFixture_Seed.sql"
           docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i /tmp/QC_G4_DeliveryFixture_Seed.sql
 
-      - name: G3 — isolated SQL engine integration
-        id: g3
-        shell: bash
-        run: |
-          mkdir -p artifacts/gates/ci
-          dotnet run --project PCTP.QC.SqlIntegration/PCTP.QC.SqlIntegration.csproj --configuration Release -- --engine-only 2>&1 | tee artifacts/gates/ci/G3-engine.log
 
       - name: G4 — production delivery procedure acceptance on disposable DB
         id: g4_pre
