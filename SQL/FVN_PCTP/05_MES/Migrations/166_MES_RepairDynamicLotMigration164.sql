@@ -137,8 +137,9 @@ BEGIN TRY
     EXEC sys.sp_executesql @ProductionCreate;
 
     /* 3. Repair Delivery Scan LOT pairing.
-       Compare complete configured DATE/ITEM/SHIFT/GEAR segments within the scanned
-       leading portion. The GEAR segment must be present; external LOTs use exact match.
+       Compare every complete configured segment within the scanned leading portion.
+       The GEAR segment must be present; external LOTs use exact match. A trailing
+       carton/pallet counter+quantity suffix is ignored after the configured LOT segments.
        No fixed LEFT(...,13/20), SUBSTRING(...,13,1), or assumed LOT width remains. */
     SET @ConfiguredScan=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate',N'P'));
     IF @ConfiguredScan IS NULL
