@@ -15,10 +15,13 @@ IF OBJECT_ID(N'MES.tr_FVN_LotNoLayout_HeaderImmutable',N'TR') IS NOT NULL
  DROP TRIGGER MES.tr_FVN_LotNoLayout_HeaderImmutable;
 GO
 CREATE TRIGGER MES.tr_FVN_LotNoLayout_HeaderImmutable ON MES.FVN_LotNoLayout
-AFTER UPDATE
+AFTER UPDATE,DELETE
 AS
 BEGIN
  SET NOCOUNT ON;
+ IF EXISTS(SELECT 1 FROM deleted d WHERE d.LayoutStatus<>'DRAFT'
+           AND NOT EXISTS(SELECT 1 FROM inserted i WHERE i.LayoutId=d.LayoutId))
+  THROW 55672,N'Published/retired LOT layout headers cannot be deleted.',1;
  IF EXISTS
  (
   SELECT 1
