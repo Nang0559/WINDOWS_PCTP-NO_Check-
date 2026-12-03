@@ -6,6 +6,15 @@ using System.Threading;
 namespace PCTP.Common
 {
     /// <summary>
+    /// Tra cứu LOT có layout EXTERNAL (RAW/PACK do nhà cung cấp/linh kiện cấp) theo LotLayoutId đã lưu trên
+    /// MaterialLot. LOT EXTERNAL là chuỗi mờ: không áp quy tắc 20/28 ký tự và không tách hậu tố "-N" thành số lượng.
+    /// </summary>
+    public interface IExternalLotLookup
+    {
+        bool IsExternalLot(string siteCode, string lotNo);
+    }
+
+    /// <summary>
     /// Catalog layout LOT theo Site cho cả tiến trình. Các hàm không có tham số layout của
     /// <see cref="LotCodeHelper"/> (GetSearchKey, GetFullKey, StripCounterAndQty, và qua đó
     /// LotNoHelper.GetStockTpKey) tra catalog này để nhận ra LOT dài hơn/khác 20 ký tự (ví dụ V2 có PLANT)
@@ -51,6 +60,11 @@ namespace PCTP.Common
         private static readonly object LoadGate = new object();
         private static volatile ILotLayoutSource _source;
         private static volatile Func<string> _siteResolver;
+        private static volatile IExternalLotLookup _externalLookup;
+        private static readonly ConcurrentDictionary<string, KeyValuePair<bool, DateTime>> _externalCache =
+            new ConcurrentDictionary<string, KeyValuePair<bool, DateTime>>(StringComparer.Ordinal);
+        private static readonly TimeSpan ExternalCacheTtl = TimeSpan.FromMinutes(10);
+        private const int ExternalCacheMax = 20000;
 
         /// <summary>
         /// Cấu hình nạp lười: <paramref name="siteResolver"/> trả Site hiện hành mà KHÔNG được hiện hộp thoại
@@ -61,6 +75,50 @@ namespace PCTP.Common
             _source = source;
             _siteResolver = siteResolver;
             _bySite.Clear();
+        }
+
+        /// <summary>Cấu hình tra cứu LOT EXTERNAL (nguồn thật là MES.FVN_MaterialLot + LotLayoutId).</summary>
+        public static void ConfigureExternalLookup(IExternalLotLookup lookup)
+        {
+            _externalLookup = lookup;
+            _externalCache.Clear();
+        }
+
+        /// <summary>
+        /// true nếu <paramref name="lot"/> đúng là một LOT đã lưu với layout EXTERNAL. Chỉ tra khi chuỗi không có dạng
+        /// LOT sinh V1 (chứa ký tự ngoài chữ-số hoặc độ dài khác 20/28) để không truy vấn cho mọi LOT FG/WIP; kết quả
+        /// được nhớ 10 phút. Không cấu hình, lỗi tra cứu hoặc không có dữ liệu → false (giữ hành vi cũ).
+        /// </summary>
+        public static bool IsKnownExternalLot(string lot)
+        {
+            IExternalLotLookup lookup = _externalLookup;
+            if (lookup == null || string.IsNullOrWhiteSpace(lot)) return false;
+            string t = lot.Trim();
+            if (t.Length > 120) return false;
+            bool v1Shaped = (t.Length == 20 || t.Length == 28) && t.IndexOf('-') < 0;
+            if (v1Shaped) return false;
+
+            string site = null;
+            Func<string> resolver = _siteResolver;
+            if (resolver != null)
+            {
+                try { site = resolver(); } catch (Exception) { site = null; }
+            }
+            string key = (site ?? string.Empty) + "|" + t;
+            KeyValuePair<bool, DateTime> cached;
+            if (_externalCache.TryGetValue(key, out cached) && DateTime.UtcNow - cached.Value < ExternalCacheTtl)
+                return cached.Key;
+
+            bool result;
+            try { result = lookup.IsExternalLot(site, t); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Không tra được LOT EXTERNAL: " + ex.Message);
+                return false;
+            }
+            if (_externalCache.Count >= ExternalCacheMax) _externalCache.Clear();
+            _externalCache[key] = new KeyValuePair<bool, DateTime>(result, DateTime.UtcNow);
+            return result;
         }
 
         /// <summary>Xóa catalog đã nạp (gọi sau khi publish/retire layout); lần dùng kế tiếp sẽ nạp lại.</summary>
@@ -86,6 +144,8 @@ namespace PCTP.Common
         {
             _source = null;
             _siteResolver = null;
+            _externalLookup = null;
+            _externalCache.Clear();
             _bySite.Clear();
         }
 

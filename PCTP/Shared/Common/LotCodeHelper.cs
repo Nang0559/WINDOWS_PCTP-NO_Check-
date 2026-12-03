@@ -68,6 +68,7 @@ namespace PCTP.Common
             // Khi catalog layout đã được cài (LotNoLayoutAmbient) và nhận ra chuỗi một cách tất định,
             // dùng layout đó; ngược lại giữ quy tắc V1 bên dưới.
             string lot = fullLot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(lot)) return lot;
             LotScanResolution resolved;
             if (LotNoLayoutAmbient.TryResolve(lot, out resolved)) return resolved.LotNo;
             if (lot.Length == MIN_TOTAL_LEN)
@@ -377,6 +378,7 @@ namespace PCTP.Common
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
             LotScanResolution resolved;
             if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             return t.Length >= LEN_HEAD_FIXED ? t.Substring(0, LEN_HEAD_FIXED) : string.Empty;
@@ -497,7 +499,9 @@ namespace PCTP.Common
                 if (token.Length == 0) continue;
 
                 var item = new LotAllocation { RawToken = token, LotNo = token };
-                int sep = token.LastIndexOf('-');
+                // LOT EXTERNAL (RAW/PACK) có thể tự kết thúc bằng "-N": nguyên token là LOT, không phải LOT-SL.
+                bool opaque = LotNoLayoutAmbient.IsKnownExternalLot(token);
+                int sep = opaque ? -1 : token.LastIndexOf('-');
                 if (sep > 0 && sep < token.Length - 1)
                 {
                     string qtyText = token.Substring(sep + 1).Trim();
@@ -511,7 +515,7 @@ namespace PCTP.Common
                     }
                 }
 
-                if (ClassifyLotKey(item.LotNo) == LotKeyKind.Unknown)
+                if (!opaque && ClassifyLotKey(item.LotNo) == LotKeyKind.Unknown)
                     item.Error = "LOT '" + item.LotNo + "' không nhận diện được (ngắn hơn " + LEN_LEGACY_KEY + " ký tự).";
                 result.Add(item);
             }
@@ -532,6 +536,7 @@ namespace PCTP.Common
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
             LotScanResolution resolved;
             if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             switch (ClassifyLotKey(t))

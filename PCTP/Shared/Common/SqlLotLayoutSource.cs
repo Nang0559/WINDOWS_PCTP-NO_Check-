@@ -89,4 +89,33 @@ namespace PCTP.Common
             return new List<LotNoLayout>(layouts.Values);
         }
     }
+
+    /// <summary>Tra MES.FVN_MaterialLot: LOT này có được lưu với layout EXTERNAL không (theo LotLayoutId, không đoán từ chuỗi).</summary>
+    public sealed class SqlExternalLotLookup : IExternalLotLookup
+    {
+        private readonly string _connectionString;
+
+        public SqlExternalLotLookup(string connectionString = null)
+        {
+            _connectionString = connectionString ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+        }
+
+        public bool IsExternalLot(string siteCode, string lotNo)
+        {
+            if (string.IsNullOrWhiteSpace(_connectionString)) return false;
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"SELECT TOP (1) 1
+                FROM MES.FVN_MaterialLot ml
+                JOIN MES.FVN_LotNoLayout l ON l.LayoutId=ml.LotLayoutId
+                WHERE ml.LotNo=@LotNo AND l.LayoutMode='EXTERNAL'
+                  AND (@SiteCode IS NULL OR ml.SiteCode=@SiteCode);", cn))
+            {
+                cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = lotNo;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value =
+                    string.IsNullOrWhiteSpace(siteCode) ? (object)DBNull.Value : siteCode.Trim().ToUpperInvariant();
+                cn.Open();
+                return cmd.ExecuteScalar() != null;
+            }
+        }
+    }
 }

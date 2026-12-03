@@ -67,6 +67,7 @@ namespace PCTP
             PCTP.Common.LotNoLayoutAmbient.Configure(
                 new PCTP.Common.SqlLotLayoutSource(),
                 () => PCTP.Shared.Common.ActiveSiteStore.ScopedSite ?? PCTP.Shared.Common.ActiveSiteStore.Current);
+            PCTP.Common.LotNoLayoutAmbient.ConfigureExternalLookup(new PCTP.Common.SqlExternalLotLookup());
 
             Application.Run(new Main_APP());
             PCTP.Shared.Common.ActiveSiteStore.Resolver = null;

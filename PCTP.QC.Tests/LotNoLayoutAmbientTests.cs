@@ -169,6 +169,56 @@ namespace PCTP.QC.Tests
             finally { LotNoLayoutAmbient.Clear(); }
         }
 
+        [Fact]
+        public void ExternalLotWithDashNumberIsNotSplitIntoQuantityOrTruncated()
+        {
+            const string raw19 = "261126A0023A01IP1-1";
+            const string raw20 = "261126A0023A01IP1-10";
+            try
+            {
+                LotNoLayoutAmbient.ConfigureExternalLookup(new FakeExternal(raw19, raw20));
+                var parts = LotCodeHelper.ParseCompositeLotTolerant(raw19, null);
+                Assert.Single(parts);
+                Assert.Equal(raw19, parts[0].LotNo);
+                Assert.False(parts[0].HasQuantity);
+                Assert.True(parts[0].IsValid);
+                Assert.Equal(raw19, LotCodeHelper.GetSearchKey(raw19));
+                Assert.Equal(raw19, LotCodeHelper.GetFullKey(raw19));
+                Assert.Equal(raw20, LotCodeHelper.StripCounterAndQty(raw20));
+
+                // LOT chưa biết là EXTERNAL vẫn tách LOT-SL như cũ (FG ghép lot).
+                var composite = LotCodeHelper.ParseCompositeLotTolerant(V1Lot + "-100", null);
+                Assert.Equal(V1Lot, composite[0].LotNo);
+                Assert.Equal(100m, composite[0].Quantity);
+            }
+            finally { LotNoLayoutAmbient.Clear(); }
+        }
+
+        [Fact]
+        public void V1ShapedLotsNeverTriggerExternalLookup()
+        {
+            var lookup = new FakeExternal();
+            try
+            {
+                LotNoLayoutAmbient.ConfigureExternalLookup(lookup);
+                LotCodeHelper.GetSearchKey(V1Lot);
+                LotCodeHelper.GetSearchKey(V1Lot + Label);
+                Assert.Equal(0, lookup.Calls);
+                LotCodeHelper.GetSearchKey("261126A0023A01IP1-1");
+                LotCodeHelper.GetSearchKey("261126A0023A01IP1-1");
+                Assert.Equal(1, lookup.Calls); // kết quả được nhớ
+            }
+            finally { LotNoLayoutAmbient.Clear(); }
+        }
+
+        private sealed class FakeExternal : IExternalLotLookup
+        {
+            private readonly HashSet<string> _lots;
+            public int Calls;
+            public FakeExternal(params string[] lots) { _lots = new HashSet<string>(lots); }
+            public bool IsExternalLot(string siteCode, string lotNo) { Calls++; return _lots.Contains(lotNo); }
+        }
+
         private sealed class CountingSource : ILotLayoutSource
         {
             private readonly Func<IList<LotNoLayout>> _load;
