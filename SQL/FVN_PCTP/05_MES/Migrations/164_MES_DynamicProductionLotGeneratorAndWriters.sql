@@ -262,6 +262,56 @@ SET @ProductionCreate=REPLACE(@ProductionCreate,N'CREATE PROC MES.usp_FVN_Produc
 EXEC sys.sp_executesql @ProductionCreate;
 GO
 
+/* Replace migration 162's fixed 20/13-character LOT key comparison.
+   Pairing=LOT now compares the named DATE/ITEM/SHIFT/GEAR segments under each candidate
+   MaterialLot's stored LayoutId. A short V1 key remains compatible; a future layout can
+   move Gear without relying on the first 13 characters. */
+DECLARE @ConfiguredScan nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanAndAllocate',N'P'));
+IF @ConfiguredScan IS NULL THROW 55668,N'Cannot read MES.usp_FVN_Delivery_ScanAndAllocate definition.',1;
+IF CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
+BEGIN
+ IF CHARINDEX(N'LEFT(l.LotNo,13)',@ConfiguredScan)=0
+    OR CHARINDEX(N'LEFT(l.LotNo,20)',@ConfiguredScan)=0
+  THROW 55669,N'Delivery scan procedure differs from migration 162 fixed LOT-key contract. Stop and review before patching.',1;
+
+ SET @ConfiguredScan=REPLACE(@ConfiguredScan,
+ N'AND (@ParsedLotNo IS NULL
+                   OR (LEN(@ParsedLotNo)>=20 AND LEFT(l.LotNo,20)=LEFT(@ParsedLotNo,20))
+                   OR (LEN(@ParsedLotNo)>=13 AND LEN(@ParsedLotNo)<20 AND LEFT(l.LotNo,13)=LEFT(@ParsedLotNo,13)))',
+ N'AND
+              (
+                @ParsedLotNo IS NULL
+                OR l.LotNo=@ParsedLotNo
+                OR EXISTS
+                (
+                  SELECT 1
+                  FROM MES.FVN_MaterialLot mlKey
+                  WHERE mlKey.MaterialLotId=l.MaterialLotId
+                    AND EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment k
+                               WHERE k.LayoutId=mlKey.LotLayoutId
+                                 AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR''))
+                    AND NOT EXISTS
+                    (
+                      SELECT 1
+                      FROM MES.FVN_LotNoLayoutSegment k
+                      OUTER APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) scanned
+                      OUTER APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo) stored
+                      WHERE k.LayoutId=mlKey.LotLayoutId
+                        AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
+                        AND (scanned.SegmentValue IS NULL
+                             OR LEN(scanned.SegmentValue)<>k.SegmentLength
+                             OR ISNULL(scanned.SegmentValue,N'''')<>ISNULL(stored.SegmentValue,N''''))
+                    )
+                )
+              )');
+END;
+IF CHARINDEX(N'ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)',@ConfiguredScan)=0
+ THROW 55669,N'Delivery scan LOT-key migration did not replace the fixed-offset comparison.',1;
+SET @ConfiguredScan=REPLACE(@ConfiguredScan,N'ALTER PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate',
+ N'ALTER PROCEDURE MES.usp_FVN_Delivery_ScanAndAllocate');
+EXEC sys.sp_executesql @ConfiguredScan;
+GO
+
 /* Upgrade production carton/pallet label generation. The label suffix remains 8 digits,
    so LOT length is no longer assumed to be 20 and LabelNo can grow to 68 chars. */
 DECLARE @LabelBuild nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelBuild',N'P'));
