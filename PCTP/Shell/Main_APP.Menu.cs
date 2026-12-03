@@ -362,7 +362,7 @@ namespace PCTP
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
                 ["menuLotCodeRule"] = "MES.LOT_CODE_RULE",
-                ["menuLotNoLayout"] = "MES.LOT_NO_LAYOUT",
+                ["menuLotNoLayout"] = "MES.IFS_MAP_CENTER",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
@@ -878,12 +878,12 @@ namespace PCTP
             }, "Quy tắc mã LOT / Lô sản xuất");
         }
 
-        /// <summary>Cấu trúc LotNo nội bộ theo Site + LotType; tách biệt mã LOT nghiệp vụ. Quyền MES.LOT_NO_LAYOUT (VIEW/EDIT + SITE).</summary>
+        /// <summary>Cấu trúc LotNo nội bộ theo Site + LotType; tách biệt mã LOT nghiệp vụ. Quyền MES.IFS_MAP_CENTER (VIEW/EDIT + SITE).</summary>
         private void OpenLotNoLayoutAdmin(object sender, EventArgs e)
         {
             OpenFromMenu(() =>
             {
-                string site = ResolveDocumentSite("MES.LOT_NO_LAYOUT");
+                string site = ResolveDocumentSite("MES.IFS_MAP_CENTER");
                 if (site == null) return;
                 FormWindowManager.ShowSingle(this,
                     () => new PCTP.Modules.IfsSync.FormLotNoLayoutAdmin(site),
