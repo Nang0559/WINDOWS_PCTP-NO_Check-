@@ -48,7 +48,7 @@ Readers require the stored LayoutId. They must not infer a layout from the LOT t
 - A later layout may source Gear independently, but only from a registered source such as a production-order or line master field.
 - PLANT is a supported two-character segment. SiteCode is not truncated to derive it; the site-to-plant mapping must be configured.
 - The initial generated LOT limit is 60 characters; canonical database storage ceiling remains 120 to preserve existing supplier and business LOT compatibility.
-- All four LotTypes use the same layout metadata and reader framework. RAW/PACK may use an external/opaque layout and are not forced through the production LOT generator.
+- All four LotTypes use the same layout metadata and reader framework. RAW/PACK may remain external/opaque or use a generated layout; the shared renderer accepts RAW/WIP/FG/PACK and will not rewrite supplier LOTs under an EXTERNAL layout.
 - DB57 must not call MES procedures/functions or use a linked-server dependency. Future configuration must be replicated locally before DB57 can consume a new layout.
 
 ## Cutover and remaining compatibility work
