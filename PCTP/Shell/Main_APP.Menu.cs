@@ -252,7 +252,7 @@ namespace PCTP
             };
             _menuQuanTri.Elements.Add(CreateFlowItem(ModuleFlowCatalog.HeThong));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
-            // Quy tắc mã Lô (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; LotNo nội bộ 20 ký tự không đổi.
+            // Quy tắc mã Lô nghiệp vụ (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; cấu trúc LotNo nội bộ được quản trị riêng bên dưới.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotNoLayout", "Cấu trúc LOT nội bộ (Layout / Gear / Plant)", OpenLotNoLayoutAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
