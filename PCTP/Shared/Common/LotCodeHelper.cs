@@ -182,6 +182,42 @@ namespace PCTP.Common
             return LotNoLayoutReader.TryRead(layout, lot, out parts, out error);
         }
 
+        /// <summary>Gear from the stored layout, never from a hard-coded character offset.</summary>
+        public static string GetGearFromKey(string lot, LotNoLayout layout)
+        {
+            return GetGearPart(lot, layout);
+        }
+
+        /// <summary>
+        /// Stable genealogy key made from named segments, not from the first N characters.
+        /// V1 evaluates to DATE + ITEM + SHIFT + GEAR (the historical 13-character key).
+        /// </summary>
+        public static string GetGenealogyKey(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            if (!LotNoLayoutReader.TryRead(layout, lot, out parts, out error)) return string.Empty;
+            if (string.IsNullOrEmpty(parts.DateCode) || string.IsNullOrEmpty(parts.ItemCode)
+                || string.IsNullOrEmpty(parts.ShiftCode) || string.IsNullOrEmpty(parts.GearCode))
+                return string.Empty;
+            return parts.DateCode + parts.ItemCode + parts.ShiftCode + parts.GearCode;
+        }
+
+        public static string GetFullKey(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.LotNo : string.Empty;
+        }
+
+        public static bool AreLotKeysEquivalent(string lot1, LotNoLayout layout1, string lot2, LotNoLayout layout2)
+        {
+            string key1 = GetGenealogyKey(lot1, layout1);
+            string key2 = GetGenealogyKey(lot2, layout2);
+            return key1.Length > 0 && key2.Length > 0
+                && string.Equals(key1, key2, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string GetGearPart(string lot, LotNoLayout layout)
         {
             LotNoParts parts;
