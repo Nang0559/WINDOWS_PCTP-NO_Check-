@@ -77,6 +77,12 @@ namespace PCTP.Common
             _bySite.Clear();
         }
 
+        /// <summary>True when runtime catalog loading was configured; a failed load must not silently trigger V1 scan fallback.</summary>
+        public static bool IsSourceConfigured
+        {
+            get { return _source != null; }
+        }
+
         /// <summary>Cấu hình tra cứu LOT EXTERNAL (nguồn thật là MES.FVN_MaterialLot + LotLayoutId).</summary>
         public static void ConfigureExternalLookup(IExternalLotLookup lookup)
         {
