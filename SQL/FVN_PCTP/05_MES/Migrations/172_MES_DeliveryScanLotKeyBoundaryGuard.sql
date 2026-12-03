@@ -135,6 +135,7 @@ SET @Definition=REPLACE(@Definition,@LengthNeedle,N'(DATALENGTH(@ParsedLotNo)/2)
 IF CHARINDEX(N'OR l.LotNo=@ParsedLotNo',@Definition)>0
    OR CHARINDEX(N'LEN(@ParsedLotNo)',@Definition)>0
    OR CHARINDEX(N'layoutExact.LayoutMode=''EXTERNAL''',@Definition)=0
+   OR CHARINDEX(N'DATALENGTH(l.LotNo)=DATALENGTH(@ParsedLotNo)',@Definition)=0
    OR CHARINDEX(N'layoutKey.LayoutMode=''GENERATED''',@Definition)=0
    OR CHARINDEX(N'DATALENGTH(@ParsedLotNo)/2',@Definition)=0
    OR CHARINDEX(N'NOT LIKE N''%[^0-9]%''',@Definition)=0
