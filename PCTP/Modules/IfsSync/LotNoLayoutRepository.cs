@@ -83,6 +83,21 @@ namespace PCTP.Modules.IfsSync
             }
         }
 
+        public DataTable GetImpact(string site, string lotType)
+        {
+            Demand(site, "VIEW");
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_LotNoLayout_Impact", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = NormalizeSite(site);
+                cmd.Parameters.Add("@LotType", SqlDbType.VarChar, 12).Value = lotType;
+                var table = new DataTable();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
+        }
+
         public void Publish(string site, long layoutId, string actor)
         {
             Demand(site, "EDIT");
