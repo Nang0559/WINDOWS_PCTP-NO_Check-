@@ -39,6 +39,8 @@
     <Compile Include="../PCTP/Modules/KhoCore/Repositories/IStockHistoryRepository.cs" Link="Production/IStockHistoryRepository.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Models/LotInfo.cs" Link="Production/LotInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/PhieuStatus.cs" Link="Production/PhieuStatus.cs" />
+    <Compile Include="../PCTP/Shared/Models/BulkImportConfig.cs" Link="Production/BulkImportConfig.cs" />
+    <Compile Include="../PCTP/Shared/Models/WarehouseAreaInfo.cs" Link="Production/WarehouseAreaInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/QRCodeInfo.cs" Link="Production/QRCodeInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/StockItem.cs" Link="Production/StockItem.cs" />
     <Compile Include="../PCTP/Shared/Models/PhieuNhapInfo.cs" Link="Production/PhieuNhapInfo.cs" />
