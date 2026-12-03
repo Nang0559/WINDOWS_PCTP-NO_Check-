@@ -21,3 +21,11 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           ./.github/scripts/check-canonical-stock-legacy-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
+
+      - name: Check new hard-coded LOT offsets
+        shell: pwsh
+        env:
+          BASE_REF: a79732651450696762b9899b21f5906bba3f89c9
+          HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ./.github/scripts/check-lot-layout-offset-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
