@@ -7,14 +7,14 @@ using System.Globalization;
 
 namespace PCTP.Common
 {
-    /// <summary>Chuẩn LOT của một chuỗi nhập vào.</summary>
+    /// <summary>Nhóm khóa LOT để chọn đường tra cứu tương thích. Đây KHÔNG phải enum mô tả độ dài LOT theo Layout.</summary>
     public enum LotKeyKind
     {
         /// <summary>Quá ngắn hoặc rỗng, không nhận diện được.</summary>
         Unknown = 0,
         /// <summary>Chuẩn cũ: khóa 13 ký tự (YYMMDD + ItemId5 + ShiftCode). Có thể ứng với nhiều LOT vật lý.</summary>
         Legacy13 = 1,
-        /// <summary>V1 compatibility: historical generated LOTs used 20 characters; current length is layout-defined.</summary>
+        /// <summary>Khóa canonical của LOT GENERATED. Tên Full20 được giữ để tương thích API cũ; giá trị thực có thể dài hơn 20 ký tự theo Layout catalog.</summary>
         Full20 = 2
     }
 
@@ -358,8 +358,8 @@ namespace PCTP.Common
 
         /// <summary>
         /// Phân loại chuẩn LOT, cùng quy ước với <see cref="AreLotKeysEquivalent"/>:
-        /// từ 20 ký tự trở lên (lấy 20 ký tự đầu) = chuẩn mới; 13..19 ký tự = chuẩn cũ (so 13 ký tự đầu);
-        /// ngắn hơn 13 = không nhận diện.
+        /// từ 20 ký tự trở lên = nhóm khóa canonical (V1 fallback lấy 20 ký tự, có catalog thì resolve theo Layout);
+        /// 13..19 ký tự = khóa legacy 13; ngắn hơn 13 = không nhận diện. Tên Full20 không giới hạn LOT ở 20 ký tự.
         /// </summary>
         public static LotKeyKind ClassifyLotKey(string lot)
         {
@@ -529,8 +529,8 @@ namespace PCTP.Common
         }
 
         /// <summary>
-        /// Khóa dùng để tìm LOT trong SQL/so khớp: 20 ký tự đầu (chuẩn mới) hoặc 13 ký tự đầu (chuẩn cũ).
-        /// LOT in đầy đủ (kèm Counter+Qty) cũng quy về khóa 20 ký tự.
+        /// Khóa dùng để tìm LOT trong SQL/so khớp: Layout canonical nếu catalog nhận diện được (V1 fallback 20 ký tự),
+        /// hoặc 13 ký tự đầu cho dữ liệu legacy. LOT in đầy đủ được resolve theo Layout trước khi fallback V1.
         /// </summary>
         public static string GetSearchKey(string lot)
         {
