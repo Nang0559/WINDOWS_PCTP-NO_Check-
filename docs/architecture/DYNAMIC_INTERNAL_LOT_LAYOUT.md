@@ -70,7 +70,7 @@ Migration 164/165 now make a future V2 technically possible, but do not publish 
 
 - `PCTP/Shared/Common/LotNoLayoutProvider.cs` resolves `LotLayoutId` and `GearCode` from the canonical `MES.FVN_MaterialLot` row and caches the immutable layout by `LayoutId`.
 - `PCTP/Modules/IfsSync/FormLotNoLayoutAdmin.cs` is a separate internal LOT layout screen. It supports Site/LOT type selection, segment editing, draft save, sample LOT preview, publish/retire and Site PlantCode maintenance.
-- Menu entry: **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)**, permission `MES.LOT_NO_LAYOUT` with Site scope. It is intentionally separate from **Quy tắc mã LOT / Lô sản xuất**.
+- Menu entry: **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)**, permission `MES.IFS_MAP_CENTER` with Site scope. It is intentionally separate from **Quy tắc mã LOT / Lô sản xuất**.
 
 
 ## Read-only rollout verification
