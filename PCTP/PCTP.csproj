@@ -426,6 +426,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRSessionState.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryLabelPairComparer.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanRouter.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRTableResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\HangThieuCaNgayService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\IBulkStockAdjustService.cs" />

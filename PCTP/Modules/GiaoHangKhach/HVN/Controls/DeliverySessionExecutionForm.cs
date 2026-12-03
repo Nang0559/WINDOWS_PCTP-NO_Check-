@@ -14,8 +14,11 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private readonly IPhieuService _service;
         private readonly DeliverySessionContext _session;
         private readonly DataGridView _lines = new DataGridView();
-        private readonly TextBox _fcc = new TextBox();
-        private readonly TextBox _customer = new TextBox();
+        // Một ô quét duy nhất: tự phân biệt tem FCC / tem khách; hai ô dưới chỉ hiển thị tem đang chờ cặp.
+        private readonly TextBox _scan = new TextBox();
+        private readonly TextBox _fcc = new TextBox { ReadOnly = true, TabStop = false };
+        private readonly TextBox _customer = new TextBox { ReadOnly = true, TabStop = false };
+        private readonly DeliveryScanPairBuffer _pending = new DeliveryScanPairBuffer();
         private readonly TextBox _qty = new TextBox();
         private readonly Label _status = new Label();
 
@@ -56,35 +59,39 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _lines.DataSource = readModel;
             ApplyGridLayout();
 
-            var top = new Panel { Dock = DockStyle.Top, Height = 124, Padding = new Padding(8) };
-            top.Controls.Add(new Label { Text = "Tem FCC:", Left = 8, Top = 12, Width = 85 });
-            _fcc.Left = 95; _fcc.Top = 8; _fcc.Width = 520; _fcc.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            var top = new Panel { Dock = DockStyle.Top, Height = 156, Padding = new Padding(8) };
+            top.Controls.Add(new Label { Text = "Quét tem:", Left = 8, Top = 12, Width = 85 });
+            _scan.Left = 95; _scan.Top = 8; _scan.Width = 520; _scan.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            top.Controls.Add(_scan);
+            top.Controls.Add(new Label { Text = "Tem FCC:", Left = 8, Top = 42, Width = 85 });
+            _fcc.Left = 95; _fcc.Top = 38; _fcc.Width = 520; _fcc.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
             top.Controls.Add(_fcc);
-            top.Controls.Add(new Label { Text = "Tem khách:", Left = 8, Top = 42, Width = 85 });
-            _customer.Left = 95; _customer.Top = 38; _customer.Width = 520; _customer.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+            top.Controls.Add(new Label { Text = "Tem khách:", Left = 8, Top = 72, Width = 85 });
+            _customer.Left = 95; _customer.Top = 68; _customer.Width = 520; _customer.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
             top.Controls.Add(_customer);
             top.Controls.Add(new Label { Text = "Scan Qty:", Left = 630, Top = 12, Width = 70 });
             _qty.Left = 700; _qty.Top = 8; _qty.Width = 100;
             top.Controls.Add(_qty);
             top.Controls.Add(new Label { Text = "(trống = theo tem)", Left = 810, Top = 12, Width = 160 });
-            var scan = new Button { Text = "Quét cặp tem + phân bổ", Left = 630, Top = 36, Width = 190, Height = 28 };
-            scan.Click += ScanClick; top.Controls.Add(scan);
+            var scan = new Button { Text = "Phân bổ cặp tem", Left = 630, Top = 36, Width = 190, Height = 28 };
+            scan.Click += (s0, e0) => TryPair(); top.Controls.Add(scan);
+            var clearPending = new Button { Text = "Xóa tem chờ", Left = 630, Top = 68, Width = 190, Height = 28 };
+            clearPending.Click += (s0, e0) => { ClearPending(); _status.Text = "Đã xóa tem đang chờ."; _scan.Focus(); }; top.Controls.Add(clearPending);
             // Bộ nút giữ như màn hình cũ: Preflight / Confirm Post / Hủy phiên / Đóng.
-            var preflight = new Button { Text = "Preflight", Left = 95, Top = 80, Width = 120, Height = 28 };
+            var preflight = new Button { Text = "Preflight", Left = 95, Top = 116, Width = 120, Height = 28 };
             preflight.Click += PreflightClick; top.Controls.Add(preflight);
-            var confirm = new Button { Text = "Confirm && Post", Left = 225, Top = 80, Width = 150, Height = 28 };
+            var confirm = new Button { Text = "Confirm && Post", Left = 225, Top = 116, Width = 150, Height = 28 };
             confirm.Click += ConfirmClick; top.Controls.Add(confirm);
-            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 80, Width = 110, Height = 28 };
+            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 116, Width = 110, Height = 28 };
             cancelSession.Click += CancelSessionClick; top.Controls.Add(cancelSession);
-            var close = new Button { Text = "Đóng", Left = 505, Top = 80, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
+            var close = new Button { Text = "Đóng", Left = 505, Top = 116, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
             top.Controls.Add(close);
             _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8);
-            _status.Text = "Chọn dòng đơn, quét tem FCC rồi tem khách (Enter để chuyển ô / quét).";
+            _status.Text = "Chọn dòng đơn rồi quét tem FCC và tem khách bằng cùng một ô (thứ tự nào cũng được).";
             Controls.Add(_lines); Controls.Add(top); Controls.Add(_status);
             CancelButton = close;
-            _fcc.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _customer.Focus(); } };
-            _customer.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ScanClick(s, EventArgs.Empty); } };
-            Shown += (s, e) => _fcc.Focus();
+            _scan.KeyDown += (s0, e0) => { if (e0.KeyCode == Keys.Enter) { e0.SuppressKeyPress = true; ScanInput(); } };
+            Shown += (s0, e0) => _scan.Focus();
         }
 
         /// <summary>Chỉ hiện các cột nghiệp vụ, đặt tiêu đề tiếng Việt, ẩn payload JSON thô và các Id kỹ thuật.</summary>
@@ -114,14 +121,41 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             return id;
         }
 
-        private void ScanClick(object sender, EventArgs e)
+        /// <summary>Nhận một lần quét từ ô duy nhất: phân loại FCC/khách, giữ tem chờ, đủ cặp thì phân bổ.</summary>
+        private void ScanInput()
+        {
+            string raw = _scan.Text.Trim();
+            _scan.Clear();
+            if (raw.Length == 0) { _scan.Focus(); return; }
+            try
+            {
+                DeliveryScanClassification c = _service.ClassifyDeliveryScan(raw);
+                if (c.Kind == DeliveryScanKind.Unknown)
+                    throw new InvalidOperationException(c.Error ?? "Tem không nhận dạng được.");
+                bool replaced = _pending.Offer(c.Kind, raw);
+                _fcc.Text = _pending.Fcc ?? string.Empty;
+                _customer.Text = _pending.Customer ?? string.Empty;
+                string label = c.Kind == DeliveryScanKind.Fcc ? "tem FCC" : "tem khách";
+                if (!_pending.IsComplete)
+                {
+                    _status.Text = "Đã nhận " + label + (replaced ? " (thay tem cũ)" : "") + ". Quét tiếp "
+                        + (c.Kind == DeliveryScanKind.Fcc ? "tem khách" : "tem FCC") + ".";
+                    return;
+                }
+                TryPair();
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { _scan.Focus(); }
+        }
+
+        private void ClearPending() { _pending.Clear(); _fcc.Clear(); _customer.Clear(); }
+
+        private void TryPair()
         {
             try
             {
-                string fcc = _fcc.Text.Trim();
-                string customer = _customer.Text.Trim();
-                if (fcc.Length == 0) { _fcc.Focus(); throw new InvalidOperationException("Chưa quét tem FCC."); }
-                if (customer.Length == 0) { _customer.Focus(); throw new InvalidOperationException("Chưa quét tem khách hàng."); }
+                if (!_pending.IsComplete)
+                    throw new InvalidOperationException(_pending.Fcc == null ? "Chưa quét tem FCC." : "Chưa quét tem khách hàng.");
                 decimal? quantity = null;
                 if (_qty.Text.Trim().Length > 0)
                 {
@@ -131,17 +165,23 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                         throw new InvalidOperationException("Scan Qty không hợp lệ.");
                     quantity = parsed;
                 }
-                DataSet result = _service.ScanDeliverySessionPair(_session, SelectedLineId(), fcc, customer, quantity,
+                DataSet result = _service.ScanDeliverySessionPair(_session, SelectedLineId(), _pending.Fcc, _pending.Customer, quantity,
                     AuthorizationGuard.ActorCode, Environment.MachineName);
                 string scanId = result != null && result.Tables.Count > 0 && result.Tables[0].Rows.Count > 0
                     && result.Tables[0].Columns.Contains("DeliveryScanId")
                     ? Convert.ToString(result.Tables[0].Rows[0]["DeliveryScanId"]) : "OK";
                 _status.Text = "Tem FCC khớp tem khách, đã phân bổ: " + scanId;
-                _fcc.Clear(); _customer.Clear(); _qty.Clear();
+                ClearPending(); _qty.Clear();
                 ReloadReadModel();
-                _fcc.Focus();
             }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex)
+            {
+                // Giữ tem chờ nếu lỗi do chưa chọn dòng đơn; lỗi đối chiếu tem thì bỏ cặp để quét lại từ đầu.
+                bool needLine = _lines.CurrentRow == null;
+                if (!needLine) ClearPending();
+                MessageBox.Show(this, ex.Message, "MES Scan", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { _scan.Focus(); }
         }
 
         private void PreflightClick(object sender, EventArgs e)

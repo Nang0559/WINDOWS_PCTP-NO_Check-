@@ -70,6 +70,7 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionOrderAdapter.cs" Link="DeliverySessionOrderAdapter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/171_MES_GhepLotPrintProcedure.sql" Link="171_MES_GhepLotPrintProcedure.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/161_MES_DeliverySessionLifecycleHardening.sql" Link="161_MES_DeliverySessionLifecycleHardening.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/162_MES_DeliverySessionConfiguredLabelPairing.sql" Link="162_MES_DeliverySessionConfiguredLabelPairing.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql" Link="163_MES_DynamicLotNoLayoutFoundation.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -402,6 +403,7 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnGearQuantityValidator.cs" Link="Sut/YmvnGearQuantityValidator.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/CustomerLabelSpec.cs" Link="Sut/CustomerLabelSpec.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryLabelPairComparer.cs" Link="Sut/DeliveryLabelPairComparer.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanRouter.cs" Link="Sut/DeliveryScanRouter.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnPrintHelpers.cs" Link="Sut/YmvnPrintHelpers.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/StockMovementService.cs" Link="Sut/StockMovementService.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/QuarantineReleaseService.cs" Link="Sut/QuarantineReleaseService.cs" />

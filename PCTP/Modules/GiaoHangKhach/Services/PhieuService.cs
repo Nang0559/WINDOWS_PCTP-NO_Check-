@@ -159,6 +159,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 partNo, lotNo, orderNo, pairing);
         }
 
+        public DeliveryScanClassification ClassifyDeliveryScan(string raw)
+            => DeliveryScanRouter.Classify(_cfg.Delivery == null ? null : _cfg.Delivery.Labels, raw);
+
         public DataSet ScanDeliverySessionPair(DeliverySessionContext session, long lineId, string fccPayload, string customerPayload,
             decimal? quantity, string actor, string stationCode = null)
         {
