@@ -32,7 +32,7 @@ For RAW and PACK, the source LOT may be assigned by a supplier or external proce
 - MES.FVN_MaterialLot.LotLayoutId and GearCode: canonical snapshot fields.
 - MES.FVN_ProductionLot.LotLayoutId and GearCode: production trace snapshot fields.
 
-The new columns remain nullable in migration 163 as a compatibility bridge. They are backfilled for existing LOTs, but are not made NOT NULL until every canonical LOT writer has been upgraded. This prevents migration 163 from breaking existing RAW/PACK receipt and production insertion paths.
+The new columns remain nullable in migration 163 as a compatibility bridge. Existing LOTs are backfilled, and AFTER INSERT compatibility triggers assign the effective LayoutId/GearCode for new canonical MaterialLot and ProductionLot rows. They are not made NOT NULL until all write paths and deployment data have been verified.
 
 ## Read APIs
 
