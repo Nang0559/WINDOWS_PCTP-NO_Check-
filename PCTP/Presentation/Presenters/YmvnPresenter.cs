@@ -53,6 +53,13 @@ namespace PCTP.Presentation.Presenters
 
         private void OnHoanThanhYMVN(object sender, EventArgs e)
         {
+            // MES session: Hoàn Thành trên màn hình Đọc QRCode = Preflight / Confirm / quay về Phiếu của session.
+            // Chạy ngoài wait form để hộp thoại xác nhận không bị che.
+            if (_c.IsMesSessionExecutionMode && _c.SessionDocQr != null && _c.SessionDocQr.IsActive)
+            {
+                _c.SessionDocQr.Complete();
+                return;
+            }
             _c.RunWithLoading(() =>
             {
                 if (!_c.Cfg.Delivery.CoGear)

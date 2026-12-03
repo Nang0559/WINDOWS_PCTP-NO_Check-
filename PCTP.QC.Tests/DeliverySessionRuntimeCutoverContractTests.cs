@@ -58,6 +58,8 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
         int docQrBarEnd = qrBar.IndexOf("public void ConfigureGiaoDb()", docQrBarStart, StringComparison.Ordinal);
         Assert.DoesNotContain("MES Session Scan / Confirm", qrBar.Substring(docQrBarStart, docQrBarEnd - docQrBarStart));
         Assert.Contains("SelectExecutionSession(executionSessions, isSp)", presenter);
+        Assert.DoesNotContain("_c.OpenDeliverySessionExecution();", legacyScanner);   // DOC QRCODE không mở form modal nữa
+        Assert.Contains("_c.SessionDocQr.Open();", legacyScanner);
         Assert.Contains("IsSessionOpenForCurrentHour(executionSessions, execution.DeliverySessionId, isSp)", presenter);
         string workflowSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SessionDocQrWorkflow.source.cs"));
         Assert.Contains("LeaveToPhieu(", workflowSource);          // Hoàn Thành luôn cho quay về Phiếu giao hàng

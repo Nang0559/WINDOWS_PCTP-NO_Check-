@@ -101,39 +101,43 @@ namespace PCTP.Presentation.Presenters
             return execution;
         }
         /// <summary>
-        /// Chọn session để đọc QR mà không bắt người dùng chọn tay trong trường hợp rõ ràng:
-        /// đúng một session OPEN/PREPARING khớp giờ giao hiện tại (MP theo giờ) hoặc cả ngày (SP / LoadTheoNgay).
-        /// Không khớp hoặc nhiều hơn một thì mở hộp chọn như cũ.
+        /// Chọn session để đọc QR, không hiện hộp chọn trong trường hợp bình thường: lấy session OPEN/PREPARING
+        /// khớp ngày + MP/SP + giờ giao đang chọn (SP / LoadTheoNgay: cả ngày). Nhiều session cùng giờ (do tải lại phiếu)
+        /// thì ưu tiên session PREPARING (đã có tem), nếu không thì session mới nhất.
+        /// Không có session khớp giờ: báo tải lại phiếu của giờ đó (không liệt kê session giờ khác).
         /// </summary>
         private DeliverySessionSelection SelectExecutionSession(DataTable sessions, bool isSp)
         {
-            if (sessions != null && sessions.Rows.Count > 0)
+            if (sessions == null || sessions.Rows.Count == 0)
+                return _v.PromptDeliverySession(sessions);   // chỉ hiện thông báo "không có session"
+
+            string wantHour = ExpectedSessionHour(isSp);
+            DataRow best = null;
+            foreach (DataRow row in sessions.Rows)             // proc trả mới nhất trước
             {
-                string wantHour = ExpectedSessionHour(isSp);
-                DataRow match = null;
-                int matches = 0;
-                foreach (DataRow row in sessions.Rows)
-                {
-                    if (!string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) continue;
-                    match = row;
-                    matches++;
-                }
-                if (matches == 1)
-                {
-                    try
-                    {
-                        return new DeliverySessionSelection(
-                            Guid.Parse(Convert.ToString(match["DeliverySessionId"])),
-                            Convert.ToString(match["SiteCode"]), Convert.ToString(match["CustomerNo"]),
-                            Convert.ToDateTime(match["SessionDate"]), Convert.ToString(match["DeliveryMode"]));
-                    }
-                    catch (Exception)
-                    {
-                        // Dữ liệu dòng không đọc được: quay về hộp chọn thủ công.
-                    }
-                }
+                if (!string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) continue;
+                if (best == null) { best = row; continue; }
+                bool bestPreparing = string.Equals(Convert.ToString(best["SessionStatus"]), "PREPARING", StringComparison.OrdinalIgnoreCase);
+                bool rowPreparing = string.Equals(Convert.ToString(row["SessionStatus"]), "PREPARING", StringComparison.OrdinalIgnoreCase);
+                if (!bestPreparing && rowPreparing) best = row;
             }
-            return _v.PromptDeliverySession(sessions);
+            if (best == null)
+            {
+                _v.ShowWarning("Không có MES session đang mở cho ngày / giờ giao đang chọn. "
+                    + "Tải lại phiếu giao hàng của giờ này để tạo session rồi bấm DOC QRCODE.");
+                return null;
+            }
+            try
+            {
+                return new DeliverySessionSelection(
+                    Guid.Parse(Convert.ToString(best["DeliverySessionId"])),
+                    Convert.ToString(best["SiteCode"]), Convert.ToString(best["CustomerNo"]),
+                    Convert.ToDateTime(best["SessionDate"]), Convert.ToString(best["DeliveryMode"]));
+            }
+            catch (Exception)
+            {
+                return _v.PromptDeliverySession(sessions);   // dữ liệu dòng không đọc được: chọn thủ công
+            }
         }
         /// <summary>Giờ giao của session: rỗng với SP hoặc khi nạp theo ngày, ngược lại là giờ đang chọn trên phiếu.</summary>
         private string ExpectedSessionHour(bool isSp)

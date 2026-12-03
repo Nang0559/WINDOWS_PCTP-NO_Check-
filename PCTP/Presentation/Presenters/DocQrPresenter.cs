@@ -47,13 +47,11 @@ namespace PCTP.Presentation.Presenters
             // MES session mode: DOC QRCODE opens the familiar DOC QR screen (one scan box, pair grid,
             // Xóa dòng / Xóa toàn bộ / Hoàn thành) but every action runs on the persisted delivery session
             // (pair scan -> preflight -> confirm). Nothing is written to legacy DOCQR/TMP.
-            if (_c.IsDeliverySessionBound && _c.OpenDeliverySessionExecution != null)
+            // Mọi khách (kể cả YMVN) vào đúng màn hình Đọc QRCode; không còn mở form modal "MES Session Scan / Confirm"
+            // hay hộp chọn session trong trường hợp bình thường.
+            if (_c.IsDeliverySessionBound && _c.SessionDocQr != null && _c.ResolveDeliveryExecutionSession != null)
             {
-                // YMVN has its own Hoàn Thành command (HoanThanhYMVNClicked); it keeps the modal session form.
-                if (_c.SessionDocQr != null && _c.ResolveDeliveryExecutionSession != null && !_c.Cfg.Delivery.CoHoanThanhYMVN)
-                    _c.SessionDocQr.Open();
-                else
-                    _c.OpenDeliverySessionExecution();
+                _c.SessionDocQr.Open();
                 return;
             }
 
