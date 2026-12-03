@@ -498,7 +498,16 @@ namespace PCTP.YMN
                                 if (arrQRFCC_GHEP.Length == 1)
                                 {
                                     int kt = LOTSLFCC.Length;
-                                    if (LOTSLFCC.Length == 26)
+                                    if (PCTP.Common.LotNoLayoutAmbient.Current != null &&
+                                        PCTP.Common.LotNoLayoutAmbient.Current.Count > 0)
+                                    {
+                                        LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
+                                        string gearCode = PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC);
+                                        Gear = string.IsNullOrWhiteSpace(gearCode) ? 0 : int.Parse(gearCode);
+                                        string sql = "select Name from B20Gear where Code = " + Gear + "";
+                                        S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
+                                    }
+                                    else if (LOTSLFCC.Length == 26)
                                     {
                                         string LOT = LOTSLFCC.Substring(0, LOTSLFCC.Length - 14);
                                         int PartCode = int.Parse(LOT.Substring(6, 5));
