@@ -294,8 +294,16 @@ BEGIN
                     (
                       SELECT 1
                       FROM MES.FVN_LotNoLayoutSegment k
-                      OUTER APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo) scanned
-                      OUTER APPLY MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo) stored
+                      OUTER APPLY
+                      (
+                        SELECT SegmentValue FROM MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,@ParsedLotNo)
+                        WHERE SegmentCode=k.SegmentCode
+                      ) scanned
+                      OUTER APPLY
+                      (
+                        SELECT SegmentValue FROM MES.ufn_FVN_LotNo_ReadSegments(mlKey.LotLayoutId,l.LotNo)
+                        WHERE SegmentCode=k.SegmentCode
+                      ) stored
                       WHERE k.LayoutId=mlKey.LotLayoutId
                         AND k.SegmentCode IN(''DATE'',''ITEM'',''SHIFT'',''GEAR'')
                         AND (scanned.SegmentValue IS NULL
