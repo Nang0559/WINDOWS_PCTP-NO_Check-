@@ -115,6 +115,20 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Stock_tp_key_uses_the_supplied_layout_instead_of_truncating_to_20()
+        {
+            var layout = V1();
+            layout.LayoutId = 106;
+            layout.Segments.Add(new LotNoLayoutSegment
+            {
+                SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true
+            });
+            const string v2Lot = "26080700748100851600VN";
+            Assert.Equal(v2Lot, PCTP.Shared.Helpers.LotNoHelper.GetStockTpKey(v2Lot, layout));
+            Assert.Equal(v2Lot, PCTP.Shared.Helpers.LotNoHelper.GetStockTpKey(v2Lot + "00120024", layout));
+        }
+
+        [Fact]
         public void Legacy_suffix_helper_strips_only_the_exact_V1_printed_label_width()
         {
             const string v1Lot = "26080700748100851600";
