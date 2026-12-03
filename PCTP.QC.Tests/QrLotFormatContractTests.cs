@@ -6,9 +6,7 @@ using Xunit;
 namespace PCTP.QC.Tests;
 
 /// <summary>
-/// Executable test oracle for the operator-confirmed QR LOT contract.
-/// Production parser integration gaps are recorded separately; these tests do not
-/// pretend that a test-only normalizer proves production stock behavior.
+/// Production parser and adapter tests for the operator-confirmed QR LOT contract.
 /// </summary>
 public sealed class QrLotFormatContractTests
 {
