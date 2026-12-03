@@ -204,7 +204,7 @@ namespace PCTP.QC.Tests
         {
             string v2Lot = "27010500748100851600AB";
             string printedToken = v2Lot + "00070100";
-            var catalog = new LotNoLayoutCatalog(new[] { V1(), V2Plant22() });
+            var catalog = new LotNoLayoutCatalog(new[] { V1(), V2Plant22(), V3GearMoved28() });
 
             using (LotNoLayoutAmbient.Push(catalog))
             {
@@ -216,6 +216,10 @@ namespace PCTP.QC.Tests
                 Assert.Equal(v2Lot, qr.RawLotNo);
                 Assert.Equal("2701050074810", LotNoLayoutAmbient.GetGenealogyKey(v2Lot));
                 Assert.Equal("0", LotNoLayoutAmbient.GetGearCode(v2Lot));
+
+                string v3Lot = "280215" + "00748" + "4" + "1" + "085" + "1600" + "XY" + "DEPT01";
+                Assert.Equal("2802150074814", LotNoLayoutAmbient.GetGenealogyKey(v3Lot));
+                Assert.Equal("4", LotNoLayoutAmbient.GetGearCode(v3Lot));
             }
         }
 
