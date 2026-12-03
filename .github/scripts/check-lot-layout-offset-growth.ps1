@@ -27,7 +27,7 @@ if ($LASTEXITCODE -ne 0) { throw 'git diff failed; verify BaseRef/HeadRef are fe
 
 $currentPath = ''
 $violations = @()
-foreach ($line in ($diff -split [Environment]::NewLine)) {
+foreach ($line in ($diff -split '\r?\n')) {
     if ($line.StartsWith('+++ b/')) {
         $currentPath = $line.Substring(6).Trim()
         continue
