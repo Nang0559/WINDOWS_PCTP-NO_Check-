@@ -1165,10 +1165,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 for (int i = 0; i < TONKHOTHEOMATMP.Rows.Count; i++)
                 {
                     LOTDUYET = TONKHOTHEOMATMP.Rows[i].Field<string>("lot");
-                    if (LOTDUYET.Length > 13)
-                        LOTDUYET1 = LOTDUYET.Substring(0, 13);
-                    else
-                        LOTDUYET1 = LOTDUYET;
+                    LOTDUYET1 = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTDUYET);
                     TONKHOCOLAITMP = TONKHOTHEOMATMP.Rows[i][3];
                     SLTKCONLAI_LOTDUYET = Convert.ToInt32(TONKHOCOLAITMP);
                     if (Convert.ToInt32(TONKHOCOLAITMP) > 0)
@@ -2072,11 +2069,9 @@ namespace PCTP.QRCODE_HVN.YMN
                 sttup.Add(STT);
             }
             //LOT = LOT.Substring(0, LOT.Length );
-            if (LOT.Length >= 13) 
-              LOT=  LOT.Substring(0, 13); 
-            else LOT = LOT;
+            LOT = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
             sql = "update t set t.ngayxuat  = '"+ GG +"' ,t.slxuat = slxuat +" + SL + ",t.slconlai = slconlai - " + SL + " from "+
-                   " ( select top 1 * from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and (LOT = '" + LOT + "' or substring(LOT,1,13) = '"+ LOT + "')) t";
+                   " ( select top 1 * from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and (LOT = '" + LOT + "' or substring(LOT,1,' + LOT.Length + ') = '"+ LOT + "')) t";
             
             return sql;
 
@@ -2157,10 +2152,7 @@ namespace PCTP.QRCODE_HVN.YMN
             string _SL, LOT = _LOTSL[0],LOT1= LOT.Substring(0, LOT.Length - 1);
             
             int SL = int.Parse(_LOTSL[1]);
-            if (LOT.Length >= 13)
-                LOT = LOT.Substring(0, 13);
-
-            else LOT = LOT;
+            LOT = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
             string sql = "select slconlai from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and substring(LOT,1,13) = '"+ LOT + "' "; 
                 //" like '" + LOT.Substring(0,(LOT.Length -1)) + "%' or  
             _SL = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
