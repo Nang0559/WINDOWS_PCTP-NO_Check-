@@ -882,6 +882,7 @@
     <Compile Include="Shared\Common\IUnitOfWork.cs" />
     <Compile Include="Shared\Common\LotCodeHelper.cs" />
     <Compile Include="Shared\Common\LotNoLayout.cs" />
+    <Compile Include="Shared\Common\LotContext.cs" />
     <Compile Include="Shared\Common\LotNoLayoutProvider.cs" />
     <Compile Include="Shared\Common\PhieuValueObject.cs" />
     <Compile Include="Shared\Common\SqlRepositoryBase.cs" />
