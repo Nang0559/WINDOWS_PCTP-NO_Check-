@@ -30,7 +30,7 @@ internal static class Program
 
             if (args.Any(arg => string.Equals(arg, "--delivery-session-label-contract", StringComparison.OrdinalIgnoreCase)))
             {
-                Console.WriteLine("INFO: running migration-162 negative SQL contract against the explicitly supplied disposable delivery session; all calls roll back.");
+                Console.WriteLine("INFO: running migration-162/172 SQL contracts against the explicitly supplied disposable delivery session; all calls roll back.");
                 await DeliverySessionConfiguredLabelScenario.RunAsync(connectionString, args);
                 return 0;
             }
