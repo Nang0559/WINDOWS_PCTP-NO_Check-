@@ -428,6 +428,7 @@ ORDER BY NGAYNHAP DESC;";
                 switch (PCTP.Common.LotCodeHelper.ClassifyLotKey(lot))
                 {
                     case PCTP.Common.LotKeyKind.Full20:
+                    {
                         string canonicalLot = PCTP.Common.LotCodeHelper.GetFullKey(lot);
                         int canonicalLength = canonicalLot.Length;
                         string legacyKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
@@ -435,6 +436,7 @@ ORDER BY NGAYNHAP DESC;";
                         parameters.Add(new SqlParameter(like, EscapeLike(legacyKey) + "%"));
                         conditions.Add($"((LEN(LTRIM(RTRIM(LOT))) >= {canonicalLength} AND LEFT(LTRIM(RTRIM(LOT)), {canonicalLength}) = {exact}) OR (LEN(LTRIM(RTRIM(LOT))) < {canonicalLength} AND LTRIM(RTRIM(LOT)) LIKE {like}))");
                         break;
+                    }
 
                     case PCTP.Common.LotKeyKind.Legacy13:
                         parameters.Add(new SqlParameter(like, EscapeLike(PCTP.Common.LotCodeHelper.GetLegacyKey(lot)) + "%"));
