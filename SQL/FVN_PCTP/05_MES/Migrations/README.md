@@ -1200,7 +1200,7 @@ The following consumers have been moved from fixed V1 offsets to the active layo
 | `YMVNDOCQRCODE.cs`, `GIAOHANGYMN.cs`, `YAMAHAQRCDE_SP.cs` | Active layout is preferred for genealogy key and Gear; the YMVN stock Gear filter resolves each LOT in C# rather than fixed SQL substring offsets. Legacy 26-character branch remains only when no catalog is installed. |
 | `DocQRScanEngine`, `TemFccParseResult` | Layout-configured Sites must resolve the scan through the catalog; unresolved tokens fail closed. Legacy short-token construction remains only when no catalog is installed. |
 | `FifoSessionState`, `FormGhepLotThuCong` | Gear extraction uses the layout-aware compatibility bridge. |
-| `BaoCao.StockHistoryRepository` | Report LOT filter uses the layout genealogy key instead of truncating to 13 characters. |
+| `BaoCao.StockHistoryRepository` | Report LOT filter uses the full canonical LOT from `GetSearchKey`, preserving all layout segments instead of truncating to 13/20 characters. |
 
 The compatibility bridge falls back to V1 only when no layout catalog is available. If a catalog exists and a generated LOT cannot be resolved, it fails closed rather than silently applying V1 offsets.
 
