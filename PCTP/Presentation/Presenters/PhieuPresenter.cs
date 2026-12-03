@@ -123,8 +123,10 @@ namespace PCTP.Presentation.Presenters
             }
             if (best == null)
             {
-                _v.ShowWarning("Không có MES session đang mở cho ngày / giờ giao đang chọn. "
-                    + "Tải lại phiếu giao hàng của giờ này để tạo session rồi bấm DOC QRCODE.");
+                _v.ShowWarning("Chưa có MES session cho ngày / giờ giao đang chọn. "
+                    + "Session được tạo khi tải phiếu của giờ này; nếu giờ này không có đơn hàng, "
+                    + "hoặc tải phiếu báo lỗi mapping/profile, thì sẽ không có session. "
+                    + "Kiểm tra lại giờ giao rồi bấm DOC QRCODE.");
                 return null;
             }
             try
@@ -221,6 +223,7 @@ namespace PCTP.Presentation.Presenters
                 selection.SessionDate);
 
             _c.ActiveDeliverySessionView = session;
+            _c.CaptureSessionViewScope();   // session chọn tay gắn với ngày/giờ/loại đang hiển thị
             _c.RunWithLoading(() =>
             {
                 try
@@ -930,6 +933,7 @@ namespace PCTP.Presentation.Presenters
                     && _c.PhieuSvc.LatestLoadedDeliverySession != null)
                 {
                     _c.ActiveDeliverySessionView = _c.PhieuSvc.LatestLoadedDeliverySession;
+                    _c.CaptureSessionViewScope();
                 }
 
                 bool sessionView = _c.ActiveDeliverySessionView != null;

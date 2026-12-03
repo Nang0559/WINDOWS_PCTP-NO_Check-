@@ -270,6 +270,50 @@ namespace PCTP.Presentation.Presenters
             int hour; return int.TryParse(s, out hour) ? hour.ToString("00") : "";
         }
 
+        // Phạm vi (ngày + MP/SP + giờ giao + nhà máy) mà ActiveDeliverySessionView được sinh ra.
+        // Đổi bất kỳ thành phần nào => session cũ không còn đúng, phải sinh/tải lại session mới.
+        private string _sessionViewScopeKey;
+
+        /// <summary>Đọc UI (gọi qua RunOnUi): khoá phạm vi giao hàng hiện tại của màn hình.</summary>
+        private string BuildSessionScopeKey()
+        {
+            bool isSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+            string hour;
+            if (isSp || Cfg.Delivery.LoadTheoNgay) hour = string.Empty;
+            else if (Cfg.Delivery.CoGear)
+                hour = string.Join(",", (View.GetCheckedGioXuat() ?? new List<string>()).OrderBy(x => x, StringComparer.Ordinal));
+            else hour = NormalizeHour(GioXuatHienTai != null ? GioXuatHienTai.Ma : string.Empty);
+            return View.SelectedDate.Date.ToString("yyyyMMdd") + "|" + (isSp ? "SP" : "MP") + "|" + hour + "|" + AddNM;
+        }
+
+        /// <summary>Ghi nhớ phạm vi hiện tại cho session vừa gắn (gọi trên UI thread).</summary>
+        internal void CaptureSessionViewScope() { _sessionViewScopeKey = BuildSessionScopeKey(); }
+
+        /// <summary>Bỏ session View/Execution đang gắn để lần nạp tiếp theo sinh (hoặc dùng lại) session đúng ngữ cảnh mới.</summary>
+        internal void DropDeliverySessionBinding()
+        {
+            ActiveDeliverySessionView = null;
+            ActiveDeliveryExecutionSession = null;
+            IsMesSessionExecutionMode = false;
+            _sessionViewScopeKey = null;
+        }
+
+        private bool SessionViewScopeChanged()
+        {
+            DeliverySessionContext session = ActiveDeliverySessionView;
+            if (session == null) return false;
+            bool changed = false;
+            RunOnUi(() =>
+            {
+                string current = BuildSessionScopeKey();
+                bool isSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+                changed = session.SessionDate.Date != View.SelectedDate.Date
+                    || !string.Equals(isSp ? "SP" : "MP", session.DeliveryMode, StringComparison.OrdinalIgnoreCase)
+                    || (_sessionViewScopeKey != null && !string.Equals(_sessionViewScopeKey, current, StringComparison.Ordinal));
+            });
+            return changed;
+        }
+
         internal void LoadPhieuHienTai()
         {
             // Chế độ QR sở hữu 1 "phiên giao hàng" bất biến. Không được tải
@@ -282,8 +326,14 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            // Persisted MES session View is sticky: date/hour refreshes must not
-            // silently fall back to legacy TMP/hostname snapshots.
+            // Đổi ngày / giờ giao / MP-SP / nhà máy => session đang gắn thuộc ngữ cảnh cũ.
+            // Bỏ nó để nhánh nạp bình thường bên dưới sinh session mới (hoặc dùng lại session
+            // PREPARING của giờ đó) cho ngữ cảnh mới, sẵn sàng cho DOC QRCODE.
+            if (!IsBanQR && SessionViewScopeChanged())
+                DropDeliverySessionBinding();
+
+            // Persisted MES session View is sticky for plain refreshes (same date/hour/type):
+            // they must not silently fall back to legacy TMP/hostname snapshots.
             if (ActiveDeliverySessionView != null)
             {
                 long sessionLoadId = BeginLoadRequest();
@@ -398,7 +448,10 @@ namespace PCTP.Presentation.Presenters
                 // durable session from the exact order rows using IFS cross-ref.
                 // Pin it before the asynchronous PhieuLoadedEvent is bound.
                 if (!IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                {
                     ActiveDeliverySessionView = PhieuSvc.LatestLoadedDeliverySession;
+                    RunOnUi(CaptureSessionViewScope);
+                }
                 if (IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
                 {
                     ActiveDeliveryExecutionSession = PhieuSvc.LatestLoadedDeliverySession;

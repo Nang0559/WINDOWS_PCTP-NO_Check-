@@ -29,6 +29,20 @@ public sealed class DeliverySessionRuntimeCutoverContractTests
     }
 
     [Fact]
+    public void Changing_date_hour_type_or_plant_drops_stale_session_and_creates_a_new_one()
+    {
+        string ctx = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HVNPresenterContext.qrlock.source.cs"));
+        int load = ctx.IndexOf("internal void LoadPhieuHienTai()", StringComparison.Ordinal);
+        int drop = ctx.IndexOf("DropDeliverySessionBinding();", load, StringComparison.Ordinal);
+        int sticky = ctx.IndexOf("if (ActiveDeliverySessionView != null)\n            {", load, StringComparison.Ordinal);
+        if (sticky < 0) sticky = ctx.IndexOf("if (ActiveDeliverySessionView != null)\r\n            {", load, StringComparison.Ordinal);
+        Assert.True(load >= 0 && drop > load && sticky > drop,
+            "Session cũ phải bị bỏ (đổi ngày/giờ/MP-SP/nhà máy) TRƯỚC nhánh sticky để nạp bình thường sinh session mới.");
+        Assert.Contains("SessionViewScopeChanged()", ctx);
+        Assert.Contains("CaptureSessionViewScope", ctx);
+    }
+
+    [Fact]
     public void Session_picker_replaces_guid_entry_and_execution_calls_session_commands()
     {
         string picker = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DeliverySessionPickerForm.source.cs"));
