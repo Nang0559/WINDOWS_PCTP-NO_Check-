@@ -1,6 +1,6 @@
 /*
  Migration 163: dynamic internal LOT layout foundation.
- Apply after migration 162. SQL Server 2014 compatible (T-SQL feature baseline: SQL Server 2012+).
+ Apply after migration 162. SQL Server 2016 RTM compatible; database compatibility level 130.
  Important: this is the INTERNAL MaterialLot.LotNo layout. It is separate from
  FVN_LotCodeRule / FVN_LotCodeRegistration (business/customer-facing ProductionLotCode).
  V1 preserves the existing production LOT byte-for-byte:
