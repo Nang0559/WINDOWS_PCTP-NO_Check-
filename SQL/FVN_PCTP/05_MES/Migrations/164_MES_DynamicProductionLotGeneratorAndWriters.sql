@@ -66,14 +66,24 @@ BEGIN
         THROW 55643,N'RequestDate, SiteCode and Inventory Part are required for production LOT.',1;
     IF @LotType NOT IN('WIP','FG')
         THROW 55644,N'The production LOT generator accepts WIP or FG only. RAW/PACK preserve their external LOT identity.',1;
-    IF LEN(@ShiftCode) NOT IN(1,2) OR LEN(@LineCode)<>3 OR LEN(@DepartmentCode)<>4
-        THROW 55645,N'Shift, production line or department lookup key has an invalid length.',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId AND ValueSource IN('SHIFT_CODE','SHIFT_CODE_CHAR'))
+       AND NULLIF(@ShiftCode,N'') IS NULL
+        THROW 55645,N'The selected layout requires ShiftCode but the production order has no ShiftCode.',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId AND ValueSource='PRODUCTION_LINE_CODE')
+       AND LEN(@LineCode)<>3
+        THROW 55645,N'The selected layout requires a valid three-character production line code.',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId AND ValueSource IN('PRODUCTION_DEPARTMENT_CODE','MACHINE_CODE4'))
+       AND LEN(@DepartmentCode)<>4
+        THROW 55645,N'The selected layout requires a valid four-character department code.',1;
 
-    SELECT @ItemId5=LegacyItemId5
-    FROM MES.FVN_ProductionLotItemCodeMap
-    WHERE SiteCode=@SiteCode AND PartNo=@PartNo;
-    IF @ItemId5 IS NULL
-        THROW 55646,N'Historical ItemId5 is not configured for this Site + Inventory Part.',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_LotNoLayoutSegment WHERE LayoutId=@LayoutId AND ValueSource='ITEM_ID5')
+    BEGIN
+        SELECT @ItemId5=LegacyItemId5
+        FROM MES.FVN_ProductionLotItemCodeMap
+        WHERE SiteCode=@SiteCode AND PartNo=@PartNo;
+        IF @ItemId5 IS NULL
+            THROW 55646,N'Historical ItemId5 is not configured for this Site + Inventory Part.',1;
+    END;
 
     SELECT @LayoutId=LayoutId
     FROM MES.ufn_FVN_LotNoLayout_Resolve(@SiteCode,@LotType,@RequestDate);
