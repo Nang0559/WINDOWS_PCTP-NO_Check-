@@ -1163,3 +1163,10 @@ Apply after the 164 ledger entry is present and before 165. This is the recovery
 Apply after 166. The script checks for migration 166 and refuses to run before the repair is verified. Uses the existing `MES.IFS_MAP_CENTER` VIEW/EDIT permission and Site scope; immutable published layout headers; `SaveDraft`, `Preview`, `Publish`, `Retire`, `List`; and audited Site PlantCode maintenance. New layout versions can only be published with a future `EffectiveFrom`; no backdating. The menu **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)** is separate from business **Quy tắc mã LOT / Lô sản xuất**. The app uses `LotNoLayoutProvider` to resolve stored `LotLayoutId` and `GearCode` and cache immutable layout definitions.
 
 **Deployment note:** migration 163 is already applied by the operator. Apply 164, then 165, in order on the same FVN_PCTP database after reviewing the SQL object-definition guards. Do not publish V2 until remaining legacy fixed-offset consumers, old SQL reports and DB57-local configuration strategy are migrated and verified.
+
+
+### Migration 167 - repair LOT layout reader FormatCode projection
+
+Apply after migration 166 when migration 165 fails at `usp_FVN_LotNoLayout_Preview` with `Invalid column name 'FormatCode'`. The segment table already stores `FormatCode`, but the inline reader `MES.ufn_FVN_LotNo_ReadSegments` created by migration 163 did not expose it. Migration 167 alters the reader in place (preserving its dependencies), adds the missing projection, recreates the Preview procedure so it compiles against the corrected reader metadata, verifies both objects and only then records migration 167. It does not alter LOT values, layout segment data, or the 20-character V1 format.
+
+If migration 165 did not complete, apply migration 167 first and then rerun migration 165 from the corrected branch so the remaining lifecycle objects and its ledger entry are installed. If migration 165 is already recorded, do not rerun it; migration 167 independently repairs the reader and Preview. Check `MES.FVN_SchemaMigration` before choosing the path.
