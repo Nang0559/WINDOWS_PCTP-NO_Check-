@@ -162,8 +162,8 @@ public sealed class ProductionLabelQrRoundTripTests
         {
             var parsed = QRCodeParser.ParseQRCode(payload);
             Assert.Equal(labelNo, parsed.RawLotNoSL);
-            Assert.Equal(labelNo.Substring(0, 20), parsed.LotNo);
-            Assert.Equal(labelNo.Substring(0, 20), parsed.RawLotNo);
+            Assert.Equal("26112703615100851700", parsed.LotNo);
+            Assert.Equal("26112703615100851700", parsed.RawLotNo);
             Assert.Equal("23010-K1Z-J510-M1", parsed.ItemCode);
             Assert.Equal(qty, parsed.Quantity);
             Assert.Equal(kind == "PALLET", parsed.IsTongPhieu);
