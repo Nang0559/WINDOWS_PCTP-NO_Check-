@@ -207,26 +207,46 @@ namespace PCTP.Modules.IfsSync
 
         private void NewDraft(object sender, EventArgs e)
         {
-            _layoutId = null; _layoutStatus = "DRAFT";
+            long? sourceLayoutId = _layoutId;
             string type = Convert.ToString(_lotType.EditValue);
-            bool generated = type == "WIP" || type == "FG";
-            _mode.EditValue = generated ? "GENERATED" : "EXTERNAL";
-            _effectiveFrom.DateTime = DateTime.Today.AddDays(1);
-            _maxLength.EditValue = generated ? 60 : 120;
             var table = CreateEmptySegments();
-            if (generated)
+            bool cloned = false;
+            if (sourceLayoutId.HasValue && _segments != null)
             {
-                AddSegment(table, 1, "DATE", 6, "PRODUCTION_DATE", null, "YYMMDD");
-                AddSegment(table, 2, "ITEM", 5, "ITEM_ID5", null, "ZERO_PAD");
-                AddSegment(table, 3, "SHIFT", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=1", null);
-                AddSegment(table, 4, "GEAR", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=2", null);
-                AddSegment(table, 5, "LINE", 3, "PRODUCTION_LINE_CODE", null, null);
-                AddSegment(table, 6, "MACHINE", 4, "MACHINE_CODE4", null, null);
+                foreach (DataRow row in _segments.Select("LayoutId=" + sourceLayoutId.Value))
+                {
+                    table.Rows.Add(row["SequenceNo"], row["SegmentCode"], row["SegmentLength"], row["ValueSource"],
+                        row.IsNull("SourceParameter") ? (object)DBNull.Value : row["SourceParameter"],
+                        row.IsNull("FormatCode") ? (object)DBNull.Value : row["FormatCode"], row["IsRequired"]);
+                    cloned = true;
+                }
             }
-            else AddSegment(table, 1, "EXTERNAL", 0, "ORIGINAL_LOT", null, null);
+
+            if (!cloned)
+            {
+                bool generated = type == "WIP" || type == "FG";
+                _mode.EditValue = generated ? "GENERATED" : "EXTERNAL";
+                _maxLength.EditValue = generated ? 60 : 120;
+                if (generated)
+                {
+                    AddSegment(table, 1, "DATE", 6, "PRODUCTION_DATE", null, "YYMMDD");
+                    AddSegment(table, 2, "ITEM", 5, "ITEM_ID5", null, "ZERO_PAD");
+                    AddSegment(table, 3, "SHIFT", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=1", null);
+                    AddSegment(table, 4, "GEAR", 1, "SHIFT_CODE_CHAR", "CHAR_INDEX=2", null);
+                    AddSegment(table, 5, "LINE", 3, "PRODUCTION_LINE_CODE", null, null);
+                    AddSegment(table, 6, "MACHINE", 4, "MACHINE_CODE4", null, null);
+                }
+                else AddSegment(table, 1, "EXTERNAL", 0, "ORIGINAL_LOT", null, null);
+            }
+
+            _layoutId = null;
+            _layoutStatus = "DRAFT";
+            _effectiveFrom.DateTime = DateTime.Today.AddDays(1);
             _segmentGrid.DataSource = table;
             _segmentView.OptionsBehavior.Editable = true;
-            SetStatus("Bản nháp mới. Lưu trước khi xem trước / publish.", false);
+            SetStatus(cloned
+                ? "Đã sao chép segment từ layout đang chọn sang bản nháp mới. Chỉnh sửa rồi lưu để tạo VersionNo tiếp theo."
+                : "Bản nháp mới. Lưu trước khi xem trước / publish.", false);
         }
 
         private static void AddSegment(DataTable table, int sequence, string code, int length, string source, string parameter, string format)
