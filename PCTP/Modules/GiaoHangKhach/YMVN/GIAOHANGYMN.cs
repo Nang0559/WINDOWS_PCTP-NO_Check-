@@ -2090,9 +2090,15 @@ namespace PCTP.QRCODE_HVN.YMN
                 sttup.Add(STT);
             }
             //LOT = LOT.Substring(0, LOT.Length );
-            LOT = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
+            string canonicalLot = PCTP.Common.LotCodeHelper.GetFullKey(LOT);
+            if (string.IsNullOrWhiteSpace(canonicalLot))
+                canonicalLot = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
+            string legacyLotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
+            int canonicalLength = canonicalLot.Length;
             sql = "update t set t.ngayxuat  = '"+ GG +"' ,t.slxuat = slxuat +" + SL + ",t.slconlai = slconlai - " + SL + " from "+
-                   " ( select top 1 * from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and (LOT = '" + LOT + "' or substring(LOT,1," + LOT.Length + ") = '"+ LOT + "')) t";
+                   " ( select top 1 * from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit +
+                   " and ((LEN(LOT) >= " + canonicalLength + " and LEFT(LOT," + canonicalLength + ") = '" + canonicalLot +
+                   "') or (LEN(LOT) < " + canonicalLength + " and LEFT(LOT," + legacyLotKey.Length + ") = '" + legacyLotKey + "'))) t";
             
             return sql;
 
@@ -2173,8 +2179,14 @@ namespace PCTP.QRCODE_HVN.YMN
             string _SL, LOT = _LOTSL[0],LOT1= LOT.Substring(0, LOT.Length - 1);
             
             int SL = int.Parse(_LOTSL[1]);
-            LOT = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
-            string sql = "select slconlai from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and substring(LOT,1," + LOT.Length + ") = '"+ LOT + "' "; 
+            string canonicalLot = PCTP.Common.LotCodeHelper.GetFullKey(LOT);
+            if (string.IsNullOrWhiteSpace(canonicalLot))
+                canonicalLot = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
+            string legacyLotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
+            int canonicalLength = canonicalLot.Length;
+            string sql = "select slconlai from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit +
+                " and ((LEN(LOT) >= " + canonicalLength + " and LEFT(LOT," + canonicalLength + ") = '" + canonicalLot +
+                "') or (LEN(LOT) < " + canonicalLength + " and LEFT(LOT," + legacyLotKey.Length + ") = '" + legacyLotKey + "')) "; 
                 //" like '" + LOT.Substring(0,(LOT.Length -1)) + "%' or  
             _SL = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
             if (_SL == "")
