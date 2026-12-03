@@ -1,9 +1,12 @@
 using System;
 using System.Configuration;
+using System.Collections.Generic;
+using System.Linq;
 using System.Data;
 using System.Data.SqlClient;
 using Newtonsoft.Json;
 using PCTP.Infrastructure.Security;
+using PCTP.Common;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -35,10 +38,15 @@ namespace PCTP.Modules.IfsSync
         }
 
         public long SaveDraft(string site, string lotType, long? layoutId, string mode,
-            DateTime effectiveFrom, int maxLength, object segments, string actor)
+            DateTime effectiveFrom, int maxLength, IEnumerable<LotNoLayoutSegment> segments, string actor)
         {
             Demand(site, "EDIT");
-            string json = JsonConvert.SerializeObject(segments);
+            var payload = (segments ?? Enumerable.Empty<LotNoLayoutSegment>()).Select(x => new
+            {
+                x.SequenceNo, x.SegmentCode, SegmentLength = x.Length, x.ValueSource,
+                x.SourceParameter, x.FormatCode, x.IsRequired
+            }).ToList();
+            string json = JsonConvert.SerializeObject(payload);
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_LotNoLayout_SaveDraft", cn))
             {
