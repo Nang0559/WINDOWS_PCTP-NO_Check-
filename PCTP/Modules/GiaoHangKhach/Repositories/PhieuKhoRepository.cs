@@ -365,7 +365,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     return false;
                 }
 
-                string lot = LotCodeHelper.TrimTo(part.Substring(0, separator).Trim(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(part.Substring(0, separator).Trim());
                 if (string.IsNullOrWhiteSpace(lot))
                 {
                     error = new DS_ERR_CNK
@@ -702,7 +702,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             var needs = new List<PickNeed>();
             foreach (DataRow row in stok.Rows)
             {
-                string lot = LotCodeHelper.TrimTo(row["LOT"]?.ToString(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(row["LOT"]?.ToString());
                 int sl;
                 try { sl = row["SOLUONG"] == DBNull.Value ? 0 : Convert.ToInt32(row["SOLUONG"]); }
                 catch (Exception ex)
@@ -831,7 +831,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             var bulkService = CreateBulkService();
             foreach (DataRow row in stok.Rows)
             {
-                string lot = LotCodeHelper.TrimTo(row["LOT"]?.ToString(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(row["LOT"]?.ToString());
                 int sl;
                 try
                 {

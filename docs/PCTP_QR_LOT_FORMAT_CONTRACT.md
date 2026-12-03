@@ -136,12 +136,12 @@ Therefore, the supplied total and box labels are a valid matching fixture for th
 - Full acceptance additionally requires isolated SQL Server tests for receiving with total labels, issue with box labels, shared LOT reconciliation, shortage/rollback/replay/concurrency, and cleanup; then a real Windows UI journey. Do not mark G6 PASS from parser/unit tests alone.
 
 
-### Confirmed production integration gap (not a QR-data blocker)
+### Production integration status (resolved on `fix/customer-label-scan-routing`)
 
-Source inspection of `QRCodeInfo`, `QRCodeParser.ParseQRCode`, `NhapTpReceivingService.NhapTpVaoSlot`, and `QRCodeWorkflowAdapter` found two concrete issues:
+The two integration gaps found earlier are closed in code and are kept here only as history:
 
-1. `QRCodeInfo.RawLotNoSL` defaults to an empty string. `ParseQRCode` currently sets `LotNo` and `RawLotNo`, but does not set `RawLotNoSL`. In the no-`matchedPhieu` receiving path, `RawLotNoSL ?? RawLotNo ?? LotNo` selects the non-null empty string; `StripCounterAndQty` returns it unchanged. The resulting LOT is empty and receiving fails with "Không xác định được LOT."
-2. `QRCodeWorkflowAdapter.BuildReceivingRequest` and `BuildCustomerDeliveryRequest` copy `qr.LotNo` directly. The parser currently leaves that property as the full 28-character printed token, while the confirmed stock key is 20 characters. This can send the wrong LOT key into the central stock movement path.
+1. `ParseQRCode` now sets `RawLotNoSL` to the printed token, so the receiving fallback `RawLotNoSL ?? RawLotNo ?? LotNo` no longer yields an empty LOT.
+2. `QRCodeWorkflowAdapter.BuildReceivingRequest` / `BuildCustomerDeliveryRequest` consume `qr.LotNo`, which is the layout-normalized canonical LOT (not the 28-character printed token).
 
 The parser/adapter contract is now implemented: preserve the printed token in `RawLotNoSL` and `RawQr`, while exposing the layout-normalized LOT in `LotNo`; both stock movement adapters consume `qr.LotNo`. The receiving service's legacy non-empty fallback still requires a separate runtime verification.
 

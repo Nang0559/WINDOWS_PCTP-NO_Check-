@@ -309,8 +309,8 @@ namespace PCTP.Common
                 string gear2 = rawLotSl.Substring(prefixLen + 1, 1);
                 result.Add(rawLotSl.Substring(0, LEN_DATE) + intId + ca + bp2 + gear2);
             }
-            if (rawLotSl.Length >= 20)
-                result.Add(rawLotSl.Substring(0, 20));
+            if (rawLotSl.Length >= LEN_HEAD_FIXED)
+                result.Add(rawLotSl.Substring(0, LEN_HEAD_FIXED));
             return result.Distinct().ToList();
         }
 
@@ -327,6 +327,21 @@ namespace PCTP.Common
         {
             if (string.IsNullOrEmpty(lot)) return lot;
             return lot.Length > trimLength ? lot.Substring(0, trimLength) : lot;
+        }
+
+        /// <summary>
+        /// Thay cho <c>TrimTo(lot, LEN_HEAD_FIXED)</c> ở các consumer đọc LOT: khi Site có Layout đã publish
+        /// (hoặc LOT ngoài/EXTERNAL) giữ nguyên LOT canonical theo layout; chỉ khi chưa có catalog mới
+        /// cắt theo quy tắc V1 (20 ký tự). Không cắt cụt LOT V2/V3 dài hơn 20.
+        /// </summary>
+        public static string TrimToCanonicalOrV1(string lot)
+        {
+            if (string.IsNullOrWhiteSpace(lot)) return lot;
+            string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
+            return TrimTo(t, LEN_HEAD_FIXED);
         }
 
         public static string TrimTail(string lot, int tailLength)
