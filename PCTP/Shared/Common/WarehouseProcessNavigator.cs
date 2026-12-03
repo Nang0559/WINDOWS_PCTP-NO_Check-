@@ -192,8 +192,26 @@ namespace PCTP.Common
         public static void OpenGiaoHangCustomerPicker(IWin32Window owner)
         {
             string site = AppSettingsSiteContext.Default.SiteCode;
+            string customerNo;
             using (var picker = new FormDeliveryCustomerPicker(site))
-                picker.ShowDialog(owner);
+            {
+                if (picker.ShowDialog(owner) != DialogResult.OK) return;
+                customerNo = picker.SelectedCustomerNo;
+            }
+
+            if (string.IsNullOrWhiteSpace(customerNo)) return;
+
+            // Hộp thoại chọn khách đã đóng/dispose. Mở phiếu với owner = null (cửa sổ độc lập): không gắn owner là hộp thoại
+            // đã đóng, cũng không gắn form gọi (vd. YMVN_CHONGIAO tự Close() ngay sau lời gọi này và sẽ kéo phiếu đóng theo).
+            try
+            {
+                OpenGiaoHangHVN(null, customerNo);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.GetBaseException().Message, "Phiếu giao hàng " + customerNo,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         public static void OpenGiaoHangHVN(string customerNo)

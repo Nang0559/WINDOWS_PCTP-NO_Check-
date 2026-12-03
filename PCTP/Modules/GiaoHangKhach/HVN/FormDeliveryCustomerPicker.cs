@@ -19,6 +19,13 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         private readonly GridView _view;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 28 };
 
+        /// <summary>
+        /// Khách hàng đã chọn (chỉ có giá trị khi hộp thoại đóng với DialogResult.OK). Hộp thoại KHÔNG tự mở phiếu giao hàng:
+        /// phiếu phải được mở sau khi hộp thoại này đã đóng, nếu không nó là form "owned" của hộp thoại modal và bị Windows
+        /// đóng cùng lúc hộp thoại đóng (người dùng thấy phiếu chớp rồi biến mất).
+        /// </summary>
+        public string SelectedCustomerNo { get; private set; }
+
         public FormDeliveryCustomerPicker(string siteCode = null)
         {
             _site = string.IsNullOrWhiteSpace(siteCode)
@@ -89,10 +96,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
                 _status.Text = "Khách hàng chưa có DeliveryConfigJson. Hãy cấu hình tại Trung tâm đồng bộ & Map IFS.";
                 return;
             }
-            string customerNo = Convert.ToString(row["CustomerNo"]);
+            string customerNo = (Convert.ToString(row["CustomerNo"]) ?? string.Empty).Trim();
             try
             {
-                WarehouseProcessNavigator.OpenGiaoHangHVN(this, customerNo);
+                // Kiểm tra profile ngay trong hộp thoại để lỗi hiện tại chỗ; việc mở phiếu do người gọi làm sau khi đóng.
+                new CustomerDeliveryProfileResolver().ResolveAny(_site, customerNo);
+                SelectedCustomerNo = customerNo;
                 DialogResult = DialogResult.OK;
                 Close();
             }
