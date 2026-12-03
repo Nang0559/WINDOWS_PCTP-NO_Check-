@@ -1185,6 +1185,23 @@ Apply after 168 (fresh-install order: `163 -> 164 -> 166 -> 167 -> 165 -> 168 ->
 - **SaveDraft** rejects `MaxLotLength > 60` for GENERATED layouts (`THROW 55761`).
 - **V2/DB57 gate** (`THROW 55762`): Publish of layout version >= 2 requires the newest `MES.FVN_LotLayoutSiteReadiness` row of the Site to have both `Db57LocalConfigReady` and `LegacyConsumersMigrated` = 1. Write it with `MES.usp_FVN_LotLayoutReadiness_Set @SiteCode,@Db57LocalConfigReady,@LegacyConsumersMigrated,@Actor,@Note`. The table is append-only. Set the flags only after `05_MES/Db57/DB57_LotNoLayoutLocalConfig.sql` is applied on DB57, the layouts are imported there and the remaining fixed-offset consumers are migrated.
 - **Site seed**: `MES.usp_FVN_LotNoLayout_SeedSiteV1 @SiteCode,@Actor` creates the V1 baseline (WIP/FG generated, RAW/PACK external, `EffectiveFrom` 1900-01-01) for a Site that has no layout of a LotType. Publish forbids today/past dates, so a Site created after 163 could not create LOTs without it.
+
+## LOT-layout consumer migration audit (C#)
+
+The following consumers have been moved from fixed V1 offsets to the active layout bridge on branch `fix/customer-label-scan-routing`:
+
+| Consumer | Change |
+|---|---|
+| `QRCodeParser.ParseQRCode` | Preserves printed token in `RawLotNoSL` / `RawQr`; sets `LotNo` to the layout-resolved canonical LOT. V1-only fallback is allowed only when no catalog is installed. |
+| `QRCodeWorkflowAdapter` | Both receiving and delivery requests consume parser-normalized `qr.LotNo`; the printed QR remains in `QrData`. |
+| `QRCodeParser.ParseTachLotQr` | Removes the 27-character branch; strips only a quantity suffix proven by the QR quantity field, otherwise rejects. |
+| `PhieuRepository` | Selected LOT keys, FIFO grouping and Gear extraction use `LotNoLayoutAmbient`; FIFO no longer groups by SQL `LEFT(LOT,20)` / Gear offset 12. |
+| `StockTPRepository` | Exact stock lookup uses the resolved canonical LOT length and the layout genealogy key for legacy-prefix compatibility. |
+| `YMVNDOCQRCODE.cs`, `GIAOHANGYMN.cs`, `YAMAHAQRCDE_SP.cs` | Active layout is preferred for genealogy key and Gear; the YMVN stock Gear filter now resolves each LOT in C# rather than filtering by fixed SQL substring offsets. |
+
+The compatibility bridge falls back to V1 only when no layout catalog is available. If a catalog exists and a generated LOT cannot be resolved, it fails closed rather than silently applying V1 offsets.
+
+**Readiness is not yet granted.** Do not set `LegacyConsumersMigrated=1` and do not publish V2 until the remaining repository-wide fixed-offset audit, Windows build, QC tests, catalog-backed V2 tests, SQL Server integration tests, DB57-local configuration, and production UI scan/print round-trip have all passed. In particular, audit the other scan/stock/report paths (including `TemFccParseResult`, `FormGhepLotThuCong`, `DocQRScanEngine`, `FifoSessionState`, and `StockHistoryRepository`) before setting the readiness flag.
 - **Layout assignment trigger**: when `ManufacturedDate` is NULL, WIP/FG LOTs use the DATE written in the LOT (YYMMDD) instead of today, so a late-entered old LOT is not bound to a newer layout. RAW/PACK keep today.
 - **DB57 export**: `MES.usp_FVN_LotNoLayout_ExportForDb57 @SiteCode` returns PUBLISHED and RETIRED layouts + segments with `MES.ufn_FVN_LotNoLayout_Checksum` (SHA2_256 over the canonical text). DB57 imports through `dbo.usp_PCTP_LotNoLayoutLocal_Import`, recomputes the checksum and refuses a changed definition or a mismatch. `dbo.usp_PCTP_LotNoLayoutLocal_Assert @LayoutId` makes a DB57 procedure fail on an unknown layout instead of guessing offsets. Nothing on DB57 reads MES.
 - `MES.ufn_FVN_LotNo_IsWellFormed(@LayoutId,@LotNo)`: exact-length check (the inline reader still truncates silently). Used by the diagnostic; writers are unchanged.
