@@ -504,6 +504,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private string NormalizeLotFCC(string lotSl, string maHang)
         {
             string idPadded = _repo.GetIdMaHangPadded(maHang);
+            bool layoutConfigured = LotNoLayoutAmbient.Current != null && LotNoLayoutAmbient.Current.Count > 0;
             string[] ghep = lotSl.Split(',');
             if (ghep.Length > 1)
             {
@@ -511,9 +512,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 foreach (var g in ghep)
                 {
                     string[] lotSlPart = g.Split('-');
-                    string lot = lotSlPart[0];
+                    string lot = lotSlPart[0].Trim();
                     string sl = lotSlPart.Length > 1 ? lotSlPart[1] : "0";
-                    if (lot.Length < LotCodeHelper.LEN_HEAD_FIXED)
+                    if (layoutConfigured)
+                    {
+                        LotScanResolution resolved;
+                        if (!LotNoLayoutAmbient.TryResolve(lot, out resolved))
+                            throw new FormatException("LOT ghép không khớp Layout LOT đang hiệu lực: " + lot);
+                        resultParts.Add(resolved.LotNo + "-" + sl);
+                    }
+                    else if (lot.Length < LotCodeHelper.LEN_HEAD_FIXED)
                     {
                         if (lot.Length == 12) { resultParts.Add(lot + "-" + sl); continue; }
                         lot = LotCodeHelper.BuildLegacyShortLot(lot, idPadded);
@@ -522,6 +530,13 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     else resultParts.Add(LotCodeHelper.StripCounterAndQty(lot) + "-" + sl);
                 }
                 return string.Join(",", resultParts);
+            }
+            if (layoutConfigured)
+            {
+                LotScanResolution resolved;
+                if (!LotNoLayoutAmbient.TryResolve(lotSl, out resolved))
+                    throw new FormatException("LOT không khớp Layout LOT đang hiệu lực: " + lotSl);
+                return resolved.LotNo;
             }
             if (lotSl.Length < LotCodeHelper.LEN_HEAD_FIXED) return LotCodeHelper.BuildLegacyShortLot(lotSl, idPadded);
             return LotCodeHelper.StripCounterAndQty(lotSl);
@@ -539,7 +554,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string[] ghep = lotSl.Split(',');
             if (ghep.Length > 1) return lotSl;
             string gearRaw = configuredGear;
-            if (gearRaw == null) gearRaw = LotCodeHelper.GetGearPart(lotSl);
+            if (gearRaw == null) gearRaw = LotNoLayoutAmbient.GetGearCode(lotSl);
             if (!string.IsNullOrEmpty(gearRaw))
                 gear = int.TryParse(gearRaw, out int gearCode) ? _repo.GetGearName(gearCode) : _repo.GetGearName(gearRaw);
             return lotSl.Length >= LotCodeHelper.LEN_HEAD_FIXED ? LotCodeHelper.StripCounterAndQty(lotSl) : lotSl;
