@@ -1,6 +1,6 @@
 # Kiểm kê consumer LOT dùng offset cố định (V1)
 
-Cơ sở: commit `d23ae4225f42564a6736b3017b420166c97b36a0`. Kiểm kê bằng đọc mã và grep, **chưa** build Windows,
+Cơ sở: commit `1383a81f2febedd6d299c3b73bba8a54febc4e4c` (branch `fix/customer-label-scan-routing`, 2026-12-03). Kiểm kê bằng đọc mã và grep, **chưa** build Windows,
 chưa chạy QC đầy đủ, chưa chạy SQL Server. Danh sách này là điều kiện để đặt `LegacyConsumersMigrated = 1`
 (xem `SQL/FVN_PCTP/05_MES/Migrations/README.md`, cổng `THROW 55762`).
 
@@ -36,7 +36,7 @@ Guard chống tái phát: `PCTP.QC.Tests/LotFixedOffsetRegressionGuardTests.cs` 
 | `YAMAHAQRCDE_SP` ~dòng 452-460 (`Substring(6, 5)`, `Substring(11, 2)`) | Áp lên **khóa phả hệ** đã chuẩn hóa (luôn DATE6+ITEM5+SHIFT1+GEAR1), nên đúng cho cả layout dời Gear; chỉ sai nếu độ dài segment DATE/ITEM/SHIFT/GEAR thay đổi | Ghi chú rủi ro; thêm test khi có layout đổi độ dài |
 | `YMVNDOCQRCODE` nhánh `LOTSLFCC.Length == 26` | Chỉ chạy khi chưa có catalog; `int.Parse(LOT.Substring(6, 5))` là validation ngầm | Xóa khi V2 publish, hoặc thay bằng `LotContext` |
 | `DocQRScanEngine.NormalizeLotFCC_HTN`, nhánh `!layoutConfigured` | Gọi `StripCounterAndQty(string)` (V1 fallback) | Chuyển sang `LotContext.ToLotKey` |
-| `ClassifyLotKey` / `LotKeyKind.Full20` | Tên và ngưỡng `>= 20` gây hiểu nhầm với LOT dài hơn 20 | Đổi tên hoặc ghi chú; callers đã resolve qua layout trước |
+| `ClassifyLotKey` / `LotKeyKind.Full20` | `Full20` là tên enum tương thích cũ, không phải độ dài canonical LOT. Ngưỡng `>= 20` chỉ phân loại nhóm đầu vào; `GetFullKey` ưu tiên Layout catalog và có thể trả 22/28/... ký tự. | Đã bổ sung chú thích rõ trong enum, `ClassifyLotKey`, `GetSearchKey` và caller `StockTPRepository`; chưa đổi tên public enum để tránh phá caller chưa kiểm kê. |
 | SQL: `LegacyCandidates/QR/Usp_Qrcode_gheplot.sql` (`LEFT(LOT, 20)`) | Chưa nằm trong chuỗi migration, vẫn khóa 20 | Quyết định bỏ hay migrate trước khi dùng |
 | SQL: migration 095, 100, 106, 119, 129 (`KeyLen` 20/13, `LEFT(...,20)`) | Migration lịch sử; chưa xác minh có bị 163-169 thay thế | Kiểm tra `OBJECT_DEFINITION` trên DB thật sau khi chạy 163-169 |
 
