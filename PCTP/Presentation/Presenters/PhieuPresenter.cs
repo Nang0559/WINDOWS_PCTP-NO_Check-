@@ -434,10 +434,19 @@ namespace PCTP.Presentation.Presenters
         {
             // Session mode: the legacy TMP/IFS tables are not populated, so derive ghép LOT from the session itself.
             DeliverySessionContext session = _c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView;
-            DataTable dt = _c.IsDeliverySessionBound && session != null
+            bool sessionMode = _c.IsDeliverySessionBound && session != null;
+            DataTable dt = sessionMode
                 ? _c.PhieuSvc.LoadDeliverySessionGhepLot(session)
                 : _c.PhieuSvc.LoadGhepLot();
-            _c.UiContext.Post(_ => _v.BindGhepLot(dt), null);
+            bool empty = dt == null || dt.Rows.Count == 0;
+            _c.UiContext.Post(_ =>
+            {
+                _v.BindGhepLot(dt ?? new DataTable());
+                if (empty)   // trước đây im lặng: người dùng không biết đã kiểm tra xong hay chưa chạy
+                    _v.ShowInfo(sessionMode
+                        ? "Không có dòng nào cần ghép LOT trong session này (chưa quét tem, hoặc mỗi dòng chỉ dùng 1 LOT)."
+                        : "Không có LOT cần ghép.");
+            }, null);
         }, "Đang kiểm tra ghép LOT...");
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
         private void OnHoanThanh(object sender, EventArgs e)

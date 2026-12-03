@@ -282,7 +282,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (lots.IndexOf(',') < 0) continue; // chỉ dòng ghép từ nhiều LOT
                 DataRow r = result.NewRow();
                 r["MH"] = readModel.Columns.Contains("CustomerPartNo") ? Convert.ToString(row["CustomerPartNo"]) : string.Empty;
-                r["GG"] = readModel.Columns.Contains("DeliveryHour") && !row.IsNull("DeliveryHour") ? Convert.ToString(row["DeliveryHour"]) : string.Empty;
+                // "'06'" / "06H" -> "06": GetSelectedGhepLotRows đọc cột này bằng int.TryParse (lỗi => giờ 0 trên phiếu in ghép LOT).
+                r["GG"] = readModel.Columns.Contains("DeliveryHour") && !row.IsNull("DeliveryHour")
+                    ? Convert.ToString(row["DeliveryHour"]).Replace("'", string.Empty).Replace("H", string.Empty).Replace("h", string.Empty).Trim()
+                    : string.Empty;
                 r["LG"] = lots;
                 result.Rows.Add(r);
             }
