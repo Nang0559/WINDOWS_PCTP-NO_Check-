@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using PCTP.Common;
+using Xunit;
+
+namespace PCTP.QC.Tests
+{
+    public sealed class LotNoLayoutReaderTests
+    {
+        private static LotNoLayout V1()
+        {
+            return new LotNoLayout
+            {
+                LayoutId = 101,
+                SiteCode = "SWARM",
+                LotType = "WIP",
+                VersionNo = 1,
+                LayoutMode = "GENERATED",
+                EffectiveFrom = new DateTime(1900, 1, 1),
+                MaxLotLength = 60,
+                Segments = new List<LotNoLayoutSegment>
+                {
+                    new LotNoLayoutSegment { SequenceNo=1, SegmentCode="DATE", Length=6, ValueSource="PRODUCTION_DATE", IsRequired=true },
+                    new LotNoLayoutSegment { SequenceNo=2, SegmentCode="ITEM", Length=5, ValueSource="ITEM_ID5", IsRequired=true },
+                    new LotNoLayoutSegment { SequenceNo=3, SegmentCode="SHIFT", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=1", IsRequired=true },
+                    new LotNoLayoutSegment { SequenceNo=4, SegmentCode="GEAR", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=2", IsRequired=true },
+                    new LotNoLayoutSegment { SequenceNo=5, SegmentCode="LINE", Length=3, ValueSource="PRODUCTION_LINE_CODE", IsRequired=true },
+                    new LotNoLayoutSegment { SequenceNo=6, SegmentCode="MACHINE", Length=4, ValueSource="MACHINE_CODE4", IsRequired=true }
+                }
+            };
+        }
+
+        [Fact]
+        public void V1_reads_exactly_the_legacy_20_character_offsets()
+        {
+            var parts = LotNoLayoutReader.Read(V1(), "26080700748100851600");
+            Assert.Equal("260807", parts.DateCode);
+            Assert.Equal("00748", parts.ItemCode);
+            Assert.Equal("1", parts.ShiftCode);
+            Assert.Equal("0", parts.GearCode);
+            Assert.Equal("085", parts.LineCode);
+            Assert.Equal("1600", parts.MachineCode);
+        }
+
+        [Fact]
+        public void Moving_gear_changes_all_following_offsets_without_changing_reader_code()
+        {
+            var layout = V1();
+            layout.LayoutId = 102;
+            layout.Segments = new List<LotNoLayoutSegment>
+            {
+                new LotNoLayoutSegment { SequenceNo=1, SegmentCode="DATE", Length=6, ValueSource="PRODUCTION_DATE", IsRequired=true },
+                new LotNoLayoutSegment { SequenceNo=2, SegmentCode="ITEM", Length=5, ValueSource="ITEM_ID5", IsRequired=true },
+                new LotNoLayoutSegment { SequenceNo=3, SegmentCode="GEAR", Length=1, ValueSource="GEAR_CODE", IsRequired=true },
+                new LotNoLayoutSegment { SequenceNo=4, SegmentCode="SHIFT", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=1", IsRequired=true },
+                new LotNoLayoutSegment { SequenceNo=5, SegmentCode="LINE", Length=3, ValueSource="PRODUCTION_LINE_CODE", IsRequired=true },
+                new LotNoLayoutSegment { SequenceNo=6, SegmentCode="MACHINE", Length=4, ValueSource="MACHINE_CODE4", IsRequired=true }
+            };
+
+            var parts = LotNoLayoutReader.Read(layout, "26080700748010851600");
+            Assert.Equal("0", parts.GearCode);
+            Assert.Equal("1", parts.ShiftCode);
+            Assert.Equal("085", parts.LineCode);
+            Assert.Equal("1600", parts.MachineCode);
+        }
+
+        [Fact]
+        public void Appended_plant_segment_and_label_suffix_are_parsed_by_layout_and_tail()
+        {
+            var layout = V1();
+            layout.LayoutId = 103;
+            layout.Segments.Add(new LotNoLayoutSegment
+            {
+                SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true
+            });
+
+            string lotNo = "26080700748100851600VN";
+            var parts = LotNoLayoutReader.Read(layout, lotNo);
+            Assert.Equal("VN", parts.PlantCode);
+
+            string parsedLot, counter, quantity;
+            Assert.True(LotNoLayoutReader.TryStripLabelSuffix(lotNo + "00120024", layout,
+                out parsedLot, out counter, out quantity));
+            Assert.Equal(lotNo, parsedLot);
+            Assert.Equal("0012", counter);
+            Assert.Equal("0024", quantity);
+        }
+
+        [Fact]
+        public void External_supplier_lot_is_preserved_without_production_date_assumption()
+        {
+            var layout = new LotNoLayout
+            {
+                LayoutId = 104, SiteCode = "SWARM", LotType = "RAW", VersionNo = 1,
+                LayoutMode = "EXTERNAL", EffectiveFrom = new DateTime(1900, 1, 1), MaxLotLength = 120,
+                Segments = new List<LotNoLayoutSegment>
+                {
+                    new LotNoLayoutSegment { SequenceNo=1, SegmentCode="EXTERNAL", Length=0, ValueSource="ORIGINAL_LOT", IsRequired=true }
+                }
+            };
+
+            var parts = LotNoLayoutReader.Read(layout, "SUPPLIER-LOT-20261203-A");
+            Assert.Equal("SUPPLIER-LOT-20261203-A", parts.ExternalLotNo);
+            Assert.Equal(string.Empty, parts.GearCode);
+        }
+
+        [Fact]
+        public void Generated_layout_requires_date_first_and_exactly_one_gear()
+        {
+            var layout = V1();
+            layout.Segments.RemoveAt(3);
+            Assert.Throws<InvalidOperationException>(() => layout.Validate());
+        }
+    }
+}
