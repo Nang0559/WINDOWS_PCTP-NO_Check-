@@ -1,5 +1,6 @@
 using System;
 using System.Data;
+using Newtonsoft.Json.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -21,6 +22,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             Add(result, "MAHANG", typeof(string));
             Add(result, "TENHANG", typeof(string));
             Add(result, "DVT", typeof(string));
+            Add(result, "DV", typeof(string)); // the HVN grid column "Đơn Vị" binds to DV
+            Add(result, "CUA", typeof(string));
+            Add(result, "TRUYEN", typeof(string));
+            Add(result, "GEAR", typeof(string));
+            Add(result, "XE", typeof(string));
+            Add(result, "HOP", typeof(string));
             Add(result, "SOLUONG", typeof(decimal));
             Add(result, "LOT", typeof(string));
             Add(result, "STATUS", typeof(string));
@@ -62,7 +69,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 target["GIOGIAO"] = Text(source, "DeliveryHour");
                 target["MAHANG"] = Text(source, "CustomerPartNo");
                 target["TENHANG"] = Text(source, "Description");
-                target["DVT"] = Text(source, "Uom");
+                string uom = Text(source, "Uom");
+                JObject payload = ParsePayload(Text(source, "SourcePayload"));
+                target["DVT"] = uom;
+                target["DV"] = uom.Length > 0 ? uom : PayloadText(payload, "DV");
+                target["CUA"] = PayloadText(payload, "CUA");
+                target["TRUYEN"] = PayloadText(payload, "TRUYEN");
+                target["GEAR"] = PayloadText(payload, "GEAR");
+                target["XE"] = PayloadText(payload, "XE");
+                target["HOP"] = PayloadText(payload, "HOP");
                 target["SOLUONG"] = required;
                 target["LOT"] = lot;
                 target["STATUS"] = shortage <= 0m ? "OK" : "CHƯA ĐỦ LOT";
@@ -87,6 +102,27 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (result.Rows.Count == 0)
                 throw new InvalidOperationException("Delivery Session không có dòng đơn hợp lệ để hiển thị.");
             return result;
+        }
+
+        // SourcePayload is optional: sessions created before migration 170 / this mapper simply show blanks.
+        private static JObject ParsePayload(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try { return JObject.Parse(json); }
+            catch (Newtonsoft.Json.JsonException) { return null; }
+        }
+
+        private static string PayloadText(JObject payload, string key)
+        {
+            if (payload == null) return string.Empty;
+            foreach (JProperty property in payload.Properties())
+            {
+                if (!string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase)) continue;
+                return property.Value == null || property.Value.Type == JTokenType.Null
+                    ? string.Empty
+                    : Convert.ToString(property.Value, System.Globalization.CultureInfo.InvariantCulture).Trim();
+            }
+            return string.Empty;
         }
 
         private static void Require(DataTable table, params string[] columns)

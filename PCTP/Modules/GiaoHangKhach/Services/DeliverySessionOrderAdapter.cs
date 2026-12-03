@@ -86,6 +86,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 orderSource, sessionDate, deliveryHour, actor, lines);
         }
 
+        /// <summary>Legacy grid columns preserved in SourcePayload for the session View grid.</summary>
+        public static readonly string[] DisplayPayloadColumns = { "CUA", "TRUYEN", "XE", "HOP", "GEAR", "DV" };
+
         private static object SerializeOrderReferencePayload(DataRow row)
         {
             if (row == null || row.Table == null) return DBNull.Value;
@@ -94,8 +97,14 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             {
                 string normalized = (column.ColumnName ?? string.Empty).Replace("_", string.Empty)
                     .Replace("-", string.Empty).Trim().ToUpperInvariant();
-                if (!(normalized.Contains("PO") || normalized.Contains("ORDER")
-                    || normalized.Contains("DONHANG") || normalized.Contains("SOPHIEU")))
+                bool isOrderRef = normalized.Contains("PO") || normalized.Contains("ORDER")
+                    || normalized.Contains("DONHANG") || normalized.Contains("SOPHIEU");
+                // Display-only columns of the legacy delivery grid (Cửa/Truyền/Xe/Hộp/Gear/ĐV).
+                // The session line table has no dedicated columns for them, so they travel in
+                // SourcePayload and SessionViewGridMapper reads them back for the View grid.
+                // None of these keys is a PO/order key, so migration 162 PO_PART matching ignores them.
+                bool isDisplayField = Array.IndexOf(DisplayPayloadColumns, normalized) >= 0;
+                if (!(isOrderRef || isDisplayField))
                     continue;
                 object value = row[column];
                 if (value == null || value == DBNull.Value) continue;
