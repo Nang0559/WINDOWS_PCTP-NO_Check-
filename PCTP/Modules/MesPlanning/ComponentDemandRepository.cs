@@ -103,6 +103,47 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
+        public DataTable GetHandlingUnitForIssue(string site,string qrPayload)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_ResolveHandlingUnit",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@QrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable PrintHandoverSlip(string site,string issueNo)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_PrintHandoverSlip",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_PostHandlingUnit",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
+                cmd.Parameters.Add("@ComponentDemandLineId",SqlDbType.BigInt).Value=demandLineId;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@FromSlotId",SqlDbType.Int).Value=fromSlot;
+                cmd.Parameters.Add("@ToSlotId",SqlDbType.Int).Value=toSlot;
+                var p=cmd.Parameters.Add("@Quantity",SqlDbType.Decimal); p.Precision=19;p.Scale=6;p.Value=qty;
+                cmd.Parameters.Add("@IssuedBy",SqlDbType.NVarChar,100).Value=user;
+                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=key;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+
         public DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string key)
         {
             using(var cn=new SqlConnection(_cs))
