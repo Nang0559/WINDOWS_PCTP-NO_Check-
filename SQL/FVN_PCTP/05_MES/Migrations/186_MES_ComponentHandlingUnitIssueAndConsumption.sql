@@ -69,7 +69,11 @@ BEGIN
     CONSTRAINT FK_FVN_HU_MaterialEvent_Txn FOREIGN KEY(InventoryTransactionId) REFERENCES MES.FVN_InventoryTransaction(InventoryTransactionId),
     CONSTRAINT FK_FVN_HU_MaterialEvent_ProductionLot FOREIGN KEY(ProductionLotId) REFERENCES MES.FVN_ProductionLot(ProductionLotId),
     CONSTRAINT CK_FVN_HU_MaterialEvent_Type CHECK(EventType IN('ISSUE_TO_WIP','CONSUME_FROM_WIP','OPENING_WIP')),
-    CONSTRAINT CK_FVN_HU_MaterialEvent_Txn CHECK((EventType='OPENING_WIP' AND InventoryTransactionId IS NULL AND ComponentIssueLineId IS NULL AND MaterialExecutionEventId IS NULL) OR (EventType<>'OPENING_WIP' AND InventoryTransactionId IS NOT NULL)),
+    CONSTRAINT CK_FVN_HU_MaterialEvent_Reference CHECK(
+      (EventType='ISSUE_TO_WIP' AND InventoryTransactionId IS NOT NULL AND ComponentIssueLineId IS NOT NULL AND MaterialExecutionEventId IS NULL)
+      OR (EventType='CONSUME_FROM_WIP' AND InventoryTransactionId IS NOT NULL AND ComponentIssueLineId IS NULL AND MaterialExecutionEventId IS NOT NULL)
+      OR (EventType='OPENING_WIP' AND InventoryTransactionId IS NULL AND ComponentIssueLineId IS NULL AND MaterialExecutionEventId IS NULL)
+    ),
     CONSTRAINT CK_FVN_HU_MaterialEvent_Qty CHECK(Quantity>0)
    );
    CREATE INDEX IX_FVN_HU_MaterialEvent_HU
