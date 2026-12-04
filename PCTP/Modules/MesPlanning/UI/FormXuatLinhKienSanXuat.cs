@@ -833,8 +833,8 @@ namespace PCTP.Modules.MesPlanning.UI
                             DataRow h = rows.Rows[0];
                             args.Graphics.DrawString("PHIẾU BÀN GIAO LINH KIỆN 20-PART → 30-WIP", title, Brushes.Black, 35, y);
                             y += 30;
-                            args.Graphics.DrawString("Phiếu: " + _issueNo.Text + "    Phiếu yêu cầu: " + _info.RequestNo +
-                                "    Site: " + _info.SiteCode, bold, Brushes.Black, 35, y);
+                            args.Graphics.DrawString("Phiếu bàn giao: " + _issueNo.Text + "    Phiếu yêu cầu / cấp bù: " +
+                                Convert.ToString(h["RequestNos"]) + "    Site: " + _info.SiteCode, bold, Brushes.Black, 35, y);
                             y += 20;
                             args.Graphics.DrawString("Kế hoạch: " + Convert.ToString(h["PlanNo"]) +
                                 "    Thành phẩm: " + Convert.ToString(h["ProductPartNo"]) +
