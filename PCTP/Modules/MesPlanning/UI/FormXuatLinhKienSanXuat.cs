@@ -273,6 +273,7 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("Status", typeof(string));      // OK / WARN / ERR / DONE / FAILED
             t.Columns.Add("LotNo", typeof(string));
             t.Columns.Add("ContainerCode", typeof(string));
+            t.Columns.Add("FromSlotDisplay", typeof(string));
             t.Columns.Add("HandlingUnitQrPayload", typeof(string));
             t.Columns.Add("HandlingUnitId", typeof(long));
             t.Columns.Add("PartNo", typeof(string));
@@ -300,6 +301,7 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("IssueQty", typeof(decimal));
             t.Columns.Add("LotNo", typeof(string));
             t.Columns.Add("ContainerCode", typeof(string));
+            t.Columns.Add("FromSlotDisplay", typeof(string));
             t.Columns.Add("HandlingUnitQrPayload", typeof(string));
             t.Columns.Add("LotQty", typeof(decimal));
             t.Columns.Add("Diff", typeof(decimal));
@@ -421,6 +423,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 r["LotNo"] = Txt(lot, "LotNo");
                 r["ContainerCode"] = Txt(lot, "ContainerCode");
+                r["FromSlotDisplay"] = Txt(lot, "FromSlotDisplay");
                 r["HandlingUnitQrPayload"] = Txt(lot, "HandlingUnitQrPayload");
                 r["LotQty"] = Dec(lot, "PlanQty");
                 if (!first) r["IssueDate"] = today;
@@ -436,7 +439,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "PartNo", "Mã linh kiện" }, { "PartDescription", "Tên linh kiện" }, { "UomCode", "Đvt" },
                 { "RequestDate", "Ngày yêu cầu" }, { "RequestQty", "SL yêu cầu" }, { "IssueDate", "Ngày xuất" },
-                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT linh kiện" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
+                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT linh kiện" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (_view.Columns[captions[i, 0]] != null) _view.Columns[captions[i, 0]].Caption = captions[i, 1];
@@ -457,6 +460,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_view.Columns["PartNo"] != null) _view.Columns["PartNo"].Width = 170;
             if (_view.Columns["PartDescription"] != null) _view.Columns["PartDescription"].Width = 230;
             if (_view.Columns["ContainerCode"] != null) _view.Columns["ContainerCode"].Width = 150;
+            if (_view.Columns["FromSlotDisplay"] != null) _view.Columns["FromSlotDisplay"].Width = 240;
             if (_view.Columns["LotNo"] != null) _view.Columns["LotNo"].Width = 190;
             if (_view.Columns["HandlingUnitQrPayload"] != null) _view.Columns["HandlingUnitQrPayload"].Visible = false;
             if (_view.Columns["Note"] != null) _view.Columns["Note"].Width = 420;
@@ -557,6 +561,7 @@ namespace PCTP.Modules.MesPlanning.UI
             row["Status"] = status;
             row["LotNo"] = r.LotNo;
             row["ContainerCode"] = r.ContainerCode;
+            row["FromSlotDisplay"] = r.FromSlotDisplay;
             row["HandlingUnitQrPayload"] = r.HandlingUnitQrPayload;
             row["HandlingUnitId"] = r.HandlingUnitId;
             row["PartNo"] = r.PartNo;
@@ -640,6 +645,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     HandlingUnitId = Lng(carton, "HandlingUnitId"),
                     HandlingUnitQrPayload = raw,
                     ContainerCode = containerCode,
+                    FromSlotDisplay = Txt(carton, "SourceDisplay"),
                     Message = planned < remaining
                         ? "Thùng cấp " + planned.ToString("N3") + "; dòng yêu cầu còn " + remaining.ToString("N3") + "."
                         : "Thùng hợp lệ, sẵn sàng giao."
@@ -811,7 +817,7 @@ namespace PCTP.Modules.MesPlanning.UI
                                 string line = (index + 1).ToString() + " | " + Convert.ToString(r["ContainerCode"]) +
                                     " | " + Convert.ToString(r["PartNo"]) + " | " + Convert.ToString(r["LotNo"]) +
                                     " | " + Convert.ToDecimal(r["DeliveredQty"]).ToString("N3") +
-                                    " | " + Convert.ToString(r["FromSlotId"]) + " → " + Convert.ToString(r["ToSlotId"]) +
+                                    " | " + Convert.ToString(r["FromSlotDisplay"]) + " → " + Convert.ToString(r["ToSlotDisplay"]) +
                                     " | " + Convert.ToString(r["DeliveredBy"]) +
                                     " | " + Convert.ToDateTime(r["DeliveredAtUtc"]).ToString("dd/MM HH:mm");
                                 args.Graphics.DrawString(line, normal, Brushes.Black, 35, y);
