@@ -109,16 +109,25 @@ namespace PCTP.Modules.MesPlanning
         public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor)
         {
+            return ConsumeMaterialByQr(orderMaterialId, productionLotId, qrRawValue, fromSlotId,
+                quantity, actor, Guid.NewGuid().ToString("N"));
+        }
+
+        public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
+            int fromSlotId, decimal quantity, string actor, string idempotencyKey)
+        {
             actor = AuthorizationGuard.ActorCode;
             DemandProductionScope("CONFIRM", _repository.GetLotSiteCode(productionLotId), _repository.GetLotDepartmentCode(productionLotId));
             string qr = (qrRawValue ?? string.Empty).Trim();
             if (orderMaterialId <= 0 || productionLotId <= 0 || fromSlotId <= 0 || quantity <= 0 ||
                 string.IsNullOrWhiteSpace(actor))
-                throw new ArgumentException("Thông tin tiêu hao LOT linh kiện không hợp lệ.");
+                throw new ArgumentException("Thông tin tiêu hao thùng linh kiện không hợp lệ.");
             if (!qr.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase) || qr.Length > 120)
                 throw new ArgumentException("Sản xuất phải quét QR định danh thùng FVN-HU để ghi nhận tiêu hao theo từng thùng.");
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 180)
+                throw new ArgumentException("IdempotencyKey tiêu hao không hợp lệ.");
             return _repository.ConsumeMaterialByQr(orderMaterialId, productionLotId, qr,
-                fromSlotId, quantity, actor.Trim(), Guid.NewGuid().ToString("N"));
+                fromSlotId, quantity, actor.Trim(), idempotencyKey.Trim());
         }
 
         public DataTable ConsumeMaterial(long orderMaterialId, long productionLotId, long materialLotId,
