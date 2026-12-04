@@ -416,6 +416,11 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Found int=0;
     SELECT i.ComponentIssueId,i.IssueNo,i.SiteCode,i.ComponentDemandId,
+           STUFF((SELECT N'', ''+r.RequestNo
+                  FROM MES.FVN_ComponentRequest r
+                  WHERE r.ComponentDemandId=i.ComponentDemandId
+                  ORDER BY r.RequestedAtUtc,r.ComponentRequestId
+                  FOR XML PATH(N''''),TYPE).value(N''.'',N''nvarchar(max)''),1,2,N'''') AS RequestNos,
            h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
            i.IssuedAtUtc,i.IssuedBy,
            il.ComponentIssueLineId,il.ComponentDemandLineId,il.PartNo,
