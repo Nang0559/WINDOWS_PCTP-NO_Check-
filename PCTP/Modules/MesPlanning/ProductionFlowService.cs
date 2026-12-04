@@ -29,6 +29,17 @@ namespace PCTP.Modules.MesPlanning
             return _repository.GetChangeVersion();
         }
 
+        public DataTable GetComponentDemandLines(string siteCode, long productionPlanLineId)
+        {
+            siteCode = (siteCode ?? string.Empty).Trim();
+            if (siteCode.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
+            if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
+            // Cùng phạm vi phòng ban với dashboard; ID dòng kế hoạch chỉ lấy từ các dòng dashboard đã được lọc theo phạm vi này.
+            BuildDepartmentScope(session, siteCode);
+            return _repository.GetComponentDemandLines(productionPlanLineId);
+        }
+
         public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate)
         {
             siteCode = (siteCode ?? string.Empty).Trim();

@@ -50,6 +50,12 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly Timer _refreshTimer = new Timer();
         private DataTable _data = new DataTable();
         private long _lastChangeVersion = -1;
+        // Chi tiết linh kiện (BOM) của dòng đang chọn: cần bao nhiêu, đã cấp, còn thiếu bao nhiêu.
+        private readonly DevExpress.XtraGrid.GridControl _bomGrid = new DevExpress.XtraGrid.GridControl();
+        private readonly GridView _bomView = new GridView();
+        private readonly LabelControl _bomCaption = new LabelControl();
+        private long _bomLoadedLineId;
+        private long _bomRequestId;
 
         public long SelectedPlanLineId { get; private set; }
 
@@ -223,7 +229,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _filterChip.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
             filterBar.Controls.Add(_filterChip);
             filterBar.Controls.Add(_filterMenu);
+            var bomPanel = BuildBomPanel();
+            var bomSplitter = new SplitterControl { Dock = DockStyle.Bottom, Height = 6 };
             gridHost.Controls.Add(_taskGrid);
+            gridHost.Controls.Add(bomSplitter);
+            gridHost.Controls.Add(bomPanel);
             gridHost.Controls.Add(filterBar);
             _taskGrid.View.OptionsView.ShowFooter = true;
 
@@ -236,6 +246,140 @@ namespace PCTP.Modules.MesPlanning.UI
             Controls.Add(root);
             Controls.Add(_statusBar);
             UpdateFilterChip();
+        }
+
+        private Control BuildBomPanel()
+        {
+            var panel = new PanelControl { Dock = DockStyle.Bottom, Height = 230, BorderStyle = BorderStyles.NoBorder };
+            _bomCaption.Dock = DockStyle.Top;
+            _bomCaption.AutoSizeMode = LabelAutoSizeMode.None;
+            _bomCaption.Height = 26;
+            _bomCaption.Padding = new Padding(8, 4, 0, 0);
+            _bomCaption.Appearance.Font = new Font(_bomCaption.Appearance.Font, FontStyle.Bold);
+            _bomCaption.Text = "Chi tiết linh kiện theo BOM: chọn một dòng để xem";
+            _bomGrid.Dock = DockStyle.Fill;
+            _bomGrid.MainView = _bomView;
+            _bomGrid.ViewCollection.Add(_bomView);
+            _bomView.GridControl = _bomGrid;
+            _bomView.OptionsBehavior.Editable = false;
+            _bomView.OptionsView.ShowGroupPanel = false;
+            _bomView.OptionsView.ColumnAutoWidth = false;
+            _bomView.OptionsView.ShowFooter = true;
+            _bomView.CustomDrawEmptyForeground += (s, e) =>
+            {
+                string text = _bomEmptyMessage ?? string.Empty;
+                if (text.Length == 0) return;
+                e.Graphics.DrawString(text, e.Appearance.Font, Brushes.DimGray, new PointF(e.Bounds.Left + 10, e.Bounds.Top + 10));
+            };
+            _bomView.RowCellStyle += (s, e) =>
+            {
+                if (e.Column.FieldName != "OutstandingQty") return;
+                var row = _bomView.GetDataRow(e.RowHandle);
+                if (row != null && SafeDecimal(row["OutstandingQty"]) > 0m)
+                {
+                    e.Appearance.BackColor = Color.FromArgb(255, 226, 214);
+                    e.Appearance.ForeColor = Color.FromArgb(160, 40, 20);
+                    e.Appearance.Font = new Font(e.Appearance.Font, FontStyle.Bold);
+                }
+            };
+            panel.Controls.Add(_bomGrid);
+            panel.Controls.Add(_bomCaption);
+            return panel;
+        }
+
+        private string _bomEmptyMessage = "Chọn một dòng ở trên để xem linh kiện BOM.";
+
+        private void ConfigureBomColumns()
+        {
+            var captions = new System.Collections.Generic.Dictionary<string, string>
+            {
+                { "ComponentPartNo", "Mã linh kiện" }, { "ComponentDescription", "Tên linh kiện" },
+                { "OperationNo", "Công đoạn" }, { "SourceAreaCode", "Khu vực nguồn" }, { "SupplyMode", "Nguồn cấp" },
+                { "RequiredQty", "Định mức BOM" }, { "PartAvailableQty", "Tồn kho PART" },
+                { "NetRequiredQty", "Cần cấp" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn thiếu" },
+                { "UomCode", "ĐVT" }
+            };
+            string[] qty = { "RequiredQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty" };
+            foreach (DevExpress.XtraGrid.Columns.GridColumn col in _bomView.Columns)
+            {
+                string caption;
+                if (!captions.TryGetValue(col.FieldName, out caption))
+                {
+                    col.Visible = false; // ComponentDemandId, ComponentDemandLineId, DemandStatus...
+                    continue;
+                }
+                col.Caption = caption;
+                col.Visible = true;
+                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : 100;
+                if (Array.IndexOf(qty, col.FieldName) >= 0)
+                {
+                    col.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+                    col.DisplayFormat.FormatString = "#,##0.####";
+                    col.SummaryItem.SummaryType = DevExpress.Data.SummaryItemType.Sum;
+                    col.SummaryItem.DisplayFormat = "{0:#,##0.####}";
+                }
+            }
+            string[] order = { "ComponentPartNo", "ComponentDescription", "OperationNo", "RequiredQty", "PartAvailableQty",
+                "NetRequiredQty", "IssuedQty", "OutstandingQty", "UomCode", "SupplyMode", "SourceAreaCode" };
+            int index = 0;
+            foreach (var name in order)
+            {
+                var col = _bomView.Columns[name];
+                if (col != null) col.VisibleIndex = index++;
+            }
+        }
+
+        private void LoadBomForFocusedRow()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || !_data.Columns.Contains("ProductionPlanLineId") || row["ProductionPlanLineId"] == DBNull.Value)
+            {
+                _bomLoadedLineId = 0;
+                _bomEmptyMessage = "Chọn một dòng ở trên để xem linh kiện BOM.";
+                _bomCaption.Text = "Chi tiết linh kiện theo BOM: chọn một dòng để xem";
+                _bomGrid.DataSource = null;
+                return;
+            }
+            long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
+            string plan = Convert.ToString(row["PlanNo"]);
+            string product = Convert.ToString(row["ProductDescription"]);
+            if (lineId == _bomLoadedLineId) return;
+            _bomLoadedLineId = lineId;
+            long request = ++_bomRequestId;
+            string site = _filters.SiteCode;
+            _bomCaption.Text = "Linh kiện BOM · " + plan + " · " + product + "  (đang tải...)";
+            _bomEmptyMessage = "Đang tải linh kiện...";
+            _bomGrid.DataSource = null;
+            System.Threading.Tasks.Task.Run(() => _service.GetComponentDemandLines(site, lineId)).ContinueWith(t =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke((Action)(() =>
+                {
+                    if (request != _bomRequestId) return; // người dùng đã chọn dòng khác
+                    if (t.IsFaulted)
+                    {
+                        _bomLoadedLineId = 0;
+                        _bomEmptyMessage = "Không tải được linh kiện: " + t.Exception.GetBaseException().Message;
+                        _bomCaption.Text = "Linh kiện BOM · " + plan + " · lỗi tải dữ liệu";
+                        return;
+                    }
+                    DataTable table = t.Result;
+                    _bomGrid.DataSource = table;
+                    ConfigureBomColumns();
+                    int shortLines = 0;
+                    decimal shortQty = 0m;
+                    foreach (DataRow r in table.Rows)
+                    {
+                        decimal outstanding = SafeDecimal(r["OutstandingQty"]);
+                        if (outstanding > 0m) { shortLines++; shortQty += outstanding; }
+                    }
+                    _bomEmptyMessage = "Dòng này chưa phát sinh yêu cầu linh kiện từ BOM.";
+                    _bomCaption.Text = table.Rows.Count == 0
+                        ? "Linh kiện BOM · " + plan + " · chưa có yêu cầu linh kiện"
+                        : "Linh kiện BOM · " + plan + " · " + product + "  |  " + table.Rows.Count + " linh kiện, " +
+                          (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")");
+                }));
+            });
         }
 
         private void BuildNavigationMenu()
@@ -355,6 +499,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
                     " dòng kế hoạch trong phạm vi được cấp. Màn hình chỉ đọc.";
                 _status.Appearance.Options.UseForeColor = false;
+                _bomLoadedLineId = 0; // dữ liệu mới: số lượng đã cấp/thiếu có thể đã đổi
                 ShowSelectedDetails();
                 UpdateSelectionButton();
                 UpdateNavigationButtons();
@@ -587,6 +732,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void ShowSelectedDetails()
         {
+            LoadBomForFocusedRow();
             var row = _taskGrid.View.GetFocusedDataRow();
             if (row == null)
             {

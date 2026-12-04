@@ -539,6 +539,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 Row("ProductionLotId", _operationLotId),
                 Row("OperationNo", _operationNo),
                 Row("RoutingStepId (workflow)", _routingStepId));
+            // 3 dòng x 38px + padding: đặt chiều cao tối thiểu để dòng RoutingStepId không bị nút bên dưới che.
+            aFields.Dock = DockStyle.Top;
+            aFields.AutoSize = true;
+            aFields.MinimumSize = new Size(0, 3 * 38 + 8);
             var aBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, aBar, "TẢI ROUTING THEO LOT", "images/actions/refresh_16x16.png", LoadRoutingClick, true, null,
                 "Tải danh sách công đoạn của LOT, sau đó chọn công đoạn cần thao tác.");
