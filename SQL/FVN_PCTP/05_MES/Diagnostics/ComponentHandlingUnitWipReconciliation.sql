@@ -63,7 +63,7 @@ GO
 
 /* Current carton-level view, including opening balance, issue-to-WIP and actual consumption. */
 SELECT SiteCode,PartNo,LotNo,ContainerCode,QrPayload,PackedQty,
-       OpeningWipQty,IssuedToWipQty,ConsumedQty,WipRemainingQty,PartNotIssuedQty,HandlingUnitStatus
+       OpeningWipQty,IssuedToWipQty,ConsumedQty,WipRemainingQty,PartNotIssuedQty,CartonMaterialState,HandlingUnitStatus
 FROM MES.vw_FVN_HandlingUnitWipBalance
 ORDER BY SiteCode,PartNo,LotNo,ContainerCode;
 GO
