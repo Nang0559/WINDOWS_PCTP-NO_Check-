@@ -872,7 +872,8 @@ namespace PCTP.Modules.MesPlanning.UI
                                 string line = (index + 1).ToString() + " | " + Convert.ToString(r["ContainerCode"]) +
                                     " | " + Convert.ToString(r["PartNo"]) + " | " + Convert.ToString(r["LotNo"]) +
                                     " | giao " + Convert.ToDecimal(r["DeliveredQty"]).ToString("N3") +
-                                    " / YC " + Convert.ToDecimal(r["RequiredQty"]).ToString("N3") +
+                                    " / BOM " + Convert.ToDecimal(r["BomRequiredQty"]).ToString("N3") +
+                                    " / net " + Convert.ToDecimal(r["RequiredQty"]).ToString("N3") +
                                     " / đã giao " + Convert.ToDecimal(r["TotalIssuedQty"]).ToString("N3") +
                                     " / còn " + Convert.ToDecimal(r["RemainingQty"]).ToString("N3") +
                                     " | đợt " + Convert.ToString(r["DeliveryRound"]) +
