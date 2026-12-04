@@ -1240,4 +1240,8 @@ Apply after 075 and 097. Adds the read-only mirror `IFS.FVN_ProductionLinePart` 
 
 `MES.usp_FVN_ProductionPlan_ImportRow` is patched (same anchor technique as 075) so SQL refuses a plan line whose `ProductPartNo` is not assigned to the selected line: error 59201 when the line has no synchronized part list (fail closed; synchronize `PRODUCTION_LINE_PART` first), 59202 when the part is not on the line. The C# service and both upload screens check the same rule first and list every offending part code.
 
-Verify in IFS that `IFSAPP.PRODUCTION_LINE_PART` exposes `CONTRACT`, `PART_NO` and `PRODUCTION_LINE` before the first sync; the screen's data source view is `PRODUCTION_LINE_DISTINCT_PART` (package `PRODUCTION_LINE_PART_API`). To include this migration in the manual `pctp-mes-migration-chain` workflow, set `stop_at=173` (the new default).
+Verify in IFS that `IFSAPP.PRODUCTION_LINE_PART` exposes `CONTRACT`, `PART_NO` and `PRODUCTION_LINE` before the first sync; the screen's data source view is `PRODUCTION_LINE_DISTINCT_PART` (package `PRODUCTION_LINE_PART_API`). To include this migration in the manual `pctp-mes-migration-chain` workflow, set `stop_at=174` (the new default).
+
+### Migration 174 - IFS map center card for Production Line by Part
+
+Apply after 173. Adds the read-only view `MES.vw_FVN_ProductionLinePartMapHub` (same columns as the other map-hub views) used by stage card "12 MÃ HÀNG THEO CHUYỀN" in the IFS map center: Total = lines of the Site usable for plans (active IFS line + active LOT mapping), Mapped = lines with at least one synchronized part, Pending = lines whose plan upload is refused until `PRODUCTION_LINE_PART` is synchronized. No table is changed.

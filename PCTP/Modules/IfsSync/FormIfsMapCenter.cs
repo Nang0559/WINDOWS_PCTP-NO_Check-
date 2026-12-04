@@ -111,6 +111,14 @@ namespace PCTP.Modules.IfsSync
                     {
                         a("Item ID LOT (Bravo B20Item.Id)…", () => new FormProductionLotItemId(site)),
                         a("Biến thể Inventory Part theo Sales Part…", () => new FormSalesPartInventoryVariant(site))
+                    } },
+                // Theo Site: chuyền đã map LOT mà đã có danh sách mã hàng từ IFS "Production Line by Part" (migration 173 / 174).
+                // Chuyền chưa có danh sách thì upload kế hoạch bị từ chối (fail closed).
+                new Stage { Code = "PRODUCTION_LINE_PART", Title = "12 MÃ HÀNG THEO CHUYỀN", Hint = "Production Line by Part: mã hàng được sản xuất trên từng chuyền (kiểm tra khi upload kế hoạch)", Accent = Color.FromArgb(0, 130, 150),
+                    Actions = new[]
+                    {
+                        a("Đồng bộ Production Line by Part từ IFS…", () => new FormIfsSync()),
+                        a("Khai báo chuyền sản xuất…", () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site))
                     } }
             };
         }
@@ -127,7 +135,7 @@ namespace PCTP.Modules.IfsSync
             top.Controls.Add(lotRules);
             top.Controls.Add(new LabelControl
             {
-                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part), Item ID LOT (Bravo). Bấm thẻ để xử lý phần còn thiếu.",
+                Text = "Chuỗi theo Site: IFS → Site → Work Center → Chuyền → Kho → Location → Slot. Dùng chung mọi Site: Nhà cung cấp, Khách hàng. Theo Site: Mã bán, Mã khách (Sales Part), Item ID LOT (Bravo), Mã hàng theo chuyền (IFS Production Line by Part). Bấm thẻ để xử lý phần còn thiếu.",
                 Padding = new Padding(12, 8, 0, 0), AutoSizeMode = LabelAutoSizeMode.Default
             });
 
@@ -239,6 +247,10 @@ namespace PCTP.Modules.IfsSync
                 string lotItemIdHubError = null;
                 try { hub.Merge(new ProductionLotItemIdRepository().GetHub(_site)); }
                 catch (Exception ex) { lotItemIdHubError = ex.GetBaseException().Message; }
+                // Mã hàng theo chuyền (migration 174). Chưa chạy 173 / 174 thì chỉ thẻ này báo thiếu.
+                string linePartHubError = null;
+                try { hub.Merge(_repository.GetLinePartHub(_site)); }
+                catch (Exception ex) { linePartHubError = ex.GetBaseException().Message; }
                 var byStage = new Dictionary<string, DataRow>();
                 foreach (DataRow r in hub.Rows) byStage[Convert.ToString(r["StageCode"])] = r;
 
@@ -254,6 +266,16 @@ namespace PCTP.Modules.IfsSync
                         count.Text = "0";
                         bool salesStage = stage.Code == "SALES_PART" || stage.Code == "SALES_PART_CROSS_REF";
                         bool lotItemIdStage = stage.Code == "PRODUCTION_LOT_ITEM_ID";
+                        if (stage.Code == "PRODUCTION_LINE_PART")
+                        {
+                            pending.Text = linePartHubError != null ? "Chưa chạy migration 173 / 174" : "Chưa có chuyền đã map LOT";
+                            pending.ForeColor = Color.DarkOrange;
+                            if (firstPending == null)
+                                firstPending = linePartHubError != null
+                                    ? stage.Title + ": chưa đọc được số liệu (" + linePartHubError + "). Chạy migration 173 và 174."
+                                    : stage.Title + ": Site chưa có chuyền nào đã map LOT (thẻ 03 CHUYỀN) hoặc chưa đồng bộ PRODUCTION_LINE.";
+                            continue;
+                        }
                         if (lotItemIdStage)
                         {
                             pending.Text = lotItemIdHubError != null ? "Chưa chạy migration 121" : "Chưa có mã bán / biến thể";
@@ -287,7 +309,7 @@ namespace PCTP.Modules.IfsSync
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _next.Text = "Bước tiếp theo: " + (firstPending ?? "tất cả công đoạn của Site " + _site + " đã map đầy đủ.");
                 SetStatus(siteStageRows == 0
-                    ? "Site " + _site + " chưa có dữ liệu IFS. Mở \"Đồng bộ dữ liệu IFS\" và đồng bộ SITE, WORK_CENTER, PRODUCTION_LINE, WAREHOUSE, INVENTORY_LOCATION (và SALES_PART, SALES_PART_CROSS_REF)."
+                    ? "Site " + _site + " chưa có dữ liệu IFS. Mở \"Đồng bộ dữ liệu IFS\" và đồng bộ SITE, WORK_CENTER, PRODUCTION_LINE, WAREHOUSE, INVENTORY_LOCATION (và SALES_PART, SALES_PART_CROSS_REF, PRODUCTION_LINE_PART)."
                     : "Số liệu theo Site " + _site + " lúc " + DateTime.Now.ToString("dd/MM/yyyy HH:mm") + " (Nhà cung cấp, Khách hàng dùng chung mọi Site)", siteStageRows == 0);
             }
             catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }

@@ -115,6 +115,23 @@ public sealed class ProductionLinePartContractTests
     }
 
     [Fact]
+    public void Map_center_shows_a_card_for_the_line_part_stage_and_survives_a_missing_migration()
+    {
+        string form = Read("FormIfsMapCenter.source.cs");
+        Assert.Contains("Code = \"PRODUCTION_LINE_PART\"", form);
+        Assert.Contains("GetLinePartHub(_site)", form);
+        Assert.Contains("linePartHubError", form);
+        Assert.Contains("MES.vw_FVN_ProductionLinePartMapHub", Read("IfsMapCenterRepository.source.cs"));
+
+        string sql = Read("174_IfsProductionLinePartMapHub.source.sql");
+        foreach (string col in new[] { "SiteCode", "StageCode", "StageOrder", "TotalCount", "MappedCount", "PendingCount", "LastSyncUtc" })
+            Assert.Contains(col, sql);
+        Assert.Contains("N''PRODUCTION_LINE_PART''", sql);
+        Assert.Contains("MigrationVersion = '173'", sql);
+        Assert.DoesNotContain("DELETE ", sql);
+    }
+
+    [Fact]
     public void Check_accepts_parts_on_the_line_ignoring_case_and_padding()
     {
         var check = ProductionLinePartCheck.Evaluate(new[] { "100-E9G58-01", "100-E9G58-02 " }, new[] { " 100-e9g58-01", "100-E9G58-02" });
