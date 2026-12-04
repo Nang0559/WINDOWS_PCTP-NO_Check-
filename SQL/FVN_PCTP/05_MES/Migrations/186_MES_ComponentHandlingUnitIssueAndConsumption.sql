@@ -294,6 +294,8 @@ BEGIN
            h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
            i.IssuedAtUtc,i.IssuedBy,
            il.ComponentIssueLineId,il.ComponentDemandLineId,il.PartNo,
+           dl.NetRequiredQty AS RequiredQty,dl.IssuedQty AS TotalIssuedQty,
+           CASE WHEN dl.NetRequiredQty>dl.IssuedQty THEN dl.NetRequiredQty-dl.IssuedQty ELSE 0 END AS RemainingQty,
            lot.LotNo,hu.ContainerCode,hu.QrPayload,ev.Quantity AS DeliveredQty,
            ev.FromSlotId,ev.ToSlotId,ev.EventAtUtc AS DeliveredAtUtc,ev.ActorCode AS DeliveredBy,
            il.InventoryTransactionId,
@@ -301,6 +303,7 @@ BEGIN
            ROW_NUMBER() OVER(PARTITION BY hu.HandlingUnitId ORDER BY ev.EventAtUtc,ev.HandlingUnitMaterialEventId) AS DeliveryRound
     FROM MES.FVN_ComponentIssue i
     JOIN MES.FVN_ComponentIssueLine il ON il.ComponentIssueId=i.ComponentIssueId
+    JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=il.ComponentDemandLineId
     JOIN MES.FVN_ComponentDemandHeader h ON h.ComponentDemandId=i.ComponentDemandId
     JOIN MES.FVN_ProductionPlanLine pl ON pl.ProductionPlanLineId=h.ProductionPlanLineId
     JOIN MES.FVN_ProductionPlan p ON p.ProductionPlanId=pl.ProductionPlanId
