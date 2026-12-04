@@ -91,7 +91,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly List<Cmd> _opCmds = new List<Cmd>();
         private Cmd _opPrepare, _opReady, _opStart, _opPause, _opResume;
 
-        // --- Tab "Tiêu hao LOT linh kiện"
+        // --- Tab "Tiêu hao thùng linh kiện"
         private readonly TextEdit _materialLineId = new TextEdit();
         private readonly TextEdit _consumeProductionLotId = new TextEdit();
         private readonly TextEdit _componentLotId = new TextEdit();
@@ -387,7 +387,7 @@ namespace PCTP.Modules.MesPlanning.UI
             MapNode("output", _cmdCreateLot, false, false);
             bool canConsume = hasLot && (s == 10 || s == 20 || s == 30);
             _flowMap.SetNode("consume", canConsume ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canConsume,
-                canConsume ? "Mở tab Tiêu hao LOT linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
+                canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
             MapNode("start", _cmdStart, live && s >= 20, false);
             MapNode("pause", _cmdPause, false, s == 30);
             MapNode("resume", _cmdResume, false, false);
@@ -710,7 +710,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 Row("Số lượng tiêu hao", _consumeQty));
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
             NewCmd(null, bar, "GHI NHẬN TIÊU HAO + GENEALOGY", "images/actions/apply_16x16.png", ConsumeClick, Can("CONFIRM"),
-                Color.FromArgb(214, 230, 250), "Ghi nhận tiêu hao LOT linh kiện và liên kết genealogy thực tế.");
+                Color.FromArgb(214, 230, 250), "Quét QR từng thùng, ghi số lượng tiêu hao thực tế và liên kết genealogy theo lệnh sản xuất.");
             var inner = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
             inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
