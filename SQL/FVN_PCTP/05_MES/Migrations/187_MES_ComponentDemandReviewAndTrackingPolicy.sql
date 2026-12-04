@@ -22,6 +22,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='184'
  THROW 58705,'Migration 184 is required.',1;
 IF OBJECT_ID(N'MES.FVN_ComponentRequest',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentDemandLine',N'U') IS NULL
  THROW 58706,'Component demand/request tables are required.',1;
+IF OBJECT_ID(N'IFS.FVN_ProductionLine',N'U') IS NULL OR OBJECT_ID(N'IFS.FVN_InventoryPart',N'U') IS NULL
+ THROW 58707,'IFS production line and inventory part snapshots are required.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='187') RETURN;
 GO
 BEGIN TRY
@@ -56,6 +58,9 @@ BEGIN TRY
  CREATE INDEX IX_FVN_PartTrackingPolicy_Resolve
  ON MES.FVN_ProductionPartTrackingPolicy(SiteCode,PartNo,IsActive,EffectiveFrom)
  INCLUDE(ProductionLineCode,OperationNo,EffectiveTo,TrackingMode);
+ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_ProductionPartTrackingPolicy') AND name=N'UX_FVN_PartTrackingPolicy_ScopeStart')
+ CREATE UNIQUE INDEX UX_FVN_PartTrackingPolicy_ScopeStart
+ ON MES.FVN_ProductionPartTrackingPolicy(SiteCode,PartNo,ProductionLineCode,OperationNo,EffectiveFrom);
 
  IF OBJECT_ID(N'MES.FVN_ProductionPartTrackingPolicyAudit',N'U') IS NULL
  CREATE TABLE MES.FVN_ProductionPartTrackingPolicyAudit
