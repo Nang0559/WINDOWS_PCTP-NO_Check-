@@ -309,7 +309,12 @@ BEGIN
      COMMIT;
      SELECT @EventId MaterialExecutionEventId,@TxnId InventoryTransactionId,
             @HuId HandlingUnitId,@LotId ComponentLotId,@Quantity ConsumedQty,
-            ISNULL((SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId),0) AS WipRemainingQty;
+            ISNULL((SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId),0) AS WipRemainingQty,
+            ISNULL((SELECT SUM(CASE WHEN EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') THEN Quantity ELSE -Quantity END)
+                    FROM MES.FVN_HandlingUnitMaterialEvent
+                    WHERE HandlingUnitId=@HuId AND
+                     ((EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') AND ToSlotId=@FromSlotId)
+                       OR (EventType=''CONSUME_FROM_WIP'' AND FromSlotId=@FromSlotId))),0) AS WipRemainingAtSlotQty;
     END TRY
     BEGIN CATCH
      IF XACT_STATE()<>0 ROLLBACK;
