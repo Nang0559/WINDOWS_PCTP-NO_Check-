@@ -8,7 +8,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetOrderMaterials(long orderId);
         DataTable GetRoutingSteps(long productionLotId);
         DataTable CreateOrder(long planLineId, string orderNo, string actor);
-        DataTable CreateComponentRequestForOrder(long orderId, string note);
+        DataTable OpenComponentDemandReviewForOrder(long orderId, string note);
         DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
             decimal ngQty, bool finished, string lotPurposeCode, string actor);
         DataTable CompleteOperation(long productionLotId, string operationNo, decimal inputQty,
