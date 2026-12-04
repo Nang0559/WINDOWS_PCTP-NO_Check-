@@ -88,7 +88,6 @@ namespace PCTP.Modules.MesPlanning.UI
             meta.Controls.Add(_neededAt, 1, 0);
             meta.Controls.Add(new LabelControl { Text = "Ghi chú gửi kho:", Dock = DockStyle.Fill, AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None }, 0, 1);
             _note.Dock = DockStyle.Fill;
-            _note.Properties.MaxLength = 500;
             meta.Controls.Add(_note, 1, 1);
             root.Controls.Add(meta, 0, 2);
 
