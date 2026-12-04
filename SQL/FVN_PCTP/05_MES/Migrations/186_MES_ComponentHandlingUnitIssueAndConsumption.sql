@@ -23,7 +23,12 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_Handli
  OR OBJECT_ID(N'MES.FVN_FinishedLotGenealogy',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentDemandLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentDemandHeader',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionOrder',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ProductionPlanLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionPlan',N'U') IS NULL
- THROW 58603,N'Canonical component, production, inventory and HandlingUnit tables are required.',1;
+ OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL OR OBJECT_ID(N'MES.vw_FVN_LocationArea',N'V') IS NULL
+ OR OBJECT_ID(N'MES.vw_FVN_InventoryLotBalance',N'V') IS NULL
+ OR OBJECT_ID(N'dbo.FVN_InventoryAreaSlot',N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
+ OR OBJECT_ID(N'dbo.FVN_Slot',N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_Rack',N'U') IS NULL
+ OR OBJECT_ID(N'dbo.FVN_Warehouse',N'U') IS NULL OR OBJECT_ID(N'IFS.FVN_InventoryPart',N'U') IS NULL
+ THROW 58603,N'Canonical component, production, inventory, rack and HandlingUnit tables/views are required.',1;
 IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_Post',N'P') IS NULL
  THROW 58604,N'Existing component issue posting procedure is required.',1;
 IF OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume',N'P') IS NULL
