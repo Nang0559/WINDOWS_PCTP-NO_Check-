@@ -400,7 +400,7 @@ BEGIN
   EXEC(N'
    CREATE PROCEDURE MES.usp_FVN_HandlingUnit_WipOpeningBalance
     @SiteCode nvarchar(30),@HandlingUnitQrPayload nvarchar(120),@WipSlotId int,
-    @Quantity decimal(19,6),@ConfirmedBy nvarchar(128),@IdempotencyKey nvarchar(180)
+    @Quantity decimal(19,6),@ConfirmedBy nvarchar(100),@IdempotencyKey nvarchar(180)
    AS
    BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
