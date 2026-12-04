@@ -302,7 +302,8 @@ BEGIN TRY
       FROM MES.FVN_ComponentRequestLine rl JOIN MES.FVN_ComponentRequest r
        ON r.ComponentRequestId=rl.ComponentRequestId AND r.Status IN(''REQUESTED'',''PARTIAL'')
       WHERE rl.ComponentDemandLineId=l.ComponentDemandLineId) rq
-    WHERE l.ComponentDemandId=@DemandId AND l.SupplyMode=''BUY'';
+    WHERE l.ComponentDemandId=@DemandId AND l.SupplyMode=''BUY''
+      AND l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0)>0;
     INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ActionCode,Reason,ActorCode)
      VALUES(@ReviewId,''OPEN'',N''Tạo phiên rà soát nhu cầu từ tồn WIP và request đang mở.'',@ActorCode);
    END
