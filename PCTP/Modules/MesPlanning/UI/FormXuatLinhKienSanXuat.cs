@@ -289,6 +289,8 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("ContainerCode", typeof(string));
             t.Columns.Add("FromSlotDisplay", typeof(string));
             t.Columns.Add("CartonMaterialState", typeof(string));
+            t.Columns.Add("PartRemainingQty", typeof(decimal));
+            t.Columns.Add("WipRemainingQty", typeof(decimal));
             t.Columns.Add("HandlingUnitQrPayload", typeof(string));
             t.Columns.Add("HandlingUnitId", typeof(long));
             t.Columns.Add("PartNo", typeof(string));
@@ -318,6 +320,8 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("ContainerCode", typeof(string));
             t.Columns.Add("FromSlotDisplay", typeof(string));
             t.Columns.Add("CartonMaterialState", typeof(string));
+            t.Columns.Add("PartRemainingQty", typeof(decimal));
+            t.Columns.Add("WipRemainingQty", typeof(decimal));
             t.Columns.Add("HandlingUnitQrPayload", typeof(string));
             t.Columns.Add("LotQty", typeof(decimal));
             t.Columns.Add("Diff", typeof(decimal));
@@ -441,6 +445,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 r["ContainerCode"] = Txt(lot, "ContainerCode");
                 r["FromSlotDisplay"] = Txt(lot, "FromSlotDisplay");
                 r["CartonMaterialState"] = Txt(lot, "CartonMaterialState");
+                r["PartRemainingQty"] = Dec(lot, "PartRemainingQty");
+                r["WipRemainingQty"] = Dec(lot, "WipRemainingQty");
                 r["HandlingUnitQrPayload"] = Txt(lot, "HandlingUnitQrPayload");
                 r["LotQty"] = Dec(lot, "PlanQty");
                 if (!first) r["IssueDate"] = today;
@@ -456,7 +462,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "PartNo", "Mã linh kiện" }, { "PartDescription", "Tên linh kiện" }, { "UomCode", "Đvt" },
                 { "RequestDate", "Ngày yêu cầu" }, { "RequestQty", "SL yêu cầu" }, { "IssueDate", "Ngày xuất" },
-                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT linh kiện" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
+                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT linh kiện" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (_view.Columns[captions[i, 0]] != null) _view.Columns[captions[i, 0]].Caption = captions[i, 1];
@@ -467,7 +473,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     _view.Columns[date].DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
                     _view.Columns[date].DisplayFormat.FormatString = "dd/MM/yyyy";
                 }
-            foreach (string qty in new[] { "RequestQty", "IssueQty", "LotQty", "Diff" })
+            foreach (string qty in new[] { "RequestQty", "IssueQty", "LotQty", "Diff", "PartRemainingQty", "WipRemainingQty" })
                 if (_view.Columns[qty] != null)
                 {
                     _view.Columns[qty].DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
@@ -479,6 +485,8 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_view.Columns["ContainerCode"] != null) _view.Columns["ContainerCode"].Width = 150;
             if (_view.Columns["FromSlotDisplay"] != null) _view.Columns["FromSlotDisplay"].Width = 240;
             if (_view.Columns["CartonMaterialState"] != null) _view.Columns["CartonMaterialState"].Width = 140;
+            if (_view.Columns["PartRemainingQty"] != null) _view.Columns["PartRemainingQty"].Width = 115;
+            if (_view.Columns["WipRemainingQty"] != null) _view.Columns["WipRemainingQty"].Width = 115;
             if (_view.Columns["LotNo"] != null) _view.Columns["LotNo"].Width = 190;
             if (_view.Columns["HandlingUnitQrPayload"] != null) _view.Columns["HandlingUnitQrPayload"].Visible = false;
             if (_view.Columns["Note"] != null) _view.Columns["Note"].Width = 420;
@@ -581,6 +589,8 @@ namespace PCTP.Modules.MesPlanning.UI
             row["ContainerCode"] = r.ContainerCode;
             row["FromSlotDisplay"] = r.FromSlotDisplay;
             row["CartonMaterialState"] = r.CartonMaterialState;
+            row["PartRemainingQty"] = r.PartRemainingQty;
+            row["WipRemainingQty"] = r.WipRemainingQty;
             row["HandlingUnitQrPayload"] = r.HandlingUnitQrPayload;
             row["HandlingUnitId"] = r.HandlingUnitId;
             row["PartNo"] = r.PartNo;
@@ -666,6 +676,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     ContainerCode = containerCode,
                     FromSlotDisplay = Txt(carton, "SourceDisplay"),
                     CartonMaterialState = Txt(carton, "CartonMaterialState"),
+                    PartRemainingQty = partRemaining,
+                    WipRemainingQty = Dec(carton, "WipRemainingQty"),
                     Message = planned < remaining
                         ? "Thùng cấp " + planned.ToString("N3") + "; dòng yêu cầu còn " + remaining.ToString("N3") + "."
                         : "Thùng hợp lệ, sẵn sàng giao."
