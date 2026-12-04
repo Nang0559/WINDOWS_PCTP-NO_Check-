@@ -84,16 +84,16 @@ namespace PCTP.Presentation.Presenters
                     return;
                 }
 
-                string fcc = _pending.Fcc;
-                string customer = _pending.Customer;
-                _pending.Clear();
-                _c.PhieuSvc.ScanDeliverySessionPairAuto(_session, fcc, customer, null,
+                _c.PhieuSvc.ScanDeliverySessionPairAuto(_session, _pending.Fcc, _pending.Customer, null,
                     AuthorizationGuard.ActorCode, Environment.MachineName);
+                _pending.Clear();
                 Rebind();
             }
             catch (Exception ex)
             {
-                _pending.Clear();
+                // Như màn hình cũ: tem FCC đã đọc vẫn nằm trên lưới, chỉ bắn lại tem khách.
+                // Tem không nhận dạng được thì không làm mất tem đang chờ.
+                if (_pending.IsComplete) _pending.RejectCustomer();
                 Rebind();
                 ShowBlocking(ex.Message);
             }
@@ -274,27 +274,16 @@ namespace PCTP.Presentation.Presenters
             CustomerLabelSpec spec = _c.Cfg.Delivery == null ? null : _c.Cfg.Delivery.GetEffectiveLabels();
             if (_pending.Fcc != null)
             {
-                FillFromLabel(spec, _pending.Fcc, row, "LOTFCC", "MAHANGFCC", "SLTEMFCC");
+                DeliveryScanGridEnricher.Fill(spec, _pending.Fcc, row, "LOTFCC", "MAHANGFCC", "SLTEMFCC");
                 row["STATUS"] = "Chờ tem khách";
             }
             else
             {
-                FillFromLabel(spec, _pending.Customer, row, "LOTHVN", "MAHANGHVN", "SLTEMHVN");
+                DeliveryScanGridEnricher.Fill(spec, _pending.Customer, row, "LOTHVN", "MAHANGHVN", "SLTEMHVN");
                 row["STATUS"] = "Chờ tem FCC";
             }
             grid.Rows.Add(row);
             return grid;
-        }
-
-        private static void FillFromLabel(CustomerLabelSpec spec, string raw, DataRow row, string lotColumn, string partColumn, string qtyColumn)
-        {
-            ParsedLabel label;
-            string error;
-            if (spec == null || !spec.TryParse(raw, out label, out error)) return;
-            if (label.Has(LabelKey.LotNo)) row[lotColumn] = label.Get(LabelKey.LotNo);
-            if (label.Has(LabelKey.PartNo)) row[partColumn] = label.Get(LabelKey.PartNo);
-            int qty;
-            if (label.Has(LabelKey.Qty) && label.TryGetInt(LabelKey.Qty, out qty)) row[qtyColumn] = qty;
         }
 
         private void ShowBlocking(string message)

@@ -20,6 +20,8 @@
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLineResolver.cs" Link="DeliverySessionLineResolver.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanGridEnricher.cs" Link="DeliveryScanGridEnricher.source.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/176_MES_DeliveryScanThreeTierCustomerPart.sql" Link="176_MesDeliveryScanThreeTier.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" />

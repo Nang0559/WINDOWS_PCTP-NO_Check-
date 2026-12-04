@@ -67,6 +67,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
         }
 
+        /// <summary>Cặp bị từ chối: bỏ tem khách, giữ tem FCC để bắn lại tem khách đúng.</summary>
+        public void RejectCustomer() { Customer = null; }
+
         public void Clear() { Fcc = null; Customer = null; }
     }
 }

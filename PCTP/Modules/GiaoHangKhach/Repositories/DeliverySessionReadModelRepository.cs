@@ -84,10 +84,20 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
             const string sql = @"
 SELECT CONVERT(int,ROW_NUMBER() OVER (ORDER BY d.DeliveryScanId)) AS STT,
-       ISNULL(d.LotNo,N'') AS LOTFCC,
+       d.QrPayload AS QRFCC,
+       d.CustomerQrPayload AS QRKH,
+       CONVERT(nvarchar(1000),ISNULL(NULLIF(d.LotNo,N''),ISNULL(STUFF((
+           SELECT N','+ml.LotNo
+           FROM MES.FVN_DeliveryAllocation a
+           INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=a.MaterialLotId
+           WHERE a.DeliverySessionId=d.DeliverySessionId AND a.DeliveryScanId=d.DeliveryScanId
+             AND a.AllocationStatus IN('ALLOCATED','POSTED')
+           GROUP BY ml.LotNo
+           ORDER BY ml.LotNo
+           FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,1,N''),N''))) AS LOTFCC,
        ISNULL(d.FactoryPartNo,N'') AS MAHANGFCC,
        CONVERT(int,ROUND(d.ScanQty,0)) AS SLTEMFCC,
-       ISNULL(d.LotNo,N'') AS LOTHVN,
+       CONVERT(nvarchar(1000),N'') AS LOTHVN,
        ISNULL(l.CustomerPartNo,N'') AS MAHANGHVN,
        CONVERT(int,ROUND(d.ScanQty,0)) AS SLTEMHVN,
        CONVERT(nvarchar(20),ISNULL(n.LineSeq,0)) AS GIO,
@@ -108,6 +118,45 @@ WHERE d.DeliverySessionId=@DeliverySessionId
 ORDER BY d.DeliveryScanId;";
             return _db.LoadData(sql,
                 new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
+        }
+
+        /// <summary>
+        /// true khi IFS xác nhận mã khách trên tem giao được bằng đúng mã sản xuất này
+        /// (Cross Reference → Sales Part → Inventory Part, MES.fn_FVN_DeliveryPartCheck). Mọi trạng thái khác MATCH đều là false.
+        /// </summary>
+        public bool IsCustomerPartOfFactoryPart(DeliverySessionContext session, string customerPartNo, string factoryPartNo)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (string.IsNullOrWhiteSpace(customerPartNo) || string.IsNullOrWhiteSpace(factoryPartNo)) return false;
+            DataTable result = _db.LoadData(
+                "SELECT CheckStatus FROM MES.fn_FVN_DeliveryPartCheck(@Site,@Customer,@CustomerPart,@FactoryPart)",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = session.SiteCode },
+                new SqlParameter("@Customer", SqlDbType.NVarChar, 30) { Value = session.CustomerNo },
+                new SqlParameter("@CustomerPart", SqlDbType.NVarChar, 100) { Value = customerPartNo.Trim() },
+                new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() });
+            return result != null && result.Rows.Count > 0
+                && string.Equals(Convert.ToString(result.Rows[0]["CheckStatus"]), "MATCH", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Lưu tem khách đã đọc của một scan (migration 176) để lưới đọc QR hiện lại đúng nội dung tem.
+        /// Chỉ phục vụ hiển thị/truy vết: phân bổ đã commit nên lỗi ở đây không được báo thành scan thất bại.
+        /// </summary>
+        public void TrySaveScanCustomerLabel(DeliverySessionContext session, DataSet allocation, string customerPayload)
+        {
+            try
+            {
+                if (allocation == null || allocation.Tables.Count == 0 || allocation.Tables[0].Rows.Count == 0
+                    || !allocation.Tables[0].Columns.Contains("DeliveryScanId")) return;
+                _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_SetScanCustomerLabel",
+                    new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                    new SqlParameter("@DeliveryScanId", SqlDbType.BigInt) { Value = Convert.ToInt64(allocation.Tables[0].Rows[0]["DeliveryScanId"]) },
+                    new SqlParameter("@CustomerQrPayload", SqlDbType.NVarChar, 1000) { Value = customerPayload });
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError("[DeliverySession] Không lưu được tem khách của scan: " + ex);
+            }
         }
 
         /// <summary>

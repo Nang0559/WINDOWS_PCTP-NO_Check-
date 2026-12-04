@@ -120,6 +120,69 @@ public sealed class DeliverySessionDocQrWorkflowTests
     }
 
     [Fact]
+    public void Customer_code_resolves_through_the_ifs_sales_part_layers()
+    {
+        DataTable t = Lines();
+        Add(t, 1, "ORDER-CODE", "28130-KWW-7403-HTVG", 300, 0);
+        long id; string error;
+        Assert.True(DeliverySessionLineResolver.TryPick(t, "28130-KWW-7403-HTVG", "28130KWW7403", 100m, out id, out error,
+            (code, factory) => code == "28130KWW7403" && factory == "28130-KWW-7403-HTVG"));
+        Assert.Equal(1, id);
+        Assert.False(DeliverySessionLineResolver.TryPick(t, "28130-KWW-7403-HTVG", "7403", 100m, out id, out error, (c, f) => false));
+        Assert.Contains("ORDER-CODE", error);
+    }
+
+    [Fact]
+    public void Customer_code_ignores_hyphens_and_spaces_like_the_sql_check()
+    {
+        DataTable t = Lines();
+        Add(t, 1, "28130-KWW-7403", "F-A", 300, 0);
+        long id; string error;
+        Assert.True(DeliverySessionLineResolver.TryPick(t, "F-A", "28130KWW 7403", null, out id, out error));
+    }
+
+    [Fact]
+    public void Rejected_pair_keeps_the_fcc_label_on_the_grid()
+    {
+        var buffer = new DeliveryScanPairBuffer();
+        buffer.Offer(DeliveryScanKind.Fcc, "FCC");
+        buffer.Offer(DeliveryScanKind.Customer, "WRONG");
+        buffer.RejectCustomer();
+        Assert.Equal("FCC", buffer.Fcc);
+        Assert.Null(buffer.Customer);
+    }
+
+    [Fact]
+    public void Scan_grid_shows_what_was_read_on_both_labels()
+    {
+        var grid = new DataTable();
+        foreach (string c in new[] { "QRFCC", "QRKH", "LOTFCC", "MAHANGFCC", "LOTHVN", "MAHANGHVN", "STATUS" }) grid.Columns.Add(c, typeof(string));
+        grid.Columns.Add("SLTEMFCC", typeof(int));
+        grid.Columns.Add("SLTEMHVN", typeof(int));
+        DataRow r = grid.NewRow();
+        r["QRFCC"] = "2611280351720090160015590100:28130-KWW-7403-HTVG:28/11/2026:100";
+        r["QRKH"] = "26121106004582:28130KWW 7403:28130KWW 7403  \nzzz;100;3c4;";
+        r["STATUS"] = "ALLOCATED";
+        grid.Rows.Add(r);
+        DeliveryScanGridEnricher.Apply(grid, PCTP.Modules.GiaoHangKhach.Configuration.DefaultCustomerLabelSpec.Create(false, true));
+        Assert.Equal("2611280351720090160015590100", r["LOTFCC"]);
+        Assert.Equal("26121106004582", r["LOTHVN"]);
+        Assert.Equal("28130KWW7403", r["MAHANGHVN"]);
+        Assert.Equal(100, r["SLTEMHVN"]);
+        Assert.Equal("OK", r["STATUS"]);
+    }
+
+    [Fact]
+    public void Migration_176_adds_the_three_layer_check_without_rewriting_the_scan_procedure()
+    {
+        string sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "176_MesDeliveryScanThreeTier.source.sql"));
+        Assert.Contains("OBJECT_DEFINITION", sql);
+        Assert.Contains("fn_FVN_DeliveryPartCheck", sql);
+        Assert.Contains("CustomerQrPayload", sql);
+        Assert.DoesNotContain("ComparePart", sql);
+    }
+
+    [Fact]
     public void Empty_session_has_a_clear_error()
     {
         long id; string error;

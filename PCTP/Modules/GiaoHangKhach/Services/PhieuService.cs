@@ -220,8 +220,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
 
             // QR dùng để chống quét trùng là tem FCC (định danh thùng vật lý), không phải tem khách.
-            return _deliverySessionRepository.ScanAndAllocate(session, lineId, fccPayload, scanQty, actor, stationCode,
+            DataSet allocated = _deliverySessionRepository.ScanAndAllocate(session, lineId, fccPayload, scanQty, actor, stationCode,
                 customer.Get(LabelKey.PartNo), lotNo, orderNo, pairing);
+            _deliverySessionRepository.TrySaveScanCustomerLabel(session, allocated, customerPayload);
+            return allocated;
         }
 
         /// <summary>
@@ -254,8 +256,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             long lineId;
             string pickError;
             if (!DeliverySessionLineResolver.TryPick(LoadDeliverySessionView(session), pair.Fcc.Get(LabelKey.PartNo), customerPart,
-                    scanQty > 0 ? (decimal?)scanQty : null, out lineId, out pickError))
-                throw new InvalidOperationException(pickError);
+                    scanQty > 0 ? (decimal?)scanQty : null, out lineId, out pickError, CustomerPartMapper(session)))
+                throw new InvalidOperationException(pickError + (customerPart == null ? string.Empty
+                    : "\nTem khách đã đọc: " + customerPayload.Replace("\r", " ").Replace("\n", " ")));
 
             return ScanDeliverySessionPair(session, lineId, fccPayload, customerPayload, quantity, actor, stationCode);
         }
@@ -265,7 +268,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             ValidateDeliverySessionScope(session);
             if (_deliverySessionRepository == null) throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
-            return _deliverySessionRepository.LoadScanGrid(session.DeliverySessionId);
+            DataTable grid = _deliverySessionRepository.LoadScanGrid(session.DeliverySessionId);
+            DeliveryScanGridEnricher.Apply(grid, ResolveLabelSpec());
+            return grid;
         }
 
         public DataTable LoadDeliverySessionGhepLot(DeliverySessionContext session)
@@ -305,6 +310,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
             return result;
         }
+
+        /// <summary>Tầng 3 của đối chiếu mã khách: IFS Cross Reference → Sales Part → mã sản xuất của dòng đơn.</summary>
+        private Func<string, string, bool> CustomerPartMapper(DeliverySessionContext session)
+            => (customerPart, factoryPart) => _deliverySessionRepository.IsCustomerPartOfFactoryPart(session, customerPart, factoryPart);
 
         private static string NormalizePartNo(string value)
         {
@@ -352,18 +361,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DataRow selected = lines.Rows[0];
 
             string labelPart = NormalizePartNo(label.Get(LabelKey.PartNo));
-            bool partMatches = false;
-            foreach (string column in new[] { "CustomerPartNo", "FactoryPartNo", "PartNo" })
-            {
-                if (!lines.Columns.Contains(column) || selected[column] == DBNull.Value) continue;
-                string expected = NormalizePartNo(Convert.ToString(selected[column], CultureInfo.InvariantCulture));
-                if (expected.Length > 0 && string.Equals(expected, labelPart, StringComparison.OrdinalIgnoreCase))
-                {
-                    partMatches = true;
-                    break;
-                }
-            }
-            if (!partMatches)
+            if (!DeliverySessionLineResolver.IsCustomerCodeOfLine(lines, selected, labelPart, CustomerPartMapper(session)))
                 throw new InvalidOperationException("CustomerPartNo trên tem [" + labelPart + "] không khớp mã của dòng đơn MES đã chọn.");
 
             // Q on PO_PART may be total ordered quantity, not carton quantity.

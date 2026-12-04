@@ -20,12 +20,39 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 .ToUpperInvariant();
         }
 
+        /// <summary>Chuẩn hóa mã khách giống MES.fn_FVN_DeliveryPartCheck: bỏ khoảng trắng, dấu '-' và không phân biệt hoa thường.</summary>
+        public static string NormalizeCustomerCode(string value)
+        {
+            return NormalizePart(value).Replace("-", string.Empty);
+        }
+
+        /// <summary>
+        /// Mã trên tem khách có thuộc dòng đơn không, theo 3 tầng mã (mã khách → mã bán → mã sản xuất):
+        /// (1) trùng mã khách của dòng; (2) tem mang chính mã sản xuất; (3) IFS Cross Reference dịch mã khách trên tem
+        /// qua Sales Part ra đúng mã sản xuất của dòng (<paramref name="mapsToFactoryPart"/>(mã trên tem, mã sản xuất)).
+        /// </summary>
+        public static bool IsCustomerCodeOfLine(DataTable lines, DataRow row, string labelCode,
+            Func<string, string, bool> mapsToFactoryPart)
+        {
+            string code = NormalizeCustomerCode(labelCode);
+            if (code.Length == 0) return false;
+            if (lines.Columns.Contains("CustomerPartNo")
+                && string.Equals(NormalizeCustomerCode(Text(lines, row, "CustomerPartNo")), code, StringComparison.Ordinal))
+                return true;
+            if (MatchesAny(lines, row, NormalizePart(labelCode), "FactoryPartNo", "PartNo"))
+                return true;
+            if (mapsToFactoryPart == null) return false;
+            string factory = Text(lines, row, "FactoryPartNo");
+            if (factory.Trim().Length == 0) factory = Text(lines, row, "PartNo");
+            return factory.Trim().Length > 0 && mapsToFactoryPart(NormalizePart(labelCode), factory.Trim());
+        }
+
         /// <summary>
         /// Chọn dòng đầu tiên (theo hạn giao, giờ giao, id dòng) còn số lượng, khớp mã FCC và mã khách.
         /// customerPartNo rỗng (tem khách là QR Handling Unit FVN-HU) thì bỏ qua điều kiện mã khách.
         /// </summary>
         public static bool TryPick(DataTable lines, string fccPartNo, string customerPartNo, decimal? quantity,
-            out long lineId, out string error)
+            out long lineId, out string error, Func<string, string, bool> mapsToFactoryPart = null)
         {
             lineId = 0;
             error = null;
@@ -39,6 +66,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string customer = NormalizePart(customerPartNo);
             int fccMatches = 0, customerMatches = 0;
             var candidates = new List<DataRow>();
+            var lineCodes = new List<string>();
+            var mapped = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            Func<string, string, bool> cachedMap = null;
+            if (mapsToFactoryPart != null)
+                cachedMap = (code, factory) =>
+                {
+                    bool hit;
+                    if (!mapped.TryGetValue(factory, out hit)) mapped[factory] = hit = mapsToFactoryPart(code, factory);
+                    return hit;
+                };
 
             foreach (DataRow row in lines.Rows)
             {
@@ -46,7 +83,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (!IsActiveLine(lines, row)) continue;
                 if (!MatchesAny(lines, row, fcc, "FactoryPartNo", "PartNo")) continue;
                 fccMatches++;
-                if (customer.Length > 0 && !MatchesAny(lines, row, customer, "CustomerPartNo", "FactoryPartNo", "PartNo")) continue;
+                if (customer.Length > 0 && !IsCustomerCodeOfLine(lines, row, customer, cachedMap))
+                {
+                    string codes = "mã khách [" + Text(lines, row, "CustomerPartNo") + "], mã bán [" + Text(lines, row, "CatalogNo") + "]";
+                    if (!lineCodes.Contains(codes)) lineCodes.Add(codes);
+                    continue;
+                }
                 customerMatches++;
                 decimal remaining;
                 if (TryRemaining(lines, row, out remaining))
@@ -62,7 +104,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (fccMatches == 0)
                     error = "Mã FCC trên tem [" + fcc + "] không có dòng đơn nào trong session.";
                 else if (customerMatches == 0)
-                    error = "Mã khách trên tem [" + customer + "] không khớp dòng đơn nào có mã FCC [" + fcc + "].";
+                    error = "Mã khách trên tem [" + customer + "] không khớp dòng đơn nào có mã FCC [" + fcc + "]."
+                        + "\nDòng đơn của mã sản xuất này: " + string.Join("; ", lineCodes.ToArray()) + ".";
                 else
                     error = "Các dòng đơn của mã [" + fcc + "] đã đủ hoặc không còn đủ số lượng cho tem này"
                         + (quantity.HasValue ? " (SL tem " + quantity.Value.ToString(CultureInfo.InvariantCulture) + ")." : ".");
