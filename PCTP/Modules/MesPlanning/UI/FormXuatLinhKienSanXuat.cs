@@ -501,7 +501,7 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (_rejectView.Columns[captions[i, 0]] != null) _rejectView.Columns[captions[i, 0]].Caption = captions[i, 1];
-            foreach (string hidden in new[] { "Status", "AvailableQty", "PlanQty", "DemandLineId", "MaterialLotId", "FromSlotId", "IdempotencyKey", "HandlingUnitId", "HandlingUnitQrPayload" })
+            foreach (string hidden in new[] { "Status", "AvailableQty", "PlanQty", "DemandLineId", "MaterialLotId", "FromSlotId", "IdempotencyKey", "HandlingUnitId", "HandlingUnitQrPayload", "PartRemainingQty", "WipRemainingQty", "FromSlotDisplay", "CartonMaterialState" })
                 if (_rejectView.Columns[hidden] != null) _rejectView.Columns[hidden].Visible = false;
             _rejectView.OptionsView.ColumnAutoWidth = false;
             if (_rejectView.Columns["Message"] != null) _rejectView.Columns["Message"].Width = 640;
