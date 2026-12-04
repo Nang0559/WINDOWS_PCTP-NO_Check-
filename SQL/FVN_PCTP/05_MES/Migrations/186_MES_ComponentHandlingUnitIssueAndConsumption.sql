@@ -40,7 +40,7 @@ BEGIN
     ToSlotId int NULL,
     ComponentIssueLineId bigint NULL,
     MaterialExecutionEventId bigint NULL,
-    InventoryTransactionId bigint NOT NULL,
+    InventoryTransactionId bigint NULL,
     ProductionLotId bigint NULL,
     ReferenceNo nvarchar(80) NULL,
     IdempotencyKey nvarchar(180) NOT NULL,
@@ -53,7 +53,8 @@ BEGIN
     CONSTRAINT FK_FVN_HU_MaterialEvent_Execution FOREIGN KEY(MaterialExecutionEventId) REFERENCES MES.FVN_MaterialExecutionEvent(MaterialExecutionEventId),
     CONSTRAINT FK_FVN_HU_MaterialEvent_Txn FOREIGN KEY(InventoryTransactionId) REFERENCES MES.FVN_InventoryTransaction(InventoryTransactionId),
     CONSTRAINT FK_FVN_HU_MaterialEvent_ProductionLot FOREIGN KEY(ProductionLotId) REFERENCES MES.FVN_ProductionLot(ProductionLotId),
-    CONSTRAINT CK_FVN_HU_MaterialEvent_Type CHECK(EventType IN('ISSUE_TO_WIP','CONSUME_FROM_WIP')),
+    CONSTRAINT CK_FVN_HU_MaterialEvent_Type CHECK(EventType IN('ISSUE_TO_WIP','CONSUME_FROM_WIP','OPENING_WIP')),
+    CONSTRAINT CK_FVN_HU_MaterialEvent_Txn CHECK((EventType='OPENING_WIP' AND InventoryTransactionId IS NULL AND ComponentIssueLineId IS NULL AND MaterialExecutionEventId IS NULL) OR (EventType<>'OPENING_WIP' AND InventoryTransactionId IS NOT NULL)),
     CONSTRAINT CK_FVN_HU_MaterialEvent_Qty CHECK(Quantity>0)
    );
    CREATE INDEX IX_FVN_HU_MaterialEvent_HU
@@ -70,18 +71,20 @@ BEGIN
    AS
    SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
           c.PartNo,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+          ISNULL(x.OpeningWipQty,0) AS OpeningWipQty,
           ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
           ISNULL(x.ConsumedQty,0) AS ConsumedQty,
-          CASE WHEN ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)>0
-               THEN x.IssuedToWipQty-x.ConsumedQty ELSE 0 END AS WipRemainingQty,
-          CASE WHEN c.PackedQty-ISNULL(x.IssuedToWipQty,0)>0
-               THEN c.PackedQty-ISNULL(x.IssuedToWipQty,0) ELSE 0 END AS PartNotIssuedQty,
+          CASE WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)>0
+               THEN x.OpeningWipQty+x.IssuedToWipQty-x.ConsumedQty ELSE 0 END AS WipRemainingQty,
+          CASE WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0
+               THEN c.PackedQty-x.OpeningWipQty-x.IssuedToWipQty ELSE 0 END AS PartNotIssuedQty,
           h.HandlingUnitStatus
    FROM MES.FVN_HandlingUnit h
    JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
    OUTER APPLY
    (
-    SELECT SUM(CASE WHEN e.EventType=''ISSUE_TO_WIP'' THEN e.Quantity ELSE 0 END) IssuedToWipQty,
+    SELECT SUM(CASE WHEN e.EventType=''OPENING_WIP'' THEN e.Quantity ELSE 0 END) OpeningWipQty,
+           SUM(CASE WHEN e.EventType=''ISSUE_TO_WIP'' THEN e.Quantity ELSE 0 END) IssuedToWipQty,
            SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END) ConsumedQty
     FROM MES.FVN_HandlingUnitMaterialEvent e
     WHERE e.HandlingUnitId=h.HandlingUnitId
@@ -155,7 +158,7 @@ BEGIN
      IF @HuId IS NULL THROW 58613,N''Thùng không tồn tại, khác Site hoặc chưa SEALED.'',1;
      SELECT @IssuedQty=ISNULL(SUM(Quantity),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
-     WHERE HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP'';
+     WHERE HandlingUnitId=@HuId AND EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'');
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
@@ -239,11 +242,11 @@ BEGIN
      WHERE SiteCode=@Site AND SlotId=@FromSlotId AND IsActive=1;
      IF @Area IS NULL OR @Area<>''WIP'' THROW 58622,N''Chỉ được ghi nhận tiêu hao từ khu vực 30-WIP.'',1;
      /* Carton balance is attributed per WIP destination slot, not only per LOT aggregate. */
-     SELECT @WipIssued=ISNULL(SUM(CASE WHEN EventType=''ISSUE_TO_WIP'' THEN Quantity ELSE 0 END),0),
+     SELECT @WipIssued=ISNULL(SUM(CASE WHEN EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN Quantity ELSE 0 END),0),
             @WipConsumed=ISNULL(SUM(CASE WHEN EventType=''CONSUME_FROM_WIP'' THEN Quantity ELSE 0 END),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
      WHERE HandlingUnitId=@HuId
-       AND ((EventType=''ISSUE_TO_WIP'' AND ToSlotId=@FromSlotId)
+       AND ((EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') AND ToSlotId=@FromSlotId)
          OR (EventType=''CONSUME_FROM_WIP'' AND FromSlotId=@FromSlotId));
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
@@ -275,6 +278,72 @@ BEGIN
      SELECT @EventId MaterialExecutionEventId,@TxnId InventoryTransactionId,
             @HuId HandlingUnitId,@LotId ComponentLotId,@Quantity ConsumedQty,
             ISNULL((SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId),0) AS WipRemainingQty;
+    END TRY
+    BEGIN CATCH
+     IF XACT_STATE()<>0 ROLLBACK;
+     THROW;
+    END CATCH
+   END');
+
+  IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_WipOpeningBalance',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_HandlingUnit_WipOpeningBalance;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_HandlingUnit_WipOpeningBalance
+    @SiteCode nvarchar(30),@HandlingUnitQrPayload nvarchar(120),@WipSlotId int,
+    @Quantity decimal(19,6),@ConfirmedBy nvarchar(128),@IdempotencyKey nvarchar(180)
+   AS
+   BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@ConfirmedBy)),N'''') IS NULL
+      THROW 58626,N''Số lượng mở tồn WIP phải dương và cần người xác nhận.'',1;
+    BEGIN TRY
+     BEGIN TRANSACTION;
+     DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
+             @PreviouslyAttributed decimal(19,6),@BalanceQty decimal(19,6),@AlreadyAttributed decimal(19,6);
+     SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@PackedQty=c.PackedQty
+     FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
+     JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+     WHERE h.SiteCode=@SiteCode AND h.QrPayload=@HandlingUnitQrPayload AND h.HandlingUnitStatus=''SEALED'';
+     IF @HuId IS NULL THROW 58627,N''Không tìm thấy thùng SEALED của Site để đối chiếu tồn WIP.'',1;
+     IF NOT EXISTS(SELECT 1 FROM dbo.FVN_InventoryAreaSlot WHERE SiteCode=@SiteCode AND SlotId=@WipSlotId AND AreaCode=''WIP'' AND IsActive=1)
+      THROW 58628,N''Slot đối chiếu không thuộc khu vực 30-WIP.'',1;
+     IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
+     BEGIN
+      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
+       WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''OPENING_WIP''
+        AND ToSlotId=@WipSlotId AND Quantity=@Quantity)
+       THROW 58629,N''IdempotencyKey đã được dùng cho dữ liệu mở tồn thùng khác.'',1;
+      SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId
+      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
+      COMMIT; RETURN;
+     END;
+     SELECT @PreviouslyAttributed=ISNULL(SUM(Quantity),0)
+     FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
+     WHERE HandlingUnitId=@HuId AND EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'');
+     IF @Quantity>@PackedQty-@PreviouslyAttributed
+      THROW 58631,N''Số lượng mở tồn vượt số lượng đóng gói chưa được ghi nhận ở WIP.'',1;
+
+     SELECT @BalanceQty=ISNULL(SUM(b.OnHandQty-b.ReservedQty),0)
+     FROM MES.FVN_InventoryBalance b
+     JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=b.SiteCode AND sm.LocationNo=b.LocationNo
+      AND sm.SlotId=@WipSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+     WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo AND b.MaterialLotId=@LotId AND b.StockState=''WIP'';
+     SELECT @AlreadyAttributed=ISNULL(SUM(CASE WHEN e.EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
+     FROM MES.FVN_HandlingUnitMaterialEvent e
+     JOIN MES.FVN_HandlingUnitContent c2 ON c2.HandlingUnitId=e.HandlingUnitId
+     WHERE e.SiteCode=@SiteCode AND e.PartNo=@PartNo AND e.MaterialLotId=@LotId
+       AND ((e.EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') AND e.ToSlotId=@WipSlotId)
+         OR (e.EventType=''CONSUME_FROM_WIP'' AND e.FromSlotId=@WipSlotId));
+     IF @Quantity>@BalanceQty-@AlreadyAttributed
+      THROW 58632,N''Số lượng quét mở tồn vượt tồn WIP chuẩn còn chưa được gán cho thùng khác.'',1;
+     INSERT MES.FVN_HandlingUnitMaterialEvent
+      (HandlingUnitId,SiteCode,PartNo,MaterialLotId,EventType,Quantity,ToSlotId,
+       ReferenceNo,IdempotencyKey,ActorCode)
+     VALUES(@HuId,@SiteCode,@PartNo,@LotId,''OPENING_WIP'',@Quantity,@WipSlotId,
+       N''WIP_OPENING_CUTOVER'',@IdempotencyKey,@ConfirmedBy);
+     COMMIT;
+     SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId,
+       (SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId) AS WipRemainingQty;
     END TRY
     BEGIN CATCH
      IF XACT_STATE()<>0 ROLLBACK;
