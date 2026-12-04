@@ -362,6 +362,7 @@ BEGIN
    AS
    BEGIN
     SET NOCOUNT ON;
+    DECLARE @Found int=0;
     SELECT i.ComponentIssueId,i.IssueNo,i.SiteCode,i.ComponentDemandId,
            h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
            i.IssuedAtUtc,i.IssuedBy,
@@ -402,7 +403,8 @@ BEGIN
     ) tslot
     WHERE i.SiteCode=@SiteCode AND i.IssueNo=@IssueNo AND i.Status=''POSTED''
     ORDER BY il.ComponentIssueLineId,ev.EventAtUtc,ev.HandlingUnitMaterialEventId;
-    IF @@ROWCOUNT=0 THROW 58630,N''Không có dữ liệu bàn giao đã ghi sổ cho số phiếu này.'',1;
+    SET @Found=@@ROWCOUNT;
+    IF @Found=0 THROW 58630,N''Không có dữ liệu bàn giao đã ghi sổ cho số phiếu này.'',1;
    END');
 
   INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
