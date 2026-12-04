@@ -211,7 +211,8 @@ namespace PCTP.Modules.MesPlanning.Documents
                                 DataRow head = rows.Rows[0];
                                 args.Graphics.DrawString("PHIẾU BÀN GIAO LINH KIỆN 20-PART → 30-WIP", titleFont, Brushes.Black, 35, y);
                                 y += 30;
-                                args.Graphics.DrawString("Phiếu: " + IssueNo + "    Site: " + _site +
+                                args.Graphics.DrawString("Phiếu bàn giao: " + IssueNo + "    Phiếu yêu cầu / cấp bù: " +
+                                    Convert.ToString(head["RequestNos"]) + "    Site: " + _site +
                                     "    Kế hoạch: " + Convert.ToString(head["PlanNo"]), boldFont, Brushes.Black, 35, y);
                                 y += 20;
                                 args.Graphics.DrawString("Sản phẩm: " + Convert.ToString(head["ProductPartNo"]) +
@@ -225,10 +226,14 @@ namespace PCTP.Modules.MesPlanning.Documents
                                     DataRow row = rows.Rows[index];
                                     string line = (index + 1).ToString() + " | " +
                                         Convert.ToString(row["ContainerCode"]) + " | " +
-                                        Convert.ToString(row["PartNo"]) + " | " +
-                                        Convert.ToString(row["LotNo"]) + " | " +
-                                        Convert.ToDecimal(row["DeliveredQty"]).ToString("N3") + " | " +
-                                        Convert.ToString(row["FromSlotId"]) + " → " + Convert.ToString(row["ToSlotId"]) + " | " +
+                                        Convert.ToString(row["PartNo"]) + " | LOT " +
+                                        Convert.ToString(row["LotNo"]) + " | giao " +
+                                        Convert.ToDecimal(row["DeliveredQty"]).ToString("N3") +
+                                        " / YC " + Convert.ToDecimal(row["RequiredQty"]).ToString("N3") +
+                                        " / đã giao " + Convert.ToDecimal(row["TotalIssuedQty"]).ToString("N3") +
+                                        " / còn " + Convert.ToDecimal(row["RemainingQty"]).ToString("N3") +
+                                        " | đợt " + Convert.ToString(row["DeliveryRound"]) + " | " +
+                                        Convert.ToString(row["FromSlotDisplay"]) + " → " + Convert.ToString(row["ToSlotDisplay"]) + " | " +
                                         Convert.ToString(row["DeliveredBy"]) + " | " +
                                         Convert.ToDateTime(row["DeliveredAtUtc"]).ToString("MM-dd HH:mm");
                                     args.Graphics.DrawString(line, bodyFont, Brushes.Black, 35, y);
