@@ -226,6 +226,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/180_ROLLBACK.sql" Link="180_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/181_MES_RepairFirmPlanProcedures.sql" Link="181_MesRepairFirmPlanProcedures.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/181_ROLLBACK.sql" Link="181_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/182_MES_PlanOrderStatusCheckAllowFirmPaused.sql" Link="182_MesPlanOrderStatusCheckAllowFirmPaused.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/182_ROLLBACK.sql" Link="182_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/036_MES_ProductionLifecycleWorkflow.sql" Link="036_MesProductionLifecycleWorkflow.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/178_MES_GearShiftFromBravo.sql" Link="178_MesGearShiftFromBravo.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/033_MES_ShiftPlanningBomDemandAndPartToWip.sql" Link="033_MesShiftPlanning.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ShiftGearSetup.cs" Link="ShiftGearSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
