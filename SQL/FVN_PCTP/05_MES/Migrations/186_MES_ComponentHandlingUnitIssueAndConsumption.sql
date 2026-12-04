@@ -286,7 +286,8 @@ BEGIN
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@Site nvarchar(30),
              @WipIssued decimal(19,6),@WipConsumed decimal(19,6),@Area varchar(8),
-             @EventId bigint,@TxnId bigint,@OrderId bigint,@PlanLineId bigint;
+             @EventId bigint,@TxnId bigint,@OrderId bigint,@PlanLineId bigint,
+             @CandidateFifoAtUtc datetime2(3),@CandidateLotNo nvarchar(120);
      SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@Site=h.SiteCode
      FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
      JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
@@ -331,6 +332,30 @@ BEGIN
      END;
      IF @Quantity>@WipIssued-@WipConsumed
       THROW 58623,N''Số lượng tiêu hao vượt số lượng còn lại của thùng tại WIP.'',1;
+
+     /* FIFO also applies at actual production consumption: older eligible WIP LOTs
+        must be consumed before a newer carton can be used. */
+     SELECT @CandidateFifoAtUtc=FifoAtUtc,@CandidateLotNo=LotNo
+     FROM MES.vw_FVN_InventoryLotBalance
+     WHERE SiteCode=@Site AND PartNo=@PartNo AND MaterialLotId=@LotId;
+     IF @CandidateFifoAtUtc IS NULL
+      THROW 58637,N''Không xác định được khóa FIFO của LOT trên thùng tại WIP.'',1;
+     IF EXISTS
+     (
+      SELECT 1
+      FROM MES.FVN_InventoryBalance b
+      JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=b.SiteCode AND la.LocationNo=b.LocationNo
+       AND la.AreaCount=1 AND la.AreaCode=''WIP''
+      JOIN MES.vw_FVN_InventoryLotBalance fifo ON fifo.SiteCode=b.SiteCode
+       AND fifo.PartNo=b.PartNo AND fifo.MaterialLotId=b.MaterialLotId
+      WHERE b.SiteCode=@Site AND b.PartNo=@PartNo AND b.StockState=''WIP''
+       AND b.OnHandQty>b.ReservedQty
+       AND (fifo.FifoAtUtc<@CandidateFifoAtUtc OR
+            (fifo.FifoAtUtc=@CandidateFifoAtUtc AND
+             (fifo.LotNo<@CandidateLotNo OR (fifo.LotNo=@CandidateLotNo AND fifo.MaterialLotId<@LotId))))
+     )
+      THROW 58638,N''Vi phạm FIFO tại 30-WIP: còn LOT cũ hơn khả dụng. Hãy tiêu hao LOT cũ nhất trước.'',1;
+
      DECLARE @ConsumeResult TABLE(MaterialExecutionEventId bigint,InventoryTransactionId bigint,FinishedLotId bigint,ComponentLotId bigint,ConsumedQty decimal(19,6));
      INSERT @ConsumeResult EXEC MES.usp_FVN_ProductionMaterial_Consume
       @ProductionOrderMaterialId=@ProductionOrderMaterialId,@ProductionLotId=@ProductionLotId,
