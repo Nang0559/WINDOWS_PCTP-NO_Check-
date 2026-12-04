@@ -32,6 +32,8 @@ $allowList = @(
     'PCTP.QC.Tests/LotFifoKeyTests.cs',
     # Shift-code length validation is unrelated to LOT segment offsets.
     'PCTP/Modules/MesPlanning/ShiftGearSetup.cs',
+    # Migration 178 validates IFS gear/shift Name length, not LOT layout offsets.
+    'SQL/FVN_PCTP/05_MES/Migrations/178_MES_GearShiftFromBravo.sql',
     # Migration 166 only mentions the old widths inside a comment that says they no longer remain.
     'SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql'
 )
