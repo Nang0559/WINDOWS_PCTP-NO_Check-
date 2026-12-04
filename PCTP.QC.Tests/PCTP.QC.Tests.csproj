@@ -220,6 +220,10 @@
     <None Include="../PCTP/Modules/MesPlanning/ProductionLinePartSetup.cs" Link="ProductionLinePartSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionLinePart.cs" Link="FormProductionLinePart.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/177_MES_SalesPartCrossRefOverride.sql" Link="177_MesSalesPartCrossRefOverride.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/178_MES_GearShiftFromBravo.sql" Link="178_MesGearShiftFromBravo.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/033_MES_ShiftPlanningBomDemandAndPartToWip.sql" Link="033_MesShiftPlanning.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ShiftGearSetup.cs" Link="ShiftGearSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormShiftGearSetup.cs" Link="FormShiftGearSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/SalesPartOverrideSetup.cs" Link="SalesPartOverrideSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormSalesPartManagement.cs" Link="FormSalesPartManagement.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/098_DeliveryPart_IfsCompare.sql" Link="098_DeliveryPartIfsCompare.source.sql" CopyToOutputDirectory="PreserveNewest" />

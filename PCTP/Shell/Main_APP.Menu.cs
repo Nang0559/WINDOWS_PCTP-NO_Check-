@@ -239,6 +239,7 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaChuyen5Va3", "② Mã chuyền 5 ký tự ↔ 3 ký tự (LOT)", OpenMaChuyen5Va3));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuLienKetWorkCenter", "③ Liên kết Work Center IFS ↔ Bộ phận", OpenLienKetWorkCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoChuyenSanXuat", "④ Khai báo chuyền sản xuất theo Site", OpenKhaiBaoChuyenSanXuat));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoCaSanXuat", "④a Khai báo Ca sản xuất & Gear (đồng bộ Bravo)", OpenKhaiBaoCaSanXuat));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaHangTheoChuyen", "④b Mã hàng theo chuyền (IFS Production Line by Part)", OpenMaHangTheoChuyen));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse: Map Kho PCTP ↔ Kho IFS + Location IFS", OpenWarehouseIfsMap));
             // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
@@ -374,6 +375,7 @@ namespace PCTP
                 ["menuNhanLinhKien"] = "WAREHOUSE.COMPONENT_RECEIPT",
                 ["menuUploadKeHoachSanXuat"] = "MES.PLAN_UPLOAD",
                 ["menuKhaiBaoChuyenSanXuat"] = "MES.PRODUCTION_LINE_SETUP",
+                ["menuKhaiBaoCaSanXuat"] = "MES.PRODUCTION_SHIFT_SETUP",
                 ["menuKhaiBaoSite"] = "MES.SITE_SETUP",
                 ["menuLienKetWorkCenter"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuDieuHanhSanXuat"] = "MES.PRODUCTION_EXECUTION",
@@ -998,6 +1000,19 @@ namespace PCTP
                     () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site),
                     "ProductionLineSetup:" + site);
             }, "Khai báo chuyền sản xuất");
+        }
+
+        /// <summary>Ca sản xuất theo Site (MES.FVN_ProductionShift, nguồn Bravo B20Shift) và Gear dùng chung (dbo.FVN_Gear, nguồn Bravo B20Gear). Ca cần có trước khi upload kế hoạch sản xuất. Quyền MES.PRODUCTION_SHIFT_SETUP (Site) và MES.GEAR_SETUP.</summary>
+        private void OpenKhaiBaoCaSanXuat(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_SHIFT_SETUP");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormShiftGearSetup(site),
+                    "ShiftGearSetup:" + site);
+            }, "Khai báo ca sản xuất & Gear");
         }
 
         /// <summary>Xem Production Line by Part đã đồng bộ từ IFS và điều chỉnh riêng ở PC-TP (không ghi ngược IFS). Quyền MES.PRODUCTION_LINE_PART (VIEW/CREATE + SITE).</summary>
