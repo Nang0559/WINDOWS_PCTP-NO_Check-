@@ -11,6 +11,9 @@ namespace PCTP.Modules.MesPlanning
         DataTable List(string siteCode, string status);
         DataTable GetLines(string siteCode, long componentRequestId);
         DataTable GetOpenRequestedByPlanLine(string siteCode, long productionPlanLineId);
+        DataTable OpenReview(string siteCode, long productionPlanLineId, string actorCode, DateTime? neededAtUtc, string note);
+        void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason, string actorCode);
+        DataTable SubmitReview(string siteCode, long reviewId, string submittedBy, DateTime? neededAtUtc, string note);
         void Cancel(string siteCode, long componentRequestId, string cancelledBy, string reason);
     }
 
@@ -61,6 +64,42 @@ namespace PCTP.Modules.MesPlanning
             {
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
                 cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+            });
+        }
+
+        public DataTable OpenReview(string siteCode, long productionPlanLineId, string actorCode, DateTime? neededAtUtc, string note)
+        {
+            return Run("MES.usp_FVN_ComponentDemandReview_Open", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
+                cmd.Parameters.Add("@NeededAtUtc", SqlDbType.DateTime2).Value = neededAtUtc.HasValue ? (object)neededAtUtc.Value : DBNull.Value;
+                cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(note) ? (object)DBNull.Value : note.Trim();
+            });
+        }
+
+        public void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason, string actorCode)
+        {
+            Run("MES.usp_FVN_ComponentDemandReview_SetLine", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ComponentDemandReviewLineId", SqlDbType.BigInt).Value = reviewLineId;
+                var qty = cmd.Parameters.Add("@ApprovedQty", SqlDbType.Decimal); qty.Precision = 19; qty.Scale = 6; qty.Value = approvedQty;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = string.IsNullOrWhiteSpace(reason) ? (object)DBNull.Value : reason.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
+            });
+        }
+
+        public DataTable SubmitReview(string siteCode, long reviewId, string submittedBy, DateTime? neededAtUtc, string note)
+        {
+            return Run("MES.usp_FVN_ComponentDemandReview_Submit", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ComponentDemandReviewId", SqlDbType.BigInt).Value = reviewId;
+                cmd.Parameters.Add("@SubmittedBy", SqlDbType.NVarChar, 100).Value = submittedBy;
+                cmd.Parameters.Add("@NeededAtUtc", SqlDbType.DateTime2).Value = neededAtUtc.HasValue ? (object)neededAtUtc.Value : DBNull.Value;
+                cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(note) ? (object)DBNull.Value : note.Trim();
             });
         }
 
