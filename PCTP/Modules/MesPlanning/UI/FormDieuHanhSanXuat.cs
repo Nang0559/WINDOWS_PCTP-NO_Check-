@@ -684,6 +684,15 @@ namespace PCTP.Modules.MesPlanning.UI
             // Keep one idempotency key while retrying the same scan after a timeout.
             // Any edited input starts a new consumption attempt.
             _componentLotId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _componentLotId.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    ConsumeClick(s, e);
+                }
+            };
             _consumeQty.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
             _consumeSlot.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
             _materialLineId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
