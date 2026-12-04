@@ -21,12 +21,15 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetWipSlots(string site){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetWipSlots(site);}
         public DataTable GetScannedLot(string site,string lotNo){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetScannedLot(site,lotNo);}
         public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user)
+            => PostIssue(site,no,line,lot,from,to,qty,user,Guid.NewGuid().ToString("N"));
+        public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user,string idempotencyKey)
         {
             user = AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
             if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(no)||line<=0||lot<=0||from<=0||to<=0||from==to||qty<=0||string.IsNullOrWhiteSpace(user))
                 throw new ArgumentException("Thông tin xuất linh kiện chưa đầy đủ hoặc không hợp lệ.");
-            return _repo.PostIssue(site.Trim(),no.Trim(),line,lot,from,to,qty,user.Trim(),Guid.NewGuid().ToString("N"));
+            if(string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180) throw new ArgumentException("IdempotencyKey không hợp lệ.");
+            return _repo.PostIssue(site.Trim(),no.Trim(),line,lot,from,to,qty,user.Trim(),idempotencyKey.Trim());
         }
     }
 }

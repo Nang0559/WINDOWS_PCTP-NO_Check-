@@ -11,5 +11,7 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Dữ liệu của thùng/LOT vừa quét (QR FVN1|LotNo): mã linh kiện, SL trên tem, tồn theo khu vực/slot.</summary>
         DataTable GetScannedLot(string site,string lotNo);
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
+        /// <summary>Như trên nhưng khóa idempotency do người gọi giữ ổn định cho từng tem: gửi lại sau lỗi mạng/timeout không xuất đôi.</summary>
+        DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
     }
 }
