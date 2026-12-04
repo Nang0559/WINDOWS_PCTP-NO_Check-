@@ -156,6 +156,9 @@ BEGIN
      WHERE h.SiteCode=@SiteCode AND h.QrPayload=@HandlingUnitQrPayload
        AND h.HandlingUnitStatus=''SEALED'';
      IF @HuId IS NULL THROW 58613,N''Thùng không tồn tại, khác Site hoặc chưa SEALED.'',1;
+     IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandLine
+       WHERE ComponentDemandLineId=@ComponentDemandLineId AND SiteCode=@SiteCode AND ComponentPartNo=@PartNo)
+      THROW 58619,N''Thùng không khớp PartNo/Site của dòng yêu cầu sản xuất.'',1;
      SELECT @IssuedQty=ISNULL(SUM(Quantity),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
      WHERE HandlingUnitId=@HuId AND EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'');
@@ -233,12 +236,29 @@ BEGIN
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@Site nvarchar(30),
              @WipIssued decimal(19,6),@WipConsumed decimal(19,6),@Area varchar(8),
-             @EventId bigint,@TxnId bigint;
+             @EventId bigint,@TxnId bigint,@OrderId bigint,@PlanLineId bigint;
      SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@Site=h.SiteCode
      FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
      JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
      WHERE h.QrPayload=@HandlingUnitQrPayload AND h.HandlingUnitStatus=''SEALED'';
      IF @HuId IS NULL THROW 58621,N''Không tìm thấy thùng SEALED theo QR.'',1;
+     SELECT @OrderId=m.ProductionOrderId,@PlanLineId=o.ProductionPlanLineId
+     FROM MES.FVN_ProductionOrderMaterial m
+     JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=m.ProductionOrderId
+     WHERE m.ProductionOrderMaterialId=@ProductionOrderMaterialId AND m.SiteCode=@Site;
+     IF @OrderId IS NULL OR @PlanLineId IS NULL
+      THROW 58634,N''Không xác định được lệnh sản xuất/plan line của dòng tiêu hao.'',1;
+     IF EXISTS
+     (
+      SELECT 1
+      FROM MES.FVN_HandlingUnitMaterialEvent e
+      JOIN MES.FVN_ComponentIssueLine il ON il.ComponentIssueLineId=e.ComponentIssueLineId
+      JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=il.ComponentDemandLineId
+      JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=dl.ComponentDemandId
+      WHERE e.HandlingUnitId=@HuId AND e.EventType=''ISSUE_TO_WIP''
+        AND dh.ProductionPlanLineId<>@PlanLineId
+     )
+      THROW 58635,N''Thùng đã được bàn giao cho lệnh sản xuất khác; không thể tiêu hao ở lệnh này.'',1;
      SELECT @Area=AreaCode FROM dbo.FVN_InventoryAreaSlot
      WHERE SiteCode=@Site AND SlotId=@FromSlotId AND IsActive=1;
      IF @Area IS NULL OR @Area<>''WIP'' THROW 58622,N''Chỉ được ghi nhận tiêu hao từ khu vực 30-WIP.'',1;
