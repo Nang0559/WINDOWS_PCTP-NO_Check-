@@ -30,6 +30,7 @@ namespace PCTP.Modules.MesPlanning
         public long HandlingUnitId;
         public string HandlingUnitQrPayload = string.Empty;
         public string ContainerCode = string.Empty;
+        public string FromSlotDisplay = string.Empty;
         public string Message = string.Empty;
 
         public bool IsAccepted { get { return Status == ComponentIssueScanStatus.Ok || Status == ComponentIssueScanStatus.Warn; } }
