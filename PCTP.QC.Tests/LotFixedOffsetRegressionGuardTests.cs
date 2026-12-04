@@ -8,13 +8,14 @@ namespace PCTP.QC.Tests
 {
     /// <summary>
     /// Chặn offset LOT V1 cứng (13/20/27 ký tự, Gear = [12]) quay lại trong mã C# của app.
-    /// Chỉ ba file tương thích V1 được phép giữ; mọi chỗ khác phải đi qua LotContext / LotNoLayoutAmbient.
+    /// Chỉ các file tương thích V1 (danh sách bên dưới) được phép giữ; mọi chỗ khác phải đi qua LotContext / LotNoLayoutAmbient.
     /// Danh sách chi tiết: docs/LOT_FIXED_OFFSET_CONSUMER_INVENTORY.md.
     /// </summary>
     public sealed class LotFixedOffsetRegressionGuardTests
     {
         private static readonly Regex FixedOffset = new Regex(
-            @"Substring\(\s*0\s*,\s*(13|20|27)\s*\)|Substring\(\s*12\s*,\s*1\s*\)|\.Length\s*==\s*27\b|\[12\]",
+            @"Substring\(\s*0\s*,\s*(13|20|27)\s*\)|Substring\(\s*12\s*,\s*1\s*\)|\.Length\s*==\s*27\b|\[12\]"
+            + @"|LotCodeHelper\.(GetGearFromKey|GetGearPart|TryGetShiftFromLot)\(",
             RegexOptions.Compiled);
 
         // Đường dẫn tương đối so với thư mục PCTP/.
@@ -22,7 +23,9 @@ namespace PCTP.QC.Tests
         {
             "Shared/Common/LotCodeHelper.cs",       // API V1 tương thích (BuildCandidateFinds, GetFullKey fallback)
             "Shared/Common/LotNoLayoutAmbient.cs",  // GetGenealogyKey fallback khi chưa có catalog
-            "Shared/Helpers/QRCodeParser.cs"        // NormalizePrintedLotToken: nhánh V1 khi chưa có catalog
+            "Shared/Helpers/QRCodeParser.cs",       // NormalizePrintedLotToken: nhánh V1 khi chưa có catalog
+            "Shared/Common/LotContext.cs",          // GearOfKey/TryGetShift/TryGetFifoKey: fallback V1 chỉ khi chưa có catalog
+            "Shared/Common/TemFccParseResult.cs"    // nhánh tương thích V1 khi Site chưa cài catalog
         };
 
         private static string FindAppRoot()

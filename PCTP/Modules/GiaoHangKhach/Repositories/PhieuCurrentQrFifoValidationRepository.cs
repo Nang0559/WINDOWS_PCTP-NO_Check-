@@ -244,7 +244,7 @@ ORDER BY
 
         private static string GearOf(string lotKey)
         {
-            return PCTP.Common.LotCodeHelper.GetGearFromKey(lotKey);
+            return PCTP.Common.LotContext.FromAmbient().GearOfKey(lotKey);
         }
 
         private static Dictionary<string, int> BuildAllowedAllocation(

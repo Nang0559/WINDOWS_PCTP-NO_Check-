@@ -218,7 +218,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return false;
             }
 
-            string gearChar = LotCodeHelper.GetGearFromKey(lot);
+            string gearChar = LotContext.FromAmbient().GearOfKey(lot);
             if (string.IsNullOrEmpty(gearChar))
             {
                 error = string.Format("LOT FCC [{0}] chưa đủ dữ liệu V1 để xác định Gear. LOT cũ cần được đối chiếu theo MaterialLot/LayoutId.", lot);
@@ -425,7 +425,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private static string GearFromLot(string lot, Func<int, string> gearNameByCode)
         {
-            string gearChar = LotCodeHelper.GetGearFromKey(lot);
+            string gearChar = LotContext.FromAmbient().GearOfKey(lot);
             if (string.IsNullOrEmpty(gearChar)) return string.Empty;
             return GearFromChar(gearChar[0], gearNameByCode);
         }

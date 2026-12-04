@@ -11,7 +11,7 @@ namespace PCTP.QC.Tests
     /// <summary>
     /// Guard cho cổng LegacyConsumersMigrated: mọi file C# còn dùng offset LOT lịch sử phải nằm trong danh sách đã rà soát bên dưới. File mới dùng offset cứng
     /// làm test đỏ, buộc dev đi qua LotContext / LotNoLayoutAmbient hoặc cập nhật inventory có chủ đích.
-    /// Danh sách đầy đủ + lý do: docs/PCTP_LOT_FIXED_OFFSET_CONSUMER_INVENTORY.md
+    /// Danh sách đầy đủ + lý do: docs/LOT_FIXED_OFFSET_CONSUMER_INVENTORY.md
     /// </summary>
     public sealed class FixedOffsetLotConsumerInventoryTests
     {
@@ -29,7 +29,6 @@ namespace PCTP.QC.Tests
             "PCTP/Shared/Helpers/QRCodeParser.cs",                               // V1 fallback khi chưa catalog
             "PCTP/Modules/GiaoHangKhach/Services/DocQRScanEngine.cs",            // legacy short-token khi chưa catalog
             "PCTP/Modules/GiaoHangKhach/Repositories/PhieuKhoRepository.cs",     // chỉ còn LEN_HEAD_FIXED ở chỗ khác; TrimToCanonicalOrV1
-            "PCTP/Modules/GiaoHangKhach/Repositories/PhieuLotRepository.cs",     // fullKeyLen cho khóa V1 tương thích
             "PCTP/Modules/KhoCore/Repositories/BulkStockSlotRepository.cs",      // false positive: Substring GUID cho maPhieu
         };
 
