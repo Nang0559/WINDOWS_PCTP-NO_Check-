@@ -45,16 +45,16 @@ namespace PCTP.Modules.MesPlanning.UI
         private void BuildUi()
         {
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(10) };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
 
-            var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 4 };
+            var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 5 };
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            for (int i = 0; i < 4; i++) editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 70)); editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             AddField(editor, 0, 0, "Chuyền (trống = tất cả):", _line);
             AddField(editor, 2, 0, "Công đoạn (trống = tất cả):", _operation);
             AddField(editor, 0, 1, "Mã bán thành phẩm:", _part);
@@ -74,7 +74,7 @@ namespace PCTP.Modules.MesPlanning.UI
             clear.Click += (s, e) => Clear();
             refresh.Click += (s, e) => Reload();
             buttons.Controls.Add(save); buttons.Controls.Add(clear); buttons.Controls.Add(refresh);
-            editor.Controls.Add(buttons, 1, 3);
+            editor.Controls.Add(buttons, 1, 4);
             editor.SetColumnSpan(buttons, 3);
             root.Controls.Add(editor, 0, 0);
 
