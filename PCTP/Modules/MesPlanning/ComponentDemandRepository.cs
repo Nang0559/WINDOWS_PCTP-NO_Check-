@@ -110,7 +110,18 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
             {
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
-                cmd.Parameters.Add("@QrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_HandlingUnit_GetMaterialBalance",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
