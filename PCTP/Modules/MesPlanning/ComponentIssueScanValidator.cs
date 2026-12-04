@@ -32,6 +32,8 @@ namespace PCTP.Modules.MesPlanning
         public string ContainerCode = string.Empty;
         public string FromSlotDisplay = string.Empty;
         public string CartonMaterialState = string.Empty;
+        public decimal WipRemainingQty;
+        public decimal PartRemainingQty;
         public string Message = string.Empty;
 
         public bool IsAccepted { get { return Status == ComponentIssueScanStatus.Ok || Status == ComponentIssueScanStatus.Warn; } }
