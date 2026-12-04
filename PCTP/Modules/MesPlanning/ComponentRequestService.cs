@@ -11,6 +11,9 @@ namespace PCTP.Modules.MesPlanning
         DataTable List(string siteCode, string status);
         DataTable GetLines(string siteCode, long componentRequestId);
         DataTable GetOpenRequestedByPlanLine(string siteCode, long productionPlanLineId);
+        DataTable OpenReview(string siteCode, long productionPlanLineId, DateTime? neededAtLocal, string note);
+        void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason);
+        DataTable SubmitReview(string siteCode, long reviewId, DateTime? neededAtLocal, string note);
         void Cancel(string siteCode, long componentRequestId, string reason);
     }
 
@@ -55,6 +58,38 @@ namespace PCTP.Modules.MesPlanning
             siteCode = Site(siteCode);
             AuthorizationGuard.DemandScope(Function, "SITE", siteCode, siteCode);
             return _repository.GetOpenRequestedByPlanLine(siteCode, productionPlanLineId);
+        }
+
+        public DataTable OpenReview(string siteCode, long productionPlanLineId, DateTime? neededAtLocal, string note)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
+            if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            string actor = AuthorizationGuard.ActorCode;
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
+            DateTime? neededUtc = neededAtLocal.HasValue ? (DateTime?)neededAtLocal.Value.ToUniversalTime() : null;
+            return _repository.OpenReview(siteCode, productionPlanLineId, actor.Trim(), neededUtc, note);
+        }
+
+        public void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
+            if (reviewLineId <= 0 || approvedQty < 0) throw new ArgumentException("Dòng rà soát hoặc số lượng duyệt không hợp lệ.");
+            string actor = AuthorizationGuard.ActorCode;
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
+            _repository.SetReviewLine(siteCode, reviewLineId, approvedQty, reason, actor.Trim());
+        }
+
+        public DataTable SubmitReview(string siteCode, long reviewId, DateTime? neededAtLocal, string note)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
+            if (reviewId <= 0) throw new ArgumentException("ReviewId không hợp lệ.");
+            string actor = AuthorizationGuard.ActorCode;
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
+            DateTime? neededUtc = neededAtLocal.HasValue ? (DateTime?)neededAtLocal.Value.ToUniversalTime() : null;
+            return _repository.SubmitReview(siteCode, reviewId, actor.Trim(), neededUtc, note);
         }
 
         public void Cancel(string siteCode, long componentRequestId, string reason)
