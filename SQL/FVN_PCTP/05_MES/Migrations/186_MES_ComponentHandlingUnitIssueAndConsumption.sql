@@ -295,7 +295,10 @@ BEGIN
    BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     IF @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@ConfirmedBy)),N'''') IS NULL
-      THROW 58626,N''Số lượng mở tồn WIP phải dương và cần người xác nhận.'',1;
+       OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'''') IS NULL
+       OR NULLIF(LTRIM(RTRIM(@HandlingUnitQrPayload)),N'''') IS NULL
+       OR NULLIF(LTRIM(RTRIM(@SiteCode)),N'''') IS NULL OR @WipSlotId<=0
+      THROW 58626,N''Số lượng, Site, QR thùng, Slot WIP, người xác nhận và IdempotencyKey là bắt buộc.'',1;
     BEGIN TRY
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
