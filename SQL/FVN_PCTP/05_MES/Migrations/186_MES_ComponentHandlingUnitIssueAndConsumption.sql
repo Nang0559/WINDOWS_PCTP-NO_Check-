@@ -513,7 +513,14 @@ BEGIN
     SELECT i.ComponentIssueId,i.IssueNo,i.SiteCode,i.ComponentDemandId,
            STUFF((SELECT N'', ''+r.RequestNo
                   FROM MES.FVN_ComponentRequest r
-                  WHERE r.ComponentDemandId=i.ComponentDemandId AND r.Status<>''CANCELLED''
+                  WHERE r.ComponentDemandId=i.ComponentDemandId
+                   AND (r.Status<>''CANCELLED'' OR EXISTS
+                   (
+                    SELECT 1 FROM MES.FVN_ComponentRequestLine rl
+                    JOIN MES.FVN_ComponentDemandLine dlr ON dlr.ComponentDemandLineId=rl.ComponentDemandLineId
+                    WHERE rl.ComponentRequestId=r.ComponentRequestId
+                      AND dlr.ComponentDemandId=i.ComponentDemandId AND rl.IssuedQty>0
+                   ))
                   ORDER BY r.RequestedAtUtc,r.ComponentRequestId
                   FOR XML PATH(N''''),TYPE).value(N''.'',N''nvarchar(max)''),1,2,N'''') AS RequestNos,
            h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
