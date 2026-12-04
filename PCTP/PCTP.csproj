@@ -1324,6 +1324,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentDemandReviewDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\IProductionTraceRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionTraceRepository.cs" />
     <Compile Include="Modules\MesPlanning\IProductionTraceService.cs" />
