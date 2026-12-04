@@ -4,10 +4,9 @@ using PCTP.Framework.Documents;
 namespace PCTP.Modules.MesPlanning.Documents
 {
     /// <summary>
-    /// Layer 1 registration of the component-demand document: the only views, columns and procedure
-    /// the Document Runtime may use for MES component demand / issue. The read views are created by
-    /// migration 050; the issue procedure is the existing MES.usp_FVN_ComponentIssue_Post, which
-    /// remains the enforcement point (RBAC/scope, demand state, stock, idempotency, audit).
+    /// Layer 1 registration of the component-demand document. Component issue is posted only
+    /// through the HandlingUnit QR procedure; it writes the canonical stock movement and the
+    /// carton trace subledger in one transaction.
     /// </summary>
     public static class ComponentDemandDefinition
     {
