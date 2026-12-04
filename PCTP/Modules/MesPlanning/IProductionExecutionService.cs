@@ -14,6 +14,8 @@ namespace PCTP.Modules.MesPlanning
             decimal goodQty, decimal ngQty, int? inputSlotId, int? outputSlotId, string actor);
         DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor);
+        DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
+            int fromSlotId, decimal quantity, string actor, string idempotencyKey);
         DataTable ConsumeMaterial(long orderMaterialId, long productionLotId, long materialLotId,
             int fromSlotId, decimal quantity, string actor);
         DataTable PrepareLabels(long productionLotId, string operationNo, int targetQty, string actor);
