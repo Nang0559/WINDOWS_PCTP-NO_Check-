@@ -184,7 +184,7 @@ BEGIN
     BEGIN TRY
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
-             @IssuedQty decimal(19,6),@LineId bigint,@TxnId bigint,
+             @IssuedQty decimal(19,6),@LineId bigint,@TxnId bigint,@DemandPlanLineId bigint,
              @CandidateFifoAtUtc datetime2(3),@CandidateLotNo nvarchar(120);
      SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@PackedQty=c.PackedQty
      FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
@@ -192,9 +192,23 @@ BEGIN
      WHERE h.SiteCode=@SiteCode AND h.QrPayload=@HandlingUnitQrPayload
        AND h.HandlingUnitStatus=''SEALED'';
      IF @HuId IS NULL THROW 58613,N''Thùng không tồn tại, khác Site hoặc chưa SEALED.'',1;
-     IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandLine
-       WHERE ComponentDemandLineId=@ComponentDemandLineId AND SiteCode=@SiteCode AND ComponentPartNo=@PartNo)
+     SELECT @DemandPlanLineId=dh.ProductionPlanLineId
+     FROM MES.FVN_ComponentDemandLine dl
+     JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=dl.ComponentDemandId
+     WHERE dl.ComponentDemandLineId=@ComponentDemandLineId AND dl.SiteCode=@SiteCode AND dl.ComponentPartNo=@PartNo;
+     IF @DemandPlanLineId IS NULL
       THROW 58619,N''Thùng không khớp PartNo/Site của dòng yêu cầu sản xuất.'',1;
+     IF EXISTS
+     (
+      SELECT 1
+      FROM MES.FVN_HandlingUnitMaterialEvent e
+      JOIN MES.FVN_ComponentIssueLine il ON il.ComponentIssueLineId=e.ComponentIssueLineId
+      JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=il.ComponentDemandLineId
+      JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=dl.ComponentDemandId
+      WHERE e.HandlingUnitId=@HuId AND e.EventType=''ISSUE_TO_WIP''
+        AND dh.ProductionPlanLineId<>@DemandPlanLineId
+     )
+      THROW 58636,N''Thùng đã được cấp cho lệnh sản xuất khác; không thể chuyển tiếp sang lệnh này.'',1;
      SELECT @IssuedQty=ISNULL(SUM(Quantity),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
      WHERE HandlingUnitId=@HuId AND EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'');
