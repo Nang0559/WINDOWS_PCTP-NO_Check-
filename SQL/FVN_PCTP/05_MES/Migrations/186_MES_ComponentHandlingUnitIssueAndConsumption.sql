@@ -142,7 +142,8 @@ BEGIN
     BEGIN TRY
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
-             @IssuedQty decimal(19,6),@LineId bigint,@TxnId bigint;
+             @IssuedQty decimal(19,6),@LineId bigint,@TxnId bigint,
+             @CandidateFifoAtUtc datetime2(3),@CandidateLotNo nvarchar(120);
      SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@PackedQty=c.PackedQty
      FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
      JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
@@ -163,6 +164,30 @@ BEGIN
      END;
      IF @Quantity>@PackedQty-@IssuedQty
       THROW 58614,N''Số lượng xuất vượt số lượng còn lại của chính thùng này.'',1;
+
+     /* Enforce the canonical FIFO key at the SQL posting boundary, not only in the UI.
+        The FIFO timestamp is the one defined by vw_FVN_InventoryLotBalance (migration 135/136). */
+     SELECT @CandidateFifoAtUtc=FifoAtUtc,@CandidateLotNo=LotNo
+     FROM MES.vw_FVN_InventoryLotBalance
+     WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId;
+     IF @CandidateFifoAtUtc IS NULL
+      THROW 58617,N''Không xác định được khóa FIFO của LOT trên thùng.'',1;
+     IF EXISTS
+     (
+      SELECT 1
+      FROM MES.FVN_InventoryBalance b
+      JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=b.SiteCode AND la.LocationNo=b.LocationNo
+       AND la.AreaCount=1 AND la.AreaCode=''PART''
+      JOIN MES.vw_FVN_InventoryLotBalance fifo ON fifo.SiteCode=b.SiteCode
+       AND fifo.PartNo=b.PartNo AND fifo.MaterialLotId=b.MaterialLotId
+      WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo AND b.StockState=''AVAILABLE''
+       AND b.OnHandQty>b.ReservedQty
+       AND (fifo.FifoAtUtc<@CandidateFifoAtUtc OR
+            (fifo.FifoAtUtc=@CandidateFifoAtUtc AND
+             (fifo.LotNo<@CandidateLotNo OR (fifo.LotNo=@CandidateLotNo AND fifo.MaterialLotId<@LotId))))
+     )
+      THROW 58618,N''Vi phạm FIFO: còn LOT cũ hơn khả dụng tại 20-PART. Hãy quét thùng thuộc LOT cũ nhất trước.'',1;
+
      DECLARE @IssueResult TABLE(ResultId bigint,InventoryTransactionId bigint,Quantity decimal(19,6));
      INSERT @IssueResult EXEC MES.usp_FVN_ComponentIssue_Post
       @SiteCode=@SiteCode,@IssueNo=@IssueNo,@ComponentDemandLineId=@ComponentDemandLineId,
