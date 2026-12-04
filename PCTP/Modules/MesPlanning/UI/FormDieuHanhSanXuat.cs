@@ -1452,15 +1452,17 @@ namespace PCTP.Modules.MesPlanning.UI
             Run(() =>
             {
                 long orderId = LongValue(_orderId, "ProductionOrderId");
-                DataTable request = _service.CreateComponentRequestForOrder(orderId,
-                    "Sản xuất yêu cầu/cấp bù linh kiện từ lệnh " + orderId + ".");
-                if (request == null || request.Rows.Count == 0)
-                    throw new InvalidOperationException("Không tạo được phiếu yêu cầu mới.");
-                DataRow row = request.Rows[0];
-                return "Đã gửi yêu cầu " + Convert.ToString(row["RequestNo"]) +
-                    " | " + Convert.ToString(row["LineCount"]) + " mã linh kiện | tổng " +
-                    Convert.ToDecimal(row["TotalQty"]).ToString("N3") +
-                    ". Kho 20-PART sẽ tiếp tục cấp vào cùng phiếu bàn giao theo plan line.";
+                DataTable review = _service.OpenComponentDemandReviewForOrder(orderId,
+                    "Điều hành sản xuất rà soát yêu cầu/cấp bù linh kiện từ lệnh " + orderId + ".");
+                if (review == null || review.Rows.Count == 0)
+                    throw new InvalidOperationException("Không có dòng nhu cầu cần rà soát.");
+                string siteCode = Convert.ToString(review.Rows[0]["SiteCode"]);
+                using (var dialog = new FormComponentDemandReviewDialog(siteCode, review, MesComponentRequestComposition.Create()))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                        return "Đã đóng màn hình rà soát. Chưa gửi ComponentRequest sang kho.";
+                    return dialog.ResultMessage;
+                }
             });
         }
 
