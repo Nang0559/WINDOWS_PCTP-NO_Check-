@@ -51,9 +51,27 @@ namespace PCTP.Modules.MesPlanning
                 throw new InvalidOperationException("Chỉ được tạo lệnh sản xuất từ dòng kế hoạch đã chuyển FIRM.");
             decimal? outstanding = _repository.GetPlanLineOutstandingComponentQty(planLineId);
             if (!outstanding.HasValue)
-                throw new InvalidOperationException("Kế hoạch chưa có yêu cầu linh kiện được sinh từ BOM.");
+                throw new InvalidOperationException("Kế hoạch chưa có nhu cầu linh kiện được sinh từ BOM.");
+
+            // Production may create/start its order while the warehouse is still picking.
+            // Ensure the warehouse has an open request instead of blocking order creation
+            // until every component has physically moved from PART to WIP.
             if (outstanding.Value > 0m)
-                throw new InvalidOperationException("Chưa thể tạo lệnh: còn thiếu " + outstanding.Value.ToString("N3") + " đơn vị linh kiện theo yêu cầu cấp phát.");
+            {
+                var requests = MesComponentRequestComposition.Create();
+                DataTable openRequests = requests.GetOpenRequestedByPlanLine(
+                    _repository.GetPlanLineSiteCode(planLineId), planLineId);
+
+                if (openRequests == null || openRequests.Rows.Count == 0)
+                {
+                    requests.Create(
+                        _repository.GetPlanLineSiteCode(planLineId),
+                        planLineId,
+                        null,
+                        "Tự động phát sinh khi sản xuất tạo lệnh từ kế hoạch FIRM.");
+                }
+            }
+
             return _repository.CreateOrder(planLineId, orderNo.Trim(), actor.Trim());
         }
 
