@@ -95,6 +95,7 @@ BEGIN
    AS
    BEGIN
     SET NOCOUNT ON;
+    DECLARE @Found int=0;
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
            c.PartNo,ip.Description AS PartDescription,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
            b.PartNotIssuedQty,b.WipRemainingQty,
@@ -120,7 +121,8 @@ BEGIN
       AND h.HandlingUnitStatus=''SEALED''
       AND b.PartNotIssuedQty>0 AND ib.OnHandQty>ib.ReservedQty
     ORDER BY ib.OnHandQty-ib.ReservedQty DESC,sm.SlotId;
-    IF @@ROWCOUNT=0
+    SET @Found=@@ROWCOUNT;
+    IF @Found=0
     BEGIN
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@QrPayload)
        THROW 58610,N''QR thùng không tồn tại tại Site này.'',1;
@@ -295,6 +297,7 @@ BEGIN
            lot.LotNo,hu.ContainerCode,hu.QrPayload,ev.Quantity AS DeliveredQty,
            ev.FromSlotId,ev.ToSlotId,ev.EventAtUtc AS DeliveredAtUtc,ev.ActorCode AS DeliveredBy,
            il.InventoryTransactionId,
+           fslot.SlotDisplay AS FromSlotDisplay,tslot.SlotDisplay AS ToSlotDisplay,
            ROW_NUMBER() OVER(PARTITION BY hu.HandlingUnitId ORDER BY ev.EventAtUtc,ev.HandlingUnitMaterialEventId) AS DeliveryRound
     FROM MES.FVN_ComponentIssue i
     JOIN MES.FVN_ComponentIssueLine il ON il.ComponentIssueId=i.ComponentIssueId
@@ -304,6 +307,24 @@ BEGIN
     JOIN MES.FVN_MaterialLot lot ON lot.MaterialLotId=il.MaterialLotId
     JOIN MES.FVN_HandlingUnitMaterialEvent ev ON ev.ComponentIssueLineId=il.ComponentIssueLineId AND ev.EventType=''ISSUE_TO_WIP''
     JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ev.HandlingUnitId
+    OUTER APPLY
+    (
+      SELECT TOP(1) CONCAT(w.Name,N'' / '',r.RackName,N'' / Slot '',sl.SlotNumber,N'' / '',sm.LocationNo) AS SlotDisplay
+      FROM dbo.FVN_SlotMesLocation sm
+      JOIN dbo.FVN_Slot sl ON sl.SiteCode=sm.SiteCode AND sl.SlotId=sm.SlotId
+      JOIN dbo.FVN_Rack r ON r.SiteCode=sl.SiteCode AND r.RackId=sl.RackId
+      JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+      WHERE sm.SiteCode=i.SiteCode AND sm.SlotId=ev.FromSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+    ) fslot
+    OUTER APPLY
+    (
+      SELECT TOP(1) CONCAT(w.Name,N'' / '',r.RackName,N'' / Slot '',sl.SlotNumber,N'' / '',sm.LocationNo) AS SlotDisplay
+      FROM dbo.FVN_SlotMesLocation sm
+      JOIN dbo.FVN_Slot sl ON sl.SiteCode=sm.SiteCode AND sl.SlotId=sm.SlotId
+      JOIN dbo.FVN_Rack r ON r.SiteCode=sl.SiteCode AND r.RackId=sl.RackId
+      JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+      WHERE sm.SiteCode=i.SiteCode AND sm.SlotId=ev.ToSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+    ) tslot
     WHERE i.SiteCode=@SiteCode AND i.IssueNo=@IssueNo AND i.Status=''POSTED''
     ORDER BY il.ComponentIssueLineId,ev.EventAtUtc,ev.HandlingUnitMaterialEventId;
     IF @@ROWCOUNT=0 THROW 58630,N''Không có dữ liệu bàn giao đã ghi sổ cho số phiếu này.'',1;
