@@ -10,10 +10,20 @@ SET XACT_ABORT ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 58600,N'Migration 186 may run only in FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THROW 58601,N'MES migration registry is missing.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='185')
- THROW 58602,N'Migration 185 must be applied before 186.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='155')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='156')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='183')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='184')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='185')
+ THROW 58602,N'Migrations 155, 156 and 183..185 must be applied before 186.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_HandlingUnitContent',N'U') IS NULL
- THROW 58603,N'Migrations 155/156 HandlingUnit tables are required.',1;
+ OR OBJECT_ID(N'MES.FVN_ComponentIssueLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_MaterialLot',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionLot',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_MaterialExecutionEvent',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionOrderMaterial',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_FinishedLotGenealogy',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentDemandLine',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentDemandHeader',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionOrder',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ProductionPlanLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionPlan',N'U') IS NULL
+ THROW 58603,N'Canonical component, production, inventory and HandlingUnit tables are required.',1;
 IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_Post',N'P') IS NULL
  THROW 58604,N'Existing component issue posting procedure is required.',1;
 IF OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume',N'P') IS NULL
