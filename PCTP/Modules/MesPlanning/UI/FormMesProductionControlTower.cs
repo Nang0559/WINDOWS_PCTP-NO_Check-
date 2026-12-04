@@ -317,12 +317,12 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "ComponentPartNo", "Mã linh kiện" }, { "ComponentDescription", "Tên linh kiện" },
                 { "OperationNo", "Công đoạn" }, { "SourceAreaCode", "Khu vực nguồn" }, { "SupplyMode", "Nguồn cấp" },
-                { "RequiredQty", "Định mức BOM" }, { "PartAvailableQty", "Tồn kho PART" },
-                { "NetRequiredQty", "Cần cấp" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn thiếu" },
+                { "RequiredQty", "Định mức BOM" }, { "WipStockQty", "Tồn WIP" }, { "PartAvailableQty", "Tồn PART (tham khảo)" },
+                { "NetRequiredQty", "Cần yêu cầu (BOM − tồn WIP)" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn thiếu" },
                 { "RequestedOpenQty", "Đã yêu cầu (chờ cấp)" }, { "ToRequestQty", "Còn cần yêu cầu" },
                 { "UomCode", "ĐVT" }
             };
-            string[] qty = { "RequiredQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty" };
+            string[] qty = { "RequiredQty", "WipStockQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty" };
             foreach (DevExpress.XtraGrid.Columns.GridColumn col in _bomView.Columns)
             {
                 string caption;
@@ -333,7 +333,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
                 col.Caption = caption;
                 col.Visible = true;
-                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : col.FieldName == "RequestedOpenQty" ? 150 : 100;
+                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : col.FieldName == "RequestedOpenQty" || col.FieldName == "NetRequiredQty" ? 150 : 100;
                 if (Array.IndexOf(qty, col.FieldName) >= 0)
                 {
                     col.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
@@ -342,7 +342,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     col.SummaryItem.DisplayFormat = "{0:#,##0.####}";
                 }
             }
-            string[] order = { "ComponentPartNo", "ComponentDescription", "OperationNo", "RequiredQty", "PartAvailableQty",
+            string[] order = { "ComponentPartNo", "ComponentDescription", "OperationNo", "RequiredQty", "WipStockQty", "PartAvailableQty",
                 "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty", "UomCode", "SupplyMode", "SourceAreaCode" };
             int index = 0;
             foreach (var name in order)
@@ -417,7 +417,7 @@ namespace PCTP.Modules.MesPlanning.UI
             string plan = Convert.ToString(row["PlanNo"]);
             string product = Convert.ToString(row["ProductPartNo"]) + " - " + Convert.ToString(row["ProductDescription"]);
             var answer = XtraMessageBox.Show(this,
-                "Gửi yêu cầu cấp " + lines + " mã linh kiện (tổng " + total.ToString("#,##0.####") + ") sang kho Linh kiện?" +
+                "Gửi yêu cầu cấp " + lines + " mã linh kiện (tổng " + total.ToString("#,##0.####") + ") sang kho PART (đã trừ tồn linh kiện đang có ở WIP)?" +
                 Environment.NewLine + Environment.NewLine + "Kế hoạch: " + plan + Environment.NewLine + "Sản phẩm: " + product,
                 "Yêu cầu linh kiện", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return;
@@ -425,7 +425,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 DataTable result = _requests.Create(_filters.SiteCode, Convert.ToInt64(row["ProductionPlanLineId"]), null, null);
                 string no = result.Rows.Count > 0 ? Convert.ToString(result.Rows[0]["RequestNo"]) : string.Empty;
-                _status.Text = "Đã gửi yêu cầu linh kiện " + no + " sang kho Linh kiện.";
+                _status.Text = "Đã gửi yêu cầu linh kiện " + no + " sang kho PART. Màn \"Yêu cầu linh kiện & xuất PART → WIP\" sẽ hiển thị phiếu này.";
                 _bomLoadedLineId = 0;
                 LoadBomForFocusedRow();
             }

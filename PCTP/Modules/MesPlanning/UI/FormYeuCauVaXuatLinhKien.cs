@@ -12,12 +12,14 @@ using System.Windows.Forms;
 namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
-    /// Component demand list generated from a FIRM plan and the synchronized IFS BOM.
-    /// DevExpress GridControl/GridView are used for both plan and demand details.
+    /// Phiếu yêu cầu linh kiện do sản xuất đã GỬI (MES.FVN_ComponentRequest, migration 183/184) và xuất PART → WIP theo phiếu.
+    /// Lưới trên = phiếu yêu cầu đang mở; lưới dưới = dòng linh kiện còn thiếu của phiếu (BOM − tồn WIP, đã tính lúc gửi).
+    /// Kế hoạch FIRM chưa gửi yêu cầu KHÔNG hiển thị ở đây (xem màn Điều hành sản xuất, công đoạn 02 Cấp linh kiện).
     /// </summary>
     public sealed class FormYeuCauVaXuatLinhKien : XtraForm
     {
         private readonly IComponentDemandService _service;
+        private readonly IComponentRequestService _requests = MesComponentRequestComposition.Create();
         private readonly GridControl _plans = new GridControl();
         private readonly GridControl _demands = new GridControl();
         private readonly GridView _planView;
@@ -69,7 +71,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _site.Width = 150;
             _site.SiteChanged += (s, e) => LoadPlans();
             var reload = new SimpleButton();
-            FvnConsoleScreen.StyleButton(reload, "TẢI KẾ HOẠCH", 130, (s, e) => LoadPlans());
+            FvnConsoleScreen.StyleButton(reload, "TẢI PHIẾU YÊU CẦU", 160, (s, e) => LoadPlans());
             var reconcile = new SimpleButton();
             FvnConsoleScreen.StyleButton(reconcile, "ĐỒNG BỘ YÊU CẦU BOM", 190, GenerateClick,
                 UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "CREATE"));
@@ -138,7 +140,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             _frame = FvnConsoleScreen.Compose(this,
                 "YÊU CẦU LINH KIỆN & XUẤT PART → WIP",
-                "Kế hoạch FIRM → nhu cầu linh kiện theo BOM IFS → xuất LOT từ PART sang slot WIP | Site theo phạm vi tài khoản",
+                "Sản xuất gửi yêu cầu (BOM − tồn WIP) → kho PART xuất LOT sang slot WIP theo phiếu | Site theo phạm vi tài khoản",
                 filter, FvnConsoleScreen.FilterCardHeight, body);
         }
 
@@ -193,16 +195,27 @@ namespace PCTP.Modules.MesPlanning.UI
             return view != null ? view.Row : selected as DataRow;
         }
 
-        private void LoadPlans()
+        private void LoadPlans(long keepRequestId = 0)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(_site.SiteCode))
-                    throw new InvalidOperationException("Chọn Site để tải đúng phạm vi kế hoạch được phân quyền.");
-                _plans.DataSource = _service.GetPlanLines(_site.SiteCode);
+                    throw new InvalidOperationException("Chọn Site để tải đúng phạm vi phiếu yêu cầu được phân quyền.");
+                // Chỉ phiếu SX đã gửi và còn mở (REQUESTED / PARTIAL); nhu cầu BOM chưa gửi nằm ở màn Điều hành sản xuất.
+                _plans.DataSource = _requests.List(_site.SiteCode, null);
                 _planView.BestFitColumns();
+                if (keepRequestId > 0)
+                {
+                    for (int i = 0; i < _planView.RowCount; i++)
+                    {
+                        var row = _planView.GetDataRow(i);
+                        if (CellLong(row, "ComponentRequestId") == keepRequestId) { _planView.FocusedRowHandle = i; break; }
+                    }
+                }
                 _frame.SetRuntime("Site " + _site.SiteCode, true);
-                SetStatus("Danh sách kế hoạch theo ca. Yêu cầu linh kiện được tạo tự động khi kế hoạch chuyển sang FIRM.", false);
+                SetStatus(_planView.RowCount == 0
+                    ? "Chưa có phiếu yêu cầu linh kiện nào đang mở. Sản xuất gửi yêu cầu ở màn Điều hành sản xuất → công đoạn 02 Cấp linh kiện → YÊU CẦU LINH KIỆN."
+                    : "Phiếu yêu cầu linh kiện do sản xuất gửi (đã trừ tồn WIP). Chọn phiếu → chọn dòng → quét/chọn LOT PART → Slot đích WIP → XUẤT PART → WIP.", false);
                 LoadDemand();
             }
             catch (Exception ex) { ShowError(ex); }
@@ -214,7 +227,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 var row = SelectedPlan();
                 var id = CellLong(row, "ProductionPlanLineId");
-                if (id <= 0) throw new InvalidOperationException("Chọn một dòng kế hoạch FIRM.");
+                if (id <= 0) throw new InvalidOperationException("Chọn một phiếu yêu cầu.");
                 var demandId = _service.GenerateDemand(id, CellText(row, "SiteCode"), Environment.UserName);
                 SetStatus("✔  Đã kiểm tra/đồng bộ yêu cầu BOM #" + demandId + ". Thao tác có tính idempotent.", false);
                 LoadDemand();
@@ -227,10 +240,18 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 var plan = SelectedPlan();
-                var id = CellLong(plan, "ProductionPlanLineId");
-                _demands.DataSource = id > 0
-                    ? _service.GetDemandLines(id, CellText(plan, "SiteCode"))
+                long requestId = CellLong(plan, "ComponentRequestId");
+                DataTable lines = requestId > 0
+                    ? _requests.GetLines(CellText(plan, "SiteCode"), requestId)
                     : new DataTable();
+                // Dòng phiếu luôn là linh kiện BUY lấy từ kho PART; OutstandingQty = số còn phải cấp của phiếu.
+                if (lines.Columns.Count > 0)
+                {
+                    if (!lines.Columns.Contains("SupplyMode")) lines.Columns.Add("SupplyMode", typeof(string), "'BUY'");
+                    if (!lines.Columns.Contains("SourceAreaCode")) lines.Columns.Add("SourceAreaCode", typeof(string), "'PART'");
+                    if (!lines.Columns.Contains("OutstandingQty")) lines.Columns.Add("OutstandingQty", typeof(decimal), "OpenQty");
+                }
+                _demands.DataSource = lines;
                 _demandView.BestFitColumns();
                 LoadIssueOptions();
             }
@@ -301,6 +322,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (_wipSlots.EditValue == null || _wipSlots.EditValue == DBNull.Value)
                     throw new InvalidOperationException("Chọn Slot đích WIP.");
 
+                long requestId = CellLong(plan, "ComponentRequestId");
                 var result = _service.PostIssue(
                     CellText(plan, "SiteCode"),
                     _issueNo.Text,
@@ -313,7 +335,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 SetStatus("✔  Đã chuyển " + _qty.Value.ToString("N3") +
                     " từ PART sang WIP. Giao dịch MES #" + result.Rows[0]["InventoryTransactionId"] + ".", false);
-                LoadDemand();
+                LoadPlans(requestId); // trigger 183 vừa trừ phiếu: tải lại trạng thái REQUESTED/PARTIAL/ISSUED
             }
             catch (Exception ex) { ShowError(ex); }
         }
