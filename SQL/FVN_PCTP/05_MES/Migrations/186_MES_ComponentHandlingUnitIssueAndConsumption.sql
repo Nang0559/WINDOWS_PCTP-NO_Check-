@@ -140,7 +140,7 @@ BEGIN
    DROP PROCEDURE MES.usp_FVN_ComponentIssue_ResolveHandlingUnit;
   EXEC(N'
    CREATE PROCEDURE MES.usp_FVN_ComponentIssue_ResolveHandlingUnit
-    @SiteCode nvarchar(30),@QrPayload nvarchar(120)
+    @SiteCode nvarchar(30),@HandlingUnitQrPayload nvarchar(120)
    AS
    BEGIN
     SET NOCOUNT ON;
@@ -166,14 +166,14 @@ BEGIN
     JOIN dbo.FVN_Slot s ON s.SiteCode=sm.SiteCode AND s.SlotId=sm.SlotId AND s.IsActive=1
     JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
     JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1
-    WHERE h.SiteCode=@SiteCode AND h.QrPayload=@QrPayload
+    WHERE h.SiteCode=@SiteCode AND h.QrPayload=@HandlingUnitQrPayload
       AND h.HandlingUnitStatus=''SEALED''
       AND b.PartNotIssuedQty>0 AND ib.OnHandQty>ib.ReservedQty
     ORDER BY ib.OnHandQty-ib.ReservedQty DESC,sm.SlotId;
     SET @Found=@@ROWCOUNT;
     IF @Found=0
     BEGIN
-      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@QrPayload)
+      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@HandlingUnitQrPayload)
        THROW 58610,N''QR thùng không tồn tại tại Site này.'',1;
       THROW 58611,N''Thùng không còn số lượng chưa cấp tại khu vực PART hoặc chưa được niêm phong.'',1;
     END
