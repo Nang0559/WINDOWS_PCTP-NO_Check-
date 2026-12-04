@@ -239,18 +239,15 @@ WHERE pl.ProductionLotId=@ProductionLotId AND ml.LotNo=@LotNo
         public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor, string idempotencyKey)
         {
-            string lotNo = qrRawValue.Substring(5).Trim();
-            long materialLotId = ResolveMaterialLotIdByQr(productionLotId, lotNo);
-            return Execute("MES.usp_FVN_ProductionMaterial_Consume", cmd =>
+            return Execute("MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit", cmd =>
             {
                 cmd.Parameters.Add("@ProductionOrderMaterialId", SqlDbType.BigInt).Value = orderMaterialId;
                 cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
-                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrRawValue;
                 cmd.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 AddDecimal(cmd, "@Quantity", quantity);
                 cmd.Parameters.Add("@OperatorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey;
-                cmd.Parameters.Add("@QrRawValue", SqlDbType.NVarChar, 1000).Value = qrRawValue;
             });
         }
 
