@@ -84,7 +84,7 @@ public sealed class ProductionLinePartContractTests
         int check = service.IndexOf("CheckPartsForLine(first.SiteCode", StringComparison.Ordinal);
         int write = service.IndexOf("_repository.ImportRows(rows", StringComparison.Ordinal);
         Assert.True(check > 0 && write > check);
-        Assert.Contains("IFS.FVN_ProductionLinePart", Read("ProductionPlanRepository.source.cs"));
+        Assert.Contains("MES.vw_FVN_ProductionLinePartEffective", Read("ProductionPlanRepository.source.cs"));
         Assert.Contains("CheckPartsForLine", Read("ProductionScreenActions.source.cs"));
         Assert.Contains("CheckPartsForLine", Read("FormUploadKeHoachSanXuat.source.cs"));
     }
@@ -131,6 +131,38 @@ public sealed class ProductionLinePartContractTests
         Assert.Contains("N''PRODUCTION_LINE_PART''", sql);
         Assert.Contains("MigrationVersion = '173'", sql);
         Assert.DoesNotContain("DELETE ", sql);
+    }
+
+    [Fact]
+    public void Migration_175_adds_a_mes_only_override_layer_and_never_writes_to_ifs()
+    {
+        string sql = Read("175_MesProductionLinePartOverride.source.sql");
+        Assert.Contains("MigrationVersion = '174'", sql);
+        Assert.Contains("PRIMARY KEY (SiteCode, ProductionLineCode, PartNo)", sql);
+        Assert.Contains("OverrideAction IN ('ALLOW', 'BLOCK')", sql);
+        Assert.Contains("MES.vw_FVN_ProductionLinePartEffective", sql);
+        Assert.Contains("MES.FVN_ProductionLinePartOverrideAudit", sql);
+        Assert.Contains("MES.PRODUCTION_LINE_PART", sql.Replace("'MES.PRODUCTION_LINE_PART'", "MES.PRODUCTION_LINE_PART"));
+        // PC-TP only: no statement may modify the IFS mirror; the plan gate must read the effective view, not the mirror.
+        Assert.DoesNotContain("INSERT IFS.", sql);
+        Assert.DoesNotContain("UPDATE IFS.", sql);
+        Assert.DoesNotContain("DELETE IFS.", sql);
+        Assert.Contains("CHARINDEX(N'IFS.FVN_ProductionLinePart', @Live) > 0", sql);
+    }
+
+    [Fact]
+    public void Line_part_screen_is_wired_and_writes_only_through_the_override_procedures()
+    {
+        string repo = Read("ProductionLinePartSetup.source.cs");
+        Assert.Contains("MES.vw_FVN_ProductionLinePartEffective", repo);
+        Assert.Contains("MES.usp_FVN_ProductionLinePartOverride_Set", repo);
+        Assert.Contains("MES.usp_FVN_ProductionLinePartOverride_Remove", repo);
+        Assert.DoesNotContain("INSERT IFS.", repo);
+        Assert.DoesNotContain("UPDATE IFS.", repo);
+        Assert.DoesNotContain("DELETE IFS.", repo);
+        Assert.Contains("DemandActionAndScope(Function, \"CREATE\"", repo);
+        Assert.Contains("FormProductionLinePart", Read("FormIfsMapCenter.source.cs"));
+        Assert.Contains("ProductionLinePartService", Read("FormProductionLinePart.source.cs"));
     }
 
     [Fact]

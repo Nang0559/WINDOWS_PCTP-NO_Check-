@@ -118,6 +118,7 @@ namespace PCTP.Modules.IfsSync
                     Actions = new[]
                     {
                         a("Đồng bộ Production Line by Part từ IFS…", () => new FormIfsSync()),
+                        a("Xem / điều chỉnh mã hàng theo chuyền (MES)…", () => new PCTP.Modules.MesPlanning.UI.FormProductionLinePart(site)),
                         a("Khai báo chuyền sản xuất…", () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site))
                     } }
             };

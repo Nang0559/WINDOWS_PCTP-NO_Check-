@@ -238,6 +238,7 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaChuyen5Va3", "② Mã chuyền 5 ký tự ↔ 3 ký tự (LOT)", OpenMaChuyen5Va3));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuLienKetWorkCenter", "③ Liên kết Work Center IFS ↔ Bộ phận", OpenLienKetWorkCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoChuyenSanXuat", "④ Khai báo chuyền sản xuất theo Site", OpenKhaiBaoChuyenSanXuat));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuMaHangTheoChuyen", "④b Mã hàng theo chuyền (IFS Production Line by Part)", OpenMaHangTheoChuyen));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse: Map Kho PCTP ↔ Kho IFS + Location IFS", OpenWarehouseIfsMap));
             // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseAreaSetup", "⑤b Khu vực (Area): gán Kho vào PART / WIP / FG", OpenWarehouseAreaSetup));
@@ -983,6 +984,19 @@ namespace PCTP
                     () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site),
                     "ProductionLineSetup:" + site);
             }, "Khai báo chuyền sản xuất");
+        }
+
+        /// <summary>Xem Production Line by Part đã đồng bộ từ IFS và điều chỉnh riêng ở PC-TP (không ghi ngược IFS). Quyền MES.PRODUCTION_LINE_PART (VIEW/CREATE + SITE).</summary>
+        private void OpenMaHangTheoChuyen(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_LINE_PART");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormProductionLinePart(site),
+                    "ProductionLinePart:" + site);
+            }, "Mã hàng theo chuyền");
         }
 
         /// <summary>Danh sách Site PCTP được phép (dbo.FVN_PCTPSite): cho phép / bật / tạm ngưng / đổi tên. Quyền MES.SITE_SETUP; Site chỉ cho phép khi đã đồng bộ từ IFS.</summary>
