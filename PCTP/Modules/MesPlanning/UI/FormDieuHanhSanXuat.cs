@@ -1446,7 +1446,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
                 _componentLotId.Text = string.Empty;
                 _componentLotId.Focus();
-                return "Đã ghi nhận tiêu hao theo đúng thùng QR. " + (result.Columns.Contains("WipRemainingQty") ? "Còn tại WIP: " + Convert.ToDecimal(result.Rows[0]["WipRemainingQty"]).ToString("N3") : "");
+                if (result == null || result.Rows.Count == 0)
+                    throw new InvalidOperationException("Đã gửi tiêu hao nhưng không nhận được kết quả tồn thùng để đối chiếu.");
+                return "Đã ghi nhận tiêu hao theo đúng thùng QR. Còn tại Slot này: " +
+                    (result.Columns.Contains("WipRemainingAtSlotQty") ? Convert.ToDecimal(result.Rows[0]["WipRemainingAtSlotQty"]).ToString("N3") : "?") +
+                    " | Tổng còn tại WIP: " +
+                    (result.Columns.Contains("WipRemainingQty") ? Convert.ToDecimal(result.Rows[0]["WipRemainingQty"]).ToString("N3") : "?");
             });
         }
 
