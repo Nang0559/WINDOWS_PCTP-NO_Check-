@@ -96,7 +96,7 @@ BEGIN
    BEGIN
     SET NOCOUNT ON;
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
-           c.PartNo,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+           c.PartNo,ip.Description AS PartDescription,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
            b.PartNotIssuedQty,b.WipRemainingQty,
            ib.OnHandQty-ib.ReservedQty AS AvailableQty,
            sm.SlotId AS FromSlotId,sm.LocationNo,w.Name AS WarehouseName,
@@ -106,6 +106,7 @@ BEGIN
     FROM MES.FVN_HandlingUnit h
     JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
     JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId
+    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=h.SiteCode AND ip.PartNo=c.PartNo
     JOIN MES.FVN_InventoryBalance ib ON ib.SiteCode=h.SiteCode AND ib.PartNo=c.PartNo
        AND ib.MaterialLotId=c.MaterialLotId AND ib.StockState=''AVAILABLE''
     JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=ib.SiteCode AND la.LocationNo=ib.LocationNo
