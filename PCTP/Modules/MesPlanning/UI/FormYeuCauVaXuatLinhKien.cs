@@ -28,6 +28,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private FvnConsoleScreenFrame _frame;
         private readonly TextEdit _issueNo = new TextEdit();
         private readonly TextEdit _scan = new TextEdit();
+        private readonly LabelControl _scanInfo = new LabelControl();
         private readonly LookUpEdit _lots = new LookUpEdit();
         private readonly LookUpEdit _wipSlots = new LookUpEdit();
         private readonly SpinEdit _qty = new SpinEdit();
@@ -321,6 +322,12 @@ namespace PCTP.Modules.MesPlanning.UI
                     throw new InvalidOperationException("LOT sản xuất MAKE không xuất từ PART; hãy ghi nhận tiêu hao trong Điều hành sản xuất MES.");
                 if (_wipSlots.EditValue == null || _wipSlots.EditValue == DBNull.Value)
                     throw new InvalidOperationException("Chọn Slot đích WIP.");
+                if (_qty.Value > CellDecimal(demand, "OutstandingQty"))
+                    throw new InvalidOperationException("Số lượng xuất " + _qty.Value.ToString("N3") + " vượt số còn phải cấp của dòng (" +
+                        CellDecimal(demand, "OutstandingQty").ToString("N3") + ").");
+                if (_qty.Value > Convert.ToDecimal(lot["AvailableQty"]))
+                    throw new InvalidOperationException("Số lượng xuất " + _qty.Value.ToString("N3") + " vượt tồn khả dụng của LOT (" +
+                        Convert.ToDecimal(lot["AvailableQty"]).ToString("N3") + ").");
 
                 long requestId = CellLong(plan, "ComponentRequestId");
                 var result = _service.PostIssue(
@@ -351,9 +358,17 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { ShowError(ex); }
         }
 
+        private void ShowScan(string text, bool error)
+        {
+            _scanInfo.Text = text;
+            _scanInfo.Appearance.ForeColor = error ? Color.FromArgb(176, 0, 32) : Color.FromArgb(0, 110, 60);
+            _scanInfo.Appearance.Options.UseForeColor = true;
+        }
+
         /// <summary>
-        /// Quét QR/mã vạch thùng: tìm LOT khả dụng (khu vực nguồn của từng dòng nhu cầu) có LotNo nằm trong chuỗi quét,
-        /// chọn dòng nhu cầu tương ứng và LOT đó. Ưu tiên dòng đang chọn, rồi lần lượt các dòng còn lại.
+        /// Quét QR thùng linh kiện: QR chỉ chứa "FVN1|LotNo", các dữ liệu khác tra từ MES theo LotNo. Hiển thị kết quả đọc rồi kiểm tra:
+        /// LOT tồn tại → mã linh kiện thuộc phiếu đang chọn → LOT còn tồn khả dụng ở kho PART → dòng phiếu còn phải cấp.
+        /// Đạt: chọn dòng + LOT, gợi ý số lượng = min(còn phải cấp, tồn LOT).
         /// </summary>
         private void ScanLot()
         {
@@ -363,43 +378,76 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (raw.Length == 0) return;
                 var plan = SelectedPlan();
                 string site = CellText(plan, "SiteCode");
-                if (site.Length == 0) throw new InvalidOperationException("Chọn dòng kế hoạch trước khi quét.");
+                if (site.Length == 0) throw new InvalidOperationException("Chọn phiếu yêu cầu trước khi quét.");
 
-                int count = _demandView.RowCount;
-                int focused = _demandView.FocusedRowHandle;
-                var order = new System.Collections.Generic.List<int>();
-                if (focused >= 0) order.Add(focused);
-                for (int i = 0; i < count; i++) if (i != focused) order.Add(i);
+                string lotNo = raw.StartsWith("FVN1|", StringComparison.OrdinalIgnoreCase) ? raw.Substring(5).Trim() : raw;
+                if (lotNo.Length == 0) { ShowScan("QR không hợp lệ: thiếu LotNo sau \"FVN1|\".", true); _scan.SelectAll(); return; }
 
-                foreach (int handle in order)
+                DataTable info = _service.GetScannedLot(site, lotNo);
+                if (info.Rows.Count == 0)
                 {
-                    var demand = _demandView.GetDataRow(handle);
-                    if (demand == null || CellText(demand, "SupplyMode") == "MAKE") continue;
-                    string area = CellText(demand, "SourceAreaCode");
-                    if (area.Length == 0) area = "PART";
-                    var lots = _service.GetPartLots(site, CellText(demand, "ComponentPartNo"), area);
-                    DataRow best = null;
-                    foreach (DataRow lot in lots.Rows)
-                    {
-                        string lotNo = CellText(lot, "LotNo");
-                        if (lotNo.Length == 0 || raw.IndexOf(lotNo, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        if (best == null || lotNo.Length > CellText(best, "LotNo").Length) best = lot;
-                    }
-                    if (best == null) continue;
-                    if (handle != focused) _demandView.FocusedRowHandle = handle; // LoadIssueOptions nạp lại danh sách LOT
-                    _lots.EditValue = Convert.ToInt64(best["MaterialLotId"]);
-                    decimal outstanding = CellDecimal(_demandView.GetDataRow(handle), "OutstandingQty");
-                    decimal suggested = Math.Min(outstanding, CellDecimal(best, "AvailableQty"));
-                    if (suggested >= _qty.Properties.MinValue)
-                        _qty.Value = Math.Min(_qty.Properties.MaxValue, suggested);
-                    SetStatus("Đã chọn LOT " + CellText(best, "LotNo") + " cho linh kiện " +
-                        CellText(demand, "ComponentPartNo") + ". Kiểm tra Slot đích WIP và số lượng rồi bấm XUẤT PART → WIP.", false);
-                    _scan.Text = string.Empty;
-                    _wipSlots.Focus();
+                    ShowScan("QR: " + raw + "\nKhông tìm thấy LOT \"" + lotNo + "\" trong MES (Site " + site + "). Kiểm tra tem hoặc nhập kho PART trước.", true);
+                    SetStatus("Không tìm thấy LOT " + lotNo + ".", true);
+                    _scan.SelectAll();
                     return;
                 }
-                SetStatus("QR không khớp LOT khả dụng nào của các linh kiện trong kế hoạch này (LOT có thể đã hết tồn hoặc thuộc kế hoạch khác).", true);
-                _scan.SelectAll();
+
+                DataRow head = info.Rows[0];
+                string partNo = CellText(head, "PartNo");
+                string desc = CellText(head, "PartDescription");
+                decimal labelQty = CellDecimal(head, "LabelQty");
+                var stockText = new System.Text.StringBuilder();
+                DataRow partStock = null;
+                foreach (DataRow r in info.Rows)
+                {
+                    if (CellText(r, "AreaCode").Length == 0) continue;
+                    if (stockText.Length > 0) stockText.Append("; ");
+                    stockText.Append(CellText(r, "AreaCode")).Append(" / ").Append(CellText(r, "LocationNo"))
+                        .Append(" = ").Append(CellDecimal(r, "AvailableQty").ToString("N3"));
+                    if (partStock == null && CellText(r, "AreaCode") == "PART" && CellText(r, "StockState") == "AVAILABLE"
+                        && CellDecimal(r, "AvailableQty") > 0M && r["SlotId"] != DBNull.Value)
+                        partStock = r;
+                }
+                string header = "LOT " + lotNo + " | Mã linh kiện: " + partNo + (desc.Length > 0 ? " - " + desc : "") +
+                    " | SL trên tem: " + labelQty.ToString("N3") + " | Trạng thái: " + CellText(head, "LotStatus") +
+                    "\nTồn: " + (stockText.Length == 0 ? "không có tồn" : stockText.ToString());
+
+                int handle = -1;
+                for (int i = 0; i < _demandView.RowCount; i++)
+                    if (string.Equals(CellText(_demandView.GetDataRow(i), "ComponentPartNo"), partNo, StringComparison.OrdinalIgnoreCase)) { handle = i; break; }
+                if (handle < 0)
+                {
+                    ShowScan(header + "\n✖ Thùng này là linh kiện " + partNo + ", KHÔNG thuộc phiếu " + CellText(plan, "RequestNo") + ".", true);
+                    SetStatus("Linh kiện " + partNo + " không có trong phiếu đang chọn.", true);
+                    _scan.SelectAll();
+                    return;
+                }
+                if (partStock == null)
+                {
+                    ShowScan(header + "\n✖ LOT chưa có tồn khả dụng ở kho PART (chưa nhập kho PART hoặc đã xuất hết).", true);
+                    SetStatus("LOT " + lotNo + " không có tồn khả dụng ở PART.", true);
+                    _scan.SelectAll();
+                    return;
+                }
+                decimal outstanding = CellDecimal(_demandView.GetDataRow(handle), "OutstandingQty");
+                if (outstanding <= 0M)
+                {
+                    ShowScan(header + "\n✖ Dòng " + partNo + " của phiếu đã cấp đủ.", true);
+                    _scan.SelectAll();
+                    return;
+                }
+
+                if (handle != _demandView.FocusedRowHandle) _demandView.FocusedRowHandle = handle; // LoadIssueOptions nạp lại danh sách LOT
+                else LoadIssueOptions();
+                _lots.EditValue = Convert.ToInt64(partStock["MaterialLotId"]);
+                decimal suggested = Math.Min(outstanding, CellDecimal(partStock, "AvailableQty"));
+                if (suggested >= _qty.Properties.MinValue)
+                    _qty.Value = Math.Min(_qty.Properties.MaxValue, suggested);
+                ShowScan(header + "\n✔ Hợp lệ: thuộc phiếu " + CellText(plan, "RequestNo") + ", còn phải cấp " + outstanding.ToString("N3") +
+                    ". Gợi ý xuất " + _qty.Value.ToString("N3") + " — chọn Slot đích WIP rồi bấm XUẤT PART → WIP.", false);
+                SetStatus("Đã chọn LOT " + lotNo + " cho linh kiện " + partNo + ".", false);
+                _scan.Text = string.Empty;
+                _wipSlots.Focus();
             }
             catch (Exception ex) { ShowError(ex); }
         }

@@ -82,6 +82,27 @@ WHERE s.SiteCode=@SiteCode AND s.IsActive=1 ORDER BY w.Name,r.RackName,s.SlotNum
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
+        public DataTable GetScannedLot(string site,string lotNo)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand(@"
+SELECT lot.MaterialLotId,lot.LotNo,lot.PartNo,ip.Description AS PartDescription,cl.IssuedQty AS LabelQty,
+       lot.LotStatus,la.AreaCode,b.StockState,b.LocationNo,w.Name AS WarehouseName,la.RepresentativeSlotId AS SlotId,
+       b.OnHandQty,b.OnHandQty-b.ReservedQty AS AvailableQty
+FROM MES.FVN_MaterialLot lot
+LEFT JOIN MES.FVN_ComponentLot cl ON cl.MaterialLotId=lot.MaterialLotId
+LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=lot.SiteCode AND ip.PartNo=lot.PartNo
+LEFT JOIN MES.FVN_InventoryBalance b ON b.SiteCode=lot.SiteCode AND b.MaterialLotId=lot.MaterialLotId AND b.OnHandQty>0
+LEFT JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=b.SiteCode AND la.LocationNo=b.LocationNo AND la.AreaCount=1
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=la.SiteCode AND w.WarehouseId=la.WarehouseId
+WHERE lot.SiteCode=@SiteCode AND lot.LotNo=@LotNo
+ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.LocationNo;",cn))
+            {
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@LotNo",SqlDbType.NVarChar,120).Value=lotNo;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
         public DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string key)
         {
             using(var cn=new SqlConnection(_cs))

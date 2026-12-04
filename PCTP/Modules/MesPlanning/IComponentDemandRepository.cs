@@ -8,6 +8,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetDemandLines(long planLineId);
         DataTable GetPartLots(string site,string partNo,string areaCode);
         DataTable GetWipSlots(string site);
+        DataTable GetScannedLot(string site,string lotNo);
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string key);
     }
 }
