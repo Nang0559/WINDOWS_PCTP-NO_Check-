@@ -785,6 +785,29 @@ namespace PCTP.Modules.MesPlanning.UI
                         row["Status"] = "DONE";
                         row["Message"] = "Đã giao thùng. Giao dịch MES #" +
                             (result != null && result.Rows.Count > 0 && result.Columns.Contains("InventoryTransactionId") ? Convert.ToString(result.Rows[0]["InventoryTransactionId"]) : "?");
+                        try
+                        {
+                            DataTable balance = await Task.Run(() => _service.GetHandlingUnitMaterialBalance(site, qrPayload));
+                            if (balance != null && balance.Rows.Count > 0)
+                            {
+                                DataRow b = balance.Rows[0];
+                                foreach (DataRow queued in _queue.Rows)
+                                {
+                                    if (!string.Equals(Txt(queued, "HandlingUnitQrPayload"), qrPayload, StringComparison.OrdinalIgnoreCase)) continue;
+                                    queued["PartRemainingQty"] = Dec(b, "PartNotIssuedQty");
+                                    queued["WipRemainingQty"] = Dec(b, "WipRemainingQty");
+                                    queued["CartonMaterialState"] = Txt(b, "CartonMaterialState");
+                                }
+                                row["Message"] = Convert.ToString(row["Message"]) +
+                                    " | Còn PART " + Dec(b, "PartNotIssuedQty").ToString("N3") +
+                                    " | Còn WIP " + Dec(b, "WipRemainingQty").ToString("N3");
+                            }
+                        }
+                        catch (Exception balanceError)
+                        {
+                            row["Message"] = Convert.ToString(row["Message"]) +
+                                " | Chưa tải lại được tồn thùng: " + balanceError.Message;
+                        }
                         ok++;
                     }
                     catch (Exception ex)
