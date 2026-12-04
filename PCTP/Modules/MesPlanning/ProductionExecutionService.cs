@@ -1,6 +1,7 @@
 using System;
 using PCTP.Infrastructure.Security;
 using System.Data;
+using System.Data.SqlClient;
 
 namespace PCTP.Modules.MesPlanning
 {
@@ -54,21 +55,26 @@ namespace PCTP.Modules.MesPlanning
                 throw new InvalidOperationException("Kế hoạch chưa có nhu cầu linh kiện được sinh từ BOM.");
 
             // Production may create/start its order while the warehouse is still picking.
-            // Ensure the warehouse has an open request instead of blocking order creation
-            // until every component has physically moved from PART to WIP.
-            if (outstanding.Value > 0m)
+            // Refresh the net requirement through the request procedure itself; the cached
+            // demand row may be stale after WIP consumption.
+            var requests = MesComponentRequestComposition.Create();
+            string siteCode = _repository.GetPlanLineSiteCode(planLineId);
+            DataTable openRequests = requests.GetOpenRequestedByPlanLine(siteCode, planLineId);
+            if (openRequests == null || openRequests.Rows.Count == 0)
             {
-                var requests = MesComponentRequestComposition.Create();
-                DataTable openRequests = requests.GetOpenRequestedByPlanLine(
-                    _repository.GetPlanLineSiteCode(planLineId), planLineId);
-
-                if (openRequests == null || openRequests.Rows.Count == 0)
+                try
                 {
                     requests.Create(
-                        _repository.GetPlanLineSiteCode(planLineId),
+                        siteCode,
                         planLineId,
                         null,
                         "Tự động phát sinh khi sản xuất tạo lệnh từ kế hoạch FIRM.");
+                }
+                catch (SqlException ex)
+                {
+                    // 54113 means the refreshed WIP balance already covers the demand.
+                    // It is not a reason to block creation of the production order.
+                    if (ex.Number != 54113) throw;
                 }
             }
 
