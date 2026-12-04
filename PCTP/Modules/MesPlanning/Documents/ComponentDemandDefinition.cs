@@ -43,14 +43,14 @@ namespace PCTP.Modules.MesPlanning.Documents
             };
 
             var issue = new DocumentCommandDefinition(
-                IssueCommand, "MES.COMPONENT_ISSUE", "CONFIRM", "MES.usp_FVN_ComponentIssue_Post",
+                IssueCommand, "MES.COMPONENT_ISSUE", "CONFIRM", "MES.usp_FVN_ComponentIssue_PostHandlingUnit",
                 false, new[]
                 {
                     new DocumentParameterDefinition("SiteCode", SqlDbType.NVarChar, DocumentParameterSource.Site, 30),
                     new DocumentParameterDefinition("IssueNo", SqlDbType.NVarChar, DocumentParameterSource.Input, 80),
                     new DocumentParameterDefinition("ComponentDemandLineId", SqlDbType.BigInt, DocumentParameterSource.Input,
                         sourceFieldCode: "ComponentDemandLineId"),
-                    new DocumentParameterDefinition("MaterialLotId", SqlDbType.BigInt, DocumentParameterSource.Input),
+                    new DocumentParameterDefinition("HandlingUnitQrPayload", SqlDbType.NVarChar, DocumentParameterSource.Input, 120),
                     new DocumentParameterDefinition("FromSlotId", SqlDbType.Int, DocumentParameterSource.Input),
                     new DocumentParameterDefinition("ToSlotId", SqlDbType.Int, DocumentParameterSource.Input),
                     new DocumentParameterDefinition("Quantity", SqlDbType.Decimal, DocumentParameterSource.Input,
