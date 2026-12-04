@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.Drawing.Printing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -154,12 +155,15 @@ namespace PCTP.Modules.MesPlanning.Documents
                 AddRow(grid, 4, "Số lượng giao", _qty);
                 AddRow(grid, 5, string.Empty, _hint);
 
+                var print = new SimpleButton { Text = "IN PHIẾU BÀN GIAO", Width = 155, Height = 32, Location = new Point(15, 265) };
                 var scan = new SimpleButton { Text = "ĐỌC QR", Width = 110, Height = 32, Location = new Point(350, 265) };
                 var ok = new SimpleButton { Text = "GHI NHẬN GIAO", Width = 140, Height = 32, Location = new Point(465, 265) };
                 var cancel = new SimpleButton { Text = "ĐÓNG", Width = 90, Height = 32, Location = new Point(615, 265), DialogResult = DialogResult.Cancel };
+                print.Click += (s, e) => PrintHandoverSlip();
                 scan.Click += (s, e) => ResolveHandlingUnit();
                 ok.Click += (s, e) => Accept();
                 Controls.Add(grid);
+                Controls.Add(print);
                 Controls.Add(scan);
                 Controls.Add(ok);
                 Controls.Add(cancel);
@@ -184,6 +188,69 @@ namespace PCTP.Modules.MesPlanning.Documents
                 grid.Controls.Add(new LabelControl { Text = caption, AutoSize = true, Padding = new Padding(0, 6, 0, 0) }, 0, row);
                 editor.Dock = DockStyle.Fill;
                 grid.Controls.Add(editor, 1, row);
+            }
+
+            private void PrintHandoverSlip()
+            {
+                try
+                {
+                    DataTable rows = _service.PrintHandoverSlip(_site, IssueNo);
+                    if (rows == null || rows.Rows.Count == 0)
+                        throw new InvalidOperationException("Phiếu chưa có dòng bàn giao đã ghi sổ để in.");
+                    int index = 0;
+                    using (var document = new PrintDocument())
+                    {
+                        document.DocumentName = IssueNo;
+                        document.PrintPage += (sender, args) =>
+                        {
+                            float y = 35;
+                            using (var titleFont = new Font("Arial", 14, FontStyle.Bold))
+                            using (var bodyFont = new Font("Arial", 9, FontStyle.Regular))
+                            using (var boldFont = new Font("Arial", 9, FontStyle.Bold))
+                            {
+                                DataRow head = rows.Rows[0];
+                                args.Graphics.DrawString("PHIẾU BÀN GIAO LINH KIỆN 20-PART → 30-WIP", titleFont, Brushes.Black, 35, y);
+                                y += 30;
+                                args.Graphics.DrawString("Phiếu: " + IssueNo + "    Site: " + _site +
+                                    "    Kế hoạch: " + Convert.ToString(head["PlanNo"]), boldFont, Brushes.Black, 35, y);
+                                y += 20;
+                                args.Graphics.DrawString("Sản phẩm: " + Convert.ToString(head["ProductPartNo"]) +
+                                    "    Ngày in: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"), bodyFont, Brushes.Black, 35, y);
+                                y += 28;
+                                args.Graphics.DrawString("STT | Mã thùng | PartNo | LOT | SL giao | Vị trí PART → WIP | Người giao | Thời gian",
+                                    boldFont, Brushes.Black, 35, y);
+                                y += 20;
+                                while (index < rows.Rows.Count && y < args.MarginBounds.Bottom - 25)
+                                {
+                                    DataRow row = rows.Rows[index];
+                                    string line = (index + 1).ToString() + " | " +
+                                        Convert.ToString(row["ContainerCode"]) + " | " +
+                                        Convert.ToString(row["PartNo"]) + " | " +
+                                        Convert.ToString(row["LotNo"]) + " | " +
+                                        Convert.ToDecimal(row["DeliveredQty"]).ToString("N3") + " | " +
+                                        Convert.ToString(row["FromSlotId"]) + " → " + Convert.ToString(row["ToSlotId"]) + " | " +
+                                        Convert.ToString(row["DeliveredBy"]) + " | " +
+                                        Convert.ToDateTime(row["DeliveredAtUtc"]).ToString("MM-dd HH:mm");
+                                    args.Graphics.DrawString(line, bodyFont, Brushes.Black, 35, y);
+                                    y += 18;
+                                    index++;
+                                }
+                                args.HasMorePages = index < rows.Rows.Count;
+                            }
+                        };
+                        using (var preview = new PrintPreviewDialog())
+                        {
+                            preview.Document = document;
+                            preview.Width = 1100;
+                            preview.Height = 800;
+                            preview.ShowDialog(this);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
 
             private void ResolveHandlingUnit()
