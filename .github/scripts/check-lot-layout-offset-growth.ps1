@@ -28,6 +28,8 @@ $allowList = @(
     'PCTP.QC.Tests/LotContextTests.cs',
     'PCTP.QC.Tests/LotNoLayoutAmbientTests.cs',
     'PCTP.QC.Tests/LotFixedOffsetRegressionGuardTests.cs',
+    # Tests intentionally exercise the historical V1 13-character FIFO key.
+    'PCTP.QC.Tests/LotFifoKeyTests.cs',
     # Migration 166 only mentions the old widths inside a comment that says they no longer remain.
     'SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql'
 )
