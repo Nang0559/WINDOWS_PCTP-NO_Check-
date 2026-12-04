@@ -364,7 +364,7 @@ BEGIN
       THROW 58631,N''Số lượng mở tồn vượt số lượng đóng gói chưa được ghi nhận ở WIP.'',1;
 
      SELECT @BalanceQty=ISNULL(SUM(b.OnHandQty-b.ReservedQty),0)
-     FROM MES.FVN_InventoryBalance b
+     FROM MES.FVN_InventoryBalance b WITH(UPDLOCK,HOLDLOCK)
      JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=b.SiteCode AND sm.LocationNo=b.LocationNo
       AND sm.SlotId=@WipSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
      WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo AND b.MaterialLotId=@LotId AND b.StockState=''WIP'';
