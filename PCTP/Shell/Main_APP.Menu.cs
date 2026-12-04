@@ -231,6 +231,7 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuCustomerDeliveryProfiles", "Khách hàng & Delivery Profile theo Site", OpenCustomerDeliveryProfiles));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartManagement", "⑧ Mã bán / Mã khách IFS (Sales Part, Cross Reference)", OpenSalesPartManagement));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
             // Thứ tự khai báo dữ liệu gốc (mỗi bước chỉ chọn mã đã khai báo ở bước trước): ① → ② → ③ → ④.
@@ -937,6 +938,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormSalesPartInventoryVariant(site),
                     "SalesPartInventoryVariant:" + site);
             }, "Quản lý biến thể Inventory Part theo Sales Part");
+        }
+
+        /// <summary>Xem IFS Sales Part / Cross Reference đã đồng bộ và điều chỉnh riêng ở PC-TP (không ghi ngược IFS). Quyền MES.SALES_PART_OVERRIDE (VIEW/CREATE + SITE).</summary>
+        private void OpenSalesPartManagement(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.SALES_PART_OVERRIDE");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormSalesPartManagement(site),
+                    "SalesPartManagement:" + site);
+            }, "Mã bán / Mã khách IFS");
         }
 
         /// <summary>Map Kho PCTP (dbo.FVN_Warehouse) ↔ Kho IFS của một Site. Quyền WAREHOUSE.WAREHOUSE_IFS_MAP (VIEW/EDIT + SITE).</summary>

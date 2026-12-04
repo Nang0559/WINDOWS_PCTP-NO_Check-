@@ -96,6 +96,7 @@ namespace PCTP.Modules.IfsSync
                     Actions = new[]
                     {
                         a("Kiểm tra Mã bán (Sales Part)…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabSalesPart)),
+                        a("Xem / điều chỉnh Mã bán (PC-TP)…", () => new FormSalesPartManagement(site, FormSalesPartManagement.TabSalesPart)),
                         a("Biến thể Inventory Part theo Sales Part…", () => new FormSalesPartInventoryVariant(site)),
                         a("Đồng bộ Sales Part từ IFS…", () => new FormIfsSync())
                     } },
@@ -103,6 +104,7 @@ namespace PCTP.Modules.IfsSync
                     Actions = new[]
                     {
                         a("Kiểm tra Mã khách ↔ mã nhà máy…", () => new FormSalesPartCheck(site, FormSalesPartCheck.TabCustomerPart)),
+                        a("Xem / điều chỉnh Mã khách + kiểm tra mã tem (PC-TP)…", () => new FormSalesPartManagement(site, FormSalesPartManagement.TabCrossReference)),
                         a("Đồng bộ Cross Reference từ IFS…", () => new FormIfsSync())
                     } },
                 // Theo Site: ItemId5 (Bravo B20Item.Id) của mã nhà máy, 5 số trong LOT sản xuất 20 ký tự YYMMDD + ItemId5 + Shift2 + Line3 + Machine4 (migration 121).

@@ -219,6 +219,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/175_MES_ProductionLinePartOverride.sql" Link="175_MesProductionLinePartOverride.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionLinePartSetup.cs" Link="ProductionLinePartSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionLinePart.cs" Link="FormProductionLinePart.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/177_MES_SalesPartCrossRefOverride.sql" Link="177_MesSalesPartCrossRefOverride.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/SalesPartOverrideSetup.cs" Link="SalesPartOverrideSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormSalesPartManagement.cs" Link="FormSalesPartManagement.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/098_DeliveryPart_IfsCompare.sql" Link="098_DeliveryPartIfsCompare.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
