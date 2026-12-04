@@ -86,4 +86,33 @@ public sealed class FirmPlanProcedureRepairContractTests
         Assert.DoesNotContain("DROP TABLE", sql);
         Assert.DoesNotContain("DROP PROCEDURE MES.usp_FVN_GenerateComponentDemand", sql.Replace("DROP PROCEDURE MES.usp_FVN_ProductionPlan_Firm", ""));
     }
+
+    [Fact]
+    public void A_sql_error_after_the_first_result_set_is_not_swallowed_and_a_rolled_back_firm_is_never_reported_as_success()
+    {
+        string repo = Read("ProductionWorkflowRepository.source.cs");
+        int start = repo.IndexOf("public DataTable Transition(", StringComparison.Ordinal);
+        int end = repo.IndexOf("public DataTable GetTimeline(", StringComparison.Ordinal);
+        Assert.True(start > 0 && end > start);
+        string transition = repo.Substring(start, end - start);
+        // every result set is consumed (the demand generator SELECTs once per plan line and a later line may THROW)
+        Assert.Contains("var all = new DataSet();", transition);
+        Assert.Contains("adapter.Fill(all)", transition);
+        Assert.DoesNotContain("adapter.Fill(result)", transition);
+        // the plan state is re-read after the call
+        Assert.Contains("EnsurePlanReachedStatus(entityId, toStatus)", transition);
+        Assert.Contains("FROM MES.FVN_ProductionPlan WHERE ProductionPlanId=@Id", repo);
+    }
+
+    [Fact]
+    public void Plan_workflow_buttons_show_a_message_box_when_the_transition_succeeds()
+    {
+        string actions = Read("ProductionScreenActions.source.cs");
+        int run = actions.IndexOf("private static string Run(", StringComparison.Ordinal);
+        Assert.True(run > 0);
+        string body = actions.Substring(run);
+        int call = body.IndexOf("service.TransitionPlan(", StringComparison.Ordinal);
+        int box = body.IndexOf("MessageBoxIcon.Information", StringComparison.Ordinal);
+        Assert.True(call > 0 && box > call, "success message must come after the transition call");
+    }
 }

@@ -128,7 +128,12 @@ WHERE l.ProductionLotId=@EntityId";
                 var result = new DataTable();
                 try
                 {
-                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                    // Fill a DataSet, not a DataTable: the workflow / demand procedures return one result set per plan line and may THROW
+                    // after the first one. Fill(DataTable) reads only the first result set and ADO.NET drops a later error on Close, so a
+                    // rolled-back FIRM looked like a success. Fill(DataSet) consumes every result set and surfaces the SQL error.
+                    var all = new DataSet();
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(all);
+                    if (all.Tables.Count > 0) result = all.Tables[0];
                 }
                 catch (SqlException ex) when (firmPlan && ex.Number == 2812)
                 {
@@ -137,7 +142,28 @@ WHERE l.ProductionLotId=@EntityId";
                         "Database chưa có thủ tục MES.usp_FVN_ProductionPlan_Firm (chốt kế hoạch). " +
                         "Chạy migration SQL/FVN_PCTP/05_MES/Migrations/181_MES_RepairFirmPlanProcedures.sql trong database FVN_PCTP rồi chốt lại.", ex);
                 }
+                if (string.Equals(entityType, "PLAN", StringComparison.OrdinalIgnoreCase))
+                    EnsurePlanReachedStatus(entityId, toStatus);
                 return result;
+            }
+        }
+
+        /// <summary>
+        /// Belt and braces: after a PLAN transition the plan must really be in the target state. If SQL returned without an error but the
+        /// state did not change (the transaction was rolled back), say so instead of reporting success.
+        /// </summary>
+        private void EnsurePlanReachedStatus(long planId, int expectedStatus)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT ISNULL(WorkflowStatusCode, 0) FROM MES.FVN_ProductionPlan WHERE ProductionPlanId=@Id", cn))
+            {
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = planId;
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value || Convert.ToInt32(value) != expectedStatus)
+                    throw new InvalidOperationException(
+                        "SQL không báo lỗi nhưng kế hoạch chưa chuyển sang trạng thái " + expectedStatus +
+                        " (giao dịch đã bị hủy). Kiểm tra BOM IFS hiệu lực của các mã hàng trong kế hoạch rồi thử lại.");
             }
         }
 

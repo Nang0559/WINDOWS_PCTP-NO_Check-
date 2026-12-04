@@ -199,6 +199,10 @@ namespace PCTP.Modules.MesPlanning
             if (plan) service.TransitionPlan(id, from, toStatus, null, reason);
             else service.TransitionOrder(id, from, toStatus, null, reason);
 
+            if (plan)
+                XtraMessageBox.Show(owner, "Kế hoạch " + no + " đã chuyển sang trạng thái " + ProductionPlanStatus.Text(toStatus) + ".",
+                    caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+
             return what.Substring(0, 1).ToUpperInvariant() + what.Substring(1) + " " + no + " → " +
                 (plan ? ProductionPlanStatus.Text(toStatus) : ProductionOrderStatus.Text(toStatus)) + ".";
         }
