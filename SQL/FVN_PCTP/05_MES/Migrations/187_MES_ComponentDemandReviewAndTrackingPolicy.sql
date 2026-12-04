@@ -312,6 +312,24 @@ BEGIN TRY
     INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ActionCode,Reason,ActorCode)
      VALUES(@ReviewId,''OPEN'',N''Tạo phiên rà soát nhu cầu từ tồn WIP và request đang mở.'',@ActorCode);
    END
+   ELSE
+   BEGIN
+    /* Re-open refreshes the shortage snapshot after WIP / open requests changed,
+       while preserving the controller's prior approved quantity for re-check. */
+    UPDATE rl
+     SET RequiredQtyAtReview=dl.RequiredQty,
+         WipAvailableQtyAtReview=ISNULL(dl.WipAvailableQty,0),
+         OutstandingQtyAtReview=CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
+           THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END,
+         UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
+    FROM MES.FVN_ComponentDemandReviewLine rl
+    JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=rl.ComponentDemandLineId
+    OUTER APPLY(SELECT SUM(x.RequestedQty-x.IssuedQty) OpenQty
+      FROM MES.FVN_ComponentRequestLine x JOIN MES.FVN_ComponentRequest r
+       ON r.ComponentRequestId=x.ComponentRequestId AND r.Status IN(''REQUESTED'',''PARTIAL'')
+      WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
+    WHERE rl.ComponentDemandReviewId=@ReviewId;
+   END
    UPDATE MES.FVN_ComponentDemandReview SET Status=''REVIEWING'',
     NeededAtUtc=COALESCE(@NeededAtUtc,NeededAtUtc),Note=COALESCE(@Note,Note)
    WHERE ComponentDemandReviewId=@ReviewId AND Status=''PENDING_REVIEW'';
