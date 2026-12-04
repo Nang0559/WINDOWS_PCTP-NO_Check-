@@ -23,9 +23,18 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetHandlingUnitForIssue(string site,string qrPayload)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120)
-                throw new ArgumentException("Site hoặc QR thùng không hợp lệ.");
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
             return _repo.GetHandlingUnitForIssue(site.Trim(),qrPayload.Trim());
+        }
+        public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
+            return _repo.GetHandlingUnitMaterialBalance(site.Trim(),qrPayload.Trim());
         }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
