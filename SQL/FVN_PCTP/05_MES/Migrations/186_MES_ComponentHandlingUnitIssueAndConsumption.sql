@@ -93,6 +93,15 @@ BEGIN
                THEN x.OpeningWipQty+x.IssuedToWipQty-x.ConsumedQty ELSE 0 END AS WipRemainingQty,
           CASE WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0
                THEN c.PackedQty-x.OpeningWipQty-x.IssuedToWipQty ELSE 0 END AS PartNotIssuedQty,
+          CASE
+            WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0
+             AND ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)>0
+             THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''SPLIT_IN_USE'' ELSE ''SPLIT_PART_WIP'' END
+            WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0 THEN ''PART_AVAILABLE''
+            WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)>0
+             THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''WIP_IN_USE'' ELSE ''WIP_AVAILABLE'' END
+            WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''CONSUMED''
+            ELSE ''NOT_ISSUED'' END AS CartonMaterialState,
           h.HandlingUnitStatus
    FROM MES.FVN_HandlingUnit h
    JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
@@ -117,7 +126,7 @@ BEGIN
     DECLARE @Found int=0;
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
            c.PartNo,ip.Description AS PartDescription,c.MaterialLotId,b.LotNo,c.PackedQty,
-           b.PartNotIssuedQty,b.WipRemainingQty,
+           b.PartNotIssuedQty,b.WipRemainingQty,b.CartonMaterialState,
            ib.OnHandQty-ib.ReservedQty AS AvailableQty,
            sm.SlotId AS FromSlotId,sm.LocationNo,w.Name AS WarehouseName,
            r.RackName,s.SlotNumber,
