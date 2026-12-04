@@ -111,6 +111,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private bool _syncing;
         private bool _loadingWork;
 
+        // Panel "THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG": 3 hàng x 36 + padding lưới 6 + tiêu đề group (font 10.5 đậm) ~ 32
+        // + lề group 8 + viền / đệm ~ 12 = ~ 166; 176 chừa dư cho DPI / font lớn. 132 trước đây làm cắt hàng "Loại LOT" và các nút.
+        private const int ContextPanelHeight = 176;
+        private const int FlowMapMinHeight = 300;
+
         private static readonly Color Green = Color.FromArgb(34, 139, 84);
         private static readonly Color Red = Color.FromArgb(192, 57, 43);
         private static readonly Color Blue = Color.FromArgb(0, 102, 204);
@@ -185,13 +190,18 @@ namespace PCTP.Modules.MesPlanning.UI
         private XtraTabPage BuildFlowTab()
         {
             var page = new XtraTabPage { Text = "BẢNG ĐIỀU HÀNH RUNTIME (Live Flow Console)" };
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(8) };
+            // Cửa sổ thấp: cuộn dọc thay vì cắt panel thông tin điều hành ở dưới (sơ đồ + panel cần tối thiểu ~ 64 + 36 + 300 + 176 + lề).
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(8),
+                AutoScroll = true, AutoScrollMinSize = new Size(0, 64 + 36 + FlowMapMinHeight + ContextPanelHeight + 16)
+            };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, ContextPanelHeight));
 
             _header.Dock = DockStyle.Fill;
             _header.Title = "QUY TRÌNH & LUỒNG DỮ LIỆU ĐIỀU HÀNH SẢN XUẤT MES (LIVE WORKFLOW)";
@@ -316,7 +326,7 @@ namespace PCTP.Modules.MesPlanning.UI
             grid.Controls.Add(actions, 4, 2);
             grid.SetColumnSpan(actions, 4);
 
-            return Group("THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
+            return Group("THÔNG TIN ĐIỀU HÀNH && GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
         }
 
         /// <summary>Bấm ô trên sơ đồ = bấm đúng nút lệnh tương ứng (cùng quyền, cùng điều kiện trạng thái, cùng hộp xác nhận).</summary>
@@ -393,7 +403,7 @@ namespace PCTP.Modules.MesPlanning.UI
         // ---------------------------------------------------------------- Tab 1: Lệnh và LOT
         private XtraTabPage BuildOrderTab()
         {
-            var page = new XtraTabPage { Text = "LỆNH & DANH SÁCH FIRM" };
+            var page = new XtraTabPage { Text = "LỆNH && DANH SÁCH FIRM" };
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -623,8 +633,8 @@ namespace PCTP.Modules.MesPlanning.UI
             cPanel.Controls.Add(_labels, 0, 1);
             cPanel.Controls.Add(cBottom, 0, 2);
 
-            root.Controls.Add(Group("Chọn LOT & công đoạn", aPanel), 0, 0);
-            root.Controls.Add(Group("Điều khiển công đoạn & sản lượng", bPanel), 1, 0);
+            root.Controls.Add(Group("Chọn LOT && công đoạn", aPanel), 0, 0);
+            root.Controls.Add(Group("Điều khiển công đoạn && sản lượng", bPanel), 1, 0);
             var labelGroup = Group("Tem công đoạn", cPanel);
             root.Controls.Add(labelGroup, 0, 1);
             root.SetColumnSpan(labelGroup, 2);
