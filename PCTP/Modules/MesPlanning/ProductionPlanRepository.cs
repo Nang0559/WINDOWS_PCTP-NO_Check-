@@ -63,6 +63,24 @@ ORDER BY m.PlanProductionLineCode;", cn))
             }
         }
 
+        public IList<string> GetLineParts(string siteCode, string productionLineCode)
+        {
+            var parts = new List<string>();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+/* IFS Production Line by Part (migration 173). Key: (SiteCode, ProductionLineCode, PartNo). */
+SELECT PartNo FROM IFS.FVN_ProductionLinePart
+WHERE SiteCode=@SiteCode AND ProductionLineCode=@ProductionLineCode AND IsPresentInIfs=1;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim();
+                cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = (productionLineCode ?? string.Empty).Trim();
+                cn.Open();
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read()) parts.Add(rd.GetString(0));
+            }
+            return parts;
+        }
+
         public void ImportRows(IList<ProductionPlanImportRow> rows, string sourceFileName, string createdBy)
         {
             if (rows == null || rows.Count == 0) throw new ArgumentException("Không có dòng kế hoạch để upload.");

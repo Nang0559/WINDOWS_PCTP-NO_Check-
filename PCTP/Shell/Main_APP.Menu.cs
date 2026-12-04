@@ -84,7 +84,8 @@ namespace PCTP
                 Expanded = true
             };
             _menuSanXuat.Elements.Add(CreateFlowItem(ModuleFlowCatalog.SanXuat));
-            _menuSanXuat.Elements.Add(CreateMenuItem("menuUploadKeHoachSanXuat", "Upload kế hoạch sản xuất theo ca", OpenUploadKeHoachSanXuat));
+            // Upload kế hoạch nằm trên màn hình "Kế hoạch sản xuất" (menuUiScreen_PRODUCTION_PLAN: Upload Excel, Tải template, Kiểm tra, Chốt, Hủy).
+            // Không còn mục menu riêng cho form upload cũ: một chỗ upload, một chỗ duyệt.
             // Khai báo Site / Work Center / chuyền thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuSanXuat.Elements.Add(CreateMenuItem("menuDieuHanhSanXuat", "Điều hành sản xuất MES (Live Execution Console)", OpenDieuHanhSanXuat));
             // Control Tower dòng chảy sản xuất và BOM được thêm ở AddMesBomNavigation.
@@ -969,14 +970,6 @@ namespace PCTP
                 this,
                 () => new PCTP.Modules.KhoLinhKien.UI.FormKiemKeHangVeList()),
                 "Kiểm kê hàng về");
-        }
-
-        private void OpenUploadKeHoachSanXuat(object sender, EventArgs e)
-        {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(
-                this,
-                () => new PCTP.Modules.MesPlanning.UI.FormUploadKeHoachSanXuat()),
-                "Upload kế hoạch sản xuất");
         }
 
         /// <summary>Gán IFS.FVN_ProductionLine (SiteCode + ProductionLineCode) sang mã LOT 3 ký tự / bộ phận 4 ký tự. Quyền riêng MES.PRODUCTION_LINE_SETUP (VIEW/CREATE + SITE).</summary>

@@ -1,4 +1,4 @@
-name: PCTP MES migration chain (000-172) on empty database
+name: PCTP MES migration chain (000-173) on empty database
 
 # Manual only. The repository has no approved clean-install manifest (see
 # SQL/FVN_PCTP/01_Baseline/00_DeploymentOrder.md), so this job is an evidence gate, not an installer:
@@ -10,7 +10,7 @@ on:
       stop_at:
         description: 'Last migration number to apply'
         required: false
-        default: '172'
+        default: '173'
         type: string
       run_lot_layout_smoke:
         description: 'After the chain succeeds, run Diagnostics/ValidateDynamicInternalLotLayout.sql'

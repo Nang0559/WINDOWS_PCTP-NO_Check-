@@ -1232,3 +1232,12 @@ Apply after 169, 170 and 171. Repairs only the LOT predicate in `MES.usp_FVN_Del
 - SQL uses `DATALENGTH()/2` for strict nvarchar length checks; this avoids SQL Server's trailing-space behavior and does not assume every LOT is 20 characters.
 
 The migration requires the layout-aware scan predicate installed by 166 and writes its ledger row only after the procedure definition passes post-checks. For the current recovery state with migrations through 169 recorded, apply 170, then 171, then 172. Do not rerun 163, 164 or 166. The manual `pctp-mes-migration-chain` workflow still defaults to `stop_at=169`; set `stop_at=172` when dispatching it to include this migration.
+
+
+### Migration 173 - IFS Production Line by Part sync and plan upload part-to-line gate
+
+Apply after 075 and 097. Adds the read-only mirror `IFS.FVN_ProductionLinePart` (key `SiteCode, ProductionLineCode, PartNo`) fed by the new sync entity `PRODUCTION_LINE_PART` (`IFSAPP.PRODUCTION_LINE_PART`; staging: `SiteCode` = CONTRACT, `PartNo` = PART_NO, `AlternativeNo` = PRODUCTION_LINE) and applied by `IFS.usp_ApplyProductionLinePartBatch` (`IFS.usp_ApplySyncBatch` is not modified). Rows removed in IFS are flagged `IsPresentInIfs = 0`, never deleted. `MES.vw_FVN_ProductionLinePartStatus` shows the part count per line.
+
+`MES.usp_FVN_ProductionPlan_ImportRow` is patched (same anchor technique as 075) so SQL refuses a plan line whose `ProductPartNo` is not assigned to the selected line: error 59201 when the line has no synchronized part list (fail closed; synchronize `PRODUCTION_LINE_PART` first), 59202 when the part is not on the line. The C# service and both upload screens check the same rule first and list every offending part code.
+
+Verify in IFS that `IFSAPP.PRODUCTION_LINE_PART` exposes `CONTRACT`, `PART_NO` and `PRODUCTION_LINE` before the first sync; the screen's data source view is `PRODUCTION_LINE_DISTINCT_PART` (package `PRODUCTION_LINE_PART_API`). To include this migration in the manual `pctp-mes-migration-chain` workflow, set `stop_at=173` (the new default).

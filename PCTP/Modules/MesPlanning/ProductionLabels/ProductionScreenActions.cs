@@ -45,6 +45,10 @@ namespace PCTP.Modules.MesPlanning
             List<ProductionPlanImportRow> rows = ProductionPlanExcelReader.Read(path, sheet, siteCode, lineCode);
             if (rows.Count == 0) throw new InvalidOperationException("Sheet \"" + sheet + "\" không có dòng kế hoạch nào.");
 
+            // Mã hàng phải thuộc chuyền đã chọn (IFS Production Line by Part): báo toàn bộ mã sai trước khi hỏi xác nhận.
+            ProductionLinePartCheck partCheck = service.CheckPartsForLine(siteCode, lineCode, rows.Select(r => r.ProductPartNo));
+            if (!partCheck.IsOk) throw new InvalidOperationException(partCheck.Describe(siteCode, lineCode));
+
             int plans = rows.Select(r => (r.PlanNo ?? string.Empty).Trim()).Distinct().Count();
             IList<string> legacy = ProductionPlanExcelReader.LegacyColumnsPresent(path, sheet);
             decimal total = rows.Sum(r => r.PlannedQty);
@@ -52,7 +56,7 @@ namespace PCTP.Modules.MesPlanning
                            rows.Max(r => r.PlanDate).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             string message = "Sheet \"" + sheet + "\": " + plans + " kế hoạch, " + rows.Count + " dòng, tổng SL " +
                 total.ToString("#,##0.###", CultureInfo.CurrentCulture) + ", ngày " + range + ".\r\n" +
-                "Site: " + siteCode + " | Chuyền: " + lineText + "." +
+                "Site: " + siteCode + " | Chuyền: " + lineText + ". Mọi mã hàng thuộc chuyền (IFS Production Line by Part)." +
                 (legacy.Count > 0 ? "\r\n(Cột " + string.Join(", ", legacy) + " trong file bị bỏ qua, dùng Site/Chuyền đã chọn.)" : string.Empty) + "\r\n\r\n" +
                 "Upload tạo kế hoạch ở trạng thái Mới upload. Toàn bộ file chạy trong một transaction, một dòng lỗi thì cả file bị hủy.\r\n\r\nTiếp tục upload?";
             if (XtraMessageBox.Show(owner, message, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)

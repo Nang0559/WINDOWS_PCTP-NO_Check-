@@ -25,7 +25,7 @@ namespace PCTP.Modules.IfsSync
         private readonly SimpleButton _checkButton = new SimpleButton();
         private readonly SimpleButton _syncButton = new SimpleButton();
         private readonly SimpleButton _selectiveSyncButton = new SimpleButton();
-        private readonly CheckBox[] _entityChecks = new CheckBox[14];
+        private readonly CheckBox[] _entityChecks = new CheckBox[15];
         private readonly SimpleButton _refreshButton = new SimpleButton();
         private readonly IWaitFormService _waitForm;
         private bool _isRunning;
@@ -95,7 +95,7 @@ namespace PCTP.Modules.IfsSync
                 WrapContents = true,
                 AutoScroll = true
             };
-            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
+            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "PRODUCTION_LINE_PART", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
             for (int i = 0; i < entityNames.Length; i++)
             {
                 _entityChecks[i] = new CheckBox { Text = entityNames[i], AutoSize = true, Margin = new Padding(8, 6, 18, 4) };
@@ -276,7 +276,7 @@ namespace PCTP.Modules.IfsSync
                         try
                         {
                             using (var command = new SqlCommand(@"
-                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows FROM [IFS].[SyncBatch];
+                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows, ProductionLinePartRows FROM [IFS].[SyncBatch];
                             SELECT TOP (0) SyncStageRowId FROM [IFS].[SyncStageRow];
                             SELECT TOP (0) SiteCode, WarehouseCode, Description FROM [MES].[FVN_IfsWarehouse];
                             SELECT TOP (0) SupplierCode, SupplierName FROM [IFS].[FVN_Supplier];
@@ -285,7 +285,8 @@ namespace PCTP.Modules.IfsSync
                             SELECT TOP (0) SiteCode, LocationNo, WarehouseCode FROM [MES].[FVN_IfsInventoryLocation];
                             SELECT TOP (0) CustomerNo, CustomerName FROM [IFS].[FVN_Customer];
                             SELECT TOP (0) SiteCode, CatalogNo, InventoryPartNo FROM [IFS].[FVN_SalesPart];
-                            SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];", sql))
+                            SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];
+                            SELECT TOP (0) SiteCode, ProductionLineCode, PartNo FROM [IFS].[FVN_ProductionLinePart];", sql))
                             {
                                 command.ExecuteNonQuery();
                             }
@@ -403,6 +404,7 @@ namespace PCTP.Modules.IfsSync
                     "WAREHOUSE: " + result.WarehouseRows + Environment.NewLine +
                     "SUPPLIER: " + result.SupplierRows + Environment.NewLine +
                     "PRODUCTION_LINE: " + result.ProductionLineRows + Environment.NewLine +
+                    "PRODUCTION_LINE_PART: " + result.ProductionLinePartRows + Environment.NewLine +
                     "SITE: " + result.SiteRows + Environment.NewLine +
                     "WORK_CENTER: " + result.WorkCenterRows + Environment.NewLine +
                     "INVENTORY_LOCATION: " + result.InventoryLocationRows + Environment.NewLine +
@@ -486,7 +488,7 @@ ORDER BY b.SyncBatchId DESC;", connection))
 (
     SELECT TOP (1) SyncBatchId, SyncMode, SelectedEntities, Status, StartedAtUtc, CompletedAtUtc, ErrorSummary,
            PartCatalogRows, InventoryPartRows, BomHeaderRows, BomAlternativeRows,
-           BomComponentRows, WarehouseRows, SupplierRows, ProductionLineRows, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows
+           BomComponentRows, WarehouseRows, SupplierRows, ProductionLineRows, ProductionLinePartRows, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows
     FROM IFS.FVN_SyncBatch
     ORDER BY SyncBatchId DESC
 )
@@ -494,7 +496,7 @@ SELECT v.EntityName, v.SourceObject, v.TargetObject, v.SourceRows, v.TargetRows,
        CASE
          WHEN l.SyncBatchId IS NULL THEN N'CHƯA ĐỒNG BỘ'
          WHEN entityError.SyncErrorId IS NOT NULL THEN N'LỖI ENTITY'
-         WHEN l.SyncMode = 'SELECTIVE' AND CHARINDEX(v.EntityName, COALESCE(l.SelectedEntities,N'')) = 0 THEN N'KHÔNG CHỌN TRONG BATCH GẦN NHẤT'
+         WHEN l.SyncMode = 'SELECTIVE' AND CHARINDEX(N',' + v.EntityName + N',', N',' + COALESCE(l.SelectedEntities,N'') + N',') = 0 THEN N'KHÔNG CHỌN TRONG BATCH GẦN NHẤT'
          WHEN l.Status = 'FAILED' THEN N'LỖI BATCH'
          WHEN l.Status <> 'APPLIED' THEN N'ĐANG XỬ LÝ / CHƯA APPLY'
          WHEN v.TargetRows = 0 THEN N'ĐÃ ĐỌC - ĐÍCH CHƯA CÓ DỮ LIỆU'
@@ -530,6 +532,9 @@ CROSS APPLY
     UNION ALL
     SELECT N'PRODUCTION_LINE', N'IFSAPP.PRODUCTION_LINE', N'IFS.FVN_ProductionLine',
            l.ProductionLineRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLine)
+    UNION ALL
+    SELECT N'PRODUCTION_LINE_PART', N'IFSAPP.PRODUCTION_LINE_PART', N'IFS.FVN_ProductionLinePart',
+           l.ProductionLinePartRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLinePart)
     UNION ALL
     SELECT N'SITE', N'IFSAPP.SITE', N'IFS.FVN_Site',
            l.SiteRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_Site)
@@ -578,6 +583,8 @@ FROM
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Supplier)
     UNION ALL SELECT N'PRODUCTION_LINE', N'IFSAPP.PRODUCTION_LINE', N'IFS.FVN_ProductionLine',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLine)
+    UNION ALL SELECT N'PRODUCTION_LINE_PART', N'IFSAPP.PRODUCTION_LINE_PART', N'IFS.FVN_ProductionLinePart',
+           (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLinePart)
     UNION ALL SELECT N'SITE', N'IFSAPP.SITE', N'IFS.FVN_Site',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Site)
     UNION ALL SELECT N'WORK_CENTER', N'IFSAPP.WORK_CENTER', N'IFS.FVN_WorkCenter',
