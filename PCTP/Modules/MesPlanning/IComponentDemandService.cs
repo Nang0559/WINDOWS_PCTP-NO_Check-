@@ -13,8 +13,10 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Resolve exact FVN-HU carton QR and its PART stock slots.</summary>
         DataTable GetHandlingUnitForIssue(string site,string qrPayload);
         DataTable PrintHandoverSlip(string site,string issueNo);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
+        [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
-        /// <summary>Như trên nhưng khóa idempotency do người gọi giữ ổn định cho từng tem: gửi lại sau lỗi mạng/timeout không xuất đôi.</summary>
+        /// <summary>Legacy LOT-only overload; retained only for binary compatibility and rejected by service.</summary>
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
     }
 }
