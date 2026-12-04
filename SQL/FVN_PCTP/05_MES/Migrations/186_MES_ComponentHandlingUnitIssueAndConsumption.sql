@@ -121,7 +121,7 @@ BEGIN
            ib.OnHandQty-ib.ReservedQty AS AvailableQty,
            sm.SlotId AS FromSlotId,sm.LocationNo,w.Name AS WarehouseName,
            r.RackName,s.SlotNumber,
-           CONCAT(c.InternalLotNo,N'' | '',w.Name,N'' / '',r.RackName,N'' / Slot '',s.SlotNumber,
+           CONCAT(b.LotNo,N'' | '',w.Name,N'' / '',r.RackName,N'' / Slot '',s.SlotNumber,
                   N'' | thùng '',h.ContainerCode,N'' | còn tại PART '',CONVERT(nvarchar(40),ib.OnHandQty-ib.ReservedQty)) AS SourceDisplay
     FROM MES.FVN_HandlingUnit h
     JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
