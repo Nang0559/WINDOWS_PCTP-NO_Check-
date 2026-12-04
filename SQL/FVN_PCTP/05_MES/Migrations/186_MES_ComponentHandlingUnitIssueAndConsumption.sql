@@ -268,7 +268,8 @@ BEGIN
        @EventId,@TxnId,@ProductionLotId,CONVERT(nvarchar(80),@ProductionLotId),@IdempotencyKey,@OperatorCode);
      COMMIT;
      SELECT @EventId MaterialExecutionEventId,@TxnId InventoryTransactionId,
-            @HuId HandlingUnitId,@LotId ComponentLotId,@Quantity ConsumedQty;
+            @HuId HandlingUnitId,@LotId ComponentLotId,@Quantity ConsumedQty,
+            ISNULL((SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId),0) AS WipRemainingQty;
     END TRY
     BEGIN CATCH
      IF XACT_STATE()<>0 ROLLBACK;
