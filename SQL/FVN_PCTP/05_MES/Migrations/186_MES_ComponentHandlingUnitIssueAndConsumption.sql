@@ -162,7 +162,8 @@ BEGIN
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
-        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP'' AND Quantity=@Quantity)
+        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP''
+         AND Quantity=@Quantity AND FromSlotId=@FromSlotId AND ToSlotId=@ToSlotId AND ReferenceNo=@IssueNo)
        THROW 58616,N''IdempotencyKey đã được dùng cho dữ liệu xuất thùng khác.'',1;
       SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity
       FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
@@ -251,7 +252,8 @@ BEGIN
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
-        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''CONSUME_FROM_WIP'' AND Quantity=@Quantity)
+        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''CONSUME_FROM_WIP''
+         AND Quantity=@Quantity AND FromSlotId=@FromSlotId AND ProductionLotId=@ProductionLotId AND ActorCode=@OperatorCode)
        THROW 58625,N''IdempotencyKey đã được dùng cho dữ liệu tiêu hao thùng khác.'',1;
       SELECT HandlingUnitMaterialEventId,MaterialExecutionEventId,InventoryTransactionId,Quantity
       FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
