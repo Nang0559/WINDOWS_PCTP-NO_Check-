@@ -816,7 +816,11 @@ namespace PCTP.Modules.MesPlanning.UI
                                 DataRow r = rows.Rows[index];
                                 string line = (index + 1).ToString() + " | " + Convert.ToString(r["ContainerCode"]) +
                                     " | " + Convert.ToString(r["PartNo"]) + " | " + Convert.ToString(r["LotNo"]) +
-                                    " | " + Convert.ToDecimal(r["DeliveredQty"]).ToString("N3") +
+                                    " | giao " + Convert.ToDecimal(r["DeliveredQty"]).ToString("N3") +
+                                    " / YC " + Convert.ToDecimal(r["RequiredQty"]).ToString("N3") +
+                                    " / đã giao " + Convert.ToDecimal(r["TotalIssuedQty"]).ToString("N3") +
+                                    " / còn " + Convert.ToDecimal(r["RemainingQty"]).ToString("N3") +
+                                    " | đợt " + Convert.ToString(r["DeliveryRound"]) +
                                     " | " + Convert.ToString(r["FromSlotDisplay"]) + " → " + Convert.ToString(r["ToSlotDisplay"]) +
                                     " | " + Convert.ToString(r["DeliveredBy"]) +
                                     " | " + Convert.ToDateTime(r["DeliveredAtUtc"]).ToString("dd/MM HH:mm");
