@@ -314,6 +314,7 @@ namespace PCTP.Modules.IfsSync
 
         private void OpenCrossReference(string customer, string customerPart, string catalog, string action, string reason, bool isNew)
         {
+            bool reopened = false;
             try
             {
                 using (var dlg = new CrossReferenceDialog(customer, customerPart, catalog, action, reason, isNew))
@@ -326,9 +327,14 @@ namespace PCTP.Modules.IfsSync
                             "Nên bổ sung Cross Reference ở IFS. Vẫn lưu điều chỉnh ở PC-TP?",
                             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                     _service.SetCrossReference(_site, dlg.CustomerNo, dlg.CatalogNo, dlg.CustomerPartNo, dlg.Action, dlg.Reason);
+                    // migration 180: ALLOW trên dòng IFS đang có mà PC-TP từng BLOCK = mở lại dòng đó (dòng quay về theo IFS).
+                    reopened = dlg.Action == SalesPartOverrideService.ActionAllow
+                        && string.Equals(action, SalesPartOverrideService.ActionBlock, StringComparison.OrdinalIgnoreCase);
                 }
                 Reload();
-                SetStatus("Đã lưu điều chỉnh mã khách (không ghi ngược IFS).", false);
+                SetStatus(reopened
+                    ? "Đã mở lại mã khách (bỏ BLOCK của PC-TP, dòng quay về theo IFS)."
+                    : "Đã lưu điều chỉnh mã khách (không ghi ngược IFS).", false);
             }
             catch (Exception ex) { Fail("Lưu điều chỉnh mã khách", ex); }
         }
@@ -483,7 +489,7 @@ namespace PCTP.Modules.IfsSync
                 Text = isNew ? "Thêm / chặn mã khách (Cross Reference)" : "Sửa điều chỉnh mã khách";
                 StartPosition = FormStartPosition.CenterParent;
                 FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-                ClientSize = new Size(520, 350);
+                ClientSize = new Size(520, 368);
                 AddRow(this, 0, "Khách (CustomerNo IFS):", _customer);
                 AddRow(this, 1, "Mã khách (trên tem):", _customerPart);
                 AddRow(this, 2, "Mã bán (CatalogNo):", _catalog);
@@ -496,12 +502,12 @@ namespace PCTP.Modules.IfsSync
                 Controls.Add(_reason);
                 Controls.Add(new LabelControl
                 {
-                    Text = "Thêm một mã bán khác cho CÙNG mã khách: giữ mã khách, nhập mã bán mới, chọn ALLOW. Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường. Chỉ áp dụng ở PC-TP; không sửa IFS và không bị đồng bộ IFS ghi đè. Mã bán phải đang dùng được ở PC-TP.",
-                    Location = new Point(12, 250), AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(496, 44),
+                    Text = "Thêm một mã bán khác cho CÙNG mã khách: giữ mã khách, nhập mã bán mới, chọn ALLOW. Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường. Chỉ áp dụng ở PC-TP; không sửa IFS và không bị đồng bộ IFS ghi đè. Mã bán phải đang dùng được ở PC-TP. Dòng IFS đang bị BLOCK: chọn ALLOW để mở lại (bỏ BLOCK, quay về theo IFS).",
+                    Location = new Point(12, 250), AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(496, 58),
                     Appearance = { ForeColor = Color.DarkSlateGray }
                 });
-                var ok = new SimpleButton { Text = "Lưu", Width = 90, Location = new Point(320, 310) };
-                var cancel = new SimpleButton { Text = "Hủy", Width = 90, Location = new Point(418, 310), DialogResult = DialogResult.Cancel };
+                var ok = new SimpleButton { Text = "Lưu", Width = 90, Location = new Point(320, 328) };
+                var cancel = new SimpleButton { Text = "Hủy", Width = 90, Location = new Point(418, 328), DialogResult = DialogResult.Cancel };
                 ok.Click += (s, e) => Accept();
                 Controls.Add(ok); Controls.Add(cancel); CancelButton = cancel;
 
