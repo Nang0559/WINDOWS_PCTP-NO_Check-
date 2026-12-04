@@ -652,7 +652,7 @@ namespace PCTP.Modules.MesPlanning.UI
         // ---------------------------------------------------------------- Tab 3: Tiêu hao linh kiện
         private XtraTabPage BuildConsumeTab()
         {
-            var page = new XtraTabPage { Text = "Tiêu hao LOT linh kiện" };
+            var page = new XtraTabPage { Text = "Tiêu hao thùng linh kiện" };
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8) };
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
@@ -678,15 +678,15 @@ namespace PCTP.Modules.MesPlanning.UI
             ReadOnly(_materialLineId, "Chọn dòng linh kiện trong danh sách");
             _consumeProductionLotId.Properties.NullValuePrompt = "ProductionLotId";
             _consumeProductionLotId.Properties.NullValuePromptShowForEmptyValue = true;
-            _componentLotId.Properties.NullValuePrompt = "Quét QR LOT linh kiện (FVN1|LOT)";
+            _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN-HU";
             _componentLotId.Properties.NullValuePromptShowForEmptyValue = true;
-            Slot(_consumeSlot, "Slot chứa LOT linh kiện (PART hoặc WIP). Bắt buộc.");
+            Slot(_consumeSlot, "Slot thực tế chứa thùng tại khu vực 30-WIP. Bắt buộc.");
             Numeric(_consumeQty, "Số lượng tiêu hao thực tế");
             var fields = FormRows(
                 Row("ProductionOrderMaterialId", _materialLineId),
                 Row("ProductionLotId", _consumeProductionLotId),
-                Row("Quét QR LOT linh kiện", _componentLotId),
-                Row("FromSlotId (PART hoặc WIP)", _consumeSlot),
+                Row("Quét QR thùng linh kiện", _componentLotId),
+                Row("Slot nguồn 30-WIP", _consumeSlot),
                 Row("Số lượng tiêu hao", _consumeQty));
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
             NewCmd(null, bar, "GHI NHẬN TIÊU HAO + GENEALOGY", "images/actions/apply_16x16.png", ConsumeClick, Can("CONFIRM"),
@@ -1431,13 +1431,13 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
-                _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
+                DataTable result = _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
                     LongValue(_consumeProductionLotId, "ProductionLotId"), _componentLotId.Text,
                     Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),
                     DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName);
                 _componentLotId.Text = string.Empty;
                 _componentLotId.Focus();
-                return "Đã ghi nhận tiêu hao LOT và liên kết genealogy thực tế.";
+                return "Đã ghi nhận tiêu hao theo đúng thùng QR. " + (result.Columns.Contains("WipRemainingQty") ? "Còn tại WIP: " + Convert.ToDecimal(result.Rows[0]["WipRemainingQty"]).ToString("N3") : "");
             });
         }
 
