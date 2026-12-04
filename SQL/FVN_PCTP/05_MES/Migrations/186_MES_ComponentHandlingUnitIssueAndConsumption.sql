@@ -23,6 +23,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_Handli
  OR OBJECT_ID(N'MES.FVN_FinishedLotGenealogy',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentDemandLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentDemandHeader',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionOrder',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ProductionPlanLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ProductionPlan',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentRequest',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentRequestLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL OR OBJECT_ID(N'MES.vw_FVN_LocationArea',N'V') IS NULL
  OR OBJECT_ID(N'MES.vw_FVN_InventoryLotBalance',N'V') IS NULL
  OR OBJECT_ID(N'dbo.FVN_InventoryAreaSlot',N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
