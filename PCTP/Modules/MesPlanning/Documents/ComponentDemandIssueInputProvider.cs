@@ -11,9 +11,9 @@ using PCTP.Framework.Documents.UI;
 namespace PCTP.Modules.MesPlanning.Documents
 {
     /// <summary>
-    /// Module-supplied special editor for ISSUE_COMPONENT: picks the source LOT/slot, the WIP slot and the quantity
-    /// for the focused demand line. It only returns the declared input parameters; the dispatcher still applies
-    /// RBAC/Site scope, rejects undeclared keys, and MES.usp_FVN_ComponentIssue_Post stays the enforcement point.
+    /// Scan one sealed FVN-HU carton per posting. Each confirmed scan posts one immutable
+    /// carton line under the stable IssueNo for the component demand; later top-ups append
+    /// lines to the same handover slip.
     /// </summary>
     public sealed class ComponentDemandIssueInputProvider : IDocumentCommandInputProvider
     {
@@ -36,40 +36,31 @@ namespace PCTP.Modules.MesPlanning.Documents
             input = null;
             if (!string.Equals(command.CommandCode, ComponentDemandDefinition.IssueCommand, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Không có màn hình nhập liệu cho thao tác " + command.CommandCode + ".");
-            if (selectedDetailRow == null)
-                throw new InvalidOperationException("Chọn một dòng linh kiện cần xuất.");
+            if (selectedDetailRow == null) throw new InvalidOperationException("Chọn một dòng linh kiện cần xuất.");
 
             string site = Text(selectedDetailRow, "SiteCode");
             string part = Text(selectedDetailRow, "ComponentPartNo");
             long lineId = Convert.ToInt64(selectedDetailRow["ComponentDemandLineId"]);
-            decimal outstanding = Math.Max(0M,
-                Number(selectedDetailRow, "NetRequiredQty") - Number(selectedDetailRow, "IssuedQty"));
-            if (outstanding <= 0M)
-                throw new InvalidOperationException("Dòng này đã xuất đủ số lượng yêu cầu.");
-
-            // The detail view does not carry SupplyMode/SourceAreaCode: source from PART. A MAKE component is rejected by the
-            // procedure's own checks, which stay authoritative.
-            DataTable lots = _service.GetPartLots(site, part, "PART");
-            DataTable slots = _service.GetWipSlots(site);
-            if (lots == null || lots.Rows.Count == 0)
-                throw new InvalidOperationException("Không có LOT khả dụng cho linh kiện " + part + " tại khu vực PART.");
-            if (slots == null || slots.Rows.Count == 0)
-                throw new InvalidOperationException("Không có Slot WIP khả dụng tại Site " + site + ".");
-
             long demandId = selectedDetailRow.Table.Columns.Contains("ComponentDemandId") &&
                 selectedDetailRow["ComponentDemandId"] != DBNull.Value
                 ? Convert.ToInt64(selectedDetailRow["ComponentDemandId"]) : 0L;
-            if (demandId <= 0)
-                throw new InvalidOperationException("Không xác định được ComponentDemandId để gom các lần xuất/cấp bù vào cùng phiếu bàn giao.");
+            decimal outstanding = Math.Max(0M,
+                Number(selectedDetailRow, "NetRequiredQty") - Number(selectedDetailRow, "IssuedQty"));
+            if (demandId <= 0) throw new InvalidOperationException("Không xác định được ComponentDemandId.");
+            if (outstanding <= 0M) throw new InvalidOperationException("Dòng này đã cấp đủ số lượng yêu cầu.");
 
-            using (var dialog = new IssueDialog(part, demandId, lots, slots, outstanding))
+            DataTable slots = _service.GetWipSlots(site);
+            if (slots == null || slots.Rows.Count == 0)
+                throw new InvalidOperationException("Không có Slot WIP khả dụng tại Site " + site + ".");
+
+            using (var dialog = new IssueDialog(_service, site, part, demandId, outstanding, slots))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
                 input = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
                 {
                     { "IssueNo", dialog.IssueNo },
                     { "ComponentDemandLineId", lineId },
-                    { "MaterialLotId", dialog.MaterialLotId },
+                    { "HandlingUnitQrPayload", dialog.HandlingUnitQrPayload },
                     { "FromSlotId", dialog.FromSlotId },
                     { "ToSlotId", dialog.ToSlotId },
                     { "Quantity", dialog.Quantity }
@@ -80,71 +71,100 @@ namespace PCTP.Modules.MesPlanning.Documents
 
         private static string Text(DataRow row, string column)
         {
-            return row.Table.Columns.Contains(column) && row[column] != DBNull.Value ? Convert.ToString(row[column]).Trim() : string.Empty;
+            return row.Table.Columns.Contains(column) && row[column] != DBNull.Value
+                ? Convert.ToString(row[column]).Trim() : string.Empty;
         }
 
         private static decimal Number(DataRow row, string column)
         {
-            return row.Table.Columns.Contains(column) && row[column] != DBNull.Value ? Convert.ToDecimal(row[column]) : 0M;
+            return row.Table.Columns.Contains(column) && row[column] != DBNull.Value
+                ? Convert.ToDecimal(row[column]) : 0M;
         }
 
         private sealed class IssueDialog : XtraForm
         {
+            private readonly IComponentDemandService _service;
+            private readonly string _site;
+            private readonly string _part;
+            private readonly decimal _outstanding;
             private readonly TextEdit _issueNo = new TextEdit();
-            private readonly LookUpEdit _lots = new LookUpEdit();
-            private readonly LookUpEdit _slots = new LookUpEdit();
+            private readonly TextEdit _qr = new TextEdit();
+            private readonly LookUpEdit _fromSlots = new LookUpEdit();
+            private readonly LookUpEdit _toSlots = new LookUpEdit();
             private readonly SpinEdit _qty = new SpinEdit();
             private readonly LabelControl _hint = new LabelControl();
-            private readonly decimal _outstanding;
+            private DataTable _resolved;
 
             public string IssueNo { get; private set; }
-            public long MaterialLotId { get; private set; }
+            public string HandlingUnitQrPayload { get; private set; }
             public int FromSlotId { get; private set; }
             public int ToSlotId { get; private set; }
             public decimal Quantity { get; private set; }
 
-            public IssueDialog(string part, long componentDemandId, DataTable lots, DataTable slots, decimal outstanding)
+            public IssueDialog(IComponentDemandService service, string site, string part,
+                long componentDemandId, decimal outstanding, DataTable wipSlots)
             {
+                _service = service;
+                _site = site;
+                _part = part;
                 _outstanding = outstanding;
-                Text = "Quét thùng và bàn giao linh kiện " + part + " PART → WIP";
+
+                Text = "QUÉT THÙNG - BÀN GIAO LINH KIỆN 20-PART → 30-WIP";
                 StartPosition = FormStartPosition.CenterParent;
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = false;
                 MinimizeBox = false;
-                ClientSize = new Size(560, 250);
+                ClientSize = new Size(720, 310);
 
-                // One handover slip per production-plan component demand. Repeated scans and
-                // later top-up issues reuse this IssueNo, so all LOT/carton lines stay on one slip.
                 _issueNo.Text = "WIP-" + componentDemandId.ToString("D10");
                 _issueNo.Properties.ReadOnly = true;
-                Configure(_lots, lots, "LotSlotDisplay", "MaterialLotId");
-                Configure(_slots, slots, "SlotDisplay", "SlotId");
-                _lots.EditValueChanged += (s, e) => SuggestQuantity();
+                _qr.Properties.NullValuePrompt = "Quét mã QR FVN-HU trên thùng...";
+                _qr.Properties.NullValuePromptShowForEmptyValue = true;
+                _qr.KeyDown += (s, e) =>
+                {
+                    if (e.KeyCode == Keys.Enter)
+                    {
+                        e.Handled = true;
+                        e.SuppressKeyPress = true;
+                        ResolveHandlingUnit();
+                    }
+                };
+
+                Configure(_toSlots, wipSlots, "SlotDisplay", "SlotId");
                 _qty.Properties.IsFloatValue = true;
                 _qty.Properties.Mask.EditMask = "n3";
                 _qty.Properties.Mask.UseMaskAsDisplayFormat = true;
-                _qty.Properties.MinValue = Math.Min(0.001M, outstanding);
+                _qty.Properties.MinValue = 0.001M;
                 _qty.Properties.MaxValue = outstanding;
                 _qty.Properties.Increment = 1M;
-                _hint.Text = "Còn cần xuất: " + outstanding.ToString("N3");
+                _hint.Text = "Còn phải cấp: " + outstanding.ToString("N3") +
+                    ". Quét từng thùng; mỗi lần xác nhận tạo một dòng trên cùng phiếu bàn giao.";
 
-                var grid = new TableLayoutPanel { Dock = DockStyle.Top, Height = 190, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
-                grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+                var grid = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Top, Height = 245, Padding = new Padding(12),
+                    ColumnCount = 2, RowCount = 6
+                };
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-                AddRow(grid, 0, "Số phiếu xuất", _issueNo);
-                AddRow(grid, 1, "LOT / Slot nguồn", _lots);
-                AddRow(grid, 2, "Slot đích WIP", _slots);
-                AddRow(grid, 3, "Số lượng", _qty);
-                AddRow(grid, 4, string.Empty, _hint);
+                AddRow(grid, 0, "Phiếu bàn giao", _issueNo);
+                AddRow(grid, 1, "QR thùng", _qr);
+                AddRow(grid, 2, "Vị trí thùng tại PART", _fromSlots);
+                AddRow(grid, 3, "Slot đích WIP", _toSlots);
+                AddRow(grid, 4, "Số lượng giao", _qty);
+                AddRow(grid, 5, string.Empty, _hint);
 
-                var ok = new SimpleButton { Text = "XÁC NHẬN", Width = 120, Height = 30, Location = new Point(300, 205) };
-                var cancel = new SimpleButton { Text = "HỦY", Width = 110, Height = 30, Location = new Point(430, 205), DialogResult = DialogResult.Cancel };
+                var scan = new SimpleButton { Text = "ĐỌC QR", Width = 110, Height = 32, Location = new Point(350, 265) };
+                var ok = new SimpleButton { Text = "GHI NHẬN GIAO", Width = 140, Height = 32, Location = new Point(465, 265) };
+                var cancel = new SimpleButton { Text = "ĐÓNG", Width = 90, Height = 32, Location = new Point(615, 265), DialogResult = DialogResult.Cancel };
+                scan.Click += (s, e) => ResolveHandlingUnit();
                 ok.Click += (s, e) => Accept();
                 Controls.Add(grid);
+                Controls.Add(scan);
                 Controls.Add(ok);
                 Controls.Add(cancel);
                 CancelButton = cancel;
-                SuggestQuantity();
+                _qr.Focus();
             }
 
             private static void Configure(LookUpEdit editor, DataTable source, string display, string value)
@@ -166,39 +186,68 @@ namespace PCTP.Modules.MesPlanning.Documents
                 grid.Controls.Add(editor, 1, row);
             }
 
-            private DataRow SelectedLot()
+            private void ResolveHandlingUnit()
             {
-                var table = _lots.Properties.DataSource as DataTable;
-                if (table == null || _lots.EditValue == null || _lots.EditValue == DBNull.Value) return null;
-                var rows = table.Select("MaterialLotId = " + Convert.ToInt64(_lots.EditValue));
-                return rows.Length == 0 ? null : rows[0];
-            }
+                try
+                {
+                    string qr = (_qr.Text ?? string.Empty).Trim();
+                    if (!qr.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("QR không đúng định dạng định danh thùng FVN-HU.");
+                    DataTable data = _service.GetHandlingUnitForIssue(_site, qr);
+                    if (data == null || data.Rows.Count == 0)
+                        throw new InvalidOperationException("Không tìm thấy thùng còn tồn khả dụng tại 20-PART.");
+                    DataRow first = data.Rows[0];
+                    if (!string.Equals(Convert.ToString(first["PartNo"]), _part, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Thùng thuộc linh kiện " + Convert.ToString(first["PartNo"]) +
+                            ", không thuộc dòng yêu cầu " + _part + ".");
+                    _resolved = data;
+                    _fromSlots.Properties.DataSource = data;
+                    _fromSlots.Properties.DisplayMember = "SourceDisplay";
+                    _fromSlots.Properties.ValueMember = "FromSlotId";
+                    _fromSlots.Properties.PopulateColumns();
+                    if (_fromSlots.Properties.Columns["FromSlotId"] != null)
+                        _fromSlots.Properties.Columns["FromSlotId"].Visible = false;
+                    _fromSlots.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+                    _fromSlots.EditValue = first["FromSlotId"];
 
-            private void SuggestQuantity()
-            {
-                var lot = SelectedLot();
-                decimal available = lot == null || !lot.Table.Columns.Contains("AvailableQty") || lot["AvailableQty"] == DBNull.Value
-                    ? 0M : Convert.ToDecimal(lot["AvailableQty"]);
-                decimal suggested = Math.Min(_outstanding, available);
-                if (suggested >= _qty.Properties.MinValue) _qty.Value = suggested;
+                    decimal remainingInHu = Convert.ToDecimal(first["PartNotIssuedQty"]);
+                    decimal availableAtSlot = Convert.ToDecimal(first["AvailableQty"]);
+                    decimal max = Math.Min(_outstanding, Math.Min(remainingInHu, availableAtSlot));
+                    if (max <= 0M) throw new InvalidOperationException("Thùng không còn số lượng có thể giao tại vị trí PART.");
+                    _qty.Properties.MaxValue = max;
+                    _qty.Value = max;
+                    _hint.Text = "Thùng " + Convert.ToString(first["ContainerCode"]) +
+                        " | Part " + _part + " | LOT " + Convert.ToString(first["LotNo"]) +
+                        " | Đóng gói " + Convert.ToDecimal(first["PackedQty"]).ToString("N3") +
+                        " | Còn tại PART " + remainingInHu.ToString("N3") +
+                        " | Khả dụng vị trí " + availableAtSlot.ToString("N3") +
+                        " | Phiếu còn cần " + _outstanding.ToString("N3");
+                }
+                catch (Exception ex)
+                {
+                    _resolved = null;
+                    XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _qr.Focus();
+                    _qr.SelectAll();
+                }
             }
 
             private void Accept()
             {
                 try
                 {
-                    var lot = SelectedLot();
-                    if (lot == null) throw new InvalidOperationException("Chọn LOT / Slot nguồn.");
-                    if (_slots.EditValue == null || _slots.EditValue == DBNull.Value) throw new InvalidOperationException("Chọn Slot đích WIP.");
-                    string issueNo = (_issueNo.Text ?? string.Empty).Trim();
-                    if (issueNo.Length == 0) throw new InvalidOperationException("Nhập số phiếu xuất.");
-                    if (_qty.Value <= 0M || _qty.Value > _outstanding)
-                        throw new InvalidOperationException("Số lượng phải lớn hơn 0 và không vượt quá " + _outstanding.ToString("N3") + ".");
-
-                    IssueNo = issueNo;
-                    MaterialLotId = Convert.ToInt64(lot["MaterialLotId"]);
-                    FromSlotId = Convert.ToInt32(lot["SlotId"]);
-                    ToSlotId = Convert.ToInt32(_slots.EditValue);
+                    if (_resolved == null || _resolved.Rows.Count == 0)
+                        throw new InvalidOperationException("Quét và xác nhận thông tin thùng trước khi ghi nhận.");
+                    if (_fromSlots.EditValue == null || _fromSlots.EditValue == DBNull.Value)
+                        throw new InvalidOperationException("Chọn vị trí nguồn của thùng tại PART.");
+                    if (_toSlots.EditValue == null || _toSlots.EditValue == DBNull.Value)
+                        throw new InvalidOperationException("Chọn Slot đích WIP.");
+                    if (_qty.Value <= 0M || _qty.Value > _qty.Properties.MaxValue)
+                        throw new InvalidOperationException("Số lượng giao vượt số lượng khả dụng của thùng.");
+                    IssueNo = (_issueNo.Text ?? string.Empty).Trim();
+                    HandlingUnitQrPayload = (_qr.Text ?? string.Empty).Trim();
+                    FromSlotId = Convert.ToInt32(_fromSlots.EditValue);
+                    ToSlotId = Convert.ToInt32(_toSlots.EditValue);
                     Quantity = _qty.Value;
                     DialogResult = DialogResult.OK;
                 }
