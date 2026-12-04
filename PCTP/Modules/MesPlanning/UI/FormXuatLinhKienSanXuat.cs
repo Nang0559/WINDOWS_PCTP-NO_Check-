@@ -172,6 +172,20 @@ namespace PCTP.Modules.MesPlanning.UI
             _grid.DataSource = _display;
             _view.PopulateColumns();
             FormatDisplayColumns();
+            _view.CustomColumnDisplayText += (s, e) =>
+            {
+                if (e.Column.FieldName != "CartonMaterialState") return;
+                switch (Convert.ToString(e.Value))
+                {
+                    case "PART_AVAILABLE": e.DisplayText = "Còn tại 20-PART"; break;
+                    case "SPLIT_PART_WIP": e.DisplayText = "Một phần ở PART + WIP"; break;
+                    case "SPLIT_IN_USE": e.DisplayText = "Đang dùng; còn PART + WIP"; break;
+                    case "WIP_AVAILABLE": e.DisplayText = "Còn tại 30-WIP"; break;
+                    case "WIP_IN_USE": e.DisplayText = "Đang tiêu hao tại WIP"; break;
+                    case "CONSUMED": e.DisplayText = "Đã dùng hết"; break;
+                    default: e.DisplayText = "Chưa ghi nhận"; break;
+                }
+            };
             _view.RowStyle += DisplayRowStyle;
 
             // Tem bị từ chối (lý do hiện rõ, không bao giờ xuất)
