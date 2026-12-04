@@ -326,8 +326,16 @@ BEGIN
         WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''CONSUME_FROM_WIP''
          AND Quantity=@Quantity AND FromSlotId=@FromSlotId AND ProductionLotId=@ProductionLotId AND ActorCode=@OperatorCode)
        THROW 58625,N''IdempotencyKey đã được dùng cho dữ liệu tiêu hao thùng khác.'',1;
-      SELECT HandlingUnitMaterialEventId,MaterialExecutionEventId,InventoryTransactionId,Quantity
+      SELECT @EventId=MaterialExecutionEventId,@TxnId=InventoryTransactionId
       FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
+      SELECT @EventId AS MaterialExecutionEventId,@TxnId AS InventoryTransactionId,
+             @HuId AS HandlingUnitId,@LotId AS ComponentLotId,@Quantity AS ConsumedQty,
+             ISNULL((SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId),0) AS WipRemainingQty,
+             ISNULL((SELECT SUM(CASE WHEN EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') THEN Quantity ELSE -Quantity END)
+                     FROM MES.FVN_HandlingUnitMaterialEvent
+                     WHERE HandlingUnitId=@HuId AND
+                      ((EventType IN(''OPENING_WIP'',''ISSUE_TO_WIP'') AND ToSlotId=@FromSlotId)
+                        OR (EventType=''CONSUME_FROM_WIP'' AND FromSlotId=@FromSlotId))),0) AS WipRemainingAtSlotQty;
       COMMIT; RETURN;
      END;
      IF @Quantity>@WipIssued-@WipConsumed
