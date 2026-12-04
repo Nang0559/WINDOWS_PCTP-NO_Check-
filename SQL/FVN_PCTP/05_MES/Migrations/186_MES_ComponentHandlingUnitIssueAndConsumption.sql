@@ -80,6 +80,17 @@ BEGIN
     INCLUDE(HandlingUnitId,Quantity);
   END;
 
+  IF OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_AppendOnly',N'TR') IS NULL
+   EXEC(N'
+    CREATE TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_AppendOnly
+    ON MES.FVN_HandlingUnitMaterialEvent
+    AFTER UPDATE,DELETE
+    AS
+    BEGIN
+      SET NOCOUNT ON;
+      THROW 58640,N''HandlingUnitMaterialEvent is append-only; post a correcting event instead of editing history.'',1;
+    END');
+
   IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_HandlingUnitWipBalance;
   EXEC(N'
    CREATE VIEW MES.vw_FVN_HandlingUnitWipBalance
