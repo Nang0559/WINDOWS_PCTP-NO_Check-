@@ -61,7 +61,7 @@ namespace PCTP.Modules.IfsSync
         private readonly LabelControl _note = new LabelControl
         {
             Dock = DockStyle.Top, Height = 28, AutoSizeMode = LabelAutoSizeMode.None,
-            Text = "Dữ liệu gốc từ IFS (chỉ đọc). Điều chỉnh chỉ áp dụng ở PC-TP, không sửa ngược IFS; đồng bộ IFS không xóa điều chỉnh. Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường."
+            Text = "Dữ liệu gốc từ IFS (chỉ đọc). Điều chỉnh chỉ áp dụng ở PC-TP, không sửa ngược IFS; đồng bộ IFS không xóa / không ghi đè điều chỉnh. Một mã khách có thể có NHIỀU mã bán (IFS không cho, PC-TP cho). Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường."
         };
         private bool _loading;
         private bool CanConfigure { get { return UserSession.Current != null && UserSession.Current.HasPermission(SalesPartOverrideService.Function, "CREATE"); } }
@@ -92,6 +92,10 @@ namespace PCTP.Modules.IfsSync
                 FvnConsoleScreen.StyleGrid(p.Grid, p.View);
                 p.View.DoubleClick += (s, e) => EditFocused();
                 p.View.RowStyle += OnRowStyle;
+                // STT: số thứ tự theo thứ tự đang hiển thị (sau lọc / sắp xếp), nằm ở cột chỉ báo bên trái.
+                p.View.OptionsView.ShowIndicator = true;
+                p.View.IndicatorWidth = 46;
+                p.View.CustomDrawRowIndicator += OnDrawRowNumber;
                 p.Tab = new XtraTabPage { Text = p.Title };
                 p.Tab.Controls.Add(p.Grid);
                 _tabs.TabPages.Add(p.Tab);
@@ -158,6 +162,12 @@ namespace PCTP.Modules.IfsSync
         private void SetStatus(string text, bool error) { if (_frame != null) _frame.SetStatus(text, error); }
 
         private void UpdateCustomerFilterState() { _customer.Enabled = _tabs.SelectedTabPageIndex == TabCrossReference; }
+
+        private static void OnDrawRowNumber(object sender, RowIndicatorCustomDrawEventArgs e)
+        {
+            if (!e.Info.IsRowIndicator || e.RowHandle < 0) return;
+            e.Info.DisplayText = (e.RowHandle + 1).ToString();
+        }
 
         private void OnRowStyle(object sender, RowStyleEventArgs e)
         {
@@ -253,7 +263,7 @@ namespace PCTP.Modules.IfsSync
             else
             {
                 Cap(page, "CustomerNo", "Khách"); Cap(page, "CustomerPartNo", "Mã khách"); Cap(page, "CustomerPartKey", "Mã khách chuẩn hóa");
-                Cap(page, "CatalogNo", "Mã bán"); Cap(page, "InventoryPartNo", "Mã nhà máy"); Cap(page, "IfsPairPresent", "IFS có cặp Khách + Mã bán");
+                Cap(page, "CatalogNo", "Mã bán"); Cap(page, "InventoryPartNo", "Mã nhà máy"); Cap(page, "IfsPairPresent", "IFS có cặp Khách + Mã bán"); Cap(page, "CatalogCountForKey", "Số mã bán / mã khách");
             }
             Cap(page, "SourceCode", "Nguồn"); Cap(page, "IsEffective", "PC-TP dùng"); Cap(page, "IfsPresent", "IFS đang có");
             Cap(page, "IfsSyncedAtUtc", "Đồng bộ IFS (UTC)"); Cap(page, "OverrideAction", "Điều chỉnh MES"); Cap(page, "OverrideReason", "Lý do");
@@ -272,7 +282,7 @@ namespace PCTP.Modules.IfsSync
             if (!CanConfigure) return;
             DataRow row = Focused();
             if (Current == _sales) OpenSalesPart(row == null ? null : Str(row, "CatalogNo"), null, null, null, true, row == null ? null : Str(row, "IfsInventoryPartNo"));
-            else OpenCrossReference(SelectedCustomer ?? (row == null ? null : Str(row, "CustomerNo")), null, row == null ? null : Str(row, "CatalogNo"), null, null, true);
+            else OpenCrossReference(SelectedCustomer ?? (row == null ? null : Str(row, "CustomerNo")), row == null ? null : Str(row, "CustomerPartNo"), null, null, null, true);
         }
 
         private void EditFocused()
@@ -486,7 +496,7 @@ namespace PCTP.Modules.IfsSync
                 Controls.Add(_reason);
                 Controls.Add(new LabelControl
                 {
-                    Text = "Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường. Chỉ áp dụng ở PC-TP; không sửa IFS và không bị đồng bộ IFS ghi đè. Mã bán phải đang dùng được ở PC-TP.",
+                    Text = "Thêm một mã bán khác cho CÙNG mã khách: giữ mã khách, nhập mã bán mới, chọn ALLOW. Mã khách so sánh không phân biệt '-', khoảng trắng, hoa/thường. Chỉ áp dụng ở PC-TP; không sửa IFS và không bị đồng bộ IFS ghi đè. Mã bán phải đang dùng được ở PC-TP.",
                     Location = new Point(12, 250), AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(496, 44),
                     Appearance = { ForeColor = Color.DarkSlateGray }
                 });

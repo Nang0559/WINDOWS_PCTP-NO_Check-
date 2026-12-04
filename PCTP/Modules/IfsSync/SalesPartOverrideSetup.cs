@@ -11,7 +11,8 @@ namespace PCTP.Modules.IfsSync
     /// Dữ liệu gốc là bản sao chỉ đọc IFS.FVN_SalesPart / IFS.FVN_SalesPartCrossReference (migration 097).
     /// PC-TP chỉ thêm lớp điều chỉnh riêng (migration 177): MES.FVN_SalesPartOverride và MES.FVN_SalesPartCrossRefOverride.
     /// ALLOW = dùng dù IFS không có / đã gỡ / không active, BLOCK = bỏ qua dòng IFS. KHÔNG bao giờ ghi ngược IFS,
-    /// đồng bộ IFS không đụng tới lớp điều chỉnh. Kiểm tra mã khách khi giao hàng (MES.fn_FVN_StockPartCandidates →
+    /// đồng bộ IFS không đụng tới lớp điều chỉnh. Một mã khách được phép có NHIỀU mã bán ở PC-TP (migration 179) dù IFS chỉ cho một.
+    /// Kiểm tra mã khách khi giao hàng (MES.fn_FVN_StockPartCandidates →
     /// MES.fn_FVN_DeliveryPartCheck) đọc kết quả sau điều chỉnh.
     /// </summary>
     public interface ISalesPartOverrideRepository
@@ -67,11 +68,11 @@ ORDER BY e.CatalogNo;", Params(siteCode));
         {
             return Fill(@"
 SELECT e.CustomerNo, e.CustomerPartNo, e.CustomerPartKey, e.CatalogNo, e.InventoryPartNo, e.SourceCode, e.IsEffective,
-       e.IfsPresent, e.IfsPairPresent, e.IfsSyncedAtUtc,
+       e.IfsPresent, e.IfsPairPresent, e.CatalogCountForKey, e.IfsSyncedAtUtc,
        e.OverrideAction, e.OverrideReason, e.OverrideBy, e.OverrideAtUtc
-FROM MES.vw_FVN_SalesPartCrossReferenceEffective AS e
+FROM MES.vw_FVN_SalesPartCrossReferenceAdmin AS e   -- migration 179: effective view + số mã bán đang dùng cho cùng mã khách
 WHERE e.SiteCode = @Site
-ORDER BY e.CustomerNo, e.CustomerPartNo, e.CatalogNo;", Params(siteCode));
+ORDER BY e.CustomerNo, e.CustomerPartKey, e.CatalogNo, e.CustomerPartNo;", Params(siteCode));
         }
 
         public DataTable ListSalesPartAudit(string siteCode, string catalogNo)
