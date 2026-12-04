@@ -519,7 +519,7 @@ BEGIN
            h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
            i.IssuedAtUtc,i.IssuedBy,
            il.ComponentIssueLineId,il.ComponentDemandLineId,il.PartNo,
-           dl.NetRequiredQty AS RequiredQty,dl.IssuedQty AS TotalIssuedQty,
+           dl.RequiredQty AS BomRequiredQty,dl.NetRequiredQty AS RequiredQty,dl.IssuedQty AS TotalIssuedQty,
            CASE WHEN dl.NetRequiredQty>dl.IssuedQty THEN dl.NetRequiredQty-dl.IssuedQty ELSE 0 END AS RemainingQty,
            lot.LotNo,hu.ContainerCode,hu.QrPayload,ev.Quantity AS DeliveredQty,
            ev.FromSlotId,ev.ToSlotId,ev.EventAtUtc AS DeliveredAtUtc,ev.ActorCode AS DeliveredBy,
