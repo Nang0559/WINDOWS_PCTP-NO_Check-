@@ -56,7 +56,13 @@ namespace PCTP.Modules.MesPlanning.Documents
             if (slots == null || slots.Rows.Count == 0)
                 throw new InvalidOperationException("Không có Slot WIP khả dụng tại Site " + site + ".");
 
-            using (var dialog = new IssueDialog(part, lots, slots, outstanding))
+            long demandId = selectedDetailRow.Table.Columns.Contains("ComponentDemandId") &&
+                selectedDetailRow["ComponentDemandId"] != DBNull.Value
+                ? Convert.ToInt64(selectedDetailRow["ComponentDemandId"]) : 0L;
+            if (demandId <= 0)
+                throw new InvalidOperationException("Không xác định được ComponentDemandId để gom các lần xuất/cấp bù vào cùng phiếu bàn giao.");
+
+            using (var dialog = new IssueDialog(part, demandId, lots, slots, outstanding))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
                 input = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
@@ -97,17 +103,20 @@ namespace PCTP.Modules.MesPlanning.Documents
             public int ToSlotId { get; private set; }
             public decimal Quantity { get; private set; }
 
-            public IssueDialog(string part, DataTable lots, DataTable slots, decimal outstanding)
+            public IssueDialog(string part, long componentDemandId, DataTable lots, DataTable slots, decimal outstanding)
             {
                 _outstanding = outstanding;
-                Text = "Xuất linh kiện " + part + " PART → WIP";
+                Text = "Quét thùng và bàn giao linh kiện " + part + " PART → WIP";
                 StartPosition = FormStartPosition.CenterParent;
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 MaximizeBox = false;
                 MinimizeBox = false;
                 ClientSize = new Size(560, 250);
 
-                _issueNo.Text = "WIP-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+                // One handover slip per production-plan component demand. Repeated scans and
+                // later top-up issues reuse this IssueNo, so all LOT/carton lines stay on one slip.
+                _issueNo.Text = "WIP-" + componentDemandId.ToString("D10");
+                _issueNo.Properties.ReadOnly = true;
                 Configure(_lots, lots, "LotSlotDisplay", "MaterialLotId");
                 Configure(_slots, slots, "SlotDisplay", "SlotId");
                 _lots.EditValueChanged += (s, e) => SuggestQuantity();
