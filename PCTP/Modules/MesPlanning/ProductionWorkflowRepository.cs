@@ -126,7 +126,17 @@ WHERE l.ProductionLotId=@EntityId";
                         Guid.TryParse(correlationId, out correlation) ? (object)correlation : DBNull.Value;
                 }
                 var result = new DataTable();
-                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                try
+                {
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                }
+                catch (SqlException ex) when (firmPlan && ex.Number == 2812)
+                {
+                    // 2812 = stored procedure not found: the database misses the FIRM procedure chain (migrations 038 / 181).
+                    throw new InvalidOperationException(
+                        "Database chưa có thủ tục MES.usp_FVN_ProductionPlan_Firm (chốt kế hoạch). " +
+                        "Chạy migration SQL/FVN_PCTP/05_MES/Migrations/181_MES_RepairFirmPlanProcedures.sql trong database FVN_PCTP rồi chốt lại.", ex);
+                }
                 return result;
             }
         }
