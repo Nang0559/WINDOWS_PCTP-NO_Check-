@@ -27,15 +27,10 @@ namespace PCTP.Modules.MesPlanning
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         }
 
+        [Obsolete("Direct request creation is disabled. Use OpenReview / SubmitReview.")]
         public DataTable Create(string siteCode, long productionPlanLineId, DateTime? neededAtLocal, string note)
         {
-            siteCode = Site(siteCode);
-            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
-            if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
-            string actor = AuthorizationGuard.ActorCode;
-            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
-            DateTime? neededUtc = neededAtLocal.HasValue ? (DateTime?)neededAtLocal.Value.ToUniversalTime() : null;
-            return _repository.Create(productionPlanLineId, actor.Trim(), neededUtc, note);
+            throw new InvalidOperationException("Không được tạo ComponentRequest trực tiếp. Điều hành sản xuất phải rà soát, điều chỉnh và xác nhận trước khi gửi kho.");
         }
 
         public DataTable List(string siteCode, string status)
