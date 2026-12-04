@@ -99,6 +99,8 @@ public sealed class ProductionLinePartContractTests
         Assert.DoesNotContain("\"PlanLineNo\"", m.Groups["list"].Value);
         Assert.Contains("\"PlanLineNo\"", reader);
         Assert.Contains("autoLineNo", reader);
+        // Template tải về có cột PlanLineNo nhưng để trống: ô trống phải được đánh số tự động, không báo "không hợp lệ".
+        Assert.Contains("string.IsNullOrEmpty(lineNoText)", reader);
         var cols = ProductionPlanTemplateDefinition.Create().Columns;
         Assert.Contains(cols, c => c.Name == "PlanLineNo");
         Assert.DoesNotContain(cols, c => c.Name == "LineNo");

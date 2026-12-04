@@ -60,29 +60,53 @@ namespace PCTP.Modules.MesPlanning
                 // (chuyền chọn trên màn hình upload). Không có cột thì hệ thống đánh số 1, 2, 3... trong từng PlanNo theo thứ tự dòng.
                 string lineNoKey=headers.ContainsKey("PlanLineNo")?"PlanLineNo":(headers.ContainsKey("LineNo")?"LineNo":null);
                 var autoLineNo=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+                // Số dòng người dùng điền sẵn trong từng PlanNo: dòng để trống được đánh số bù, tránh trùng với số đã điền.
+                var explicitLineNo=new Dictionary<string,HashSet<int>>(StringComparer.OrdinalIgnoreCase);
                 Func<int,string,string> cell=(row,key)=>headers.ContainsKey(key)?(ws.Cells[row,headers[key]].Text ?? "").Trim():null;
+                Func<int,bool> rowIsEmpty=row=>Enumerable.Range(1,ws.Dimension.End.Column).All(c=>string.IsNullOrWhiteSpace(ws.Cells[row,c].Text));
+                if(lineNoKey!=null)
+                {
+                    for(int r=2;r<=ws.Dimension.End.Row;r++)
+                    {
+                        if(rowIsEmpty(r)) continue;
+                        string text=cell(r,lineNoKey);
+                        if(string.IsNullOrEmpty(text)) continue;
+                        int n; if(!TryParseInt(text,out n)) throw new InvalidOperationException(lineNoKey+" không hợp lệ tại dòng "+r+" (cần số nguyên dương hoặc để trống).");
+                        if(n<=0) throw new InvalidOperationException(lineNoKey+" phải lớn hơn 0 tại dòng "+r+".");
+                        string key=(cell(r,"PlanNo") ?? string.Empty);
+                        HashSet<int> set; if(!explicitLineNo.TryGetValue(key,out set)) explicitLineNo[key]=set=new HashSet<int>();
+                        if(!set.Add(n)) throw new InvalidOperationException(lineNoKey+" "+n+" bị trùng trong kế hoạch "+key+" tại dòng "+r+".");
+                    }
+                }
                 var result=new List<ProductionPlanImportRow>();
                 for(int r=2;r<=ws.Dimension.End.Row;r++)
                 {
-                    if(Enumerable.Range(1,ws.Dimension.End.Column).All(c=>string.IsNullOrWhiteSpace(ws.Cells[r,c].Text))) continue;
+                    if(rowIsEmpty(r)) continue;
+                    foreach(var h in required)
+                        if(string.IsNullOrEmpty(cell(r,h))) throw new InvalidOperationException(h+" để trống tại dòng "+r+".");
                     DateTime planDate;
-                    if(!DateTime.TryParse(cell(r,"PlanDate"),CultureInfo.InvariantCulture,DateTimeStyles.AssumeLocal,out planDate)
-                       && !DateTime.TryParse(cell(r,"PlanDate"),out planDate))
+                    if(!TryCellDate(ws.Cells[r,headers["PlanDate"]],out planDate))
                         throw new InvalidOperationException("PlanDate không hợp lệ tại dòng "+r+".");
                     int lineNo;
-                    if(lineNoKey==null)
+                    string lineNoText=lineNoKey==null?null:cell(r,lineNoKey);
+                    if(string.IsNullOrEmpty(lineNoText))
                     {
-                        string planKey=(cell(r,"PlanNo") ?? string.Empty).Trim();
+                        // Không có cột, hoặc có cột nhưng ô để trống (template tải về để trống cột này) => tự đánh số 1, 2, 3... trong từng PlanNo.
+                        string planKey=(cell(r,"PlanNo") ?? string.Empty);
+                        HashSet<int> used; explicitLineNo.TryGetValue(planKey,out used);
                         int last; autoLineNo.TryGetValue(planKey,out last);
-                        lineNo=last+1; autoLineNo[planKey]=lineNo;
+                        do { last++; } while(used!=null && used.Contains(last));
+                        lineNo=last; autoLineNo[planKey]=last;
                     }
-                    else if(!int.TryParse(cell(r,lineNoKey),out lineNo)) throw new InvalidOperationException(lineNoKey+" không hợp lệ tại dòng "+r+".");
+                    else if(!TryParseInt(lineNoText,out lineNo)) throw new InvalidOperationException(lineNoKey+" không hợp lệ tại dòng "+r+".");
                     decimal qty; if(!decimal.TryParse(cell(r,"PlannedQty"),NumberStyles.Number,CultureInfo.InvariantCulture,out qty)
                        && !decimal.TryParse(cell(r,"PlannedQty"),out qty)) throw new InvalidOperationException("PlannedQty không hợp lệ tại dòng "+r+".");
-                    DateTime start,end;
-                    var startText=cell(r,"PlannedStart"); var endText=cell(r,"PlannedEnd");
-                    DateTime? startValue=DateTime.TryParse(startText,out start)?(DateTime?)start:null;
-                    DateTime? endValue=DateTime.TryParse(endText,out end)?(DateTime?)end:null;
+                    if(qty<=0) throw new InvalidOperationException("PlannedQty phải lớn hơn 0 tại dòng "+r+".");
+                    DateTime? startValue=null,endValue=null;
+                    if(headers.ContainsKey("PlannedStart") && !string.IsNullOrEmpty(cell(r,"PlannedStart")))
+                    { DateTime d; if(!TryCellDate(ws.Cells[r,headers["PlannedStart"]],out d)) throw new InvalidOperationException("PlannedStart không hợp lệ tại dòng "+r+"."); startValue=d; }
+                    if(headers.ContainsKey("PlannedEnd") && !string.IsNullOrEmpty(cell(r,"PlannedEnd")))
+                    { DateTime d; if(!TryCellDate(ws.Cells[r,headers["PlannedEnd"]],out d)) throw new InvalidOperationException("PlannedEnd không hợp lệ tại dòng "+r+"."); endValue=d; }
                     result.Add(new ProductionPlanImportRow {
                         SiteCode=siteCode,PlanNo=cell(r,"PlanNo"),PlanDate=planDate,LineNo=lineNo,
                         ShiftCode=cell(r,"ShiftCode"),ProductionLineCode=productionLineCode,
@@ -92,6 +116,30 @@ namespace PCTP.Modules.MesPlanning
                 }
                 return result;
             }
+        }
+
+        private static readonly string[] DateFormats={"yyyy-MM-dd","yyyy-MM-dd HH:mm","yyyy-MM-dd HH:mm:ss","dd/MM/yyyy","d/M/yyyy","dd/MM/yyyy HH:mm","d/M/yyyy H:mm"};
+
+        /// <summary>Số nguyên; chấp nhận ô số Excel hiển thị "1" hoặc "1.0".</summary>
+        private static bool TryParseInt(string text,out int value)
+        {
+            if(int.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out value)) return true;
+            decimal d;
+            if(decimal.TryParse(text,NumberStyles.Number,CultureInfo.InvariantCulture,out d) && d==Math.Truncate(d) && d>=int.MinValue && d<=int.MaxValue)
+            { value=(int)d; return true; }
+            value=0; return false;
+        }
+
+        /// <summary>Đọc ngày từ giá trị thật của ô (DateTime / số serial Excel) trước; không phụ thuộc định dạng hiển thị (vd. mm-dd-yy) hay culture máy.</summary>
+        private static bool TryCellDate(ExcelRange c,out DateTime value)
+        {
+            object v=c.Value;
+            if(v is DateTime){ value=(DateTime)v; return true; }
+            if(v is double){ try{ value=DateTime.FromOADate((double)v); return true; }catch(ArgumentException){} }
+            string text=(c.Text ?? string.Empty).Trim();
+            if(DateTime.TryParseExact(text,DateFormats,CultureInfo.InvariantCulture,DateTimeStyles.None,out value)) return true;
+            if(DateTime.TryParse(text,CultureInfo.InvariantCulture,DateTimeStyles.AssumeLocal,out value)) return true;
+            return DateTime.TryParse(text,out value);
         }
     }
 }
