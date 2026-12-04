@@ -160,7 +160,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         }
 
         public DeliveryScanClassification ClassifyDeliveryScan(string raw)
-            => DeliveryScanRouter.Classify(_cfg.Delivery == null ? null : _cfg.Delivery.Labels, raw);
+            => DeliveryScanRouter.Classify(ResolveLabelSpec(), raw);
 
         public DataSet ScanDeliverySessionPair(DeliverySessionContext session, long lineId, string fccPayload, string customerPayload,
             decimal? quantity, string actor, string stationCode = null)
@@ -176,7 +176,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // 1) Đối chiếu hai tem với nhau, chỉ theo định nghĩa tem của khách (Delivery.Labels).
             DeliveryLabelPairResult pair;
             string pairError;
-            if (!DeliveryLabelPairComparer.TryCompare(_cfg.Delivery == null ? null : _cfg.Delivery.Labels,
+            if (!DeliveryLabelPairComparer.TryCompare(ResolveLabelSpec(),
                     fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
                 throw new InvalidOperationException(pairError);
 
@@ -184,7 +184,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (scanQty <= 0) throw new InvalidOperationException("Không xác định được số lượng: nhập Scan Qty hoặc dùng tem có Qty.");
 
             // 2) Tem khách phải khớp dòng đơn đã chọn (mã khách, số lượng còn lại, Qty trên tem).
-            ParsedLabel customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty);
+            ParsedLabel customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty, true);
 
             // 3) Mã nhà máy trên tem FCC phải thuộc dòng đơn đã chọn (FactoryPartNo/PartNo do IFS cross-reference nạp vào session).
             DataTable lines = _deliverySessionRepository.LoadLine(session.DeliverySessionId, lineId);
@@ -237,7 +237,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             fccPayload = fccPayload.Trim();
             customerPayload = customerPayload.Trim();
 
-            CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
+            CustomerLabelSpec spec = ResolveLabelSpec();
             DeliveryLabelPairResult pair;
             string pairError;
             if (!DeliveryLabelPairComparer.TryCompare(spec, fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
@@ -314,9 +314,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 .ToUpperInvariant();
         }
 
-        private ParsedLabel ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity)
+        /// <summary>Định nghĩa tem của khách: cấu hình Delivery.Labels, hoặc mặc định tương đương parser cứng khi chưa khai báo.</summary>
+        private CustomerLabelSpec ResolveLabelSpec()
         {
-            CustomerLabelSpec spec = _cfg.Delivery == null ? null : _cfg.Delivery.Labels;
+            return _cfg.Delivery == null ? null : _cfg.Delivery.GetEffectiveLabels();
+        }
+
+        /// <param name="lotFromFcc">true ở luồng cặp tem: LOT lấy từ tem FCC nên tem khách không bắt buộc có LotNo (tem HVN mang LOT riêng của khách).</param>
+        private ParsedLabel ValidateConfiguredSessionLabel(DeliverySessionContext session, long lineId, string qrPayload, decimal scanQuantity, bool lotFromFcc = false)
+        {
+            CustomerLabelSpec spec = ResolveLabelSpec();
             if (spec == null || !spec.HasFormats) return null;
 
             // Registered handling-unit QR remains an MES-native identity and is validated by SQL.
@@ -334,7 +341,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 throw new InvalidOperationException("Pairing khách hàng không được hỗ trợ: " + effectivePairing);
             if (effectivePairing == LabelPairing.PoPart && !label.Has(LabelKey.OrderNo))
                 throw new InvalidOperationException("Pairing=PO_PART nhưng tem thiếu OrderNo.");
-            if (effectivePairing == LabelPairing.Lot && !label.Has(LabelKey.LotNo))
+            if (effectivePairing == LabelPairing.Lot && !lotFromFcc && !label.Has(LabelKey.LotNo))
                 throw new InvalidOperationException("Pairing=LOT nhưng tem thiếu LotNo.");
 
             // Query only the selected line; loading the full session read model for every scan

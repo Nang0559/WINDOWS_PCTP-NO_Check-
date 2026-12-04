@@ -271,7 +271,7 @@ namespace PCTP.Presentation.Presenters
             DataRow row = grid.NewRow();
             _pendingRowStt = grid.Rows.Count + 1;
             row["STT"] = _pendingRowStt;
-            CustomerLabelSpec spec = _c.Cfg.Delivery == null ? null : _c.Cfg.Delivery.Labels;
+            CustomerLabelSpec spec = _c.Cfg.Delivery == null ? null : _c.Cfg.Delivery.GetEffectiveLabels();
             if (_pending.Fcc != null)
             {
                 FillFromLabel(spec, _pending.Fcc, row, "LOTFCC", "MAHANGFCC", "SLTEMFCC");

@@ -376,6 +376,7 @@
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineNode.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\GiaoHangKhachConfiguration.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerLabelSpec.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Configuration\DefaultCustomerLabelSpec.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerDeliveryProfileResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\DeliveryPhysicalObjectNaming.cs" />
     <Compile Include="Modules\GiaoHangKhach\HVN\FormDeliveryCustomerPicker.cs">
