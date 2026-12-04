@@ -54,34 +54,12 @@ namespace PCTP.Modules.MesPlanning
             if (!outstanding.HasValue)
                 throw new InvalidOperationException("Kế hoạch chưa có nhu cầu linh kiện được sinh từ BOM.");
 
-            // Production may create/start its order while the warehouse is still picking.
-            // Refresh the net requirement through the request procedure itself; the cached
-            // demand row may be stale after WIP consumption.
-            var requests = MesComponentRequestComposition.Create();
-            string siteCode = _repository.GetPlanLineSiteCode(planLineId);
-            DataTable openRequests = requests.GetOpenRequestedByPlanLine(siteCode, planLineId);
-            if (openRequests == null || openRequests.Rows.Count == 0)
-            {
-                try
-                {
-                    requests.Create(
-                        siteCode,
-                        planLineId,
-                        null,
-                        "Tự động phát sinh khi sản xuất tạo lệnh từ kế hoạch FIRM.");
-                }
-                catch (SqlException ex)
-                {
-                    // 54113 means the refreshed WIP balance already covers the demand.
-                    // It is not a reason to block creation of the production order.
-                    if (ex.Number != 54113) throw;
-                }
-            }
+            // FIRM creates Demand only. Request creation is deliberately gated by production review.
 
             return _repository.CreateOrder(planLineId, orderNo.Trim(), actor.Trim());
         }
 
-        public DataTable CreateComponentRequestForOrder(long orderId, string note)
+        public DataTable OpenComponentDemandReviewForOrder(long orderId, string note)
         {
             if (orderId <= 0) throw new ArgumentException("ProductionOrderId không hợp lệ.");
             string site = _repository.GetOrderSiteCode(orderId);
@@ -91,10 +69,8 @@ namespace PCTP.Modules.MesPlanning
             if (planLineId <= 0)
                 throw new InvalidOperationException("Lệnh sản xuất chưa liên kết với dòng kế hoạch FIRM.");
             var requests = MesComponentRequestComposition.Create();
-            // SQL recalculates net shortage against current WIP and subtracts all open requests.
-            // It creates a new top-up request only when the current shortage exceeds what is already open.
-            return requests.Create(site, planLineId, null,
-                string.IsNullOrWhiteSpace(note) ? "Sản xuất yêu cầu cấp/cấp bù linh kiện." : note.Trim());
+            return requests.OpenReview(site, planLineId, null,
+                string.IsNullOrWhiteSpace(note) ? "Điều hành sản xuất rà soát nhu cầu linh kiện." : note.Trim());
         }
 
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
