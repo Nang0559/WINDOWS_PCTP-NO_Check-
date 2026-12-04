@@ -25,7 +25,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DateEdit _from = new DateEdit();
         private readonly DateEdit _to = new DateEdit();
         private readonly MemoEdit _reason = new MemoEdit();
-        private readonly LabelControl _status = new LabelControl();
+        private readonly LabelControl _status = new LabelControl();\n        private readonly SimpleButton _deactivate = new SimpleButton { Text = "BỎ ÁP DỤNG CHÍNH SÁCH", Width = 190, Height = 30 };
 
         public FormProductionPartTrackingPolicy(string siteCode)
         {
@@ -34,7 +34,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AuthorizationGuard.Demand("MES.PRODUCTION_LINE_SETUP", "VIEW");
             _cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(_cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
-            Text = "Chính sách TRACKED / VIRTUAL - Site " + _site;
+            Text = "Chính sách TRACKED / VIRTUAL / NO_TRACK - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1180, 720);
             MinimumSize = new Size(950, 580);
@@ -59,7 +59,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddField(editor, 2, 0, "Công đoạn (trống = tất cả):", _operation);
             AddField(editor, 0, 1, "Mã bán thành phẩm:", _part);
             _mode.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _mode.Properties.Items.AddRange(new object[] { "TRACKED", "VIRTUAL" });
+            _mode.Properties.Items.AddRange(new object[] { "TRACKED", "VIRTUAL", "NO_TRACK" });
             _mode.SelectedIndex = 0;
             AddField(editor, 2, 1, "Chế độ:", _mode);
             _from.DateTime = DateTime.Today;
@@ -73,7 +73,7 @@ namespace PCTP.Modules.MesPlanning.UI
             save.Click += (s, e) => Save();
             clear.Click += (s, e) => Clear();
             refresh.Click += (s, e) => Reload();
-            buttons.Controls.Add(save); buttons.Controls.Add(clear); buttons.Controls.Add(refresh);
+            buttons.Controls.Add(save); buttons.Controls.Add(clear); buttons.Controls.Add(refresh);\n            _deactivate.Click += (s, e) => DeactivateFocused();\n            buttons.Controls.Add(_deactivate);
             editor.Controls.Add(buttons, 1, 4);
             editor.SetColumnSpan(buttons, 3);
             root.Controls.Add(editor, 0, 0);
@@ -160,7 +160,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = AuthorizationGuard.ActorCode;
                 });
                 Reload();
-                _status.Text = "Đã lưu chính sách TRACKED/VIRTUAL.";
+                _status.Text = _mode.Text == "NO_TRACK"\n                    ? "Đã lưu NO_TRACK: kho chủ động cấp; không tự trừ ảo và không gửi ComponentRequest sản xuất."\n                    : "Đã lưu chính sách " + _mode.Text + ".";
             }
             catch (Exception ex) { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
