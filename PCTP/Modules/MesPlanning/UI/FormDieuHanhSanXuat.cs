@@ -97,6 +97,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _componentLotId = new TextEdit();
         private readonly TextEdit _consumeSlot = new TextEdit();
         private readonly TextEdit _consumeQty = new TextEdit();
+        private string _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
         private readonly GridControl _materials = new GridControl();
         private readonly GridView _materialView = new GridView();
 
@@ -680,6 +681,13 @@ namespace PCTP.Modules.MesPlanning.UI
             _consumeProductionLotId.Properties.NullValuePromptShowForEmptyValue = true;
             _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN-HU";
             _componentLotId.Properties.NullValuePromptShowForEmptyValue = true;
+            // Keep one idempotency key while retrying the same scan after a timeout.
+            // Any edited input starts a new consumption attempt.
+            _componentLotId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _consumeQty.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _consumeSlot.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _materialLineId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _consumeProductionLotId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
             Slot(_consumeSlot, "Slot thực tế chứa thùng tại khu vực 30-WIP. Bắt buộc.");
             Numeric(_consumeQty, "Số lượng tiêu hao thực tế");
             var fields = FormRows(
@@ -1434,7 +1442,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataTable result = _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
                     LongValue(_consumeProductionLotId, "ProductionLotId"), _componentLotId.Text,
                     Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),
-                    DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName);
+                    DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName, _consumeIdempotencyKey);
+                _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
                 _componentLotId.Text = string.Empty;
                 _componentLotId.Focus();
                 return "Đã ghi nhận tiêu hao theo đúng thùng QR. " + (result.Columns.Contains("WipRemainingQty") ? "Còn tại WIP: " + Convert.ToDecimal(result.Rows[0]["WipRemainingQty"]).ToString("N3") : "");
