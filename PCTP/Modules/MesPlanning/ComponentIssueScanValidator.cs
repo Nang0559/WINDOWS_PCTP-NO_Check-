@@ -27,6 +27,9 @@ namespace PCTP.Modules.MesPlanning
         public long DemandLineId;
         public long MaterialLotId;
         public int FromSlotId;
+        public long HandlingUnitId;
+        public string HandlingUnitQrPayload = string.Empty;
+        public string ContainerCode = string.Empty;
         public string Message = string.Empty;
 
         public bool IsAccepted { get { return Status == ComponentIssueScanStatus.Ok || Status == ComponentIssueScanStatus.Warn; } }
