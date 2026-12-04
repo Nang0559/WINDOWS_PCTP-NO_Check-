@@ -86,6 +86,18 @@ WHERE l.ProductionPlanLineId=@Id;", cn))
             return ScalarSite("SELECT DepartmentCode FROM MES.FVN_ProductionOrder WHERE ProductionOrderId=@Id", orderId);
         }
 
+        public long GetOrderPlanLineId(long orderId)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT ProductionPlanLineId FROM MES.FVN_ProductionOrder WHERE ProductionOrderId=@Id;", cn))
+            {
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = orderId;
+                cn.Open();
+                var value = cmd.ExecuteScalar();
+                return value == null || value == DBNull.Value ? 0L : Convert.ToInt64(value);
+            }
+        }
+
         public string GetLotSiteCode(long productionLotId)
         {
             return ScalarSite("SELECT SiteCode FROM MES.FVN_ProductionLot WHERE ProductionLotId=@Id", productionLotId);
