@@ -65,7 +65,30 @@ namespace PCTP.Framework.UiLayout
     {
         public const string Prefix = "menuUiScreen_";
         public const string GroupCaption = "Màn hình UI";
+        public const string ProductionGroupCaption = "Sản xuất";
+
+        // Màn hình sản xuất do migration 066 đăng ký (kế hoạch, lệnh sản xuất). Chúng thuộc module Sản xuất
+        // chứ không phải nhóm chung "Màn hình UI"; ItemKey vẫn là menuUiScreen_<mã> nên menu profile đã lưu không đổi.
+        private static readonly string[] ProductionScreens = { "PRODUCTION_PLAN", "PRODUCTION_ORDER" };
+
         public static string For(string screenCode) { return Prefix + screenCode; }
+
+        public static bool IsProductionScreen(string screenCode)
+        {
+            return screenCode != null && Array.IndexOf(ProductionScreens, screenCode) >= 0;
+        }
+
+        /// <summary>Thứ tự trong nhóm Sản xuất: kế hoạch trước lệnh; màn hình khác trả về int.MaxValue.</summary>
+        public static int ProductionOrder(string screenCode)
+        {
+            int i = screenCode == null ? -1 : Array.IndexOf(ProductionScreens, screenCode);
+            return i < 0 ? int.MaxValue : i;
+        }
+
+        public static string GroupCaptionFor(string screenCode)
+        {
+            return IsProductionScreen(screenCode) ? ProductionGroupCaption : GroupCaption;
+        }
     }
 
     /// <summary>Same rules as usp_FVN_UiMenuProfile_Save, so the designer reports problems before SQL does.</summary>

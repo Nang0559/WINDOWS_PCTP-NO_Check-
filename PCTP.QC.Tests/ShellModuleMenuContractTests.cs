@@ -84,7 +84,13 @@ public sealed class ShellModuleMenuContractTests
 
         foreach (var step in steps)
         {
+            // Màn hình UI sản xuất (migration 066): tên mục dựng động "menuUiScreen_" + mã, gắn vào nhóm Sản xuất.
+            bool dynamicProductionScreen =
+                step.StartsWith(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix, StringComparison.Ordinal) &&
+                PCTP.Framework.UiLayout.UiMenuScreenKey.IsProductionScreen(
+                    step.Substring(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix.Length));
             bool known =
+                dynamicProductionScreen ||
                 Regex.IsMatch(menu, "CreateMenuItem\\(\\s*\"" + step + "\"") ||
                 menu.Contains("_menuActions[\"" + step + "\"]") ||          // legacy designer elements
                 Regex.IsMatch(shell, "AddMesMenuItem\\([^\\n]*\"" + step + "\"") ||

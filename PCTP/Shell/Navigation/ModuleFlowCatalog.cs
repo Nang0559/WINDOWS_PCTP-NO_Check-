@@ -96,6 +96,8 @@ namespace PCTP.Shell.Navigation
                     "IFS · Excel kế hoạch theo ca",
                     new FlowLane("Dòng chảy sản xuất",
                         new FlowStage("menuUploadKeHoachSanXuat", "Kế hoạch sản xuất", "Upload theo Site / chuyền"),
+                        new FlowStage("menuUiScreen_PRODUCTION_PLAN", "Duyệt & chốt kế hoạch", "Kiểm tra · Chốt (FIRM) · Hủy"),
+                        new FlowStage("menuUiScreen_PRODUCTION_ORDER", "Lệnh sản xuất & in tem", "Workflow lệnh · Tem thùng / palet"),
                         new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Live Execution Console"),
                         new FlowStage("menuMesProductionFlow", "Control Tower", "Dòng chảy sản xuất (chỉ đọc)"),
                         new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM dạng sơ đồ"))),

@@ -609,7 +609,14 @@ namespace PCTP
                 var screens = PCTP.Framework.UiLayout.UiLayoutModule.CreateCatalog().List()
                     .Where(x => !string.Equals(x.ScreenCode,
                         PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoScreenCode, StringComparison.Ordinal))   // has its own menu item
+                    .OrderBy(x => PCTP.Framework.UiLayout.UiMenuScreenKey.ProductionOrder(x.ScreenCode))
                     .ToList();
+                // Màn hình sản xuất được gắn vào nhóm "Sản xuất": gỡ bản cũ trước khi dựng lại để không bị nhân đôi.
+                if (_menuSanXuat != null)
+                    foreach (var stale in _menuSanXuat.Elements.Cast<AccordionControlElement>()
+                        .Where(x => x.Name != null && x.Name.StartsWith(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix, StringComparison.Ordinal))
+                        .ToList())
+                        _menuSanXuat.Elements.Remove(stale);
                 if (_menuUiScreens == null)
                     _menuUiScreens = new AccordionControlElement(ElementStyle.Group)
                     {
@@ -623,8 +630,14 @@ namespace PCTP
                     string code = screen.ScreenCode;
                     // A menu profile may already have moved this item elsewhere: do not create a second copy.
                     if (FindMenuItem(accordionControl.Elements.Cast<AccordionControlElement>(), "menuUiScreen_" + code) != null) continue;
-                    _menuUiScreens.Elements.Add(CreateMenuItem("menuUiScreen_" + code, screen.Title,
-                        (s, e) => OpenUiScreenByCode(code)));
+                    var item = CreateMenuItem("menuUiScreen_" + code, screen.Title, (s, e) => OpenUiScreenByCode(code));
+                    if (_menuSanXuat != null && PCTP.Framework.UiLayout.UiMenuScreenKey.IsProductionScreen(code))
+                    {
+                        // Kế hoạch → Lệnh sản xuất → Điều hành: chèn ngay trước "Điều hành sản xuất MES".
+                        int slot = ProductionInsertIndex();
+                        if (slot >= 0) _menuSanXuat.Elements.Insert(slot, item); else _menuSanXuat.Elements.Add(item);
+                    }
+                    else _menuUiScreens.Elements.Add(item);
                 }
                 bool attached = _menuUiScreens.OwnerElement == mainAccordionGroup;
                 if (_menuUiScreens.Elements.Count > 0 && !attached)
@@ -642,6 +655,13 @@ namespace PCTP
             {
                 System.Diagnostics.Trace.TraceWarning("UI screen menu skipped: " + ex.GetBaseException().Message);
             }
+        }
+
+        /// <summary>Vị trí chèn màn hình sản xuất: ngay trước mục Điều hành; -1 nếu không tìm thấy (thêm cuối nhóm).</summary>
+        private int ProductionInsertIndex()
+        {
+            var kids = _menuSanXuat.Elements.Cast<AccordionControlElement>().ToList();
+            return kids.FindIndex(x => string.Equals(x.Name, "menuDieuHanhSanXuat", StringComparison.Ordinal));
         }
 
         /// <summary>
