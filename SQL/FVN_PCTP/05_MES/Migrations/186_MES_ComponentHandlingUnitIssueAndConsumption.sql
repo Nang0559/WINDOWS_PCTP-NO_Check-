@@ -80,7 +80,7 @@ BEGIN
    CREATE VIEW MES.vw_FVN_HandlingUnitWipBalance
    AS
    SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
-          c.PartNo,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+          c.PartNo,c.MaterialLotId,ml.LotNo AS LotNo,c.PackedQty,
           ISNULL(x.OpeningWipQty,0) AS OpeningWipQty,
           ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
           ISNULL(x.ConsumedQty,0) AS ConsumedQty,
@@ -91,6 +91,7 @@ BEGIN
           h.HandlingUnitStatus
    FROM MES.FVN_HandlingUnit h
    JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+   JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
    OUTER APPLY
    (
     SELECT SUM(CASE WHEN e.EventType=''OPENING_WIP'' THEN e.Quantity ELSE 0 END) OpeningWipQty,
@@ -110,7 +111,7 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Found int=0;
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
-           c.PartNo,ip.Description AS PartDescription,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+           c.PartNo,ip.Description AS PartDescription,c.MaterialLotId,b.LotNo,c.PackedQty,
            b.PartNotIssuedQty,b.WipRemainingQty,
            ib.OnHandQty-ib.ReservedQty AS AvailableQty,
            sm.SlotId AS FromSlotId,sm.LocationNo,w.Name AS WarehouseName,
