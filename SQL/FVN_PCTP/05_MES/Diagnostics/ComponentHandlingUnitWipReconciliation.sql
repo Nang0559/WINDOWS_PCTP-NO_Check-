@@ -4,6 +4,12 @@
  Any UnattributedWipQty > 0 means the warehouse must reconcile existing cartons
  with MES.usp_FVN_HandlingUnit_WipOpeningBalance before production consumes them by HU QR.
  Any OverAttributedQty > 0 is a blocking data inconsistency.
+ One-time warehouse cutover example (use the real QR, WIP SlotId and counted remaining qty):
+ EXEC MES.usp_FVN_HandlingUnit_WipOpeningBalance
+   @SiteCode=N'SWARM', @HandlingUnitQrPayload=N'FVN-HU:<real-uid>',
+   @WipSlotId=123, @Quantity=100, @ConfirmedBy=N'<warehouse-supervisor>',
+   @IdempotencyKey=N'<new-guid-without-dashes>';
+ This is warehouse opening attribution only; it does not receive goods or post stock.
 */
 SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP'
