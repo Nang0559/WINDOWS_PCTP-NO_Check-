@@ -312,13 +312,14 @@ BEGIN TRY
    IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandReviewLine WHERE ComponentDemandReviewId=@ReviewId)
     THROW 58722,''Không có linh kiện BUY còn thiếu để gửi yêu cầu kho.'',1;
    COMMIT;
-   SELECT h.ComponentDemandReviewId,h.ReviewNo,h.Status,h.NeededAtUtc,h.Note,
+   SELECT dh.SiteCode,h.ComponentDemandReviewId,h.ReviewNo,h.Status,h.NeededAtUtc,h.Note,
     l.ComponentDemandReviewLineId,l.ComponentDemandLineId,l.ComponentPartNo,ip.Description ComponentDescription,
     l.UomCode,l.RequiredQtyAtReview,l.WipAvailableQtyAtReview,l.OutstandingQtyAtReview,
     l.ApprovedQty,l.SubmittedQty,l.AdjustmentReason
    FROM MES.FVN_ComponentDemandReview h
+   JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=h.ComponentDemandId
    JOIN MES.FVN_ComponentDemandReviewLine l ON l.ComponentDemandReviewId=h.ComponentDemandReviewId
-   LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=(SELECT SiteCode FROM MES.FVN_ComponentDemandHeader WHERE ComponentDemandId=h.ComponentDemandId)
+   LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=dh.SiteCode
     AND ip.PartNo=l.ComponentPartNo
    WHERE h.ComponentDemandReviewId=@ReviewId
    ORDER BY l.ComponentPartNo;
