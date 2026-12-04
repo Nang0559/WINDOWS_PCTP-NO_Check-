@@ -1,0 +1,285 @@
+/*
+ Migration 186: carton-level component issue/consumption trace.
+ Keeps MES.FVN_InventoryBalance and InventoryTransaction as the only quantity ledger.
+ This table is a handling-unit trace subledger: it attributes posted inventory movements
+ to the individual sealed carton QR; it never adds stock quantities to the balance.
+ Requires 155 (HandlingUnit), 156, 183, 184 and 185. SQL Server 2016 compatible.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+GO
+IF DB_NAME()<>N'FVN_PCTP' THROW 58600,N'Migration 186 may run only in FVN_PCTP.',1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THROW 58601,N'MES migration registry is missing.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='185')
+ THROW 58602,N'Migration 185 must be applied before 186.',1;
+IF OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_HandlingUnitContent',N'U') IS NULL
+ THROW 58603,N'Migrations 155/156 HandlingUnit tables are required.',1;
+IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_Post',N'P') IS NULL
+ THROW 58604,N'Existing component issue posting procedure is required.',1;
+IF OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume',N'P') IS NULL
+ THROW 58605,N'Existing production material consumption procedure is required.',1;
+GO
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='186')
+BEGIN
+ BEGIN TRY
+  BEGIN TRANSACTION;
+
+  IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
+  BEGIN
+   CREATE TABLE MES.FVN_HandlingUnitMaterialEvent
+   (
+    HandlingUnitMaterialEventId bigint IDENTITY(1,1) NOT NULL
+      CONSTRAINT PK_FVN_HandlingUnitMaterialEvent PRIMARY KEY,
+    HandlingUnitId bigint NOT NULL,
+    SiteCode nvarchar(30) NOT NULL,
+    PartNo nvarchar(100) NOT NULL,
+    MaterialLotId bigint NOT NULL,
+    EventType varchar(24) NOT NULL,
+    Quantity decimal(19,6) NOT NULL,
+    FromSlotId int NULL,
+    ToSlotId int NULL,
+    ComponentIssueLineId bigint NULL,
+    MaterialExecutionEventId bigint NULL,
+    InventoryTransactionId bigint NOT NULL,
+    ProductionLotId bigint NULL,
+    ReferenceNo nvarchar(80) NULL,
+    IdempotencyKey nvarchar(180) NOT NULL,
+    ActorCode nvarchar(128) NOT NULL,
+    EventAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_HU_MaterialEvent_At DEFAULT(SYSUTCDATETIME()),
+    CONSTRAINT UQ_FVN_HU_MaterialEvent_Idempotency UNIQUE(IdempotencyKey),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_HU FOREIGN KEY(HandlingUnitId) REFERENCES MES.FVN_HandlingUnit(HandlingUnitId),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_Lot FOREIGN KEY(MaterialLotId) REFERENCES MES.FVN_MaterialLot(MaterialLotId),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_IssueLine FOREIGN KEY(ComponentIssueLineId) REFERENCES MES.FVN_ComponentIssueLine(ComponentIssueLineId),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_Execution FOREIGN KEY(MaterialExecutionEventId) REFERENCES MES.FVN_MaterialExecutionEvent(MaterialExecutionEventId),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_Txn FOREIGN KEY(InventoryTransactionId) REFERENCES MES.FVN_InventoryTransaction(InventoryTransactionId),
+    CONSTRAINT FK_FVN_HU_MaterialEvent_ProductionLot FOREIGN KEY(ProductionLotId) REFERENCES MES.FVN_ProductionLot(ProductionLotId),
+    CONSTRAINT CK_FVN_HU_MaterialEvent_Type CHECK(EventType IN('ISSUE_TO_WIP','CONSUME_FROM_WIP')),
+    CONSTRAINT CK_FVN_HU_MaterialEvent_Qty CHECK(Quantity>0)
+   );
+   CREATE INDEX IX_FVN_HU_MaterialEvent_HU
+    ON MES.FVN_HandlingUnitMaterialEvent(HandlingUnitId,EventType,EventAtUtc)
+    INCLUDE(Quantity,MaterialLotId,FromSlotId,ToSlotId,ReferenceNo);
+   CREATE INDEX IX_FVN_HU_MaterialEvent_Lot
+    ON MES.FVN_HandlingUnitMaterialEvent(SiteCode,MaterialLotId,EventType)
+    INCLUDE(HandlingUnitId,Quantity);
+  END;
+
+  IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_HandlingUnitWipBalance;
+  EXEC(N'
+   CREATE VIEW MES.vw_FVN_HandlingUnitWipBalance
+   AS
+   SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
+          c.PartNo,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+          ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
+          ISNULL(x.ConsumedQty,0) AS ConsumedQty,
+          CASE WHEN ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)>0
+               THEN x.IssuedToWipQty-x.ConsumedQty ELSE 0 END AS WipRemainingQty,
+          CASE WHEN c.PackedQty-ISNULL(x.IssuedToWipQty,0)>0
+               THEN c.PackedQty-ISNULL(x.IssuedToWipQty,0) ELSE 0 END AS PartNotIssuedQty,
+          h.HandlingUnitStatus
+   FROM MES.FVN_HandlingUnit h
+   JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+   OUTER APPLY
+   (
+    SELECT SUM(CASE WHEN e.EventType=''ISSUE_TO_WIP'' THEN e.Quantity ELSE 0 END) IssuedToWipQty,
+           SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END) ConsumedQty
+    FROM MES.FVN_HandlingUnitMaterialEvent e
+    WHERE e.HandlingUnitId=h.HandlingUnitId
+   ) x;');
+
+  IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_ResolveHandlingUnit',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_ComponentIssue_ResolveHandlingUnit;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_ComponentIssue_ResolveHandlingUnit
+    @SiteCode nvarchar(30),@QrPayload nvarchar(120)
+   AS
+   BEGIN
+    SET NOCOUNT ON;
+    SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
+           c.PartNo,c.MaterialLotId,c.InternalLotNo AS LotNo,c.PackedQty,
+           b.PartNotIssuedQty,b.WipRemainingQty,
+           ib.OnHandQty-ib.ReservedQty AS AvailableQty,
+           sm.SlotId AS FromSlotId,sm.LocationNo,w.Name AS WarehouseName,
+           r.RackName,s.SlotNumber,
+           CONCAT(c.InternalLotNo,N'' | '',w.Name,N'' / '',r.RackName,N'' / Slot '',s.SlotNumber,
+                  N'' | thùng '',h.ContainerCode,N'' | còn tại PART '',CONVERT(nvarchar(40),ib.OnHandQty-ib.ReservedQty)) AS SourceDisplay
+    FROM MES.FVN_HandlingUnit h
+    JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+    JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId
+    JOIN MES.FVN_InventoryBalance ib ON ib.SiteCode=h.SiteCode AND ib.PartNo=c.PartNo
+       AND ib.MaterialLotId=c.MaterialLotId AND ib.StockState=''AVAILABLE''
+    JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=ib.SiteCode AND la.LocationNo=ib.LocationNo
+       AND la.AreaCount=1 AND la.AreaCode=''PART''
+    JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=la.SiteCode AND sm.LocationNo=ib.LocationNo
+       AND sm.IsPrimary=1 AND sm.IsActive=1
+    JOIN dbo.FVN_Slot s ON s.SiteCode=sm.SiteCode AND s.SlotId=sm.SlotId AND s.IsActive=1
+    JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
+    JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1
+    WHERE h.SiteCode=@SiteCode AND h.QrPayload=@QrPayload
+      AND h.HandlingUnitStatus=''SEALED''
+      AND b.PartNotIssuedQty>0 AND ib.OnHandQty>ib.ReservedQty
+    ORDER BY ib.OnHandQty-ib.ReservedQty DESC,sm.SlotId;
+    IF @@ROWCOUNT=0
+    BEGIN
+      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@QrPayload)
+       THROW 58610,N''QR thùng không tồn tại tại Site này.'',1;
+      THROW 58611,N''Thùng không còn số lượng chưa cấp tại khu vực PART hoặc chưa được niêm phong.'',1;
+    END
+   END');
+
+  IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit
+    @SiteCode nvarchar(30),@IssueNo nvarchar(80),@ComponentDemandLineId bigint,
+    @HandlingUnitQrPayload nvarchar(120),@FromSlotId int,@ToSlotId int,
+    @Quantity decimal(19,6),@IssuedBy nvarchar(100),@IdempotencyKey nvarchar(180)
+   AS
+   BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@HandlingUnitQrPayload)),N'''') IS NULL
+      THROW 58612,N''QR thùng và số lượng dương là bắt buộc.'',1;
+    BEGIN TRY
+     BEGIN TRANSACTION;
+     DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
+             @IssuedQty decimal(19,6),@LineId bigint,@TxnId bigint;
+     SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@PackedQty=c.PackedQty
+     FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
+     JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+     WHERE h.SiteCode=@SiteCode AND h.QrPayload=@HandlingUnitQrPayload
+       AND h.HandlingUnitStatus=''SEALED'';
+     IF @HuId IS NULL THROW 58613,N''Thùng không tồn tại, khác Site hoặc chưa SEALED.'',1;
+     SELECT @IssuedQty=ISNULL(SUM(Quantity),0)
+     FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
+     WHERE HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP'';
+     IF @Quantity>@PackedQty-@IssuedQty
+      THROW 58614,N''Số lượng xuất vượt số lượng còn lại của chính thùng này.'',1;
+     IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
+     BEGIN
+      SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity
+      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
+      COMMIT; RETURN;
+     END;
+     EXEC MES.usp_FVN_ComponentIssue_Post
+      @SiteCode=@SiteCode,@IssueNo=@IssueNo,@ComponentDemandLineId=@ComponentDemandLineId,
+      @MaterialLotId=@LotId,@FromSlotId=@FromSlotId,@ToSlotId=@ToSlotId,
+      @Quantity=@Quantity,@IssuedBy=@IssuedBy,@IdempotencyKey=@IdempotencyKey;
+     SELECT @LineId=ComponentIssueLineId,@TxnId=InventoryTransactionId
+     FROM MES.FVN_ComponentIssueLine WHERE IdempotencyKey=@IdempotencyKey;
+     IF @LineId IS NULL OR @TxnId IS NULL THROW 58615,N''Không tìm thấy dòng giao dịch xuất kho sau khi ghi sổ.'',1;
+     INSERT MES.FVN_HandlingUnitMaterialEvent
+      (HandlingUnitId,SiteCode,PartNo,MaterialLotId,EventType,Quantity,FromSlotId,ToSlotId,
+       ComponentIssueLineId,InventoryTransactionId,ReferenceNo,IdempotencyKey,ActorCode)
+     VALUES(@HuId,@SiteCode,@PartNo,@LotId,''ISSUE_TO_WIP'',@Quantity,@FromSlotId,@ToSlotId,
+       @LineId,@TxnId,@IssueNo,@IdempotencyKey,@IssuedBy);
+     COMMIT;
+     SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,
+            @HuId HandlingUnitId,@LotId MaterialLotId;
+    END TRY
+    BEGIN CATCH
+     IF XACT_STATE()<>0 ROLLBACK;
+     THROW;
+    END CATCH
+   END');
+
+  IF OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit
+    @ProductionOrderMaterialId bigint,@ProductionLotId bigint,@HandlingUnitQrPayload nvarchar(120),
+    @FromSlotId int,@Quantity decimal(19,6),@OperatorCode nvarchar(100),@IdempotencyKey nvarchar(180)
+   AS
+   BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@HandlingUnitQrPayload)),N'''') IS NULL
+      THROW 58620,N''QR thùng và số lượng tiêu hao dương là bắt buộc.'',1;
+    BEGIN TRY
+     BEGIN TRANSACTION;
+     DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@Site nvarchar(30),
+             @WipIssued decimal(19,6),@WipConsumed decimal(19,6),@Area varchar(8),
+             @EventId bigint,@TxnId bigint;
+     SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@Site=h.SiteCode
+     FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
+     JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+     WHERE h.QrPayload=@HandlingUnitQrPayload AND h.HandlingUnitStatus=''SEALED'';
+     IF @HuId IS NULL THROW 58621,N''Không tìm thấy thùng SEALED theo QR.'',1;
+     SELECT @Area=AreaCode FROM dbo.FVN_InventoryAreaSlot
+     WHERE SiteCode=@Site AND SlotId=@FromSlotId AND IsActive=1;
+     IF @Area<>''WIP'' THROW 58622,N''Chỉ được ghi nhận tiêu hao từ khu vực 30-WIP.'',1;
+     SELECT @WipIssued=ISNULL(SUM(CASE WHEN EventType=''ISSUE_TO_WIP'' THEN Quantity ELSE 0 END),0),
+            @WipConsumed=ISNULL(SUM(CASE WHEN EventType=''CONSUME_FROM_WIP'' THEN Quantity ELSE 0 END),0)
+     FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
+     WHERE HandlingUnitId=@HuId;
+     IF @Quantity>@WipIssued-@WipConsumed
+      THROW 58623,N''Số lượng tiêu hao vượt số lượng còn lại của thùng tại WIP.'',1;
+     IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
+     BEGIN
+      SELECT HandlingUnitMaterialEventId,MaterialExecutionEventId,InventoryTransactionId,Quantity
+      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
+      COMMIT; RETURN;
+     END;
+     EXEC MES.usp_FVN_ProductionMaterial_Consume
+      @ProductionOrderMaterialId=@ProductionOrderMaterialId,@ProductionLotId=@ProductionLotId,
+      @MaterialLotId=@LotId,@FromSlotId=@FromSlotId,@Quantity=@Quantity,
+      @OperatorCode=@OperatorCode,@IdempotencyKey=@IdempotencyKey,@QrRawValue=@HandlingUnitQrPayload;
+     SELECT @EventId=MaterialExecutionEventId,@TxnId=InventoryTransactionId
+     FROM MES.FVN_MaterialExecutionEvent e
+     JOIN MES.FVN_InventoryTransaction t ON t.InventoryTransactionId=e.InventoryTransactionId
+     WHERE e.IdempotencyKey=@IdempotencyKey;
+     IF @EventId IS NULL OR @TxnId IS NULL THROW 58624,N''Không tìm thấy sự kiện tiêu hao sau khi ghi sổ.'',1;
+     INSERT MES.FVN_HandlingUnitMaterialEvent
+      (HandlingUnitId,SiteCode,PartNo,MaterialLotId,EventType,Quantity,FromSlotId,
+       MaterialExecutionEventId,InventoryTransactionId,ProductionLotId,ReferenceNo,IdempotencyKey,ActorCode)
+     VALUES(@HuId,@Site,@PartNo,@LotId,''CONSUME_FROM_WIP'',@Quantity,@FromSlotId,
+       @EventId,@TxnId,@ProductionLotId,CONVERT(nvarchar(80),@ProductionLotId),@IdempotencyKey,@OperatorCode);
+     COMMIT;
+     SELECT @EventId MaterialExecutionEventId,@TxnId InventoryTransactionId,
+            @HuId HandlingUnitId,@LotId ComponentLotId,@Quantity ConsumedQty;
+    END TRY
+    BEGIN CATCH
+     IF XACT_STATE()<>0 ROLLBACK;
+     THROW;
+    END CATCH
+   END');
+
+  IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PrintHandoverSlip',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_ComponentIssue_PrintHandoverSlip;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PrintHandoverSlip
+    @SiteCode nvarchar(30),@IssueNo nvarchar(80)
+   AS
+   BEGIN
+    SET NOCOUNT ON;
+    SELECT i.ComponentIssueId,i.IssueNo,i.SiteCode,i.ComponentDemandId,
+           h.ProductionPlanLineId,p.PlanNo,pl.ProductPartNo,pl.PlannedQty,
+           i.IssuedAtUtc,i.IssuedBy,
+           il.ComponentIssueLineId,il.ComponentDemandLineId,il.PartNo,
+           lot.LotNo,hu.ContainerCode,hu.QrPayload,ev.Quantity AS DeliveredQty,
+           ev.FromSlotId,ev.ToSlotId,ev.EventAtUtc AS DeliveredAtUtc,ev.ActorCode AS DeliveredBy,
+           il.InventoryTransactionId,
+           ROW_NUMBER() OVER(PARTITION BY hu.HandlingUnitId ORDER BY ev.EventAtUtc,ev.HandlingUnitMaterialEventId) AS DeliveryRound
+    FROM MES.FVN_ComponentIssue i
+    JOIN MES.FVN_ComponentIssueLine il ON il.ComponentIssueId=i.ComponentIssueId
+    JOIN MES.FVN_ComponentDemandHeader h ON h.ComponentDemandId=i.ComponentDemandId
+    JOIN MES.FVN_ProductionPlanLine pl ON pl.ProductionPlanLineId=h.ProductionPlanLineId
+    JOIN MES.FVN_ProductionPlan p ON p.ProductionPlanId=pl.ProductionPlanId
+    JOIN MES.FVN_MaterialLot lot ON lot.MaterialLotId=il.MaterialLotId
+    JOIN MES.FVN_HandlingUnitMaterialEvent ev ON ev.ComponentIssueLineId=il.ComponentIssueLineId AND ev.EventType=''ISSUE_TO_WIP''
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ev.HandlingUnitId
+    WHERE i.SiteCode=@SiteCode AND i.IssueNo=@IssueNo AND i.Status=''POSTED''
+    ORDER BY il.ComponentIssueLineId,ev.EventAtUtc,ev.HandlingUnitMaterialEventId;
+    IF @@ROWCOUNT=0 THROW 58630,N''Không có dữ liệu bàn giao đã ghi sổ cho số phiếu này.'',1;
+   END');
+
+  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+  VALUES('186',N'Handling unit component issue and production consumption trace with one handover slip');
+  COMMIT TRANSACTION;
+ END TRY
+ BEGIN CATCH
+  IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  THROW;
+ END CATCH
+END;
+GO
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='186';
+GO
