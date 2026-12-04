@@ -235,11 +235,14 @@ BEGIN
      IF @HuId IS NULL THROW 58621,N''Không tìm thấy thùng SEALED theo QR.'',1;
      SELECT @Area=AreaCode FROM dbo.FVN_InventoryAreaSlot
      WHERE SiteCode=@Site AND SlotId=@FromSlotId AND IsActive=1;
-     IF @Area<>''WIP'' THROW 58622,N''Chỉ được ghi nhận tiêu hao từ khu vực 30-WIP.'',1;
+     IF @Area IS NULL OR @Area<>''WIP'' THROW 58622,N''Chỉ được ghi nhận tiêu hao từ khu vực 30-WIP.'',1;
+     /* Carton balance is attributed per WIP destination slot, not only per LOT aggregate. */
      SELECT @WipIssued=ISNULL(SUM(CASE WHEN EventType=''ISSUE_TO_WIP'' THEN Quantity ELSE 0 END),0),
             @WipConsumed=ISNULL(SUM(CASE WHEN EventType=''CONSUME_FROM_WIP'' THEN Quantity ELSE 0 END),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
-     WHERE HandlingUnitId=@HuId;
+     WHERE HandlingUnitId=@HuId
+       AND ((EventType=''ISSUE_TO_WIP'' AND ToSlotId=@FromSlotId)
+         OR (EventType=''CONSUME_FROM_WIP'' AND FromSlotId=@FromSlotId));
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
