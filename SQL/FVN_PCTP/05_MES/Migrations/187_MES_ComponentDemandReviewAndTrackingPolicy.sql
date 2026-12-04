@@ -263,17 +263,17 @@ BEGIN TRY
  IF OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Open',N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_ComponentDemandReview_Open;
  EXEC(N'
  CREATE PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
-  @ProductionPlanLineId bigint,@ActorCode nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
+  @SiteCode nvarchar(30),@ProductionPlanLineId bigint,@ActorCode nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
  AS
  BEGIN
   SET NOCOUNT ON; SET XACT_ABORT ON;
-  IF @ProductionPlanLineId<=0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
+  IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'''') IS NULL OR @ProductionPlanLineId<=0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
    THROW 58720,''Plan line and actor are required.'',1;
   BEGIN TRY
    BEGIN TRANSACTION;
    DECLARE @DemandId bigint,@ReviewId bigint,@ReviewNo int;
    SELECT @DemandId=ComponentDemandId FROM MES.FVN_ComponentDemandHeader WITH(UPDLOCK,HOLDLOCK)
-    WHERE ProductionPlanLineId=@ProductionPlanLineId AND Status<>''CANCELLED'';
+    WHERE SiteCode=@SiteCode AND ProductionPlanLineId=@ProductionPlanLineId AND Status<>''CANCELLED'';
    IF @DemandId IS NULL THROW 58721,''Plan line has no FIRM component demand.'',1;
    EXEC MES.usp_FVN_ComponentDemand_RefreshNet @ComponentDemandId=@DemandId;
 
@@ -329,11 +329,11 @@ BEGIN TRY
  IF OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_SetLine',N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_ComponentDemandReview_SetLine;
  EXEC(N'
  CREATE PROCEDURE MES.usp_FVN_ComponentDemandReview_SetLine
-  @ComponentDemandReviewLineId bigint,@ApprovedQty decimal(19,6),@Reason nvarchar(400),@ActorCode nvarchar(100)
+  @SiteCode nvarchar(30),@ComponentDemandReviewLineId bigint,@ApprovedQty decimal(19,6),@Reason nvarchar(400),@ActorCode nvarchar(100)
  AS
  BEGIN
   SET NOCOUNT ON; SET XACT_ABORT ON;
-  IF @ComponentDemandReviewLineId<=0 OR @ApprovedQty<0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
+  IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'''') IS NULL OR @ComponentDemandReviewLineId<=0 OR @ApprovedQty<0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
    THROW 58730,''Review line, non-negative quantity and actor are required.'',1;
   BEGIN TRY
    BEGIN TRANSACTION;
@@ -341,7 +341,7 @@ BEGIN TRY
    SELECT @ReviewId=l.ComponentDemandReviewId,@OldQty=l.ApprovedQty,@MaxQty=l.OutstandingQtyAtReview,@Status=h.Status
    FROM MES.FVN_ComponentDemandReviewLine l WITH(UPDLOCK,HOLDLOCK)
    JOIN MES.FVN_ComponentDemandReview h WITH(UPDLOCK,HOLDLOCK) ON h.ComponentDemandReviewId=l.ComponentDemandReviewId
-   WHERE l.ComponentDemandReviewLineId=@ComponentDemandReviewLineId;
+   WHERE l.ComponentDemandReviewLineId=@ComponentDemandReviewLineId AND EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandHeader dh WHERE dh.ComponentDemandId=h.ComponentDemandId AND dh.SiteCode=@SiteCode);
    IF @ReviewId IS NULL THROW 58731,''Review line not found.'',1;
    IF @Status NOT IN(''PENDING_REVIEW'',''REVIEWING'') THROW 58732,''Review is no longer editable.'',1;
    IF @ApprovedQty>@MaxQty THROW 58733,''Approved quantity cannot exceed the shortage snapshot.'',1;
@@ -366,18 +366,19 @@ BEGIN TRY
  IF OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Submit',N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit;
  EXEC(N'
  CREATE PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
-  @ComponentDemandReviewId bigint,@SubmittedBy nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
+  @SiteCode nvarchar(30),@ComponentDemandReviewId bigint,@SubmittedBy nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
  AS
  BEGIN
   SET NOCOUNT ON; SET XACT_ABORT ON;
-  IF @ComponentDemandReviewId<=0 OR NULLIF(LTRIM(RTRIM(@SubmittedBy)),N'''') IS NULL
+  IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'''') IS NULL OR @ComponentDemandReviewId<=0 OR NULLIF(LTRIM(RTRIM(@SubmittedBy)),N'''') IS NULL
    THROW 58740,''Review ID and submitter are required.'',1;
   BEGIN TRY
    BEGIN TRANSACTION;
    DECLARE @DemandId bigint,@PlanLineId bigint,@Site nvarchar(30),@RequestId bigint,@RequestNo nvarchar(40);
    SELECT @DemandId=h.ComponentDemandId,@PlanLineId=h.ProductionPlanLineId
    FROM MES.FVN_ComponentDemandReview h WITH(UPDLOCK,HOLDLOCK)
-   WHERE h.ComponentDemandReviewId=@ComponentDemandReviewId AND h.Status IN(''PENDING_REVIEW'',''REVIEWING'');
+   JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=h.ComponentDemandId
+   WHERE h.ComponentDemandReviewId=@ComponentDemandReviewId AND dh.SiteCode=@SiteCode AND h.Status IN(''PENDING_REVIEW'',''REVIEWING'');
    IF @DemandId IS NULL THROW 58741,''Review not found or already submitted/cancelled.'',1;
    SELECT @Site=SiteCode FROM MES.FVN_ComponentDemandHeader WITH(UPDLOCK,HOLDLOCK) WHERE ComponentDemandId=@DemandId;
    EXEC MES.usp_FVN_ComponentDemand_RefreshNet @ComponentDemandId=@DemandId;
