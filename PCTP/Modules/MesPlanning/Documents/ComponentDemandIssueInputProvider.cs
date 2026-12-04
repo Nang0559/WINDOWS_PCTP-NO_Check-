@@ -229,7 +229,8 @@ namespace PCTP.Modules.MesPlanning.Documents
                                         Convert.ToString(row["PartNo"]) + " | LOT " +
                                         Convert.ToString(row["LotNo"]) + " | giao " +
                                         Convert.ToDecimal(row["DeliveredQty"]).ToString("N3") +
-                                        " / YC " + Convert.ToDecimal(row["RequiredQty"]).ToString("N3") +
+                                        " / BOM " + Convert.ToDecimal(row["BomRequiredQty"]).ToString("N3") +
+                                        " / net " + Convert.ToDecimal(row["RequiredQty"]).ToString("N3") +
                                         " / đã giao " + Convert.ToDecimal(row["TotalIssuedQty"]).ToString("N3") +
                                         " / còn " + Convert.ToDecimal(row["RemainingQty"]).ToString("N3") +
                                         " | đợt " + Convert.ToString(row["DeliveryRound"]) + " | " +
