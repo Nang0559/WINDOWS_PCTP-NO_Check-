@@ -42,19 +42,19 @@ namespace PCTP.Modules.MesPlanning.Documents
             string site = Text(selectedDetailRow, "SiteCode");
             string part = Text(selectedDetailRow, "ComponentPartNo");
             long lineId = Convert.ToInt64(selectedDetailRow["ComponentDemandLineId"]);
-            long demandId = selectedDetailRow.Table.Columns.Contains("ComponentDemandId") &&
-                selectedDetailRow["ComponentDemandId"] != DBNull.Value
-                ? Convert.ToInt64(selectedDetailRow["ComponentDemandId"]) : 0L;
+            long planLineId = headerRow != null && headerRow.Table.Columns.Contains("ProductionPlanLineId") &&
+                headerRow["ProductionPlanLineId"] != DBNull.Value
+                ? Convert.ToInt64(headerRow["ProductionPlanLineId"]) : 0L;
             decimal outstanding = Math.Max(0M,
                 Number(selectedDetailRow, "NetRequiredQty") - Number(selectedDetailRow, "IssuedQty"));
-            if (demandId <= 0) throw new InvalidOperationException("Không xác định được ComponentDemandId.");
+            if (planLineId <= 0) throw new InvalidOperationException("Không xác định được ProductionPlanLineId để gom các lần cấp bù vào cùng phiếu bàn giao.");
             if (outstanding <= 0M) throw new InvalidOperationException("Dòng này đã cấp đủ số lượng yêu cầu.");
 
             DataTable slots = _service.GetWipSlots(site);
             if (slots == null || slots.Rows.Count == 0)
                 throw new InvalidOperationException("Không có Slot WIP khả dụng tại Site " + site + ".");
 
-            using (var dialog = new IssueDialog(_service, site, part, demandId, outstanding, slots))
+            using (var dialog = new IssueDialog(_service, site, part, planLineId, outstanding, slots))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return false;
                 input = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
@@ -103,7 +103,7 @@ namespace PCTP.Modules.MesPlanning.Documents
             public decimal Quantity { get; private set; }
 
             public IssueDialog(IComponentDemandService service, string site, string part,
-                long componentDemandId, decimal outstanding, DataTable wipSlots)
+                long productionPlanLineId, decimal outstanding, DataTable wipSlots)
             {
                 _service = service;
                 _site = site;
@@ -117,7 +117,7 @@ namespace PCTP.Modules.MesPlanning.Documents
                 MinimizeBox = false;
                 ClientSize = new Size(720, 310);
 
-                _issueNo.Text = "WIP-" + componentDemandId.ToString("D10");
+                _issueNo.Text = "WIP-" + productionPlanLineId.ToString("D10");
                 _issueNo.Properties.ReadOnly = true;
                 _qr.Properties.NullValuePrompt = "Quét mã QR FVN-HU trên thùng...";
                 _qr.Properties.NullValuePromptShowForEmptyValue = true;
