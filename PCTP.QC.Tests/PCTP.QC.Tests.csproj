@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLineResolver.cs" Link="DeliverySessionLineResolver.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanGridEnricher.cs" Link="DeliveryScanGridEnricher.source.cs" />
