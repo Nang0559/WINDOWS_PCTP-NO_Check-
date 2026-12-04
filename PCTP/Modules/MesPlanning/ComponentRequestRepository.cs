@@ -1,0 +1,92 @@
+using System;
+using System.Configuration;
+using System.Data;
+using System.Data.SqlClient;
+
+namespace PCTP.Modules.MesPlanning
+{
+    public interface IComponentRequestRepository
+    {
+        DataTable Create(long productionPlanLineId, string requestedBy, DateTime? neededAtUtc, string note);
+        DataTable List(string siteCode, string status);
+        DataTable GetLines(string siteCode, long componentRequestId);
+        DataTable GetOpenRequestedByPlanLine(string siteCode, long productionPlanLineId);
+        void Cancel(string siteCode, long componentRequestId, string cancelledBy, string reason);
+    }
+
+    /// <summary>Phiếu "Request linh kiện" (migration 183): sản xuất yêu cầu, kho Linh kiện cấp PART → WIP.</summary>
+    public sealed class ComponentRequestRepository : IComponentRequestRepository
+    {
+        private readonly string _connectionString;
+
+        public ComponentRequestRepository(string connectionString = null)
+        {
+            _connectionString = connectionString ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(_connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        public DataTable Create(long productionPlanLineId, string requestedBy, DateTime? neededAtUtc, string note)
+        {
+            return Run("MES.usp_FVN_ComponentRequest_Create", cmd =>
+            {
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 100).Value = requestedBy;
+                cmd.Parameters.Add("@NeededAtUtc", SqlDbType.DateTime2).Value = neededAtUtc.HasValue ? (object)neededAtUtc.Value : DBNull.Value;
+                cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(note) ? (object)DBNull.Value : note.Trim();
+            });
+        }
+
+        public DataTable List(string siteCode, string status)
+        {
+            return Run("MES.usp_FVN_ComponentRequest_List", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@Status", SqlDbType.VarChar, 16).Value = string.IsNullOrWhiteSpace(status) ? (object)DBNull.Value : status;
+            });
+        }
+
+        public DataTable GetLines(string siteCode, long componentRequestId)
+        {
+            return Run("MES.usp_FVN_ComponentRequest_Lines", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ComponentRequestId", SqlDbType.BigInt).Value = componentRequestId;
+            });
+        }
+
+        public DataTable GetOpenRequestedByPlanLine(string siteCode, long productionPlanLineId)
+        {
+            return Run("MES.usp_FVN_ComponentRequest_ByPlanLine", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+            });
+        }
+
+        public void Cancel(string siteCode, long componentRequestId, string cancelledBy, string reason)
+        {
+            Run("MES.usp_FVN_ComponentRequest_Cancel", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@ComponentRequestId", SqlDbType.BigInt).Value = componentRequestId;
+                cmd.Parameters.Add("@CancelledBy", SqlDbType.NVarChar, 100).Value = cancelledBy;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason;
+            });
+        }
+
+        private DataTable Run(string procedure, Action<SqlCommand> bind)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(procedure, cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = 30;
+                bind(cmd);
+                var table = new DataTable();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
+        }
+    }
+}

@@ -1298,6 +1298,11 @@
     <Compile Include="Modules\MesPlanning\IProductionFlowRepository.cs" />
     <Compile Include="Modules\MesPlanning\IProductionFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentRequestRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentRequestService.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormComponentRequestBoard.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\ProductionFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowTaskPolicy.cs" />
     <Compile Include="Modules\MesPlanning\MesProductionFlowComposition.cs" />

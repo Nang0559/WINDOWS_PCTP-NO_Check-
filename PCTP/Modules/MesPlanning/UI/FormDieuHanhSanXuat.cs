@@ -45,6 +45,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ButtonEdit _planLineId = new ButtonEdit();
         private readonly TextEdit _orderNo = new TextEdit();
         private readonly TextEdit _orderId = new TextEdit();
+        private readonly TextEdit _productText = new TextEdit();
         private readonly TextEdit _lotId = new TextEdit();
         private readonly DateEdit _productionDate = new DateEdit();
         private readonly TextEdit _goodQty = new TextEdit();
@@ -257,6 +258,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _orderNo.Properties.NullValuePromptShowForEmptyValue = true;
             ReadOnly(_orderId, "Tự điền sau khi tạo lệnh");
             ReadOnly(_lotId, "Tự điền sau khi tạo LOT");
+            ReadOnly(_productText, "Mã sản phẩm của dòng kế hoạch đang chọn");
 
 
             _productionDate.Properties.DisplayFormat.FormatType = FormatType.DateTime;
@@ -302,6 +304,7 @@ namespace PCTP.Modules.MesPlanning.UI
             put(1, 1, "Số lượng OK", _goodQty);
             put(1, 2, "Số lượng NG", _ngQty);
             put(2, 0, "Loại LOT 1/2/3", _lotPurpose);
+            put(2, 1, "Mã sản phẩm", _productText);
 
             _recordOutput.Text = "GHI SẢN LƯỢNG";
             _recordOutput.Width = 140;
@@ -857,8 +860,27 @@ namespace PCTP.Modules.MesPlanning.UI
         //  STATE (ORDER / OPERATION)
         // =====================================================================================================
 
+        /// <summary>Hiện mã + tên sản phẩm của dòng kế hoạch đang chọn (lấy từ danh sách FIRM đã tải).</summary>
+        private void RefreshProductText()
+        {
+            _productText.Text = string.Empty;
+            long planLine;
+            if (!long.TryParse(_planLineId.Text.Trim(), out planLine) || planLine <= 0) return;
+            var table = _work.DataSource as DataTable;
+            if (table == null || !table.Columns.Contains("ProductionPlanLineId") || !table.Columns.Contains("ProductPartNo")) return;
+            foreach (DataRow r in table.Rows)
+            {
+                if (r["ProductionPlanLineId"] == DBNull.Value || Convert.ToInt64(r["ProductionPlanLineId"]) != planLine) continue;
+                string no = Convert.ToString(r["ProductPartNo"]);
+                string desc = table.Columns.Contains("ProductDescription") ? Convert.ToString(r["ProductDescription"]) : string.Empty;
+                _productText.Text = desc.Length == 0 ? no : no + " - " + desc;
+                return;
+            }
+        }
+
         private void RefreshOrderState()
         {
+            RefreshProductText();
             _orderStatus = -1;
             long id;
             if (long.TryParse(_orderId.Text.Trim(), out id) && id > 0)

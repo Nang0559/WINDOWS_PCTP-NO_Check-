@@ -25,6 +25,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit();
         private FvnConsoleScreenFrame _frame;
         private readonly TextEdit _issueNo = new TextEdit();
+        private readonly TextEdit _scan = new TextEdit();
         private readonly LookUpEdit _lots = new LookUpEdit();
         private readonly LookUpEdit _wipSlots = new LookUpEdit();
         private readonly SpinEdit _qty = new SpinEdit();
@@ -72,8 +73,11 @@ namespace PCTP.Modules.MesPlanning.UI
             var reconcile = new SimpleButton();
             FvnConsoleScreen.StyleButton(reconcile, "ĐỒNG BỘ YÊU CẦU BOM", 190, GenerateClick,
                 UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "CREATE"));
+            var board = new SimpleButton();
+            FvnConsoleScreen.StyleButton(board, "PHIẾU YÊU CẦU TỪ SX", 190, (s, e) => OpenRequestBoard(),
+                UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
             var filter = FvnConsoleScreen.CreateFilterCard(
-                FvnConsoleScreen.Caption("Site"), _site, reload, reconcile);
+                FvnConsoleScreen.Caption("Site"), _site, reload, reconcile, board);
 
             ConfigureGrid(_plans, _planView);
             ConfigureGrid(_demands, _demandView);
@@ -81,6 +85,17 @@ namespace PCTP.Modules.MesPlanning.UI
             _demandView.SelectionChanged += (s, e) => LoadIssueOptions();
 
             var issue = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = Color.White };
+            issue.Controls.Add(FvnConsoleScreen.Caption("Quét QR thùng"));
+            _scan.Width = 260;
+            _scan.Properties.NullValuePrompt = "Quét QR/mã vạch thùng linh kiện rồi Enter";
+            _scan.Properties.NullValuePromptShowForEmptyValue = true;
+            _scan.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                ScanLot();
+            };
+            issue.Controls.Add(_scan);
             issue.Controls.Add(FvnConsoleScreen.Caption("LOT / Slot nguồn"));
             ConfigureLookup(_lots, 330);
             issue.Controls.Add(_lots);
@@ -299,6 +314,70 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetStatus("✔  Đã chuyển " + _qty.Value.ToString("N3") +
                     " từ PART sang WIP. Giao dịch MES #" + result.Rows[0]["InventoryTransactionId"] + ".", false);
                 LoadDemand();
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        private void OpenRequestBoard()
+        {
+            try
+            {
+                string site = _site.SiteCode;
+                if (string.IsNullOrWhiteSpace(site)) throw new InvalidOperationException("Chọn Site.");
+                new FormComponentRequestBoard(site).Show(this);
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        /// <summary>
+        /// Quét QR/mã vạch thùng: tìm LOT khả dụng (khu vực nguồn của từng dòng nhu cầu) có LotNo nằm trong chuỗi quét,
+        /// chọn dòng nhu cầu tương ứng và LOT đó. Ưu tiên dòng đang chọn, rồi lần lượt các dòng còn lại.
+        /// </summary>
+        private void ScanLot()
+        {
+            try
+            {
+                string raw = (_scan.Text ?? string.Empty).Trim();
+                if (raw.Length == 0) return;
+                var plan = SelectedPlan();
+                string site = CellText(plan, "SiteCode");
+                if (site.Length == 0) throw new InvalidOperationException("Chọn dòng kế hoạch trước khi quét.");
+
+                int count = _demandView.RowCount;
+                int focused = _demandView.FocusedRowHandle;
+                var order = new System.Collections.Generic.List<int>();
+                if (focused >= 0) order.Add(focused);
+                for (int i = 0; i < count; i++) if (i != focused) order.Add(i);
+
+                foreach (int handle in order)
+                {
+                    var demand = _demandView.GetDataRow(handle);
+                    if (demand == null || CellText(demand, "SupplyMode") == "MAKE") continue;
+                    string area = CellText(demand, "SourceAreaCode");
+                    if (area.Length == 0) area = "PART";
+                    var lots = _service.GetPartLots(site, CellText(demand, "ComponentPartNo"), area);
+                    DataRow best = null;
+                    foreach (DataRow lot in lots.Rows)
+                    {
+                        string lotNo = CellText(lot, "LotNo");
+                        if (lotNo.Length == 0 || raw.IndexOf(lotNo, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        if (best == null || lotNo.Length > CellText(best, "LotNo").Length) best = lot;
+                    }
+                    if (best == null) continue;
+                    if (handle != focused) _demandView.FocusedRowHandle = handle; // LoadIssueOptions nạp lại danh sách LOT
+                    _lots.EditValue = Convert.ToInt64(best["MaterialLotId"]);
+                    decimal outstanding = CellDecimal(_demandView.GetDataRow(handle), "OutstandingQty");
+                    decimal suggested = Math.Min(outstanding, CellDecimal(best, "AvailableQty"));
+                    if (suggested >= _qty.Properties.MinValue)
+                        _qty.Value = Math.Min(_qty.Properties.MaxValue, suggested);
+                    SetStatus("Đã chọn LOT " + CellText(best, "LotNo") + " cho linh kiện " +
+                        CellText(demand, "ComponentPartNo") + ". Kiểm tra Slot đích WIP và số lượng rồi bấm XUẤT PART → WIP.", false);
+                    _scan.Text = string.Empty;
+                    _wipSlots.Focus();
+                    return;
+                }
+                SetStatus("QR không khớp LOT khả dụng nào của các linh kiện trong kế hoạch này (LOT có thể đã hết tồn hoặc thuộc kế hoạch khác).", true);
+                _scan.SelectAll();
             }
             catch (Exception ex) { ShowError(ex); }
         }

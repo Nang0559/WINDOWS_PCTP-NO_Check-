@@ -56,6 +56,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _bomCaption = new LabelControl();
         private long _bomLoadedLineId;
         private long _bomRequestId;
+        private readonly IComponentRequestService _requests = MesComponentRequestComposition.Create();
+        private readonly SimpleButton _bomRequestButton = new SimpleButton();
+        private readonly SimpleButton _bomBoardButton = new SimpleButton();
+        private DataTable _bomTable;
 
         public long SelectedPlanLineId { get; private set; }
 
@@ -251,7 +255,22 @@ namespace PCTP.Modules.MesPlanning.UI
         private Control BuildBomPanel()
         {
             var panel = new PanelControl { Dock = DockStyle.Bottom, Height = 230, BorderStyle = BorderStyles.NoBorder };
-            _bomCaption.Dock = DockStyle.Top;
+            var bomBar = new Panel { Dock = DockStyle.Top, Height = 34 };
+            _bomBoardButton.Text = "DS PHIẾU YÊU CẦU";
+            _bomBoardButton.Dock = DockStyle.Right;
+            _bomBoardButton.Width = 150;
+            _bomBoardButton.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW");
+            _bomBoardButton.Click += (s, e) => OpenRequestBoard();
+            _bomRequestButton.Text = "YÊU CẦU LINH KIỆN";
+            _bomRequestButton.Dock = DockStyle.Right;
+            _bomRequestButton.Width = 170;
+            _bomRequestButton.Enabled = false;
+            _bomRequestButton.Appearance.BackColor = Color.FromArgb(24, 98, 200);
+            _bomRequestButton.Appearance.ForeColor = Color.White;
+            _bomRequestButton.Appearance.Options.UseBackColor = true;
+            _bomRequestButton.Appearance.Options.UseForeColor = true;
+            _bomRequestButton.Click += (s, e) => SendComponentRequest();
+            _bomCaption.Dock = DockStyle.Fill;
             _bomCaption.AutoSizeMode = LabelAutoSizeMode.None;
             _bomCaption.Height = 26;
             _bomCaption.Padding = new Padding(8, 4, 0, 0);
@@ -282,8 +301,11 @@ namespace PCTP.Modules.MesPlanning.UI
                     e.Appearance.Font = new Font(e.Appearance.Font, FontStyle.Bold);
                 }
             };
+            bomBar.Controls.Add(_bomCaption);
+            bomBar.Controls.Add(_bomBoardButton);
+            bomBar.Controls.Add(_bomRequestButton);
             panel.Controls.Add(_bomGrid);
-            panel.Controls.Add(_bomCaption);
+            panel.Controls.Add(bomBar);
             return panel;
         }
 
@@ -297,9 +319,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 { "OperationNo", "Công đoạn" }, { "SourceAreaCode", "Khu vực nguồn" }, { "SupplyMode", "Nguồn cấp" },
                 { "RequiredQty", "Định mức BOM" }, { "PartAvailableQty", "Tồn kho PART" },
                 { "NetRequiredQty", "Cần cấp" }, { "IssuedQty", "Đã cấp" }, { "OutstandingQty", "Còn thiếu" },
+                { "RequestedOpenQty", "Đã yêu cầu (chờ cấp)" }, { "ToRequestQty", "Còn cần yêu cầu" },
                 { "UomCode", "ĐVT" }
             };
-            string[] qty = { "RequiredQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty" };
+            string[] qty = { "RequiredQty", "PartAvailableQty", "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty" };
             foreach (DevExpress.XtraGrid.Columns.GridColumn col in _bomView.Columns)
             {
                 string caption;
@@ -310,7 +333,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
                 col.Caption = caption;
                 col.Visible = true;
-                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : 100;
+                col.Width = col.FieldName == "ComponentDescription" ? 260 : col.FieldName == "ComponentPartNo" ? 150 : col.FieldName == "RequestedOpenQty" ? 150 : 100;
                 if (Array.IndexOf(qty, col.FieldName) >= 0)
                 {
                     col.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
@@ -320,12 +343,95 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             string[] order = { "ComponentPartNo", "ComponentDescription", "OperationNo", "RequiredQty", "PartAvailableQty",
-                "NetRequiredQty", "IssuedQty", "OutstandingQty", "UomCode", "SupplyMode", "SourceAreaCode" };
+                "NetRequiredQty", "IssuedQty", "OutstandingQty", "RequestedOpenQty", "ToRequestQty", "UomCode", "SupplyMode", "SourceAreaCode" };
             int index = 0;
             foreach (var name in order)
             {
                 var col = _bomView.Columns[name];
                 if (col != null) col.VisibleIndex = index++;
+            }
+        }
+
+        /// <summary>Chi tiết BOM + số lượng đã yêu cầu kho (nếu đã cài migration 183) + số còn cần yêu cầu thêm.</summary>
+        private DataTable LoadBomWithRequests(string site, long lineId)
+        {
+            DataTable table = _service.GetComponentDemandLines(site, lineId);
+            table.Columns.Add("RequestedOpenQty", typeof(decimal));
+            table.Columns.Add("ToRequestQty", typeof(decimal));
+            var requested = new System.Collections.Generic.Dictionary<long, decimal>();
+            try
+            {
+                foreach (DataRow r in _requests.GetOpenRequestedByPlanLine(site, lineId).Rows)
+                    requested[Convert.ToInt64(r["ComponentDemandLineId"])] = SafeDecimal(r["RequestedOpenQty"]);
+            }
+            catch (Exception)
+            {
+                // Chưa cài migration 183 hoặc không có quyền xem yêu cầu: bảng BOM vẫn hiển thị, chỉ thiếu cột yêu cầu.
+            }
+            foreach (DataRow r in table.Rows)
+            {
+                decimal open;
+                requested.TryGetValue(Convert.ToInt64(r["ComponentDemandLineId"]), out open);
+                decimal outstanding = SafeDecimal(r["OutstandingQty"]);
+                bool buy = !table.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) != "MAKE";
+                r["RequestedOpenQty"] = open;
+                r["ToRequestQty"] = buy ? Math.Max(0m, outstanding - open) : 0m;
+            }
+            return table;
+        }
+
+        private void UpdateBomRequestButton()
+        {
+            bool allowed = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "CREATE");
+            decimal toRequest = 0m;
+            if (_bomTable != null && _bomTable.Columns.Contains("ToRequestQty"))
+                foreach (DataRow r in _bomTable.Rows) toRequest += SafeDecimal(r["ToRequestQty"]);
+            _bomRequestButton.Enabled = allowed && toRequest > 0m;
+        }
+
+        private void OpenRequestBoard()
+        {
+            try
+            {
+                var form = new PCTP.Modules.MesPlanning.UI.FormComponentRequestBoard(_filters.SiteCode);
+                form.Show(this);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void SendComponentRequest()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || _bomTable == null || row["ProductionPlanLineId"] == DBNull.Value) return;
+            int lines = 0;
+            decimal total = 0m;
+            foreach (DataRow r in _bomTable.Rows)
+            {
+                decimal q = SafeDecimal(r["ToRequestQty"]);
+                if (q > 0m) { lines++; total += q; }
+            }
+            if (lines == 0) return;
+            string plan = Convert.ToString(row["PlanNo"]);
+            string product = Convert.ToString(row["ProductPartNo"]) + " - " + Convert.ToString(row["ProductDescription"]);
+            var answer = XtraMessageBox.Show(this,
+                "Gửi yêu cầu cấp " + lines + " mã linh kiện (tổng " + total.ToString("#,##0.####") + ") sang kho Linh kiện?" +
+                Environment.NewLine + Environment.NewLine + "Kế hoạch: " + plan + Environment.NewLine + "Sản phẩm: " + product,
+                "Yêu cầu linh kiện", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return;
+            try
+            {
+                DataTable result = _requests.Create(_filters.SiteCode, Convert.ToInt64(row["ProductionPlanLineId"]), null, null);
+                string no = result.Rows.Count > 0 ? Convert.ToString(result.Rows[0]["RequestNo"]) : string.Empty;
+                _status.Text = "Đã gửi yêu cầu linh kiện " + no + " sang kho Linh kiện.";
+                _bomLoadedLineId = 0;
+                LoadBomForFocusedRow();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Yêu cầu linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -338,6 +444,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _bomEmptyMessage = "Chọn một dòng ở trên để xem linh kiện BOM.";
                 _bomCaption.Text = "Chi tiết linh kiện theo BOM: chọn một dòng để xem";
                 _bomGrid.DataSource = null;
+                _bomTable = null;
+                UpdateBomRequestButton();
                 return;
             }
             long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
@@ -350,7 +458,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _bomCaption.Text = "Linh kiện BOM · " + plan + " · " + product + "  (đang tải...)";
             _bomEmptyMessage = "Đang tải linh kiện...";
             _bomGrid.DataSource = null;
-            System.Threading.Tasks.Task.Run(() => _service.GetComponentDemandLines(site, lineId)).ContinueWith(t =>
+            _bomTable = null;
+            UpdateBomRequestButton();
+            System.Threading.Tasks.Task.Run(() => LoadBomWithRequests(site, lineId)).ContinueWith(t =>
             {
                 if (IsDisposed || !IsHandleCreated) return;
                 BeginInvoke((Action)(() =>
@@ -364,6 +474,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         return;
                     }
                     DataTable table = t.Result;
+                    _bomTable = table;
                     _bomGrid.DataSource = table;
                     ConfigureBomColumns();
                     int shortLines = 0;
@@ -378,6 +489,7 @@ namespace PCTP.Modules.MesPlanning.UI
                         ? "Linh kiện BOM · " + plan + " · chưa có yêu cầu linh kiện"
                         : "Linh kiện BOM · " + plan + " · " + product + "  |  " + table.Rows.Count + " linh kiện, " +
                           (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")");
+                    UpdateBomRequestButton();
                 }));
             });
         }
@@ -596,7 +708,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             string[,] layout =
             {
-                { "RowNo", "STT", "56" }, { "FlowCode", "Mã dòng chảy", "150" }, { "FlowName", "Tên dòng chảy / Tuyến", "230" },
+                { "RowNo", "STT", "56" }, { "FlowCode", "Mã dòng chảy", "150" }, { "ProductPartNo", "Mã sản phẩm", "130" }, { "FlowName", "Tên dòng chảy / Tuyến", "230" },
                 { "SiteText", "Site", "100" }, { "StageText", "Công đoạn", "150" }, { "MaterialText", "Trạng thái vật tư", "190" },
                 { "OrderNo", "Lệnh sản xuất", "130" }, { "ProducedQty", "Số lượng OK", "100" }, { "NgQty", "Số lượng NG", "100" },
                 { "ProductionDate", "Ngày bắt đầu", "110" }, { "PlannedEndDate", "Ngày hoàn thành", "120" },
