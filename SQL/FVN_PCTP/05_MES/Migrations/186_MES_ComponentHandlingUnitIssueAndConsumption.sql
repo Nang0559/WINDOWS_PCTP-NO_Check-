@@ -152,15 +152,19 @@ BEGIN
      SELECT @IssuedQty=ISNULL(SUM(Quantity),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
      WHERE HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP'';
-     IF @Quantity>@PackedQty-@IssuedQty
-      THROW 58614,N''Số lượng xuất vượt số lượng còn lại của chính thùng này.'',1;
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
+      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
+        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''ISSUE_TO_WIP'' AND Quantity=@Quantity)
+       THROW 58616,N''IdempotencyKey đã được dùng cho dữ liệu xuất thùng khác.'',1;
       SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity
       FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
       COMMIT; RETURN;
      END;
-     EXEC MES.usp_FVN_ComponentIssue_Post
+     IF @Quantity>@PackedQty-@IssuedQty
+      THROW 58614,N''Số lượng xuất vượt số lượng còn lại của chính thùng này.'',1;
+     DECLARE @IssueResult TABLE(ResultId bigint,InventoryTransactionId bigint,Quantity decimal(19,6));
+     INSERT @IssueResult EXEC MES.usp_FVN_ComponentIssue_Post
       @SiteCode=@SiteCode,@IssueNo=@IssueNo,@ComponentDemandLineId=@ComponentDemandLineId,
       @MaterialLotId=@LotId,@FromSlotId=@FromSlotId,@ToSlotId=@ToSlotId,
       @Quantity=@Quantity,@IssuedBy=@IssuedBy,@IdempotencyKey=@IdempotencyKey;
@@ -210,15 +214,19 @@ BEGIN
             @WipConsumed=ISNULL(SUM(CASE WHEN EventType=''CONSUME_FROM_WIP'' THEN Quantity ELSE 0 END),0)
      FROM MES.FVN_HandlingUnitMaterialEvent WITH(UPDLOCK,HOLDLOCK)
      WHERE HandlingUnitId=@HuId;
-     IF @Quantity>@WipIssued-@WipConsumed
-      THROW 58623,N''Số lượng tiêu hao vượt số lượng còn lại của thùng tại WIP.'',1;
      IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
      BEGIN
+      IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
+        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''CONSUME_FROM_WIP'' AND Quantity=@Quantity)
+       THROW 58625,N''IdempotencyKey đã được dùng cho dữ liệu tiêu hao thùng khác.'',1;
       SELECT HandlingUnitMaterialEventId,MaterialExecutionEventId,InventoryTransactionId,Quantity
       FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
       COMMIT; RETURN;
      END;
-     EXEC MES.usp_FVN_ProductionMaterial_Consume
+     IF @Quantity>@WipIssued-@WipConsumed
+      THROW 58623,N''Số lượng tiêu hao vượt số lượng còn lại của thùng tại WIP.'',1;
+     DECLARE @ConsumeResult TABLE(MaterialExecutionEventId bigint,InventoryTransactionId bigint,FinishedLotId bigint,ComponentLotId bigint,ConsumedQty decimal(19,6));
+     INSERT @ConsumeResult EXEC MES.usp_FVN_ProductionMaterial_Consume
       @ProductionOrderMaterialId=@ProductionOrderMaterialId,@ProductionLotId=@ProductionLotId,
       @MaterialLotId=@LotId,@FromSlotId=@FromSlotId,@Quantity=@Quantity,
       @OperatorCode=@OperatorCode,@IdempotencyKey=@IdempotencyKey,@QrRawValue=@HandlingUnitQrPayload;
