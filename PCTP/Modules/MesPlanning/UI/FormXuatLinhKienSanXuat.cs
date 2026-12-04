@@ -477,7 +477,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (_view.Columns[qty] != null)
                 {
                     _view.Columns[qty].DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
-                    _view.Columns[qty].DisplayFormat.FormatString = "N0";
+                    _view.Columns[qty].DisplayFormat.FormatString = "N3";
                 }
             _view.OptionsView.ColumnAutoWidth = false;
             if (_view.Columns["PartNo"] != null) _view.Columns["PartNo"].Width = 170;
