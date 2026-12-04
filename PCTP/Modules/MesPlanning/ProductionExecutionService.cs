@@ -81,6 +81,22 @@ namespace PCTP.Modules.MesPlanning
             return _repository.CreateOrder(planLineId, orderNo.Trim(), actor.Trim());
         }
 
+        public DataTable CreateComponentRequestForOrder(long orderId, string note)
+        {
+            if (orderId <= 0) throw new ArgumentException("ProductionOrderId không hợp lệ.");
+            string site = _repository.GetOrderSiteCode(orderId);
+            string department = _repository.GetOrderDepartmentCode(orderId);
+            DemandProductionScope("CREATE", site, department);
+            long planLineId = _repository.GetOrderPlanLineId(orderId);
+            if (planLineId <= 0)
+                throw new InvalidOperationException("Lệnh sản xuất chưa liên kết với dòng kế hoạch FIRM.");
+            var requests = MesComponentRequestComposition.Create();
+            // SQL recalculates net shortage against current WIP and subtracts all open requests.
+            // It creates a new top-up request only when the current shortage exceeds what is already open.
+            return requests.Create(site, planLineId, null,
+                string.IsNullOrWhiteSpace(note) ? "Sản xuất yêu cầu cấp/cấp bù linh kiện." : note.Trim());
+        }
+
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
             decimal ngQty, bool finished, string lotPurposeCode, string actor)
         {
