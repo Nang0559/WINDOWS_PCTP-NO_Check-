@@ -178,6 +178,34 @@ BEGIN
     END
    END');
 
+  IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_GetMaterialBalance',N'P') IS NOT NULL
+   DROP PROCEDURE MES.usp_FVN_HandlingUnit_GetMaterialBalance;
+  EXEC(N'
+   CREATE PROCEDURE MES.usp_FVN_HandlingUnit_GetMaterialBalance
+    @SiteCode nvarchar(30),@HandlingUnitQrPayload nvarchar(120)
+   AS
+   BEGIN
+    SET NOCOUNT ON;
+    SELECT b.HandlingUnitId,b.SiteCode,b.ContainerCode,b.QrPayload,b.PartNo,
+           ip.Description AS PartDescription,b.MaterialLotId,b.LotNo,b.PackedQty,
+           b.OpeningWipQty,b.IssuedToWipQty,b.ConsumedQty,b.WipRemainingQty,
+           b.PartNotIssuedQty,b.CartonMaterialState,b.HandlingUnitStatus,
+           ISNULL(p.PartAvailableQty,0) AS PartAvailableQty
+    FROM MES.vw_FVN_HandlingUnitWipBalance b
+    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=b.SiteCode AND ip.PartNo=b.PartNo
+    OUTER APPLY
+    (
+      SELECT SUM(ib.OnHandQty-ib.ReservedQty) AS PartAvailableQty
+      FROM MES.FVN_InventoryBalance ib
+      JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=ib.SiteCode AND la.LocationNo=ib.LocationNo
+       AND la.AreaCount=1 AND la.AreaCode=''PART''
+      WHERE ib.SiteCode=b.SiteCode AND ib.PartNo=b.PartNo
+       AND ib.MaterialLotId=b.MaterialLotId AND ib.StockState=''AVAILABLE''
+       AND ib.OnHandQty>ib.ReservedQty
+    ) p
+    WHERE b.SiteCode=@SiteCode AND b.QrPayload=@HandlingUnitQrPayload;
+   END');
+
   IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P') IS NOT NULL
    DROP PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit;
   EXEC(N'
