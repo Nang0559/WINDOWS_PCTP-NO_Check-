@@ -664,6 +664,9 @@ namespace PCTP.Modules.MesPlanning.UI
             var topBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, topBar, "TẢI LINH KIỆN THEO LỆNH", "images/actions/refresh_16x16.png", LoadMaterialsClick, true, null,
                 "Tải danh sách linh kiện theo BOM của lệnh đang chọn ở tab Lệnh và LOT.");
+            NewCmd(null, topBar, "YÊU CẦU / CẤP BÙ LINH KIỆN", "images/actions/add_16x16.png", CreateComponentRequestClick, Can("CREATE"),
+                Color.FromArgb(255, 236, 200),
+                "Sản xuất gửi yêu cầu hoặc cấp bù. Hệ thống tính thiếu hụt sau tồn WIP và các yêu cầu đang mở.");
             _materials.Dock = DockStyle.Fill;
             _materials.MainView = _materialView;
             _materials.ViewCollection.Add(_materialView);
@@ -1441,6 +1444,23 @@ namespace PCTP.Modules.MesPlanning.UI
                 _materials.DataSource = _service.GetOrderMaterials(LongValue(_orderId, "ProductionOrderId"));
                 _materialView.BestFitColumns();
                 return "Đã tải danh sách linh kiện theo BOM của lệnh sản xuất.";
+            });
+        }
+
+        private void CreateComponentRequestClick(object sender, EventArgs e)
+        {
+            Run(() =>
+            {
+                long orderId = LongValue(_orderId, "ProductionOrderId");
+                DataTable request = _service.CreateComponentRequestForOrder(orderId,
+                    "Sản xuất yêu cầu/cấp bù linh kiện từ lệnh " + orderId + ".");
+                if (request == null || request.Rows.Count == 0)
+                    throw new InvalidOperationException("Không tạo được phiếu yêu cầu mới.");
+                DataRow row = request.Rows[0];
+                return "Đã gửi yêu cầu " + Convert.ToString(row["RequestNo"]) +
+                    " | " + Convert.ToString(row["LineCount"]) + " mã linh kiện | tổng " +
+                    Convert.ToDecimal(row["TotalQty"]).ToString("N3") +
+                    ". Kho 20-PART sẽ tiếp tục cấp vào cùng phiếu bàn giao theo plan line.";
             });
         }
 
