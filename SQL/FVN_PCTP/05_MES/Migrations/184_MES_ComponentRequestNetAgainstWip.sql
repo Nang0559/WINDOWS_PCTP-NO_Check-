@@ -19,9 +19,6 @@ SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 IF DB_NAME() <> N'FVN_PCTP'
     THROW 54200, 'Migration 184 may run only in FVN_PCTP.', 1;
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183')
@@ -33,23 +30,14 @@ IF OBJECT_ID(N'MES.vw_FVN_LocationArea', N'V') IS NULL
 IF OBJECT_ID(N'MES.usp_FVN_ComponentDemand_ListV2', N'P') IS NULL
     THROW 54203, 'MES.usp_FVN_ComponentDemand_ListV2 is missing (migration 034).', 1;
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 
 IF COL_LENGTH(N'MES.FVN_ComponentDemandLine', N'WipAvailableQty') IS NULL
     ALTER TABLE MES.FVN_ComponentDemandLine
         ADD WipAvailableQty decimal(19,6) NOT NULL CONSTRAINT DF_FVN_ComponentDemandLine_WipAvail DEFAULT(0);
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 
 /* ---- 1. tinh ton PART / ton WIP / nhu cau rong cua cac dong BUY trong mot nhu cau ---- */
 IF OBJECT_ID(N'MES.fn_FVN_ComponentDemandNet', N'IF') IS NOT NULL DROP FUNCTION MES.fn_FVN_ComponentDemandNet;
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 CREATE FUNCTION MES.fn_FVN_ComponentDemandNet (@ComponentDemandId bigint)
 RETURNS TABLE
@@ -76,16 +64,10 @@ RETURN
     WHERE l.ComponentDemandId = @ComponentDemandId AND l.SupplyMode = 'BUY'
 );
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 
 /* ---- 2. ghi lai ton WIP / ton PART / NetRequiredQty vao dong nhu cau (NULL, NULL = tat ca nhu cau chua huy) ---- */
 IF OBJECT_ID(N'MES.usp_FVN_ComponentDemand_RefreshNet', N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentDemand_RefreshNet AS RETURN 0;');
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 ALTER PROCEDURE MES.usp_FVN_ComponentDemand_RefreshNet
     @ComponentDemandId bigint = NULL,
@@ -125,15 +107,9 @@ BEGIN
       AND h.Status <> CASE WHEN x.Outstanding = 0 THEN 'FULFILLED' WHEN x.IssuedTotal > 0 THEN 'PARTIAL' ELSE 'OPEN' END;
 END
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 
 /* ---- 3. dong nhu cau moi sinh ra (luc FIRM): tinh ngay theo ton WIP ---- */
 IF OBJECT_ID(N'MES.tr_FVN_ComponentDemandLine_NetAgainstWip', N'TR') IS NOT NULL DROP TRIGGER MES.tr_FVN_ComponentDemandLine_NetAgainstWip;
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 CREATE TRIGGER MES.tr_FVN_ComponentDemandLine_NetAgainstWip
 ON MES.FVN_ComponentDemandLine
@@ -150,9 +126,6 @@ BEGIN
     CROSS APPLY MES.fn_FVN_ComponentDemandNet(l.ComponentDemandId) n
     WHERE n.ComponentDemandLineId = l.ComponentDemandLineId;
 END
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 
 /* ---- 4. chi tiet BOM cho Control Tower: them ton WIP, da yeu cau (dang mo); tinh lai truoc khi doc ---- */
@@ -173,9 +146,6 @@ BEGIN
     WHERE h.ProductionPlanLineId = @ProductionPlanLineId
     ORDER BY l.ComponentPartNo;
 END
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 
 /* ---- 5. gui yeu cau: tinh lai theo ton WIP ngay luc gui (copy 183, them buoc RefreshNet) ---- */
@@ -236,26 +206,14 @@ BEGIN
     END CATCH
 END
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 
 /* ---- 6. du lieu hien co: tinh lai theo ton WIP ---- */
 EXEC MES.usp_FVN_ComponentDemand_RefreshNet;
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '184')
     INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
     VALUES ('184', N'Component request: nhu cau rong = BOM - ton WIP, yeu cau cap tu kho PART');
 GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
-GO
 SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '184';
-GO
-IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '183') OR OBJECT_ID(N'MES.usp_FVN_ComponentRequest_Create', N'P') IS NULL
-    THROW 54205, 'Migration 184 stopped: migration 183 is not fully applied. Apply/repair 183, then rerun 184.', 1;
 GO
