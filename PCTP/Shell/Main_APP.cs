@@ -275,7 +275,6 @@ namespace PCTP
                 SplitterWidth = 6,
                 Panel1MinSize = 220,
                 Panel2MinSize = 420,
-                SplitterDistance = 310,
                 FixedPanel = FixedPanel.Panel1,
                 IsSplitterFixed = false
             };
@@ -308,6 +307,9 @@ namespace PCTP
             _dashboardSplit.Panel2.Controls.Add(_dashboardChartLayout);
 
             panel2.Controls.Add(_dashboardSplit);
+            if (_dashboardSplit.Width >= _dashboardSplit.Panel1MinSize + _dashboardSplit.Panel2MinSize + _dashboardSplit.SplitterWidth)
+                _dashboardSplit.SplitterDistance = Math.Min(310,
+                    _dashboardSplit.Width - _dashboardSplit.Panel2MinSize - _dashboardSplit.SplitterWidth);
             Controls.Add(_worklistBar);
             Controls.Add(_controlCenter);
             _dashboardSplit.BringToFront();
