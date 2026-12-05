@@ -158,7 +158,7 @@ namespace PCTP.Shell.Widgets
             widget.Chart = new ChartControl { Dock = DockStyle.Fill };
             widget.Chart.Legend.Visibility = DefaultBoolean.False;
             widget.Chart.BorderOptions.Visibility = DefaultBoolean.False;
-            widget.Chart.ToolTipEnabled = true;
+            widget.Chart.ToolTipEnabled = DefaultBoolean.True;
 
             // KPI phía trên, biểu đồ bên dưới. Nhấn widget mở màn hình nghiệp vụ tương ứng.
             content.Controls.Add(title, 0, 0);
@@ -214,8 +214,8 @@ namespace PCTP.Shell.Widgets
                     _layout.SetColumnSpan(visibleWidgets[index].Root, columnSpan);
             }
             _layout.ResumeLayout(true);
-            _layout.Visible = index > 0;
-            _empty.Visible = index == 0;
+            _layout.Visible = visibleWidgets.Length > 0;
+            _empty.Visible = visibleWidgets.Length == 0;
             return true;
         }
 
@@ -286,7 +286,7 @@ namespace PCTP.Shell.Widgets
 
         private void LoadShipping(Widget widget)
         {
-            var rows = (_hangChoGiaoRepo.GetPending() ?? new List<PCTP.Modules.XuatKho.Models.HangChoGiao>())
+            var rows = _hangChoGiaoRepo.GetPending()
                 .OrderBy(x => x.NgayXuatKho).ToList();
             int[] buckets = new int[4];
             decimal quantity = 0;
