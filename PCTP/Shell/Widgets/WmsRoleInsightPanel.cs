@@ -419,7 +419,7 @@ namespace PCTP.Shell.Widgets
             widget.Subtitle.Text = "Tồn PART · WIP: " + wipQty.ToString("N0") +
                 " · Yêu cầu mở: " + openDemands.ToString("N0") +
                 " · Thiếu: " + shortDemands.ToString("N0");
-            BindChart(widget, "Tồn khả dụng theo khu vực", new[]
+            BindChart(widget, "Tồn theo khu vực PART / WIP", new[]
             {
                 new KeyValuePair<string, decimal>("Kho PART", partQty),
                 new KeyValuePair<string, decimal>("Kho WIP", wipQty)
