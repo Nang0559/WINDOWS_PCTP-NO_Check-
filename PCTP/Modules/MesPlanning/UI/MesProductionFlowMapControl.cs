@@ -90,6 +90,8 @@ namespace PCTP.Modules.MesPlanning.UI
             AddPill("ng", "Số lượng NG", 913, 441, 91, 26, Color.FromArgb(200, 55, 45), true);
             AddNote(913, 471, "Defect/Scrap", true, Color.FromArgb(30, 36, 46));
             AddNote(913, 486, "Phế phẩm & Lỗi", false, note);
+            AddNode("ng", "XỬ LÝ NG LINH KIỆN", 681, 474, 171, 38, Color.FromArgb(190, 65, 55));
+            AddConnector(true, 1004, 454, 1034, 454, 1034, 493, 852, 493);
 
             // Cột 4
             AddNode("complete", "COMPLETE LỆNH", 1080, 192, 175, 40, teal);
