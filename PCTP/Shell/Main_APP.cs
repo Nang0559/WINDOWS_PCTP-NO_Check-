@@ -416,10 +416,16 @@ namespace PCTP
                 _systemInfo.Update(hostname, TM_BANQR, QrHostOwnsAny);
         }
 
-        /// <summary>Chỉ nạp lại các ô trang chủ phụ thuộc Site (không chạy lại truy vấn Oracle của biểu đồ HVN / YMVN).</summary>
+        /// <summary>
+        /// Nạp lại trang chủ khi Site làm việc đổi. Biểu đồ HVN / YMVN cũng phải nạp lại: cột tồn kho và dòng máy đọc QR
+        /// phụ thuộc Site, nếu không sẽ còn số liệu của Site cũ (hoặc số 0 do lúc mở chưa chọn Site).
+        /// </summary>
         private void RefreshSiteScopedWidgets()
         {
             if (IsDisposed) return;
+            if (_dashboard != null)
+                _dashboard.Refresh();
+            RefreshSystemInfo();
             if (_dashboardBar != null)
                 _dashboardBar.Refresh();
             if (_worklistBar != null)

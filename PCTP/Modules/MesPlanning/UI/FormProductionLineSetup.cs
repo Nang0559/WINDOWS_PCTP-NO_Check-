@@ -21,7 +21,9 @@ namespace PCTP.Modules.MesPlanning.UI
     {
         private string _site;
         private const string Function = "MES.PRODUCTION_LINE_SETUP";
-        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit();
+        // Form master theo Site: mọi lệnh gọi service truyền _site tường minh và quyền kiểm theo đúng Site đó,
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit { SyncActiveSite = false };
         private FvnConsoleScreenFrame _frame;
         private readonly ProductionLineSetupService _service;
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };

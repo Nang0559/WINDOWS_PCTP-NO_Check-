@@ -49,7 +49,9 @@ namespace PCTP.Modules.IfsSync
 
         private string _site;
         private readonly SalesPartOverrideService _service;
-        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit();
+        // Form master theo Site: mọi lệnh gọi service truyền _site tường minh và quyền kiểm theo đúng Site đó,
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit { SyncActiveSite = false };
         private FvnConsoleScreenFrame _frame;
         private readonly XtraTabControl _tabs = new XtraTabControl { Dock = DockStyle.Fill };
         private readonly Page _sales = new Page { Title = "Mã bán (Sales Part)" };
