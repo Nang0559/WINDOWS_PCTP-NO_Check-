@@ -216,7 +216,7 @@ namespace PCTP.Shell.Widgets
 
         private static void SetColor(BarStaticItem item, Color color)
         {
-            item.ItemAppearance.Normal.ForeColor = color;
+            item.ItemAppearance.Normal.ForeColor = PCTP.Shell.UI.ShellTheme.Foreground();
         }
 
         private static string Display(string value)
