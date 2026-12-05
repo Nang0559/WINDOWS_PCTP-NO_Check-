@@ -101,7 +101,7 @@ BEGIN
   CONSTRAINT FK_FVN_StocktakeEvent_Header FOREIGN KEY(StocktakeId) REFERENCES MES.FVN_StocktakeHeader(StocktakeId),
   CONSTRAINT FK_FVN_StocktakeEvent_Line FOREIGN KEY(StocktakeLineId) REFERENCES MES.FVN_StocktakeLine(StocktakeLineId),
   CONSTRAINT FK_FVN_StocktakeEvent_Txn FOREIGN KEY(InventoryTransactionId) REFERENCES MES.FVN_InventoryTransaction(InventoryTransactionId),
-  CONSTRAINT CK_FVN_StocktakeEvent_Type CHECK(EventType IN('CREATED','COUNTED','SUBMITTED','REJECTED','APPROVED','POSTED','CANCELLED'))
+  CONSTRAINT CK_FVN_StocktakeEvent_Type CHECK(EventType IN('CREATED','COUNTED','SUBMITTED','REJECTED','REOPENED','APPROVED','POSTED','CANCELLED'))
  );
  CREATE INDEX IX_FVN_StocktakeEvent_Header ON MES.FVN_StocktakeEvent(StocktakeId,EventAtUtc);
 END;
@@ -250,7 +250,7 @@ BEGIN
   BEGIN ROLLBACK TRANSACTION; THROW 58443,N'Chỉ được mở lại đợt REJECTED.',1; END;
  UPDATE MES.FVN_StocktakeHeader SET Status='COUNTING',SubmittedAtUtc=NULL,SubmittedBy=NULL,RejectedAtUtc=NULL,RejectedBy=NULL,RejectionReason=NULL
  WHERE StocktakeId=@StocktakeId;
- INSERT MES.FVN_StocktakeEvent(StocktakeId,EventType,ActorCode,Reason) VALUES(@StocktakeId,'COUNTED',@ActorCode,N'Reopened: '+@Reason);
+ INSERT MES.FVN_StocktakeEvent(StocktakeId,EventType,ActorCode,Reason) VALUES(@StocktakeId,'REOPENED',@ActorCode,@Reason);
  COMMIT TRANSACTION;
 END;
 GO
@@ -263,7 +263,7 @@ BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
  IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL THROW 58450,N'ActorCode là bắt buộc.',1;
  DECLARE @Site nvarchar(30),@No nvarchar(80),@Status varchar(16),@Txn bigint,@LineId bigint,@Delta decimal(19,6),
-  @Part nvarchar(100),@LotId bigint,@Slot int,@State varchar(16),@Qty decimal(19,6),@LineNo int,@Type varchar(20);
+  @Part nvarchar(100),@LotId bigint,@Slot int,@State varchar(16),@Qty decimal(19,6),@LineNo int,@Type varchar(20),\n  @Idem nvarchar(180),@FromSlot int,@ToSlot int,@FromState varchar(16),@ToState varchar(16);
  BEGIN TRY
   BEGIN TRANSACTION;
   SELECT @Site=SiteCode,@No=StocktakeNo,@Status=Status FROM MES.FVN_StocktakeHeader WITH(UPDLOCK,HOLDLOCK) WHERE StocktakeId=@StocktakeId;
@@ -290,7 +290,7 @@ BEGIN
    SET @LineNo=CONVERT(int,@LineId % 2147483647);
    EXEC dbo.usp_FVN_PCTP_PostStockMovement
     @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@LotId,@MovementType=@Type,@Quantity=@Qty,
-    @ReferenceType='STOCKTAKE',@IdempotencyKey=CONVERT(nvarchar(180),N'STK:'+CONVERT(nvarchar(20),@StocktakeId)+N':'+CONVERT(nvarchar(20),@LineId)),
+    @ReferenceType='STOCKTAKE',@IdempotencyKey=@Idem,
     @ActorCode=@ActorCode,@InventoryTransactionId=@Txn OUTPUT,
     @FromSlotId=CASE WHEN @Delta<0 THEN @Slot ELSE NULL END,
     @ToSlotId=CASE WHEN @Delta>0 THEN @Slot ELSE NULL END,
