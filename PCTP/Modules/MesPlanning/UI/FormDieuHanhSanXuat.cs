@@ -337,6 +337,12 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Bấm ô trên sơ đồ = bấm đúng nút lệnh tương ứng (cùng quyền, cùng điều kiện trạng thái, cùng hộp xác nhận).</summary>
         private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
         {
+            // Node luôn có thể bấm để xem hướng dẫn; node chưa đủ điều kiện chỉ hiển thị lý do, không chạy lệnh.
+            if (!e.Enabled && e.Key != "select")
+            {
+                SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Node này chưa đủ điều kiện thao tác." : e.Tooltip, StatusKind.Info);
+                return;
+            }
             switch (e.Key)
             {
                 case "select": ClickCmd(_cmdSelectPlan); break;
