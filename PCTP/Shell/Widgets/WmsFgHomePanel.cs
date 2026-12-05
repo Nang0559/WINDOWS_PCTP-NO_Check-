@@ -149,33 +149,49 @@ namespace PCTP.Shell.Widgets
                 Padding = new Padding(14, 8, 8, 6)
             };
             var stripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accent };
+
+            // Dùng tọa độ/Anchor tường minh thay cho nhiều Label Dock=Top.
+            // Dock lồng nhau trong Panel đã khiến một số skin/scale DPI đẩy
+            // các Label ra ngoài vùng nhìn thấy dù vạch màu vẫn còn.
             card.Title = new Label
             {
-                Dock = DockStyle.Top, Height = 22, Text = title, ForeColor = accent,
-                Font = new Font("Tahoma", 9.5F, FontStyle.Bold)
+                Location = new Point(14, 8), Size = new Size(220, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = title, ForeColor = accent, BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 9.5F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             card.Count = new Label
             {
-                Dock = DockStyle.Top, Height = 40, Text = LoadingText, ForeColor = ShellTheme.Foreground(),
+                Location = new Point(14, 32), Size = new Size(220, 42),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = LoadingText, ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 22F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft
             };
             card.Line1 = new Label
             {
-                Dock = DockStyle.Top, Height = 18, ForeColor = ShellTheme.Foreground(),
-                Font = new Font("Tahoma", 8.5F)
+                Location = new Point(14, 78), Size = new Size(220, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             card.Line2 = new Label
             {
-                Dock = DockStyle.Top, Height = 18, ForeColor = ShellTheme.Muted(),
-                Font = new Font("Tahoma", 8.5F)
+                Location = new Point(14, 100), Size = new Size(220, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                ForeColor = ShellTheme.Muted(), BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
 
-            // Thứ tự Add ngược để Dock=Top xếp đúng: Title -> Count -> Line1 -> Line2
+            card.Root.Controls.Add(stripe);
             card.Root.Controls.Add(card.Line2);
             card.Root.Controls.Add(card.Line1);
             card.Root.Controls.Add(card.Count);
             card.Root.Controls.Add(card.Title);
-            card.Root.Controls.Add(stripe);
+            card.Title.BringToFront();
+            card.Count.BringToFront();
+            card.Line1.BringToFront();
+            card.Line2.BringToFront();
 
             foreach (Control c in new Control[] { card.Root, card.Title, card.Count, card.Line1, card.Line2, stripe })
             {
