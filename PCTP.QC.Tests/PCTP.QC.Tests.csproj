@@ -19,6 +19,8 @@
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentNgFlowBadge.cs" Link="ComponentNgFlowBadge.source.cs" />
+    <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ComponentNgCompletionPolicy.cs" Link="ComponentNgCompletionPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLineResolver.cs" Link="DeliverySessionLineResolver.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanGridEnricher.cs" Link="DeliveryScanGridEnricher.source.cs" />
@@ -208,6 +210,10 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFlowCanvasControl.cs" Link="MesFlowCanvasControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/MesControls/FvnMesConsoleChromeControls.cs" Link="FvnMesConsoleChromeControls.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/MesProductionFlowMapControl.cs" Link="MesProductionFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentNgReturnConsole.cs" Link="FormComponentNgReturnConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/XuLyHangLoi/Services/QTChungService.cs" Link="QTChungService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/193_MES_ComponentNgFlowContextAndAutoClose.sql" Link="193_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRepository.cs" Link="ComponentBomTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineNode.cs" Link="TraceTimelineNode.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentDemandReviewDialog.cs" Link="FormComponentDemandReviewDialog.source.cs" CopyToOutputDirectory="PreserveNewest" />

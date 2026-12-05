@@ -831,6 +831,8 @@ IF @result < 0 THROW 51000, 'Không lấy được khóa QC cuối Rework theo p
                 return ScanResult.Fail("Không tìm thấy yêu cầu giao bù linh kiện liên kết với phiếu này.");
             if (!info.IsFullyIssued)
                 return ScanResult.Fail($"Yêu cầu giao bù {info.RequestNo} chưa được kho cấp đủ (trạng thái {info.RequestStatus}).");
+            string notReady = ComponentNgCompletionPolicy.CheckCanComplete(info, true);
+            if (notReady != null) return ScanResult.Fail(notReady);
 
             try
             {
@@ -932,6 +934,16 @@ IF @result < 0 THROW 51000, 'Không lấy được khóa QC cuối Rework theo p
             ValidateNguoiThucHien(nguoiThucHien);
             var phieu = GetRequired(phieuXuLyId);
             if (!_workflow.CanTransition(ProcessCodeQTChung, (int)phieu.Status, (int)QTChungStatus.HoanTat)) return ScanResult.Fail($"Không thể chuyển QT Chung {phieu.Status} → {QTChungStatus.HoanTat}.");
+
+            // Linh kiện NG: MES là nguồn sự thật. Không cho hoàn tất khi còn dòng NG đang cách ly tại PART hoặc yêu cầu giao bù chưa cấp đủ.
+            if (phieu.Nguon == NguonXuLyBatThuong.LinhKienNG)
+            {
+                ComponentReplacementInfo ngInfo;
+                try { ngInfo = ComponentReplacement.Get(_reworkStockService.SiteCode, phieu.SoPhieu); }
+                catch (Exception ex) { return ScanResult.Fail("Không đọc được hồ sơ NG linh kiện: " + ex.Message); }
+                string ngNotReady = ComponentNgCompletionPolicy.CheckCanComplete(ngInfo, phieu.HuongXuLy == HuongXuLyBatThuong.ChiGiaoBu);
+                if (ngNotReady != null) return ScanResult.Fail("Không thể hoàn tất: " + ngNotReady);
+            }
 
             // Đường tắt DaDinhHuong → HoanTat chỉ hợp lệ khi Initial QC không phân bổ Rework. Chặn ở service (không chỉ ở UI)
             // để không thể hoàn tất phiếu còn nghĩa vụ xuất/giao/QC Rework và nhập lại OK/NG.

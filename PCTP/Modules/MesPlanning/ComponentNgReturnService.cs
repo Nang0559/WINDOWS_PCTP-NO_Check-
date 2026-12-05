@@ -14,6 +14,12 @@ namespace PCTP.Modules.MesPlanning
     public interface IComponentNgReturnService
     {
         DataTable Open(string siteCode, string defectTicketNo, long? productionPlanLineId, string reason);
+        /// <summary>Mở hồ sơ NG gắn lệnh / LOT sản xuất (migration 193).</summary>
+        DataTable Open(string siteCode, string defectTicketNo, long? productionPlanLineId, long? productionOrderId, long? productionLotId, string reason);
+        /// <summary>Phiếu NG theo dòng kế hoạch / lệnh (badge node NG + danh sách trong console). openOnly=true: chỉ phiếu chưa xong.</summary>
+        DataTable ListByContext(string siteCode, long? productionPlanLineId, long? productionOrderId, bool openOnly);
+        /// <summary>Tự đóng yêu cầu giao bù khi mọi thùng cấp bù đã hết WIP; trả số yêu cầu đã đóng. Không ném lỗi nghiệp vụ ra UI.</summary>
+        int AutoCloseDepletedReplacements(string siteCode);
         /// <summary>NG còn ở WIP → quarantine tại PART. Quyền riêng MES.COMPONENT_NG_RECEIVE.</summary>
         DataTable ReceiveWip(string siteCode, long ngReturnId, string handlingUnitQr, decimal quantity, int fromSlotId, int quarantineSlotId, string idempotencyKey);
         /// <summary>NG đã tiêu hao vào sản phẩm: scrap có truy vết genealogy, không trả về PART.</summary>
@@ -43,6 +49,11 @@ namespace PCTP.Modules.MesPlanning
 
         public DataTable Open(string siteCode, string defectTicketNo, long? productionPlanLineId, string reason)
         {
+            return Open(siteCode, defectTicketNo, productionPlanLineId, null, null, reason);
+        }
+
+        public DataTable Open(string siteCode, string defectTicketNo, long? productionPlanLineId, long? productionOrderId, long? productionLotId, string reason)
+        {
             siteCode = Site(siteCode);
             AuthorizationGuard.DemandActionAndScope(ReceiveFunction, "CREATE", "SITE", siteCode, siteCode);
             return Run("MES.usp_FVN_ComponentNgReturn_Open", c =>
@@ -52,7 +63,35 @@ namespace PCTP.Modules.MesPlanning
                 c.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId.HasValue ? (object)productionPlanLineId.Value : DBNull.Value;
                 c.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = Actor();
                 c.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = Nullable(reason);
+                c.Parameters.Add("@ProductionOrderId", SqlDbType.BigInt).Value = productionOrderId.HasValue && productionOrderId.Value > 0 ? (object)productionOrderId.Value : DBNull.Value;
+                c.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId.HasValue && productionLotId.Value > 0 ? (object)productionLotId.Value : DBNull.Value;
             });
+        }
+
+        public DataTable ListByContext(string siteCode, long? productionPlanLineId, long? productionOrderId, bool openOnly)
+        {
+            siteCode = Site(siteCode);
+            if (!CanReadNg() && !CanReadDemand())
+                throw new UnauthorizedAccessException("Cần quyền xem MES.COMPONENT_NG_RECEIVE hoặc MES.COMPONENT_DEMAND.");
+            AuthorizationGuard.DemandScope(CanReadNg() ? ReceiveFunction : DemandFunction, "SITE", siteCode, siteCode);
+            return Run("MES.usp_FVN_ComponentNgReturn_ListByContext", c =>
+            {
+                c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                c.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId.HasValue && productionPlanLineId.Value > 0 ? (object)productionPlanLineId.Value : DBNull.Value;
+                c.Parameters.Add("@ProductionOrderId", SqlDbType.BigInt).Value = productionOrderId.HasValue && productionOrderId.Value > 0 ? (object)productionOrderId.Value : DBNull.Value;
+                c.Parameters.Add("@OpenOnly", SqlDbType.Bit).Value = openOnly;
+            });
+        }
+
+        public int AutoCloseDepletedReplacements(string siteCode)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(DemandFunction, "CREATE", "SITE", siteCode, siteCode);
+            DataTable t = Run("MES.usp_FVN_ComponentReplacement_AutoCloseDepleted", c =>
+            {
+                c.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+            });
+            return t.Rows.Count > 0 && t.Rows[0][0] != DBNull.Value ? Convert.ToInt32(t.Rows[0][0]) : 0;
         }
 
         public DataTable ReceiveWip(string siteCode, long ngReturnId, string handlingUnitQr, decimal quantity, int fromSlotId, int quarantineSlotId, string idempotencyKey)
@@ -153,11 +192,8 @@ namespace PCTP.Modules.MesPlanning
         public DataSet Get(string siteCode, string defectTicketNo)
         {
             siteCode = Site(siteCode);
-            bool canReadNg = UserSession.Current != null && (UserSession.Current.HasPermission(ReceiveFunction, "VIEW") ||
-                UserSession.Current.HasPermission(ReceiveFunction, "CREATE") || UserSession.Current.HasPermission(ReceiveFunction, "CONFIRM") ||
-                UserSession.Current.HasPermission(ReceiveFunction, "APPROVE"));
-            bool canReadDemand = UserSession.Current != null && (UserSession.Current.HasPermission(DemandFunction, "VIEW") ||
-                UserSession.Current.HasPermission(DemandFunction, "CREATE"));
+            bool canReadNg = CanReadNg();
+            bool canReadDemand = CanReadDemand();
             if (!canReadNg && !canReadDemand)
                 throw new UnauthorizedAccessException("Cần quyền xem MES.COMPONENT_NG_RECEIVE hoặc MES.COMPONENT_DEMAND.");
             AuthorizationGuard.DemandScope(canReadNg ? ReceiveFunction : DemandFunction, "SITE", siteCode, siteCode);
@@ -170,6 +206,19 @@ namespace PCTP.Modules.MesPlanning
                 using (var a = new SqlDataAdapter(cmd)) a.Fill(ds);
                 return ds;
             }
+        }
+
+        private static bool CanReadNg()
+        {
+            return UserSession.Current != null && (UserSession.Current.HasPermission(ReceiveFunction, "VIEW") ||
+                UserSession.Current.HasPermission(ReceiveFunction, "CREATE") || UserSession.Current.HasPermission(ReceiveFunction, "CONFIRM") ||
+                UserSession.Current.HasPermission(ReceiveFunction, "APPROVE"));
+        }
+
+        private static bool CanReadDemand()
+        {
+            return UserSession.Current != null && (UserSession.Current.HasPermission(DemandFunction, "VIEW") ||
+                UserSession.Current.HasPermission(DemandFunction, "CREATE"));
         }
 
         private DataTable Run(string procedure, Action<SqlCommand> bind)

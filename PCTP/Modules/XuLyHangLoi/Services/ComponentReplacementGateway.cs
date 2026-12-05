@@ -1,23 +1,10 @@
-using System;
+﻿using System;
 using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
 
 namespace PCTP.Modules.XuLyHangLoi.Services
 {
-    /// <summary>Trạng thái yêu cầu giao bù linh kiện (MES.FVN_ComponentRequest, RequestType=REPLACEMENT) của một phiếu xử lý bất thường.</summary>
-    public sealed class ComponentReplacementInfo
-    {
-        public long NgReturnId { get; set; }
-        public string NgReturnNo { get; set; }
-        /// <summary>Null nếu chưa tạo yêu cầu giao bù.</summary>
-        public string RequestNo { get; set; }
-        /// <summary>REQUESTED | PARTIAL | ISSUED | CANCELLED; null nếu chưa có yêu cầu.</summary>
-        public string RequestStatus { get; set; }
-        public bool HasRequest { get { return !string.IsNullOrEmpty(RequestNo); } }
-        public bool IsFullyIssued { get { return string.Equals(RequestStatus, "ISSUED", StringComparison.Ordinal); } }
-    }
-
     /// <summary>Cầu nối XuLyHangLoi → MES cho linh kiện NG; chỉ đọc, quyền do QTChungService (QUALITY.RETURN) kiểm trước.</summary>
     public interface IComponentReplacementGateway
     {
@@ -33,6 +20,17 @@ namespace PCTP.Modules.XuLyHangLoi.Services
         {
             _cs = connectionString ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(_cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        // Cột mới của migration 193; tolerant để vẫn chạy được trước khi áp migration (khi đó LineCount = -1 => policy từ chối rõ ràng).
+        private static string Col(DataRow r, string name)
+        {
+            return r.Table.Columns.Contains(name) && r[name] != DBNull.Value ? Convert.ToString(r[name]) : null;
+        }
+
+        private static int IntCol(DataRow r, string name)
+        {
+            return r.Table.Columns.Contains(name) && r[name] != DBNull.Value ? Convert.ToInt32(r[name]) : -1;
         }
 
         public ComponentReplacementInfo Get(string siteCode, string defectTicketNo)
@@ -53,7 +51,10 @@ namespace PCTP.Modules.XuLyHangLoi.Services
                     NgReturnId = Convert.ToInt64(r["NgReturnId"]),
                     NgReturnNo = Convert.ToString(r["NgReturnNo"]),
                     RequestNo = r["ReplacementRequestNo"] == DBNull.Value ? null : Convert.ToString(r["ReplacementRequestNo"]),
-                    RequestStatus = r["ReplacementStatus"] == DBNull.Value ? null : Convert.ToString(r["ReplacementStatus"])
+                    RequestStatus = r["ReplacementStatus"] == DBNull.Value ? null : Convert.ToString(r["ReplacementStatus"]),
+                    NgStatus = Col(r, "NgStatus"),
+                    LineCount = IntCol(r, "LineCount"),
+                    PendingLineCount = IntCol(r, "PendingLineCount")
                 };
             }
         }

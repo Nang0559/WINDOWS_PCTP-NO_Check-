@@ -19,6 +19,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly IComponentNgReturnService _service;
         private readonly TextEdit _siteCode = new TextEdit();
         private readonly long? _planLineId;
+        private readonly long? _orderId;
+        private readonly long? _lotId;
+        private readonly ComboBoxEdit _openTickets = new ComboBoxEdit();
+        private readonly System.Collections.Generic.List<string> _openTicketNos = new System.Collections.Generic.List<string>();
+        private bool _loadingTickets;
         private readonly TextEdit _ticket = new TextEdit();
         private readonly TextEdit _reason = new TextEdit();
         private readonly TextEdit _qr = new TextEdit();
@@ -43,9 +48,12 @@ namespace PCTP.Modules.MesPlanning.UI
         private string _requestStatus;
         private bool _changed;
 
-        public FormComponentNgReturnConsole(string siteCode, long? productionPlanLineId, string defectTicketNo = null)
+        public FormComponentNgReturnConsole(string siteCode, long? productionPlanLineId, string defectTicketNo = null,
+            long? productionOrderId = null, long? productionLotId = null)
         {
             _planLineId = productionPlanLineId.HasValue && productionPlanLineId.Value > 0 ? productionPlanLineId : null;
+            _orderId = productionOrderId.HasValue && productionOrderId.Value > 0 ? productionOrderId : null;
+            _lotId = productionLotId.HasValue && productionLotId.Value > 0 ? productionLotId : null;
             _service = new ComponentNgReturnService();
             Text = "MES - Xử lý linh kiện NG / cách ly PART / giao bù";
             StartPosition = FormStartPosition.CenterParent;
@@ -55,6 +63,32 @@ namespace PCTP.Modules.MesPlanning.UI
             _siteCode.Text = siteCode ?? string.Empty;
             _ticket.Text = defectTicketNo ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(defectTicketNo) && !string.IsNullOrWhiteSpace(siteCode)) LoadTicket();
+            else LoadContextTickets();
+        }
+
+        /// <summary>Liệt kê phiếu NG đang mở của dòng kế hoạch / lệnh đang chọn để người dùng chọn thay vì nhập tay mã phiếu.</summary>
+        private void LoadContextTickets()
+        {
+            _openTicketNos.Clear();
+            _openTickets.Properties.Items.Clear();
+            if ((!_planLineId.HasValue && !_orderId.HasValue) || string.IsNullOrWhiteSpace(_siteCode.Text)) return;
+            try
+            {
+                _loadingTickets = true;
+                DataTable t = _service.ListByContext(CurrentSite(), _planLineId, _orderId, true);
+                foreach (DataRow r in t.Rows)
+                {
+                    _openTicketNos.Add(Convert.ToString(r["DefectTicketNo"]));
+                    _openTickets.Properties.Items.Add(Convert.ToString(r["DefectTicketNo"]) + " | " + Convert.ToString(r["NgReturnNo"]) +
+                        " | " + Convert.ToString(r["NgStatus"]) + " | còn " + Convert.ToString(r["PendingLineCount"]) + " dòng chờ xử lý" +
+                        (r["ReplacementStatus"] == DBNull.Value ? string.Empty : " | giao bù " + Convert.ToString(r["ReplacementStatus"])));
+                }
+                _status.Text = t.Rows.Count == 0
+                    ? "Lệnh này chưa có phiếu NG linh kiện đang mở. Nhập mã phiếu xử lý bất thường rồi bấm MỞ / TẢI PHIẾU để tạo hồ sơ NG gắn với lệnh/LOT."
+                    : "Lệnh này có " + t.Rows.Count + " phiếu NG linh kiện đang mở; chọn ở ô \"Phiếu NG đang mở\".";
+            }
+            catch (Exception ex) { _status.Text = "Không tải được danh sách phiếu NG theo lệnh: " + ex.GetBaseException().Message; }
+            finally { _loadingTickets = false; }
         }
 
         private void BuildUi()
@@ -87,7 +121,19 @@ namespace PCTP.Modules.MesPlanning.UI
                 Dock = DockStyle.Fill
             };
             info.Appearance.ForeColor = Color.DarkSlateBlue;
-            header.Controls.Add(info, 0, 1); header.SetColumnSpan(info, 6);
+            header.Controls.Add(info, 0, 1); header.SetColumnSpan(info, 4);
+            _openTickets.Dock = DockStyle.Fill;
+            _openTickets.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _openTickets.Properties.NullValuePrompt = "Phiếu NG đang mở của lệnh";
+            _openTickets.SelectedIndexChanged += (s, e) =>
+            {
+                if (_loadingTickets) return;
+                int i = _openTickets.SelectedIndex;
+                if (i < 0 || i >= _openTicketNos.Count) return;
+                _ticket.Text = _openTicketNos[i];
+                Safe(LoadTicket);
+            };
+            header.Controls.Add(_openTickets, 4, 1); header.SetColumnSpan(_openTickets, 2);
 
             _grid.Dock = DockStyle.Fill; _grid.MainView = _view; _grid.ViewCollection.Add(_view);
             _view.GridControl = _grid; _view.OptionsBehavior.Editable = false; _view.OptionsView.ShowGroupPanel = false;
@@ -169,9 +215,10 @@ namespace PCTP.Modules.MesPlanning.UI
             DataSet ds = _service.Get(site,ticket);
             if (ds.Tables.Count == 0 || ds.Tables[0].Rows.Count == 0)
             {
-                var created = _service.Open(site,ticket,_planLineId,_reason.Text);
+                var created = _service.Open(site,ticket,_planLineId,_orderId,_lotId,_reason.Text);
                 _ngReturnId = Convert.ToInt64(created.Rows[0]["NgReturnId"]);
                 _changed = true;
+                LoadContextTickets();
             }
             LoadTicket();
         }

@@ -119,6 +119,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private const int ContextPanelHeight = 176;
         private const int FlowMapMinHeight = 300;
 
+        private IComponentNgReturnService _ngService;
+        private ComponentNgBadge _ngBadge = new ComponentNgBadge();
+        private string _ngBadgeKey = string.Empty;
+        private IComponentNgReturnService NgService { get { return _ngService ?? (_ngService = new ComponentNgReturnService()); } }
         private static readonly Color Green = Color.FromArgb(34, 139, 84);
         private static readonly Color Red = Color.FromArgb(192, 57, 43);
         private static readonly Color Blue = Color.FromArgb(0, 102, 204);
@@ -365,7 +369,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 case "consume":
                     _tabs.SelectedTabPage = _tabConsume;
                     break;
-                case "ng":
+                case "ngreturn":
                     OpenComponentNgReturnClick(this, EventArgs.Empty);
                     break;
             }
@@ -382,6 +386,81 @@ namespace PCTP.Modules.MesPlanning.UI
             FlowNodeVisual visual = done ? FlowNodeVisual.Done : current ? FlowNodeVisual.Current
                 : enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled;
             _flowMap.SetNode(key, visual, enabled, cmd == null ? null : cmd.Button.ToolTip);
+            // Badge theo trạng thái thật: ✓ = bước đã xong, II = đang tạm dừng; node khác giữ biểu tượng "i".
+            if (done) _flowMap.SetNodeAlert(key, "\u2713", Green);
+            else if (current) _flowMap.SetNodeAlert(key, "II", Orange);
+            else _flowMap.SetNodeAlert(key, string.Empty, Blue);
+        }
+
+        private static Color NgBadgeColor(ComponentNgBadgeLevel level)
+        {
+            switch (level)
+            {
+                case ComponentNgBadgeLevel.Alert: return Red;
+                case ComponentNgBadgeLevel.Warn: return Orange;
+                default: return Blue;
+            }
+        }
+
+        /// <summary>Tải số phiếu NG đang mở của dòng kế hoạch / lệnh ở luồng nền rồi cập nhật badge node NG. Không gọi từ ApplyOrderState để tránh vòng lặp.</summary>
+        private void RefreshNgBadge()
+        {
+            long planLine, orderId;
+            long.TryParse(_planLineId.Text.Trim(), out planLine);
+            long.TryParse(_orderId.Text.Trim(), out orderId);
+            bool allowed = UserSession.Current != null &&
+                (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                 UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
+            string site = allowed && (planLine > 0 || orderId > 0) ? ResolveSite() : null;
+            string key = site == null ? string.Empty : site + "|" + planLine + "|" + orderId;
+            _ngBadgeKey = key;
+            if (key.Length == 0)
+            {
+                _ngBadge = new ComponentNgBadge();
+                ApplyOrderState();
+                return;
+            }
+            long? plan = planLine > 0 ? (long?)planLine : null;
+            long? order = orderId > 0 ? (long?)orderId : null;
+            Task.Run(() =>
+            {
+                try { return Tuple.Create(NgService.ListByContext(site, plan, order, true), (Exception)null); }
+                catch (Exception ex) { return Tuple.Create((DataTable)null, ex); }
+            }).ContinueWith(task =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke((Action)(() =>
+                {
+                    if (!string.Equals(key, _ngBadgeKey, StringComparison.Ordinal)) return;   // đã chuyển sang dòng khác
+                    if (task.Result.Item2 != null)
+                        _ngBadge = new ComponentNgBadge { Level = ComponentNgBadgeLevel.Warn, Text = "?",
+                            Tooltip = "Không tải được NG linh kiện: " + task.Result.Item2.GetBaseException().Message };
+                    else
+                    {
+                        var states = new List<ComponentNgTicketState>();
+                        foreach (DataRow r in task.Result.Item1.Rows)
+                            states.Add(new ComponentNgTicketState
+                            {
+                                LineCount = r["LineCount"] == DBNull.Value ? 0 : Convert.ToInt32(r["LineCount"]),
+                                PendingLineCount = r["PendingLineCount"] == DBNull.Value ? 0 : Convert.ToInt32(r["PendingLineCount"]),
+                                ReplacementStatus = r["ReplacementStatus"] == DBNull.Value ? null : Convert.ToString(r["ReplacementStatus"])
+                            });
+                        _ngBadge = ComponentNgFlowBadge.Evaluate(states);
+                    }
+                    ApplyOrderState();
+                }));
+            });
+        }
+
+        /// <summary>Tự đóng yêu cầu giao bù đã dùng hết (best-effort; thiếu quyền hoặc chưa có migration 193 thì bỏ qua, không làm hỏng thao tác tiêu hao).</summary>
+        private void TryAutoCloseReplacements()
+        {
+            try
+            {
+                string site = ResolveSite();
+                if (!string.IsNullOrWhiteSpace(site)) NgService.AutoCloseDepletedReplacements(site);
+            }
+            catch (Exception) { }
         }
 
         private void UpdateFlowMap(bool hasPlan, bool hasOrder, int s)
@@ -401,9 +480,11 @@ namespace PCTP.Modules.MesPlanning.UI
             bool canHandleNg = hasOrder && UserSession.Current != null &&
                 (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
                  UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
-            _flowMap.SetNode("ng", canHandleNg ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canHandleNg,
-                canHandleNg ? "Mở hồ sơ NG linh kiện: cách ly PART, scrap genealogy và giao bù riêng." :
-                "Cần lệnh sản xuất và quyền xem xử lý NG linh kiện.");
+            string ngTip = canHandleNg ? "Mở hồ sơ NG linh kiện: cách ly PART, scrap genealogy và giao bù riêng." :
+                "Cần lệnh sản xuất và quyền xem xử lý NG linh kiện.";
+            if (canHandleNg && _ngBadge.Tooltip.Length > 0) ngTip += "\n" + _ngBadge.Tooltip;
+            _flowMap.SetNode("ngreturn", canHandleNg ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canHandleNg, ngTip);
+            _flowMap.SetNodeAlert("ngreturn", canHandleNg ? _ngBadge.Text : string.Empty, NgBadgeColor(_ngBadge.Level));
             MapNode("start", _cmdStart, live && s >= 20, false);
             MapNode("pause", _cmdPause, false, s == 30);
             MapNode("resume", _cmdResume, false, false);
@@ -1121,6 +1202,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             finally { _syncing = false; }
             SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
+            RefreshNgBadge();
         }
 
         private void ConfigureWorkColumns()
@@ -1191,6 +1273,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             finally { _syncing = false; }
             RefreshOrderState();
+            RefreshNgBadge();
         }
 
         private static string Str(DataRow row, string column)
@@ -1550,8 +1633,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 long planLine;
                 long? planLineId = long.TryParse(_planLineId.Text.Trim(), out planLine) && planLine > 0
                     ? (long?)planLine : null;
-                using (var form = new FormComponentNgReturnConsole(site, planLineId))
+                long orderId, lotId;
+                long? orderCtx = long.TryParse(_orderId.Text.Trim(), out orderId) && orderId > 0 ? (long?)orderId : null;
+                long? lotCtx = long.TryParse(_lotId.Text.Trim(), out lotId) && lotId > 0 ? (long?)lotId : null;
+                using (var form = new FormComponentNgReturnConsole(site, planLineId, null, orderCtx, lotCtx))
                     form.ShowDialog(this);
+                RefreshNgBadge();
             }
             catch (Exception ex)
             {
@@ -1572,6 +1659,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _componentLotId.Focus();
                 if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("Đã gửi tiêu hao nhưng không nhận được kết quả tồn thùng để đối chiếu.");
+                TryAutoCloseReplacements();
+                RefreshNgBadge();
                 return "Đã ghi nhận tiêu hao theo đúng thùng QR. Còn tại Slot này: " +
                     (result.Columns.Contains("WipRemainingAtSlotQty") ? Convert.ToDecimal(result.Rows[0]["WipRemainingAtSlotQty"]).ToString("N3") : "?") +
                     " | Tổng còn tại WIP: " +
