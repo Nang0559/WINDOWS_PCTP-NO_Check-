@@ -392,6 +392,14 @@ namespace PCTP
                 ["menuDieuChinhTonKhoLot"] = "WAREHOUSE.STOCK_ADJUST",
                 ["menuHangChoGiao"] = "SHIPPING.DISPATCH",
                 ["menuIfsMasterDataSync"] = "MASTERDATA.IFS_SYNC",
+                // Các mục trước đây không có trong bản đồ nên luôn hiện dù tài khoản không có quyền (chỉ bị chặn khi bấm).
+                // Mã chức năng khớp với chức năng mà handler của chính mục đó kiểm khi mở.
+                ["menuHandlingUnitPacking"] = "SHIPPING.FG_TOWER",
+                ["menuSalesPartInventoryVariant"] = "MES.IFS_MAP_CENTER",
+                ["menuSalesPartManagement"] = "MES.SALES_PART_OVERRIDE",
+                ["menuMaBoPhan4"] = "MES.SITE_DEPARTMENT_LINE",
+                ["menuMaChuyen5Va3"] = "MES.SITE_DEPARTMENT_LINE",
+                ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
                 ["menuTachLot"] = "LOT.SPLIT",
                 ["menuGhepLotThuCong"] = "LOT.MERGE",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
@@ -418,6 +426,32 @@ namespace PCTP
                 ["E_Tracuulotno"] = "REPORT.TRACEABILITY",
                 ["E_TKTK"] = "REPORT.STOCK_HISTORY"
             };
+
+        /// <summary>
+        /// Mục dùng dữ liệu RIÊNG của nhà máy (handler gọi <c>ResolveDocumentSite</c>). Tài khoản không có Site nào trong phạm vi
+        /// quyền thì không mở được mục này, nên ẩn khỏi menu thay vì hiện rồi báo lỗi khi bấm. Mục dùng chung
+        /// (Khai báo Site, Đồng bộ IFS, quản trị, đổi mật khẩu, đăng xuất) không nằm ở đây.
+        /// </summary>
+        private static readonly HashSet<string> SiteScopedMenuItems =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "menuPhieuDatHangLinhKienUi", "menuQuyCachDongGoi", "menuHandlingUnitPacking", "menuSlotMesLocation",
+                "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
+                "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
+                "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4"
+            };
+
+        /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>
+        private static bool IsAccountMenuItem(AccordionControlElement element)
+        {
+            string name = element == null ? null : element.Name;
+            return string.Equals(name, "menuChangePassword", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "menuSignOut", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Số Site tài khoản được cấp (hợp theo mọi chức năng có VIEW) lúc đăng nhập; -1 khi chưa biết / không đọc được.</summary>
+        private int _accountSiteCount = -1;
 
         private AccordionControlElement CreateMenuItem(string name, string text, EventHandler onClick)
         {
@@ -490,13 +524,24 @@ namespace PCTP
             else if (MenuFunctionMap.TryGetValue(item.Name ?? string.Empty, out functionCode))
                 item.Visible = UserSession.Current != null && UserSession.Current.HasPermission(functionCode, "VIEW");
 
+            // Tài khoản không có Site nào trong phạm vi quyền: mục dùng dữ liệu riêng nhà máy không thể mở được.
+            if (_accountSiteCount == 0 && SiteScopedMenuItems.Contains(item.Name ?? string.Empty))
+                item.Visible = false;
+
             if (item.Elements.Count > 0)
             {
                 foreach (AccordionControlElement child in item.Elements)
                     ApplyAuthorizationElement(child);
-                // Groups we own disappear when the user may open nothing inside them.
+                // Groups we own disappear when the user may open nothing inside them. "Sơ đồ chức năng" chỉ là lối vào các mục
+                // khác của module nên không tự giữ nhóm; mục đổi mật khẩu / đăng xuất giữ nhóm nhưng không giữ "Sơ đồ chức năng".
                 if (AutoHiddenGroups.Contains(item.Name ?? string.Empty))
-                    item.Visible = item.Elements.Cast<AccordionControlElement>().Any(child => child.Visible && !IsFlowItem(child));
+                {
+                    var children = item.Elements.Cast<AccordionControlElement>().ToList();
+                    bool hasBusinessItem = children.Any(child => child.Visible && !IsFlowItem(child) && !IsAccountMenuItem(child));
+                    foreach (AccordionControlElement flow in children.Where(IsFlowItem))
+                        flow.Visible = hasBusinessItem;
+                    item.Visible = children.Any(child => child.Visible && !IsFlowItem(child));
+                }
             }
         }
 
@@ -1271,6 +1316,7 @@ namespace PCTP
             ActiveSiteStore.ChangeGuard = null;   // gỡ chốt của phiên trước trước khi Clear
             ActiveSiteStore.Clear();
             ActiveSiteStore.Resolver = null;
+            _accountSiteCount = -1;
             try
             {
                 var session = UserSession.Current;
@@ -1278,6 +1324,7 @@ namespace PCTP
                 // Site làm việc không gắn với một màn hình: lấy hợp các Site tài khoản được cấp ở MỌI chức năng mà nó có quyền xem
                 // (trước đây chỉ xét WAREHOUSE.STOCK_VIEW nên tài khoản chỉ được cấp Giao hàng / MES bị coi là chưa có Site nào).
                 var sites = DocumentSiteResolver.CandidatesAcrossFunctions(session, LoadActiveSites);
+                _accountSiteCount = sites.Count;   // menu ẩn các mục dữ liệu riêng nhà máy khi tài khoản không có Site nào
                 if (sites.Count == 1)
                 {
                     ActiveSiteStore.Set(sites[0]);
