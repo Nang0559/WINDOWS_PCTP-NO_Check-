@@ -233,7 +233,7 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartManagement", "⑧ Mã bán / Mã khách IFS (Sales Part, Cross Reference)", OpenSalesPartManagement));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
-            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site MES (cho phép / tạm ngưng)", OpenKhaiBaoSite));
             // Thứ tự khai báo dữ liệu gốc (mỗi bước chỉ chọn mã đã khai báo ở bước trước): ① → ② → ③ → ④.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaBoPhan4", "① Work Center IFS ↔ mã bộ phận 4 ký tự (LOT)", OpenMaBoPhan4));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaChuyen5Va3", "② Mã chuyền 5 ký tự ↔ 3 ký tự (LOT)", OpenMaChuyen5Va3));
@@ -260,7 +260,7 @@ namespace PCTP
             // Quy tắc mã Lô nghiệp vụ (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; cấu trúc LotNo nội bộ được quản trị riêng bên dưới.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotNoLayout", "Cấu trúc LOT nội bộ (Layout / Gear / Plant)", OpenLotNoLayoutAdmin));
-            _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện MES", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
             accordionControlElement20.Elements.Remove(acrImageControl);
@@ -325,7 +325,7 @@ namespace PCTP
             if (element == null || !element.Visible || !_menuActions.TryGetValue(itemName, out action))
             {
                 XtraMessageBox.Show(this, "Bạn không có quyền truy cập chức năng này.",
-                    "PCTP - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "MES - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             action(element, EventArgs.Empty);   // handler của CreateMenuItem tự kiểm quyền VIEW lần nữa
@@ -788,7 +788,7 @@ namespace PCTP
                     var current = UserSession.Current;
                     auth.ChangePassword(current, dialog.CurrentPassword, dialog.NewPassword);
                     UserSession.SignIn(auth.Authenticate(current.UserName, dialog.NewPassword));
-                    XtraMessageBox.Show(this, "Đã cập nhật mật khẩu.", "PCTP",
+                    XtraMessageBox.Show(this, "Đã cập nhật mật khẩu.", "MES",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
@@ -801,7 +801,7 @@ namespace PCTP
 
         private void OpenSignOut(object sender, EventArgs e)
         {
-            if (XtraMessageBox.Show(this, "Bạn muốn đăng xuất khỏi PCTP?", "Đăng xuất",
+            if (XtraMessageBox.Show(this, "Bạn muốn đăng xuất khỏi MES?", "Đăng xuất",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             UserSession.SignOut();
             Application.Restart();
@@ -1128,7 +1128,7 @@ namespace PCTP
                 this,
                 () => new PCTP.Modules.IfsSync.FormSiteSetup(),
                 "SiteSetup"),
-                "Khai báo Site PCTP");
+                "Khai báo Site MES");
         }
 
         /// <summary>Liên kết Work Center IFS với bộ phận PCTP của Site; SQL chặn khi lệch chuyền IFS với mapping. Quyền MES.SITE_DEPARTMENT_LINE (VIEW/EDIT + SITE).</summary>
