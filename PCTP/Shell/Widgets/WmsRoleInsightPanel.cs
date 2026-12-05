@@ -279,7 +279,7 @@ namespace PCTP.Shell.Widgets
             {
                 ChartHitInfo hit = widget.Chart.CalcHitInfo(e.Location);
                 if (hit != null && hit.SeriesPoint != null)
-                    ShowChartDetail(widget, hit.SeriesPoint.Argument);
+                    ShowChartDetail(widget, Convert.ToString(hit.SeriesPoint.Argument));
             };
             widget.Chart.MouseDoubleClick += delegate { OpenWidget(widget); };
         }
@@ -423,8 +423,18 @@ namespace PCTP.Shell.Widgets
                 int age = Math.Max(0, (int)(today - row.NgayXuatKho.Date).TotalDays);
                 buckets[AgeBucket(age)]++;
             }
-            widget.DetailRows = ToShippingTable(rows);
-            widget.DetailCategoryColumn = null;
+            DataTable shippingDetails = new DataTable("PendingShipping");
+            shippingDetails.Columns.Add("Id", typeof(int));
+            shippingDetails.Columns.Add("MaHang", typeof(string));
+            shippingDetails.Columns.Add("LotGoc", typeof(string));
+            shippingDetails.Columns.Add("SoLuong", typeof(int));
+            shippingDetails.Columns.Add("NgayXuatKho", typeof(DateTime));
+            shippingDetails.Columns.Add("TrangThai", typeof(string));
+            foreach (var item in rows)
+                shippingDetails.Rows.Add(item.Id, item.MaHang ?? string.Empty, item.LotGoc ?? string.Empty,
+                    item.SoLuong, item.NgayXuatKho, item.TrangThai.ToString());
+            widget.DetailRows = shippingDetails;
+            widget.DetailCategoryColumn = "NgayXuatKho";
             widget.Value.Text = rows.Count.ToString("N0");
             widget.Subtitle.Text = "Lệnh chờ giao · Tổng số lượng: " + quantity.ToString("N0");
             BindChart(widget, "Thời gian chờ", new[]
@@ -507,7 +517,7 @@ namespace PCTP.Shell.Widgets
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
             ComponentFlowSnapshot snapshot = _componentFlowService.GetSnapshot(siteCode, _filterFrom, _filterTo);
             widget.DetailRows = snapshot == null || snapshot.Grid == null ? null : snapshot.Grid.Copy();
-            widget.DetailCategoryColumn = "FlowStage";
+            widget.DetailCategoryColumn = null;
             DataRow summary = snapshot == null ? null : snapshot.Summary;
             if (summary == null)
             {
@@ -579,20 +589,6 @@ namespace PCTP.Shell.Widgets
             if (label == "2–3 ngày") return 1;
             if (label == "4–7 ngày") return 2;
             return 3;
-        }
-
-        private static DataTable ToShippingTable(IEnumerable<PCTP.Modules.XuatKho.Models.HangChoGiao> rows)
-        {
-            DataTable table = new DataTable("PendingShipping");
-            table.Columns.Add("Id", typeof(int));
-            table.Columns.Add("MaHang", typeof(string));
-            table.Columns.Add("LotGoc", typeof(string));
-            table.Columns.Add("SoLuong", typeof(int));
-            table.Columns.Add("NgayXuatKho", typeof(DateTime));
-            table.Columns.Add("TrangThai", typeof(string));
-            foreach (var item in rows)
-                table.Rows.Add(item.Id, item.MaHang ?? string.Empty, item.LotGoc ?? string.Empty, item.SoLuong, item.NgayXuatKho, item.TrangThai.ToString());
-            return table;
         }
 
         private bool InDateRange(DateTime value)
