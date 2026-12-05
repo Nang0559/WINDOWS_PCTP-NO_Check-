@@ -29,7 +29,7 @@ namespace PCTP.Shell.Widgets
     /// đọc đơn hàng từ IFS, vốn thuộc hệ thống cũ). Mỗi tab chỉ xuất hiện (và chỉ truy vấn) khi tài khoản có quyền VIEW tương ứng:
     ///   Hàng chờ giao        -> SHIPPING.DISPATCH     (FVN_HangChoGiao đang chờ, lâu nhất lên đầu)
     ///   Phiếu chờ nhập       -> WAREHOUSE.RECEIPT     (LOT sản xuất chưa nhập đủ kho)
-    ///   Tồn kho &amp; đối chiếu -> WAREHOUSE.STOCK_VIEW  (tồn theo nơi chứa + các LOT lệch đối chiếu A0)
+    ///   Tồn FG theo vị trí -> WAREHOUSE.STOCK_VIEW (MES.InventoryBalance theo LocationNo / StockState)
     ///   QC &amp; hàng lỗi       -> QUALITY.RETURN        (phiếu xử lý bất thường theo bước đang chờ)
     /// Bấm đúp một dòng để mở đúng màn hình xử lý. Lưới và biểu đồ dùng màu của skin DevExpress nên đổi theme là đổi theo.
     /// Panel chỉ đọc và điều hướng; kiểm tra nghiệp vụ vẫn nằm ở module service.
