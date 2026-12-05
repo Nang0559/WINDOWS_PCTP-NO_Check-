@@ -206,7 +206,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                     return;
 
-                AuthorizationGuard.DemandActionAndScope("MES.PRODUCTION_LINE_SETUP", "UPDATE", "SITE", _site, _site);
+                AuthorizationGuard.DemandActionAndScope("MES.PRODUCTION_LINE_SETUP", "CREATE", "SITE", _site, _site);
                 Run("MES.usp_FVN_ProductionPartTrackingPolicy_Deactivate", cmd =>
                 {
                     cmd.Parameters.Add("@TrackingPolicyId", SqlDbType.BigInt).Value = policyId;
