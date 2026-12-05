@@ -44,7 +44,6 @@ namespace PCTP.Shell.Composition
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
-                MesProductionFlowComposition.Create(),
                 openNhapKho,
                 openHangChoGiao);
         }
@@ -80,6 +79,7 @@ namespace PCTP.Shell.Composition
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
+                MesProductionFlowComposition.Create(),
                 openNhapKho,
                 openHangChoGiao,
                 openTonKho);
