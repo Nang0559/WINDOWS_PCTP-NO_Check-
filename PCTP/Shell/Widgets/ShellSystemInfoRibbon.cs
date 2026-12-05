@@ -21,11 +21,18 @@ namespace PCTP.Shell.Widgets
         private readonly BarStaticItem _hostItem;
         private readonly BarStaticItem _qrItem;
         private readonly BarStaticItem _databaseItem;
+        private readonly BarSubItem _accountMenu;
+        private readonly BarButtonItem _accountAdminItem;
+        private readonly BarButtonItem _changePasswordItem;
+        private readonly BarButtonItem _signOutItem;
 
-        internal ShellSystemInfoRibbon(RibbonControl ribbon, RibbonPage page)
+        internal ShellSystemInfoRibbon(RibbonControl ribbon, RibbonPage page, Action openAccountAdmin, Action changePassword, Action signOut)
         {
             if (ribbon == null) throw new ArgumentNullException("ribbon");
             if (page == null) throw new ArgumentNullException("page");
+            if (openAccountAdmin == null) throw new ArgumentNullException("openAccountAdmin");
+            if (changePassword == null) throw new ArgumentNullException("changePassword");
+            if (signOut == null) throw new ArgumentNullException("signOut");
 
             RibbonPageGroup group = new RibbonPageGroup("Hệ thống");
             group.Name = "ribbonPageGroupSystemInfo";
@@ -34,6 +41,14 @@ namespace PCTP.Shell.Widgets
             _hostItem = CreateItem(ribbon, group, "Máy này: ...");
             _qrItem = CreateItem(ribbon, group, "Máy bắn QR: ...");
             _databaseItem = CreateItem(ribbon, group, "Database: ...");
+
+            _accountMenu = new BarSubItem { Caption = "Tài khoản", Name = "barSubItemSystemAccount" };
+            _accountMenu.RibbonStyle = RibbonItemStyles.Large;
+            _accountMenu.Hint = "Quản trị tài khoản, đổi mật khẩu và đăng xuất.";
+            _accountAdminItem = CreateActionItem(ribbon, _accountMenu, "Quản trị tài khoản & phân quyền", "barSystemAccountAdmin", openAccountAdmin);
+            _changePasswordItem = CreateActionItem(ribbon, _accountMenu, "Đổi mật khẩu", "barSystemChangePassword", changePassword);
+            _signOutItem = CreateActionItem(ribbon, _accountMenu, "Đăng xuất", "barSystemSignOut", signOut);
+            group.ItemLinks.Add(_accountMenu);
 
             page.Groups.Add(group);
             ApplyIcons();
@@ -48,6 +63,10 @@ namespace PCTP.Shell.Widgets
             SetIcon(_hostItem, PCTP.Shell.UI.ShellTheme.Monitor);
             SetIcon(_qrItem, PCTP.Shell.UI.ShellTheme.Qr);
             SetIcon(_databaseItem, PCTP.Shell.UI.ShellTheme.Database);
+            _accountMenu.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.User);
+            _accountAdminItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.ShieldCheck);
+            _changePasswordItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.Gear);
+            _signOutItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.Dispatch);
         }
 
         private static void SetIcon(BarStaticItem item, string pathData)
@@ -201,6 +220,15 @@ namespace PCTP.Shell.Widgets
 
             color = LiveColor;
             return "LIVE";
+        }
+
+        private static BarButtonItem CreateActionItem(RibbonControl ribbon, BarSubItem parent, string caption, string name, Action action)
+        {
+            BarButtonItem item = new BarButtonItem { Caption = caption, Name = name };
+            item.ItemClick += (s, e) => action();
+            ribbon.Items.Add(item);
+            parent.ItemLinks.Add(item);
+            return item;
         }
 
         private static BarStaticItem CreateItem(RibbonControl ribbon, RibbonPageGroup group, string caption)
