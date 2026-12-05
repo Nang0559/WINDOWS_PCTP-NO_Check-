@@ -38,6 +38,8 @@ namespace PCTP.Shell.Widgets
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
+        private readonly TableLayoutPanel _rootLayout = new TableLayoutPanel();
+        private readonly PanelControl _chartHost = new PanelControl();
         private readonly FlowLayoutPanel _layout = new FlowLayoutPanel();
         private readonly PanelControl _filterBar = new PanelControl();
         private readonly DateTimePicker _fromDate = new DateTimePicker();
@@ -95,15 +97,25 @@ namespace PCTP.Shell.Widgets
 
         private void BuildUi()
         {
-            _empty.Dock = DockStyle.Fill;
-            _empty.AutoSizeMode = LabelAutoSizeMode.None;
-            _empty.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
-            _empty.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-            _empty.Appearance.Options.UseTextOptions = true;
-            _empty.Text = "Chưa có widget thống kê phù hợp với quyền được cấp.";
-            _empty.Visible = false;
-
             BuildFilterBar();
+
+            // Root uses explicit rows: the filter bar always owns its 52px band and
+            // cannot be covered by the chart FlowLayoutPanel or by a sibling toolbar.
+            _rootLayout.Dock = DockStyle.Fill;
+            _rootLayout.Margin = Padding.Empty;
+            _rootLayout.Padding = Padding.Empty;
+            _rootLayout.ColumnCount = 1;
+            _rootLayout.RowCount = 2;
+            _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            _rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _filterBar.Dock = DockStyle.Fill;
+            _filterBar.Height = 52;
+            _filterBar.Margin = Padding.Empty;
+
+            _chartHost.Dock = DockStyle.Fill;
+            _chartHost.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
+            _chartHost.Margin = Padding.Empty;
             _layout.Dock = DockStyle.Fill;
             _layout.Padding = new Padding(8, 8, 18, 8);
             _layout.Margin = Padding.Empty;
@@ -112,9 +124,18 @@ namespace PCTP.Shell.Widgets
             _layout.FlowDirection = FlowDirection.LeftToRight;
             _layout.HorizontalScroll.Enabled = false;
             _layout.HorizontalScroll.Visible = false;
+            _layout.AutoScrollPosition = Point.Empty;
             _layout.VerticalScroll.Enabled = true;
             _layout.VerticalScroll.Visible = true;
             _layout.Resize += (s, e) => ResizeWidgets();
+
+            _empty.Dock = DockStyle.Fill;
+            _empty.AutoSizeMode = LabelAutoSizeMode.None;
+            _empty.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+            _empty.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            _empty.Appearance.Options.UseTextOptions = true;
+            _empty.Text = "Chưa có widget thống kê phù hợp với quyền được cấp.";
+            _empty.Visible = false;
 
             _widgets.Add(CreateWidget("SHIPPING.DISPATCH", "GIAO HÀNG", _openHangChoGiao));
             _widgets.Add(CreateWidget("WAREHOUSE.RECEIPT", "NHẬP KHO", _openNhapKho));
@@ -127,20 +148,19 @@ namespace PCTP.Shell.Widgets
                 delegate { new FormMesProductionControlTower().ShowDialog(this); }));
 
             foreach (Widget widget in _widgets)
-            {
                 BuildWidget(widget);
-            }
 
-            Controls.Add(_layout);
-            Controls.Add(_empty);
-            Controls.Add(_filterBar);
-            _filterBar.BringToFront();
+            _chartHost.Controls.Add(_layout);
+            _chartHost.Controls.Add(_empty);
+            _rootLayout.Controls.Add(_filterBar, 0, 0);
+            _rootLayout.Controls.Add(_chartHost, 0, 1);
+            Controls.Add(_rootLayout);
         }
 
         private void BuildFilterBar()
         {
-            _filterBar.Dock = DockStyle.Top;
-            _filterBar.Height = 48;
+            _filterBar.Dock = DockStyle.Fill;
+            _filterBar.Height = 52;
             _filterBar.Padding = new Padding(8, 5, 8, 5);
             _siteLabel.AutoSizeMode = LabelAutoSizeMode.None;
             _siteLabel.Text = "Site: " + (AppSettingsSiteContext.Default.SiteCode ?? "Chưa chọn");
@@ -309,6 +329,7 @@ namespace PCTP.Shell.Widgets
                 _layout.Controls.Add(widget.Root);
 
             _layout.ResumeLayout(true);
+            _layout.AutoScrollPosition = Point.Empty;
             _layout.Visible = visibleWidgets.Length > 0;
             _empty.Visible = visibleWidgets.Length == 0;
             ResizeWidgets();
@@ -325,7 +346,7 @@ namespace PCTP.Shell.Widgets
             // Reserve room for the FlowLayoutPanel vertical scrollbar and card margins.
             // Never force a 420px minimum when the window is narrower: that caused
             // the first widget/plot to be clipped horizontally on smaller work areas.
-            int available = Math.Max(0, _layout.ClientSize.Width - _layout.Padding.Horizontal
+            int available = Math.Max(340, _layout.ClientSize.Width - _layout.Padding.Horizontal
                 - SystemInformation.VerticalScrollBarWidth - 24);
             int columns = available >= 900 ? 2 : 1;
             int width = columns == 2 ? (available - 24) / 2 : Math.Max(340, available - 12);
@@ -336,6 +357,7 @@ namespace PCTP.Shell.Widgets
                 widget.Root.Width = width;
                 widget.Root.Height = 390;
             }
+            _layout.PerformLayout();
         }
 
         private void OpenWidget(Widget widget)
