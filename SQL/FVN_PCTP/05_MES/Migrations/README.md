@@ -1328,3 +1328,7 @@ Rollback: `Rollback/190_ROLLBACK.sql`, then `Rollback/189_ROLLBACK.sql`; `Rollba
 
 Apply after 190 in FVN_PCTP. `MES.usp_FVN_ComponentDemandReview_Open` returns one extra trailing column, `VirtualParentPartNos` (distinct virtual parents, comma separated, NULL when consumed at product level or for demand generated before 189). Nothing else in the review changes. Rollback: `Rollback/191_ROLLBACK.sql`.
 
+
+### Migration 194 - MAKE/BUY from IFS Accounting Group
+
+Apply after 193 in FVN_PCTP. Adds `MES.FVN_ProductionAccountingGroupConfig` (AccountingGroup -> BUY/PART or MAKE/WIP|FG, seeded with the 7 IFS groups, editable) and `MES.vw_FVN_ComponentPartClassification`; `usp_FVN_GenerateComponentDemand` treats a part whose Accounting Group is configured MAKE as a semi-finished part (leaves the PART request list). Demand already generated is NOT recomputed: cancel and regenerate the plan line. Run `Diagnostics/ComponentPartClassification.sql` first. Rollback: `Rollback/194_ROLLBACK.sql`.

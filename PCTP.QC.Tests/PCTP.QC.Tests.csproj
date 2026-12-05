@@ -220,6 +220,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/187_MES_ComponentDemandReviewAndTrackingPolicy.sql" Link="187_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/190_MES_OrderMaterialFromDemandExpansion.sql" Link="190_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/191_MES_ComponentDemandReviewVirtualParent.sql" Link="191_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/194_MES_ComponentDemandAccountingGroupClassification.sql" Link="194_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFgFlowMapControl.cs" Link="MesFgFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgControlTower.cs" Link="FormMesFgControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgFlowConsole.cs" Link="FormMesFgFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />

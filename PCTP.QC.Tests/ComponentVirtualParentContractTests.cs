@@ -51,6 +51,7 @@ namespace PCTP.QC.Tests
         [InlineData("187_migration.source.sql")]
         [InlineData("190_migration.source.sql")]
         [InlineData("191_migration.source.sql")]
+        [InlineData("194_migration.source.sql")]
         public void MigrationSqlStringLiteralsAndCommentsAreBalanced(string fixture)
         {
             // A stray apostrophe inside an EXEC(N'...') body (e.g. "controller's" in a comment) ends the literal and the whole batch fails to parse.
