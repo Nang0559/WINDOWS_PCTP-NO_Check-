@@ -241,6 +241,7 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoChuyenSanXuat", "④ Khai báo chuyền sản xuất theo Site", OpenKhaiBaoChuyenSanXuat));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoCaSanXuat", "④a Khai báo Ca sản xuất & Gear (đồng bộ Bravo)", OpenKhaiBaoCaSanXuat));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaHangTheoChuyen", "④b Mã hàng theo chuyền (IFS Production Line by Part)", OpenMaHangTheoChuyen));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuChinhSachTheoDoiBtp", "④c Chính sách theo dõi bán thành phẩm (TRACKED / VIRTUAL / NO_TRACK)", OpenChinhSachTheoDoiBtp));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse: Map Kho PCTP ↔ Kho IFS + Location IFS", OpenWarehouseIfsMap));
             // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseAreaSetup", "⑤b Khu vực (Area): gán Kho vào PART / WIP / FG", OpenWarehouseAreaSetup));
@@ -375,6 +376,7 @@ namespace PCTP
                 ["menuNhanLinhKien"] = "WAREHOUSE.COMPONENT_RECEIPT",
                 ["menuUploadKeHoachSanXuat"] = "MES.PLAN_UPLOAD",
                 ["menuKhaiBaoChuyenSanXuat"] = "MES.PRODUCTION_LINE_SETUP",
+                ["menuChinhSachTheoDoiBtp"] = "MES.PRODUCTION_LINE_SETUP",
                 ["menuKhaiBaoCaSanXuat"] = "MES.PRODUCTION_SHIFT_SETUP",
                 ["menuKhaiBaoSite"] = "MES.SITE_SETUP",
                 ["menuLienKetWorkCenter"] = "MES.SITE_DEPARTMENT_LINE",
@@ -1000,6 +1002,19 @@ namespace PCTP
                     () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site),
                     "ProductionLineSetup:" + site);
             }, "Khai báo chuyền sản xuất");
+        }
+
+        /// <summary>Chính sách theo dõi bán thành phẩm theo Site/Chuyền/Công đoạn/Mã (TRACKED = theo dõi tại WIP; VIRTUAL = không theo dõi, bung BOM xuống linh kiện; NO_TRACK = kho chủ động cấp). Dùng quyền MES.PRODUCTION_LINE_SETUP.</summary>
+        private void OpenChinhSachTheoDoiBtp(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_LINE_SETUP");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormProductionPartTrackingPolicy(site),
+                    "ProductionPartTrackingPolicy:" + site);
+            }, "Chính sách theo dõi bán thành phẩm");
         }
 
         /// <summary>Ca sản xuất theo Site (MES.FVN_ProductionShift, nguồn Bravo B20Shift) và Gear dùng chung (dbo.FVN_Gear, nguồn Bravo B20Gear). Ca cần có trước khi upload kế hoạch sản xuất. Quyền MES.PRODUCTION_SHIFT_SETUP (Site) và MES.GEAR_SETUP.</summary>
