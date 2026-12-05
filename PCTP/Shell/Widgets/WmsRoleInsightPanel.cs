@@ -174,6 +174,9 @@ namespace PCTP.Shell.Widgets
             widget.Chart.Legend.Visibility = DefaultBoolean.False;
             widget.Chart.BorderOptions.Visibility = DefaultBoolean.False;
             widget.Chart.ToolTipEnabled = DefaultBoolean.True;
+            // Keep the complete plot area visible inside the widget. The chart's own
+            // horizontal scrollbar was shrinking the plot and hiding the first categories.
+            widget.Chart.Padding = new Padding(8, 4, 8, 12);
 
             // KPI phía trên, biểu đồ bên dưới. Nhấn widget mở màn hình nghiệp vụ tương ứng.
             content.Controls.Add(title, 0, 0);
@@ -181,8 +184,8 @@ namespace PCTP.Shell.Widgets
             content.Controls.Add(widget.Subtitle, 0, 2);
             content.Controls.Add(widget.Chart, 0, 3);
             widget.Root.Controls.Add(content);
-            widget.Root.MinimumSize = new Size(420, 320);
-            widget.Root.Size = new Size(560, 360);
+            widget.Root.MinimumSize = new Size(340, 360);
+            widget.Root.Size = new Size(560, 390);
 
             foreach (Control control in new Control[] { widget.Root, content, title, widget.Value, widget.Subtitle, widget.Chart })
             {
@@ -230,15 +233,19 @@ namespace PCTP.Shell.Widgets
         private void ResizeWidgets()
         {
             if (_layout == null || _layout.IsDisposed) return;
-            int available = Math.Max(0, _layout.ClientSize.Width - _layout.Padding.Horizontal - 28);
+            // Reserve room for the FlowLayoutPanel vertical scrollbar and card margins.
+            // Never force a 420px minimum when the window is narrower: that caused
+            // the first widget/plot to be clipped horizontally on smaller work areas.
+            int available = Math.Max(0, _layout.ClientSize.Width - _layout.Padding.Horizontal
+                - SystemInformation.VerticalScrollBarWidth - 24);
             int columns = available >= 900 ? 2 : 1;
-            int width = columns == 2 ? (available - 16) / 2 : Math.Max(420, available);
-            width = Math.Max(420, width);
+            int width = columns == 2 ? (available - 24) / 2 : Math.Max(340, available - 12);
+            width = Math.Max(340, width);
             foreach (Widget widget in _widgets)
             {
                 if (widget.Root == null || widget.Root.IsDisposed) continue;
                 widget.Root.Width = width;
-                widget.Root.Height = 350;
+                widget.Root.Height = 390;
             }
         }
 
@@ -485,19 +492,22 @@ namespace PCTP.Shell.Widgets
             if (diagram != null)
             {
                 diagram.Rotated = true;
-                diagram.EnableAxisXZooming = true;
-                diagram.EnableAxisYZooming = true;
-                diagram.EnableAxisXScrolling = true;
-                diagram.EnableAxisYScrolling = true;
-                diagram.ZoomingOptions.UseMouseWheel = true;
-                diagram.ZoomingOptions.UseKeyboard = true;
-                diagram.ZoomingOptions.UseKeyboardWithMouse = true;
-                diagram.ScrollingOptions.UseMouse = true;
-                diagram.ScrollingOptions.UseKeyboard = true;
-                diagram.ScrollingOptions.UseScrollBars = true;
+                // Dashboard widgets must fit their full data range without an embedded
+                // scrollbar. ScrollingOptions.UseScrollBars=true previously reserved
+                // a strip inside the chart and clipped the plot/category labels.
+                diagram.EnableAxisXZooming = false;
+                diagram.EnableAxisYZooming = false;
+                diagram.EnableAxisXScrolling = false;
+                diagram.EnableAxisYScrolling = false;
+                diagram.ScrollingOptions.UseScrollBars = false;
+                diagram.AxisX.VisualRange.Auto = true;
+                diagram.AxisX.WholeRange.Auto = true;
+                diagram.AxisY.VisualRange.Auto = true;
+                diagram.AxisY.WholeRange.Auto = true;
                 diagram.AxisX.GridLines.Visible = false;
                 diagram.AxisY.GridLines.Visible = true;
-                diagram.AxisY.Label.TextPattern = "{V:n0}";
+                diagram.AxisY.Label.TextPattern = "{A}";
+                diagram.AxisX.Label.TextPattern = "{V:n0}";
             }
         }
 
