@@ -24,7 +24,9 @@ namespace PCTP.Modules.MesPlanning.UI
     public sealed class FormMesFgFlowConsole : XtraForm
     {
         private readonly IFgFlowService _service;
-        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false };
         private readonly LookUpEdit _customerFilter = new LookUpEdit();
         private readonly Panel _body = new Panel { BackColor = FvnConsoleTheme.Background };
         private Control _contextPanel;

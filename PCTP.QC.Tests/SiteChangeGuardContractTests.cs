@@ -61,4 +61,30 @@ public sealed class SiteChangeGuardContractTests
         Assert.True(refresh.Success);
         Assert.Contains("_dashboard.Refresh();", refresh.Value);
     }
+
+    // Các form MesPlanning truyền Site tường minh cho service (AuthorizationGuard.DemandScope(function, "SITE", site, site)),
+    // không đọc ISiteContext: đổi ô Site ở đây không được ghi vào Site làm việc của phiên.
+    [Theory]
+    [InlineData("sitesync/FormDieuHanhSanXuat.cs", "_siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormChungTuKhoLinhKien.cs", "_site = new FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormYeuCauVaXuatLinhKien.cs", "_site = new FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormTruyXuatLinhKien.cs", "_site = new FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormProductionPlanWorkflow.cs", "_site = new FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/ProductionPlanTargetPanel.cs", "_site = new FvnSiteLookupEdit { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormMesFgControlTower.cs", "_filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormMesComponentControlTower.cs", "_filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormMesFgFlowConsole.cs", "_filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false }")]
+    [InlineData("sitesync/FormMesProductionControlTower.cs", "new PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl { SyncActiveSite = false }")]
+    public void ExplicitSiteMesForms_DoNotWriteTheirSiteBoxIntoTheSessionSite(string file, string expected)
+    {
+        Assert.Contains(expected, Read(file));
+    }
+
+    [Fact]
+    public void SiteDateRangeFilter_ExposesSyncActiveSite_ToItsInnerLookup()
+    {
+        string src = Read("sitesync/FvnSiteDateRangeFilterControl.cs");
+        Assert.Contains("public bool SyncActiveSite", src);
+        Assert.Contains("_site.SyncActiveSite = value;", src);
+    }
 }

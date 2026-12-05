@@ -21,8 +21,10 @@ namespace PCTP.Modules.MesPlanning.UI
     public sealed class FormMesProductionControlTower : XtraForm
     {
         private readonly IProductionFlowService _service;
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
         private readonly PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl _filters =
-            new PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl();
+            new PCTP.Shared.MesControls.FvnSiteDateRangeFilterControl { SyncActiveSite = false };
         private readonly PCTP.Shared.MesControls.FvnDepartmentTaskGridControl _taskGrid =
             new PCTP.Shared.MesControls.FvnDepartmentTaskGridControl();
         private readonly LabelControl _details = new LabelControl();

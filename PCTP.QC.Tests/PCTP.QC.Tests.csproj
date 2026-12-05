@@ -318,6 +318,17 @@
     <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Helpers/FormWindowManager.cs" Link="FormWindowManager.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.cs" Link="Main_APP.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="sitesync/FormDieuHanhSanXuat.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="sitesync/FormChungTuKhoLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormYeuCauVaXuatLinhKien.cs" Link="sitesync/FormYeuCauVaXuatLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormTruyXuatLinhKien.cs" Link="sitesync/FormTruyXuatLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionPlanWorkflow.cs" Link="sitesync/FormProductionPlanWorkflow.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/ProductionPlanTargetPanel.cs" Link="sitesync/ProductionPlanTargetPanel.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgControlTower.cs" Link="sitesync/FormMesFgControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesComponentControlTower.cs" Link="sitesync/FormMesComponentControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgFlowConsole.cs" Link="sitesync/FormMesFgFlowConsole.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesProductionControlTower.cs" Link="sitesync/FormMesProductionControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/MesControls/FvnSiteDateRangeFilterControl.cs" Link="sitesync/FvnSiteDateRangeFilterControl.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Navigation/ModuleFlowCatalog.cs" Link="ModuleFlowCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/091_SEC_SiteAccessAdministration.sql" Link="091_SiteAccess.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/SecurityAdministrationRepository.cs" Link="SecurityAdministrationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

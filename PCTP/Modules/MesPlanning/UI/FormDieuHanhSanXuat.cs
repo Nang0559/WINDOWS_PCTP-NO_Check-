@@ -58,7 +58,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly GridControl _work = new GridControl();
         private readonly GridView _workView = new GridView();
         private readonly SimpleButton _refreshWork = new SimpleButton();
-        private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false };
         private bool _siteLoaded;
         private readonly List<Cmd> _orderCmds = new List<Cmd>();
         private Cmd _cmdSelectPlan, _cmdCreateOrder, _cmdRelease, _cmdCreateLot, _cmdStart,

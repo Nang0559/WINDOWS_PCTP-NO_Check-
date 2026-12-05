@@ -25,7 +25,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly GridControl _lines = new GridControl();
         private readonly GridView _voucherView;
         private readonly GridView _lineView;
-        private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit { SyncActiveSite = false };
         private readonly ComboBoxEdit _type = new ComboBoxEdit();
         private readonly ComboBoxEdit _status = new ComboBoxEdit();
         private FvnConsoleScreenFrame _frame;
