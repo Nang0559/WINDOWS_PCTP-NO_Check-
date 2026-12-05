@@ -17,7 +17,7 @@ namespace PCTP.Modules.MesPlanning.UI
     public sealed class FormComponentNgReturnConsole : XtraForm
     {
         private readonly IComponentNgReturnService _service;
-        private readonly string _site;
+        private readonly TextEdit _siteCode = new TextEdit();
         private readonly long? _planLineId;
         private readonly TextEdit _ticket = new TextEdit();
         private readonly TextEdit _reason = new TextEdit();
@@ -43,7 +43,6 @@ namespace PCTP.Modules.MesPlanning.UI
 
         public FormComponentNgReturnConsole(string siteCode, long? productionPlanLineId, string defectTicketNo = null)
         {
-            _site = Required(siteCode, "SiteCode");
             _planLineId = productionPlanLineId.HasValue && productionPlanLineId.Value > 0 ? productionPlanLineId : null;
             _service = new ComponentNgReturnService();
             Text = "MES - Xử lý linh kiện NG / cách ly PART / giao bù";
@@ -51,8 +50,9 @@ namespace PCTP.Modules.MesPlanning.UI
             Size = new Size(1320, 820);
             MinimumSize = new Size(1100, 700);
             BuildUi();
+            _siteCode.Text = siteCode ?? string.Empty;
             _ticket.Text = defectTicketNo ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(defectTicketNo)) LoadTicket();
+            if (!string.IsNullOrWhiteSpace(defectTicketNo) && !string.IsNullOrWhiteSpace(siteCode)) LoadTicket();
         }
 
         private void BuildUi()
@@ -76,7 +76,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _reason.Dock = DockStyle.Fill; _reason.Properties.NullValuePrompt = "Mô tả nguyên nhân / hiện tượng"; header.Controls.Add(_reason, 3, 0);
             var open = new SimpleButton { Text = "MỞ / TẢI PHIẾU", Dock = DockStyle.Fill };
             open.Click += (s, e) => Safe(OpenOrLoadTicket); header.Controls.Add(open, 4, 0);
-            header.Controls.Add(new LabelControl { Text = "Site: " + _site, Dock = DockStyle.Fill }, 5, 0);
+            _siteCode.Dock = DockStyle.Fill;
+            _siteCode.Properties.NullValuePrompt = "SiteCode (SWARM / VN2W / VN4W)";
+            header.Controls.Add(_siteCode, 5, 0);
             var info = new LabelControl
             {
                 Text = "NG còn ở WIP → quarantine tại PART | NG đã tiêu hao → SCRAP có genealogy, không hoàn tồn | Giao bù = ComponentRequest REPLACEMENT riêng",
@@ -161,10 +163,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private void OpenOrLoadTicket()
         {
             string ticket = Required(_ticket.Text,"Mã phiếu xử lý bất thường");
-            DataSet ds = _service.Get(_site,ticket);
+            string site = CurrentSite();
+            DataSet ds = _service.Get(site,ticket);
             if (ds.Tables.Count == 0 || ds.Tables[0].Rows.Count == 0)
             {
-                var created = _service.Open(_site,ticket,_planLineId,_reason.Text);
+                var created = _service.Open(site,ticket,_planLineId,_reason.Text);
                 _ngReturnId = Convert.ToInt64(created.Rows[0]["NgReturnId"]);
             }
             LoadTicket();
@@ -172,7 +175,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void LoadTicket()
         {
-            DataSet ds = _service.Get(_site,Required(_ticket.Text,"Mã phiếu xử lý bất thường"));
+            DataSet ds = _service.Get(CurrentSite(),Required(_ticket.Text,"Mã phiếu xử lý bất thường"));
             if (ds.Tables.Count == 0 || ds.Tables[0].Rows.Count == 0)
             {
                 _ngReturnId = 0; _componentRequestId = 0; _grid.DataSource = null;
@@ -200,7 +203,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ReceiveWip()
         {
             EnsureTicket();
-            _service.ReceiveWip(_site,_ngReturnId,Required(_qr.Text,"QR thùng"),Decimal(_qty.Text,"Số lượng"),
+            _service.ReceiveWip(CurrentSite(),_ngReturnId,Required(_qr.Text,"QR thùng"),Decimal(_qty.Text,"Số lượng"),
                 Int(_fromSlot.Text,"Slot WIP"),Int(_quarantineSlot.Text,"Slot quarantine"),Guid.NewGuid().ToString("N"));
             LoadTicket();
         }
@@ -208,7 +211,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ScrapConsumed()
         {
             EnsureTicket();
-            _service.ScrapConsumed(_site,_ngReturnId,Long(_consumeEvent.Text,"ConsumeEventId"),
+            _service.ScrapConsumed(CurrentSite(),_ngReturnId,Long(_consumeEvent.Text,"ConsumeEventId"),
                 Decimal(_issueQty.Text,"Số lượng NG"),Required(_note.Text,"Lý do scrap"));
             LoadTicket();
         }
@@ -220,7 +223,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (row == null) throw new InvalidOperationException("Chọn dòng NG trong danh sách.");
             int? slot = string.Equals(Convert.ToString(_disposition.EditValue),"RELEASE",StringComparison.Ordinal)
                 ? (int?)Int(_disposeSlot.Text,"Slot PART nhận lại") : null;
-            _service.Dispose(_site,Convert.ToInt64(row["NgReturnLineId"]),Convert.ToString(_disposition.EditValue),
+            _service.Dispose(CurrentSite(),Convert.ToInt64(row["NgReturnLineId"]),Convert.ToString(_disposition.EditValue),
                 slot,Required(_note.Text,"Lý do xử lý"),Guid.NewGuid().ToString("N"));
             LoadTicket();
         }
@@ -228,7 +231,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void CreateReplacement()
         {
             EnsureTicket();
-            DataTable result = _service.CreateReplacement(_site,_ngReturnId,null,_note.Text);
+            DataTable result = _service.CreateReplacement(CurrentSite(),_ngReturnId,null,_note.Text);
             if (result.Rows.Count > 0)
             {
                 _componentRequestId = Convert.ToInt64(result.Rows[0]["ComponentRequestId"]);
@@ -240,7 +243,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void IssueReplacement()
         {
             long requestId = Long(_replacementId.Text,"ComponentRequestId");
-            _service.IssueReplacement(_site,requestId,Required(_issueQr.Text,"QR thùng"),
+            _service.IssueReplacement(CurrentSite(),requestId,Required(_issueQr.Text,"QR thùng"),
                 Int(_issueFrom.Text,"Slot PART"),Int(_issueTo.Text,"Slot WIP"),
                 Decimal(_qty.Text,"Số lượng"),Guid.NewGuid().ToString("N"));
             LoadTicket();
@@ -249,8 +252,13 @@ namespace PCTP.Modules.MesPlanning.UI
         private void CloseReplacement()
         {
             long requestId = Long(_replacementId.Text,"ComponentRequestId");
-            _service.CloseReplacement(_site,requestId);
+            _service.CloseReplacement(CurrentSite(),requestId);
             LoadTicket();
+        }
+
+        private string CurrentSite()
+        {
+            return Required(_siteCode.Text, "SiteCode");
         }
 
         private void EnsureTicket()
