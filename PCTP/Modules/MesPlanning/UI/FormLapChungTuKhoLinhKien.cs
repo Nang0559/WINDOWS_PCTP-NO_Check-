@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
     /// Lập và ghi nhận MỘT chứng từ kho linh kiện tự khai báo (migration 196).
-    /// Luồng: chọn loại + lý do → thêm dòng (NO_TRACK: chọn từ danh sách mã NO_TRACK theo BOM của dòng kế hoạch Firm;
+    /// Luồng: chọn loại + lý do → thêm dòng (NO_TRACK: danh sách mã NO_TRACK theo BOM của dòng kế hoạch Firm hiện sẵn trên lưới, chọn dòng rồi tạo chứng từ;
     /// cấp bổ sung / trả thừa: nhập mã + SL dự kiến) → QUÉT QR THÙNG (FVN-HU:...) → tồn kho được ghi NGAY cho từng thùng →
     /// ghi chú giao bù cho dòng chưa đủ → IN chứng từ có chữ ký (chỉ in được sau khi đã có thao tác ghi nhận).
     /// </summary>
@@ -40,6 +40,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _scan = new TextEdit();
         private readonly SimpleButton _create = new SimpleButton();
         private readonly SimpleButton _pickNoTrack = new SimpleButton();
+        private readonly SimpleButton _reloadNoTrack = new SimpleButton();
         private readonly SimpleButton _addLine = new SimpleButton();
         private readonly SimpleButton _removeLine = new SimpleButton();
         private readonly SimpleButton _lineNote = new SimpleButton();
@@ -121,12 +122,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 FvnConsoleScreen.Caption("Ghi chú"), _note);
 
             FvnConsoleScreen.StyleButton(_create, "TẠO CHỨNG TỪ", 140, (s, e) => Guard(CreateClick), CanPost);
-            FvnConsoleScreen.StyleButton(_pickNoTrack, "CHỌN MÃ NO_TRACK…", 180, (s, e) => Guard(PickNoTrackClick), CanPost);
+            FvnConsoleScreen.StyleButton(_pickNoTrack, "TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN", 280, (s, e) => Guard(PickNoTrackClick), CanPost);
+            FvnConsoleScreen.StyleButton(_reloadNoTrack, "TẢI LẠI DANH SÁCH", 160, (s, e) => Guard(RefreshNoTrackPreview));
             FvnConsoleScreen.StyleButton(_addLine, "THÊM DÒNG", 110, (s, e) => Guard(AddLineClick), CanPost);
             FvnConsoleScreen.StyleButton(_removeLine, "XÓA DÒNG", 100, (s, e) => Guard(RemoveLineClick), CanPost);
             FvnConsoleScreen.StyleButton(_lineNote, "GHI CHÚ GIAO BÙ", 150, (s, e) => Guard(LineNoteClick), CanPost);
             FvnConsoleScreen.StyleButton(_print, "IN CHỨNG TỪ", 120, (s, e) => Guard(PrintClick));
-            var row2 = FvnConsoleScreen.CreateFilterCard(_create, _pickNoTrack, _addLine, _removeLine, _lineNote, _print);
+            var row2 = FvnConsoleScreen.CreateFilterCard(_create, _pickNoTrack, _reloadNoTrack, _addLine, _removeLine, _lineNote, _print);
 
             _slot.Width = 380;
             _slot.Properties.NullText = string.Empty;
@@ -188,7 +190,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _note.Enabled = !exists;
             _create.Enabled = post && !exists && !noTrack;
             _pickNoTrack.Enabled = post && !exists && noTrack;
-            _pickNoTrack.Visible = noTrack;
+            _pickNoTrack.Visible = noTrack && !exists;
+            _reloadNoTrack.Visible = noTrack && !exists;
+            _reloadNoTrack.Enabled = noTrack && !exists;
             _create.Visible = !noTrack || exists;
             _addLine.Enabled = post && exists && !noTrack;
             _removeLine.Enabled = post && exists;
@@ -203,9 +207,10 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _frame.SetRuntime("Site " + _site, true);
                 if (!post) SetStatus("Tài khoản chưa có quyền ghi nhận xuất / trả linh kiện (MES.COMPONENT_ISSUE · CONFIRM): chỉ xem và in.", true);
-                else if (!exists && noTrack) SetStatus("Nhập lý do rồi bấm CHỌN MÃ NO_TRACK… để chọn dòng kế hoạch Firm và các linh kiện NO_TRACK theo BOM cần cấp.", false);
+                else if (!exists && noTrack) SetStatus("Chọn một dòng trên lưới (mã NO_TRACK theo BOM của dòng kế hoạch Firm), nhập lý do rồi bấm TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN.", false);
                 else if (!exists) SetStatus("Chọn loại, nhập lý do rồi TẠO CHỨNG TỪ; sau đó THÊM DÒNG và quét thùng.", false);
             }
+            if (!exists) RefreshNoTrackPreview();
         }
 
         private void SetStatus(string text, bool warning)
@@ -322,10 +327,14 @@ namespace PCTP.Modules.MesPlanning.UI
 
         // ───────────────────────────── Tạo chứng từ / dòng ─────────────────────────────
 
-        private string RequireReason()
+        private string RequireReason(bool focus = false)
         {
             string reason = (_reason.Text ?? string.Empty).Trim();
-            if (reason.Length == 0) throw new InvalidOperationException("Nhập lý do lập chứng từ.");
+            if (reason.Length == 0)
+            {
+                if (focus) _reason.Focus();
+                throw new InvalidOperationException("Nhập lý do lập chứng từ.");
+            }
             return reason;
         }
 
@@ -348,18 +357,55 @@ namespace PCTP.Modules.MesPlanning.UI
             SetStatus("Đã tạo chứng từ " + _voucherNo + ". Bấm THÊM DÒNG (mã + SL dự kiến) rồi quét thùng.", false);
         }
 
+        private static readonly Dictionary<string, string> NoTrackCaptions = new Dictionary<string, string>
+        {
+            { "PlanNo", "Kế hoạch" }, { "ProductionDate", "Ngày SX" }, { "ShiftCode", "Ca" }, { "ProductionLineCode", "Chuyền" },
+            { "ProductPartNo", "Mã thành phẩm" }, { "ProductPlannedQty", "SL kế hoạch" }, { "ComponentPartNo", "Linh kiện NO_TRACK" },
+            { "PartDescription", "Mô tả" }, { "ParentPartNo", "Bán thành phẩm cha" }, { "PathText", "Đường BOM" },
+            { "RequiredQty", "SL theo BOM" }, { "NetRequiredQty", "SL cần (net)" }, { "IssuedQty", "Đã cấp" },
+            { "OutstandingQty", "Còn phải cấp" }, { "UomCode", "ĐVT" }, { "PartAvailableQty", "Tồn PART khả dụng" }
+        };
+
+        /// <summary>Chưa có chứng từ: loại NO_TRACK hiện sẵn các mã NO_TRACK còn phải cấp trên lưới chính (không cần mở hộp thoại).</summary>
+        private void RefreshNoTrackPreview()
+        {
+            if (_voucherId > 0) return;
+            if (_voucherType != WarehouseVoucherRules.NoTrackIssue)
+            {
+                _linesGrid.DataSource = null;
+                return;
+            }
+            try
+            {
+                DataTable data = _repo.ListNoTrackRequirements(_site, null, null);
+                _linesGrid.DataSource = data;
+                Captions(_linesView, NoTrackCaptions, "ProductionPlanLineId", "ComponentDemandId", "ComponentDemandLineId");
+                if (data.Rows.Count == 0)
+                    SetStatus("Không có linh kiện NO_TRACK nào còn phải cấp tại Site " + _site +
+                        ": nhu cầu của dòng kế hoạch Firm chưa sinh, đã cấp đủ, hoặc mã chưa khai báo NO_TRACK (chính sách còn hiệu lực).", true);
+                else
+                    SetStatus("Có " + data.Rows.Count + " linh kiện NO_TRACK còn phải cấp. Chọn một dòng, nhập lý do rồi bấm TẠO CHỨNG TỪ TỪ DÒNG ĐANG CHỌN (lấy toàn bộ linh kiện còn thiếu của dòng kế hoạch đó).", false);
+            }
+            catch (Exception ex)
+            {
+                _linesGrid.DataSource = null;
+                SetStatus("Không tải được danh sách mã NO_TRACK: " + ex.Message, true);
+            }
+        }
+
         private void PickNoTrackClick()
         {
             RequirePost();
-            string reason = RequireReason();
-            DataTable picked;
-            long planLineId;
-            using (var picker = new FormChonYeuCauNoTrack(_repo, _site))
-            {
-                if (picker.ShowDialog(this) != DialogResult.OK) return;
-                picked = picker.PickedRows;
-                planLineId = picker.PickedPlanLineId;
-            }
+            DataRow focus = _linesView.GetFocusedDataRow();
+            long planLineId = Lng(focus, "ProductionPlanLineId");
+            if (planLineId <= 0) throw new InvalidOperationException("Chọn một dòng linh kiện NO_TRACK trên lưới trước.");
+            DataTable all = _linesGrid.DataSource as DataTable;
+            if (all == null) throw new InvalidOperationException("Danh sách mã NO_TRACK chưa được tải. Bấm TẢI LẠI DANH SÁCH.");
+            DataTable picked = all.Clone();
+            foreach (DataRow r in all.Rows)
+                if (Lng(r, "ProductionPlanLineId") == planLineId && Dec(r, "OutstandingQty") > 0M) picked.ImportRow(r);
+            if (picked.Rows.Count == 0) throw new InvalidOperationException("Dòng kế hoạch này không còn linh kiện NO_TRACK phải cấp.");
+            string reason = RequireReason(true);
             AdoptCreated(_repo.Create(_site, WarehouseVoucherRules.NoTrackIssue, planLineId, reason, _receiver.Text, _note.Text, Actor));
             var failed = new List<string>();
             int added = 0;
@@ -658,103 +704,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             ReloadAll();
-        }
-    }
-
-    /// <summary>
-    /// Chọn dòng kế hoạch Firm có linh kiện NO_TRACK còn phải cấp (usp_FVN_WhVoucher_ListNoTrackRequirements).
-    /// Mỗi dòng lưới = một linh kiện NO_TRACK theo BOM của thành phẩm; chọn một dòng kế hoạch sẽ lấy toàn bộ linh kiện NO_TRACK còn thiếu của dòng đó.
-    /// </summary>
-    internal sealed class FormChonYeuCauNoTrack : XtraForm
-    {
-        private readonly IWarehouseVoucherRepository _repo;
-        private readonly string _site;
-        private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view;
-        private readonly Label _hint = new Label();
-
-        public long PickedPlanLineId { get; private set; }
-        public DataTable PickedRows { get; private set; }
-
-        public FormChonYeuCauNoTrack(IWarehouseVoucherRepository repo, string siteCode)
-        {
-            _repo = repo;
-            _site = siteCode;
-            _view = new GridView(_grid);
-            Text = "Chọn mã NO_TRACK cần cấp - Site " + siteCode;
-            StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(1250, 640);
-            MinimumSize = new Size(900, 480);
-
-            FvnConsoleScreen.StyleGrid(_grid, _view);
-            _grid.DoubleClick += (s, e) => Pick();
-            var ok = new SimpleButton();
-            FvnConsoleScreen.StyleButton(ok, "CHỌN DÒNG KẾ HOẠCH NÀY", 220, (s, e) => Pick());
-            var cancel = new SimpleButton();
-            FvnConsoleScreen.StyleButton(cancel, "ĐÓNG", 100, (s, e) => DialogResult = DialogResult.Cancel);
-            _hint.Dock = DockStyle.Fill;
-            _hint.TextAlign = ContentAlignment.MiddleLeft;
-            _hint.Text = "Mỗi dòng là một linh kiện NO_TRACK theo BOM của dòng kế hoạch Firm; chọn một dòng rồi bấm CHỌN để lấy toàn bộ linh kiện NO_TRACK còn thiếu của dòng kế hoạch đó.";
-
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8, 7, 8, 0), BackColor = Color.White };
-            bottom.Controls.Add(ok);
-            bottom.Controls.Add(cancel);
-            var top = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(8, 0, 8, 0), BackColor = Color.White };
-            top.Controls.Add(_hint);
-            Controls.Add(_grid);
-            Controls.Add(bottom);
-            Controls.Add(top);
-            Load += (s, e) => LoadData();
-        }
-
-        private static long Lng(DataRow r, string c)
-        {
-            return r == null || !r.Table.Columns.Contains(c) || r[c] == DBNull.Value ? 0 : Convert.ToInt64(r[c]);
-        }
-
-        private void LoadData()
-        {
-            try
-            {
-                DataTable data = _repo.ListNoTrackRequirements(_site, null, null);
-                _grid.DataSource = data;
-                _view.PopulateColumns();
-                var captions = new Dictionary<string, string>
-                {
-                    { "PlanNo", "Kế hoạch" }, { "ProductionDate", "Ngày SX" }, { "ShiftCode", "Ca" }, { "ProductionLineCode", "Chuyền" },
-                    { "ProductPartNo", "Mã thành phẩm" }, { "ProductPlannedQty", "SL kế hoạch" }, { "ComponentPartNo", "Linh kiện NO_TRACK" },
-                    { "PartDescription", "Mô tả" }, { "ParentPartNo", "Bán thành phẩm cha" }, { "PathText", "Đường BOM" },
-                    { "RequiredQty", "SL theo BOM" }, { "NetRequiredQty", "SL cần (net)" }, { "IssuedQty", "Đã cấp" },
-                    { "OutstandingQty", "Còn phải cấp" }, { "UomCode", "ĐVT" }, { "PartAvailableQty", "Tồn PART khả dụng" }
-                };
-                foreach (KeyValuePair<string, string> c in captions)
-                    if (_view.Columns[c.Key] != null) _view.Columns[c.Key].Caption = c.Value;
-                foreach (string h in new[] { "ProductionPlanLineId", "ComponentDemandId", "ComponentDemandLineId" })
-                    if (_view.Columns[h] != null) _view.Columns[h].Visible = false;
-                _view.BestFitColumns();
-                if (data.Rows.Count == 0)
-                    XtraMessageBox.Show(this, "Không có linh kiện NO_TRACK nào còn phải cấp tại Site " + _site +
-                        " (nhu cầu Firm chưa sinh, đã cấp đủ hoặc mã không khai báo NO_TRACK).", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void Pick()
-        {
-            DataRow focus = _view.GetFocusedDataRow();
-            long planLineId = Lng(focus, "ProductionPlanLineId");
-            if (planLineId <= 0) { XtraMessageBox.Show(this, "Chọn một dòng.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-            DataTable all = (DataTable)_grid.DataSource;
-            DataTable picked = all.Clone();
-            foreach (DataRow r in all.Rows)
-                if (Lng(r, "ProductionPlanLineId") == planLineId && Convert.ToDecimal(r["OutstandingQty"]) > 0M) picked.ImportRow(r);
-            if (picked.Rows.Count == 0) return;
-            PickedPlanLineId = planLineId;
-            PickedRows = picked;
-            DialogResult = DialogResult.OK;
         }
     }
 }
