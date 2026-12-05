@@ -71,7 +71,7 @@ namespace PCTP
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Quản lý linh kiện MES (PO / Tem / Nhập / Xuất / Tồn LotNo)", OpenKhoLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ yêu cầu linh kiện", OpenChungTuYeuCauLinhKien));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
@@ -1099,19 +1099,16 @@ namespace PCTP
                 "Yêu cầu / Xuất linh kiện");
         }
 
+        /// <summary>
+        /// Chứng từ kho linh kiện TỰ KHAI BÁO (migration 196): cấp mã NO_TRACK, cấp bổ sung ngoài BOM, trả thừa về PART.
+        /// Không còn liệt kê nhu cầu BOM sinh từ Firm (phần đó nằm ở Control Tower và màn "Yêu cầu / Xuất linh kiện PART → WIP").
+        /// </summary>
         private void OpenChungTuYeuCauLinhKien(object sender, EventArgs e)
         {
-            OpenFromMenu(() =>
-            {
-                const string module = PCTP.Modules.MesPlanning.Documents.ComponentDemandDefinition.ModuleCode;
-                // Throws with the validation reason when startup validation failed (the screen stays closed, fail-closed).
-                var runtime = PCTP.Modules.MesPlanning.Documents.MesDocumentModule.GetRuntime(module);
-                string site = ResolveDocumentSite("MES.COMPONENT_DEMAND");
-                if (site == null) return; // user cancelled the site chooser
-                FormWindowManager.ShowSingle(this, () => new PCTP.Framework.Documents.UI.DocumentListForm(
-                    runtime, module, site,
-                    new PCTP.Modules.MesPlanning.Documents.ComponentDemandIssueInputProvider()));
-            }, "Màn hình yêu cầu linh kiện");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(
+                this,
+                () => new PCTP.Modules.MesPlanning.UI.FormChungTuKhoLinhKien()),
+                "Chứng từ kho linh kiện");
         }
 
         // SQL menu metadata can only reposition this explicit C# allow-list of existing shell items.

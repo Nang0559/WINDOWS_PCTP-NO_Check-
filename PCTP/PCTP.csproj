@@ -1348,6 +1348,17 @@
     <Compile Include="Modules\MesPlanning\UI\FormYeuCauVaXuatLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\WarehouseVoucherRules.cs" />
+    <Compile Include="Modules\MesPlanning\WarehouseVoucherRepository.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormChungTuKhoLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormLapChungTuKhoLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormDoiSoatTonLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\ComponentIssueScanValidator.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormXuatLinhKienSanXuat.cs">
       <SubType>Form</SubType>

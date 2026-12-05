@@ -83,7 +83,7 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuQuyCachDongGoi", "Quy cách đóng gói", "SL / thùng, SL / palet"),
                         new FlowStage("menuNhanLinhKien", "Kiểm kê hàng về", "Quét QR tem, đối chiếu SL"),
                         new FlowStage("menuKhoLinhKien", "Kho linh kiện", "PO / Tem / Nhập / Xuất / Tồn LotNo"),
-                        new FlowStage("menuChungTuYeuCauLinhKien", "Chứng từ yêu cầu", "Nhu cầu linh kiện"),
+                        new FlowStage("menuChungTuYeuCauLinhKien", "Chứng từ kho", "Cấp NO_TRACK, bổ sung, trả thừa"),
                         new FlowStage("menuYeuCauXuatLinhKien", "Xuất PART → WIP", "Yêu cầu và xuất kho")),
                     new FlowLane("Giám sát & truy xuất",
                         new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
