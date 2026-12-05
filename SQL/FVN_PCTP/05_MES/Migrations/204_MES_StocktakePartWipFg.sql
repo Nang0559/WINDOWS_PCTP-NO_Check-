@@ -334,8 +334,9 @@ BEGIN
  COMMIT TRANSACTION;
 END;
 GO
-INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('204',N'MES stocktake for PART, WIP and FG with canonical ledger adjustments');
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='204')
+ INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+ VALUES('204',N'MES stocktake for PART, WIP and FG with canonical ledger adjustments');
 GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='204';
 GO
