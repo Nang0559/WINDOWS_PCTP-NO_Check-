@@ -408,9 +408,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 {
                     string lotKey = item.LotKey;
                     int sl = item.SoLuong;
-                    string matchCondition = LotCodeHelper.BuildLotMatchSql("LOT", $"'{SqlHelper.Esc(lotKey)}'");
+                    // Tồn khả dụng đọc từ MES ledger (AVAILABLE = OnHand - Reserved), khoá UPDLOCK; không còn đọc STOCKTP.SLCONLAI.
                     object slConlaiRaw = ExecuteScalar(
-                        $"SELECT ISNULL(SUM(SLCONLAI),0) FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition}");
+                        @"SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty),0)
+                          FROM MES.FVN_InventoryBalance AS b WITH (UPDLOCK, HOLDLOCK)
+                          JOIN MES.FVN_MaterialLot AS l
+                            ON l.MaterialLotId = b.MaterialLotId AND l.SiteCode = b.SiteCode
+                          WHERE b.SiteCode = @site AND b.StockState = 'AVAILABLE' AND " +
+                        LotCodeHelper.BuildLotMatchSql("l.LotNo", $"'{SqlHelper.Esc(lotKey)}'"));
                     int slConlai = slConlaiRaw == null || slConlaiRaw == DBNull.Value ? 0 : Convert.ToInt32(slConlaiRaw);
                     if (slConlai < sl)
                     {
@@ -418,10 +423,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         Uow.Rollback();
                         return false;
                     }
-                    if (!TruStockTpFifo(matchCondition, sl))
-                        throw new InvalidOperationException($"Tồn kho Lot [{lotKey}] đã thay đổi trong lúc xử lý — vui lòng thử lại.");
 
-                    if (bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false)) coAnhHuongA0 = true;
+                    // Khoá tham chiếu ISSUE: CNK|ngày|giờ|nhà máy|STT|LOT (+ |S<slot> do BulkStockAdjustService thêm).
+                    string ledgerKey = string.Join("|", "CNK", ngayGiao ?? "", gioGiao ?? "", nhaMay ?? "",
+                        stt.ToString(CultureInfo.InvariantCulture), lotKey);
+                    if (bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false, ledgerReferenceKey: ledgerKey)) coAnhHuongA0 = true;
                     lotsDaXuatThanhCong.Add(lotKey);
                 }
 
@@ -852,25 +858,6 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 lotsDaXuatThanhCong.Add(lot);
             }
             return coAnhHuongA0;
-        }
-
-        private bool TruStockTpFifo(string matchCondition, int slCan)
-        {
-            DataTable rows = LoadData($"SELECT LOT, SLCONLAI FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition} AND SLCONLAI > 0 ORDER BY NGAYNHAP ASC, LOT ASC");
-            int conLaiCanTru = slCan;
-            foreach (DataRow row in rows.Rows)
-            {
-                if (conLaiCanTru <= 0) break;
-                string lotThat = row["LOT"].ToString();
-                int slDongNay = Convert.ToInt32(row["SLCONLAI"]);
-                int slTruDongNay = Math.Min(slDongNay, conLaiCanTru);
-                int affected = ExecuteNonQuery(
-                    "UPDATE STOCKTP SET SLXUAT = ISNULL(SLXUAT,0) + @sl, SLCONLAI = SLCONLAI - @sl, NGAYXUAT = GETDATE() WHERE SiteCode = @site AND LOT = @lot AND SLCONLAI >= @sl",
-                    new SqlParameter("@sl", slTruDongNay), new SqlParameter("@lot", lotThat));
-                if (affected != 1) return false;
-                conLaiCanTru -= slTruDongNay;
-            }
-            return conLaiCanTru == 0;
         }
 
         private void HoanTatSauKhiTruKho(List<string> lotsDaXuatThanhCong, string performedBy)

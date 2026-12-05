@@ -80,7 +80,10 @@ namespace PCTP.Modules.NhapKho.Services
         /// </summary>
         private bool DaNhapTruocDo(QRCodeInfo qr)
         {
-            return _phieuRepo.ExistsQrData(qr.RawQr)
+            // Nguồn chính: MES ledger (khoá MaPhieu:SoPhieuTong). Hai kiểm tra cũ giữ lại bằng OR để phòng thủ
+            // cho tem đã nhập trước khi có khoá tham chiếu trên sổ cái.
+            return _importGuard.ExistsReceiptInLedger(BuildReceiveReferenceId(qr))
+                || _phieuRepo.ExistsQrData(qr.RawQr)
                 || _importGuard.ExistsImportedInHistory(qr.ItemCode, qr.RawQr);
         }
 

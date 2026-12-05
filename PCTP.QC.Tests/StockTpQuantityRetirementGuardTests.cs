@@ -32,13 +32,9 @@ namespace PCTP.QC.Tests
             @"\bUPDATE\s+STOCKTP\s+SET\b[^;]*?\bSLCONLAI\s*=",
             RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
-        // Hai nơi đã biết còn ghi SLCONLAI bằng tên trần STOCKTP. Danh sách chỉ được GIẢM: gỡ nơi nào thì xoá khỏi đây.
-        // Phải xử lý cả hai TRƯỚC khi áp migration 199 (trigger sẽ ném 59110): xem mục "STOCKTP retirement register".
-        private static readonly string[] KnownBareStockTpWriters =
-        {
-            "Modules/KhoCore/Repositories/BulkStockSlotRepository.cs",           // AdjustLotToTarget (FormDieuChinhTonKhoLot)
-            "Modules/GiaoHangKhach/Repositories/PhieuKhoRepository.cs"           // TruStockTpFifo (xác nhận giao CNK)
-        };
+        // Không còn nơi nào ghi SLCONLAI bằng tên trần STOCKTP (AdjustLotToTarget và TruStockTpFifo đã chuyển sang sổ cái).
+        // Danh sách chỉ được GIẢM; thêm vào đây là đi ngược quyết định cutover.
+        private static readonly string[] KnownBareStockTpWriters = new string[0];
 
         private static string FindRepoRoot()
         {
