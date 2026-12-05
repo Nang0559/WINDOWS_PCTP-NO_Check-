@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach;
+using PCTP.Security;
 using PCTP.Modules.KhoCore.Repositories;
 using PCTP.Shared.Common;
 
@@ -149,9 +150,18 @@ namespace PCTP.Modules.KhoCore.UI
                 _warehouse.EditValueChanged -= Warehouse_EditValueChanged;
                 _warehouse.EditValueChanged += Warehouse_EditValueChanged;
                 var warehouses = _repository.ListWarehouses(_siteCode, AreaCode);
+                var session = UserSession.Current;
+                bool hasWarehousePolicy = session != null && session.DataScopes.Any(scope =>
+                    string.Equals(scope.FunctionCode, "WAREHOUSE.STOCK_VIEW", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(scope.ScopeType, "WAREHOUSE", StringComparison.OrdinalIgnoreCase));
                 var all = warehouses.Clone();
                 var row = all.NewRow(); row["WarehouseId"] = DBNull.Value; row["WarehouseName"] = "Tất cả kho trong Area"; all.Rows.Add(row);
-                foreach (DataRow item in warehouses.Rows) all.ImportRow(item);
+                foreach (DataRow item in warehouses.Rows)
+                {
+                    string warehouseId = Convert.ToString(item["WarehouseId"]);
+                    if (!hasWarehousePolicy || (session != null && session.HasDataScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", warehouseId, _siteCode)))
+                        all.ImportRow(item);
+                }
                 _warehouse.Properties.DataSource = all;
                 _warehouse.EditValue = DBNull.Value;
                 LoadHeaders();
@@ -167,6 +177,8 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
+                if (SelectedWarehouseId.HasValue)
+                    AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", SelectedWarehouseId.Value.ToString(), _siteCode);
                 _headers.DataSource = _repository.List(_siteCode, AreaCode, SelectedWarehouseId);
                 LoadLines();
                 SetStatus("Site " + _siteCode + " · Area " + AreaCode);
