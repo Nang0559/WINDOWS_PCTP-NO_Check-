@@ -597,6 +597,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _filters.SetBusy(false);
                 if (e.Error != null)
                 {
+                    // Stop automatic polling after a runtime/SQL error to avoid repeating the same failure.
+                    _refreshTimer.Stop();
                     _statusBar.IsConnected = false;
                     _status.Text = "Không tải được dòng chảy: " + e.Error.GetBaseException().Message;
                     _status.Appearance.Options.UseForeColor = false;
@@ -608,6 +610,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (result.Data == null)
                 {
                     _refreshStamp.Text = "Không đổi · " + DateTime.Now.ToString("HH:mm:ss");
+                    if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
                     return;
                 }
                 _data = result.Data;
@@ -621,14 +624,18 @@ namespace PCTP.Modules.MesPlanning.UI
                 _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
                     " dòng kế hoạch trong phạm vi được cấp. Màn hình chỉ đọc.";
                 _status.Appearance.Options.UseForeColor = false;
+                if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
                 _bomLoadedLineId = 0; // dữ liệu mới: số lượng đã cấp/thiếu có thể đã đổi
                 ShowSelectedDetails();
                 UpdateSelectionButton();
                 UpdateNavigationButtons();
             };
-            _refreshTimer.Interval = 5000;
-            _refreshTimer.Tick += (s, e) => PollFlow();
-            _refreshTimer.Start();
+            _refreshTimer.Interval = 15000;
+            _refreshTimer.Tick += (s, e) =>
+            {
+                if (!Visible || WindowState == FormWindowState.Minimized) return;
+                PollFlow();
+            };
         }
 
         private void LoadFlow()
@@ -646,6 +653,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_worker.IsBusy) return;
             if (string.IsNullOrWhiteSpace(_filters.SiteCode))
             {
+                _refreshTimer.Stop();
                 _status.Text = "Không tìm thấy Site trong phạm vi được cấp cho tài khoản.";
                 return;
             }
