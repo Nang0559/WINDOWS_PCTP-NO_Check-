@@ -599,6 +599,9 @@ namespace PCTP
             // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentConsole", "Điều hành linh kiện MES",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormKhoLinhKien());
+            // Kiểm kê dùng chung cho PART / WIP / FG; quyền VIEW + data scope AREA được kiểm tra lại trong form.
+            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",
+                "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktake());
 
             var bomItem = new AccordionControlElement
             {
