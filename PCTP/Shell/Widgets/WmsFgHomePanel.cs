@@ -20,7 +20,7 @@ namespace PCTP.Shell.Widgets
     /// Mỗi ô nghiệp vụ chỉ xuất hiện (và chỉ truy vấn số liệu) khi tài khoản có quyền VIEW tương ứng:
     ///   Xuất hàng   -> SHIPPING.DISPATCH      (hàng đã pick chờ giao - FVN_HangChoGiao, chờ giao bù)
     ///   Nhập kho    -> WAREHOUSE.RECEIPT      (phiếu chờ nhập, chờ nhập lại)
-    ///   Tồn kho     -> WAREHOUSE.STOCK_VIEW   (lệch đối chiếu A0)
+    ///   Tồn kho     -> WAREHOUSE.STOCK_VIEW   (tồn FG khả dụng / đã giữ từ MES.InventoryBalance)
     ///   QC &amp; hàng lỗi -> QUALITY.RETURN      (QC định hướng / QC cuối / rework)
     /// MainApp chỉ điều hướng; kiểm tra nghiệp vụ vẫn nằm ở module service.
     /// </summary>
