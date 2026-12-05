@@ -43,6 +43,8 @@ namespace PCTP
         private WmsFgHomePanel _fgHome;
         private MainAppDashboardFactory _dashboardFactory;
         private WmsControlCenterBar _controlCenter;
+        private SplitContainer _dashboardSplit;
+        private TableLayoutPanel _dashboardChartLayout;
         private ShellSystemInfoRibbon _systemInfo;
         private BarStaticItem _userIdentityStatus;
         private BarButtonItem _siteStatus;
@@ -260,23 +262,57 @@ namespace PCTP
             _controlCenter.OverviewToggleRequested += ControlCenter_OverviewToggleRequested;
             _controlCenter.SetOverviewVisible(true);
 
-            Controls.Add(_worklistBar);
-            Controls.Add(_fgHome);
-            Controls.Add(_controlCenter);
-            _insights.Dock = DockStyle.Fill;
-            _insights.Margin = Padding.Empty;
-            panel2.Controls.Add(_insights);   // vùng biểu đồ MES
+            // Dashboard được chia thành HAI side panel độc lập:
+            // Panel trái: tổng quan/KPI theo quyền. Panel phải: bộ lọc + biểu đồ MES.
+            // SplitContainer quản lý kích thước và docking, không dùng BringToFront
+            // giữa các control Dock=Top/Fill nên không còn hiện tượng chồng lấp.
+            _dashboardSplit = new SplitContainer
+            {
+                Name = "splitMesDashboard",
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Vertical,
+                BorderStyle = BorderStyle.FixedSingle,
+                SplitterWidth = 6,
+                Panel1MinSize = 220,
+                Panel2MinSize = 420,
+                SplitterDistance = 310,
+                FixedPanel = FixedPanel.Panel1,
+                IsSplitterFixed = false
+            };
+
+            _fgHome.Dock = DockStyle.Fill;
+            _fgHome.Margin = Padding.Empty;
+            _dashboardSplit.Panel1.Controls.Add(_fgHome);
+
+            _dashboardChartLayout = new TableLayoutPanel
+            {
+                Name = "layoutMesDashboardCharts",
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            _dashboardChartLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _dashboardChartLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            _dashboardChartLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
             Control dashboardFilter = _insights.DashboardFilterBar;
-            dashboardFilter.Dock = DockStyle.Top;
+            dashboardFilter.Dock = DockStyle.Fill;
             dashboardFilter.Height = 58;
             dashboardFilter.Visible = true;
-            panel2.Controls.Add(dashboardFilter); // bộ lọc nằm độc lập phía trên vùng biểu đồ, không thể bị widget che
+            _insights.Dock = DockStyle.Fill;
+            _insights.Margin = Padding.Empty;
+            _dashboardChartLayout.Controls.Add(dashboardFilter, 0, 0);
+            _dashboardChartLayout.Controls.Add(_insights, 0, 1);
+            _dashboardSplit.Panel2.Controls.Add(_dashboardChartLayout);
 
-            _worklistBar.BringToFront();
-            _fgHome.BringToFront();
+            panel2.Controls.Add(_dashboardSplit);
+            Controls.Add(_worklistBar);
+            Controls.Add(_controlCenter);
+            _dashboardSplit.BringToFront();
             _controlCenter.BringToFront();
-            _insights.BringToFront();
-            dashboardFilter.BringToFront();
+            _worklistBar.BringToFront();
         }
 
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)
@@ -286,12 +322,12 @@ namespace PCTP
 
         private void ControlCenter_OverviewToggleRequested(object sender, EventArgs e)
         {
-            if (_fgHome == null || _fgHome.IsDisposed || _controlCenter == null) return;
-            bool visible = !_fgHome.Visible;
-            _fgHome.Visible = visible;
+            if (_fgHome == null || _fgHome.IsDisposed || _controlCenter == null || _dashboardSplit == null) return;
+            bool visible = _dashboardSplit.Panel1Collapsed;
+            _dashboardSplit.Panel1Collapsed = !visible;
             _controlCenter.SetOverviewVisible(visible);
+            _dashboardSplit.PerformLayout();
             panel2.PerformLayout();
-            PerformLayout();
         }
 
         private void InitializeUserIdentityStatus()
