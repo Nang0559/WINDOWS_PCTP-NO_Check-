@@ -79,6 +79,7 @@ namespace PCTP.Shell.Composition
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
+                MesComponentFlowComposition.Create(),
                 MesProductionFlowComposition.Create(),
                 openNhapKho,
                 openHangChoGiao,
