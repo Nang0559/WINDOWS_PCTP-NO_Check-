@@ -407,7 +407,7 @@ BEGIN
       @ProductionOrderMaterialId=@ProductionOrderMaterialId,@ProductionLotId=@ProductionLotId,
       @MaterialLotId=@LotId,@FromSlotId=@FromSlotId,@Quantity=@Quantity,
       @OperatorCode=@OperatorCode,@IdempotencyKey=@IdempotencyKey,@QrRawValue=@HandlingUnitQrPayload;
-     SELECT @EventId=MaterialExecutionEventId,@TxnId=InventoryTransactionId
+     SELECT @EventId=e.MaterialExecutionEventId,@TxnId=e.InventoryTransactionId
      FROM MES.FVN_MaterialExecutionEvent e
      JOIN MES.FVN_InventoryTransaction t ON t.InventoryTransactionId=e.InventoryTransactionId
      WHERE e.IdempotencyKey=@IdempotencyKey;
