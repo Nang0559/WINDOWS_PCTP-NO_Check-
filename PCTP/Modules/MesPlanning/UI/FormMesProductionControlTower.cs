@@ -402,36 +402,46 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        /// <summary>
+        /// Kiến trúc: FIRM kế hoạch -> hệ thống sinh Demand -> người có quyền MES.COMPONENT_DEMAND/CREATE
+        /// rà soát và chỉnh số lượng Demand (không vượt phần thiếu, giảm phải có lý do) -> xác nhận gửi kho PART.
+        /// Không còn tạo ComponentRequest trực tiếp từ số thiếu.
+        /// </summary>
         private void SendComponentRequest()
         {
             var row = _taskGrid.View.GetFocusedDataRow();
-            if (row == null || _bomTable == null || row["ProductionPlanLineId"] == DBNull.Value) return;
-            int lines = 0;
-            decimal total = 0m;
-            foreach (DataRow r in _bomTable.Rows)
+            if (row == null || row["ProductionPlanLineId"] == DBNull.Value) return;
+            if (string.IsNullOrWhiteSpace(Convert.ToString(row["DemandStatus"])))
             {
-                decimal q = SafeDecimal(r["ToRequestQty"]);
-                if (q > 0m) { lines++; total += q; }
+                XtraMessageBox.Show(this,
+                    "Dòng kế hoạch này chưa FIRM nên hệ thống chưa sinh Demand linh kiện. Hãy FIRM kế hoạch trước, sau đó rà soát và gửi yêu cầu.",
+                    "Yêu cầu linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
-            if (lines == 0) return;
+            long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
             string plan = Convert.ToString(row["PlanNo"]);
-            string product = Convert.ToString(row["ProductPartNo"]) + " - " + Convert.ToString(row["ProductDescription"]);
-            var answer = XtraMessageBox.Show(this,
-                "Gửi yêu cầu cấp " + lines + " mã linh kiện (tổng " + total.ToString("#,##0.####") + ") sang kho PART (đã trừ tồn linh kiện đang có ở WIP)?" +
-                Environment.NewLine + Environment.NewLine + "Kế hoạch: " + plan + Environment.NewLine + "Sản phẩm: " + product,
-                "Yêu cầu linh kiện", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer != DialogResult.Yes) return;
+            string site = _filters.SiteCode;
             try
             {
-                DataTable result = _requests.Create(_filters.SiteCode, Convert.ToInt64(row["ProductionPlanLineId"]), null, null);
-                string no = result.Rows.Count > 0 ? Convert.ToString(result.Rows[0]["RequestNo"]) : string.Empty;
-                _status.Text = "Đã gửi yêu cầu linh kiện " + no + " sang kho PART. Màn \"Yêu cầu linh kiện & xuất PART → WIP\" sẽ hiển thị phiếu này.";
+                DataTable review = _requests.OpenReview(site, lineId, null,
+                    "Điều hành sản xuất rà soát yêu cầu linh kiện từ Control Tower - " + plan + ".");
+                if (review == null || review.Rows.Count == 0)
+                    throw new InvalidOperationException("Không có dòng nhu cầu linh kiện cần rà soát.");
+                using (var dialog = new FormComponentDemandReviewDialog(site, review, _requests))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                    {
+                        _status.Text = "Đã đóng màn rà soát. Chưa gửi yêu cầu linh kiện sang kho PART.";
+                        return;
+                    }
+                    _status.Text = dialog.ResultMessage + " Màn \"Yêu cầu linh kiện & xuất PART → WIP\" sẽ hiển thị phiếu này.";
+                }
                 _bomLoadedLineId = 0;
                 LoadBomForFocusedRow();
             }
             catch (Exception ex)
             {
-                XtraMessageBox.Show(this, ex.Message, "Yêu cầu linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, "Yêu cầu linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -484,9 +494,9 @@ namespace PCTP.Modules.MesPlanning.UI
                         decimal outstanding = SafeDecimal(r["OutstandingQty"]);
                         if (outstanding > 0m) { shortLines++; shortQty += outstanding; }
                     }
-                    _bomEmptyMessage = "Dòng này chưa phát sinh yêu cầu linh kiện từ BOM.";
+                    _bomEmptyMessage = "Dòng này chưa FIRM nên chưa sinh Demand linh kiện. FIRM kế hoạch để hệ thống sinh Demand, sau đó rà soát và gửi yêu cầu.";
                     _bomCaption.Text = table.Rows.Count == 0
-                        ? "Linh kiện BOM · " + plan + " · chưa có yêu cầu linh kiện"
+                        ? "Linh kiện BOM · " + plan + " · chưa có Demand linh kiện (kế hoạch chưa FIRM)"
                         : "Linh kiện BOM · " + plan + " · " + product + "  |  " + table.Rows.Count + " linh kiện, " +
                           (shortLines == 0 ? "đã cấp đủ" : "thiếu " + shortLines + " mã (tổng " + shortQty.ToString("#,##0.####") + ")");
                     UpdateBomRequestButton();

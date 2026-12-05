@@ -32,6 +32,16 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void ControlTowerSendsComponentRequestOnlyThroughDemandReview()
+        {
+            string form = Source("FormMesProductionControlTower.source.cs");
+            Assert.DoesNotContain("_requests.Create(", form);
+            Assert.Contains("_requests.OpenReview(", form);
+            Assert.Contains("FormComponentDemandReviewDialog", form);
+            Assert.Contains("DemandStatus", form);
+        }
+
+        [Fact]
         public void WorkflowNavigationUsesTypedTaskCodeNotVietnameseText()
         {
             string form = Source("FormMesProductionControlTower.source.cs");
