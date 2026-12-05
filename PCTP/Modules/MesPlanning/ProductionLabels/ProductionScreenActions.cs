@@ -224,7 +224,7 @@ namespace PCTP.Modules.MesPlanning
         }
     }
 
-    /// <summary>Bộ nút của hai màn hình layout mới (migration 066): Kế hoạch sản xuất và Lệnh sản xuất.</summary>
+    /// <summary>Bộ nút của hai màn hình layout mới (migration 066): Kế hoạch sản xuất (upload + workflow) và In tem thành phẩm (chỉ in tem).</summary>
     public static class ProductionScreenActions
     {
         public const string PlanScreenCode = "PRODUCTION_PLAN";
@@ -247,7 +247,8 @@ namespace PCTP.Modules.MesPlanning
             }
             else if (string.Equals(screenCode, OrderScreenCode, StringComparison.Ordinal))
             {
-                actions.AddRange(ProductionWorkflowActions.CreateOrderSteps());
+                // Chuyển trạng thái lệnh (Phát hành / Bắt đầu / Tạm dừng / Hoàn thành / Đóng / Hủy) chỉ thao tác ở
+                // Điều hành sản xuất MES; màn hình này chỉ in tem thùng / palet.
                 actions.AddRange(ProductionOrderLabelActions.Create());
             }
             return actions;

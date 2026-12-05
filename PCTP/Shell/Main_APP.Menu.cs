@@ -76,7 +76,7 @@ namespace PCTP
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
 
-            // ══ 2. SẢN XUẤT: Kế hoạch → Điều hành → Theo dõi → Cấu trúc sản phẩm ══════════════
+            // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → In tem thành phẩm → BOM (OrderProductionMenu) ══════════════
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuSanXuat",
@@ -640,7 +640,7 @@ namespace PCTP
                     var item = CreateMenuItem("menuUiScreen_" + code, screen.Title, (s, e) => OpenUiScreenByCode(code));
                     if (_menuSanXuat != null && PCTP.Framework.UiLayout.UiMenuScreenKey.IsProductionScreen(code))
                     {
-                        // Kế hoạch → Lệnh sản xuất → Điều hành: chèn ngay trước "Điều hành sản xuất MES".
+                        // Chèn tạm trước "Điều hành sản xuất MES"; thứ tự cuối cùng do OrderProductionMenu quyết định.
                         int slot = ProductionInsertIndex();
                         if (slot >= 0) _menuSanXuat.Elements.Insert(slot, item); else _menuSanXuat.Elements.Add(item);
                     }
@@ -657,11 +657,43 @@ namespace PCTP
                     mainAccordionGroup.Elements.Add(_menuQuanTri);
                 }
                 else if (_menuUiScreens.Elements.Count == 0 && attached) mainAccordionGroup.Elements.Remove(_menuUiScreens);
+                OrderProductionMenu();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceWarning("UI screen menu skipped: " + ex.GetBaseException().Message);
             }
+        }
+
+        /// <summary>
+        /// Thứ tự cố định của nhóm Sản xuất (không phụ thuộc thứ tự chèn theo tên): Sơ đồ chức năng, Control Tower,
+        /// Kế hoạch, Điều hành (sở hữu chuyển trạng thái lệnh), In tem thành phẩm, BOM. Mục lạ giữ nguyên thứ tự tương đối, đứng cuối.
+        /// Chạy trước ApplyMenuProfile nên thứ tự do menu designer lưu vẫn được ưu tiên.
+        /// </summary>
+        private static readonly string[] ProductionMenuOrder =
+        {
+            "menuMesProductionFlow",
+            "menuUiScreen_PRODUCTION_PLAN",
+            "menuDieuHanhSanXuat",
+            "menuUiScreen_PRODUCTION_ORDER",
+            "menuMesBomGraphic"
+        };
+
+        private void OrderProductionMenu()
+        {
+            if (_menuSanXuat == null) return;
+            string flowName = ModuleFlowCatalog.MenuItemName(ModuleFlowCatalog.SanXuat);
+            var kids = _menuSanXuat.Elements.Cast<AccordionControlElement>().ToList();
+            Func<AccordionControlElement, int> rank = x =>
+            {
+                if (x.Name == flowName) return 0;
+                int i = Array.IndexOf(ProductionMenuOrder, x.Name);
+                return i < 0 ? int.MaxValue : i;
+            };
+            var sorted = kids.Select((x, i) => new { x, i }).OrderBy(t => rank(t.x)).ThenBy(t => t.i).Select(t => t.x).ToList();
+            if (sorted.SequenceEqual(kids)) return;
+            _menuSanXuat.Elements.Clear();
+            foreach (var item in sorted) _menuSanXuat.Elements.Add(item);
         }
 
         /// <summary>Vị trí chèn màn hình sản xuất: ngay trước mục Điều hành; -1 nếu không tìm thấy (thêm cuối nhóm).</summary>

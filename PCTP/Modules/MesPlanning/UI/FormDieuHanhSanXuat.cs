@@ -62,7 +62,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private bool _siteLoaded;
         private readonly List<Cmd> _orderCmds = new List<Cmd>();
         private Cmd _cmdSelectPlan, _cmdCreateOrder, _cmdRelease, _cmdCreateLot, _cmdStart,
-            _cmdPause, _cmdResume, _cmdComplete, _cmdClose, _cmdHistory;
+            _cmdPause, _cmdResume, _cmdComplete, _cmdClose, _cmdCancel, _cmdHistory;
 
         // --- Tab "Sơ đồ quy trình" (MesProductionFlowMapControl)
         private readonly MesProductionFlowMapControl _flowMap = new MesProductionFlowMapControl();
@@ -535,6 +535,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _cmdClose = NewCmd(_orderCmds, bar, "CLOSE LỆNH", "images/actions/cancel_16x16.png",
                 (s, e) => TransitionOrder(50, "Đóng lệnh? Sau khi đóng chỉ còn xem lịch sử và in lại tem."),
                 Can("APPROVE"), null, "Đóng lệnh sau khi đối soát vật tư, tem, NG và nhập kho.");
+            _cmdCancel = NewCmd(_orderCmds, bar, "HỦY LỆNH", "images/actions/cancel_16x16.png",
+                (s, e) => TransitionOrder(900, null, true), Can("CANCEL"), Color.FromArgb(250, 228, 224),
+                "Hủy lệnh chưa chạy (Mới tạo / Đã phát hành). Bắt buộc nhập lý do.");
             AddSeparator(bar);
             _cmdHistory = NewCmd(_orderCmds, bar, "LỊCH SỬ LỆNH", "images/history/history_16x16.png",
                 (s, e) => OpenTimeline("ORDER", _orderId), true, null, "Xem lịch sử workflow của lệnh.");
@@ -1039,6 +1042,7 @@ namespace PCTP.Modules.MesPlanning.UI
             SetCmd(_cmdResume, hasOrder && s == 30, hasOrder ? "Chỉ resume được lệnh đang tạm dừng." : needOrder);
             SetCmd(_cmdComplete, hasOrder && s == 20, hasOrder ? "Chỉ complete được lệnh đang sản xuất." : needOrder);
             SetCmd(_cmdClose, hasOrder && s == 40, hasOrder ? "Chỉ close được lệnh đã hoàn thành." : needOrder);
+            SetCmd(_cmdCancel, hasOrder && (s == 0 || s == 10), hasOrder ? "Chỉ hủy được lệnh Mới tạo hoặc Đã phát hành (chưa chạy)." : needOrder);
             SetCmd(_cmdHistory, hasOrder, needOrder);
 
             // Badge
@@ -1668,16 +1672,22 @@ namespace PCTP.Modules.MesPlanning.UI
             });
         }
 
-        private void TransitionOrder(int targetStatus, string confirmMessage)
+        private void TransitionOrder(int targetStatus, string confirmMessage, bool needsReason = false)
         {
             Run(() =>
             {
                 long id = LongValue(_orderId, "ProductionOrderId");
                 if (confirmMessage != null && !Confirm(confirmMessage, "Điều hành sản xuất MES"))
                     return "Đã bỏ qua thao tác.";
+                string reason = "Điều hành từ form MES";
+                if (needsReason)
+                {
+                    reason = XtraInputBox.Show("Nhập lý do hủy lệnh (bắt buộc):", "Hủy lệnh " + _orderNo.Text.Trim(), string.Empty);
+                    if (string.IsNullOrWhiteSpace(reason)) return "Đã bỏ qua thao tác.";
+                    reason = reason.Trim();
+                }
                 int current = _workflow.GetCurrentStatus("ORDER", id);
-                _workflow.TransitionOrder(id, current, targetStatus, AuthorizationGuard.ActorCode,
-                    "Điều hành từ form MES");
+                _workflow.TransitionOrder(id, current, targetStatus, AuthorizationGuard.ActorCode, reason);
                 RefreshOrderState();
                 LoadWorklist();
                 return "Lệnh " + id + ": " + ProductionOrderStatus.Text(current) + " → " + ProductionOrderStatus.Text(targetStatus) +
