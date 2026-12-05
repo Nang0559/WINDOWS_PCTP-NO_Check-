@@ -44,7 +44,7 @@ namespace PCTP.Shell.Widgets
 
             Label title = new Label
             {
-                Text = "WMS CONTROL CENTER",
+                Text = "MES DASHBOARD",
                 AutoSize = true,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -63,7 +63,7 @@ namespace PCTP.Shell.Widgets
             search.Click += delegate { OpenQuickSearch(); };
 
             Button guide = CreateButton("Hướng dẫn");
-            guide.Click += delegate { _help.Show(this, "Dashboard"); };
+            guide.Click += delegate { _help.Show(this, "MES Dashboard"); };
 
             Button report = CreateButton("Báo cáo");
             report.Click += delegate { OpenReports(); };
@@ -127,7 +127,7 @@ namespace PCTP.Shell.Widgets
             catch (Exception ex)
             {
                 _status.Text = "Không thể mở tra cứu.";
-                MessageBox.Show(this, ex.Message, "WMS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, "MES", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
