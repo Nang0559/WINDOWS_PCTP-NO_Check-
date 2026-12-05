@@ -146,16 +146,15 @@ namespace PCTP.Shell.Widgets
                 Margin = new Padding(4),
                 BackColor = ShellTheme.Surface(),
                 Cursor = Cursors.Hand,
-                Padding = new Padding(14, 8, 8, 6)
+                Padding = Padding.Empty
             };
             var stripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accent };
 
-            // Dùng tọa độ/Anchor tường minh thay cho nhiều Label Dock=Top.
-            // Dock lồng nhau trong Panel đã khiến một số skin/scale DPI đẩy
-            // các Label ra ngoài vùng nhìn thấy dù vạch màu vẫn còn.
+            // Dùng tọa độ tường minh, chừa khoảng đệm phía trên lớn hơn để tránh
+            // font bị cắt ascent khi Windows DPI / DevExpress skin thay đổi.
             card.Title = new Label
             {
-                Location = new Point(14, 8), Size = new Size(220, 22),
+                Location = new Point(16, 16), Size = new Size(220, 30),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = title, ForeColor = accent, BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 9.5F, FontStyle.Bold),
@@ -163,21 +162,21 @@ namespace PCTP.Shell.Widgets
             };
             card.Count = new Label
             {
-                Location = new Point(14, 32), Size = new Size(220, 42),
+                Location = new Point(16, 49), Size = new Size(220, 46),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = LoadingText, ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 22F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft
             };
             card.Line1 = new Label
             {
-                Location = new Point(14, 78), Size = new Size(220, 20),
+                Location = new Point(16, 101), Size = new Size(220, 22),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             card.Line2 = new Label
             {
-                Location = new Point(14, 100), Size = new Size(220, 20),
+                Location = new Point(16, 125), Size = new Size(220, 22),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 ForeColor = ShellTheme.Muted(), BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
