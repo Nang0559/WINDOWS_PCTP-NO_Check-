@@ -316,9 +316,10 @@ namespace PCTP.Shell.Widgets
                 if (_cardTon.Allowed)
                     Fill(_cardTon, delegate
                     {
-                        int lech = _nhapKhoRepo.DemLechDoiChieu();
-                        return new CardData(lech.ToString(), "Đối chiếu và cảnh báo tồn",
-                            lech > 0 ? "⚠ Lệch đối chiếu A0" : "✔ Không lệch đối chiếu A0", lech);
+                        decimal available = _nhapKhoRepo.GetMesAvailableQuantity();
+                        decimal reserved = _nhapKhoRepo.GetMesReservedQuantity();
+                        return new CardData(available.ToString("N0"), "Tồn FG khả dụng · MES ledger",
+                            "Đang giữ: " + reserved.ToString("N0"), 0);
                     });
 
                 if (_cardKhac.Allowed)
