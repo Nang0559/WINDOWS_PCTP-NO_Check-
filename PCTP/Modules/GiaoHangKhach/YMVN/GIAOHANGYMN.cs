@@ -1301,13 +1301,48 @@ namespace PCTP.QRCODE_HVN.YMN
             return list;
         }
 
-        /// <summary>Ghi tồn tạm theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào (trước đây lọc bằng bảng cũ B20ItemQuyCach, có thể lệch IFS). Danh sách rỗng = không ghi gì.</summary>
+        /// <summary>
+        /// Ghi tồn tạm (SLCONLAITMP) theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào. Danh sách rỗng = không ghi gì.
+        /// LOT "%" = mọi LOT (đường đặt lại đầu phiên); LOT khác khớp bằng nhau, KHÔNG còn LIKE với chuỗi quét ghép thẳng vào SQL.
+        /// Mọi giá trị đi qua tham số. Điều kiện "còn hàng" đọc từ vFVN_STOCKTP.SLCONLAI (sổ cái MES): cột SLCONLAI của bảng
+        /// không còn được cập nhật (migration 199), nên lọc theo cột bảng sẽ bỏ sót mọi LOT mới nhập.
+        /// Cột SLCONLAITMP vẫn nằm trên FVN_STOCKTP cho tới khi thay bằng reservation trên sổ cái (xem retirement register).
+        /// </summary>
         private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)
         {
-            var parts = (stockParts ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => "'" + x + "'")   /* StockPartOf đã nhân đôi dấu ' */.ToList();
+            // StockPartOf trả mã đã nhân đôi dấu ' để ghép literal; tham số hoá thì phải bỏ lớp escape đó.
+            var parts = (stockParts ?? Enumerable.Empty<string>())
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Replace("''", "'"))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (parts.Count == 0) return;
-            string SQL = "update dbo.FVN_STOCKTP set slconlaitmp = " + SLCONLAITMP + " where SiteCode = " + SiteLit + " and lot like '" + LOT + "' and part in (" + string.Join(",", parts) + ") and slconlai >0 ";
-            sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, SQL);
+
+            var ps = new List<System.Data.SqlClient.SqlParameter>
+            {
+                new System.Data.SqlClient.SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode },
+                new System.Data.SqlClient.SqlParameter("@tmp", SqlDbType.Int) { Value = SLCONLAITMP }
+            };
+            var names = new List<string>();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                string n = "@p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                names.Add(n);
+                ps.Add(new System.Data.SqlClient.SqlParameter(n, SqlDbType.NVarChar, 60) { Value = parts[i] });
+            }
+
+            string lotFilter = string.Empty;
+            if (!string.Equals(LOT, "%", StringComparison.Ordinal))
+            {
+                lotFilter = " AND s.LOT = @lot";
+                ps.Add(new System.Data.SqlClient.SqlParameter("@lot", SqlDbType.NVarChar, 200) { Value = (object)(LOT ?? string.Empty) });
+            }
+
+            string SQL =
+                "UPDATE s SET s.SLCONLAITMP = @tmp FROM dbo.FVN_STOCKTP AS s " +
+                "WHERE s.SiteCode = @site AND s.PART IN (" + string.Join(",", names) + ")" + lotFilter + " " +
+                "AND EXISTS (SELECT 1 FROM dbo.vFVN_STOCKTP AS v WHERE v.SiteCode = s.SiteCode AND v.LOT = s.LOT AND v.PART = s.PART AND v.SLCONLAI > 0)";
+            sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, SQL, ps.ToArray());
         }
         #endregion
         #region Hàng Thiếu
