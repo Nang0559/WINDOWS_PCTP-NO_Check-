@@ -1351,3 +1351,16 @@ Approved non-zero variances post `ADJUST_IN` / `ADJUST_OUT` through `dbo.usp_FVN
 Important operational limitation: this first slice captures a snapshot but does not globally freeze other inventory movements. Run counts in a controlled count window and reconcile movement activity since SnapshotAtUtc before approval. The first UI counts LOTs already present in the canonical balance snapshot; unknown/unregistered LOT discovery and scan-based line creation are follow-up work. Do not interpret the snapshot as a physical movement lock.
 
 Application code: `MesStocktakeRepository` and `FormMesStocktake`; menu entry is shown under the component/warehouse group and is gated by `WAREHOUSE.STOCK_VIEW`. Create requires `WAREHOUSE.STOCK_ADJUST.CREATE`; count/submit/cancel require `WAREHOUSE.STOCK_ADJUST.EDIT`; approval/post requires `WAREHOUSE.STOCK_ADJUST.APPROVE`; all operations enforce Area data scope in the form. Grant these permissions and PART/WIP/FG scopes before enabling the menu. SQL Server 2016 RTM compatible; no `CREATE OR ALTER`.
+
+
+### Migration 205 - Stocktake hardening (drift guard, unexpected lines, four-eyes)
+
+Apply in FVN_PCTP after 204. Adds `MES.vw_FVN_StocktakeLineDrift` (snapshot `ExpectedQty` vs current ledger balance), `MES.FVN_StocktakeLine.IsUnexpected`, event types `REBASED` / `LINE_ADDED`, and procedures `usp_FVN_Stocktake_Rebase` and `usp_FVN_Stocktake_AddLine`; re-creates `Submit`, `Reject` and `ApproveAndPost`.
+
+- Drift guard: `Submit` (58432) and `ApproveAndPost` (58457) refuse when any line's ledger balance differs from its snapshot, because the posted adjustment is `Counted - Expected`. Resolve with Reject → Reopen → `Rebase` (resets only drifted lines, picks up stock that appeared, stamps a new snapshot time) → recount. This detects drift; it does not freeze movements. A movement landing between the drift check and posting inside `ApproveAndPost` is still possible; `usp_FVN_PCTP_PostStockMovement` validates availability for the ADJUST_OUT leg.
+- Unexpected stock: `AddLine` records a counted line for a lot/location not in the snapshot (lot must already exist in `MES.FVN_MaterialLot`, location must belong to the stocktake's Area/Warehouse, reason is mandatory). Stock found at the wrong location is handled by adding the line at the right location and counting the wrong location down.
+- Four-eyes: the approver/rejecter must not be the creator, the submitter, nor anyone who counted or added lines at any time (taken from `FVN_StocktakeEvent`, so overwriting `CountedBy` cannot bypass it).
+- One open stocktake per Area/Warehouse overlap is enforced in `usp_FVN_Stocktake_Create` (migration 204 revision, app lock + open-status check).
+
+Application: `FormMesStocktake` now checks the WAREHOUSE data scope for the selected stocktake (and hides "all warehouses" for warehouse-scoped users), and adds Reopen, Rebase, Add-line, History, Excel export, scan-to-locate and row highlighting (drift / below reserve / variance / unexpected). Tests: `StocktakeMigrationContractTests`.
+

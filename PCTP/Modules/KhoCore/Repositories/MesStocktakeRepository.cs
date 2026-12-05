@@ -46,11 +46,26 @@ ORDER BY Name;",
         {
             return Fill(@"
 SELECT l.StocktakeLineId,l.LocationNo,l.PostingSlotId,l.PartNo,l.LotNo,l.StockState,
- p.UnitMeas AS UomCode,l.ExpectedQty,l.ReservedQty,l.CountedQty,l.VarianceQty,l.CountedBy,l.CountedAtUtc,l.InventoryTransactionId
+ p.UnitMeas AS UomCode,l.ExpectedQty,l.ReservedQty,l.CountedQty,l.VarianceQty,l.CountedBy,l.CountedAtUtc,
+ l.IsUnexpected,ISNULL(d.CurrentOnHandQty,l.ExpectedQty) AS CurrentOnHandQty,ISNULL(d.DriftQty,0) AS DriftQty,
+ ISNULL(d.CurrentReservedQty,l.ReservedQty) AS CurrentReservedQty,l.InventoryTransactionId
 FROM MES.FVN_StocktakeLine l
-JOIN IFS.FVN_InventoryPart p ON p.SiteCode=l.SiteCode AND p.PartNo=l.PartNo
+LEFT JOIN IFS.FVN_InventoryPart p ON p.SiteCode=l.SiteCode AND p.PartNo=l.PartNo
+LEFT JOIN MES.vw_FVN_StocktakeLineDrift d ON d.StocktakeLineId=l.StocktakeLineId
 WHERE l.StocktakeId=@id
 ORDER BY l.LocationNo,l.PartNo,l.LotNo,l.StockState;",
+                p => p.Add("@id", SqlDbType.BigInt).Value = stocktakeId);
+        }
+
+        public DataTable ListEvents(long stocktakeId)
+        {
+            return Fill(@"
+SELECT e.StocktakeEventId,e.EventAtUtc,e.EventType,e.ActorCode,l.LocationNo,l.PartNo,l.LotNo,
+ e.PreviousCountedQty,e.CountedQty,e.Reason,e.InventoryTransactionId
+FROM MES.FVN_StocktakeEvent e
+LEFT JOIN MES.FVN_StocktakeLine l ON l.StocktakeLineId=e.StocktakeLineId
+WHERE e.StocktakeId=@id
+ORDER BY e.StocktakeEventId;",
                 p => p.Add("@id", SqlDbType.BigInt).Value = stocktakeId);
         }
 
@@ -131,6 +146,46 @@ ORDER BY l.LocationNo,l.PartNo,l.LotNo,l.StockState;",
                 p.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                 p.Add("@Reason", SqlDbType.NVarChar, 1000).Value = reason;
             });
+        }
+
+        /// <summary>Re-reads the ledger for a COUNTING stocktake; drifted lines get a new Expected and must be recounted. Returns lines changed/added.</summary>
+        public int Rebase(long stocktakeId, string actor, string reason)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_Rebase", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
+            {
+                cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 1000).Value = reason;
+                var count = cmd.Parameters.Add("@RebasedLineCount", SqlDbType.Int);
+                count.Direction = ParameterDirection.Output;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+                return count.Value == null || count.Value == DBNull.Value ? 0 : Convert.ToInt32(count.Value);
+            }
+        }
+
+        /// <summary>Adds a counted line for stock that was not in the snapshot (found stock). Reason is mandatory.</summary>
+        public long AddLine(long stocktakeId, string locationNo, string partNo, string lotNo, string stockState,
+            decimal countedQty, string actor, string reason)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_AddLine", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
+            {
+                cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                cmd.Parameters.Add("@LocationNo", SqlDbType.NVarChar, 100).Value = locationNo;
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = partNo;
+                cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = lotNo;
+                cmd.Parameters.Add("@StockState", SqlDbType.VarChar, 16).Value = stockState;
+                var qty = cmd.Parameters.Add("@CountedQty", SqlDbType.Decimal); qty.Precision = 19; qty.Scale = 6; qty.Value = countedQty;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 1000).Value = reason;
+                var id = cmd.Parameters.Add("@StocktakeLineId", SqlDbType.BigInt);
+                id.Direction = ParameterDirection.Output;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+                return Convert.ToInt64(id.Value);
+            }
         }
 
         private DataTable Fill(string sql, Action<SqlParameterCollection> bind)
