@@ -354,7 +354,7 @@ namespace PCTP.Shell.Widgets
                 card.Count.Text = d.Count;
                 card.Line1.Text = d.Line1;
                 card.Line2.Text = d.Line2;
-                card.Count.ForeColor = d.Pending > 0 ? Color.DarkOrange : Color.SeaGreen;
+                card.Count.ForeColor = ShellTheme.Foreground();
                 _tip.SetToolTip(card.Count, string.Empty);
             }
             catch (SiteNotSelectedException)
