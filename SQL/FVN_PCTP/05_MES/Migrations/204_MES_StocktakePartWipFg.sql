@@ -116,7 +116,7 @@ SELECT h.StocktakeId,h.SiteCode,h.StocktakeNo,h.AreaCode,h.WarehouseId,w.Name AS
  h.Status,h.SnapshotAtUtc,h.CreatedAtUtc,h.CreatedBy,h.SubmittedAtUtc,h.SubmittedBy,h.ApprovedAtUtc,h.ApprovedBy,h.PostedAtUtc,
  COUNT(l.StocktakeLineId) AS LineCount,
  SUM(CASE WHEN l.CountedQty IS NOT NULL THEN 1 ELSE 0 END) AS CountedLineCount,
- SUM(CASE WHEN l.CountedQty IS NULL THEN 1 ELSE 0 END) AS PendingLineCount,
+ SUM(CASE WHEN l.StocktakeLineId IS NOT NULL AND l.CountedQty IS NULL THEN 1 ELSE 0 END) AS PendingLineCount,
  SUM(CASE WHEN l.CountedQty IS NOT NULL AND l.VarianceQty<>0 THEN 1 ELSE 0 END) AS VarianceLineCount
 FROM MES.FVN_StocktakeHeader h
 LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=h.SiteCode AND w.WarehouseId=h.WarehouseId
