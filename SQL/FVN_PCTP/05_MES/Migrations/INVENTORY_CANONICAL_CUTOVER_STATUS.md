@@ -380,3 +380,34 @@ Read from the code at commit `88fed73f` plus the patch in branch `fix/retire-sto
 | Pick-required delivery flow (HTN 100003, `BatBuocPickChoGiao`) | stays on the legacy path per the migration 119 header | A reserve-issue mode on the ledger |
 | `FVN_SlotLot` placement projection | `SlotRepository`, `PhieuTrackingRepository`, `usp_FVN_Slot_SaveLots` | Separate decision: migration 096 states per-Slot stock is not derivable from the balance |
 | Rows with `MaterialLotId IS NULL` | `vFVN_STOCKTP` returns `SLCONLAI = NULL` for them | Backfill or reject at receipt |
+
+## Receiving register: canonical home decision (migration 200) and what is still open
+
+Read from the code at commit `4536fb84`. Nothing here was built or executed against SQL Server.
+
+**Decision.** The receiving register is **not** stored in `FVN_SlotLot`. A SlotLot row is per physical location, disappears when stock is issued (`IStockTpImportGuardRepository` already needs `FVN_StockHistory` as a fallback for that reason), is split/merged by moves and adjustments, and is itself scheduled to become a location master only. Each fact goes where its nature says:
+
+| Fact | Canonical home | Status |
+|---|---|---|
+| Quantity received, one entry per scanned total label | `MES.FVN_InventoryTransaction` (`PROD_RECEIPT`, `ReferenceType='NHAP_TP'`, `ReferenceNo = MaPhieu:SoPhieuTong`, `IdempotencyKey`) | Already written by `NhapTpReceivingService`; `SLNHAP` is now derived by `vFVN_STOCKTP` (migration 200) |
+| Duplicate-label guard | same ledger key | **Not done**: `DaNhapTruocDo` still reads `SlotLot.QrData` + `FVN_StockHistory` |
+| Receipt audit trail | `FVN_StockHistory` (`ActionType='IMPORT'`, unique `InventoryTransactionId`) | Keep as read model |
+| Completion state (`SATUS`), manual close/reopen | `MES.FVN_ProductionLot` (a lot-level business state, not a stock fact) | **Not done**: needs a new column and a decision on `MoLaiLot` |
+| `SLSX`, `NGAYSX`, `CASX`, `LineCodes`, `DeptCode` | `MES.FVN_ProductionLot` / `FVN_ProductionOrder` | **Not done**: `FVN_ProductionLot` has no shift/line/dept column; shift can be read from the LOT layout |
+| `NGAYNHAP` | ledger `TransactionAtUtc` | **Not done**: ledger is UTC, the column is server local time; needs an explicit time-zone decision |
+| `NGAYNHAP1-5`, `SLNHAP1-5`, `STATUSNHAP` | none | Dead: only the 015 DDL references them; drop with the table |
+
+### Readers of `vFVN_STOCKTP` by the columns they use
+
+| Group | Files | Consequence |
+|---|---|---|
+| A. Quantity only (`SLCONLAI`, `LOT`, `PART`, `NAME`; some `SLXUAT`, `SLCONLAITMP`) | `StockExportRepository`, `DeliveryStockPartResolver`, `PhieuCurrentQrFifoValidationRepository`, `PhieuLuuTruRepository`, `PhieuRepository`, `PhieuValidationRepository`, `PhieuLotRepository`, `Edit_DH`, `DocQRRepository`, `NhapKhoDashboardRepository` (stock query), `GIAOHANGYMN` | Already ledger-backed through the view; move to `MES.vw_FVN_InventoryLotBalance` at final cutover |
+| B. Register / production columns | `StockTPRepository`, `StockTpStatusRepository`, `ProductionLotTraceRepository`, `NhapKhoDashboardRepository` (today's receipts) | `SLNHAP` fixed by 200; the rest waits for the `ProductionLot` decisions above |
+| C. Lot identity only | `ComponentBomTraceRepository` | Moved to `MES.FVN_MaterialLot` + `FVN_ProductionLot` in this patch |
+
+### New blockers found while preparing migration 199
+
+1. **Two writers of `SLCONLAI` use the bare name `STOCKTP`** and were invisible to `StockTpQuantityRetirementGuardTests`: `BulkStockSlotRepository.AdjustLotToTarget` (screen `FormDieuChinhTonKhoLot`) and `PhieuKhoRepository.TruStockTpFifo` (CNK delivery confirmation). The repository defines no synonym or view named `dbo.STOCKTP`, so run `Diagnostics/199_VerifyStockTpQuantityFence.sql` (part 1) to see what the bare name resolves to. If it resolves to `FVN_STOCKTP`, applying 199 makes both paths fail with 59110. The guard test now lists them as known offenders and blocks any new one.
+2. `PhieuKhoRepository` CNK confirmation checks and decrements the **table** column and does not post a ledger ISSUE. For lots written by `InsertStockTp` (`SLCONLAI = 0`) the "not enough stock" check can never pass. Fixing this means choosing the source location and allocation for the issue (migration 136 `AllocateFifo` + migration 025 posting), which is the delivery confirm cutover above, not a local edit.
+3. `Diagnostics/199_VerifyStockTpQuantityFence.sql` must run on a copy **with rows**: on an empty table the trigger cannot fire.
+4. `canonical-stock-legacy-growth.yml` compares against the fixed base `a7973265` and already failed at `d116d8b9` (`FVN_STOCKTP +42/-9`, `vFVN_STOCKTP +7/-6`). Migration 200 and its rollback/diagnostic add more tokens. The guard has not been relaxed; decide explicitly whether migrations that redefine the view are exempt, or move the base.

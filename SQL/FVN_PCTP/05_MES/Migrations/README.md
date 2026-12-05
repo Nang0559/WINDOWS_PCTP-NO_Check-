@@ -1332,3 +1332,11 @@ Apply after 190 in FVN_PCTP. `MES.usp_FVN_ComponentDemandReview_Open` returns on
 ### Migration 194 - MAKE/BUY from IFS Accounting Group
 
 Apply after 193 in FVN_PCTP. Adds `MES.FVN_ProductionAccountingGroupConfig` (AccountingGroup -> BUY/PART or MAKE/WIP|FG, seeded with the 7 IFS groups, editable) and `MES.vw_FVN_ComponentPartClassification`; `usp_FVN_GenerateComponentDemand` treats a part whose Accounting Group is configured MAKE as a semi-finished part (leaves the PART request list). Demand already generated is NOT recomputed: cancel and regenerate the plan line. Run `Diagnostics/ComponentPartClassification.sql` first. Rollback: `Rollback/194_ROLLBACK.sql`.
+
+### Migration 199 - Fence dbo.FVN_STOCKTP.SLCONLAI
+
+Apply in FVN_PCTP after 172 (independent of 173-198). Adds trigger `dbo.TR_FVN_STOCKTP_NoQuantityWrite`: changing `SLCONLAI` to a different non-zero value raises 59110; other columns (including `SLCONLAITMP`) are untouched. Controlled escape for data migration: `sp_set_session_context N'FVN_STOCKTP_QTY_UNLOCK', N'1'`. **Before applying**, resolve the two writers that use the bare name `STOCKTP` (see `INVENTORY_CANONICAL_CUTOVER_STATUS.md`). Verify on a copy with rows: `Diagnostics/199_VerifyStockTpQuantityFence.sql`. Rollback: `Rollback/199_ROLLBACK.sql`. Not executed.
+
+### Migration 200 - Receiving register quantity from the ledger
+
+Apply in FVN_PCTP after 015, 025 and 135. `ALTER VIEW dbo.vFVN_STOCKTP`: `SLNHAP` becomes the sum of `PROD_RECEIPT` / `NHAP_TP` ledger entries per `MaterialLotId` (rows without a `MaterialLotId` keep the table value). All other columns are unchanged. Run `Diagnostics/200_StockTpReceiptRegistryReconcile.sql` first. Rollback: `Rollback/200_ROLLBACK.sql`. Not executed.

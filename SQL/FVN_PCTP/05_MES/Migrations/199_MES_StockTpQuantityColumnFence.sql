@@ -43,7 +43,9 @@ BEGIN CATCH
     THROW;
 END CATCH;
 GO
-/* Kiem tra sau khi ap dung (tren ban sao, trong transaction roi ROLLBACK):
+/* Kiem tra day du: Diagnostics/199_VerifyStockTpQuantityFence.sql (bang rong thi trigger khong no => INCONCLUSIVE).
+   Truoc khi ap dung: xu ly 2 noi con ghi SLCONLAI bang ten tran STOCKTP (xem INVENTORY_CANONICAL_CUTOVER_STATUS.md).
+   Kiem tra thu cong (tren ban sao, trong transaction roi ROLLBACK):
    BEGIN TRAN; UPDATE TOP (1) dbo.FVN_STOCKTP SET SLCONLAI = ISNULL(SLCONLAI,0) + 1;  -- phai loi 59110
    ROLLBACK;
    BEGIN TRAN; UPDATE TOP (1) dbo.FVN_STOCKTP SET SLNHAP = SLNHAP;                      -- phai thanh cong
