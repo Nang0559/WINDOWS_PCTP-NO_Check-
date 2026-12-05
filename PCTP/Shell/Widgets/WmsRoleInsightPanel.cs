@@ -44,10 +44,12 @@ namespace PCTP.Shell.Widgets
         private readonly DateTimePicker _toDate = new DateTimePicker();
         private readonly ComboBoxEdit _period = new ComboBoxEdit();
         private readonly ComboBoxEdit _shift = new ComboBoxEdit();
+        private readonly ComboBoxEdit _department = new ComboBoxEdit();
         private readonly LabelControl _siteLabel = new LabelControl();
         private DateTime? _filterFrom;
         private DateTime? _filterTo;
         private string _selectedShift = "Tất cả";
+        private string _selectedDepartment = "Tất cả bộ phận được cấp";
         private readonly LabelControl _empty = new LabelControl();
         private readonly List<Widget> _widgets = new List<Widget>();
         private string _permissionSignature = string.Empty;
@@ -161,14 +163,20 @@ namespace PCTP.Shell.Widgets
             _fromDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
             _toDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
             _shift.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
-            _shift.Properties.Items.AddRange(new object[] { "Tất cả", "Ca 1", "Ca 2", "Ca 3" });
+            _shift.Properties.Items.Add("Tất cả");
             _shift.SelectedIndex = 0;
             _shift.Location = new Point(466, 10);
             _shift.Size = new Size(86, 26);
             _shift.SelectedIndexChanged += (s, e) => { _selectedShift = Convert.ToString(_shift.EditValue); RefreshData(); };
+            _department.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _department.Properties.Items.Add("Tất cả bộ phận được cấp");
+            _department.SelectedIndex = 0;
+            _department.Location = new Point(674, 10);
+            _department.Size = new Size(170, 26);
+            _department.SelectedIndexChanged += (s, e) => { _selectedDepartment = Convert.ToString(_department.EditValue); RefreshData(); };
             SimpleButton refresh = new SimpleButton { Text = "Lọc / Làm mới", Location = new Point(560, 9), Size = new Size(104, 28) };
             refresh.Click += (s, e) => { ApplyCustomRange(); RefreshData(); };
-            _filterBar.Controls.AddRange(new Control[] { _siteLabel, _period, _fromDate, _toDate, _shift, refresh });
+            _filterBar.Controls.AddRange(new Control[] { _siteLabel, _period, _fromDate, _toDate, _shift, _department, refresh });
             ApplyPeriodPreset();
         }
 
@@ -524,6 +532,8 @@ namespace PCTP.Shell.Widgets
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
             DataTable rows = _productionFlowService.GetDashboard(siteCode, _filterFrom, _filterTo);
             ProductionFlowScopeSummary scope = _productionFlowService.GetScopeSummary(siteCode);
+            UpdateDepartmentOptions(scope);
+            UpdateShiftOptions(rows);
             rows = FilterTableByDepartmentAndShift(rows, scope);
             int[] stages = new int[5];
             decimal planned = 0m;
@@ -591,6 +601,42 @@ namespace PCTP.Shell.Widgets
             return result;
         }
 
+        private void UpdateDepartmentOptions(ProductionFlowScopeSummary scope)
+        {
+            string selected = _selectedDepartment;
+            _department.Properties.Items.Clear();
+            _department.Properties.Items.Add("Tất cả bộ phận được cấp");
+            if (scope != null && !scope.SiteWide)
+                foreach (string department in scope.Departments)
+                    _department.Properties.Items.Add(department);
+            if (scope != null && scope.SiteWide)
+                _department.Properties.Items.Add("Toàn Site");
+            _selectedDepartment = _department.Properties.Items.Contains(selected) ? selected : "Tất cả bộ phận được cấp";
+            _department.EditValue = _selectedDepartment;
+            _department.Enabled = scope != null && !scope.SiteWide && scope.Departments.Count > 0;
+        }
+
+        private void UpdateShiftOptions(DataTable source)
+        {
+            string selected = _selectedShift;
+            _shift.Properties.Items.Clear();
+            _shift.Properties.Items.Add("Tất cả");
+            if (source != null)
+            {
+                string column = new[] { "ShiftCode", "ShiftName", "Shift", "CaSanXuat", "CA_SAN_XUAT" }
+                    .FirstOrDefault(c => source.Columns.Contains(c));
+                if (!string.IsNullOrEmpty(column))
+                    foreach (string value in source.AsEnumerable()
+                        .Where(r => r[column] != DBNull.Value)
+                        .Select(r => Convert.ToString(r[column]).Trim())
+                        .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                        _shift.Properties.Items.Add(value);
+            }
+            _selectedShift = _shift.Properties.Items.Contains(selected) ? selected : "Tất cả";
+            _shift.EditValue = _selectedShift;
+        }
+
         private DataTable FilterTableByDepartmentAndShift(DataTable source, ProductionFlowScopeSummary scope)
         {
             if (source == null) return source;
@@ -599,12 +645,14 @@ namespace PCTP.Shell.Widgets
             string shiftColumn = new[] { "ShiftCode", "ShiftName", "Shift", "CaSanXuat", "CA_SAN_XUAT" }
                 .FirstOrDefault(c => source.Columns.Contains(c));
             bool filterDept = scope != null && !scope.SiteWide && scope.Departments.Count > 0 && !string.IsNullOrEmpty(deptColumn);
+            bool selectedDept = filterDept && !string.IsNullOrWhiteSpace(_selectedDepartment) && _selectedDepartment != "Tất cả bộ phận được cấp";
             bool filterShift = !string.IsNullOrWhiteSpace(_selectedShift) && _selectedShift != "Tất cả" && !string.IsNullOrEmpty(shiftColumn);
             if (!filterDept && !filterShift) return source;
             DataTable result = source.Clone();
             foreach (DataRow row in source.Rows)
             {
                 if (filterDept && !scope.Departments.Contains(Convert.ToString(row[deptColumn]), StringComparer.OrdinalIgnoreCase)) continue;
+                if (selectedDept && !Convert.ToString(row[deptColumn]).Equals(_selectedDepartment, StringComparison.OrdinalIgnoreCase)) continue;
                 if (filterShift && !Convert.ToString(row[shiftColumn]).Contains(_selectedShift.Replace("Ca ", "")) &&
                     !Convert.ToString(row[shiftColumn]).Equals(_selectedShift, StringComparison.OrdinalIgnoreCase)) continue;
                 result.ImportRow(row);
@@ -624,7 +672,6 @@ namespace PCTP.Shell.Widgets
         {
             widget.Chart.Series.Clear();
             widget.Chart.Titles.Clear();
-            widget.DetailRows = null;
             List<KeyValuePair<string, decimal>> data = (values ?? Enumerable.Empty<KeyValuePair<string, decimal>>()).ToList();
 
             // A zero-only dataset should be presented as an explicit empty state, not as
