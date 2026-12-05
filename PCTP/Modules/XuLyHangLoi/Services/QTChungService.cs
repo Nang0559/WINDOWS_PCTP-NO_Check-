@@ -764,6 +764,94 @@ IF @result < 0 THROW 51000, 'Không lấy được khóa QC cuối Rework theo p
             catch (Exception ex) { SafeRollback(); return ScanResult.Fail("Lỗi xác nhận giao bù: " + ex.Message); }
         }
 
+        private IComponentReplacementGateway _componentReplacement;
+        /// <summary>Cầu nối đọc trạng thái yêu cầu giao bù linh kiện; mặc định đọc MES, có thể gán fake khi test.</summary>
+        public IComponentReplacementGateway ComponentReplacement
+        {
+            get { return _componentReplacement ?? (_componentReplacement = new ComponentReplacementGateway()); }
+            set { _componentReplacement = value; }
+        }
+
+        public ScanResult DanhDauChoGiaoBuLinhKien(int phieuXuLyId, string nguoiThucHien)
+        {
+            nguoiThucHien = AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("QUALITY.RETURN", "CONFIRM", "SITE", _reworkStockService.SiteCode, _reworkStockService.SiteCode);
+            ValidateNguoiThucHien(nguoiThucHien);
+            var phieu = GetRequired(phieuXuLyId);
+            if (phieu.Nguon != NguonXuLyBatThuong.LinhKienNG)
+                return ScanResult.Fail("Chỉ phiếu nguồn LinhKienNG mới dùng luồng giao bù linh kiện.");
+            if (phieu.HuongXuLy != HuongXuLyBatThuong.ChiGiaoBu)
+                return ScanResult.Fail("Phiếu linh kiện phải có hướng ChiGiaoBu mới được chờ giao bù.");
+            if (phieu.Status == QTChungStatus.ChoGiaoBu)
+                return ScanResult.OK("Phiếu đã ở trạng thái chờ giao bù.");
+            if (!_workflow.CanTransition(ProcessCodeQTChung, (int)phieu.Status, (int)QTChungStatus.ChoGiaoBu))
+                return ScanResult.Fail($"Workflow không cho phép chuyển QT Chung {phieu.Status} → {QTChungStatus.ChoGiaoBu}.");
+
+            ComponentReplacementInfo info;
+            try { info = ComponentReplacement.Get(_reworkStockService.SiteCode, phieu.SoPhieu); }
+            catch (Exception ex) { return ScanResult.Fail("Không đọc được yêu cầu giao bù linh kiện: " + ex.Message); }
+            if (info == null || !info.HasRequest)
+                return ScanResult.Fail("Chưa có yêu cầu giao bù linh kiện cho phiếu này. Hãy tạo yêu cầu giao bù (MES) trước.");
+            if (string.Equals(info.RequestStatus, "CANCELLED", StringComparison.Ordinal))
+                return ScanResult.Fail("Yêu cầu giao bù đã bị hủy.");
+
+            try
+            {
+                _uow.Begin();
+                UpdateStatusWithConcurrencyCheck(phieuXuLyId, phieu.Status, QTChungStatus.ChoGiaoBu, nguoiThucHien);
+                _uow.Commit();
+                return ScanResult.OK($"Đã chuyển sang chờ giao bù (yêu cầu {info.RequestNo}).");
+            }
+            catch (Exception ex)
+            {
+                SafeRollback();
+                return ScanResult.Fail("Không thể chuyển sang chờ giao bù: " + ex.Message);
+            }
+        }
+
+        public ScanResult XacNhanGiaoBuLinhKien(int phieuXuLyId, string nguoiThucHien)
+        {
+            nguoiThucHien = AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("QUALITY.RETURN", "CONFIRM", "SITE", _reworkStockService.SiteCode, _reworkStockService.SiteCode);
+            ValidateNguoiThucHien(nguoiThucHien);
+            var phieu = GetRequired(phieuXuLyId);
+            if (phieu.Nguon != NguonXuLyBatThuong.LinhKienNG)
+                return ScanResult.Fail("Chỉ phiếu nguồn LinhKienNG mới dùng luồng giao bù linh kiện.");
+            if (phieu.HuongXuLy != HuongXuLyBatThuong.ChiGiaoBu)
+                return ScanResult.Fail("Phiếu linh kiện phải có hướng ChiGiaoBu mới được xác nhận giao bù.");
+            if (phieu.Status != QTChungStatus.ChoGiaoBu)
+                return ScanResult.Fail($"Chỉ xác nhận giao bù khi phiếu đang ChoGiaoBu. Hiện tại: {phieu.Status}.");
+            ValidateTransition(phieu, QTChungStatus.DaGiaoBu);
+
+            // Nguồn sự thật là MES: đọc TRƯỚC khi mở UnitOfWork (khác connection), không tin cờ từ UI.
+            ComponentReplacementInfo info;
+            try { info = ComponentReplacement.Get(_reworkStockService.SiteCode, phieu.SoPhieu); }
+            catch (Exception ex) { return ScanResult.Fail("Không đọc được yêu cầu giao bù linh kiện: " + ex.Message); }
+            if (info == null || !info.HasRequest)
+                return ScanResult.Fail("Không tìm thấy yêu cầu giao bù linh kiện liên kết với phiếu này.");
+            if (!info.IsFullyIssued)
+                return ScanResult.Fail($"Yêu cầu giao bù {info.RequestNo} chưa được kho cấp đủ (trạng thái {info.RequestStatus}).");
+
+            try
+            {
+                _uow.Begin();
+                UpdateStatusWithConcurrencyCheck(phieuXuLyId, QTChungStatus.ChoGiaoBu, QTChungStatus.DaGiaoBu, nguoiThucHien);
+                UpdateStatusWithConcurrencyCheck(phieuXuLyId, QTChungStatus.DaGiaoBu, QTChungStatus.HoanTat, nguoiThucHien);
+                if (phieu.PhieuTraHangId.HasValue && !_phieuTraHangRepo.ConChoXuLy(phieu.PhieuTraHangId.Value))
+                {
+                    var header = _phieuTraHangRepo.GetById(phieu.PhieuTraHangId.Value);
+                    if (header?.Status == PhieuTraHangStatus.DangXuLyQTChung) _phieuTraHangRepo.UpdateStatus(header.Id, PhieuTraHangStatus.HoanTat, nguoiThucHien);
+                }
+                _uow.Commit();
+                return ScanResult.OK($"Đã giao bù đủ theo yêu cầu {info.RequestNo}; phiếu hoàn tất.");
+            }
+            catch (Exception ex)
+            {
+                SafeRollback();
+                return ScanResult.Fail("Lỗi xác nhận giao bù linh kiện: " + ex.Message);
+            }
+        }
+
         public ScanResult DanhDauChoGiaoBu(int phieuXuLyId, string nguoiThucHien)
         {
             nguoiThucHien = AuthorizationGuard.ActorCode;

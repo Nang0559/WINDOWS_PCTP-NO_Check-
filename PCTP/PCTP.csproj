@@ -807,6 +807,7 @@
     <Compile Include="Modules\XuLyHangLoi\Services\AffectedLotTraceService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\GiaoBuNGService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IAffectedLotTraceService.cs" />
+    <Compile Include="Modules\XuLyHangLoi\Services\ComponentReplacementGateway.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IQTChungService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IReworkStockService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\ReworkQuantityPolicy.cs" />
@@ -1300,6 +1301,7 @@
     <Compile Include="Modules\MesPlanning\ProductionFlowRepository.cs" />
     <Compile Include="Modules\MesPlanning\ComponentRequestRepository.cs" />
     <Compile Include="Modules\MesPlanning\ComponentRequestService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentNgReturnService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormComponentRequestBoard.cs">
       <SubType>Form</SubType>
     </Compile>
