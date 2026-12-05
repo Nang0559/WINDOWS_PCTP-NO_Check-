@@ -6,6 +6,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
+using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.KhoCore.Repositories;
 using PCTP.Shared.Common;
 
