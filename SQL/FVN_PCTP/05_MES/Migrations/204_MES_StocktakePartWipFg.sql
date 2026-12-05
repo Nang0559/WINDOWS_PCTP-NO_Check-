@@ -96,6 +96,8 @@ BEGIN
   EventType varchar(20) NOT NULL,
   EventAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_StocktakeEvent_At DEFAULT(SYSUTCDATETIME()),
   ActorCode nvarchar(100) NOT NULL,
+  PreviousCountedQty decimal(19,6) NULL,
+  CountedQty decimal(19,6) NULL,
   Reason nvarchar(1000) NULL,
   InventoryTransactionId bigint NULL,
   CONSTRAINT FK_FVN_StocktakeEvent_Header FOREIGN KEY(StocktakeId) REFERENCES MES.FVN_StocktakeHeader(StocktakeId),
@@ -189,6 +191,7 @@ ALTER PROCEDURE MES.usp_FVN_Stocktake_SetCount
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
+ DECLARE @PreviousQty decimal(19,6);
  IF @CountedQty<0 OR @CountedQty IS NULL THROW 58420,N'Số lượng kiểm đếm phải >= 0.',1;
  IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL THROW 58421,N'ActorCode là bắt buộc.',1;
  BEGIN TRANSACTION;
@@ -196,10 +199,12 @@ BEGIN
   BEGIN ROLLBACK TRANSACTION; THROW 58422,N'Đợt kiểm kê không ở trạng thái COUNTING.',1; END;
  IF NOT EXISTS(SELECT 1 FROM MES.FVN_StocktakeLine WITH(UPDLOCK,HOLDLOCK) WHERE StocktakeId=@StocktakeId AND StocktakeLineId=@StocktakeLineId AND InventoryTransactionId IS NULL)
   BEGIN ROLLBACK TRANSACTION; THROW 58423,N'Dòng kiểm kê không tồn tại hoặc đã được ghi sổ.',1; END;
+ SELECT @PreviousQty=CountedQty FROM MES.FVN_StocktakeLine WITH(UPDLOCK,HOLDLOCK)
+ WHERE StocktakeId=@StocktakeId AND StocktakeLineId=@StocktakeLineId;
  UPDATE MES.FVN_StocktakeLine SET CountedQty=@CountedQty,CountedBy=LTRIM(RTRIM(@ActorCode)),CountedAtUtc=SYSUTCDATETIME()
  WHERE StocktakeId=@StocktakeId AND StocktakeLineId=@StocktakeLineId;
- INSERT MES.FVN_StocktakeEvent(StocktakeId,StocktakeLineId,EventType,ActorCode,Reason)
- VALUES(@StocktakeId,@StocktakeLineId,'COUNTED',LTRIM(RTRIM(@ActorCode)),@Reason);
+ INSERT MES.FVN_StocktakeEvent(StocktakeId,StocktakeLineId,EventType,ActorCode,PreviousCountedQty,CountedQty,Reason)
+ VALUES(@StocktakeId,@StocktakeLineId,'COUNTED',LTRIM(RTRIM(@ActorCode)),@PreviousQty,@CountedQty,@Reason);
  COMMIT TRANSACTION;
 END;
 GO
