@@ -3,6 +3,7 @@ using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
 using PCTP.Infrastructure.Security;
+using PCTP.Security;
 
 namespace PCTP.Modules.MesPlanning
 {
@@ -152,7 +153,11 @@ namespace PCTP.Modules.MesPlanning
         public DataSet Get(string siteCode, string defectTicketNo)
         {
             siteCode = Site(siteCode);
-            AuthorizationGuard.DemandScope(DemandFunction, "SITE", siteCode, siteCode);
+            bool canReadNg = UserSession.Current != null && UserSession.Current.HasPermission(ReceiveFunction, "VIEW");
+            bool canReadDemand = UserSession.Current != null && UserSession.Current.HasPermission(DemandFunction, "VIEW");
+            if (!canReadNg && !canReadDemand)
+                throw new UnauthorizedAccessException("Cần quyền xem MES.COMPONENT_NG_RECEIVE hoặc MES.COMPONENT_DEMAND.");
+            AuthorizationGuard.DemandScope(canReadNg ? ReceiveFunction : DemandFunction, "SITE", siteCode, siteCode);
             using (var cn = new SqlConnection(_cs))
             using (var cmd = new SqlCommand("MES.usp_FVN_ComponentNgReturn_Get", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 30 })
             {
