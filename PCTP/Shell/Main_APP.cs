@@ -10,6 +10,7 @@ using PCTP.Framework.Documents;
 using PCTP.Shared.Common;
 using PCTP.Modules.GiaoHangKhach.SubForm;
 using PCTP.Modules.KhoVatLy;
+using PCTP.Modules.KhoCore.UI;
 using PCTP.Modules.MesBom;
 using PCTP.Modules.KhoLinhKien.UI;
 using PCTP.Modules.MesPlanning.UI;
