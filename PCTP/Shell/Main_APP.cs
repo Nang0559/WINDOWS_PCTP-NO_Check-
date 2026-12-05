@@ -262,15 +262,14 @@ namespace PCTP
             _controlCenter.OverviewToggleRequested += ControlCenter_OverviewToggleRequested;
             _controlCenter.SetOverviewVisible(true);
 
-            // Dashboard được chia thành HAI side panel độc lập:
-            // Panel trái: tổng quan/KPI theo quyền. Panel phải: bộ lọc + biểu đồ MES.
-            // SplitContainer quản lý kích thước và docking, không dùng BringToFront
-            // giữa các control Dock=Top/Fill nên không còn hiện tượng chồng lấp.
+            // Dashboard chia TRÊN / DƯỚI:
+            // Panel trên: tổng quan/KPI theo quyền (4 KPI cards nằm ngang).
+            // Panel dưới: bộ lọc + biểu đồ MES, nhận phần lớn chiều cao.
             _dashboardSplit = new SplitContainer
             {
                 Name = "splitMesDashboard",
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
+                Orientation = Orientation.Horizontal,
                 BorderStyle = BorderStyle.FixedSingle,
                 SplitterWidth = 6,
                 // Min sizes are zero because the host panel can be temporarily narrow
@@ -327,12 +326,13 @@ namespace PCTP
         {
             if (_dashboardSplit == null || _dashboardSplit.IsDisposed) return;
 
-            // SplitterDistance must be <= Width - Panel2MinSize. With both
-            // minimums at zero, clamp against the current client width so the
-            // assignment remains valid during startup and every resize.
-            int maxDistance = Math.Max(0, _dashboardSplit.Width - _dashboardSplit.SplitterWidth);
-            int target = Math.Min(310, maxDistance);
-            if (_dashboardSplit.Width <= _dashboardSplit.SplitterWidth) return;
+            // Horizontal SplitContainer uses Height (not Width) for SplitterDistance.
+            // Keep the overview compact and reserve most vertical space for charts.
+            int available = _dashboardSplit.Height - _dashboardSplit.SplitterWidth;
+            if (available <= 0) return;
+            int maxDistance = Math.Max(0, available);
+            int target = Math.Min(190, maxDistance);
+            if (_dashboardSplit.Height <= _dashboardSplit.SplitterWidth) return;
             if (_dashboardSplit.SplitterDistance != target)
                 _dashboardSplit.SplitterDistance = target;
         }
