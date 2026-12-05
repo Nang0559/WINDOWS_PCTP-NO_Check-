@@ -328,7 +328,7 @@ namespace PCTP.Shell.Widgets
                         int qcCuoi = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaGiaoSanXuat);
                         int rework = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaDinhHuong);
                         return new CardData((dinhHuong + qcCuoi + rework).ToString(), "Phiếu hàng lỗi đang chờ xử lý",
-                            "QC định hướng " + dinhHuong + " · QC cuối " + qcCuoi + " · Rework " + rework,
+                            "QC định hướng " + dinhHuong + " · QC cuối " + qcCuoi + " · Sau định hướng " + rework,
                             dinhHuong + qcCuoi + rework);
                     });
             }
