@@ -668,6 +668,11 @@ namespace PCTP.Modules.MesPlanning.UI
             NewCmd(null, topBar, "YÊU CẦU / CẤP BÙ LINH KIỆN", "images/actions/add_16x16.png", CreateComponentRequestClick, Can("CREATE"),
                 Color.FromArgb(255, 236, 200),
                 "Sản xuất gửi yêu cầu hoặc cấp bù. Hệ thống tính thiếu hụt sau tồn WIP và các yêu cầu đang mở.");
+            NewCmd(null, topBar, "XỬ LÝ LINH KIỆN NG", "images/actions/warning_16x16.png", OpenComponentNgReturnClick,
+                UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"),
+                Color.FromArgb(255, 226, 214),
+                "Mở phiếu xử lý NG linh kiện: quarantine WIP→PART, scrap genealogy hoặc tạo request giao bù riêng.");
             _materials.Dock = DockStyle.Fill;
             _materials.MainView = _materialView;
             _materials.ViewCollection.Add(_materialView);
@@ -1518,6 +1523,25 @@ namespace PCTP.Modules.MesPlanning.UI
                     return dialog.ResultMessage;
                 }
             });
+        }
+
+        private void OpenComponentNgReturnClick(object sender, EventArgs e)
+        {
+            try
+            {
+                string site = ResolveSite();
+                if (string.IsNullOrWhiteSpace(site))
+                    throw new InvalidOperationException("Không xác định được Site trong phạm vi tài khoản.");
+                long planLine;
+                long? planLineId = long.TryParse(_planLineId.Text.Trim(), out planLine) && planLine > 0
+                    ? (long?)planLine : null;
+                using (var form = new FormComponentNgReturnConsole(site, planLineId))
+                    form.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void ConsumeClick(object sender, EventArgs e)
