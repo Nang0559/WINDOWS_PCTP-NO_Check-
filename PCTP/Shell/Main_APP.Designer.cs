@@ -166,7 +166,7 @@ namespace PCTP
             this.ribbonPage.Groups.AddRange(new DevExpress.XtraBars.Ribbon.RibbonPageGroup[] {
             this.ribbonPageGroupNavigation});
             this.ribbonPage.Name = "ribbonPage";
-            this.ribbonPage.Text = "WMS";
+            this.ribbonPage.Text = "MES";
             // 
             // ribbonPageGroupNavigation
             // 
@@ -482,7 +482,7 @@ namespace PCTP
             this.Name = "Main_APP";
             this.Ribbon = this.ribbonControl;
             this.StatusBar = this.ribbonStatusBar;
-            this.Text = "PCTP - WMS";
+            this.Text = "MES - Kho thành phẩm & Giao hàng";
             this.WindowState = System.Windows.Forms.FormWindowState.Maximized;
             this.Load += new System.EventHandler(this.Main_APP_Load);
             ((System.ComponentModel.ISupportInitialize)(this.ribbonControl)).EndInit();
