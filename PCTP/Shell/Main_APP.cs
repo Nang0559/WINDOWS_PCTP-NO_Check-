@@ -257,6 +257,8 @@ namespace PCTP
             _insights = _dashboardFactory.CreateInsights(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
             _controlCenter = new WmsControlCenterBar(_wmsHelp);
             _controlCenter.RefreshRequested += ControlCenter_RefreshRequested;
+            _controlCenter.OverviewToggleRequested += ControlCenter_OverviewToggleRequested;
+            _controlCenter.SetOverviewVisible(true);
 
             Controls.Add(_worklistBar);
             Controls.Add(_fgHome);
@@ -280,6 +282,16 @@ namespace PCTP
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)
         {
             RefreshDashboard();
+        }
+
+        private void ControlCenter_OverviewToggleRequested(object sender, EventArgs e)
+        {
+            if (_fgHome == null || _fgHome.IsDisposed || _controlCenter == null) return;
+            bool visible = !_fgHome.Visible;
+            _fgHome.Visible = visible;
+            _controlCenter.SetOverviewVisible(visible);
+            panel2.PerformLayout();
+            PerformLayout();
         }
 
         private void InitializeUserIdentityStatus()
