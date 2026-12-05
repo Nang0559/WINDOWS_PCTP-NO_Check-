@@ -93,6 +93,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         // --- Tab "Tiêu hao thùng linh kiện"
         private readonly TextEdit _materialLineId = new TextEdit();
+        private readonly TextEdit _materialVirtualInfo = new TextEdit();
         private readonly TextEdit _consumeProductionLotId = new TextEdit();
         private readonly TextEdit _componentLotId = new TextEdit();
         private readonly TextEdit _consumeSlot = new TextEdit();
@@ -671,15 +672,21 @@ namespace PCTP.Modules.MesPlanning.UI
             _materials.MainView = _materialView;
             _materials.ViewCollection.Add(_materialView);
             ConfigureGrid(_materialView);
+            _materialView.RowStyle += MaterialView_RowStyle;
             _materialView.FocusedRowChanged += (s, e) =>
             {
                 var row = _materialView.GetFocusedDataRow();
-                if (row != null) _materialLineId.Text = Convert.ToString(row["ProductionOrderMaterialId"]);
+                if (row != null)
+                {
+                    _materialLineId.Text = Convert.ToString(row["ProductionOrderMaterialId"]);
+                    _materialVirtualInfo.Text = MaterialVirtualInfo(row);
+                }
             };
             top.Controls.Add(topBar, 0, 0);
             top.Controls.Add(_materials, 0, 1);
 
             ReadOnly(_materialLineId, "Chọn dòng linh kiện trong danh sách");
+            ReadOnly(_materialVirtualInfo, "Linh kiện tiêu hao trực tiếp tại công đoạn của sản phẩm");
             _consumeProductionLotId.Properties.NullValuePrompt = "ProductionLotId";
             _consumeProductionLotId.Properties.NullValuePromptShowForEmptyValue = true;
             _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN-HU";
@@ -704,6 +711,7 @@ namespace PCTP.Modules.MesPlanning.UI
             Numeric(_consumeQty, "Số lượng tiêu hao thực tế");
             var fields = FormRows(
                 Row("ProductionOrderMaterialId", _materialLineId),
+                Row("Công đoạn ảo (VIRTUAL)", _materialVirtualInfo),
                 Row("ProductionLotId", _consumeProductionLotId),
                 Row("Quét QR thùng linh kiện", _componentLotId),
                 Row("Slot nguồn 30-WIP", _consumeSlot),
@@ -1437,11 +1445,57 @@ namespace PCTP.Modules.MesPlanning.UI
             });
         }
 
+        // Dòng vật tư của lệnh có thể thuộc một bán thành phẩm VIRTUAL (migration 190): linh kiện được bung từ BOM của
+        // BTP ảo, tiêu hao ghi nhận tại công đoạn BTP ảo, không có tồn WIP của BTP. Hai cột chỉ có sau migration 190.
+        private static string MaterialVirtualInfo(DataRow row)
+        {
+            if (row == null || !row.Table.Columns.Contains("VirtualParentPartNo")) return string.Empty;
+            string parent = Convert.ToString(row["VirtualParentPartNo"]);
+            if (string.IsNullOrWhiteSpace(parent)) return string.Empty;
+            string op = row.Table.Columns.Contains("VirtualOperationNo") ? Convert.ToString(row["VirtualOperationNo"]) : string.Empty;
+            return "Tiêu hao tại công đoạn ảo của BTP " + parent +
+                (string.IsNullOrWhiteSpace(op) ? string.Empty : " (CĐ " + op + ")");
+        }
+
+        private void ConfigureMaterialColumns()
+        {
+            var cols = _materialView.Columns;
+            if (cols.Count == 0) return;
+            SetMaterialColumn("ProductionOrderMaterialId", "Mã dòng", 0);
+            SetMaterialColumn("ComponentPartNo", "Mã linh kiện", 1);
+            SetMaterialColumn("RequiredQty", "SL cần", 2);
+            SetMaterialColumn("UomCode", "ĐVT", 3);
+            SetMaterialColumn("OperationNo", "CĐ theo BOM", 4);
+            SetMaterialColumn("VirtualParentPartNo", "BTP ảo (VIRTUAL)", 5);
+            SetMaterialColumn("VirtualOperationNo", "CĐ của BTP ảo", 6);
+            SetMaterialColumn("IsBackflush", "Backflush", 7);
+            // Cơ sở dữ liệu chưa áp dụng migration 190: không có hai cột này, lưới vẫn hiển thị như cũ.
+        }
+
+        private void SetMaterialColumn(string field, string caption, int index)
+        {
+            var column = _materialView.Columns[field];
+            if (column == null) return;
+            column.Caption = caption;
+            column.VisibleIndex = index;
+        }
+
+        private void MaterialView_RowStyle(object sender, RowStyleEventArgs e)
+        {
+            if (e.RowHandle < 0 || _materialView.Columns["VirtualParentPartNo"] == null) return;
+            string parent = Convert.ToString(_materialView.GetRowCellValue(e.RowHandle, "VirtualParentPartNo"));
+            if (string.IsNullOrWhiteSpace(parent)) return;
+            e.Appearance.BackColor = Color.FromArgb(232, 240, 253);
+            e.Appearance.Options.UseBackColor = true;
+        }
+
         private void LoadMaterialsClick(object sender, EventArgs e)
         {
             Run(() =>
             {
+                _materialVirtualInfo.Text = string.Empty;
                 _materials.DataSource = _service.GetOrderMaterials(LongValue(_orderId, "ProductionOrderId"));
+                ConfigureMaterialColumns();
                 _materialView.BestFitColumns();
                 return "Đã tải danh sách linh kiện theo BOM của lệnh sản xuất.";
             });

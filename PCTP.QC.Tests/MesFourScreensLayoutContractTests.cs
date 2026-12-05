@@ -87,5 +87,19 @@ namespace PCTP.QC.Tests
             Assert.Contains("QUẢN LÝ TỒN THEO LOTNO & TỒN TOÀN NHÀ MÁY", map);
             Assert.Contains("KIỂM SOÁT TỒN KHO THEO LOT", map);
         }
+
+        [Fact]
+        public void ExecutionConsoleMaterialGridShowsVirtualParentAndToleratesPre190Schema()
+        {
+            string form = Source("FormDieuHanhSanXuat.source.cs");
+            // Migration 190 columns: shown with captions, and the form must still work when the stored procedure does not return them.
+            Assert.Contains("ConfigureMaterialColumns()", form);
+            Assert.Contains("VirtualParentPartNo", form);
+            Assert.Contains("VirtualOperationNo", form);
+            Assert.Contains("row.Table.Columns.Contains(\"VirtualParentPartNo\")", form);
+            Assert.Contains("_materialView.Columns[\"VirtualParentPartNo\"] == null", form);
+            // The consumption target stays the ProductionOrderMaterialId row; the virtual info is display only.
+            Assert.Contains("_service.ConsumeMaterialByQr(LongValue(_materialLineId, \"ProductionOrderMaterialId\")", form);
+        }
     }
 }
