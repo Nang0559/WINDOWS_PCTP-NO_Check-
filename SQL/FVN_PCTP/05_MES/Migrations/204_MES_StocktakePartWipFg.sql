@@ -143,6 +143,14 @@ BEGIN
 
  BEGIN TRY
   BEGIN TRANSACTION;
+  -- Serialize creation per Site/Area so two sessions cannot both pass the open-stocktake check.
+  DECLARE @LockRes nvarchar(255)=N'STOCKTAKE:'+@SiteCode+N':'+@AreaCode,@LockRc int;
+  EXEC @LockRc=sp_getapplock @Resource=@LockRes,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=10000;
+  IF @LockRc<0 THROW 58417,N'Không khoá được Area để tạo đợt kiểm kê, thử lại sau.',1;
+  IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader h
+   WHERE h.SiteCode=@SiteCode AND h.AreaCode=@AreaCode AND h.Status IN('COUNTING','SUBMITTED','REJECTED','APPROVED')
+    AND (@WarehouseId IS NULL OR h.WarehouseId IS NULL OR h.WarehouseId=@WarehouseId))
+   THROW 58418,N'Đã có đợt kiểm kê đang mở cho Area/Kho này. Hoàn tất hoặc huỷ trước khi tạo đợt mới.',1;
   DECLARE @Now datetime2(3)=SYSUTCDATETIME(),@No nvarchar(80);
   INSERT MES.FVN_StocktakeHeader(SiteCode,StocktakeNo,AreaCode,WarehouseId,Status,SnapshotAtUtc,CreatedBy)
   VALUES(@SiteCode,N'PENDING',@AreaCode,@WarehouseId,'COUNTING',@Now,LTRIM(RTRIM(@ActorCode)));
@@ -161,7 +169,8 @@ BEGIN
    LEFT JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1
    JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
    WHERE sm.SiteCode=@SiteCode AND sm.IsPrimary=1 AND sm.IsActive=1
-    AND w.AreaCode=@AreaCode AND (@AreaCode='FG' OR a.AreaCode=@AreaCode)\n    AND (@WarehouseId IS NULL OR w.WarehouseId=@WarehouseId)
+    AND w.AreaCode=@AreaCode AND (@AreaCode='FG' OR a.AreaCode=@AreaCode)
+    AND (@WarehouseId IS NULL OR w.WarehouseId=@WarehouseId)
   )
   INSERT MES.FVN_StocktakeLine(StocktakeId,SiteCode,LocationNo,PostingSlotId,PartNo,MaterialLotId,LotNo,StockState,ExpectedQty,ReservedQty)
   SELECT @StocktakeId,b.SiteCode,b.LocationNo,ls.SlotId,b.PartNo,b.MaterialLotId,ml.LotNo,b.StockState,b.OnHandQty,b.ReservedQty
@@ -265,7 +274,8 @@ BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
  IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL THROW 58450,N'ActorCode là bắt buộc.',1;
  DECLARE @Site nvarchar(30),@No nvarchar(80),@Status varchar(16),@Txn bigint,@LineId bigint,@Delta decimal(19,6),
-  @Part nvarchar(100),@LotId bigint,@Slot int,@State varchar(16),@Qty decimal(19,6),@LineNo int,@Type varchar(20),\n  @Idem nvarchar(180),@FromSlot int,@ToSlot int,@FromState varchar(16),@ToState varchar(16);
+  @Part nvarchar(100),@LotId bigint,@Slot int,@State varchar(16),@Qty decimal(19,6),@LineNo int,@Type varchar(20),
+  @Idem nvarchar(180),@FromSlot int,@ToSlot int,@FromState varchar(16),@ToState varchar(16);
  BEGIN TRY
   BEGIN TRANSACTION;
   SELECT @Site=SiteCode,@No=StocktakeNo,@Status=Status FROM MES.FVN_StocktakeHeader WITH(UPDLOCK,HOLDLOCK) WHERE StocktakeId=@StocktakeId;
@@ -290,6 +300,7 @@ BEGIN
    SET @Qty=ABS(@Delta); SET @Txn=NULL;
    SET @Type=CASE WHEN @Delta>0 THEN 'ADJUST_IN' ELSE 'ADJUST_OUT' END;
    SET @LineNo=CONVERT(int,@LineId % 2147483647);
+   SET @Idem=N'STOCKTAKE:'+@Site+N':'+CONVERT(nvarchar(20),@StocktakeId)+N':'+CONVERT(nvarchar(20),@LineId);
    EXEC dbo.usp_FVN_PCTP_PostStockMovement
     @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@LotId,@MovementType=@Type,@Quantity=@Qty,
     @ReferenceType='STOCKTAKE',@IdempotencyKey=@Idem,
