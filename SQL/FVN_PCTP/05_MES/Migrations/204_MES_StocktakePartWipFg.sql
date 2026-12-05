@@ -19,8 +19,6 @@ IF OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P') IS NULL THROW 58406,N'T
 IF OBJECT_ID(N'dbo.FVN_InventoryAreaSlot',N'U') IS NULL OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
  THROW 58407,N'Thiếu cấu hình Area/Slot/MES Location (migration 083/096).',1;
 GO
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='204') RETURN;
-GO
 IF OBJECT_ID(N'MES.FVN_StocktakeHeader',N'U') IS NULL
 BEGIN
  CREATE TABLE MES.FVN_StocktakeHeader
