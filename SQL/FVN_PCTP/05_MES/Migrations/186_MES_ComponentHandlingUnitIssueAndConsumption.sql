@@ -457,7 +457,8 @@ BEGIN
     BEGIN TRY
      BEGIN TRANSACTION;
      DECLARE @HuId bigint,@LotId bigint,@PartNo nvarchar(100),@PackedQty decimal(19,6),
-             @PreviouslyAttributed decimal(19,6),@BalanceQty decimal(19,6),@AlreadyAttributed decimal(19,6);
+             @PreviouslyAttributed decimal(19,6),@BalanceQty decimal(19,6),@AlreadyAttributed decimal(19,6),
+             @EventId bigint;
      SELECT @HuId=h.HandlingUnitId,@LotId=c.MaterialLotId,@PartNo=c.PartNo,@PackedQty=c.PackedQty
      FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
      JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
@@ -471,8 +472,12 @@ BEGIN
        WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId AND EventType=''OPENING_WIP''
         AND ToSlotId=@WipSlotId AND Quantity=@Quantity)
        THROW 58629,N''IdempotencyKey đã được dùng cho dữ liệu mở tồn thùng khác.'',1;
-      SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId
-      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
+      /* Resolve the identity at execution time to avoid SQL Server 2016
+         binding a just-created table column during procedure compilation. */
+      EXEC sys.sp_executesql
+       N'SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId
+         FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@K;',
+       N'@K nvarchar(180)',@K=@IdempotencyKey;
       COMMIT; RETURN;
      END;
      SELECT @PreviouslyAttributed=ISNULL(SUM(Quantity),0)
@@ -499,9 +504,11 @@ BEGIN
        ReferenceNo,IdempotencyKey,ActorCode)
      VALUES(@HuId,@SiteCode,@PartNo,@LotId,''OPENING_WIP'',@Quantity,@WipSlotId,
        N''WIP_OPENING_CUTOVER'',@IdempotencyKey,@ConfirmedBy);
+     SET @EventId=CONVERT(bigint,SCOPE_IDENTITY());
      COMMIT;
-     SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId,
-       (SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId) AS WipRemainingQty;
+     SELECT @EventId AS HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId,
+       (SELECT WipRemainingQty FROM MES.vw_FVN_HandlingUnitWipBalance WHERE HandlingUnitId=@HuId) AS WipRemainingQty
+     FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;
     END TRY
     BEGIN CATCH
      IF XACT_STATE()<>0 ROLLBACK;
