@@ -397,7 +397,7 @@ namespace PCTP.Shell.Widgets
             var steps = new[]
             {
                 new KeyValuePair<string, QTChungStatus>("Chờ QC định hướng", QTChungStatus.DaTaoPhieuBatThuong),
-                new KeyValuePair<string, QTChungStatus>("Chờ xuất Rework", QTChungStatus.DaDinhHuong),
+                new KeyValuePair<string, QTChungStatus>("Sau định hướng: chờ xử lý", QTChungStatus.DaDinhHuong),
                 new KeyValuePair<string, QTChungStatus>("Chờ QC duyệt cuối", QTChungStatus.DaGiaoSanXuat),
                 new KeyValuePair<string, QTChungStatus>("Chờ nhập lại kho", QTChungStatus.DaQCXacNhanCuoi),
                 new KeyValuePair<string, QTChungStatus>("Chờ giao bù", QTChungStatus.ChoGiaoBu)
