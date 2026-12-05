@@ -106,6 +106,43 @@ BEGIN
  CREATE INDEX IX_FVN_StocktakeEvent_Header ON MES.FVN_StocktakeEvent(StocktakeId,EventAtUtc);
 END;
 GO
+-- Reconcile tables left by an earlier/partial run of this migration (CREATE above is skipped when the table exists).
+IF COL_LENGTH(N'MES.FVN_StocktakeEvent',N'PreviousCountedQty') IS NULL ALTER TABLE MES.FVN_StocktakeEvent ADD PreviousCountedQty decimal(19,6) NULL;
+IF COL_LENGTH(N'MES.FVN_StocktakeEvent',N'CountedQty') IS NULL ALTER TABLE MES.FVN_StocktakeEvent ADD CountedQty decimal(19,6) NULL;
+IF COL_LENGTH(N'MES.FVN_StocktakeEvent',N'Reason') IS NULL ALTER TABLE MES.FVN_StocktakeEvent ADD Reason nvarchar(1000) NULL;
+IF COL_LENGTH(N'MES.FVN_StocktakeEvent',N'InventoryTransactionId') IS NULL
+BEGIN
+ ALTER TABLE MES.FVN_StocktakeEvent ADD InventoryTransactionId bigint NULL;
+ EXEC(N'ALTER TABLE MES.FVN_StocktakeEvent ADD CONSTRAINT FK_FVN_StocktakeEvent_Txn FOREIGN KEY(InventoryTransactionId) REFERENCES MES.FVN_InventoryTransaction(InventoryTransactionId);');
+END;
+GO
+-- Fail early with a clear message if a pre-existing table still differs from the shape the procedures need.
+DECLARE @Missing nvarchar(max)=N'',@Msg nvarchar(2048);
+SELECT @Missing=@Missing+v.T+N'.'+v.C+N'; '
+FROM (VALUES
+ (N'MES.FVN_StocktakeHeader',N'StocktakeId'),(N'MES.FVN_StocktakeHeader',N'SiteCode'),(N'MES.FVN_StocktakeHeader',N'StocktakeNo'),
+ (N'MES.FVN_StocktakeHeader',N'AreaCode'),(N'MES.FVN_StocktakeHeader',N'WarehouseId'),(N'MES.FVN_StocktakeHeader',N'Status'),
+ (N'MES.FVN_StocktakeHeader',N'SnapshotAtUtc'),(N'MES.FVN_StocktakeHeader',N'CreatedAtUtc'),(N'MES.FVN_StocktakeHeader',N'CreatedBy'),
+ (N'MES.FVN_StocktakeHeader',N'SubmittedAtUtc'),(N'MES.FVN_StocktakeHeader',N'SubmittedBy'),(N'MES.FVN_StocktakeHeader',N'ApprovedAtUtc'),
+ (N'MES.FVN_StocktakeHeader',N'ApprovedBy'),(N'MES.FVN_StocktakeHeader',N'PostedAtUtc'),(N'MES.FVN_StocktakeHeader',N'RejectedAtUtc'),
+ (N'MES.FVN_StocktakeHeader',N'RejectedBy'),(N'MES.FVN_StocktakeHeader',N'RejectionReason'),(N'MES.FVN_StocktakeHeader',N'CancelledAtUtc'),
+ (N'MES.FVN_StocktakeHeader',N'CancelledBy'),(N'MES.FVN_StocktakeHeader',N'CancelReason'),
+ (N'MES.FVN_StocktakeLine',N'StocktakeLineId'),(N'MES.FVN_StocktakeLine',N'StocktakeId'),(N'MES.FVN_StocktakeLine',N'SiteCode'),
+ (N'MES.FVN_StocktakeLine',N'LocationNo'),(N'MES.FVN_StocktakeLine',N'PostingSlotId'),(N'MES.FVN_StocktakeLine',N'PartNo'),
+ (N'MES.FVN_StocktakeLine',N'MaterialLotId'),(N'MES.FVN_StocktakeLine',N'LotNo'),(N'MES.FVN_StocktakeLine',N'StockState'),
+ (N'MES.FVN_StocktakeLine',N'ExpectedQty'),(N'MES.FVN_StocktakeLine',N'ReservedQty'),(N'MES.FVN_StocktakeLine',N'CountedQty'),
+ (N'MES.FVN_StocktakeLine',N'CountedBy'),(N'MES.FVN_StocktakeLine',N'CountedAtUtc'),(N'MES.FVN_StocktakeLine',N'VarianceQty'),
+ (N'MES.FVN_StocktakeLine',N'InventoryTransactionId'),
+ (N'MES.FVN_StocktakeEvent',N'StocktakeEventId'),(N'MES.FVN_StocktakeEvent',N'StocktakeId'),(N'MES.FVN_StocktakeEvent',N'StocktakeLineId'),
+ (N'MES.FVN_StocktakeEvent',N'EventType'),(N'MES.FVN_StocktakeEvent',N'EventAtUtc'),(N'MES.FVN_StocktakeEvent',N'ActorCode')
+) v(T,C)
+WHERE COL_LENGTH(v.T,v.C) IS NULL;
+IF @Missing<>N''
+BEGIN
+ SET @Msg=N'Bảng kiểm kê có sẵn thiếu cột: '+@Missing+N'Nếu chưa có dữ liệu, DROP 3 bảng MES.FVN_StocktakeEvent/Line/Header rồi chạy lại 204.';
+ THROW 58419,@Msg,1;
+END;
+GO
 IF OBJECT_ID(N'MES.vw_FVN_StocktakeSummary',N'V') IS NULL EXEC(N'CREATE VIEW MES.vw_FVN_StocktakeSummary AS SELECT 1 AS X;');
 GO
 ALTER VIEW MES.vw_FVN_StocktakeSummary
@@ -301,14 +338,19 @@ BEGIN
    SET @Type=CASE WHEN @Delta>0 THEN 'ADJUST_IN' ELSE 'ADJUST_OUT' END;
    SET @LineNo=CONVERT(int,@LineId % 2147483647);
    SET @Idem=N'STOCKTAKE:'+@Site+N':'+CONVERT(nvarchar(20),@StocktakeId)+N':'+CONVERT(nvarchar(20),@LineId);
+   -- T-SQL does not allow expressions (CASE) as EXEC arguments; resolve them into variables first.
+   SET @FromSlot=CASE WHEN @Delta<0 THEN @Slot ELSE NULL END;
+   SET @ToSlot=CASE WHEN @Delta>0 THEN @Slot ELSE NULL END;
+   SET @FromState=CASE WHEN @Delta<0 THEN @State ELSE NULL END;
+   SET @ToState=CASE WHEN @Delta>0 THEN @State ELSE NULL END;
    EXEC dbo.usp_FVN_PCTP_PostStockMovement
     @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@LotId,@MovementType=@Type,@Quantity=@Qty,
     @ReferenceType='STOCKTAKE',@IdempotencyKey=@Idem,
     @ActorCode=@ActorCode,@InventoryTransactionId=@Txn OUTPUT,
-    @FromSlotId=CASE WHEN @Delta<0 THEN @Slot ELSE NULL END,
-    @ToSlotId=CASE WHEN @Delta>0 THEN @Slot ELSE NULL END,
-    @FromStockState=CASE WHEN @Delta<0 THEN @State ELSE NULL END,
-    @ToStockState=CASE WHEN @Delta>0 THEN @State ELSE NULL END,
+    @FromSlotId=@FromSlot,
+    @ToSlotId=@ToSlot,
+    @FromStockState=@FromState,
+    @ToStockState=@ToState,
     @ReferenceNo=@No,@ReferenceLineNo=@LineNo,@TransactionAtUtc=NULL;
    UPDATE MES.FVN_StocktakeLine SET InventoryTransactionId=@Txn WHERE StocktakeLineId=@LineId;
    INSERT MES.FVN_StocktakeEvent(StocktakeId,StocktakeLineId,EventType,ActorCode,Reason,InventoryTransactionId)
