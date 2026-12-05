@@ -28,24 +28,26 @@ namespace PCTP.QC.Tests
             Assert.Contains("OpenSelectedTimeline", form);
             Assert.DoesNotContain("MemoEdit", form);
             Assert.DoesNotContain("SplitterPosition = 840", form);
-            Assert.Contains("_refreshTimer.Interval = 15000", form);
+            Assert.Contains("_refreshTimer.Interval = 5000", form);
         }
 
         [Fact]
-        public void ControlTowerAutoRefreshNeverDisturbsTheUser()
+        public void ControlTowerPollsEvery5SecondsInBackgroundAndUpdatesInPlace()
         {
             string form = Source("FormMesProductionControlTower.source.cs");
+            Assert.Contains("_refreshTimer.Interval = 5000", form);
             // poll chạy ngầm: chỉ lần tải chủ động (force) mới khoá bộ lọc / đổi dòng trạng thái
             Assert.Contains("if (force)", form);
-            // không tự làm mới khi người dùng vừa thao tác / có form con mở / đang chạy thao tác
-            Assert.Contains("CanAutoRefreshNow()", form);
-            Assert.Contains("PollIdleMilliseconds", form);
-            // dữ liệu không đổi thì không bind lại; bind lại thì giữ dòng đang chọn và vị trí cuộn
+            // không chặn poll theo thao tác người dùng, không hook thông điệp toàn ứng dụng
+            Assert.DoesNotContain("AddMessageFilter", form);
+            // dữ liệu không đổi thì không bind lại; đổi thì cập nhật từng ô tại chỗ, không thay DataSource
             Assert.Contains("KnownSignature", form);
-            Assert.Contains("RestoreTaskFocus(", form);
+            Assert.Contains("MergeFlowRows(", form);
+            Assert.Contains("BeginDataUpdate()", form);
             Assert.Contains("_suspendFocusEvents", form);
+            // BOM làm mới ngầm, bỏ qua nếu nội dung không đổi
             Assert.Contains("LoadBomForFocusedRow(true, true)", form);
-            // không còn xoá _bomLoadedLineId để ép nạp lại BOM (làm lưới BOM trống mỗi lần làm mới)
+            Assert.Contains("_bomSignature", form);
             Assert.DoesNotContain("_bomLoadedLineId = 0; // dữ liệu mới", form);
         }
 
