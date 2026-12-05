@@ -190,7 +190,7 @@ namespace PCTP.Shell.Widgets
             if (!IsAllowed(card))
             {
                 XtraMessageBox.Show(this, "Bạn không có quyền truy cập chức năng này.",
-                    "PCTP - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "MES - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 ApplyPermissions();
                 return;
             }
