@@ -246,7 +246,7 @@ namespace PCTP.Modules.MesPlanning.UI
             long requestId = Long(_replacementId.Text,"ComponentRequestId");
             _service.IssueReplacement(CurrentSite(),requestId,Required(_issueQr.Text,"QR thùng"),
                 Int(_issueFrom.Text,"Slot PART"),Int(_issueTo.Text,"Slot WIP"),
-                Decimal(_qty.Text,"Số lượng"),Guid.NewGuid().ToString("N"));
+                Decimal(_issueQty.Text,"Số lượng"),Guid.NewGuid().ToString("N"));
             LoadTicket();
         }
 
