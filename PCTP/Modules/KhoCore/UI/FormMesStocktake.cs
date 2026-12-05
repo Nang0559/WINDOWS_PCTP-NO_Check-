@@ -205,7 +205,7 @@ namespace PCTP.Modules.KhoCore.UI
         {
             try
             {
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "EDIT", "AREA", AreaCode, _siteCode);
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "CREATE", "AREA", AreaCode, _siteCode);
                 if (MessageBox.Show("Tạo snapshot tồn MES hiện tại cho Area " + AreaCode + "? Đợt kiểm kê phải được thực hiện trong khung thời gian kiểm soát giao dịch kho.",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 _selectedId = _repository.Create(_siteCode, AreaCode, SelectedWarehouseId, _actor);
