@@ -229,7 +229,10 @@ namespace PCTP
             ApplySavedTheme();   // theme DevExpress đã chọn của tài khoản (mặc định Caramel)
             PCTP.Shell.UI.GridFocusStyle.Install(); // chữ dòng focus không còn trắng trên nền nhạt
             InitializeShellComposition();
-            _systemInfo = new ShellSystemInfoRibbon(ribbonControl, ribbonPage);
+            _systemInfo = new ShellSystemInfoRibbon(ribbonControl, ribbonPage,
+                () => OpenSecurityAdministration(this, EventArgs.Empty),
+                () => OpenChangePassword(this, EventArgs.Empty),
+                () => OpenSignOut(this, EventArgs.Empty));
             InstallThemeMenu();   // nhóm Giao diện (Theme) riêng trên ribbon
             InstallRibbonIcons(); // icon cho Điều hướng / Giao diện / Hệ thống, tô theo skin
             InitializeUserIdentityStatus();
