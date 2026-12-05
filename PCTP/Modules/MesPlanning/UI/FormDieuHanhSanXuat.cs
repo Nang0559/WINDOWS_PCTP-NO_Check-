@@ -359,6 +359,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 case "consume":
                     _tabs.SelectedTabPage = _tabConsume;
                     break;
+                case "ng":
+                    OpenComponentNgReturnClick(this, EventArgs.Empty);
+                    break;
             }
         }
 
@@ -389,6 +392,12 @@ namespace PCTP.Modules.MesPlanning.UI
             bool canConsume = hasLot && (s == 10 || s == 20 || s == 30);
             _flowMap.SetNode("consume", canConsume ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canConsume,
                 canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
+            bool canHandleNg = hasOrder && UserSession.Current != null &&
+                (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                 UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
+            _flowMap.SetNode("ng", canHandleNg ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canHandleNg,
+                canHandleNg ? "Mở hồ sơ NG linh kiện: cách ly PART, scrap genealogy và giao bù riêng." :
+                "Cần lệnh sản xuất và quyền xem xử lý NG linh kiện.");
             MapNode("start", _cmdStart, live && s >= 20, false);
             MapNode("pause", _cmdPause, false, s == 30);
             MapNode("resume", _cmdResume, false, false);
