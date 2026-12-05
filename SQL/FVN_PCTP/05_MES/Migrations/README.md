@@ -1364,3 +1364,5 @@ Apply in FVN_PCTP after 204. Adds `MES.vw_FVN_StocktakeLineDrift` (snapshot `Exp
 
 Application: `FormMesStocktake` now checks the WAREHOUSE data scope for the selected stocktake (and hides "all warehouses" for warehouse-scoped users), and adds Reopen, Rebase, Add-line, History, Excel export, scan-to-locate and row highlighting (drift / below reserve / variance / unexpected). Tests: `StocktakeMigrationContractTests`.
 
+Stocktake UI follow-up (application only, no migration): blind-count mode (design §7.3; expected/variance/reserve columns and variance colours hidden, switch-off only for users with `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area; this is a UI guard, not a server-side one), variance-only filter for review (design §7.4, disabled while blind), scan-to-locate no longer selects the first row matching a single token (needs LOT or PART match, Location only narrows, ambiguous scans select nothing), the grid keeps the focused line and scroll position after saving a count, and the counted-quantity box is cleared after each save so a previous quantity is never reused.
+

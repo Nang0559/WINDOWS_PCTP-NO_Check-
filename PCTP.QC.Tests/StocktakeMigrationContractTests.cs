@@ -73,6 +73,43 @@ public sealed class StocktakeMigrationContractTests
     }
 
     [Fact]
+    public void StocktakeFormCountsBlindUnlessUserCanApprove()
+    {
+        string form = Read("FormMesStocktake.source.cs");
+        Assert.Contains("_blind.Checked = true", form);
+        Assert.Contains("CanReviewVariance()", form);
+        Assert.Contains("\"WAREHOUSE.STOCK_ADJUST\", \"APPROVE\", \"AREA\"", form);
+        Assert.Contains("BlindLineColumns", form);
+        Assert.Contains("\"ExpectedQty\"", form);
+        Assert.Contains("\"VarianceQty\"", form);
+        // Variance-only filter must never be usable while counting blind.
+        Assert.Contains("_varianceOnly.Checked && !IsBlind", form);
+        // Row colours must not reveal variance / reserve shortfall to a blind counter.
+        Assert.Contains("!IsBlind && counted", form);
+    }
+
+    [Fact]
+    public void ScanDoesNotPickFirstRowThatMatchesOnlyOneToken()
+    {
+        string form = Read("FormMesStocktake.source.cs");
+        Assert.Contains("TokenMatches(tokens, row[\"LotNo\"])", form);
+        Assert.Contains("if (!lot && !part)", form);
+        Assert.Contains("best.Count > 1", form);
+        // The old behaviour (any of LotNo / PartNo / LocationNo token selects the first row) must not come back.
+        Assert.DoesNotContain("string partNo = Convert.ToString(row[\"PartNo\"]);", form);
+    }
+
+    [Fact]
+    public void CountingKeepsPositionAndDoesNotReuseThePreviousQuantity()
+    {
+        string form = Read("FormMesStocktake.source.cs");
+        Assert.Contains("private void ReloadLines()", form);
+        Assert.Contains("TopRowIndex", form);
+        Assert.Contains("_countedQty.EditValue = null", form);
+        Assert.Contains("Nhập SL thực đếm", form);
+    }
+
+    [Fact]
     public void RepositoryUsesOnlyStoredProceduresForMutations()
     {
         string repo = Read("MesStocktakeRepository.source.cs");

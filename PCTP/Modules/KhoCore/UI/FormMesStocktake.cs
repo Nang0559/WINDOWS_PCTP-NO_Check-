@@ -1,11 +1,13 @@
 using System;
 using System.Data;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach;
@@ -31,7 +33,14 @@ namespace PCTP.Modules.KhoCore.UI
         private readonly TextEdit _reason = new TextEdit();
         private readonly TextEdit _scan = new TextEdit();
         private readonly LabelControl _status = new LabelControl();
+        private readonly CheckEdit _blind = new CheckEdit();
+        private readonly CheckEdit _varianceOnly = new CheckEdit();
         private long _selectedId;
+
+        // Đếm mù: người đếm không được thấy tồn hệ thống / chênh lệch (docs/WMS_STOCKTAKE_DESIGN.md §7.3).
+        private static readonly string[] BlindLineColumns =
+            { "ExpectedQty", "ReservedQty", "VarianceQty", "CurrentOnHandQty", "DriftQty", "CurrentReservedQty" };
+        private static readonly string[] BlindHeaderColumns = { "VarianceLineCount" };
 
         public FormMesStocktake() : this(new MesStocktakeRepository(), AppSettingsSiteContext.Default.SiteCode) { }
 
@@ -78,6 +87,17 @@ namespace PCTP.Modules.KhoCore.UI
             var refresh = new SimpleButton { Text = "Làm mới", Width = 90 };
             refresh.Click += (s, e) => LoadData();
             filters.Controls.Add(refresh);
+
+            _blind.Text = "Đếm mù (ẩn tồn hệ thống)";
+            _blind.Checked = true;
+            _blind.Width = 190;
+            _blind.CheckedChanged += (s, e) => OnBlindChanged();
+            filters.Controls.Add(_blind);
+            _varianceOnly.Text = "Chỉ dòng lệch";
+            _varianceOnly.Width = 110;
+            _varianceOnly.Enabled = false;
+            _varianceOnly.CheckedChanged += (s, e) => ApplyVarianceFilter();
+            filters.Controls.Add(_varianceOnly);
             root.Controls.Add(filters, 0, 0);
 
             ConfigureGrid(_headers, _headerView);
@@ -93,6 +113,8 @@ namespace PCTP.Modules.KhoCore.UI
             _countedQty.Properties.Mask.EditMask = "n3";
             _countedQty.Properties.MinValue = 0;
             _countedQty.Properties.MaxValue = 1000000000000m;
+            _countedQty.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
+            _countedQty.EditValue = null;
             _countedQty.Width = 130;
             _scan.Width = 190;
             _scan.Properties.NullValuePrompt = "Quét QR / LOT / PART rồi Enter";
@@ -160,6 +182,8 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
+                _blind.Enabled = CanReviewVariance();
+                if (!_blind.Enabled) _blind.Checked = true;
                 _warehouse.EditValueChanged -= Warehouse_EditValueChanged;
                 var warehouses = _repository.ListWarehouses(_siteCode, AreaCode);
                 var session = UserSession.Current;
@@ -195,6 +219,7 @@ namespace PCTP.Modules.KhoCore.UI
                 if (SelectedWarehouseId.HasValue)
                     AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "WAREHOUSE", SelectedWarehouseId.Value.ToString(), _siteCode);
                 _headers.DataSource = _repository.List(_siteCode, AreaCode, SelectedWarehouseId);
+                ApplyBlindMode();
                 LoadLines();
                 SetStatus("Site " + _siteCode + " · Area " + AreaCode);
             }
@@ -206,8 +231,74 @@ namespace PCTP.Modules.KhoCore.UI
             var row = _headerView.GetFocusedDataRow();
             if (row == null) { _selectedId = 0; _lines.DataSource = null; return; }
             _selectedId = Convert.ToInt64(row["StocktakeId"]);
-            try { _lines.DataSource = _repository.ListLines(_selectedId); }
+            try { _lines.DataSource = _repository.ListLines(_selectedId); ApplyBlindMode(); }
             catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        /// <summary>Nạp lại dòng nhưng giữ nguyên dòng đang chọn và vị trí cuộn (đợt có hàng nghìn dòng).</summary>
+        private void ReloadLines()
+        {
+            long focusedLine = 0;
+            int top = _lineView.TopRowIndex;
+            DataRow current = _lineView.GetFocusedDataRow();
+            if (current != null && current.Table.Columns.Contains("StocktakeLineId") && current["StocktakeLineId"] != DBNull.Value)
+                focusedLine = Convert.ToInt64(current["StocktakeLineId"]);
+            LoadLines();
+            if (focusedLine <= 0) return;
+            for (int i = 0; i < _lineView.DataRowCount; i++)
+            {
+                DataRow row = _lineView.GetDataRow(i);
+                if (row == null || row["StocktakeLineId"] == DBNull.Value || Convert.ToInt64(row["StocktakeLineId"]) != focusedLine) continue;
+                _lineView.FocusedRowHandle = i;
+                _lineView.TopRowIndex = top;
+                return;
+            }
+        }
+
+        private bool IsBlind { get { return _blind.Checked; } }
+
+        /// <summary>Chỉ tài khoản có quyền duyệt trong Area mới được tắt chế độ đếm mù; lỗi quyền → giữ đếm mù (fail closed).</summary>
+        private bool CanReviewVariance()
+        {
+            try
+            {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", "APPROVE", "AREA", AreaCode, _siteCode);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private void OnBlindChanged()
+        {
+            if (IsBlind && _varianceOnly.Checked) _varianceOnly.Checked = false;
+            _varianceOnly.Enabled = !IsBlind;
+            ApplyBlindMode();
+        }
+
+        private void ApplyBlindMode()
+        {
+            foreach (string name in BlindLineColumns)
+            {
+                GridColumn column = _lineView.Columns[name];
+                if (column != null) column.Visible = !IsBlind;
+            }
+            foreach (string name in BlindHeaderColumns)
+            {
+                GridColumn column = _headerView.Columns[name];
+                if (column != null) column.Visible = !IsBlind;
+            }
+            // Chặn menu cột (Column Chooser) để người đếm không bật lại cột tồn. Đây là lớp chặn ở UI, không phải bảo mật phía server.
+            _lineView.OptionsMenu.EnableColumnMenu = !IsBlind;
+            _headerView.OptionsMenu.EnableColumnMenu = !IsBlind;
+            _lineView.RefreshData();
+        }
+
+        private void ApplyVarianceFilter()
+        {
+            // Bộ lọc dựa trên VarianceQty nên không bao giờ bật khi đang đếm mù.
+            _lineView.ActiveFilterString = _varianceOnly.Checked && !IsBlind
+                ? "[CountedQty] Is Not Null And [VarianceQty] <> 0"
+                : string.Empty;
         }
 
         private static bool HasWarehousePolicy
@@ -267,8 +358,14 @@ namespace PCTP.Modules.KhoCore.UI
                 DemandStocktakeScope("EDIT");
                 var row = _lineView.GetFocusedDataRow();
                 if (_selectedId <= 0 || row == null) throw new InvalidOperationException("Chọn một dòng LOT cần kiểm đếm.");
+                if (_countedQty.EditValue == null || _countedQty.EditValue == DBNull.Value)
+                    throw new InvalidOperationException("Nhập SL thực đếm (nhập 0 nếu không còn hàng).");
                 _repository.SetCount(_selectedId, Convert.ToInt64(row["StocktakeLineId"]), _countedQty.Value, _actor, _reason.Text);
-                LoadLines();
+                ReloadLines();
+                // Không giữ số đếm cũ cho dòng kế tiếp: tránh ghi nhầm cùng một số cho LOT khác.
+                _countedQty.EditValue = null;
+                _scan.Text = string.Empty;
+                _scan.Focus();
                 SetStatus("Đã ghi số đếm cho " + Convert.ToString(row["PartNo"]) + " / " + Convert.ToString(row["LotNo"]));
             }
             catch (Exception ex) { SetStatus(ex.Message); }
@@ -431,32 +528,62 @@ namespace PCTP.Modules.KhoCore.UI
             catch (Exception ex) { SetStatus(ex.Message); }
         }
 
-        /// <summary>Tìm dòng theo chuỗi quét: khớp LotNo / PartNo / Location của một token trong mã QR.</summary>
+        /// <summary>
+        /// Tìm dòng theo chuỗi quét. Một dòng chỉ được chọn khi khớp LOT hoặc PART của một token trong mã QR;
+        /// token Location chỉ dùng để thu hẹp. Nếu vẫn còn nhiều dòng ngang điểm thì KHÔNG tự chọn dòng đầu tiên.
+        /// </summary>
         private void LocateScanned()
         {
             string raw = (_scan.Text ?? string.Empty).Trim();
             if (raw.Length == 0 || _lineView.DataRowCount == 0) return;
             string[] tokens = raw.Split(new[] { ':', ';', '|', ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+
+            var best = new List<int>();
+            int bestScore = 0;
+            var locationOnly = new List<int>();
             for (int i = 0; i < _lineView.DataRowCount; i++)
             {
                 DataRow row = _lineView.GetDataRow(i);
                 if (row == null) continue;
-                string lot = Convert.ToString(row["LotNo"]);
-                string partNo = Convert.ToString(row["PartNo"]);
-                string location = Convert.ToString(row["LocationNo"]);
-                if (tokens.Any(t => string.Equals(t, lot, StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(t, partNo, StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(t, location, StringComparison.OrdinalIgnoreCase)))
+                bool lot = TokenMatches(tokens, row["LotNo"]);
+                bool part = TokenMatches(tokens, row["PartNo"]);
+                bool location = TokenMatches(tokens, row["LocationNo"]);
+                if (!lot && !part)
                 {
-                    _lineView.FocusedRowHandle = i;
-                    _lineView.MakeRowVisible(i);
-                    _scan.SelectAll();
-                    _countedQty.Focus();
-                    SetStatus("Đã chọn " + partNo + " / " + lot + " @ " + location + ". Nhập SL thực đếm rồi Ghi số đếm.");
-                    return;
+                    if (location) locationOnly.Add(i);
+                    continue;
                 }
+                int score = (lot ? 4 : 0) + (part ? 2 : 0) + (location ? 1 : 0);
+                if (score > bestScore) { bestScore = score; best.Clear(); }
+                if (score == bestScore) best.Add(i);
+            }
+
+            if (best.Count == 0) best = locationOnly;
+            if (best.Count == 1)
+            {
+                int handle = best[0];
+                DataRow row = _lineView.GetDataRow(handle);
+                _lineView.FocusedRowHandle = handle;
+                _lineView.MakeRowVisible(handle);
+                _scan.SelectAll();
+                _countedQty.Focus();
+                SetStatus("Đã chọn " + Convert.ToString(row["PartNo"]) + " / " + Convert.ToString(row["LotNo"]) + " @ " + Convert.ToString(row["LocationNo"]) +
+                          ". Nhập SL thực đếm rồi Ghi số đếm.");
+                return;
+            }
+            if (best.Count > 1)
+            {
+                SetStatus("Có " + best.Count + " dòng khớp \"" + raw + "\" (cùng PART/LOT ở nhiều Location hoặc trạng thái). Quét thêm Location hoặc chọn đúng dòng trên lưới.");
+                return;
             }
             SetStatus("Không có dòng nào khớp \"" + raw + "\". Dùng \"Thêm dòng ngoài snapshot\" nếu là hàng thừa.");
+        }
+
+        private static bool TokenMatches(string[] tokens, object value)
+        {
+            string text = Convert.ToString(value);
+            if (string.IsNullOrEmpty(text)) return false;
+            return tokens.Any(t => string.Equals(t, text, StringComparison.OrdinalIgnoreCase));
         }
 
         private void LineView_RowStyle(object sender, RowStyleEventArgs e)
@@ -468,9 +595,9 @@ namespace PCTP.Modules.KhoCore.UI
             bool counted = row["CountedQty"] != DBNull.Value;
             if (row["DriftQty"] != DBNull.Value && Convert.ToDecimal(row["DriftQty"]) != 0m)
                 e.Appearance.BackColor = Color.FromArgb(255, 235, 156);           // tồn MES đã đổi sau snapshot → cần đồng bộ & đếm lại
-            else if (counted && Convert.ToDecimal(row["CountedQty"]) < reserved)
+            else if (!IsBlind && counted && Convert.ToDecimal(row["CountedQty"]) < reserved)
                 e.Appearance.BackColor = Color.FromArgb(255, 199, 206);           // đếm thấp hơn lượng reserve
-            else if (counted && row["VarianceQty"] != DBNull.Value && Convert.ToDecimal(row["VarianceQty"]) != 0m)
+            else if (!IsBlind && counted && row["VarianceQty"] != DBNull.Value && Convert.ToDecimal(row["VarianceQty"]) != 0m)
                 e.Appearance.BackColor = Color.FromArgb(252, 228, 214);           // có chênh lệch
             else if (row["IsUnexpected"] != DBNull.Value && Convert.ToBoolean(row["IsUnexpected"]))
                 e.Appearance.BackColor = Color.FromArgb(221, 235, 247);           // dòng ngoài snapshot
