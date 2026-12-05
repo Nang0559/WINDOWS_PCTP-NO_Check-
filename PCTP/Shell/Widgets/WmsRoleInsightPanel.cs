@@ -32,7 +32,7 @@ namespace PCTP.Shell.Widgets
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
-        private readonly TableLayoutPanel _layout = new TableLayoutPanel();
+        private readonly FlowLayoutPanel _layout = new FlowLayoutPanel();
         private readonly LabelControl _empty = new LabelControl();
         private readonly List<Widget> _widgets = new List<Widget>();
         private string _permissionSignature = string.Empty;
@@ -81,14 +81,16 @@ namespace PCTP.Shell.Widgets
             _empty.Visible = false;
 
             _layout.Dock = DockStyle.Fill;
-            _layout.Padding = new Padding(8, 4, 8, 8);
+            _layout.Padding = new Padding(8, 8, 18, 8);
             _layout.Margin = Padding.Empty;
-            _layout.ColumnCount = 2;
-            _layout.RowCount = 2;
-            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            _layout.AutoScroll = true;
+            _layout.WrapContents = true;
+            _layout.FlowDirection = FlowDirection.LeftToRight;
+            _layout.HorizontalScroll.Enabled = false;
+            _layout.HorizontalScroll.Visible = false;
+            _layout.VerticalScroll.Enabled = true;
+            _layout.VerticalScroll.Visible = true;
+            _layout.Resize += (s, e) => ResizeWidgets();
 
             _widgets.Add(CreateWidget("SHIPPING.DISPATCH", "GIAO HÀNG", _openHangChoGiao));
             _widgets.Add(CreateWidget("WAREHOUSE.RECEIPT", "NHẬP KHO", _openNhapKho));
@@ -132,6 +134,7 @@ namespace PCTP.Shell.Widgets
             };
             content.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
             content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
             content.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             LabelControl title = new LabelControl
@@ -163,8 +166,11 @@ namespace PCTP.Shell.Widgets
             // KPI phía trên, biểu đồ bên dưới. Nhấn widget mở màn hình nghiệp vụ tương ứng.
             content.Controls.Add(title, 0, 0);
             content.Controls.Add(widget.Value, 0, 1);
-            content.Controls.Add(widget.Chart, 0, 2);
+            content.Controls.Add(widget.Subtitle, 0, 2);
+            content.Controls.Add(widget.Chart, 0, 3);
             widget.Root.Controls.Add(content);
+            widget.Root.MinimumSize = new Size(420, 320);
+            widget.Root.Size = new Size(560, 360);
 
             foreach (Control control in new Control[] { widget.Root, content, title, widget.Value, widget.Subtitle, widget.Chart })
             {
@@ -190,33 +196,38 @@ namespace PCTP.Shell.Widgets
 
             _layout.SuspendLayout();
             _layout.Controls.Clear();
-            _layout.RowStyles.Clear();
-            _layout.ColumnStyles.Clear();
-            _layout.ColumnCount = 2;
-            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
             foreach (Widget widget in _widgets)
                 widget.Allowed = Has(widget.Permission);
             Widget[] visibleWidgets = _widgets.Where(x => x.Allowed).ToArray();
-            _layout.RowCount = visibleWidgets.Length <= 2 ? 1 : 2;
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, _layout.RowCount == 1 ? 100F : 50F));
-            if (_layout.RowCount == 2)
-                _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
-            for (int index = 0; index < visibleWidgets.Length; index++)
-            {
-                int row = _layout.RowCount == 1 ? 0 : index / 2;
-                int column = _layout.RowCount == 1 ? index : index % 2;
-                int columnSpan = visibleWidgets.Length == 1 || (visibleWidgets.Length == 3 && index == 2) ? 2 : 1;
-                _layout.Controls.Add(visibleWidgets[index].Root, column, row);
-                if (columnSpan > 1)
-                    _layout.SetColumnSpan(visibleWidgets[index].Root, columnSpan);
-            }
+            foreach (Widget widget in visibleWidgets)
+                _layout.Controls.Add(widget.Root);
+
             _layout.ResumeLayout(true);
             _layout.Visible = visibleWidgets.Length > 0;
             _empty.Visible = visibleWidgets.Length == 0;
+            ResizeWidgets();
             return true;
+        }
+
+        /// <summary>
+        /// Keeps cards readable at all window sizes. The FlowLayoutPanel owns a vertical
+        /// scrollbar when all cards cannot fit in the available main area.
+        /// </summary>
+        private void ResizeWidgets()
+        {
+            if (_layout == null || _layout.IsDisposed) return;
+            int available = Math.Max(0, _layout.ClientSize.Width - _layout.Padding.Horizontal - 28);
+            int columns = available >= 900 ? 2 : 1;
+            int width = columns == 2 ? (available - 16) / 2 : Math.Max(420, available);
+            width = Math.Max(420, width);
+            foreach (Widget widget in _widgets)
+            {
+                if (widget.Root == null || widget.Root.IsDisposed) continue;
+                widget.Root.Width = width;
+                widget.Root.Height = 350;
+            }
         }
 
         private void OpenWidget(Widget widget)
@@ -393,6 +404,16 @@ namespace PCTP.Shell.Widgets
             if (diagram != null)
             {
                 diagram.Rotated = true;
+                diagram.EnableAxisXZooming = true;
+                diagram.EnableAxisYZooming = true;
+                diagram.EnableAxisXScrolling = true;
+                diagram.EnableAxisYScrolling = true;
+                diagram.ZoomingOptions.UseMouseWheel = true;
+                diagram.ZoomingOptions.UseKeyboard = true;
+                diagram.ZoomingOptions.UseKeyboardWithMouse = true;
+                diagram.ScrollingOptions.UseMouse = true;
+                diagram.ScrollingOptions.UseKeyboard = true;
+                diagram.ScrollingOptions.UseScrollBars = true;
                 diagram.AxisX.GridLines.Visible = false;
                 diagram.AxisY.GridLines.Visible = true;
                 diagram.AxisY.Label.TextPattern = "{V:n0}";
