@@ -203,7 +203,16 @@ namespace PCTP.Modules.MesPlanning.UI
             };
 
             bool canIssue = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.White, Padding = new Padding(4, 8, 0, 0) };
+            var bar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                WrapContents = false,
+                AutoScroll = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                BackColor = Color.White,
+                Padding = new Padding(4, 2, 4, 2),
+                Margin = new Padding(0)
+            };
             FvnConsoleScreen.StyleButton(_postButton, "XUẤT PART → WIP", 190, PostAllClick, canIssue);
             FvnConsoleScreen.StyleButton(_removeButton, "BỎ DÒNG CHỌN", 140, (s, e) => RemoveSelectedLot());
             FvnConsoleScreen.StyleButton(_clearButton, "XÓA HÀNG CHỜ", 140, (s, e) => ClearQueue());
@@ -211,15 +220,21 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
             _queueInfo.AutoSizeMode = LabelAutoSizeMode.None;
             _queueInfo.Width = 640;
-            _queueInfo.Height = 32;
-            _queueInfo.Padding = new Padding(8, 8, 0, 0);
+            _queueInfo.Height = 34;
+            _queueInfo.Padding = new Padding(8, 7, 0, 0);
+            _queueInfo.Margin = new Padding(4, 0, 0, 0);
             bar.Controls.Add(_postButton);
             bar.Controls.Add(_removeButton);
             bar.Controls.Add(_clearButton);
             bar.Controls.Add(_printButton);
             bar.Controls.Add(_closeButton);
             bar.Controls.Add(_queueInfo);
-            var barCard = new FvnCardPanel { Dock = DockStyle.Fill };
+            var barCard = new FvnCardPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(4, 2, 4, 2),
+                Margin = new Padding(0)
+            };
             barCard.Controls.Add(bar);
 
             var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = FvnConsoleTheme.Background };
@@ -227,7 +242,7 @@ namespace PCTP.Modules.MesPlanning.UI
             body.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
-            body.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+            body.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             body.Controls.Add(headCard, 0, 0);
             body.Controls.Add(scanCard, 0, 1);
             body.Controls.Add(Card(_grid), 0, 2);
@@ -245,6 +260,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private static Control Card(Control grid)
         {
             var card = new FvnCardPanel { Dock = DockStyle.Fill, Padding = new Padding(1), Margin = new Padding(0, 0, 0, 8) };
+            grid.Dock = DockStyle.Fill;
+            grid.Margin = new Padding(0);
             card.Controls.Add(grid);
             return card;
         }
