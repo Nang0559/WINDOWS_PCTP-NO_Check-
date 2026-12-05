@@ -11,6 +11,7 @@ namespace PCTP.Modules.MesPlanning
         decimal? GetPlanLineOutstandingComponentQty(long planLineId);
         string GetOrderSiteCode(long orderId);
         string GetOrderDepartmentCode(long orderId);
+        long GetOrderPlanLineId(long orderId);
         string GetLotSiteCode(long productionLotId);
         string GetLotDepartmentCode(long productionLotId);
         string GetLabelSiteCode(string labelCode);

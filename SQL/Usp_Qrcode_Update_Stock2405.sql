@@ -1,28 +1,50 @@
- ALTER PROC [dbo].[Usp_Qrcode_Update_Stock2405]  
-    @GIOGIAOFCC  NVARCHAR(250) = N'',  
-    @NHAMAY      NVARCHAR(250) = N'',  
-    @TMPTABLE    NVARCHAR(128) = N'TMPPHIEUGIAOHANG',  
+ALTER PROC [dbo].[Usp_Qrcode_Update_Stock2405]
+    @GIOGIAOFCC  NVARCHAR(250) = N'',
+    @NHAMAY      NVARCHAR(250) = N'',
+    @TMPTABLE    NVARCHAR(128) = N'TMPPHIEUGIAOHANG',
     @DOCQRTABLE  NVARCHAR(128) = N'DOCQRCODE',
-    @LOTRESOLUTIONMODE NVARCHAR(20) = N'INPUT'  
-AS  
-BEGIN  
-    SET NOCOUNT ON;  
-  
-    /*  
-        ================================================================  
-        QUY ƯỚC LOT  
-        ================================================================  
-  
-        STOCKTP.LOT đầy đủ là định danh chính xác của LOT vật lý.
+    @LOTRESOLUTIONMODE NVARCHAR(20) = N'INPUT',
+    @SITECODE    NVARCHAR(30) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
 
-        - Nếu đầu vào dài hơn 13 ký tự: chỉ khớp RTRIM(STOCKTP.LOT) = RTRIM(@LOT).
-        - Nếu đầu vào chỉ có mã gốc 13 ký tự: chỉ chấp nhận khi mã gốc ánh xạ tới
-          đúng một LOT vật lý; nếu có nhiều LOT vật lý thì ghi lỗi và dừng trước
-          mọi cập nhật tồn.
-        - Tuyệt đối không cộng tồn của nhiều LOT vật lý theo tiền tố rồi trừ một
-          LOT bất kỳ. Kiểm tra khả dụng và bước trừ kho phải dùng cùng quy tắc.
-    */  
-  
+    /*
+        ================================================================
+        VAI TRÒ (phiên bản sổ cái MES — migration 202)
+        ================================================================
+
+        Proc này KIỂM TRA và GHI PHIẾU giao hàng. Proc KHÔNG ghi tồn kho:
+          - Không UPDATE STOCKTP.SLCONLAI / SLXUAT / NGAYXUAT (cột SLCONLAI bị
+            trigger migration 199 chặn bằng lỗi 59110).
+          - Tồn khả dụng đọc từ MES.FVN_InventoryBalance:
+                AVAILABLE = SUM(OnHandQty - ReservedQty), StockState = 'AVAILABLE'
+            và được khóa UPDLOCK, HOLDLOCK trong transaction giao hàng.
+          - Việc trừ tồn (SlotLot + ISSUE trên sổ cái, khóa tham chiếu
+            CNK|ngày|giờ|nhà máy|STT|LOT|S<slot>) do tầng ứng dụng thực hiện sau
+            khi proc trả #STOK (PhieuKhoRepository.TruKhoAoTuKetQuaSP). Proc cố ý
+            không tự ghi ISSUE để không trừ hai lần.
+
+        Cái proc vẫn làm: khóa chống xác nhận trùng, kiểm phiếu đã lưu, kiểm
+        LOT/tồn, ghi LUUPHIEUGIAOHANG + LUUDOCQRCODE, đánh dấu TMP = OK, xóa
+        DOCQRCODE đã xử lý.
+
+        QUY ƯỚC LOT
+        - Định danh LOT vật lý = dbo.FVN_STOCKTP.LOT (khóa SiteCode + LOT); tồn
+          của LOT đó = số dư sổ cái theo FVN_STOCKTP.MaterialLotId.
+        - Đầu vào dài hơn 13 ký tự: chỉ khớp chính xác RTRIM(LOT).
+        - Đầu vào 13 ký tự (mã gốc): chỉ chấp nhận khi ánh xạ đúng MỘT LOT vật lý;
+          nhiều LOT thì báo lỗi, không cộng gộp theo tiền tố.
+        - LOT chưa có MaterialLotId (chưa có trong sổ cái) bị từ chối với thông báo
+          riêng vì không có số tồn đáng tin.
+
+        KẾT QUẢ TRẢ VỀ (giữ nguyên hợp đồng với PhieuKhoRepository)
+          1) #STOK : STT, LOT (vật lý), SOLUONG, STATUS  — mỗi (STT, LOT vật lý) một dòng,
+                     SOLUONG đã cộng các đoạn LOT-SL cùng LOT.
+          2) #STNG : MH, LOT, SLC, SLTK, SLT, STATUS     — lỗi nghiệp vụ.
+        Có bất kỳ dòng lỗi nào thì proc rollback phần của mình và không ghi phiếu.
+    */
+
     --------------------------------------------------------------------  
     -- 1. WHITELIST TÊN BẢNG  
     --------------------------------------------------------------------  
@@ -71,103 +93,102 @@ BEGIN
         RETURN;
     END;
 
-    --------------------------------------------------------------------  
-    -- 2. KHAI BÁO BIẾN  
-    --------------------------------------------------------------------  
+
+    --------------------------------------------------------------------
+    -- 1b. XÁC ĐỊNH SITE
+    --------------------------------------------------------------------
+    SET @SITECODE = NULLIF(LTRIM(RTRIM(@SITECODE)), N'');
+    IF @SITECODE IS NULL
+    BEGIN
+        IF (SELECT COUNT(*) FROM dbo.FVN_PCTPSite WHERE IsActive = 1) = 1
+        BEGIN
+            SELECT @SITECODE = SiteCode FROM dbo.FVN_PCTPSite WHERE IsActive = 1;
+        END
+        ELSE
+        BEGIN
+            THROW 59300, N'Thiếu @SITECODE: có nhiều site đang hoạt động (hoặc không có site nào), không thể tự suy ra site giao hàng.', 1;
+        END;
+    END;
+
+    --------------------------------------------------------------------
+    -- 2. KHAI BÁO BIẾN
+    --------------------------------------------------------------------
     DECLARE @sql NVARCHAR(MAX);
     DECLARE @StartedTransaction BIT = 0;
     DECLARE @ErrMH NVARCHAR(60) = NULL;   -- mã hàng đang xử lý khi lỗi nghiệp vụ FIFO_SP
     DECLARE @ErrQty INT = NULL;           -- số lượng cần giao của dòng đó
     DECLARE @ErrTon INT = NULL;           -- tổng tồn khả dụng của mã hàng (chỉ để hiển thị)
-    DECLARE @SavepointCreated BIT = 0;  
-  
-    DECLARE  
-        @_LOT          NVARCHAR(MAX),  
-        @_SLCONLAI     INT,  
-        @STT           INT,  
-        @MH            NVARCHAR(60),  
-        @_LOTSL_Tach   NVARCHAR(500),  
-        @_LOTOK        NVARCHAR(500),  
-        @_SLOK         INT,  
-        @_KTPC         INT,  
-        @_LOTUD        NVARCHAR(500),  
-        @_SLUD         INT,  
-        @_STTUD        INT,  
-        @_STUP         NVARCHAR(15),  
-        @LotThuc       NVARCHAR(500),
+    DECLARE @SavepointCreated BIT = 0;
+
+    DECLARE
+        @_LOT          NVARCHAR(MAX),
+        @STT           INT,
+        @MH            NVARCHAR(60),
+        @_LOTSL_Tach   NVARCHAR(500),
+        @_LOTOK        NVARCHAR(500),
+        @_SLOK         INT,
+        @_KTPC         INT,
+        @PhysCnt       INT,
+        @Phys          NVARCHAR(100),
+        @MatId         BIGINT,
+        @Avail         INT,
         @LockResource  NVARCHAR(255),
-        @LockResult    INT,
-        @StockRowsUpdated INT;  
-  
-    --------------------------------------------------------------------  
-    -- 3. XÓA TEMP TABLE CŨ  
-    --------------------------------------------------------------------  
-    IF OBJECT_ID('TempDb..#TMPUPDATE') IS NOT NULL  
-        DROP TABLE #TMPUPDATE;  
-  
-    IF OBJECT_ID('TempDb..#STOK') IS NOT NULL  
-        DROP TABLE #STOK;  
-  
-    IF OBJECT_ID('TempDb..#STNG') IS NOT NULL  
-        DROP TABLE #STNG;  
-  
-    IF OBJECT_ID('TempDb..#PHIEU') IS NOT NULL  
-        DROP TABLE #PHIEU;  
-  
-    IF OBJECT_ID('TempDb..#GomNhomCheck') IS NOT NULL  
-        DROP TABLE #GomNhomCheck;  
-  
-    IF OBJECT_ID('TempDb..#SplitResult') IS NOT NULL  
-        DROP TABLE #SplitResult;  
+        @LockResult    INT;
 
-    IF OBJECT_ID('TempDb..#StockByLot') IS NOT NULL
-        DROP TABLE #StockByLot;
+    --------------------------------------------------------------------
+    -- 3. XÓA TEMP TABLE CŨ
+    --------------------------------------------------------------------
+    IF OBJECT_ID('TempDb..#TMPUPDATE') IS NOT NULL DROP TABLE #TMPUPDATE;
+    IF OBJECT_ID('TempDb..#STOK') IS NOT NULL DROP TABLE #STOK;
+    IF OBJECT_ID('TempDb..#STNG') IS NOT NULL DROP TABLE #STNG;
+    IF OBJECT_ID('TempDb..#PHIEU') IS NOT NULL DROP TABLE #PHIEU;
+    IF OBJECT_ID('TempDb..#GomNhomCheck') IS NOT NULL DROP TABLE #GomNhomCheck;
+    IF OBJECT_ID('TempDb..#SplitResult') IS NOT NULL DROP TABLE #SplitResult;
 
-    IF OBJECT_ID('TempDb..#LotKeyCount') IS NOT NULL
-        DROP TABLE #LotKeyCount;
-  
-    --------------------------------------------------------------------  
-    -- 4. TEMP TABLE  
-    --------------------------------------------------------------------  
-    CREATE TABLE #TMPUPDATE  
-    (  
-        STT     INT,  
-        MH      NVARCHAR(60),  
-        LOT     NVARCHAR(MAX),  
-        SOLUONG INT,  
-        STATUS  NVARCHAR(50)  
-    );  
-  
-    CREATE TABLE #STOK  
-    (  
-        STT     INT,  
-        LOT     NVARCHAR(MAX),  
-        SOLUONG INT,  
-        STATUS  NVARCHAR(50)  
-    );  
-  
-    CREATE TABLE #STNG  
-    (  
-        MH       NVARCHAR(100),  
-        LOT      NVARCHAR(MAX),  
-        SLCAN    INT,  
-        SLCO     INT,  
-        SLTHIEU  INT,  
-        STATUS   NVARCHAR(500)  
-    );  
-  
-    CREATE TABLE #PHIEU  
-    (  
-        STT INT,  
-        LOT NVARCHAR(MAX),  
-        MH  NVARCHAR(60)  
-    );  
-  
+    --------------------------------------------------------------------
+    -- 4. TEMP TABLE
+    --------------------------------------------------------------------
+    CREATE TABLE #TMPUPDATE
+    (
+        STT           INT,
+        MH            NVARCHAR(60),
+        LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập (13 ký tự hoặc đầy đủ)
+        SOLUONG       INT,
+        STATUS        NVARCHAR(50),
+        PhysicalLot   NVARCHAR(100),     -- FVN_STOCKTP.LOT đã phân giải
+        MaterialLotId BIGINT             -- khóa sổ cái của LOT vật lý
+    );
+
+    CREATE TABLE #STOK
+    (
+        STT     INT,
+        LOT     NVARCHAR(MAX),
+        SOLUONG INT,
+        STATUS  NVARCHAR(50)
+    );
+
+    CREATE TABLE #STNG
+    (
+        MH       NVARCHAR(100),
+        LOT      NVARCHAR(MAX),
+        SLCAN    INT,
+        SLCO     INT,
+        SLTHIEU  INT,
+        STATUS   NVARCHAR(500)
+    );
+
+    CREATE TABLE #PHIEU
+    (
+        STT INT,
+        LOT NVARCHAR(MAX),
+        MH  NVARCHAR(60)
+    );
+
     BEGIN TRY
 
-        -- Own a transaction when called directly; otherwise participate in the
-        -- repository UnitOfWork through a savepoint. Start before the idempotency
-        -- check so concurrent confirmations serialize before reading/writing stock.
+        -- Tự mở transaction khi gọi trực tiếp; nếu không thì tham gia UnitOfWork của
+        -- repository bằng savepoint. Mở trước bước kiểm trùng để các lần xác nhận đồng
+        -- thời được tuần tự hóa trước khi đọc/ghi.
         IF @@TRANCOUNT = 0
         BEGIN
             BEGIN TRANSACTION;
@@ -178,81 +199,50 @@ BEGIN
             SAVE TRANSACTION UspQrcodeUpdateStock2405;
             SET @SavepointCreated = 1;
         END;
-  
-        ----------------------------------------------------------------  
-        -- 5. NẠP PHIẾU  
-        ----------------------------------------------------------------  
-        SET @sql = N'  
-            INSERT INTO #PHIEU  
-            (  
-                STT,  
-                LOT,  
-                MH  
-            )  
-            SELECT  
-                STT,  
-                LOT,  
-                MAHANG  
-            FROM [' + @TMPTABLE + N']  
-            WHERE ISNULL(LOT, '''') <> ''''   -- chỉ xử lý dòng ĐÃ có LOT (đã thống kê); dòng chưa có LOT bỏ qua, kể cả FIFO_SP
-              AND (STATUS <> ''OK'' OR STATUS IS NULL);  
-        ';  
-  
-        EXEC sp_executesql @sql,
-            N'@LOTRESOLUTIONMODE NVARCHAR(20)',
-            @LOTRESOLUTIONMODE = @LOTRESOLUTIONMODE;  
-  
-        ----------------------------------------------------------------  
-        -- Không có phiếu  
-        ----------------------------------------------------------------  
-        IF NOT EXISTS (SELECT 1 FROM #PHIEU)  
+
+        ----------------------------------------------------------------
+        -- 5. NẠP PHIẾU
+        ----------------------------------------------------------------
+        SET @sql = N'
+            INSERT INTO #PHIEU (STT, LOT, MH)
+            SELECT STT, LOT, MAHANG
+            FROM [' + @TMPTABLE + N']
+            WHERE ISNULL(LOT, ) <>    -- chỉ xử lý dòng ĐÃ có LOT (đã thống kê)
+              AND (STATUS <> ''OK'' OR STATUS IS NULL);
+        ';
+        EXEC sp_executesql @sql;
+
+        ----------------------------------------------------------------
+        -- Không có phiếu
+        ----------------------------------------------------------------
+        IF NOT EXISTS (SELECT 1 FROM #PHIEU)
         BEGIN
             IF @StartedTransaction = 1
                 COMMIT TRANSACTION;
-  
-            SELECT  
-                STT,  
-                LOT,  
-                SOLUONG,  
-                STATUS  
-            FROM #STOK;  
-  
-            SELECT  
-                MH,  
-                LOT,  
-                SLCAN AS SLC,  
-                SLCO AS SLTK,  
-                SLTHIEU AS SLT,  
-                STATUS  
-            FROM #STNG;  
 
-            RETURN;  
-        END;  
-  
-        ----------------------------------------------------------------  
-        -- 6. DUYỆT PHIẾU  
-        ----------------------------------------------------------------  
-        DECLARE PGH CURSOR LOCAL FAST_FORWARD FOR  
-            SELECT  
-                STT,  
-                LOT,  
-                MH  
-            FROM #PHIEU;  
-  
-        OPEN PGH;  
-  
-        FETCH NEXT FROM PGH  
-        INTO @STT, @_LOT, @MH;  
-  
-        WHILE @@FETCH_STATUS = 0  
-        BEGIN  
-            DECLARE @DaTon BIT = 0;  
-  
-            DECLARE @CheckResult TABLE  
-            (  
-                Found INT  
-            );  
-  
+            SELECT STT, LOT, SOLUONG, STATUS FROM #STOK;
+            SELECT MH, LOT, SLCAN AS SLC, SLCO AS SLTK, SLTHIEU AS SLT, STATUS FROM #STNG;
+            RETURN;
+        END;
+
+        ----------------------------------------------------------------
+        -- 6. DUYỆT PHIẾU
+        ----------------------------------------------------------------
+        DECLARE PGH CURSOR LOCAL FAST_FORWARD FOR
+            SELECT STT, LOT, MH FROM #PHIEU;
+
+        OPEN PGH;
+        FETCH NEXT FROM PGH INTO @STT, @_LOT, @MH;
+
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            DECLARE @DaTon BIT = 0;
+
+            DECLARE @CheckResult TABLE
+            (
+                Found INT
+            );
+
             ------------------------------------------------------------
             -- 6.1. Serialize the complete delivery identity before checking for
             -- an existing confirmation. The lock is transaction-owned and therefore
@@ -365,10 +355,15 @@ BEGIN
   
                 --------------------------------------------------------  
 
+
                 --------------------------------------------------------
-                -- 6.2a. FIFO_SP: chọn một LOT vật lý đủ tồn trong cùng transaction.
+
                 --------------------------------------------------------
-                IF @LOTRESOLUTIONMODE = N'FIFO_SP' AND ISNULL(@_LOT, N'') = N''   -- không ghi đè LOT đã thống kê
+                -- 6.2a. FIFO_SP: chọn một LOT vật lý đủ tồn (theo sổ cái) trong cùng transaction.
+                -- Lưu ý: #PHIEU chỉ nạp dòng đã có LOT nên nhánh này hiện không chạy; giữ lại
+                -- để không đổi hợp đồng của @LOTRESOLUTIONMODE.
+                --------------------------------------------------------
+                IF @LOTRESOLUTIONMODE = N'FIFO_SP' AND ISNULL(@_LOT, N'') = N''
                 BEGIN
                     DECLARE @FifoLot NVARCHAR(500) = NULL;
                     DECLARE @FifoQty INT = NULL;
@@ -377,28 +372,11 @@ BEGIN
                         SELECT @Qty = TRY_CONVERT(INT, SOLUONG)
                         FROM [' + @TMPTABLE + N'] WITH (UPDLOCK, HOLDLOCK)
                         WHERE STT = @STT
-                          AND (STATUS <> ''OK'' OR STATUS IS NULL);
-
-                        SELECT TOP (1) @Lot = s.LOT
-                        FROM STOCKTP s WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
-                        WHERE COALESCE(
-                              NULLIF(LTRIM(RTRIM(s.SP)), N''''),
-                              NULLIF(LTRIM(RTRIM(s.PART)), N'''')
-                          ) = LTRIM(RTRIM(@MaHang))
-                          AND ISNULL(s.SLCONLAI, 0) >= @Qty
-                          AND LEN(ISNULL(s.LOT, N'''')) >= 7
-                          AND TRY_CONVERT(DATE, LEFT(s.LOT, 6), 12) IS NOT NULL
-                          AND SUBSTRING(s.LOT, 7, 1) IN (N''0'', N''1'', N''2'', N''3'')
-                        ORDER BY LEFT(s.LOT, 6) ASC,
-                            CASE SUBSTRING(s.LOT, 7, 1)
-                                WHEN N''0'' THEN 0 WHEN N''1'' THEN 1
-                                WHEN N''2'' THEN 2 WHEN N''3'' THEN 3
-                            END ASC, s.LOT ASC;';
+                          AND (STATUS <> ''OK'' OR STATUS IS NULL);';
 
                     EXEC sp_executesql @sql,
-                        N'@STT INT, @MaHang NVARCHAR(60), @Qty INT OUTPUT, @Lot NVARCHAR(500) OUTPUT',
-                        @STT=@STT, @MaHang=@MH,
-                        @Qty=@FifoQty OUTPUT, @Lot=@FifoLot OUTPUT;
+                        N'@STT INT, @Qty INT OUTPUT',
+                        @STT = @STT, @Qty = @FifoQty OUTPUT;
 
                     IF @FifoQty IS NULL OR @FifoQty <= 0
                     BEGIN
@@ -406,6 +384,30 @@ BEGIN
                         SET @ErrQty = @FifoQty;
                         THROW 51035, N'Số lượng giao SP phải lớn hơn 0.', 1;
                     END;
+
+                    SELECT TOP (1) @FifoLot = s.LOT
+                    FROM dbo.FVN_STOCKTP s
+                    CROSS APPLY
+                    (
+                        SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailQty
+                        FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                        WHERE b.SiteCode = s.SiteCode
+                          AND b.MaterialLotId = s.MaterialLotId
+                          AND b.StockState = N'AVAILABLE'
+                    ) a
+                    WHERE s.SiteCode = @SITECODE
+                      AND s.MaterialLotId IS NOT NULL
+                      AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@MH))
+                      AND ISNULL(a.AvailQty, 0) >= @FifoQty
+                      AND LEN(ISNULL(s.LOT, N'')) >= 7
+                      AND TRY_CONVERT(DATE, LEFT(s.LOT, 6), 12) IS NOT NULL
+                      AND SUBSTRING(s.LOT, 7, 1) IN (N'0', N'1', N'2', N'3')
+                    ORDER BY LEFT(s.LOT, 6) ASC,
+                        CASE SUBSTRING(s.LOT, 7, 1)
+                            WHEN N'0' THEN 0 WHEN N'1' THEN 1
+                            WHEN N'2' THEN 2 WHEN N'3' THEN 3
+                        END ASC, s.LOT ASC;
+
                     IF @FifoLot IS NULL
                     BEGIN
                         SET @ErrMH = @MH;
@@ -420,272 +422,151 @@ BEGIN
                                  SET @Rows = @@ROWCOUNT;';
                     EXEC sp_executesql @sql,
                         N'@STT INT, @Lot NVARCHAR(500), @Rows INT OUTPUT',
-                        @STT=@STT, @Lot=@FifoLot, @Rows=@FifoTmpRows OUTPUT;
+                        @STT = @STT, @Lot = @FifoLot, @Rows = @FifoTmpRows OUTPUT;
                     IF @FifoTmpRows <> 1
                         THROW 51037, N'Phiếu TMP đã thay đổi; không thể gán LOT FIFO.', 1;
                 END;
 
-                -- 6.3. TÁCH LOT-SL  
-                --------------------------------------------------------  
-                IF OBJECT_ID('TempDb..#SplitResult') IS NOT NULL  
-                    DROP TABLE #SplitResult;  
-  
-                CREATE TABLE #SplitResult  
-                (  
-                    LotTach NVARCHAR(500)  
-                );  
-  
-                INSERT INTO #SplitResult  
-                SELECT *  
-                FROM dbo.Split(@_LOT, ',');  
-  
-                DECLARE LOT_IN_PGH CURSOR LOCAL FAST_FORWARD FOR  
-                    SELECT LotTach  
-                    FROM #SplitResult;  
-  
-                OPEN LOT_IN_PGH;  
-  
-                FETCH NEXT FROM LOT_IN_PGH  
-                INTO @_LOTSL_Tach;  
-  
-                WHILE @@FETCH_STATUS = 0  
-                BEGIN  
-                    ----------------------------------------------------  
-                    -- 6.4. TÁCH LOT-SL  
-                    ----------------------------------------------------  
-                    SET @_KTPC =  
-                        CHARINDEX('-', @_LOTSL_Tach);  
-  
-                    IF @_KTPC > 1  
-                    BEGIN  
-                        SET @_LOTOK =  
-                            SUBSTRING(  
-                                @_LOTSL_Tach,  
-                                1,  
-                                @_KTPC - 1  
-                            );  
-  
-                        SET @_SLOK =  
-                            TRY_CAST(  
-                                RIGHT(  
-                                    @_LOTSL_Tach,  
-                                    LEN(@_LOTSL_Tach) - @_KTPC  
-                                )  
-                                AS INT  
-                            );  
-  
-                        ------------------------------------------------  
-                        -- SL không hợp lệ  
-                        ------------------------------------------------  
-                        IF @_SLOK IS NULL  
-                        BEGIN  
-                            INSERT INTO #STNG  
-                            (  
-                                MH,  
-                                LOT,  
-                                SLCAN,  
-                                SLCO,  
-                                SLTHIEU,  
-                                STATUS  
-                            )  
-                            VALUES  
-                            (  
-                                @MH,  
-                                @_LOTSL_Tach,  
-                                0,  
-                                0,  
-                                0,  
-                                N'Số lượng trong chuỗi LOT-SL không hợp lệ'  
-                            );  
-                        END  
-                        ELSE  
-                        BEGIN  
-  
-                            ------------------------------------------------  
-                            -- 6.5. TÌM TỒN THEO LOT KEY 13 KÝ TỰ  
-                            ------------------------------------------------  
-                            SET @_SLCONLAI = 0;
+                --------------------------------------------------------
+                -- 6.3. TÁCH LOT-SL
+                --------------------------------------------------------
+                IF OBJECT_ID('TempDb..#SplitResult') IS NOT NULL
+                    DROP TABLE #SplitResult;
 
-                            -- Full physical LOT is the exact identity. A 13-character
-                            -- root is accepted only when it maps to one physical LOT.
+                CREATE TABLE #SplitResult
+                (
+                    LotTach NVARCHAR(500)
+                );
+
+                INSERT INTO #SplitResult
+                SELECT *
+                FROM dbo.Split(@_LOT, ',');
+
+                DECLARE LOT_IN_PGH CURSOR LOCAL FAST_FORWARD FOR
+                    SELECT LotTach FROM #SplitResult;
+
+                OPEN LOT_IN_PGH;
+                FETCH NEXT FROM LOT_IN_PGH INTO @_LOTSL_Tach;
+
+                WHILE @@FETCH_STATUS = 0
+                BEGIN
+                    ----------------------------------------------------
+                    -- 6.4. TÁCH LOT-SL
+                    ----------------------------------------------------
+                    SET @_KTPC = CHARINDEX('-', @_LOTSL_Tach);
+
+                    IF @_KTPC > 1
+                    BEGIN
+                        SET @_LOTOK = SUBSTRING(@_LOTSL_Tach, 1, @_KTPC - 1);
+                        SET @_SLOK = TRY_CAST(RIGHT(@_LOTSL_Tach, LEN(@_LOTSL_Tach) - @_KTPC) AS INT);
+
+                        IF @_SLOK IS NULL OR @_SLOK <= 0
+                        BEGIN
+                            INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                            VALUES (@MH, @_LOTSL_Tach, 0, 0, 0,
+                                    N'Số lượng trong chuỗi LOT-SL không hợp lệ');
+                        END
+                        ELSE
+                        BEGIN
+                            ------------------------------------------------
+                            -- 6.5. PHÂN GIẢI LOT VẬT LÝ (FVN_STOCKTP) -> MaterialLotId
+                            ------------------------------------------------
+                            SET @PhysCnt = 0;
+                            SET @Phys = NULL;
+                            SET @MatId = NULL;
+                            SET @Avail = 0;
+
                             IF LEN(RTRIM(@_LOTOK)) > 13
                             BEGIN
-                                SELECT @_SLCONLAI = ISNULL(SLCONLAI, 0)
-                                FROM STOCKTP
-                                WHERE RTRIM(LOT) = RTRIM(@_LOTOK);
+                                SELECT @PhysCnt = COUNT(*),
+                                       @Phys = MAX(RTRIM(s.LOT)),
+                                       @MatId = MAX(s.MaterialLotId)
+                                FROM dbo.FVN_STOCKTP s
+                                WHERE s.SiteCode = @SITECODE
+                                  AND RTRIM(s.LOT) = RTRIM(@_LOTOK);
                             END
-                            ELSE IF (
-                                SELECT COUNT(DISTINCT RTRIM(LOT))
-                                FROM STOCKTP
-                                WHERE LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTOK), 13)
-                            ) = 1
+                            ELSE
                             BEGIN
-                                SELECT TOP (1) @_SLCONLAI = ISNULL(SLCONLAI, 0)
-                                FROM STOCKTP
-                                WHERE LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTOK), 13)
-                                ORDER BY LOT ASC;
+                                SELECT @PhysCnt = COUNT(DISTINCT RTRIM(s.LOT)),
+                                       @Phys = MAX(RTRIM(s.LOT)),
+                                       @MatId = MAX(s.MaterialLotId)
+                                FROM dbo.FVN_STOCKTP s
+                                WHERE s.SiteCode = @SITECODE
+                                  AND LEFT(RTRIM(s.LOT), 13) = LEFT(RTRIM(@_LOTOK), 13);
+                            END;
+
+                            IF @PhysCnt = 0
+                            BEGIN
+                                INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
+                                        N'Không tồn tại LOT trong STOCKTP');
                             END
-                            ELSE IF (
-                                SELECT COUNT(DISTINCT RTRIM(LOT))
-                                FROM STOCKTP
-                                WHERE LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTOK), 13)
-                            ) > 1
+                            ELSE IF @PhysCnt > 1
                             BEGIN
-                                INSERT INTO #STNG(MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-                                VALUES(@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
-                                       N'Mã LOT gốc ánh xạ nhiều LOT vật lý; vui lòng cung cấp LOT đầy đủ');
-                            END;  
-  
-                            ------------------------------------------------  
-                            -- 6.6. KIỂM TRA LOT TỒN TẠI. Skip duplicate diagnostics if root is ambiguous.
-                            IF NOT EXISTS
-                            (
-                                SELECT 1 FROM #STNG
-                                WHERE RTRIM(MH) = RTRIM(@MH)
-                                  AND RTRIM(LOT) = RTRIM(@_LOTOK)
-                                  AND STATUS = N'Mã LOT gốc ánh xạ nhiều LOT vật lý; vui lòng cung cấp LOT đầy đủ'
-                            )
-                            AND EXISTS
-                            (
-                                SELECT 1
-                                FROM STOCKTP
-                                WHERE (LEN(RTRIM(@_LOTOK)) > 13 AND RTRIM(LOT) = RTRIM(@_LOTOK))
-                                   OR (LEN(RTRIM(@_LOTOK)) <= 13 AND LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTOK), 13))
-                            )
-                            BEGIN  
-  
-                                ------------------------------------------------  
-                                -- ĐỦ TỒN  
-                                ------------------------------------------------  
-                                IF @_SLCONLAI >= @_SLOK  
-                                BEGIN  
-                                    INSERT INTO #TMPUPDATE  
-                                    (  
-                                        STT,  
-                                        MH,  
-                                        LOT,  
-                                        SOLUONG,  
-                                        STATUS  
-                                    )  
-                                    VALUES  
-                                    (  
-                                        @STT,  
-                                        @MH,  
-                                        @_LOTOK,  
-                                        @_SLOK,  
-                                        'OK'  
-                                    );  
-                                END  
-                                ELSE  
-                                BEGIN  
-  
-                                    ------------------------------------------------  
-                                    -- KHÔNG ĐỦ TỒN  
-                                    ------------------------------------------------  
-                                    INSERT INTO #STNG  
-                                    (  
-                                        MH,  
-                                        LOT,  
-                                        SLCAN,  
-                                        SLCO,  
-                                        SLTHIEU,  
-                                        STATUS  
-                                    )  
-                                    VALUES  
-                                    (  
-                                        @MH,  
-                                        @_LOTOK,  
-                                        @_SLOK,  
-                                        @_SLCONLAI,  
-                                        @_SLOK - @_SLCONLAI,  
-                                        N'Không đủ tồn kho ban đầu'  
-                                    );  
-                                END;  
-                            END  
-                            ELSE  
-                            BEGIN  
-  
-                                ------------------------------------------------  
-                                -- KHÔNG TỒN TẠI LOT  
-                                ------------------------------------------------  
-                                INSERT INTO #STNG  
-                                (  
-                                    MH,  
-                                    LOT,  
-                                    SLCAN,  
-                                    SLCO,  
-                                    SLTHIEU,  
-                                    STATUS  
-                                )  
-                                VALUES  
-                                (  
-                                    @MH,  
-                                    @_LOTOK,  
-                                    @_SLOK,  
-                                    0,  
-                                    @_SLOK,  
-                                    N'Không tồn tại LOT trong STOCKTP'  
-                                );  
-                            END;  
-                        END;  
-                    END  
-                    ELSE  
-                    BEGIN  
-  
-                        ----------------------------------------------------  
-                        -- FORMAT LOT-SL KHÔNG HỢP LỆ  
-   ----------------------------------------------------  
-                        INSERT INTO #STNG  
-                        (  
-                            MH,  
-                            LOT,  
-                            SLCAN,  
-                            SLCO,  
-                            SLTHIEU,  
-                            STATUS  
-                        )  
-                        VALUES  
-                        (  
-                            @MH,  
-                            @_LOTSL_Tach,  
-                            0,  
-                            0,  
-                            0,  
-                            N'Định dạng chuỗi LOT-SL không hợp lệ'  
-                        );  
-                    END;  
-  
-                    FETCH NEXT FROM LOT_IN_PGH  
-                    INTO @_LOTSL_Tach;  
-                END;  
-  
-                CLOSE LOT_IN_PGH;  
-                DEALLOCATE LOT_IN_PGH;  
-            END;  
-  
-            FETCH NEXT FROM PGH  
-            INTO @STT, @_LOT, @MH;  
-        END;  
-  
-        CLOSE PGH;  
-        DEALLOCATE PGH;  
-  
-        ----------------------------------------------------------------  
-        -- 7. KIỂM TRA TỔNG SL CẦN XUẤT VS TỒN  
-        ----------------------------------------------------------------  
-        IF EXISTS  
-        (  
-            SELECT 1  
-            FROM #TMPUPDATE  
-            WHERE STATUS = 'OK'  
-        )  
-        BEGIN  
-  
-            SELECT  
-                MH,  
-                LOT,  
-                SUM(SOLUONG) AS TONG_CAN_XUAT  
-            INTO #GomNhomCheck  
+                                INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
+                                        N'Mã LOT gốc ánh xạ nhiều LOT vật lý; vui lòng cung cấp LOT đầy đủ');
+                            END
+                            ELSE IF @MatId IS NULL
+                            BEGIN
+                                INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                VALUES (@MH, @Phys, @_SLOK, 0, @_SLOK,
+                                        N'LOT chưa có MaterialLotId trong sổ cái MES; không có số tồn để kiểm tra');
+                            END
+                            ELSE
+                            BEGIN
+                                -- Tồn khả dụng theo sổ cái; khóa UPDLOCK đến hết transaction.
+                                SELECT @Avail = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
+                                FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                                WHERE b.SiteCode = @SITECODE
+                                  AND b.MaterialLotId = @MatId
+                                  AND b.StockState = N'AVAILABLE';
+
+                                IF @Avail >= @_SLOK
+                                BEGIN
+                                    INSERT INTO #TMPUPDATE (STT, MH, LOT, SOLUONG, STATUS, PhysicalLot, MaterialLotId)
+                                    VALUES (@STT, @MH, @_LOTOK, @_SLOK, 'OK', @Phys, @MatId);
+                                END
+                                ELSE
+                                BEGIN
+                                    INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                    VALUES (@MH, @_LOTOK, @_SLOK, @Avail, @_SLOK - @Avail,
+                                            N'Không đủ tồn kho ban đầu');
+                                END;
+                            END;
+                        END;
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                        VALUES (@MH, @_LOTSL_Tach, 0, 0, 0,
+                                N'Định dạng chuỗi LOT-SL không hợp lệ');
+                    END;
+
+                    FETCH NEXT FROM LOT_IN_PGH INTO @_LOTSL_Tach;
+                END;
+
+                CLOSE LOT_IN_PGH;
+                DEALLOCATE LOT_IN_PGH;
+            END;
+
+            FETCH NEXT FROM PGH INTO @STT, @_LOT, @MH;
+        END;
+
+        CLOSE PGH;
+        DEALLOCATE PGH;
+
+        ----------------------------------------------------------------
+        -- 7. KIỂM TRA TỔNG SL CẦN GIAO THEO LOT VẬT LÝ (nhiều dòng phiếu cùng LOT)
+        ----------------------------------------------------------------
+        IF EXISTS (SELECT 1 FROM #TMPUPDATE WHERE STATUS = 'OK')
+        BEGIN
+            SELECT
+                T.MH,
+                T.PhysicalLot,
+                T.MaterialLotId,
+                SUM(T.SOLUONG) AS TONG_CAN_GIAO
+            INTO #GomNhomCheck
             FROM #TMPUPDATE T
             WHERE T.STATUS = 'OK'
               AND NOT EXISTS
@@ -695,114 +576,41 @@ BEGIN
                   WHERE RTRIM(E.MH) = RTRIM(T.MH)
                     AND RTRIM(E.LOT) = RTRIM(T.LOT)
               )
-            GROUP BY
-                MH,
-                LOT;  
-  
-            ------------------------------------------------------------
-            -- Aggregate STOCKTP once (not once per delivery line).
-            --
-            -- The previous form LEFT JOINed the aggregate with an ON clause that
-            -- contained OR plus a correlated COUNT(DISTINCT ...) over STOCKTP. SQL
-            -- Server could not hash/merge-join it, so it compared every delivery
-            -- line with every physical LOT and re-ran that sub-query each time
-            -- (minutes on ~66k STOCKTP rows). Same rules, computed once:
-            --   * input LOT longer than 13 chars -> exact physical LOT only;
-            --   * 13-char root -> only when it maps to exactly ONE physical LOT
-            --     in all of STOCKTP (counted without the SLCONLAI > 0 filter).
-            ------------------------------------------------------------
-            SELECT
-                RTRIM(LOT) AS PhysicalLot,
-                LEFT(RTRIM(LOT), 13) AS LotKey,
-                SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
-            INTO #StockByLot
-            FROM STOCKTP
-            WHERE ISNULL(SLCONLAI, 0) > 0
-            GROUP BY RTRIM(LOT), LEFT(RTRIM(LOT), 13);
+            GROUP BY T.MH, T.PhysicalLot, T.MaterialLotId;
 
-            CREATE CLUSTERED INDEX IX_StockByLot_PhysicalLot ON #StockByLot(PhysicalLot);
-            CREATE NONCLUSTERED INDEX IX_StockByLot_LotKey ON #StockByLot(LotKey);
-
-            SELECT
-                LEFT(RTRIM(LOT), 13) AS LotKey,
-                COUNT(DISTINCT RTRIM(LOT)) AS PhysicalLotCount
-            INTO #LotKeyCount
-            FROM STOCKTP
-            GROUP BY LEFT(RTRIM(LOT), 13);
-
-            CREATE CLUSTERED INDEX IX_LotKeyCount_LotKey ON #LotKeyCount(LotKey);
-
-            INSERT INTO #STNG
-            (
-                MH,
-                LOT,
-                SLCAN,
-                SLCO,
-                SLTHIEU,
-                STATUS
-            )
+            INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
             SELECT
                 G.MH,
-                G.LOT,
-                G.TONG_CAN_XUAT,
-                X.SLCONLAI,
-                G.TONG_CAN_XUAT - X.SLCONLAI,
+                G.PhysicalLot,
+                G.TONG_CAN_GIAO,
+                X.AvailQty,
+                G.TONG_CAN_GIAO - X.AvailQty,
                 N'Không đủ tồn kho (kiểm tra lần 2)'
             FROM #GomNhomCheck G
             CROSS APPLY
             (
-                SELECT ISNULL(
-                    CASE
-                        WHEN LEN(RTRIM(G.LOT)) > 13
-                            THEN (SELECT SUM(S.SLCONLAI)
-                                  FROM #StockByLot S
-                                  WHERE S.PhysicalLot = RTRIM(G.LOT))
-                        WHEN EXISTS (SELECT 1
-                                     FROM #LotKeyCount K
-                                     WHERE K.LotKey = LEFT(RTRIM(G.LOT), 13)
-                                       AND K.PhysicalLotCount = 1)
-                            THEN (SELECT SUM(S.SLCONLAI)
-                                  FROM #StockByLot S
-                                  WHERE S.LotKey = LEFT(RTRIM(G.LOT), 13))
-                    END, 0) AS SLCONLAI
+                SELECT CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0))) AS AvailQty
+                FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                WHERE b.SiteCode = @SITECODE
+                  AND b.MaterialLotId = G.MaterialLotId
+                  AND b.StockState = N'AVAILABLE'
             ) X
-            WHERE
-                X.SLCONLAI -
-                G.TONG_CAN_XUAT < 0;
+            WHERE X.AvailQty < G.TONG_CAN_GIAO;
 
-            DROP TABLE #StockByLot;
-            DROP TABLE #LotKeyCount;
-  
-            DROP TABLE #GomNhomCheck;  
-        END;  
-  
-        ----------------------------------------------------------------  
-        -- 8. NẾU CÓ LỖI → KHÔNG UPDATE STOCK  
-        ----------------------------------------------------------------  
-        IF EXISTS  
-        (  
-            SELECT 1  
-            FROM #STNG  
-        )  
-        BEGIN  
-            SELECT  
-                STT,  
-                LOT,  
-                SOLUONG,  
-                STATUS  
-            FROM #STOK;  
-  
-            SELECT  
-                MH,  
-                LOT,  
-                SLCAN AS SLC,  
-                SLCO AS SLTK,  
-                SLTHIEU AS SLT,  
-                STATUS  
-            FROM #STNG;  
+            DROP TABLE #GomNhomCheck;
+        END;
+
+        ----------------------------------------------------------------
+        -- 8. CÓ LỖI -> KHÔNG GHI PHIẾU
+        ----------------------------------------------------------------
+        IF EXISTS (SELECT 1 FROM #STNG)
+        BEGIN
+            SELECT STT, LOT, SOLUONG, STATUS FROM #STOK;
+            SELECT MH, LOT, SLCAN AS SLC, SLCO AS SLTK, SLTHIEU AS SLT, STATUS FROM #STNG;
 
             -- Roll back this procedure's work before returning business errors.
-            -- A doomed caller transaction must be rolled back by its owner.
+            -- Rollback phần việc của proc trước khi trả lỗi nghiệp vụ. Transaction bên
+            -- ngoài đã "doomed" thì bên gọi phải tự rollback.
             IF @StartedTransaction = 1
                 ROLLBACK TRANSACTION;
             ELSE IF XACT_STATE() = 1 AND @SavepointCreated = 1
@@ -810,38 +618,18 @@ BEGIN
             ELSE IF XACT_STATE() = -1
                 THROW 51034, N'Giao dịch bên ngoài đã ở trạng thái không thể commit; bên gọi phải ROLLBACK transaction.', 1;
 
-            RETURN;  
-        END;  
-  
-        ----------------------------------------------------------------  
-        -- 9. KHÔNG CÓ DỮ LIỆU UPDATE  
-        ----------------------------------------------------------------  
-        IF NOT EXISTS  
-        (  
-            SELECT 1  
-            FROM #TMPUPDATE  
-            WHERE STT NOT IN  
-            (  
-                SELECT DISTINCT STT  
-                FROM #STNG  
-            )  
-        )  
-        BEGIN  
-            SELECT  
-                STT,  
-                LOT,  
-                SOLUONG,  
-                STATUS  
-            FROM #STOK;  
-  
-            SELECT  
-                MH,  
-                LOT,  
-                SLCAN AS SLC,  
-                SLCO AS SLTK,  
-                SLTHIEU AS SLT,  
-                STATUS  
-            FROM #STNG;  
+            RETURN;
+        END;
+
+        ----------------------------------------------------------------
+        -- 9. KHÔNG CÓ DÒNG HỢP LỆ (-- No stock rows are eligible)
+        -- (Bản cũ lọc "STT NOT IN (SELECT STT FROM #STNG)" nhưng #STNG không có cột STT nên
+        --  STT bị gắn vào #TMPUPDATE ngoài; tới đây #STNG chắc chắn rỗng nên bỏ lọc.)
+        ----------------------------------------------------------------
+        IF NOT EXISTS (SELECT 1 FROM #TMPUPDATE WHERE STATUS = 'OK')
+        BEGIN
+            SELECT STT, LOT, SOLUONG, STATUS FROM #STOK;
+            SELECT MH, LOT, SLCAN AS SLC, SLCO AS SLTK, SLTHIEU AS SLT, STATUS FROM #STNG;
 
             -- No stock rows are eligible: release this invocation's savepoint
             -- and transaction-owned application locks before returning.
@@ -852,203 +640,20 @@ BEGIN
             ELSE IF XACT_STATE() = -1
                 THROW 51034, N'Giao dịch bên ngoài đã ở trạng thái không thể commit; bên gọi phải ROLLBACK transaction.', 1;
 
-            RETURN;  
-        END;  
-  
-        ----------------------------------------------------------------  
-        -- 10. TRANSACTION  
-        ----------------------------------------------------------------  
-        -- The transaction/savepoint was established before the duplicate check;
-        -- all stock writes below remain inside that same transaction scope.
-  
-        DECLARE UPDATETMP CURSOR LOCAL FAST_FORWARD FOR  
-            SELECT  
-                STT,  
-                LOT,  
-                SOLUONG,  
-                STATUS  
-            FROM #TMPUPDATE  
-            WHERE STT NOT IN  
-            (  
-                SELECT DISTINCT STT  
-                FROM #STNG  
-            );  
-  
-        OPEN UPDATETMP;  
-  
-        FETCH NEXT FROM UPDATETMP  
-        INTO @_STTUD, @_LOTUD, @_SLUD, @_STUP;  
-  
-        WHILE @@FETCH_STATUS = 0  
-        BEGIN  
-  
-            SET @LotThuc = NULL;  
-  
-            ----------------------------------------------------------------  
-            -- 10.1. TÌM LOT VẬT LÝ THẬT  
-            --  
-            -- Input:  
-            --     @_LOTUD = 2609100101410  
-            --  
-            -- STOCKTP:  
-            --     26091001014100861700  
-            --  
-            -- Match:  
-            --     LEFT(LOT,13) = LEFT(@_LOTUD,13)  
-            --  
-            -- Sau khi tìm được mới UPDATE WHERE LOT = @LotThuc.  
-            ----------------------------------------------------------------  
-            IF LEN(RTRIM(@_LOTUD)) > 13
-            BEGIN
-                -- Lock the exact physical LOT while choosing it. Different delivery
-                -- identities can still compete for this same stock row.
-                SELECT @LotThuc = LOT
-                FROM STOCKTP WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
-                WHERE RTRIM(LOT) = RTRIM(@_LOTUD)
-                  AND ISNULL(SLCONLAI, 0) >= @_SLUD;
-            END
-            ELSE IF (
-                SELECT COUNT(DISTINCT RTRIM(LOT))
-                FROM STOCKTP WITH (UPDLOCK, HOLDLOCK)
-                WHERE LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTUD), 13)
-            ) = 1
-            BEGIN
-                SELECT TOP (1) @LotThuc = LOT
-                FROM STOCKTP WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
-                WHERE LEFT(RTRIM(LOT), 13) = LEFT(RTRIM(@_LOTUD), 13)
-                  AND ISNULL(SLCONLAI, 0) >= @_SLUD
-                ORDER BY NGAYNHAP ASC, LOT ASC;
-            END  
-  
-            ----------------------------------------------------------------  
-            -- 10.2. Không tìm được LOT vật lý  
-            ----------------------------------------------------------------  
-            IF @LotThuc IS NULL  
-            BEGIN  
-                INSERT INTO #STNG  
-                (  
-                    MH,  
-                    LOT,  
-                    SLCAN,  
-                    SLCO,  
-                    SLTHIEU,  
-                    STATUS  
-                )  
-                VALUES  
-                (  
-                    @MH,  
-                    @_LOTUD,  
-                    @_SLUD,  
-                    0,  
-                    @_SLUD,  
-                    N'Không xác định được LOT tồn kho hợp lệ khi trừ kho'  
-                );  
-            END  
-            ELSE  
-            BEGIN  
-  
-                ----------------------------------------------------------------  
-                -- 10.3. UPDATE ĐÚNG LOT VẬT LÝ  
-                ----------------------------------------------------------------  
-                UPDATE STOCKTP
-                SET
-                    SLCONLAI = ISNULL(SLCONLAI, 0) - @_SLUD,
-                    SLXUAT = ISNULL(SLXUAT, 0) + @_SLUD,
-                    NGAYXUAT = CASE
-                        WHEN @LOTRESOLUTIONMODE = N'FIFO_SP' THEN GETDATE()
-                        ELSE NGAYXUAT
-                    END
-                WHERE LOT = @LotThuc
-                  AND ISNULL(SLCONLAI, 0) >= @_SLUD;
+            RETURN;
+        END;
 
-                SET @StockRowsUpdated = @@ROWCOUNT;
+        ----------------------------------------------------------------
+        -- 10. KẾT QUẢ XUẤT: mỗi (STT, LOT vật lý) một dòng, cộng dồn số lượng.
+        -- KHÔNG ghi tồn ở đây. Tầng ứng dụng trừ SlotLot và ghi ISSUE lên sổ cái.
+        -- (Bản cũ chỉ trả đoạn LOT-SL đầu tiên của mỗi STT dù đã trừ tất cả các đoạn.)
+        ----------------------------------------------------------------
+        INSERT INTO #STOK (STT, LOT, SOLUONG, STATUS)
+        SELECT T.STT, T.PhysicalLot, SUM(T.SOLUONG), 'OK'
+        FROM #TMPUPDATE T
+        WHERE T.STATUS = 'OK'
+        GROUP BY T.STT, T.PhysicalLot;
 
-                IF @StockRowsUpdated <> 1
-                BEGIN
-                    INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-                    VALUES
-                    (
-                        @MH,
-                        @_LOTUD,
-                        @_SLUD,
-                        ISNULL((SELECT SLCONLAI FROM STOCKTP WHERE LOT = @LotThuc), 0),
-                        @_SLUD - ISNULL((SELECT SLCONLAI FROM STOCKTP WHERE LOT = @LotThuc), 0),
-                        N'Tồn kho LOT đã thay đổi trong lúc xác nhận giao; vui lòng thử lại'
-                    );
-                END
-                ELSE
-                BEGIN
-                    ----------------------------------------------------------------
-                    -- 10.4. LƯU LOT VẬT LÝ THẬT CHỈ KHI ĐÃ TRỪ ĐÚNG MỘT DÒNG
-                    ----------------------------------------------------------------
-                    IF NOT EXISTS (SELECT 1 FROM #STOK WHERE STT = @_STTUD)
-                    BEGIN
-                        INSERT INTO #STOK (STT, LOT, SOLUONG, STATUS)
-                        VALUES (@_STTUD, @LotThuc, @_SLUD, 'OK');
-                    END;
-                END;  
-            END;  
-  
-            FETCH NEXT FROM UPDATETMP  
-            INTO @_STTUD, @_LOTUD, @_SLUD, @_STUP;  
-        END;  
-  
-        CLOSE UPDATETMP;  
-        DEALLOCATE UPDATETMP;  
-  
-        ----------------------------------------------------------------  
-        -- 11. KIỂM TRA LỖI PHÁT SINH TRONG TRANSACTION  
-        ----------------------------------------------------------------  
-        IF EXISTS
-        (
-            SELECT 1
-            FROM #STNG
-        )
-        BEGIN
-            -- Preserve business diagnostics across rollback. The temp-table writes
-            -- are transactional, but the table variable snapshot survives rollback.
-            DECLARE @ErrorSnapshot TABLE
-            (
-                MH NVARCHAR(100),
-                LOT NVARCHAR(MAX),
-                SLCAN INT,
-                SLCO INT,
-                SLTHIEU INT,
-                STATUS NVARCHAR(500)
-            );
-
-            INSERT INTO @ErrorSnapshot(MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-            SELECT MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS
-            FROM #STNG;
-
-            IF @StartedTransaction = 1
-                ROLLBACK TRANSACTION;
-            ELSE
-                ROLLBACK TRANSACTION UspQrcodeUpdateStock2405;
-
-            INSERT INTO #STNG(MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-            SELECT MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS
-            FROM @ErrorSnapshot;
-  
-            SELECT  
-                STT,  
-                LOT,  
-                SOLUONG,  
-                STATUS  
-            FROM #STOK;  
-  
-            SELECT  
-                MH,  
-                LOT,  
-                SLCAN AS SLC,  
-                SLCO AS SLTK,  
-                SLTHIEU AS SLT,  
-                STATUS  
-            FROM #STNG;  
-  
-            RETURN;  
-        END;  
-  
         ----------------------------------------------------------------  
         -- 12. LƯU LUUPHIEUGIAOHANG  
         ----------------------------------------------------------------  
@@ -1286,17 +891,18 @@ BEGIN
   
         END;  
   
-        ----------------------------------------------------------------  
-        -- 18. COMMIT  
-        ----------------------------------------------------------------  
-        -- Only commit a transaction opened by this procedure. If a caller owns
-        -- the transaction, leave final commit/rollback to the caller.
+
+        ----------------------------------------------------------------
+        -- 18. COMMIT
+        ----------------------------------------------------------------
+        -- Chỉ commit transaction do chính proc mở. Nếu bên gọi sở hữu transaction thì
+        -- để bên gọi commit/rollback (và trừ SlotLot + ISSUE sổ cái trong cùng transaction).
         IF @StartedTransaction = 1
             COMMIT TRANSACTION;
-  
-    END TRY  
-    BEGIN CATCH  
-  
+
+    END TRY
+    BEGIN CATCH
+
         IF @@TRANCOUNT > 0
         BEGIN
             IF @StartedTransaction = 1
@@ -1305,46 +911,35 @@ BEGIN
                 ROLLBACK TRANSACTION UspQrcodeUpdateStock2405;
             ELSE IF XACT_STATE() = -1
                 THROW; -- the caller must roll back the doomed outer transaction
-        END;  
-  
-        IF CURSOR_STATUS('local', 'LOT_IN_PGH') >= 0  
-        BEGIN  
-            CLOSE LOT_IN_PGH;  
-            DEALLOCATE LOT_IN_PGH;  
-        END;  
-  
-        IF CURSOR_STATUS('local', 'PGH') >= 0  
-        BEGIN  
-            CLOSE PGH;  
-            DEALLOCATE PGH;  
-        END;  
-  
-        IF CURSOR_STATUS('local', 'UPDATETMP') >= 0  
-        BEGIN  
-            CLOSE UPDATETMP;  
-            DEALLOCATE UPDATETMP;  
-        END;  
-  
-        IF @ErrMH IS NOT NULL
-        BEGIN
-            SELECT @ErrTon = SUM(ISNULL(s.SLCONLAI, 0))
-            FROM STOCKTP s
-            WHERE COALESCE(
-                    NULLIF(LTRIM(RTRIM(s.SP)), N''),
-                    NULLIF(LTRIM(RTRIM(s.PART)), N'')
-                  ) = LTRIM(RTRIM(@ErrMH))
-              AND ISNULL(s.SLCONLAI, 0) > 0;
         END;
 
-        INSERT INTO #STNG
-        (
-            MH,
-            LOT,
-            SLCAN,
-            SLCO,
-            SLTHIEU,
-            STATUS
-        )
+        IF CURSOR_STATUS('local', 'LOT_IN_PGH') >= 0
+        BEGIN
+            CLOSE LOT_IN_PGH;
+            DEALLOCATE LOT_IN_PGH;
+        END;
+
+        IF CURSOR_STATUS('local', 'PGH') >= 0
+        BEGIN
+            CLOSE PGH;
+            DEALLOCATE PGH;
+        END;
+
+        IF @ErrMH IS NOT NULL
+        BEGIN
+            -- Tổng tồn khả dụng của mã hàng theo sổ cái (chỉ để hiển thị trong thông báo lỗi).
+            SELECT @ErrTon = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
+            FROM dbo.FVN_STOCKTP s
+            INNER JOIN MES.FVN_InventoryBalance b
+                ON b.SiteCode = s.SiteCode
+               AND b.MaterialLotId = s.MaterialLotId
+               AND b.StockState = N'AVAILABLE'
+            WHERE s.SiteCode = @SITECODE
+              AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@ErrMH))
+              AND b.OnHandQty > b.ReservedQty;
+        END;
+
+        INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
         VALUES
         (
             ISNULL(@ErrMH, N'SYSTEM ERROR'),
@@ -1355,35 +950,15 @@ BEGIN
             ISNULL(@ErrTon, 0),
             CASE WHEN @ErrMH IS NOT NULL AND ISNULL(@ErrQty, 0) > ISNULL(@ErrTon, 0)
                  THEN @ErrQty - ISNULL(@ErrTon, 0) ELSE 0 END,
-            LEFT
-            (
-                N'Lỗi dòng ' +
-                CAST(ERROR_LINE() AS NVARCHAR(10)) +
-                N': ' +
-                ERROR_MESSAGE(),
-                500
-            )
+            LEFT(N'Lỗi dòng ' + CAST(ERROR_LINE() AS NVARCHAR(10)) + N': ' + ERROR_MESSAGE(), 500)
         );
 
-    END CATCH;  
-  
-    --------------------------------------------------------------------  
-    -- 19. TRẢ KẾT QUẢ  
-    --------------------------------------------------------------------  
-    SELECT  
-        STT,  
-        LOT,  
-        SOLUONG,  
-        STATUS  
-    FROM #STOK;  
-  
-    SELECT  
-        MH,  
-        LOT,  
-        SLCAN AS SLC,  
-        SLCO AS SLTK,  
-        SLTHIEU AS SLT,  
-        STATUS  
-    FROM #STNG;  
-  
+    END CATCH;
+
+    --------------------------------------------------------------------
+    -- 19. TRẢ KẾT QUẢ
+    --------------------------------------------------------------------
+    SELECT STT, LOT, SOLUONG, STATUS FROM #STOK;
+
+    SELECT MH, LOT, SLCAN AS SLC, SLCO AS SLTK, SLTHIEU AS SLT, STATUS FROM #STNG;
 END;

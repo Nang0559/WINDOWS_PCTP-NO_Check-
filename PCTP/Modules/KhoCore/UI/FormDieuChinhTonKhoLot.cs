@@ -20,7 +20,7 @@ namespace PCTP.Modules.KhoCore.UI
 {
     /// <summary>
     /// Màn hình điều chỉnh số lượng đích của một ItemCode + LOT.
-    /// STOCKTP là số chuẩn; toàn bộ SlotLot đang hoạt động được cân đối trong một transaction.
+    /// Sổ cái MES (vFVN_STOCKTP.SLCONLAI) là số chuẩn; toàn bộ SlotLot đang hoạt động được cân đối trong một transaction.
     /// </summary>
     public sealed class FormDieuChinhTonKhoLot : XtraForm
     {
@@ -338,7 +338,7 @@ namespace PCTP.Modules.KhoCore.UI
                 _lotView.Columns["LOT"].Caption = "LOT";
                 _lotView.Columns["ItemCode"].Caption = "Mã hàng";
                 _lotView.Columns["TenHang"].Caption = "Tên hàng";
-                _lotView.Columns["STOCKTP"].Caption = "Tồn STOCKTP";
+                _lotView.Columns["STOCKTP"].Caption = "Tồn sổ cái MES";
                 _lotView.Columns["TongSlotLot"].Caption = "Tổng SlotLot";
                 _lotView.Columns["ChenhLech"].Caption = "Chênh lệch";
                 _lotView.Columns["SoSlot"].Caption = "Số Slot";
@@ -355,7 +355,7 @@ namespace PCTP.Modules.KhoCore.UI
 
                 if (_searchResults.Rows.Count == 0)
                 {
-                    _summary.Text = "Không tìm thấy LOT phù hợp trong STOCKTP.";
+                    _summary.Text = "Không tìm thấy LOT phù hợp trong sổ cái MES.";
                     return;
                 }
 
@@ -407,7 +407,7 @@ namespace PCTP.Modules.KhoCore.UI
             _slotView.BestFitColumns();
 
             _summary.Text = string.Format(
-                "LOT {0} / Mã hàng {1} — STOCKTP: {2:n0}; tổng SlotLot: {3:n0}; chênh lệch: {4:+#;-#;0}.",
+                "LOT {0} / Mã hàng {1} — Sổ cái MES: {2:n0}; tổng SlotLot: {3:n0}; chênh lệch: {4:+#;-#;0}.",
                 _selectedLot, _selectedItemCode, _stockBefore, _slotBefore, _stockBefore - _slotBefore);
             _hasPreview = true;
             _apply.Enabled = true;
@@ -443,7 +443,7 @@ namespace PCTP.Modules.KhoCore.UI
 
             int target = Convert.ToInt32(_target.Value);
             string prompt = string.Format(
-                "CƠ SỞ DỮ LIỆU ĐÍCH: {5}\r\n\r\nXác nhận điều chỉnh LOT [{0}] / Item [{1}] về số lượng đích {2:n0}?\r\nSTOCKTP: {3:n0} → {2:n0}\r\nSlotLot: {4:n0} → {2:n0}\r\n\r\nHệ thống sẽ ghi lịch sử và rollback toàn bộ nếu invariant không đạt.",
+                "CƠ SỞ DỮ LIỆU ĐÍCH: {5}\r\n\r\nXác nhận điều chỉnh LOT [{0}] / Item [{1}] về số lượng đích {2:n0}?\r\nSổ cái MES: {3:n0} → {2:n0}\r\nSlotLot: {4:n0} → {2:n0}\r\n\r\nHệ thống sẽ ghi lịch sử và rollback toàn bộ nếu invariant không đạt.",
                 _selectedLot, _selectedItemCode, target, _stockBefore, _slotBefore, _databaseTarget);
             if (XtraMessageBox.Show(this, prompt, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
@@ -457,7 +457,7 @@ namespace PCTP.Modules.KhoCore.UI
                     reason, Environment.UserName, _requestId);
                 _uow.Commit();
                 XtraMessageBox.Show(this,
-                    "Đã điều chỉnh LOT và xác minh STOCKTP = tổng SlotLot = " + target.ToString("n0") + ".",
+                    "Đã điều chỉnh LOT và xác minh sổ cái MES = tổng SlotLot = " + target.ToString("n0") + ".",
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 _requestId = Guid.NewGuid();
                 _reason.Text = string.Empty;

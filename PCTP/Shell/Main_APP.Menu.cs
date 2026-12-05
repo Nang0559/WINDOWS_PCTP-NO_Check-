@@ -71,12 +71,12 @@ namespace PCTP
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Quản lý linh kiện MES (PO / Tem / Nhập / Xuất / Tồn LotNo)", OpenKhoLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ yêu cầu linh kiện", OpenChungTuYeuCauLinhKien));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
 
-            // ══ 2. SẢN XUẤT: Kế hoạch → Điều hành → Theo dõi → Cấu trúc sản phẩm ══════════════
+            // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → In tem thành phẩm → BOM (OrderProductionMenu) ══════════════
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuSanXuat",
@@ -84,7 +84,8 @@ namespace PCTP
                 Expanded = true
             };
             _menuSanXuat.Elements.Add(CreateFlowItem(ModuleFlowCatalog.SanXuat));
-            _menuSanXuat.Elements.Add(CreateMenuItem("menuUploadKeHoachSanXuat", "Upload kế hoạch sản xuất theo ca", OpenUploadKeHoachSanXuat));
+            // Upload kế hoạch nằm trên màn hình "Kế hoạch sản xuất" (menuUiScreen_PRODUCTION_PLAN: Upload Excel, Tải template, Kiểm tra, Chốt, Hủy).
+            // Không còn mục menu riêng cho form upload cũ: một chỗ upload, một chỗ duyệt.
             // Khai báo Site / Work Center / chuyền thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuSanXuat.Elements.Add(CreateMenuItem("menuDieuHanhSanXuat", "Điều hành sản xuất MES (Live Execution Console)", OpenDieuHanhSanXuat));
             // Control Tower dòng chảy sản xuất và BOM được thêm ở AddMesBomNavigation.
@@ -230,13 +231,17 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuCustomerDeliveryProfiles", "Khách hàng & Delivery Profile theo Site", OpenCustomerDeliveryProfiles));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartManagement", "⑧ Mã bán / Mã khách IFS (Sales Part, Cross Reference)", OpenSalesPartManagement));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
-            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site PCTP (cho phép / tạm ngưng)", OpenKhaiBaoSite));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoSite", "Khai báo Site MES (cho phép / tạm ngưng)", OpenKhaiBaoSite));
             // Thứ tự khai báo dữ liệu gốc (mỗi bước chỉ chọn mã đã khai báo ở bước trước): ① → ② → ③ → ④.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaBoPhan4", "① Work Center IFS ↔ mã bộ phận 4 ký tự (LOT)", OpenMaBoPhan4));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuMaChuyen5Va3", "② Mã chuyền 5 ký tự ↔ 3 ký tự (LOT)", OpenMaChuyen5Va3));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuLienKetWorkCenter", "③ Liên kết Work Center IFS ↔ Bộ phận", OpenLienKetWorkCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoChuyenSanXuat", "④ Khai báo chuyền sản xuất theo Site", OpenKhaiBaoChuyenSanXuat));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuKhaiBaoCaSanXuat", "④a Khai báo Ca sản xuất & Gear (đồng bộ Bravo)", OpenKhaiBaoCaSanXuat));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuMaHangTheoChuyen", "④b Mã hàng theo chuyền (IFS Production Line by Part)", OpenMaHangTheoChuyen));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuChinhSachTheoDoiBtp", "④c Chính sách theo dõi bán thành phẩm (TRACKED / VIRTUAL / NO_TRACK)", OpenChinhSachTheoDoiBtp));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse: Map Kho PCTP ↔ Kho IFS + Location IFS", OpenWarehouseIfsMap));
             // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseAreaSetup", "⑤b Khu vực (Area): gán Kho vào PART / WIP / FG", OpenWarehouseAreaSetup));
@@ -252,9 +257,10 @@ namespace PCTP
             };
             _menuQuanTri.Elements.Add(CreateFlowItem(ModuleFlowCatalog.HeThong));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSecurityAdmin", "Quản trị tài khoản & phân quyền", OpenSecurityAdministration));
-            // Quy tắc mã Lô (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; LotNo nội bộ 20 ký tự không đổi.
+            // Quy tắc mã Lô nghiệp vụ (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; cấu trúc LotNo nội bộ được quản trị riêng bên dưới.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
-            _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện (PCTP UI Designer)", OpenDocumentDesigner));
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuLotNoLayout", "Cấu trúc LOT nội bộ (Layout / Gear / Plant)", OpenLotNoLayoutAdmin));
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện MES", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
             accordionControlElement20.Elements.Remove(acrImageControl);
@@ -276,7 +282,7 @@ namespace PCTP
         /// <summary>Mục đầu mỗi module: mở sơ đồ chức năng (dòng chảy) của module đó.</summary>
         private AccordionControlElement CreateFlowItem(string moduleKey)
         {
-            return CreateMenuItem(ModuleFlowCatalog.MenuItemName(moduleKey), "◈  Sơ đồ chức năng", (s, e) => OpenModuleFlow(moduleKey));
+            return CreateMenuItem(ModuleFlowCatalog.MenuItemName(moduleKey), "Sơ đồ chức năng", (s, e) => OpenModuleFlow(moduleKey));
         }
 
         private static bool IsFlowItem(AccordionControlElement element)
@@ -319,7 +325,7 @@ namespace PCTP
             if (element == null || !element.Visible || !_menuActions.TryGetValue(itemName, out action))
             {
                 XtraMessageBox.Show(this, "Bạn không có quyền truy cập chức năng này.",
-                    "PCTP - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "MES - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             action(element, EventArgs.Empty);   // handler của CreateMenuItem tự kiểm quyền VIEW lần nữa
@@ -361,6 +367,7 @@ namespace PCTP
                 ["menuSlotMesLocation"] = "WAREHOUSE.SLOT_MES_LOCATION",
                 ["menuIfsMapCenter"] = "MES.IFS_MAP_CENTER",
                 ["menuLotCodeRule"] = "MES.LOT_CODE_RULE",
+                ["menuLotNoLayout"] = "MES.IFS_MAP_CENTER",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
@@ -369,6 +376,8 @@ namespace PCTP
                 ["menuNhanLinhKien"] = "WAREHOUSE.COMPONENT_RECEIPT",
                 ["menuUploadKeHoachSanXuat"] = "MES.PLAN_UPLOAD",
                 ["menuKhaiBaoChuyenSanXuat"] = "MES.PRODUCTION_LINE_SETUP",
+                ["menuChinhSachTheoDoiBtp"] = "MES.PRODUCTION_LINE_SETUP",
+                ["menuKhaiBaoCaSanXuat"] = "MES.PRODUCTION_SHIFT_SETUP",
                 ["menuKhaiBaoSite"] = "MES.SITE_SETUP",
                 ["menuLienKetWorkCenter"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuDieuHanhSanXuat"] = "MES.PRODUCTION_EXECUTION",
@@ -383,6 +392,14 @@ namespace PCTP
                 ["menuDieuChinhTonKhoLot"] = "WAREHOUSE.STOCK_ADJUST",
                 ["menuHangChoGiao"] = "SHIPPING.DISPATCH",
                 ["menuIfsMasterDataSync"] = "MASTERDATA.IFS_SYNC",
+                // Các mục trước đây không có trong bản đồ nên luôn hiện dù tài khoản không có quyền (chỉ bị chặn khi bấm).
+                // Mã chức năng khớp với chức năng mà handler của chính mục đó kiểm khi mở.
+                ["menuHandlingUnitPacking"] = "SHIPPING.FG_TOWER",
+                ["menuSalesPartInventoryVariant"] = "MES.IFS_MAP_CENTER",
+                ["menuSalesPartManagement"] = "MES.SALES_PART_OVERRIDE",
+                ["menuMaBoPhan4"] = "MES.SITE_DEPARTMENT_LINE",
+                ["menuMaChuyen5Va3"] = "MES.SITE_DEPARTMENT_LINE",
+                ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
                 ["menuTachLot"] = "LOT.SPLIT",
                 ["menuGhepLotThuCong"] = "LOT.MERGE",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
@@ -409,6 +426,32 @@ namespace PCTP
                 ["E_Tracuulotno"] = "REPORT.TRACEABILITY",
                 ["E_TKTK"] = "REPORT.STOCK_HISTORY"
             };
+
+        /// <summary>
+        /// Mục dùng dữ liệu RIÊNG của nhà máy (handler gọi <c>ResolveDocumentSite</c>). Tài khoản không có Site nào trong phạm vi
+        /// quyền thì không mở được mục này, nên ẩn khỏi menu thay vì hiện rồi báo lỗi khi bấm. Mục dùng chung
+        /// (Khai báo Site, Đồng bộ IFS, quản trị, đổi mật khẩu, đăng xuất) không nằm ở đây.
+        /// </summary>
+        private static readonly HashSet<string> SiteScopedMenuItems =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "menuPhieuDatHangLinhKienUi", "menuQuyCachDongGoi", "menuHandlingUnitPacking", "menuSlotMesLocation",
+                "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
+                "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
+                "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4"
+            };
+
+        /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>
+        private static bool IsAccountMenuItem(AccordionControlElement element)
+        {
+            string name = element == null ? null : element.Name;
+            return string.Equals(name, "menuChangePassword", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "menuSignOut", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Số Site tài khoản được cấp (hợp theo mọi chức năng có VIEW) lúc đăng nhập; -1 khi chưa biết / không đọc được.</summary>
+        private int _accountSiteCount = -1;
 
         private AccordionControlElement CreateMenuItem(string name, string text, EventHandler onClick)
         {
@@ -481,13 +524,24 @@ namespace PCTP
             else if (MenuFunctionMap.TryGetValue(item.Name ?? string.Empty, out functionCode))
                 item.Visible = UserSession.Current != null && UserSession.Current.HasPermission(functionCode, "VIEW");
 
+            // Tài khoản không có Site nào trong phạm vi quyền: mục dùng dữ liệu riêng nhà máy không thể mở được.
+            if (_accountSiteCount == 0 && SiteScopedMenuItems.Contains(item.Name ?? string.Empty))
+                item.Visible = false;
+
             if (item.Elements.Count > 0)
             {
                 foreach (AccordionControlElement child in item.Elements)
                     ApplyAuthorizationElement(child);
-                // Groups we own disappear when the user may open nothing inside them.
+                // Groups we own disappear when the user may open nothing inside them. "Sơ đồ chức năng" chỉ là lối vào các mục
+                // khác của module nên không tự giữ nhóm; mục đổi mật khẩu / đăng xuất giữ nhóm nhưng không giữ "Sơ đồ chức năng".
                 if (AutoHiddenGroups.Contains(item.Name ?? string.Empty))
-                    item.Visible = item.Elements.Cast<AccordionControlElement>().Any(child => child.Visible && !IsFlowItem(child));
+                {
+                    var children = item.Elements.Cast<AccordionControlElement>().ToList();
+                    bool hasBusinessItem = children.Any(child => child.Visible && !IsFlowItem(child) && !IsAccountMenuItem(child));
+                    foreach (AccordionControlElement flow in children.Where(IsFlowItem))
+                        flow.Visible = hasBusinessItem;
+                    item.Visible = children.Any(child => child.Visible && !IsFlowItem(child));
+                }
             }
         }
 
@@ -591,6 +645,7 @@ namespace PCTP
                     PCTP.Framework.UiLayout.UiLayoutModule.CreateDesigner()))
                     form.ShowDialog(this);
                 RefreshUiScreenMenu();   // a screen created in the dialog appears without restarting the app
+                AssignDefaultMenuIcons(accordionControl.Elements.Cast<AccordionControlElement>());   // màn mới cũng có icon cùng bộ
             }, "Khai báo cơ sở dữ liệu UI");
         }
 
@@ -607,7 +662,14 @@ namespace PCTP
                 var screens = PCTP.Framework.UiLayout.UiLayoutModule.CreateCatalog().List()
                     .Where(x => !string.Equals(x.ScreenCode,
                         PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoScreenCode, StringComparison.Ordinal))   // has its own menu item
+                    .OrderBy(x => PCTP.Framework.UiLayout.UiMenuScreenKey.ProductionOrder(x.ScreenCode))
                     .ToList();
+                // Màn hình sản xuất được gắn vào nhóm "Sản xuất": gỡ bản cũ trước khi dựng lại để không bị nhân đôi.
+                if (_menuSanXuat != null)
+                    foreach (var stale in _menuSanXuat.Elements.Cast<AccordionControlElement>()
+                        .Where(x => x.Name != null && x.Name.StartsWith(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix, StringComparison.Ordinal))
+                        .ToList())
+                        _menuSanXuat.Elements.Remove(stale);
                 if (_menuUiScreens == null)
                     _menuUiScreens = new AccordionControlElement(ElementStyle.Group)
                     {
@@ -621,8 +683,14 @@ namespace PCTP
                     string code = screen.ScreenCode;
                     // A menu profile may already have moved this item elsewhere: do not create a second copy.
                     if (FindMenuItem(accordionControl.Elements.Cast<AccordionControlElement>(), "menuUiScreen_" + code) != null) continue;
-                    _menuUiScreens.Elements.Add(CreateMenuItem("menuUiScreen_" + code, screen.Title,
-                        (s, e) => OpenUiScreenByCode(code)));
+                    var item = CreateMenuItem("menuUiScreen_" + code, screen.Title, (s, e) => OpenUiScreenByCode(code));
+                    if (_menuSanXuat != null && PCTP.Framework.UiLayout.UiMenuScreenKey.IsProductionScreen(code))
+                    {
+                        // Chèn tạm trước "Điều hành sản xuất MES"; thứ tự cuối cùng do OrderProductionMenu quyết định.
+                        int slot = ProductionInsertIndex();
+                        if (slot >= 0) _menuSanXuat.Elements.Insert(slot, item); else _menuSanXuat.Elements.Add(item);
+                    }
+                    else _menuUiScreens.Elements.Add(item);
                 }
                 bool attached = _menuUiScreens.OwnerElement == mainAccordionGroup;
                 if (_menuUiScreens.Elements.Count > 0 && !attached)
@@ -635,11 +703,50 @@ namespace PCTP
                     mainAccordionGroup.Elements.Add(_menuQuanTri);
                 }
                 else if (_menuUiScreens.Elements.Count == 0 && attached) mainAccordionGroup.Elements.Remove(_menuUiScreens);
+                OrderProductionMenu();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceWarning("UI screen menu skipped: " + ex.GetBaseException().Message);
             }
+        }
+
+        /// <summary>
+        /// Thứ tự cố định của nhóm Sản xuất (không phụ thuộc thứ tự chèn theo tên): Sơ đồ chức năng, Control Tower,
+        /// Kế hoạch, Điều hành (sở hữu chuyển trạng thái lệnh), In tem thành phẩm, BOM. Mục lạ giữ nguyên thứ tự tương đối, đứng cuối.
+        /// Chạy trước ApplyMenuProfile nên thứ tự do menu designer lưu vẫn được ưu tiên.
+        /// </summary>
+        private static readonly string[] ProductionMenuOrder =
+        {
+            "menuMesProductionFlow",
+            "menuUiScreen_PRODUCTION_PLAN",
+            "menuDieuHanhSanXuat",
+            "menuUiScreen_PRODUCTION_ORDER",
+            "menuMesBomGraphic"
+        };
+
+        private void OrderProductionMenu()
+        {
+            if (_menuSanXuat == null) return;
+            string flowName = ModuleFlowCatalog.MenuItemName(ModuleFlowCatalog.SanXuat);
+            var kids = _menuSanXuat.Elements.Cast<AccordionControlElement>().ToList();
+            Func<AccordionControlElement, int> rank = x =>
+            {
+                if (x.Name == flowName) return 0;
+                int i = Array.IndexOf(ProductionMenuOrder, x.Name);
+                return i < 0 ? int.MaxValue : i;
+            };
+            var sorted = kids.Select((x, i) => new { x, i }).OrderBy(t => rank(t.x)).ThenBy(t => t.i).Select(t => t.x).ToList();
+            if (sorted.SequenceEqual(kids)) return;
+            _menuSanXuat.Elements.Clear();
+            foreach (var item in sorted) _menuSanXuat.Elements.Add(item);
+        }
+
+        /// <summary>Vị trí chèn màn hình sản xuất: ngay trước mục Điều hành; -1 nếu không tìm thấy (thêm cuối nhóm).</summary>
+        private int ProductionInsertIndex()
+        {
+            var kids = _menuSanXuat.Elements.Cast<AccordionControlElement>().ToList();
+            return kids.FindIndex(x => string.Equals(x.Name, "menuDieuHanhSanXuat", StringComparison.Ordinal));
         }
 
         /// <summary>
@@ -681,7 +788,7 @@ namespace PCTP
                     var current = UserSession.Current;
                     auth.ChangePassword(current, dialog.CurrentPassword, dialog.NewPassword);
                     UserSession.SignIn(auth.Authenticate(current.UserName, dialog.NewPassword));
-                    XtraMessageBox.Show(this, "Đã cập nhật mật khẩu.", "PCTP",
+                    XtraMessageBox.Show(this, "Đã cập nhật mật khẩu.", "MES",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
@@ -694,7 +801,7 @@ namespace PCTP
 
         private void OpenSignOut(object sender, EventArgs e)
         {
-            if (XtraMessageBox.Show(this, "Bạn muốn đăng xuất khỏi PCTP?", "Đăng xuất",
+            if (XtraMessageBox.Show(this, "Bạn muốn đăng xuất khỏi MES?", "Đăng xuất",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             UserSession.SignOut();
             Application.Restart();
@@ -876,6 +983,19 @@ namespace PCTP
             }, "Quy tắc mã LOT / Lô sản xuất");
         }
 
+        /// <summary>Cấu trúc LotNo nội bộ theo Site + LotType; tách biệt mã LOT nghiệp vụ. Quyền MES.IFS_MAP_CENTER (VIEW/EDIT + SITE).</summary>
+        private void OpenLotNoLayoutAdmin(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.IFS_MAP_CENTER");
+                if (site == null) return;
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormLotNoLayoutAdmin(site),
+                    "LotNoLayout:" + site);
+            }, "Cấu trúc LOT nội bộ");
+        }
+
         /// <summary>Mở trực tiếp danh sách khách hàng theo Site để khai báo Customer Map và Delivery Profile.</summary>
         private void OpenCustomerDeliveryProfiles(object sender, EventArgs e)
         {
@@ -900,6 +1020,19 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormSalesPartInventoryVariant(site),
                     "SalesPartInventoryVariant:" + site);
             }, "Quản lý biến thể Inventory Part theo Sales Part");
+        }
+
+        /// <summary>Xem IFS Sales Part / Cross Reference đã đồng bộ và điều chỉnh riêng ở PC-TP (không ghi ngược IFS). Quyền MES.SALES_PART_OVERRIDE (VIEW/CREATE + SITE).</summary>
+        private void OpenSalesPartManagement(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.SALES_PART_OVERRIDE");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.IfsSync.FormSalesPartManagement(site),
+                    "SalesPartManagement:" + site);
+            }, "Mã bán / Mã khách IFS");
         }
 
         /// <summary>Map Kho PCTP (dbo.FVN_Warehouse) ↔ Kho IFS của một Site. Quyền WAREHOUSE.WAREHOUSE_IFS_MAP (VIEW/EDIT + SITE).</summary>
@@ -936,14 +1069,6 @@ namespace PCTP
                 "Kiểm kê hàng về");
         }
 
-        private void OpenUploadKeHoachSanXuat(object sender, EventArgs e)
-        {
-            OpenFromMenu(() => FormWindowManager.ShowSingle(
-                this,
-                () => new PCTP.Modules.MesPlanning.UI.FormUploadKeHoachSanXuat()),
-                "Upload kế hoạch sản xuất");
-        }
-
         /// <summary>Gán IFS.FVN_ProductionLine (SiteCode + ProductionLineCode) sang mã LOT 3 ký tự / bộ phận 4 ký tự. Quyền riêng MES.PRODUCTION_LINE_SETUP (VIEW/CREATE + SITE).</summary>
         private void OpenKhaiBaoChuyenSanXuat(object sender, EventArgs e)
         {
@@ -957,6 +1082,45 @@ namespace PCTP
             }, "Khai báo chuyền sản xuất");
         }
 
+        /// <summary>Chính sách theo dõi bán thành phẩm theo Site/Chuyền/Công đoạn/Mã (TRACKED = theo dõi tại WIP; VIRTUAL = không theo dõi, bung BOM xuống linh kiện; NO_TRACK = kho chủ động cấp). Dùng quyền MES.PRODUCTION_LINE_SETUP.</summary>
+        private void OpenChinhSachTheoDoiBtp(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_LINE_SETUP");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormProductionPartTrackingPolicy(site),
+                    "ProductionPartTrackingPolicy:" + site);
+            }, "Chính sách theo dõi bán thành phẩm");
+        }
+
+        /// <summary>Ca sản xuất theo Site (MES.FVN_ProductionShift, nguồn Bravo B20Shift) và Gear dùng chung (dbo.FVN_Gear, nguồn Bravo B20Gear). Ca cần có trước khi upload kế hoạch sản xuất. Quyền MES.PRODUCTION_SHIFT_SETUP (Site) và MES.GEAR_SETUP.</summary>
+        private void OpenKhaiBaoCaSanXuat(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_SHIFT_SETUP");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormShiftGearSetup(site),
+                    "ShiftGearSetup:" + site);
+            }, "Khai báo ca sản xuất & Gear");
+        }
+
+        /// <summary>Xem Production Line by Part đã đồng bộ từ IFS và điều chỉnh riêng ở PC-TP (không ghi ngược IFS). Quyền MES.PRODUCTION_LINE_PART (VIEW/CREATE + SITE).</summary>
+        private void OpenMaHangTheoChuyen(object sender, EventArgs e)
+        {
+            OpenFromMenu(() =>
+            {
+                string site = ResolveDocumentSite("MES.PRODUCTION_LINE_PART");
+                if (site == null) return; // user cancelled the site chooser
+                FormWindowManager.ShowSingle(this,
+                    () => new PCTP.Modules.MesPlanning.UI.FormProductionLinePart(site),
+                    "ProductionLinePart:" + site);
+            }, "Mã hàng theo chuyền");
+        }
+
         /// <summary>Danh sách Site PCTP được phép (dbo.FVN_PCTPSite): cho phép / bật / tạm ngưng / đổi tên. Quyền MES.SITE_SETUP; Site chỉ cho phép khi đã đồng bộ từ IFS.</summary>
         private void OpenKhaiBaoSite(object sender, EventArgs e)
         {
@@ -964,7 +1128,7 @@ namespace PCTP
                 this,
                 () => new PCTP.Modules.IfsSync.FormSiteSetup(),
                 "SiteSetup"),
-                "Khai báo Site PCTP");
+                "Khai báo Site MES");
         }
 
         /// <summary>Liên kết Work Center IFS với bộ phận PCTP của Site; SQL chặn khi lệch chuyền IFS với mapping. Quyền MES.SITE_DEPARTMENT_LINE (VIEW/EDIT + SITE).</summary>
@@ -1013,19 +1177,16 @@ namespace PCTP
                 "Yêu cầu / Xuất linh kiện");
         }
 
+        /// <summary>
+        /// Chứng từ kho linh kiện TỰ KHAI BÁO (migration 196): cấp mã NO_TRACK, cấp bổ sung ngoài BOM, trả thừa về PART.
+        /// Không còn liệt kê nhu cầu BOM sinh từ Firm (phần đó nằm ở Control Tower và màn "Yêu cầu / Xuất linh kiện PART → WIP").
+        /// </summary>
         private void OpenChungTuYeuCauLinhKien(object sender, EventArgs e)
         {
-            OpenFromMenu(() =>
-            {
-                const string module = PCTP.Modules.MesPlanning.Documents.ComponentDemandDefinition.ModuleCode;
-                // Throws with the validation reason when startup validation failed (the screen stays closed, fail-closed).
-                var runtime = PCTP.Modules.MesPlanning.Documents.MesDocumentModule.GetRuntime(module);
-                string site = ResolveDocumentSite("MES.COMPONENT_DEMAND");
-                if (site == null) return; // user cancelled the site chooser
-                FormWindowManager.ShowSingle(this, () => new PCTP.Framework.Documents.UI.DocumentListForm(
-                    runtime, module, site,
-                    new PCTP.Modules.MesPlanning.Documents.ComponentDemandIssueInputProvider()));
-            }, "Màn hình yêu cầu linh kiện");
+            OpenFromMenu(() => FormWindowManager.ShowSingle(
+                this,
+                () => new PCTP.Modules.MesPlanning.UI.FormChungTuKhoLinhKien()),
+                "Chứng từ kho linh kiện");
         }
 
         // SQL menu metadata can only reposition this explicit C# allow-list of existing shell items.
@@ -1153,8 +1314,10 @@ namespace PCTP
         /// </summary>
         private void EnsureActiveSite()
         {
+            ActiveSiteStore.ChangeGuard = null;   // gỡ chốt của phiên trước trước khi Clear
             ActiveSiteStore.Clear();
             ActiveSiteStore.Resolver = null;
+            _accountSiteCount = -1;
             try
             {
                 var session = UserSession.Current;
@@ -1162,6 +1325,7 @@ namespace PCTP
                 // Site làm việc không gắn với một màn hình: lấy hợp các Site tài khoản được cấp ở MỌI chức năng mà nó có quyền xem
                 // (trước đây chỉ xét WAREHOUSE.STOCK_VIEW nên tài khoản chỉ được cấp Giao hàng / MES bị coi là chưa có Site nào).
                 var sites = DocumentSiteResolver.CandidatesAcrossFunctions(session, LoadActiveSites);
+                _accountSiteCount = sites.Count;   // menu ẩn các mục dữ liệu riêng nhà máy khi tài khoản không có Site nào
                 if (sites.Count == 1)
                 {
                     ActiveSiteStore.Set(sites[0]);
@@ -1175,6 +1339,7 @@ namespace PCTP
                     if (match != null) ActiveSiteStore.Set(match);
                 }
                 ActiveSiteStore.Resolver = ResolveSiteOnDemand;
+                ActiveSiteStore.ChangeGuard = GuardSiteChange;   // mọi đường đổi Site (nút Site, ô chọn Site trong form...) đều qua chốt này
             }
             catch (Exception ex)
             {

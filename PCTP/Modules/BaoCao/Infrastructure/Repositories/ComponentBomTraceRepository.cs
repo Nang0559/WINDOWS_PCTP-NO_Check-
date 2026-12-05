@@ -48,6 +48,10 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         /// <summary>Số lượng yêu cầu của dòng BOM trong lệnh sản xuất (cả lệnh, không phải riêng LOT).</summary>
         public decimal? RequiredQty { get; set; }
         public string OperationNo { get; set; }
+        /// <summary>BTP VIRTUAL mà dòng vật tư này được bung ra từ BOM của nó (migration 190); rỗng nếu tiêu hao ở cấp sản phẩm.</summary>
+        public string VirtualParentPartNo { get; set; }
+        /// <summary>Công đoạn của BTP ảo trong BOM cha.</summary>
+        public string VirtualOperationNo { get; set; }
         public string OrderNo { get; set; }
         public DateTime? ConsumedAt { get; set; }
         public string OperatorCode { get; set; }
@@ -64,6 +68,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public decimal RequiredQty { get; set; }
         public string UomCode { get; set; }
         public string OperationNo { get; set; }
+        /// <summary>BTP VIRTUAL của dòng thiếu (migration 190). Cùng một mã linh kiện dưới hai BTP ảo cho ra hai dòng riêng.</summary>
+        public string VirtualParentPartNo { get; set; }
+        public string VirtualOperationNo { get; set; }
     }
 
     public sealed class ComponentBomTraceResult
@@ -110,6 +117,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private const int MaxBomLevels = 8;
 
         private readonly Func<IReadOnlyList<string>> _allowedSites;
+        private bool? _hasVirtualColumns;
 
         public ComponentBomTraceRepository() : this(new SQLPROVIDER(), ComponentTraceAccess.AllowedSites) { }
 
@@ -131,11 +139,13 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             string lot = lotNo.Trim();
             string sql = @"
-SELECT TOP (20) S.SiteCode, S.MaterialLotId, S.PART, S.LOT
-FROM dbo.vFVN_STOCKTP S
-WHERE " + LotCodeHelper.BuildLotMatchSql("S.LOT", "@Lot") + @"
-  AND (@Part IS NULL OR LTRIM(RTRIM(S.PART)) = @Part)
-ORDER BY S.NGAYSX DESC, S.LOT";
+SELECT TOP (20) ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT
+FROM MES.FVN_MaterialLot ml
+LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+WHERE " + LotCodeHelper.BuildLotMatchSql("ml.LotNo", "@Lot") + @"
+  AND (pl.ProductionLotId IS NOT NULL OR ml.LotType = 'FG')
+  AND (@Part IS NULL OR LTRIM(RTRIM(ml.PartNo)) = @Part)
+ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
             DataTable finished = LoadData(sql,
                 new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot },
                 new SqlParameter("@Part", SqlDbType.NVarChar, 100)
@@ -178,6 +188,22 @@ ORDER BY S.NGAYSX DESC, S.LOT";
             return Task.FromResult<IReadOnlyList<ComponentBomTraceResult>>(results);
         }
 
+        /// <summary>
+        /// Cột VirtualParentPartNo / VirtualOperationNo của MES.FVN_ProductionOrderMaterial chỉ có sau migration 190. Trước đó trả NULL
+        /// để truy vấn không lỗi trên CSDL chưa nâng cấp.
+        /// </summary>
+        private string VirtualColumns(string alias)
+        {
+            if (!_hasVirtualColumns.HasValue)
+            {
+                DataTable probe = LoadData("SELECT CASE WHEN COL_LENGTH(N'MES.FVN_ProductionOrderMaterial', N'VirtualParentPartNo') IS NULL THEN 0 ELSE 1 END AS HasCols");
+                _hasVirtualColumns = probe.Rows.Count > 0 && probe.Rows[0][0] != DBNull.Value && Convert.ToInt32(probe.Rows[0][0]) == 1;
+            }
+            return _hasVirtualColumns.Value
+                ? alias + ".VirtualParentPartNo, " + alias + ".VirtualOperationNo"
+                : "CAST(NULL AS nvarchar(100)) AS VirtualParentPartNo, CAST(NULL AS nvarchar(40)) AS VirtualOperationNo";
+        }
+
         private void LoadTree(ComponentBomTraceResult result, string site, long finishedLotId, CancellationToken ct)
         {
             string sql = @"
@@ -202,7 +228,7 @@ SELECT t.LevelNo, t.ParentLotId, t.ComponentLotId, t.ConsumedQty, t.UomCode,
        cl.LotNo AS ComponentLotNo, cl.PartNo AS ComponentPartNo, cl.LotType,
        cl.SupplierLotNo, cl.SupplierCode, sup.SupplierName,
        ip.Description AS ComponentName,
-       o.OrderNo, pm.OperationNo, pm.RequiredQty,
+       o.OrderNo, pm.OperationNo, pm.RequiredQty, " + VirtualColumns("pm") + @",
        ev.EventAtUtc, ev.OperatorCode
 FROM Tree t
 JOIN MES.FVN_MaterialLot cl ON cl.MaterialLotId = t.ComponentLotId
@@ -240,6 +266,8 @@ OPTION (MAXRECURSION 20);";
                     UomCode = Str(r, "UomCode"),
                     RequiredQty = r["RequiredQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(r["RequiredQty"]),
                     OperationNo = Str(r, "OperationNo"),
+                    VirtualParentPartNo = Str(r, "VirtualParentPartNo"),
+                    VirtualOperationNo = Str(r, "VirtualOperationNo"),
                     OrderNo = Str(r, "OrderNo"),
                     ConsumedAt = r["EventAtUtc"] == DBNull.Value
                         ? (DateTime?)null
@@ -280,7 +308,8 @@ OPTION (MAXRECURSION 20);";
         private void LoadGaps(ComponentBomTraceResult result, string site, long finishedLotId)
         {
             string sql = @"
-SELECT o.OrderNo, m.ComponentPartNo, ip.Description AS ComponentName, m.RequiredQty, m.UomCode, m.OperationNo
+SELECT o.OrderNo, m.ComponentPartNo, ip.Description AS ComponentName, m.RequiredQty, m.UomCode, m.OperationNo,
+       " + VirtualColumns("m") + @"
 FROM MES.FVN_ProductionLot pl
 JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId = pl.ProductionOrderId
 JOIN MES.FVN_ProductionOrderMaterial m ON m.ProductionOrderId = pl.ProductionOrderId
@@ -293,7 +322,7 @@ WHERE pl.MaterialLotId = @Fg AND pl.SiteCode = @Site
       JOIN MES.FVN_MaterialExecutionEvent ev ON ev.MaterialExecutionEventId = g.MaterialExecutionEventId
       WHERE g.FinishedLotId = @Fg AND ev.ProductionOrderMaterialId = m.ProductionOrderMaterialId
   )
-ORDER BY m.OperationNo, m.ComponentPartNo;";
+ORDER BY m.OperationNo, m.ComponentPartNo, m.ProductionOrderMaterialId;";
 
             DataTable table = LoadData(sql,
                 new SqlParameter("@Fg", SqlDbType.BigInt) { Value = finishedLotId },
@@ -307,7 +336,9 @@ ORDER BY m.OperationNo, m.ComponentPartNo;";
                     ComponentName = Str(r, "ComponentName"),
                     RequiredQty = r["RequiredQty"] == DBNull.Value ? 0m : Convert.ToDecimal(r["RequiredQty"]),
                     UomCode = Str(r, "UomCode"),
-                    OperationNo = Str(r, "OperationNo")
+                    OperationNo = Str(r, "OperationNo"),
+                    VirtualParentPartNo = Str(r, "VirtualParentPartNo"),
+                    VirtualOperationNo = Str(r, "VirtualOperationNo")
                 });
         }
 

@@ -80,7 +80,10 @@ namespace PCTP.Modules.NhapKho.Services
         /// </summary>
         private bool DaNhapTruocDo(QRCodeInfo qr)
         {
-            return _phieuRepo.ExistsQrData(qr.RawQr)
+            // Nguồn chính: MES ledger (khoá MaPhieu:SoPhieuTong). Hai kiểm tra cũ giữ lại bằng OR để phòng thủ
+            // cho tem đã nhập trước khi có khoá tham chiếu trên sổ cái.
+            return _importGuard.ExistsReceiptInLedger(BuildReceiveReferenceId(qr))
+                || _phieuRepo.ExistsQrData(qr.RawQr)
                 || _importGuard.ExistsImportedInHistory(qr.ItemCode, qr.RawQr);
         }
 
@@ -136,11 +139,11 @@ namespace PCTP.Modules.NhapKho.Services
             if (string.IsNullOrWhiteSpace(lotNo))
                 return ScanResult.Fail("Không xác định được LOT.");
 
-            // CA SẢN XUẤT (STOCKTP.CASX) = ký tự thứ 12 của LOT; '0' = hành chính.
+            // CA SẢN XUẤT (STOCKTP.CASX) = segment SHIFT của LOT theo layout (V1: ký tự thứ 12); '0' = hành chính.
             // Trước đây truyền "RawLotNo + SoPhieuTong" (chuỗi ~28 chữ số) → int.TryParse tràn → CASX luôn = 0.
             // Dự phòng: ca của phiếu SX (vNhapTP) nếu LOT không đọc được.
             int caSx;
-            if (!LotCodeHelper.TryGetShiftFromLot(lotNo, out caSx))
+            if (!LotContext.FromAmbient().TryGetShift(lotNo, out caSx))
                 caSx = phieuLive != null ? phieuLive.CaSX : 0;
             string caseNo = caSx.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

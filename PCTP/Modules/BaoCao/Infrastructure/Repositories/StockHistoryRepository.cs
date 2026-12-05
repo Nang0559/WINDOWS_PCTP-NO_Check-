@@ -96,7 +96,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             // sp_GetStockHistory (không có định nghĩa đầy đủ trong Git) không trả QrData / MaPhieu / FromSlotId / ToSlotId
             // nên QR bị rơi về TemCode và vị trí/số phiếu trống. Đọc thẳng StockHistory (+ bổ sung từ SlotLot);
             // nếu truy vấn trực tiếp lỗi (schema khác) thì quay về SP như cũ.
-            // Lọc LOT ngay trong SQL (13 ký tự đầu = khóa tương đương của LOT 13/20 ký tự). Trước đây đọc cả bảng
+            // Lọc theo full canonical LOT đã resolve theo Layout ngay trong SQL; không cắt còn 13/20 ký tự. Trước đây đọc cả bảng
             // StockHistory rồi mới lọc trong bộ nhớ nên dựng timeline/tra cứu theo LOT rất chậm.
             var lotKeys = new List<string>();
             if (!string.IsNullOrWhiteSpace(criteria.LotNo)) lotKeys.Add(criteria.LotNo);
@@ -109,8 +109,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 var likes = new List<string>();
                 for (int i = 0; i < lotKeys.Count; i++)
                 {
+                    // Giữ nguyên full canonical LOT (bao gồm PLANT/segment V2); không rút về genealogy key,
+                    // vì các segment trong layout mới có thể không nằm liền nhau trong LOT.
                     string key = LotCodeHelper.GetSearchKey(lotKeys[i]);
-                    if (key.Length > 13) key = key.Substring(0, 13);
                     string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
                     likes.Add("SH.LotNo LIKE @LotKey" + i);
                     sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));

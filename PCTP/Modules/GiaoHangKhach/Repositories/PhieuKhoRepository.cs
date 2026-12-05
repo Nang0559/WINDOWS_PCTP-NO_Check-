@@ -107,7 +107,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 if (_cfg != null && _cfg.Delivery.BatBuocPickChoGiao)
                 {
                     // Profile bắt buộc pick trước: hàng đã được trừ SlotLot lúc pick vào
-                    // FVN_HangChoGiao. CNK chỉ trừ STOCKTP + đóng chờ giao, KHÔNG trừ SlotLot.
+                    // FVN_HangChoGiao. CNK ghi ISSUE lên sổ cái + đóng chờ giao, KHÔNG trừ SlotLot lần hai.
                     // Thiếu/sai/không pick -> rollback cả phiếu (kể cả phần STOCKTP SP đã trừ) và báo lỗi từng LOT.
                     DataTable pickErrors = XacNhanTheoChoGiao(stok, tmpTable);
                     if (pickErrors.Rows.Count > 0)
@@ -119,7 +119,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 }
                 else
                 {
-                    coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, out List<string> lotsDaXuatThanhCong);
+                    coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, tmpTable, nhaMay, out List<string> lotsDaXuatThanhCong);
                     HoanTatSauKhiTruKho(lotsDaXuatThanhCong, SYSTEM_PERFORMED_BY);
                 }
 
@@ -221,7 +221,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     return 0;
                 }
 
-                coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, out List<string> lotsDaXuatThanhCong);
+                coAnhHuongA0 = TruKhoAoTuKetQuaSP(stok, tmpTable, nhaMay, out List<string> lotsDaXuatThanhCong);
                 HoanTatSauKhiTruKho(lotsDaXuatThanhCong, SYSTEM_PERFORMED_BY);
                 Uow.Commit();
             }
@@ -365,7 +365,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     return false;
                 }
 
-                string lot = LotCodeHelper.TrimTo(part.Substring(0, separator).Trim(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(part.Substring(0, separator).Trim());
                 if (string.IsNullOrWhiteSpace(lot))
                 {
                     error = new DS_ERR_CNK
@@ -408,9 +408,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 {
                     string lotKey = item.LotKey;
                     int sl = item.SoLuong;
-                    string matchCondition = LotCodeHelper.BuildLotMatchSql("LOT", $"'{SqlHelper.Esc(lotKey)}'");
+                    // Tồn khả dụng đọc từ MES ledger (AVAILABLE = OnHand - Reserved), khoá UPDLOCK; không còn đọc STOCKTP.SLCONLAI.
                     object slConlaiRaw = ExecuteScalar(
-                        $"SELECT ISNULL(SUM(SLCONLAI),0) FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition}");
+                        @"SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty),0)
+                          FROM MES.FVN_InventoryBalance AS b WITH (UPDLOCK, HOLDLOCK)
+                          JOIN MES.FVN_MaterialLot AS l
+                            ON l.MaterialLotId = b.MaterialLotId AND l.SiteCode = b.SiteCode
+                          WHERE b.SiteCode = @site AND b.StockState = 'AVAILABLE' AND " +
+                        LotCodeHelper.BuildLotMatchSql("l.LotNo", $"'{SqlHelper.Esc(lotKey)}'"));
                     int slConlai = slConlaiRaw == null || slConlaiRaw == DBNull.Value ? 0 : Convert.ToInt32(slConlaiRaw);
                     if (slConlai < sl)
                     {
@@ -418,10 +423,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         Uow.Rollback();
                         return false;
                     }
-                    if (!TruStockTpFifo(matchCondition, sl))
-                        throw new InvalidOperationException($"Tồn kho Lot [{lotKey}] đã thay đổi trong lúc xử lý — vui lòng thử lại.");
 
-                    if (bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false)) coAnhHuongA0 = true;
+                    // Khoá tham chiếu ISSUE: CNK|ngày|giờ|nhà máy|STT|LOT (+ |S<slot> do BulkStockAdjustService thêm).
+                    string ledgerKey = string.Join("|", "CNK", ngayGiao ?? "", gioGiao ?? "", nhaMay ?? "",
+                        stt.ToString(CultureInfo.InvariantCulture), lotKey);
+                    if (bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false, ledgerReferenceKey: ledgerKey)) coAnhHuongA0 = true;
                     lotsDaXuatThanhCong.Add(lotKey);
                 }
 
@@ -702,7 +708,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             var needs = new List<PickNeed>();
             foreach (DataRow row in stok.Rows)
             {
-                string lot = LotCodeHelper.TrimTo(row["LOT"]?.ToString(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(row["LOT"]?.ToString());
                 int sl;
                 try { sl = row["SOLUONG"] == DBNull.Value ? 0 : Convert.ToInt32(row["SOLUONG"]); }
                 catch (Exception ex)
@@ -812,6 +818,30 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     },
                     fromSlotId: r["SlotIdNguon"] == DBNull.Value ? (int?)null : Convert.ToInt32(r["SlotIdNguon"]),
                     toSlotId: null, performedBy: SYSTEM_PERFORMED_BY);
+
+                // Pick chỉ trừ SlotLot (hàng chờ giao), chưa đụng sổ cái. Đây là điểm DUY NHẤT trừ sổ cái cho luồng Pick:
+                // ISSUE tại đúng Slot nguồn, khoá ổn định theo Id dòng chờ giao (retry/ghi trùng bị Export từ chối),
+                // cùng transaction giao hàng nên lỗi thì cả phiếu rollback. Export theo SlotId + LOT không trừ SlotLot lần hai.
+                if (r["SlotIdNguon"] == DBNull.Value)
+                    throw new InvalidOperationException(
+                        $"Hàng chờ giao Id={id} không có SlotIdNguon; không ghi được ISSUE lên sổ cái; huỷ giao dịch.");
+                var issue = _stockMovement.Export(new StockMovementRequest
+                {
+                    MovementType = StockMovementRequest.Types.Export,
+                    SlotId = Convert.ToInt32(r["SlotIdNguon"]),
+                    LotNo = Convert.ToString(r["LotGoc"]),
+                    ItemCode = Convert.ToString(r["MaHang"]),
+                    Quantity = Convert.ToInt32(r["SoLuong"]),
+                    OccurredAt = DateTime.Now,
+                    PerformedBy = SYSTEM_PERFORMED_BY,
+                    ReferenceType = "CNK_PICK",
+                    ReferenceId = "HCG|" + id.ToString(CultureInfo.InvariantCulture),
+                    Reason = "EXPORT_CNK_PICK_LEDGER_ISSUE"
+                });
+                if (!issue.Success)
+                    throw new InvalidOperationException(
+                        $"Không ghi được ISSUE sổ cái cho hàng chờ giao Id={id} (LOT {Convert.ToString(r["LotGoc"])}): "
+                        + (issue.Message ?? "Stock movement thất bại."));
             }
 
             return err;
@@ -819,19 +849,32 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         #endregion
 
         #region Private Helpers
-        private bool TruKhoAoTuKetQuaSP(DataTable stok, out List<string> lotsDaXuatThanhCong)
+        /// <summary>
+        /// Trừ SlotLot VÀ ghi ISSUE lên MES ledger cho từng (STT, LOT) mà Usp_Qrcode_Update_Stock2405 (migration 202) trả về.
+        /// Proc 202 chỉ KIỂM TRA tồn trên sổ cái, không ghi ISSUE; trước đây đường này gọi TruKhoAoTheoLot không có
+        /// ledgerReferenceKey nên chỉ trừ SlotLot và sổ cái không bao giờ giảm. Giờ mỗi dòng mang khoá
+        /// CNK|ngày|giờ|nhà máy|STT|LOT (BulkStockAdjustService thêm |S&lt;slot&gt;): retry không ghi đôi, ISSUE trùng khoá làm cả phiếu rollback.
+        /// Cùng (STT, LOT) xuất hiện nhiều dòng được cộng dồn trước khi ghi để khoá không tự va chạm.
+        /// </summary>
+        private bool TruKhoAoTuKetQuaSP(DataTable stok, string tmpTable, string nhaMay, out List<string> lotsDaXuatThanhCong)
         {
             lotsDaXuatThanhCong = new List<string>();
             bool coAnhHuongA0 = false;
             if (stok == null || stok.Rows.Count == 0) return false;
             if (!stok.Columns.Contains("LOT") || !stok.Columns.Contains("SOLUONG"))
                 throw new InvalidOperationException(
-                    "Stored procedure trả về dữ liệu xuất kho nhưng thiếu cột LOT/SOLUONG; huỷ giao dịch để tránh lệch STOCKTP và SlotLot.");
+                    "Stored procedure trả về dữ liệu xuất kho nhưng thiếu cột LOT/SOLUONG; huỷ giao dịch để tránh lệch sổ cái và SlotLot.");
+            if (!stok.Columns.Contains("STT"))
+                throw new InvalidOperationException(
+                    "Stored procedure trả về dữ liệu xuất kho nhưng thiếu cột STT; không dựng được khoá idempotency của ISSUE; huỷ giao dịch.");
+            Db.ValidateTableName(tmpTable);
 
-            var bulkService = CreateBulkService();
+            // Gom (STT, LOT) theo đúng thứ tự proc trả về.
+            var lines = new List<KeyValuePair<string, int>>();
+            var sttOf = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (DataRow row in stok.Rows)
             {
-                string lot = LotCodeHelper.TrimTo(row["LOT"]?.ToString(), LotCodeHelper.LEN_HEAD_FIXED);
+                string lot = LotCodeHelper.TrimToCanonicalOrV1(row["LOT"]?.ToString());
                 int sl;
                 try
                 {
@@ -847,30 +890,47 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     throw new InvalidOperationException(
                         $"Stored procedure trả về LOT/SOLUONG không hợp lệ (LOT='{lot}', SOLUONG={sl}); huỷ giao dịch xuất kho.");
 
-                if (bulkService.TruKhoAoTheoLot(lot, sl, manageTransaction: false))
+                int stt = 0;
+                if (row["STT"] != DBNull.Value) int.TryParse(Convert.ToString(row["STT"]), out stt);
+                if (stt <= 0)
+                    throw new InvalidOperationException(
+                        $"Stored procedure trả về STT không hợp lệ cho LOT '{lot}'; huỷ giao dịch xuất kho.");
+
+                string k = stt.ToString(CultureInfo.InvariantCulture) + "\u0001" + lot;
+                int idx = lines.FindIndex(x => x.Key == k);
+                if (idx < 0) { lines.Add(new KeyValuePair<string, int>(k, sl)); sttOf[k] = stt; }
+                else lines[idx] = new KeyValuePair<string, int>(k, lines[idx].Value + sl);
+            }
+
+            var bulkService = CreateBulkService();
+            var tmpKeyCache = new Dictionary<int, string>();
+            foreach (var line in lines)
+            {
+                int stt = sttOf[line.Key];
+                string lot = line.Key.Substring(line.Key.IndexOf('\u0001') + 1);
+                int sl = line.Value;
+
+                // Ngày + giờ giao lấy từ chính dòng TMP của STT: GIOGIAO chỉ là giờ, thiếu ngày thì khoá của hai ngày liền nhau sẽ trùng.
+                if (!tmpKeyCache.TryGetValue(stt, out string ngayGio))
+                {
+                    DataTable tmpRow = LoadData(
+                        $"SELECT TOP 1 CONVERT(nvarchar(30), NGAYGIAO, 112) AS D, ISNULL(GIOGIAO, '') AS G FROM [{tmpTable}] WHERE STT = @stt ORDER BY STT",
+                        new SqlParameter("@stt", SqlDbType.Int) { Value = stt });
+                    if (tmpRow == null || tmpRow.Rows.Count == 0)
+                        throw new InvalidOperationException(
+                            $"Không tìm thấy dòng STT={stt} trong {tmpTable}; không dựng được khoá ISSUE; huỷ giao dịch xuất kho.");
+                    ngayGio = Convert.ToString(tmpRow.Rows[0]["D"]).Trim() + "|" + Convert.ToString(tmpRow.Rows[0]["G"]).Trim();
+                    tmpKeyCache[stt] = ngayGio;
+                }
+
+                string ledgerKey = string.Join("|", "CNK", ngayGio, (nhaMay ?? "").Trim(),
+                    stt.ToString(CultureInfo.InvariantCulture), lot);
+
+                if (bulkService.TruKhoAoTheoLot(lot, sl, manageTransaction: false, ledgerReferenceKey: ledgerKey))
                     coAnhHuongA0 = true;
                 lotsDaXuatThanhCong.Add(lot);
             }
             return coAnhHuongA0;
-        }
-
-        private bool TruStockTpFifo(string matchCondition, int slCan)
-        {
-            DataTable rows = LoadData($"SELECT LOT, SLCONLAI FROM STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE SiteCode = @site AND {matchCondition} AND SLCONLAI > 0 ORDER BY NGAYNHAP ASC, LOT ASC");
-            int conLaiCanTru = slCan;
-            foreach (DataRow row in rows.Rows)
-            {
-                if (conLaiCanTru <= 0) break;
-                string lotThat = row["LOT"].ToString();
-                int slDongNay = Convert.ToInt32(row["SLCONLAI"]);
-                int slTruDongNay = Math.Min(slDongNay, conLaiCanTru);
-                int affected = ExecuteNonQuery(
-                    "UPDATE STOCKTP SET SLXUAT = ISNULL(SLXUAT,0) + @sl, SLCONLAI = SLCONLAI - @sl, NGAYXUAT = GETDATE() WHERE SiteCode = @site AND LOT = @lot AND SLCONLAI >= @sl",
-                    new SqlParameter("@sl", slTruDongNay), new SqlParameter("@lot", lotThat));
-                if (affected != 1) return false;
-                conLaiCanTru -= slTruDongNay;
-            }
-            return conLaiCanTru == 0;
         }
 
         private void HoanTatSauKhiTruKho(List<string> lotsDaXuatThanhCong, string performedBy)

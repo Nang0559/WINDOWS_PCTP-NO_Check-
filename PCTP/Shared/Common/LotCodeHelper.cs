@@ -7,14 +7,14 @@ using System.Globalization;
 
 namespace PCTP.Common
 {
-    /// <summary>Chuẩn LOT của một chuỗi nhập vào.</summary>
+    /// <summary>Nhóm khóa LOT để chọn đường tra cứu tương thích. Đây KHÔNG phải enum mô tả độ dài LOT theo Layout.</summary>
     public enum LotKeyKind
     {
         /// <summary>Quá ngắn hoặc rỗng, không nhận diện được.</summary>
         Unknown = 0,
         /// <summary>Chuẩn cũ: khóa 13 ký tự (YYMMDD + ItemId5 + ShiftCode). Có thể ứng với nhiều LOT vật lý.</summary>
         Legacy13 = 1,
-        /// <summary>Chuẩn sản xuất hiện hành: 20 ký tự (YYMMDD + ItemId5 + ShiftCode(2) + LineCode(3) + DepartmentCode(4)).</summary>
+        /// <summary>Khóa canonical của LOT GENERATED. Tên Full20 được giữ để tương thích API cũ; giá trị thực có thể dài hơn 20 ký tự theo Layout catalog.</summary>
         Full20 = 2
     }
 
@@ -32,14 +32,11 @@ namespace PCTP.Common
     }
 
     /// <summary>
-    /// Shared LOT normalization and matching rules.
-    /// Production/finished LOT identity is exactly 20 characters:
-    /// YYMMDD(6) + ItemId5(5) + ShiftCode(2: shift + gear)
-    /// + LineCode(3) + DepartmentCode(4).
-    /// Printed-label counter and quantity are suffixes, not part of stock LOT identity.
-    /// Legacy 13-character keys remain readable for historical records only.
-    /// New LOT generation is centralized in MES.usp_FVN_BuildComponentLotNo and
-    /// MES.usp_FVN_BuildProductionLotNo; C# must not concatenate new LOT values.
+    /// Shared LOT helpers. The parameterless fixed-width methods and constants below are V1
+    /// compatibility APIs for historical 20/13-character LOTs only. New canonical LOTs must be
+    /// interpreted with the stored LotLayoutId through LotNoLayoutProvider / LotNoLayoutReader.
+    /// Printed-label counter and quantity remain an eight-character suffix, independent of LOT width.
+    /// New LOT generation is centralized in SQL; C# must not concatenate new LOT values.
     /// </summary>
     public static class LotCodeHelper
     {
@@ -64,15 +61,19 @@ namespace PCTP.Common
         {
             if (string.IsNullOrWhiteSpace(fullLot)) return fullLot;
 
-            // The stock LOT uses the 20-character production identity:
-            // Date + ItemId5 + ShiftCode + LineCode + DepartmentCode. The UI and return-detail tables often pass
-            // this key directly. Only strip Counter+Qty from a full printed LOT
-            // that is longer than the base key; stripping every value longer than
-            // 8 chars corrupts a valid 20-char key (e.g. 26080700748100851600)
-            // into a 12-char value and makes stock searches return no rows.
+            // Compatibility only: V1 printed labels are exactly 20-char LOT + 8-char
+            // Counter/Qty. Never infer a suffix from "length > 20": a valid V2 LOT
+            // may itself be 22+ characters and must remain intact. New callers must
+            // use StripCounterAndQty(value, LotNoLayout) / LotContext.
+            // Khi catalog layout đã được cài (LotNoLayoutAmbient) và nhận ra chuỗi một cách tất định,
+            // dùng layout đó; ngược lại giữ quy tắc V1 bên dưới.
             string lot = fullLot.Trim();
-            if (lot.Length <= LEN_HEAD_FIXED) return lot;
-            return lot.Substring(0, lot.Length - LEN_TAIL_FIXED);
+            if (LotNoLayoutAmbient.IsKnownExternalLot(lot)) return lot;
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(lot, out resolved)) return resolved.LotNo;
+            if (lot.Length == MIN_TOTAL_LEN)
+                return lot.Substring(0, LEN_HEAD_FIXED);
+            return lot;
         }
 
         public static string GetCounterPart(string fullLot)
@@ -173,6 +174,110 @@ namespace PCTP.Common
             return lot.Substring(LEN_HEAD_FIXED, end - LEN_HEAD_FIXED);
         }
 
+        /// <summary>
+        /// Layout-aware accessors for LOTs whose canonical MaterialLot row stores LotLayoutId.
+        /// The parameterless legacy methods above remain V1 compatibility wrappers only.
+        /// </summary>
+        public static bool TryRead(string lot, LotNoLayout layout, out LotNoParts parts, out string error)
+        {
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error);
+        }
+
+        /// <summary>Gear from the stored layout, never from a hard-coded character offset.</summary>
+        public static string GetGearFromKey(string lot, LotNoLayout layout)
+        {
+            return GetGearPart(lot, layout);
+        }
+
+        /// <summary>
+        /// Stable genealogy key made from named segments, not from the first N characters.
+        /// V1 evaluates to DATE + ITEM + SHIFT + GEAR (the historical 13-character key).
+        /// </summary>
+        public static string GetGenealogyKey(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            if (!LotNoLayoutReader.TryRead(layout, lot, out parts, out error)) return string.Empty;
+            if (string.IsNullOrEmpty(parts.DateCode) || string.IsNullOrEmpty(parts.ItemCode)
+                || string.IsNullOrEmpty(parts.ShiftCode) || string.IsNullOrEmpty(parts.GearCode))
+                return string.Empty;
+            return parts.DateCode + parts.ItemCode + parts.ShiftCode + parts.GearCode;
+        }
+
+        public static string GetFullKey(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.LotNo : string.Empty;
+        }
+
+        /// <summary>
+        /// Search/match key for a LOT whose canonical MaterialLot stores <paramref name="layout"/>.
+        /// A printed label (LOT + counter(4) + quantity(4)) is reduced to the full LOT by the layout, so every
+        /// segment, including an appended PLANT, stays part of the key. The legacy GetSearchKey(string)
+        /// compatibility method always cuts to the V1 20 characters and would drop a PLANT segment.
+        /// Returns an empty string when the value does not fit the layout.
+        /// </summary>
+        public static string GetSearchKey(string lot, LotNoLayout layout)
+        {
+            if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
+            if (layout == null) throw new ArgumentNullException("layout");
+            string canonical = StripCounterAndQty(lot.Trim(), layout);
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, canonical, out parts, out error) ? parts.LotNo : string.Empty;
+        }
+
+        public static bool AreLotKeysEquivalent(string lot1, LotNoLayout layout1, string lot2, LotNoLayout layout2)
+        {
+            string key1 = GetGenealogyKey(lot1, layout1);
+            string key2 = GetGenealogyKey(lot2, layout2);
+            return key1.Length > 0 && key2.Length > 0
+                && string.Equals(key1, key2, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string GetGearPart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.GearCode : string.Empty;
+        }
+
+        public static string GetLineCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.LineCode : string.Empty;
+        }
+
+        public static string GetMachineCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.MachineCode : string.Empty;
+        }
+
+        public static string GetDepartmentCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.DepartmentCode : string.Empty;
+        }
+
+        public static string GetPlantCodePart(string lot, LotNoLayout layout)
+        {
+            LotNoParts parts;
+            string error;
+            return LotNoLayoutReader.TryRead(layout, lot, out parts, out error) ? parts.PlantCode : string.Empty;
+        }
+
+        public static string StripCounterAndQty(string fullLot, LotNoLayout layout)
+        {
+            string lot, counter, quantity;
+            return LotNoLayoutReader.TryStripLabelSuffix(fullLot, layout, out lot, out counter, out quantity)
+                ? lot : fullLot;
+        }
+
         public static string PadIdItem(string rawId)
         {
             if (string.IsNullOrEmpty(rawId)) return "00000";
@@ -204,8 +309,8 @@ namespace PCTP.Common
                 string gear2 = rawLotSl.Substring(prefixLen + 1, 1);
                 result.Add(rawLotSl.Substring(0, LEN_DATE) + intId + ca + bp2 + gear2);
             }
-            if (rawLotSl.Length >= 20)
-                result.Add(rawLotSl.Substring(0, 20));
+            if (rawLotSl.Length >= LEN_HEAD_FIXED)
+                result.Add(rawLotSl.Substring(0, LEN_HEAD_FIXED));
             return result.Distinct().ToList();
         }
 
@@ -222,6 +327,21 @@ namespace PCTP.Common
         {
             if (string.IsNullOrEmpty(lot)) return lot;
             return lot.Length > trimLength ? lot.Substring(0, trimLength) : lot;
+        }
+
+        /// <summary>
+        /// Thay cho <c>TrimTo(lot, LEN_HEAD_FIXED)</c> ở các consumer đọc LOT: khi Site có Layout đã publish
+        /// (hoặc LOT ngoài/EXTERNAL) giữ nguyên LOT canonical theo layout; chỉ khi chưa có catalog mới
+        /// cắt theo quy tắc V1 (20 ký tự). Không cắt cụt LOT V2/V3 dài hơn 20.
+        /// </summary>
+        public static string TrimToCanonicalOrV1(string lot)
+        {
+            if (string.IsNullOrWhiteSpace(lot)) return lot;
+            string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
+            return TrimTo(t, LEN_HEAD_FIXED);
         }
 
         public static string TrimTail(string lot, int tailLength)
@@ -253,8 +373,8 @@ namespace PCTP.Common
 
         /// <summary>
         /// Phân loại chuẩn LOT, cùng quy ước với <see cref="AreLotKeysEquivalent"/>:
-        /// từ 20 ký tự trở lên (lấy 20 ký tự đầu) = chuẩn mới; 13..19 ký tự = chuẩn cũ (so 13 ký tự đầu);
-        /// ngắn hơn 13 = không nhận diện.
+        /// từ 20 ký tự trở lên = nhóm khóa canonical (V1 fallback lấy 20 ký tự, có catalog thì resolve theo Layout);
+        /// 13..19 ký tự = khóa legacy 13; ngắn hơn 13 = không nhận diện. Tên Full20 không giới hạn LOT ở 20 ký tự.
         /// </summary>
         public static LotKeyKind ClassifyLotKey(string lot)
         {
@@ -265,11 +385,17 @@ namespace PCTP.Common
             return LotKeyKind.Unknown;
         }
 
-        /// <summary>Khóa 20 ký tự (chuẩn mới). Trả về rỗng nếu chuỗi ngắn hơn 20.</summary>
+        /// <summary>
+        /// Khóa LOT đầy đủ. Catalog layout (LotNoLayoutAmbient) nhận ra chuỗi → LOT theo layout (giữ cả PLANT);
+        /// nếu không → khóa V1 20 ký tự đầu. Trả về rỗng nếu chuỗi ngắn hơn 20 và không khớp layout nào.
+        /// </summary>
         public static string GetFullKey(string lot)
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             return t.Length >= LEN_HEAD_FIXED ? t.Substring(0, LEN_HEAD_FIXED) : string.Empty;
         }
 
@@ -281,6 +407,31 @@ namespace PCTP.Common
             return t.Length >= LEN_LEGACY_KEY ? t.Substring(0, LEN_LEGACY_KEY) : string.Empty;
         }
 
+        /// <summary>
+        /// So khớp chặt theo độ dài LOT đã biết (lấy từ layout, ví dụ 22 khi V2 có PLANT): hai vế phải trùng
+        /// <paramref name="lotLength"/> ký tự đầu, nên PLANT không bị bỏ qua. <paramref name="lotLength"/> là số
+        /// nguyên do C# tính từ layout (không nhận chuỗi người dùng). Vế ngắn hơn lotLength vẫn so theo khóa 13 ký tự cũ.
+        /// </summary>
+        public static string BuildLotMatchSql(string columnExpr, string literalOrParam, int lotLength)
+        {
+            if (lotLength < LEN_LEGACY_KEY || lotLength > 120)
+                throw new ArgumentOutOfRangeException("lotLength");
+            string n = lotLength.ToString(CultureInfo.InvariantCulture);
+            return
+                "(" +
+                "  (LEN(" + columnExpr + ") >= " + n + " AND LEN(" + literalOrParam + ") >= " + n +
+                "   AND SUBSTRING(" + columnExpr + ",1," + n + ") = SUBSTRING(" + literalOrParam + ",1," + n + ")) " +
+                "  OR " +
+                "  ((LEN(" + columnExpr + ") < " + n + " OR LEN(" + literalOrParam + ") < " + n + ") " +
+                "   AND SUBSTRING(" + columnExpr + ",1," + LEN_LEGACY_KEY + ") = SUBSTRING(" + literalOrParam + ",1," + LEN_LEGACY_KEY + ")) " +
+                ")";
+        }
+
+        /// <summary>
+        /// V1: so khớp theo 20 ký tự đầu (lỏng nhưng không bao giờ bỏ sót cùng một LOT). LOT V2 dài hơn 20 ký tự
+        /// vẫn khớp đúng chính nó; chỉ có thể khớp thừa LOT khác chung 20 ký tự đầu (khác PLANT). Nơi cần chặt
+        /// dùng overload có lotLength lấy từ layout.
+        /// </summary>
         public static string BuildLotMatchSql(string columnExpr, string literalOrParam)
         {
             return
@@ -363,7 +514,9 @@ namespace PCTP.Common
                 if (token.Length == 0) continue;
 
                 var item = new LotAllocation { RawToken = token, LotNo = token };
-                int sep = token.LastIndexOf('-');
+                // LOT EXTERNAL (RAW/PACK) có thể tự kết thúc bằng "-N": nguyên token là LOT, không phải LOT-SL.
+                bool opaque = LotNoLayoutAmbient.IsKnownExternalLot(token);
+                int sep = opaque ? -1 : token.LastIndexOf('-');
                 if (sep > 0 && sep < token.Length - 1)
                 {
                     string qtyText = token.Substring(sep + 1).Trim();
@@ -377,7 +530,7 @@ namespace PCTP.Common
                     }
                 }
 
-                if (ClassifyLotKey(item.LotNo) == LotKeyKind.Unknown)
+                if (!opaque && ClassifyLotKey(item.LotNo) == LotKeyKind.Unknown)
                     item.Error = "LOT '" + item.LotNo + "' không nhận diện được (ngắn hơn " + LEN_LEGACY_KEY + " ký tự).";
                 result.Add(item);
             }
@@ -391,13 +544,16 @@ namespace PCTP.Common
         }
 
         /// <summary>
-        /// Khóa dùng để tìm LOT trong SQL/so khớp: 20 ký tự đầu (chuẩn mới) hoặc 13 ký tự đầu (chuẩn cũ).
-        /// LOT in đầy đủ (kèm Counter+Qty) cũng quy về khóa 20 ký tự.
+        /// Khóa dùng để tìm LOT trong SQL/so khớp: Layout canonical nếu catalog nhận diện được (V1 fallback 20 ký tự),
+        /// hoặc 13 ký tự đầu cho dữ liệu legacy. LOT in đầy đủ được resolve theo Layout trước khi fallback V1.
         /// </summary>
         public static string GetSearchKey(string lot)
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
             string t = lot.Trim();
+            if (LotNoLayoutAmbient.IsKnownExternalLot(t)) return t;
+            LotScanResolution resolved;
+            if (LotNoLayoutAmbient.TryResolve(t, out resolved)) return resolved.LotNo;
             switch (ClassifyLotKey(t))
             {
                 case LotKeyKind.Full20: return t.Substring(0, LEN_HEAD_FIXED);

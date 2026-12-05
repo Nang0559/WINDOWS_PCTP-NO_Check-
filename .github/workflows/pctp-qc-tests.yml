@@ -7,6 +7,7 @@ on:
       - feature/wms-end-to-end-consistency
       - feature/wms-live-data-test-harness
       - feature/pctp-mp-fixture-phase2
+      - fix/customer-label-scan-routing
   pull_request:
     branches:
       - fix/qc-final-execution-timeout
@@ -14,6 +15,7 @@ on:
       - feature/wms-end-to-end-consistency
       - feature/wms-live-data-test-harness
       - feature/pctp-mp-fixture-phase2
+      - fix/customer-label-scan-routing
   workflow_dispatch:
     inputs:
       run_sql_integration:
@@ -234,7 +236,7 @@ jobs:
           # untouched; only the CI copies drop that line so the deploy cannot leave PCTP_QC_CI.
           mkdir -p "$RUNNER_TEMP/deploy"
           for n in Usp_Qrcode_LOAD_PHIEU_DOCQR2405 Usp_Qrcode_Take_Lot2405 Usp_Qrcode_Take_LotYMVN2405; do
-            sed -E '/^[[:space:]]*USE[[:space:]]+\[B7R2_FCC\][[:space:]]*\r?$/d' "SQL/$n.sql" > "$RUNNER_TEMP/deploy/$n.sql"
+            sed -E '/^[[:space:]]*USE[[:space:]]+\[B7R2_FCC\][[:space:]]*\r?$/d' "SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/$n.sql" > "$RUNNER_TEMP/deploy/$n.sql"
           done
           ls -l "$RUNNER_TEMP/deploy"
 
@@ -242,7 +244,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          migration="$GITHUB_WORKSPACE/SQL/PCTP_InternalTransfer.sql"
+          migration="$GITHUB_WORKSPACE/SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql"
           if [[ ! -f "$migration" ]]; then
             echo "ERROR: required migration is missing from checkout: $migration"
             echo "Workspace: $GITHUB_WORKSPACE"
@@ -250,6 +252,14 @@ jobs:
             exit 1
           fi
           echo "PASS: found $migration"
+
+      - name: G3 — isolated SQL engine integration (independent of legacy schema export)
+        id: g3
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/gates/ci
+          dotnet run --project PCTP.QC.SqlIntegration/PCTP.QC.SqlIntegration.csproj --configuration Release -- --engine-only 2>&1 | tee artifacts/gates/ci/G3-engine.log
 
       - name: SQL2-driven schema generation and static checks
         shell: bash
@@ -283,8 +293,8 @@ jobs:
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" \
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_Lot2405.sql" \
                     "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_LotYMVN2405.sql" \
-                    SQL/QC_G4_DeliveryFixture_Seed.sql SQL/QC_G4_DeliveryFixture_Cleanup.sql \
-                    "$GITHUB_WORKSPACE/SQL/PCTP_InternalTransfer.sql"
+                    SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Seed.sql SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Cleanup.sql \
+                    "$GITHUB_WORKSPACE/SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql"
           if [ "$coverage_status" -ne 0 ]; then
             echo "ERROR: SQL2 code/schema mismatches remain; generated DDL was checked but deployment is blocked."
             exit "$coverage_status"
@@ -324,7 +334,7 @@ jobs:
             "$RUNNER_TEMP/deploy/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" \
             "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_Lot2405.sql" \
             "$RUNNER_TEMP/deploy/Usp_Qrcode_Take_LotYMVN2405.sql" \
-            "$GITHUB_WORKSPACE/SQL/PCTP_InternalTransfer.sql"; do
+            "$GITHUB_WORKSPACE/SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql"; do
             echo "INFO: deploying $f"
             docker cp "$f" "$c:/tmp/$(basename "$f")"
             docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i "/tmp/$(basename "$f")"
@@ -355,16 +365,10 @@ jobs:
         run: |
           set -euo pipefail
           c='${{ steps.sql.outputs.container_id }}'
-          f=SQL/QC_G4_DeliveryFixture_Seed.sql
+          f=SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Seed.sql
           docker cp "$f" "$c:/tmp/QC_G4_DeliveryFixture_Seed.sql"
           docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i /tmp/QC_G4_DeliveryFixture_Seed.sql
 
-      - name: G3 — isolated SQL engine integration
-        id: g3
-        shell: bash
-        run: |
-          mkdir -p artifacts/gates/ci
-          dotnet run --project PCTP.QC.SqlIntegration/PCTP.QC.SqlIntegration.csproj --configuration Release -- --engine-only 2>&1 | tee artifacts/gates/ci/G3-engine.log
 
       - name: G4 — production delivery procedure acceptance on disposable DB
         id: g4_pre
@@ -410,7 +414,7 @@ jobs:
           set -euo pipefail
           c='${{ steps.sql.outputs.container_id }}'
           if docker ps -q --filter "id=$c" | grep -q .; then
-            f=SQL/QC_G4_DeliveryFixture_Cleanup.sql
+            f=SQL/FVN_PCTP/09_Tests/Fixtures/QC_G4_DeliveryFixture_Cleanup.sql
             docker cp "$f" "$c:/tmp/QC_G4_DeliveryFixture_Cleanup.sql"
             docker exec "$c" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'PctpQc_CI_Only_2026!' -C -b -d PCTP_QC_CI -i /tmp/QC_G4_DeliveryFixture_Cleanup.sql
           fi

@@ -19,13 +19,54 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetDemandLines(long id,string siteCode){AuthorizationGuard.DemandScope("MES.COMPONENT_DEMAND","SITE",siteCode,siteCode);return _repo.GetDemandLines(id);}
         public DataTable GetPartLots(string site,string part,string areaCode){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetPartLots(site,part,areaCode);}
         public DataTable GetWipSlots(string site){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetWipSlots(site);}
-        public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user)
+        public DataTable GetScannedLot(string site,string lotNo){AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);return _repo.GetScannedLot(site,lotNo);}
+        public DataTable GetHandlingUnitForIssue(string site,string qrPayload)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
+            return _repo.GetHandlingUnitForIssue(site.Trim(),qrPayload.Trim());
+        }
+        public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
+               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
+            return _repo.GetHandlingUnitMaterialBalance(site.Trim(),qrPayload.Trim());
+        }
+        public DataTable PrintHandoverSlip(string site,string issueNo)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(issueNo))
+                throw new ArgumentException("Site và số phiếu bàn giao là bắt buộc.");
+            return _repo.PrintHandoverSlip(site.Trim(),issueNo.Trim());
+        }
+        public DataTable PostIssueHandlingUnit(string site,string no,long line,string qrPayload,int from,int to,decimal qty,string user,string idempotencyKey)
         {
             user = AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
-            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(no)||line<=0||lot<=0||from<=0||to<=0||from==to||qty<=0||string.IsNullOrWhiteSpace(user))
-                throw new ArgumentException("Thông tin xuất linh kiện chưa đầy đủ hoặc không hợp lệ.");
-            return _repo.PostIssue(site.Trim(),no.Trim(),line,lot,from,to,qty,user.Trim(),Guid.NewGuid().ToString("N"));
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(no)||line<=0||
+               string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120||from<=0||to<=0||from==to||
+               qty<=0||string.IsNullOrWhiteSpace(user))
+                throw new ArgumentException("Thông tin xuất thùng linh kiện chưa đầy đủ hoặc không hợp lệ.");
+            if(!qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Chỉ chấp nhận QR định danh thùng FVN-HU.");
+            if(string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
+                throw new ArgumentException("IdempotencyKey không hợp lệ.");
+            return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim());
+        }
+
+        [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
+        public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user)
+        {
+            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN-HU.");
+        }
+        [Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
+        public DataTable PostIssue(string site,string no,long line,long lot,int from,int to,decimal qty,string user,string idempotencyKey)
+        {
+            throw new InvalidOperationException("Đã khóa xuất linh kiện theo LOT rời. Kho phải quét QR thùng FVN-HU.");
         }
     }
 }

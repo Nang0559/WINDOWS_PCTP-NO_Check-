@@ -9,6 +9,8 @@ namespace PCTP.Shared.Enums
     public enum NguonXuLyBatThuong
     {
         TraNoiBo = 1,
-        KhachTra = 2
+        KhachTra = 2,
+        /// <summary>Linh kiện NG (kho PART): tồn kho/giao bù đi qua MES canonical, không dùng SlotLot/StockTP.</summary>
+        LinhKienNG = 3
     }
 }

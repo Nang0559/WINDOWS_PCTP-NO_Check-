@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -28,8 +29,6 @@ public sealed class DeliveryTransactionContractTests
         Assert.Contains("IF @StartedTransaction = 1", sql);
         Assert.Contains("COMMIT TRANSACTION;", sql);
         Assert.Contains("ROLLBACK TRANSACTION UspQrcodeUpdateStock2405", sql);
-        Assert.Contains("DECLARE @ErrorSnapshot TABLE", sql);
-        Assert.Contains("FROM @ErrorSnapshot", sql);
         Assert.Contains("ELSE IF XACT_STATE() = -1", sql);
         Assert.Contains("THROW; -- the caller must roll back the doomed outer transaction", sql);
     }
@@ -55,11 +54,30 @@ public sealed class DeliveryTransactionContractTests
     {
         var sql = ReadSource("Usp_Qrcode_Update_Stock2405.sql");
 
-        Assert.Contains("FROM dbo.FVN_STOCKTP WITH (UPDLOCK, HOLDLOCK, ROWLOCK)", sql);
-        Assert.Contains("AND ISNULL(SLCONLAI, 0) >= @_SLUD", sql);
-        Assert.Contains("SET @StockRowsUpdated = @@ROWCOUNT", sql);
-        Assert.Contains("IF @StockRowsUpdated <> 1", sql);
-        Assert.Contains("Tồn kho LOT đã thay đổi trong lúc xác nhận giao", sql);
+        // Thiết kế sổ cái (migration 202): proc chỉ ĐỌC tồn từ MES.FVN_InventoryBalance (khóa UPDLOCK/HOLDLOCK);
+        // việc trừ tồn (SlotLot + ISSUE) do PhieuKhoRepository làm, nên proc không có bước "trừ kho" nào.
+        var code = Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
+
+        Assert.Contains("FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)", code);
+        Assert.Contains("b.StockState = N'AVAILABLE'", code);
+        Assert.Contains("b.OnHandQty - b.ReservedQty", code);
+        Assert.Contains("FROM dbo.FVN_STOCKTP s", code);
+    }
+
+    [Fact]
+    public void StockProcedure_NeverWritesStockQuantityAndDoesNotPostLedgerItself()
+    {
+        var sql = ReadSource("Usp_Qrcode_Update_Stock2405.sql");
+        var code = Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
+
+        Assert.DoesNotContain("UPDATE STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE dbo.FVN_STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("FROM STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SLXUAT", code, StringComparison.OrdinalIgnoreCase);
+        // ISSUE do tầng ứng dụng ghi (TruKhoAoTuKetQuaSP); proc tự ghi nữa sẽ trừ hai lần.
+        Assert.DoesNotContain("usp_PostInventoryMovement", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", code, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LOT chưa có MaterialLotId trong sổ cái MES", code);
     }
 
     [Fact]

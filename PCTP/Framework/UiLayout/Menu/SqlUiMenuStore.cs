@@ -151,7 +151,7 @@ namespace PCTP.Framework.UiLayout
             {
                 ItemKey = UiMenuScreenKey.For((string)r["ScreenCode"]),
                 Caption = (string)r["Title"],
-                GroupCaption = UiMenuScreenKey.GroupCaption
+                GroupCaption = UiMenuScreenKey.GroupCaptionFor((string)r["ScreenCode"])
             }).ToList();
         }
 

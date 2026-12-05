@@ -8,6 +8,16 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetDemandLines(long planLineId,string siteCode);
         DataTable GetPartLots(string site,string partNo,string areaCode);
         DataTable GetWipSlots(string site);
+        /// <summary>Dữ liệu của thùng/LOT vừa quét (QR FVN1|LotNo): mã linh kiện, SL trên tem, tồn theo khu vực/slot.</summary>
+        DataTable GetScannedLot(string site,string lotNo);
+        /// <summary>Resolve exact FVN-HU carton QR and its PART stock slots.</summary>
+        DataTable GetHandlingUnitForIssue(string site,string qrPayload);
+        DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload);
+        DataTable PrintHandoverSlip(string site,string issueNo);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
+        [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
+        /// <summary>Legacy LOT-only overload; retained only for binary compatibility and rejected by service.</summary>
+        DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
     }
 }

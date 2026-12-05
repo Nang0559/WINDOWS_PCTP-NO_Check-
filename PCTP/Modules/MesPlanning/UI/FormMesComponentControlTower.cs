@@ -28,7 +28,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private static readonly string[] StageKeys = { "PO", "LABEL", "RECEIPT", "REQUEST", "ISSUE", "STOCK" };
 
         private readonly IComponentFlowService _service;
-        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false };
         private readonly FvnFlowStageCardsControl _stageCards = new FvnFlowStageCardsControl();
         private readonly FvnDepartmentTaskGridControl _grid = new FvnDepartmentTaskGridControl();
         private readonly FvnConsoleStatusBarControl _statusBar = new FvnConsoleStatusBarControl();

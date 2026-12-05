@@ -22,6 +22,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         DeliverySessionContext LatestLoadedDeliverySession { get; }
         DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode);
         DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null);
+        /// <summary>Scan cặp tem FCC + tem khách, đối chiếu theo Delivery.Labels (tem định nghĩa động). quantity = null → lấy Qty trên tem.</summary>
+        /// <summary>Phân loại một lần quét (FCC / khách) theo Delivery.Labels của khách đang chạy; dùng cho ô quét duy nhất.</summary>
+        DeliveryScanClassification ClassifyDeliveryScan(string raw);
+        DataSet ScanDeliverySessionPair(DeliverySessionContext session, long lineId, string fccPayload, string customerPayload, decimal? quantity, string actor, string stationCode = null);
+        /// <summary>Scan cặp tem không cần chọn dòng: dòng đơn được suy ra từ mã FCC + mã khách + số lượng còn lại (màn hình đọc QR cũ).</summary>
+        DataSet ScanDeliverySessionPairAuto(DeliverySessionContext session, string fccPayload, string customerPayload, decimal? quantity, string actor, string stationCode = null);
+        /// <summary>Các cặp tem đã scan của session theo schema lưới đọc QR cũ.</summary>
+        DataTable LoadDeliverySessionScanGrid(DeliverySessionContext session);
+        /// <summary>Kiểm tra ghép LOT theo session: các dòng đơn đang được phân bổ từ nhiều LOT. Cùng schema MH/GG/LG với màn cũ.</summary>
+        DataTable LoadDeliverySessionGhepLot(DeliverySessionContext session);
         DataSet PreflightDeliverySession(DeliverySessionContext session);
         DataSet ConfirmDeliverySession(DeliverySessionContext session, string actor);
         /// <summary>Cancels an OPEN/PREPARING session and releases its reservations (migration 161).</summary>

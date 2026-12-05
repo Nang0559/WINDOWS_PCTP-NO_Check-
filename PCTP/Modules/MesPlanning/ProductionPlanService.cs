@@ -28,6 +28,14 @@ namespace PCTP.Modules.MesPlanning
             return _repository.GetProductionLines(siteCode.Trim());
         }
 
+        public ProductionLinePartCheck CheckPartsForLine(string siteCode, string productionLineCode, IEnumerable<string> partNos)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("Chưa chọn Site.", "siteCode");
+            if (string.IsNullOrWhiteSpace(productionLineCode)) throw new ArgumentException("Chưa chọn chuyền sản xuất.", "productionLineCode");
+            AuthorizationGuard.DemandScope("MES.PLAN_UPLOAD", "SITE", siteCode.Trim(), siteCode.Trim());
+            return ProductionLinePartCheck.Evaluate(_repository.GetLineParts(siteCode.Trim(), productionLineCode.Trim()), partNos);
+        }
+
         public void ImportRows(IList<ProductionPlanImportRow> rows, string sourceFileName, string createdBy)
         {
             createdBy = AuthorizationGuard.ActorCode;
@@ -58,6 +66,13 @@ namespace PCTP.Modules.MesPlanning
                     .FirstOrDefault(c => !valid.Contains(c));
                 if (unknown != null)
                     throw new ArgumentException("Chuyền IFS \"" + unknown + "\" chưa có mapping LOT đang hoạt động cho Site " + bySite.Key + " (MES.FVN_ProductionLotCodeMap: SiteCode + PlanProductionLineCode).");
+            }
+            // Mã hàng phải thuộc chuyền đã chọn theo IFS Production Line by Part (migration 173). SQL kiểm lại trong MES.usp_FVN_ProductionPlan_ImportRow.
+            foreach (var byLine in rows.GroupBy(r => r.SiteCode.Trim() + "|" + r.ProductionLineCode.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                var first = byLine.First();
+                var check = CheckPartsForLine(first.SiteCode, first.ProductionLineCode, byLine.Select(r => r.ProductPartNo));
+                if (!check.IsOk) throw new ArgumentException(check.Describe(first.SiteCode.Trim(), first.ProductionLineCode.Trim()));
             }
             _repository.ImportRows(rows, sourceFileName, createdBy);
         }

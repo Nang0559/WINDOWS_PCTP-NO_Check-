@@ -11,8 +11,10 @@ namespace PCTP.Modules.MesPlanning.UI
 
     public sealed class FlowNodeEventArgs : EventArgs
     {
-        public FlowNodeEventArgs(string key) { Key = key; }
+        public FlowNodeEventArgs(string key, bool enabled, string tooltip) { Key = key; Enabled = enabled; Tooltip = tooltip ?? string.Empty; }
         public string Key { get; private set; }
+        public bool Enabled { get; private set; }
+        public string Tooltip { get; private set; }
     }
 
     /// <summary>
@@ -39,6 +41,8 @@ namespace PCTP.Modules.MesPlanning.UI
             public Color Accent;
             public FlowNodeVisual Visual = FlowNodeVisual.Disabled;
             public bool Enabled;
+            public string AlertText = string.Empty;
+            public Color AlertColor = Color.FromArgb(46, 110, 190);
             public RectangleF Rect;
         }
 
@@ -134,6 +138,18 @@ namespace PCTP.Modules.MesPlanning.UI
             node.Visual = visual;
             node.Enabled = enabled;
             node.Tip = tip;
+            Invalidate();
+        }
+
+        /// <summary>Badge cảnh báo tùy chọn trên node; text rỗng sẽ trở về biểu tượng thông tin mặc định.</summary>
+        public void SetNodeAlert(string key, string text, Color color)
+        {
+            Node node;
+            if (!_nodeByKey.TryGetValue(key, out node)) return;
+            string value = text ?? string.Empty;
+            if (node.AlertText == value && node.AlertColor == color) return;
+            node.AlertText = value;
+            node.AlertColor = color;
             Invalidate();
         }
 
@@ -378,6 +394,18 @@ namespace PCTP.Modules.MesPlanning.UI
                 var inner = rect;
                 inner.Inflate(-8, -2);
                 DrawFit(g, caption, inner, 13f, FontStyle.Bold, textBrush, oneLine, false);
+                // Biểu tượng thông tin hiện trên mọi node; badge cảnh báo thay thế khi form cung cấp dữ liệu thực.
+                float d = 17f;
+                var badge = new RectangleF(rect.Right - d - 5, rect.Top - 5, d, d);
+                Color badgeColor = string.IsNullOrEmpty(node.AlertText) ? Color.FromArgb(65, 125, 190) : node.AlertColor;
+                using (var badgeBrush = new SolidBrush(badgeColor))
+                using (var badgeText = new SolidBrush(Color.White))
+                using (var badgeFont = new Font("Segoe UI", 9f, FontStyle.Bold))
+                {
+                    g.FillEllipse(badgeBrush, badge);
+                    string glyph = string.IsNullOrEmpty(node.AlertText) ? "i" : node.AlertText;
+                    g.DrawString(glyph, badgeFont, badgeText, badge, oneLine);
+                }
             }
         }
 
@@ -446,9 +474,9 @@ namespace PCTP.Modules.MesPlanning.UI
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left) return;
             var node = HitTest(e.Location);
-            if (node == null || !node.Enabled) return;
+            if (node == null) return;
             var handler = NodeClicked;
-            if (handler != null) handler(this, new FlowNodeEventArgs(node.Key));
+            if (handler != null) handler(this, new FlowNodeEventArgs(node.Key, node.Enabled, node.Tip));
         }
 
         protected override void Dispose(bool disposing)

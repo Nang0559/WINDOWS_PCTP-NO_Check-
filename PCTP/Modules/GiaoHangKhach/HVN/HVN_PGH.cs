@@ -243,9 +243,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public bool SelectGioXuatByConcreteHour(string gioGiao) => _phieuHeaderControl != null && _phieuHeaderControl.SelectGioXuatByConcreteHour(gioGiao);
         public void BindGioXuatHN(IReadOnlyList<GioXuat> danhSach) { if (_phieuHeaderControl != null) _phieuHeaderControl.BindGioXuatHN(danhSach); }
         public void SwitchToPhieuDBView() => _phieuActionBarControl?.ConfigureGiaoDb();
-        public void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot = false, bool showStop = false, bool showHangThieuCaNgay = true)
+        public void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot = false, bool showStop = false, bool showHangThieuCaNgay = true, bool showOpenSession = true)
         {
-            _phieuActionBarControl?.ConfigureNormal(_cfg.Delivery.CoGear ? "Kiểm tra ghép LOT" : (_cfg.Delivery.LoadTuBangRieng ? "Show Thông Tin Lệch IFS" : "Kiểm Tra Ghep Lot"), showCapNhapKho, showKiemTraMaNG, showGhepLot, showDocQRCode, showLayLaiLot, showStop, showHangThieuCaNgay, imageBT);
+            _phieuActionBarControl?.ConfigureNormal(_cfg.Delivery.CoGear ? "Kiểm tra ghép LOT" : (_cfg.Delivery.LoadTuBangRieng ? "Show Thông Tin Lệch IFS" : "Kiểm Tra Ghep Lot"), showCapNhapKho, showKiemTraMaNG, showGhepLot, showDocQRCode, showLayLaiLot, showStop, showHangThieuCaNgay, imageBT, showOpenSession);
         }
         public DateTime SelectedDate => _phieuHeaderControl != null ? _phieuHeaderControl.SelectedDate : DateTime.MinValue;
         public int SelectedTabAddNM => _phieuHeaderControl != null ? _phieuHeaderControl.SelectedTabAddNM : _cfg.Delivery.AddNmMacDinh;

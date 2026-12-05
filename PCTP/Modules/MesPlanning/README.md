@@ -7,7 +7,7 @@ The MES navigation is registered in `Shell/Main_APP.cs`. It opens these function
 | Workspace | Form | Purpose |
 |---|---|---|
 | Component warehouse PART | `Modules/KhoLinhKien/UI/FormKhoLinhKien.cs` | Purchase request, QR receiving, PART stock, LOT transfer, issue to WIP, trace |
-| Production plan upload | `Modules/MesPlanning/UI/FormUploadKeHoachSanXuat.cs` | Excel file/sheet selection, preview, validation and transactional import |
+| Production plan upload | Screen `PRODUCTION_PLAN` button "Upload Excel kế hoạch…" (`ProductionPlanUploadFlow`); legacy form `UI/FormUploadKeHoachSanXuat.cs` has no menu entry any more | Site/line chosen on screen, Excel read, part-to-line check against IFS Production Line by Part, transactional import |
 | Plan worklist/workflow | `Modules/MesPlanning/UI/FormProductionPlanWorkflow.cs` | Plan list, VALIDATE, FIRM, CANCEL, workflow timeline and selecting a FIRM plan line |
 | Production execution | `Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs` | Production order, production LOT, routing, labels, actual component consumption and operation execution |
 
@@ -251,3 +251,7 @@ Upstream department visibility is derived from effective IFS BOM and
 `FVN_ProductionDepartmentRelation` table remains available for non-BOM or
 special dependencies; it must be populated with real plant relationships
 before those additional links can appear.
+
+## Production plan upload: part-to-line rule (migration 173)
+
+Site and production line are chosen on the upload screen and are not columns of the Excel file. Every `ProductPartNo` must be assigned to the chosen line in IFS "Production Line by Part" (`IFS.FVN_ProductionLinePart`, synchronized by entity `PRODUCTION_LINE_PART`). `ProductionPlanService.CheckPartsForLine` reports all parts that do not belong; `ImportRows` re-checks and SQL re-checks in `MES.usp_FVN_ProductionPlan_ImportRow`. A line without any synchronized part list is refused (fail closed). The optional `PlanLineNo` column (legacy name `LineNo`) is the row number inside a plan, not a line code; when absent the reader numbers rows 1, 2, 3... per `PlanNo`.

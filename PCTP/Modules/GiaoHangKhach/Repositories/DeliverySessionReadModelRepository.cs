@@ -74,6 +74,162 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             return LoadReadModel(session.DeliverySessionId);
         }
 
+        /// <summary>
+        /// Các lần scan đã nhận của session, đặt tên cột như lưới màn hình đọc QR cũ để dùng lại nguyên lưới/panel dưới.
+        /// STT = thứ tự scan; GIO ("STT trên phiếu") = số thứ tự dòng đơn trong session.
+        /// DB chỉ lưu tem FCC (định danh thùng), nên phía HVN hiển thị mã khách của dòng + LOT đã ghép.
+        /// </summary>
+        public DataTable LoadScanGrid(Guid deliverySessionId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            const string sql = @"
+SELECT CONVERT(int,ROW_NUMBER() OVER (ORDER BY d.DeliveryScanId)) AS STT,
+       d.QrPayload AS QRFCC,
+       d.CustomerQrPayload AS QRKH,
+       CONVERT(nvarchar(1000),ISNULL(NULLIF(d.LotNo,N''),ISNULL(STUFF((
+           SELECT N','+ml.LotNo
+           FROM MES.FVN_DeliveryAllocation a
+           INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=a.MaterialLotId
+           WHERE a.DeliverySessionId=d.DeliverySessionId AND a.DeliveryScanId=d.DeliveryScanId
+             AND a.AllocationStatus IN('ALLOCATED','POSTED')
+           GROUP BY ml.LotNo
+           ORDER BY ml.LotNo
+           FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,1,N''),N''))) AS LOTFCC,
+       ISNULL(d.FactoryPartNo,N'') AS MAHANGFCC,
+       CONVERT(int,ROUND(d.ScanQty,0)) AS SLTEMFCC,
+       CONVERT(nvarchar(1000),N'') AS LOTHVN,
+       ISNULL(l.CustomerPartNo,N'') AS MAHANGHVN,
+       CONVERT(int,ROUND(d.ScanQty,0)) AS SLTEMHVN,
+       CONVERT(nvarchar(20),ISNULL(n.LineSeq,0)) AS GIO,
+       N'' AS SUALOTHVN,
+       d.ScanStatus AS STATUS
+FROM MES.FVN_DeliveryScan d
+LEFT JOIN MES.FVN_DeliverySessionLine l
+  ON l.DeliverySessionId=d.DeliverySessionId AND l.DeliverySessionLineId=d.DeliverySessionLineId
+LEFT JOIN
+(
+    SELECT DeliverySessionLineId,
+           ROW_NUMBER() OVER (ORDER BY DeliverySessionLineId) AS LineSeq
+    FROM MES.FVN_DeliverySessionLine
+    WHERE DeliverySessionId=@DeliverySessionId
+) n ON n.DeliverySessionLineId=d.DeliverySessionLineId
+WHERE d.DeliverySessionId=@DeliverySessionId
+  AND d.ScanStatus IN('RECEIVED','ACCEPTED','ALLOCATED','POSTED')
+ORDER BY d.DeliveryScanId;";
+            return _db.LoadData(sql,
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
+        }
+
+        /// <summary>
+        /// true khi IFS xác nhận mã khách trên tem giao được bằng đúng mã sản xuất này
+        /// (Cross Reference → Sales Part → Inventory Part, MES.fn_FVN_DeliveryPartCheck). Mọi trạng thái khác MATCH đều là false.
+        /// </summary>
+        public bool IsCustomerPartOfFactoryPart(DeliverySessionContext session, string customerPartNo, string factoryPartNo)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (string.IsNullOrWhiteSpace(customerPartNo) || string.IsNullOrWhiteSpace(factoryPartNo)) return false;
+            DataTable result = _db.LoadData(
+                "SELECT CheckStatus FROM MES.fn_FVN_DeliveryPartCheck(@Site,@Customer,@CustomerPart,@FactoryPart)",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = session.SiteCode },
+                new SqlParameter("@Customer", SqlDbType.NVarChar, 30) { Value = session.CustomerNo },
+                new SqlParameter("@CustomerPart", SqlDbType.NVarChar, 100) { Value = customerPartNo.Trim() },
+                new SqlParameter("@FactoryPart", SqlDbType.NVarChar, 100) { Value = factoryPartNo.Trim() });
+            return result != null && result.Rows.Count > 0
+                && string.Equals(Convert.ToString(result.Rows[0]["CheckStatus"]), "MATCH", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Lưu tem khách đã đọc của một scan (migration 176) để lưới đọc QR hiện lại đúng nội dung tem.
+        /// Chỉ phục vụ hiển thị/truy vết: phân bổ đã commit nên lỗi ở đây không được báo thành scan thất bại.
+        /// </summary>
+        public void TrySaveScanCustomerLabel(DeliverySessionContext session, DataSet allocation, string customerPayload)
+        {
+            try
+            {
+                if (allocation == null || allocation.Tables.Count == 0 || allocation.Tables[0].Rows.Count == 0
+                    || !allocation.Tables[0].Columns.Contains("DeliveryScanId")) return;
+                _db.ExecuteStoredProcedureDataSet("MES.usp_FVN_Delivery_SetScanCustomerLabel",
+                    new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = session.DeliverySessionId },
+                    new SqlParameter("@DeliveryScanId", SqlDbType.BigInt) { Value = Convert.ToInt64(allocation.Tables[0].Rows[0]["DeliveryScanId"]) },
+                    new SqlParameter("@CustomerQrPayload", SqlDbType.NVarChar, 1000) { Value = customerPayload });
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError("[DeliverySession] Không lưu được tem khách của scan: " + ex);
+            }
+        }
+
+        /// <summary>
+        /// Các dòng đơn của session phải ghép từ từ 2 LOT trở lên (theo allocation ALLOCATED/POSTED).
+        /// MH = mã hàng FCC của dòng (mã in tem ghép), GG = giờ giao của session,
+        /// LG = chuỗi "LOT-SL,LOT-SL" đúng định dạng dbo.usp_FVN_Delivery_StageGhepLotPrint / usp_FVN_Report_MergeLotLabel.
+        /// </summary>
+        public DataTable LoadGhepLotLines(Guid deliverySessionId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            const string sql = @"
+SELECT l.DeliverySessionLineId,
+       ISNULL(NULLIF(l.FactoryPartNo,N''),l.CustomerPartNo) AS MH,
+       ISNULL(s.DeliveryHour,N'') AS GG,
+       STUFF
+       (
+         (
+           SELECT N','+ml.LotNo+N'-'+CONVERT(nvarchar(20),CONVERT(bigint,ROUND(q.Qty,0)))
+           FROM
+           (
+             SELECT ax.SiteCode,ax.PartNo,ax.MaterialLotId,SUM(ax.AllocatedQty) AS Qty
+             FROM MES.FVN_DeliveryAllocation ax
+             WHERE ax.DeliverySessionId=l.DeliverySessionId
+               AND ax.DeliverySessionLineId=l.DeliverySessionLineId
+               AND ax.AllocationStatus IN('ALLOCATED','POSTED')
+             GROUP BY ax.SiteCode,ax.PartNo,ax.MaterialLotId
+           ) q
+           INNER JOIN MES.FVN_MaterialLot ml
+             ON ml.SiteCode=q.SiteCode AND ml.PartNo=q.PartNo AND ml.MaterialLotId=q.MaterialLotId
+           ORDER BY ml.LotNo
+           FOR XML PATH(''),TYPE
+         ).value('.','nvarchar(max)'),1,1,N''
+       ) AS LG
+FROM MES.FVN_DeliverySessionLine l
+INNER JOIN MES.FVN_DeliverySession s ON s.DeliverySessionId=l.DeliverySessionId
+CROSS APPLY
+(
+    SELECT COUNT(DISTINCT ax.MaterialLotId) AS LotCount
+    FROM MES.FVN_DeliveryAllocation ax
+    WHERE ax.DeliverySessionId=l.DeliverySessionId
+      AND ax.DeliverySessionLineId=l.DeliverySessionLineId
+      AND ax.AllocationStatus IN('ALLOCATED','POSTED')
+) c
+WHERE l.DeliverySessionId=@DeliverySessionId AND c.LotCount>1
+ORDER BY l.DeliverySessionLineId;";
+            return _db.LoadData(sql,
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
+        }
+
+        public DataTable LoadLine(Guid deliverySessionId, long deliverySessionLineId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            if (deliverySessionLineId <= 0) throw new ArgumentOutOfRangeException(nameof(deliverySessionLineId));
+            const string sql = @"
+SELECT DeliverySessionLineId,
+       CustomerPartNo,
+       FactoryPartNo,
+       FactoryPartNo AS PartNo,
+       SourcePayload,
+       RequiredQty,
+       AllocatedQty,
+       ShippedQty,
+       LineStatus
+FROM MES.FVN_DeliverySessionLine
+WHERE DeliverySessionId=@DeliverySessionId
+  AND DeliverySessionLineId=@DeliverySessionLineId
+  AND LineStatus IN('OPEN','ALLOCATED','PARTIAL');";
+            return _db.LoadData(sql,
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId },
+                new SqlParameter("@DeliverySessionLineId", SqlDbType.BigInt) { Value = deliverySessionLineId });
+        }
+
+
         public void ReplaceLines(Guid deliverySessionId, DataTable lines, string actor)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
@@ -96,7 +252,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// allocation rows as separate result sets.
         /// </summary>
         public DataSet ScanAndAllocate(DeliverySessionContext session, long sessionLineId,
-            string qrPayload, decimal quantity, string actor, string scannerStationCode = null)
+            string qrPayload, decimal quantity, string actor, string scannerStationCode = null,
+            string parsedPartNo = null, string parsedLotNo = null, string parsedOrderNo = null, string pairing = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (session.DeliverySessionId == Guid.Empty)
@@ -109,6 +266,27 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             if (actor.Length > 128) throw new ArgumentException("Actor vượt 128 ký tự.", nameof(actor));
             if (scannerStationCode != null && scannerStationCode.Length > 100)
                 throw new ArgumentException("ScannerStationCode vượt 100 ký tự.", nameof(scannerStationCode));
+            if (parsedPartNo != null && parsedPartNo.Length > 100)
+                throw new ArgumentException("ParsedPartNo vượt 100 ký tự.", nameof(parsedPartNo));
+            if (parsedLotNo != null && parsedLotNo.Length > 120)
+                throw new ArgumentException("ParsedLotNo vượt 120 ký tự.", nameof(parsedLotNo));
+            if (parsedOrderNo != null && parsedOrderNo.Length > 100)
+                throw new ArgumentException("ParsedOrderNo vượt 100 ký tự.", nameof(parsedOrderNo));
+            if (!string.IsNullOrWhiteSpace(pairing))
+            {
+                pairing = pairing.Trim().ToUpperInvariant();
+                if (pairing == "PO_PART")
+                {
+                    if (string.IsNullOrWhiteSpace(parsedPartNo) || string.IsNullOrWhiteSpace(parsedOrderNo) || parsedLotNo != null)
+                        throw new ArgumentException("PO_PART cần ParsedPartNo + ParsedOrderNo và không nhận ParsedLotNo.", nameof(pairing));
+                }
+                else if (pairing == "LOT")
+                {
+                    if (string.IsNullOrWhiteSpace(parsedPartNo) || string.IsNullOrWhiteSpace(parsedLotNo) || parsedOrderNo != null)
+                        throw new ArgumentException("LOT cần ParsedPartNo + ParsedLotNo và không nhận ParsedOrderNo.", nameof(pairing));
+                }
+                else throw new ArgumentException("Pairing chỉ nhận PO_PART hoặc LOT.", nameof(pairing));
+            }
 
             try
             {
@@ -126,6 +304,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         new SqlParameter("@ScanQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity },
                         new SqlParameter("@ScannedBy", SqlDbType.NVarChar, 128) { Value = actor },
                         new SqlParameter("@ScannerStationCode", SqlDbType.NVarChar, 100) { Value = (object)scannerStationCode ?? DBNull.Value },
+                        new SqlParameter("@ParsedPartNo", SqlDbType.NVarChar, 100) { Value = (object)parsedPartNo ?? DBNull.Value },
+                        new SqlParameter("@ParsedLotNo", SqlDbType.NVarChar, 120) { Value = (object)parsedLotNo ?? DBNull.Value },
+                        new SqlParameter("@ParsedOrderNo", SqlDbType.NVarChar, 100) { Value = (object)parsedOrderNo ?? DBNull.Value },
+                        new SqlParameter("@Pairing", SqlDbType.VarChar, 20) { Value = (object)pairing ?? DBNull.Value },
                         scanId);
                 });
             }

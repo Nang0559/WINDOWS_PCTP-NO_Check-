@@ -86,6 +86,18 @@ WHERE l.ProductionPlanLineId=@Id;", cn))
             return ScalarSite("SELECT DepartmentCode FROM MES.FVN_ProductionOrder WHERE ProductionOrderId=@Id", orderId);
         }
 
+        public long GetOrderPlanLineId(long orderId)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("SELECT ProductionPlanLineId FROM MES.FVN_ProductionOrder WHERE ProductionOrderId=@Id;", cn))
+            {
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = orderId;
+                cn.Open();
+                var value = cmd.ExecuteScalar();
+                return value == null || value == DBNull.Value ? 0L : Convert.ToInt64(value);
+            }
+        }
+
         public string GetLotSiteCode(long productionLotId)
         {
             return ScalarSite("SELECT SiteCode FROM MES.FVN_ProductionLot WHERE ProductionLotId=@Id", productionLotId);
@@ -239,18 +251,15 @@ WHERE pl.ProductionLotId=@ProductionLotId AND ml.LotNo=@LotNo
         public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor, string idempotencyKey)
         {
-            string lotNo = qrRawValue.Substring(5).Trim();
-            long materialLotId = ResolveMaterialLotIdByQr(productionLotId, lotNo);
-            return Execute("MES.usp_FVN_ProductionMaterial_Consume", cmd =>
+            return Execute("MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit", cmd =>
             {
                 cmd.Parameters.Add("@ProductionOrderMaterialId", SqlDbType.BigInt).Value = orderMaterialId;
                 cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
-                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
+                cmd.Parameters.Add("@HandlingUnitQrPayload", SqlDbType.NVarChar, 120).Value = qrRawValue;
                 cmd.Parameters.Add("@FromSlotId", SqlDbType.Int).Value = fromSlotId;
                 AddDecimal(cmd, "@Quantity", quantity);
                 cmd.Parameters.Add("@OperatorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey;
-                cmd.Parameters.Add("@QrRawValue", SqlDbType.NVarChar, 1000).Value = qrRawValue;
             });
         }
 

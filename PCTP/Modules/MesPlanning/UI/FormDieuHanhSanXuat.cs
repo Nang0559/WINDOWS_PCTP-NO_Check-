@@ -45,6 +45,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ButtonEdit _planLineId = new ButtonEdit();
         private readonly TextEdit _orderNo = new TextEdit();
         private readonly TextEdit _orderId = new TextEdit();
+        private readonly TextEdit _productText = new TextEdit();
         private readonly TextEdit _lotId = new TextEdit();
         private readonly DateEdit _productionDate = new DateEdit();
         private readonly TextEdit _goodQty = new TextEdit();
@@ -57,11 +58,13 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly GridControl _work = new GridControl();
         private readonly GridView _workView = new GridView();
         private readonly SimpleButton _refreshWork = new SimpleButton();
-        private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _siteLookup = new PCTP.Shared.MesControls.FvnSiteLookupEdit { SyncActiveSite = false };
         private bool _siteLoaded;
         private readonly List<Cmd> _orderCmds = new List<Cmd>();
         private Cmd _cmdSelectPlan, _cmdCreateOrder, _cmdRelease, _cmdCreateLot, _cmdStart,
-            _cmdPause, _cmdResume, _cmdComplete, _cmdClose, _cmdHistory;
+            _cmdPause, _cmdResume, _cmdComplete, _cmdClose, _cmdCancel, _cmdHistory;
 
         // --- Tab "Sơ đồ quy trình" (MesProductionFlowMapControl)
         private readonly MesProductionFlowMapControl _flowMap = new MesProductionFlowMapControl();
@@ -90,12 +93,14 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly List<Cmd> _opCmds = new List<Cmd>();
         private Cmd _opPrepare, _opReady, _opStart, _opPause, _opResume;
 
-        // --- Tab "Tiêu hao LOT linh kiện"
+        // --- Tab "Tiêu hao thùng linh kiện"
         private readonly TextEdit _materialLineId = new TextEdit();
+        private readonly TextEdit _materialVirtualInfo = new TextEdit();
         private readonly TextEdit _consumeProductionLotId = new TextEdit();
         private readonly TextEdit _componentLotId = new TextEdit();
         private readonly TextEdit _consumeSlot = new TextEdit();
         private readonly TextEdit _consumeQty = new TextEdit();
+        private string _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
         private readonly GridControl _materials = new GridControl();
         private readonly GridView _materialView = new GridView();
 
@@ -111,6 +116,15 @@ namespace PCTP.Modules.MesPlanning.UI
         private bool _syncing;
         private bool _loadingWork;
 
+        // Panel "THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG": 3 hàng x 36 + padding lưới 6 + tiêu đề group (font 10.5 đậm) ~ 32
+        // + lề group 8 + viền / đệm ~ 12 = ~ 166; 176 chừa dư cho DPI / font lớn. 132 trước đây làm cắt hàng "Loại LOT" và các nút.
+        private const int ContextPanelHeight = 176;
+        private const int FlowMapMinHeight = 300;
+
+        private IComponentNgReturnService _ngService;
+        private ComponentNgBadge _ngBadge = new ComponentNgBadge();
+        private string _ngBadgeKey = string.Empty;
+        private IComponentNgReturnService NgService { get { return _ngService ?? (_ngService = new ComponentNgReturnService()); } }
         private static readonly Color Green = Color.FromArgb(34, 139, 84);
         private static readonly Color Red = Color.FromArgb(192, 57, 43);
         private static readonly Color Blue = Color.FromArgb(0, 102, 204);
@@ -185,13 +199,18 @@ namespace PCTP.Modules.MesPlanning.UI
         private XtraTabPage BuildFlowTab()
         {
             var page = new XtraTabPage { Text = "BẢNG ĐIỀU HÀNH RUNTIME (Live Flow Console)" };
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(8) };
+            // Cửa sổ thấp: cuộn dọc thay vì cắt panel thông tin điều hành ở dưới (sơ đồ + panel cần tối thiểu ~ 64 + 36 + 300 + 176 + lề).
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, Padding = new Padding(8),
+                AutoScroll = true, AutoScrollMinSize = new Size(0, 64 + 36 + FlowMapMinHeight + ContextPanelHeight + 16)
+            };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, ContextPanelHeight));
 
             _header.Dock = DockStyle.Fill;
             _header.Title = "QUY TRÌNH & LUỒNG DỮ LIỆU ĐIỀU HÀNH SẢN XUẤT MES (LIVE WORKFLOW)";
@@ -247,6 +266,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _orderNo.Properties.NullValuePromptShowForEmptyValue = true;
             ReadOnly(_orderId, "Tự điền sau khi tạo lệnh");
             ReadOnly(_lotId, "Tự điền sau khi tạo LOT");
+            ReadOnly(_productText, "Mã sản phẩm của dòng kế hoạch đang chọn");
 
 
             _productionDate.Properties.DisplayFormat.FormatType = FormatType.DateTime;
@@ -292,6 +312,7 @@ namespace PCTP.Modules.MesPlanning.UI
             put(1, 1, "Số lượng OK", _goodQty);
             put(1, 2, "Số lượng NG", _ngQty);
             put(2, 0, "Loại LOT 1/2/3", _lotPurpose);
+            put(2, 1, "Mã sản phẩm", _productText);
 
             _recordOutput.Text = "GHI SẢN LƯỢNG";
             _recordOutput.Width = 140;
@@ -316,12 +337,18 @@ namespace PCTP.Modules.MesPlanning.UI
             grid.Controls.Add(actions, 4, 2);
             grid.SetColumnSpan(actions, 4);
 
-            return Group("THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
+            return Group("THÔNG TIN ĐIỀU HÀNH && GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
         }
 
         /// <summary>Bấm ô trên sơ đồ = bấm đúng nút lệnh tương ứng (cùng quyền, cùng điều kiện trạng thái, cùng hộp xác nhận).</summary>
         private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
         {
+            // Node luôn có thể bấm để xem hướng dẫn; node chưa đủ điều kiện chỉ hiển thị lý do, không chạy lệnh.
+            if (!e.Enabled && e.Key != "select")
+            {
+                SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Node này chưa đủ điều kiện thao tác." : e.Tooltip, StatusKind.Info);
+                return;
+            }
             switch (e.Key)
             {
                 case "select": ClickCmd(_cmdSelectPlan); break;
@@ -344,6 +371,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 case "consume":
                     _tabs.SelectedTabPage = _tabConsume;
                     break;
+                case "ngreturn":
+                    OpenComponentNgReturnClick(this, EventArgs.Empty);
+                    break;
             }
         }
 
@@ -358,6 +388,81 @@ namespace PCTP.Modules.MesPlanning.UI
             FlowNodeVisual visual = done ? FlowNodeVisual.Done : current ? FlowNodeVisual.Current
                 : enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled;
             _flowMap.SetNode(key, visual, enabled, cmd == null ? null : cmd.Button.ToolTip);
+            // Badge theo trạng thái thật: ✓ = bước đã xong, II = đang tạm dừng; node khác giữ biểu tượng "i".
+            if (done) _flowMap.SetNodeAlert(key, "\u2713", Green);
+            else if (current) _flowMap.SetNodeAlert(key, "II", Orange);
+            else _flowMap.SetNodeAlert(key, string.Empty, Blue);
+        }
+
+        private static Color NgBadgeColor(ComponentNgBadgeLevel level)
+        {
+            switch (level)
+            {
+                case ComponentNgBadgeLevel.Alert: return Red;
+                case ComponentNgBadgeLevel.Warn: return Orange;
+                default: return Blue;
+            }
+        }
+
+        /// <summary>Tải số phiếu NG đang mở của dòng kế hoạch / lệnh ở luồng nền rồi cập nhật badge node NG. Không gọi từ ApplyOrderState để tránh vòng lặp.</summary>
+        private void RefreshNgBadge()
+        {
+            long planLine, orderId;
+            long.TryParse(_planLineId.Text.Trim(), out planLine);
+            long.TryParse(_orderId.Text.Trim(), out orderId);
+            bool allowed = UserSession.Current != null &&
+                (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                 UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
+            string site = allowed && (planLine > 0 || orderId > 0) ? ResolveSite() : null;
+            string key = site == null ? string.Empty : site + "|" + planLine + "|" + orderId;
+            _ngBadgeKey = key;
+            if (key.Length == 0)
+            {
+                _ngBadge = new ComponentNgBadge();
+                ApplyOrderState();
+                return;
+            }
+            long? plan = planLine > 0 ? (long?)planLine : null;
+            long? order = orderId > 0 ? (long?)orderId : null;
+            Task.Run(() =>
+            {
+                try { return Tuple.Create(NgService.ListByContext(site, plan, order, true), (Exception)null); }
+                catch (Exception ex) { return Tuple.Create((DataTable)null, ex); }
+            }).ContinueWith(task =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke((Action)(() =>
+                {
+                    if (!string.Equals(key, _ngBadgeKey, StringComparison.Ordinal)) return;   // đã chuyển sang dòng khác
+                    if (task.Result.Item2 != null)
+                        _ngBadge = new ComponentNgBadge { Level = ComponentNgBadgeLevel.Warn, Text = "?",
+                            Tooltip = "Không tải được NG linh kiện: " + task.Result.Item2.GetBaseException().Message };
+                    else
+                    {
+                        var states = new List<ComponentNgTicketState>();
+                        foreach (DataRow r in task.Result.Item1.Rows)
+                            states.Add(new ComponentNgTicketState
+                            {
+                                LineCount = r["LineCount"] == DBNull.Value ? 0 : Convert.ToInt32(r["LineCount"]),
+                                PendingLineCount = r["PendingLineCount"] == DBNull.Value ? 0 : Convert.ToInt32(r["PendingLineCount"]),
+                                ReplacementStatus = r["ReplacementStatus"] == DBNull.Value ? null : Convert.ToString(r["ReplacementStatus"])
+                            });
+                        _ngBadge = ComponentNgFlowBadge.Evaluate(states);
+                    }
+                    ApplyOrderState();
+                }));
+            });
+        }
+
+        /// <summary>Tự đóng yêu cầu giao bù đã dùng hết (best-effort; thiếu quyền hoặc chưa có migration 193 thì bỏ qua, không làm hỏng thao tác tiêu hao).</summary>
+        private void TryAutoCloseReplacements()
+        {
+            try
+            {
+                string site = ResolveSite();
+                if (!string.IsNullOrWhiteSpace(site)) NgService.AutoCloseDepletedReplacements(site);
+            }
+            catch (Exception) { }
         }
 
         private void UpdateFlowMap(bool hasPlan, bool hasOrder, int s)
@@ -373,7 +478,15 @@ namespace PCTP.Modules.MesPlanning.UI
             MapNode("output", _cmdCreateLot, false, false);
             bool canConsume = hasLot && (s == 10 || s == 20 || s == 30);
             _flowMap.SetNode("consume", canConsume ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canConsume,
-                canConsume ? "Mở tab Tiêu hao LOT linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
+                canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
+            bool canHandleNg = hasOrder && UserSession.Current != null &&
+                (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                 UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
+            string ngTip = canHandleNg ? "Mở hồ sơ NG linh kiện: cách ly PART, scrap genealogy và giao bù riêng." :
+                "Cần lệnh sản xuất và quyền xem xử lý NG linh kiện.";
+            if (canHandleNg && _ngBadge.Tooltip.Length > 0) ngTip += "\n" + _ngBadge.Tooltip;
+            _flowMap.SetNode("ngreturn", canHandleNg ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canHandleNg, ngTip);
+            _flowMap.SetNodeAlert("ngreturn", canHandleNg ? _ngBadge.Text : string.Empty, NgBadgeColor(_ngBadge.Level));
             MapNode("start", _cmdStart, live && s >= 20, false);
             MapNode("pause", _cmdPause, false, s == 30);
             MapNode("resume", _cmdResume, false, false);
@@ -393,7 +506,7 @@ namespace PCTP.Modules.MesPlanning.UI
         // ---------------------------------------------------------------- Tab 1: Lệnh và LOT
         private XtraTabPage BuildOrderTab()
         {
-            var page = new XtraTabPage { Text = "LỆNH & DANH SÁCH FIRM" };
+            var page = new XtraTabPage { Text = "LỆNH && DANH SÁCH FIRM" };
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -424,6 +537,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _cmdClose = NewCmd(_orderCmds, bar, "CLOSE LỆNH", "images/actions/cancel_16x16.png",
                 (s, e) => TransitionOrder(50, "Đóng lệnh? Sau khi đóng chỉ còn xem lịch sử và in lại tem."),
                 Can("APPROVE"), null, "Đóng lệnh sau khi đối soát vật tư, tem, NG và nhập kho.");
+            _cmdCancel = NewCmd(_orderCmds, bar, "HỦY LỆNH", "images/actions/cancel_16x16.png",
+                (s, e) => TransitionOrder(900, null, true), Can("CANCEL"), Color.FromArgb(250, 228, 224),
+                "Hủy lệnh chưa chạy (Mới tạo / Đã phát hành). Bắt buộc nhập lý do.");
             AddSeparator(bar);
             _cmdHistory = NewCmd(_orderCmds, bar, "LỊCH SỬ LỆNH", "images/history/history_16x16.png",
                 (s, e) => OpenTimeline("ORDER", _orderId), true, null, "Xem lịch sử workflow của lệnh.");
@@ -529,6 +645,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 Row("ProductionLotId", _operationLotId),
                 Row("OperationNo", _operationNo),
                 Row("RoutingStepId (workflow)", _routingStepId));
+            // 3 dòng x 38px + padding: đặt chiều cao tối thiểu để dòng RoutingStepId không bị nút bên dưới che.
+            aFields.Dock = DockStyle.Top;
+            aFields.AutoSize = true;
+            aFields.MinimumSize = new Size(0, 3 * 38 + 8);
             var aBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, aBar, "TẢI ROUTING THEO LOT", "images/actions/refresh_16x16.png", LoadRoutingClick, true, null,
                 "Tải danh sách công đoạn của LOT, sau đó chọn công đoạn cần thao tác.");
@@ -623,8 +743,8 @@ namespace PCTP.Modules.MesPlanning.UI
             cPanel.Controls.Add(_labels, 0, 1);
             cPanel.Controls.Add(cBottom, 0, 2);
 
-            root.Controls.Add(Group("Chọn LOT & công đoạn", aPanel), 0, 0);
-            root.Controls.Add(Group("Điều khiển công đoạn & sản lượng", bPanel), 1, 0);
+            root.Controls.Add(Group("Chọn LOT && công đoạn", aPanel), 0, 0);
+            root.Controls.Add(Group("Điều khiển công đoạn && sản lượng", bPanel), 1, 0);
             var labelGroup = Group("Tem công đoạn", cPanel);
             root.Controls.Add(labelGroup, 0, 1);
             root.SetColumnSpan(labelGroup, 2);
@@ -635,7 +755,7 @@ namespace PCTP.Modules.MesPlanning.UI
         // ---------------------------------------------------------------- Tab 3: Tiêu hao linh kiện
         private XtraTabPage BuildConsumeTab()
         {
-            var page = new XtraTabPage { Text = "Tiêu hao LOT linh kiện" };
+            var page = new XtraTabPage { Text = "Tiêu hao thùng linh kiện" };
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8) };
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
@@ -646,34 +766,65 @@ namespace PCTP.Modules.MesPlanning.UI
             var topBar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, topBar, "TẢI LINH KIỆN THEO LỆNH", "images/actions/refresh_16x16.png", LoadMaterialsClick, true, null,
                 "Tải danh sách linh kiện theo BOM của lệnh đang chọn ở tab Lệnh và LOT.");
+            NewCmd(null, topBar, "YÊU CẦU / CẤP BÙ LINH KIỆN", "images/actions/add_16x16.png", CreateComponentRequestClick, Can("CREATE"),
+                Color.FromArgb(255, 236, 200),
+                "Sản xuất gửi yêu cầu hoặc cấp bù. Hệ thống tính thiếu hụt sau tồn WIP và các yêu cầu đang mở.");
+            NewCmd(null, topBar, "XỬ LÝ LINH KIỆN NG", "images/actions/warning_16x16.png", OpenComponentNgReturnClick,
+                UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
+                UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"),
+                Color.FromArgb(255, 226, 214),
+                "Mở phiếu xử lý NG linh kiện: quarantine WIP→PART, scrap genealogy hoặc tạo request giao bù riêng.");
             _materials.Dock = DockStyle.Fill;
             _materials.MainView = _materialView;
             _materials.ViewCollection.Add(_materialView);
             ConfigureGrid(_materialView);
+            _materialView.RowStyle += MaterialView_RowStyle;
             _materialView.FocusedRowChanged += (s, e) =>
             {
                 var row = _materialView.GetFocusedDataRow();
-                if (row != null) _materialLineId.Text = Convert.ToString(row["ProductionOrderMaterialId"]);
+                if (row != null)
+                {
+                    _materialLineId.Text = Convert.ToString(row["ProductionOrderMaterialId"]);
+                    _materialVirtualInfo.Text = MaterialVirtualInfo(row);
+                }
             };
             top.Controls.Add(topBar, 0, 0);
             top.Controls.Add(_materials, 0, 1);
 
             ReadOnly(_materialLineId, "Chọn dòng linh kiện trong danh sách");
+            ReadOnly(_materialVirtualInfo, "Linh kiện tiêu hao trực tiếp tại công đoạn của sản phẩm");
             _consumeProductionLotId.Properties.NullValuePrompt = "ProductionLotId";
             _consumeProductionLotId.Properties.NullValuePromptShowForEmptyValue = true;
-            _componentLotId.Properties.NullValuePrompt = "Quét QR LOT linh kiện (FVN1|LOT)";
+            _componentLotId.Properties.NullValuePrompt = "Quét QR thùng linh kiện FVN-HU";
             _componentLotId.Properties.NullValuePromptShowForEmptyValue = true;
-            Slot(_consumeSlot, "Slot chứa LOT linh kiện (PART hoặc WIP). Bắt buộc.");
+            // Keep one idempotency key while retrying the same scan after a timeout.
+            // Any edited input starts a new consumption attempt.
+            _componentLotId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _componentLotId.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    ConsumeClick(s, e);
+                }
+            };
+            _consumeQty.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _consumeSlot.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _materialLineId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            _consumeProductionLotId.EditValueChanged += (s, e) => _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
+            Slot(_consumeSlot, "Slot thực tế chứa thùng tại khu vực 30-WIP. Bắt buộc.");
             Numeric(_consumeQty, "Số lượng tiêu hao thực tế");
             var fields = FormRows(
                 Row("ProductionOrderMaterialId", _materialLineId),
+                Row("Công đoạn ảo (VIRTUAL)", _materialVirtualInfo),
                 Row("ProductionLotId", _consumeProductionLotId),
-                Row("Quét QR LOT linh kiện", _componentLotId),
-                Row("FromSlotId (PART hoặc WIP)", _consumeSlot),
+                Row("Quét QR thùng linh kiện", _componentLotId),
+                Row("Slot nguồn 30-WIP", _consumeSlot),
                 Row("Số lượng tiêu hao", _consumeQty));
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
             NewCmd(null, bar, "GHI NHẬN TIÊU HAO + GENEALOGY", "images/actions/apply_16x16.png", ConsumeClick, Can("CONFIRM"),
-                Color.FromArgb(214, 230, 250), "Ghi nhận tiêu hao LOT linh kiện và liên kết genealogy thực tế.");
+                Color.FromArgb(214, 230, 250), "Quét QR từng thùng, ghi số lượng tiêu hao thực tế và liên kết genealogy theo lệnh sản xuất.");
             var inner = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
             inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             inner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -843,8 +994,27 @@ namespace PCTP.Modules.MesPlanning.UI
         //  STATE (ORDER / OPERATION)
         // =====================================================================================================
 
+        /// <summary>Hiện mã + tên sản phẩm của dòng kế hoạch đang chọn (lấy từ danh sách FIRM đã tải).</summary>
+        private void RefreshProductText()
+        {
+            _productText.Text = string.Empty;
+            long planLine;
+            if (!long.TryParse(_planLineId.Text.Trim(), out planLine) || planLine <= 0) return;
+            var table = _work.DataSource as DataTable;
+            if (table == null || !table.Columns.Contains("ProductionPlanLineId") || !table.Columns.Contains("ProductPartNo")) return;
+            foreach (DataRow r in table.Rows)
+            {
+                if (r["ProductionPlanLineId"] == DBNull.Value || Convert.ToInt64(r["ProductionPlanLineId"]) != planLine) continue;
+                string no = Convert.ToString(r["ProductPartNo"]);
+                string desc = table.Columns.Contains("ProductDescription") ? Convert.ToString(r["ProductDescription"]) : string.Empty;
+                _productText.Text = desc.Length == 0 ? no : no + " - " + desc;
+                return;
+            }
+        }
+
         private void RefreshOrderState()
         {
+            RefreshProductText();
             _orderStatus = -1;
             long id;
             if (long.TryParse(_orderId.Text.Trim(), out id) && id > 0)
@@ -874,6 +1044,7 @@ namespace PCTP.Modules.MesPlanning.UI
             SetCmd(_cmdResume, hasOrder && s == 30, hasOrder ? "Chỉ resume được lệnh đang tạm dừng." : needOrder);
             SetCmd(_cmdComplete, hasOrder && s == 20, hasOrder ? "Chỉ complete được lệnh đang sản xuất." : needOrder);
             SetCmd(_cmdClose, hasOrder && s == 40, hasOrder ? "Chỉ close được lệnh đã hoàn thành." : needOrder);
+            SetCmd(_cmdCancel, hasOrder && (s == 0 || s == 10), hasOrder ? "Chỉ hủy được lệnh Mới tạo hoặc Đã phát hành (chưa chạy)." : needOrder);
             SetCmd(_cmdHistory, hasOrder, needOrder);
 
             // Badge
@@ -1037,6 +1208,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             finally { _syncing = false; }
             SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
+            RefreshNgBadge();
         }
 
         private void ConfigureWorkColumns()
@@ -1107,6 +1279,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             finally { _syncing = false; }
             RefreshOrderState();
+            RefreshNgBadge();
         }
 
         private static string Str(DataRow row, string column)
@@ -1381,40 +1554,142 @@ namespace PCTP.Modules.MesPlanning.UI
             });
         }
 
+        // Dòng vật tư của lệnh có thể thuộc một bán thành phẩm VIRTUAL (migration 190): linh kiện được bung từ BOM của
+        // BTP ảo, tiêu hao ghi nhận tại công đoạn BTP ảo, không có tồn WIP của BTP. Hai cột chỉ có sau migration 190.
+        private static string MaterialVirtualInfo(DataRow row)
+        {
+            if (row == null || !row.Table.Columns.Contains("VirtualParentPartNo")) return string.Empty;
+            string parent = Convert.ToString(row["VirtualParentPartNo"]);
+            if (string.IsNullOrWhiteSpace(parent)) return string.Empty;
+            string op = row.Table.Columns.Contains("VirtualOperationNo") ? Convert.ToString(row["VirtualOperationNo"]) : string.Empty;
+            return "Tiêu hao tại công đoạn ảo của BTP " + parent +
+                (string.IsNullOrWhiteSpace(op) ? string.Empty : " (CĐ " + op + ")");
+        }
+
+        private void ConfigureMaterialColumns()
+        {
+            var cols = _materialView.Columns;
+            if (cols.Count == 0) return;
+            SetMaterialColumn("ProductionOrderMaterialId", "Mã dòng", 0);
+            SetMaterialColumn("ComponentPartNo", "Mã linh kiện", 1);
+            SetMaterialColumn("RequiredQty", "SL cần", 2);
+            SetMaterialColumn("UomCode", "ĐVT", 3);
+            SetMaterialColumn("OperationNo", "CĐ theo BOM", 4);
+            SetMaterialColumn("VirtualParentPartNo", "BTP ảo (VIRTUAL)", 5);
+            SetMaterialColumn("VirtualOperationNo", "CĐ của BTP ảo", 6);
+            SetMaterialColumn("IsBackflush", "Backflush", 7);
+            // Cơ sở dữ liệu chưa áp dụng migration 190: không có hai cột này, lưới vẫn hiển thị như cũ.
+        }
+
+        private void SetMaterialColumn(string field, string caption, int index)
+        {
+            var column = _materialView.Columns[field];
+            if (column == null) return;
+            column.Caption = caption;
+            column.VisibleIndex = index;
+        }
+
+        private void MaterialView_RowStyle(object sender, RowStyleEventArgs e)
+        {
+            if (e.RowHandle < 0 || _materialView.Columns["VirtualParentPartNo"] == null) return;
+            string parent = Convert.ToString(_materialView.GetRowCellValue(e.RowHandle, "VirtualParentPartNo"));
+            if (string.IsNullOrWhiteSpace(parent)) return;
+            e.Appearance.BackColor = Color.FromArgb(232, 240, 253);
+            e.Appearance.Options.UseBackColor = true;
+        }
+
         private void LoadMaterialsClick(object sender, EventArgs e)
         {
             Run(() =>
             {
+                _materialVirtualInfo.Text = string.Empty;
                 _materials.DataSource = _service.GetOrderMaterials(LongValue(_orderId, "ProductionOrderId"));
+                ConfigureMaterialColumns();
                 _materialView.BestFitColumns();
                 return "Đã tải danh sách linh kiện theo BOM của lệnh sản xuất.";
             });
+        }
+
+        private void CreateComponentRequestClick(object sender, EventArgs e)
+        {
+            Run(() =>
+            {
+                long orderId = LongValue(_orderId, "ProductionOrderId");
+                DataTable review = _service.OpenComponentDemandReviewForOrder(orderId,
+                    "Điều hành sản xuất rà soát yêu cầu/cấp bù linh kiện từ lệnh " + orderId + ".");
+                if (review == null || review.Rows.Count == 0)
+                    throw new InvalidOperationException("Không có dòng nhu cầu cần rà soát.");
+                string siteCode = Convert.ToString(review.Rows[0]["SiteCode"]);
+                using (var dialog = new FormComponentDemandReviewDialog(siteCode, review, MesComponentRequestComposition.Create()))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                        return "Đã đóng màn hình rà soát. Chưa gửi ComponentRequest sang kho.";
+                    return dialog.ResultMessage;
+                }
+            });
+        }
+
+        private void OpenComponentNgReturnClick(object sender, EventArgs e)
+        {
+            try
+            {
+                string site = ResolveSite();
+                if (string.IsNullOrWhiteSpace(site))
+                    throw new InvalidOperationException("Không xác định được Site trong phạm vi tài khoản.");
+                long planLine;
+                long? planLineId = long.TryParse(_planLineId.Text.Trim(), out planLine) && planLine > 0
+                    ? (long?)planLine : null;
+                long orderId, lotId;
+                long? orderCtx = long.TryParse(_orderId.Text.Trim(), out orderId) && orderId > 0 ? (long?)orderId : null;
+                long? lotCtx = long.TryParse(_lotId.Text.Trim(), out lotId) && lotId > 0 ? (long?)lotId : null;
+                using (var form = new FormComponentNgReturnConsole(site, planLineId, null, orderCtx, lotCtx))
+                    form.ShowDialog(this);
+                RefreshNgBadge();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void ConsumeClick(object sender, EventArgs e)
         {
             Run(() =>
             {
-                _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
+                DataTable result = _service.ConsumeMaterialByQr(LongValue(_materialLineId, "ProductionOrderMaterialId"),
                     LongValue(_consumeProductionLotId, "ProductionLotId"), _componentLotId.Text,
                     Convert.ToInt32(LongValue(_consumeSlot, "FromSlotId")),
-                    DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName);
+                    DecimalValue(_consumeQty, "Số lượng tiêu hao", false), Environment.UserName, _consumeIdempotencyKey);
+                _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
                 _componentLotId.Text = string.Empty;
                 _componentLotId.Focus();
-                return "Đã ghi nhận tiêu hao LOT và liên kết genealogy thực tế.";
+                if (result == null || result.Rows.Count == 0)
+                    throw new InvalidOperationException("Đã gửi tiêu hao nhưng không nhận được kết quả tồn thùng để đối chiếu.");
+                TryAutoCloseReplacements();
+                RefreshNgBadge();
+                return "Đã ghi nhận tiêu hao theo đúng thùng QR. Còn tại Slot này: " +
+                    (result.Columns.Contains("WipRemainingAtSlotQty") ? Convert.ToDecimal(result.Rows[0]["WipRemainingAtSlotQty"]).ToString("N3") : "?") +
+                    " | Tổng còn tại WIP: " +
+                    (result.Columns.Contains("WipRemainingQty") ? Convert.ToDecimal(result.Rows[0]["WipRemainingQty"]).ToString("N3") : "?");
             });
         }
 
-        private void TransitionOrder(int targetStatus, string confirmMessage)
+        private void TransitionOrder(int targetStatus, string confirmMessage, bool needsReason = false)
         {
             Run(() =>
             {
                 long id = LongValue(_orderId, "ProductionOrderId");
                 if (confirmMessage != null && !Confirm(confirmMessage, "Điều hành sản xuất MES"))
                     return "Đã bỏ qua thao tác.";
+                string reason = "Điều hành từ form MES";
+                if (needsReason)
+                {
+                    reason = XtraInputBox.Show("Nhập lý do hủy lệnh (bắt buộc):", "Hủy lệnh " + _orderNo.Text.Trim(), string.Empty);
+                    if (string.IsNullOrWhiteSpace(reason)) return "Đã bỏ qua thao tác.";
+                    reason = reason.Trim();
+                }
                 int current = _workflow.GetCurrentStatus("ORDER", id);
-                _workflow.TransitionOrder(id, current, targetStatus, AuthorizationGuard.ActorCode,
-                    "Điều hành từ form MES");
+                _workflow.TransitionOrder(id, current, targetStatus, AuthorizationGuard.ActorCode, reason);
                 RefreshOrderState();
                 LoadWorklist();
                 return "Lệnh " + id + ": " + ProductionOrderStatus.Text(current) + " → " + ProductionOrderStatus.Text(targetStatus) +

@@ -21,7 +21,9 @@ namespace PCTP.Modules.MesPlanning.UI
     {
         private string _site;
         private const string Function = "MES.PRODUCTION_LINE_SETUP";
-        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit();
+        // Form master theo Site: mọi lệnh gọi service truyền _site tường minh và quyền kiểm theo đúng Site đó,
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteLookupEdit _siteLookup = new FvnSiteLookupEdit { SyncActiveSite = false };
         private FvnConsoleScreenFrame _frame;
         private readonly ProductionLineSetupService _service;
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
@@ -34,6 +36,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly CheckEdit _onlyUnmapped = new CheckEdit { Text = "Chỉ chuyền chưa khai báo", Width = 190 };
         private SimpleButton _editButton;
         private SimpleButton _deactivateButton;
+        private SimpleButton _trackingButton;
         private bool CanConfigure { get { return UserSession.Current != null && UserSession.Current.HasPermission("MES.PRODUCTION_LINE_SETUP", "CREATE"); } }
 
         public FormProductionLineSetup(string siteCode)
@@ -77,11 +80,14 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_deactivateButton, "NGỪNG DÙNG", 120, (s, e) => DeactivateFocused(), CanConfigure);
             _editButton.ToolTip = CanConfigure ? "Khai báo / sửa mapping IFS → LOT" : "Bạn chỉ có quyền xem; cần MES.PRODUCTION_LINE_SETUP / CREATE.";
             _deactivateButton.ToolTip = _editButton.ToolTip;
+            _trackingButton = new SimpleButton();
+            FvnConsoleScreen.StyleButton(_trackingButton, "TRACKED / VIRTUAL…", 160, (s, e) => OpenTrackingPolicy(), CanConfigure);
+            _trackingButton.ToolTip = "Thiết lập bán thành phẩm được theo dõi LOT hay bung BOM ảo theo Site / Chuyền / Công đoạn / Mã.";
             _onlyUnmapped.CheckedChanged += (s, e) => Reload();
             _onlyUnmapped.Margin = new Padding(8, 4, 0, 0);
 
             var filter = FvnConsoleScreen.CreateFilterCard(
-                FvnConsoleScreen.Caption("Site"), _siteLookup, reload, _editButton, _deactivateButton, _onlyUnmapped);
+                FvnConsoleScreen.Caption("Site"), _siteLookup, reload, _editButton, _deactivateButton, _trackingButton, _onlyUnmapped);
 
             _flow.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
             var gridCard = new FvnCardPanel { Dock = DockStyle.Fill, Padding = new Padding(1) };
@@ -97,6 +103,15 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_siteLookup.SiteCount == 0)
                 SetStatus(string.IsNullOrEmpty(_siteLookup.LastError)
                     ? "Không tìm thấy Site trong phạm vi được cấp cho tài khoản." : _siteLookup.LastError, true);
+        }
+
+        private void OpenTrackingPolicy()
+        {
+            try
+            {
+                using (var form = new FormProductionPartTrackingPolicy(_site)) form.ShowDialog(this);
+            }
+            catch (Exception ex) { Fail("Mở chính sách TRACKED/VIRTUAL", ex); }
         }
 
         private void SetStatus(string text, bool error)

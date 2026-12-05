@@ -138,9 +138,38 @@ namespace PCTP.Shared.Common
             get { lock (Gate) return _current; }
         }
 
-        public static void Set(string siteCode)
+        /// <summary>
+        /// Chốt chặn đổi Site (Shell đăng ký): nhận (Site hiện tại, Site đích, nguồn gây đổi) và trả false để TỪ CHỐI đổi.
+        /// Chỉ được hỏi khi đang có Site làm việc và đổi sang một Site khác (đặt lần đầu và <see cref="Clear"/> không qua chốt).
+        /// Mọi đường đổi Site đều đi qua <see cref="Set(string, object)"/> nên mọi màn hình đang mở được bảo vệ như nhau:
+        /// màn nghiệp vụ mở dưới Site cũ không bị ghi nhầm sang Site mới. Chốt chạy ĐỒNG BỘ trên luồng gọi Set.
+        /// </summary>
+        public static Func<string, string, object, bool> ChangeGuard { get; set; }
+
+        [ThreadStatic] private static int _guardDepth;
+
+        /// <summary>Đặt Site làm việc. Trả về false (Site giữ nguyên) nếu <see cref="ChangeGuard"/> từ chối.</summary>
+        public static bool Set(string siteCode) { return Set(siteCode, null); }
+
+        /// <param name="source">Điều khiển/màn hình gây ra việc đổi (ví dụ ô chọn Site); chốt chặn không buộc đóng chính màn hình này.</param>
+        public static bool Set(string siteCode, object source)
         {
             string value = string.IsNullOrWhiteSpace(siteCode) ? null : siteCode.Trim();
+            string before;
+            lock (Gate) before = _current;
+            if (string.Equals(before, value, StringComparison.OrdinalIgnoreCase)) return true;
+
+            Func<string, string, object, bool> guard = ChangeGuard;
+            if (guard != null && before != null && value != null && _guardDepth == 0)
+            {
+                _guardDepth++;
+                try
+                {
+                    if (!guard(before, value, source)) return false;
+                }
+                finally { _guardDepth--; }
+            }
+
             bool changed;
             lock (Gate)
             {
@@ -152,9 +181,10 @@ namespace PCTP.Shared.Common
                 EventHandler handler = Changed;
                 if (handler != null) handler(null, EventArgs.Empty);
             }
+            return true;
         }
 
-        public static void Clear() { Set(null); }
+        public static void Clear() { Set(null, null); }
 
         /// <summary>Site làm việc hiện tại; chưa có thì hỏi một lần qua <see cref="Resolver"/>. Null khi không xác định được.</summary>
         public static string Resolve(string functionCode)

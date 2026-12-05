@@ -45,41 +45,149 @@ namespace PCTP.Presentation.Presenters
             _c = context; _v = _c.PhieuView; var v = _v;
             v.FormLoaded += OnFormLoaded; v.DateChanged += OnDateChanged; v.GioXuatChanged += OnGioXuatChanged; v.TabChanged += OnTabChanged; v.CapNhapKhoClicked += OnCapNhapKho; v.InPhieuClicked += OnInPhieu; v.InGhepLotClicked += OnInGhepLot; v.InTachLotClicked += OnInTachLot; v.KiemTraGhepLotClicked += OnKiemTraGhepLot; v.KiemTraMaNGClicked += OnKiemTraMaNG; v.HoanThanhClicked += OnHoanThanh; v.LoaiPhieuChanged += OnLoaiPhieuChanged; v.ChonLotThuCongClicked += OnChonLotThuCong; v.XemHangThieuCaNgayClicked += OnXemHangThieuCaNgay; v.LayLaiLotNoClicked += OnLayLaiLotNo; v.CapNhapTTPHIEUClicked += OnCapNhapTTPHIEU; v.NoteEdited += OnNoteEdited; v.DeliverySessionViewRequested += OnDeliverySessionViewRequested;
             _c.Bus.Subscribe<PhieuLoadedEvent>(OnPhieuLoaded); _c.Bus.Subscribe<KhoUpdatedEvent>(OnKhoUpdated); _c.Bus.Subscribe<TinhTongCompletedEvent>(OnTinhTongCompleted);
+            _c.OpenDeliverySessionExecution = () => OnDeliverySessionViewRequested(this, EventArgs.Empty);
+            _c.ResolveDeliveryExecutionSession = ResolveExecutionSession;
+        }
+        /// <summary>
+        /// Session to scan into: the active execution session, or one the user picks for the current date + MP/SP.
+        /// Shared by the modal execution form and the old DOC QRCODE screen. Null when cancelled / mismatched.
+        /// </summary>
+        private DeliverySessionContext ResolveExecutionSession()
+        {
+            bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
+            string mode = isSp ? "SP" : "MP";
+            if (_c.ActiveDeliveryExecutionSession == null && _c.ActiveDeliverySessionView != null)
+                _c.ActiveDeliveryExecutionSession = _c.ActiveDeliverySessionView;
+            DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
+            if (execution != null && (execution.SessionDate.Date != _v.SelectedDate.Date
+                || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase)))
+            {
+                // A changed date/category must not keep forcing an old session.
+                _c.ActiveDeliveryExecutionSession = null;
+                execution = null;
+            }
+            DataTable executionSessions = null;
+            if (execution != null)
+            {
+                // Kiểm tra lại với DB: phiên còn OPEN/PREPARING và đúng giờ giao đang chọn.
+                // Đổi giờ A -> B (hoặc phiên đã xác nhận/hủy ở máy khác) thì không được dùng lại phiên cũ.
+                executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                if (!IsSessionOpenForCurrentHour(executionSessions, execution.DeliverySessionId, isSp))
+                {
+                    _c.ActiveDeliveryExecutionSession = null;
+                    execution = null;
+                }
+            }
+            if (execution == null)
+            {
+                if (executionSessions == null)
+                    executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
+                // Tự gắn khi chỉ có đúng một session khớp ngày + MP/SP + giờ; chỉ hỏi chọn khi mơ hồ.
+                var executionSelection = SelectExecutionSession(executionSessions, isSp);
+                if (executionSelection == null) return null;
+                execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
+                    executionSelection.SiteCode, executionSelection.CustomerNo,
+                    executionSelection.DeliveryMode, executionSelection.SessionDate);
+                _c.ActiveDeliveryExecutionSession = execution;
+                _c.IsMesSessionExecutionMode = true;
+            }
+            if (execution.SessionDate.Date != _v.SelectedDate.Date
+                || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
+            {
+                _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
+                return null;
+            }
+            _c.IsMesSessionExecutionMode = true;
+            return execution;
+        }
+        /// <summary>
+        /// Chọn session để đọc QR, không hiện hộp chọn trong trường hợp bình thường: lấy session OPEN/PREPARING
+        /// khớp ngày + MP/SP + giờ giao đang chọn (SP / LoadTheoNgay: cả ngày). Nhiều session cùng giờ (do tải lại phiếu)
+        /// thì ưu tiên session PREPARING (đã có tem), nếu không thì session mới nhất.
+        /// Không có session khớp giờ: báo tải lại phiếu của giờ đó (không liệt kê session giờ khác).
+        /// </summary>
+        private DeliverySessionSelection SelectExecutionSession(DataTable sessions, bool isSp)
+        {
+            if (sessions == null || sessions.Rows.Count == 0)
+                return _v.PromptDeliverySession(sessions);   // chỉ hiện thông báo "không có session"
+
+            string wantHour = ExpectedSessionHour(isSp);
+            DataRow best = null;
+            foreach (DataRow row in sessions.Rows)             // proc trả mới nhất trước
+            {
+                if (!string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) continue;
+                if (best == null) { best = row; continue; }
+                bool bestPreparing = string.Equals(Convert.ToString(best["SessionStatus"]), "PREPARING", StringComparison.OrdinalIgnoreCase);
+                bool rowPreparing = string.Equals(Convert.ToString(row["SessionStatus"]), "PREPARING", StringComparison.OrdinalIgnoreCase);
+                if (!bestPreparing && rowPreparing) best = row;
+            }
+            if (best == null)
+            {
+                var seen = new List<string>();
+                foreach (DataRow r in sessions.Rows)
+                    seen.Add(Convert.ToString(r["DeliverySessionId"]).Substring(0, 8) + "/giờ=" + SessionRowHour(sessions, r));
+                _v.ShowWarning("Chưa có MES session cho ngày / giờ giao đang chọn (cần giờ='" + wantHour + "'; đang mở: "
+                    + (seen.Count == 0 ? "không có" : string.Join(", ", seen)) + "). "
+                    + "Session được tạo khi tải phiếu của giờ này; nếu giờ này không có đơn hàng, "
+                    + "hoặc tải phiếu báo lỗi mapping/profile, thì sẽ không có session. "
+                    + "Kiểm tra lại giờ giao rồi bấm DOC QRCODE.");
+                return null;
+            }
+            try
+            {
+                return new DeliverySessionSelection(
+                    Guid.Parse(Convert.ToString(best["DeliverySessionId"])),
+                    Convert.ToString(best["SiteCode"]), Convert.ToString(best["CustomerNo"]),
+                    Convert.ToDateTime(best["SessionDate"]), Convert.ToString(best["DeliveryMode"]));
+            }
+            catch (Exception)
+            {
+                return _v.PromptDeliverySession(sessions);   // dữ liệu dòng không đọc được: chọn thủ công
+            }
+        }
+        /// <summary>Giờ giao của session: rỗng với SP hoặc khi nạp theo ngày, ngược lại là giờ đang chọn trên phiếu.</summary>
+        private string ExpectedSessionHour(bool isSp)
+        {
+            return isSp || _c.Cfg.Delivery.LoadTheoNgay
+                ? string.Empty
+                : NormalizeSessionHour(_c.GioXuatHienTai == null ? null : _c.GioXuatHienTai.Ma);
+        }
+        private static string SessionRowHour(DataTable sessions, DataRow row)
+        {
+            return sessions.Columns.Contains("DeliveryHour")
+                ? NormalizeSessionHour(Convert.ToString(row["DeliveryHour"])) : string.Empty;
+        }
+        private bool IsSessionOpenForCurrentHour(DataTable sessions, Guid sessionId, bool isSp)
+        {
+            if (sessions == null || !sessions.Columns.Contains("DeliverySessionId")) return false;
+            string wantHour = ExpectedSessionHour(isSp);
+            foreach (DataRow row in sessions.Rows)
+            {
+                Guid id;
+                if (!Guid.TryParse(Convert.ToString(row["DeliverySessionId"]), out id) || id != sessionId) continue;
+                if (string.Equals(SessionRowHour(sessions, row), wantHour, StringComparison.OrdinalIgnoreCase)) return true;
+                // Session đang hiển thị trên lưới được sinh đúng ngữ cảnh hiện tại (đổi ngày/giờ/loại/nhà máy
+                // đã làm nó bị bỏ): vẫn dùng, không bắt giờ lưu trong DB trùng từng ký tự với giờ trên UI.
+                return !_c.IsDeliverySessionBindingStale();
+            }
+            return false;   // không còn OPEN/PREPARING (đã xác nhận / hủy / hết hạn)
+        }
+        private static string NormalizeSessionHour(string hour)
+        {
+            return (hour ?? string.Empty).Replace("'", string.Empty).Trim();
         }
         private void OnDeliverySessionViewRequested(object sender, EventArgs e)
         {
             bool isSp = _c.Cfg.Delivery.CoConfigSP && _v.IsLoaiSP;
             string mode = isSp ? "SP" : "MP";
-            if (_c.IsBanQR)
+            // A QR-capable machine that just loaded a MES session (IsBanQR is still false before the
+            // first scan) enters the execution form too; it must not toggle back to the legacy loader.
+            if (_c.IsBanQR || (_c.IsMayBanQR && _c.ActiveDeliverySessionView != null))
             {
                 // QR station opens the persisted execution form. It does not
                 // route scan/confirm through legacy DOCQR/TMP or CapNhapKho.
-                DeliverySessionContext execution = _c.ActiveDeliveryExecutionSession;
-                if (execution != null && (execution.SessionDate.Date != _v.SelectedDate.Date
-                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase)))
-                {
-                    // A changed date/category must not keep forcing an old session.
-                    _c.ActiveDeliveryExecutionSession = null;
-                    execution = null;
-                }
-                if (execution == null)
-                {
-                    DataTable executionSessions = _c.PhieuSvc.ListDeliverySessions(_v.SelectedDate.Date, mode);
-                    var executionSelection = _v.PromptDeliverySession(executionSessions);
-                    if (executionSelection == null) return;
-                    execution = new DeliverySessionContext(executionSelection.DeliverySessionId,
-                        executionSelection.SiteCode, executionSelection.CustomerNo,
-                        executionSelection.DeliveryMode, executionSelection.SessionDate);
-                    _c.ActiveDeliveryExecutionSession = execution;
-                    _c.IsMesSessionExecutionMode = true;
-                }
-                if (execution.SessionDate.Date != _v.SelectedDate.Date
-                    || !string.Equals(execution.DeliveryMode, mode, StringComparison.OrdinalIgnoreCase))
-                {
-                    _v.ShowWarning("MES session khác ngày hoặc MP/SP hiện tại. Chọn đúng session trước khi scan.");
-                    return;
-                }
-                _c.IsMesSessionExecutionMode = true;
+                DeliverySessionContext execution = ResolveExecutionSession();
+                if (execution == null) return;
                 DialogResult executionResult = _v.ShowDeliverySessionExecution(_c.PhieuSvc, execution);
                 if (executionResult == DialogResult.OK)
                     _c.ActiveDeliveryExecutionSession = null; // confirmed; next open lists only OPEN/PREPARING
@@ -122,6 +230,7 @@ namespace PCTP.Presentation.Presenters
                 selection.SessionDate);
 
             _c.ActiveDeliverySessionView = session;
+            _c.CaptureSessionViewScope();   // session chọn tay gắn với ngày/giờ/loại đang hiển thị
             _c.RunWithLoading(() =>
             {
                 try
@@ -177,7 +286,7 @@ namespace PCTP.Presentation.Presenters
             // bằng một context mới khi đang có DOCQRCODE.
             if (_c.IsBanQR) return;
 
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 if (_c.Cfg.Delivery.CoGear) _c.LoadGioXuatYMVN();
                 if (_c.GioXuatHienTai.Ma == "#")
@@ -200,7 +309,7 @@ namespace PCTP.Presentation.Presenters
             if (!_c.Cfg.Delivery.CoNhieuNhaMay) return;
 
             int selectedTab = _v.SelectedTabAddNM;
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 _c.AddNM = selectedTab;
 
@@ -225,7 +334,7 @@ namespace PCTP.Presentation.Presenters
             if (_c.IsBanQR) return;
 
             _c.UpdateGioXuat(_v.CurrentGioXuat);
-            _c.RunWithLoading(() =>
+            _c.RunWithLoadingLatest(() =>
             {
                 if (_c.Cfg.Delivery.CoGear)
                 {
@@ -319,11 +428,67 @@ namespace PCTP.Presentation.Presenters
             }, "Đang khởi tạo biểu mẫu in...");
             if (showReport != null) showReport();
         }
-        private void OnInGhepLot(object sender, EventArgs e) { var selectedRows = _v.GetSelectedGhepLotRows(); DataTable reportData = null; _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Any() ? selectedRows : null, Environment.MachineName), "Đang tổng hợp dữ liệu ghép LOT..."); if (reportData != null) new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog(); }
+        private void OnInGhepLot(object sender, EventArgs e)
+        {
+            var selectedRows = _v.GetSelectedGhepLotRows().ToList();   // generator: đọc lưới đúng một lần
+            DeliverySessionContext session = _c.IsDeliverySessionBound
+                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+            // Session mode: bảng staging in khóa theo (máy + session) để 2 session cùng máy không đè dữ liệu của nhau
+            // và không in lại dữ liệu cũ của session khác. MachineName của bảng staging là nvarchar(50): 15 + 1 + 32 = 48.
+            string printKey = Environment.MachineName;
+            if (session != null)
+            {
+                if (selectedRows.Count == 0)
+                {
+                    _v.ShowInfo("Chọn (tích) các dòng LOT ghép cần in trong bảng THÔNG TIN LOT CẦN GHÉP trước.");
+                    return;
+                }
+                string machine = Environment.MachineName ?? string.Empty;
+                if (machine.Length > 15) machine = machine.Substring(0, 15);
+                printKey = machine + "#" + session.DeliverySessionId.ToString("N");
+            }
+            DataTable reportData = null;
+            bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Count > 0 ? selectedRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
+            if (!ok) return;
+            if (reportData == null || reportData.Rows.Count == 0)
+            {
+                _v.ShowInfo("Không có dữ liệu ghép LOT để in.");
+                return;
+            }
+            new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog();
+        }
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
-        private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() => { DataTable dt = _c.PhieuSvc.LoadGhepLot(); _c.UiContext.Post(_ => _v.BindGhepLot(dt), null); }, "Đang kiểm tra ghép LOT...");
+        private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
+        {
+            // Session mode: the legacy TMP/IFS tables are not populated, so derive ghép LOT from the session itself.
+            DeliverySessionContext session = _c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView;
+            bool sessionMode = _c.IsDeliverySessionBound && session != null;
+            DataTable dt = sessionMode
+                ? _c.PhieuSvc.LoadDeliverySessionGhepLot(session)
+                : _c.PhieuSvc.LoadGhepLot();
+            bool empty = dt == null || dt.Rows.Count == 0;
+            _c.UiContext.Post(_ =>
+            {
+                _v.BindGhepLot(dt ?? new DataTable());
+                if (empty)   // trước đây im lặng: người dùng không biết đã kiểm tra xong hay chưa chạy
+                    _v.ShowInfo(sessionMode
+                        ? "Không có dòng nào cần ghép LOT trong session này (chưa quét tem, hoặc mỗi dòng chỉ dùng 1 LOT)."
+                        : "Không có LOT cần ghép.");
+            }, null);
+        }, "Đang kiểm tra ghép LOT...");
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
-        private void OnHoanThanh(object sender, EventArgs e) => _c.RunWithLoadingSync(() =>
+        private void OnHoanThanh(object sender, EventArgs e)
+        {
+            // MES session mode: Hoàn Thành on the old DOC QRCODE screen = session Preflight + Confirm & Post.
+            // Runs outside the wait form so the confirmation dialog is not covered by it.
+            if (_c.IsMesSessionExecutionMode && _c.SessionDocQr != null && _c.SessionDocQr.IsActive)
+            {
+                _c.SessionDocQr.Complete();
+                return;
+            }
+            HoanThanhLegacy();
+        }
+        private void HoanThanhLegacy() => _c.RunWithLoadingSync(() =>
         {
             if (_c.IsMesSessionExecutionMode)
             {
@@ -812,6 +977,7 @@ namespace PCTP.Presentation.Presenters
                     && _c.PhieuSvc.LatestLoadedDeliverySession != null)
                 {
                     _c.ActiveDeliverySessionView = _c.PhieuSvc.LatestLoadedDeliverySession;
+                    _c.CaptureSessionViewScope();
                 }
 
                 bool sessionView = _c.ActiveDeliverySessionView != null;

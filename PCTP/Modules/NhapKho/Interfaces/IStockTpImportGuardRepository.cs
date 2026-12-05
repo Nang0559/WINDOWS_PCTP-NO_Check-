@@ -15,6 +15,12 @@ namespace PCTP.Modules.NhapKho.Repository
         bool ExistsImportedInHistory(string itemCode, string qrData);
 
         /// <summary>
+        /// Tem tổng đã được ghi nhận nhập trên MES ledger (PROD_RECEIPT / NHAP_TP) theo khoá tham chiếu
+        /// MaPhieu:SoPhieuTong chưa. Bền hơn SlotLot/StockHistory vì sổ cái là bất biến.
+        /// </summary>
+        bool ExistsReceiptInLedger(string receiveReferenceId);
+
+        /// <summary>
         /// Khoá ứng dụng (sp_getapplock, owner = Transaction) theo QR để 2 máy quét cùng 1 tem
         /// bị xếp hàng; máy đến sau sẽ thấy dữ liệu đã commit khi kiểm tra trùng.
         /// BẮT BUỘC gọi sau IUnitOfWork.Begin() và TRƯỚC khi kiểm tra trùng.

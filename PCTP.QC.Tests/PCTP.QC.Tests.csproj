@@ -15,10 +15,25 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+      <Compile Include="../PCTP/Modules/MesPlanning/ProductionPlanImportRow.cs" Link="Sut/ProductionPlanImportRow.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/WarehouseVoucherRules.cs" Link="WarehouseVoucherRules.source.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/204_MES_StocktakePartWipFg.sql" Link="204_MES_StocktakePartWipFg.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/205_MES_StocktakeHardening.sql" Link="205_MES_StocktakeHardening.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoCore/UI/FormMesStocktake.cs" Link="FormMesStocktake.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoCore/Repositories/MesStocktakeRepository.cs" Link="MesStocktakeRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="FormChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/196_MES_WarehouseComponentVoucher.sql" Link="196_MES_WarehouseComponentVoucher.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentNgFlowBadge.cs" Link="ComponentNgFlowBadge.source.cs" />
+    <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ComponentNgCompletionPolicy.cs" Link="ComponentNgCompletionPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLineResolver.cs" Link="DeliverySessionLineResolver.source.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanGridEnricher.cs" Link="DeliveryScanGridEnricher.source.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/176_MES_DeliveryScanThreeTierCustomerPart.sql" Link="176_MesDeliveryScanThreeTier.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionViewClient.cs" Link="DeliverySessionViewClient.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/DeliverySessionContext.cs" Link="DeliverySessionContext.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/LegacyDeliverySessionWriteGuard.cs" Link="LegacyDeliverySessionWriteGuard.source.cs" />
@@ -67,9 +82,24 @@
     <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.customer-picker.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.session-view.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionLoadCoordinator.cs" Link="DeliverySessionLoadCoordinator.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Services/DeliverySessionOrderAdapter.cs" Link="DeliverySessionOrderAdapter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs" Link="PhieuLoadService.session-load.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Presentation/Presenters/SessionDocQrWorkflow.cs" Link="SessionDocQrWorkflow.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Infrastructure/Repositories/SqlRepository.cs" Link="SqlRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/171_MES_GhepLotPrintProcedure.sql" Link="171_MES_GhepLotPrintProcedure.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/161_MES_DeliverySessionLifecycleHardening.sql" Link="161_MES_DeliverySessionLifecycleHardening.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/162_MES_DeliverySessionConfiguredLabelPairing.sql" Link="162_MES_DeliverySessionConfiguredLabelPairing.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/163_MES_DynamicLotNoLayoutFoundation.sql" Link="163_MES_DynamicLotNoLayoutFoundation.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/164_MES_DynamicProductionLotGeneratorAndWriters.sql" Link="164_MES_DynamicProductionLotGeneratorAndWriters.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/165_MES_LotNoLayoutLifecycleAndPermission.sql" Link="165_MES_LotNoLayoutLifecycleAndPermission.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/166_MES_RepairDynamicLotMigration164.sql" Link="166_MES_RepairDynamicLotMigration164.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/167_MES_RepairLotNoLayoutPreviewFormatCode.sql" Link="167_MES_RepairLotNoLayoutPreviewFormatCode.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/168_MES_LotLayoutPublishGuardAndLabelLot.sql" Link="168_MES_LotLayoutPublishGuardAndLabelLot.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/169_MES_LotLayoutHardeningRetireGateSeedDb57.sql" Link="169_MES_LotLayoutHardeningRetireGateSeedDb57.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/169_ROLLBACK.sql" Link="169_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Db57/DB57_LotNoLayoutLocalConfig.sql" Link="DB57_LotNoLayoutLocalConfig.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../.github/scripts/lot-layout-offset-patterns.ps1" Link="lot-layout-offset-patterns.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs" Link="DeliverySessionReadModelRepository.lifecycle.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionPickerForm.cs" Link="DeliverySessionPickerForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/DocQrPresenter.cs" Link="DocQrPresenter.session-execution.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -189,6 +219,18 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFlowCanvasControl.cs" Link="MesFlowCanvasControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/MesControls/FvnMesConsoleChromeControls.cs" Link="FvnMesConsoleChromeControls.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/MesProductionFlowMapControl.cs" Link="MesProductionFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentNgReturnConsole.cs" Link="FormComponentNgReturnConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/XuLyHangLoi/Services/QTChungService.cs" Link="QTChungService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/193_MES_ComponentNgFlowContextAndAutoClose.sql" Link="193_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRepository.cs" Link="ComponentBomTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineNode.cs" Link="TraceTimelineNode.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentDemandReviewDialog.cs" Link="FormComponentDemandReviewDialog.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/187_MES_ComponentDemandReviewAndTrackingPolicy.sql" Link="187_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/190_MES_OrderMaterialFromDemandExpansion.sql" Link="190_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/191_MES_ComponentDemandReviewVirtualParent.sql" Link="191_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/194_MES_ComponentDemandAccountingGroupClassification.sql" Link="194_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/195_MES_ComponentDemandReclassify.sql" Link="195_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFgFlowMapControl.cs" Link="MesFgFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgControlTower.cs" Link="FormMesFgControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgFlowConsole.cs" Link="FormMesFgFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -196,6 +238,27 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/088_MES_FinishedGoodsShippingFlow.sql" Link="088_FgFlow.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/089_IFS_CustomerSyncAndCustomerMap.sql" Link="089_IfsCustomer.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/097_IFS_SalesPartAndCrossReferenceSync.sql" Link="097_IfsSalesPart.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/173_IFS_ProductionLinePartSync.sql" Link="173_IfsProductionLinePart.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/174_IFS_ProductionLinePartMapHub.sql" Link="174_IfsProductionLinePartMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/175_MES_ProductionLinePartOverride.sql" Link="175_MesProductionLinePartOverride.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ProductionLinePartSetup.cs" Link="ProductionLinePartSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionLinePart.cs" Link="FormProductionLinePart.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/177_MES_SalesPartCrossRefOverride.sql" Link="177_MesSalesPartCrossRefOverride.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/179_MES_SalesPartOneCustomerCodeManyCatalog.sql" Link="179_MesSalesPartOneCustomerCodeManyCatalog.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/179_ROLLBACK.sql" Link="179_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/180_MES_SalesPartCrossRefAllowLiftsBlock.sql" Link="180_MesSalesPartCrossRefAllowLiftsBlock.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/180_ROLLBACK.sql" Link="180_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/181_MES_RepairFirmPlanProcedures.sql" Link="181_MesRepairFirmPlanProcedures.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/181_ROLLBACK.sql" Link="181_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/182_MES_PlanOrderStatusCheckAllowFirmPaused.sql" Link="182_MesPlanOrderStatusCheckAllowFirmPaused.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/182_ROLLBACK.sql" Link="182_ROLLBACK.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/036_MES_ProductionLifecycleWorkflow.sql" Link="036_MesProductionLifecycleWorkflow.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/178_MES_GearShiftFromBravo.sql" Link="178_MesGearShiftFromBravo.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/033_MES_ShiftPlanningBomDemandAndPartToWip.sql" Link="033_MesShiftPlanning.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ShiftGearSetup.cs" Link="ShiftGearSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormShiftGearSetup.cs" Link="FormShiftGearSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/SalesPartOverrideSetup.cs" Link="SalesPartOverrideSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/IfsSync/FormSalesPartManagement.cs" Link="FormSalesPartManagement.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/098_DeliveryPart_IfsCompare.sql" Link="098_DeliveryPartIfsCompare.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/090_IFS_MasterDataMapHub.sql" Link="090_IfsMasterMapHub.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/ISiteContext.cs" Link="ISiteContext.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -222,30 +285,34 @@
     <None Include="../PCTP/Shell/Widgets/WarehouseDashboardBar.cs" Link="WarehouseDashboardBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WmsWorklistBar.cs" Link="WmsWorklistBar.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Widgets/WmsFgHomePanel.cs" Link="WmsFgHomePanel.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/UI/ShellTheme.cs" Link="ShellTheme.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Widgets/WmsRoleInsightPanel.cs" Link="WmsRoleInsightPanel.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Widgets/MainAppDashboardController.cs" Link="MainAppDashboardController.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Main_APP.Designer.cs" Link="Main_APP.Designer.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/IfsSync/FormIfsSync.cs" Link="FormIfsSync.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/099_find_staging_duplicates.sql" Link="099_find_staging_duplicates.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/08_Security/087_MES_FgShippingTowerPermission.sql" Link="087_FgTower.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesComponentFlowMapControl.cs" Link="MesComponentFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/PCTP_InternalTransfer.sql" Link="PCTP_InternalTransfer.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_InternalTransfer.sql')" />
+    <None Include="../SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql" Link="PCTP_InternalTransfer.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql')" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/128_MES_InternalTransferSiteAreaWarehouse.sql" Link="Migration128.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP.QC.UI/Invoke-PctpLiveDataInventory.ps1" Link="Invoke-PctpLiveDataInventory.source.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP.QC.UI/Invoke-PctpLiveDataProfile.ps1" Link="Invoke-PctpLiveDataProfile.source.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP.QC.UI/PctpLiveData.Common.ps1" Link="PctpLiveData.Common.source.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../docs/SCHEMA_COVERAGE_EFFECTIVE.csv" Link="SCHEMA_COVERAGE_EFFECTIVE.csv" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" Link="Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" Link="Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LUU_PHIEU_RetireUnsafeLegacy.sql')" />
     <None Include="../SQL/Usp_Qrcode_Update_Stock2405.sql" Link="Usp_Qrcode_Update_Stock2405.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/Usp_Qrcode_Update_Stock_SP.sql" Link="Usp_Qrcode_Update_Stock_SP.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_Update_Stock_SP.sql')" />
-    <None Include="../SQL/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" Link="Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql')" />
-    <None Include="../SQL/Usp_Qrcode_Take_Lot2405.sql" Link="Usp_Qrcode_Take_Lot2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_Take_Lot2405.sql')" />
-    <None Include="../SQL/PCTP_QrReaderLock.sql" Link="PCTP_QrReaderLock.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_QrReaderLock.sql')" />
-    <None Include="../SQL/PCTP_QrReaderLock_MP_SP_Migration.sql" Link="PCTP_QrReaderLock_MP_SP_Migration.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_QrReaderLock_MP_SP_Migration.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Update_Stock_SP.sql" Link="Usp_Qrcode_Update_Stock_SP.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Update_Stock_SP.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" Link="Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_LOAD_PHIEU_DOCQR2405.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_Lot2405.sql" Link="Usp_Qrcode_Take_Lot2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_Lot2405.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/PCTP_QrReaderLock.sql" Link="PCTP_QrReaderLock.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/PCTP_QrReaderLock.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/PCTP_QrReaderLock_MP_SP_Migration.sql" Link="PCTP_QrReaderLock_MP_SP_Migration.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/PCTP_QrReaderLock_MP_SP_Migration.sql')" />
     <None Include="../PCTP/Presentation/Presenters/HVNPresenterContext.cs" Link="HVNPresenterContext.qrlock.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/CustomerQrLockService.cs" Link="CustomerQrLockService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/MachinePermissionService.cs" Link="MachinePermissionService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/QrReaderMachineService.cs" Link="QrReaderMachineService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Services/QrLockSummary.cs" Link="QrLockSummary.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/DocQrPresenter.cs" Link="DocQrPresenter.qrlock.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/Usp_Qrcode_Take_LotYMVN2405.sql" Link="Usp_Qrcode_Take_LotYMVN2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_Take_LotYMVN2405.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_LotYMVN2405.sql" Link="Usp_Qrcode_Take_LotYMVN2405.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_LotYMVN2405.sql')" />
     <None Include="../SQL/PCTPStockMovementGuard.sql" Link="PCTPStockMovementGuard.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTPStockMovementGuard.sql')" />
     <None Include="../SQL/PCTP_StockTpIdentityAudit.sql" Link="PCTP_StockTpIdentityAudit.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_StockTpIdentityAudit.sql')" />
     <None Include="../SQL/PCTP_EnforceUniqueStockTpLot.sql" Link="PCTP_EnforceUniqueStockTpLot.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_EnforceUniqueStockTpLot.sql')" />
@@ -257,7 +324,20 @@
     <None Include="../PCTP/Modules/KhoVatLy/NhapTpModuleFactory.cs" Link="NhapTpModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/FormNhapKhoTienTrinh.cs" Link="FormNhapKhoTienTrinh.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Common/WarehouseProcessNavigator.cs" Link="WarehouseProcessNavigator.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/Helpers/FormWindowManager.cs" Link="FormWindowManager.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.cs" Link="Main_APP.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Main_APP.Theme.cs" Link="sitesync/Main_APP.Theme.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="sitesync/FormDieuHanhSanXuat.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="sitesync/FormChungTuKhoLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormYeuCauVaXuatLinhKien.cs" Link="sitesync/FormYeuCauVaXuatLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormTruyXuatLinhKien.cs" Link="sitesync/FormTruyXuatLinhKien.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionPlanWorkflow.cs" Link="sitesync/FormProductionPlanWorkflow.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/ProductionPlanTargetPanel.cs" Link="sitesync/ProductionPlanTargetPanel.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgControlTower.cs" Link="sitesync/FormMesFgControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesComponentControlTower.cs" Link="sitesync/FormMesComponentControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgFlowConsole.cs" Link="sitesync/FormMesFgFlowConsole.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesProductionControlTower.cs" Link="sitesync/FormMesProductionControlTower.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/MesControls/FvnSiteDateRangeFilterControl.cs" Link="sitesync/FvnSiteDateRangeFilterControl.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Navigation/ModuleFlowCatalog.cs" Link="ModuleFlowCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/091_SEC_SiteAccessAdministration.sql" Link="091_SiteAccess.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Security/SecurityAdministrationRepository.cs" Link="SecurityAdministrationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -335,8 +415,8 @@
     <None Include="../PCTP.QC.SqlIntegration/Program.cs" Link="SqlIntegrationProgram.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP.QC.SqlIntegration/DeliveryQrAllocationScenario.cs" Link="DeliveryQrAllocationScenario.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../.github/workflows/pctp-qc-tests.yml" Link="pctp-qc-tests.workflow.yml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/Usp_Qrcode_Take_Lot2405.sql" Link="Usp_Qrcode_Take_Lot2405.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_Take_Lot2405.sql')" />
-    <None Include="../SQL/Usp_Qrcode_Take_LotYMVN2405.sql" Link="Usp_Qrcode_Take_LotYMVN2405.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/Usp_Qrcode_Take_LotYMVN2405.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_Lot2405.sql" Link="Usp_Qrcode_Take_Lot2405.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_Lot2405.sql')" />
+    <None Include="../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_LotYMVN2405.sql" Link="Usp_Qrcode_Take_LotYMVN2405.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/FVN_PCTP/06_Programmability/LegacyCandidates/QR/Usp_Qrcode_Take_LotYMVN2405.sql')" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Repository/PhieuXuLyBatThuongRepository.cs" Link="PhieuXuLyBatThuongRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/sp_GetCurrentStockStatus.sql" Link="sp_GetCurrentStockStatus.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/sp_GetCurrentStockStatus.sql')" />
     <None Include="../SQL/PCTP_vNhapTP.sql" Link="PCTP_vNhapTP.source.sql" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SQL/PCTP_vNhapTP.sql')" />
@@ -388,6 +468,9 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Models/OrderLotMerger.cs" Link="Sut/OrderLotMerger.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnGearQuantityValidator.cs" Link="Sut/YmvnGearQuantityValidator.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/CustomerLabelSpec.cs" Link="Sut/CustomerLabelSpec.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/DefaultCustomerLabelSpec.cs" Link="Sut/DefaultCustomerLabelSpec.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryLabelPairComparer.cs" Link="Sut/DeliveryLabelPairComparer.cs" />
+    <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/DeliveryScanRouter.cs" Link="Sut/DeliveryScanRouter.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/YmvnPrintHelpers.cs" Link="Sut/YmvnPrintHelpers.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/StockMovementService.cs" Link="Sut/StockMovementService.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Services/QuarantineReleaseService.cs" Link="Sut/QuarantineReleaseService.cs" />
@@ -412,6 +495,12 @@
     <Compile Include="../PCTP/Modules/KhoCore/Repositories/IQuarantineReleaseAuditRepository.cs" Link="Sut/IQuarantineReleaseAuditRepository.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Application/ReworkWorkflowTransaction.cs" Link="Sut/ReworkWorkflowTransaction.cs" />
     <Compile Include="../PCTP/Shared/Common/LotCodeHelper.cs" Link="Sut/LotCodeHelper.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayout.cs" Link="Sut/LotNoLayout.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayoutCatalog.cs" Link="Sut/LotNoLayoutCatalog.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotContext.cs" Link="Sut/LotContext.cs" />
+    <Compile Include="../PCTP/Shared/Common/MaterialLotContext.cs" Link="Sut/MaterialLotContext.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotStockKey.cs" Link="Sut/LotStockKey.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayoutAmbient.cs" Link="Sut/LotNoLayoutAmbient.cs" />
     <Compile Include="../PCTP/Shared/Common/SqlConnectionRetryPolicy.cs" Link="Sut/SqlConnectionRetryPolicy.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/BulkStockAdjustService.cs" Link="Sut/BulkStockAdjustService.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/IBulkStockAdjustService.cs" Link="Sut/IBulkStockAdjustService.cs" />

@@ -91,7 +91,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ConfigureNormal(string ghepLotCaption, bool showCapNhapKho, bool showKiemTraMaNG,
             bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop,
-            bool showHangThieuCaNgay, DevExpress.Utils.ImageCollection imageCollection)
+            bool showHangThieuCaNgay, DevExpress.Utils.ImageCollection imageCollection, bool showOpenSession = true)
         {
             if (!IsPanelUsable()) return;
             Clear();
@@ -103,7 +103,9 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _panel.Buttons.Insert(0, new WindowsUISeparator());
             if (showDocQRCode)
                 _panel.Buttons.Insert(0, CreateButton("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode));
-            Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+            // In MES session mode DOC QRCODE itself opens the session scan form; a second entry would only confuse.
+            if (showOpenSession)
+                Add("Mở MES Session", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
             if (showLayLaiLot)
                 _panel.Buttons.Insert(0, CreateButton("Lấy Lại Lot", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.LayLaiLot));
             if (showGhepLot)
@@ -162,7 +164,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             Add("Xóa Dòng Được Chọn", "Delete;Size16x16;Colored", PhieuActionBarAction.XoaDongQR);
             Add("Xóa Toàn Bộ Dữ Liệu", "clear;Size16x16;Colored", PhieuActionBarAction.XoaToanBoQR);
             Add("Hoàn Thành", "apply;Size16x16;Colored", PhieuActionBarAction.HoanThanh);
-            Add("MES Session Scan / Confirm", "Find;Size16x16;Colored", PhieuActionBarAction.OpenDeliverySessionView);
+            // Không còn nút "MES Session Scan / Confirm": DOC QRCODE tự gắn session và màn hình này đã là màn hình session.
             _panel.Buttons.Insert(2, new WindowsUISeparator());
         }
 
