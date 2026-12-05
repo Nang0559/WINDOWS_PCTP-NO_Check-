@@ -1,5 +1,6 @@
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.NhapKho;
+using PCTP.Modules.MesPlanning;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Modules.XuatKho.Repositories;
 using PCTP.Modules.XuLyHangLoi.Repository;
@@ -43,6 +44,7 @@ namespace PCTP.Shell.Composition
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
+                MesProductionFlowComposition.Create(),
                 openNhapKho,
                 openHangChoGiao);
         }
