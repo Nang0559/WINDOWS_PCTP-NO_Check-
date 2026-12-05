@@ -176,7 +176,6 @@ namespace PCTP.Shell.Widgets
             widget.Chart.ToolTipEnabled = DefaultBoolean.True;
             // Keep the complete plot area visible inside the widget. The chart's own
             // horizontal scrollbar was shrinking the plot and hiding the first categories.
-            widget.Chart.Padding = new Padding(8, 4, 8, 12);
 
             // KPI phía trên, biểu đồ bên dưới. Nhấn widget mở màn hình nghiệp vụ tương ứng.
             content.Controls.Add(title, 0, 0);
