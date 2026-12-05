@@ -67,7 +67,7 @@ namespace PCTP
                     _themeItems.Add(item);
                 }
                 // Nhóm "Giao diện" RIÊNG, đứng ngay sau nhóm "Điều hướng": không lồng trong Navigation, không lẫn với nhóm Hệ thống (bên phải).
-                _themeGroup = new DevExpress.XtraBars.Ribbon.RibbonPageGroup("Giao diện") { Name = "ribbonPageGroupTheme" };
+                _themeGroup = new DevExpress.XtraBars.Ribbon.RibbonPageGroup("Giao diện (Theme)") { Name = "ribbonPageGroupTheme" };
                 _themeGroup.ItemLinks.Add(_themeMenu);
                 int at = Math.Min(ribbonPage.Groups.IndexOf(ribbonPageGroupNavigation) + 1, ribbonPage.Groups.Count);
                 ribbonPage.Groups.Insert(at, _themeGroup);
@@ -97,10 +97,14 @@ namespace PCTP
         {
             try
             {
-                ribbonPageGroupNavigation.Text = "Điều hướng";
+                ribbonPageGroupNavigation.Text = "Navigation";
+                // Hiển thị hành động ngay trên Ribbon, không gom thành một nút xổ xuống "Module" nhỏ.
+                ribbonPageGroupNavigation.ItemLinks.Clear();
+                ribbonPageGroupNavigation.ItemLinks.Add(NHBarButtonItem);
+                ribbonPageGroupNavigation.ItemLinks.Add(XHBarButtonItem);
+                NHBarButtonItem.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
+                XHBarButtonItem.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
                 SetGroupIcon(ribbonPageGroupNavigation, PCTP.Shell.UI.ShellTheme.Stack);
-                barSubItemNavigation.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
-                SetRibbonIcon(barSubItemNavigation, PCTP.Shell.UI.ShellTheme.Stack);
                 SetRibbonIcon(NHBarButtonItem, PCTP.Shell.UI.ShellTheme.Receive);
                 SetRibbonIcon(XHBarButtonItem, PCTP.Shell.UI.ShellTheme.Dispatch);
                 SetRibbonIcon(btHelp, PCTP.Shell.UI.ShellTheme.Help);
