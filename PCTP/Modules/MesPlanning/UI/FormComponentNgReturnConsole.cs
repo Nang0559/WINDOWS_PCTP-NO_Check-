@@ -198,7 +198,8 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             DataRow row = _view.GetFocusedDataRow();
             if (row != null && row.Table.Columns.Contains("NgReturnLineId"))
-                _disposeSlot.ToolTip = "Dòng NG #" + Convert.ToString(row["NgReturnLineId"]);
+                _status.Text = "Đang chọn dòng NG #" + Convert.ToString(row["NgReturnLineId"]) + " | " +
+                    Convert.ToString(row["PartNo"]) + " | " + Convert.ToString(row["Quantity"]);
         }
 
         private void ReceiveWip()
