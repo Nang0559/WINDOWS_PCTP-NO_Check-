@@ -108,9 +108,12 @@ namespace PCTP.Shell.Widgets
             Controls.Add(_grid);
             Controls.Add(_lblEmpty);
             Controls.Add(_lblHeader);
-            _lblEmpty.BringToFront();
-            _grid.BringToFront();
-            _lblHeader.SendToBack();
+
+            // Header must stay above the Fill grid. Sending it behind the grid
+            // caused the first line of the KPI cards/header to be clipped.
+            _grid.SendToBack();
+            _lblHeader.BringToFront();
+            if (_lblEmpty.Visible) _lblEmpty.BringToFront();
             ApplyTheme();
         }
 
