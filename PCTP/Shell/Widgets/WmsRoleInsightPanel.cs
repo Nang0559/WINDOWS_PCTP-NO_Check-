@@ -198,7 +198,7 @@ namespace PCTP.Shell.Widgets
 
             Widget[] visibleWidgets = _widgets.Where(x => x.Allowed).ToArray();
             _layout.RowCount = visibleWidgets.Length <= 2 ? 1 : 2;
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, _layout.RowCount == 1 ? 100F : 50F));
             if (_layout.RowCount == 2)
                 _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
