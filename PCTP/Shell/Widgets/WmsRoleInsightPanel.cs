@@ -439,6 +439,8 @@ namespace PCTP.Shell.Widgets
         private void LoadReceiving(Widget widget)
         {
             DataTable rows = FilterTableByDate(_nhapKhoRepo.GetGridChoNhap(), "NGAY_SAN_XUAT");
+            widget.DetailRows = rows == null ? null : rows.Copy();
+            widget.DetailCategoryColumn = "NGAY_SAN_XUAT";
             decimal shortage = 0;
             int[] buckets = new int[4];
             DateTime today = DateTime.Today;
@@ -468,6 +470,8 @@ namespace PCTP.Shell.Widgets
             decimal available = _nhapKhoRepo.GetMesAvailableQuantity();
             decimal reserved = _nhapKhoRepo.GetMesReservedQuantity();
             DataTable rows = _nhapKhoRepo.GetMesInventoryByLocation();
+            widget.DetailRows = _nhapKhoRepo.GetGridMesInventory();
+            widget.DetailCategoryColumn = "Vị trí MES";
             var points = new List<KeyValuePair<string, decimal>>();
             if (rows != null)
                 foreach (DataRow row in rows.Rows)
@@ -532,7 +536,7 @@ namespace PCTP.Shell.Widgets
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
             DataTable rows = _productionFlowService.GetDashboard(siteCode, _filterFrom, _filterTo);
             ProductionFlowScopeSummary scope = _productionFlowService.GetScopeSummary(siteCode);
-            UpdateDepartmentOptions(scope);
+            UpdateDepartmentOptions(scope, rows);
             UpdateShiftOptions(rows);
             rows = FilterTableByDepartmentAndShift(rows, scope);
             int[] stages = new int[5];
@@ -569,6 +573,14 @@ namespace PCTP.Shell.Widgets
             });
         }
 
+        private static int AgeBucketFromLabel(string label)
+        {
+            if (label == "0–1 ngày") return 0;
+            if (label == "2–3 ngày") return 1;
+            if (label == "4–7 ngày") return 2;
+            return 3;
+        }
+
         private static DataTable ToShippingTable(IEnumerable<PCTP.Modules.XuatKho.Models.HangChoGiao> rows)
         {
             DataTable table = new DataTable("PendingShipping");
@@ -601,7 +613,7 @@ namespace PCTP.Shell.Widgets
             return result;
         }
 
-        private void UpdateDepartmentOptions(ProductionFlowScopeSummary scope)
+        private void UpdateDepartmentOptions(ProductionFlowScopeSummary scope, DataTable source)
         {
             string selected = _selectedDepartment;
             _department.Properties.Items.Clear();
@@ -613,7 +625,8 @@ namespace PCTP.Shell.Widgets
                 _department.Properties.Items.Add("Toàn Site");
             _selectedDepartment = _department.Properties.Items.Contains(selected) ? selected : "Tất cả bộ phận được cấp";
             _department.EditValue = _selectedDepartment;
-            _department.Enabled = scope != null && !scope.SiteWide && scope.Departments.Count > 0;
+            bool hasDepartmentColumn = source != null && new[] { "DepartmentCode", "Department", "DeptCode", "DepartmentNo" }.Any(c => source.Columns.Contains(c));
+            _department.Enabled = scope != null && !scope.SiteWide && scope.Departments.Count > 0 && hasDepartmentColumn;
         }
 
         private void UpdateShiftOptions(DataTable source)
@@ -626,15 +639,21 @@ namespace PCTP.Shell.Widgets
                 string column = new[] { "ShiftCode", "ShiftName", "Shift", "CaSanXuat", "CA_SAN_XUAT" }
                     .FirstOrDefault(c => source.Columns.Contains(c));
                 if (!string.IsNullOrEmpty(column))
-                    foreach (string value in source.AsEnumerable()
-                        .Where(r => r[column] != DBNull.Value)
-                        .Select(r => Convert.ToString(r[column]).Trim())
-                        .Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
-                        .OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
+                {
+                    var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (DataRow row in source.Rows)
+                        if (row[column] != DBNull.Value)
+                        {
+                            string value = Convert.ToString(row[column]).Trim();
+                            if (value.Length > 0) values.Add(value);
+                        }
+                    foreach (string value in values.OrderBy(v => v, StringComparer.OrdinalIgnoreCase))
                         _shift.Properties.Items.Add(value);
+                }
             }
             _selectedShift = _shift.Properties.Items.Contains(selected) ? selected : "Tất cả";
             _shift.EditValue = _selectedShift;
+            _shift.Enabled = _shift.Properties.Items.Count > 1;
         }
 
         private DataTable FilterTableByDepartmentAndShift(DataTable source, ProductionFlowScopeSummary scope)
@@ -653,8 +672,7 @@ namespace PCTP.Shell.Widgets
             {
                 if (filterDept && !scope.Departments.Contains(Convert.ToString(row[deptColumn]), StringComparer.OrdinalIgnoreCase)) continue;
                 if (selectedDept && !Convert.ToString(row[deptColumn]).Equals(_selectedDepartment, StringComparison.OrdinalIgnoreCase)) continue;
-                if (filterShift && !Convert.ToString(row[shiftColumn]).Contains(_selectedShift.Replace("Ca ", "")) &&
-                    !Convert.ToString(row[shiftColumn]).Equals(_selectedShift, StringComparison.OrdinalIgnoreCase)) continue;
+                if (filterShift && !Convert.ToString(row[shiftColumn]).Equals(_selectedShift, StringComparison.OrdinalIgnoreCase)) continue;
                 result.ImportRow(row);
             }
             return result;
@@ -740,9 +758,16 @@ namespace PCTP.Shell.Widgets
             }
             foreach (DataRow row in widget.DetailRows.Rows)
             {
-                if (string.IsNullOrEmpty(stageColumn) || !widget.DetailRows.Columns.Contains(stageColumn) ||
-                    Convert.ToString(row[stageColumn]).Equals(expectedStage, StringComparison.OrdinalIgnoreCase))
-                    detail.ImportRow(row);
+                bool include = string.IsNullOrEmpty(stageColumn) || !widget.DetailRows.Columns.Contains(stageColumn) ||
+                    Convert.ToString(row[stageColumn]).Equals(expectedStage, StringComparison.OrdinalIgnoreCase);
+                if (include && (stageColumn == "NGAY_SAN_XUAT" || stageColumn == "NgayXuatKho"))
+                {
+                    if (row[stageColumn] == DBNull.Value) include = false;
+                    else include = AgeBucket(Math.Max(0, (int)(DateTime.Today - Convert.ToDateTime(row[stageColumn]).Date).TotalDays)) == AgeBucketFromLabel(category);
+                }
+                if (include && widget.Permission == "WAREHOUSE.STOCK_VIEW" && stageColumn == "Vị trí MES")
+                    include = Convert.ToString(row[stageColumn]).Equals(category, StringComparison.OrdinalIgnoreCase);
+                if (include) detail.ImportRow(row);
             }
             using (XtraForm form = new XtraForm())
             {
