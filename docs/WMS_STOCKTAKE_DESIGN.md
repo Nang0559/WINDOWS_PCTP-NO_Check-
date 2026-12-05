@@ -35,13 +35,13 @@ Alternative terminal state: `CANCELLED`.
 - Site is mandatory and comes from the active application Site context.
 - Area is mandatory and restricted to PART/WIP/FG according to the user's effective data scope.
 - Warehouse is optional; when supplied it must belong to the selected Site and Area.
-- Scope is resolved through Site → Area → Warehouse → Rack → Slot and the active primary Slot → MES Location mapping.
+- Scope is resolved through Site → Area → Warehouse → Rack → Slot and the active primary Slot → MES Location mapping. PART/WIP use the active Slot Area assignment; FG is selected by the FG AreaCode on its Warehouse because the legacy Slot Area table was originally constrained to PART/WIP.
 - A0 virtual slots are not physical count locations and have no IFS/MES Location mapping. They are excluded from physical stocktake; the create result must report this explicitly rather than inventing a location.
 - Since canonical quantity is held by MES LocationNo (not physical SlotId), the count line is per LocationNo + LOT + StockState. SlotId is retained only as the mapped posting route. Duplicate slots mapping to the same LocationNo must not duplicate expected quantity.
 
 ## 5. Count and posting safeguards
 
-- Expected quantity is captured from `MES.FVN_InventoryBalance.OnHandQty`; reserved quantity is retained as context and is not subtracted from physical on-hand.
+- Expected quantity is captured from `MES.FVN_InventoryBalance.OnHandQty`; reserved quantity is retained as context and is not subtracted from physical on-hand. Summary screens must not sum quantities across unlike IFS UOMs; variance review is line/PartNo/UOM based.
 - A negative variance cannot consume reserved quantity. If the physical count is below reserved quantity, the variance must be resolved through the reservation owner before posting; the system must fail closed.
 - Count values are non-negative decimal quantities (IFS UOM); no implicit integer rounding.
 - Zero variance is recorded but does not create a movement.
