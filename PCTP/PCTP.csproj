@@ -1326,6 +1326,7 @@
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentNgReturnConsole.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormComponentDemandReviewDialog.cs">
       <SubType>Form</SubType>
     </Compile>
