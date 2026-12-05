@@ -65,7 +65,7 @@ namespace PCTP.Modules.KhoCore.UI
             _warehouse.Properties.ValueMember = "WarehouseId";
             _warehouse.Properties.NullText = "Tất cả kho trong Area";
             _warehouse.Width = 220;
-            _warehouse.EditValueChanged += (s, e) => LoadHeaders();
+            _warehouse.EditValueChanged += Warehouse_EditValueChanged;
             filters.Controls.Add(_warehouse);
 
             var create = new SimpleButton { Text = "Tạo đợt kiểm kê", Width = 130 };
