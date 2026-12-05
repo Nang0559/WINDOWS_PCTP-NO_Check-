@@ -1,14 +1,9 @@
 using DevExpress.Utils;
 using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
-using DevExpress.XtraGrid;
-using DevExpress.XtraGrid.Views.Grid;
-using DevExpress.XtraGrid.Views.Grid.ViewInfo;
-using DevExpress.XtraTab;
 using PCTP.Common;
 using PCTP.Modules.NhapKho;
 using PCTP.Modules.XuLyHangLoi.Enums;
-using PCTP.Modules.XuLyHangLoi.Models;
 using PCTP.Modules.XuLyHangLoi.Repository;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
@@ -25,44 +20,33 @@ using ViewType = DevExpress.XtraCharts.ViewType;
 namespace PCTP.Shell.Widgets
 {
     /// <summary>
-    /// Vùng chính của trang chủ: DANH SÁCH VIỆC CỤ THỂ theo quyền của tài khoản đang đăng nhập (thay cho biểu đồ "Giao hàng MP / SP"
-    /// đọc đơn hàng từ IFS, vốn thuộc hệ thống cũ). Mỗi tab chỉ xuất hiện (và chỉ truy vấn) khi tài khoản có quyền VIEW tương ứng:
-    ///   Hàng chờ giao        -> SHIPPING.DISPATCH     (FVN_HangChoGiao đang chờ, lâu nhất lên đầu)
-    ///   Phiếu chờ nhập       -> WAREHOUSE.RECEIPT     (LOT sản xuất chưa nhập đủ kho)
-    ///   Tồn FG theo vị trí -> WAREHOUSE.STOCK_VIEW (MES.InventoryBalance theo LocationNo / StockState)
-    ///   QC &amp; hàng lỗi       -> QUALITY.RETURN        (phiếu xử lý bất thường theo bước đang chờ)
-    /// Bấm đúp một dòng để mở đúng màn hình xử lý. Lưới và biểu đồ dùng màu của skin DevExpress nên đổi theme là đổi theo.
-    /// Panel chỉ đọc và điều hướng; kiểm tra nghiệp vụ vẫn nằm ở module service.
+    /// MES home statistics dashboard. Each native DevExpress widget is visible and queried
+    /// only when the signed-in user has the corresponding VIEW permission.
+    /// All charts use live repository data; no sample/demo values are used.
     /// </summary>
     public sealed class WmsRoleInsightPanel : XtraUserControl
     {
-        private const int MaxRows = 500;
-
         private readonly IPhieuXuLyBatThuongRepository _phieuXuLyRepo;
         private readonly INhapKhoDashboardRepository _nhapKhoRepo;
         private readonly IHangChoGiaoRepository _hangChoGiaoRepo;
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
-
-        private readonly XtraTabControl _tabs = new XtraTabControl();
+        private readonly TableLayoutPanel _layout = new TableLayoutPanel();
         private readonly LabelControl _empty = new LabelControl();
-        private readonly List<Section> _sections = new List<Section>();
+        private readonly List<Widget> _widgets = new List<Widget>();
         private string _permissionSignature = string.Empty;
         private bool _loading;
 
-        private sealed class Section
+        private sealed class Widget
         {
-            public string Title;
             public string Permission;
+            public string Title;
             public Action Open;
-            public Func<DataTable> Load;
-            public ChartControl Chart;                   // chỉ tab tồn kho có biểu đồ
-            public Func<IList<KeyValuePair<string, decimal>>> LoadChart;
-            public XtraTabPage Page;
-            public GridControl Grid;
-            public GridView View;
-            public LabelControl Note;
+            public PanelControl Root;
+            public LabelControl Value;
+            public LabelControl Subtitle;
+            public ChartControl Chart;
             public bool Allowed;
         }
 
@@ -86,8 +70,6 @@ namespace PCTP.Shell.Widgets
             ApplyPermissions();
         }
 
-        // ───────────────────────────── UI ─────────────────────────────
-
         private void BuildUi()
         {
             _empty.Dock = DockStyle.Fill;
@@ -95,364 +77,329 @@ namespace PCTP.Shell.Widgets
             _empty.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
             _empty.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             _empty.Appearance.Options.UseTextOptions = true;
-            _empty.Text = "Tài khoản chưa được cấp quyền xem việc của kho thành phẩm / giao hàng. Vui lòng liên hệ quản trị để được phân quyền.";
+            _empty.Text = "Chưa có widget thống kê phù hợp với quyền được cấp.";
             _empty.Visible = false;
 
-            _tabs.Dock = DockStyle.Fill;
-            _tabs.HeaderLocation = TabHeaderLocation.Top;
+            _layout.Dock = DockStyle.Fill;
+            _layout.Padding = new Padding(8, 4, 8, 8);
+            _layout.Margin = Padding.Empty;
+            _layout.ColumnCount = 2;
+            _layout.RowCount = 2;
+            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
-            Controls.Add(_tabs);
+            _widgets.Add(CreateWidget("SHIPPING.DISPATCH", "GIAO HÀNG", _openHangChoGiao));
+            _widgets.Add(CreateWidget("WAREHOUSE.RECEIPT", "NHẬP KHO", _openNhapKho));
+            _widgets.Add(CreateWidget("WAREHOUSE.STOCK_VIEW", "TỒN KHO THÀNH PHẨM", _openTonKho));
+            _widgets.Add(CreateWidget("QUALITY.RETURN", "QC & HÀNG LỖI",
+                delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); }));
+
+            foreach (Widget widget in _widgets)
+            {
+                BuildWidget(widget);
+            }
+
+            Controls.Add(_layout);
             Controls.Add(_empty);
-            _tabs.SelectedPageChanged += delegate { if (!_loading) _userPickedTab = true; };
-
-            _sections.Add(new Section
-            {
-                Title = "Hàng chờ giao",
-                Permission = "SHIPPING.DISPATCH",
-                Open = _openHangChoGiao,
-                Load = LoadHangChoGiao
-            });
-            _sections.Add(new Section
-            {
-                Title = "Phiếu chờ nhập",
-                Permission = "WAREHOUSE.RECEIPT",
-                Open = _openNhapKho,
-                Load = LoadChoNhap
-            });
-            _sections.Add(new Section
-            {
-                Title = "Tồn FG theo vị trí MES",
-                Permission = "WAREHOUSE.STOCK_VIEW",
-                Open = _openTonKho,
-                Load = LoadMesInventory,
-                LoadChart = LoadTonTheoNoiChua
-            });
-            _sections.Add(new Section
-            {
-                Title = "QC & hàng lỗi",
-                Permission = "QUALITY.RETURN",
-                Open = delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); },
-                Load = LoadHangLoi
-            });
-
-            foreach (Section section in _sections)
-            {
-                BuildSection(section);
-                _tabs.TabPages.Add(section.Page);   // tab luôn tồn tại, chỉ ẩn / hiện theo quyền (không phải huỷ và dựng lại)
-                section.Page.PageVisible = false;
-            }
         }
 
-        private void BuildSection(Section section)
+        private static Widget CreateWidget(string permission, string title, Action open)
         {
-            section.Page = new XtraTabPage { Text = section.Title };
+            return new Widget { Permission = permission, Title = title, Open = open };
+        }
 
-            section.Grid = new GridControl { Dock = DockStyle.Fill };
-            section.View = new GridView();
-            section.Grid.MainView = section.View;
-            section.Grid.ViewCollection.Add(section.View);
-            section.View.OptionsBehavior.Editable = false;
-            section.View.OptionsView.ShowGroupPanel = false;
-            section.View.OptionsView.ColumnAutoWidth = false;
-            section.View.OptionsView.EnableAppearanceEvenRow = true;
-            section.View.OptionsFind.AlwaysVisible = true;
-            section.View.OptionsFind.FindNullPrompt = "Tìm trong danh sách...";
-            section.View.DoubleClick += delegate { OpenFromRow(section); };
-
-            section.Note = new LabelControl
+        private void BuildWidget(Widget widget)
+        {
+            widget.Root = new PanelControl
             {
-                Dock = DockStyle.Top,
-                AutoSizeMode = LabelAutoSizeMode.None,
-                Height = 24,
-                Padding = new Padding(8, 4, 0, 0),
-                Text = "Bấm đúp một dòng để mở màn hình xử lý."
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6),
+                Padding = new Padding(10),
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple,
+                Cursor = Cursors.Hand
             };
+            widget.Root.LookAndFeel.UseDefaultLookAndFeel = true;
 
-            if (section.LoadChart != null)
+            TableLayoutPanel content = new TableLayoutPanel
             {
-                section.Chart = new ChartControl { Dock = DockStyle.Top, Height = 170 };
-                section.Chart.Legend.Visibility = DefaultBoolean.False;   // màu nền / chữ do skin quyết định, không gán màu cứng
-                section.Page.Controls.Add(section.Grid);
-                section.Page.Controls.Add(section.Chart);
-            }
-            else
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
+            content.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            LabelControl title = new LabelControl
             {
-                section.Page.Controls.Add(section.Grid);
+                Text = widget.Title,
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Appearance = { Font = new Font("Tahoma", 9.5F, FontStyle.Bold) }
+            };
+            widget.Value = new LabelControl
+            {
+                Text = "…",
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Appearance = { Font = new Font("Tahoma", 23F, FontStyle.Bold) }
+            };
+            widget.Subtitle = new LabelControl
+            {
+                Text = "Đang tải dữ liệu...",
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Appearance = { Font = new Font("Tahoma", 8.5F) }
+            };
+            widget.Chart = new ChartControl { Dock = DockStyle.Fill };
+            widget.Chart.Legend.Visibility = DefaultBoolean.False;
+            widget.Chart.BorderOptions.Visibility = DefaultBoolean.False;
+            widget.Chart.ToolTipEnabled = true;
+
+            // KPI phía trên, biểu đồ bên dưới. Nhấn widget mở màn hình nghiệp vụ tương ứng.
+            content.Controls.Add(title, 0, 0);
+            content.Controls.Add(widget.Value, 0, 1);
+            content.Controls.Add(widget.Chart, 0, 2);
+            widget.Root.Controls.Add(content);
+
+            foreach (Control control in new Control[] { widget.Root, content, title, widget.Value, widget.Subtitle, widget.Chart })
+            {
+                control.Cursor = Cursors.Hand;
+                control.Click += delegate { OpenWidget(widget); };
             }
-            section.Page.Controls.Add(section.Note);
+            widget.Chart.MouseDoubleClick += delegate { OpenWidget(widget); };
         }
 
-        private void OpenFromRow(Section section)
+        private static bool Has(string permission)
         {
-            GridView view = section.View;
-            GridHitInfo hit = view.CalcHitInfo(view.GridControl.PointToClient(Control.MousePosition));
-            if (hit == null || !hit.InRow) return;
-            if (!Has(section.Permission))
+            var session = UserSession.Current;
+            return session != null && session.HasPermission(permission, "VIEW");
+        }
+
+        public bool ApplyPermissions()
+        {
+            var session = UserSession.Current;
+            string signature = string.Join("|", _widgets.Select(x => Has(x.Permission) ? "1" : "0")) +
+                               "|" + (session == null ? string.Empty : session.UserName);
+            if (signature == _permissionSignature) return false;
+            _permissionSignature = signature;
+
+            _layout.SuspendLayout();
+            _layout.Controls.Clear();
+            _layout.RowStyles.Clear();
+            _layout.ColumnStyles.Clear();
+            _layout.ColumnCount = 2;
+            _layout.RowCount = 2;
+            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            int index = 0;
+            foreach (Widget widget in _widgets)
             {
-                XtraMessageBox.Show(this, "Bạn không có quyền truy cập chức năng này.",
+                widget.Allowed = Has(widget.Permission);
+                if (!widget.Allowed) continue;
+                int row = index / 2;
+                int column = index % 2;
+                _layout.Controls.Add(widget.Root, column, row);
+                index++;
+            }
+            _layout.ResumeLayout(true);
+            _layout.Visible = index > 0;
+            _empty.Visible = index == 0;
+            return true;
+        }
+
+        private void OpenWidget(Widget widget)
+        {
+            if (!Has(widget.Permission))
+            {
+                XtraMessageBox.Show(this, "Bạn không có quyền xem chức năng này.",
                     "MES - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 ApplyPermissions();
                 return;
             }
-            section.Open();
+            widget.Open();
         }
 
-        // ───────────────────────────── Quyền ─────────────────────────────
-
-        private static bool Has(string function)
-        {
-            var s = UserSession.Current;
-            return s != null && s.HasPermission(function, "VIEW");
-        }
-
-        /// <summary>Dựng lại các tab theo quyền hiện tại; trả về true nếu bố cục thay đổi.</summary>
-        public bool ApplyPermissions()
-        {
-            var s = UserSession.Current;
-            string signature = string.Join("|", _sections.Select(x => Has(x.Permission) ? "1" : "0")) +
-                               "|" + (s == null ? string.Empty : s.UserName);
-            if (signature == _permissionSignature) return false;
-            _permissionSignature = signature;
-
-            int visible = 0;
-            foreach (Section section in _sections)
-            {
-                section.Allowed = Has(section.Permission);
-                section.Page.PageVisible = section.Allowed;
-                if (section.Allowed) visible++;
-            }
-
-            _empty.Visible = visible == 0;
-            _tabs.Visible = visible > 0;
-            return true;
-        }
-
-        // ───────────────────────────── Số liệu ─────────────────────────────
-
-        /// <summary>
-        /// Làm mới danh sách. Truy vấn ở vòng message kế tiếp để UI không bị đứng hình khi mở phần mềm;
-        /// chỉ truy vấn những tab mà tài khoản có quyền.
-        /// </summary>
         public void RefreshData()
         {
             if (IsDisposed || _loading) return;
             ApplyPermissions();
             _loading = true;
-            if (IsHandleCreated) BeginInvoke(new Action(LoadAll)); else LoadAll();
+            if (IsHandleCreated) BeginInvoke(new Action(LoadData)); else LoadData();
         }
 
-        private void LoadAll()
+        private void LoadData()
         {
-            // Tự tải khi mở phần mềm: không bao giờ hỏi Site (xem ActiveSiteStore.NoPrompt). Chưa có Site thì tab hiện hướng dẫn chọn Site.
             using (ActiveSiteStore.NoPrompt())
-                LoadAllCore();
-        }
-
-        private void LoadAllCore()
-        {
-            try
             {
-                if (IsDisposed || UserSession.Current == null) return;
-
-                XtraTabPage firstWithWork = null;
-                foreach (Section section in _sections.Where(x => x.Allowed))
+                try
                 {
-                    int rows = Fill(section);
-                    if (rows > 0 && firstWithWork == null) firstWithWork = section.Page;
+                    if (IsDisposed || UserSession.Current == null) return;
+                    foreach (Widget widget in _widgets.Where(x => x.Allowed))
+                    {
+                        try
+                        {
+                            switch (widget.Permission)
+                            {
+                                case "SHIPPING.DISPATCH":
+                                    LoadShipping(widget);
+                                    break;
+                                case "WAREHOUSE.RECEIPT":
+                                    LoadReceiving(widget);
+                                    break;
+                                case "WAREHOUSE.STOCK_VIEW":
+                                    LoadStock(widget);
+                                    break;
+                                case "QUALITY.RETURN":
+                                    LoadQuality(widget);
+                                    break;
+                            }
+                        }
+                        catch (SiteNotSelectedException)
+                        {
+                            SetUnavailable(widget, "Chọn Site ở thanh trạng thái để xem số liệu.");
+                        }
+                        catch (Exception ex)
+                        {
+                            SetUnavailable(widget, "Không tải được dữ liệu: " + ex.Message);
+                            System.Diagnostics.Debug.WriteLine("[WmsRoleInsightPanel] " + widget.Title + ": " + ex);
+                        }
+                    }
                 }
-
-                // Mở sẵn tab đang có việc để người dùng thấy ngay việc của mình; không có việc thì giữ tab đang xem.
-                if (firstWithWork != null && _tabs.SelectedTabPage != firstWithWork && !_userPickedTab)
-                    _tabs.SelectedTabPage = firstWithWork;
-            }
-            finally
-            {
-                _loading = false;
+                finally
+                {
+                    _loading = false;
+                }
             }
         }
 
-        private bool _userPickedTab;
-
-        private int Fill(Section section)
+        private void LoadShipping(Widget widget)
         {
-            try
+            var rows = (_hangChoGiaoRepo.GetPending() ?? new List<PCTP.Modules.XuatKho.Models.HangChoGiao>())
+                .OrderBy(x => x.NgayXuatKho).ToList();
+            int[] buckets = new int[4];
+            decimal quantity = 0;
+            DateTime today = DateTime.Today;
+            foreach (var row in rows)
             {
-                DataTable table = section.Load();
-                section.Grid.DataSource = table;
-                section.View.PopulateColumns();
-                CaptionColumns(section.View);
-                section.View.BestFitColumns();
-
-                if (section.Chart != null)
-                    BindChart(section);
-
-                section.Note.Text = table.Rows.Count == 0
-                    ? "Không có việc nào đang chờ."
-                    : table.Rows.Count + " dòng" + (table.Rows.Count >= MaxRows ? " (hiện " + MaxRows + " dòng đầu)" : string.Empty) +
-                      "  ·  bấm đúp một dòng để mở màn hình xử lý.";
-                section.Page.Text = section.Title + (table.Rows.Count > 0 ? "  (" + table.Rows.Count + ")" : string.Empty);
-                return table.Rows.Count;
+                quantity += row.SoLuong;
+                int age = Math.Max(0, (int)(today - row.NgayXuatKho.Date).TotalDays);
+                buckets[AgeBucket(age)]++;
             }
-            catch (SiteNotSelectedException)
+            widget.Value.Text = rows.Count.ToString("N0");
+            widget.Subtitle.Text = "Lệnh chờ giao · Tổng số lượng: " + quantity.ToString("N0");
+            BindChart(widget, "Thời gian chờ", new[]
             {
-                section.Grid.DataSource = null;
-                section.Note.Text = "Chọn Site ở thanh trạng thái để xem danh sách (số liệu kho theo từng Site).";
-                return 0;
-            }
-            catch (Exception ex)
-            {
-                section.Grid.DataSource = null;
-                section.Note.Text = "Không tải được danh sách: " + ex.Message;
-                System.Diagnostics.Debug.WriteLine("[WmsRoleInsightPanel] " + section.Title + ": " + ex.Message);
-                return 0;
-            }
+                new KeyValuePair<string, decimal>("0–1 ngày", buckets[0]),
+                new KeyValuePair<string, decimal>("2–3 ngày", buckets[1]),
+                new KeyValuePair<string, decimal>("4–7 ngày", buckets[2]),
+                new KeyValuePair<string, decimal>("Trên 7 ngày", buckets[3])
+            });
         }
 
-        private static readonly Dictionary<string, string> ColumnCaptions =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "FIND", "Mã tìm" },
-                { "LOT_NO", "LOT" },
-                { "MODEL", "Model" },
-                { "TEN_SAN_PHAM", "Tên sản phẩm" },
-                { "MA_SAN_PHAM", "Mã sản phẩm" },
-                { "CA_SAN_XUAT", "Ca" },
-                { "NGAY_SAN_XUAT", "Ngày sản xuất" },
-                { "SL_DA_SAN_XUAT", "SL sản xuất" },
-                { "SL_DA_NHAP", "SL đã nhập" },
-                { "SL_CON_THIEU", "SL còn thiếu" },
-                { "ChenhLech", "Chênh lệch" }
-            };
-
-        private static void CaptionColumns(GridView view)
+        private void LoadReceiving(Widget widget)
         {
-            foreach (DevExpress.XtraGrid.Columns.GridColumn column in view.Columns)
-            {
-                string caption;
-                if (ColumnCaptions.TryGetValue(column.FieldName, out caption))
-                    column.Caption = caption;
-            }
-        }
-
-        // ───────────────────────────── Nguồn dữ liệu từng tab ─────────────────────────────
-
-        private DataTable LoadHangChoGiao()
-        {
-            var table = new DataTable("HangChoGiao");
-            table.Columns.Add("Ngày xuất kho", typeof(DateTime));
-            table.Columns.Add("Chờ (ngày)", typeof(int));
-            table.Columns.Add("Mã hàng", typeof(string));
-            table.Columns.Add("LOT thùng", typeof(string));
-            table.Columns.Add("LOT gốc", typeof(string));
-            table.Columns.Add("Số lượng", typeof(int));
-            table.Columns.Add("Loại yêu cầu", typeof(string));
-            table.Columns.Add("Người xuất kho", typeof(string));
-            table.Columns.Add("Ghi chú", typeof(string));
-
-            DateTime today = DateTime.Now.Date;
-            foreach (HangChoGiao item in (_hangChoGiaoRepo.GetPending() ?? new List<HangChoGiao>())
-                         .OrderBy(x => x.NgayXuatKho).Take(MaxRows))
-            {
-                table.Rows.Add(item.NgayXuatKho, Math.Max(0, (int)(today - item.NgayXuatKho.Date).TotalDays),
-                    item.MaHang, item.LotThung, item.LotGoc, item.SoLuong,
-                    item.LoaiYeuCauGiao.ToString(), item.NguoiXuatKho, item.Note);
-            }
-            return table;
-        }
-
-        private DataTable LoadChoNhap()
-        {
-            return Limit(_nhapKhoRepo.GetGridChoNhap());
-        }
-
-        private DataTable LoadMesInventory()
-        {
-            return Limit(_nhapKhoRepo.GetGridMesInventory());
-        }
-
-        private IList<KeyValuePair<string, decimal>> LoadTonTheoNoiChua()
-        {
-            var result = new List<KeyValuePair<string, decimal>>();
-            DataTable rows = _nhapKhoRepo.GetMesInventoryByLocation();
-            if (rows == null) return result;
+            DataTable rows = _nhapKhoRepo.GetGridChoNhap();
+            decimal shortage = 0;
+            int[] buckets = new int[4];
+            DateTime today = DateTime.Today;
             foreach (DataRow row in rows.Rows)
-                result.Add(new KeyValuePair<string, decimal>(
-                    Convert.ToString(row["LocationNo"]),
-                    Convert.ToDecimal(row["AvailableQty"])));
-            return result;
-        }
-
-        private DataTable LoadHangLoi()
-        {
-            var table = new DataTable("HangLoi");
-            table.Columns.Add("Bước đang chờ", typeof(string));
-            table.Columns.Add("Số phiếu", typeof(string));
-            table.Columns.Add("Model", typeof(string));
-            table.Columns.Add("Mã sản phẩm", typeof(string));
-            table.Columns.Add("Số lô", typeof(string));
-            table.Columns.Add("SL lỗi", typeof(int));
-            table.Columns.Add("Ngày tạo", typeof(DateTime));
-            table.Columns.Add("Chờ (ngày)", typeof(int));
-            table.Columns.Add("Người tạo", typeof(string));
-
-            // Cùng cách đếm với dải "Việc cần xử lý" (WmsWorklistBar) để số trên thẻ và số dòng ở đây luôn khớp.
-            var steps = new[]
             {
-                new KeyValuePair<string, QTChungStatus>("Chờ QC định hướng", QTChungStatus.DaTaoPhieuBatThuong),
-                new KeyValuePair<string, QTChungStatus>("Sau định hướng: chờ xử lý", QTChungStatus.DaDinhHuong),
-                new KeyValuePair<string, QTChungStatus>("Chờ QC duyệt cuối", QTChungStatus.DaGiaoSanXuat),
-                new KeyValuePair<string, QTChungStatus>("Chờ nhập lại kho", QTChungStatus.DaQCXacNhanCuoi),
-                new KeyValuePair<string, QTChungStatus>("Chờ giao bù", QTChungStatus.ChoGiaoBu)
-            };
-
-            DateTime today = DateTime.Now.Date;
-            foreach (var step in steps)
-            {
-                foreach (PhieuXuLyBatThuong p in (_phieuXuLyRepo.GetByStatus(step.Value) ?? new List<PhieuXuLyBatThuong>())
-                             .OrderBy(x => x.CreatedAt))
+                if (rows.Columns.Contains("SL_CON_THIEU") && row["SL_CON_THIEU"] != DBNull.Value)
+                    shortage += Convert.ToDecimal(row["SL_CON_THIEU"]);
+                if (rows.Columns.Contains("NGAY_SAN_XUAT") && row["NGAY_SAN_XUAT"] != DBNull.Value)
                 {
-                    if (table.Rows.Count >= MaxRows) return table;
-                    table.Rows.Add(step.Key, p.SoPhieu, p.Model, p.MaSanPham, p.SoLo, p.SoLuongLoi,
-                        p.CreatedAt, Math.Max(0, (int)(today - p.CreatedAt.Date).TotalDays), p.CreatedBy);
+                    int age = Math.Max(0, (int)(today - Convert.ToDateTime(row["NGAY_SAN_XUAT"]).Date).TotalDays);
+                    buckets[AgeBucket(age)]++;
                 }
             }
-            return table;
+            widget.Value.Text = rows.Rows.Count.ToString("N0");
+            widget.Subtitle.Text = "LOT chờ nhập · Số lượng còn thiếu: " + shortage.ToString("N0");
+            BindChart(widget, "Tuổi LOT từ ngày sản xuất", new[]
+            {
+                new KeyValuePair<string, decimal>("0–1 ngày", buckets[0]),
+                new KeyValuePair<string, decimal>("2–3 ngày", buckets[1]),
+                new KeyValuePair<string, decimal>("4–7 ngày", buckets[2]),
+                new KeyValuePair<string, decimal>("Trên 7 ngày", buckets[3])
+            });
         }
 
-        private static DataTable Limit(DataTable source)
+        private void LoadStock(Widget widget)
         {
-            if (source == null) return new DataTable();
-            if (source.Rows.Count <= MaxRows) return source;
-            DataTable limited = source.Clone();
-            for (int i = 0; i < MaxRows; i++) limited.ImportRow(source.Rows[i]);
-            return limited;
+            decimal available = _nhapKhoRepo.GetMesAvailableQuantity();
+            decimal reserved = _nhapKhoRepo.GetMesReservedQuantity();
+            DataTable rows = _nhapKhoRepo.GetMesInventoryByLocation();
+            var points = new List<KeyValuePair<string, decimal>>();
+            if (rows != null)
+                foreach (DataRow row in rows.Rows)
+                    points.Add(new KeyValuePair<string, decimal>(
+                        Convert.ToString(row["LocationNo"]), Convert.ToDecimal(row["AvailableQty"])));
+            widget.Value.Text = available.ToString("N0");
+            widget.Subtitle.Text = "Tồn FG khả dụng · Đang giữ: " + reserved.ToString("N0");
+            BindChart(widget, "Khả dụng theo vị trí MES", points);
         }
 
-        // ───────────────────────────── Biểu đồ tồn ─────────────────────────────
-
-        private static void BindChart(Section section)
+        private void LoadQuality(Widget widget)
         {
-            ChartControl chart = section.Chart;
-            IList<KeyValuePair<string, decimal>> data = section.LoadChart();
+            int direction = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaTaoPhieuBatThuong);
+            int afterDirection = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaDinhHuong);
+            int finalQc = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaGiaoSanXuat);
+            int receiveAgain = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaQCXacNhanCuoi);
+            int reDelivery = _phieuXuLyRepo.CountByStatus(QTChungStatus.ChoGiaoBu);
+            int total = direction + afterDirection + finalQc + receiveAgain + reDelivery;
+            widget.Value.Text = total.ToString("N0");
+            widget.Subtitle.Text = "Phiếu theo bước xử lý · bấm để mở tiến trình hàng lỗi";
+            BindChart(widget, "Trạng thái xử lý", new[]
+            {
+                new KeyValuePair<string, decimal>("Chờ định hướng", direction),
+                new KeyValuePair<string, decimal>("Sau định hướng", afterDirection),
+                new KeyValuePair<string, decimal>("Chờ QC cuối", finalQc),
+                new KeyValuePair<string, decimal>("Chờ nhập lại", receiveAgain),
+                new KeyValuePair<string, decimal>("Chờ giao bù", reDelivery)
+            });
+        }
 
-            chart.Series.Clear();
-            Series series = new Series("Tồn", ViewType.Bar);
-            foreach (KeyValuePair<string, decimal> point in data)
-                series.Points.Add(new SeriesPoint(point.Key, Convert.ToDouble(point.Value)));
+        private static int AgeBucket(int age)
+        {
+            if (age <= 1) return 0;
+            if (age <= 3) return 1;
+            if (age <= 7) return 2;
+            return 3;
+        }
+
+        private static void BindChart(Widget widget, string title, IEnumerable<KeyValuePair<string, decimal>> values)
+        {
+            widget.Chart.Series.Clear();
+            Series series = new Series(title, ViewType.Bar);
+            foreach (var value in values ?? Enumerable.Empty<KeyValuePair<string, decimal>>())
+                series.Points.Add(new SeriesPoint(value.Key, Convert.ToDouble(value.Value)));
             series.LabelsVisibility = DefaultBoolean.True;
             series.Label.TextPattern = "{V:n0}";
             series.ToolTipPointPattern = "{A}: {V:n0}";
-            ((BarSeriesView)series.View).BarWidth = 0.5;
-            chart.Series.Add(series);
-
-            XYDiagram diagram = chart.Diagram as XYDiagram;
+            ((BarSeriesView)series.View).BarWidth = 0.55;
+            widget.Chart.Series.Add(series);
+            XYDiagram diagram = widget.Chart.Diagram as XYDiagram;
             if (diagram != null)
             {
                 diagram.Rotated = true;
                 diagram.AxisX.GridLines.Visible = false;
-                diagram.AxisY.Label.TextPattern = "{V:n0}";
                 diagram.AxisY.GridLines.Visible = true;
+                diagram.AxisY.Label.TextPattern = "{V:n0}";
             }
+        }
+
+        private static void SetUnavailable(Widget widget, string message)
+        {
+            widget.Value.Text = "—";
+            widget.Subtitle.Text = message;
+            widget.Chart.Series.Clear();
         }
     }
 }
