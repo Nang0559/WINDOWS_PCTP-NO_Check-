@@ -15,7 +15,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-      <Compile Include="../PCTP/Modules/MesPlanning/ProductionLinePartCheck.cs" Link="Sut/ProductionLinePartCheck.cs" />
+      <Compile Include="../PCTP/Modules/MesPlanning/ProductionPlanImportRow.cs" Link="Sut/ProductionPlanImportRow.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
