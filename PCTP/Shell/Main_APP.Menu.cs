@@ -282,7 +282,7 @@ namespace PCTP
         /// <summary>Mục đầu mỗi module: mở sơ đồ chức năng (dòng chảy) của module đó.</summary>
         private AccordionControlElement CreateFlowItem(string moduleKey)
         {
-            return CreateMenuItem(ModuleFlowCatalog.MenuItemName(moduleKey), "◈  Sơ đồ chức năng", (s, e) => OpenModuleFlow(moduleKey));
+            return CreateMenuItem(ModuleFlowCatalog.MenuItemName(moduleKey), "Sơ đồ chức năng", (s, e) => OpenModuleFlow(moduleKey));
         }
 
         private static bool IsFlowItem(AccordionControlElement element)
@@ -645,6 +645,7 @@ namespace PCTP
                     PCTP.Framework.UiLayout.UiLayoutModule.CreateDesigner()))
                     form.ShowDialog(this);
                 RefreshUiScreenMenu();   // a screen created in the dialog appears without restarting the app
+                AssignDefaultMenuIcons(accordionControl.Elements.Cast<AccordionControlElement>());   // màn mới cũng có icon cùng bộ
             }, "Khai báo cơ sở dữ liệu UI");
         }
 

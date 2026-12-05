@@ -17,6 +17,9 @@ namespace PCTP
     {
         private const string DefaultThemeName = "Caramel";
         private BarSubItem _themeMenu;
+        private DevExpress.XtraBars.Ribbon.RibbonPageGroup _themeGroup;
+        private readonly Dictionary<DevExpress.XtraBars.Ribbon.RibbonPageGroup, string> _groupIconPaths =
+            new Dictionary<DevExpress.XtraBars.Ribbon.RibbonPageGroup, string>();
         private readonly List<BarCheckItem> _themeItems = new List<BarCheckItem>();
         private bool _applyingTheme;
 
@@ -49,6 +52,7 @@ namespace PCTP
                 _themeMenu = new BarSubItem { Caption = "Giao diện (Theme)", Name = "barSubItemTheme" };
                 ribbonControl.Items.Add(_themeMenu);
                 _themeMenu.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
+                _themeMenu.Hint = "Chọn giao diện (skin) DevExpress. Lựa chọn được nhớ theo tài khoản; icon và màu thẻ đổi theo giao diện.";
 
                 string active = UserLookAndFeel.Default.ActiveSkinName;
                 foreach (string name in SkinManager.Default.Skins.Cast<SkinContainer>()
@@ -62,12 +66,16 @@ namespace PCTP
                     _themeMenu.ItemLinks.Add(item);
                     _themeItems.Add(item);
                 }
-                // Cùng nhóm "Module" với Navigation: ngang hàng, không lồng trong Navigation.
-                ribbonPageGroupNavigation.ItemLinks.Add(_themeMenu);
+                // Nhóm "Giao diện" RIÊNG, đứng ngay sau nhóm "Điều hướng": không lồng trong Navigation, không lẫn với nhóm Hệ thống (bên phải).
+                _themeGroup = new DevExpress.XtraBars.Ribbon.RibbonPageGroup("Giao diện") { Name = "ribbonPageGroupTheme" };
+                _themeGroup.ItemLinks.Add(_themeMenu);
+                int at = Math.Min(ribbonPage.Groups.IndexOf(ribbonPageGroupNavigation) + 1, ribbonPage.Groups.Count);
+                ribbonPage.Groups.Insert(at, _themeGroup);
 
                 EventHandler onStyleChanged = (s, e) =>
                 {
                     SyncThemeChecks();
+                    RefreshThemedIcons();   // icon menu / ribbon / thẻ trang chủ tô lại theo màu của skin mới
                     if (_applyingTheme) return;
                     ThemePreferenceStore.Save(UserSession.Current == null ? null : UserSession.Current.UserName,
                         UserLookAndFeel.Default.ActiveSkinName);
@@ -79,6 +87,43 @@ namespace PCTP
             {
                 System.Diagnostics.Trace.TraceWarning("InstallThemeMenu: " + ex.GetBaseException().Message);
             }
+        }
+
+        /// <summary>
+        /// Ribbon có chữ đi kèm icon: nhóm "Điều hướng" (Nhập / Xuất hàng), nhóm "Giao diện" (Theme), nhóm "Hệ thống" (máy / QR / database).
+        /// Icon là SVG tô theo màu chữ của skin (ShellTheme), nên đổi theme vẫn rõ, không còn nút trống chữ.
+        /// </summary>
+        private void InstallRibbonIcons()
+        {
+            try
+            {
+                ribbonPageGroupNavigation.Text = "Điều hướng";
+                SetGroupIcon(ribbonPageGroupNavigation, PCTP.Shell.UI.ShellTheme.Stack);
+                barSubItemNavigation.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
+                SetRibbonIcon(barSubItemNavigation, PCTP.Shell.UI.ShellTheme.Stack);
+                SetRibbonIcon(NHBarButtonItem, PCTP.Shell.UI.ShellTheme.Receive);
+                SetRibbonIcon(XHBarButtonItem, PCTP.Shell.UI.ShellTheme.Dispatch);
+                SetRibbonIcon(btHelp, PCTP.Shell.UI.ShellTheme.Help);
+
+                if (_themeGroup != null) SetGroupIcon(_themeGroup, PCTP.Shell.UI.ShellTheme.Palette);
+                SetRibbonIcon(_themeMenu, PCTP.Shell.UI.ShellTheme.Palette);
+
+                foreach (DevExpress.XtraBars.Ribbon.RibbonPageGroup group in ribbonPage.Groups)
+                    if (string.Equals(group.Name, "ribbonPageGroupSystemInfo", StringComparison.Ordinal))
+                        SetGroupIcon(group, PCTP.Shell.UI.ShellTheme.Monitor);
+                if (_systemInfo != null) _systemInfo.ApplyIcons();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("InstallRibbonIcons: " + ex.GetBaseException().Message);
+            }
+        }
+
+        private void SetGroupIcon(DevExpress.XtraBars.Ribbon.RibbonPageGroup group, string pathData)
+        {
+            if (group == null) return;
+            _groupIconPaths[group] = pathData;
+            group.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
         }
 
         private void SelectTheme(string skinName)

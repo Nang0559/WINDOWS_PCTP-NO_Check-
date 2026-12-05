@@ -36,6 +36,24 @@ namespace PCTP.Shell.Widgets
             _databaseItem = CreateItem(ribbon, group, "Database: ...");
 
             page.Groups.Add(group);
+            ApplyIcons();
+        }
+
+        /// <summary>
+        /// Icon cho 3 dòng thông tin (máy / máy bắn QR / database), tô theo màu chữ của skin hiện tại.
+        /// Gọi lại khi đổi theme để icon không bị chìm trên skin tối hoặc quá nhạt trên skin sáng.
+        /// </summary>
+        internal void ApplyIcons()
+        {
+            SetIcon(_hostItem, PCTP.Shell.UI.ShellTheme.Monitor);
+            SetIcon(_qrItem, PCTP.Shell.UI.ShellTheme.Qr);
+            SetIcon(_databaseItem, PCTP.Shell.UI.ShellTheme.Database);
+        }
+
+        private static void SetIcon(BarStaticItem item, string pathData)
+        {
+            if (item == null) return;
+            item.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
         }
 
         /// <summary>
@@ -189,6 +207,7 @@ namespace PCTP.Shell.Widgets
         {
             BarStaticItem item = new BarStaticItem();
             item.Caption = caption;
+            item.RibbonStyle = RibbonItemStyles.SmallWithText;
             item.ItemAppearance.Normal.Font = new Font("Tahoma", 8.25f, FontStyle.Bold);
             ribbon.Items.Add(item);
             group.ItemLinks.Add(item);

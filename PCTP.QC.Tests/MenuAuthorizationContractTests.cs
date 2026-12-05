@@ -55,7 +55,8 @@ public sealed class MenuAuthorizationContractTests
         string theme = Read("sitesync/Main_APP.Theme.cs");
         Assert.Contains("new BarCheckItem", theme);
         Assert.Contains("UserLookAndFeel.Default.SetSkinStyle(skinName)", theme);       // bấm là đổi skin ngay
-        Assert.Contains("ribbonPageGroupNavigation.ItemLinks.Add(_themeMenu);", theme);   // ngang hàng Navigation
+        Assert.Contains("_themeGroup.ItemLinks.Add(_themeMenu);", theme);                // nhóm "Giao diện" riêng trên ribbon
+        Assert.DoesNotContain("ribbonPageGroupNavigation.ItemLinks.Add(_themeMenu", theme);   // không nhét chung nhóm Điều hướng
         Assert.DoesNotContain("barSubItemNavigation.ItemLinks.Add(_themeMenu", theme);   // không lồng trong Navigation
         Assert.DoesNotContain("SkinBarSubItem", theme.Replace("SkinBarSubItem tự điền", ""));
         Assert.Contains("ThemePreferenceStore.Save(", theme);

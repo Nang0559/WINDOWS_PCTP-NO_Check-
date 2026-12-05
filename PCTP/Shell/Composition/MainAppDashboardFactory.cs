@@ -65,6 +65,24 @@ namespace PCTP.Shell.Composition
                 openTonKho);
         }
 
+        internal WmsRoleInsightPanel CreateInsights(Action openNhapKho, Action openHangChoGiao, Action openTonKho)
+        {
+            if (openNhapKho == null)
+                throw new ArgumentNullException("openNhapKho");
+            if (openHangChoGiao == null)
+                throw new ArgumentNullException("openHangChoGiao");
+            if (openTonKho == null)
+                throw new ArgumentNullException("openTonKho");
+
+            return new WmsRoleInsightPanel(
+                _phieuXuLyRepo,
+                _dashboardRepository,
+                _hangChoGiaoRepository,
+                openNhapKho,
+                openHangChoGiao,
+                openTonKho);
+        }
+
         internal WmsWorklistBar CreateWorklist(Action openNhapKho, Action openHangChoGiao)
         {
             if (openNhapKho == null)

@@ -38,7 +38,7 @@ namespace PCTP
         private readonly IWaitFormService _waitForm;
         private readonly WmsHelpService _wmsHelp;
         private MainAppDashboardController _dashboard;
-        private WarehouseDashboardBar _dashboardBar;
+        private WmsRoleInsightPanel _insights;
         private WmsWorklistBar _worklistBar;
         private WmsFgHomePanel _fgHome;
         private MainAppDashboardFactory _dashboardFactory;
@@ -96,19 +96,55 @@ namespace PCTP
             accordionControl.Appearance.Item.Normal.Font = new System.Drawing.Font("Segoe UI", 9.75F);
         }
 
-        // Fluent UI-inspired outline SVG icons; generated in-memory to avoid external image dependencies.
-        private static SvgImage CreateFluentIcon(string pathData)
+        // Icon menu: SVG nét (Fluent-style) tô theo màu chữ của SKIN đang chọn (xem PCTP.Shell.UI.ShellTheme).
+        // Mỗi mục nhớ "path" của nó để dựng lại khi đổi theme: không còn màu cố định, không còn mục lẻ loi không icon.
+        private readonly System.Collections.Generic.Dictionary<AccordionControlElement, string> _menuIconPaths =
+            new System.Collections.Generic.Dictionary<AccordionControlElement, string>();
+        private readonly System.Collections.Generic.Dictionary<BarItem, string> _ribbonIconPaths =
+            new System.Collections.Generic.Dictionary<BarItem, string>();
+
+        private void SetFluentIcon(AccordionControlElement element, string pathData)
         {
-            string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\">" +
-                         "<path d=\"" + pathData + "\" fill=\"none\" stroke=\"#64748B\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>";
-            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(svg)))
-                return SvgImage.FromStream(stream);
+            if (element == null) return;
+            _menuIconPaths[element] = pathData;
+            element.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
         }
 
-        private static void SetFluentIcon(AccordionControlElement element, string pathData)
+        /// <summary>Gán icon cho nút ribbon (theo màu skin) và nhớ để tô lại khi đổi theme.</summary>
+        private void SetRibbonIcon(BarItem item, string pathData)
         {
-            if (element != null)
-                element.ImageOptions.SvgImage = CreateFluentIcon(pathData);
+            if (item == null) return;
+            _ribbonIconPaths[item] = pathData;
+            item.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
+        }
+
+        /// <summary>Mục menu nào chưa có icon riêng (đa số mục tạo bằng CreateMenuItem) thì chọn icon theo nội dung tên mục.</summary>
+        private void AssignDefaultMenuIcons(System.Collections.Generic.IEnumerable<AccordionControlElement> elements)
+        {
+            if (elements == null) return;
+            foreach (AccordionControlElement element in elements)
+            {
+                if (element == null) continue;
+                if (!_menuIconPaths.ContainsKey(element))
+                    SetFluentIcon(element, PCTP.Shell.UI.ShellTheme.ForMenuText(
+                        element.Name, element.Text, element.Style == ElementStyle.Group));
+                AssignDefaultMenuIcons(element.Elements.Cast<AccordionControlElement>());
+            }
+        }
+
+        /// <summary>Tô lại toàn bộ icon (menu + ribbon + thanh hệ thống) theo skin hiện tại. Gọi khi đổi theme.</summary>
+        private void RefreshThemedIcons()
+        {
+            if (IsDisposed) return;
+            AssignDefaultMenuIcons(accordionControl.Elements.Cast<AccordionControlElement>());
+            foreach (var pair in _menuIconPaths.ToList())
+                pair.Key.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pair.Value);
+            foreach (var pair in _ribbonIconPaths.ToList())
+                pair.Key.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pair.Value);
+            foreach (var pair in _groupIconPaths.ToList())
+                pair.Key.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pair.Value);
+            if (_systemInfo != null) _systemInfo.ApplyIcons();
+            if (_fgHome != null) _fgHome.ApplyTheme();
         }
 
         private void ApplyFluentMenuIcons()
@@ -153,6 +189,9 @@ namespace PCTP
             SetFluentIcon(accordionControlElement28, "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M15 15l6 6");
             SetFluentIcon(E_Tracuulotno, "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M15 15l6 6 M7 10h6");
             SetFluentIcon(E_TKTK, "M4 20V10 M10 20V4 M16 20v-7 M22 20H2");
+
+            // Mọi mục còn lại (kể cả mục thêm lúc chạy) cũng có icon cùng bộ, cùng màu theo skin.
+            AssignDefaultMenuIcons(accordionControl.Elements.Cast<AccordionControlElement>());
         }
 
         private void NormalizeHangLoiNavigation()
@@ -190,10 +229,15 @@ namespace PCTP
             PCTP.Shell.UI.GridFocusStyle.Install(); // chữ dòng focus không còn trắng trên nền nhạt
             InitializeShellComposition();
             _systemInfo = new ShellSystemInfoRibbon(ribbonControl, ribbonPage);
-            InstallThemeMenu();   // nút Giao diện (Theme) ngang hàng Navigation
+            InstallThemeMenu();   // nhóm Giao diện (Theme) riêng trên ribbon
+            InstallRibbonIcons(); // icon cho Điều hướng / Giao diện / Hệ thống, tô theo skin
             InitializeUserIdentityStatus();
             InitializeDashboard();
             RefreshSystemInfo();
+            RefreshThemedIcons();
+            // Nạp số liệu trang chủ ngay khi mở: trước đây các thẻ chỉ nạp khi bấm "Làm mới" hoặc đổi Site nên cứ hiện "…".
+            if (_fgHome != null) _fgHome.RefreshData();
+            if (_insights != null) _insights.RefreshData();
             InstallQcUiBridgeIfRequested(); // test-only; no-op unless PCTP_QC_UI_BRIDGE=1
         }
 
@@ -201,22 +245,24 @@ namespace PCTP
         {
             _dashboardFactory = new MainAppDashboardFactory();
             Action openHangChoGiao = () => OpenHangChoGiao(this, EventArgs.Empty);
-            _dashboardBar = _dashboardFactory.Create(OpenNhapKhoFromDashboard, openHangChoGiao);
-            _fgHome = _dashboardFactory.CreateFgHome(
-                OpenNhapKhoFromDashboard, openHangChoGiao, () => OpenTonKhoThanhPham(this, EventArgs.Empty));
-            _worklistBar = _dashboardFactory.CreateWorklist(OpenNhapKhoFromDashboard, () => OpenHangChoGiao(this, EventArgs.Empty));
+            Action openTonKho = () => OpenTonKhoThanhPham(this, EventArgs.Empty);
+            // Một dải "Việc cần xử lý" + các thẻ theo quyền + danh sách việc cụ thể theo quyền.
+            // Thanh KPI cũ (WarehouseDashboardBar) trùng hoàn toàn với dải này nên không dựng nữa.
+            _worklistBar = _dashboardFactory.CreateWorklist(OpenNhapKhoFromDashboard, openHangChoGiao);
+            _fgHome = _dashboardFactory.CreateFgHome(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
+            _insights = _dashboardFactory.CreateInsights(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
             _controlCenter = new WmsControlCenterBar(_wmsHelp);
             _controlCenter.RefreshRequested += ControlCenter_RefreshRequested;
 
-            Controls.Add(_dashboardBar);
             Controls.Add(_worklistBar);
             Controls.Add(_fgHome);
             Controls.Add(_controlCenter);
+            panel2.Controls.Add(_insights);   // vùng chính: thay cho biểu đồ giao hàng IFS (HVN / YMVN) cũ
 
-            _dashboardBar.BringToFront();
             _worklistBar.BringToFront();
             _fgHome.BringToFront();
             _controlCenter.BringToFront();
+            _insights.BringToFront();
         }
 
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)
@@ -394,13 +440,10 @@ namespace PCTP
 
         private void InitializeDashboard()
         {
-            _dashboard = new MainAppDashboardController(
-                _waitForm,
-                CharHVN,
-                CharYMVN,
-                lblHostName,
-                lblMayBan,
-                tgxem);
+            // Chỉ còn đọc tên máy / máy bắn QR cho ribbon "Hệ thống"; biểu đồ giao hàng IFS (HVN / YMVN) đã bỏ.
+            lblHostName.Visible = false;
+            lblMayBan.Visible = false;
+            _dashboard = new MainAppDashboardController(_waitForm, lblHostName, lblMayBan, tgxem);
             _dashboard.Initialize();
         }
 
@@ -418,8 +461,8 @@ namespace PCTP
         }
 
         /// <summary>
-        /// Nạp lại trang chủ khi Site làm việc đổi. Biểu đồ HVN / YMVN cũng phải nạp lại: cột tồn kho và dòng máy đọc QR
-        /// phụ thuộc Site, nếu không sẽ còn số liệu của Site cũ (hoặc số 0 do lúc mở chưa chọn Site).
+        /// Nạp lại trang chủ khi Site làm việc đổi. Các thẻ, dải việc cần xử lý và danh sách việc theo quyền đều phụ thuộc Site,
+        /// nếu không sẽ còn số liệu của Site cũ (hoặc trống do lúc mở chưa chọn Site).
         /// </summary>
         private void RefreshSiteScopedWidgets()
         {
@@ -427,12 +470,12 @@ namespace PCTP
             if (_dashboard != null)
                 _dashboard.Refresh();
             RefreshSystemInfo();
-            if (_dashboardBar != null)
-                _dashboardBar.Refresh();
             if (_worklistBar != null)
                 _worklistBar.RefreshWorklist();
             if (_fgHome != null)
                 _fgHome.RefreshData();
+            if (_insights != null)
+                _insights.RefreshData();
         }
 
         public void RefreshDashboard()
@@ -440,12 +483,12 @@ namespace PCTP
             if (_dashboard != null)
                 _dashboard.Refresh();
             RefreshSystemInfo();
-            if (_dashboardBar != null)
-                _dashboardBar.Refresh();
             if (_worklistBar != null)
                 _worklistBar.RefreshWorklist();
             if (_fgHome != null)
                 _fgHome.RefreshData();
+            if (_insights != null)
+                _insights.RefreshData();
         }
 
 
