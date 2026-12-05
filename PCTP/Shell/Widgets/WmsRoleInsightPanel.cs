@@ -174,12 +174,13 @@ namespace PCTP.Shell.Widgets
 
         private void ApplyPeriodPreset()
         {
-            if (_period.SelectedIndex == 4) { ApplyCustomRange(); return; }
+            bool custom = _period.SelectedIndex == 4;
+            _fromDate.Enabled = _toDate.Enabled = custom;
+            if (custom) { ApplyCustomRange(); RefreshData(); return; }
             int days = _period.SelectedIndex == 0 ? 1 : _period.SelectedIndex == 1 ? 7 :
                 _period.SelectedIndex == 2 ? 30 : _period.SelectedIndex == 3 ? 90 : 0;
             _filterFrom = days == 0 ? (DateTime?)null : DateTime.Today.AddDays(-(days - 1));
             _filterTo = days == 0 ? (DateTime?)null : DateTime.Today;
-            _fromDate.Enabled = _toDate.Enabled = _period.SelectedIndex == 4;
             RefreshData();
         }
 
@@ -493,6 +494,8 @@ namespace PCTP.Shell.Widgets
         {
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
             ComponentFlowSnapshot snapshot = _componentFlowService.GetSnapshot(siteCode, _filterFrom, _filterTo);
+            widget.DetailRows = snapshot == null || snapshot.Grid == null ? null : snapshot.Grid.Copy();
+            widget.DetailCategoryColumn = "FlowStage";
             DataRow summary = snapshot == null ? null : snapshot.Summary;
             if (summary == null)
             {
@@ -679,10 +682,19 @@ namespace PCTP.Shell.Widgets
             }
             DataTable detail = widget.DetailRows.Clone();
             string stageColumn = widget.DetailCategoryColumn;
+            string expectedStage = category;
+            if (stageColumn == "FlowStage")
+            {
+                if (category == "Kế hoạch") expectedStage = "PLAN";
+                else if (category == "Cấp linh kiện") expectedStage = "COMPONENTS";
+                else if (category == "Lệnh SX") expectedStage = "ORDER";
+                else if (category == "Đang SX") expectedStage = "PRODUCTION";
+                else if (category == "Hoàn thành") expectedStage = "DONE";
+            }
             foreach (DataRow row in widget.DetailRows.Rows)
             {
                 if (string.IsNullOrEmpty(stageColumn) || !widget.DetailRows.Columns.Contains(stageColumn) ||
-                    Convert.ToString(row[stageColumn]).Equals(category, StringComparison.OrdinalIgnoreCase))
+                    Convert.ToString(row[stageColumn]).Equals(expectedStage, StringComparison.OrdinalIgnoreCase))
                     detail.ImportRow(row);
             }
             using (XtraForm form = new XtraForm())
