@@ -83,19 +83,22 @@ namespace PCTP.Shell.Composition
                 openTonKho);
         }
 
-        internal WmsWorklistBar CreateWorklist(Action openNhapKho, Action openHangChoGiao)
+        internal WmsWorklistBar CreateWorklist(Action openNhapKho, Action openHangChoGiao, Action openTonKho)
         {
             if (openNhapKho == null)
                 throw new ArgumentNullException("openNhapKho");
             if (openHangChoGiao == null)
                 throw new ArgumentNullException("openHangChoGiao");
+            if (openTonKho == null)
+                throw new ArgumentNullException("openTonKho");
 
             return new WmsWorklistBar(
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
                 openNhapKho,
-                openHangChoGiao);
+                openHangChoGiao,
+                openTonKho);
         }
     }
 }
