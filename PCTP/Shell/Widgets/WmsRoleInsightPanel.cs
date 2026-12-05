@@ -781,7 +781,7 @@ namespace PCTP.Shell.Widgets
             diagram.AxisX.Label.Font = new Font("Segoe UI", 8.5F);
 
             diagram.AxisY.GridLines.Visible = true;
-            diagram.AxisY.GridLines.LineStyle.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+            diagram.AxisY.GridLines.LineStyle.DashStyle = DevExpress.XtraCharts.DashStyle.Dash;
             diagram.AxisY.GridLines.Color = Color.FromArgb(60, muted);
             diagram.AxisY.Color = Color.Transparent;
             diagram.AxisY.Tickmarks.Visible = false;
