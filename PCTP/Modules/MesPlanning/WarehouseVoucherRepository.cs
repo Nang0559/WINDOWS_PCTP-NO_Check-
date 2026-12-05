@@ -10,6 +10,8 @@ namespace PCTP.Modules.MesPlanning
         DataTable Create(string siteCode, string voucherType, long? productionPlanLineId, string reason, string receiverName, string note, string actorCode);
         DataTable AddLine(long voucherId, string partNo, decimal? plannedQty, long? componentDemandLineId, string actorCode);
         DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate);
+        /// <summary>Các mã đã khai báo NO_TRACK còn hiệu lực (chính sách MES.FVN_ProductionPartTrackingPolicy), không phụ thuộc kế hoạch Firm.</summary>
+        DataTable ListNoTrackPolicies(string siteCode);
         DataTable ResolveIssueCarton(string siteCode, string qrPayload);
         DataTable ResolveReturnCarton(string siteCode, string qrPayload);
         DataTable PostCarton(long voucherLineId, string qrPayload, int fromSlotId, int toSlotId, decimal quantity, string actorCode, string idempotencyKey);
@@ -60,6 +62,26 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@ComponentDemandLineId", SqlDbType.BigInt).Value = componentDemandLineId.HasValue ? (object)componentDemandLineId.Value : DBNull.Value;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
             });
+        }
+
+        public DataTable ListNoTrackPolicies(string siteCode)
+        {
+            DataTable all = Table("MES.usp_FVN_ProductionPartTrackingPolicy_List", cmd =>
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode;
+                cmd.Parameters.Add("@AsOfDate", SqlDbType.Date).Value = DateTime.Today;
+            });
+            DataTable result = all.Clone();
+            DateTime today = DateTime.Today;
+            foreach (DataRow r in all.Rows)
+            {
+                if (!string.Equals(Convert.ToString(r["TrackingMode"]), "NO_TRACK", StringComparison.OrdinalIgnoreCase)) continue;
+                if (r["IsActive"] == DBNull.Value || !Convert.ToBoolean(r["IsActive"])) continue;
+                if (Convert.ToDateTime(r["EffectiveFrom"]).Date > today) continue;
+                if (r["EffectiveTo"] != DBNull.Value && Convert.ToDateTime(r["EffectiveTo"]).Date < today) continue;
+                result.ImportRow(r);
+            }
+            return result;
         }
 
         public DataTable ListNoTrackRequirements(string siteCode, DateTime? fromDate, DateTime? toDate)

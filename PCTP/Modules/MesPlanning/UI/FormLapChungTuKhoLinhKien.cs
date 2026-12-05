@@ -143,7 +143,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 FvnConsoleScreen.Caption("SL (trống = tối đa)"), _qty,
                 FvnConsoleScreen.Caption("Quét QR thùng"), _scan);
 
+            // Mỗi thẻ phải Dock = Fill và cột phải 100% chiều rộng, nếu không thẻ co về cỡ mặc định và các ô Lý do / Người nhận / Quét QR bị cắt.
+            foreach (Control row in new Control[] { row1, row2, row3 }) { row.Dock = DockStyle.Fill; row.Margin = new Padding(0, 0, 0, 4); }
             var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = FvnConsoleTheme.Background };
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             for (int i = 0; i < 3; i++) top.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 3f));
             top.Controls.Add(row1, 0, 0);
             top.Controls.Add(row2, 0, 1);
@@ -373,6 +376,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_voucherType != WarehouseVoucherRules.NoTrackIssue)
             {
                 _linesGrid.DataSource = null;
+                _postGrid.DataSource = null;
                 return;
             }
             try
@@ -380,6 +384,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataTable data = _repo.ListNoTrackRequirements(_site, null, null);
                 _linesGrid.DataSource = data;
                 Captions(_linesView, NoTrackCaptions, "ProductionPlanLineId", "ComponentDemandId", "ComponentDemandLineId");
+                LoadDeclaredNoTrack(data);
                 if (data.Rows.Count == 0)
                     SetStatus("Không có linh kiện NO_TRACK nào còn phải cấp tại Site " + _site +
                         ": nhu cầu của dòng kế hoạch Firm chưa sinh, đã cấp đủ, hoặc mã chưa khai báo NO_TRACK (chính sách còn hiệu lực).", true);
@@ -390,6 +395,60 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _linesGrid.DataSource = null;
                 SetStatus("Không tải được danh sách mã NO_TRACK: " + ex.Message, true);
+            }
+        }
+
+        /// <summary>Lưới dưới: các mã đã khai báo NO_TRACK (chính sách) + trạng thái đã có nhu cầu Firm cần cấp hay chưa.</summary>
+        private void LoadDeclaredNoTrack(DataTable requirements)
+        {
+            try
+            {
+                DataTable policies = _repo.ListNoTrackPolicies(_site);
+                var view = new DataTable();
+                view.Columns.Add("PartNo", typeof(string));
+                view.Columns.Add("PartDescription", typeof(string));
+                view.Columns.Add("ProductionLineCode", typeof(string));
+                view.Columns.Add("OperationNo", typeof(string));
+                view.Columns.Add("EffectiveFrom", typeof(DateTime));
+                view.Columns.Add("EffectiveTo", typeof(DateTime));
+                view.Columns.Add("Reason", typeof(string));
+                view.Columns.Add("PlanLineCount", typeof(int));
+                view.Columns.Add("OutstandingQty", typeof(decimal));
+                view.Columns.Add("Status", typeof(string));
+                foreach (DataRow p in policies.Rows)
+                {
+                    string part = Txt(p, "PartNo");
+                    var plans = new HashSet<long>();
+                    decimal outstanding = 0M;
+                    foreach (DataRow r in requirements.Rows)
+                    {
+                        if (!string.Equals(Txt(r, "ComponentPartNo"), part, StringComparison.OrdinalIgnoreCase)) continue;
+                        plans.Add(Lng(r, "ProductionPlanLineId"));
+                        outstanding += Dec(r, "OutstandingQty");
+                    }
+                    DataRow n = view.NewRow();
+                    n["PartNo"] = part; n["PartDescription"] = Txt(p, "PartDescription");
+                    n["ProductionLineCode"] = Txt(p, "ProductionLineCode"); n["OperationNo"] = Txt(p, "OperationNo");
+                    if (p["EffectiveFrom"] != DBNull.Value) n["EffectiveFrom"] = p["EffectiveFrom"];
+                    if (p["EffectiveTo"] != DBNull.Value) n["EffectiveTo"] = p["EffectiveTo"];
+                    n["Reason"] = Txt(p, "Reason"); n["PlanLineCount"] = plans.Count; n["OutstandingQty"] = outstanding;
+                    n["Status"] = plans.Count > 0 ? "Có nhu cầu cần cấp"
+                        : "Chưa có nhu cầu: kế hoạch Firm chưa sinh nhu cầu có mã này trong BOM, hoặc đã cấp đủ";
+                    view.Rows.Add(n);
+                }
+                _postGrid.DataSource = view;
+                Captions(_postView, new Dictionary<string, string>
+                {
+                    { "PartNo", "Mã đã khai báo NO_TRACK" }, { "PartDescription", "Tên" }, { "ProductionLineCode", "Chuyền" },
+                    { "OperationNo", "Công đoạn" }, { "EffectiveFrom", "Hiệu lực từ" }, { "EffectiveTo", "Hiệu lực đến" },
+                    { "Reason", "Lý do khai báo" }, { "PlanLineCount", "Số dòng KH cần cấp" }, { "OutstandingQty", "Còn phải cấp" },
+                    { "Status", "Trạng thái" }
+                });
+            }
+            catch (Exception ex)
+            {
+                _postGrid.DataSource = null;
+                SetStatus("Không tải được danh sách mã đã khai báo NO_TRACK: " + ex.Message, true);
             }
         }
 
