@@ -273,8 +273,10 @@ namespace PCTP
                 Orientation = Orientation.Vertical,
                 BorderStyle = BorderStyle.FixedSingle,
                 SplitterWidth = 6,
-                Panel1MinSize = 220,
-                Panel2MinSize = 420,
+                // Min sizes are zero because the host panel can be temporarily narrow
+                // during form construction and when the user resizes the window.
+                Panel1MinSize = 0,
+                Panel2MinSize = 0,
                 FixedPanel = FixedPanel.Panel1,
                 IsSplitterFixed = false
             };
@@ -307,14 +309,32 @@ namespace PCTP
             _dashboardSplit.Panel2.Controls.Add(_dashboardChartLayout);
 
             panel2.Controls.Add(_dashboardSplit);
-            if (_dashboardSplit.Width >= _dashboardSplit.Panel1MinSize + _dashboardSplit.Panel2MinSize + _dashboardSplit.SplitterWidth)
-                _dashboardSplit.SplitterDistance = Math.Min(310,
-                    _dashboardSplit.Width - _dashboardSplit.Panel2MinSize - _dashboardSplit.SplitterWidth);
+            _dashboardSplit.SizeChanged += DashboardSplit_SizeChanged;
+            SetDashboardSplitterDistance();
             Controls.Add(_worklistBar);
             Controls.Add(_controlCenter);
             _dashboardSplit.BringToFront();
             _controlCenter.BringToFront();
             _worklistBar.BringToFront();
+        }
+
+        private void DashboardSplit_SizeChanged(object sender, EventArgs e)
+        {
+            SetDashboardSplitterDistance();
+        }
+
+        private void SetDashboardSplitterDistance()
+        {
+            if (_dashboardSplit == null || _dashboardSplit.IsDisposed) return;
+
+            // SplitterDistance must be <= Width - Panel2MinSize. With both
+            // minimums at zero, clamp against the current client width so the
+            // assignment remains valid during startup and every resize.
+            int maxDistance = Math.Max(0, _dashboardSplit.Width - _dashboardSplit.SplitterWidth);
+            int target = Math.Min(310, maxDistance);
+            if (_dashboardSplit.Width <= _dashboardSplit.SplitterWidth) return;
+            if (_dashboardSplit.SplitterDistance != target)
+                _dashboardSplit.SplitterDistance = target;
         }
 
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)
