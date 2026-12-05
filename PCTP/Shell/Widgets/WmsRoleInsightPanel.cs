@@ -58,7 +58,7 @@ namespace PCTP.Shell.Widgets
             public Action Open;
             public Func<DataTable> Load;
             public ChartControl Chart;                   // chỉ tab tồn kho có biểu đồ
-            public Func<IList<KeyValuePair<string, int>>> LoadChart;
+            public Func<IList<KeyValuePair<string, decimal>>> LoadChart;
             public XtraTabPage Page;
             public GridControl Grid;
             public GridView View;
@@ -121,10 +121,10 @@ namespace PCTP.Shell.Widgets
             });
             _sections.Add(new Section
             {
-                Title = "Tồn kho & đối chiếu",
+                Title = "Tồn FG theo vị trí MES",
                 Permission = "WAREHOUSE.STOCK_VIEW",
                 Open = _openTonKho,
-                Load = LoadLechDoiChieu,
+                Load = LoadMesInventory,
                 LoadChart = LoadTonTheoNoiChua
             });
             _sections.Add(new Section
@@ -365,19 +365,21 @@ namespace PCTP.Shell.Widgets
             return Limit(_nhapKhoRepo.GetGridChoNhap());
         }
 
-        private DataTable LoadLechDoiChieu()
+        private DataTable LoadMesInventory()
         {
-            return Limit(_nhapKhoRepo.GetGridLechDoiChieu());
+            return Limit(_nhapKhoRepo.GetGridMesInventory());
         }
 
-        private IList<KeyValuePair<string, int>> LoadTonTheoNoiChua()
+        private IList<KeyValuePair<string, decimal>> LoadTonTheoNoiChua()
         {
-            return new List<KeyValuePair<string, int>>
-            {
-                new KeyValuePair<string, int>("Tồn kho (sổ)", _nhapKhoRepo.GetTongTonStockTp()),
-                new KeyValuePair<string, int>("Trên rack", _nhapKhoRepo.GetTongTonRackThat()),
-                new KeyValuePair<string, int>("Kho tạm", _nhapKhoRepo.GetTongTonKhoTam())
-            };
+            var result = new List<KeyValuePair<string, decimal>>();
+            DataTable rows = _nhapKhoRepo.GetMesInventoryByLocation();
+            if (rows == null) return result;
+            foreach (DataRow row in rows.Rows)
+                result.Add(new KeyValuePair<string, decimal>(
+                    Convert.ToString(row["LocationNo"]),
+                    Convert.ToDecimal(row["AvailableQty"])));
+            return result;
         }
 
         private DataTable LoadHangLoi()
@@ -431,12 +433,12 @@ namespace PCTP.Shell.Widgets
         private static void BindChart(Section section)
         {
             ChartControl chart = section.Chart;
-            IList<KeyValuePair<string, int>> data = section.LoadChart();
+            IList<KeyValuePair<string, decimal>> data = section.LoadChart();
 
             chart.Series.Clear();
             Series series = new Series("Tồn", ViewType.Bar);
-            foreach (KeyValuePair<string, int> point in data)
-                series.Points.Add(new SeriesPoint(point.Key, point.Value));
+            foreach (KeyValuePair<string, decimal> point in data)
+                series.Points.Add(new SeriesPoint(point.Key, Convert.ToDouble(point.Value)));
             series.LabelsVisibility = DefaultBoolean.True;
             series.Label.TextPattern = "{V:n0}";
             series.ToolTipPointPattern = "{A}: {V:n0}";
