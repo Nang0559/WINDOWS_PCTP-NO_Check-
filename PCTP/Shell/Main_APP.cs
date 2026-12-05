@@ -107,6 +107,7 @@ namespace PCTP
         {
             if (element == null) return;
             _menuIconPaths[element] = pathData;
+            element.ImageOptions.Image = null;
             element.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
         }
 
@@ -248,7 +249,7 @@ namespace PCTP
             Action openTonKho = () => OpenTonKhoThanhPham(this, EventArgs.Empty);
             // Một dải "Việc cần xử lý" + các thẻ theo quyền + danh sách việc cụ thể theo quyền.
             // Thanh KPI cũ (WarehouseDashboardBar) trùng hoàn toàn với dải này nên không dựng nữa.
-            _worklistBar = _dashboardFactory.CreateWorklist(OpenNhapKhoFromDashboard, openHangChoGiao);
+            _worklistBar = _dashboardFactory.CreateWorklist(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
             _fgHome = _dashboardFactory.CreateFgHome(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
             _insights = _dashboardFactory.CreateInsights(OpenNhapKhoFromDashboard, openHangChoGiao, openTonKho);
             _controlCenter = new WmsControlCenterBar(_wmsHelp);
