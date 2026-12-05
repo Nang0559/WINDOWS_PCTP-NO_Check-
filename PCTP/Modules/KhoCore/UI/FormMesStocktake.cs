@@ -166,7 +166,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
-                _headers.DataSource = _repository.List(_siteCode, AreaCode);
+                _headers.DataSource = _repository.List(_siteCode, AreaCode, SelectedWarehouseId);
                 LoadLines();
                 SetStatus("Site " + _siteCode + " · Area " + AreaCode);
             }
