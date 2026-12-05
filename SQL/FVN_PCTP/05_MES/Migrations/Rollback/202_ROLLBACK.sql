@@ -1,10 +1,11 @@
 /* Rollback 202: tra dbo.Usp_Qrcode_Update_Stock2405 ve ban truoc migration 202 (commit 82c2fb5).
    CANH BAO: ban cu van UPDATE STOCKTP SET SLCONLAI nen se loi 59110 neu migration 199 dang ap dung. Chi dung khi cung go 199 (Rollback/199_ROLLBACK.sql).
-   Khong doi du lieu. NOT EXECUTED. Chay voi sqlcmd -b -I. */
+   Khong doi du lieu. Giu nguyen dbo.FVN_fn_Split (ban cu cua proc goi ham nay thay cho dbo.Split). NOT EXECUTED. Chay voi sqlcmd -b -I. */
 SET NOCOUNT ON; SET XACT_ABORT ON;
 GO
 IF DB_NAME() <> N'FVN_PCTP' THROW 59490, N'Rollback 202 may run only in FVN_PCTP.', 1;
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '202') THROW 59491, N'Migration 202 is not applied.', 1;
+IF OBJECT_ID(N'dbo.FVN_fn_Split', N'TF') IS NULL THROW 59492, N'dbo.FVN_fn_Split is missing; the pre-202 procedure body calls it. Re-run migration 202 function batch first.', 1;
 GO
 ALTER PROC [dbo].[Usp_Qrcode_Update_Stock2405]  
     @GIOGIAOFCC  NVARCHAR(250) = N'',  
@@ -445,7 +446,7 @@ BEGIN
   
                 INSERT INTO #SplitResult  
                 SELECT *  
-                FROM dbo.Split(@_LOT, ',');  
+                FROM dbo.FVN_fn_Split(@_LOT, ',');  
   
                 DECLARE LOT_IN_PGH CURSOR LOCAL FAST_FORWARD FOR  
                     SELECT LotTach  

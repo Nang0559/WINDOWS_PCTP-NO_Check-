@@ -15,7 +15,9 @@
  savepoint UspQrcodeUpdateStock2405, ghi LUUPHIEUGIAOHANG/LUUDOCQRCODE, danh dau TMP=OK, xoa DOCQRCODE.
  KHONG giai quyet: SLXUAT/NGAYXUAT cua vFVN_STOCKTP van doc cot bang (xem ghi chu ban giao); duong Pick chi tru SlotLot, chua ghi ISSUE (xem ghi chu ban giao).
  THU TU: ap 202 TRUOC hoac CUNG luc voi 199 (sau 199 ban proc cu loi 59110; 202 chay duoc ca khi chua co 199).
- Yeu cau: 015 (FVN_STOCKTP, FVN_SlotLot), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite, ham dbo.Split. SQL Server 2016. Khong CREATE OR ALTER.
+ Yeu cau: 015 (FVN_STOCKTP, FVN_SlotLot), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
+ Ham tach chuoi: file nay TU TAO dbo.FVN_fn_Split (thay dbo.Split cu cua DB57, vi FVN_PCTP khong co dbo.Split va khong migration nao tao no).
+  dbo.FVN_fn_Split = than ham dbo.Split cua DB57, doi ten theo quy uoc FVN_; them 1 dong chan @SearchString IS NULL (ban goc lap vo han khi NULL). Tra [strval] dung thu tu dau vao.
  NOT EXECUTED: viet tu doc code, chua co SQL Server de chay. Chay tren ban sao truoc (sqlcmd -b -I). Rollback: Rollback/202_ROLLBACK.sql.
 */
 SET NOCOUNT ON;
@@ -26,7 +28,41 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL THROW 59401, N'MES migrat
 IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL THROW 59402, N'dbo.FVN_STOCKTP is missing (migration 015).', 1;
 IF OBJECT_ID(N'MES.FVN_InventoryBalance', N'U') IS NULL THROW 59403, N'MES.FVN_InventoryBalance is missing.', 1;
 IF OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL THROW 59404, N'dbo.FVN_PCTPSite is missing.', 1;
-IF OBJECT_ID(N'dbo.Split') IS NULL THROW 59405, N'dbo.Split is missing (used to parse the LOT-quantity list).', 1;
+IF OBJECT_ID(N'dbo.FVN_fn_Split', N'TF') IS NULL
+    EXEC(N'CREATE FUNCTION dbo.FVN_fn_Split (@SearchString NVARCHAR(MAX), @Separator NVARCHAR(5)) RETURNS @strtable TABLE (strval NVARCHAR(MAX)) AS BEGIN RETURN END;');
+GO
+ALTER FUNCTION [dbo].[FVN_fn_Split]
+(
+    @SearchString NVARCHAR (max),
+    @Separator NVARCHAR (5)
+)
+RETURNS @strtable TABLE (strval NVARCHAR (max))
+AS
+BEGIN
+    DECLARE @SeparatorLength INT
+    SET @SeparatorLength = DATALENGTH(@Separator) / 2
+
+    IF (@SeparatorLength = 0 OR @SearchString IS NULL)
+        RETURN
+
+    WHILE 1=1
+    BEGIN
+        IF (CHARINDEX(@Separator,@SearchString) = 0)
+        BEGIN
+            INSERT INTO @strtable
+            VALUES (@SearchString);
+            BREAK;
+        END
+
+        INSERT INTO @strtable
+        VALUES ( LEFT(@SearchString, CHARINDEX(@Separator,@SearchString) - 1))
+
+        SET @SearchString = RIGHT(@SearchString, DATALENGTH(@SearchString)/2 - CHARINDEX(@Separator,@SearchString) - @SeparatorLength + 1)
+    END
+    RETURN
+END
+GO
+IF OBJECT_ID(N'dbo.FVN_fn_Split', N'TF') IS NULL THROW 59405, N'dbo.FVN_fn_Split could not be created (used to parse the LOT-quantity list).', 1;
 GO
 IF OBJECT_ID(N'dbo.Usp_Qrcode_Update_Stock2405', N'P') IS NULL
     EXEC(N'CREATE PROCEDURE dbo.Usp_Qrcode_Update_Stock2405 AS RETURN 0;');
@@ -473,7 +509,7 @@ BEGIN
 
                 INSERT INTO #SplitResult
                 SELECT *
-                FROM dbo.Split(@_LOT, ',');
+                FROM dbo.FVN_fn_Split(@_LOT, ',');
 
                 DECLARE LOT_IN_PGH CURSOR LOCAL FAST_FORWARD FOR
                     SELECT LotTach FROM #SplitResult;
