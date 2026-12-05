@@ -475,9 +475,9 @@ BEGIN
       /* Resolve the identity at execution time to avoid SQL Server 2016
          binding a just-created table column during procedure compilation. */
       EXEC sys.sp_executesql
-       N'SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId
-         FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@K;',
-       N'@K nvarchar(180)',@K=@IdempotencyKey;
+       N''SELECT HandlingUnitMaterialEventId,HandlingUnitId,Quantity,ToSlotId
+         FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@K;'',
+       N''@K nvarchar(180)'',@K=@IdempotencyKey;
       COMMIT; RETURN;
      END;
      SELECT @PreviouslyAttributed=ISNULL(SUM(Quantity),0)
