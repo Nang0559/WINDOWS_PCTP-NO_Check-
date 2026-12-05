@@ -10,7 +10,7 @@ namespace PCTP.Shell.Widgets
 {
     /// <summary>
     /// Hiển thị trên Ribbon của Main_APP (sát mép phải): máy đang chạy app, máy được
-    /// phép bắn QR và cơ sở dữ liệu app đang thao tác. Không bao giờ hiển thị mật khẩu.
+    /// phép bắn QR, database và menu tài khoản (quản trị / đổi mật khẩu / đăng xuất). Không bao giờ hiển thị mật khẩu.
     /// </summary>
     internal sealed class ShellSystemInfoRibbon
     {
