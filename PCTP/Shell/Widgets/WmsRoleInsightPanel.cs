@@ -58,6 +58,7 @@ namespace PCTP.Shell.Widgets
         private readonly List<Widget> _widgets = new List<Widget>();
         private string _permissionSignature = string.Empty;
         private bool _loading;
+        private bool _updatingDatePreset;
 
         private enum ChartKind { Column, Doughnut, Area }
 
@@ -195,8 +196,8 @@ namespace PCTP.Shell.Widgets
             _toDate.Size = new Size(108, 26);
             _fromDate.Value = DateTime.Today.AddDays(-6);
             _toDate.Value = DateTime.Today;
-            _fromDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
-            _toDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
+            _fromDate.ValueChanged += DashboardDate_ValueChanged;
+            _toDate.ValueChanged += DashboardDate_ValueChanged;
             _shift.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _shift.Properties.Items.Add("Tất cả");
             _shift.SelectedIndex = 0;
@@ -215,15 +216,48 @@ namespace PCTP.Shell.Widgets
             ApplyPeriodPreset();
         }
 
+        private void DashboardDate_ValueChanged(object sender, EventArgs e)
+        {
+            if (_updatingDatePreset) return;
+
+            // Cho phép chọn ngày trực tiếp ngay cả khi đang ở preset 7/30/90 ngày.
+            // Khi người dùng tự đổi một trong hai ngày, chuyển bộ lọc sang Tùy chọn.
+            if (_period.SelectedIndex != 4)
+                _period.SelectedIndex = 4; // SelectedIndexChanged sẽ áp dụng khoảng ngày mới.
+            else
+            {
+                ApplyCustomRange();
+                RefreshData();
+            }
+        }
+
         private void ApplyPeriodPreset()
         {
             bool custom = _period.SelectedIndex == 4;
-            _fromDate.Enabled = _toDate.Enabled = custom;
-            if (custom) { ApplyCustomRange(); RefreshData(); return; }
+            _fromDate.Enabled = _toDate.Enabled = true;
+
+            if (custom)
+            {
+                ApplyCustomRange();
+                RefreshData();
+                return;
+            }
+
             int days = _period.SelectedIndex == 0 ? 1 : _period.SelectedIndex == 1 ? 7 :
                 _period.SelectedIndex == 2 ? 30 : _period.SelectedIndex == 3 ? 90 : 0;
-            _filterFrom = days == 0 ? (DateTime?)null : DateTime.Today.AddDays(-(days - 1));
-            _filterTo = days == 0 ? (DateTime?)null : DateTime.Today;
+            DateTime? from = days == 0 ? (DateTime?)null : DateTime.Today.AddDays(-(days - 1));
+            DateTime? to = days == 0 ? (DateTime?)null : DateTime.Today;
+
+            _updatingDatePreset = true;
+            try
+            {
+                if (from.HasValue) _fromDate.Value = from.Value;
+                if (to.HasValue) _toDate.Value = to.Value;
+            }
+            finally { _updatingDatePreset = false; }
+
+            _filterFrom = from;
+            _filterTo = to;
             RefreshData();
         }
 
