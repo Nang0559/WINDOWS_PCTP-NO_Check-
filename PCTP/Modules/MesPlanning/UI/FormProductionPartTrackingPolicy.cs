@@ -170,6 +170,47 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
+        private void DeactivateFocused()
+        {
+            try
+            {
+                DataRow row = _view.GetFocusedDataRow();
+                if (row == null)
+                    throw new InvalidOperationException("Chọn một chính sách trong danh sách trước khi bỏ áp dụng.");
+
+                if (row["TrackingPolicyId"] == DBNull.Value)
+                    throw new InvalidOperationException("Dòng đang chọn không có TrackingPolicyId.");
+
+                long policyId = Convert.ToInt64(row["TrackingPolicyId"]);
+                if (row["IsActive"] != DBNull.Value && !Convert.ToBoolean(row["IsActive"]))
+                    throw new InvalidOperationException("Chính sách này đã được bỏ áp dụng.");
+
+                string reason = _reason.Text == null ? string.Empty : _reason.Text.Trim();
+                if (reason.Length == 0)
+                    throw new InvalidOperationException("Nhập lý do/căn cứ trước khi bỏ áp dụng chính sách.");
+
+                if (XtraMessageBox.Show(this,
+                    "Bỏ áp dụng chính sách #" + policyId + "? Sau thao tác này, resolver sẽ quay về TRACKED nếu không còn chính sách phù hợp.",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                AuthorizationGuard.DemandActionAndScope("MES.PRODUCTION_LINE_SETUP", "UPDATE", "SITE", _site, _site);
+                Run("MES.usp_FVN_ProductionPartTrackingPolicy_Deactivate", cmd =>
+                {
+                    cmd.Parameters.Add("@TrackingPolicyId", SqlDbType.BigInt).Value = policyId;
+                    cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason;
+                    cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = AuthorizationGuard.ActorCode;
+                });
+
+                Reload();
+                _status.Text = "Đã bỏ áp dụng chính sách #" + policyId + ". Chính sách được giữ lịch sử; mặc định quay về TRACKED.";
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         private void Clear()
         {
             _line.Text = string.Empty; _operation.Text = string.Empty; _part.Text = string.Empty;
