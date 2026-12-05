@@ -3,6 +3,8 @@ using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
 using PCTP.Common;
 using PCTP.Modules.NhapKho;
+using PCTP.Modules.MesPlanning;
+using PCTP.Modules.MesPlanning.UI;
 using PCTP.Modules.XuLyHangLoi.Enums;
 using PCTP.Modules.XuLyHangLoi.Repository;
 using PCTP.Modules.XuatKho.Interfaces;
@@ -29,6 +31,7 @@ namespace PCTP.Shell.Widgets
         private readonly IPhieuXuLyBatThuongRepository _phieuXuLyRepo;
         private readonly INhapKhoDashboardRepository _nhapKhoRepo;
         private readonly IHangChoGiaoRepository _hangChoGiaoRepo;
+        private readonly IProductionFlowService _productionFlowService;
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
@@ -54,6 +57,7 @@ namespace PCTP.Shell.Widgets
             IPhieuXuLyBatThuongRepository phieuXuLyRepo,
             INhapKhoDashboardRepository nhapKhoRepo,
             IHangChoGiaoRepository hangChoGiaoRepo,
+            IProductionFlowService productionFlowService,
             Action openNhapKho,
             Action openHangChoGiao,
             Action openTonKho)
@@ -61,6 +65,7 @@ namespace PCTP.Shell.Widgets
             _phieuXuLyRepo = phieuXuLyRepo ?? throw new ArgumentNullException("phieuXuLyRepo");
             _nhapKhoRepo = nhapKhoRepo ?? throw new ArgumentNullException("nhapKhoRepo");
             _hangChoGiaoRepo = hangChoGiaoRepo ?? throw new ArgumentNullException("hangChoGiaoRepo");
+            _productionFlowService = productionFlowService ?? throw new ArgumentNullException("productionFlowService");
             _openNhapKho = openNhapKho ?? throw new ArgumentNullException("openNhapKho");
             _openHangChoGiao = openHangChoGiao ?? throw new ArgumentNullException("openHangChoGiao");
             _openTonKho = openTonKho ?? throw new ArgumentNullException("openTonKho");
@@ -97,6 +102,10 @@ namespace PCTP.Shell.Widgets
             _widgets.Add(CreateWidget("WAREHOUSE.STOCK_VIEW", "TỒN KHO THÀNH PHẨM", _openTonKho));
             _widgets.Add(CreateWidget("QUALITY.RETURN", "QC & HÀNG LỖI",
                 delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); }));
+            _widgets.Add(CreateWidget("WAREHOUSE.COMPONENT_STOCK", "KHO LINH KIỆN · PART",
+                delegate { new FormMesComponentControlTower().ShowDialog(this); }));
+            _widgets.Add(CreateWidget("MES.PRODUCTION_FLOW", "SẢN XUẤT · DÒNG CHẢY",
+                delegate { new FormMesProductionControlTower().ShowDialog(this); }));
 
             foreach (Widget widget in _widgets)
             {
@@ -116,7 +125,7 @@ namespace PCTP.Shell.Widgets
         {
             widget.Root = new PanelControl
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.None,
                 Margin = new Padding(6),
                 Padding = new Padding(10),
                 BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple,
@@ -128,7 +137,7 @@ namespace PCTP.Shell.Widgets
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 3,
+                RowCount = 4,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
             };
@@ -275,6 +284,12 @@ namespace PCTP.Shell.Widgets
                                 case "QUALITY.RETURN":
                                     LoadQuality(widget);
                                     break;
+                                case "WAREHOUSE.COMPONENT_STOCK":
+                                    LoadComponentStock(widget);
+                                    break;
+                                case "MES.PRODUCTION_FLOW":
+                                    LoadProduction(widget);
+                                    break;
                             }
                         }
                         catch (SiteNotSelectedException)
@@ -378,6 +393,56 @@ namespace PCTP.Shell.Widgets
                 new KeyValuePair<string, decimal>("Chờ QC cuối", finalQc),
                 new KeyValuePair<string, decimal>("Chờ nhập lại", receiveAgain),
                 new KeyValuePair<string, decimal>("Chờ giao bù", reDelivery)
+            });
+        }
+
+        private void LoadComponentStock(Widget widget)
+        {
+            decimal available = _nhapKhoRepo.GetMesComponentAvailableQuantity();
+            DataTable rows = _nhapKhoRepo.GetMesComponentInventoryByWarehouse();
+            var points = new List<KeyValuePair<string, decimal>>();
+            if (rows != null)
+                foreach (DataRow row in rows.Rows)
+                    points.Add(new KeyValuePair<string, decimal>(
+                        Convert.ToString(row["LocationNo"]), Convert.ToDecimal(row["AvailableQty"])));
+            widget.Value.Text = available.ToString("N0");
+            widget.Subtitle.Text = "Linh kiện PART khả dụng · nguồn MES InventoryBalance";
+            BindChart(widget, "Tồn khả dụng theo kho / vị trí", points);
+        }
+
+        private void LoadProduction(Widget widget)
+        {
+            string siteCode = AppSettingsSiteContext.Default.SiteCode;
+            DataTable rows = _productionFlowService.GetDashboard(siteCode, null, null);
+            int[] stages = new int[5];
+            decimal planned = 0m;
+            decimal produced = 0m;
+            decimal outstanding = 0m;
+            foreach (DataRow row in rows.Rows)
+            {
+                string stage = Convert.ToString(row["FlowStage"]);
+                if (stage == "PLAN") stages[0]++;
+                else if (stage == "COMPONENTS") stages[1]++;
+                else if (stage == "ORDER") stages[2]++;
+                else if (stage == "PRODUCTION") stages[3]++;
+                else if (stage == "DONE") stages[4]++;
+                if (rows.Columns.Contains("PlannedQty") && row["PlannedQty"] != DBNull.Value)
+                    planned += Convert.ToDecimal(row["PlannedQty"]);
+                if (rows.Columns.Contains("ProducedQty") && row["ProducedQty"] != DBNull.Value)
+                    produced += Convert.ToDecimal(row["ProducedQty"]);
+                if (rows.Columns.Contains("OutstandingComponentQty") && row["OutstandingComponentQty"] != DBNull.Value)
+                    outstanding += Convert.ToDecimal(row["OutstandingComponentQty"]);
+            }
+            widget.Value.Text = rows.Rows.Count.ToString("N0");
+            widget.Subtitle.Text = "Dòng kế hoạch đang mở · KH: " + planned.ToString("N0") +
+                " · Đã SX: " + produced.ToString("N0") + " · Thiếu linh kiện: " + outstanding.ToString("N0");
+            BindChart(widget, "Điểm chờ trong dòng chảy sản xuất", new[]
+            {
+                new KeyValuePair<string, decimal>("Kế hoạch", stages[0]),
+                new KeyValuePair<string, decimal>("Cấp linh kiện", stages[1]),
+                new KeyValuePair<string, decimal>("Lệnh SX", stages[2]),
+                new KeyValuePair<string, decimal>("Đang SX", stages[3]),
+                new KeyValuePair<string, decimal>("Hoàn thành", stages[4])
             });
         }
 
