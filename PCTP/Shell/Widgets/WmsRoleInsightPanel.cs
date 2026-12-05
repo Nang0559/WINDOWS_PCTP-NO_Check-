@@ -32,6 +32,7 @@ namespace PCTP.Shell.Widgets
         private readonly INhapKhoDashboardRepository _nhapKhoRepo;
         private readonly IHangChoGiaoRepository _hangChoGiaoRepo;
         private readonly IProductionFlowService _productionFlowService;
+        private readonly IComponentFlowService _componentFlowService;
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
@@ -57,6 +58,7 @@ namespace PCTP.Shell.Widgets
             IPhieuXuLyBatThuongRepository phieuXuLyRepo,
             INhapKhoDashboardRepository nhapKhoRepo,
             IHangChoGiaoRepository hangChoGiaoRepo,
+            IComponentFlowService componentFlowService,
             IProductionFlowService productionFlowService,
             Action openNhapKho,
             Action openHangChoGiao,
@@ -65,6 +67,7 @@ namespace PCTP.Shell.Widgets
             _phieuXuLyRepo = phieuXuLyRepo ?? throw new ArgumentNullException("phieuXuLyRepo");
             _nhapKhoRepo = nhapKhoRepo ?? throw new ArgumentNullException("nhapKhoRepo");
             _hangChoGiaoRepo = hangChoGiaoRepo ?? throw new ArgumentNullException("hangChoGiaoRepo");
+            _componentFlowService = componentFlowService ?? throw new ArgumentNullException("componentFlowService");
             _productionFlowService = productionFlowService ?? throw new ArgumentNullException("productionFlowService");
             _openNhapKho = openNhapKho ?? throw new ArgumentNullException("openNhapKho");
             _openHangChoGiao = openHangChoGiao ?? throw new ArgumentNullException("openHangChoGiao");
@@ -398,16 +401,29 @@ namespace PCTP.Shell.Widgets
 
         private void LoadComponentStock(Widget widget)
         {
-            decimal available = _nhapKhoRepo.GetMesComponentAvailableQuantity();
-            DataTable rows = _nhapKhoRepo.GetMesComponentInventoryByWarehouse();
-            var points = new List<KeyValuePair<string, decimal>>();
-            if (rows != null)
-                foreach (DataRow row in rows.Rows)
-                    points.Add(new KeyValuePair<string, decimal>(
-                        Convert.ToString(row["LocationNo"]), Convert.ToDecimal(row["AvailableQty"])));
-            widget.Value.Text = available.ToString("N0");
-            widget.Subtitle.Text = "Linh kiện PART khả dụng · nguồn MES InventoryBalance";
-            BindChart(widget, "Tồn khả dụng theo kho / vị trí", points);
+            string siteCode = AppSettingsSiteContext.Default.SiteCode;
+            ComponentFlowSnapshot snapshot = _componentFlowService.GetSnapshot(siteCode, null, null);
+            DataRow summary = snapshot == null ? null : snapshot.Summary;
+            if (summary == null)
+            {
+                widget.Value.Text = "0";
+                widget.Subtitle.Text = "Chưa có số liệu tổng hợp kho linh kiện tại Site này.";
+                BindChart(widget, "Tồn PART / WIP", Enumerable.Empty<KeyValuePair<string, decimal>>());
+                return;
+            }
+            decimal partQty = Convert.ToDecimal(summary["PartOnHandQty"]);
+            decimal wipQty = Convert.ToDecimal(summary["WipOnHandQty"]);
+            int openDemands = Convert.ToInt32(summary["OpenDemandCount"]);
+            int shortDemands = Convert.ToInt32(summary["ShortDemandCount"]);
+            widget.Value.Text = partQty.ToString("N0");
+            widget.Subtitle.Text = "Tồn PART · WIP: " + wipQty.ToString("N0") +
+                " · Yêu cầu mở: " + openDemands.ToString("N0") +
+                " · Thiếu: " + shortDemands.ToString("N0");
+            BindChart(widget, "Tồn khả dụng theo khu vực", new[]
+            {
+                new KeyValuePair<string, decimal>("Kho PART", partQty),
+                new KeyValuePair<string, decimal>("Kho WIP", wipQty)
+            });
         }
 
         private void LoadProduction(Widget widget)
