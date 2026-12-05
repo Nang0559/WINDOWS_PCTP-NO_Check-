@@ -50,6 +50,15 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly Timer _refreshTimer = new Timer();
         private DataTable _data = new DataTable();
         private long _lastChangeVersion = -1;
+        // Chống làm mới gây rối thao tác: chữ ký dữ liệu lần tải trước, trạng thái cấu hình cột, thời điểm thao tác cuối.
+        private string _lastDataSignature = string.Empty;
+        private bool _columnsReady;
+        private bool _suspendFocusEvents;
+        private bool _operationRunning;
+        private int _lastInputTick = Environment.TickCount;
+        private InputActivityFilter _inputFilter;
+        private const int PollIdleMilliseconds = 20000;
+        private readonly SimpleButton _bomFixButton = new SimpleButton();
         // Chi tiết linh kiện (BOM) của dòng đang chọn: cần bao nhiêu, đã cấp, còn thiếu bao nhiêu.
         private readonly DevExpress.XtraGrid.GridControl _bomGrid = new DevExpress.XtraGrid.GridControl();
         private readonly GridView _bomView = new GridView();
@@ -93,6 +102,8 @@ namespace PCTP.Modules.MesPlanning.UI
             ConfigureWorker();
             Load += (s, e) =>
             {
+                _inputFilter = new InputActivityFilter(() => _lastInputTick = Environment.TickCount);
+                Application.AddMessageFilter(_inputFilter);
                 // Site chuẩn: dbo.vFVN_Site (FVN_PCTPSite liên kết IFS.FVN_Site) ∩ phạm vi tài khoản của chức năng.
                 _filters.LoadSites("MES.PRODUCTION_FLOW");
                 if (!string.IsNullOrEmpty(_filters.SiteLoadError)) _status.Text = "⚠  " + _filters.SiteLoadError;
@@ -101,7 +112,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 ShowEmptyState();
                 LoadFlow();
             };
-            FormClosed += (s, e) => { _refreshTimer.Stop(); };
+            FormClosed += (s, e) =>
+            {
+                _refreshTimer.Stop();
+                if (_inputFilter != null) Application.RemoveMessageFilter(_inputFilter);
+            };
         }
 
         private void BuildUi()
@@ -193,6 +208,7 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             _taskGrid.View.FocusedRowChanged += (s, e) =>
             {
+                if (_suspendFocusEvents) return;
                 ShowSelectedDetails();
                 UpdateSelectionButton();
                 UpdateNavigationButtons();
@@ -270,6 +286,12 @@ namespace PCTP.Modules.MesPlanning.UI
             _bomRequestButton.Appearance.Options.UseBackColor = true;
             _bomRequestButton.Appearance.Options.UseForeColor = true;
             _bomRequestButton.Click += (s, e) => SendComponentRequest();
+            _bomFixButton.Text = "CẬP NHẬT PHÂN LOẠI";
+            _bomFixButton.ToolTip = "Tính lại BUY/MAKE cho linh kiện đã sinh khi FIRM: bán thành phẩm (Accounting Group = WIP) sẽ không còn vào yêu cầu kho PART.";
+            _bomFixButton.Dock = DockStyle.Right;
+            _bomFixButton.Width = 170;
+            _bomFixButton.Enabled = false;
+            _bomFixButton.Click += (s, e) => ReclassifyFocusedLine();
             _bomCaption.Dock = DockStyle.Fill;
             _bomCaption.AutoSizeMode = LabelAutoSizeMode.None;
             _bomCaption.Height = 26;
@@ -302,6 +324,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             };
             bomBar.Controls.Add(_bomCaption);
+            bomBar.Controls.Add(_bomFixButton);
             bomBar.Controls.Add(_bomBoardButton);
             bomBar.Controls.Add(_bomRequestButton);
             panel.Controls.Add(_bomGrid);
@@ -387,6 +410,77 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_bomTable != null && _bomTable.Columns.Contains("ToRequestQty"))
                 foreach (DataRow r in _bomTable.Rows) toRequest += SafeDecimal(r["ToRequestQty"]);
             _bomRequestButton.Enabled = allowed && toRequest > 0m;
+            bool hasBuyLine = false;
+            if (_bomTable != null)
+                foreach (DataRow r in _bomTable.Rows)
+                    if (!_bomTable.Columns.Contains("SupplyMode") || Convert.ToString(r["SupplyMode"]) != "MAKE") { hasBuyLine = true; break; }
+            _bomFixButton.Enabled = allowed && hasBuyLine && !_operationRunning;
+        }
+
+        private static string ReclassifySkipReason(string action)
+        {
+            switch (action)
+            {
+                case "SKIPPED_ISSUED": return "đã cấp linh kiện";
+                case "SKIPPED_OPEN_REQUEST": return "còn phiếu yêu cầu đang mở (hủy ở DS PHIẾU YÊU CẦU rồi làm lại)";
+                case "SKIPPED_REGENERATE_NEEDED": return "chính sách VIRTUAL/NO_TRACK: phải hủy nhu cầu và sinh lại";
+                default: return action;
+            }
+        }
+
+        /// <summary>
+        /// Linh kiện BOM được sinh MỘT LẦN khi FIRM nên không tự đổi theo cấu hình mới. Nút này xem trước, xác nhận rồi đổi
+        /// BUY -> MAKE (bán thành phẩm) tại chỗ cho dòng kế hoạch đang chọn (MES.usp_FVN_ComponentDemand_Reclassify, migration 195).
+        /// </summary>
+        private void ReclassifyFocusedLine()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || !_data.Columns.Contains("ProductionPlanLineId") || row["ProductionPlanLineId"] == DBNull.Value) return;
+            long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
+            string plan = Convert.ToString(row["PlanNo"]);
+            string site = _filters.SiteCode;
+            _operationRunning = true;
+            _bomFixButton.Enabled = false;
+            UseWaitCursor = true;
+            try
+            {
+                DataTable preview = _requests.ReclassifyDemand(site, lineId, false);
+                var changes = new System.Collections.Generic.List<string>();
+                var blocked = new System.Collections.Generic.List<string>();
+                foreach (DataRow r in preview.Rows)
+                {
+                    string action = Convert.ToString(r["Action"]);
+                    string part = Convert.ToString(r["ComponentPartNo"]);
+                    if (action == "RECLASSIFY") changes.Add(part);
+                    else if (action.StartsWith("SKIPPED_", StringComparison.Ordinal)) blocked.Add(part + " - " + ReclassifySkipReason(action));
+                }
+                string blockedText = blocked.Count == 0 ? string.Empty
+                    : "\n\nKhông đổi được " + blocked.Count + " mã:\n" + string.Join("\n", blocked.Take(10)) + (blocked.Count > 10 ? "\n..." : string.Empty);
+                if (changes.Count == 0)
+                {
+                    XtraMessageBox.Show(this,
+                        "Không có linh kiện nào cần đổi phân loại cho " + plan + "." + blockedText,
+                        "Cập nhật phân loại", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                string question = "Đổi " + changes.Count + " linh kiện từ BUY (mua/cấp từ kho PART) sang MAKE (bán thành phẩm WIP, không yêu cầu kho PART) cho " + plan + ":\n" +
+                    string.Join("\n", changes.Take(12)) + (changes.Count > 12 ? "\n..." : string.Empty) + blockedText + "\n\nÁp dụng?";
+                if (XtraMessageBox.Show(this, question, "Cập nhật phân loại", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                _requests.ReclassifyDemand(site, lineId, true);
+                _status.Text = "Đã cập nhật phân loại " + changes.Count + " linh kiện của " + plan + " (BUY → MAKE).";
+                LoadBomForFocusedRow(true, true);
+                LoadFlow();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message, "Cập nhật phân loại", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                UseWaitCursor = false;
+                _operationRunning = false;
+                UpdateBomRequestButton();
+            }
         }
 
         private void OpenRequestBoard()
@@ -445,7 +539,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
-        private void LoadBomForFocusedRow()
+        private void LoadBomForFocusedRow(bool force = false, bool silent = false)
         {
             var row = _taskGrid.View.GetFocusedDataRow();
             if (row == null || !_data.Columns.Contains("ProductionPlanLineId") || row["ProductionPlanLineId"] == DBNull.Value)
@@ -462,15 +556,19 @@ namespace PCTP.Modules.MesPlanning.UI
             string plan = Convert.ToString(row["PlanNo"]);
             string productNo = _data.Columns.Contains("ProductPartNo") ? Convert.ToString(row["ProductPartNo"]) : string.Empty;
             string product = (string.IsNullOrWhiteSpace(productNo) ? string.Empty : productNo.Trim() + " - ") + Convert.ToString(row["ProductDescription"]);
-            if (lineId == _bomLoadedLineId) return;
+            if (!force && lineId == _bomLoadedLineId) return;
             _bomLoadedLineId = lineId;
             long request = ++_bomRequestId;
             string site = _filters.SiteCode;
-            _bomCaption.Text = "Linh kiện BOM · " + plan + " · " + product + "  (đang tải...)";
-            _bomEmptyMessage = "Đang tải linh kiện...";
-            _bomGrid.DataSource = null;
-            _bomTable = null;
-            UpdateBomRequestButton();
+            if (!silent)
+            {
+                // Làm mới ngầm (silent) giữ nguyên lưới cũ cho đến khi có dữ liệu mới, không nháy trống và không mất dòng đang chọn.
+                _bomCaption.Text = "Linh kiện BOM · " + plan + " · " + product + "  (đang tải...)";
+                _bomEmptyMessage = "Đang tải linh kiện...";
+                _bomGrid.DataSource = null;
+                _bomTable = null;
+                UpdateBomRequestButton();
+            }
             System.Threading.Tasks.Task.Run(() => LoadBomWithRequests(site, lineId)).ContinueWith(t =>
             {
                 if (IsDisposed || !IsHandleCreated) return;
@@ -479,15 +577,38 @@ namespace PCTP.Modules.MesPlanning.UI
                     if (request != _bomRequestId) return; // người dùng đã chọn dòng khác
                     if (t.IsFaulted)
                     {
+                        if (silent) return;
                         _bomLoadedLineId = 0;
                         _bomEmptyMessage = "Không tải được linh kiện: " + t.Exception.GetBaseException().Message;
                         _bomCaption.Text = "Linh kiện BOM · " + plan + " · lỗi tải dữ liệu";
                         return;
                     }
                     DataTable table = t.Result;
+                    var focusedBom = _bomView.GetFocusedDataRow();
+                    string keepPart = focusedBom != null && focusedBom.Table.Columns.Contains("ComponentPartNo")
+                        ? Convert.ToString(focusedBom["ComponentPartNo"]) : null;
+                    int keepTop = _bomView.TopRowIndex;
                     _bomTable = table;
-                    _bomGrid.DataSource = table;
-                    ConfigureBomColumns();
+                    _bomView.BeginUpdate();
+                    try
+                    {
+                        _bomGrid.DataSource = table;
+                        ConfigureBomColumns();
+                    }
+                    finally { _bomView.EndUpdate(); }
+                    if (keepPart != null)
+                    {
+                        for (int i = 0; i < _bomView.DataRowCount; i++)
+                        {
+                            var br = _bomView.GetDataRow(i);
+                            if (br != null && string.Equals(Convert.ToString(br["ComponentPartNo"]), keepPart, StringComparison.Ordinal))
+                            {
+                                _bomView.FocusedRowHandle = i;
+                                if (keepTop >= 0 && keepTop < _bomView.RowCount) _bomView.TopRowIndex = keepTop;
+                                break;
+                            }
+                        }
+                    }
                     int shortLines = 0;
                     decimal shortQty = 0m;
                     foreach (DataRow r in table.Rows)
@@ -587,11 +708,15 @@ namespace PCTP.Modules.MesPlanning.UI
                     e.Result = new LoadResult { Version = version, Data = null };
                     return;
                 }
-                e.Result = new LoadResult
+                DataTable fresh = _service.GetDashboard(args.Site, args.From, args.To);
+                string signature = Signature(fresh);
+                // Phiên bản đổi nhưng nội dung hiển thị y hệt (trigger bắn do đồng bộ IFS...): không bind lại lưới.
+                if (!args.Force && signature == args.KnownSignature)
                 {
-                    Version = version,
-                    Data = _service.GetDashboard(args.Site, args.From, args.To)
-                };
+                    e.Result = new LoadResult { Version = version, Data = null, Signature = signature };
+                    return;
+                }
+                e.Result = new LoadResult { Version = version, Data = fresh, Signature = signature };
             };
             _worker.RunWorkerCompleted += (s, e) =>
             {
@@ -614,11 +739,27 @@ namespace PCTP.Modules.MesPlanning.UI
                     if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
                     return;
                 }
+                _lastDataSignature = result.Signature ?? string.Empty;
+                long keepLine = FocusedPlanLineId();
+                int keepTop = _taskGrid.View.TopRowIndex;
                 _data = result.Data;
                 PrepareColumns(_data);
-                _taskGrid.Bind(_data);
-                ConfigureColumns();
-                ApplyStageFilter();
+                var taskView = _taskGrid.View;
+                _suspendFocusEvents = true;
+                taskView.BeginUpdate();
+                try
+                {
+                    _taskGrid.Bind(_data);
+                    // Chỉ cấu hình cột lần đầu: cấu hình lại mỗi lần làm mới sẽ xoá độ rộng cột người dùng đã chỉnh.
+                    if (!_columnsReady || taskView.VisibleColumns.Count == 0) { ConfigureColumns(); _columnsReady = true; }
+                    ApplyStageFilter();
+                }
+                finally
+                {
+                    taskView.EndUpdate();
+                    _suspendFocusEvents = false;
+                }
+                RestoreTaskFocus(keepLine, keepTop);
                 UpdateKpis();
                 _refreshStamp.Text = "Cập nhật: " + DateTime.Now.ToString("HH:mm:ss");
                 _statusBar.IsConnected = true;
@@ -626,8 +767,10 @@ namespace PCTP.Modules.MesPlanning.UI
                     " dòng kế hoạch trong phạm vi được cấp. Màn hình chỉ đọc.";
                 _status.Appearance.Options.UseForeColor = false;
                 if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
-                _bomLoadedLineId = 0; // dữ liệu mới: số lượng đã cấp/thiếu có thể đã đổi
+                bool sameLine = keepLine > 0 && keepLine == FocusedPlanLineId();
                 ShowSelectedDetails();
+                // Dữ liệu mới: số lượng đã cấp/thiếu có thể đổi -> nạp lại BOM ngầm, giữ nguyên dòng đang chọn.
+                if (sameLine) LoadBomForFocusedRow(true, true);
                 UpdateSelectionButton();
                 UpdateNavigationButtons();
             };
@@ -635,8 +778,60 @@ namespace PCTP.Modules.MesPlanning.UI
             _refreshTimer.Tick += (s, e) =>
             {
                 if (!Visible || WindowState == FormWindowState.Minimized) return;
+                if (!CanAutoRefreshNow()) return;
                 PollFlow();
             };
+        }
+
+        /// <summary>Không tự làm mới khi người dùng đang thao tác (thao tác trong 20 giây gần nhất), đang có hộp thoại/form con mở hoặc đang chạy một thao tác.</summary>
+        private bool CanAutoRefreshNow()
+        {
+            if (_operationRunning || !Enabled) return false;
+            foreach (Form owned in OwnedForms)
+                if (owned.Visible) return false;
+            return unchecked(Environment.TickCount - _lastInputTick) >= PollIdleMilliseconds;
+        }
+
+        private long FocusedPlanLineId()
+        {
+            var row = _taskGrid.View.GetFocusedDataRow();
+            if (row == null || !row.Table.Columns.Contains("ProductionPlanLineId") || row["ProductionPlanLineId"] == DBNull.Value) return 0;
+            return Convert.ToInt64(row["ProductionPlanLineId"]);
+        }
+
+        private void RestoreTaskFocus(long lineId, int topRow)
+        {
+            if (lineId <= 0 || !_data.Columns.Contains("ProductionPlanLineId")) return;
+            var view = _taskGrid.View;
+            _suspendFocusEvents = true;
+            try
+            {
+                for (int i = 0; i < view.DataRowCount; i++)
+                {
+                    var row = view.GetDataRow(i);
+                    if (row != null && row["ProductionPlanLineId"] != DBNull.Value && Convert.ToInt64(row["ProductionPlanLineId"]) == lineId)
+                    {
+                        view.FocusedRowHandle = i;
+                        if (topRow >= 0 && topRow < view.RowCount) view.TopRowIndex = topRow;
+                        break;
+                    }
+                }
+            }
+            finally { _suspendFocusEvents = false; }
+        }
+
+        private static string Signature(DataTable table)
+        {
+            if (table == null) return string.Empty;
+            var sb = new System.Text.StringBuilder(Math.Max(256, table.Rows.Count * 64));
+            foreach (DataColumn c in table.Columns) sb.Append(c.ColumnName).Append('|');
+            foreach (DataRow r in table.Rows)
+            {
+                foreach (object v in r.ItemArray) sb.Append(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)).Append('\u001f');
+                sb.Append('\u001e');
+            }
+            using (var sha = System.Security.Cryptography.SHA1.Create())
+                return Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString())));
         }
 
         private void LoadFlow()
@@ -658,15 +853,20 @@ namespace PCTP.Modules.MesPlanning.UI
                 _status.Text = "Không tìm thấy Site trong phạm vi được cấp cho tài khoản.";
                 return;
             }
-            _filters.SetBusy(true);
-            _status.Text = "Đang đồng bộ trạng thái kế hoạch, linh kiện, lệnh và sản xuất...";
-            _status.Appearance.Options.UseForeColor = false;
+            // Tự làm mới (poll) chạy ngầm: không khoá bộ lọc, không đổi dòng trạng thái -> không nháy giao diện khi đang thao tác.
+            if (force)
+            {
+                _filters.SetBusy(true);
+                _status.Text = "Đang đồng bộ trạng thái kế hoạch, linh kiện, lệnh và sản xuất...";
+                _status.Appearance.Options.UseForeColor = false;
+            }
             _worker.RunWorkerAsync(new LoadArgs
             {
                 Site = _filters.SiteCode,
                 From = _filters.FromDate,
                 To = _filters.ToDate,
-                Force = force
+                Force = force,
+                KnownSignature = _lastDataSignature
             });
         }
 
@@ -1159,12 +1359,37 @@ namespace PCTP.Modules.MesPlanning.UI
             public DateTime? From;
             public DateTime? To;
             public bool Force;
+            public string KnownSignature;
         }
 
         private sealed class LoadResult
         {
             public long Version;
             public DataTable Data;
+            public string Signature;
+        }
+
+        /// <summary>Ghi nhận thời điểm người dùng thao tác chuột/phím gần nhất để tạm dừng tự làm mới.</summary>
+        private sealed class InputActivityFilter : IMessageFilter
+        {
+            private readonly Action _touch;
+            public InputActivityFilter(Action touch) { _touch = touch; }
+            public bool PreFilterMessage(ref Message m)
+            {
+                switch (m.Msg)
+                {
+                    case 0x0200: // WM_MOUSEMOVE
+                    case 0x0201: // WM_LBUTTONDOWN
+                    case 0x0204: // WM_RBUTTONDOWN
+                    case 0x0207: // WM_MBUTTONDOWN
+                    case 0x020A: // WM_MOUSEWHEEL
+                    case 0x0100: // WM_KEYDOWN
+                    case 0x0104: // WM_SYSKEYDOWN
+                        _touch();
+                        break;
+                }
+                return false;
+            }
         }
     }
 }

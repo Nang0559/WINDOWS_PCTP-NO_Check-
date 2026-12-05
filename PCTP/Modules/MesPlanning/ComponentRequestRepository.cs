@@ -15,6 +15,7 @@ namespace PCTP.Modules.MesPlanning
         void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason, string actorCode);
         DataTable SubmitReview(string siteCode, long reviewId, string submittedBy, DateTime? neededAtUtc, string note);
         void Cancel(string siteCode, long componentRequestId, string cancelledBy, string reason);
+        DataTable ReclassifyDemand(long productionPlanLineId, string actorCode, bool apply);
     }
 
     /// <summary>Phiếu "Request linh kiện" (migration 183): sản xuất yêu cầu, kho Linh kiện cấp PART → WIP.</summary>
@@ -111,6 +112,17 @@ namespace PCTP.Modules.MesPlanning
                 cmd.Parameters.Add("@ComponentRequestId", SqlDbType.BigInt).Value = componentRequestId;
                 cmd.Parameters.Add("@CancelledBy", SqlDbType.NVarChar, 100).Value = cancelledBy;
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason;
+            });
+        }
+
+        /// <summary>Phân loại lại nhu cầu linh kiện ĐÃ SINH (migration 195): BUY -> MAKE cho bán thành phẩm. apply=false chỉ xem trước.</summary>
+        public DataTable ReclassifyDemand(long productionPlanLineId, string actorCode, bool apply)
+        {
+            return Run("MES.usp_FVN_ComponentDemand_Reclassify", cmd =>
+            {
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actorCode;
+                cmd.Parameters.Add("@Apply", SqlDbType.Bit).Value = apply;
             });
         }
 

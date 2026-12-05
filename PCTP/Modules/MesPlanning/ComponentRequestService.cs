@@ -15,6 +15,8 @@ namespace PCTP.Modules.MesPlanning
         void SetReviewLine(string siteCode, long reviewLineId, decimal approvedQty, string reason);
         DataTable SubmitReview(string siteCode, long reviewId, DateTime? neededAtLocal, string note);
         void Cancel(string siteCode, long componentRequestId, string reason);
+        /// <summary>Phân loại lại nhu cầu linh kiện đã sinh của một dòng kế hoạch (BUY -> MAKE theo Accounting Group). apply=false: xem trước.</summary>
+        DataTable ReclassifyDemand(string siteCode, long productionPlanLineId, bool apply);
     }
 
     public sealed class ComponentRequestService : IComponentRequestService
@@ -94,6 +96,16 @@ namespace PCTP.Modules.MesPlanning
             if (componentRequestId <= 0) throw new ArgumentException("ComponentRequestId không hợp lệ.");
             if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Nhập lý do hủy yêu cầu.");
             _repository.Cancel(siteCode, componentRequestId, AuthorizationGuard.ActorCode, reason.Trim());
+        }
+
+        public DataTable ReclassifyDemand(string siteCode, long productionPlanLineId, bool apply)
+        {
+            siteCode = Site(siteCode);
+            AuthorizationGuard.DemandActionAndScope(Function, "CREATE", "SITE", siteCode, siteCode);
+            if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
+            string actor = AuthorizationGuard.ActorCode;
+            if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Thiếu người thao tác.");
+            return _repository.ReclassifyDemand(productionPlanLineId, actor.Trim(), apply);
         }
 
         private static string Site(string siteCode)
