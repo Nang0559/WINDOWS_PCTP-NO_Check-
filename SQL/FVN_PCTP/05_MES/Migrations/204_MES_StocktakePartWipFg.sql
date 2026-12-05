@@ -115,10 +115,7 @@ SELECT h.StocktakeId,h.SiteCode,h.StocktakeNo,h.AreaCode,h.WarehouseId,w.Name AS
  COUNT(l.StocktakeLineId) AS LineCount,
  SUM(CASE WHEN l.CountedQty IS NOT NULL THEN 1 ELSE 0 END) AS CountedLineCount,
  SUM(CASE WHEN l.CountedQty IS NULL THEN 1 ELSE 0 END) AS PendingLineCount,
- SUM(CASE WHEN l.CountedQty IS NOT NULL AND l.VarianceQty<>0 THEN 1 ELSE 0 END) AS VarianceLineCount,
- SUM(ISNULL(l.ExpectedQty,0)) AS ExpectedQty,
- SUM(ISNULL(l.CountedQty,0)) AS CountedQty,
- SUM(CASE WHEN l.CountedQty IS NULL THEN 0 ELSE l.VarianceQty END) AS VarianceQty
+ SUM(CASE WHEN l.CountedQty IS NOT NULL AND l.VarianceQty<>0 THEN 1 ELSE 0 END) AS VarianceLineCount
 FROM MES.FVN_StocktakeHeader h
 LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=h.SiteCode AND w.WarehouseId=h.WarehouseId
 LEFT JOIN MES.FVN_StocktakeLine l ON l.StocktakeId=h.StocktakeId
