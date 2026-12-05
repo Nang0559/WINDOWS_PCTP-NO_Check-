@@ -267,6 +267,12 @@ namespace PCTP
             _fgHome.BringToFront();
             _controlCenter.BringToFront();
             _insights.BringToFront();
+
+            // WinForms dock: control có z-order thấp (gần front) được dock SAU. Dock=Fill phải được
+            // xử lý cuối cùng, nếu không các thanh Top ở trên sẽ đè lên vùng biểu đồ (che thanh lọc và
+            // phần đầu biểu đồ). Đặt panel2 (Fill) lên front để nó chỉ nhận phần còn lại.
+            panel2.BringToFront();
+            PerformLayout();
         }
 
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)

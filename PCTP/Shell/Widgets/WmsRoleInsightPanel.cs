@@ -12,6 +12,7 @@ using PCTP.Modules.XuLyHangLoi.Repository;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
 using PCTP.Shared.Common;
+using PCTP.Shell.UI;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -57,8 +58,18 @@ namespace PCTP.Shell.Widgets
         private string _permissionSignature = string.Empty;
         private bool _loading;
 
+        private enum ChartKind { Column, Doughnut, Area }
+
+        // Bảng màu hiện đại (indigo / cyan / xanh lá / cam / xám) theo mẫu dashboard.
+        private static readonly Color[] ModernPalette =
+        {
+            Color.FromArgb(105, 108, 255), Color.FromArgb(3, 195, 236), Color.FromArgb(113, 221, 55),
+            Color.FromArgb(255, 171, 0), Color.FromArgb(133, 146, 163), Color.FromArgb(255, 62, 29)
+        };
+
         private sealed class Widget
         {
+            public ChartKind Kind = ChartKind.Column;
             public string Permission;
             public string Title;
             public Action Open;
@@ -139,13 +150,13 @@ namespace PCTP.Shell.Widgets
 
             _widgets.Add(CreateWidget("SHIPPING.DISPATCH", "GIAO HÀNG", _openHangChoGiao));
             _widgets.Add(CreateWidget("WAREHOUSE.RECEIPT", "NHẬP KHO", _openNhapKho));
-            _widgets.Add(CreateWidget("WAREHOUSE.STOCK_VIEW", "TỒN KHO THÀNH PHẨM", _openTonKho));
+            _widgets.Add(CreateWidget("WAREHOUSE.STOCK_VIEW", "TỒN KHO THÀNH PHẨM", _openTonKho, ChartKind.Doughnut));
             _widgets.Add(CreateWidget("QUALITY.RETURN", "QC & HÀNG LỖI",
-                delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); }));
+                delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); }, ChartKind.Doughnut));
             _widgets.Add(CreateWidget("WAREHOUSE.COMPONENT_STOCK", "KHO LINH KIỆN · PART",
                 delegate { new FormMesComponentControlTower().ShowDialog(this); }));
             _widgets.Add(CreateWidget("MES.PRODUCTION_FLOW", "SẢN XUẤT · DÒNG CHẢY",
-                delegate { new FormMesProductionControlTower().ShowDialog(this); }));
+                delegate { new FormMesProductionControlTower().ShowDialog(this); }, ChartKind.Area));
 
             foreach (Widget widget in _widgets)
                 BuildWidget(widget);
@@ -223,9 +234,9 @@ namespace PCTP.Shell.Widgets
             _filterTo = _toDate.Value.Date;
         }
 
-        private static Widget CreateWidget(string permission, string title, Action open)
+        private static Widget CreateWidget(string permission, string title, Action open, ChartKind kind = ChartKind.Column)
         {
-            return new Widget { Permission = permission, Title = title, Open = open };
+            return new Widget { Permission = permission, Title = title, Open = open, Kind = kind };
         }
 
         private void BuildWidget(Widget widget)
@@ -235,9 +246,12 @@ namespace PCTP.Shell.Widgets
                 Dock = DockStyle.None,
                 Margin = new Padding(6),
                 Padding = new Padding(10),
-                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple,
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder,
                 Cursor = Cursors.Hand
             };
+            // Thẻ phẳng, nền surface theo skin, không viền (kiểu card dashboard hiện đại).
+            widget.Root.Appearance.BackColor = ShellTheme.Surface();
+            widget.Root.Appearance.Options.UseBackColor = true;
             widget.Root.LookAndFeel.UseDefaultLookAndFeel = true;
 
             TableLayoutPanel content = new TableLayoutPanel
@@ -258,25 +272,26 @@ namespace PCTP.Shell.Widgets
                 Text = widget.Title,
                 Dock = DockStyle.Fill,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Appearance = { Font = new Font("Tahoma", 9.5F, FontStyle.Bold) }
+                Appearance = { Font = new Font("Segoe UI", 10F, FontStyle.Bold) }
             };
             widget.Value = new LabelControl
             {
                 Text = "…",
                 Dock = DockStyle.Fill,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Appearance = { Font = new Font("Tahoma", 23F, FontStyle.Bold) }
+                Appearance = { Font = new Font("Segoe UI Semibold", 24F) }
             };
             widget.Subtitle = new LabelControl
             {
                 Text = "Đang tải dữ liệu...",
                 Dock = DockStyle.Fill,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Appearance = { Font = new Font("Tahoma", 8.5F) }
+                Appearance = { Font = new Font("Segoe UI", 9F) }
             };
-            widget.Chart = new ChartControl { Dock = DockStyle.Fill };
+            widget.Chart = new ChartControl { Dock = DockStyle.Fill, BackColor = Color.Transparent };
             widget.Chart.Legend.Visibility = DefaultBoolean.False;
             widget.Chart.BorderOptions.Visibility = DefaultBoolean.False;
+            ApplyModernPalette(widget.Chart);
             widget.Chart.ToolTipEnabled = DefaultBoolean.True;
             // Keep the complete plot area visible inside the widget. The chart's own
             // horizontal scrollbar was shrinking the plot and hiding the first categories.
@@ -722,34 +737,125 @@ namespace PCTP.Shell.Widgets
                 return;
             }
 
+            switch (widget.Kind)
+            {
+                case ChartKind.Doughnut: BindDoughnut(widget, title, data); break;
+                case ChartKind.Area: BindArea(widget, title, data); break;
+                default: BindColumn(widget, title, data); break;
+            }
+        }
+
+        private static void ApplyModernPalette(ChartControl chart)
+        {
+            Palette palette = new Palette("MesModern");
+            foreach (Color c in ModernPalette) palette.Add(c);
+            chart.PaletteRepository.Add("MesModern", palette);
+            chart.PaletteName = "MesModern";
+        }
+
+        private static void StyleXyDiagram(XYDiagram diagram)
+        {
+            // Plot phải vừa khít widget, không scrollbar nội bộ (scrollbar từng che các nhóm đầu).
+            diagram.EnableAxisXZooming = false;
+            diagram.EnableAxisYZooming = false;
+            diagram.EnableAxisXScrolling = false;
+            diagram.EnableAxisYScrolling = false;
+            diagram.ScrollingOptions.UseScrollBars = false;
+            diagram.AxisX.VisualRange.Auto = true;
+            diagram.AxisX.WholeRange.Auto = true;
+            diagram.AxisY.VisualRange.Auto = true;
+            diagram.AxisY.WholeRange.Auto = true;
+            diagram.DefaultPane.BackColor = Color.Transparent;
+            diagram.DefaultPane.BorderVisible = false;
+
+            Color muted = ShellTheme.Muted();
+            diagram.AxisX.GridLines.Visible = false;
+            diagram.AxisX.Color = Color.Transparent;
+            diagram.AxisX.Tickmarks.Visible = false;
+            diagram.AxisX.Tickmarks.MinorVisible = false;
+            diagram.AxisX.Label.TextColor = muted;
+            diagram.AxisX.Label.Font = new Font("Segoe UI", 8.5F);
+
+            diagram.AxisY.GridLines.Visible = true;
+            diagram.AxisY.GridLines.LineStyle.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+            diagram.AxisY.GridLines.Color = Color.FromArgb(60, muted);
+            diagram.AxisY.Color = Color.Transparent;
+            diagram.AxisY.Tickmarks.Visible = false;
+            diagram.AxisY.Tickmarks.MinorVisible = false;
+            diagram.AxisY.Label.TextColor = muted;
+            diagram.AxisY.Label.Font = new Font("Segoe UI", 8.5F);
+            diagram.AxisY.Label.NumericOptions.Format = NumericFormat.Number;
+            diagram.AxisY.Label.NumericOptions.Precision = 0;
+        }
+
+        // Cột mảnh, màu indigo, nhãn giá trị nhỏ phía trên.
+        private static void BindColumn(Widget widget, string title, List<KeyValuePair<string, decimal>> data)
+        {
             Series series = new Series(title, ViewType.Bar);
             foreach (var value in data)
                 series.Points.Add(new SeriesPoint(value.Key, Convert.ToDouble(value.Value)));
             series.LabelsVisibility = DefaultBoolean.True;
             series.Label.TextPattern = "{V:n0}";
+            series.Label.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             series.ToolTipPointPattern = "{A}: {V:n0}";
-            ((BarSeriesView)series.View).BarWidth = 0.55;
+            BarSeriesView view = (BarSeriesView)series.View;
+            view.BarWidth = 0.38;
+            view.Color = ModernPalette[0];
             widget.Chart.Series.Add(series);
+            widget.Chart.Legend.Visibility = DefaultBoolean.False;
             XYDiagram diagram = widget.Chart.Diagram as XYDiagram;
             if (diagram != null)
             {
-                diagram.Rotated = true;
-                // Dashboard widgets must fit their full data range without an embedded
-                // scrollbar. ScrollingOptions.UseScrollBars=true previously reserved
-                // a strip inside the chart and clipped the plot/category labels.
-                diagram.EnableAxisXZooming = false;
-                diagram.EnableAxisYZooming = false;
-                diagram.EnableAxisXScrolling = false;
-                diagram.EnableAxisYScrolling = false;
-                diagram.ScrollingOptions.UseScrollBars = false;
-                diagram.AxisX.VisualRange.Auto = true;
-                diagram.AxisX.WholeRange.Auto = true;
-                diagram.AxisY.VisualRange.Auto = true;
-                diagram.AxisY.WholeRange.Auto = true;
-                diagram.AxisX.GridLines.Visible = false;
-                diagram.AxisY.GridLines.Visible = true;
-                diagram.AxisY.Label.TextPattern = "{A}";
-                diagram.AxisX.Label.TextPattern = "{V:n0}";
+                diagram.Rotated = false;
+                StyleXyDiagram(diagram);
+            }
+        }
+
+        // Vành khuyên (donut) cho cơ cấu theo trạng thái / vị trí, chú giải ở dưới.
+        private static void BindDoughnut(Widget widget, string title, List<KeyValuePair<string, decimal>> data)
+        {
+            Series series = new Series(title, ViewType.Doughnut);
+            foreach (var value in data.Where(x => x.Value > 0m))
+                series.Points.Add(new SeriesPoint(value.Key, Convert.ToDouble(value.Value)));
+            series.LabelsVisibility = DefaultBoolean.True;
+            series.Label.TextPattern = "{VP:P0}";
+            series.Label.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            series.ToolTipPointPattern = "{A}: {V:n0} ({VP:P0})";
+            DoughnutSeriesView view = (DoughnutSeriesView)series.View;
+            view.HoleRadiusPercent = 68;
+            widget.Chart.Series.Add(series);
+            widget.Chart.Legend.Visibility = DefaultBoolean.True;
+            widget.Chart.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.Center;
+            widget.Chart.Legend.AlignmentVertical = LegendAlignmentVertical.BottomOutside;
+            widget.Chart.Legend.Direction = LegendDirection.LeftToRight;
+            widget.Chart.Legend.BackColor = Color.Transparent;
+            widget.Chart.Legend.Border.Visibility = DefaultBoolean.False;
+            widget.Chart.Legend.TextColor = ShellTheme.Muted();
+            widget.Chart.Legend.Font = new Font("Segoe UI", 8.5F);
+        }
+
+        // Spline area có gradient mờ cho chuỗi theo thứ tự (dòng chảy sản xuất).
+        private static void BindArea(Widget widget, string title, List<KeyValuePair<string, decimal>> data)
+        {
+            Series series = new Series(title, ViewType.SplineArea);
+            foreach (var value in data)
+                series.Points.Add(new SeriesPoint(value.Key, Convert.ToDouble(value.Value)));
+            series.LabelsVisibility = DefaultBoolean.True;
+            series.Label.TextPattern = "{V:n0}";
+            series.Label.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            series.ToolTipPointPattern = "{A}: {V:n0}";
+            SplineAreaSeriesView view = (SplineAreaSeriesView)series.View;
+            view.Color = ModernPalette[0];
+            view.Transparency = 200;
+            view.Border.Color = ModernPalette[0];
+            view.Border.Thickness = 2;
+            widget.Chart.Series.Add(series);
+            widget.Chart.Legend.Visibility = DefaultBoolean.False;
+            XYDiagram diagram = widget.Chart.Diagram as XYDiagram;
+            if (diagram != null)
+            {
+                diagram.Rotated = false;
+                StyleXyDiagram(diagram);
             }
         }
 
