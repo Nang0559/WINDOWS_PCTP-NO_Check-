@@ -1064,7 +1064,8 @@ namespace PCTP.Modules.XuLyHangLoi
         private void OpenComponentNgConsole()
         {
             var row = GetFocusedRow();
-            string ticketNo = row != null && row.PhieuXuLyId.HasValue
+            string ticketNo = row != null && row.PhieuXuLyId.HasValue &&
+                string.Equals(row.Nguon, NguonXuLyBatThuong.LinhKienNG.ToString(), StringComparison.Ordinal)
                 ? (row.SoPhieuXuLy ?? string.Empty) : string.Empty;
             using (var form = new FormComponentNgReturnConsole(null, null, ticketNo))
             {
