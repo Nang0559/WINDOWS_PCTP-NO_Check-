@@ -358,3 +358,25 @@ Source only: migration 145 and UI/service code are committed, but no SQL 143–1
 - Windows self-hosted build remains queued on an earlier source commit and has not completed successfully. The latest code has not been compiled here.
 - `pctp-schema-5-runs.yml` is marked failed on recent commits; GitHub's jobs endpoint returns zero jobs, so no SQL test diagnosis or successful migration execution can be claimed.
 - Migrations 143–146 are source-only and must be applied in order after the existing prerequisites; profile worksheet rows must be explicitly configured before automatic session creation succeeds.
+
+## STOCKTP retirement register (decision: dbo.FVN_STOCKTP is no longer a stock source)
+
+Read from the code at commit `88fed73f` plus the patch in branch `fix/retire-stocktp`. Nothing here was built or executed against SQL Server.
+
+### Done by this patch
+| Item | Evidence |
+|---|---|
+| Quantity already comes from the ledger | `dbo.vFVN_STOCKTP.SLCONLAI` is `MES.FVN_InventoryBalance` (migration 015); `dbo.usp_FVN_Delivery_ConfirmStock` (119) posts ISSUE through `usp_FVN_PCTP_PostStockMovement` |
+| No stored procedure writes `FVN_STOCKTP` | Search of all non-rollback scripts: the only hit is a comment in 025 |
+| Direct quantity writers removed | `StockExportRepository.DecreaseStockTp / AdjustSlConLai / TryDecreaseSlConLai` had no production caller; removed with the interface members |
+| Column fenced in the database | Migration 199 trigger `TR_FVN_STOCKTP_NoQuantityWrite` (error 59110); `SLCONLAITMP` and the register columns are untouched |
+| Regression guard | `StockTpQuantityRetirementGuardTests` (C# and SQL scan) |
+
+### Still depends on the table (NOT retired)
+| Dependency | Where | What is needed before the table can be dropped |
+|---|---|---|
+| Receiving register (`SLNHAP`, `SLSX`, `SATUS`, `NGAYNHAP`, `CASX`, `NGAYSX`, `SP`, `LineCodes`, `DeptCode`) | `StockReceivingRepository.Insert/Update`, `StockTPRepository.UpdateStockTp`, `StockTpStatusRepository` (reopen LOT), worklist view 094, dashboards and reports reading `vFVN_STOCKTP` | A canonical home for LOT receipt history and manual close (candidates: `MES.FVN_ProductionLot`, `MES.FVN_MaterialLot.LotStatus = CLOSED`, `PROD_RECEIPT` rows of `InventoryTransaction`), then redefine `vFVN_STOCKTP` over them so its ~20 readers keep the same column shape |
+| `SLCONLAITMP` (YMVN temporary issue) | `GIAOHANGYMN.CAPNHAPTMP` builds `update dbo.FVN_STOCKTP set slconlaitmp ...` by string concatenation (LOT comes from a scan) | Replace by a ledger reservation (`ReservedQty` / `ALLOCATED`) and parameterize or remove the statement; only then fence the column |
+| Pick-required delivery flow (HTN 100003, `BatBuocPickChoGiao`) | stays on the legacy path per the migration 119 header | A reserve-issue mode on the ledger |
+| `FVN_SlotLot` placement projection | `SlotRepository`, `PhieuTrackingRepository`, `usp_FVN_Slot_SaveLots` | Separate decision: migration 096 states per-Slot stock is not derivable from the balance |
+| Rows with `MaterialLotId IS NULL` | `vFVN_STOCKTP` returns `SLCONLAI = NULL` for them | Backfill or reject at receipt |

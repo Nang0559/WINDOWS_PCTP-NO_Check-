@@ -187,9 +187,10 @@ public sealed class AtomicityFindingsSourceContractTests
         Assert.Contains("result.ContainsKey(lot)", Method(stock, "public Dictionary<string, int> GetSlConLaiBatch("), StringComparison.Ordinal);
 
         var export = ReadSource("StockExportRepository.source.cs");
-        Assert.Contains("rows != 1", Method(export, "public void DecreaseStockTp("), StringComparison.Ordinal);
-        Assert.Contains("rows != 1", Method(export, "public void AdjustSlConLai("), StringComparison.Ordinal);
-        Assert.Contains("rows > 1", Method(export, "public bool TryDecreaseSlConLai("), StringComparison.Ordinal);
+        // SLCONLAI không còn ghi được trên FVN_STOCKTP: ba hàm trừ/chỉnh tồn trực tiếp phải không quay lại.
+        Assert.DoesNotContain("DecreaseStockTp", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdjustSlConLai", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryDecreaseSlConLai", export, StringComparison.Ordinal);
         var balance = ReadSource("MesStockBalanceRepository.source.cs");
         Assert.Contains("usp_FVN_PCTP_PostStockMovement", Method(balance, "public long Post("), StringComparison.Ordinal);
         Assert.DoesNotContain("UPDATE", Method(balance, "public long Post("), StringComparison.OrdinalIgnoreCase);
