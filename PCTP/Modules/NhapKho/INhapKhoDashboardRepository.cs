@@ -18,6 +18,9 @@ namespace PCTP.Modules.NhapKho
         decimal GetMesReservedQuantity();
         DataTable GetGridMesInventory();
         DataTable GetMesInventoryByLocation();
+        // Canonical component PART inventory for MES home widgets.
+        decimal GetMesComponentAvailableQuantity();
+        DataTable GetMesComponentInventoryByWarehouse();
         // Canonical component PART stock for role-scoped MES home widgets.
         decimal GetMesComponentAvailableQuantity();
         DataTable GetMesComponentInventoryByWarehouse();
