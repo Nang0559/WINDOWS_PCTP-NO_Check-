@@ -25,7 +25,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DateEdit _from = new DateEdit();
         private readonly DateEdit _to = new DateEdit();
         private readonly MemoEdit _reason = new MemoEdit();
-        private readonly LabelControl _status = new LabelControl();\n        private readonly SimpleButton _deactivate = new SimpleButton { Text = "BỎ ÁP DỤNG CHÍNH SÁCH", Width = 190, Height = 30 };
+        private readonly LabelControl _status = new LabelControl();
+        private readonly SimpleButton _deactivate = new SimpleButton { Text = "BỎ ÁP DỤNG CHÍNH SÁCH", Width = 190, Height = 30 };
 
         public FormProductionPartTrackingPolicy(string siteCode)
         {
@@ -73,7 +74,9 @@ namespace PCTP.Modules.MesPlanning.UI
             save.Click += (s, e) => Save();
             clear.Click += (s, e) => Clear();
             refresh.Click += (s, e) => Reload();
-            buttons.Controls.Add(save); buttons.Controls.Add(clear); buttons.Controls.Add(refresh);\n            _deactivate.Click += (s, e) => DeactivateFocused();\n            buttons.Controls.Add(_deactivate);
+            buttons.Controls.Add(save); buttons.Controls.Add(clear); buttons.Controls.Add(refresh);
+            _deactivate.Click += (s, e) => DeactivateFocused();
+            buttons.Controls.Add(_deactivate);
             editor.Controls.Add(buttons, 1, 4);
             editor.SetColumnSpan(buttons, 3);
             root.Controls.Add(editor, 0, 0);
@@ -160,7 +163,9 @@ namespace PCTP.Modules.MesPlanning.UI
                     cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = AuthorizationGuard.ActorCode;
                 });
                 Reload();
-                _status.Text = _mode.Text == "NO_TRACK"\n                    ? "Đã lưu NO_TRACK: kho chủ động cấp; không tự trừ ảo và không gửi ComponentRequest sản xuất."\n                    : "Đã lưu chính sách " + _mode.Text + ".";
+                _status.Text = _mode.Text == "NO_TRACK"
+                    ? "Đã lưu NO_TRACK: kho chủ động cấp; không tự trừ ảo và không gửi ComponentRequest sản xuất."
+                    : "Đã lưu chính sách " + _mode.Text + ".";
             }
             catch (Exception ex) { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
