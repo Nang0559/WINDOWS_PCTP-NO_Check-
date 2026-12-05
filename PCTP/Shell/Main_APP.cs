@@ -293,14 +293,63 @@ namespace PCTP
                     XtraMessageBox.Show(this, "Tài khoản chưa được cấp quyền Site nào.", "Site", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                if (sites.Count == 1) { ActiveSiteStore.Set(sites[0]); return; }
-                string chosen = PickSite(sites, "làm việc");
-                if (!string.IsNullOrWhiteSpace(chosen)) ActiveSiteStore.Set(chosen);
+                string target = sites.Count == 1 ? sites[0] : PickSite(sites, "làm việc");
+                if (string.IsNullOrWhiteSpace(target)) return;
+                if (!ConfirmCloseBusinessFormsForSiteChange(target)) return;
+                ActiveSiteStore.Set(target);
             }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, ex.Message, "Site", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        /// <summary>Các cửa sổ nghiệp vụ đang mở (modeless, ngoài Shell). Chúng nạp dữ liệu theo Site lúc mở nhưng thao tác tiếp theo đọc/ghi theo Site hiện hành.</summary>
+        private System.Collections.Generic.List<Form> OpenBusinessForms()
+        {
+            return Application.OpenForms.Cast<Form>()
+                .Where(f => f != null && !ReferenceEquals(f, this) && !f.IsDisposed && f.Visible && !f.Modal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Đổi Site khi còn màn nghiệp vụ mở sẽ làm màn đó hiển thị dữ liệu Site cũ nhưng ghi theo Site mới.
+        /// Vì vậy phải đóng chúng trước. Trả về false (giữ nguyên Site) nếu người dùng từ chối hoặc có màn không đóng được
+        /// (ví dụ đang có thay đổi chưa lưu và người dùng chọn ở lại).
+        /// </summary>
+        private bool ConfirmCloseBusinessFormsForSiteChange(string targetSite)
+        {
+            string current = ActiveSiteStore.Current;
+            if (string.IsNullOrWhiteSpace(current) ||
+                string.Equals(current, targetSite, StringComparison.OrdinalIgnoreCase)) return true;
+            var open = OpenBusinessForms();
+            if (open.Count == 0) return true;
+
+            string names = string.Join(Environment.NewLine,
+                open.Take(8).Select(f => "  • " + (string.IsNullOrWhiteSpace(f.Text) ? f.GetType().Name : f.Text)));
+            if (open.Count > 8) names += Environment.NewLine + "  … và " + (open.Count - 8) + " màn hình khác";
+            var answer = XtraMessageBox.Show(this,
+                "Đang mở " + open.Count + " màn hình của Site " + current + ":" + Environment.NewLine + names +
+                Environment.NewLine + Environment.NewLine +
+                "Đổi sang Site " + targetSite + " cần đóng các màn hình này để không ghi nhầm dữ liệu giữa hai Site." +
+                Environment.NewLine + "Đóng tất cả và đổi Site?",
+                "Đổi Site", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return false;
+
+            foreach (var form in open)
+            {
+                if (!form.IsDisposed) form.Close();   // FormClosing của màn có thể hỏi lưu: người dùng chọn ở lại thì dừng
+            }
+            var stillOpen = OpenBusinessForms();
+            if (stillOpen.Count > 0)
+            {
+                XtraMessageBox.Show(this,
+                    "Chưa đổi Site vì còn màn hình chưa đóng: " + (string.IsNullOrWhiteSpace(stillOpen[0].Text) ? stillOpen[0].GetType().Name : stillOpen[0].Text) +
+                    ". Hãy lưu hoặc đóng màn hình đó rồi đổi Site lại.",
+                    "Đổi Site", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
+            return true;
         }
 
         private void RefreshUserIdentityStatus()
