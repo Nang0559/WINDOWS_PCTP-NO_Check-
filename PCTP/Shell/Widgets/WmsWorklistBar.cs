@@ -32,7 +32,7 @@ namespace PCTP.Shell.Widgets
         private LabelControl _lblChoNhapLai;
         private LabelControl _lblChoNhap;
         private LabelControl _lblChoGiao;
-        private LabelControl _lblLechA0;
+        private LabelControl _lblTonFg;
 
         public WmsWorklistBar(
             IPhieuXuLyBatThuongRepository phieuXuLyRepo,
@@ -102,8 +102,8 @@ namespace PCTP.Shell.Widgets
             _lblChoGiao = MakeItem("🚚 Hàng đã pick chờ giao: --");
             _lblChoGiao.Click += delegate { _openHangChoGiao(); };
 
-            _lblLechA0 = MakeItem("⚠ Lệch đối chiếu A0: --");
-            _lblLechA0.Click += delegate { _openTonKho(); };
+            _lblTonFg = MakeItem("▣ Tồn FG khả dụng: --");
+            _lblTonFg.Click += delegate { _openTonKho(); };
 
             var session = UserSession.Current;
             bool quality = session != null && session.HasPermission("QUALITY.RETURN", "VIEW");
@@ -117,7 +117,7 @@ namespace PCTP.Shell.Widgets
             _lblChoGiaoBu.Visible = dispatch;
             _lblChoGiao.Visible = dispatch;
             _lblChoNhap.Visible = receipt;
-            _lblLechA0.Visible = stockView;
+            _lblTonFg.Visible = stockView;
 
             flow.Controls.Add(title);
             flow.Controls.Add(_lblChoDinhHuong);
@@ -127,7 +127,7 @@ namespace PCTP.Shell.Widgets
             flow.Controls.Add(_lblChoNhapLai);
             flow.Controls.Add(_lblChoNhap);
             flow.Controls.Add(_lblChoGiao);
-            flow.Controls.Add(_lblLechA0);
+            flow.Controls.Add(_lblTonFg);
 
             panel.Controls.Add(flow);
             Controls.Add(panel);
@@ -196,8 +196,8 @@ namespace PCTP.Shell.Widgets
 
                 if (stockView)
                 {
-                    int lechA0 = _nhapKhoRepo.DemLechDoiChieu();
-                    SetItem(_lblLechA0, lechA0 > 0 ? "⚠ Lệch đối chiếu A0: " + lechA0 : "✅ Không lệch đối chiếu A0", lechA0);
+                    decimal tonFg = _nhapKhoRepo.GetMesAvailableQuantity();
+                    SetItem(_lblTonFg, "▣ Tồn FG khả dụng: " + tonFg.ToString("N0"), tonFg);
                 }
             }
             catch (Exception ex)
@@ -206,7 +206,7 @@ namespace PCTP.Shell.Widgets
             }
         }
 
-        private static void SetItem(LabelControl label, string text, int count)
+        private static void SetItem(LabelControl label, string text, decimal count)
         {
             label.Text = text;
             label.Appearance.ForeColor = ShellTheme.Foreground();
