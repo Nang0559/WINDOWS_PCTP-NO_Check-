@@ -45,11 +45,12 @@ ORDER BY Name;",
         public DataTable ListLines(long stocktakeId)
         {
             return Fill(@"
-SELECT StocktakeLineId,LocationNo,PostingSlotId,PartNo,LotNo,StockState,
- ExpectedQty,ReservedQty,CountedQty,VarianceQty,CountedBy,CountedAtUtc,InventoryTransactionId
-FROM MES.FVN_StocktakeLine
-WHERE StocktakeId=@id
-ORDER BY LocationNo,PartNo,LotNo,StockState;",
+SELECT l.StocktakeLineId,l.LocationNo,l.PostingSlotId,l.PartNo,l.LotNo,l.StockState,
+ p.UnitMeas AS UomCode,l.ExpectedQty,l.ReservedQty,l.CountedQty,l.VarianceQty,l.CountedBy,l.CountedAtUtc,l.InventoryTransactionId
+FROM MES.FVN_StocktakeLine l
+JOIN IFS.FVN_InventoryPart p ON p.SiteCode=l.SiteCode AND p.PartNo=l.PartNo
+WHERE l.StocktakeId=@id
+ORDER BY l.LocationNo,l.PartNo,l.LotNo,l.StockState;",
                 p => p.Add("@id", SqlDbType.BigInt).Value = stocktakeId);
         }
 
