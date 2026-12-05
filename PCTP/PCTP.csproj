@@ -274,7 +274,7 @@
     <Reference Include="System.Xml" />
     <Reference Include="UIAutomationClient" />
     <Reference Include="WindowsBase" />
-      <Compile Include="Modules\\MesPlanning\\ProductionLinePartCheck.cs" />
+      <Compile Include="Modules\MesPlanning\ProductionLinePartCheck.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Acess Image\FrmImageControl.cs">
