@@ -23,11 +23,11 @@ namespace PCTP.Shell.Widgets
         private readonly IHangChoGiaoRepository _hangChoGiaoRepo;
         private readonly Action _openNhapKho;
         private readonly Action _openHangChoGiao;
+        private readonly Action _openTonKho;
 
         private LabelControl _lblChoDinhHuong;
         private LabelControl _lblChoQCCuoi;
         private LabelControl _lblChoRework;
-        private LabelControl _lblChoQCRework;
         private LabelControl _lblChoGiaoBu;
         private LabelControl _lblChoNhapLai;
         private LabelControl _lblChoNhap;
@@ -39,13 +39,15 @@ namespace PCTP.Shell.Widgets
             INhapKhoDashboardRepository nhapKhoRepo,
             IHangChoGiaoRepository hangChoGiaoRepo,
             Action openNhapKho,
-            Action openHangChoGiao)
+            Action openHangChoGiao,
+            Action openTonKho)
         {
             _phieuXuLyRepo = phieuXuLyRepo ?? throw new ArgumentNullException("phieuXuLyRepo");
             _nhapKhoRepo = nhapKhoRepo ?? throw new ArgumentNullException("nhapKhoRepo");
             _hangChoGiaoRepo = hangChoGiaoRepo ?? throw new ArgumentNullException("hangChoGiaoRepo");
             _openNhapKho = openNhapKho ?? throw new ArgumentNullException("openNhapKho");
             _openHangChoGiao = openHangChoGiao ?? throw new ArgumentNullException("openHangChoGiao");
+            _openTonKho = openTonKho ?? throw new ArgumentNullException("openTonKho");
 
             Dock = DockStyle.Top;
             Height = 64;
@@ -88,9 +90,6 @@ namespace PCTP.Shell.Widgets
             _lblChoRework = MakeItem("🛠 Chờ xuất Rework: --");
             _lblChoRework.Click += delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); };
 
-            _lblChoQCRework = MakeItem("🔎 Chờ QC Rework: --");
-            _lblChoQCRework.Click += delegate { WarehouseProcessNavigator.OpenQCXacNhanCuoi(this); };
-
             _lblChoGiaoBu = MakeItem("🚚 Chờ giao bù: --");
             _lblChoGiaoBu.Click += delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); };
 
@@ -104,7 +103,7 @@ namespace PCTP.Shell.Widgets
             _lblChoGiao.Click += delegate { _openHangChoGiao(); };
 
             _lblLechA0 = MakeItem("⚠ Lệch đối chiếu A0: --");
-            _lblLechA0.Click += delegate { _openNhapKho(); };
+            _lblLechA0.Click += delegate { _openTonKho(); };
 
             var session = UserSession.Current;
             bool quality = session != null && session.HasPermission("QUALITY.RETURN", "VIEW");
@@ -114,18 +113,16 @@ namespace PCTP.Shell.Widgets
             _lblChoDinhHuong.Visible = quality;
             _lblChoQCCuoi.Visible = quality;
             _lblChoRework.Visible = quality;
-            _lblChoQCRework.Visible = quality;
             _lblChoNhapLai.Visible = quality && receipt;
             _lblChoGiaoBu.Visible = dispatch;
             _lblChoGiao.Visible = dispatch;
             _lblChoNhap.Visible = receipt;
-            _lblLechA0.Visible = stockView && receipt;
+            _lblLechA0.Visible = stockView;
 
             flow.Controls.Add(title);
             flow.Controls.Add(_lblChoDinhHuong);
             flow.Controls.Add(_lblChoQCCuoi);
             flow.Controls.Add(_lblChoRework);
-            flow.Controls.Add(_lblChoQCRework);
             flow.Controls.Add(_lblChoGiaoBu);
             flow.Controls.Add(_lblChoNhapLai);
             flow.Controls.Add(_lblChoNhap);
@@ -176,12 +173,10 @@ namespace PCTP.Shell.Widgets
                     int choDinhHuong = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaTaoPhieuBatThuong);
                     int choQCCuoi = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaGiaoSanXuat);
                     int choRework = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaDinhHuong);
-                    int choQCRework = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaGiaoSanXuat);
                     int choNhapLai = receipt ? _phieuXuLyRepo.CountByStatus(QTChungStatus.DaQCXacNhanCuoi) : 0;
                     SetItem(_lblChoDinhHuong, "🟡 QC chờ định hướng: " + choDinhHuong, choDinhHuong);
                     SetItem(_lblChoQCCuoi, "🔴 QC chờ duyệt cuối: " + choQCCuoi, choQCCuoi);
                     SetItem(_lblChoRework, "🛠 Chờ xuất Rework: " + choRework, choRework);
-                    SetItem(_lblChoQCRework, "🔎 Chờ QC Rework: " + choQCRework, choQCRework);
                     SetItem(_lblChoNhapLai, "📦 Chờ nhập lại kho: " + choNhapLai, choNhapLai);
                 }
 
@@ -199,7 +194,7 @@ namespace PCTP.Shell.Widgets
                     SetItem(_lblChoNhap, "📥 Phiếu chờ nhập: " + choNhap, choNhap);
                 }
 
-                if (stockView && receipt)
+                if (stockView)
                 {
                     int lechA0 = _nhapKhoRepo.DemLechDoiChieu();
                     SetItem(_lblLechA0, lechA0 > 0 ? "⚠ Lệch đối chiếu A0: " + lechA0 : "✅ Không lệch đối chiếu A0", lechA0);
