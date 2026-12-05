@@ -1340,3 +1340,14 @@ Apply in FVN_PCTP after 172 (independent of 173-198). Adds trigger `dbo.TR_FVN_S
 ### Migration 200 - Receiving register quantity from the ledger
 
 Apply in FVN_PCTP after 015, 025 and 135. `ALTER VIEW dbo.vFVN_STOCKTP`: `SLNHAP` becomes the sum of `PROD_RECEIPT` / `NHAP_TP` ledger entries per `MaterialLotId` (rows without a `MaterialLotId` keep the table value). All other columns are unchanged. Run `Diagnostics/200_StockTpReceiptRegistryReconcile.sql` first. Rollback: `Rollback/200_ROLLBACK.sql`. Not executed.
+
+
+### Migration 204 - MES stocktake for PART / WIP / FG
+
+Apply after 025, 127, 129 and 135 in FVN_PCTP. Adds the stocktake document lifecycle `COUNTING → SUBMITTED → APPROVED → POSTED` (with REJECTED / CANCELLED paths), immutable snapshot/count evidence, audit events, and the summary view. Scope is resolved from Site + Area + optional Warehouse through active physical Slot → MES Location mappings; duplicate Slots mapped to the same LocationNo do not multiply canonical quantity. A0 virtual slots are excluded.
+
+Approved non-zero variances post `ADJUST_IN` / `ADJUST_OUT` through `dbo.usp_FVN_PCTP_PostStockMovement`; the resulting InventoryTransactionId is stored on the line. The procedure uses one outer transaction so a failed line rolls back the complete posting. Negative adjustments are refused when the counted quantity would be below ReservedQty or when the canonical posting procedure cannot take the variance from available quantity. Approver must differ from every counter (four-eyes).
+
+Important operational limitation: this first slice captures a snapshot but does not globally freeze other inventory movements. Run counts in a controlled count window and reconcile movement activity since SnapshotAtUtc before approval. The first UI counts LOTs already present in the canonical balance snapshot; unknown/unregistered LOT discovery and scan-based line creation are follow-up work. Do not interpret the snapshot as a physical movement lock.
+
+Application code: `MesStocktakeRepository` and `FormMesStocktake`; menu entry is shown under the component/warehouse group and is gated by `WAREHOUSE.STOCK_VIEW`. Counting/create/submit require `WAREHOUSE.STOCK_ADJUST.EDIT`; approval/post requires `WAREHOUSE.STOCK_ADJUST.APPROVE`; all operations enforce Area data scope in the form. Grant these permissions and PART/WIP/FG scopes before enabling the menu. SQL Server 2016 RTM compatible; no `CREATE OR ALTER`.
