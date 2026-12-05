@@ -30,6 +30,7 @@ namespace PCTP.Shell.Widgets
         private readonly Label _qrMachineLabel;
         private readonly Label _dateLabel;
 
+        private bool _siteMissing;
         private DataTable _hvnData = new DataTable();
         private DataTable _ymvnData = new DataTable();
         private int _hvnPage;
@@ -107,6 +108,15 @@ namespace PCTP.Shell.Widgets
 
         private void LoadData()
         {
+            // Tự tải khi mở phần mềm (có thể chạy trên luồng nền của wait form; NoPrompt là theo luồng nên phải đặt ngay tại đây):
+            // chưa chọn Site thì KHÔNG hỏi và KHÔNG ném lỗi, chỉ bỏ phần tồn kho theo Site.
+            using (PCTP.Shared.Common.ActiveSiteStore.NoPrompt())
+                LoadDataCore();
+        }
+
+        private void LoadDataCore()
+        {
+            _siteMissing = false;
             string hostname = Dns.GetHostName();
             IPHostEntry entry = Dns.GetHostEntry(hostname);
             _hostLabel.Text = "Tên của host này là: " + entry.HostName;
@@ -131,7 +141,8 @@ namespace PCTP.Shell.Widgets
             BindYmvn();
 
             _dateLabel.Text = "Bạn đang xem dữ liệu ngày: " + DateTime.Now
-                + "  |  Tồn kho hiện tại · Tổng SL xuất trong ngày · SL đã xuất tính đến hiện tại";
+                + "  |  Tồn kho hiện tại · Tổng SL xuất trong ngày · SL đã xuất tính đến hiện tại"
+                + (_siteMissing ? "  |  Chưa chọn Site: tồn kho tạm hiển thị 0 (bấm nút Site ở thanh trạng thái)" : string.Empty);
         }
 
         private DataTable LoadCustomerOrders(string customerNo, bool requirePo)
@@ -192,7 +203,11 @@ order by CUSTOMER_PART_NO";
         private void EnrichTable(DataTable table, string customerNo)
         {
             string today = DateTime.Now.ToString("MM/dd/yyyy", System.Globalization.CultureInfo.InvariantCulture);
-            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            // Chưa chọn Site (hoặc Site ngoài quyền): không đoán Site, bỏ tra tồn kho (hiển thị 0) nhưng vẫn tính SL đã giao.
+            string site = null;
+            try { site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode; }
+            catch (PCTP.Shared.Common.SiteNotSelectedException) { _siteMissing = true; }
+            catch (UnauthorizedAccessException) { _siteMissing = true; }
             var stockParts = new PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver();
             foreach (DataRow row in table.Rows)
             {
@@ -208,8 +223,8 @@ where MAHANG = '" + safePartNo + @"'
                 // CUSTOMER_PART_NO là mã KHÁCH; vFVN_STOCKTP.PART là mã NHÀ MÁY: tra qua DeliveryStockPartResolver (migration 101).
                 // Không tra được / nhiều mã nhà máy / cần quy đổi đơn vị thì tồn hiển thị là 0 (không đoán).
                 string stock = string.Empty;
-                var resolution = stockParts.Resolve(site, customerNo, partNo.Trim());
-                if (resolution.IsUsable)
+                var resolution = site == null ? null : stockParts.Resolve(site, customerNo, partNo.Trim());
+                if (resolution != null && resolution.IsUsable)
                 {
                     int onHand;
                     stock = stockParts.StockOnHand(site, new[] { resolution.StockPartNo }, true).TryGetValue(resolution.StockPartNo, out onHand)
