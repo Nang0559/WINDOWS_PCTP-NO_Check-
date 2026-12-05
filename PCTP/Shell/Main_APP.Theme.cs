@@ -90,7 +90,7 @@ namespace PCTP
         }
 
         /// <summary>
-        /// Ribbon có chữ đi kèm icon: nhóm "Điều hướng" (Nhập / Xuất hàng), nhóm "Giao diện" (Theme), nhóm "Hệ thống" (máy / QR / database).
+        /// Ribbon có chữ đi kèm icon: nhóm "Navigation" (Nhập / Xuất hàng), nhóm "Giao diện (Theme)", nhóm "Hệ thống" (máy / QR / database / tài khoản).
         /// Icon là SVG tô theo màu chữ của skin (ShellTheme), nên đổi theme vẫn rõ, không còn nút trống chữ.
         /// </summary>
         private void InstallRibbonIcons()
