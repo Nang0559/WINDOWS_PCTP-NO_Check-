@@ -139,8 +139,10 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1) THROW 58412,N'Site không hoạt động.',1;
  IF @WarehouseId IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dbo.FVN_Warehouse WHERE SiteCode=@SiteCode AND WarehouseId=@WarehouseId AND IsActive=1 AND AreaCode=@AreaCode)
   THROW 58413,N'Kho không hoạt động hoặc không thuộc Area đã chọn.',1;
- IF NOT EXISTS(SELECT 1 FROM dbo.FVN_InventoryAreaSlot WHERE SiteCode=@SiteCode AND AreaCode=@AreaCode AND IsActive=1)
+ IF @AreaCode IN('PART','WIP') AND NOT EXISTS(SELECT 1 FROM dbo.FVN_InventoryAreaSlot WHERE SiteCode=@SiteCode AND AreaCode=@AreaCode AND IsActive=1)
   THROW 58414,N'Area chưa có Slot vật lý được gán; không thể tạo đợt kiểm kê.',1;
+ IF @AreaCode='FG' AND NOT EXISTS(SELECT 1 FROM dbo.FVN_Warehouse WHERE SiteCode=@SiteCode AND AreaCode='FG' AND IsActive=1)
+  THROW 58416,N'Site chưa có Warehouse FG hoạt động.',1;
 
  BEGIN TRY
   BEGIN TRANSACTION;
@@ -159,10 +161,10 @@ BEGIN
    JOIN dbo.FVN_Slot s ON s.SiteCode=sm.SiteCode AND s.SlotId=sm.SlotId AND s.IsActive=1
    JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
    JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1
-   JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.AreaCode=@AreaCode AND a.IsActive=1
+   LEFT JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1
    JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
    WHERE sm.SiteCode=@SiteCode AND sm.IsPrimary=1 AND sm.IsActive=1
-    AND w.AreaCode=@AreaCode AND (@WarehouseId IS NULL OR w.WarehouseId=@WarehouseId)
+    AND w.AreaCode=@AreaCode AND (@AreaCode='FG' OR a.AreaCode=@AreaCode)\n    AND (@WarehouseId IS NULL OR w.WarehouseId=@WarehouseId)
   )
   INSERT MES.FVN_StocktakeLine(StocktakeId,SiteCode,LocationNo,PostingSlotId,PartNo,MaterialLotId,LotNo,StockState,ExpectedQty,ReservedQty)
   SELECT @StocktakeId,b.SiteCode,b.LocationNo,ls.SlotId,b.PartNo,b.MaterialLotId,ml.LotNo,b.StockState,b.OnHandQty,b.ReservedQty
