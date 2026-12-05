@@ -18,6 +18,9 @@ namespace PCTP.Modules.NhapKho
         decimal GetMesReservedQuantity();
         DataTable GetGridMesInventory();
         DataTable GetMesInventoryByLocation();
+        // Canonical component PART stock for role-scoped MES home widgets.
+        decimal GetMesComponentAvailableQuantity();
+        DataTable GetMesComponentInventoryByWarehouse();
         // ── THÊM cho Dashboard bar của MainStockSV ──
         int GetTongTonStockTp();
         int GetTongTonRackThat();
