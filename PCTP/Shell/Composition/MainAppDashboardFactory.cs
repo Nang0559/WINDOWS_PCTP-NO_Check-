@@ -75,7 +75,7 @@ namespace PCTP.Shell.Composition
                 throw new ArgumentNullException("openTonKho");
 
             return new WmsRoleInsightPanel(
-                _phieuXuLyRepo,
+                _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
                 openNhapKho,
