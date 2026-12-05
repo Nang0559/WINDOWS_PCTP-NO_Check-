@@ -1,6 +1,8 @@
 using DevExpress.Utils;
 using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Common;
 using PCTP.Modules.NhapKho;
 using PCTP.Modules.MesPlanning;
@@ -37,6 +39,15 @@ namespace PCTP.Shell.Widgets
         private readonly Action _openHangChoGiao;
         private readonly Action _openTonKho;
         private readonly FlowLayoutPanel _layout = new FlowLayoutPanel();
+        private readonly PanelControl _filterBar = new PanelControl();
+        private readonly DateTimePicker _fromDate = new DateTimePicker();
+        private readonly DateTimePicker _toDate = new DateTimePicker();
+        private readonly ComboBoxEdit _period = new ComboBoxEdit();
+        private readonly ComboBoxEdit _shift = new ComboBoxEdit();
+        private readonly LabelControl _siteLabel = new LabelControl();
+        private DateTime? _filterFrom;
+        private DateTime? _filterTo;
+        private string _selectedShift = "Tất cả";
         private readonly LabelControl _empty = new LabelControl();
         private readonly List<Widget> _widgets = new List<Widget>();
         private string _permissionSignature = string.Empty;
@@ -52,6 +63,8 @@ namespace PCTP.Shell.Widgets
             public LabelControl Subtitle;
             public ChartControl Chart;
             public bool Allowed;
+            public DataTable DetailRows;
+            public string DetailCategoryColumn;
         }
 
         public WmsRoleInsightPanel(
@@ -88,6 +101,7 @@ namespace PCTP.Shell.Widgets
             _empty.Text = "Chưa có widget thống kê phù hợp với quyền được cấp.";
             _empty.Visible = false;
 
+            BuildFilterBar();
             _layout.Dock = DockStyle.Fill;
             _layout.Padding = new Padding(8, 8, 18, 8);
             _layout.Margin = Padding.Empty;
@@ -117,6 +131,67 @@ namespace PCTP.Shell.Widgets
 
             Controls.Add(_layout);
             Controls.Add(_empty);
+            Controls.Add(_filterBar);
+            _filterBar.BringToFront();
+        }
+
+        private void BuildFilterBar()
+        {
+            _filterBar.Dock = DockStyle.Top;
+            _filterBar.Height = 48;
+            _filterBar.Padding = new Padding(8, 5, 8, 5);
+            _siteLabel.AutoSizeMode = LabelAutoSizeMode.None;
+            _siteLabel.Text = "Site: " + (AppSettingsSiteContext.Default.SiteCode ?? "Chưa chọn");
+            _siteLabel.Location = new Point(12, 14);
+            _siteLabel.Size = new Size(110, 22);
+            _period.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _period.Properties.Items.AddRange(new object[] { "Hôm nay", "7 ngày", "30 ngày", "90 ngày", "Tùy chọn", "Tất cả" });
+            _period.SelectedIndex = 1;
+            _period.Location = new Point(126, 10);
+            _period.Size = new Size(100, 26);
+            _period.SelectedIndexChanged += (s, e) => ApplyPeriodPreset();
+            _fromDate.Format = DateTimePickerFormat.Short;
+            _fromDate.Location = new Point(234, 10);
+            _fromDate.Size = new Size(108, 26);
+            _toDate.Format = DateTimePickerFormat.Short;
+            _toDate.Location = new Point(350, 10);
+            _toDate.Size = new Size(108, 26);
+            _fromDate.Value = DateTime.Today.AddDays(-6);
+            _toDate.Value = DateTime.Today;
+            _fromDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
+            _toDate.ValueChanged += (s, e) => { if (_period.SelectedIndex == 4) ApplyCustomRange(); };
+            _shift.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _shift.Properties.Items.AddRange(new object[] { "Tất cả", "Ca 1", "Ca 2", "Ca 3" });
+            _shift.SelectedIndex = 0;
+            _shift.Location = new Point(466, 10);
+            _shift.Size = new Size(86, 26);
+            _shift.SelectedIndexChanged += (s, e) => { _selectedShift = Convert.ToString(_shift.EditValue); RefreshData(); };
+            SimpleButton refresh = new SimpleButton { Text = "Lọc / Làm mới", Location = new Point(560, 9), Size = new Size(104, 28) };
+            refresh.Click += (s, e) => { ApplyCustomRange(); RefreshData(); };
+            _filterBar.Controls.AddRange(new Control[] { _siteLabel, _period, _fromDate, _toDate, _shift, refresh });
+            ApplyPeriodPreset();
+        }
+
+        private void ApplyPeriodPreset()
+        {
+            if (_period.SelectedIndex == 4) { ApplyCustomRange(); return; }
+            int days = _period.SelectedIndex == 0 ? 1 : _period.SelectedIndex == 1 ? 7 :
+                _period.SelectedIndex == 2 ? 30 : _period.SelectedIndex == 3 ? 90 : 0;
+            _filterFrom = days == 0 ? (DateTime?)null : DateTime.Today.AddDays(-(days - 1));
+            _filterTo = days == 0 ? (DateTime?)null : DateTime.Today;
+            _fromDate.Enabled = _toDate.Enabled = _period.SelectedIndex == 4;
+            RefreshData();
+        }
+
+        private void ApplyCustomRange()
+        {
+            if (_fromDate.Value.Date > _toDate.Value.Date)
+            {
+                XtraMessageBox.Show(this, "Từ ngày không được lớn hơn đến ngày.", "MES Dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            _filterFrom = _fromDate.Value.Date;
+            _filterTo = _toDate.Value.Date;
         }
 
         private static Widget CreateWidget(string permission, string title, Action open)
@@ -191,6 +266,12 @@ namespace PCTP.Shell.Widgets
                 control.Cursor = Cursors.Hand;
                 control.Click += delegate { OpenWidget(widget); };
             }
+            widget.Chart.MouseClick += (s, e) =>
+            {
+                ChartHitInfo hit = widget.Chart.CalcHitInfo(e.Location);
+                if (hit != null && hit.SeriesPoint != null)
+                    ShowChartDetail(widget, hit.SeriesPoint.Argument);
+            };
             widget.Chart.MouseDoubleClick += delegate { OpenWidget(widget); };
         }
 
@@ -322,6 +403,7 @@ namespace PCTP.Shell.Widgets
         private void LoadShipping(Widget widget)
         {
             var rows = _hangChoGiaoRepo.GetPending()
+                .Where(x => InDateRange(x.NgayXuatKho))
                 .OrderBy(x => x.NgayXuatKho).ToList();
             int[] buckets = new int[4];
             decimal quantity = 0;
@@ -332,6 +414,8 @@ namespace PCTP.Shell.Widgets
                 int age = Math.Max(0, (int)(today - row.NgayXuatKho.Date).TotalDays);
                 buckets[AgeBucket(age)]++;
             }
+            widget.DetailRows = ToShippingTable(rows);
+            widget.DetailCategoryColumn = null;
             widget.Value.Text = rows.Count.ToString("N0");
             widget.Subtitle.Text = "Lệnh chờ giao · Tổng số lượng: " + quantity.ToString("N0");
             BindChart(widget, "Thời gian chờ", new[]
@@ -345,7 +429,7 @@ namespace PCTP.Shell.Widgets
 
         private void LoadReceiving(Widget widget)
         {
-            DataTable rows = _nhapKhoRepo.GetGridChoNhap();
+            DataTable rows = FilterTableByDate(_nhapKhoRepo.GetGridChoNhap(), "NGAY_SAN_XUAT");
             decimal shortage = 0;
             int[] buckets = new int[4];
             DateTime today = DateTime.Today;
@@ -408,7 +492,7 @@ namespace PCTP.Shell.Widgets
         private void LoadComponentStock(Widget widget)
         {
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
-            ComponentFlowSnapshot snapshot = _componentFlowService.GetSnapshot(siteCode, null, null);
+            ComponentFlowSnapshot snapshot = _componentFlowService.GetSnapshot(siteCode, _filterFrom, _filterTo);
             DataRow summary = snapshot == null ? null : snapshot.Summary;
             if (summary == null)
             {
@@ -435,7 +519,9 @@ namespace PCTP.Shell.Widgets
         private void LoadProduction(Widget widget)
         {
             string siteCode = AppSettingsSiteContext.Default.SiteCode;
-            DataTable rows = _productionFlowService.GetDashboard(siteCode, null, null);
+            DataTable rows = _productionFlowService.GetDashboard(siteCode, _filterFrom, _filterTo);
+            ProductionFlowScopeSummary scope = _productionFlowService.GetScopeSummary(siteCode);
+            rows = FilterTableByDepartmentAndShift(rows, scope);
             int[] stages = new int[5];
             decimal planned = 0m;
             decimal produced = 0m;
@@ -455,6 +541,8 @@ namespace PCTP.Shell.Widgets
                 if (rows.Columns.Contains("OutstandingComponentQty") && row["OutstandingComponentQty"] != DBNull.Value)
                     outstanding += Convert.ToDecimal(row["OutstandingComponentQty"]);
             }
+            widget.DetailRows = rows.Copy();
+            widget.DetailCategoryColumn = "FlowStage";
             widget.Value.Text = rows.Rows.Count.ToString("N0");
             widget.Subtitle.Text = "Dòng kế hoạch đang mở · KH: " + planned.ToString("N0") +
                 " · Đã SX: " + produced.ToString("N0") + " · Thiếu linh kiện: " + outstanding.ToString("N0");
@@ -466,6 +554,59 @@ namespace PCTP.Shell.Widgets
                 new KeyValuePair<string, decimal>("Đang SX", stages[3]),
                 new KeyValuePair<string, decimal>("Hoàn thành", stages[4])
             });
+        }
+
+        private static DataTable ToShippingTable(IEnumerable<PCTP.Modules.XuatKho.Models.HangChoGiao> rows)
+        {
+            DataTable table = new DataTable("PendingShipping");
+            table.Columns.Add("Id", typeof(int));
+            table.Columns.Add("MaHang", typeof(string));
+            table.Columns.Add("LotGoc", typeof(string));
+            table.Columns.Add("SoLuong", typeof(int));
+            table.Columns.Add("NgayXuatKho", typeof(DateTime));
+            table.Columns.Add("TrangThai", typeof(string));
+            foreach (var item in rows)
+                table.Rows.Add(item.Id, item.MaHang ?? string.Empty, item.LotGoc ?? string.Empty, item.SoLuong, item.NgayXuatKho, item.TrangThai.ToString());
+            return table;
+        }
+
+        private bool InDateRange(DateTime value)
+        {
+            return (!_filterFrom.HasValue || value.Date >= _filterFrom.Value.Date) &&
+                   (!_filterTo.HasValue || value.Date <= _filterTo.Value.Date);
+        }
+
+        private DataTable FilterTableByDate(DataTable source, string dateColumn)
+        {
+            if (source == null || !source.Columns.Contains(dateColumn) || (!_filterFrom.HasValue && !_filterTo.HasValue)) return source;
+            DataTable result = source.Clone();
+            foreach (DataRow row in source.Rows)
+            {
+                if (row[dateColumn] == DBNull.Value) continue;
+                if (InDateRange(Convert.ToDateTime(row[dateColumn]))) result.ImportRow(row);
+            }
+            return result;
+        }
+
+        private DataTable FilterTableByDepartmentAndShift(DataTable source, ProductionFlowScopeSummary scope)
+        {
+            if (source == null) return source;
+            string deptColumn = new[] { "DepartmentCode", "Department", "DeptCode", "DepartmentNo" }
+                .FirstOrDefault(c => source.Columns.Contains(c));
+            string shiftColumn = new[] { "ShiftCode", "ShiftName", "Shift", "CaSanXuat", "CA_SAN_XUAT" }
+                .FirstOrDefault(c => source.Columns.Contains(c));
+            bool filterDept = scope != null && !scope.SiteWide && scope.Departments.Count > 0 && !string.IsNullOrEmpty(deptColumn);
+            bool filterShift = !string.IsNullOrWhiteSpace(_selectedShift) && _selectedShift != "Tất cả" && !string.IsNullOrEmpty(shiftColumn);
+            if (!filterDept && !filterShift) return source;
+            DataTable result = source.Clone();
+            foreach (DataRow row in source.Rows)
+            {
+                if (filterDept && !scope.Departments.Contains(Convert.ToString(row[deptColumn]), StringComparer.OrdinalIgnoreCase)) continue;
+                if (filterShift && !Convert.ToString(row[shiftColumn]).Contains(_selectedShift.Replace("Ca ", "")) &&
+                    !Convert.ToString(row[shiftColumn]).Equals(_selectedShift, StringComparison.OrdinalIgnoreCase)) continue;
+                result.ImportRow(row);
+            }
+            return result;
         }
 
         private static int AgeBucket(int age)
@@ -480,6 +621,7 @@ namespace PCTP.Shell.Widgets
         {
             widget.Chart.Series.Clear();
             widget.Chart.Titles.Clear();
+            widget.DetailRows = null;
             List<KeyValuePair<string, decimal>> data = (values ?? Enumerable.Empty<KeyValuePair<string, decimal>>()).ToList();
 
             // A zero-only dataset should be presented as an explicit empty state, not as
@@ -522,6 +664,41 @@ namespace PCTP.Shell.Widgets
                 diagram.AxisY.GridLines.Visible = true;
                 diagram.AxisY.Label.TextPattern = "{A}";
                 diagram.AxisX.Label.TextPattern = "{V:n0}";
+            }
+        }
+
+        private void ShowChartDetail(Widget widget, string category)
+        {
+            // Current detail navigation is intentionally limited to rows already loaded
+            // through the permission-scoped production service. Other modules retain their
+            // existing workflow navigation until they expose a scoped detail query.
+            if (widget.DetailRows == null || widget.DetailRows.Rows.Count == 0)
+            {
+                OpenWidget(widget);
+                return;
+            }
+            DataTable detail = widget.DetailRows.Clone();
+            string stageColumn = widget.DetailCategoryColumn;
+            foreach (DataRow row in widget.DetailRows.Rows)
+            {
+                if (string.IsNullOrEmpty(stageColumn) || !widget.DetailRows.Columns.Contains(stageColumn) ||
+                    Convert.ToString(row[stageColumn]).Equals(category, StringComparison.OrdinalIgnoreCase))
+                    detail.ImportRow(row);
+            }
+            using (XtraForm form = new XtraForm())
+            {
+                form.Text = widget.Title + " · " + category;
+                form.StartPosition = FormStartPosition.CenterParent;
+                form.Size = new Size(1000, 620);
+                GridControl grid = new GridControl { Dock = DockStyle.Fill, DataSource = detail };
+                GridView view = new GridView(grid);
+                grid.MainView = view;
+                grid.ViewCollection.Add(view);
+                view.OptionsBehavior.Editable = false;
+                view.OptionsView.ShowGroupPanel = false;
+                view.BestFitColumns();
+                form.Controls.Add(grid);
+                form.ShowDialog(this);
             }
         }
 
