@@ -1268,6 +1268,7 @@ namespace PCTP
         /// </summary>
         private void EnsureActiveSite()
         {
+            ActiveSiteStore.ChangeGuard = null;   // gỡ chốt của phiên trước trước khi Clear
             ActiveSiteStore.Clear();
             ActiveSiteStore.Resolver = null;
             try
@@ -1290,6 +1291,7 @@ namespace PCTP
                     if (match != null) ActiveSiteStore.Set(match);
                 }
                 ActiveSiteStore.Resolver = ResolveSiteOnDemand;
+                ActiveSiteStore.ChangeGuard = GuardSiteChange;   // mọi đường đổi Site (nút Site, ô chọn Site trong form...) đều qua chốt này
             }
             catch (Exception ex)
             {

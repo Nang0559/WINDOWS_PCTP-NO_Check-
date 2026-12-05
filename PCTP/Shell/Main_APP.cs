@@ -295,7 +295,7 @@ namespace PCTP
                 }
                 string target = sites.Count == 1 ? sites[0] : PickSite(sites, "làm việc");
                 if (string.IsNullOrWhiteSpace(target)) return;
-                if (!ConfirmCloseBusinessFormsForSiteChange(target)) return;
+                // Chốt chặn đổi Site nằm trong ActiveSiteStore.Set (GuardSiteChange): hỏi đóng các màn đang mở; từ chối thì Site giữ nguyên.
                 ActiveSiteStore.Set(target);
             }
             catch (Exception ex)
@@ -305,11 +305,24 @@ namespace PCTP
         }
 
         /// <summary>Các cửa sổ nghiệp vụ đang mở (modeless, ngoài Shell). Chúng nạp dữ liệu theo Site lúc mở nhưng thao tác tiếp theo đọc/ghi theo Site hiện hành.</summary>
-        private System.Collections.Generic.List<Form> OpenBusinessForms()
+        private System.Collections.Generic.List<Form> OpenBusinessForms(Form except = null)
         {
             return Application.OpenForms.Cast<Form>()
-                .Where(f => f != null && !ReferenceEquals(f, this) && !f.IsDisposed && f.Visible && !f.Modal)
+                .Where(f => f != null && !ReferenceEquals(f, this) && !ReferenceEquals(f, except) && !f.IsDisposed && f.Visible && !f.Modal)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Đăng ký làm <see cref="ActiveSiteStore.ChangeGuard"/>. Luôn chạy trên luồng UI (Set có thể được gọi từ luồng nền).
+        /// Màn hình gây ra việc đổi (ô chọn Site của chính nó) được miễn: nó tự nạp lại theo sự kiện đổi Site.
+        /// </summary>
+        private bool GuardSiteChange(string currentSite, string targetSite, object source)
+        {
+            if (IsDisposed || Disposing) return true;
+            if (InvokeRequired)
+                return (bool)Invoke(new Func<string, string, object, bool>(GuardSiteChange), currentSite, targetSite, source);
+            Form sourceForm = (source as Control) == null ? null : ((Control)source).FindForm();
+            return ConfirmCloseBusinessFormsForSiteChange(targetSite, sourceForm);
         }
 
         /// <summary>
@@ -317,12 +330,12 @@ namespace PCTP
         /// Vì vậy phải đóng chúng trước. Trả về false (giữ nguyên Site) nếu người dùng từ chối hoặc có màn không đóng được
         /// (ví dụ đang có thay đổi chưa lưu và người dùng chọn ở lại).
         /// </summary>
-        private bool ConfirmCloseBusinessFormsForSiteChange(string targetSite)
+        private bool ConfirmCloseBusinessFormsForSiteChange(string targetSite, Form sourceForm)
         {
             string current = ActiveSiteStore.Current;
             if (string.IsNullOrWhiteSpace(current) ||
                 string.Equals(current, targetSite, StringComparison.OrdinalIgnoreCase)) return true;
-            var open = OpenBusinessForms();
+            var open = OpenBusinessForms(sourceForm);
             if (open.Count == 0) return true;
 
             string names = string.Join(Environment.NewLine,
@@ -340,7 +353,7 @@ namespace PCTP
             {
                 if (!form.IsDisposed) form.Close();   // FormClosing của màn có thể hỏi lưu: người dùng chọn ở lại thì dừng
             }
-            var stillOpen = OpenBusinessForms();
+            var stillOpen = OpenBusinessForms(sourceForm);
             if (stillOpen.Count > 0)
             {
                 XtraMessageBox.Show(this,
