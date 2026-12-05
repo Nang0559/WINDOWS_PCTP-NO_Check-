@@ -196,6 +196,8 @@ namespace PCTP.Shell.Widgets
             _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
+            foreach (Widget widget in _widgets)
+                widget.Allowed = Has(widget.Permission);
             Widget[] visibleWidgets = _widgets.Where(x => x.Allowed).ToArray();
             _layout.RowCount = visibleWidgets.Length <= 2 ? 1 : 2;
             _layout.RowStyles.Add(new RowStyle(SizeType.Percent, _layout.RowCount == 1 ? 100F : 50F));
