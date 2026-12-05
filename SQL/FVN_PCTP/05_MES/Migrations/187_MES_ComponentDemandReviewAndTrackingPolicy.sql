@@ -315,7 +315,7 @@ BEGIN TRY
    ELSE
    BEGIN
     /* Re-open refreshes the shortage snapshot after WIP / open requests changed,
-       while preserving the controller's prior approved quantity for re-check. */
+       while preserving the controller''s prior approved quantity for re-check. */
     UPDATE rl
      SET RequiredQtyAtReview=dl.RequiredQty,
          WipAvailableQtyAtReview=ISNULL(dl.WipAvailableQty,0),

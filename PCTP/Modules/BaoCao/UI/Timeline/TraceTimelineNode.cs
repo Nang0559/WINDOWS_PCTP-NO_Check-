@@ -50,6 +50,14 @@ namespace PCTP.Modules.BaoCao.UI
         /// <summary>Cấp BOM của node linh kiện (1 = linh kiện của thành phẩm, 2 = của bán thành phẩm...).</summary>
         public int BomLevel;
 
+        /// <summary>" | BTP ảo X (CĐ Y)" khi dòng vật tư được bung từ BTP VIRTUAL; rỗng nếu không.</summary>
+        public static string VirtualSuffix(string virtualParentPartNo, string virtualOperationNo)
+        {
+            if (string.IsNullOrWhiteSpace(virtualParentPartNo)) return string.Empty;
+            return " | BTP ảo " + virtualParentPartNo.Trim() +
+                (string.IsNullOrWhiteSpace(virtualOperationNo) ? string.Empty : " (CĐ " + virtualOperationNo.Trim() + ")");
+        }
+
         public static string ValueOrDash(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
@@ -225,7 +233,7 @@ namespace PCTP.Modules.BaoCao.UI
                 SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | LOT LK=" + c.ComponentLotNo,
                 EvidenceStatus = "Có bản ghi tiêu hao linh kiện (BOM cấp " + c.LevelNo + ")",
                 Subtitle = "LOT cha: " + ValueOrDash(c.ParentLotNo) + " (" + ValueOrDash(c.ParentPartNo) + ")" +
-                    " | Thao tác " + ValueOrDash(c.OperationNo) +
+                    " | Thao tác " + ValueOrDash(c.OperationNo) + VirtualSuffix(c.VirtualParentPartNo, c.VirtualOperationNo) +
                     " | SL dùng: " + Qty(c.ConsumedQty) + " " + c.UomCode +
                     " | LOT NCC: " + ValueOrDash(c.SupplierLotNo),
                 Note = "Linh kiện" + name + Environment.NewLine +
@@ -236,6 +244,8 @@ namespace PCTP.Modules.BaoCao.UI
                     "Nhà cung cấp: " + supplier + " | LOT NCC: " + ValueOrDash(c.SupplierLotNo) + Environment.NewLine +
                     "Lệnh SX: " + ValueOrDash(c.OrderNo) + " | Thao tác BOM: " + ValueOrDash(c.OperationNo) +
                     " | SL yêu cầu cả lệnh: " + Qty(c.RequiredQty) + Environment.NewLine +
+                    (string.IsNullOrWhiteSpace(c.VirtualParentPartNo) ? string.Empty
+                        : "Tiêu hao tại công đoạn ảo của BTP " + c.VirtualParentPartNo.Trim() + " (BTP ảo không có LOT / tồn WIP)" + Environment.NewLine) +
                     "Thứ tự trong cây BOM chỉ dùng để sắp xếp; thời gian hiển thị là thời điểm ghi nhận tiêu hao.",
                 SortTime = sortTime,
                 SortOrder = 6,
@@ -251,16 +261,19 @@ namespace PCTP.Modules.BaoCao.UI
             return new TraceTimelineNode
             {
                 Kind = TraceNodeKind.Missing,
-                Title = "BOM thiếu LOT: " + ValueOrDash(gap.ComponentPartNo),
+                Title = "BOM thiếu LOT: " + ValueOrDash(gap.ComponentPartNo) +
+                    (string.IsNullOrWhiteSpace(gap.VirtualParentPartNo) ? string.Empty : " [BTP ảo " + gap.VirtualParentPartNo.Trim() + "]"),
                 EventType = "MISSING_BOM_COMPONENT",
                 LotNo = null,
                 PartNo = gap.ComponentPartNo,
                 Quantity = gap.RequiredQty,
                 DocumentNo = gap.OrderNo,
                 SourceName = "MES.FVN_ProductionOrderMaterial",
-                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | Lệnh=" + ValueOrDash(gap.OrderNo),
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | Lệnh=" + ValueOrDash(gap.OrderNo) +
+                    (string.IsNullOrWhiteSpace(gap.VirtualParentPartNo) ? string.Empty : " | BTP ảo=" + gap.VirtualParentPartNo.Trim()),
                 EvidenceStatus = "Dòng BOM chưa có LOT linh kiện được ghi nhận",
                 Subtitle = "Lệnh " + ValueOrDash(gap.OrderNo) + " | Thao tác " + ValueOrDash(gap.OperationNo) +
+                    VirtualSuffix(gap.VirtualParentPartNo, gap.VirtualOperationNo) +
                     " | SL yêu cầu cả lệnh: " + Qty(gap.RequiredQty) + " " + gap.UomCode,
                 Note = "Đây là cảnh báo thiếu bằng chứng: dòng BOM của lệnh sản xuất chưa có tiêu hao nào gắn với LOT thành phẩm" +
                     (string.IsNullOrWhiteSpace(gap.ComponentName) ? "." : " (" + gap.ComponentName + ").") + " Không phải một sự kiện tiêu hao.",

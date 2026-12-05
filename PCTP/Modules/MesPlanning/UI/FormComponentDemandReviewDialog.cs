@@ -70,6 +70,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (e.Column.FieldName == "ApprovedQty" || e.Column.FieldName == "AdjustmentReason")
                     _view.RefreshRow(e.RowHandle);
             };
+            _view.RowStyle += (s, e) =>
+            {
+                // Dòng nhu cầu có nguồn từ BTP VIRTUAL (cột chỉ có sau migration 191): nền xanh nhạt.
+                if (e.RowHandle < 0 || _view.Columns["VirtualParentPartNos"] == null) return;
+                if (string.IsNullOrWhiteSpace(Convert.ToString(_view.GetRowCellValue(e.RowHandle, "VirtualParentPartNos")))) return;
+                e.Appearance.BackColor = System.Drawing.Color.FromArgb(232, 240, 253);
+                e.Appearance.Options.UseBackColor = true;
+            };
             _grid.DataSource = _rows;
             ConfigureColumns();
             root.Controls.Add(_grid, 0, 1);
@@ -116,6 +124,10 @@ namespace PCTP.Modules.MesPlanning.UI
             SetColumn("ReviewNo", "Đợt rà soát", 90, false);
             SetColumn("ComponentPartNo", "Mã linh kiện", 150, false);
             SetColumn("ComponentDescription", "Tên linh kiện", 230, false);
+            SetColumn("VirtualParentPartNos", "BTP ảo (nguồn bung BOM)", 150, false);
+            var virtualColumn = _view.Columns["VirtualParentPartNos"];
+            var descriptionColumn = _view.Columns["ComponentDescription"];
+            if (virtualColumn != null && descriptionColumn != null) virtualColumn.VisibleIndex = descriptionColumn.VisibleIndex + 1;
             SetColumn("UomCode", "ĐVT", 65, false);
             SetColumn("RequiredQtyAtReview", "Nhu cầu BOM", 110, false);
             SetColumn("WipAvailableQtyAtReview", "Tồn WIP", 100, false);

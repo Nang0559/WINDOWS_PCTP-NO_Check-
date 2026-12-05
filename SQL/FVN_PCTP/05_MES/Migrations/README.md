@@ -1323,3 +1323,8 @@ Apply after 189 in FVN_PCTP. `usp_FVN_ProductionOrder_CreateFromPlan` now builds
 A part is MAKE_TRACKED only with an active legacy `FVN_ProductionPartPolicy` row, or an effective BOM plus (a `BomTypeDb` flagged in the new `FVN_ProductionBomTypeConfig`, or an explicit TRACKED policy). The config table ships empty: fill it from `Diagnostics/ComponentDemandMakeClassification.sql` before relying on BOM-only classification. New guards: 58936 (leaf without IFS inventory part), 58937 (same part MAKE in one branch and BUY/NO_TRACK in another). Adds `MES.fn_FVN_ComponentDemandLineShortage` (single shortage formula, not yet wired into 183/184/187) and `MES.vw_FVN_ComponentDemandPolicyDrift` (open demand whose stored mode differs from today's policy; demand is intentionally not recomputed).
 
 Rollback: `Rollback/190_ROLLBACK.sql`, then `Rollback/189_ROLLBACK.sql`; `Rollback/185_ROLLBACK.sql` added. Rollbacks for 186-188 are still missing. Contract test: `09_Tests/MES/02_MES_RecursiveBomDemand_ContractTest.sql`.
+
+### Migration 191 - Demand review shows the VIRTUAL parent
+
+Apply after 190 in FVN_PCTP. `MES.usp_FVN_ComponentDemandReview_Open` returns one extra trailing column, `VirtualParentPartNos` (distinct virtual parents, comma separated, NULL when consumed at product level or for demand generated before 189). Nothing else in the review changes. Rollback: `Rollback/191_ROLLBACK.sql`.
+
