@@ -233,34 +233,6 @@ WHERE b.SiteCode = @site AND ml.LotType = 'FG'
 GROUP BY b.LocationNo
 ORDER BY SUM(b.OnHandQty - b.ReservedQty) DESC, b.LocationNo");
 
-        /// <summary>Available component stock in PART areas, from the canonical MES inventory ledger only.</summary>
-        public decimal GetMesComponentAvailableQuantity()
-        {
-            object value = ExecuteScalar(@"
-SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)
-FROM MES.FVN_InventoryBalance b
-INNER JOIN MES.vw_FVN_LocationArea la
-    ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo
-WHERE b.SiteCode = @site AND la.AreaCode = 'PART'
-  AND b.StockState = 'AVAILABLE' AND b.OnHandQty > b.ReservedQty;");
-            return value == null || value == System.DBNull.Value ? 0m : System.Convert.ToDecimal(value);
-        }
-
-        /// <summary>PART stock grouped by warehouse/location for MES home visualization.</summary>
-        public DataTable GetMesComponentInventoryByWarehouse() => LoadData(@"
-SELECT TOP (20)
-       COALESCE(w.Name, b.LocationNo) AS LocationNo,
-       SUM(b.OnHandQty - b.ReservedQty) AS AvailableQty
-FROM MES.FVN_InventoryBalance b
-INNER JOIN MES.vw_FVN_LocationArea la
-    ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo
-LEFT JOIN dbo.FVN_Warehouse w
-    ON w.SiteCode = la.SiteCode AND w.WarehouseId = la.WarehouseId
-WHERE b.SiteCode = @site AND la.AreaCode = 'PART'
-  AND b.StockState = 'AVAILABLE' AND b.OnHandQty > b.ReservedQty
-GROUP BY COALESCE(w.Name, b.LocationNo)
-ORDER BY SUM(b.OnHandQty - b.ReservedQty) DESC, COALESCE(w.Name, b.LocationNo)");
-
         private static SqlParameter FgAreaParameter()
             => new SqlParameter("@FgArea", SqlDbType.VarChar, 8) { Value = WarehouseAreaCodes.Fg };
 
