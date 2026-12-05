@@ -8,6 +8,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -18,9 +19,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly string _cs;
         private readonly GridControl _grid = new GridControl();
         private readonly GridView _view = new GridView();
-        private readonly TextEdit _line = new TextEdit();
-        private readonly TextEdit _operation = new TextEdit();
-        private readonly TextEdit _part = new TextEdit();
+        private readonly FvnIfsProductionLineLookupEdit _line = new FvnIfsProductionLineLookupEdit { AllowEmpty = true };
+        private readonly FvnBomOperationLookupEdit _operation = new FvnBomOperationLookupEdit { AllowEmpty = true };
+        private readonly FvnPartLookupEdit _part = new FvnPartLookupEdit();
         private readonly ComboBoxEdit _mode = new ComboBoxEdit();
         private readonly DateEdit _from = new DateEdit();
         private readonly DateEdit _to = new DateEdit();
@@ -40,7 +41,7 @@ namespace PCTP.Modules.MesPlanning.UI
             Size = new Size(1180, 720);
             MinimumSize = new Size(950, 580);
             BuildUi();
-            Load += (s, e) => Reload();
+            Load += (s, e) => { LoadMasters(); Reload(); };
         }
 
         private void BuildUi()
@@ -65,6 +66,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddField(editor, 2, 1, "Chế độ:", _mode);
             _from.DateTime = DateTime.Today;
             AddField(editor, 0, 2, "Hiệu lực từ:", _from);
+            _to.EditValue = null; _to.Properties.NullText = "(không giới hạn)"; // trống = chính sách không hết hạn
             AddField(editor, 2, 2, "Hiệu lực đến:", _to);
             AddField(editor, 0, 3, "Lý do / căn cứ:", _reason);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
@@ -102,6 +104,14 @@ namespace PCTP.Modules.MesPlanning.UI
             panel.Controls.Add(input, labelColumn + 1, row);
         }
 
+        /// <summary>Nạp danh mục chuẩn (chuyền IFS, công đoạn BOM, part IFS) của Site; không cho gõ tay.</summary>
+        private void LoadMasters()
+        {
+            _line.Load(_site); _operation.Load(_site); _part.Load(_site);
+            string error = _line.LastError + _operation.LastError + _part.LastError;
+            if (error.Length > 0) _status.Text = "Không tải được danh mục: " + error;
+        }
+
         private void Reload()
         {
             try
@@ -132,9 +142,9 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             DataRow row = _view.GetFocusedDataRow();
             if (row == null) return;
-            _line.Text = Value(row, "ProductionLineCode");
-            _operation.Text = Value(row, "OperationNo");
-            _part.Text = Value(row, "PartNo");
+            _line.Code = Value(row, "ProductionLineCode");
+            _operation.Code = Value(row, "OperationNo");
+            _part.Code = Value(row, "PartNo");
             _mode.Text = Value(row, "TrackingMode");
             _from.EditValue = row["EffectiveFrom"];
             _to.EditValue = row["EffectiveTo"] == DBNull.Value ? null : row["EffectiveTo"];
@@ -146,16 +156,18 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 AuthorizationGuard.DemandActionAndScope("MES.PRODUCTION_LINE_SETUP", "CREATE", "SITE", _site, _site);
-                if (string.IsNullOrWhiteSpace(_part.Text)) throw new InvalidOperationException("Nhập mã bán thành phẩm.");
+                if (_part.Code.Length == 0) throw new InvalidOperationException("Chọn mã bán thành phẩm.");
+                if (!_part.IsKnownCode || !_line.IsKnownCode || !_operation.IsKnownCode)
+                    throw new InvalidOperationException("Chuyền / công đoạn / mã đang chọn không còn trong danh mục của Site; chọn lại từ danh sách.");
                 if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do/căn cứ thiết lập.");
                 DateTime from = Convert.ToDateTime(_from.EditValue);
                 DateTime? to = _to.EditValue == null || _to.EditValue == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(_to.EditValue);
                 Run("MES.usp_FVN_ProductionPartTrackingPolicy_Set", cmd =>
                 {
                     cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
-                    cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = Db(_line.Text);
-                    cmd.Parameters.Add("@OperationNo", SqlDbType.NVarChar, 40).Value = Db(_operation.Text);
-                    cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = _part.Text.Trim();
+                    cmd.Parameters.Add("@ProductionLineCode", SqlDbType.NVarChar, 30).Value = Db(_line.Code);
+                    cmd.Parameters.Add("@OperationNo", SqlDbType.NVarChar, 40).Value = Db(_operation.Code);
+                    cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = _part.Code;
                     cmd.Parameters.Add("@TrackingMode", SqlDbType.VarChar, 8).Value = _mode.Text;
                     cmd.Parameters.Add("@EffectiveFrom", SqlDbType.Date).Value = from.Date;
                     cmd.Parameters.Add("@EffectiveTo", SqlDbType.Date).Value = to.HasValue ? (object)to.Value.Date : DBNull.Value;
@@ -213,7 +225,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void Clear()
         {
-            _line.Text = string.Empty; _operation.Text = string.Empty; _part.Text = string.Empty;
+            _line.Code = string.Empty; _operation.Code = string.Empty; _part.Code = string.Empty;
             _mode.SelectedIndex = 0; _from.EditValue = DateTime.Today; _to.EditValue = null; _reason.Text = string.Empty;
         }
 
