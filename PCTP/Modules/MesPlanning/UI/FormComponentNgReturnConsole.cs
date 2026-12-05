@@ -32,6 +32,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _issueFrom = new TextEdit();
         private readonly TextEdit _issueTo = new TextEdit();
         private readonly TextEdit _issueQty = new TextEdit();
+        private readonly TextEdit _scrapQty = new TextEdit();
         private readonly MemoEdit _note = new MemoEdit();
         private readonly ComboBoxEdit _disposition = new ComboBoxEdit();
         private readonly GridControl _grid = new GridControl();
@@ -110,7 +111,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var consumed = new GroupControl { Text = "2. NG PHÁT HIỆN SAU TIÊU HAO - SCRAP GENEALOGY", Dock = DockStyle.Fill };
             var c = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, Padding = new Padding(6) };
             c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40)); c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30)); c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
-            AddField(c,0,0,"ConsumeEventId",_consumeEvent); AddField(c,1,0,"Số lượng NG",_issueQty);
+            AddField(c,0,0,"ConsumeEventId",_consumeEvent); AddField(c,1,0,"Số lượng NG",_scrapQty);
             var scrap = new SimpleButton { Text = "GHI SCRAP TRUY VẾT", Dock = DockStyle.Fill };
             scrap.Click += (s,e) => Safe(ScrapConsumed); c.Controls.Add(scrap,2,0);
             var replacement = new SimpleButton { Text = "TẠO REQUEST GIAO BÙ RIÊNG", Dock = DockStyle.Fill };
@@ -131,7 +132,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var iPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2, Padding = new Padding(6) };
             for (int i=0;i<5;i++) iPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,20));
             AddField(iPanel,0,0,"ComponentRequestId",_replacementId); AddField(iPanel,1,0,"QR thùng FVN-HU",_issueQr);
-            AddField(iPanel,2,0,"Slot PART",_issueFrom); AddField(iPanel,3,0,"Slot WIP",_issueTo); AddField(iPanel,4,0,"Số lượng",_qty);
+            AddField(iPanel,2,0,"Slot PART",_issueFrom); AddField(iPanel,3,0,"Slot WIP",_issueTo); AddField(iPanel,4,0,"Số lượng",_issueQty);
             var issueBtn = new SimpleButton { Text = "KHO XUẤT GIAO BÙ", Dock = DockStyle.Fill };
             issueBtn.Click += (s,e) => Safe(IssueReplacement); iPanel.Controls.Add(issueBtn,0,1); iPanel.SetColumnSpan(issueBtn,2);
             var closeBtn = new SimpleButton { Text = "ĐÓNG REQUEST (SX ĐÃ DÙNG)", Dock = DockStyle.Fill };
@@ -212,7 +213,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             EnsureTicket();
             _service.ScrapConsumed(CurrentSite(),_ngReturnId,Long(_consumeEvent.Text,"ConsumeEventId"),
-                Decimal(_issueQty.Text,"Số lượng NG"),Required(_note.Text,"Lý do scrap"));
+                Decimal(_scrapQty.Text,"Số lượng NG"),Required(_note.Text,"Lý do scrap"));
             LoadTicket();
         }
 
