@@ -90,6 +90,13 @@ BEGIN
     INCLUDE(HandlingUnitId,Quantity);
   END;
 
+  /* Repair a pre-existing partial/older trace table before compiling dependent procedures. */
+  IF COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent',N'HandlingUnitMaterialEventId') IS NULL
+  BEGIN
+   ALTER TABLE MES.FVN_HandlingUnitMaterialEvent
+    ADD HandlingUnitMaterialEventId bigint IDENTITY(1,1) NOT NULL;
+  END;
+
   IF OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_AppendOnly',N'TR') IS NULL
    EXEC(N'
     CREATE TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_AppendOnly
