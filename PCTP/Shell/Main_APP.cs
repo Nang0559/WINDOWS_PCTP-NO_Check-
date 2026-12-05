@@ -261,18 +261,20 @@ namespace PCTP
             Controls.Add(_worklistBar);
             Controls.Add(_fgHome);
             Controls.Add(_controlCenter);
-            panel2.Controls.Add(_insights);   // vùng chính: thay cho biểu đồ giao hàng IFS (HVN / YMVN) cũ
+            _insights.Dock = DockStyle.Fill;
+            _insights.Margin = Padding.Empty;
+            panel2.Controls.Add(_insights);   // vùng biểu đồ MES
+            Control dashboardFilter = _insights.DashboardFilterBar;
+            dashboardFilter.Dock = DockStyle.Top;
+            dashboardFilter.Height = 58;
+            dashboardFilter.Visible = true;
+            panel2.Controls.Add(dashboardFilter); // bộ lọc nằm độc lập phía trên vùng biểu đồ, không thể bị widget che
 
             _worklistBar.BringToFront();
             _fgHome.BringToFront();
             _controlCenter.BringToFront();
             _insights.BringToFront();
-
-            // WinForms dock: control có z-order thấp (gần front) được dock SAU. Dock=Fill phải được
-            // xử lý cuối cùng, nếu không các thanh Top ở trên sẽ đè lên vùng biểu đồ (che thanh lọc và
-            // phần đầu biểu đồ). Đặt panel2 (Fill) lên front để nó chỉ nhận phần còn lại.
-            panel2.BringToFront();
-            PerformLayout();
+            dashboardFilter.BringToFront();
         }
 
         private void ControlCenter_RefreshRequested(object sender, EventArgs e)

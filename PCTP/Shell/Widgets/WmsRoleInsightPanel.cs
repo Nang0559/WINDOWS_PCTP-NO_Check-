@@ -43,6 +43,7 @@ namespace PCTP.Shell.Widgets
         private readonly PanelControl _chartHost = new PanelControl();
         private readonly FlowLayoutPanel _layout = new FlowLayoutPanel();
         private readonly PanelControl _filterBar = new PanelControl();
+        internal Control DashboardFilterBar { get { return _filterBar; } }
         private readonly DateTimePicker _fromDate = new DateTimePicker();
         private readonly DateTimePicker _toDate = new DateTimePicker();
         private readonly ComboBoxEdit _period = new ComboBoxEdit();
@@ -110,19 +111,21 @@ namespace PCTP.Shell.Widgets
         {
             BuildFilterBar();
 
-            // Root uses explicit rows: the filter bar always owns its 52px band and
-            // cannot be covered by the chart FlowLayoutPanel or by a sibling toolbar.
+            // Keep the filter bar as a separate sibling in Main_APP.panel2.
+            // This prevents the legacy dashboard/control-center docking order from
+            // covering the filter row when the main shell is composed.
             _rootLayout.Dock = DockStyle.Fill;
             _rootLayout.Margin = Padding.Empty;
             _rootLayout.Padding = Padding.Empty;
             _rootLayout.ColumnCount = 1;
-            _rootLayout.RowCount = 2;
-            _rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
+            _rootLayout.RowCount = 1;
             _rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            _filterBar.Dock = DockStyle.Fill;
-            _filterBar.Height = 52;
+            _filterBar.Dock = DockStyle.Top;
+            _filterBar.Height = 58;
+            _filterBar.MinimumSize = new Size(0, 58);
             _filterBar.Margin = Padding.Empty;
+            _filterBar.Visible = true;
 
             _chartHost.Dock = DockStyle.Fill;
             _chartHost.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
@@ -163,15 +166,16 @@ namespace PCTP.Shell.Widgets
 
             _chartHost.Controls.Add(_layout);
             _chartHost.Controls.Add(_empty);
-            _rootLayout.Controls.Add(_filterBar, 0, 0);
-            _rootLayout.Controls.Add(_chartHost, 0, 1);
+            _rootLayout.Controls.Add(_chartHost, 0, 0);
             Controls.Add(_rootLayout);
         }
 
         private void BuildFilterBar()
         {
-            _filterBar.Dock = DockStyle.Fill;
-            _filterBar.Height = 52;
+            _filterBar.Dock = DockStyle.Top;
+            _filterBar.Height = 58;
+            _filterBar.MinimumSize = new Size(0, 58);
+            _filterBar.Visible = true;
             _filterBar.Padding = new Padding(8, 5, 8, 5);
             _siteLabel.AutoSizeMode = LabelAutoSizeMode.None;
             _siteLabel.Text = "Site: " + (AppSettingsSiteContext.Default.SiteCode ?? "Chưa chọn");
