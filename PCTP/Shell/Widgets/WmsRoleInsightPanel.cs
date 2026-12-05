@@ -480,8 +480,23 @@ namespace PCTP.Shell.Widgets
         private static void BindChart(Widget widget, string title, IEnumerable<KeyValuePair<string, decimal>> values)
         {
             widget.Chart.Series.Clear();
+            widget.Chart.Titles.Clear();
+            List<KeyValuePair<string, decimal>> data = (values ?? Enumerable.Empty<KeyValuePair<string, decimal>>()).ToList();
+
+            // A zero-only dataset should be presented as an explicit empty state, not as
+            // a misleading 0..1 axis with blank bars (the old dashboard appearance).
+            if (data.Count == 0 || data.All(x => x.Value == 0m))
+            {
+                widget.Chart.Titles.Add(new ChartTitle
+                {
+                    Text = "Chưa phát sinh dữ liệu",
+                    Font = new Font("Tahoma", 9F, FontStyle.Italic)
+                });
+                return;
+            }
+
             Series series = new Series(title, ViewType.Bar);
-            foreach (var value in values ?? Enumerable.Empty<KeyValuePair<string, decimal>>())
+            foreach (var value in data)
                 series.Points.Add(new SeriesPoint(value.Key, Convert.ToDouble(value.Value)));
             series.LabelsVisibility = DefaultBoolean.True;
             series.Label.TextPattern = "{V:n0}";
