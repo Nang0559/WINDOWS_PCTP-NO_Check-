@@ -17,13 +17,18 @@ namespace PCTP.Modules.KhoCore.Repositories
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
-        public DataTable List(string siteCode, string areaCode)
+        public DataTable List(string siteCode, string areaCode, int? warehouseId)
         {
             return Fill(@"
 SELECT * FROM MES.vw_FVN_StocktakeSummary
-WHERE SiteCode=@site AND AreaCode=@area
+WHERE SiteCode=@site AND AreaCode=@area AND (@warehouse IS NULL OR WarehouseId=@warehouse)
 ORDER BY CreatedAtUtc DESC,StocktakeId DESC;",
-                p => { p.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode; p.Add("@area", SqlDbType.VarChar, 8).Value = areaCode; });
+                p =>
+                {
+                    p.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode;
+                    p.Add("@area", SqlDbType.VarChar, 8).Value = areaCode;
+                    p.Add("@warehouse", SqlDbType.Int).Value = (object)warehouseId ?? DBNull.Value;
+                });
         }
 
         public DataTable ListWarehouses(string siteCode, string areaCode)
