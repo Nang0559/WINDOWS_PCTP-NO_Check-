@@ -139,11 +139,13 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             string lot = lotNo.Trim();
             string sql = @"
-SELECT TOP (20) S.SiteCode, S.MaterialLotId, S.PART, S.LOT
-FROM dbo.vFVN_STOCKTP S
-WHERE " + LotCodeHelper.BuildLotMatchSql("S.LOT", "@Lot") + @"
-  AND (@Part IS NULL OR LTRIM(RTRIM(S.PART)) = @Part)
-ORDER BY S.NGAYSX DESC, S.LOT";
+SELECT TOP (20) ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT
+FROM MES.FVN_MaterialLot ml
+LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+WHERE " + LotCodeHelper.BuildLotMatchSql("ml.LotNo", "@Lot") + @"
+  AND (pl.ProductionLotId IS NOT NULL OR ml.LotType = 'FG')
+  AND (@Part IS NULL OR LTRIM(RTRIM(ml.PartNo)) = @Part)
+ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
             DataTable finished = LoadData(sql,
                 new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot },
                 new SqlParameter("@Part", SqlDbType.NVarChar, 100)
