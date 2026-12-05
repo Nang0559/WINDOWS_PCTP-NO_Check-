@@ -87,7 +87,7 @@ namespace PCTP.Shell.Widgets
             _lblChoQCCuoi = MakeItem("🔴 QC chờ duyệt cuối: --");
             _lblChoQCCuoi.Click += delegate { WarehouseProcessNavigator.OpenQCXacNhanCuoi(this); };
 
-            _lblChoRework = MakeItem("🛠 Chờ xuất Rework: --");
+            _lblChoRework = MakeItem("↪ Sau định hướng: chờ xử lý --");
             _lblChoRework.Click += delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); };
 
             _lblChoGiaoBu = MakeItem("🚚 Chờ giao bù: --");
@@ -176,7 +176,7 @@ namespace PCTP.Shell.Widgets
                     int choNhapLai = receipt ? _phieuXuLyRepo.CountByStatus(QTChungStatus.DaQCXacNhanCuoi) : 0;
                     SetItem(_lblChoDinhHuong, "🟡 QC chờ định hướng: " + choDinhHuong, choDinhHuong);
                     SetItem(_lblChoQCCuoi, "🔴 QC chờ duyệt cuối: " + choQCCuoi, choQCCuoi);
-                    SetItem(_lblChoRework, "🛠 Chờ xuất Rework: " + choRework, choRework);
+                    SetItem(_lblChoRework, "↪ Sau định hướng: chờ xử lý " + choRework, choRework);
                     SetItem(_lblChoNhapLai, "📦 Chờ nhập lại kho: " + choNhapLai, choNhapLai);
                 }
 
