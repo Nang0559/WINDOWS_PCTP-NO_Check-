@@ -193,21 +193,23 @@ namespace PCTP.Shell.Widgets
             _layout.RowStyles.Clear();
             _layout.ColumnStyles.Clear();
             _layout.ColumnCount = 2;
-            _layout.RowCount = 2;
             _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
-            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
-            int index = 0;
-            foreach (Widget widget in _widgets)
+            Widget[] visibleWidgets = _widgets.Where(x => x.Allowed).ToArray();
+            _layout.RowCount = visibleWidgets.Length <= 2 ? 1 : 2;
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            if (_layout.RowCount == 2)
+                _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            for (int index = 0; index < visibleWidgets.Length; index++)
             {
-                widget.Allowed = Has(widget.Permission);
-                if (!widget.Allowed) continue;
-                int row = index / 2;
-                int column = index % 2;
-                _layout.Controls.Add(widget.Root, column, row);
-                index++;
+                int row = _layout.RowCount == 1 ? 0 : index / 2;
+                int column = _layout.RowCount == 1 ? index : index % 2;
+                int columnSpan = visibleWidgets.Length == 1 || (visibleWidgets.Length == 3 && index == 2) ? 2 : 1;
+                _layout.Controls.Add(visibleWidgets[index].Root, column, row);
+                if (columnSpan > 1)
+                    _layout.SetColumnSpan(visibleWidgets[index].Root, columnSpan);
             }
             _layout.ResumeLayout(true);
             _layout.Visible = index > 0;
