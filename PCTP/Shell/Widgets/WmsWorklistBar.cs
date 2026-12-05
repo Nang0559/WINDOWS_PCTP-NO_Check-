@@ -209,7 +209,7 @@ namespace PCTP.Shell.Widgets
         private static void SetItem(LabelControl label, string text, int count)
         {
             label.Text = text;
-            label.Appearance.ForeColor = count > 0 ? Color.DarkOrange : Color.SeaGreen;
+            label.Appearance.ForeColor = ShellTheme.Foreground();
         }
     }
 }
