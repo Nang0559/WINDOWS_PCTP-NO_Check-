@@ -190,7 +190,7 @@ namespace PCTP
             PCTP.Shell.UI.GridFocusStyle.Install(); // chữ dòng focus không còn trắng trên nền nhạt
             InitializeShellComposition();
             _systemInfo = new ShellSystemInfoRibbon(ribbonControl, ribbonPage);
-            InstallThemeMenu();   // Navigation → Giao diện (Theme)
+            InstallThemeMenu();   // nút Giao diện (Theme) ngang hàng Navigation
             InitializeUserIdentityStatus();
             InitializeDashboard();
             RefreshSystemInfo();

@@ -53,8 +53,11 @@ public sealed class MenuAuthorizationContractTests
     public void ThemeMenu_IsInNavigation_AndRemembersTheChoicePerAccount()
     {
         string theme = Read("sitesync/Main_APP.Theme.cs");
-        Assert.Contains("new SkinBarSubItem", theme);
-        Assert.Contains("barSubItemNavigation.ItemLinks.Add(_themeMenu", theme);
+        Assert.Contains("new BarCheckItem", theme);
+        Assert.Contains("UserLookAndFeel.Default.SetSkinStyle(skinName)", theme);       // bấm là đổi skin ngay
+        Assert.Contains("ribbonPageGroupNavigation.ItemLinks.Add(_themeMenu);", theme);   // ngang hàng Navigation
+        Assert.DoesNotContain("barSubItemNavigation.ItemLinks.Add(_themeMenu", theme);   // không lồng trong Navigation
+        Assert.DoesNotContain("SkinBarSubItem", theme.Replace("SkinBarSubItem tự điền", ""));
         Assert.Contains("ThemePreferenceStore.Save(", theme);
         Assert.Contains("ThemePreferenceStore.Load(", theme);
         string shell = Read("Main_APP.source.cs");

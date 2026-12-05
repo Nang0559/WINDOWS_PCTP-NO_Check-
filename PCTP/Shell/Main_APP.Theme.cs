@@ -10,13 +10,14 @@ using System.Linq;
 namespace PCTP
 {
     /// <summary>
-    /// Chọn theme (skin) DevExpress ngay trong ribbon: Navigation → Giao diện (Theme). Theme nhớ theo TÀI KHOẢN trên máy này
+    /// Chọn theme (skin) DevExpress ngay trong ribbon: nhóm Module, ngang hàng Navigation → Giao diện (Theme). Theme nhớ theo TÀI KHOẢN trên máy này
     /// (máy dùng chung nhiều tài khoản), giống cách nhớ Site gần nhất. Lỗi đọc / ghi file bị nuốt, không được làm hỏng việc mở phần mềm.
     /// </summary>
     public partial class Main_APP
     {
         private const string DefaultThemeName = "Caramel";
-        private SkinBarSubItem _themeMenu;
+        private BarSubItem _themeMenu;
+        private readonly List<BarCheckItem> _themeItems = new List<BarCheckItem>();
         private bool _applyingTheme;
 
         /// <summary>Đặt theme đã lưu của tài khoản; không có hoặc skin không còn tồn tại thì dùng theme mặc định.</summary>
@@ -35,18 +36,38 @@ namespace PCTP
             finally { _applyingTheme = false; }
         }
 
-        /// <summary>Thêm danh sách theme (SkinBarSubItem tự liệt kê mọi skin đã đăng ký) vào menu Navigation và nhớ lựa chọn.</summary>
+        /// <summary>
+        /// Thêm nút "Giao diện (Theme)" vào nhóm Module, NGANG HÀNG nút Navigation. Danh sách skin tự dựng (mỗi skin một ô chọn)
+        /// và gọi thẳng <c>UserLookAndFeel.Default.SetSkinStyle</c> khi bấm, không dựa vào SkinBarSubItem tự điền
+        /// (loại mục đó không điền / không phản hồi khi lồng trong BarSubItem của ribbon).
+        /// </summary>
         private void InstallThemeMenu()
         {
             try
             {
                 if (_themeMenu != null) return;
-                _themeMenu = new SkinBarSubItem { Caption = "Giao diện (Theme)", Name = "barSubItemTheme" };
+                _themeMenu = new BarSubItem { Caption = "Giao diện (Theme)", Name = "barSubItemTheme" };
                 ribbonControl.Items.Add(_themeMenu);
-                barSubItemNavigation.ItemLinks.Add(_themeMenu, true);   // ngăn cách với Nhập Hàng / Xuất Hàng
+                _themeMenu.RibbonStyle = DevExpress.XtraBars.Ribbon.RibbonItemStyles.Large;
+
+                string active = UserLookAndFeel.Default.ActiveSkinName;
+                foreach (string name in SkinManager.Default.Skins.Cast<SkinContainer>()
+                             .Select(x => x.SkinName).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    string skinName = name;
+                    var item = new BarCheckItem { Caption = skinName, Name = "barCheckTheme_" + skinName.Replace(' ', '_'), GroupIndex = 1 };
+                    ribbonControl.Items.Add(item);
+                    item.Checked = string.Equals(skinName, active, StringComparison.OrdinalIgnoreCase);
+                    item.ItemClick += (s, e) => SelectTheme(skinName);
+                    _themeMenu.ItemLinks.Add(item);
+                    _themeItems.Add(item);
+                }
+                // Cùng nhóm "Module" với Navigation: ngang hàng, không lồng trong Navigation.
+                ribbonPageGroupNavigation.ItemLinks.Add(_themeMenu);
 
                 EventHandler onStyleChanged = (s, e) =>
                 {
+                    SyncThemeChecks();
                     if (_applyingTheme) return;
                     ThemePreferenceStore.Save(UserSession.Current == null ? null : UserSession.Current.UserName,
                         UserLookAndFeel.Default.ActiveSkinName);
@@ -58,6 +79,26 @@ namespace PCTP
             {
                 System.Diagnostics.Trace.TraceWarning("InstallThemeMenu: " + ex.GetBaseException().Message);
             }
+        }
+
+        private void SelectTheme(string skinName)
+        {
+            try { UserLookAndFeel.Default.SetSkinStyle(skinName); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("SelectTheme(" + skinName + "): " + ex.Message);
+                DevExpress.XtraEditors.XtraMessageBox.Show(this, "Không đổi được giao diện \"" + skinName + "\".\r\n\r\n" + ex.Message,
+                    "Giao diện (Theme)", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+            }
+            SyncThemeChecks();
+        }
+
+        /// <summary>Ô chọn theme luôn khớp skin đang dùng (kể cả khi skin đổi từ nơi khác).</summary>
+        private void SyncThemeChecks()
+        {
+            string active = UserLookAndFeel.Default.ActiveSkinName;
+            foreach (BarCheckItem item in _themeItems)
+                item.Checked = string.Equals(item.Caption, active, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool SkinExists(string name)
