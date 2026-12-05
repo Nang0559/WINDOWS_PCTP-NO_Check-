@@ -153,8 +153,11 @@ namespace PCTP.Modules.MesPlanning
         public DataSet Get(string siteCode, string defectTicketNo)
         {
             siteCode = Site(siteCode);
-            bool canReadNg = UserSession.Current != null && UserSession.Current.HasPermission(ReceiveFunction, "VIEW");
-            bool canReadDemand = UserSession.Current != null && UserSession.Current.HasPermission(DemandFunction, "VIEW");
+            bool canReadNg = UserSession.Current != null && (UserSession.Current.HasPermission(ReceiveFunction, "VIEW") ||
+                UserSession.Current.HasPermission(ReceiveFunction, "CREATE") || UserSession.Current.HasPermission(ReceiveFunction, "CONFIRM") ||
+                UserSession.Current.HasPermission(ReceiveFunction, "APPROVE"));
+            bool canReadDemand = UserSession.Current != null && (UserSession.Current.HasPermission(DemandFunction, "VIEW") ||
+                UserSession.Current.HasPermission(DemandFunction, "CREATE"));
             if (!canReadNg && !canReadDemand)
                 throw new UnauthorizedAccessException("Cần quyền xem MES.COMPONENT_NG_RECEIVE hoặc MES.COMPONENT_DEMAND.");
             AuthorizationGuard.DemandScope(canReadNg ? ReceiveFunction : DemandFunction, "SITE", siteCode, siteCode);
