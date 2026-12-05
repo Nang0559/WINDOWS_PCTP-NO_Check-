@@ -460,7 +460,8 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             long lineId = Convert.ToInt64(row["ProductionPlanLineId"]);
             string plan = Convert.ToString(row["PlanNo"]);
-            string product = Convert.ToString(row["ProductDescription"]);
+            string productNo = _data.Columns.Contains("ProductPartNo") ? Convert.ToString(row["ProductPartNo"]) : string.Empty;
+            string product = (string.IsNullOrWhiteSpace(productNo) ? string.Empty : productNo.Trim() + " - ") + Convert.ToString(row["ProductDescription"]);
             if (lineId == _bomLoadedLineId) return;
             _bomLoadedLineId = lineId;
             long request = ++_bomRequestId;
@@ -559,7 +560,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ShowEmptyState()
         {
             var table = new DataTable();
-            foreach (var name in new[] { "FlowStage", "DemandStatus", "WaitingReason", "PlanNo", "ProductDescription",
+            foreach (var name in new[] { "FlowStage", "DemandStatus", "WaitingReason", "PlanNo", "ProductPartNo", "ProductDescription",
                 "ProductionLineCode", "OrderNo" })
                 table.Columns.Add(name, typeof(string));
             foreach (var name in new[] { "OutstandingComponentQty", "ProducedQty", "NgQty" })
@@ -688,6 +689,8 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (var name in new[] { "FlowCode", "FlowName", "SiteText", "StageText", "MaterialText", "WarnText", "StatusText" })
                 if (!table.Columns.Contains(name)) table.Columns.Add(name, typeof(string));
             if (!table.Columns.Contains("HasWarning")) table.Columns.Add("HasWarning", typeof(bool));
+            // Mã sản phẩm của dòng kế hoạch (ProductPartNo): luôn có cột để lưới hiển thị, kể cả khi procedure cũ chưa trả về.
+            if (!table.Columns.Contains("ProductPartNo")) table.Columns.Add("ProductPartNo", typeof(string));
             string site = _filters.SiteCode ?? string.Empty;
             foreach (DataRow row in table.Rows)
             {
