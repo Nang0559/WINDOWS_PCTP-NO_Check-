@@ -331,7 +331,7 @@ namespace PCTP
             int available = _dashboardSplit.Height - _dashboardSplit.SplitterWidth;
             if (available <= 0) return;
             int maxDistance = Math.Max(0, available);
-            int target = Math.Min(190, maxDistance);
+            int target = Math.Min(220, maxDistance);
             if (_dashboardSplit.Height <= _dashboardSplit.SplitterWidth) return;
             if (_dashboardSplit.SplitterDistance != target)
                 _dashboardSplit.SplitterDistance = target;
