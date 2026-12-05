@@ -39,6 +39,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private string _filterMode = "ALL";
         private readonly LabelControl _refreshStamp = new LabelControl();
         private readonly CheckEdit _onlyMyTasks = new CheckEdit();
+        // Nhãn phạm vi bộ phận của người đang đăng nhập + mặc định "Chỉ việc của tôi" cho tài khoản bị giới hạn bộ phận.
+        private readonly LabelControl _scopeLabel = new LabelControl();
+        private ProductionFlowScopeSummary _scopeSummary;
+        private string _scopeSite = string.Empty;
+        private bool _mineDefaultApplied;
         private readonly SimpleButton _openPlan = new SimpleButton();
         private readonly SimpleButton _openPart = new SimpleButton();
         private readonly SimpleButton _openProduction = new SimpleButton();
@@ -215,7 +220,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _onlyMyTasks.Text = "Chỉ việc của tôi";
             _onlyMyTasks.Dock = DockStyle.Left;
             _onlyMyTasks.Width = 145;
-            _onlyMyTasks.CheckedChanged += (s, e) => ApplyStageFilter();
+            _onlyMyTasks.CheckedChanged += (s, e) => { ApplyStageFilter(); UpdateFlowStatusText(); };
             _status.Dock = DockStyle.Fill;
             _status.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
             _refreshStamp.Dock = DockStyle.Right;
@@ -239,8 +244,16 @@ namespace PCTP.Modules.MesPlanning.UI
             _filterChip.Dock = DockStyle.Fill;
             _filterChip.Padding = new Padding(10, 0, 0, 0);
             _filterChip.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+            _scopeLabel.AutoSizeMode = LabelAutoSizeMode.None;
+            _scopeLabel.Dock = DockStyle.Right;
+            _scopeLabel.Width = 460;
+            _scopeLabel.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+            _scopeLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+            _scopeLabel.Appearance.TextOptions.Trimming = DevExpress.Utils.Trimming.EllipsisCharacter;
+            _scopeLabel.Appearance.Font = new Font(_scopeLabel.Appearance.Font, FontStyle.Bold);
             filterBar.Controls.Add(_filterChip);
             filterBar.Controls.Add(_filterMenu);
+            filterBar.Controls.Add(_scopeLabel);
             var bomPanel = BuildBomPanel();
             var bomSplitter = new SplitterControl { Dock = DockStyle.Bottom, Height = 6 };
             gridHost.Controls.Add(_taskGrid);
@@ -743,8 +756,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 UpdateKpis();
                 _refreshStamp.Text = "Cập nhật: " + DateTime.Now.ToString("HH:mm:ss");
                 _statusBar.IsConnected = true;
-                _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
-                    " dòng kế hoạch trong phạm vi được cấp. Màn hình chỉ đọc.";
+                ApplyDefaultMineFilter();
+                UpdateFlowStatusText();
                 _status.Appearance.Options.UseForeColor = false;
                 if (Visible && WindowState != FormWindowState.Minimized) _refreshTimer.Start();
                 bool sameLine = keepLine > 0 && keepLine == FocusedPlanLineId();
@@ -902,6 +915,71 @@ namespace PCTP.Modules.MesPlanning.UI
             StartLoad(false);
         }
 
+        /// <summary>Hiển thị phạm vi bộ phận hiệu lực của tài khoản tại Site đang chọn (chỉ đọc từ phiên đăng nhập, không gọi SQL).</summary>
+        private void RefreshScopeLabel()
+        {
+            _scopeSite = _filters.SiteCode ?? string.Empty;
+            try
+            {
+                _scopeSummary = _service.GetScopeSummary(_scopeSite);
+            }
+            catch (Exception)
+            {
+                _scopeSummary = null;
+            }
+            if (_scopeSummary == null || !_scopeSummary.HasScope)
+            {
+                _scopeLabel.Text = "Phạm vi: chưa được cấp";
+                _scopeLabel.ToolTip = "Tài khoản chưa được cấp phạm vi bộ phận cho chức năng MES.PRODUCTION_FLOW tại Site này.";
+                return;
+            }
+            if (_scopeSummary.SiteWide)
+            {
+                _scopeLabel.Text = "Phạm vi: Toàn Site " + _scopeSite;
+                _scopeLabel.ToolTip = "Quyền bao trùm mọi bộ phận của Site.";
+                return;
+            }
+            string list = string.Join(", ", _scopeSummary.Departments);
+            _scopeLabel.Text = "Phạm vi: " + list;
+            _scopeLabel.ToolTip = "Bộ phận được cấp tại Site " + _scopeSite + ": " + list +
+                ". Các dòng bộ phận liên quan hiển thị ở chế độ chỉ xem.";
+        }
+
+        /// <summary>
+        /// Tài khoản bị giới hạn theo bộ phận: lần tải dữ liệu đầu tiên bật sẵn "Chỉ việc của tôi".
+        /// Tài khoản toàn Site (giám sát) và chế độ chọn dòng FIRM vẫn xem đầy đủ. Chỉ áp dụng một lần để không ghi đè lựa chọn của người dùng.
+        /// </summary>
+        private void ApplyDefaultMineFilter()
+        {
+            if (_mineDefaultApplied) return;
+            _mineDefaultApplied = true;
+            if (_selectionMode || _scopeSummary == null || _scopeSummary.SiteWide || _scopeSummary.Departments.Count == 0) return;
+            if (_data == null || !_data.Columns.Contains("IsActionable")) return;
+            _onlyMyTasks.Checked = true;
+        }
+
+        /// <summary>Thông báo chân trang nói rõ lý do khi lưới trống: ngoài khoảng ngày, hay bị bộ lọc "việc của tôi" ẩn hết.</summary>
+        private void UpdateFlowStatusText()
+        {
+            if (string.IsNullOrEmpty(_lastDataSignature) || _data == null) return;
+            int total = _data.Rows.Count;
+            int shown = _taskGrid.View.DataRowCount;
+            if (total == 0)
+            {
+                string range = (_filters.FromDate.HasValue ? _filters.FromDate.Value.ToString("dd/MM/yyyy") : "…") + " → " +
+                    (_filters.ToDate.HasValue ? _filters.ToDate.Value.ToString("dd/MM/yyyy") : "…");
+                _status.Text = "Không có dòng kế hoạch nào trong khoảng " + range + " thuộc phạm vi của bạn. Hãy mở rộng khoảng ngày rồi bấm Làm mới.";
+                return;
+            }
+            if (shown == 0 && _onlyMyTasks.Checked)
+            {
+                _status.Text = "Có " + total.ToString("N0") + " dòng trong phạm vi nhưng chưa có việc nào cần bạn thao tác. Bỏ chọn \"Chỉ việc của tôi\" để xem tất cả.";
+                return;
+            }
+            _status.Text = "Đang theo dõi " + total.ToString("N0") + " dòng kế hoạch trong phạm vi được cấp" +
+                (_onlyMyTasks.Checked ? " (đang hiện " + shown.ToString("N0") + " việc của bạn)" : string.Empty) + ". Màn hình chỉ đọc.";
+        }
+
         private void StartLoad(bool force)
         {
             if (_worker.IsBusy) return;
@@ -911,6 +989,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _status.Text = "Không tìm thấy Site trong phạm vi được cấp cho tài khoản.";
                 return;
             }
+            if (force || !string.Equals(_scopeSite, _filters.SiteCode, StringComparison.OrdinalIgnoreCase))
+                RefreshScopeLabel();
             // Tự làm mới (poll) chạy ngầm: không khoá bộ lọc, không đổi dòng trạng thái -> không nháy giao diện khi đang thao tác.
             if (force)
             {

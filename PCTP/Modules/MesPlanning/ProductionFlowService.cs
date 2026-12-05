@@ -15,6 +15,9 @@ namespace PCTP.Modules.MesPlanning
     public sealed class ProductionFlowService : IProductionFlowService
     {
         private readonly IProductionFlowRepository _repository;
+        // Tập ID dòng kế hoạch mà dashboard đã trả về cho (người dùng, site) này: dùng để chặn đọc BOM của ID ngoài phạm vi.
+        private readonly object _visibleLock = new object();
+        private readonly Dictionary<string, HashSet<long>> _visibleLines = new Dictionary<string, HashSet<long>>(StringComparer.OrdinalIgnoreCase);
         public ProductionFlowService(IProductionFlowRepository repository)
         {
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
@@ -35,9 +38,59 @@ namespace PCTP.Modules.MesPlanning
             if (siteCode.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
             if (productionPlanLineId <= 0) throw new ArgumentException("ProductionPlanLineId không hợp lệ.");
             var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
-            // Cùng phạm vi phòng ban với dashboard; ID dòng kế hoạch chỉ lấy từ các dòng dashboard đã được lọc theo phạm vi này.
-            BuildDepartmentScope(session, siteCode);
+            // Cùng phạm vi phòng ban với dashboard; ID dòng kế hoạch phải nằm trong tập dòng dashboard đã lọc theo phạm vi này.
+            string scopeXml = BuildDepartmentScope(session, siteCode);
+            EnsureLineInScope(session, siteCode, productionPlanLineId, scopeXml);
             return _repository.GetComponentDemandLines(productionPlanLineId);
+        }
+
+        public ProductionFlowScopeSummary GetScopeSummary(string siteCode)
+        {
+            siteCode = (siteCode ?? string.Empty).Trim();
+            if (siteCode.Length == 0) return new ProductionFlowScopeSummary(false, null);
+            var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
+            var resolved = session.ResolveScopeValues("MES.PRODUCTION_FLOW", "DEPARTMENT", siteCode);
+            return new ProductionFlowScopeSummary(resolved.Unrestricted,
+                resolved.Values.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+        }
+
+        private static string VisibleKey(UserSession session, string siteCode)
+        {
+            return (session.UserName ?? string.Empty) + "|" + siteCode;
+        }
+
+        private void RememberVisibleLines(UserSession session, string siteCode, DataTable table)
+        {
+            var ids = new HashSet<long>();
+            if (table != null && table.Columns.Contains("ProductionPlanLineId"))
+                foreach (DataRow row in table.Rows)
+                    if (row["ProductionPlanLineId"] != DBNull.Value) ids.Add(Convert.ToInt64(row["ProductionPlanLineId"]));
+            lock (_visibleLock)
+            {
+                HashSet<long> existing;
+                string key = VisibleKey(session, siteCode);
+                // Gộp: người dùng có thể đổi khoảng ngày, dòng đã thấy trước đó vẫn thuộc phạm vi của họ.
+                if (_visibleLines.TryGetValue(key, out existing)) ids.UnionWith(existing);
+                _visibleLines[key] = ids;
+            }
+        }
+
+        private void EnsureLineInScope(UserSession session, string siteCode, long lineId, string scopeXml)
+        {
+            string key = VisibleKey(session, siteCode);
+            lock (_visibleLock)
+            {
+                HashSet<long> known;
+                if (_visibleLines.TryGetValue(key, out known) && known.Contains(lineId)) return;
+            }
+            // Chưa từng thấy ID này: tải dashboard theo đúng phạm vi (không giới hạn ngày) để xác nhận, rồi mới cho đọc BOM.
+            RememberVisibleLines(session, siteCode, _repository.GetDashboard(siteCode, null, null, scopeXml));
+            lock (_visibleLock)
+            {
+                HashSet<long> known;
+                if (_visibleLines.TryGetValue(key, out known) && known.Contains(lineId)) return;
+            }
+            throw new UnauthorizedAccessException("Dòng kế hoạch không thuộc phạm vi phòng ban của bạn.");
         }
 
         public DataTable GetDashboard(string siteCode, DateTime? fromDate, DateTime? toDate)
@@ -50,6 +103,7 @@ namespace PCTP.Modules.MesPlanning
             var session = AuthorizationGuard.Demand("MES.PRODUCTION_FLOW", "VIEW");
             string scopeXml = BuildDepartmentScope(session, siteCode);
             var table = _repository.GetDashboard(siteCode, fromDate, toDate, scopeXml);
+            RememberVisibleLines(session, siteCode, table);
             ApplyTaskPolicy(table, session);
             MergeExtra(table, siteCode, fromDate, toDate);
             return table;
