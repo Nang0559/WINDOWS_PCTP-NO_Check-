@@ -52,6 +52,8 @@ namespace PCTP.Modules.BaoCao.UI
             public decimal? Quantity;
             public int Index;
             public int Total;
+            /// <summary>Dòng phân bổ gốc trên phiếu giao (truy vết ngược). Giữ lại để mỗi lần xuất hiện của LOT có số lượng riêng.</summary>
+            public DeliveryLotTraceRow Allocation;
         }
 
         private readonly IQrTraceQuery _qrQuery;
@@ -101,7 +103,7 @@ namespace PCTP.Modules.BaoCao.UI
             foreach (DeliveryLotTraceRow a in parts)
             {
                 if (!string.IsNullOrWhiteSpace(a.ParseError) || string.IsNullOrWhiteSpace(a.LotNo)) continue;
-                valid.Add(new LotRef { LotNo = a.LotNo, Quantity = a.Quantity > 0 ? (decimal?)a.Quantity : null });
+                valid.Add(new LotRef { LotNo = a.LotNo, Quantity = a.Quantity > 0 ? (decimal?)a.Quantity : null, Allocation = a });
             }
             for (int i = 0; i < valid.Count; i++) { valid[i].Index = i + 1; valid[i].Total = valid.Count; }
 
@@ -109,16 +111,21 @@ namespace PCTP.Modules.BaoCao.UI
             foreach (DeliveryLotTraceRow a in parts.Where(x => !string.IsNullOrWhiteSpace(x.ParseError)))
                 result.Nodes.Add(TraceTimelineNode.InvalidLot(row, a.LotNo, a.ParseError));
 
+            // Mỗi dòng phân bổ một node, dùng đúng dòng của nó: cùng một LOT có thể lặp trong LOT ghép với số lượng khác nhau
+            // (trước đây First(...) theo LotNo khiến mọi lần lặp lấy số lượng của dòng đầu).
             foreach (LotRef lot in valid)
-            {
-                DeliveryLotTraceRow a = parts.First(x => string.Equals(x.LotNo, lot.LotNo, StringComparison.OrdinalIgnoreCase)
-                    && string.IsNullOrWhiteSpace(x.ParseError));
-                result.Nodes.Add(TraceTimelineNode.ForDeliveryLot(row, a, lot.Index, lot.Total));
-            }
+                result.Nodes.Add(TraceTimelineNode.ForDeliveryLot(row, lot.Allocation, lot.Index, lot.Total));
 
+            // Bằng chứng sản xuất / kho chỉ tra một lần cho mỗi LOT; số lượng dùng cho cảnh báo thiếu dữ liệu là tổng các lần lặp.
             var distinctLots = valid
                 .GroupBy(x => LotCodeHelper.GetSearchKey(x.LotNo), StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.First()).ToList();
+                .Select(g => new LotRef
+                {
+                    LotNo = g.First().LotNo,
+                    Quantity = TraceTimelineOrdering.SumPositive(g.Select(x => x.Quantity)),
+                    Index = g.First().Index,
+                    Total = g.First().Total
+                }).ToList();
             await AddLotEvidenceAsync(result.Nodes, distinctLots, row.PartNo, row.QRCode, row.CustomerName, row.DocumentNo, ct);
 
             result.LotCount = valid.Count;
@@ -285,7 +292,8 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     case ComponentTraceStatus.Found:
                         foreach (ComponentBomTraceRow c in t.Rows.OrderBy(x => x.BomSeq))
-                            nodes.Add(TraceTimelineNode.ForComponent(finishedLot, finishedPart, t.SiteCode, c, sortTime, qr, customer, document));
+                            nodes.Add(TraceTimelineNode.ForComponent(finishedLot, finishedPart, t.SiteCode, c,
+                                TraceTimelineOrdering.ComponentSortTime(c.ConsumedAt, sortTime), qr, customer, document));
                         int seq = t.Rows.Count == 0 ? 0 : t.Rows.Max(x => x.BomSeq);
                         foreach (ComponentBomGapRow gap in t.MissingLines)
                             nodes.Add(TraceTimelineNode.MissingComponentLine(finishedLot, t.SiteCode, gap, sortTime, ++seq));

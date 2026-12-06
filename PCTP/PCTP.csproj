@@ -374,6 +374,7 @@
     <Compile Include="Modules\BaoCao\UI\Timeline\LotTraceTimelineBuilder.cs" />
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineControl.cs" />
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineNode.cs" />
+    <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineOrdering.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\GiaoHangKhachConfiguration.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerLabelSpec.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\DefaultCustomerLabelSpec.cs" />

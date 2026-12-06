@@ -246,9 +246,11 @@ namespace PCTP.Modules.BaoCao.UI
                     " | SL yêu cầu cả lệnh: " + Qty(c.RequiredQty) + Environment.NewLine +
                     (string.IsNullOrWhiteSpace(c.VirtualParentPartNo) ? string.Empty
                         : "Tiêu hao tại công đoạn ảo của BTP " + c.VirtualParentPartNo.Trim() + " (BTP ảo không có LOT / tồn WIP)" + Environment.NewLine) +
-                    "Thứ tự trong cây BOM chỉ dùng để sắp xếp; thời gian hiển thị là thời điểm ghi nhận tiêu hao.",
+                    "Vị trí trên timeline theo thời điểm ghi nhận tiêu hao; tiêu hao cùng ngày sản xuất xếp trước node Sản xuất và giữ thứ tự cây BOM (cha trước con).",
+                // SortTime do builder tính (TraceTimelineOrdering.ComponentSortTime). SortOrder 4 < Sản xuất (5): linh kiện
+                // tiêu hao cùng mốc với sản xuất vẫn đứng TRƯỚC thành phẩm.
                 SortTime = sortTime,
-                SortOrder = 6,
+                SortOrder = 4,
                 GroupLot = finishedLotNo,
                 BomSeq = c.BomSeq,
                 BomLevel = c.LevelNo
