@@ -62,6 +62,14 @@ namespace PCTP.Modules.MesPlanning.UI
         private const float MaxStretch = 1.5f;
         private float _scale = 1f, _offsetX, _offsetY, _stretch = 1f;
 
+        // Zoom / di chuyển (pan) theo toạ độ MÀN HÌNH, nằm ngoài phép co giãn canvas: 1.0 = vừa khung như trước.
+        private const float MinZoom = 1f, MaxZoom = 3f, ZoomStep = 1.15f;
+        private float _zoom = 1f, _panX, _panY;
+        private bool _dragging, _overChip;
+        private Point _dragStart;
+        private PointF _panStart;
+        private const int ChipButton = 22, ChipHeight = 20, ChipMargin = 6;
+
         public event EventHandler<FlowNodeEventArgs> NodeClicked;
 
         protected MesFlowCanvasControl()
@@ -201,7 +209,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private PointF ToCanvas(Point p)
         {
-            return new PointF((p.X - _offsetX) / _scale, (p.Y - _offsetY) / _scale);
+            return new PointF(((p.X - _panX) / _zoom - _offsetX) / _scale, ((p.Y - _panY) / _zoom - _offsetY) / _scale);
         }
 
         private static Font PixelFont(float px, FontStyle style)
@@ -238,6 +246,8 @@ namespace PCTP.Modules.MesPlanning.UI
             g.TextRenderingHint = TextRenderingHint.AntiAlias;
             g.Clear(Color.FromArgb(247, 249, 252));
             UpdateTransform();
+            g.TranslateTransform(_panX, _panY);
+            g.ScaleTransform(_zoom, _zoom);
             g.TranslateTransform(_offsetX, _offsetY);
             g.ScaleTransform(_scale, _scale);
 
@@ -255,6 +265,141 @@ namespace PCTP.Modules.MesPlanning.UI
                 foreach (var node in _nodes) DrawNode(g, node, Sx(node.Rect), oneLine);
                 DrawBanner(g);
             }
+            g.ResetTransform();
+            DrawZoomChip(g);
+        }
+
+        // ------------------------------------------------------------------ zoom / pan
+        private Rectangle ChipRect(int index)
+        {
+            // 3 nút: [-] [+] [reset]; neo góc phải trên của control (toạ độ màn hình, không bị zoom).
+            int right = ClientSize.Width - ChipMargin;
+            int x = right - ChipButton * (3 - index);
+            return new Rectangle(x, 2, ChipButton, ChipHeight);
+        }
+
+        private int ChipHit(Point p)
+        {
+            for (int i = 0; i < 3; i++)
+                if (ChipRect(i).Contains(p)) return i;
+            return -1;
+        }
+
+        private void DrawZoomChip(Graphics g)
+        {
+            string[] glyph = { "\u2212", "+", "\u27F2" };
+            using (var font = new Font("Segoe UI", 9.5F, FontStyle.Bold))
+            using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (var border = new Pen(Color.FromArgb(190, 198, 210)))
+            using (var text = new SolidBrush(Color.FromArgb(50, 60, 75)))
+            using (var dim = new SolidBrush(Color.FromArgb(150, 158, 170)))
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    Rectangle r = ChipRect(i);
+                    bool enabled = i == 0 ? _zoom > MinZoom + 0.001f : i == 1 ? _zoom < MaxZoom - 0.001f : _zoom > MinZoom + 0.001f;
+                    using (var back = new SolidBrush(Color.FromArgb(enabled ? 235 : 190, 255, 255, 255)))
+                        g.FillRectangle(back, r);
+                    g.DrawRectangle(border, r);
+                    g.DrawString(glyph[i], font, enabled ? text : dim, r, fmt);
+                }
+            }
+        }
+
+        private void ClampPan()
+        {
+            float minX = ClientSize.Width * (1f - _zoom), minY = ClientSize.Height * (1f - _zoom);
+            _panX = Math.Max(minX, Math.Min(0f, _panX));
+            _panY = Math.Max(minY, Math.Min(0f, _panY));
+        }
+
+        private void SetZoom(float zoom, PointF anchor)
+        {
+            zoom = Math.Max(MinZoom, Math.Min(MaxZoom, zoom));
+            if (zoom < MinZoom + 0.02f) zoom = MinZoom;
+            if (Math.Abs(zoom - _zoom) < 0.0001f) return;
+            float ratio = zoom / _zoom;
+            _panX = anchor.X - (anchor.X - _panX) * ratio;
+            _panY = anchor.Y - (anchor.Y - _panY) * ratio;
+            _zoom = zoom;
+            if (_zoom <= MinZoom) { _panX = 0f; _panY = 0f; }
+            ClampPan();
+            Invalidate();
+        }
+
+        /// <summary>Về 100% (vừa khung).</summary>
+        public void ResetZoom()
+        {
+            _zoom = 1f; _panX = 0f; _panY = 0f;
+            Invalidate();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            ClampPan();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if ((ModifierKeys & Keys.Control) == Keys.Control)
+            {
+                SetZoom(e.Delta > 0 ? _zoom * ZoomStep : _zoom / ZoomStep, e.Location);
+                var handled = e as HandledMouseEventArgs;
+                if (handled != null) handled.Handled = true;
+                return;
+            }
+            if (_zoom > MinZoom)
+            {
+                float step = e.Delta / 120f * 48f;
+                if ((ModifierKeys & Keys.Shift) == Keys.Shift) _panX += step; else _panY += step;
+                ClampPan();
+                Invalidate();
+                var handled = e as HandledMouseEventArgs;
+                if (handled != null) handled.Handled = true;
+                return;
+            }
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            Focus();   // để nhận Ctrl + lăn chuột / phím tắt sau khi bấm vào sơ đồ
+            if (e.Button != MouseButtons.Left || _zoom <= MinZoom || ChipHit(e.Location) >= 0 || HitTest(e.Location) != null) return;
+            _dragging = true;
+            _dragStart = e.Location;
+            _panStart = new PointF(_panX, _panY);
+            Cursor = Cursors.SizeAll;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!_dragging) return;
+            _dragging = false;
+            Cursor = Cursors.Default;
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button == MouseButtons.Left && ChipHit(e.Location) < 0 && HitTest(e.Location) == null) ResetZoom();
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            return (keyData & Keys.Control) == Keys.Control || base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!e.Control) return;
+            PointF centre = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
+            if (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0) { ResetZoom(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add) { SetZoom(_zoom * ZoomStep, centre); e.Handled = true; }
+            else if (e.KeyCode == Keys.OemMinus || e.KeyCode == Keys.Subtract) { SetZoom(_zoom / ZoomStep, centre); e.Handled = true; }
         }
 
         private void DrawLanes(Graphics g, StringFormat center)
@@ -452,6 +597,30 @@ namespace PCTP.Modules.MesPlanning.UI
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (_dragging)
+            {
+                _panX = _panStart.X + (e.X - _dragStart.X);
+                _panY = _panStart.Y + (e.Y - _dragStart.Y);
+                ClampPan();
+                Invalidate();
+                return;
+            }
+            if (ChipHit(e.Location) >= 0)
+            {
+                _overChip = true;
+                Cursor = Cursors.Hand;
+                _hot = null;
+                _toolTip.SetToolTip(this, "Phóng to / thu nhỏ: Ctrl + lăn chuột (bấm vào sơ đồ trước). Kéo để di chuyển. Nhấp đúp nền hoặc ⟲ để về 100% (" + (int)Math.Round(_zoom * 100) + "% hiện tại).");
+                Invalidate();
+                return;
+            }
+            if (_overChip)
+            {
+                _overChip = false;
+                _hot = null;
+                Cursor = Cursors.Default;
+                _toolTip.SetToolTip(this, string.Empty);
+            }
             var node = HitTest(e.Location);
             if (node == _hot) return;
             _hot = node;
@@ -463,6 +632,7 @@ namespace PCTP.Modules.MesPlanning.UI
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
+            _overChip = false;
             if (_hot == null) return;
             _hot = null;
             Cursor = Cursors.Default;
@@ -473,6 +643,15 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left) return;
+            int chip = ChipHit(e.Location);
+            if (chip >= 0)
+            {
+                PointF centre = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
+                if (chip == 0) SetZoom(_zoom / ZoomStep, centre);
+                else if (chip == 1) SetZoom(_zoom * ZoomStep, centre);
+                else ResetZoom();
+                return;
+            }
             var node = HitTest(e.Location);
             if (node == null) return;
             var handler = NodeClicked;
