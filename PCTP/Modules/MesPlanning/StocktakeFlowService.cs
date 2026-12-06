@@ -234,6 +234,13 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetDocuments(string siteCode, IList<string> areas, IList<int> warehouseIds, bool restrictByWarehouse, DateTime? fromDate, DateTime? toDate)
         {
             if (areas == null || areas.Count == 0) throw new ArgumentException("Cần ít nhất một Area.");
+
+            // Truy vấn dưới đây dùng cột / hàm của migration 206 (IsFrozen, FrozenAtUtc, FrozenBy, RecountRequiredLineCount, fn_FVN_StocktakePolicy...).
+            // CSDL chưa cài 206 thì báo rõ phải cài gì thay vì để SqlException "Invalid column name 'IsFrozen'" nổ ra.
+            string schemaReason;
+            if (!new PCTP.Modules.KhoCore.Repositories.MesStocktakeRepository(_connectionString).IsSchemaReady(out schemaReason))
+                throw new InvalidOperationException(schemaReason);
+
             var table = new DataTable("StocktakeFlow");
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand { Connection = cn, CommandTimeout = 90 })
