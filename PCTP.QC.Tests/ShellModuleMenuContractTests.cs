@@ -7,7 +7,7 @@ using Xunit;
 namespace PCTP.QC.Tests;
 
 /// <summary>
-/// Source-level guards for the module-based shell menu: six standard groups in business order, a function-flow item at
+/// Source-level guards for the module-based shell menu: seven standard groups in business order (stocktake is its own factory-wide module), a function-flow item at
 /// the top of every group, every flow step pointing at a real menu item, and the quick menu search switched on.
 /// </summary>
 public sealed class ShellModuleMenuContractTests
@@ -16,7 +16,7 @@ public sealed class ShellModuleMenuContractTests
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Fact]
-    public void Top_level_groups_follow_the_six_standard_modules_in_order()
+    public void Top_level_groups_follow_the_seven_standard_modules_in_order()
     {
         string menu = Read("Main_APP.Menu.source.cs");
         int build = menu.IndexOf("private void BuildStandardMenus()", StringComparison.Ordinal);
@@ -25,13 +25,14 @@ public sealed class ShellModuleMenuContractTests
         // groups are detached first, then re-attached: an element can only belong to one group
         Assert.True(clear > build && clear < menu.IndexOf("_menuLinhKien = new", build, StringComparison.Ordinal));
         Assert.True(firstAdd > clear);
-        string block = menu.Substring(firstAdd, 900);
+        string block = menu.Substring(firstAdd, 1200);
         var order = new[]
         {
             "mainAccordionGroup.Elements.Add(_menuLinhKien)",
             "mainAccordionGroup.Elements.Add(_menuSanXuat)",
             "mainAccordionGroup.Elements.Add(_menuThanhPham)",
             "mainAccordionGroup.Elements.Add(accordionControlElement22)",
+            "mainAccordionGroup.Elements.Add(_menuKiemKe)",
             "mainAccordionGroup.Elements.Add(_menuIfsMap)",
             "mainAccordionGroup.Elements.Add(_menuQuanTri)"
         }.Select(x => block.IndexOf(x, StringComparison.Ordinal)).ToArray();
@@ -44,6 +45,7 @@ public sealed class ShellModuleMenuContractTests
 
     [Theory]
     [InlineData("menuLinhKien", "_menuLinhKien", "LinhKien")]
+    [InlineData("menuKiemKe", "_menuKiemKe", "KiemKe")]
     [InlineData("menuSanXuat", "_menuSanXuat", "SanXuat")]
     [InlineData("menuThanhPham", "_menuThanhPham", "ThanhPham")]
     [InlineData("menuIfsMap", "_menuIfsMap", "Master")]
@@ -57,6 +59,26 @@ public sealed class ShellModuleMenuContractTests
         Assert.True(firstAdd >= 0);
         string line = menu.Substring(firstAdd, 120);
         Assert.Contains("CreateFlowItem(ModuleFlowCatalog." + moduleKey + ")", line);
+    }
+
+    [Fact]
+    public void Stocktake_is_a_factory_wide_module_not_part_of_the_component_group()
+    {
+        string shell = Read("Main_APP.source.cs");
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        foreach (var item in new[] { "menuMesStocktake", "menuMesStocktakeFlow", "menuMesStocktakeFlowConsole" })
+        {
+            Assert.Matches("AddMesMenuItem\\(_menuKiemKe[^\\n]*\"" + item + "\"", shell);
+            Assert.DoesNotMatch("AddMesMenuItem\\(_menuLinhKien[^\\n]*\"" + item + "\"", shell);
+        }
+
+        int linhKien = catalog.IndexOf("[LinhKien] = new", StringComparison.Ordinal);
+        int sanXuat = catalog.IndexOf("[SanXuat] = new", StringComparison.Ordinal);
+        int kiemKe = catalog.IndexOf("[KiemKe] = new", StringComparison.Ordinal);
+        int master = catalog.IndexOf("[Master] = new", StringComparison.Ordinal);
+        Assert.True(linhKien >= 0 && sanXuat > linhKien && kiemKe > sanXuat && master > kiemKe);
+        Assert.DoesNotContain("menuMesStocktake", catalog.Substring(linhKien, sanXuat - linhKien));
+        Assert.Contains("menuMesStocktake\"", catalog.Substring(kiemKe, master - kiemKe));
     }
 
     [Fact]

@@ -155,6 +155,7 @@ namespace PCTP
         {
             // Nhóm module cấp 1 + mục "Sơ đồ chức năng"
             SetFluentIcon(_menuLinhKien, "M12 2 3 7v10l9 5 9-5V7l-9-5Z M3 7l9 5 9-5 M12 12v10");
+            SetFluentIcon(_menuKiemKe, "M9 4h6v3H9z M7 5H5v16h14V5h-2 M9 14l2 2 4-4");
             SetFluentIcon(_menuSanXuat, "M3 21V10l6 3V10l6 3V6h6v15H3Z M7 17h2 M12 17h2 M17 17h2");
             SetFluentIcon(_menuThanhPham, "M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9");
             SetFluentIcon(_menuIfsMap, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18");
@@ -600,13 +601,14 @@ namespace PCTP
             // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentConsole", "Điều hành linh kiện MES",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormKhoLinhKien());
-            // Kiểm kê dùng chung cho PART / WIP / FG; quyền VIEW + data scope AREA được kiểm tra lại trong form.
-            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",
+            // Kiểm kê là nghiệp vụ chung toàn nhà máy (PART / WIP / FG) nên nằm ở nhóm riêng "Kiểm kê kho", không thuộc "Linh kiện".
+            // Quyền VIEW + data scope AREA được kiểm tra lại trong form.
+            AddMesMenuItem(_menuKiemKe ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",
                 "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktake());
             // Giám sát chỉ đọc luồng kiểm kê (cùng quyền xem + phạm vi Area / kho với màn Kiểm kê); không có đường ghi.
-            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktakeFlow", "MES Control Tower - Dòng chảy kiểm kê kho",
+            AddMesMenuItem(_menuKiemKe ?? _menuSanXuat, "menuMesStocktakeFlow", "MES Control Tower - Dòng chảy kiểm kê kho",
                 "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktakeControlTower());
-            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktakeFlowConsole", "Quản lý luồng dữ liệu kiểm kê",
+            AddMesMenuItem(_menuKiemKe ?? _menuSanXuat, "menuMesStocktakeFlowConsole", "Quản lý luồng dữ liệu kiểm kê",
                 "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktakeFlowConsole());
 
             var bomItem = new AccordionControlElement

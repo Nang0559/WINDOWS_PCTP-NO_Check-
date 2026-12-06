@@ -57,7 +57,7 @@ namespace PCTP.Shell.Navigation
     }
 
     /// <summary>
-    /// Danh mục sơ đồ chức năng của 6 module chuẩn. Chỉ MÔ TẢ thứ tự và liên kết tới mục menu đã có;
+    /// Danh mục sơ đồ chức năng của 7 module chuẩn (Kiểm kê kho là module dùng chung toàn nhà máy, không thuộc Linh kiện). Chỉ MÔ TẢ thứ tự và liên kết tới mục menu đã có;
     /// quyền VIEW của từng bước vẫn do chính mục menu quyết định (bước không có quyền bị làm mờ).
     /// </summary>
     public static class ModuleFlowCatalog
@@ -66,6 +66,7 @@ namespace PCTP.Shell.Navigation
         public const string SanXuat = "SANXUAT";
         public const string ThanhPham = "THANHPHAM";
         public const string GiaoHang = "GIAOHANG";
+        public const string KiemKe = "KIEMKE";
         public const string Master = "MASTER";
         public const string HeThong = "HETHONG";
 
@@ -88,11 +89,7 @@ namespace PCTP.Shell.Navigation
                     new FlowLane("Giám sát & truy xuất",
                         new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
                         new FlowStage("menuMesComponentConsole", "Điều hành linh kiện", "Màn hình nghiệp vụ kho linh kiện"),
-                        new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất")),
-                    new FlowLane("Kiểm kê kho",
-                        new FlowStage("menuMesStocktake", "Kiểm kê kho MES", "PART / WIP / FG: đóng kho, đếm, duyệt, ghi sổ"),
-                        new FlowStage("menuMesStocktakeFlow", "Control Tower", "Dòng chảy kiểm kê (chỉ đọc)"),
-                        new FlowStage("menuMesStocktakeFlowConsole", "Luồng dữ liệu kiểm kê", "Sơ đồ quy trình kiểm kê"))),
+                        new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất"))),
 
                 [SanXuat] = new ModuleFlowDefinition(SanXuat,
                     "Sản xuất",
@@ -144,6 +141,17 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuLabelCenter", "Thiết kế tem", "Tem thùng / palet / ghép LOT"),
                         new FlowStage("accordionControlElement38", "FIFO theo mã hàng", "Bật / tắt bắt buộc FIFO"),
                         new FlowStage("accordionControlElement29", "Compare Part", "Mã HVN → mã FCC"))),
+
+                // Kiểm kê là nghiệp vụ CHUNG toàn nhà máy (Area PART / WIP / FG, nhiều kho), không phải của riêng Linh kiện.
+                [KiemKe] = new ModuleFlowDefinition(KiemKe,
+                    "Kiểm kê kho (toàn nhà máy)",
+                    "Dùng chung cho PART / WIP / FG: lập đợt → đóng kho → đếm → nộp & duyệt → ghi sổ qua ledger → mở kho",
+                    "Tồn MES (ledger) · Area PART / WIP / FG · Excel số đếm",
+                    new FlowLane("Thao tác kiểm kê",
+                        new FlowStage("menuMesStocktake", "Kiểm kê kho MES", "PART / WIP / FG: đóng kho, đếm, duyệt, ghi sổ, mở kho")),
+                    new FlowLane("Giám sát (chỉ đọc)",
+                        new FlowStage("menuMesStocktakeFlow", "Control Tower", "Dòng chảy kiểm kê (chỉ đọc)"),
+                        new FlowStage("menuMesStocktakeFlowConsole", "Luồng dữ liệu kiểm kê", "Sơ đồ quy trình kiểm kê"))),
 
                 [Master] = new ModuleFlowDefinition(Master,
                     "Thiết lập master (IFS & Map)",

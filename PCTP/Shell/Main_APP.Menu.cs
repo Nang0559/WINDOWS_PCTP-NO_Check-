@@ -39,6 +39,7 @@ namespace PCTP
         private AccordionControlElement _menuDieuChuyenNoiBo;
         private AccordionControlElement _menuUiScreens;
         private AccordionControlElement _menuLinhKien;
+        private AccordionControlElement _menuKiemKe;
         private AccordionControlElement _menuSanXuat;
         private AccordionControlElement _menuQuanTri;
         private AccordionControlElement _menuIfsMap;
@@ -48,7 +49,7 @@ namespace PCTP
         private void BuildStandardMenus()
         {
             // Menu chuẩn theo MODULE nghiệp vụ (mỗi module có "Sơ đồ chức năng" ở đầu nhóm):
-            //   Linh kiện → Sản xuất → Thành phẩm → Giao hàng → Thiết lập master (IFS & Map) → Cấu hình hệ thống
+            //   Linh kiện → Sản xuất → Thành phẩm → Giao hàng → Kiểm kê kho (toàn nhà máy) → Thiết lập master (IFS & Map) → Cấu hình hệ thống
             // Main_APP chỉ là Shell: mỗi mục chỉ mở đúng 1 màn hình có sẵn qua navigator / form đã có.
             RegisterLegacyMenuActions();
 
@@ -219,6 +220,17 @@ namespace PCTP
                 () => new FormProductionWorkflowTimeline(new ProductionWorkflowService(new ProductionWorkflowRepository())));
             accordionControlElement22.Elements.Add(_menuGiaoCauHinh);
 
+            // ══ 4b. KIỂM KÊ KHO (TOÀN NHÀ MÁY): nghiệp vụ dùng chung cho PART / WIP / FG, không thuộc riêng Linh kiện ═════
+            // Các mục (Kiểm kê kho MES, Control Tower, Quản lý luồng dữ liệu kiểm kê) được thêm ở AddMesBomNavigation
+            // vì mỗi mục tự kiểm quyền WAREHOUSE.STOCK_VIEW + phạm vi AREA / WAREHOUSE.
+            _menuKiemKe = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = "menuKiemKe",
+                Text = "Kiểm kê kho (toàn nhà máy)",
+                Expanded = true
+            };
+            _menuKiemKe.Elements.Add(CreateFlowItem(ModuleFlowCatalog.KiemKe));
+
             // ══ 5. THIẾT LẬP MASTER (IFS & MAP): đồng bộ IFS + đăng ký danh mục dùng chung toàn hệ thống ═
             // Thứ tự theo chuỗi IFS → Site → Work Center → Chuyền → Kho → Location → Slot.
             _menuIfsMap = new AccordionControlElement(ElementStyle.Group)
@@ -275,6 +287,7 @@ namespace PCTP
             mainAccordionGroup.Elements.Add(_menuSanXuat);                // Sản xuất
             mainAccordionGroup.Elements.Add(_menuThanhPham);              // Thành phẩm
             mainAccordionGroup.Elements.Add(accordionControlElement22);   // Giao hàng
+            mainAccordionGroup.Elements.Add(_menuKiemKe);                 // Kiểm kê kho (toàn nhà máy)
             mainAccordionGroup.Elements.Add(_menuIfsMap);                 // Thiết lập master (IFS & Map)
             mainAccordionGroup.Elements.Add(_menuQuanTri);                // Cấu hình hệ thống
         }
@@ -352,7 +365,7 @@ namespace PCTP
         private static readonly HashSet<string> AutoHiddenGroups =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap",
+                "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe",
                 "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuGiaoKhach", "menuGiaoCauHinh",
                 "NHAccordionControlElement", "E_Trahang", "accordionControlElement22", "accordionControlElement28"
             };
