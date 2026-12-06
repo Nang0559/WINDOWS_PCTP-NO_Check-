@@ -15,7 +15,9 @@ namespace PCTP.Modules.BaoCao.UI
         Missing,
         Invalid,
         /// <summary>LOT linh kiện đã tiêu hao cho LOT thành phẩm, theo cây BOM (genealogy).</summary>
-        Component
+        Component,
+        /// <summary>Node đầu nhóm cây BOM của một LOT thành phẩm: bấm để mở / thu gọn các node linh kiện của nhóm.</summary>
+        BomGroup
     }
 
     /// <summary>Một node trên timeline truy vết (giao hàng / phân bổ LOT / sản xuất / lịch sử kho / cảnh báo thiếu).</summary>
@@ -49,6 +51,10 @@ namespace PCTP.Modules.BaoCao.UI
         public int BomSeq;
         /// <summary>Cấp BOM của node linh kiện (1 = linh kiện của thành phẩm, 2 = của bán thành phẩm...).</summary>
         public int BomLevel;
+        /// <summary>True: node đầu nhóm cây BOM (khóa nhóm = GroupLot). Bấm vào để mở / thu gọn.</summary>
+        public bool IsGroupHeader;
+        /// <summary>True: node chi tiết của cây BOM, bị ẩn khi nhóm (GroupLot) đang thu gọn.</summary>
+        public bool Collapsible;
 
         /// <summary>" | BTP ảo X (CĐ Y)" khi dòng vật tư được bung từ BTP VIRTUAL; rỗng nếu không.</summary>
         public static string VirtualSuffix(string virtualParentPartNo, string virtualOperationNo)
@@ -253,7 +259,8 @@ namespace PCTP.Modules.BaoCao.UI
                 SortOrder = 4,
                 GroupLot = finishedLotNo,
                 BomSeq = c.BomSeq,
-                BomLevel = c.LevelNo
+                BomLevel = c.LevelNo,
+                Collapsible = true
             };
         }
 
@@ -282,7 +289,8 @@ namespace PCTP.Modules.BaoCao.UI
                 SortTime = sortTime,
                 SortOrder = 7,
                 GroupLot = finishedLotNo,
-                BomSeq = bomSeq
+                BomSeq = bomSeq,
+                Collapsible = true
             };
         }
 
@@ -304,6 +312,218 @@ namespace PCTP.Modules.BaoCao.UI
                 SortTime = sortTime,
                 SortOrder = 6,
                 GroupLot = finishedLotNo
+            };
+        }
+
+        /// <summary>Node đầu nhóm cây BOM của một LOT thành phẩm; các node linh kiện / vòng đời kho của LOT đó nằm dưới nó.</summary>
+        public static TraceTimelineNode ForBomGroup(string finishedLotNo, string finishedPartNo, string siteCode,
+            int componentCount, int eventCount, int gapCount, int maxLevel, bool truncated, DateTime sortTime)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.BomGroup,
+                Title = "Cây BOM / linh kiện",
+                EventType = "BOM_GROUP",
+                LotNo = finishedLotNo,
+                PartNo = finishedPartNo,
+                SourceName = "MES.FVN_FinishedLotGenealogy + MES.FVN_InventoryTransaction",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo,
+                EvidenceStatus = "Có cây BOM" + (truncated ? " (BỊ CẮT ở cấp tối đa)" : string.Empty),
+                Subtitle = componentCount + " LOT linh kiện/BTP | " + maxLevel + " cấp | " + eventCount + " sự kiện kho" +
+                    (gapCount > 0 ? " | " + gapCount + " dòng BOM thiếu LOT" : string.Empty),
+                Note = "Bấm vào node này để mở / thu gọn các LOT linh kiện, bán thành phẩm và lịch sử nhập / xuất kho của chúng " +
+                    "(theo cây BOM, cha trước con). LOT thành phẩm: " + ValueOrDash(finishedLotNo) + ".",
+                SortTime = sortTime,
+                SortOrder = 1,
+                GroupLot = finishedLotNo,
+                IsGroupHeader = true
+            };
+        }
+
+        /// <summary>Cảnh báo cây BOM bị cắt ở cấp tối đa nhưng LOT ở cấp đó vẫn còn linh kiện bên dưới.</summary>
+        public static TraceTimelineNode BomTruncated(string finishedLotNo, string partNo, string siteCode, int maxLevels, int lotCount, DateTime sortTime)
+        {
+            string reason = "Cây BOM chỉ được bung tối đa " + maxLevels + " cấp; còn " + lotCount +
+                " LOT ở cấp cuối có linh kiện bên dưới chưa hiển thị. Danh sách linh kiện KHÔNG đầy đủ.";
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Missing,
+                Title = "Cây BOM bị cắt",
+                EventType = "BOM_TRUNCATED",
+                LotNo = finishedLotNo,
+                PartNo = partNo,
+                SourceName = "MES.FVN_FinishedLotGenealogy",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT=" + finishedLotNo,
+                EvidenceStatus = "Cây BOM không đầy đủ",
+                Subtitle = reason,
+                Note = "Đây là cảnh báo thiếu bằng chứng, không phải một sự kiện. " + reason,
+                SortTime = sortTime,
+                SortOrder = 6,
+                GroupLot = finishedLotNo
+            };
+        }
+
+        /// <summary>Sự kiện kho (nhập / xuất ra SX / hoàn trả...) của một LOT linh kiện hoặc bán thành phẩm trong cây BOM.</summary>
+        public static TraceTimelineNode ForComponentEvent(string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
+            ComponentLotEventRow e, string movementClass, DateTime sortTime, string qr, string customer, string document)
+        {
+            string title;
+            TraceNodeKind kind;
+            switch (movementClass)
+            {
+                case TraceTimelineOrdering.MoveReceipt: title = "Nhập kho LK"; kind = TraceNodeKind.StockIn; break;
+                case TraceTimelineOrdering.MoveProduced: title = "Sản xuất BTP"; kind = TraceNodeKind.Production; break;
+                case TraceTimelineOrdering.MoveIssueToProduction: title = "Xuất LK ra SX"; kind = TraceNodeKind.StockOut; break;
+                case TraceTimelineOrdering.MoveReturn: title = "Hoàn trả LK"; kind = TraceNodeKind.StockIn; break;
+                case TraceTimelineOrdering.MoveWarehouseIssue: title = "Xuất kho LK"; kind = TraceNodeKind.StockOut; break;
+                case TraceTimelineOrdering.MoveScrap: title = "Hủy LK"; kind = TraceNodeKind.StockOther; break;
+                default: title = "Điều chỉnh giảm LK"; kind = TraceNodeKind.StockOther; break;
+            }
+
+            string indent = lot.LevelNo > 1 ? new string(' ', (lot.LevelNo - 1) * 2) + "└ " : string.Empty;
+            string doc = !string.IsNullOrWhiteSpace(e.ReceiptNo) ? e.ReceiptNo
+                : !string.IsNullOrWhiteSpace(e.VoucherNo) ? e.VoucherNo
+                : e.ReferenceNo;
+            string supplier = !string.IsNullOrWhiteSpace(e.SupplierName) ? e.SupplierName
+                : (!string.IsNullOrWhiteSpace(lot.SupplierName) ? lot.SupplierName : lot.SupplierCode);
+
+            string subtitle = "Phiếu: " + ValueOrDash(doc) + " | SL: " + e.Quantity.ToString("N0") + " " + e.UomCode +
+                " | " + ValueOrDash(e.FromLocation) + " → " + ValueOrDash(e.ToLocation);
+            if (movementClass == TraceTimelineOrdering.MoveReceipt)
+                subtitle += " | PO: " + ValueOrDash(e.PurchaseOrderNo) + " | NCC: " + ValueOrDash(supplier) + " | LOT NCC: " + ValueOrDash(lot.SupplierLotNo);
+
+            return new TraceTimelineNode
+            {
+                Kind = kind,
+                Title = indent + title + ": " + ValueOrDash(lot.ComponentPartNo),
+                EventType = "COMPONENT_" + movementClass,
+                EventTime = e.EventTime,
+                LotNo = lot.ComponentLotNo,
+                PartNo = lot.ComponentPartNo,
+                Quantity = e.Quantity,
+                FromLocation = e.FromLocation,
+                ToLocation = e.ToLocation,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = string.IsNullOrWhiteSpace(doc) ? document : doc,
+                UserName = e.ActorCode,
+                SourceName = "MES.FVN_InventoryTransaction (+ FVN_MaterialReceipt / FVN_PurchaseOrder / FVN_WhComponentVoucher)",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT TP=" + finishedLotNo + " | LOT LK=" + lot.ComponentLotNo +
+                    " | " + e.MovementType + "/" + ValueOrDash(e.ReferenceType) + " | " + e.EventTime.ToString("O"),
+                EvidenceStatus = "Có giao dịch kho của LOT linh kiện",
+                Subtitle = subtitle,
+                Note = "Giao dịch kho thật của LOT linh kiện (không phải thời điểm tiêu hao). Loại: " + e.MovementType +
+                    " / " + ValueOrDash(e.ReferenceType) + " | Trạng thái: " + ValueOrDash(e.FromStockState) + " → " + ValueOrDash(e.ToStockState) +
+                    Environment.NewLine + "Phiếu nhập: " + ValueOrDash(e.ReceiptNo) + " | Phiếu xuất/hoàn trả: " + ValueOrDash(e.VoucherNo) +
+                    " | Tham chiếu: " + ValueOrDash(e.ReferenceNo) + " | PO: " + ValueOrDash(e.PurchaseOrderNo) +
+                    Environment.NewLine + "Nhà cung cấp: " + ValueOrDash(supplier) + " | LOT NCC: " + ValueOrDash(lot.SupplierLotNo),
+                SortTime = sortTime,
+                SortOrder = TraceTimelineOrdering.ComponentEventSortOrder(movementClass),
+                GroupLot = finishedLotNo,
+                BomSeq = lot.BomSeq,
+                BomLevel = lot.LevelNo,
+                Collapsible = true
+            };
+        }
+
+        /// <summary>Sản xuất theo MES (MES.FVN_ProductionLot): nguồn chính; STOCKTP chỉ để đối soát / LOT cũ.</summary>
+        public static TraceTimelineNode ForMesProduction(string lotNo, string partNo, ComponentBomTraceResult t,
+            string qr, string customer, string document)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Production,
+                Title = "Sản xuất (MES)",
+                EventType = "PRODUCTION_MES",
+                EventTime = t.MesProducedAt,
+                LotNo = string.IsNullOrWhiteSpace(t.FinishedLotNo) ? lotNo : t.FinishedLotNo,
+                PartNo = string.IsNullOrWhiteSpace(t.FinishedPartNo) ? partNo : t.FinishedPartNo,
+                Quantity = t.MesGoodQty,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = string.IsNullOrWhiteSpace(t.MesOrderNo) ? document : t.MesOrderNo,
+                SourceName = "MES.FVN_ProductionLot + FVN_ProductionOrder",
+                SourceKey = "Site=" + ValueOrDash(t.SiteCode) + " | LOT=" + t.FinishedLotNo,
+                EvidenceStatus = "Có bản ghi sản xuất MES cho LOT",
+                Subtitle = "Lệnh SX: " + ValueOrDash(t.MesOrderNo) + " | SL đạt: " + Qty(t.MesGoodQty) + " | NG: " + Qty(t.MesNgQty),
+                Note = "Sản xuất theo MES (ProducedAtUtc, GoodQty, NgQty). Đối soát với dbo.vFVN_STOCKTP; nếu hai nguồn lệch sẽ có cảnh báo riêng.",
+                SortTime = t.MesProducedAt ?? DateTime.MinValue,
+                SortOrder = 5,
+                GroupLot = string.IsNullOrWhiteSpace(t.FinishedLotNo) ? lotNo : t.FinishedLotNo
+            };
+        }
+
+        /// <summary>Cảnh báo STOCKTP và MES lệch ngày hoặc số lượng sản xuất của cùng một LOT.</summary>
+        public static TraceTimelineNode ProductionMismatch(string lotNo, string partNo, string detail, DateTime sortTime)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Missing,
+                Title = "Lệch số liệu sản xuất",
+                EventType = "PRODUCTION_SOURCE_MISMATCH",
+                LotNo = lotNo,
+                PartNo = partNo,
+                SourceName = "dbo.vFVN_STOCKTP <> MES.FVN_ProductionLot",
+                SourceKey = "LOT=" + lotNo,
+                EvidenceStatus = "Hai nguồn sản xuất không khớp",
+                Subtitle = detail,
+                Note = "Đây là cảnh báo đối soát, không phải một sự kiện sản xuất. " + detail,
+                SortTime = sortTime,
+                SortOrder = 6,
+                GroupLot = lotNo
+            };
+        }
+
+        /// <summary>Nhập kho thành phẩm thành node riêng (trước đây chỉ nằm trong Subtitle của node Sản xuất).</summary>
+        public static TraceTimelineNode ForFinishedGoodsReceipt(string lotNo, ProductionLotTraceRow prod,
+            string qr, string customer, string document)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.StockIn,
+                Title = "Nhập kho TP",
+                EventType = "FG_RECEIPT",
+                EventTime = prod.ReceivedDate,
+                LotNo = prod.Lot,
+                PartNo = prod.PartNo,
+                Quantity = prod.ReceivedQty,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = document,
+                SourceName = "dbo.vFVN_STOCKTP (NGAYNHAP / SLNHAP)",
+                SourceKey = "LOT=" + prod.Lot,
+                EvidenceStatus = "Có ngày nhập thành phẩm theo STOCKTP",
+                Subtitle = "SL nhập TP: " + Qty(prod.ReceivedQty) + " | SL SX: " + Qty(prod.ProducedQty),
+                Note = "Ngày / số lượng nhập kho thành phẩm theo STOCKTP. Giao dịch nhập kho chi tiết (nếu có) nằm ở các node \"Nhập kho\" của lịch sử kho.",
+                SortTime = prod.ReceivedDate ?? DateTime.MaxValue,
+                SortOrder = 8
+            };
+        }
+
+        /// <summary>Số dư theo LOT: sản xuất − đã giao (tất cả phiếu giao có LOT này).</summary>
+        public static TraceTimelineNode LotBalance(string lotNo, string partNo, decimal? produced, decimal? delivered,
+            int deliveryCount, string producedSource)
+        {
+            decimal? remaining = TraceTimelineOrdering.RemainingQty(produced, delivered);
+            string status = !remaining.HasValue ? "Không có số lượng sản xuất để tính số dư"
+                : remaining.Value < 0 ? "ĐÃ GIAO VƯỢT SỐ SẢN XUẤT - cần đối soát"
+                : "Số dư theo LOT";
+            return new TraceTimelineNode
+            {
+                Kind = remaining.HasValue && remaining.Value < 0 ? TraceNodeKind.Missing : TraceNodeKind.StockOther,
+                Title = "Số dư LOT",
+                EventType = "LOT_BALANCE",
+                LotNo = lotNo,
+                PartNo = partNo,
+                Quantity = remaining,
+                SourceName = producedSource + " + LUUPHIEUGIAOHANG",
+                SourceKey = "LOT=" + lotNo,
+                EvidenceStatus = status,
+                Subtitle = "SX: " + Qty(produced) + " | Đã giao: " + Qty(delivered) + " (" + deliveryCount + " phiếu) | Còn lại: " + Qty(remaining),
+                Note = "Số dư = số lượng sản xuất (" + producedSource + ") trừ tổng số lượng đã giao trên mọi phiếu có LOT này. " +
+                    "CHƯA trừ NG và hàng hoàn trả (chưa có nguồn đối soát theo LOT) nên chỉ là số tham chiếu, không phải tồn kho thực tế.",
+                SortTime = DateTime.MaxValue,
+                SortOrder = 25
             };
         }
 

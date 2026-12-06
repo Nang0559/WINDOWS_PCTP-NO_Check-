@@ -35,6 +35,9 @@ namespace PCTP.Modules.BaoCao.UI
 
         private int S(int value) { return (int)Math.Round(value * _zoom); }
 
+        // _all = toàn bộ node; _nodes = các node đang hiển thị (đã ẩn node của nhóm BOM đang thu gọn).
+        private readonly List<TraceTimelineNode> _all = new List<TraceTimelineNode>();
+        private readonly HashSet<string> _collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<TraceTimelineNode> _nodes = new List<TraceTimelineNode>();
         private readonly List<Rectangle> _cards = new List<Rectangle>();
         private readonly List<Point> _centers = new List<Point>();
@@ -133,12 +136,58 @@ namespace PCTP.Modules.BaoCao.UI
 
         public void SetNodes(IList<TraceTimelineNode> nodes, string emptyText)
         {
-            _nodes.Clear();
-            if (nodes != null) _nodes.AddRange(nodes);
+            _all.Clear();
+            _collapsed.Clear();
+            if (nodes != null) _all.AddRange(nodes);
+            // Mặc định thu gọn mọi nhóm cây BOM; người dùng bấm vào node đầu nhóm để mở.
+            foreach (TraceTimelineNode n in _all)
+                if (n != null && n.IsGroupHeader && !string.IsNullOrEmpty(n.GroupLot)) _collapsed.Add(n.GroupLot);
+            RebuildVisible();
             _emptyText = emptyText ?? string.Empty;
             _selected = _nodes.Count > 0 ? 0 : -1;
             AutoScrollPosition = new Point(0, 0);
             RecomputeLayout();
+            Invalidate();
+            RaiseSelected();
+        }
+
+        private void RebuildVisible()
+        {
+            _nodes.Clear();
+            foreach (TraceTimelineNode n in _all)
+            {
+                if (n == null) continue;
+                if (n.Collapsible && !string.IsNullOrEmpty(n.GroupLot) && _collapsed.Contains(n.GroupLot)) continue;
+                _nodes.Add(n);
+            }
+        }
+
+        /// <summary>Mở / thu gọn nhóm cây BOM của node đầu nhóm; giữ nguyên node đang chọn và vị trí cuộn.</summary>
+        public void ToggleGroup(TraceTimelineNode header)
+        {
+            if (header == null || !header.IsGroupHeader || string.IsNullOrEmpty(header.GroupLot)) return;
+            SetGroupExpanded(header, _collapsed.Contains(header.GroupLot));
+        }
+
+        public bool IsGroupExpanded(TraceTimelineNode header)
+        {
+            return header != null && header.IsGroupHeader && !string.IsNullOrEmpty(header.GroupLot) && !_collapsed.Contains(header.GroupLot);
+        }
+
+        private void SetGroupExpanded(TraceTimelineNode header, bool expanded)
+        {
+            if (header == null || !header.IsGroupHeader || string.IsNullOrEmpty(header.GroupLot)) return;
+            if (expanded == IsGroupExpanded(header)) return;
+            if (expanded) _collapsed.Remove(header.GroupLot); else _collapsed.Add(header.GroupLot);
+
+            TraceTimelineNode keep = SelectedNode ?? header;
+            int scrollY = -AutoScrollPosition.Y;
+            RebuildVisible();
+            // Nếu node đang chọn vừa bị ẩn (thuộc nhóm vừa thu gọn) thì chọn lại node đầu nhóm.
+            _selected = _nodes.IndexOf(keep);
+            if (_selected < 0) _selected = _nodes.IndexOf(header);
+            RecomputeLayout();
+            AutoScrollPosition = new Point(0, scrollY);
             Invalidate();
             RaiseSelected();
         }
@@ -222,6 +271,7 @@ namespace PCTP.Modules.BaoCao.UI
                 case TraceNodeKind.StockOut: return Color.FromArgb(142, 68, 173);
                 case TraceNodeKind.StockOther: return Color.FromArgb(96, 125, 139);
                 case TraceNodeKind.Component: return Color.FromArgb(121, 85, 72);
+                case TraceNodeKind.BomGroup: return Color.FromArgb(78, 52, 46);
                 case TraceNodeKind.Missing: return Color.FromArgb(229, 57, 53);
                 default: return Color.FromArgb(198, 40, 40);
             }
@@ -336,13 +386,14 @@ namespace PCTP.Modules.BaoCao.UI
             int pad = S(9);
             int innerWidth = card.Width - pad * 2;
 
-            // Nhãn (pill) tiêu đề.
-            int pillWidth = Math.Min(innerWidth, TextWidth(g, node.Title, _titleFont) + S(18));
+            // Nhãn (pill) tiêu đề. Node đầu nhóm BOM có ▼ (đang mở) / ▶ (đang thu gọn).
+            string title = node.IsGroupHeader ? (IsGroupExpanded(node) ? "▼ " : "▶ ") + node.Title : node.Title;
+            int pillWidth = Math.Min(innerWidth, TextWidth(g, title, _titleFont) + S(18));
             var pill = new Rectangle(card.Left + pad, card.Top + S(7), pillWidth, S(20));
             using (var path = RoundedRect(pill, S(10)))
             using (var brush = new SolidBrush(Color.FromArgb(46, color)))
                 g.FillPath(brush, path);
-            DrawText(g, node.Title, _titleFont, pill, Darken(color),
+            DrawText(g, title, _titleFont, pill, Darken(color),
                 StringAlignment.Center, StringAlignment.Center, false);
 
             // Thời gian (nổi bật như năm trong mẫu timeline).
@@ -363,7 +414,11 @@ namespace PCTP.Modules.BaoCao.UI
             base.OnMouseClick(e);
             Focus();
             int index = HitTest(e.Location);
-            if (index >= 0) SelectNode(index);
+            if (index < 0) return;
+            SelectNode(index);
+            // Bấm vào node đầu nhóm cây BOM: mở / thu gọn các LOT linh kiện của nhóm.
+            TraceTimelineNode node = index < _nodes.Count ? _nodes[index] : null;
+            if (node != null && node.IsGroupHeader) ToggleGroup(node);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -374,7 +429,8 @@ namespace PCTP.Modules.BaoCao.UI
 
         protected override bool IsInputKey(Keys keyData)
         {
-            return keyData == Keys.Up || keyData == Keys.Down || base.IsInputKey(keyData);
+            return keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.Left || keyData == Keys.Right ||
+                   keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -385,6 +441,13 @@ namespace PCTP.Modules.BaoCao.UI
                 if (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add) { ZoomIn(); e.Handled = true; return; }
                 if (e.KeyCode == Keys.OemMinus || e.KeyCode == Keys.Subtract) { ZoomOut(); e.Handled = true; return; }
                 if (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0) { ResetZoom(); e.Handled = true; return; }
+            }
+            TraceTimelineNode current = SelectedNode;
+            if (current != null && current.IsGroupHeader)
+            {
+                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { ToggleGroup(current); e.Handled = true; return; }
+                if (e.KeyCode == Keys.Right) { SetGroupExpanded(current, true); e.Handled = true; return; }
+                if (e.KeyCode == Keys.Left) { SetGroupExpanded(current, false); e.Handled = true; return; }
             }
             if (e.KeyCode == Keys.Down) { SelectNode(Math.Min(_nodes.Count - 1, _selected + 1)); EnsureVisible(_selected); e.Handled = true; }
             else if (e.KeyCode == Keys.Up) { SelectNode(Math.Max(0, _selected - 1)); EnsureVisible(_selected); e.Handled = true; }

@@ -25,7 +25,8 @@ namespace PCTP.Modules.BaoCao.UI
                 delivery,
                 new ProductionLotTraceRepository(),
                 new StockHistoryQueryService(),
-                new ComponentBomTraceRepository());
+                new ComponentBomTraceRepository(),
+                new ComponentLotLifecycleRepository());
         }
     }
 
@@ -61,6 +62,7 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly IProductionLotTraceQuery _productionQuery;
         private readonly IStockHistoryQuery _stockQuery;
         private readonly IComponentBomTraceQuery _bomQuery;
+        private readonly IComponentLotLifecycleQuery _lifecycleQuery;
 
         public LotTraceTimelineBuilder(
             IQrTraceQuery qrQuery,
@@ -78,6 +80,18 @@ namespace PCTP.Modules.BaoCao.UI
             IProductionLotTraceQuery productionQuery,
             IStockHistoryQuery stockQuery,
             IComponentBomTraceQuery bomQuery)
+            : this(qrQuery, lotQuery, productionQuery, stockQuery, bomQuery, null)
+        {
+        }
+
+        /// <param name="lifecycleQuery">Nguồn nhập kho / xuất ra SX của LOT linh kiện trong cây BOM; null = không có node vòng đời kho linh kiện.</param>
+        public LotTraceTimelineBuilder(
+            IQrTraceQuery qrQuery,
+            ILotTraceQuery lotQuery,
+            IProductionLotTraceQuery productionQuery,
+            IStockHistoryQuery stockQuery,
+            IComponentBomTraceQuery bomQuery,
+            IComponentLotLifecycleQuery lifecycleQuery)
         {
             if (qrQuery == null) throw new ArgumentNullException("qrQuery");
             if (lotQuery == null) throw new ArgumentNullException("lotQuery");
@@ -88,6 +102,7 @@ namespace PCTP.Modules.BaoCao.UI
             _productionQuery = productionQuery;
             _stockQuery = stockQuery;
             _bomQuery = bomQuery;
+            _lifecycleQuery = lifecycleQuery;
         }
 
         /// <summary>Truy vết ngược: từ 1 dòng giao hàng.</summary>
@@ -223,17 +238,29 @@ namespace PCTP.Modules.BaoCao.UI
             {
                 ct.ThrowIfCancellationRequested();
                 IReadOnlyList<ProductionLotTraceRow> production = await _productionQuery.FindByLotAsync(lot.LotNo, partNo, ct);
-                if (production != null && production.Count > 0)
+                bool hasStocktp = production != null && production.Count > 0;
+                if (hasStocktp)
                 {
                     foreach (ProductionLotTraceRow p in production)
+                    {
                         nodes.Add(TraceTimelineNode.ForProduction(lot.LotNo, partNo, p, qr, customer, document));
+                        // Nhập kho thành phẩm là một node riêng (trước đây chỉ nằm trong Subtitle của node Sản xuất).
+                        if (p.ReceivedDate.HasValue)
+                            nodes.Add(TraceTimelineNode.ForFinishedGoodsReceipt(lot.LotNo, p, qr, customer, document));
+                    }
                 }
-                else
-                    nodes.Add(TraceTimelineNode.MissingProduction(lot.LotNo, partNo, lot.Quantity, qr, customer, document));
 
-                DateTime bomTime = (production != null && production.Count > 0 && production[0].ProductionDate.HasValue)
+                DateTime bomTime = (hasStocktp && production[0].ProductionDate.HasValue)
                     ? production[0].ProductionDate.Value : DateTime.MinValue;
-                await AddComponentEvidenceAsync(nodes, lot.LotNo, partNo, bomTime, qr, customer, document, ct);
+                MesProductionInfo mes = await AddComponentEvidenceAsync(nodes, lot.LotNo, partNo, bomTime, qr, customer, document, ct);
+
+                // Chỉ báo "Thiếu dữ liệu sản xuất" khi CẢ HAI nguồn (STOCKTP và MES) đều không có LOT.
+                if (!hasStocktp && mes == null)
+                    nodes.Add(TraceTimelineNode.MissingProduction(lot.LotNo, partNo, lot.Quantity, qr, customer, document));
+                if (hasStocktp && mes != null)
+                    AddProductionReconciliation(nodes, lot.LotNo, partNo, production, mes, bomTime);
+
+                await AddLotBalanceAsync(nodes, lot.LotNo, partNo, production, mes, ct);
             }
 
             var criteria = new HistorySearchCriteria
@@ -261,15 +288,91 @@ namespace PCTP.Modules.BaoCao.UI
             }
         }
 
+        private sealed class MesProductionInfo
+        {
+            public DateTime? At;
+            public decimal? Good;
+            public decimal? Ng;
+        }
+
         /// <summary>
-        /// LOT linh kiện đã tiêu hao cho LOT thành phẩm, đúng cấu trúc cây BOM (cha trước con). Lỗi đọc BOM không làm hỏng timeline:
-        /// chỉ thêm một node cảnh báo thiếu bằng chứng.
+        /// Số liệu sản xuất theo MES; khác nhau về ngày (&gt; 1 ngày) hoặc số lượng (không khớp SL đạt, cũng không khớp đạt + NG)
+        /// so với STOCKTP thì thêm cảnh báo. Ca đêm qua nửa đêm lệch 1 ngày là bình thường nên không báo.
         /// </summary>
-        private async Task AddComponentEvidenceAsync(
+        private static void AddProductionReconciliation(
+            List<TraceTimelineNode> nodes, string lotNo, string partNo,
+            IReadOnlyList<ProductionLotTraceRow> production, MesProductionInfo mes, DateTime sortTime)
+        {
+            var problems = new List<string>();
+            DateTime? stDate = production[0].ProductionDate;
+            if (stDate.HasValue && mes.At.HasValue && Math.Abs((stDate.Value.Date - mes.At.Value.Date).TotalDays) > 1)
+                problems.Add("ngày SX STOCKTP " + stDate.Value.ToString("dd/MM/yyyy") + " ≠ MES " + mes.At.Value.ToString("dd/MM/yyyy"));
+
+            decimal? stQty = TraceTimelineOrdering.SumPositive(production.Select(x => x.ProducedQty));
+            if (stQty.HasValue && mes.Good.HasValue)
+            {
+                bool matchGood = Math.Abs(stQty.Value - mes.Good.Value) < 0.0001m;
+                bool matchTotal = mes.Ng.HasValue && Math.Abs(stQty.Value - (mes.Good.Value + mes.Ng.Value)) < 0.0001m;
+                if (!matchGood && !matchTotal)
+                    problems.Add("SL SX STOCKTP " + stQty.Value.ToString("N0") + " ≠ MES đạt " + mes.Good.Value.ToString("N0") +
+                        (mes.Ng.HasValue ? " / NG " + mes.Ng.Value.ToString("N0") : string.Empty));
+            }
+
+            if (problems.Count > 0)
+                nodes.Add(TraceTimelineNode.ProductionMismatch(lotNo, partNo, string.Join("; ", problems), sortTime));
+        }
+
+        /// <summary>Số dư LOT = SX − đã giao trên mọi phiếu (không giới hạn khoảng ngày). Lỗi đọc không làm hỏng timeline.</summary>
+        private async Task AddLotBalanceAsync(
+            List<TraceTimelineNode> nodes, string lotNo, string partNo,
+            IReadOnlyList<ProductionLotTraceRow> production, MesProductionInfo mes, CancellationToken ct)
+        {
+            decimal? produced;
+            string source;
+            if (mes != null && mes.Good.HasValue) { produced = mes.Good; source = "MES.FVN_ProductionLot"; }
+            else
+            {
+                produced = production == null ? null : TraceTimelineOrdering.SumPositive(production.Select(x => x.ProducedQty));
+                source = "dbo.vFVN_STOCKTP";
+            }
+
+            decimal delivered = 0m;
+            int deliveryCount = 0;
+            try
+            {
+                IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(
+                    LotCodeHelper.GetSearchKey(lotNo), partNo, null, null, null, ct);
+                // Một phiếu có thể ra nhiều dòng (nhân theo số lần đọc QR): chỉ tính mỗi phiếu một lần.
+                foreach (DeliveryTraceRow d in (hits ?? new List<DeliveryTraceRow>())
+                    .Where(x => x != null)
+                    .GroupBy(x => x.DeliveryKey ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.First()))
+                {
+                    decimal qty = 0m;
+                    foreach (DeliveryLotTraceRow a in ParseAllocations(d))
+                        if (string.IsNullOrWhiteSpace(a.ParseError) && a.Quantity > 0 && LotCodeHelper.AreLotKeysEquivalent(a.LotNo, lotNo))
+                            qty += a.Quantity;
+                    if (qty > 0) { delivered += qty; deliveryCount++; }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return; }
+
+            if (!produced.HasValue && deliveryCount == 0) return;
+            nodes.Add(TraceTimelineNode.LotBalance(lotNo, partNo, produced, delivered, deliveryCount, source));
+        }
+
+        /// <summary>
+        /// LOT linh kiện đã tiêu hao cho LOT thành phẩm, đúng cấu trúc cây BOM (cha trước con), kèm vòng đời kho của từng LOT
+        /// (nhập kho, xuất ra SX, hoàn trả) và số liệu sản xuất MES. Các node cây BOM nằm dưới một node đầu nhóm để UI mở / thu gọn.
+        /// Lỗi đọc BOM không làm hỏng timeline: chỉ thêm một node cảnh báo thiếu bằng chứng.
+        /// Trả về số liệu sản xuất MES của LOT (null nếu MES không có bản ghi hoặc không có quyền xem).
+        /// </summary>
+        private async Task<MesProductionInfo> AddComponentEvidenceAsync(
             List<TraceTimelineNode> nodes, string lotNo, string partNo, DateTime sortTime,
             string qr, string customer, string document, CancellationToken ct)
         {
-            if (_bomQuery == null) return;
+            if (_bomQuery == null) return null;
 
             IReadOnlyList<ComponentBomTraceResult> traces;
             try
@@ -281,22 +384,29 @@ namespace PCTP.Modules.BaoCao.UI
             {
                 nodes.Add(TraceTimelineNode.MissingBom(lotNo, partNo, null, "Không đọc được dữ liệu BOM",
                     "Lỗi truy vấn linh kiện theo BOM: " + ex.Message, sortTime));
-                return;
+                return null;
             }
 
+            MesProductionInfo mes = null;
             foreach (ComponentBomTraceResult t in (traces ?? new List<ComponentBomTraceResult>()).Where(x => x != null))
             {
                 string finishedLot = string.IsNullOrWhiteSpace(t.FinishedLotNo) ? lotNo : t.FinishedLotNo;
                 string finishedPart = string.IsNullOrWhiteSpace(t.FinishedPartNo) ? partNo : t.FinishedPartNo;
+
+                // Sản xuất MES là nguồn chính; STOCKTP chỉ để đối soát. Không có quyền Site thì không lộ số liệu của Site đó.
+                if (t.Status != ComponentTraceStatus.Denied && t.MesProducedAt.HasValue)
+                {
+                    nodes.Add(TraceTimelineNode.ForMesProduction(lotNo, partNo, t, qr, customer, document));
+                    if (mes == null) mes = new MesProductionInfo { At = t.MesProducedAt, Good = t.MesGoodQty, Ng = t.MesNgQty };
+                }
+
+                // Mốc sản xuất dùng để xếp linh kiện: STOCKTP nếu có, nếu không thì MES, cuối cùng mới là MinValue.
+                DateTime prodTime = sortTime != DateTime.MinValue ? sortTime : (t.MesProducedAt ?? DateTime.MinValue);
+
                 switch (t.Status)
                 {
                     case ComponentTraceStatus.Found:
-                        foreach (ComponentBomTraceRow c in t.Rows.OrderBy(x => x.BomSeq))
-                            nodes.Add(TraceTimelineNode.ForComponent(finishedLot, finishedPart, t.SiteCode, c,
-                                TraceTimelineOrdering.ComponentSortTime(c.ConsumedAt, sortTime), qr, customer, document));
-                        int seq = t.Rows.Count == 0 ? 0 : t.Rows.Max(x => x.BomSeq);
-                        foreach (ComponentBomGapRow gap in t.MissingLines)
-                            nodes.Add(TraceTimelineNode.MissingComponentLine(finishedLot, t.SiteCode, gap, sortTime, ++seq));
+                        await AddBomTreeAsync(nodes, t, finishedLot, finishedPart, prodTime, qr, customer, document, ct);
                         break;
                     case ComponentTraceStatus.Denied:
                         nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode, "Không có quyền xem LOT linh kiện",
@@ -308,12 +418,79 @@ namespace PCTP.Modules.BaoCao.UI
                         break;
                     default:
                         nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode, "Chưa ghi nhận tiêu hao linh kiện",
-                            "LOT đã có trong MES nhưng chưa có LOT linh kiện nào được ghi nhận tiêu hao.", sortTime));
+                            "LOT đã có trong MES nhưng chưa có LOT linh kiện nào được ghi nhận tiêu hao.", prodTime));
                         foreach (ComponentBomGapRow gap in t.MissingLines)
-                            nodes.Add(TraceTimelineNode.MissingComponentLine(finishedLot, t.SiteCode, gap, sortTime, 0));
+                            nodes.Add(TraceTimelineNode.MissingComponentLine(finishedLot, t.SiteCode, gap, prodTime, 0));
                         break;
                 }
             }
+            return mes;
+        }
+
+        private async Task AddBomTreeAsync(
+            List<TraceTimelineNode> nodes, ComponentBomTraceResult t, string finishedLot, string finishedPart,
+            DateTime prodTime, string qr, string customer, string document, CancellationToken ct)
+        {
+            List<ComponentBomTraceRow> rows = t.Rows.OrderBy(x => x.BomSeq).ToList();
+            var members = new List<TraceTimelineNode>();
+
+            foreach (ComponentBomTraceRow c in rows)
+                members.Add(TraceTimelineNode.ForComponent(finishedLot, finishedPart, t.SiteCode, c,
+                    TraceTimelineOrdering.ComponentSortTime(c.ConsumedAt, prodTime), qr, customer, document));
+
+            int seq = rows.Count == 0 ? 0 : rows.Max(x => x.BomSeq);
+            foreach (ComponentBomGapRow gap in t.MissingLines)
+                members.Add(TraceTimelineNode.MissingComponentLine(finishedLot, t.SiteCode, gap, prodTime, ++seq));
+
+            int eventCount = 0;
+            if (_lifecycleQuery != null && rows.Count > 0)
+            {
+                IReadOnlyList<ComponentLotEventRow> events = null;
+                try
+                {
+                    // MỘT truy vấn cho cả cây (không truy vấn từng LOT).
+                    events = await _lifecycleQuery.GetAsync(t.SiteCode, rows.Select(x => x.ComponentLotId).Distinct().ToList(), ct);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode, "Không đọc được vòng đời kho linh kiện",
+                        "Lỗi truy vấn nhập / xuất kho của LOT linh kiện: " + ex.Message, prodTime));
+                }
+
+                if (events != null)
+                {
+                    ILookup<long, ComponentLotEventRow> byLot = events.ToLookup(e => e.MaterialLotId);
+                    var emitted = new HashSet<long>();
+                    foreach (ComponentBomTraceRow lot in rows)
+                    {
+                        // Cùng một LOT có thể xuất hiện ở nhiều nhánh cây: chỉ phát sự kiện kho một lần (ở lần xuất hiện đầu).
+                        if (!emitted.Add(lot.ComponentLotId)) continue;
+                        foreach (ComponentLotEventRow e in byLot[lot.ComponentLotId])
+                        {
+                            string cls = TraceTimelineOrdering.ClassifyComponentMovement(e.MovementType, e.ReferenceType, e.FromStockState);
+                            if (cls == TraceTimelineOrdering.MoveSkip) continue;
+                            members.Add(TraceTimelineNode.ForComponentEvent(finishedLot, t.SiteCode, lot, e, cls,
+                                TraceTimelineOrdering.ComponentSortTime(e.EventTime, prodTime), qr, customer, document));
+                            eventCount++;
+                        }
+                    }
+                }
+            }
+
+            if (members.Count > 0)
+            {
+                // Header đứng trước mọi node của nhóm; node linh kiện / sự kiện kho chỉ hiện khi nhóm được mở.
+                DateTime headTime = members.Min(x => x.SortTime);
+                nodes.Add(TraceTimelineNode.ForBomGroup(finishedLot, finishedPart, t.SiteCode, rows.Count, eventCount,
+                    t.MissingLines.Count, rows.Count == 0 ? 0 : rows.Max(x => x.LevelNo), t.BomTruncated, headTime));
+                nodes.AddRange(members);
+            }
+
+            // Cảnh báo luôn hiện (không nằm trong nhóm thu gọn): cây bị cắt thì danh sách linh kiện không đầy đủ.
+            if (t.BomTruncated)
+                nodes.Add(TraceTimelineNode.BomTruncated(finishedLot, finishedPart, t.SiteCode,
+                    ComponentBomTraceRepository.MaxLevels, t.TruncatedLotCount, prodTime));
         }
 
         private static void Finish(TraceTimelineResult result, string prefix)

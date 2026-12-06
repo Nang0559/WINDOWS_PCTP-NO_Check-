@@ -24,6 +24,65 @@ namespace PCTP.Modules.BaoCao.UI
             return consumedAt.Value.Date == productionTime.Date ? productionTime : consumedAt.Value;
         }
 
+        public const string MoveReceipt = "RECEIPT";
+        public const string MoveIssueToProduction = "ISSUE_TO_PRODUCTION";
+        public const string MoveReturn = "RETURN";
+        public const string MoveWarehouseIssue = "WAREHOUSE_ISSUE";
+        public const string MoveScrap = "SCRAP";
+        public const string MoveAdjustOut = "ADJUST_OUT";
+        public const string MoveProduced = "PRODUCED";
+        public const string MoveSkip = "SKIP";
+
+        /// <summary>
+        /// Phân loại giao dịch kho của LOT linh kiện. Xuất linh kiện ra sản xuất là MOVE (kho → WIP) với ReferenceType
+        /// WH_VOUCHER_ISSUE / COMPONENT_TO_WIP / COMPONENT_REPLACEMENT, KHÔNG phải ISSUE; ISSUE từ trạng thái WIP là tiêu hao
+        /// (đã hiện ở node BOM) nên bị bỏ qua để không trùng.
+        /// </summary>
+        public static string ClassifyComponentMovement(string movementType, string referenceType, string fromStockState)
+        {
+            string mt = (movementType ?? string.Empty).Trim().ToUpperInvariant();
+            string rt = (referenceType ?? string.Empty).Trim().ToUpperInvariant();
+            string from = (fromStockState ?? string.Empty).Trim().ToUpperInvariant();
+            switch (mt)
+            {
+                case "RECEIPT":
+                case "ADJUST_IN":
+                    return MoveReceipt;
+                case "RETURN":
+                    return MoveReturn;
+                case "PROD_RECEIPT":
+                    return MoveProduced; // bán thành phẩm được sản xuất ra: ngày / SL của chính BTP
+                case "MOVE":
+                    if (rt == "WH_VOUCHER_ISSUE" || rt == "COMPONENT_TO_WIP" || rt == "COMPONENT_REPLACEMENT") return MoveIssueToProduction;
+                    if (rt == "WH_VOUCHER_RETURN" || rt == "COMPONENT_NG_RETURN") return MoveReturn;
+                    return MoveSkip;
+                case "ISSUE":
+                    return from == "WIP" ? MoveSkip : MoveWarehouseIssue;
+                case "SCRAP":
+                    return MoveScrap;
+                case "ADJUST_OUT":
+                    return MoveAdjustOut;
+                default:
+                    return MoveSkip;
+            }
+        }
+
+        /// <summary>Thứ tự trong cùng mốc thời gian: nhập LK (2) → xuất LK ra SX (3) → tiêu hao BOM (4) → sản xuất (5).</summary>
+        public static int ComponentEventSortOrder(string movementClass)
+        {
+            return movementClass == MoveReceipt ? 2 : 3;
+        }
+
+        /// <summary>
+        /// Số dư LOT = đã sản xuất − đã giao. null khi không biết số sản xuất (không suy diễn). Có thể âm: dữ liệu bất thường,
+        /// UI phải cảnh báo thay vì che đi. Chưa trừ NG / hoàn trả vì chưa có nguồn đối soát theo LOT.
+        /// </summary>
+        public static decimal? RemainingQty(decimal? produced, decimal? delivered)
+        {
+            if (!produced.HasValue) return null;
+            return produced.Value - (delivered ?? 0m);
+        }
+
         /// <summary>
         /// Tổng các số lượng dương; null nếu không có số lượng nào. Dùng khi cùng một LOT xuất hiện nhiều lần
         /// trong LOT ghép (LOT1-5,LOT1-3 = 8) để cảnh báo thiếu dữ liệu không hiện sai số lượng của dòng đầu.

@@ -81,6 +81,23 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public string FinishedPartNo;
         public List<ComponentBomTraceRow> Rows = new List<ComponentBomTraceRow>();
         public List<ComponentBomGapRow> MissingLines = new List<ComponentBomGapRow>();
+
+        /// <summary>MaterialLotId của LOT thành phẩm (gốc cây BOM); 0 nếu chưa gắn MES.</summary>
+        public long FinishedMaterialLotId;
+
+        /// <summary>
+        /// True khi cây BOM bị cắt ở cấp tối đa (<see cref="ComponentBomTraceRepository.MaxLevels"/>) mà một số LOT ở cấp đó
+        /// vẫn còn linh kiện bên dưới: cây hiển thị KHÔNG đầy đủ.
+        /// </summary>
+        public bool BomTruncated;
+        /// <summary>Số LOT ở cấp cuối vẫn còn linh kiện chưa được bung.</summary>
+        public int TruncatedLotCount;
+
+        // Sản xuất theo MES (MES.FVN_ProductionLot) - nguồn chính; dbo.vFVN_STOCKTP chỉ để đối soát / LOT cũ.
+        public DateTime? MesProducedAt;
+        public decimal? MesGoodQty;
+        public decimal? MesNgQty;
+        public string MesOrderNo;
     }
 
     public interface IComponentBomTraceQuery
@@ -116,6 +133,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     {
         private const int MaxBomLevels = 8;
 
+        /// <summary>Số cấp BOM tối đa được bung ở màn truy vết.</summary>
+        public const int MaxLevels = MaxBomLevels;
+
         private readonly Func<IReadOnlyList<string>> _allowedSites;
         private bool? _hasVirtualColumns;
 
@@ -139,9 +159,11 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             string lot = lotNo.Trim();
             string sql = @"
-SELECT TOP (20) ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT
+SELECT TOP (20) ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT,
+       pl.ProducedAtUtc, pl.GoodQty AS MesGoodQty, pl.NgQty AS MesNgQty, po.OrderNo AS MesOrderNo
 FROM MES.FVN_MaterialLot ml
 LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+LEFT JOIN MES.FVN_ProductionOrder po ON po.ProductionOrderId = pl.ProductionOrderId
 WHERE " + LotCodeHelper.BuildLotMatchSql("ml.LotNo", "@Lot") + @"
   AND (pl.ProductionLotId IS NOT NULL OR ml.LotType = 'FG')
   AND (@Part IS NULL OR LTRIM(RTRIM(ml.PartNo)) = @Part)
@@ -169,7 +191,14 @@ ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
                 {
                     SiteCode = site,
                     FinishedLotNo = fgLot,
-                    FinishedPartNo = Str(f, "PART")
+                    FinishedPartNo = Str(f, "PART"),
+                    FinishedMaterialLotId = materialLotId ?? 0L,
+                    MesProducedAt = f["ProducedAtUtc"] == DBNull.Value
+                        ? (DateTime?)null
+                        : DateTime.SpecifyKind(Convert.ToDateTime(f["ProducedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                    MesGoodQty = f["MesGoodQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesGoodQty"]),
+                    MesNgQty = f["MesNgQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesNgQty"]),
+                    MesOrderNo = Str(f, "MesOrderNo")
                 };
 
                 if (!allowed.Contains(site, StringComparer.OrdinalIgnoreCase))
@@ -179,6 +208,7 @@ ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
                 else
                 {
                     LoadTree(result, site, materialLotId.Value, cancellationToken);
+                    DetectTruncation(result, site);
                     LoadGaps(result, site, materialLotId.Value);
                     result.Status = result.Rows.Count > 0 ? ComponentTraceStatus.Found : ComponentTraceStatus.NoConsumption;
                 }
@@ -277,6 +307,25 @@ OPTION (MAXRECURSION 20);";
             }
 
             result.Rows = OrderAsBomTree(rows, finishedLotId);
+        }
+
+        /// <summary>
+        /// Cây bị cắt âm thầm khi chạm <see cref="MaxLevels"/>: kiểm tra các LOT ở cấp cuối còn có genealogy bên dưới hay không.
+        /// Chỉ đánh dấu để UI cảnh báo, không đổi dữ liệu cây.
+        /// </summary>
+        private void DetectTruncation(ComponentBomTraceResult result, string site)
+        {
+            var edge = result.Rows.Where(x => x.LevelNo >= MaxBomLevels).Select(x => x.ComponentLotId).Distinct().Take(1000).ToList();
+            if (edge.Count == 0) return;
+
+            string ids = string.Join(",", edge.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            DataTable t = LoadData(
+                "SELECT COUNT(DISTINCT g.FinishedLotId) AS Cnt FROM MES.FVN_FinishedLotGenealogy g " +
+                "WHERE g.SiteCode = @Site AND g.FinishedLotId IN (" + ids + ")",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = site });
+            int count = t.Rows.Count > 0 && t.Rows[0][0] != DBNull.Value ? Convert.ToInt32(t.Rows[0][0]) : 0;
+            result.TruncatedLotCount = count;
+            result.BomTruncated = count > 0;
         }
 
         /// <summary>Cha trước con; cùng cấp theo thao tác BOM, mã linh kiện, LOT. Gán BomSeq theo thứ tự duyệt.</summary>

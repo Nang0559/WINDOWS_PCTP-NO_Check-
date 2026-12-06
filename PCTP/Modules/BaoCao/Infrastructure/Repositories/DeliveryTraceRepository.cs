@@ -60,13 +60,29 @@ ORDER BY P.MAHANG";
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            IReadOnlyList<string> result = new List<string>
+            // Honda (hai nhà máy gộp một mục) và Yamaha luôn có; các khách hàng khác lấy từ NHAMAY có trên phiếu giao
+            // để tra cứu theo khách không còn giới hạn ở hai khách này.
+            var result = new List<string> { "HON DA - VIET NAM", Yamaha };
+            try
             {
-                "HON DA - VIET NAM",
-                Yamaha
-            };
+                const string sql = @"
+SELECT DISTINCT LTRIM(RTRIM(P.NHAMAY)) AS NHAMAY
+FROM dbo.FVN_LUUPHIEUGIAOHANG P
+WHERE NULLIF(LTRIM(RTRIM(P.NHAMAY)), '') IS NOT NULL
+ORDER BY LTRIM(RTRIM(P.NHAMAY))";
+                foreach (string name in LoadStringList(sql, cancellationToken))
+                {
+                    if (string.Equals(name, HondaVp, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, HondaHn, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, Yamaha, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!result.Contains(name, StringComparer.OrdinalIgnoreCase)) result.Add(name);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { /* giữ danh sách mặc định nếu không đọc được NHAMAY */ }
 
-            return Task.FromResult(result);
+            return Task.FromResult<IReadOnlyList<string>>(result);
         }
 
         public Task<IReadOnlyList<DeliveryTraceRow>> SearchQrAsync(
@@ -458,7 +474,9 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
                 return;
             }
 
-            where.Add("1 = 0");
+            // Khách hàng khác Honda / Yamaha: khớp đúng tên nhà máy (NHAMAY) thay vì loại hết kết quả.
+            where.Add("UPPER(LTRIM(RTRIM(P.NHAMAY))) = @CustomerNhaMay");
+            parameters.Add(new SqlParameter("@CustomerNhaMay", SqlDbType.NVarChar, 200) { Value = customer.ToUpperInvariant() });
         }
 
         private static void AddDateFilter(
