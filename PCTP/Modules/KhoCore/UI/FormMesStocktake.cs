@@ -37,6 +37,11 @@ namespace PCTP.Modules.KhoCore.UI
         private readonly CheckEdit _blind = new CheckEdit();
         private readonly CheckEdit _varianceOnly = new CheckEdit();
         private long _selectedId;
+        private readonly Dictionary<string, SimpleButton> _actionButtons = new Dictionary<string, SimpleButton>();
+        private SimpleButton _createButton;
+        private string _pendingArea, _pendingNode;
+        private long _pendingId;
+        private bool _loaded;
 
         // Đếm mù: người đếm không được thấy tồn hệ thống / chênh lệch (docs/WMS_STOCKTAKE_DESIGN.md §7.3).
         private static readonly string[] BlindLineColumns =
@@ -70,8 +75,87 @@ namespace PCTP.Modules.KhoCore.UI
                     BeginInvoke(new Action(Close));
                     return;
                 }
-                _area.SelectedIndex = 0;
+                _area.SelectedIndex = AreaIndex(_pendingArea);
+                _loaded = true;
+                ApplyPendingContext();
             };
+        }
+
+        private static int AreaIndex(string areaCode)
+        {
+            return string.Equals(areaCode, "WIP", StringComparison.OrdinalIgnoreCase) ? 1
+                : string.Equals(areaCode, "FG", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
+        }
+
+        /// <summary>
+        /// Nhận ngữ cảnh từ Quản lý luồng dữ liệu kiểm kê (bấm node): chọn Area + đợt và đưa focus tới đúng nút thao tác.
+        /// CHỈ chọn và focus - không tự chạy lệnh ghi; mọi lệnh vẫn do người dùng bấm, kiểm quyền và xác nhận tại đây.
+        /// nodeKey: create | freeze | count | submit | approve | post | unfreeze | audit (hoặc null).
+        /// </summary>
+        public void PreloadContext(string siteCode, string areaCode, long stocktakeId, string nodeKey)
+        {
+            if (!string.IsNullOrWhiteSpace(siteCode) && !string.Equals(siteCode.Trim(), _siteCode, StringComparison.OrdinalIgnoreCase))
+            {
+                SetStatus("Cửa sổ Kiểm kê đang mở ở Site " + _siteCode + "; không chuyển sang Site " + siteCode.Trim() + ". Đóng cửa sổ này rồi mở lại.");
+                return;
+            }
+            _pendingArea = areaCode;
+            _pendingId = stocktakeId;
+            _pendingNode = nodeKey;
+            if (_loaded) ApplyPendingContext();
+        }
+
+        private void ApplyPendingContext()
+        {
+            string area = _pendingArea, node = _pendingNode;
+            long id = _pendingId;
+            _pendingArea = null; _pendingNode = null; _pendingId = 0;
+            if (!string.IsNullOrWhiteSpace(area) && AreaIndex(area) != _area.SelectedIndex)
+                _area.SelectedIndex = AreaIndex(area);   // kích hoạt LoadData đồng bộ
+            if (id > 0 && !SelectHeader(id))
+                SetStatus("Đợt #" + id + " không nằm trong bộ lọc Area / Kho hiện tại (hoặc ngoài phạm vi quyền).");
+            FocusAction(node);
+        }
+
+        private bool SelectHeader(long id)
+        {
+            for (int i = 0; i < _headerView.RowCount; i++)
+            {
+                DataRow row = _headerView.GetDataRow(i);
+                if (row != null && row.Table.Columns.Contains("StocktakeId") && !row.IsNull("StocktakeId")
+                    && Convert.ToInt64(row["StocktakeId"]) == id)
+                {
+                    _headerView.FocusedRowHandle = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void FocusAction(string nodeKey)
+        {
+            Control target = null;
+            string hint = null;
+            switch (nodeKey)
+            {
+                case "create": target = _createButton; hint = "Chọn Area / Kho rồi bấm Tạo đợt kiểm kê."; break;
+                case "freeze": target = GetActionButton("Đóng kho (khoá GD)"); hint = "Đóng kho: cần WAREHOUSE.STOCKTAKE_FREEZE / CONFIRM."; break;
+                case "count": target = _scan; hint = "Quét hoặc chọn dòng, nhập SL thực đếm rồi bấm Ghi số đếm."; break;
+                case "submit": target = GetActionButton("Nộp kiểm kê"); hint = "Nộp khi mọi dòng đã đếm và không còn dòng cần đếm lại."; break;
+                case "approve":
+                case "post": target = GetActionButton("Duyệt & ghi sổ"); hint = "Người duyệt phải khác người đếm / nộp."; break;
+                case "unfreeze": target = GetActionButton("Mở kho"); hint = "Mở kho: cần WAREHOUSE.STOCKTAKE_FREEZE / CANCEL và lý do."; break;
+                case "audit": target = GetActionButton("Lịch sử"); hint = "Bấm Lịch sử để xem từng lần đếm / duyệt."; break;
+            }
+            if (target == null) return;
+            target.Focus();
+            SetStatus(hint);
+        }
+
+        private SimpleButton GetActionButton(string caption)
+        {
+            SimpleButton button;
+            return _actionButtons.TryGetValue(caption, out button) ? button : null;
         }
 
         private void BuildUi()
@@ -99,6 +183,7 @@ namespace PCTP.Modules.KhoCore.UI
 
             var create = new SimpleButton { Text = "Tạo đợt kiểm kê", Width = 130 };
             create.Click += (s, e) => CreateStocktake();
+            _createButton = create;
             filters.Controls.Add(create);
             var refresh = new SimpleButton { Text = "Làm mới", Width = 90 };
             refresh.Click += (s, e) => LoadData();
@@ -185,9 +270,10 @@ namespace PCTP.Modules.KhoCore.UI
             view.OptionsView.EnableAppearanceEvenRow = true;
         }
 
-        private static void AddAction(FlowLayoutPanel panel, string caption, Action action, int width = 112)
+        private void AddAction(FlowLayoutPanel panel, string caption, Action action, int width = 112)
         {
             var button = new SimpleButton { Text = caption, Width = width };
+            _actionButtons[caption] = button;
             button.Click += (s, e) => action();
             panel.Controls.Add(button);
         }

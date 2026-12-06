@@ -291,7 +291,10 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             try
             {
-                FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoCore.UI.FormMesStocktake());
+                var row = _grid.View.FocusedRowHandle < 0 ? null : _grid.View.GetFocusedDataRow();
+                string area = row != null && row.Table.Columns.Contains("AreaCode") && !row.IsNull("AreaCode") ? Convert.ToString(row["AreaCode"]).Trim() : null;
+                var form = FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoCore.UI.FormMesStocktake());
+                if (form != null) form.PreloadContext(_filters.SiteCode, area, FocusedId(), null);
             }
             catch (Exception ex)
             {

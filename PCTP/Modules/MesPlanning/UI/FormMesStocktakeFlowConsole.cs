@@ -97,6 +97,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _contextPanel.Dock = DockStyle.Bottom;
             _flowMap.Dock = DockStyle.Top;
             _flowMap.MinimumSize = new Size(0, 0);
+            _flowMap.NodeClicked += FlowNodeClicked;
             _body.Controls.Add(_grid);
             _body.Controls.Add(_contextPanel);
             _body.Controls.Add(_flowMap);
@@ -148,7 +149,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
             bool canOpen = UserSession.Current != null && UserSession.Current.HasPermission("WAREHOUSE.STOCK_VIEW", "VIEW");
-            FvnConsoleScreen.StyleButton(_btnOpen, "MỞ KIỂM KÊ KHO", 160, (s, e) => OpenStocktake(), canOpen);
+            FvnConsoleScreen.StyleButton(_btnOpen, "MỞ KIỂM KÊ KHO", 160, (s, e) => OpenStocktake(null), canOpen);
             _btnOpen.ToolTip = "Mở màn thao tác Kiểm kê kho MES. Màn hình này không tự ghi; quyền và phạm vi được kiểm lại ở đó và ở SQL.";
             FvnConsoleScreen.StyleButton(_btnRefresh, "LÀM MỚI", 110, (s, e) => StartLoad());
             actions.Controls.Add(_btnOpen);
@@ -272,19 +273,24 @@ namespace PCTP.Modules.MesPlanning.UI
                 canSee && positive("ReasonMissingLineCount"));
 
             bool open = text("IsOpen") == "True";
-            _flowMap.SetNode("create", FlowNodeVisual.Ready, true, "Tạo đợt: chụp snapshot tồn theo Area / kho (màn Kiểm kê kho MES).");
-            _flowMap.SetNode("freeze", status.Length > 0 && open && !frozen && requireFreeze ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true,
+            // Node chỉ bấm được khi có đợt đang chọn (trừ "Tạo đợt"); bấm = mở màn Kiểm kê kho MES tại đúng đợt / đúng nút.
+            bool has = row != null;
+            const string pick = "Chọn một đợt kiểm kê trong danh sách để mở bước này.";
+            Action<string, FlowNodeVisual, bool, string> node = (key, visual, enabled, tip) =>
+                _flowMap.SetNode(key, enabled ? visual : FlowNodeVisual.Disabled, enabled, enabled ? tip : pick);
+            node("create", FlowNodeVisual.Ready, true, "Tạo đợt: mở màn Kiểm kê kho MES (chụp snapshot tồn theo Area / kho).");
+            node("freeze", status.Length > 0 && open && !frozen && requireFreeze ? FlowNodeVisual.Current : FlowNodeVisual.Ready, has,
                 "Đóng kho cần WAREHOUSE.STOCKTAKE_FREEZE / CONFIRM; thường do người duyệt thực hiện trước khi đếm.");
-            _flowMap.SetNode("count", text("StageCode") == StocktakeStage.Count ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true,
+            node("count", text("StageCode") == StocktakeStage.Count ? FlowNodeVisual.Current : FlowNodeVisual.Ready, has,
                 "Đếm tay, nhập Excel hoặc xác nhận khớp; đếm mù (người đếm không thấy tồn).");
-            _flowMap.SetNode("submit", Ready(status == "COUNTING"), true, "Nộp khi mọi dòng đã đếm và không còn dòng cần đếm lại.");
-            _flowMap.SetNode("approve", text("StageCode") == StocktakeStage.Review ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true,
+            node("submit", Ready(status == "COUNTING"), has, "Nộp khi mọi dòng đã đếm và không còn dòng cần đếm lại.");
+            node("approve", text("StageCode") == StocktakeStage.Review ? FlowNodeVisual.Current : FlowNodeVisual.Ready, has,
                 "Người duyệt khác người đếm / nộp; ghi lý do lệch tại bước này.");
-            _flowMap.SetNode("post", status == "POSTED" ? FlowNodeVisual.Done : FlowNodeVisual.Ready, true,
+            node("post", status == "POSTED" ? FlowNodeVisual.Done : FlowNodeVisual.Ready, has,
                 "Ghi chênh lệch qua ledger (ADJUST_IN / ADJUST_OUT); không ghi trực tiếp bảng tồn.");
-            _flowMap.SetNode("unfreeze", text("StageCode") == StocktakeStage.Post ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true,
+            node("unfreeze", text("StageCode") == StocktakeStage.Post ? FlowNodeVisual.Current : FlowNodeVisual.Ready, has,
                 "Mở kho cần WAREHOUSE.STOCKTAKE_FREEZE / CANCEL và lý do.");
-            _flowMap.SetNode("audit", Ready(row != null), true, "Lịch sử từng lần đếm / duyệt xem ở màn Kiểm kê kho MES (nút Lịch sử).");
+            node("audit", Ready(has), has, "Lịch sử từng lần đếm / duyệt: mở màn Kiểm kê kho MES (nút Lịch sử).");
         }
 
         private static FlowNodeVisual Ready(bool current)
@@ -292,11 +298,30 @@ namespace PCTP.Modules.MesPlanning.UI
             return current ? FlowNodeVisual.Current : FlowNodeVisual.Ready;
         }
 
-        private void OpenStocktake()
+        /// <summary>Bấm node = mở màn Kiểm kê kho MES tại đúng đợt và đưa focus tới nút thao tác; không tự ghi dữ liệu.</summary>
+        private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
+        {
+            if (!e.Enabled)
+            {
+                _frame.SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Bước này chưa đủ điều kiện thao tác." : e.Tooltip, false);
+                return;
+            }
+            if (!(UserSession.Current != null && UserSession.Current.HasPermission("WAREHOUSE.STOCK_VIEW", "VIEW")))
+            {
+                _frame.SetStatus("Bạn không có quyền WAREHOUSE.STOCK_VIEW để mở màn Kiểm kê kho MES.", true);
+                return;
+            }
+            OpenStocktake(e.Key);
+        }
+
+        private void OpenStocktake(string nodeKey)
         {
             try
             {
-                FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoCore.UI.FormMesStocktake());
+                DataRow row = _grid.View.FocusedRowHandle < 0 ? null : _grid.View.GetFocusedDataRow();
+                string area = row != null && row.Table.Columns.Contains("AreaCode") && !row.IsNull("AreaCode") ? Convert.ToString(row["AreaCode"]).Trim() : null;
+                var form = FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoCore.UI.FormMesStocktake());
+                if (form != null) form.PreloadContext(_filters.SiteCode, area, FocusedId(), nodeKey);
             }
             catch (Exception ex)
             {

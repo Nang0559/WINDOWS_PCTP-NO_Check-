@@ -120,6 +120,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _contextPanel.Dock = DockStyle.Bottom;
             _flowMap.Dock = DockStyle.Top;
             _flowMap.MinimumSize = new Size(0, 0);
+            _flowMap.NodeClicked += FlowNodeClicked;
             _body.Controls.Add(_grid);
             _body.Controls.Add(_contextPanel);
             _body.Controls.Add(_flowMap);
@@ -347,14 +348,50 @@ namespace PCTP.Modules.MesPlanning.UI
             _flowMap.ApplyRowState(stage, docState, late, text("FifoState") == "VIOLATION");
 
             bool queue = stage == "QUEUE";
-            _flowMap.SetNode("order", FlowNodeVisual.Ready, true, "Đơn giao IFS trong ngày.");
-            _flowMap.SetNode("fifo", FlowNodeVisual.Ready, true, "Kiểm FIFO theo cấu hình Site/PartNo.");
-            _flowMap.SetNode("queue", queue ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true, "Hàng chờ giao (pick LOT/QR).");
+            // Node có màn đích thì bấm được; node chỉ mô tả bước (chưa có màn đích) enabled=false để không "bấm không phản hồi".
+            const string info = " (chỉ mô tả bước, chưa có màn thao tác riêng)";
+            _flowMap.SetNode("order", FlowNodeVisual.Ready, false, "Đơn giao IFS trong ngày." + info);
+            _flowMap.SetNode("fifo", FlowNodeVisual.Ready, false, "Kiểm FIFO theo cấu hình Site/PartNo." + info);
+            _flowMap.SetNode("queue", queue ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true, "Hàng chờ giao (pick LOT/QR): mở màn Hàng chờ giao.");
             _flowMap.SetNode("issue", _btnIssue.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _btnIssue.Enabled,
                 "Mở màn hình giao hàng hiện có (cần SHIPPING.DISPATCH / CONFIRM).");
-            _flowMap.SetNode("return", FlowNodeVisual.Ready, true, "Phiếu trả / xử lý bất thường đang mở.");
-            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, "Tồn khả dụng kho FG.");
-            _flowMap.SetNode("trace", FlowNodeVisual.Ready, true, "Truy vết LOT giao hàng.");
+            _flowMap.SetNode("return", FlowNodeVisual.Ready, true, "Phiếu trả / xử lý bất thường đang mở: mở màn Quản lý tiến trình hàng lỗi.");
+            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, "Tồn khả dụng kho FG: mở Bản đồ kho.");
+            _flowMap.SetNode("trace", FlowNodeVisual.Ready, false, "Truy vết LOT giao hàng." + info);
+        }
+
+        /// <summary>Bấm node = mở đúng màn nghiệp vụ hiện có (cùng quyền, cùng hộp xác nhận ở màn đích); màn này không tự ghi.</summary>
+        private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
+        {
+            if (!e.Enabled)
+            {
+                _frame.SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Node này chưa đủ điều kiện thao tác." : e.Tooltip, false);
+                return;
+            }
+            try
+            {
+                switch (e.Key)
+                {
+                    case "issue":
+                        IssueDelivery();
+                        break;
+                    case "queue":
+                        AuthorizationGuard.Demand("SHIPPING.DISPATCH", "CONFIRM");
+                        FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoVatLy.FormHangChoGiao(
+                            PCTP.Modules.KhoVatLy.MainStockModuleFactory.Build().ExportService));
+                        break;
+                    case "return":
+                        PCTP.Common.WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this);
+                        break;
+                    case "stock":
+                        PCTP.Common.WarehouseProcessNavigator.OpenBanDoKho(this);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Luồng kho TP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         // ------------------------------------------------------------------ XUẤT GIAO = mở lại thao tác giao hàng hiện có
