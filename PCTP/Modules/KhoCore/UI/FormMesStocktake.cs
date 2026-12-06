@@ -795,9 +795,15 @@ namespace PCTP.Modules.KhoCore.UI
                         decimal qty;
                         object raw = ws.Cells[r, col["CountedQty"]].Value;
                         if (raw is double) qty = Convert.ToDecimal((double)raw);
-                        else if (!decimal.TryParse(qtyText, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out qty) &&
-                                 !decimal.TryParse(qtyText, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out qty))
-                        { parseErrors.Add("Dòng " + r + ": SL \"" + qtyText + "\" không phải số."); continue; }
+                        else
+                        {
+                            // Ô văn bản: chỉ nhận dạng 12 hoặc 12.5 / 12,5 (dấu . hoặc , là dấu thập phân). "1,234.5" hay "1.234,5" bị từ chối
+                            // vì không thể biết dấu nào là dấu nghìn — tránh đọc "1,5" thành 15.
+                            if (!System.Text.RegularExpressions.Regex.IsMatch(qtyText, @"^[0-9]+([.,][0-9]{1,6})?$") ||
+                                !decimal.TryParse(qtyText.Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint,
+                                    System.Globalization.CultureInfo.InvariantCulture, out qty))
+                            { parseErrors.Add("Dòng " + r + ": SL \"" + qtyText + "\" không đọc được (nhập ô số, hoặc văn bản dạng 12 / 12.5)."); continue; }
+                        }
                         if (location.Length == 0 || part.Length == 0 || lot.Length == 0) { parseErrors.Add("Dòng " + r + ": thiếu LocationNo / PartNo / LotNo."); continue; }
                         string state = Cell(ws, r, stateCol);
                         string note = Cell(ws, r, noteCol);
