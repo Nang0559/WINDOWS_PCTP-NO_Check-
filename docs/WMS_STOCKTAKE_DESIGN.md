@@ -107,3 +107,16 @@ Target database: SQL Server 2016 RTM (13.0.1742.0), compatibility level 130.
 **SQL-side permission limit.** The check proves that the named `@ActorCode` holds the right, not that the caller is that account (one SQL login for the whole application). This is a known, accepted limit, not fixed in code. Closing it needs a per-user SQL identity (or signed, server-issued actor tokens) and is out of scope here; audit rows keep the claimed actor, so treat them as claims, not proof.
 
 **Monitoring screens (read-only).** "MES Control Tower - Dòng chảy kiểm kê kho" (5 stages: 01 close warehouse, 02 counting, 03 review, 04 posted but still frozen, 05 done) and "Quản lý luồng dữ liệu kiểm kê" (6-lane map, same mould as the FG / component consoles). One grid row = one stocktake document from `MES.vw_FVN_StocktakeSummary` plus drift / added-line counts. Permission `WAREHOUSE.STOCK_VIEW` with AREA (and WAREHOUSE) scope, like the stocktake screen. Variance, drift and missing-reason counts are hidden unless the user has `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area (blind count). Open documents and documents whose warehouse is still frozen always show; closed ones only inside the date range. No write path: actions stay in the stocktake screen.
+
+## 12. Review follow-ups (migration 208)
+
+1. **Freeze lifetime.** The freeze belongs to the stocktake, not to a person's memory: posting and cancelling release it in the same transaction (event `UNFROZEN`, "Tự mở kho ..."). "Mở kho" remains for releasing an OPEN stocktake. Stage 04 of the Control Tower ("Ghi sổ & mở kho") now only shows legacy or abnormal rows.
+2. **ActorCode normalisation.** Every procedure that compares the actor with CreatedBy / CountedBy / SubmittedBy trims it first.
+3. **Cancel vs Reject.** A SUBMITTED stocktake is a document awaiting a decision: cancelling it needs `APPROVE`.
+4. **Authentication.** SQL checks authorise the named account; they do not authenticate the caller (one SQL login, client-sent ActorCode). Four-eyes, freeze and permissions are business controls, not security boundaries against anyone holding the connection string. Accepted; closing it needs per-user SQL identity or server-issued tokens.
+5. **Blind count.** Enforced when reading: `usp_FVN_Stocktake_ListLines` returns system quantities only to an actor with `STOCK_ADJUST.APPROVE` who asked for them. The checkbox is now only the reviewer's choice to ask. Same ActorCode limit applies.
+6. **Policy defaults** are strict (every variance needs a reason, added lines are recounted). Choose thresholds per Site / Area before go-live with `Diagnostics/StocktakePolicyReview.sql` and `usp_FVN_Stocktake_SetPolicy`.
+7. **Thresholds** are "exceeds" (`>`) for both percentage and quantity.
+8. **Ledger fence cost.** The trigger evaluates `vw_FVN_StocktakeFrozenLocation` for each ledger insert while any freeze is active: measure with `Diagnostics/StocktakeFreezeTriggerCost.sql` on a copy.
+9. **Install checks.** Migration headers verify all nine `SEC.*` tables before altering the inline permission functions.
+10. **RequiredMigration** is bumped when the application starts reading an object created or changed by a migration (now 208); optional migrations (207) are not required.

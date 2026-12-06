@@ -27,6 +27,8 @@
     <None Include="../PCTP/Modules/KhoCore/Repositories/MesStocktakeRepository.cs" Link="MesStocktakeRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/207_MES_StocktakeAddedLineRecountExempt.sql" Link="207_MES_StocktakeAddedLineRecountExempt.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/207_ROLLBACK.sql" Link="207_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/208_MES_StocktakeReviewFixes.sql" Link="208_MES_StocktakeReviewFixes.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/208_ROLLBACK.sql" Link="208_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/StocktakeFlowService.cs" Link="StocktakeFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeControlTower.cs" Link="FormMesStocktakeControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeFlowConsole.cs" Link="FormMesStocktakeFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />

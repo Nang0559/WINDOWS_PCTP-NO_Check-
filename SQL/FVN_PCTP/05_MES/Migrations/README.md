@@ -1386,3 +1386,15 @@ Deployment notes for the stocktake screens (no new migration):
 - Counters normally hold only `STOCK_ADJUST.EDIT` and cannot close the warehouse. Workflow: the approver (with `STOCKTAKE_FREEZE.CONFIRM`) closes the warehouse first, then counting, import, add-line, confirm-match and submit are allowed. The screen explains this instead of showing the raw SQL error 58504.
 - New read-only screens (same permission and Area/Warehouse scope as the stocktake screen, `WAREHOUSE.STOCK_VIEW`): "MES Control Tower - Dòng chảy kiểm kê kho" and "Quản lý luồng dữ liệu kiểm kê". Variance, drift and missing-reason counts are shown only to users with `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area.
 - Known limit (unchanged): SQL-side permission checks use `@ActorCode` sent by the client over one SQL login. See design doc section 10.
+
+### Migration 208 - Stocktake review fixes
+
+Apply after 207, before the application build that reads it (`MesStocktakeRepository.RequiredMigration` is now `208`: the screen calls `MES.usp_FVN_Stocktake_ListLines` and refuses to open without it). 207 stays optional for the application.
+- **Freeze released automatically.** `ApproveAndPost` (POSTED) and `Cancel` (CANCELLED) release `MES.FVN_StocktakeFreeze` in the same transaction and log `UNFROZEN`. Before, a forgotten "Mở kho" left the trigger blocking every movement at those Locations (error 58500). The migration also releases freezes still held by already POSTED / CANCELLED stocktakes (`UnfrozenBy = 'MIGRATION 208'`); rollback does not re-freeze them.
+- **ActorCode is trimmed** in ApproveAndPost, Reject, Reopen, Cancel, Create, Rebase, AddLine (the four-eyes comparison used the raw value).
+- **Cancel of a SUBMITTED stocktake needs APPROVE** (like Reject); COUNTING / REJECTED keep EDIT.
+- **Blind count in SQL.** Expected / Variance / current on-hand / drift / variance % are returned only to an ActorCode holding `STOCK_ADJUST.APPROVE` in the stocktake scope who asked for them; the counter's data set no longer contains them (drift is a 0/1 flag). Still subject to the ActorCode limit below.
+- **Thresholds consistent:** percentage and quantity are both "exceeds" (`>`).
+- Migration headers (206 and 208) check all nine `SEC.*` tables the stocktake functions read.
+- Diagnostics: `Diagnostics/StocktakePolicyReview.sql` (per Site / Area effective policy, strict defaults flagged) and `Diagnostics/StocktakeFreezeTriggerCost.sql` (cost of the ledger fence while a freeze is active). Run both on a copy before go-live.
+- Unchanged limit: SQL permission checks trust the `@ActorCode` sent by the client over a single SQL login.

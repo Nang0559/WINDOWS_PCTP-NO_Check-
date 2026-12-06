@@ -22,8 +22,8 @@ GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 58490,N'Migration 206 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='204') THROW 58491,N'Cần migration 204.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='205') THROW 58492,N'Cần migration 205.',1;
-IF OBJECT_ID(N'SEC.UserAccount',N'U') IS NULL OR OBJECT_ID(N'SEC.RoleFunctionPermission',N'U') IS NULL OR OBJECT_ID(N'SEC.UserDataScope',N'U') IS NULL
- THROW 58493,N'Thiếu schema SEC (037); không thể kiểm quyền phía SQL.',1;
+IF OBJECT_ID(N'SEC.UserAccount',N'U') IS NULL OR OBJECT_ID(N'SEC.UserRole',N'U') IS NULL OR OBJECT_ID(N'SEC.Role',N'U') IS NULL OR OBJECT_ID(N'SEC.RoleFunctionPermission',N'U') IS NULL OR OBJECT_ID(N'SEC.RoleDataScope',N'U') IS NULL OR OBJECT_ID(N'SEC.UserDataScope',N'U') IS NULL OR OBJECT_ID(N'SEC.UserFunctionOverride',N'U') IS NULL OR OBJECT_ID(N'SEC.FunctionCatalog',N'U') IS NULL OR OBJECT_ID(N'SEC.ActionCatalog',N'U') IS NULL
+ THROW 58493,N'Thiếu schema SEC (037): cần UserAccount, UserRole, Role, RoleFunctionPermission, RoleDataScope, UserDataScope, UserFunctionOverride, FunctionCatalog, ActionCatalog; không thể kiểm quyền phía SQL.',1;
 IF OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NULL THROW 58494,N'Thiếu MES.FVN_InventoryTransaction.',1;
 GO
 /* ---------- 1. Policy ---------- */

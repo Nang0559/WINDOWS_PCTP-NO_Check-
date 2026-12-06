@@ -52,7 +52,7 @@ public sealed class StocktakeFlowContractTests
         Assert.Contains("IsSchemaReady", form);
         Assert.Contains("đăng nhập lại", form);
         string repo = Read("MesStocktakeRepository.source.cs");
-        Assert.Contains("RequiredMigration = \"206\"", repo);
+        Assert.Contains("RequiredMigration = \"208\"", repo);
         Assert.Contains("RequiresFreeze", repo);
     }
 

@@ -17,8 +17,11 @@ namespace PCTP.Modules.KhoCore.Repositories
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
-        /// <summary>Migration tối thiểu để màn hình chạy: <see cref="ListLines"/> đọc MES.vw_FVN_StocktakeLineControl và cột VarianceReason (migration 206).</summary>
-        public const string RequiredMigration = "206";
+        /// <summary>
+        /// Migration tối thiểu để màn hình chạy: <see cref="ListLines"/> gọi MES.usp_FVN_Stocktake_ListLines (208), dựa trên 206 (kiểm soát / đóng kho). Quy tắc: nâng hằng số này
+        /// khi ứng dụng bắt đầu ĐỌC đối tượng do migration mới tạo / đổi. 207 (cờ ExemptAddedLines) là tuỳ chọn: ứng dụng không đọc cột đó.
+        /// </summary>
+        public const string RequiredMigration = "208";
 
         /// <summary>
         /// Kiểm tra migration <see cref="RequiredMigration"/> đã cài. Trả false (kèm lý do) thay vì để lỗi SQL "Invalid object / column name" nổ ra lúc nạp dòng.
@@ -87,21 +90,20 @@ ORDER BY Name;",
                 p => { p.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode; p.Add("@area", SqlDbType.VarChar, 8).Value = areaCode; });
         }
 
-        public DataTable ListLines(long stocktakeId)
+        /// <summary>
+        /// Dòng kiểm kê qua MES.usp_FVN_Stocktake_ListLines (migration 208). Tồn hệ thống (Expected / Variance / tồn hiện tại / drift / %) chỉ được SQL trả khi
+        /// <paramref name="includeSystemQty"/> = true VÀ <paramref name="actor"/> có STOCK_ADJUST / APPROVE trong phạm vi đợt; còn lại các cột này là NULL
+        /// (DriftQty chỉ còn cờ 0/1). Đếm mù vì thế không chỉ là hộp kiểm trên form. Giới hạn chung: actor do client gửi.
+        /// </summary>
+        public DataTable ListLines(long stocktakeId, string actor, bool includeSystemQty)
         {
-            return Fill(@"
-SELECT l.StocktakeLineId,l.LocationNo,l.PostingSlotId,l.PartNo,l.LotNo,l.StockState,
- p.UnitMeas AS UomCode,l.ExpectedQty,l.ReservedQty,l.CountedQty,l.VarianceQty,l.CountedBy,l.CountedAtUtc,
- l.IsUnexpected,ISNULL(d.CurrentOnHandQty,l.ExpectedQty) AS CurrentOnHandQty,ISNULL(d.DriftQty,0) AS DriftQty,
- ISNULL(d.CurrentReservedQty,l.ReservedQty) AS CurrentReservedQty,l.InventoryTransactionId,
- c.EffCountPass,c.VariancePct,c.RecountRequired,c.ReasonRequired,c.ReasonMissing,l.VarianceReason
-FROM MES.FVN_StocktakeLine l
-LEFT JOIN IFS.FVN_InventoryPart p ON p.SiteCode=l.SiteCode AND p.PartNo=l.PartNo
-LEFT JOIN MES.vw_FVN_StocktakeLineDrift d ON d.StocktakeLineId=l.StocktakeLineId
-LEFT JOIN MES.vw_FVN_StocktakeLineControl c ON c.StocktakeLineId=l.StocktakeLineId
-WHERE l.StocktakeId=@id
-ORDER BY l.LocationNo,l.PartNo,l.LotNo,l.StockState;",
-                p => p.Add("@id", SqlDbType.BigInt).Value = stocktakeId);
+            return Fill("EXEC MES.usp_FVN_Stocktake_ListLines @StocktakeId=@id,@ActorCode=@actor,@IncludeSystemQty=@reveal;",
+                p =>
+                {
+                    p.Add("@id", SqlDbType.BigInt).Value = stocktakeId;
+                    p.Add("@actor", SqlDbType.NVarChar, 100).Value = (object)(actor ?? string.Empty).Trim();
+                    p.Add("@reveal", SqlDbType.Bit).Value = includeSystemQty;
+                });
         }
 
         public DataTable ListEvents(long stocktakeId)

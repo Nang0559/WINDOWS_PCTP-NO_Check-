@@ -344,7 +344,7 @@ namespace PCTP.Modules.KhoCore.UI
             _selectedId = Convert.ToInt64(row["StocktakeId"]);
             try
             {
-                _lines.DataSource = _repository.ListLines(_selectedId);
+                _lines.DataSource = _repository.ListLines(_selectedId, _actor, !IsBlind);
                 ApplyBlindMode();
                 string notice = FreezeNotice("đếm");
                 if (notice != null) SetStatus("⚠ " + notice);
@@ -390,6 +390,8 @@ namespace PCTP.Modules.KhoCore.UI
             if (IsBlind && _varianceOnly.Checked) _varianceOnly.Checked = false;
             _varianceOnly.Enabled = !IsBlind;
             ApplyBlindMode();
+            // Số liệu hệ thống do SQL cấp theo chế độ đếm mù: đổi chế độ thì nạp lại dòng.
+            if (_selectedId > 0) LoadLines();
         }
 
         private void ApplyBlindMode()
@@ -583,7 +585,10 @@ namespace PCTP.Modules.KhoCore.UI
         {
             try
             {
-                DemandStocktakeScope("EDIT");
+                // Đợt đã nộp là hồ sơ chờ duyệt: huỷ cần quyền duyệt như Từ chối (SQL kiểm lại); COUNTING / REJECTED chỉ cần EDIT.
+                var header = _headerView.GetFocusedDataRow();
+                bool submitted = header != null && header.Table.Columns.Contains("Status") && Convert.ToString(header["Status"]) == "SUBMITTED";
+                DemandStocktakeScope(submitted ? "APPROVE" : "EDIT");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do huỷ.");
                 _repository.Cancel(_selectedId, _actor, _reason.Text);
@@ -844,7 +849,7 @@ namespace PCTP.Modules.KhoCore.UI
         {
             if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
             DemandStocktakeScope("EDIT");
-            DataTable lines = _repository.ListLines(_selectedId);
+            DataTable lines = _repository.ListLines(_selectedId, _actor, !IsBlind);
             var sheet = new DataTable();
             foreach (string c in new[] { "LocationNo", "PartNo", "LotNo", "StockState", "UomCode" }) sheet.Columns.Add(c, typeof(string));
             foreach (DataRow r in lines.Rows)
