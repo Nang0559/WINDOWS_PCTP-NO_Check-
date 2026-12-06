@@ -109,7 +109,21 @@ namespace PCTP.Modules.MesPlanning.UI
                 : stage == StocktakeStage.Review ? 3
                 : stage == StocktakeStage.Post || stage == StocktakeStage.Done ? 5
                 : -1;
-            SetActiveLane(lane);
+
+            // Làn "đã hoàn tất" (✔): 0 Lập đợt, 1 Đóng kho, 2 Đếm, 3 Nộp & duyệt, 4 Ghi sổ, 5 Mở kho.
+            // Làn 4 "Ghi sổ" không có chặng riêng (APPROVED chỉ tồn tại trong transaction của Duyệt & ghi sổ) nên được đánh dấu xong
+            // khi đợt đã POSTED. Đợt bị huỷ không đánh dấu làn nào (không tuyên bố tiến độ), chỉ giữ làn hiện tại như trước.
+            bool cancelled = status == "CANCELLED";
+            bool finished = stage == StocktakeStage.Done && status == "POSTED";
+            int doneThrough = cancelled || string.IsNullOrEmpty(status) ? -1
+                : stage == StocktakeStage.Freeze ? 0
+                : stage == StocktakeStage.Count ? 1
+                : stage == StocktakeStage.Review ? 2
+                : stage == StocktakeStage.Post ? 4
+                : finished ? 5
+                : -1;
+            for (int i = 0; i <= 5; i++) SetLaneDone(i, i <= doneThrough);
+            SetActiveLane(finished ? -1 : lane);   // đợt hoàn tất: không còn làn "đang làm", cả 6 làn ✔
         }
     }
 }

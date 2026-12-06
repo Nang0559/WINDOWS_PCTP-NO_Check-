@@ -28,7 +28,7 @@ namespace PCTP.Modules.MesPlanning.UI
         public const float CanvasWidth = 1288f;
         public const float CanvasHeight = 580f;
 
-        private sealed class Lane { public string Title; public float X0, X1; }
+        private sealed class Lane { public string Title; public float X0, X1; public bool Done; }
         private sealed class Group { public RectangleF Rect; public string Title, Subtitle; }
         private sealed class Box { public RectangleF Rect; public string Text, Sub; }
         private sealed class Pill { public string Key; public RectangleF Rect; public string Text; public Color Accent; public bool Active, Always; }
@@ -174,6 +174,14 @@ namespace PCTP.Modules.MesPlanning.UI
             Pill pill;
             if (!_pillByKey.TryGetValue(key, out pill) || pill.Text == text) return;
             pill.Text = text;
+            Invalidate();
+        }
+
+        /// <summary>Cột đã hoàn tất: tô xanh nhạt và thêm dấu ✔ ở tiêu đề (cột đang ở bước hiện tại vẫn ưu tiên màu "đang làm").</summary>
+        public void SetLaneDone(int lane, bool done)
+        {
+            if (lane < 0 || lane >= _lanes.Count || _lanes[lane].Done == done) return;
+            _lanes[lane].Done = done;
             Invalidate();
         }
 
@@ -408,16 +416,21 @@ namespace PCTP.Modules.MesPlanning.UI
             using (var activeBrush = new SolidBrush(Color.FromArgb(46, 110, 190)))
             using (var normalBrush = new SolidBrush(Color.FromArgb(40, 48, 60)))
             using (var tint = new SolidBrush(Color.FromArgb(232, 240, 251)))
+            using (var doneTint = new SolidBrush(Color.FromArgb(234, 246, 238)))
+            using (var doneBrush = new SolidBrush(Color.FromArgb(24, 110, 66)))
             {
                 for (int i = 0; i < _lanes.Count; i++)
                 {
                     var l = _lanes[i];
                     float x0 = l.X0 * _stretch, x1 = l.X1 * _stretch;
-                    if (i == _activeLane) g.FillRectangle(tint, x0, 4, x1 - x0, 500);
+                    bool active = i == _activeLane;
+                    bool done = l.Done && !active;
+                    if (active) g.FillRectangle(tint, x0, 4, x1 - x0, 500);
+                    else if (done) g.FillRectangle(doneTint, x0, 4, x1 - x0, 500);
                     if (i > 0) g.DrawLine(sep, x0, 8, x0, 500);
                     // Tiêu đề cột được phép xuống dòng nhưng tự thu nhỏ để luôn nằm gọn trong 50px phía trên.
-                    DrawFit(g, l.Title, new RectangleF(x0 + 4, 4, x1 - x0 - 8, 50), 14f, FontStyle.Bold,
-                        i == _activeLane ? activeBrush : normalBrush, center, true);
+                    DrawFit(g, done ? "\u2714 " + l.Title : l.Title, new RectangleF(x0 + 4, 4, x1 - x0 - 8, 50), 14f, FontStyle.Bold,
+                        active ? activeBrush : done ? doneBrush : normalBrush, center, true);
                 }
             }
         }

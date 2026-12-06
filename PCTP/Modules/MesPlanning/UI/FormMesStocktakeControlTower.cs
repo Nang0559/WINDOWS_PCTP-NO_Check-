@@ -77,7 +77,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _cards.CardClicked += (s, e) => ApplyFilter();
 
             _grid.Dock = DockStyle.Fill;
-            _grid.View.DoubleClick += (s, e) => OpenFlowConsole();
+            _grid.View.DoubleClick += (s, e) => { if (_grid.IsOverDataRow()) OpenFlowConsole(); };
             _grid.View.RowStyle += (s, e) =>
             {
                 if (e.RowHandle < 0 || e.RowHandle == _grid.View.FocusedRowHandle) return;

@@ -117,7 +117,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _grid.Dock = DockStyle.Fill;
             _grid.View.RowStyle += View_RowStyle;
             _grid.View.CustomUnboundColumnData += View_CustomUnboundColumnData;
-            _grid.View.DoubleClick += (s, e) => OpenComponentConsole();
+            _grid.View.DoubleClick += (s, e) => { if (_grid.IsOverDataRow()) OpenComponentConsole(); };
 
             var gridHost = new Panel { Dock = DockStyle.Fill };
             var filterBar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 4) };
