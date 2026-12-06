@@ -1167,6 +1167,14 @@ BEGIN
  END CATCH
 END;
 GO
+/* Chỉ ghi sổ khi các đối tượng ứng dụng đọc đã thật sự có; batch nào lỗi phía trên thì KHÔNG được ghi "206" (trước đây vẫn ghi, ứng dụng tưởng đã cài). */
+IF COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'IsFrozen') IS NULL OR COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'FrozenAtUtc') IS NULL
+   OR COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'FrozenBy') IS NULL OR COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'RecountRequiredLineCount') IS NULL
+   OR COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'ReasonMissingLineCount') IS NULL
+   OR OBJECT_ID(N'MES.vw_FVN_StocktakeLineControl',N'V') IS NULL OR OBJECT_ID(N'MES.fn_FVN_StocktakePolicy',N'IF') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_Stocktake_Freeze',N'P') IS NULL OR OBJECT_ID(N'MES.usp_FVN_Stocktake_SetPolicy',N'P') IS NULL
+ THROW 58499,N'Migration 206 CHƯA hoàn tất: có batch phía trên bị lỗi (xem lỗi đỏ đầu tiên trong Messages). Không ghi sổ 206. Sửa lỗi rồi chạy lại script (chạy lại an toàn).',1;
+GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='206')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('206',N'MES stocktake controls: warehouse freeze, SQL-side permission, variance policy, Excel import');

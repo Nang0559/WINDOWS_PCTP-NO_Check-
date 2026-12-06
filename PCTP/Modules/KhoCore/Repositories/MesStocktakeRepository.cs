@@ -28,14 +28,32 @@ namespace PCTP.Modules.KhoCore.Repositories
         {
             try
             {
+                // Không tin riêng sổ MES.FVN_SchemaMigration: script 206 nhiều batch (GO) và từng ghi sổ dù batch ALTER VIEW phía trước đã lỗi.
+                // Nên kiểm cả đối tượng / cột mà ứng dụng thật sự đọc.
                 DataTable table = Fill(@"
 SELECT CASE WHEN OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THEN 0
-            WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion=@v) THEN 1 ELSE 0 END AS Ready;",
+            WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion=@v) THEN 1 ELSE 0 END AS Ledger,
+       CASE WHEN COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'IsFrozen') IS NOT NULL
+             AND COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'FrozenAtUtc') IS NOT NULL
+             AND COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'FrozenBy') IS NOT NULL
+             AND COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'RecountRequiredLineCount') IS NOT NULL
+             AND COL_LENGTH(N'MES.vw_FVN_StocktakeSummary',N'ReasonMissingLineCount') IS NOT NULL
+             AND OBJECT_ID(N'MES.vw_FVN_StocktakeLineControl',N'V') IS NOT NULL
+             AND OBJECT_ID(N'MES.vw_FVN_StocktakeLineDrift',N'V') IS NOT NULL
+             AND OBJECT_ID(N'MES.fn_FVN_StocktakePolicy',N'IF') IS NOT NULL
+             AND COL_LENGTH(N'MES.FVN_StocktakeLine',N'VarianceReason') IS NOT NULL THEN 1 ELSE 0 END AS Objects;",
                     p => p.Add("@v", SqlDbType.VarChar, 10).Value = RequiredMigration);
-                bool ready = table.Rows.Count > 0 && Convert.ToInt32(table.Rows[0]["Ready"]) == 1;
-                reason = ready ? null : "Chưa cài migration " + RequiredMigration + " (SQL/FVN_PCTP/05_MES/Migrations/206_MES_StocktakeControls.sql) trong FVN_PCTP. " +
-                    "Cài 204 → 205 → 206 theo thứ tự trên CSDL trước khi dùng bản ứng dụng này.";
-                return ready;
+                bool ledger = table.Rows.Count > 0 && Convert.ToInt32(table.Rows[0]["Ledger"]) == 1;
+                bool objects = table.Rows.Count > 0 && Convert.ToInt32(table.Rows[0]["Objects"]) == 1;
+                if (ledger && objects) { reason = null; return true; }
+
+                reason = ledger
+                    ? "Sổ migration ghi đã cài " + RequiredMigration + " nhưng view MES.vw_FVN_StocktakeSummary / vw_FVN_StocktakeLineControl / fn_FVN_StocktakePolicy " +
+                      "vẫn thiếu cột hoặc đối tượng (có batch trong script lỗi giữa chừng). Chạy lại 206_MES_StocktakeControls.sql bằng sqlcmd -b (dừng ở lỗi đầu tiên) " +
+                      "hoặc xem tab Messages trong SSMS, rồi chạy Diagnostics/206_StocktakeControlsVerify.sql để kiểm."
+                    : "Chưa cài migration " + RequiredMigration + " (SQL/FVN_PCTP/05_MES/Migrations/206_MES_StocktakeControls.sql) trong FVN_PCTP. " +
+                      "Cài 204 → 205 → 206 theo thứ tự trên CSDL trước khi dùng bản ứng dụng này.";
+                return false;
             }
             catch (Exception ex)
             {
