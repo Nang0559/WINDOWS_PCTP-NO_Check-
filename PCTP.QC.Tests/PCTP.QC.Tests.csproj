@@ -25,6 +25,12 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/206_MES_StocktakeControls.sql" Link="206_MES_StocktakeControls.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/UI/FormMesStocktake.cs" Link="FormMesStocktake.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Repositories/MesStocktakeRepository.cs" Link="MesStocktakeRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/207_MES_StocktakeAddedLineRecountExempt.sql" Link="207_MES_StocktakeAddedLineRecountExempt.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/207_ROLLBACK.sql" Link="207_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/StocktakeFlowService.cs" Link="StocktakeFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeControlTower.cs" Link="FormMesStocktakeControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeFlowConsole.cs" Link="FormMesStocktakeFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/MesStocktakeFlowMapControl.cs" Link="MesStocktakeFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="FormChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/196_MES_WarehouseComponentVoucher.sql" Link="196_MES_WarehouseComponentVoucher.sql" CopyToOutputDirectory="PreserveNewest" />

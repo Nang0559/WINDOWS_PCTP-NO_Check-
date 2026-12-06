@@ -17,6 +17,33 @@ namespace PCTP.Modules.KhoCore.Repositories
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
+        /// <summary>Migration tối thiểu để màn hình chạy: <see cref="ListLines"/> đọc MES.vw_FVN_StocktakeLineControl và cột VarianceReason (migration 206).</summary>
+        public const string RequiredMigration = "206";
+
+        /// <summary>
+        /// Kiểm tra migration <see cref="RequiredMigration"/> đã cài. Trả false (kèm lý do) thay vì để lỗi SQL "Invalid object / column name" nổ ra lúc nạp dòng.
+        /// Không kiểm được (mất kết nối...) cũng trả false với lý do tương ứng.
+        /// </summary>
+        public bool IsSchemaReady(out string reason)
+        {
+            try
+            {
+                DataTable table = Fill(@"
+SELECT CASE WHEN OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THEN 0
+            WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion=@v) THEN 1 ELSE 0 END AS Ready;",
+                    p => p.Add("@v", SqlDbType.VarChar, 10).Value = RequiredMigration);
+                bool ready = table.Rows.Count > 0 && Convert.ToInt32(table.Rows[0]["Ready"]) == 1;
+                reason = ready ? null : "Chưa cài migration " + RequiredMigration + " (SQL/FVN_PCTP/05_MES/Migrations/206_MES_StocktakeControls.sql) trong FVN_PCTP. " +
+                    "Cài 204 → 205 → 206 theo thứ tự trên CSDL trước khi dùng bản ứng dụng này.";
+                return ready;
+            }
+            catch (Exception ex)
+            {
+                reason = "Không kiểm tra được phiên bản CSDL kiểm kê: " + ex.GetBaseException().Message;
+                return false;
+            }
+        }
+
         public DataTable List(string siteCode, string areaCode, int? warehouseId)
         {
             return Fill(@"
@@ -308,6 +335,13 @@ ORDER BY e.StocktakeEventId;",
                 p.Add("@area", SqlDbType.VarChar, 8).Value = areaCode;
             });
             return table.Rows.Count == 0 ? null : table.Rows[0];
+        }
+
+        /// <summary>Chính sách có bắt buộc đóng kho trước khi đếm / nộp / duyệt không. Không đọc được thì coi là có (khớp mặc định SQL).</summary>
+        public bool RequiresFreeze(string siteCode, string areaCode)
+        {
+            DataRow row = GetPolicy(siteCode, areaCode);
+            return row == null || !row.Table.Columns.Contains("RequireFreeze") || row["RequireFreeze"] == DBNull.Value || Convert.ToBoolean(row["RequireFreeze"]);
         }
 
         private static int ToInt(object value)

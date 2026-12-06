@@ -523,6 +523,16 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\FgFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\StocktakeFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeControlTower.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeFlowConsole.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\MesStocktakeFlowMapControl.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgControlTower.cs">
       <SubType>Form</SubType>
     </Compile>

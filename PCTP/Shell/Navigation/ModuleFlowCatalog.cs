@@ -88,7 +88,11 @@ namespace PCTP.Shell.Navigation
                     new FlowLane("Giám sát & truy xuất",
                         new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
                         new FlowStage("menuMesComponentConsole", "Điều hành linh kiện", "Màn hình nghiệp vụ kho linh kiện"),
-                        new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất"))),
+                        new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất")),
+                    new FlowLane("Kiểm kê kho",
+                        new FlowStage("menuMesStocktake", "Kiểm kê kho MES", "PART / WIP / FG: đóng kho, đếm, duyệt, ghi sổ"),
+                        new FlowStage("menuMesStocktakeFlow", "Control Tower", "Dòng chảy kiểm kê (chỉ đọc)"),
+                        new FlowStage("menuMesStocktakeFlowConsole", "Luồng dữ liệu kiểm kê", "Sơ đồ quy trình kiểm kê"))),
 
                 [SanXuat] = new ModuleFlowDefinition(SanXuat,
                     "Sản xuất",

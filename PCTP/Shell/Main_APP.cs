@@ -603,6 +603,11 @@ namespace PCTP
             // Kiểm kê dùng chung cho PART / WIP / FG; quyền VIEW + data scope AREA được kiểm tra lại trong form.
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",
                 "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktake());
+            // Giám sát chỉ đọc luồng kiểm kê (cùng quyền xem + phạm vi Area / kho với màn Kiểm kê); không có đường ghi.
+            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktakeFlow", "MES Control Tower - Dòng chảy kiểm kê kho",
+                "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktakeControlTower());
+            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesStocktakeFlowConsole", "Quản lý luồng dữ liệu kiểm kê",
+                "WAREHOUSE.STOCK_VIEW", () => new FormMesStocktakeFlowConsole());
 
             var bomItem = new AccordionControlElement
             {

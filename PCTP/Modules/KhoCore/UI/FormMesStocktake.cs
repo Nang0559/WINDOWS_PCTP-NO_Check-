@@ -60,7 +60,18 @@ namespace PCTP.Modules.KhoCore.UI
             WindowState = FormWindowState.Maximized;
             MinimumSize = new Size(1100, 680);
             BuildUi();
-            Load += (s, e) => { _area.SelectedIndex = 0; };
+            Load += (s, e) =>
+            {
+                // Bản ứng dụng này đọc cột / view của migration 206: chặn sớm với thông báo rõ thay vì lỗi SQL khi nạp dòng.
+                string reason;
+                if (!_repository.IsSchemaReady(out reason))
+                {
+                    MessageBox.Show(this, reason, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
+                _area.SelectedIndex = 0;
+            };
         }
 
         private void BuildUi()
@@ -245,7 +256,13 @@ namespace PCTP.Modules.KhoCore.UI
             var row = _headerView.GetFocusedDataRow();
             if (row == null) { _selectedId = 0; _lines.DataSource = null; return; }
             _selectedId = Convert.ToInt64(row["StocktakeId"]);
-            try { _lines.DataSource = _repository.ListLines(_selectedId); ApplyBlindMode(); }
+            try
+            {
+                _lines.DataSource = _repository.ListLines(_selectedId);
+                ApplyBlindMode();
+                string notice = FreezeNotice("đếm");
+                if (notice != null) SetStatus("⚠ " + notice);
+            }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
 
@@ -332,6 +349,16 @@ namespace PCTP.Modules.KhoCore.UI
         /// </summary>
         private void DemandStocktakeScope(string action, string functionCode = StockAdjust)
         {
+            try { DemandStocktakeScopeCore(action, functionCode); }
+            catch (UnauthorizedAccessException ex) when (!string.Equals(functionCode, StockAdjust, StringComparison.OrdinalIgnoreCase))
+            {
+                // Quyền của 3 chức năng mới (STOCKTAKE_FREEZE / _UPLOAD / _POLICY) nạp vào phiên lúc ĐĂNG NHẬP: quyền vừa cấp chưa có hiệu lực cho tới khi đăng nhập lại.
+                throw new UnauthorizedAccessException(ex.Message + " Nếu quyền này vừa được cấp, hãy đăng xuất rồi đăng nhập lại để nhận quyền mới.", ex);
+            }
+        }
+
+        private void DemandStocktakeScopeCore(string action, string functionCode)
+        {
             bool own = string.Equals(functionCode, StockAdjust, StringComparison.OrdinalIgnoreCase);
             // Chức năng mới (đóng/mở kho, upload) kiểm quyền ở chính chức năng đó; phạm vi Area/Kho luôn lấy theo WAREHOUSE.STOCK_ADJUST (khớp phía SQL).
             if (own) AuthorizationGuard.DemandActionAndScope(StockAdjust, action, "AREA", AreaCode, _siteCode);
@@ -347,6 +374,34 @@ namespace PCTP.Modules.KhoCore.UI
                 throw new UnauthorizedAccessException("Đợt kiểm kê toàn Area không thuộc phạm vi kho được cấp cho tài khoản này.");
             if (own) AuthorizationGuard.DemandActionAndScope(StockAdjust, action, "WAREHOUSE", Convert.ToString(warehouse), _siteCode);
             else AuthorizationGuard.DemandScope(StockAdjust, "WAREHOUSE", Convert.ToString(warehouse), _siteCode);
+        }
+
+        /// <summary>
+        /// SQL từ chối đếm / thêm dòng / nhập Excel / xác nhận khớp / nộp / duyệt khi chính sách RequireFreeze=1 mà đợt chưa đóng kho (lỗi 58504).
+        /// Người đếm thường chỉ có quyền EDIT nên không tự đóng kho được: quy trình là người duyệt (có WAREHOUSE.STOCKTAKE_FREEZE / CONFIRM) đóng kho trước, rồi mới đếm.
+        /// Kiểm trước ở đây để báo đúng việc cần làm; SQL vẫn là nơi chặn thật.
+        /// </summary>
+        private void DemandWarehouseFrozen(string doing)
+        {
+            string notice = FreezeNotice(doing);
+            if (notice != null) throw new InvalidOperationException(notice);
+        }
+
+        private string FreezeNotice(string doing)
+        {
+            DataRow header = _headerView.GetFocusedDataRow();
+            if (header == null || _selectedId <= 0 || SelectedIsFrozen()) return null;
+            string status = header.Table.Columns.Contains("Status") ? Convert.ToString(header["Status"]) : string.Empty;
+            if (status != "COUNTING" && status != "REJECTED" && status != "SUBMITTED" && status != "APPROVED") return null;
+            bool require;
+            try { require = _repository.RequiresFreeze(_siteCode, AreaCode); }
+            catch (Exception) { return null; }   // không đọc được chính sách: để SQL quyết định
+            if (!require) return null;
+            var session = UserSession.Current;
+            bool canFreeze = session != null && session.HasPermission(FreezeFunction, "CONFIRM");
+            return canFreeze
+                ? "Kho chưa đóng. Bấm \"Đóng kho (khoá GD)\" trước khi " + doing + "."
+                : "Kho chưa đóng và tài khoản này không có quyền đóng kho (" + FreezeFunction + " / CONFIRM). Nhờ người duyệt có quyền đó đóng kho trước, rồi mới " + doing + ".";
         }
 
         private int? SelectedWarehouseId
@@ -378,6 +433,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("EDIT");
+                DemandWarehouseFrozen("đếm");
                 var row = _lineView.GetFocusedDataRow();
                 if (_selectedId <= 0 || row == null) throw new InvalidOperationException("Chọn một dòng LOT cần kiểm đếm.");
                 if (_countedQty.EditValue == null || _countedQty.EditValue == DBNull.Value)
@@ -398,6 +454,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("EDIT");
+                DemandWarehouseFrozen("nộp kiểm kê");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 _repository.Submit(_selectedId, _actor);
                 LoadHeaders();
@@ -411,6 +468,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("APPROVE");
+                DemandWarehouseFrozen("duyệt & ghi sổ");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 if (MessageBox.Show("Duyệt và ghi toàn bộ chênh lệch vào MES Inventory Ledger? Thao tác không thể huỷ.",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
@@ -484,6 +542,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("EDIT");
+                DemandWarehouseFrozen("thêm dòng");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 var location = new TextEdit(); var part = new TextEdit(); var lot = new TextEdit();
                 var state = new ComboBoxEdit(); var qty = new SpinEdit(); var note = new TextEdit();
@@ -615,19 +674,33 @@ namespace PCTP.Modules.KhoCore.UI
             if (row == null) return;
             decimal reserved = row["CurrentReservedQty"] == DBNull.Value ? 0m : Convert.ToDecimal(row["CurrentReservedQty"]);
             bool counted = row["CountedQty"] != DBNull.Value;
+            Color color;
             if (row["DriftQty"] != DBNull.Value && Convert.ToDecimal(row["DriftQty"]) != 0m)
-                e.Appearance.BackColor = Color.FromArgb(255, 235, 156);           // tồn MES đã đổi sau snapshot → cần đồng bộ & đếm lại
+                color = Color.FromArgb(255, 235, 156);           // tồn MES đã đổi sau snapshot → cần đồng bộ & đếm lại
             else if (row.Table.Columns.Contains("RecountRequired") && row["RecountRequired"] != DBNull.Value && Convert.ToBoolean(row["RecountRequired"]))
-                e.Appearance.BackColor = Color.FromArgb(248, 203, 173);           // lệch vượt ngưỡng: người khác phải đếm lại (không lộ số khi đếm mù)
+                color = Color.FromArgb(248, 203, 173);           // lệch vượt ngưỡng: người khác phải đếm lại (không lộ số khi đếm mù)
             else if (!IsBlind && counted && Convert.ToDecimal(row["CountedQty"]) < reserved)
-                e.Appearance.BackColor = Color.FromArgb(255, 199, 206);           // đếm thấp hơn lượng reserve
+                color = Color.FromArgb(255, 199, 206);           // đếm thấp hơn lượng reserve
             else if (!IsBlind && counted && row["VarianceQty"] != DBNull.Value && Convert.ToDecimal(row["VarianceQty"]) != 0m)
-                e.Appearance.BackColor = Color.FromArgb(252, 228, 214);           // có chênh lệch
+                color = Color.FromArgb(252, 228, 214);           // có chênh lệch
             else if (row["IsUnexpected"] != DBNull.Value && Convert.ToBoolean(row["IsUnexpected"]))
-                e.Appearance.BackColor = Color.FromArgb(221, 235, 247);           // dòng ngoài snapshot
+                color = Color.FromArgb(221, 235, 247);           // dòng ngoài snapshot
             else return;
+            // HighPriority ép màu trạng thái lên cả dòng đang chọn nên che mất nền chọn (chọn nhiều dòng cho "Xác nhận khớp" / "Ghi lý do" không thấy dòng nào được chọn).
+            // Dòng được chọn: trộn màu trạng thái với màu chọn để vẫn nhận ra cả hai.
+            if (_lineView.IsRowSelected(e.RowHandle)) color = Blend(color, SelectedRowColor, 0.55);
+            e.Appearance.BackColor = color;
             e.Appearance.ForeColor = Color.Black;
             e.HighPriority = true;
+        }
+
+        private static readonly Color SelectedRowColor = Color.FromArgb(91, 155, 213);
+
+        /// <summary>Trộn hai màu: <paramref name="weight"/> là tỉ trọng của <paramref name="top"/> (0..1).</summary>
+        private static Color Blend(Color baseColor, Color top, double weight)
+        {
+            Func<int, int, int> mix = (a, b) => (int)Math.Round(a * (1 - weight) + b * weight);
+            return Color.FromArgb(mix(baseColor.R, top.R), mix(baseColor.G, top.G), mix(baseColor.B, top.B));
         }
 
         private string FrozenSummary()
@@ -755,6 +828,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("CREATE", UploadFunction);
+                DemandWarehouseFrozen("nhập số đếm");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 string path;
                 using (var dialog = new OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx" })
@@ -865,6 +939,7 @@ namespace PCTP.Modules.KhoCore.UI
             try
             {
                 DemandStocktakeScope("CONFIRM", UploadFunction);
+                DemandWarehouseFrozen("xác nhận khớp");
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 List<long> ids = all ? new List<long>() : SelectedLineIds();
                 if (!all && ids.Count == 0) throw new InvalidOperationException("Chọn (Ctrl/Shift) các dòng cần xác nhận khớp.");

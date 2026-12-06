@@ -95,3 +95,15 @@ Target database: SQL Server 2016 RTM (13.0.1742.0), compatibility level 130.
 **Blind count compatibility.** The counter only sees that a line needs recounting, never the quantities or the percentage. The reason is entered by the reviewer at the approval step (`usp_FVN_Stocktake_SetVarianceReason`, status SUBMITTED), where the variance is visible; `ApproveAndPost` refuses lines that need a reason and have none (58520). A reason is dropped if the counted quantity changes.
 
 **Operations.** Count sheet print and Excel template (no expected quantity); Excel import through a table-valued parameter with per-row result and all-or-nothing option (`usp_FVN_Stocktake_ImportCounts`, audited in `FVN_StocktakeImportBatch`); bulk "confirm match" for uncounted, non-drifted lines (reviewer permission, because it shows the expected quantity; the confirmer counts as a counter for four-eyes). Imported and confirmed counts go through the same two-pass rule as manual counts.
+
+## 11. Follow-ups (migration 207, screens)
+
+**Added lines and recount.** A line added outside the snapshot has expected 0, so it is 100% off and the default policy forces a recount by another person. Policy flag `ExemptAddedLines` (migration 207, default 0 = strict) exempts `IsUnexpected` lines from the recount only; the reason at approval and four-eyes stay mandatory.
+
+**Rollout order.** Migrations 204 → 205 → 206 (→ 207) before the application build that reads them. The stocktake screen checks migration 206 on open. The three new functions (`STOCKTAKE_FREEZE/UPLOAD/POLICY`) are read at login, so users sign in again after the grants.
+
+**Freeze first, then count.** Counters hold EDIT only and cannot close the warehouse (`STOCKTAKE_FREEZE.CONFIRM`). The approver closes it first; with `RequireFreeze=1` SQL refuses count, add-line, import, confirm-match, submit and approve until then (error 58504). The screen shows what to do and who can do it.
+
+**SQL-side permission limit.** The check proves that the named `@ActorCode` holds the right, not that the caller is that account (one SQL login for the whole application). This is a known, accepted limit, not fixed in code. Closing it needs a per-user SQL identity (or signed, server-issued actor tokens) and is out of scope here; audit rows keep the claimed actor, so treat them as claims, not proof.
+
+**Monitoring screens (read-only).** "MES Control Tower - Dòng chảy kiểm kê kho" (5 stages: 01 close warehouse, 02 counting, 03 review, 04 posted but still frozen, 05 done) and "Quản lý luồng dữ liệu kiểm kê" (6-lane map, same mould as the FG / component consoles). One grid row = one stocktake document from `MES.vw_FVN_StocktakeSummary` plus drift / added-line counts. Permission `WAREHOUSE.STOCK_VIEW` with AREA (and WAREHOUSE) scope, like the stocktake screen. Variance, drift and missing-reason counts are hidden unless the user has `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area (blind count). Open documents and documents whose warehouse is still frozen always show; closed ones only inside the date range. No write path: actions stay in the stocktake screen.
