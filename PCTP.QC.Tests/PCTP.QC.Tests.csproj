@@ -236,6 +236,8 @@
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/LotTraceTimelineBuilder.cs" Link="LotTraceTimelineBuilder.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLifecycleRepository.cs" Link="ComponentLotLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotReconciliationRepository.cs" Link="ComponentLotReconciliationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/DeliveryLotKeyRepository.cs" Link="DeliveryLotKeyRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ProductionOperationRepository.cs" Link="ProductionOperationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/StockHistoryRepository.cs" Link="StockHistoryRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineControl.cs" Link="TraceTimelineControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/DeliveryTraceRepository.cs" Link="DeliveryTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

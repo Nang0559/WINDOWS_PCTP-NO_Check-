@@ -274,6 +274,8 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
         {
             const string sqlPrefix = @"
 SELECT
+    P.SiteCode,
+    P.DeliveryRowId,
     P.STT,
     P.CUA,
     P.TRUYEN,
@@ -396,6 +398,8 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
             return new DeliveryTraceRow
             {
                 DeliveryKey = BuildDeliveryKey(nhaMay, ngayGiao, gioGiao, poNo, stt),
+                SiteCode = row.Table.Columns.Contains("SiteCode") && row["SiteCode"] != DBNull.Value ? Convert.ToString(row["SiteCode"]).Trim() : null,
+                DeliveryRowId = row.Table.Columns.Contains("DeliveryRowId") && row["DeliveryRowId"] != DBNull.Value ? Convert.ToInt64(row["DeliveryRowId"]) : (long?)null,
                 DeliveryStt = stt,
                 Door = DbValueHelper.GetString(row, "CUA"),
                 Conveyor = DbValueHelper.GetString(row, "TRUYEN"),

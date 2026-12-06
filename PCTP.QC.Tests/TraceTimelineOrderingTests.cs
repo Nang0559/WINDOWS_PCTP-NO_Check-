@@ -225,5 +225,38 @@ namespace PCTP.QC.Tests
             Assert.Contains("LotKeyChunk", repo);
             Assert.DoesNotContain("lotKeys.Count <= 50", repo);
         }
+
+        [Fact]
+        public void QrLinkIsMismatchOnlyWhenQrLotIsNotOneOfTheDeliveryLots()
+        {
+            Func<string, string, bool> eq = (a, b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(TraceTimelineOrdering.QrLinkNone, TraceTimelineOrdering.AssessQrLink(null, "L1", new[] { "L1" }, eq));
+            Assert.Equal(TraceTimelineOrdering.QrLinkNone, TraceTimelineOrdering.AssessQrLink("QR", "", new[] { "L1" }, eq));
+            Assert.Equal(TraceTimelineOrdering.QrLinkMatch, TraceTimelineOrdering.AssessQrLink("QR", "l1", new[] { "L0", "L1" }, eq));
+            Assert.Equal(TraceTimelineOrdering.QrLinkMismatch, TraceTimelineOrdering.AssessQrLink("QR", "L9", new[] { "L0", "L1" }, eq));
+        }
+
+        [Fact]
+        public void TraceUsesExactMaterialLotIdAndReadsEachOperation()
+        {
+            string builder = Source("LotTraceTimelineBuilder.source.cs");
+            Assert.Contains("_bomByIdQuery.GetByMaterialLotIdAsync(keyed.SiteCode, keyed.MaterialLotId.Value, ct)", builder);
+            Assert.Contains("TraceTimelineNode.ForOperation(", builder);
+            Assert.Contains("TraceTimelineNode.QrLinkUncertain(", builder);
+
+            string keys = Source("DeliveryLotKeyRepository.source.cs");
+            Assert.Contains("dbo.FVN_LUUPHIEUGIAOHANG_Lot", keys);
+
+            string ops = Source("ProductionOperationRepository.source.cs");
+            Assert.Contains("MES.FVN_ProductionOperationExecution", ops);
+            Assert.Contains("MES.FVN_ProductionOperationTransfer", ops);
+
+            string bom = Source("ComponentBomTraceRepository.source.cs");
+            Assert.Contains("GetByMaterialLotIdAsync(", bom);
+            Assert.Contains("allowed.Contains(site, StringComparer.OrdinalIgnoreCase)", bom);
+
+            string delivery = Source("DeliveryTraceRepository.source.cs");
+            Assert.Contains("P.DeliveryRowId", delivery);
+        }
     }
 }

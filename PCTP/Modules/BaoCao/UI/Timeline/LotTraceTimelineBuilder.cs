@@ -20,14 +20,17 @@ namespace PCTP.Modules.BaoCao.UI
         public static LotTraceTimelineBuilder CreateDefault()
         {
             var delivery = new DeliveryTraceReadService();
+            var bom = new ComponentBomTraceRepository();
             return new LotTraceTimelineBuilder(
                 delivery,
                 delivery,
                 new ProductionLotTraceRepository(),
                 new StockHistoryQueryService(),
-                new ComponentBomTraceRepository(),
+                bom,
                 new ComponentLotLifecycleRepository(),
-                new ComponentLotReconciliationRepository());
+                new ComponentLotReconciliationRepository())
+                // Khóa tra cứu chính xác theo MaterialLotId (migration 095) + công đoạn MES; không có thì quay về khóa theo chuỗi LOT.
+                .WithKeyedSources(new DeliveryLotKeyRepository(), bom, new ProductionOperationRepository());
         }
     }
 
@@ -56,6 +59,10 @@ namespace PCTP.Modules.BaoCao.UI
             public int Total;
             /// <summary>Dòng phân bổ gốc trên phiếu giao (truy vết ngược). Giữ lại để mỗi lần xuất hiện của LOT có số lượng riêng.</summary>
             public DeliveryLotTraceRow Allocation;
+            /// <summary>Khóa chính xác từ FVN_LUUPHIEUGIAOHANG_Lot (chỉ khi RESOLVED); null = tra theo chuỗi LOT như trước.</summary>
+            public long? MaterialLotId;
+            public string SiteCode;
+            public string ResolveStatus;
         }
 
         private readonly IQrTraceQuery _qrQuery;
@@ -65,6 +72,9 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly IComponentBomTraceQuery _bomQuery;
         private readonly IComponentLotLifecycleQuery _lifecycleQuery;
         private readonly IComponentLotReconciliationQuery _reconciliationQuery;
+        private IDeliveryLotKeyQuery _lotKeyQuery;
+        private IComponentBomTraceByIdQuery _bomByIdQuery;
+        private IProductionOperationQuery _operationQuery;
 
         public LotTraceTimelineBuilder(
             IQrTraceQuery qrQuery,
@@ -121,6 +131,48 @@ namespace PCTP.Modules.BaoCao.UI
             _reconciliationQuery = reconciliationQuery;
         }
 
+        /// <summary>
+        /// Nguồn tra cứu theo khóa chính xác: LOT đã resolve MaterialLotId của dòng phiếu giao (migration 095), cây BOM theo MaterialLotId
+        /// và các công đoạn MES. Mỗi nguồn có thể null; thiếu thì builder quay về khóa theo chuỗi LOT.
+        /// </summary>
+        public LotTraceTimelineBuilder WithKeyedSources(
+            IDeliveryLotKeyQuery lotKeyQuery, IComponentBomTraceByIdQuery bomByIdQuery, IProductionOperationQuery operationQuery)
+        {
+            _lotKeyQuery = lotKeyQuery;
+            _bomByIdQuery = bomByIdQuery;
+            _operationQuery = operationQuery;
+            return this;
+        }
+
+        /// <summary>
+        /// Gắn MaterialLotId đã resolve (FVN_LUUPHIEUGIAOHANG_Lot) vào từng LOT của phiếu. Mỗi dòng chi tiết chỉ được dùng một lần;
+        /// khớp theo khóa LOT (và số lượng khi LOT lặp). Không khớp được dòng nào thì để nguyên khóa theo chuỗi LOT.
+        /// </summary>
+        private async Task ApplyResolvedKeysAsync(DeliveryTraceRow row, IList<LotRef> lots, CancellationToken ct)
+        {
+            if (_lotKeyQuery == null || row == null || !row.DeliveryRowId.HasValue || string.IsNullOrWhiteSpace(row.SiteCode)) return;
+            IReadOnlyList<DeliveryLotKeyRow> keys;
+            try { keys = await _lotKeyQuery.GetAsync(row.SiteCode, row.DeliveryRowId.Value, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return; }
+            if (keys == null || keys.Count == 0) return;
+
+            var used = new HashSet<int>();
+            foreach (LotRef lot in lots)
+            {
+                DeliveryLotKeyRow match = keys
+                    .Where(k => !used.Contains(k.LotSeq) && LotCodeHelper.AreLotKeysEquivalent(k.LotNo, lot.LotNo)
+                        && (!lot.Quantity.HasValue || !k.Quantity.HasValue || lot.Quantity.Value == k.Quantity.Value))
+                    .OrderBy(k => k.LotSeq).FirstOrDefault();
+                if (match == null) continue;
+                used.Add(match.LotSeq);
+                lot.SiteCode = row.SiteCode;
+                lot.ResolveStatus = match.ResolveStatus;
+                if (string.Equals(match.ResolveStatus, "RESOLVED", StringComparison.OrdinalIgnoreCase) && match.MaterialLotId.HasValue)
+                    lot.MaterialLotId = match.MaterialLotId;
+            }
+        }
+
         /// <summary>Truy vết ngược: từ 1 dòng giao hàng.</summary>
         public async Task<TraceTimelineResult> BuildForDeliveryAsync(DeliveryTraceRow row, CancellationToken ct)
         {
@@ -137,8 +189,12 @@ namespace PCTP.Modules.BaoCao.UI
                 valid.Add(new LotRef { LotNo = a.LotNo, Quantity = a.Quantity > 0 ? (decimal?)a.Quantity : null, Allocation = a });
             }
             for (int i = 0; i < valid.Count; i++) { valid[i].Index = i + 1; valid[i].Total = valid.Count; }
+            await ApplyResolvedKeysAsync(row, valid, ct);
 
             result.Nodes.Add(TraceTimelineNode.ForDelivery(row, valid.Count));
+            if (TraceTimelineOrdering.AssessQrLink(row.QRCode, row.QrLotNo, valid.Select(x => x.LotNo), LotCodeHelper.AreLotKeysEquivalent)
+                == TraceTimelineOrdering.QrLinkMismatch)
+                result.Nodes.Add(TraceTimelineNode.QrLinkUncertain(row));
             foreach (DeliveryLotTraceRow a in parts.Where(x => !string.IsNullOrWhiteSpace(x.ParseError)))
                 result.Nodes.Add(TraceTimelineNode.InvalidLot(row, a.LotNo, a.ParseError));
 
@@ -155,7 +211,12 @@ namespace PCTP.Modules.BaoCao.UI
                     LotNo = g.First().LotNo,
                     Quantity = TraceTimelineOrdering.SumPositive(g.Select(x => x.Quantity)),
                     Index = g.First().Index,
-                    Total = g.First().Total
+                    Total = g.First().Total,
+                    // Cùng khóa LOT nhưng resolve ra các MaterialLotId khác nhau là bất thường: bỏ khóa, quay về tra theo chuỗi LOT.
+                    MaterialLotId = g.Select(x => x.MaterialLotId).Where(x => x.HasValue).Distinct().Count() == 1
+                        ? g.Select(x => x.MaterialLotId).First(x => x.HasValue) : null,
+                    SiteCode = g.Select(x => x.SiteCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
+                    ResolveStatus = g.Select(x => x.ResolveStatus).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
                 }).ToList();
             await AddLotEvidenceAsync(result.Nodes, distinctLots, row.PartNo, row.QRCode, row.CustomerName, row.DocumentNo, ct);
 
@@ -269,7 +330,7 @@ namespace PCTP.Modules.BaoCao.UI
 
                 DateTime bomTime = (hasStocktp && production[0].ProductionDate.HasValue)
                     ? production[0].ProductionDate.Value : DateTime.MinValue;
-                MesProductionInfo mes = await AddComponentEvidenceAsync(nodes, lot.LotNo, partNo, bomTime, qr, customer, document, ct);
+                MesProductionInfo mes = await AddComponentEvidenceAsync(nodes, lot.LotNo, partNo, bomTime, qr, customer, document, ct, lot);
 
                 // Chỉ báo "Thiếu dữ liệu sản xuất" khi CẢ HAI nguồn (STOCKTP và MES) đều không có LOT.
                 if (!hasStocktp && mes == null)
@@ -446,14 +507,29 @@ namespace PCTP.Modules.BaoCao.UI
         /// </summary>
         private async Task<MesProductionInfo> AddComponentEvidenceAsync(
             List<TraceTimelineNode> nodes, string lotNo, string partNo, DateTime sortTime,
-            string qr, string customer, string document, CancellationToken ct)
+            string qr, string customer, string document, CancellationToken ct, LotRef keyed = null)
         {
             if (_bomQuery == null) return null;
 
             IReadOnlyList<ComponentBomTraceResult> traces;
             try
             {
-                traces = await _bomQuery.GetByFinishedLotAsync(lotNo, partNo, ct);
+                traces = null;
+                // Khóa chính xác: MaterialLotId đã resolve lúc lưu phiếu, không LIKE theo chuỗi LOT (mơ hồ giữa Site / mã hàng / chuẩn 13-20 ký tự).
+                if (keyed != null && keyed.MaterialLotId.HasValue && _bomByIdQuery != null && !string.IsNullOrWhiteSpace(keyed.SiteCode))
+                {
+                    ComponentBomTraceResult exact = await _bomByIdQuery.GetByMaterialLotIdAsync(keyed.SiteCode, keyed.MaterialLotId.Value, ct);
+                    if (exact != null) traces = new List<ComponentBomTraceResult> { exact };
+                }
+                else if (keyed != null && !string.IsNullOrWhiteSpace(keyed.ResolveStatus)
+                    && !string.Equals(keyed.ResolveStatus, "RESOLVED", StringComparison.OrdinalIgnoreCase))
+                {
+                    nodes.Add(TraceTimelineNode.MissingBom(lotNo, partNo, keyed.SiteCode, "LOT phiếu giao chưa resolve sang MES (" + keyed.ResolveStatus + ")",
+                        "Khi lưu phiếu, LOT này không xác định được đúng một MaterialLotId (" + keyed.ResolveStatus +
+                        "). Dưới đây tra theo chuỗi LOT và có thể có nhiều ứng viên; chạy lại MES.usp_FVN_DeliveryLot_Resolve sau khi sửa dữ liệu LOT.", sortTime));
+                }
+                if (traces == null)
+                    traces = await _bomQuery.GetByFinishedLotAsync(lotNo, partNo, ct);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
@@ -475,6 +551,8 @@ namespace PCTP.Modules.BaoCao.UI
                     nodes.Add(TraceTimelineNode.ForMesProduction(lotNo, partNo, t, qr, customer, document));
                     if (mes == null) mes = new MesProductionInfo { At = t.MesProducedAt, Good = t.MesGoodQty, Ng = t.MesNgQty };
                 }
+                if (t.Status != ComponentTraceStatus.Denied)
+                    await AddOperationNodesAsync(nodes, t, finishedLotFallback: lotNo, partFallback: partNo, qr: qr, customer: customer, document: document, ct: ct, sortTime: sortTime);
 
                 // Mốc sản xuất dùng để xếp linh kiện: STOCKTP nếu có, nếu không thì MES, cuối cùng mới là MinValue.
                 DateTime prodTime = sortTime != DateTime.MinValue ? sortTime : (t.MesProducedAt ?? DateTime.MinValue);
@@ -501,6 +579,28 @@ namespace PCTP.Modules.BaoCao.UI
                 }
             }
             return mes;
+        }
+
+        /// <summary>Từng công đoạn của LOT (FVN_ProductionOperationExecution) theo MaterialLotId của kết quả BOM. LOT không có routing thì không thêm gì.</summary>
+        private async Task AddOperationNodesAsync(
+            List<TraceTimelineNode> nodes, ComponentBomTraceResult t, string finishedLotFallback, string partFallback,
+            string qr, string customer, string document, CancellationToken ct, DateTime sortTime)
+        {
+            if (_operationQuery == null || t.FinishedMaterialLotId <= 0) return;
+            string lot = string.IsNullOrWhiteSpace(t.FinishedLotNo) ? finishedLotFallback : t.FinishedLotNo;
+            string part = string.IsNullOrWhiteSpace(t.FinishedPartNo) ? partFallback : t.FinishedPartNo;
+            try
+            {
+                IReadOnlyList<ProductionOperationRow> ops = await _operationQuery.GetAsync(t.SiteCode, t.FinishedMaterialLotId, ct);
+                foreach (ProductionOperationRow op in (ops ?? new List<ProductionOperationRow>()).Where(x => x != null))
+                    nodes.Add(TraceTimelineNode.ForOperation(lot, part, t.SiteCode, op, qr, customer, document));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                nodes.Add(TraceTimelineNode.MissingBom(lot, part, t.SiteCode, "Không đọc được công đoạn sản xuất",
+                    "Lỗi truy vấn MES.FVN_ProductionOperationExecution: " + ex.Message, sortTime));
+            }
         }
 
         private async Task AddBomTreeAsync(

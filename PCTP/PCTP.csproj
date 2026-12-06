@@ -359,6 +359,8 @@
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentBomTraceRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotLifecycleRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotReconciliationRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DeliveryLotKeyRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ProductionOperationRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\CurrentStockRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DeliveryTraceRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DefectTicketHistoryReader.cs" />

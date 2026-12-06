@@ -93,6 +93,24 @@ namespace PCTP.Modules.BaoCao.UI
             return produced.Value - (delivered ?? 0m) + returned - scrapped;
         }
 
+        public const string QrLinkNone = "NONE";
+        public const string QrLinkMatch = "MATCH";
+        public const string QrLinkMismatch = "MISMATCH";
+
+        /// <summary>
+        /// Đánh giá mối ghép QR ↔ dòng phiếu giao. LUUDOCQRCODE không có khóa tới phiếu giao: nó được ghép theo nhà máy + mã hàng +
+        /// ngày + cửa/giờ nên có thể ghép nhầm. Kiểm chứng duy nhất có được: LOT trên QR (LOTFCC) có nằm trong các LOT của phiếu không.
+        /// NONE = không có QR hoặc QR không ghi LOT (không kiểm chứng được); MATCH; MISMATCH = QR ghi LOT không thuộc phiếu.
+        /// </summary>
+        public static string AssessQrLink(string qrCode, string qrLotNo, IEnumerable<string> deliveryLots, Func<string, string, bool> equivalent)
+        {
+            if (string.IsNullOrWhiteSpace(qrCode) || string.IsNullOrWhiteSpace(qrLotNo) || equivalent == null) return QrLinkNone;
+            if (deliveryLots != null)
+                foreach (string lot in deliveryLots)
+                    if (!string.IsNullOrWhiteSpace(lot) && equivalent(qrLotNo, lot)) return QrLinkMatch;
+            return QrLinkMismatch;
+        }
+
         /// <summary>
         /// Tổng các số lượng dương; null nếu không có số lượng nào. Dùng khi cùng một LOT xuất hiện nhiều lần
         /// trong LOT ghép (LOT1-5,LOT1-3 = 8) để cảnh báo thiếu dữ liệu không hiện sai số lượng của dòng đầu.

@@ -453,6 +453,63 @@ namespace PCTP.Modules.BaoCao.UI
             };
         }
 
+        /// <summary>Một lần thực hiện công đoạn của LOT (MES.FVN_ProductionOperationExecution), kèm bàn giao sang công đoạn kế.</summary>
+        public static TraceTimelineNode ForOperation(string lotNo, string partNo, string siteCode, ProductionOperationRow op,
+            string qr, string customer, string document)
+        {
+            string transfer = string.IsNullOrEmpty(op.TransferStatus)
+                ? (op.IsFinalOutput ? "công đoạn cuối" : "chưa bàn giao")
+                : op.TransferStatus + (op.TransferMode.Length > 0 ? "/" + op.TransferMode : string.Empty)
+                    + (op.TransferQty.HasValue ? " " + Qty(op.TransferReceivedQty ?? 0m) + "/" + Qty(op.TransferQty) : string.Empty);
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Production,
+                Title = "Công đoạn " + op.OperationNo + (op.OperationName.Length > 0 ? " - " + op.OperationName : string.Empty),
+                EventType = "PRODUCTION_OPERATION",
+                EventTime = op.CompletedAt,
+                LotNo = lotNo,
+                PartNo = partNo,
+                Quantity = op.GoodQty,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = document,
+                UserName = op.OperatorCode,
+                SourceName = "MES.FVN_ProductionOperationExecution",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | ExecutionId=" + op.OperationExecutionId,
+                EvidenceStatus = "Có bản ghi công đoạn MES",
+                Subtitle = "Bước " + op.SequenceNo + " | Vào: " + Qty(op.InputQty) + " | Đạt: " + Qty(op.GoodQty) + " | NG: " + Qty(op.NgQty)
+                    + " | Bàn giao: " + transfer,
+                Note = (op.StartedAt.HasValue ? "Bắt đầu " + op.StartedAt.Value.ToString("dd/MM/yyyy HH:mm") + ". " : string.Empty)
+                    + (string.IsNullOrWhiteSpace(op.Remarks) ? string.Empty : "Ghi chú: " + op.Remarks),
+                SortTime = op.CompletedAt,
+                SortOrder = 5,
+                GroupLot = lotNo
+            };
+        }
+
+        /// <summary>QR được ghép vào phiếu giao bằng heuristic (không có khóa) và LOT trên QR không thuộc phiếu: có thể ghép nhầm.</summary>
+        public static TraceTimelineNode QrLinkUncertain(DeliveryTraceRow row)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.Missing,
+                Title = "QR có thể ghép nhầm phiếu",
+                EventType = "QR_LINK_UNCERTAIN",
+                EventTime = row.QrScanDate,
+                QrCode = row.QRCode,
+                CustomerName = row.CustomerName,
+                DocumentNo = row.DocumentNo,
+                SourceName = "dbo.LUUDOCQRCODE ↔ dbo.FVN_LUUPHIEUGIAOHANG",
+                SourceKey = "QR=" + ValueOrDash(row.QRCode),
+                EvidenceStatus = "LOT trên QR không nằm trong LOT của phiếu",
+                Subtitle = "LOT trên QR: " + ValueOrDash(row.QrLotNo) + " | LOT phiếu: " + ValueOrDash(row.LotNoRaw),
+                Note = "LUUDOCQRCODE không có khóa tới phiếu giao; QR được ghép theo nhà máy + mã hàng + ngày + cửa/giờ nên có thể trúng nhầm dòng. " +
+                    "Số lượng, LOT và vòng đời bên dưới vẫn lấy theo LOT của PHIẾU, không theo QR.",
+                SortTime = row.QrScanDate ?? DateTime.MinValue,
+                SortOrder = 1
+            };
+        }
+
         /// <summary>Cảnh báo STOCKTP và MES lệch ngày hoặc số lượng sản xuất của cùng một LOT.</summary>
         public static TraceTimelineNode ProductionMismatch(string lotNo, string partNo, string detail, DateTime sortTime)
         {

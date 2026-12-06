@@ -110,6 +110,13 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             string lotNo, string partNo, CancellationToken cancellationToken);
     }
 
+    /// <summary>Tra cứu cây BOM theo khóa chính xác MaterialLotId (không theo chuỗi LOT).</summary>
+    public interface IComponentBomTraceByIdQuery
+    {
+        Task<ComponentBomTraceResult> GetByMaterialLotIdAsync(
+            string siteCode, long materialLotId, CancellationToken cancellationToken);
+    }
+
     /// <summary>Quyền xem LOT linh kiện: cùng chức năng và phạm vi Site với màn hình Truy xuất linh kiện.</summary>
     public static class ComponentTraceAccess
     {
@@ -129,7 +136,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     /// và MES.FVN_MaterialExecutionEvent (thời điểm / người tiêu hao). Cây BOM nhiều cấp: LOT linh kiện là bán thành phẩm sẽ được
     /// mở tiếp xuống các linh kiện của nó.
     /// </summary>
-    public sealed class ComponentBomTraceRepository : SqlRepositoryBase, IComponentBomTraceQuery
+    public sealed class ComponentBomTraceRepository : SqlRepositoryBase, IComponentBomTraceQuery, IComponentBomTraceByIdQuery
     {
         private const int MaxBomLevels = 8;
 
@@ -216,6 +223,54 @@ ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
             }
 
             return Task.FromResult<IReadOnlyList<ComponentBomTraceResult>>(results);
+        }
+
+        public Task<ComponentBomTraceResult> GetByMaterialLotIdAsync(
+            string siteCode, long materialLotId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(siteCode) || materialLotId <= 0)
+                return Task.FromResult<ComponentBomTraceResult>(null);
+
+            string site = siteCode.Trim();
+            DataTable finished = LoadData(@"
+SELECT ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT,
+       pl.ProducedAtUtc, pl.GoodQty AS MesGoodQty, pl.NgQty AS MesNgQty, po.OrderNo AS MesOrderNo
+FROM MES.FVN_MaterialLot ml
+LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+LEFT JOIN MES.FVN_ProductionOrder po ON po.ProductionOrderId = pl.ProductionOrderId
+WHERE ml.SiteCode = @Site AND ml.MaterialLotId = @Id",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = site },
+                new SqlParameter("@Id", SqlDbType.BigInt) { Value = materialLotId });
+            if (finished.Rows.Count == 0)
+                return Task.FromResult<ComponentBomTraceResult>(null);
+
+            DataRow f = finished.Rows[0];
+            var result = new ComponentBomTraceResult
+            {
+                SiteCode = site,
+                FinishedLotNo = Str(f, "LOT"),
+                FinishedPartNo = Str(f, "PART"),
+                FinishedMaterialLotId = materialLotId,
+                MesProducedAt = f["ProducedAtUtc"] == DBNull.Value
+                    ? (DateTime?)null
+                    : DateTime.SpecifyKind(Convert.ToDateTime(f["ProducedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                MesGoodQty = f["MesGoodQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesGoodQty"]),
+                MesNgQty = f["MesNgQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesNgQty"]),
+                MesOrderNo = Str(f, "MesOrderNo")
+            };
+
+            IReadOnlyList<string> allowed = _allowedSites() ?? new string[0];
+            if (!allowed.Contains(site, StringComparer.OrdinalIgnoreCase))
+                result.Status = ComponentTraceStatus.Denied;
+            else
+            {
+                LoadTree(result, site, materialLotId, cancellationToken);
+                DetectTruncation(result, site);
+                LoadGaps(result, site, materialLotId);
+                result.Status = result.Rows.Count > 0 ? ComponentTraceStatus.Found : ComponentTraceStatus.NoConsumption;
+            }
+            return Task.FromResult(result);
         }
 
         /// <summary>
