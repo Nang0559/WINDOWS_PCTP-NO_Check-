@@ -214,6 +214,8 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             _taskGrid.View.DoubleClick += (s, e) =>
             {
+                // Chỉ khi double-click đúng dòng dữ liệu: header / dòng lọc / mép cột / vùng trống không được chọn kế hoạch hay mở Timeline.
+                if (!_taskGrid.IsOverDataRow()) return;
                 if (_selectionMode) SelectCurrentFirmPlan();
                 else OpenSelectedTimeline();
             };
