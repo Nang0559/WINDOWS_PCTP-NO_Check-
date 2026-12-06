@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using OfficeOpenXml;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
@@ -39,8 +40,12 @@ namespace PCTP.Modules.KhoCore.UI
 
         // Đếm mù: người đếm không được thấy tồn hệ thống / chênh lệch (docs/WMS_STOCKTAKE_DESIGN.md §7.3).
         private static readonly string[] BlindLineColumns =
-            { "ExpectedQty", "ReservedQty", "VarianceQty", "CurrentOnHandQty", "DriftQty", "CurrentReservedQty" };
-        private static readonly string[] BlindHeaderColumns = { "VarianceLineCount" };
+            { "ExpectedQty", "ReservedQty", "VarianceQty", "CurrentOnHandQty", "DriftQty", "CurrentReservedQty",
+              "VariancePct", "ReasonRequired", "ReasonMissing", "VarianceReason" };
+        private static readonly string[] BlindHeaderColumns = { "VarianceLineCount", "ReasonMissingLineCount" };
+        private const string StockAdjust = "WAREHOUSE.STOCK_ADJUST";
+        private const string FreezeFunction = "WAREHOUSE.STOCKTAKE_FREEZE";
+        private const string UploadFunction = "WAREHOUSE.STOCKTAKE_UPLOAD";
 
         public FormMesStocktake() : this(new MesStocktakeRepository(), AppSettingsSiteContext.Default.SiteCode) { }
 
@@ -106,9 +111,10 @@ namespace PCTP.Modules.KhoCore.UI
 
             ConfigureGrid(_lines, _lineView);
             _lineView.OptionsBehavior.Editable = false;
+            _lineView.OptionsSelection.MultiSelect = true;   // chọn nhiều dòng cho "Xác nhận khớp" / "Ghi lý do"
             root.Controls.Add(_lines, 0, 2);
 
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 92, WrapContents = true, Padding = new Padding(8, 5, 0, 0) };
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 140, WrapContents = true, Padding = new Padding(8, 5, 0, 0) };
             _countedQty.Properties.IsFloatValue = true;
             _countedQty.Properties.Mask.EditMask = "n3";
             _countedQty.Properties.MinValue = 0;
@@ -135,6 +141,14 @@ namespace PCTP.Modules.KhoCore.UI
             AddAction(bottom, "Huỷ", CancelStocktake);
             AddAction(bottom, "Lịch sử", ShowHistory);
             AddAction(bottom, "Xuất Excel", ExportLines);
+            AddAction(bottom, "Đóng kho (khoá GD)", FreezeWarehouse, 130);
+            AddAction(bottom, "Mở kho", UnfreezeWarehouse, 80);
+            AddAction(bottom, "In phiếu kiểm", PrintCountSheet, 100);
+            AddAction(bottom, "Xuất phiếu Excel", ExportCountSheet, 120);
+            AddAction(bottom, "Nhập số đếm Excel", ImportCountsFromExcel, 130);
+            AddAction(bottom, "Xác nhận khớp (dòng chọn)", ConfirmMatchSelected, 170);
+            AddAction(bottom, "Xác nhận khớp tất cả chưa đếm", ConfirmMatchAll, 190);
+            AddAction(bottom, "Ghi lý do lệch (dòng chọn)", SetReasonSelected, 170);
             Controls.Add(bottom);
             bottom.BringToFront();
 
@@ -221,7 +235,7 @@ namespace PCTP.Modules.KhoCore.UI
                 _headers.DataSource = _repository.List(_siteCode, AreaCode, SelectedWarehouseId);
                 ApplyBlindMode();
                 LoadLines();
-                SetStatus("Site " + _siteCode + " · Area " + AreaCode);
+                SetStatus("Site " + _siteCode + " · Area " + AreaCode + FrozenSummary());
             }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
@@ -316,15 +330,23 @@ namespace PCTP.Modules.KhoCore.UI
         /// Quyền thao tác trên đợt đang chọn: kiểm tra Area và, khi tài khoản bị giới hạn theo kho, cả kho của đợt.
         /// Đợt toàn Area (WarehouseId NULL) bị từ chối với tài khoản chỉ có phạm vi kho.
         /// </summary>
-        private void DemandStocktakeScope(string action)
+        private void DemandStocktakeScope(string action, string functionCode = StockAdjust)
         {
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", action, "AREA", AreaCode, _siteCode);
+            bool own = string.Equals(functionCode, StockAdjust, StringComparison.OrdinalIgnoreCase);
+            // Chức năng mới (đóng/mở kho, upload) kiểm quyền ở chính chức năng đó; phạm vi Area/Kho luôn lấy theo WAREHOUSE.STOCK_ADJUST (khớp phía SQL).
+            if (own) AuthorizationGuard.DemandActionAndScope(StockAdjust, action, "AREA", AreaCode, _siteCode);
+            else
+            {
+                AuthorizationGuard.Demand(functionCode, action);
+                AuthorizationGuard.DemandScope(StockAdjust, "AREA", AreaCode, _siteCode);
+            }
             if (!HasWarehousePolicy) return;
             var header = _headerView.GetFocusedDataRow();
             object warehouse = header == null || !header.Table.Columns.Contains("WarehouseId") ? null : header["WarehouseId"];
             if (warehouse == null || warehouse == DBNull.Value)
                 throw new UnauthorizedAccessException("Đợt kiểm kê toàn Area không thuộc phạm vi kho được cấp cho tài khoản này.");
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.STOCK_ADJUST", action, "WAREHOUSE", Convert.ToString(warehouse), _siteCode);
+            if (own) AuthorizationGuard.DemandActionAndScope(StockAdjust, action, "WAREHOUSE", Convert.ToString(warehouse), _siteCode);
+            else AuthorizationGuard.DemandScope(StockAdjust, "WAREHOUSE", Convert.ToString(warehouse), _siteCode);
         }
 
         private int? SelectedWarehouseId
@@ -346,7 +368,7 @@ namespace PCTP.Modules.KhoCore.UI
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 _selectedId = _repository.Create(_siteCode, AreaCode, SelectedWarehouseId, _actor);
                 LoadHeaders();
-                SetStatus("Đã tạo đợt kiểm kê #" + _selectedId + ". A0 ảo không nằm trong kiểm kê vật lý.");
+                SetStatus("Đã tạo đợt kiểm kê #" + _selectedId + ". A0 ảo không nằm trong kiểm kê vật lý. Cần \"Đóng kho\" trước khi đếm.");
             }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
@@ -595,6 +617,8 @@ namespace PCTP.Modules.KhoCore.UI
             bool counted = row["CountedQty"] != DBNull.Value;
             if (row["DriftQty"] != DBNull.Value && Convert.ToDecimal(row["DriftQty"]) != 0m)
                 e.Appearance.BackColor = Color.FromArgb(255, 235, 156);           // tồn MES đã đổi sau snapshot → cần đồng bộ & đếm lại
+            else if (row.Table.Columns.Contains("RecountRequired") && row["RecountRequired"] != DBNull.Value && Convert.ToBoolean(row["RecountRequired"]))
+                e.Appearance.BackColor = Color.FromArgb(248, 203, 173);           // lệch vượt ngưỡng: người khác phải đếm lại (không lộ số khi đếm mù)
             else if (!IsBlind && counted && Convert.ToDecimal(row["CountedQty"]) < reserved)
                 e.Appearance.BackColor = Color.FromArgb(255, 199, 206);           // đếm thấp hơn lượng reserve
             else if (!IsBlind && counted && row["VarianceQty"] != DBNull.Value && Convert.ToDecimal(row["VarianceQty"]) != 0m)
@@ -604,6 +628,273 @@ namespace PCTP.Modules.KhoCore.UI
             else return;
             e.Appearance.ForeColor = Color.Black;
             e.HighPriority = true;
+        }
+
+        private string FrozenSummary()
+        {
+            int frozen = 0, total = 0;
+            if (_headers.DataSource is DataTable table && table.Columns.Contains("IsFrozen"))
+                foreach (DataRow r in table.Rows)
+                {
+                    string status = Convert.ToString(r["Status"]);
+                    if (status == "COUNTING" || status == "SUBMITTED" || status == "REJECTED" || status == "APPROVED") total++;
+                    if (r["IsFrozen"] != DBNull.Value && Convert.ToBoolean(r["IsFrozen"])) frozen++;
+                }
+            return frozen > 0 ? " · KHO ĐANG ĐÓNG (" + frozen + " đợt) — giao dịch tồn bị chặn" : (total > 0 ? " · kho chưa đóng" : string.Empty);
+        }
+
+        private bool SelectedIsFrozen()
+        {
+            var header = _headerView.GetFocusedDataRow();
+            return header != null && header.Table.Columns.Contains("IsFrozen") && header["IsFrozen"] != DBNull.Value && Convert.ToBoolean(header["IsFrozen"]);
+        }
+
+        private void FreezeWarehouse()
+        {
+            try
+            {
+                DemandStocktakeScope("CONFIRM", FreezeFunction);
+                if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                if (MessageBox.Show("Đóng kho: mọi giao dịch tồn (nhập, xuất, chuyển, điều chỉnh...) tại các Location của đợt này sẽ bị chặn cho đến khi bấm \"Mở kho\". Tiếp tục?",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                _repository.Freeze(_selectedId, _actor, _reason.Text);
+                LoadHeaders();
+                SetStatus("Đã đóng kho cho đợt #" + _selectedId + ". Nếu tồn đã đổi từ lúc tạo snapshot, bấm \"Đồng bộ lại tồn\" rồi mới đếm." + FrozenSummary());
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private void UnfreezeWarehouse()
+        {
+            try
+            {
+                DemandStocktakeScope("CANCEL", FreezeFunction);
+                if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do mở kho.");
+                if (MessageBox.Show("Mở kho: cho phép giao dịch tồn trở lại. Nếu đợt còn mở, phải đóng kho lại và kiểm tra drift trước khi duyệt. Tiếp tục?",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                _repository.Unfreeze(_selectedId, _actor, _reason.Text);
+                LoadHeaders();
+                SetStatus("Đã mở kho cho đợt #" + _selectedId + "." + FrozenSummary());
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        /// <summary>Phiếu kiểm: chỉ Location / Part / LOT / ĐVT, KHÔNG có tồn hệ thống (đếm mù), cột trống để ghi tay.</summary>
+        private DataTable BuildCountSheet()
+        {
+            if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+            DemandStocktakeScope("EDIT");
+            DataTable lines = _repository.ListLines(_selectedId);
+            var sheet = new DataTable();
+            foreach (string c in new[] { "LocationNo", "PartNo", "LotNo", "StockState", "UomCode" }) sheet.Columns.Add(c, typeof(string));
+            foreach (DataRow r in lines.Rows)
+            {
+                if (r["InventoryTransactionId"] != DBNull.Value) continue;
+                sheet.Rows.Add(r["LocationNo"], r["PartNo"], r["LotNo"], r["StockState"], r["UomCode"]);
+            }
+            return sheet;
+        }
+
+        private void PrintCountSheet()
+        {
+            try
+            {
+                DataTable sheet = BuildCountSheet();
+                sheet.Columns.Add("CountedQty", typeof(string));
+                sheet.Columns.Add("CountedBy", typeof(string));
+                sheet.Columns.Add("Note", typeof(string));
+                var grid = new GridControl();
+                var view = new GridView();
+                ConfigureGrid(grid, view);
+                grid.DataSource = sheet;
+                view.PopulateColumns();
+                view.OptionsPrint.AutoWidth = true;
+                view.OptionsPrint.PrintHeader = true;
+                view.OptionsView.ShowAutoFilterRow = false;
+                grid.ForceInitialize();
+                grid.ShowPrintPreview();
+                SetStatus("Phiếu kiểm " + sheet.Rows.Count + " dòng (không có tồn hệ thống).");
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private void ExportCountSheet()
+        {
+            try
+            {
+                DataTable sheet = BuildCountSheet();
+                using (var dialog = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = "PhieuKiemKe_" + AreaCode + "_" + _selectedId + ".xlsx" })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    using (var package = new ExcelPackage())
+                    {
+                        ExcelWorksheet ws = package.Workbook.Worksheets.Add("KiemKe");
+                        string[] headers = { "LocationNo", "PartNo", "LotNo", "StockState", "UomCode", "CountedQty", "Note" };
+                        for (int c = 0; c < headers.Length; c++) ws.Cells[1, c + 1].Value = headers[c];
+                        for (int i = 0; i < sheet.Rows.Count; i++)
+                            for (int c = 0; c < 5; c++) ws.Cells[i + 2, c + 1].Value = Convert.ToString(sheet.Rows[i][c]);
+                        ws.Cells[1, 1, 1, headers.Length].Style.Font.Bold = true;
+                        ws.Cells[2, 6, Math.Max(2, sheet.Rows.Count + 1), 6].Style.Numberformat.Format = "#,##0.000";
+                        ws.Cells.AutoFitColumns();
+                        package.SaveAs(new FileInfo(dialog.FileName));
+                    }
+                    SetStatus("Đã xuất phiếu " + sheet.Rows.Count + " dòng. Điền cột CountedQty rồi dùng \"Nhập số đếm Excel\".");
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private static string Cell(ExcelWorksheet ws, int row, int col)
+        {
+            return col <= 0 ? null : (Convert.ToString(ws.Cells[row, col].Value) ?? string.Empty).Trim();
+        }
+
+        private void ImportCountsFromExcel()
+        {
+            try
+            {
+                DemandStocktakeScope("CREATE", UploadFunction);
+                if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                string path;
+                using (var dialog = new OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx" })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    path = dialog.FileName;
+                }
+                var rows = new DataTable();
+                rows.Columns.Add("RowNo", typeof(int));
+                rows.Columns.Add("LocationNo", typeof(string));
+                rows.Columns.Add("PartNo", typeof(string));
+                rows.Columns.Add("LotNo", typeof(string));
+                rows.Columns.Add("StockState", typeof(string));
+                rows.Columns.Add("CountedQty", typeof(decimal));
+                rows.Columns.Add("Note", typeof(string));
+                var parseErrors = new List<string>();
+                int blank = 0;
+                using (var package = new ExcelPackage(new FileInfo(path)))
+                {
+                    ExcelWorksheet ws = package.Workbook.Worksheets.FirstOrDefault();
+                    if (ws == null || ws.Dimension == null) throw new InvalidOperationException("File Excel trống.");
+                    var col = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    for (int c = 1; c <= ws.Dimension.End.Column; c++)
+                    {
+                        string h = Cell(ws, 1, c);
+                        if (!string.IsNullOrEmpty(h) && !col.ContainsKey(h)) col[h] = c;
+                    }
+                    foreach (string need in new[] { "LocationNo", "PartNo", "LotNo", "CountedQty" })
+                        if (!col.ContainsKey(need)) throw new InvalidOperationException("Thiếu cột \"" + need + "\" ở dòng tiêu đề (dùng \"Xuất phiếu Excel\" làm mẫu).");
+                    int stateCol = col.ContainsKey("StockState") ? col["StockState"] : 0;
+                    int noteCol = col.ContainsKey("Note") ? col["Note"] : 0;
+                    for (int r = 2; r <= ws.Dimension.End.Row; r++)
+                    {
+                        string location = Cell(ws, r, col["LocationNo"]), part = Cell(ws, r, col["PartNo"]), lot = Cell(ws, r, col["LotNo"]);
+                        string qtyText = Cell(ws, r, col["CountedQty"]);
+                        if (location.Length == 0 && part.Length == 0 && lot.Length == 0) continue;
+                        if (qtyText.Length == 0) { blank++; continue; }   // ô SL trống = chưa đếm, không gửi
+                        decimal qty;
+                        object raw = ws.Cells[r, col["CountedQty"]].Value;
+                        if (raw is double) qty = Convert.ToDecimal((double)raw);
+                        else if (!decimal.TryParse(qtyText, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out qty) &&
+                                 !decimal.TryParse(qtyText, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.CurrentCulture, out qty))
+                        { parseErrors.Add("Dòng " + r + ": SL \"" + qtyText + "\" không phải số."); continue; }
+                        if (location.Length == 0 || part.Length == 0 || lot.Length == 0) { parseErrors.Add("Dòng " + r + ": thiếu LocationNo / PartNo / LotNo."); continue; }
+                        string state = Cell(ws, r, stateCol);
+                        string note = Cell(ws, r, noteCol);
+                        rows.Rows.Add(r, location, part, lot, string.IsNullOrEmpty(state) ? (object)DBNull.Value : state, qty,
+                            string.IsNullOrEmpty(note) ? (object)DBNull.Value : note);
+                    }
+                }
+                if (parseErrors.Count > 0)
+                {
+                    ShowTextDialog("File có " + parseErrors.Count + " dòng lỗi định dạng — chưa gửi gì lên hệ thống", string.Join(Environment.NewLine, parseErrors.Take(200)));
+                    return;
+                }
+                if (rows.Rows.Count == 0) throw new InvalidOperationException("Không có dòng nào có SL đếm (bỏ qua " + blank + " dòng để trống).");
+                DialogResult choice = MessageBox.Show("Ghi " + rows.Rows.Count + " dòng số đếm (bỏ qua " + blank + " dòng để trống)?\r\n\r\nYes = tất cả hoặc không (một dòng lỗi thì không ghi dòng nào)\r\nNo = ghi dòng hợp lệ, liệt kê dòng lỗi\r\nCancel = huỷ",
+                    Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (choice == DialogResult.Cancel) return;
+                var result = _repository.ImportCounts(_selectedId, _actor, rows, Path.GetFileName(path), choice == DialogResult.Yes);
+                ReloadLines();
+                LoadHeaders();
+                string summary = "Import: ghi " + result.Applied + ", từ chối " + result.Rejected + (result.ImportBatchId.HasValue ? " (batch #" + result.ImportBatchId + ")" : " (không ghi gì)") + ".";
+                SetStatus(summary);
+                if (result.Rejected > 0 || result.Applied == 0)
+                {
+                    var lines = result.Rows.AsEnumerable().Where(x => Convert.ToString(x["Status"]) != "APPLIED")
+                        .Select(x => "Dòng " + x["RowNo"] + " [" + x["Status"] + "] " + x["LocationNo"] + " / " + x["PartNo"] + " / " + x["LotNo"] + ": " + x["Message"]);
+                    ShowTextDialog(summary, string.Join(Environment.NewLine, lines.Take(500)));
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private void ShowTextDialog(string title, string body)
+        {
+            using (var dialog = new XtraForm { Text = title, Size = new Size(900, 520), StartPosition = FormStartPosition.CenterParent })
+            {
+                dialog.Controls.Add(new MemoEdit { Dock = DockStyle.Fill, Text = body, Properties = { ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false } });
+                dialog.ShowDialog(this);
+            }
+        }
+
+        private List<long> SelectedLineIds()
+        {
+            var ids = new List<long>();
+            foreach (int handle in _lineView.GetSelectedRows())
+            {
+                DataRow row = _lineView.GetDataRow(handle);
+                if (row != null && row["StocktakeLineId"] != DBNull.Value) ids.Add(Convert.ToInt64(row["StocktakeLineId"]));
+            }
+            if (ids.Count == 0)
+            {
+                DataRow focused = _lineView.GetFocusedDataRow();
+                if (focused != null && focused["StocktakeLineId"] != DBNull.Value) ids.Add(Convert.ToInt64(focused["StocktakeLineId"]));
+            }
+            return ids;
+        }
+
+        private void ConfirmMatch(bool all)
+        {
+            try
+            {
+                DemandStocktakeScope("CONFIRM", UploadFunction);
+                if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                List<long> ids = all ? new List<long>() : SelectedLineIds();
+                if (!all && ids.Count == 0) throw new InvalidOperationException("Chọn (Ctrl/Shift) các dòng cần xác nhận khớp.");
+                string what = all ? "TẤT CẢ dòng chưa đếm" : ids.Count + " dòng đã chọn (chỉ dòng chưa đếm)";
+                if (MessageBox.Show("Xác nhận SL đếm = tồn hệ thống cho " + what + "? Bạn đã thấy số tồn nên sẽ được tính là người đếm các dòng này (không được duyệt đợt này). Chỉ làm khi đã kiểm tra thực tế.",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                var r = _repository.ConfirmMatch(_selectedId, _actor, ids, all);
+                ReloadLines();
+                LoadHeaders();
+                SetStatus("Xác nhận khớp " + r.Item1 + " dòng; bỏ qua " + r.Item2 + " dòng lệch drift (cần Đồng bộ lại tồn) và " + r.Item3 + " dòng khác (đã đếm / ngoài snapshot).");
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private void ConfirmMatchSelected() { ConfirmMatch(false); }
+        private void ConfirmMatchAll() { ConfirmMatch(true); }
+
+        /// <summary>Ghi lý do ở bước duyệt: một lý do áp cho các dòng lệch đang chọn (hoặc dòng đang focus).</summary>
+        private void SetReasonSelected()
+        {
+            try
+            {
+                DemandStocktakeScope("APPROVE");
+                if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                if (IsBlind) throw new InvalidOperationException("Tắt chế độ đếm mù để thấy dòng lệch trước khi ghi lý do.");
+                if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do vào ô \"Lý do / ghi chú\".");
+                List<long> ids = SelectedLineIds();
+                if (ids.Count == 0) throw new InvalidOperationException("Chọn các dòng lệch cần ghi lý do.");
+                var map = new Dictionary<long, string>();
+                foreach (long id in ids) map[id] = _reason.Text.Trim();
+                int updated = _repository.SetVarianceReasons(_selectedId, _actor, map);
+                ReloadLines();
+                LoadHeaders();
+                SetStatus("Đã ghi lý do cho " + updated + " dòng lệch (dòng không lệch bị bỏ qua). Chỉ ghi được khi đợt đã nộp (SUBMITTED).");
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
         }
 
         private void SetStatus(string message) { _status.Text = message ?? string.Empty; }

@@ -48,10 +48,12 @@ ORDER BY Name;",
 SELECT l.StocktakeLineId,l.LocationNo,l.PostingSlotId,l.PartNo,l.LotNo,l.StockState,
  p.UnitMeas AS UomCode,l.ExpectedQty,l.ReservedQty,l.CountedQty,l.VarianceQty,l.CountedBy,l.CountedAtUtc,
  l.IsUnexpected,ISNULL(d.CurrentOnHandQty,l.ExpectedQty) AS CurrentOnHandQty,ISNULL(d.DriftQty,0) AS DriftQty,
- ISNULL(d.CurrentReservedQty,l.ReservedQty) AS CurrentReservedQty,l.InventoryTransactionId
+ ISNULL(d.CurrentReservedQty,l.ReservedQty) AS CurrentReservedQty,l.InventoryTransactionId,
+ c.EffCountPass,c.VariancePct,c.RecountRequired,c.ReasonRequired,c.ReasonMissing,l.VarianceReason
 FROM MES.FVN_StocktakeLine l
 LEFT JOIN IFS.FVN_InventoryPart p ON p.SiteCode=l.SiteCode AND p.PartNo=l.PartNo
 LEFT JOIN MES.vw_FVN_StocktakeLineDrift d ON d.StocktakeLineId=l.StocktakeLineId
+LEFT JOIN MES.vw_FVN_StocktakeLineControl c ON c.StocktakeLineId=l.StocktakeLineId
 WHERE l.StocktakeId=@id
 ORDER BY l.LocationNo,l.PartNo,l.LotNo,l.StockState;",
                 p => p.Add("@id", SqlDbType.BigInt).Value = stocktakeId);
@@ -186,6 +188,131 @@ ORDER BY e.StocktakeEventId;",
                 cmd.ExecuteNonQuery();
                 return Convert.ToInt64(id.Value);
             }
+        }
+
+        /// <summary>Đóng kho (khoá giao dịch ledger) tại các Location của đợt kiểm kê. Cần WAREHOUSE.STOCKTAKE_FREEZE.CONFIRM.</summary>
+        public void Freeze(long stocktakeId, string actor, string reason)
+        {
+            Execute("MES.usp_FVN_Stocktake_Freeze", p =>
+            {
+                p.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                p.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                p.Add("@Reason", SqlDbType.NVarChar, 1000).Value = (object)reason ?? DBNull.Value;
+            });
+        }
+
+        /// <summary>Mở kho. Cần WAREHOUSE.STOCKTAKE_FREEZE.CANCEL; lý do bắt buộc.</summary>
+        public void Unfreeze(long stocktakeId, string actor, string reason)
+        {
+            Execute("MES.usp_FVN_Stocktake_Unfreeze", p =>
+            {
+                p.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                p.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                p.Add("@Reason", SqlDbType.NVarChar, 1000).Value = reason;
+            });
+        }
+
+        /// <summary>Kết quả import số đếm: bảng từng dòng file (Status APPLIED / REJECTED / NOT_APPLIED) và số liệu tổng.</summary>
+        public sealed class ImportResult
+        {
+            public DataTable Rows { get; set; }
+            public int Applied { get; set; }
+            public int Rejected { get; set; }
+            public long? ImportBatchId { get; set; }
+        }
+
+        /// <summary>
+        /// Import số đếm từ Excel. <paramref name="rows"/> có các cột RowNo(int), LocationNo, PartNo, LotNo, StockState(null được), CountedQty(decimal), Note.
+        /// allOrNothing=true: một dòng lỗi thì không ghi dòng nào. Cần WAREHOUSE.STOCKTAKE_UPLOAD.CREATE.
+        /// </summary>
+        public ImportResult ImportCounts(long stocktakeId, string actor, DataTable rows, string fileName, bool allOrNothing)
+        {
+            var result = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_ImportCounts", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 300 })
+            {
+                cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                var tvp = cmd.Parameters.Add("@Rows", SqlDbType.Structured);
+                tvp.TypeName = "MES.FVN_StocktakeCountImportRow";
+                tvp.Value = rows;
+                cmd.Parameters.Add("@FileName", SqlDbType.NVarChar, 260).Value = (object)fileName ?? DBNull.Value;
+                cmd.Parameters.Add("@AllOrNothing", SqlDbType.Bit).Value = allOrNothing;
+                var applied = cmd.Parameters.Add("@Applied", SqlDbType.Int); applied.Direction = ParameterDirection.Output;
+                var rejected = cmd.Parameters.Add("@Rejected", SqlDbType.Int); rejected.Direction = ParameterDirection.Output;
+                var batch = cmd.Parameters.Add("@ImportBatchId", SqlDbType.BigInt); batch.Direction = ParameterDirection.Output;
+                cn.Open();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                return new ImportResult
+                {
+                    Rows = result,
+                    Applied = applied.Value == DBNull.Value ? 0 : Convert.ToInt32(applied.Value),
+                    Rejected = rejected.Value == DBNull.Value ? 0 : Convert.ToInt32(rejected.Value),
+                    ImportBatchId = batch.Value == DBNull.Value ? (long?)null : Convert.ToInt64(batch.Value)
+                };
+            }
+        }
+
+        /// <summary>Xác nhận "đếm = tồn hệ thống" cho các dòng CHƯA đếm. Cần WAREHOUSE.STOCKTAKE_UPLOAD.CONFIRM. Trả về (đã xác nhận, bỏ qua do drift, bỏ qua khác).</summary>
+        public Tuple<int, int, int> ConfirmMatch(long stocktakeId, string actor, System.Collections.Generic.IEnumerable<long> lineIds, bool allUncounted)
+        {
+            var ids = new DataTable();
+            ids.Columns.Add("StocktakeLineId", typeof(long));
+            if (lineIds != null) foreach (long id in lineIds) ids.Rows.Add(id);
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_ConfirmMatch", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 300 })
+            {
+                cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                var tvp = cmd.Parameters.Add("@LineIds", SqlDbType.Structured);
+                tvp.TypeName = "MES.FVN_StocktakeLineIdList";
+                tvp.Value = ids;
+                cmd.Parameters.Add("@AllUncounted", SqlDbType.Bit).Value = allUncounted;
+                var confirmed = cmd.Parameters.Add("@Confirmed", SqlDbType.Int); confirmed.Direction = ParameterDirection.Output;
+                var drift = cmd.Parameters.Add("@SkippedDrift", SqlDbType.Int); drift.Direction = ParameterDirection.Output;
+                var other = cmd.Parameters.Add("@SkippedOther", SqlDbType.Int); other.Direction = ParameterDirection.Output;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+                return Tuple.Create(ToInt(confirmed.Value), ToInt(drift.Value), ToInt(other.Value));
+            }
+        }
+
+        /// <summary>Ghi lý do chênh lệch ở bước duyệt (đợt SUBMITTED). Cần WAREHOUSE.STOCK_ADJUST.APPROVE. Trả về số dòng được ghi.</summary>
+        public int SetVarianceReasons(long stocktakeId, string actor, System.Collections.Generic.IDictionary<long, string> reasons)
+        {
+            var table = new DataTable();
+            table.Columns.Add("StocktakeLineId", typeof(long));
+            table.Columns.Add("Reason", typeof(string));
+            foreach (var item in reasons) table.Rows.Add(item.Key, item.Value);
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_Stocktake_SetVarianceReason", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
+            {
+                cmd.Parameters.Add("@StocktakeId", SqlDbType.BigInt).Value = stocktakeId;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                var tvp = cmd.Parameters.Add("@Reasons", SqlDbType.Structured);
+                tvp.TypeName = "MES.FVN_StocktakeLineReason";
+                tvp.Value = table;
+                var updated = cmd.Parameters.Add("@Updated", SqlDbType.Int); updated.Direction = ParameterDirection.Output;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+                return ToInt(updated.Value);
+            }
+        }
+
+        /// <summary>Chính sách hiệu lực của Site/Area (đã áp dụng mặc định khi chưa cấu hình).</summary>
+        public DataRow GetPolicy(string siteCode, string areaCode)
+        {
+            DataTable table = Fill("SELECT * FROM MES.fn_FVN_StocktakePolicy(@site,@area);", p =>
+            {
+                p.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode;
+                p.Add("@area", SqlDbType.VarChar, 8).Value = areaCode;
+            });
+            return table.Rows.Count == 0 ? null : table.Rows[0];
+        }
+
+        private static int ToInt(object value)
+        {
+            return value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value);
         }
 
         private DataTable Fill(string sql, Action<SqlParameterCollection> bind)

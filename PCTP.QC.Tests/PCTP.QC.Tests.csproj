@@ -22,6 +22,7 @@
     <Compile Include="../PCTP/Modules/MesPlanning/WarehouseVoucherRules.cs" Link="WarehouseVoucherRules.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/204_MES_StocktakePartWipFg.sql" Link="204_MES_StocktakePartWipFg.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/205_MES_StocktakeHardening.sql" Link="205_MES_StocktakeHardening.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/206_MES_StocktakeControls.sql" Link="206_MES_StocktakeControls.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/UI/FormMesStocktake.cs" Link="FormMesStocktake.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Repositories/MesStocktakeRepository.cs" Link="MesStocktakeRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
