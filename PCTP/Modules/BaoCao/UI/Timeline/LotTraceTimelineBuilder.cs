@@ -26,7 +26,8 @@ namespace PCTP.Modules.BaoCao.UI
                 new ProductionLotTraceRepository(),
                 new StockHistoryQueryService(),
                 new ComponentBomTraceRepository(),
-                new ComponentLotLifecycleRepository());
+                new ComponentLotLifecycleRepository(),
+                new ComponentLotReconciliationRepository());
         }
     }
 
@@ -63,6 +64,7 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly IStockHistoryQuery _stockQuery;
         private readonly IComponentBomTraceQuery _bomQuery;
         private readonly IComponentLotLifecycleQuery _lifecycleQuery;
+        private readonly IComponentLotReconciliationQuery _reconciliationQuery;
 
         public LotTraceTimelineBuilder(
             IQrTraceQuery qrQuery,
@@ -92,6 +94,19 @@ namespace PCTP.Modules.BaoCao.UI
             IStockHistoryQuery stockQuery,
             IComponentBomTraceQuery bomQuery,
             IComponentLotLifecycleQuery lifecycleQuery)
+            : this(qrQuery, lotQuery, productionQuery, stockQuery, bomQuery, lifecycleQuery, null)
+        {
+        }
+
+        /// <param name="reconciliationQuery">Nguồn hoàn trả / loại bỏ theo LOT; null = số dư chỉ là SX − giao (số tham chiếu).</param>
+        public LotTraceTimelineBuilder(
+            IQrTraceQuery qrQuery,
+            ILotTraceQuery lotQuery,
+            IProductionLotTraceQuery productionQuery,
+            IStockHistoryQuery stockQuery,
+            IComponentBomTraceQuery bomQuery,
+            IComponentLotLifecycleQuery lifecycleQuery,
+            IComponentLotReconciliationQuery reconciliationQuery)
         {
             if (qrQuery == null) throw new ArgumentNullException("qrQuery");
             if (lotQuery == null) throw new ArgumentNullException("lotQuery");
@@ -103,6 +118,7 @@ namespace PCTP.Modules.BaoCao.UI
             _stockQuery = stockQuery;
             _bomQuery = bomQuery;
             _lifecycleQuery = lifecycleQuery;
+            _reconciliationQuery = reconciliationQuery;
         }
 
         /// <summary>Truy vết ngược: từ 1 dòng giao hàng.</summary>
@@ -234,6 +250,7 @@ namespace PCTP.Modules.BaoCao.UI
         {
             if (lots == null || lots.Count == 0) return;
 
+            var balanceInputs = new List<BalanceInput>();
             foreach (LotRef lot in lots)
             {
                 ct.ThrowIfCancellationRequested();
@@ -260,8 +277,11 @@ namespace PCTP.Modules.BaoCao.UI
                 if (hasStocktp && mes != null)
                     AddProductionReconciliation(nodes, lot.LotNo, partNo, production, mes, bomTime);
 
-                await AddLotBalanceAsync(nodes, lot.LotNo, partNo, production, mes, ct);
+                RecordBalanceInput(balanceInputs, lot.LotNo, production, mes);
             }
+
+            // Số dư: MỘT lần đọc phiếu giao + MỘT lần đọc hoàn trả / loại bỏ cho cả nhóm LOT (không còn truy vấn riêng từng LOT).
+            await AddLotBalancesAsync(nodes, balanceInputs, partNo, ct);
 
             var criteria = new HistorySearchCriteria
             {
@@ -322,44 +342,100 @@ namespace PCTP.Modules.BaoCao.UI
                 nodes.Add(TraceTimelineNode.ProductionMismatch(lotNo, partNo, string.Join("; ", problems), sortTime));
         }
 
-        /// <summary>Số dư LOT = SX − đã giao trên mọi phiếu (không giới hạn khoảng ngày). Lỗi đọc không làm hỏng timeline.</summary>
-        private async Task AddLotBalanceAsync(
-            List<TraceTimelineNode> nodes, string lotNo, string partNo,
-            IReadOnlyList<ProductionLotTraceRow> production, MesProductionInfo mes, CancellationToken ct)
+        private sealed class BalanceInput
         {
-            decimal? produced;
-            string source;
-            if (mes != null && mes.Good.HasValue) { produced = mes.Good; source = "MES.FVN_ProductionLot"; }
+            public string LotNo;
+            public decimal? Produced;
+            public string Source;
+        }
+
+        private static void RecordBalanceInput(
+            List<BalanceInput> inputs, string lotNo, IReadOnlyList<ProductionLotTraceRow> production, MesProductionInfo mes)
+        {
+            // LOT lặp trong LOT ghép chỉ cần một node số dư (số dư là của cả LOT, không phải của từng dòng phân bổ).
+            if (inputs.Any(x => string.Equals(x.LotNo, lotNo, StringComparison.OrdinalIgnoreCase))) return;
+            var input = new BalanceInput { LotNo = lotNo };
+            if (mes != null && mes.Good.HasValue) { input.Produced = mes.Good; input.Source = "MES.FVN_ProductionLot"; }
             else
             {
-                produced = production == null ? null : TraceTimelineOrdering.SumPositive(production.Select(x => x.ProducedQty));
-                source = "dbo.vFVN_STOCKTP";
+                input.Produced = production == null ? null : TraceTimelineOrdering.SumPositive(production.Select(x => x.ProducedQty));
+                input.Source = "dbo.vFVN_STOCKTP";
             }
+            inputs.Add(input);
+        }
 
-            decimal delivered = 0m;
-            int deliveryCount = 0;
-            try
+        /// <summary>Số lượng đã giao theo từng LOT, đọc phiếu giao một lần cho cả nhóm (chia lô nhỏ để không tạo quá nhiều LIKE).</summary>
+        private async Task<Dictionary<string, KeyValuePair<decimal, int>>> ReadDeliveredAsync(
+            IList<BalanceInput> inputs, string partNo, CancellationToken ct)
+        {
+            const int chunk = 25;
+            var result = new Dictionary<string, KeyValuePair<decimal, int>>(StringComparer.OrdinalIgnoreCase);
+            for (int offset = 0; offset < inputs.Count; offset += chunk)
             {
-                IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(
-                    LotCodeHelper.GetSearchKey(lotNo), partNo, null, null, null, ct);
+                ct.ThrowIfCancellationRequested();
+                List<BalanceInput> part = inputs.Skip(offset).Take(chunk).ToList();
+                string keys = string.Join(",", part.Select(x => LotCodeHelper.GetSearchKey(x.LotNo)));
+                IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(keys, partNo, null, null, null, ct);
+
                 // Một phiếu có thể ra nhiều dòng (nhân theo số lần đọc QR): chỉ tính mỗi phiếu một lần.
-                foreach (DeliveryTraceRow d in (hits ?? new List<DeliveryTraceRow>())
+                List<DeliveryTraceRow> deliveries = (hits ?? new List<DeliveryTraceRow>())
                     .Where(x => x != null)
                     .GroupBy(x => x.DeliveryKey ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => g.First()))
+                    .Select(g => g.First())
+                    .ToList();
+                foreach (BalanceInput input in part)
                 {
-                    decimal qty = 0m;
-                    foreach (DeliveryLotTraceRow a in ParseAllocations(d))
-                        if (string.IsNullOrWhiteSpace(a.ParseError) && a.Quantity > 0 && LotCodeHelper.AreLotKeysEquivalent(a.LotNo, lotNo))
-                            qty += a.Quantity;
-                    if (qty > 0) { delivered += qty; deliveryCount++; }
+                    decimal delivered = 0m;
+                    int count = 0;
+                    foreach (DeliveryTraceRow d in deliveries)
+                    {
+                        decimal qty = 0m;
+                        foreach (DeliveryLotTraceRow a in ParseAllocations(d))
+                            if (string.IsNullOrWhiteSpace(a.ParseError) && a.Quantity > 0 && LotCodeHelper.AreLotKeysEquivalent(a.LotNo, input.LotNo))
+                                qty += a.Quantity;
+                        if (qty > 0) { delivered += qty; count++; }
+                    }
+                    result[input.LotNo] = new KeyValuePair<decimal, int>(delivered, count);
                 }
             }
+            return result;
+        }
+
+        /// <summary>Số dư LOT = SX − giao + khách trả − loại bỏ (khi đọc được chứng từ hoàn trả); lỗi đọc không làm hỏng timeline.</summary>
+        private async Task AddLotBalancesAsync(
+            List<TraceTimelineNode> nodes, IList<BalanceInput> inputs, string partNo, CancellationToken ct)
+        {
+            if (inputs == null || inputs.Count == 0) return;
+
+            Dictionary<string, KeyValuePair<decimal, int>> delivered;
+            try { delivered = await ReadDeliveredAsync(inputs, partNo, ct); }
             catch (OperationCanceledException) { throw; }
             catch (Exception) { return; }
 
-            if (!produced.HasValue && deliveryCount == 0) return;
-            nodes.Add(TraceTimelineNode.LotBalance(lotNo, partNo, produced, delivered, deliveryCount, source));
+            IReadOnlyDictionary<string, LotReconciliation> reconciliation = null;
+            if (_reconciliationQuery != null)
+            {
+                try
+                {
+                    reconciliation = await _reconciliationQuery.GetAsync(
+                        inputs.Select(x => new KeyValuePair<string, string>(partNo, LotCodeHelper.GetSearchKey(x.LotNo))).ToList(), ct);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception) { reconciliation = null; }
+            }
+
+            foreach (BalanceInput input in inputs)
+            {
+                KeyValuePair<decimal, int> d;
+                if (!delivered.TryGetValue(input.LotNo, out d)) d = new KeyValuePair<decimal, int>(0m, 0);
+                if (!input.Produced.HasValue && d.Value == 0) continue;
+
+                LotReconciliation rec = null;
+                if (reconciliation != null)
+                    reconciliation.TryGetValue(LotCodeHelper.GetSearchKey(input.LotNo), out rec);
+                // Có nguồn nhưng LOT không có chứng từ nào => rec vẫn có (0 / 0): đối soát được, kết quả là "không có hoàn trả".
+                nodes.Add(TraceTimelineNode.LotBalance(input.LotNo, partNo, input.Produced, d.Key, d.Value, input.Source, rec));
+            }
         }
 
         /// <summary>

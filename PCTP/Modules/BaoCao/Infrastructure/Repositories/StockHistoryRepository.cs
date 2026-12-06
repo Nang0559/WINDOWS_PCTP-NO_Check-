@@ -25,6 +25,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         // Các bước của phiếu hàng lỗi không đổi tồn kho (lập phiếu, truy vết LOT, QC, giao sản xuất, hủy) không có dòng
         // StockHistory; đọc thêm từ chính các bảng phiếu để Lịch sử kho / Truy vết hiển thị đủ vòng đời phiếu.
         private readonly DefectTicketHistoryReader _defectReader;
+        private const int LotKeyChunk = 50;
         private readonly ISiteContext _site;
 
         protected override string AmbientSiteCode => _site.SiteCode;
@@ -102,31 +103,46 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             if (!string.IsNullOrWhiteSpace(criteria.LotNo)) lotKeys.Add(criteria.LotNo);
             if (criteria.LotNos != null) lotKeys.AddRange(criteria.LotNos);
             lotKeys = lotKeys.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            string sqlText = HistorySql.Replace("/*LOTFILTER*/", string.Empty);
-            var sqlParams = parameters.ToList();
-            if (lotKeys.Count > 0 && lotKeys.Count <= 50 && lotKeys.All(k => LotCodeHelper.ClassifyLotKey(k) != LotKeyKind.Unknown))
-            {
-                var likes = new List<string>();
-                for (int i = 0; i < lotKeys.Count; i++)
-                {
-                    // Giữ nguyên full canonical LOT (bao gồm PLANT/segment V2); không rút về genealogy key,
-                    // vì các segment trong layout mới có thể không nằm liền nhau trong LOT.
-                    string key = LotCodeHelper.GetSearchKey(lotKeys[i]);
-                    string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
-                    likes.Add("SH.LotNo LIKE @LotKey" + i);
-                    sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));
-                }
-                sqlText = HistorySql.Replace("/*LOTFILTER*/", "AND (" + string.Join(" OR ", likes) + ")");
-            }
-
             DataTable table;
-            try { table = LoadData(sqlText, CloneParameters(sqlParams.ToArray())); }
+            try
+            {
+                // Lọc theo LOT ngay trong SQL, chia lô LotKeyChunk khóa/lần. Trước đây quá 50 LOT là đọc cả bảng StockHistory.
+                // Chỉ đọc cả bảng khi có khóa không phân loại được (không thể lọc an toàn bằng LIKE).
+                bool canFilterInSql = lotKeys.Count > 0 && lotKeys.All(k => LotCodeHelper.ClassifyLotKey(k) != LotKeyKind.Unknown);
+                if (!canFilterInSql)
+                    table = LoadData(HistorySql.Replace("/*LOTFILTER*/", string.Empty), CloneParameters(parameters));
+                else
+                {
+                    table = null;
+                    for (int offset = 0; offset < lotKeys.Count; offset += LotKeyChunk)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var likes = new List<string>();
+                        var sqlParams = parameters.ToList();
+                        List<string> chunk = lotKeys.Skip(offset).Take(LotKeyChunk).ToList();
+                        for (int i = 0; i < chunk.Count; i++)
+                        {
+                            // Giữ nguyên full canonical LOT (bao gồm PLANT/segment V2); không rút về genealogy key,
+                            // vì các segment trong layout mới có thể không nằm liền nhau trong LOT.
+                            string key = LotCodeHelper.GetSearchKey(chunk[i]);
+                            string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
+                            likes.Add("SH.LotNo LIKE @LotKey" + i);
+                            sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));
+                        }
+                        string sqlText = HistorySql.Replace("/*LOTFILTER*/", "AND (" + string.Join(" OR ", likes) + ")");
+                        DataTable part = LoadData(sqlText, CloneParameters(sqlParams.ToArray()));
+                        if (table == null) table = part;
+                        else foreach (DataRow r in part.Rows) table.ImportRow(r);
+                    }
+                }
+            }
             catch (SqlException)
             {
                 table = ExecuteStoredProcedure("usp_FVN_Report_StockHistory", CloneParameters(parameters));
             }
             var slotNames = LoadSlotNames();
-            var rows = table.AsEnumerable().Select(r => Map(r, slotNames)).ToList();
+            var rows = table.AsEnumerable().Select(r => Map(r, slotNames))
+                .OrderByDescending(x => x.EventTime.HasValue).ThenByDescending(x => x.EventTime).ToList();
             EnrichDefectDocuments(rows);
             AppendDefectTicketEvents(rows, criteria, toInclusive, slotNames);
 

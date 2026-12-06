@@ -500,14 +500,51 @@ namespace PCTP.Modules.BaoCao.UI
             };
         }
 
-        /// <summary>Số dư theo LOT: sản xuất − đã giao (tất cả phiếu giao có LOT này).</summary>
+        /// <summary>
+        /// Số dư theo LOT. <paramref name="rec"/> != null: đã đối soát hoàn trả / loại bỏ (SX − giao + khách trả − loại bỏ);
+        /// rec == null: nguồn hoàn trả không đọc được, chỉ là số tham chiếu SX − giao.
+        /// </summary>
         public static TraceTimelineNode LotBalance(string lotNo, string partNo, decimal? produced, decimal? delivered,
-            int deliveryCount, string producedSource)
+            int deliveryCount, string producedSource, LotReconciliation rec)
         {
-            decimal? remaining = TraceTimelineOrdering.RemainingQty(produced, delivered);
+            bool reconciled = rec != null;
+            decimal returned = reconciled ? rec.ReturnedQty : 0m;
+            decimal scrapped = reconciled ? rec.ScrapQty : 0m;
+            decimal? remaining = reconciled
+                ? TraceTimelineOrdering.ReconciledQty(produced, delivered, returned, scrapped)
+                : TraceTimelineOrdering.RemainingQty(produced, delivered);
+
             string status = !remaining.HasValue ? "Không có số lượng sản xuất để tính số dư"
-                : remaining.Value < 0 ? "ĐÃ GIAO VƯỢT SỐ SẢN XUẤT - cần đối soát"
-                : "Số dư theo LOT";
+                : remaining.Value < 0 ? "SỐ DƯ ÂM (giao vượt số sản xuất) - cần đối soát"
+                : reconciled ? "Số dư đối soát theo LOT" : "Số dư tham chiếu (chưa đối soát hoàn trả)";
+
+            string subtitle = "SX: " + Qty(produced) + " | Đã giao: " + Qty(delivered) + " (" + deliveryCount + " phiếu)";
+            if (reconciled)
+                subtitle += " | Khách trả: " + Qty(returned) + " | Loại bỏ: " + Qty(scrapped);
+            subtitle += " | Còn lại: " + Qty(remaining);
+
+            var note = new System.Text.StringBuilder();
+            note.Append("Số lượng sản xuất lấy từ ").Append(producedSource)
+                .Append("; đã giao = tổng trên mọi phiếu giao có LOT này (không giới hạn ngày). ");
+            if (reconciled)
+            {
+                note.Append("Khách trả = phiếu trả hàng nguồn Khách trả (chưa hủy), ")
+                    .Append(rec.ReturnTicketCount).Append(" phiếu; loại bỏ = QC ban đầu đã xác nhận của phiếu xử lý bất thường, ")
+                    .Append(rec.DefectTicketCount).Append(" phiếu. ");
+                if (rec.NgQty > 0m || rec.ReworkQty > 0m)
+                    note.Append("Tham khảo QC: NG ").Append(Qty(rec.NgQty)).Append(", rework ").Append(Qty(rec.ReworkQty))
+                        .Append(" (hàng rework / giao bù chạy theo LOT khác nên chưa nối về LOT này). ");
+                if (rec.AmbiguousReturnLines > 0)
+                    note.Append("CÓ ").Append(rec.AmbiguousReturnLines)
+                        .Append(" dòng trả hàng ghi LOT ghép không tách được số lượng - KHÔNG được cộng vào số dư. ");
+                note.Append("Đây là số đối soát theo chứng từ, không phải tồn kho hệ thống.");
+            }
+            else
+            {
+                note.Append("KHÔNG đọc được nguồn hoàn trả / loại bỏ (bảng phiếu chưa có hoặc lỗi truy vấn) nên số dư CHƯA trừ NG và hàng hoàn trả: ")
+                    .Append("chỉ là số tham chiếu, không phải tồn kho thực tế.");
+            }
+
             return new TraceTimelineNode
             {
                 Kind = remaining.HasValue && remaining.Value < 0 ? TraceNodeKind.Missing : TraceNodeKind.StockOther,
@@ -516,12 +553,11 @@ namespace PCTP.Modules.BaoCao.UI
                 LotNo = lotNo,
                 PartNo = partNo,
                 Quantity = remaining,
-                SourceName = producedSource + " + LUUPHIEUGIAOHANG",
+                SourceName = producedSource + " + LUUPHIEUGIAOHANG" + (reconciled ? " + PhieuTraHangCT + PhieuXuLyBatThuongAffectedLot" : string.Empty),
                 SourceKey = "LOT=" + lotNo,
                 EvidenceStatus = status,
-                Subtitle = "SX: " + Qty(produced) + " | Đã giao: " + Qty(delivered) + " (" + deliveryCount + " phiếu) | Còn lại: " + Qty(remaining),
-                Note = "Số dư = số lượng sản xuất (" + producedSource + ") trừ tổng số lượng đã giao trên mọi phiếu có LOT này. " +
-                    "CHƯA trừ NG và hàng hoàn trả (chưa có nguồn đối soát theo LOT) nên chỉ là số tham chiếu, không phải tồn kho thực tế.",
+                Subtitle = subtitle,
+                Note = note.ToString(),
                 SortTime = DateTime.MaxValue,
                 SortOrder = 25
             };

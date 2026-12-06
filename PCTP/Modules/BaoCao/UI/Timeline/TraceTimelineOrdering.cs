@@ -84,6 +84,16 @@ namespace PCTP.Modules.BaoCao.UI
         }
 
         /// <summary>
+        /// Số dư đối soát = đã sản xuất − đã giao + khách trả về − loại bỏ sau QC. null khi không biết số sản xuất.
+        /// Chỉ dùng khi nguồn hoàn trả / loại bỏ đọc được; nếu không, dùng <see cref="RemainingQty"/> và nói rõ là số tham chiếu.
+        /// </summary>
+        public static decimal? ReconciledQty(decimal? produced, decimal? delivered, decimal returned, decimal scrapped)
+        {
+            if (!produced.HasValue) return null;
+            return produced.Value - (delivered ?? 0m) + returned - scrapped;
+        }
+
+        /// <summary>
         /// Tổng các số lượng dương; null nếu không có số lượng nào. Dùng khi cùng một LOT xuất hiện nhiều lần
         /// trong LOT ghép (LOT1-5,LOT1-3 = 8) để cảnh báo thiếu dữ liệu không hiện sai số lượng của dòng đầu.
         /// </summary>

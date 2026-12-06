@@ -194,5 +194,36 @@ namespace PCTP.QC.Tests
             Assert.Contains("@CustomerNhaMay", repo);
             Assert.DoesNotContain("where.Add(\"1 = 0\");", repo);
         }
+
+        [Fact]
+        public void ReconciledQtyAddsCustomerReturnsAndSubtractsScrap()
+        {
+            
+            Assert.Equal(55m, TraceTimelineOrdering.ReconciledQty(100m, 60m, 20m, 5m));
+            Assert.Null(TraceTimelineOrdering.ReconciledQty(null, 60m, 20m, 5m));
+        }
+
+        [Fact]
+        public void BalanceIsReadInBatchesAndReconciledAgainstReturnTickets()
+        {
+            string builder = Source("LotTraceTimelineBuilder.source.cs");
+            Assert.Contains("await AddLotBalancesAsync(nodes, balanceInputs, partNo, ct);", builder);
+            Assert.DoesNotContain("AddLotBalanceAsync(", builder);
+            Assert.Contains("_reconciliationQuery.GetAsync(", builder);
+
+            string repo = Source("ComponentLotReconciliationRepository.source.cs");
+            Assert.Contains("dbo.FVN_PhieuTraHangCT", repo);
+            Assert.Contains("dbo.FVN_PhieuXuLyBatThuongAffectedLot", repo);
+            Assert.Contains("h.Nguon = 2", repo);
+            Assert.Contains("<> 900", repo);
+        }
+
+        [Fact]
+        public void StockHistoryFiltersLotsInChunksInsteadOfReadingWholeTable()
+        {
+            string repo = Source("StockHistoryRepository.source.cs");
+            Assert.Contains("LotKeyChunk", repo);
+            Assert.DoesNotContain("lotKeys.Count <= 50", repo);
+        }
     }
 }
