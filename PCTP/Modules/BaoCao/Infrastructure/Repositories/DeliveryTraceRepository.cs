@@ -100,7 +100,7 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             AddCustomerFilter(where, parameters, customerName);
 
             if (!string.IsNullOrWhiteSpace(qrCode))
@@ -139,7 +139,7 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             List<string> requestedLots = ParseRequestedLots(lotNo);
             if (!string.IsNullOrWhiteSpace(lotNo))
             {
@@ -201,7 +201,7 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             AddCustomerFilter(where, parameters, customerName);
 
             return Task.FromResult<IReadOnlyList<DeliveryTraceRow>>(
@@ -276,6 +276,7 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
 SELECT
     P.SiteCode,
     P.DeliveryRowId,
+    P.PartNo AS FactoryPartNo,
     P.STT,
     P.CUA,
     P.TRUYEN,
@@ -399,6 +400,7 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
             {
                 DeliveryKey = BuildDeliveryKey(nhaMay, ngayGiao, gioGiao, poNo, stt),
                 SiteCode = row.Table.Columns.Contains("SiteCode") && row["SiteCode"] != DBNull.Value ? Convert.ToString(row["SiteCode"]).Trim() : null,
+                FactoryPartNo = row.Table.Columns.Contains("FactoryPartNo") && row["FactoryPartNo"] != DBNull.Value ? Convert.ToString(row["FactoryPartNo"]).Trim() : null,
                 DeliveryRowId = row.Table.Columns.Contains("DeliveryRowId") && row["DeliveryRowId"] != DBNull.Value ? Convert.ToInt64(row["DeliveryRowId"]) : (long?)null,
                 DeliveryStt = stt,
                 Door = DbValueHelper.GetString(row, "CUA"),
@@ -500,6 +502,16 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
                 where.Add("P.NGAYGIAO < @ToDateExclusive");
                 parameters.Add(new SqlParameter("@ToDateExclusive", to.Value.Date.AddDays(1)));
             }
+        }
+
+        /// <summary>Mã hàng khớp MAHANG (mã khách / mã cũ) HOẶC PartNo (mã nhà máy thật, luồng xác nhận từ migration 119).</summary>
+        private static void AddPartFilter(List<string> where, List<SqlParameter> parameters, string partNo)
+        {
+            if (string.IsNullOrWhiteSpace(partNo))
+                return;
+
+            where.Add("(ISNULL(P.MAHANG, '') LIKE @PartNo OR ISNULL(P.PartNo, '') LIKE @PartNo)");
+            parameters.Add(new SqlParameter("@PartNo", "%" + partNo.Trim() + "%"));
         }
 
         private static void AddLikeFilter(

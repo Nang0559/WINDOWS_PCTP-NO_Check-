@@ -258,5 +258,38 @@ namespace PCTP.QC.Tests
             string delivery = Source("DeliveryTraceRepository.source.cs");
             Assert.Contains("P.DeliveryRowId", delivery);
         }
+
+        [Fact]
+        public void EvidencePartPrefersResolvedFactoryPartOverCustomerMahang()
+        {
+            // Luồng 119: MAHANG là mã khách, PartNo mới là mã nhà máy.
+            Assert.Equal("F-100", TraceTimelineOrdering.ResolveFactoryPart(new[] { "F-100", "F-100" }, "F-OTHER", "CUST-1"));
+            Assert.Equal("F-200", TraceTimelineOrdering.ResolveFactoryPart(new[] { "F-100", "F-300" }, "F-200", "CUST-1"));
+            Assert.Equal("F-200", TraceTimelineOrdering.ResolveFactoryPart(new string[0], "F-200", "CUST-1"));
+            Assert.Equal("OLD-1", TraceTimelineOrdering.ResolveFactoryPart(null, null, "OLD-1"));
+            Assert.Null(TraceTimelineOrdering.ResolveFactoryPart(null, "", " "));
+        }
+
+        [Fact]
+        public void BalanceCountsOnlyDeliveriesOfTheSameFactoryPart()
+        {
+            Assert.True(TraceTimelineOrdering.DeliveryMatchesPart(null, "F-1", "C"));
+            Assert.True(TraceTimelineOrdering.DeliveryMatchesPart("F-1", "f-1", "CUST"));
+            Assert.False(TraceTimelineOrdering.DeliveryMatchesPart("F-1", "F-2", "F-1"));
+            Assert.True(TraceTimelineOrdering.DeliveryMatchesPart("OLD-1", null, "OLD-1"));
+        }
+
+        [Fact]
+        public void TimelineFiltersEvidenceByFactoryPartNotMahang()
+        {
+            string builder = Source("LotTraceTimelineBuilder.source.cs");
+            Assert.Contains("TraceTimelineOrdering.ResolveFactoryPart(", builder);
+            Assert.DoesNotContain("distinctLots, row.PartNo,", builder);
+            Assert.Contains("TraceTimelineOrdering.DeliveryMatchesPart(partNo, x.FactoryPartNo, x.PartNo)", builder);
+
+            string delivery = Source("DeliveryTraceRepository.source.cs");
+            Assert.Contains("P.PartNo AS FactoryPartNo", delivery);
+            Assert.Contains("OR ISNULL(P.PartNo, '') LIKE @PartNo", delivery);
+        }
     }
 }

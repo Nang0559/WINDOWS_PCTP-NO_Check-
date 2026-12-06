@@ -63,6 +63,8 @@ namespace PCTP.Modules.BaoCao.UI
             public long? MaterialLotId;
             public string SiteCode;
             public string ResolveStatus;
+            /// <summary>Inventory Part nhà máy thật của LOT (chi tiết 095/119); null nếu chưa resolve.</summary>
+            public string PartNo;
         }
 
         private readonly IQrTraceQuery _qrQuery;
@@ -168,6 +170,7 @@ namespace PCTP.Modules.BaoCao.UI
                 used.Add(match.LotSeq);
                 lot.SiteCode = row.SiteCode;
                 lot.ResolveStatus = match.ResolveStatus;
+                if (!string.IsNullOrWhiteSpace(match.PartNo)) lot.PartNo = match.PartNo;
                 if (string.Equals(match.ResolveStatus, "RESOLVED", StringComparison.OrdinalIgnoreCase) && match.MaterialLotId.HasValue)
                     lot.MaterialLotId = match.MaterialLotId;
             }
@@ -216,9 +219,13 @@ namespace PCTP.Modules.BaoCao.UI
                     MaterialLotId = g.Select(x => x.MaterialLotId).Where(x => x.HasValue).Distinct().Count() == 1
                         ? g.Select(x => x.MaterialLotId).First(x => x.HasValue) : null,
                     SiteCode = g.Select(x => x.SiteCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
-                    ResolveStatus = g.Select(x => x.ResolveStatus).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                    ResolveStatus = g.Select(x => x.ResolveStatus).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
+                    PartNo = g.Select(x => x.PartNo).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
                 }).ToList();
-            await AddLotEvidenceAsync(result.Nodes, distinctLots, row.PartNo, row.QRCode, row.CustomerName, row.DocumentNo, ct);
+            // Mã dùng để lọc sản xuất / STOCKTP / lịch sử kho / hoàn trả phải là mã NHÀ MÁY thật, không phải MAHANG (mã khách ở luồng 119).
+            string evidencePart = TraceTimelineOrdering.ResolveFactoryPart(
+                distinctLots.Select(x => x.PartNo), row.FactoryPartNo, row.PartNo);
+            await AddLotEvidenceAsync(result.Nodes, distinctLots, evidencePart, row.QRCode, row.CustomerName, row.DocumentNo, ct);
 
             result.LotCount = valid.Count;
             result.DeliveryCount = 1;
@@ -436,11 +443,12 @@ namespace PCTP.Modules.BaoCao.UI
                 ct.ThrowIfCancellationRequested();
                 List<BalanceInput> part = inputs.Skip(offset).Take(chunk).ToList();
                 string keys = string.Join(",", part.Select(x => LotCodeHelper.GetSearchKey(x.LotNo)));
-                IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(keys, partNo, null, null, null, ct);
+                // Không lọc mã hàng trong SQL (MAHANG có thể là mã khách); lọc theo mã nhà máy trong bộ nhớ.
+                IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(keys, null, null, null, null, ct);
 
                 // Một phiếu có thể ra nhiều dòng (nhân theo số lần đọc QR): chỉ tính mỗi phiếu một lần.
                 List<DeliveryTraceRow> deliveries = (hits ?? new List<DeliveryTraceRow>())
-                    .Where(x => x != null)
+                    .Where(x => x != null && TraceTimelineOrdering.DeliveryMatchesPart(partNo, x.FactoryPartNo, x.PartNo))
                     .GroupBy(x => x.DeliveryKey ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.First())
                     .ToList();

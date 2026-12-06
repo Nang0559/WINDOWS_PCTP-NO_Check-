@@ -93,6 +93,33 @@ namespace PCTP.Modules.BaoCao.UI
             return produced.Value - (delivered ?? 0m) + returned - scrapped;
         }
 
+        /// <summary>
+        /// Mã nhà máy dùng để lọc bằng chứng của một phiếu: mã đã resolve theo LOT (nếu mọi LOT cùng một mã) &gt; PartNo của dòng phiếu &gt;
+        /// MAHANG (dòng cũ, khi MAHANG chính là mã nhà máy). Hai mã LOT resolve khác nhau là bất thường: bỏ qua để rơi xuống mã dòng phiếu.
+        /// </summary>
+        public static string ResolveFactoryPart(IEnumerable<string> lotParts, string deliveryFactoryPart, string deliveryMahang)
+        {
+            var distinct = new List<string>();
+            if (lotParts != null)
+                foreach (string p in lotParts)
+                    if (!string.IsNullOrWhiteSpace(p) && !distinct.Exists(x => string.Equals(x, p.Trim(), StringComparison.OrdinalIgnoreCase)))
+                        distinct.Add(p.Trim());
+            if (distinct.Count == 1) return distinct[0];
+            if (!string.IsNullOrWhiteSpace(deliveryFactoryPart)) return deliveryFactoryPart.Trim();
+            return string.IsNullOrWhiteSpace(deliveryMahang) ? null : deliveryMahang.Trim();
+        }
+
+        /// <summary>
+        /// Phiếu giao có thuộc mã nhà máy đang tính số dư không. Không biết mã cần lọc thì giữ lại; phiếu có PartNo thì so PartNo,
+        /// phiếu cũ chưa có PartNo thì so MAHANG.
+        /// </summary>
+        public static bool DeliveryMatchesPart(string wantedPart, string deliveryFactoryPart, string deliveryMahang)
+        {
+            if (string.IsNullOrWhiteSpace(wantedPart)) return true;
+            string actual = !string.IsNullOrWhiteSpace(deliveryFactoryPart) ? deliveryFactoryPart : deliveryMahang;
+            return string.Equals((actual ?? string.Empty).Trim(), wantedPart.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         public const string QrLinkNone = "NONE";
         public const string QrLinkMatch = "MATCH";
         public const string QrLinkMismatch = "MISMATCH";
