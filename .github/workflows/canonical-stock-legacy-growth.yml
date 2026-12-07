@@ -23,6 +23,11 @@ jobs:
         run: |
           ./.github/scripts/check-canonical-stock-legacy-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
 
+      - name: G90 zero-reference scan of the retired stock table incl. PCTP.QC.* and *.ps1
+        shell: pwsh
+        run: |
+          ./.github/scripts/check-legacy-stocktp-zero.ps1
+
       - name: Self-test LOT offset guard patterns
         shell: pwsh
         run: |

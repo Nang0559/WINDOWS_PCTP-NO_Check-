@@ -61,7 +61,9 @@ public sealed class DeliveryTransactionContractTests
         Assert.Contains("FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)", code);
         Assert.Contains("b.StockState = N'AVAILABLE'", code);
         Assert.Contains("b.OnHandQty - b.ReservedQty", code);
-        Assert.Contains("FROM dbo.FVN_STOCKTP s", code);
+        // LOT vật lý -> MaterialLotId đọc từ sổ đăng ký canonical (209B); dbo.FVN_STOCKTP đã bị gỡ ở 210.
+        Assert.Contains("FROM MES.vw_FVN_FgLotRegister s", code);
+        Assert.DoesNotContain("FVN_STOCKTP", code, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -81,24 +83,25 @@ public sealed class DeliveryTransactionContractTests
     }
 
     [Fact]
-    public void StockProcedureSp_SerializesFifoAndGuardsStockDecrement()
+    public void StockProcedureSp_IsThinWrapperOverStock2405InFifoMode()
     {
-        var sql = ReadSource("Usp_Qrcode_Update_Stock_SP.sql");
+        // Usp_Qrcode_Update_Stock_SP chỉ còn là wrapper tương thích: khóa FIFO, savepoint và guard trừ tồn
+        // nằm trong Usp_Qrcode_Update_Stock2405 (sổ cái). Wrapper không được tự mở transaction hay ghi tồn.
+        var wrapper = StripSqlComments(ReadSource("Usp_Qrcode_Update_Stock_SP.sql"));
+        Assert.Contains("EXEC dbo.Usp_Qrcode_Update_Stock2405", wrapper);
+        Assert.Contains("@LOTRESOLUTIONMODE = N'FIFO_SP'", wrapper);
+        Assert.DoesNotContain("STOCKTP", wrapper, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("BEGIN TRANSACTION", wrapper, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", wrapper, StringComparison.OrdinalIgnoreCase);
 
-        var transactionStart = sql.IndexOf("IF @@TRANCOUNT = 0", StringComparison.OrdinalIgnoreCase);
-        var appLock = sql.IndexOf("sys.sp_getapplock", StringComparison.OrdinalIgnoreCase);
-        var fifoCursor = sql.IndexOf("DECLARE cur CURSOR", StringComparison.OrdinalIgnoreCase);
-        var stockUpdate = sql.IndexOf("UPDATE STOCKTP", StringComparison.OrdinalIgnoreCase);
-
-        Assert.Contains("PCTP_DELIVERY_FIFO_SP", sql);
-        Assert.Contains("@LockOwner = N'Transaction'", sql);
-        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", sql);
-        Assert.Contains("AND ISNULL(SLCONLAI, 0) >= @slCan", sql);
-        Assert.Contains("SET @StockUpdated = CASE WHEN @@ROWCOUNT = 1 THEN 1 ELSE 0 END", sql);
-        Assert.Contains("IF @StockUpdated <> 1", sql);
-        Assert.True(transactionStart >= 0 && appLock > transactionStart && fifoCursor > appLock && stockUpdate > fifoCursor,
-            "The FIFO path must start/join its transaction and acquire the transaction-owned lock before reading delivery rows or decrementing stock.");
+        var core = StripSqlComments(ReadSource("Usp_Qrcode_Update_Stock2405.sql"));
+        Assert.Contains("N'FIFO_SP'", core);
+        Assert.Contains("SAVE TRANSACTION UspQrcodeUpdateStock2405", core);
+        Assert.Contains("@LockOwner = N'Transaction'", core);
     }
+
+    private static string StripSqlComments(string sql) =>
+        Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
 
     [Fact]
     public void YmvnFifoAllocation_UsesStableTieBreakerForEqualReceiptDates()

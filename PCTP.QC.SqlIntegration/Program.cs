@@ -223,18 +223,13 @@ WHERE p.schema_id = SCHEMA_ID(N'dbo')
 
         if (definitions.TryGetValue("Usp_Qrcode_Update_Stock_SP", out var fifoSp))
         {
-            if (!fifoSp.Contains("PCTP_DELIVERY_FIFO_SP", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP lacks the FIFO serialization lock marker");
-            if (!fifoSp.Contains("SAVE TRANSACTION PctpFifoDeliverySp", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP does not preserve the caller transaction with its savepoint");
-            if (!fifoSp.Contains("UPDLOCK, HOLDLOCK", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP does not lock the selected FIFO stock row");
-            if (!fifoSp.Contains("@slCan <= 0", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP does not reject non-positive delivery quantities");
-            if (!fifoSp.Contains("BEGIN TRANSACTION", StringComparison.OrdinalIgnoreCase)
-                || !fifoSp.Contains("COMMIT TRANSACTION", StringComparison.OrdinalIgnoreCase)
-                || !fifoSp.Contains("ROLLBACK TRANSACTION", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP lacks the expected transaction boundary markers");
+            // Wrapper tương thích: khóa/savepoint/guard trừ tồn nằm ở Usp_Qrcode_Update_Stock2405 (kiểm ở khối trên).
+            if (!fifoSp.Contains("Usp_Qrcode_Update_Stock2405", StringComparison.OrdinalIgnoreCase))
+                missing.Add("Usp_Qrcode_Update_Stock_SP does not delegate to Usp_Qrcode_Update_Stock2405");
+            if (!fifoSp.Contains("FIFO_SP", StringComparison.OrdinalIgnoreCase))
+                missing.Add("Usp_Qrcode_Update_Stock_SP does not call Usp_Qrcode_Update_Stock2405 in FIFO_SP mode");
+            if (fifoSp.Contains("STOCKTP", StringComparison.OrdinalIgnoreCase))
+                missing.Add("Usp_Qrcode_Update_Stock_SP still references the retired STOCKTP table");
         }
 
         if (definitions.TryGetValue("sp_GetCurrentStockStatus", out var currentStock))
