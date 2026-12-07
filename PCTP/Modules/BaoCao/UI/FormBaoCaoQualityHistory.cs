@@ -435,8 +435,6 @@ namespace PCTP.Modules.BaoCao.UI
             // truy vấn gốc để rộng (từ 2000) và việc khoanh vùng do ReportLookupDateFilter đảm nhiệm.
             DateTime? rangeFrom, rangeTo;
             ReportLookupDateFilter.ResolveRange(lookupCriteria, false, ReportLookupDateFilter.DefaultDays, out rangeFrom, out rangeTo);
-            DateTime from = (rangeFrom ?? new DateTime(2000, 1, 1)).Date;
-            DateTime to = (rangeTo ?? DateTime.Today).Date.AddDays(1).AddTicks(-1);
             string keyword = _lookup.InputText;
             string search = keyword;
             if (!_lookup.IsItemSearch && !string.IsNullOrWhiteSpace(keyword))
@@ -449,6 +447,17 @@ namespace PCTP.Modules.BaoCao.UI
                     : keyword;
                 search = string.IsNullOrWhiteSpace(lotKey) ? null : "LOTQR:" + lotKey;
             }
+
+            // Tra cứu theo một LOT cụ thể (13 hoặc 20 ký tự, hoặc LOT ghép) thì không giới hạn 30 ngày gần nhất:
+            // phiên kiểm tra của LOT cũ nằm ngoài cửa sổ mặc định nên trước đây luôn trả 0 phiên.
+            // Khi người dùng tick "Lọc theo ngày" thì vẫn khoanh vùng như cũ; tra theo mã hàng giữ cửa sổ mặc định.
+            if (search != null && search.StartsWith("LOTQR:", StringComparison.OrdinalIgnoreCase) && !lookupCriteria.DateEnabled)
+            {
+                rangeFrom = null;
+                rangeTo = null;
+            }
+            DateTime from = (rangeFrom ?? new DateTime(2000, 1, 1)).Date;
+            DateTime to = (rangeTo ?? DateTime.Today).Date.AddDays(1).AddTicks(-1);
 
             _busy = true;
             ToggleBusy(false);

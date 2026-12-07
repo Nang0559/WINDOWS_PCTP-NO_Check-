@@ -239,6 +239,15 @@ ORDER BY MIN(CheckedAt) DESC";
                     : (lot ?? string.Empty).Trim();
                 if (key.Length > 0 && !keys.Contains(key, StringComparer.OrdinalIgnoreCase))
                     keys.Add(key);
+
+                // LOT 20 ký tự: dữ liệu kiểm tra cũ có thể lưu LOT chuẩn cũ 13 ký tự nên tra thêm theo 13 ký tự đầu.
+                // (LOT nhập 13 ký tự đã tự khớp cả LOT 20 ký tự vì LIKE theo chuỗi chứa.)
+                if (LotCodeHelper.ClassifyLotKey(key) == LotKeyKind.Full20)
+                {
+                    string legacy = LotCodeHelper.GetLegacyKey(key);
+                    if (legacy.Length > 0 && !keys.Contains(legacy, StringComparer.OrdinalIgnoreCase))
+                        keys.Add(legacy);
+                }
             }
             return keys;
         }
