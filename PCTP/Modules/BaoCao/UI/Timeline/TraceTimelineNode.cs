@@ -215,6 +215,39 @@ namespace PCTP.Modules.BaoCao.UI
             };
         }
 
+        /// <summary>
+        /// Nhập kho suy ra từ dbo.STOCKTP cho LOT không có dòng nhập trong StockHistory (dữ liệu cũ).
+        /// Là bằng chứng gián tiếp: chỉ có ngày và số lượng nhập, không có vị trí, QR hay người thao tác.
+        /// Không đọc và không ghi StockHistory.
+        /// </summary>
+        public static TraceTimelineNode ForLegacyReceipt(string requestedLot, string partNo, ProductionLotTraceRow prod,
+            ProductionReceiptStep step, int stepCount, string qr, string customer, string document)
+        {
+            string stepText = stepCount > 1 ? " (lần " + (step.Sequence + 1) + "/" + stepCount + ")" : string.Empty;
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.StockIn,
+                Title = "Nhập kho (từ STOCKTP, dữ liệu cũ)" + stepText,
+                EventType = "IMPORT_STOCKTP",
+                EventTime = step.Date,
+                LotNo = prod.Lot,
+                PartNo = string.IsNullOrWhiteSpace(prod.PartNo) ? partNo : prod.PartNo,
+                Quantity = step.Qty,
+                QrCode = qr,
+                CustomerName = customer,
+                DocumentNo = document,
+                SourceName = "dbo.STOCKTP (" + (step.Sequence == 0 ? "NGAYNHAP/SLNHAP" : "NGAYNHAP" + step.Sequence + "/SLNHAP" + step.Sequence) + ")",
+                SourceKey = "LOT=" + prod.Lot + " | Lần nhập=" + (step.Sequence + 1),
+                EvidenceStatus = "Bằng chứng gián tiếp: ngày/SL nhập ghi trên STOCKTP, không có dòng nhập trong StockHistory",
+                Subtitle = "SL nhập: " + Qty(step.Qty) + " | Nguồn: STOCKTP (dữ liệu cũ, không có vị trí/QR)",
+                Note = "LOT này không có dòng nhập trong StockHistory (hàng nhập trước khi có nhật ký kho hoặc đường nhập không ghi nhật ký). " +
+                    "Ngày và số lượng lấy từ cột nhập của STOCKTP; không có vị trí, QR, người thao tác. " +
+                    "Đây là ngày/SL nhập đã ghi nhận, không phải tồn kho hiện tại.",
+                SortTime = step.Date ?? DateTime.MinValue,
+                SortOrder = 10
+            };
+        }
+
         public static TraceTimelineNode MissingStockHistory(string lotNo, string partNo, decimal? qty, string qr, string customer, string document)
         {
             return new TraceTimelineNode
@@ -233,7 +266,7 @@ namespace PCTP.Modules.BaoCao.UI
                 SourceKey = "LOT=" + lotNo,
                 EvidenceStatus = "Thiếu bằng chứng lịch sử",
                 Subtitle = "Chưa truy xuất được bản ghi nhập/xuất kho cho LOT này",
-                Note = "Đây là cảnh báo thiếu bằng chứng, không phải một giao dịch kho. Không suy diễn từ STOCKTP hoặc tồn kho hiện tại.",
+                Note = "Đây là cảnh báo thiếu bằng chứng, không phải một giao dịch kho. StockHistory không có dòng nào cho LOT này và STOCKTP cũng không có ngày nhập để thay thế. Không suy diễn từ tồn kho hiện tại.",
                 SortTime = DateTime.MaxValue,
                 SortOrder = 20
             };

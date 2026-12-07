@@ -198,10 +198,14 @@ namespace PCTP.Modules.BaoCao.UI
         {
             if (lots == null || lots.Count == 0) return;
 
+            // Giữ lại bản ghi STOCKTP của từng LOT: nếu LOT không có dòng nhập trong StockHistory (dữ liệu cũ)
+            // thì dùng ngày/SL nhập trên STOCKTP làm bằng chứng nhập kho thay thế (xem bên dưới).
+            var productionByLot = new Dictionary<LotRef, IReadOnlyList<ProductionLotTraceRow>>();
             foreach (LotRef lot in lots)
             {
                 ct.ThrowIfCancellationRequested();
                 IReadOnlyList<ProductionLotTraceRow> production = await _productionQuery.FindByLotAsync(lot.LotNo, partNo, ct);
+                productionByLot[lot] = production;
                 if (production != null && production.Count > 0)
                 {
                     foreach (ProductionLotTraceRow p in production)
@@ -224,16 +228,58 @@ namespace PCTP.Modules.BaoCao.UI
             foreach (LotRef lot in lots)
             {
                 int matched = 0;
+                bool hasReceipt = false;
                 foreach (ItemHistoryRow item in rows)
                 {
                     if (!LotCodeHelper.AreLotKeysEquivalent(item.LotNo, lot.LotNo)) continue;
                     nodes.Add(TraceTimelineNode.ForStock(item, lot.LotNo, customer, document));
                     // Sự kiện phiếu hàng lỗi không phải giao dịch kho: không được che cảnh báo "Thiếu lịch sử kho".
-                    if (!item.IsDefectTicketEvent) matched++;
+                    if (!item.IsDefectTicketEvent)
+                    {
+                        matched++;
+                        if (IsReceiptAction(item.ActionType)) hasReceipt = true;
+                    }
                 }
-                if (matched == 0)
+
+                // Dữ liệu cũ: LOT không có dòng nhập (IMPORT/RECEIVE) trong StockHistory -> dùng ngày/SL nhập trên STOCKTP.
+                // Chỉ đọc STOCKTP, không ghi StockHistory. Có dòng nhập thật (kể cả IMPORT_LEGACY nếu từng backfill)
+                // thì không thêm để tránh trùng.
+                int legacyAdded = 0;
+                if (!hasReceipt)
+                    legacyAdded = AddLegacyReceiptNodes(nodes, lot, productionByLot, partNo, qr, customer, document);
+
+                if (matched == 0 && legacyAdded == 0)
                     nodes.Add(TraceTimelineNode.MissingStockHistory(lot.LotNo, partNo, lot.Quantity, qr, customer, document));
             }
+        }
+
+        /// <summary>Dòng StockHistory là lần nhập thành phẩm (IMPORT*/RECEIVE*). Nhập lại sau rework/khách trả không tính.</summary>
+        private static bool IsReceiptAction(string actionType)
+        {
+            string t = (actionType ?? string.Empty).Trim();
+            return t.StartsWith("IMPORT", StringComparison.OrdinalIgnoreCase) ||
+                   t.StartsWith("RECEIVE", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int AddLegacyReceiptNodes(
+            List<TraceTimelineNode> nodes, LotRef lot,
+            Dictionary<LotRef, IReadOnlyList<ProductionLotTraceRow>> productionByLot,
+            string partNo, string qr, string customer, string document)
+        {
+            IReadOnlyList<ProductionLotTraceRow> production;
+            if (!productionByLot.TryGetValue(lot, out production) || production == null) return 0;
+
+            int added = 0;
+            foreach (ProductionLotTraceRow p in production)
+            {
+                if (p == null || p.Receipts == null) continue;
+                foreach (ProductionReceiptStep step in p.Receipts)
+                {
+                    nodes.Add(TraceTimelineNode.ForLegacyReceipt(lot.LotNo, partNo, p, step, p.Receipts.Count, qr, customer, document));
+                    added++;
+                }
+            }
+            return added;
         }
 
         private static void Finish(TraceTimelineResult result, string prefix)

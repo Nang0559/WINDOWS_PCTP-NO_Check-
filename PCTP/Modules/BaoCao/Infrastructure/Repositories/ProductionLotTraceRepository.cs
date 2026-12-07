@@ -11,6 +11,17 @@ using System.Threading.Tasks;
 
 namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 {
+    /// <summary>
+    /// Một lần nhập thành phẩm ghi trên dbo.STOCKTP (NGAYNHAP/SLNHAP = lần 0, NGAYNHAP1..5/SLNHAP1..5 = lần 1..5).
+    /// Chỉ là bằng chứng ngày/số lượng nhập; không có vị trí, QR hay người thao tác.
+    /// </summary>
+    public sealed class ProductionReceiptStep
+    {
+        public int Sequence { get; set; }
+        public DateTime? Date { get; set; }
+        public decimal? Qty { get; set; }
+    }
+
     /// <summary>Thông tin sản xuất của một LOT thành phẩm (đọc từ dbo.STOCKTP, chỉ các cột sản xuất).</summary>
     public sealed class ProductionLotTraceRow
     {
@@ -25,6 +36,11 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public decimal? ReceivedQty { get; set; }
         public string LineCode { get; set; }
         public string DeptCode { get; set; }
+        /// <summary>
+        /// Các lần nhập có ngày trên STOCKTP (lần 0 = NGAYNHAP/SLNHAP, lần 1..5 = NGAYNHAP1..5). Dùng làm bằng chứng
+        /// nhập kho thay thế khi LOT không có dòng nhập trong StockHistory (dữ liệu cũ).
+        /// </summary>
+        public List<ProductionReceiptStep> Receipts { get; set; } = new List<ProductionReceiptStep>();
     }
 
     public interface IProductionLotTraceQuery
@@ -59,21 +75,19 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 return Task.FromResult<IReadOnlyList<ProductionLotTraceRow>>(result);
 
             string lot = lotNo.Trim();
-            string sql = @"
-SELECT TOP (50)
-    S.LOT, S.PART, S.NAME, S.MODEL, S.CASX, S.NGAYSX, S.SLSX,
-    S.NGAYNHAP, S.SLNHAP, S.LineCodes, S.DeptCode
-FROM dbo.STOCKTP S
-WHERE " + LotCodeHelper.BuildLotMatchSql("S.LOT", "@Lot") + @"
-  AND (@Part IS NULL OR LTRIM(RTRIM(S.PART)) = @Part)
-ORDER BY S.NGAYSX DESC, S.LOT";
+            object partValue = string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim();
 
-            DataTable table = LoadData(sql,
-                new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot },
-                new SqlParameter("@Part", SqlDbType.NVarChar, 100)
-                {
-                    Value = string.IsNullOrWhiteSpace(partNo) ? (object)DBNull.Value : partNo.Trim()
-                });
+            // Cột nhập lần 1..5 chỉ để dựng bằng chứng nhập kho cho dữ liệu cũ. Nếu bảng thực tế không có các cột này
+            // (schema khác) thì quay về danh sách cột gốc để timeline sản xuất vẫn chạy như trước.
+            DataTable table;
+            try
+            {
+                table = LoadData(BuildSql(true), BuildParameters(lot, partValue));
+            }
+            catch (SqlException)
+            {
+                table = LoadData(BuildSql(false), BuildParameters(lot, partValue));
+            }
 
             foreach (DataRow row in table.Rows)
             {
@@ -83,7 +97,7 @@ ORDER BY S.NGAYSX DESC, S.LOT";
                 if (!LotCodeHelper.AreLotKeysEquivalent(rowLot, lot))
                     continue;
 
-                result.Add(new ProductionLotTraceRow
+                var item = new ProductionLotTraceRow
                 {
                     Lot = rowLot,
                     PartNo = Str(row, "PART"),
@@ -96,10 +110,50 @@ ORDER BY S.NGAYSX DESC, S.LOT";
                     ReceivedQty = Dec(row, "SLNHAP"),
                     LineCode = Str(row, "LineCodes"),
                     DeptCode = Str(row, "DeptCode")
-                });
+                };
+
+                AddReceipt(item, 0, Date(row, "NGAYNHAP"), Dec(row, "SLNHAP"));
+                for (int i = 1; i <= 5; i++)
+                    AddReceipt(item, i, Date(row, "NGAYNHAP" + i), Dec(row, "SLNHAP" + i));
+
+                result.Add(item);
             }
 
             return Task.FromResult<IReadOnlyList<ProductionLotTraceRow>>(result);
+        }
+
+        private static string BuildSql(bool withReceiptColumns)
+        {
+            return @"
+SELECT TOP (50)
+    S.LOT, S.PART, S.NAME, S.MODEL, S.CASX, S.NGAYSX, S.SLSX,
+    S.NGAYNHAP, S.SLNHAP, S.LineCodes, S.DeptCode" +
+                (withReceiptColumns
+                    ? @",
+    S.NGAYNHAP1, S.SLNHAP1, S.NGAYNHAP2, S.SLNHAP2, S.NGAYNHAP3, S.SLNHAP3,
+    S.NGAYNHAP4, S.SLNHAP4, S.NGAYNHAP5, S.SLNHAP5"
+                    : string.Empty) + @"
+FROM dbo.STOCKTP S
+WHERE " + LotCodeHelper.BuildLotMatchSql("S.LOT", "@Lot") + @"
+  AND (@Part IS NULL OR LTRIM(RTRIM(S.PART)) = @Part)
+ORDER BY S.NGAYSX DESC, S.LOT";
+        }
+
+        // Mỗi lần gọi LoadData cần bộ SqlParameter mới (một SqlParameter không dùng chung cho 2 command).
+        private static SqlParameter[] BuildParameters(string lot, object partValue)
+        {
+            return new[]
+            {
+                new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot },
+                new SqlParameter("@Part", SqlDbType.NVarChar, 100) { Value = partValue }
+            };
+        }
+
+        // Chỉ nhận lần nhập có ngày: không có ngày thì không đặt được lên timeline.
+        private static void AddReceipt(ProductionLotTraceRow item, int sequence, DateTime? date, decimal? qty)
+        {
+            if (!date.HasValue) return;
+            item.Receipts.Add(new ProductionReceiptStep { Sequence = sequence, Date = date, Qty = qty });
         }
 
         private static string Str(DataRow r, string c) =>
