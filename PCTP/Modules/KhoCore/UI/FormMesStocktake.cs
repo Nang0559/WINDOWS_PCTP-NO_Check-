@@ -38,6 +38,8 @@ namespace PCTP.Modules.KhoCore.UI
         private readonly CheckEdit _varianceOnly = new CheckEdit();
         private long _selectedId;
         private readonly Dictionary<string, SimpleButton> _actionButtons = new Dictionary<string, SimpleButton>();
+        private readonly Dictionary<string, string> _actionTips = new Dictionary<string, string>();
+        private readonly LabelControl _hint = new LabelControl();   // "Bước tiếp theo" theo trạng thái đợt đang chọn
         private SimpleButton _createButton;
         private string _pendingArea, _pendingNode;
         private long _pendingId;
@@ -184,14 +186,17 @@ namespace PCTP.Modules.KhoCore.UI
             var create = new SimpleButton { Text = "Tạo đợt kiểm kê", Width = 130 };
             create.Click += (s, e) => CreateStocktake();
             _createButton = create;
+            create.ToolTip = "Bước 1: tạo đợt kiểm kê mới cho Area / Kho đang chọn và chụp snapshot tồn MES (trạng thái COUNTING).";
             filters.Controls.Add(create);
             var refresh = new SimpleButton { Text = "Làm mới", Width = 90 };
             refresh.Click += (s, e) => LoadData();
+            refresh.ToolTip = "Nạp lại danh sách đợt kiểm kê và các dòng LOT từ hệ thống.";
             filters.Controls.Add(refresh);
 
             _blind.Text = "Đếm mù (ẩn tồn hệ thống)";
             _blind.Checked = true;
             _blind.Width = 190;
+            _blind.ToolTip = "Bật: ẩn tồn hệ thống và chênh lệch để người đếm không bị ảnh hưởng. Chỉ người có quyền duyệt mới tắt được.";
             _blind.CheckedChanged += (s, e) => OnBlindChanged();
             filters.Controls.Add(_blind);
             _varianceOnly.Text = "Chỉ dòng lệch";
@@ -202,15 +207,27 @@ namespace PCTP.Modules.KhoCore.UI
             root.Controls.Add(filters, 0, 0);
 
             ConfigureGrid(_headers, _headerView);
-            _headerView.FocusedRowChanged += (s, e) => LoadLines();
+            _headerView.FocusedRowChanged += (s, e) => { LoadLines(); UpdateActionStates(); };
             root.Controls.Add(_headers, 0, 1);
 
             ConfigureGrid(_lines, _lineView);
             _lineView.OptionsBehavior.Editable = false;
+            _lineView.FocusedRowChanged += (s, e) => UpdateActionStates();
+            _lineView.SelectionChanged += (s, e) => UpdateActionStates();
             _lineView.OptionsSelection.MultiSelect = true;   // chọn nhiều dòng cho "Xác nhận khớp" / "Ghi lý do"
             root.Controls.Add(_lines, 0, 2);
 
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 140, WrapContents = true, Padding = new Padding(8, 5, 0, 0) };
+            // Vùng thao tác: gợi ý bước tiếp theo -> ô nhập -> các nhóm nút theo thứ tự quy trình ①→⑤.
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 235 };
+            var groups = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, AutoScroll = true, Padding = new Padding(8, 4, 0, 0) };
+            var inputs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Padding = new Padding(8, 5, 0, 0) };
+            _hint.Dock = DockStyle.Top;
+            _hint.AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None;
+            _hint.Height = 28;
+            _hint.Padding = new Padding(8, 6, 0, 0);
+            _hint.Appearance.Font = new Font(Font, FontStyle.Bold);
+            _hint.Appearance.ForeColor = Color.FromArgb(0, 84, 166);
+
             _countedQty.Properties.IsFloatValue = true;
             _countedQty.Properties.Mask.EditMask = "n3";
             _countedQty.Properties.MinValue = 0;
@@ -218,33 +235,50 @@ namespace PCTP.Modules.KhoCore.UI
             _countedQty.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
             _countedQty.EditValue = null;
             _countedQty.Width = 130;
+            _countedQty.ToolTip = "Số lượng thực tế đếm được cho dòng LOT đang chọn (nhập 0 nếu không còn hàng).";
             _scan.Width = 190;
             _scan.Properties.NullValuePrompt = "Quét QR / LOT / PART rồi Enter";
+            _scan.ToolTip = "Quét mã QR (hoặc gõ LOT / PART) rồi Enter để tự chọn đúng dòng trên lưới.";
             _scan.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; LocateScanned(); } };
-            bottom.Controls.Add(_scan);
-            bottom.Controls.Add(new LabelControl { Text = "SL thực đếm", Width = 85, Padding = new Padding(8, 7, 0, 0) });
-            bottom.Controls.Add(_countedQty);
-            _reason.Width = 220;
+            inputs.Controls.Add(_scan);
+            inputs.Controls.Add(new LabelControl { Text = "SL thực đếm", Width = 85, Padding = new Padding(8, 7, 0, 0) });
+            inputs.Controls.Add(_countedQty);
+            _reason.Width = 260;
             _reason.Properties.NullValuePrompt = "Lý do / ghi chú";
-            bottom.Controls.Add(_reason);
-            AddAction(bottom, "Ghi số đếm", CountLine);
-            AddAction(bottom, "Thêm dòng ngoài snapshot", AddUnexpectedLine, 170);
-            AddAction(bottom, "Đồng bộ lại tồn", Rebase, 120);
-            AddAction(bottom, "Nộp kiểm kê", Submit);
-            AddAction(bottom, "Duyệt & ghi sổ", ApproveAndPost);
-            AddAction(bottom, "Từ chối", Reject);
-            AddAction(bottom, "Mở lại", Reopen);
-            AddAction(bottom, "Huỷ", CancelStocktake);
-            AddAction(bottom, "Lịch sử", ShowHistory);
-            AddAction(bottom, "Xuất Excel", ExportLines);
-            AddAction(bottom, "Đóng kho (khoá GD)", FreezeWarehouse, 130);
-            AddAction(bottom, "Mở kho", UnfreezeWarehouse, 80);
-            AddAction(bottom, "In phiếu kiểm", PrintCountSheet, 100);
-            AddAction(bottom, "Xuất phiếu Excel", ExportCountSheet, 120);
-            AddAction(bottom, "Nhập số đếm Excel", ImportCountsFromExcel, 130);
-            AddAction(bottom, "Xác nhận khớp (dòng chọn)", ConfirmMatchSelected, 170);
-            AddAction(bottom, "Xác nhận khớp tất cả chưa đếm", ConfirmMatchAll, 190);
-            AddAction(bottom, "Ghi lý do lệch (dòng chọn)", SetReasonSelected, 170);
+            _reason.ToolTip = "Lý do / ghi chú. BẮT BUỘC khi: Từ chối, Huỷ, Mở lại, Đồng bộ lại tồn, Mở kho, Ghi lý do lệch; tuỳ chọn khi Ghi số đếm.";
+            inputs.Controls.Add(_reason);
+
+            FlowLayoutPanel g1 = AddGroup(groups, "① CHUẨN BỊ (sau khi Tạo đợt)");
+            AddAction(g1, "Đóng kho (khoá GD)", "Khoá mọi giao dịch tồn tại các Location của đợt để số đếm không bị lệch. Làm TRƯỚC khi đếm. Cần quyền đóng kho; chỉ dùng khi đợt đang mở.", FreezeWarehouse, 130);
+            AddAction(g1, "Đồng bộ lại tồn", "Đọc lại tồn MES hiện tại nếu tồn đã đổi từ lúc tạo snapshot. Dòng đã đổi sẽ mất số đếm và phải đếm lại. Cần nhập lý do. Chỉ khi đợt COUNTING.", Rebase, 120);
+            AddAction(g1, "In phiếu kiểm", "In phiếu kiểm (không có tồn hệ thống) để người đếm ghi tay.", PrintCountSheet, 100);
+            AddAction(g1, "Xuất phiếu Excel", "Xuất phiếu kiểm ra Excel để điền cột CountedQty, rồi dùng \"Nhập số đếm Excel\".", ExportCountSheet, 120);
+
+            FlowLayoutPanel g2 = AddGroup(groups, "② ĐẾM (đợt COUNTING)");
+            AddAction(g2, "Ghi số đếm", "Ghi SL thực đếm cho dòng LOT đang chọn. Quét QR hoặc chọn dòng, nhập SL rồi bấm. Ô Lý do là tuỳ chọn.", CountLine);
+            AddAction(g2, "Nhập số đếm Excel", "Nhập số đếm hàng loạt từ file Excel (mẫu lấy từ \"Xuất phiếu Excel\"). Ô SL để trống = chưa đếm.", ImportCountsFromExcel, 130);
+            AddAction(g2, "Thêm dòng ngoài snapshot", "Thêm LOT thực tế có ở kho nhưng KHÔNG có trong snapshot (hàng thừa / sai vị trí). Bắt buộc có lý do.", AddUnexpectedLine, 170);
+            AddAction(g2, "Xác nhận khớp (dòng chọn)", "Xác nhận SL đếm = tồn hệ thống cho các dòng đã chọn (Ctrl/Shift). Bạn sẽ được tính là người đếm, chỉ dùng khi đã kiểm tra thực tế.", ConfirmMatchSelected, 170);
+            AddAction(g2, "Xác nhận khớp tất cả chưa đếm", "Xác nhận khớp cho TẤT CẢ dòng chưa đếm. Dùng thận trọng, chỉ khi đã kiểm tra thực tế.", ConfirmMatchAll, 190);
+
+            FlowLayoutPanel g3 = AddGroup(groups, "③ NỘP → ④ DUYỆT");
+            AddAction(g3, "Nộp kiểm kê", "Nộp đợt để chờ duyệt. Chỉ nộp được khi mọi dòng đã đếm và không còn dòng cần đếm lại (đợt COUNTING).", Submit);
+            AddAction(g3, "Ghi lý do lệch (dòng chọn)", "Người duyệt ghi lý do cho các dòng lệch đã chọn. Cần tắt \"Đếm mù\", nhập lý do ở ô Lý do. Chỉ khi đợt SUBMITTED.", SetReasonSelected, 170);
+            AddAction(g3, "Duyệt & ghi sổ", "Người duyệt (khác người đếm / nộp) duyệt và ghi chênh lệch vào sổ tồn MES. KHÔNG thể huỷ. Chỉ khi đợt SUBMITTED.", ApproveAndPost);
+            AddAction(g3, "Từ chối", "Từ chối đợt đã nộp (REJECTED) để đếm lại. Bắt buộc nhập lý do. Chỉ khi đợt SUBMITTED.", Reject);
+
+            FlowLayoutPanel g4 = AddGroup(groups, "⑤ KẾT THÚC / XỬ LÝ KHÁC");
+            AddAction(g4, "Mở kho", "Mở khoá giao dịch kho sau khi đợt ghi sổ / huỷ (cần lý do). Chỉ khi kho đang đóng.", UnfreezeWarehouse, 80);
+            AddAction(g4, "Mở lại", "Mở lại đợt bị từ chối (REJECTED) để đếm lại. Bắt buộc nhập lý do.", Reopen);
+            AddAction(g4, "Huỷ", "Huỷ đợt kiểm kê (COUNTING / REJECTED / SUBMITTED). Bắt buộc nhập lý do. Đợt đã ghi sổ không huỷ được.", CancelStocktake);
+
+            FlowLayoutPanel g5 = AddGroup(groups, "TRA CỨU");
+            AddAction(g5, "Lịch sử", "Xem lịch sử đếm / nộp / duyệt của đợt đang chọn.", ShowHistory);
+            AddAction(g5, "Xuất Excel", "Xuất các dòng đang hiển thị ra Excel.", ExportLines);
+
+            bottom.Controls.Add(groups);
+            bottom.Controls.Add(inputs);
+            bottom.Controls.Add(_hint);
             Controls.Add(bottom);
             bottom.BringToFront();
 
@@ -255,6 +289,102 @@ namespace PCTP.Modules.KhoCore.UI
             _status.Padding = new Padding(8, 4, 0, 0);
             Controls.Add(_status);
             _status.BringToFront();
+            UpdateActionStates();
+        }
+
+        private static FlowLayoutPanel AddGroup(Control container, string title)
+        {
+            var flow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink, WrapContents = false, Location = new Point(6, 18) };
+            var box = new GroupBox
+            {
+                Text = title,
+                AutoSize = true,
+                AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0, 0, 12, 4),
+                Padding = new Padding(4, 2, 4, 4)
+            };
+            box.Controls.Add(flow);
+            container.Controls.Add(box);
+            return flow;
+        }
+
+        private void SetAction(string caption, bool enabled, string whyNot)
+        {
+            SimpleButton button;
+            if (!_actionButtons.TryGetValue(caption, out button)) return;
+            button.Enabled = enabled;
+            string tip;
+            _actionTips.TryGetValue(caption, out tip);
+            button.ToolTip = enabled || string.IsNullOrEmpty(whyNot) ? tip : tip + "\n⛔ Chưa dùng được: " + whyNot;
+        }
+
+        /// <summary>
+        /// Bật/tắt nút theo trạng thái đợt đang chọn (khớp điều kiện trạng thái của các stored procedure) và gợi ý bước tiếp theo.
+        /// Chỉ hướng dẫn thao tác; quyền và kiểm tra thật vẫn do AuthorizationGuard / SQL quyết định.
+        /// </summary>
+        private void UpdateActionStates()
+        {
+            DataRow header = _headerView.GetFocusedDataRow();
+            bool has = header != null && _selectedId > 0;
+            string status = has && header.Table.Columns.Contains("Status") ? Convert.ToString(header["Status"]) : string.Empty;
+            bool frozen = has && SelectedIsFrozen();
+            bool lineSelected = has && _lineView.GetFocusedDataRow() != null;
+            bool counting = status == "COUNTING", submitted = status == "SUBMITTED", rejected = status == "REJECTED";
+            bool open = counting || submitted || rejected;
+
+            const string pickHeader = "chọn một đợt kiểm kê ở lưới trên.";
+            Func<string, string> needStatus = needed => !has ? pickHeader : "đợt đang ở trạng thái " + status + ", cần " + needed + ".";
+
+            SetAction("Đóng kho (khoá GD)", open && !frozen, !has ? pickHeader : frozen ? "kho đã đóng." : "chỉ đóng kho khi đợt đang mở (COUNTING / SUBMITTED / REJECTED).");
+            SetAction("Đồng bộ lại tồn", counting, needStatus("COUNTING"));
+            SetAction("In phiếu kiểm", has, pickHeader);
+            SetAction("Xuất phiếu Excel", has, pickHeader);
+
+            SetAction("Ghi số đếm", counting && lineSelected, !counting ? needStatus("COUNTING") : "chọn một dòng LOT (hoặc quét QR) trước.");
+            SetAction("Nhập số đếm Excel", counting, needStatus("COUNTING"));
+            SetAction("Thêm dòng ngoài snapshot", counting, needStatus("COUNTING"));
+            SetAction("Xác nhận khớp (dòng chọn)", counting && lineSelected, !counting ? needStatus("COUNTING") : "chọn các dòng cần xác nhận (Ctrl/Shift).");
+            SetAction("Xác nhận khớp tất cả chưa đếm", counting, needStatus("COUNTING"));
+
+            SetAction("Nộp kiểm kê", counting, needStatus("COUNTING"));
+            SetAction("Ghi lý do lệch (dòng chọn)", submitted && !IsBlind, !submitted ? needStatus("SUBMITTED") : "tắt \"Đếm mù\" (cần quyền duyệt) để thấy dòng lệch.");
+            SetAction("Duyệt & ghi sổ", submitted, needStatus("SUBMITTED"));
+            SetAction("Từ chối", submitted, needStatus("SUBMITTED"));
+
+            SetAction("Mở kho", has && frozen && status != "APPROVED", !has ? pickHeader : status == "APPROVED" ? "đợt đang duyệt & ghi sổ." : "kho không ở trạng thái đóng.");
+            SetAction("Mở lại", rejected, needStatus("REJECTED"));
+            SetAction("Huỷ", open, !has ? pickHeader : "đợt " + status + " không huỷ được.");
+
+            SetAction("Lịch sử", has, pickHeader);
+            SetAction("Xuất Excel", has, pickHeader);
+
+            _hint.Text = BuildHint(has, status, frozen);
+        }
+
+        private static string BuildHint(bool has, string status, bool frozen)
+        {
+            if (!has) return "BƯỚC 1 → Chọn Area / Kho rồi bấm \"Tạo đợt kiểm kê\" (hoặc chọn một đợt ở lưới trên).";
+            switch (status)
+            {
+                case "COUNTING":
+                    return frozen
+                        ? "BƯỚC 3 → Quét QR / LOT, nhập SL thực đếm rồi \"Ghi số đếm\" (hoặc \"Nhập số đếm Excel\"). Đếm xong mọi dòng → \"Nộp kiểm kê\"."
+                        : "BƯỚC 2 → Kho chưa đóng: bấm \"Đóng kho (khoá GD)\" (cần quyền). Nếu tồn đã đổi từ lúc tạo đợt, bấm thêm \"Đồng bộ lại tồn\". Sau đó mới đếm.";
+                case "SUBMITTED":
+                    return "BƯỚC 4 → Người duyệt (khác người đếm): tắt \"Đếm mù\" xem dòng lệch → \"Ghi lý do lệch\" → \"Duyệt & ghi sổ\" hoặc \"Từ chối\".";
+                case "REJECTED":
+                    return "Đợt bị từ chối → nhập lý do rồi bấm \"Mở lại\" để đếm lại, hoặc \"Huỷ\".";
+                case "APPROVED":
+                    return "Đợt đang được duyệt & ghi sổ — chờ hệ thống hoàn tất rồi làm mới.";
+                case "POSTED":
+                    return frozen
+                        ? "BƯỚC 5 → Đã ghi sổ nhưng kho VẪN ĐÓNG: nhập lý do rồi bấm \"Mở kho\" để cho giao dịch trở lại."
+                        : "Hoàn tất. Dùng \"Lịch sử\" / \"Xuất Excel\" để tra cứu.";
+                case "CANCELLED":
+                    return frozen ? "Đợt đã huỷ nhưng kho còn đóng: nhập lý do rồi bấm \"Mở kho\"." : "Đợt đã huỷ.";
+                default:
+                    return string.Empty;
+            }
         }
 
         private static void ConfigureGrid(GridControl grid, GridView view)
@@ -270,10 +400,11 @@ namespace PCTP.Modules.KhoCore.UI
             view.OptionsView.EnableAppearanceEvenRow = true;
         }
 
-        private void AddAction(FlowLayoutPanel panel, string caption, Action action, int width = 112)
+        private void AddAction(FlowLayoutPanel panel, string caption, string tip, Action action, int width = 112)
         {
-            var button = new SimpleButton { Text = caption, Width = width };
+            var button = new SimpleButton { Text = caption, Width = width, ToolTip = tip };
             _actionButtons[caption] = button;
+            _actionTips[caption] = tip;
             button.Click += (s, e) => action();
             panel.Controls.Add(button);
         }
@@ -332,6 +463,7 @@ namespace PCTP.Modules.KhoCore.UI
                 _headers.DataSource = _repository.List(_siteCode, AreaCode, SelectedWarehouseId);
                 ApplyBlindMode();
                 LoadLines();
+                UpdateActionStates();
                 SetStatus("Site " + _siteCode + " · Area " + AreaCode + FrozenSummary());
             }
             catch (Exception ex) { SetStatus(ex.Message); }
@@ -392,6 +524,7 @@ namespace PCTP.Modules.KhoCore.UI
             ApplyBlindMode();
             // Số liệu hệ thống do SQL cấp theo chế độ đếm mù: đổi chế độ thì nạp lại dòng.
             if (_selectedId > 0) LoadLines();
+            UpdateActionStates();
         }
 
         private void ApplyBlindMode()
