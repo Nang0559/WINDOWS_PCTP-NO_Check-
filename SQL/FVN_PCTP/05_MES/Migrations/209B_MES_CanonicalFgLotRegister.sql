@@ -235,13 +235,46 @@ BEGIN TRY
             SET @new = REPLACE(@new, N'vFVN_STOCKTP',         N'vw_FVN_FgLotRegister');   -- chi con trong comment/chuoi
             SET @new = REPLACE(@new, N'FVN_STOCKTP',          N'FVN_FgLotRegister');      -- nt.
 
-            /* doi tu khoa mo dau CREATE -> ALTER (neu da la ALTER thi giu). */
-            SET @pos = PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee]%', @new);
-            IF @pos <> 1 AND LTRIM(LEFT(@new, 20)) NOT LIKE N'[Aa][Ll][Tt][Ee][Rr]%'
-                THROW 59640, N'209B: definition does not begin with CREATE/ALTER; aborting.', 1;
-            IF @pos = 1 SET @new = STUFF(@new, 1, 6, N'ALTER');
-            IF @new LIKE N'[Aa][Ll][Tt][Ee][Rr] [Oo][Rr] [Aa][Ll][Tt][Ee][Rr]%'   -- "CREATE OR ALTER" -> "ALTER"
-                SET @new = STUFF(@new, 1, 9, N'');
+            /*
+               OBJECT_DEFINITION may preserve leading comments and SET ANSI_NULLS /
+               SET QUOTED_IDENTIFIER statements. Strip only leading comments, then
+               locate the DDL keyword instead of assuming it is at character 1.
+               Keep SET statements: SQL Server requires their captured settings.
+            */
+            SET @new = LTRIM(@new);
+            WHILE LEFT(@new, 2) = N'/*'
+            BEGIN
+                SET @pos = CHARINDEX(N'*/', @new, 3);
+                IF @pos = 0 BREAK;
+                SET @new = LTRIM(SUBSTRING(@new, @pos + 2, LEN(@new)));
+            END;
+            WHILE LEFT(@new, 2) = N'--'
+            BEGIN
+                SET @pos = CHARINDEX(CHAR(10), @new);
+                IF @pos = 0
+                BEGIN
+                    SET @new = N'';
+                    BREAK;
+                END;
+                SET @new = LTRIM(SUBSTRING(@new, @pos + 1, LEN(@new)));
+            END;
+
+            /* Convert CREATE [OR ALTER] to ALTER at its actual position. */
+            SET @pos = PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee] [Oo][Rr] [Aa][Ll][Tt][Ee][Rr]%', @new);
+            IF @pos > 0
+                SET @new = STUFF(@new, @pos, 15, N'ALTER');
+            ELSE
+            BEGIN
+                SET @pos = PATINDEX(N'%[Cc][Rr][Ee][Aa][Tt][Ee]%', @new);
+                IF @pos > 0
+                    SET @new = STUFF(@new, @pos, 6, N'ALTER');
+                ELSE
+                BEGIN
+                    SET @pos = PATINDEX(N'%[Aa][Ll][Tt][Ee][Rr]%', @new);
+                    IF @pos = 0
+                        THROW 59640, N'209B: definition has no CREATE/ALTER DDL after leading comments; aborting.', 1;
+                END;
+            END;
 
             EXEC (@new);
             PRINT N'209B: da chuyen sang MES.vw_FVN_FgLotRegister: ' + @sch + N'.' + @obj;
