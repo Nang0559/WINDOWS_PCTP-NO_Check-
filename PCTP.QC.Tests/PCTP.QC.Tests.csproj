@@ -250,6 +250,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/191_MES_ComponentDemandReviewVirtualParent.sql" Link="191_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/194_MES_ComponentDemandAccountingGroupClassification.sql" Link="194_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/195_MES_ComponentDemandReclassify.sql" Link="195_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/216_MES_ProductionConsumptionAndFgGuards.sql" Link="216_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/216_ROLLBACK.sql" Link="216_rollback.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFgFlowMapControl.cs" Link="MesFgFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgControlTower.cs" Link="FormMesFgControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesFgFlowConsole.cs" Link="FormMesFgFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
