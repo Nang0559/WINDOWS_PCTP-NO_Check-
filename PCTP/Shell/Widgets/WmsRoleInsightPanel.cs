@@ -179,7 +179,7 @@ namespace PCTP.Shell.Widgets
             _filterBar.Visible = true;
             _filterBar.Padding = new Padding(8, 5, 8, 5);
             _siteLabel.AutoSizeMode = LabelAutoSizeMode.None;
-            _siteLabel.Text = "Site: " + (AppSettingsSiteContext.Default.SiteCode ?? "Chưa chọn");
+            UpdateSiteLabel();
             _siteLabel.Location = new Point(12, 14);
             _siteLabel.Size = new Size(110, 22);
             _period.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
@@ -425,9 +425,20 @@ namespace PCTP.Shell.Widgets
             widget.Open();
         }
 
+        /// <summary>
+        /// Chỉ ĐỌC Site làm việc hiện có (ActiveSiteStore.Current), không đi qua AppSettingsSiteContext.SiteCode:
+        /// property đó ném SiteNotSelectedException khi tài khoản nhiều Site chưa chọn Site, mà panel này được dựng ngay khi mở phần mềm.
+        /// </summary>
+        private void UpdateSiteLabel()
+        {
+            string site = ActiveSiteStore.Current;
+            _siteLabel.Text = "Site: " + (string.IsNullOrWhiteSpace(site) ? "Chưa chọn" : site);
+        }
+
         public void RefreshData()
         {
             if (IsDisposed || _loading) return;
+            UpdateSiteLabel();
             ApplyPermissions();
             _loading = true;
             if (IsHandleCreated) BeginInvoke(new Action(LoadData)); else LoadData();
