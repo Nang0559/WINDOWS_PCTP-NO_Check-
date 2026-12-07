@@ -271,7 +271,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             // theo layout đã publish (không còn LEFT(LOT,20|13) / SUBSTRING(LOTKEY,12,1) cố định).
             string sql = $@"
 SELECT PART, LOT, SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
-FROM dbo.vFVN_STOCKTP
+FROM MES.vw_FVN_FgLotRegister
 WHERE SiteCode = @site AND PART IN ({string.Join(",", names)})
   AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {minLotLen}
 GROUP BY PART, LOT;";

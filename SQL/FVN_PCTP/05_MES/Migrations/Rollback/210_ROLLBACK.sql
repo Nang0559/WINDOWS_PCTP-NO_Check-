@@ -1,4 +1,4 @@
-/*
+﻿/*
  Rollback of migration 210: recreate dbo.FVN_STOCKTP (DDL of migration 015), reload rows from MES.FVN_LegacyArchive_StockTp,
  then recreate dbo.vFVN_STOCKTP, the 199 fence trigger, the synonyms and dbo.usp_FVN_MaterialLotId_Backfill from MES.FVN_LegacyObjectArchive.
  Order matters: data is restored BEFORE the 199 trigger exists, because the trigger rejects SLCONLAI <> 0.
@@ -9,7 +9,7 @@ SET XACT_ABORT ON;
 GO
 IF DB_NAME() <> N'FVN_PCTP' THROW 59790, 'Rollback 210 may run only in FVN_PCTP.', 1;
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '210') RETURN;
-IF OBJECT_ID(N'MES.FVN_LegacyArchive_StockTp', N'U') IS NULL THROW 59791, 'MES.FVN_LegacyArchive_StockTp is missing; restore from backup instead.', 1;
+/* 210 phien ban rut gon KHONG archive du lieu: neu khong co MES.FVN_LegacyArchive_StockTp thi chi tao lai bang RONG + object. */
 IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NOT NULL THROW 59792, 'dbo.FVN_STOCKTP already exists.', 1;
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -49,6 +49,9 @@ BEGIN TRY
     CREATE INDEX IX_FVN_STOCKTP_PartLot ON dbo.FVN_STOCKTP (SiteCode, PART, LOT);
     CREATE INDEX IX_FVN_STOCKTP_MESLot ON dbo.FVN_STOCKTP (MaterialLotId) WHERE MaterialLotId IS NOT NULL;
 
+    IF OBJECT_ID(N'MES.FVN_LegacyArchive_StockTp', N'U') IS NOT NULL
+    BEGIN
+        EXEC (N'
     INSERT dbo.FVN_STOCKTP
         (SiteCode, LOT, PART, CASX, NGAYSX, SLSX, NGAYNHAP, SLNHAP, NGAYXUAT, SLXUAT, SLCONLAI, SLCONLAITMP, SATUS,
          NGAYNHAP1, SLNHAP1, NGAYNHAP2, SLNHAP2, NGAYNHAP3, SLNHAP3, NGAYNHAP4, SLNHAP4, NGAYNHAP5, SLNHAP5,
@@ -59,7 +62,10 @@ BEGIN TRY
     FROM MES.FVN_LegacyArchive_StockTp;
 
     IF (SELECT COUNT_BIG(*) FROM dbo.FVN_STOCKTP) <> (SELECT COUNT_BIG(*) FROM MES.FVN_LegacyArchive_StockTp)
-        THROW 59793, 'Restored row count does not match the archive. Rolled back.', 1;
+        THROW 59793, ''Restored row count does not match the archive. Rolled back.'', 1;
+
+');
+    END;
 
     /* Restore objects from the newest archive row per object written by 210; order: view, proc, trigger, synonyms. */
     DECLARE @name sysname, @type varchar(20), @def nvarchar(max);

@@ -93,7 +93,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         /// <summary>Số LOT ở cấp cuối vẫn còn linh kiện chưa được bung.</summary>
         public int TruncatedLotCount;
 
-        // Sản xuất theo MES (MES.FVN_ProductionLot) - nguồn chính; dbo.vFVN_STOCKTP chỉ để đối soát / LOT cũ.
+        // Sản xuất theo MES (MES.FVN_ProductionLot) - nguồn chính; MES.vw_FVN_FgLotRegister chỉ để đối soát / LOT cũ.
         public DateTime? MesProducedAt;
         public decimal? MesGoodQty;
         public decimal? MesNgQty;

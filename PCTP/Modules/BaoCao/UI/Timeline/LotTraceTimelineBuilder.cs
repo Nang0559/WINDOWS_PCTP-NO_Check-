@@ -427,7 +427,7 @@ namespace PCTP.Modules.BaoCao.UI
             else
             {
                 input.Produced = production == null ? null : TraceTimelineOrdering.SumPositive(production.Select(x => x.ProducedQty));
-                input.Source = "dbo.vFVN_STOCKTP";
+                input.Source = "MES.vw_FVN_FgLotRegister";
             }
             inputs.Add(input);
         }

@@ -20,7 +20,7 @@ namespace PCTP.Modules.KhoCore.UI
 {
     /// <summary>
     /// Màn hình điều chỉnh số lượng đích của một ItemCode + LOT.
-    /// Sổ cái MES (vFVN_STOCKTP.SLCONLAI) là số chuẩn; toàn bộ SlotLot đang hoạt động được cân đối trong một transaction.
+    /// Sổ cái MES (vw_FVN_FgLotRegister.SLCONLAI) là số chuẩn; toàn bộ SlotLot đang hoạt động được cân đối trong một transaction.
     /// </summary>
     public sealed class FormDieuChinhTonKhoLot : XtraForm
     {

@@ -18,30 +18,20 @@ namespace PCTP.Modules.NhapKho.Repository
 {
     public sealed class StockTpRepository : SqlRepositoryBase, IStockTpRepository
     {
-        // Đọc qua dbo.vFVN_STOCKTP (SLCONLAI = tồn MES ledger, NAME/MODEL từ IFS); ghi vào dbo.FVN_STOCKTP.
-        // Fixture tích hợp có thể dùng #STOCKTP (phải có cột SiteCode) cho cả đọc lẫn ghi.
-        // Whitelist định danh vì tham số SQL không bind được tên bảng.
-        private readonly string _tableName;      // nguồn đọc
-        private readonly string _writeTable;     // đích ghi
+        // Đọc qua MES.vw_FVN_FgLotRegister (209B): SLCONLAI/SLNHAP/SLXUAT = sổ cái MES, NAME/MODEL từ IFS + profile.
+        // Ghi thuộc tính LOT qua MES.usp_FVN_FgLotRegister_Upsert / _SetStatus. KHÔNG còn dùng dbo.FVN_STOCKTP.
+        private const string RegisterView = "MES.vw_FVN_FgLotRegister";
+        private readonly string _tableName = RegisterView;   // nguồn đọc (giữ tên field cũ để không đổi các câu SELECT bên dưới)
         private readonly ISiteContext _site;
 
+        // tableName chỉ còn nhận các alias cũ để tương thích chữ ký; fixture "#STOCKTP" không còn được hỗ trợ.
         public StockTpRepository(PhieuSqlExecutor db, IUnitOfWork uow, string tableName = "STOCKTP", ISiteContext site = null)
             : base(db, uow)
         {
             _site = site ?? AppSettingsSiteContext.Default;
-            if (string.Equals(tableName, "STOCKTP", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(tableName, "FVN_STOCKTP", StringComparison.OrdinalIgnoreCase))
-            {
-                _tableName = "dbo.vFVN_STOCKTP";
-                _writeTable = "dbo.FVN_STOCKTP";
-            }
-            else if (string.Equals(tableName, "#STOCKTP", StringComparison.OrdinalIgnoreCase))
-            {
-                _tableName = "#STOCKTP";
-                _writeTable = "#STOCKTP";
-            }
-            else
-                throw new ArgumentException("Table name must be STOCKTP, FVN_STOCKTP or #STOCKTP.", nameof(tableName));
+            if (!(string.Equals(tableName, "STOCKTP", StringComparison.OrdinalIgnoreCase)
+                  || string.Equals(tableName, "FVN_STOCKTP", StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Only the canonical register (alias STOCKTP) is supported; #STOCKTP fixtures were retired with dbo.FVN_STOCKTP.", nameof(tableName));
         }
 
         private SqlParameter SiteParam()
@@ -137,23 +127,17 @@ namespace PCTP.Modules.NhapKho.Repository
             if (!item.MaterialLotId.HasValue || item.MaterialLotId.Value <= 0)
                 throw new ArgumentException("MaterialLotId (MES.FVN_MaterialLot) là bắt buộc để ghi FVN_STOCKTP.", nameof(item));
 
-            // NAME/MODEL do IFS/PartOperationalProfile cung cấp qua vFVN_STOCKTP; SLCONLAI là projection legacy
-            // và KHÔNG được tăng tại đây: tồn chỉ đổi khi ghi MES ledger (usp_FVN_PCTP_PostStockMovement).
-            string sql = $@"
-        INSERT INTO {_writeTable}
-        (SiteCode, LOT, PART, CASX, NGAYSX, SLSX, NGAYNHAP, SLNHAP, NGAYXUAT, SLXUAT, SLCONLAI, SATUS, MaterialLotId)
-        VALUES
-        (@site, @lot, @part, @casx, @ngaysx, @slsx, GETDATE(), @slnhap, GETDATE(), 0, 0, @status, @materialLotId);";
-
-            ExecuteNonQuery(sql,
+            // NAME/MODEL do IFS/PartOperationalProfile cung cấp qua MES.vw_FVN_FgLotRegister. SLNHAP/NGAYNHAP/SLCONLAI là SỔ CÁI MES:
+            // chỉ đổi khi ghi ledger (usp_FVN_PCTP_PostStockMovement), KHÔNG ghi ở đây.
+            ExecuteNonQuery(@"
+EXEC MES.usp_FVN_FgLotRegister_Upsert
+     @SiteCode = @site, @MaterialLotId = @materialLotId, @ShiftCode = @casx, @PlannedQty = @slsx,
+     @ReceiptStatusCode = @status, @ProductionDate = @ngaysx;",
                 SiteParam(),
-                new SqlParameter("@lot", item.Lot),
-                new SqlParameter("@part", item.Part.Trim()),
-                new SqlParameter("@casx", item.CaSX),
-                new SqlParameter("@ngaysx", (object)item.NgaySX ?? DBNull.Value),
-                new SqlParameter("@slsx", item.SlSanXuat),
-                new SqlParameter("@slnhap", item.SlNhap),
-                new SqlParameter("@status", status),
+                new SqlParameter("@casx", SqlDbType.SmallInt) { Value = (short)item.CaSX },
+                new SqlParameter("@ngaysx", SqlDbType.SmallDateTime) { Value = (object)item.NgaySX ?? DBNull.Value },
+                new SqlParameter("@slsx", SqlDbType.Int) { Value = item.SlSanXuat },
+                new SqlParameter("@status", SqlDbType.SmallInt) { Value = (short)status },
                 new SqlParameter("@materialLotId", SqlDbType.BigInt) { Value = item.MaterialLotId.Value });
         }
 
@@ -164,21 +148,15 @@ namespace PCTP.Modules.NhapKho.Repository
             if (slSeNhap <= 0)
                 throw new ArgumentOutOfRangeException(nameof(slSeNhap), "Số lượng nhập phải lớn hơn 0.");
 
-            string sql = $@"
-        UPDATE {_writeTable}
-        SET SLNHAP = ISNULL(SLNHAP, 0) + @sl,
-            NGAYNHAP = GETDATE(),
-            SATUS = @status
-        WHERE SiteCode = @site AND LOT = @lot;";
-
-            int affected = ExecuteNonQuery(sql,
+            // slSeNhap chỉ để validate: số nhập tích luỹ do sổ cái tính. Ở đây chỉ cập nhật trạng thái LOT.
+            DataTable res = LoadData(
+                "EXEC MES.usp_FVN_FgLotRegister_SetStatus @SiteCode=@site, @LotNo=@lot, @StatusCode=@status;",
                 SiteParam(),
-                new SqlParameter("@sl", slSeNhap),
-                new SqlParameter("@status", status),
+                new SqlParameter("@status", SqlDbType.SmallInt) { Value = (short)status },
                 new SqlParameter("@lot", lot));
 
-            if (affected != 1)
-                throw new InvalidOperationException($"STOCKTP yêu cầu đúng một dòng cho LOT '{lot}', nhưng UPDATE tác động {affected} dòng. Transaction phải rollback.");
+            if (res == null || res.Rows.Count != 1 || ToInt(res.Rows[0]["RowsAffected"]) != 1)
+                throw new InvalidOperationException($"Register yêu cầu đúng một dòng cho LOT '{lot}'. Transaction phải rollback.");
         }
 
         public List<(string Lot, int SlConLai)> GetDanhSachLotConTon()

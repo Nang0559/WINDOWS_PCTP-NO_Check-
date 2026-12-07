@@ -255,7 +255,7 @@ ORDER BY tmp.MAHANG, tmp.STT;",
 
                 DataTable fifoRows = _db.LoadData(@"
 SELECT LOT AS LOTDISPLAY, SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
-FROM dbo.vFVN_STOCKTP
+FROM MES.vw_FVN_FgLotRegister
 WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0

@@ -51,7 +51,7 @@ namespace PCTP.QRCODE_HVN.YMN
 
         /// <summary>
         /// Ba lớp mã: tồn kho / LOT / Slot theo MÃ NHÀ MÁY (Inventory Part); đơn, phiếu in, tem khách theo MÃ KHÁCH (CUSTOMER_PART_NO).
-        /// Mọi chỗ tìm hoặc trừ tồn phải đi qua <see cref="StockPartOf"/>; không dùng mã khách để tra vFVN_STOCKTP.
+        /// Mọi chỗ tìm hoặc trừ tồn phải đi qua <see cref="StockPartOf"/>; không dùng mã khách để tra vw_FVN_FgLotRegister.
         /// </summary>
         private readonly PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver _stockParts = new PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver();
 
@@ -1009,7 +1009,7 @@ namespace PCTP.QRCODE_HVN.YMN
             string N_XHSQL = dateNG.DateTime.ToString("MM/dd/yy");
            
             //---------------------------------------------------------------------------------------------------------------------------------
-            //string sqlTK = "select LOT,SLCONLAI from dbo.vFVN_STOCKTP where SLCONLAI > 0 and PART = '" + MaHang + "' order by lot";
+            //string sqlTK = "select LOT,SLCONLAI from MES.vw_FVN_FgLotRegister where SLCONLAI > 0 and PART = '" + MaHang + "' order by lot";
             DataTable TBTK = new DataTable();
 
             if (T_B.Rows.Count > 0)
@@ -1062,7 +1062,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                 else
                                 { SLGIAO = 0; }
 
-                                sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
+                                sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
                                 DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, "", 0);
                             }
                             else
@@ -1075,7 +1075,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                         G_SL = A_Gear[i].Split(':');
                                         In_Gear = F_Gear(G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1));
                                         SLGIAO = int.Parse(G_SL[1].Trim().Substring(0, G_SL[1].Trim().Length - 3));
-                                        sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
+                                        sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
                                         DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
                                     }
                                 }
@@ -1084,7 +1084,7 @@ namespace PCTP.QRCODE_HVN.YMN
                                     G_SL = A_Gear[0].Split(':');
                                     In_Gear = F_Gear(G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1));
                                     SLGIAO = int.Parse(G_SL[1].Trim().Substring(0, G_SL[1].Trim().Length - 3));
-                                    sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
+                                    sqlsltk = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as  slconlaitmp  from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0 order by lot";
                                     DuyetTONKHO_GHEP(tblGL, sqlsltk, SLGIAO, TCDG, GioGiao, PartNo, StockPart, G_SL[0].Trim().Substring(G_SL[0].Trim().Length - 1, 1), In_Gear);
                                 }
                             }
@@ -1171,11 +1171,11 @@ namespace PCTP.QRCODE_HVN.YMN
                 string sqlTMP;
                 if (In_Gear != 0)
                 {
-                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlaitmp > 0 and slconlai >0 order by lot";
+                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlaitmp > 0 and slconlai >0 order by lot";
                 }
                 else
                 {
-                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0  order by lot";
+                    sqlTMP = "select lot,part,isnull(slconlai,0) as slconlai ,isnull(slconlaitmp,0) as slconlaitmp  from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit + " and part = '" + StockPart + "' and slconlai > 0  order by lot";
                 }    
                 TONKHOTHEOMATMP = sqlBRV.LoadData1(sqlBRV.B7R2_FCCdb, sqlTMP);
                 if (In_Gear != 0)
@@ -1304,7 +1304,7 @@ namespace PCTP.QRCODE_HVN.YMN
         /// <summary>
         /// Ghi tồn tạm (SLCONLAITMP) theo LOT, chỉ trên các mã NHÀ MÁY được truyền vào. Danh sách rỗng = không ghi gì.
         /// LOT "%" = mọi LOT (đường đặt lại đầu phiên); LOT khác khớp bằng nhau, KHÔNG còn LIKE với chuỗi quét ghép thẳng vào SQL.
-        /// Mọi giá trị đi qua tham số. Điều kiện "còn hàng" đọc từ vFVN_STOCKTP.SLCONLAI (sổ cái MES): cột SLCONLAI của bảng
+        /// Mọi giá trị đi qua tham số. Điều kiện "còn hàng" đọc từ vw_FVN_FgLotRegister.SLCONLAI (sổ cái MES): cột SLCONLAI của bảng
         /// không còn được cập nhật (migration 199), nên lọc theo cột bảng sẽ bỏ sót mọi LOT mới nhập.
         /// Cột SLCONLAITMP vẫn nằm trên FVN_STOCKTP cho tới khi thay bằng reservation trên sổ cái (xem retirement register).
         /// </summary>
@@ -1338,10 +1338,14 @@ namespace PCTP.QRCODE_HVN.YMN
                 ps.Add(new System.Data.SqlClient.SqlParameter("@lot", SqlDbType.NVarChar, 200) { Value = (object)(LOT ?? string.Empty) });
             }
 
+            // Tồn tạm YMVN là giá trị nháp khi duyệt đơn: lưu ở MES.FVN_YmvnLotTmp (209B), view đọc lại thành SLCONLAITMP.
+            // Không ghi dbo.FVN_STOCKTP (đã bỏ) và không phải reservation sổ cái.
             string SQL =
-                "UPDATE s SET s.SLCONLAITMP = @tmp FROM dbo.FVN_STOCKTP AS s " +
-                "WHERE s.SiteCode = @site AND s.PART IN (" + string.Join(",", names) + ")" + lotFilter + " " +
-                "AND EXISTS (SELECT 1 FROM dbo.vFVN_STOCKTP AS v WHERE v.SiteCode = s.SiteCode AND v.LOT = s.LOT AND v.PART = s.PART AND v.SLCONLAI > 0)";
+                ";WITH tgt AS (SELECT v.SiteCode, v.MaterialLotId FROM MES.vw_FVN_FgLotRegister AS v " +
+                "WHERE v.SiteCode = @site AND v.PART IN (" + string.Join(",", names) + ")" + lotFilter.Replace("s.LOT", "v.LOT") + " AND v.SLCONLAI > 0) " +
+                "MERGE MES.FVN_YmvnLotTmp AS t USING tgt AS s ON t.SiteCode = s.SiteCode AND t.MaterialLotId = s.MaterialLotId " +
+                "WHEN MATCHED THEN UPDATE SET TmpQty = @tmp, UpdatedAtUtc = SYSUTCDATETIME() " +
+                "WHEN NOT MATCHED THEN INSERT (SiteCode, MaterialLotId, TmpQty) VALUES (s.SiteCode, s.MaterialLotId, @tmp);";
             sqlBRV.ExecuteNonQuery(sqlBRV.B7R2_FCCdb, SQL, ps.ToArray());
         }
         #endregion
@@ -2131,7 +2135,7 @@ namespace PCTP.QRCODE_HVN.YMN
             string legacyLotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
             int canonicalLength = canonicalLot.Length;
             sql = "update t set t.ngayxuat  = '"+ GG +"' ,t.slxuat = slxuat +" + SL + ",t.slconlai = slconlai - " + SL + " from "+
-                   " ( select top 1 * from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit +
+                   " ( select top 1 * from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit +
                    " and ((LEN(LOT) >= " + canonicalLength + " and LEFT(LOT," + canonicalLength + ") = '" + canonicalLot +
                    "') or (LEN(LOT) < " + canonicalLength + " and LEFT(LOT," + legacyLotKey.Length + ") = '" + legacyLotKey + "'))) t";
             
@@ -2219,7 +2223,7 @@ namespace PCTP.QRCODE_HVN.YMN
                 canonicalLot = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOT);
             string legacyLotKey = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(canonicalLot);
             int canonicalLength = canonicalLot.Length;
-            string sql = "select slconlai from dbo.vFVN_STOCKTP where SiteCode = " + SiteLit +
+            string sql = "select slconlai from MES.vw_FVN_FgLotRegister where SiteCode = " + SiteLit +
                 " and ((LEN(LOT) >= " + canonicalLength + " and LEFT(LOT," + canonicalLength + ") = '" + canonicalLot +
                 "') or (LEN(LOT) < " + canonicalLength + " and LEFT(LOT," + legacyLotKey.Length + ") = '" + legacyLotKey + "')) "; 
                 //" like '" + LOT.Substring(0,(LOT.Length -1)) + "%' or  

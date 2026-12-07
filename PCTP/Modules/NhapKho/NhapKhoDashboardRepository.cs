@@ -52,7 +52,7 @@ namespace PCTP.Modules.NhapKho
                        MAX(s.PART) AS ItemCode,
                        MAX(s.NAME) AS ItemName,
                        SUM(ISNULL(s.SLCONLAI,0)) AS Qty
-                FROM dbo.vFVN_STOCKTP s
+                FROM MES.vw_FVN_FgLotRegister s
                 WHERE s.SiteCode = @site
                 GROUP BY {LotKeyStockTp}
             ),
@@ -165,7 +165,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
             -- OUTER APPLY TOP 1: mỗi SlotLot đúng 1 dòng (không nhân dòng khi STOCKTP/dbo.vFVN_PCTP_ItemCatalog có bản ghi trùng khoá).
             OUTER APPLY (SELECT TOP (1) t.MODEL, t.NAME, t.CASX, t.NGAYSX
-                         FROM dbo.vFVN_STOCKTP t
+                         FROM MES.vw_FVN_FgLotRegister t
                          WHERE t.SiteCode = sl.SiteCode AND {LotKeyStockTpT} = {LotKeySlotLot}
                          ORDER BY CASE WHEN t.LOT = sl.LotNo THEN 0 ELSE 1 END) st
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
@@ -239,7 +239,7 @@ ORDER BY SUM(b.OnHandQty - b.ReservedQty) DESC, b.LocationNo");
         public int GetTongTonStockTp()
         {
             object kq = ExecuteScalar(
-                "SELECT ISNULL(SUM(SLCONLAI),0) FROM dbo.vFVN_STOCKTP WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site");
+                "SELECT ISNULL(SUM(SLCONLAI),0) FROM MES.vw_FVN_FgLotRegister WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site");
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 

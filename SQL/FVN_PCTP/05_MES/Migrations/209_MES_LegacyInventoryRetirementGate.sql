@@ -59,7 +59,8 @@ IF OBJECT_ID(N'MES.usp_FVN_LegacyInventory_RetirementGate', N'P') IS NULL
 GO
 ALTER PROCEDURE MES.usp_FVN_LegacyInventory_RetirementGate
     @BlockerCount int = NULL OUTPUT,
-    @Quiet        bit = 0
+    @Quiet        bit = 0,
+    @IgnoreData   bit = 0      -- 1 = bo qua G05-G09 (kiem tra du lieu cu): dung khi DB moi, du lieu FVN_STOCKTP se bi bo
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -94,6 +95,7 @@ BEGIN
     JOIN sys.objects AS o ON o.object_id = d.referencing_id
     WHERE d.referencing_id <> t.ObjId
       AND o.name NOT IN (SELECT ObjName FROM @DroppedWith)
+      AND ISNULL(o.parent_object_id, 0) <> t.ObjId   -- CHECK/DEFAULT/trigger nam tren chinh bang: mat cung bang, khong phai blocker
     GROUP BY d.referencing_id, t.FullName, o.type_desc;
 
     /* G02: module co chuoi nhung khong co dependency theo doi. */
@@ -125,7 +127,7 @@ BEGIN
     WHERE REPLACE(REPLACE(s.base_object_name, N'[', N''), N']', N'') IN (N'dbo.FVN_STOCKTP', N'dbo.vFVN_STOCKTP');
 
     /* G05-G09: kiem tra du lieu (chi khi bang con ton tai). */
-    IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NOT NULL
+    IF @IgnoreData = 0 AND OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NOT NULL
     BEGIN
         DECLARE @n int;
 

@@ -443,7 +443,7 @@ VALUES
         }
 
         /// <summary>
-        /// Reconciles the MES ledger quantity (via vFVN_STOCKTP.SLCONLAI) and all active SlotLot rows
+        /// Reconciles the MES ledger quantity (via vw_FVN_FgLotRegister.SLCONLAI) and all active SlotLot rows
         /// for one ItemCode + LOT to an exact target in the caller-owned transaction.
         /// Every SlotLot change is paired with one ADJUST_IN/ADJUST_OUT on the MES ledger at the same slot,
         /// posted BEFORE the SlotLot change, idempotent by RequestId. STOCKTP.SLCONLAI is never written.
@@ -466,11 +466,11 @@ VALUES
 
             DataTable stockRows = LoadData(
                 @"SELECT PART, ISNULL(SLCONLAI,0) AS SLCONLAI, SiteCode, MaterialLotId
-                  FROM dbo.vFVN_STOCKTP
+                  FROM MES.vw_FVN_FgLotRegister
                   WHERE LTRIM(RTRIM(LOT))=@lot",
                 new SqlParameter("@lot", lot));
             if (stockRows.Rows.Count != 1)
-                throw new InvalidOperationException("vFVN_STOCKTP phải có đúng một dòng cho LOT [" + lot + "], hiện có " + stockRows.Rows.Count + ".");
+                throw new InvalidOperationException("vw_FVN_FgLotRegister phải có đúng một dòng cho LOT [" + lot + "], hiện có " + stockRows.Rows.Count + ".");
             if (stockRows.Rows[0]["MaterialLotId"] == DBNull.Value)
                 throw new InvalidOperationException("LOT [" + lot + "] chưa có MES MaterialLotId; không thể điều chỉnh trên sổ cái.");
             long materialLotId = Convert.ToInt64(stockRows.Rows[0]["MaterialLotId"]);
@@ -565,7 +565,7 @@ VALUES
                     AND UPPER(LTRIM(RTRIM(ItemCode)))=UPPER(@item)",
                 new SqlParameter("@lot", lot), new SqlParameter("@item", item)));
             int stockAfter = Convert.ToInt32(ExecuteScalar(
-                @"SELECT ISNULL(SLCONLAI,0) FROM dbo.vFVN_STOCKTP
+                @"SELECT ISNULL(SLCONLAI,0) FROM MES.vw_FVN_FgLotRegister
                   WHERE LTRIM(RTRIM(LOT))=@lot AND UPPER(LTRIM(RTRIM(PART)))=UPPER(@item)",
                 new SqlParameter("@lot", lot), new SqlParameter("@item", item)));
             if (stockAfter != targetQuantity || slotAfter != targetQuantity)

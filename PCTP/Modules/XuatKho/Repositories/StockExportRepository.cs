@@ -27,7 +27,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         public int GetSlConLai(string lotNo)
         {
             DataTable rows = LoadData(
-                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND LOT = @lot",
+                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM MES.vw_FVN_FgLotRegister WHERE SiteCode = @site AND LOT = @lot",
                 new SqlParameter("@lot", lotNo));
             if (rows == null || rows.Rows.Count == 0) return 0;
             if (rows.Rows.Count != 1)
@@ -46,12 +46,12 @@ namespace PCTP.Modules.XuatKho.Repositories
             // đúng mã hàng và đúng LOT, không nới điều kiện sang mặt hàng khác.
             string sql = string.IsNullOrWhiteSpace(lotNo)
                 ? @"SELECT LOT, PART, SLCONLAI
-                    FROM dbo.vFVN_STOCKTP
+                    FROM MES.vw_FVN_FgLotRegister
                     WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND ISNULL(SLCONLAI, 0) > 0
                     ORDER BY LOT"
                 : @"SELECT LOT, PART, SLCONLAI
-                    FROM dbo.vFVN_STOCKTP
+                    FROM MES.vw_FVN_FgLotRegister
                     WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(LOT))", "@lot") + @"
                       AND ISNULL(SLCONLAI, 0) > 0";
@@ -86,7 +86,7 @@ namespace PCTP.Modules.XuatKho.Repositories
 SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        MAX(LTRIM(RTRIM(st.NAME))) AS ItemName,
        SUM(ISNULL(st.SLCONLAI,0)) AS StockQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 WHERE st.SiteCode = @site AND ISNULL(st.SLCONLAI,0) > 0
   AND EXISTS
   (
@@ -108,7 +108,7 @@ SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        LTRIM(RTRIM(st.LOT)) AS LotNo,
        ISNULL(st.SLCONLAI,0) AS StockQuantity,
        ISNULL(sl.SlotQuantity,0) AS SlotQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity
@@ -140,7 +140,7 @@ SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        LTRIM(RTRIM(st.LOT)) AS LotNo,
        ISNULL(st.SLCONLAI,0) AS StockQuantity,
        ISNULL(sl.SlotQuantity,0) AS SlotQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity
