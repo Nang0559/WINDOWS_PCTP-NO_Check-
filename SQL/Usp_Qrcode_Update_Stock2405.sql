@@ -30,8 +30,8 @@ BEGIN
         DOCQRCODE đã xử lý.
 
         QUY ƯỚC LOT
-        - Định danh LOT vật lý = dbo.FVN_STOCKTP.LOT (khóa SiteCode + LOT); tồn
-          của LOT đó = số dư sổ cái theo FVN_STOCKTP.MaterialLotId.
+        - Định danh LOT vật lý = MES.vw_FVN_FgLotRegister.LOT (khóa SiteCode + LOT); tồn
+          của LOT đó = số dư sổ cái theo MES.vw_FVN_FgLotRegister.MaterialLotId.
         - Đầu vào dài hơn 13 ký tự: chỉ khớp chính xác RTRIM(LOT).
         - Đầu vào 13 ký tự (mã gốc): chỉ chấp nhận khi ánh xạ đúng MỘT LOT vật lý;
           nhiều LOT thì báo lỗi, không cộng gộp theo tiền tố.
@@ -155,7 +155,7 @@ BEGIN
         LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập (13 ký tự hoặc đầy đủ)
         SOLUONG       INT,
         STATUS        NVARCHAR(50),
-        PhysicalLot   NVARCHAR(100),     -- FVN_STOCKTP.LOT đã phân giải
+        PhysicalLot   NVARCHAR(100),     -- MES.vw_FVN_FgLotRegister.LOT đã phân giải
         MaterialLotId BIGINT             -- khóa sổ cái của LOT vật lý
     );
 
@@ -386,7 +386,7 @@ BEGIN
                     END;
 
                     SELECT TOP (1) @FifoLot = s.LOT
-                    FROM dbo.FVN_STOCKTP s
+                    FROM MES.vw_FVN_FgLotRegister s
                     CROSS APPLY
                     (
                         SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailQty
@@ -481,7 +481,7 @@ BEGIN
                                 SELECT @PhysCnt = COUNT(*),
                                        @Phys = MAX(RTRIM(s.LOT)),
                                        @MatId = MAX(s.MaterialLotId)
-                                FROM dbo.FVN_STOCKTP s
+                                FROM MES.vw_FVN_FgLotRegister s
                                 WHERE s.SiteCode = @SITECODE
                                   AND RTRIM(s.LOT) = RTRIM(@_LOTOK);
                             END
@@ -490,7 +490,7 @@ BEGIN
                                 SELECT @PhysCnt = COUNT(DISTINCT RTRIM(s.LOT)),
                                        @Phys = MAX(RTRIM(s.LOT)),
                                        @MatId = MAX(s.MaterialLotId)
-                                FROM dbo.FVN_STOCKTP s
+                                FROM MES.vw_FVN_FgLotRegister s
                                 WHERE s.SiteCode = @SITECODE
                                   AND LEFT(RTRIM(s.LOT), 13) = LEFT(RTRIM(@_LOTOK), 13);
                             END;
@@ -929,7 +929,7 @@ BEGIN
         BEGIN
             -- Tổng tồn khả dụng của mã hàng theo sổ cái (chỉ để hiển thị trong thông báo lỗi).
             SELECT @ErrTon = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
-            FROM dbo.FVN_STOCKTP s
+            FROM MES.vw_FVN_FgLotRegister s
             INNER JOIN MES.FVN_InventoryBalance b
                 ON b.SiteCode = s.SiteCode
                AND b.MaterialLotId = s.MaterialLotId

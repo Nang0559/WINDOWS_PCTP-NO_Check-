@@ -243,7 +243,7 @@ public sealed class DeliveryStockPartThreeLayerTests
 
         // Composite LOTs are parsed using the shared LOT parser and each token must identify one MES LOT.
         Assert.Contains("ParseCompositeLotTolerant(lotNo, null)", repository);
-        Assert.Contains("dbo.vFVN_STOCKTP", repository);
+        Assert.Contains("MES.vw_FVN_FgLotRegister", repository);
         Assert.Contains("COUNT(DISTINCT PART) AS PartCount", repository);
         Assert.Contains("m.LotCount = 0 OR", repository); // MES genealogy is checked when linked; legacy StockTP LOTs remain valid
         Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exactStock)", repository);
@@ -279,7 +279,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         string resolver = Read("DeliveryStockPartResolver.source.cs");
         Assert.Contains("ResolveFactoryPartForLot(string siteCode, string lotText)", resolver);
         Assert.Contains("ParseCompositeLotTolerant(lotText, null)", resolver);
-        Assert.Contains("dbo.vFVN_STOCKTP", resolver);
+        Assert.Contains("MES.vw_FVN_FgLotRegister", resolver);
         Assert.Contains("COUNT(DISTINCT PART) = 1", resolver);
 
         string fifoState = Read("FifoSessionState.source.cs");

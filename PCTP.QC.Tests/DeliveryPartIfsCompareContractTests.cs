@@ -70,7 +70,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("PART của LOT", scan);
 
             string qrRepo = Read("DocQRRepository.source.cs");
-            Assert.Contains("dbo.vFVN_STOCKTP", qrRepo);
+            Assert.Contains("MES.vw_FVN_FgLotRegister", qrRepo);
             Assert.Contains("CheckFactoryPartLot", qrRepo);
         }
 
@@ -85,7 +85,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("_repo.CheckFactoryPartLot", scan);
 
             string qrRepository = Read("DocQRRepository.source.cs");
-            Assert.Contains("dbo.vFVN_STOCKTP", qrRepository);
+            Assert.Contains("MES.vw_FVN_FgLotRegister", qrRepository);
             Assert.Contains("CheckFactoryPartLot", qrRepository);
 
             string fifo = Read("PhieuRepository.source.cs");

@@ -35,20 +35,23 @@ IF OBJECT_ID(N'MES.FVN_LegacyRetireAck', N'U') IS NULL
         AckedBy    sysname      NOT NULL CONSTRAINT DF_MES_FVN_LegacyRetireAck_By DEFAULT (SUSER_SNAME())
     );
 GO
-IF OBJECT_ID(N'MES.usp_FVN_LegacyRetire_Ack', N'P') IS NULL
-    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LegacyRetire_Ack AS
+/* Khoa ack KHONG chua chuoi 'FVN_STOCKTP' de G02 (quet chuoi trong module) khong bao dong gia.
+   DROP + CREATE de ghi de ban cu (neu da tao truoc do voi khoa cu). Hai khoa deu duoc chap nhan khi kiem tra ack. */
+IF OBJECT_ID(N'MES.usp_FVN_LegacyRetire_Ack', N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_LegacyRetire_Ack;
+GO
+CREATE PROCEDURE MES.usp_FVN_LegacyRetire_Ack AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey = ''FVN_STOCKTP_APP_CUTOVER'')
-        INSERT MES.FVN_LegacyRetireAck (AckKey) VALUES (''FVN_STOCKTP_APP_CUTOVER'');
-END;');
+    IF NOT EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey = 'LEGACY_STOCK_APP_CUTOVER')
+        INSERT MES.FVN_LegacyRetireAck (AckKey) VALUES ('LEGACY_STOCK_APP_CUTOVER');
+END;
 GO
 
 IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '210') RETURN;
 IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL THROW 59705, 'dbo.FVN_STOCKTP does not exist; nothing to retire. Record 210 manually only after verifying.', 1;
 
 DECLARE @ack bit = CASE WHEN ISNULL(CONVERT(nvarchar(10), SESSION_CONTEXT(N'FVN_STOCKTP_RETIRE_ACK_APP_CUTOVER')), N'') = N'1'
-                          OR EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey = 'FVN_STOCKTP_APP_CUTOVER')
+                          OR EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey IN ('LEGACY_STOCK_APP_CUTOVER', 'FVN_STOCKTP_APP_CUTOVER'))
                         THEN 1 ELSE 0 END;
 IF @ack = 0
     THROW 59707, 'Application cutover is not acknowledged. Run EXEC MES.usp_FVN_LegacyRetire_Ack; (persistent) or EXEC sys.sp_set_session_context N''FVN_STOCKTP_RETIRE_ACK_APP_CUTOVER'', N''1''; in the SAME session, then rerun.', 1;
@@ -62,7 +65,7 @@ GO
 IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '210') RETURN;
 IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL RETURN;
 IF NOT (ISNULL(CONVERT(nvarchar(10), SESSION_CONTEXT(N'FVN_STOCKTP_RETIRE_ACK_APP_CUTOVER')), N'') = N'1'
-        OR EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey = 'FVN_STOCKTP_APP_CUTOVER'))
+        OR EXISTS (SELECT 1 FROM MES.FVN_LegacyRetireAck WHERE AckKey IN ('LEGACY_STOCK_APP_CUTOVER', 'FVN_STOCKTP_APP_CUTOVER')))
     THROW 59707, 'Application cutover is not acknowledged (second batch).', 1;
 DECLARE @Blockers2 int;
 EXEC MES.usp_FVN_LegacyInventory_RetirementGate @BlockerCount = @Blockers2 OUTPUT, @Quiet = 1, @IgnoreData = 1;

@@ -29,9 +29,8 @@ namespace PCTP.Modules.NhapKho.Repository
             : base(db, uow)
         {
             _site = site ?? AppSettingsSiteContext.Default;
-            if (!(string.Equals(tableName, "STOCKTP", StringComparison.OrdinalIgnoreCase)
-                  || string.Equals(tableName, "FVN_STOCKTP", StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException("Only the canonical register (alias STOCKTP) is supported; #STOCKTP fixtures were retired with dbo.FVN_STOCKTP.", nameof(tableName));
+            if (!string.Equals(tableName, "STOCKTP", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Only the canonical FG lot register (alias STOCKTP) is supported; #STOCKTP fixtures were retired.", nameof(tableName));
         }
 
         private SqlParameter SiteParam()
@@ -125,7 +124,7 @@ namespace PCTP.Modules.NhapKho.Repository
             if (string.IsNullOrWhiteSpace(item.Part))
                 throw new ArgumentException("PartNo không được để trống.", nameof(item));
             if (!item.MaterialLotId.HasValue || item.MaterialLotId.Value <= 0)
-                throw new ArgumentException("MaterialLotId (MES.FVN_MaterialLot) là bắt buộc để ghi FVN_STOCKTP.", nameof(item));
+                throw new ArgumentException("MaterialLotId (MES.FVN_MaterialLot) là bắt buộc để ghi sổ đăng ký LOT thành phẩm.", nameof(item));
 
             // NAME/MODEL do IFS/PartOperationalProfile cung cấp qua MES.vw_FVN_FgLotRegister. SLNHAP/NGAYNHAP/SLCONLAI là SỔ CÁI MES:
             // chỉ đổi khi ghi ledger (usp_FVN_PCTP_PostStockMovement), KHÔNG ghi ở đây.

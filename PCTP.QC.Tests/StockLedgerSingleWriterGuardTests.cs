@@ -73,7 +73,7 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("\"update dbo.FVN_STOCKTP", body);
             Assert.Contains("@lot", body);
             Assert.Contains("ps.ToArray()", body);
-            Assert.Contains("dbo.vFVN_STOCKTP", body);   // còn hàng = sổ cái, không phải cột SLCONLAI của bảng
+            Assert.Contains("MES.vw_FVN_FgLotRegister", body);   // còn hàng = sổ cái, không phải cột SLCONLAI của bảng
         }
     }
 }
