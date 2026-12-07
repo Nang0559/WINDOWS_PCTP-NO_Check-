@@ -300,23 +300,42 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             try
             {
-                DataTable slots = _slotLookup.GetActiveSlots(_siteCode);
+                DataTable slots = _slotLookup.GetReceivingSlots(_siteCode);
                 _slot.Properties.DataSource = slots;
+                int readyCount = slots.Select("IsReady = 1").Length;
                 bool wasMissing = _mapSlot.Visible;
-                _mapSlot.Visible = slots.Rows.Count == 0;
-                if (slots.Rows.Count == 0)
-                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng. " + DiagnoseNoSlots() + " Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
+                // Slot A0 luôn hiện trong danh sách; nút Map chỉ cần khi chưa có Slot nào nhận hàng được.
+                _mapSlot.Visible = readyCount == 0;
+                if (readyCount == 0)
+                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng nhận hàng. " + DiagnoseNoSlots() + " Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
                 else if (wasMissing)
-                    SetStatus("Đã có " + slots.Rows.Count + " Slot PART sẵn sàng. Chọn Slot rồi quét tem.", Kind.Success);
+                    SetStatus("Đã có " + readyCount + " Slot PART sẵn sàng. Chọn Slot rồi quét tem.", Kind.Success);
                 if (slots.Rows.Count == 1)
                     _slot.EditValue = slots.Rows[0]["SlotId"];
                 else if (_lastSlotId.HasValue && slots.Select("SlotId = " + _lastSlotId.Value).Length > 0)
                     _slot.EditValue = _lastSlotId.Value;
+                else if (readyCount == 1)
+                    _slot.EditValue = slots.Select("IsReady = 1")[0]["SlotId"];
             }
             catch (Exception ex)
             {
                 SetStatus("Không tải được Slot: " + ex.Message, Kind.Error);
             }
+        }
+
+        /// <summary>
+        /// Slot A0 luôn hiện trong danh sách nhưng chỉ ghi được khi Kho đã map Location IFS (proc nhận hàng và sổ kho cần Location primary active).
+        /// Chặn tại đây để báo đúng việc cần làm thay vì lỗi 53232 từ SQL.
+        /// </summary>
+        private bool SelectedSlotReady()
+        {
+            var row = _slot.GetSelectedDataRow() as DataRowView;
+            if (row == null || !row.DataView.Table.Columns.Contains("IsReady")) return true;
+            if (!row.Row.IsNull("IsReady") && Convert.ToBoolean(row["IsReady"])) return true;
+            Reject("Slot " + row["SlotDisplay"] + " chưa nhận hàng được: Kho chưa map Location IFS. "
+                 + "Bấm \"Map Slot ↔ Vùng kho…\" → \"Map Kho ↔ Location IFS…\", chọn Kho IFS + Location cho kho A0 rồi chọn lại Slot.");
+            _mapSlot.Visible = true;
+            return false;
         }
 
         /// <summary>Nêu đúng khâu còn thiếu (vùng Slot / Kho IFS / Location của Kho). Người chỉ có quyền nhận hàng không đọc được bảng Map Slot thì dùng câu chung.</summary>
@@ -499,6 +518,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _slot.Focus();
                 return;
             }
+            if (!SelectedSlotReady()) return;
 
             decimal qty = _qty.Value > 0 ? _qty.Value : remaining;
             if (qty > remaining)
@@ -568,6 +588,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _slot.Focus();
                 return;
             }
+            if (!SelectedSlotReady()) return;
 
             DataTable palletLots;
             try { palletLots = new ComponentPalletRepository().GetPalletLots(_siteCode, payload); }
