@@ -417,6 +417,14 @@ namespace PCTP.Modules.BaoCao.UI
                     else if (LotCodeHelper.ClassifyLotKey(search) != LotKeyKind.Unknown) criteria.LotNo = search;
                     else criteria.QrCode = search;
                 }
+                // Tra cứu theo một LOT cụ thể thì không giới hạn 30 ngày gần nhất: LOT nhập từ nhiều tháng trước vốn nằm
+                // ngoài cửa sổ mặc định nên trước đây luôn trả 0 giao dịch. Khi người dùng tick "Lọc theo ngày" thì
+                // ReportLookupDateFilter vẫn khoanh vùng như cũ; tra theo mã hàng (không có LOT) giữ cửa sổ mặc định.
+                if (!lookupCriteria.DateEnabled && !string.IsNullOrWhiteSpace(criteria.LotNo))
+                {
+                    criteria.From = null;
+                    criteria.To = null;
+                }
                 var rows = await _waitForm.RunAsync(
                     async () =>
                     {
@@ -437,10 +445,19 @@ namespace PCTP.Modules.BaoCao.UI
                 SetDeliveryPanelVisible(false);
                 _timelineNodes.Clear();
                 _timelineVersion++;
-                _timelineView.Clear(rows == null || rows.Count == 0
-                    ? "Không có giao dịch kho phù hợp. Kiểm tra khoảng ngày (Từ ngày/Đến ngày) và mã hàng/LOT."
+                bool noRows = rows == null || rows.Count == 0;
+                // LOT cụ thể nhưng StockHistory không có dòng nào (dữ liệu cũ): vẫn dựng timeline từ sản xuất / STOCKTP /
+                // giao hàng để không bị màn hình trống.
+                string lotWithoutHistory = noRows ? criteria.LotNo : null;
+                bool buildForLot = !string.IsNullOrWhiteSpace(lotWithoutHistory);
+                _timelineView.Clear(noRows
+                    ? (buildForLot
+                        ? "StockHistory không có giao dịch cho LOT này. Đang dựng timeline từ sản xuất / STOCKTP / giao hàng..."
+                        : "Không có giao dịch kho phù hợp. Kiểm tra khoảng ngày (Từ ngày/Đến ngày) và mã hàng/LOT.")
                     : "Chọn một dòng LOT rồi bấm \"Dựng timeline LOT\" (hoặc nhấp đúp dòng) để xem timeline.");
                 _detailText.Text = string.Empty;
+                if (buildForLot)
+                    await BuildTimelineForLotAsync(lotWithoutHistory, criteria.PartNo);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -646,27 +663,46 @@ namespace PCTP.Modules.BaoCao.UI
 
         private async Task BuildTimelineForFocusedRowAsync(bool explicitRequest)
         {
-            int handle = _view.FocusedRowHandle;
-            if (handle < 0)
-            {
-                if (explicitRequest)
-                    XtraMessageBox.Show(this, "Hãy chọn một dòng có LOT trong lưới trước.", "Dựng timeline",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
             string lot = null, part = null;
-            var history = _view.GetRow(handle) as ItemHistoryRow;
-            var stock = _view.GetRow(handle) as CurrentStockRow;
-            if (history != null) { lot = history.LotNo; part = history.ItemCode; }
-            else if (stock != null) { lot = stock.LotNo; part = stock.ItemCode; }
+            int handle = _view.FocusedRowHandle;
+            if (handle >= 0)
+            {
+                var history = _view.GetRow(handle) as ItemHistoryRow;
+                var stock = _view.GetRow(handle) as CurrentStockRow;
+                if (history != null) { lot = history.LotNo; part = history.ItemCode; }
+                else if (stock != null) { lot = stock.LotNo; part = stock.ItemCode; }
+            }
+
+            // Lưới trống hoặc chưa chọn dòng (vd LOT cũ không có dòng StockHistory): dùng LOT đang nhập ở ô tra cứu.
+            if (string.IsNullOrWhiteSpace(lot))
+                ResolveSearchedLot(out lot, out part);
+
             if (string.IsNullOrWhiteSpace(lot))
             {
                 if (explicitRequest)
-                    XtraMessageBox.Show(this, "Dòng đang chọn không có LOT để dựng timeline.", "Dựng timeline",
+                    XtraMessageBox.Show(this, "Hãy chọn một dòng có LOT trong lưới, hoặc nhập LOT/QR ở ô tra cứu.", "Dựng timeline",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             await BuildTimelineForLotAsync(lot, part);
+        }
+
+        /// <summary>LOT (và mã hàng nếu có) đang nhập ở ô tra cứu LOT/QR; rỗng nếu đang tra theo mã hàng hoặc không phải LOT/QR hợp lệ.</summary>
+        private void ResolveSearchedLot(out string lot, out string part)
+        {
+            lot = null;
+            part = null;
+            string search = _stockLookup.InputText;
+            if (_stockLookup.IsItemSearch || string.IsNullOrWhiteSpace(search)) return;
+
+            if (search.IndexOf(':') >= 0)
+            {
+                QRCodeInfo qr = QRCodeParser.ParseQRCode(search.ToUpperInvariant());
+                lot = qr.LotNo;
+                part = qr.ItemCode;
+            }
+            else if (LotCodeHelper.ClassifyLotKey(search) != LotKeyKind.Unknown)
+                lot = search;
         }
 
         /// <summary>
