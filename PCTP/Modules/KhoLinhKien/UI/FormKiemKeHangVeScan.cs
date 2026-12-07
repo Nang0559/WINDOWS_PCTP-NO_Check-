@@ -415,8 +415,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 pct.UnboundType = UnboundColumnType.Decimal;
                 pct.UnboundExpression = "Iif([IssuedQty] > 0, [ReceivedQty] * 100 / [IssuedQty], 0)";
                 var bar = new RepositoryItemProgressBar { Minimum = 0, Maximum = 100, ShowTitle = true, PercentView = false };
-                bar.DisplayFormat.FormatType = FormatType.Numeric;
-                bar.DisplayFormat.FormatString = "n0";
+                // Hiện "100%" (không phải "100") để không bị đọc nhầm thành số lượng.
+                bar.DisplayFormat.FormatType = FormatType.Custom;
+                bar.DisplayFormat.FormatString = "{0:0}%";
                 _grid.RepositoryItems.Add(bar);
                 pct.ColumnEdit = bar;
                 pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 14;
