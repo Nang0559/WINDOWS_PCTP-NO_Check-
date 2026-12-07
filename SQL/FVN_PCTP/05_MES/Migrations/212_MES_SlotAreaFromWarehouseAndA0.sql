@@ -28,6 +28,8 @@ IF COL_LENGTH(N'dbo.FVN_Warehouse', N'AreaCode') IS NULL
 GO
 
 SET QUOTED_IDENTIFIER ON;
+GO
+
 ALTER VIEW MES.vw_FVN_SlotMesLocationStatus
 AS
 SELECT s.SiteCode, s.SlotId, w.Name AS WarehouseName, r.RackName, s.SlotNumber,
