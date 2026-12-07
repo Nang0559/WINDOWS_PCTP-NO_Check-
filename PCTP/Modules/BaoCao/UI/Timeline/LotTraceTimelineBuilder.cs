@@ -181,7 +181,17 @@ namespace PCTP.Modules.BaoCao.UI
                 for (int i = 0; i < mine.Count; i++)
                 {
                     int idx = all.IndexOf(mine[i]) + 1;
-                    result.Nodes.Add(TraceTimelineNode.ForDeliveryLot(d, mine[i], idx, all.Count));
+                    TraceTimelineNode lotNode = TraceTimelineNode.ForDeliveryLot(d, mine[i], idx, all.Count);
+                    // Nhật ký giao hàng cũ chỉ lưu 13 ký tự: một khóa 13 có thể ứng với nhiều LOT 20 ký tự (khác Line/Machine).
+                    if (LotCodeHelper.ClassifyLotKey(mine[i].LotNo) == LotKeyKind.Legacy13 &&
+                        requested.Any(r => LotCodeHelper.ClassifyLotKey(r.LotNo) == LotKeyKind.Full20 &&
+                                           LotCodeHelper.AreLotKeysEquivalent(mine[i].LotNo, r.LotNo)))
+                    {
+                        lotNode.Note = (lotNode.Note ?? string.Empty) + Environment.NewLine + Environment.NewLine +
+                            "Phiếu giao này lưu LOT chuẩn cũ 13 ký tự (" + mine[i].LotNo + "), khớp theo 13 ký tự đầu của LOT " +
+                            "đang tra cứu. Nếu có nhiều LOT cùng 13 ký tự (khác Line/Máy) thì SL giao chưa tách riêng được từng LOT.";
+                    }
+                    result.Nodes.Add(lotNode);
                 }
             }
 

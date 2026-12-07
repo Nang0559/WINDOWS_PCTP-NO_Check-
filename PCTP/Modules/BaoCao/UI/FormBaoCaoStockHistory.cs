@@ -509,7 +509,10 @@ namespace PCTP.Modules.BaoCao.UI
                             DocumentNo = d.DocumentNo,
                             UserName = "PHIẾU GIAO",
                             Note = "Phiếu giao " + (d.DocumentNo ?? "-") + " - " + (d.CustomerName ?? "-") +
-                                   ": LOT này giao " + a.Quantity.ToString("N0")
+                                   ": LOT này giao " + a.Quantity.ToString("N0") +
+                                   (LotCodeHelper.ClassifyLotKey(a.LotNo) == LotKeyKind.Legacy13 &&
+                                    LotCodeHelper.ClassifyLotKey(lotKey) == LotKeyKind.Full20
+                                        ? " (phiếu lưu LOT 13 ký tự, khớp theo 13 ký tự đầu)" : string.Empty)
                         });
                     }
                 }

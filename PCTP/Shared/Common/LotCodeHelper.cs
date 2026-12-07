@@ -394,6 +394,24 @@ namespace PCTP.Common
         }
 
         /// <summary>
+        /// Các khóa dùng cho LIKE khi tra cứu nhật ký giao hàng/QR: khóa 20 ký tự (nếu có) và khóa 13 ký tự (chuẩn cũ).
+        /// LOT 13 ký tự chỉ trả về chính nó. Kết quả LIKE theo khóa 13 phải được lọc lại bằng <see cref="AreLotKeysEquivalent"/>.
+        /// </summary>
+        public static List<string> GetLotLookupKeys(string lot)
+        {
+            var keys = new List<string>();
+            string key = GetSearchKey(lot);
+            if (string.IsNullOrEmpty(key)) return keys;
+            keys.Add(key);
+            if (key.Length > LEN_LEGACY_KEY)
+            {
+                string legacy = key.Substring(0, LEN_LEGACY_KEY);
+                if (!keys.Contains(legacy, StringComparer.OrdinalIgnoreCase)) keys.Add(legacy);
+            }
+            return keys;
+        }
+
+        /// <summary>
         /// Khóa dùng để tìm LOT trong SQL/so khớp: 20 ký tự đầu (chuẩn mới) hoặc 13 ký tự đầu (chuẩn cũ).
         /// LOT in đầy đủ (kèm Counter+Qty) cũng quy về khóa 20 ký tự.
         /// </summary>

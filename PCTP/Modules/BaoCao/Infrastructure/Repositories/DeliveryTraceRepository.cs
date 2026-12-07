@@ -130,21 +130,35 @@ ORDER BY P.MAHANG";
                 var lotPredicates = new List<string>();
                 // Mỗi LOT trong LOT ghép là một khóa riêng (20/13 ký tự đầu). KHÔNG LIKE cả chuỗi ghép,
                 // vì LOT in đầy đủ (kèm counter+qty) hoặc thứ tự LOT khác sẽ không khớp.
+                // Nhật ký giao hàng cũ lưu LOT 13 ký tự (YYMMDD+Id+Ca+Gear), nhật ký mới lưu 20 ký tự.
+                // Với LOT 20 ký tự (khóa STOCKTP) phải tìm thêm theo 13 ký tự đầu, nếu không LOT cũ luôn trả 0 dòng.
+                // Bước lọc ContainsAnyLot phía dưới (AreLotKeysEquivalent) vẫn khớp đúng 20-20 / 13-13 / 20-13.
                 for (int i = 0; i < requestedLots.Count; i++)
                 {
-                    string orderParam = "@OrderLot" + i;
-                    lotPredicates.Add("ISNULL(P.LOT, '') LIKE " + orderParam);
-                    parameters.Add(new SqlParameter(orderParam, "%" + requestedLots[i] + "%"));
+                    int k = 0;
+                    foreach (string key in LotCodeHelper.GetLotLookupKeys(requestedLots[i]))
+                    {
+                        string orderParam = "@OrderLot" + i + "_" + k;
+                        lotPredicates.Add("ISNULL(P.LOT, '') LIKE " + orderParam);
+                        parameters.Add(new SqlParameter(orderParam, "%" + key + "%"));
+                        k++;
+                    }
                 }
 
                 // QR LOTFCC stores one physical LOT per scan, not the complete
                 // "LOT1-qty,LOT2-qty" allocation string. Search each component
                 // separately so composite input still returns every matching QR row.
+                // LUUDOCQRCODE.LOTFCC cũng có thể là 13 ký tự (dữ liệu cũ) nên tìm theo cả khóa 20 và 13.
                 for (int i = 0; i < requestedLots.Count; i++)
                 {
-                    string parameterName = "@LotPart" + i;
-                    lotPredicates.Add("ISNULL(D.LOTFCC, '') LIKE " + parameterName);
-                    parameters.Add(new SqlParameter(parameterName, "%" + requestedLots[i] + "%"));
+                    int k = 0;
+                    foreach (string key in LotCodeHelper.GetLotLookupKeys(requestedLots[i]))
+                    {
+                        string parameterName = "@LotPart" + i + "_" + k;
+                        lotPredicates.Add("ISNULL(D.LOTFCC, '') LIKE " + parameterName);
+                        parameters.Add(new SqlParameter(parameterName, "%" + key + "%"));
+                        k++;
+                    }
                 }
 
                 where.Add("(" + string.Join(" OR ", lotPredicates) + ")");
