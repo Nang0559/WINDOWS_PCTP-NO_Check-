@@ -1,4 +1,5 @@
 ﻿using DevExpress.Data;
+using DevExpress.LookAndFeel;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
 using DevExpress.XtraEditors;
@@ -11,6 +12,7 @@ using PCTP.Infrastructure.Security;
 using PCTP.Modules.KhoLinhKien;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Security;
+using PCTP.Shell.UI;
 using System;
 using System.Data;
 using System.Drawing;
@@ -34,6 +36,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         // Slot gần nhất người dùng chọn — nhớ trong phiên làm việc để mỗi yêu cầu mới không phải chọn lại.
         private static int? _lastSlotId;
         private readonly SimpleButton _mapSlot = new SimpleButton();
+        private bool _themeHooked;
 
         private readonly IComponentReceivingService _receiving;
         private readonly IComponentReceivingQueryService _query;
@@ -418,10 +421,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 pct.ColumnEdit = bar;
                 pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 14;
 
-                // Tô màu theo trạng thái nhận: đủ = xanh, một phần = vàng (thay cho vẽ tay trong RowCellStyle).
-                _view.FormatRules.Clear();
-                _view.FormatRules.Add(Rule("done", "[IssuedQty] > 0 And [ReceivedQty] >= [IssuedQty]", Color.FromArgb(220, 244, 224)));
-                _view.FormatRules.Add(Rule("partial", "[ReceivedQty] > 0 And [ReceivedQty] < [IssuedQty]", Color.FromArgb(255, 245, 195)));
+                ApplyFormatRules();
+                if (!_themeHooked)
+                {
+                    _themeHooked = true;
+                    EventHandler onStyleChanged = (s, e) => ApplyFormatRules();
+                    UserLookAndFeel.Default.StyleChanged += onStyleChanged;
+                    FormClosed += (s, e) => UserLookAndFeel.Default.StyleChanged -= onStyleChanged;
+                }
             }
             finally { _view.EndUpdate(); }
         }
@@ -452,6 +459,72 @@ namespace PCTP.Modules.KhoLinhKien.UI
             cond.Appearance.BackColor = back;
             cond.Appearance.Options.UseBackColor = true;
             return new GridFormatRule { Name = name, ApplyToRow = true, Rule = cond };
+        }
+
+        /// <summary>Luật tô màu cho MỘT cột (không tô cả dòng): nền pha từ màu skin, chữ đậm.</summary>
+        private static GridFormatRule ColumnRule(string name, GridColumn column, string expression, Color back, Color fore)
+        {
+            var cond = new FormatConditionRuleExpression { Expression = expression };
+            cond.Appearance.BackColor = back;
+            cond.Appearance.Options.UseBackColor = true;
+            cond.Appearance.ForeColor = fore;
+            cond.Appearance.Options.UseForeColor = true;
+            cond.Appearance.FontStyleDelta = FontStyle.Bold;
+            cond.Appearance.Options.UseFont = true;
+            return new GridFormatRule { Name = name, Column = column, ApplyToRow = false, Rule = cond, StopIfTrue = true };
+        }
+
+        /// <summary>Màu nhấn lấy từ skin DevExpress đang chọn (Critical / Warning / Information); skin không có thì dùng màu dự phòng.</summary>
+        private static Color SkinAccent(string skinColorName, Color fallback)
+        {
+            try
+            {
+                Color c = DevExpress.Skins.CommonSkins.GetSkin(UserLookAndFeel.Default).Colors[skinColorName];
+                if (!c.IsEmpty && c.A > 0) return c;
+            }
+            catch (Exception) { }
+            return fallback;
+        }
+
+        /// <summary>
+        /// Tô màu grid theo trạng thái nhận. Mọi màu đều pha từ nền / chữ / màu nhấn của SKIN hiện tại (ShellTheme.Blend) nên đúng cả skin sáng lẫn tối;
+        /// gọi lại mỗi khi UserLookAndFeel.Default.StyleChanged.
+        ///   - Cả dòng: đủ = xanh lá nhạt, một phần = vàng nhạt.
+        ///   - Cột "SL thực tế" + "% đã nhận": nền xanh dương (Information) khi đã nhận &gt; 0 — khác màu dòng.
+        ///   - Cột "Chênh lệch": chữ + nền đỏ (Critical) khi còn lệch.
+        /// Luật theo cột đứng trước luật theo dòng nên thắng màu dòng ở đúng ô đó.
+        /// </summary>
+        private void ApplyFormatRules()
+        {
+            if (_view == null) return;
+            Color surface = ShellTheme.Surface();
+            Color ok = Color.FromArgb(46, 160, 67);
+            Color warn = SkinAccent("Warning", Color.FromArgb(240, 165, 0));
+            Color danger = SkinAccent("Critical", Color.FromArgb(215, 45, 60));
+            Color info = SkinAccent("Information", Color.FromArgb(0, 120, 212));
+            Color text = ShellTheme.Foreground();
+
+            _view.BeginUpdate();
+            try
+            {
+                _view.FormatRules.Clear();
+                GridColumn received = _view.Columns["ReceivedQty"];
+                GridColumn pct = _view.Columns["PctReceived"];
+                GridColumn diff = _view.Columns["DiffQty"];
+                Color infoBack = ShellTheme.Blend(surface, info, 0.30);
+                Color infoFore = ShellTheme.Blend(info, text, 0.35);
+                Color dangerBack = ShellTheme.Blend(surface, danger, 0.18);
+                Color dangerFore = ShellTheme.Blend(danger, text, 0.10);
+                if (diff != null)
+                    _view.FormatRules.Add(ColumnRule("diff", diff, "[DiffQty] <> 0", dangerBack, dangerFore));
+                if (received != null)
+                    _view.FormatRules.Add(ColumnRule("received", received, "[ReceivedQty] > 0", infoBack, infoFore));
+                if (pct != null)
+                    _view.FormatRules.Add(ColumnRule("pct", pct, "[ReceivedQty] > 0", infoBack, infoFore));
+                _view.FormatRules.Add(Rule("done", "[IssuedQty] > 0 And [ReceivedQty] >= [IssuedQty]", ShellTheme.Blend(surface, ok, 0.18)));
+                _view.FormatRules.Add(Rule("partial", "[ReceivedQty] > 0 And [ReceivedQty] < [IssuedQty]", ShellTheme.Blend(surface, warn, 0.22)));
+            }
+            finally { _view.EndUpdate(); }
         }
 
         private void UpdateSummary(DataTable lots)
