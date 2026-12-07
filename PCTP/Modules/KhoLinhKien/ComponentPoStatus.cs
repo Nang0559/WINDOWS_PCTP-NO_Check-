@@ -396,9 +396,25 @@ ORDER BY l.PartNo;";
                 if (po.Select(r => r.SupplierCode).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
                     throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " có nhiều SupplierCode khác nhau.");
                 // Một PO có thể có nhiều ngày đặt (OrderDate theo từng dòng, migration 211); ngày của header = ngày sớm nhất.
-                var dup = po.GroupBy(r => r.LineNo).FirstOrDefault(g => g.Count() > 1);
-                if (dup != null)
-                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " trùng LineNo " + dup.Key + ".");
+                var poRows = po.ToList();
+                bool renumbered;
+                int[] lineNos;
+                try
+                {
+                    lineNos = ComponentPoLineNormalizer.Normalize(
+                        poRows.Select(r => new KeyValuePair<int, DateTime>(r.LineNo, r.OrderDate)).ToList(), out renumbered);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + ": " + ex.Message);
+                }
+                if (renumbered)
+                {
+                    for (int i = 0; i < poRows.Count; i++) poRows[i].LineNo = lineNos[i];
+                    const string note = "LineNo đánh lại theo ngày đặt (file lặp LineNo theo từng ngày)";
+                    ComponentPoImportRow head = poRows[0];
+                    head.Remarks = string.IsNullOrWhiteSpace(head.Remarks) ? note : head.Remarks.Trim() + " | " + note;
+                }
             }
 
             return _repository.ImportOrders(rows, actor, sourceFile, Guid.NewGuid());

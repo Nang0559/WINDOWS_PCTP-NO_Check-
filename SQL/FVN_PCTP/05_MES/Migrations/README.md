@@ -1398,3 +1398,6 @@ Apply after 207, before the application build that reads it (`MesStocktakeReposi
 - Migration headers (206 and 208) check all nine `SEC.*` tables the stocktake functions read.
 - Diagnostics: `Diagnostics/StocktakePolicyReview.sql` (per Site / Area effective policy, strict defaults flagged) and `Diagnostics/StocktakeFreezeTriggerCost.sql` (cost of the ledger fence while a freeze is active). Run both on a copy before go-live.
 - Unchanged limit: SQL permission checks trust the `@ActorCode` sent by the client over a single SQL login.
+
+### 214 - Component carton label integrity
+Apply after 213, in FVN_PCTP. Only `MES.usp_FVN_ComponentPO_LabelData` is altered: `Seq` (Stt on the label) is counted over every LOT of the PO line, cancelled ones included, so cancelling a LOT never renumbers the labels already stuck on cartons; new columns `FirstPrintedAtUtc` (first INITIAL_PRINT, used for the stable print hour on reprints) and `LotStatus` are appended. App side: overflow warning before printing, "printed completely?" confirmation before the print is logged, and a warning when `usp_FVN_ComponentPO_LabelLog` logs fewer first prints than labels printed (another user printed the same labels). Rollback: `Rollback/214_ROLLBACK.sql`.

@@ -23,7 +23,8 @@ namespace PCTP.Modules.KhoLinhKien
     public interface IComponentPoLabelRepository
     {
         DataTable GetLabels(long purchaseOrderId, bool onlyUnprinted);
-        void LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> lotIds);
+        /// <summary>Trả số tem thật sự được ghi (INITIAL_PRINT đã có người ghi trước đó thì không tính lại).</summary>
+        int LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> lotIds);
     }
 
     public sealed class ComponentPoLabelRepository : IComponentPoLabelRepository
@@ -51,7 +52,7 @@ namespace PCTP.Modules.KhoLinhKien
             return table;
         }
 
-        public void LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> lotIds)
+        public int LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> lotIds)
         {
             var json = new StringBuilder("[");
             for (int i = 0; i < lotIds.Count; i++)
@@ -70,7 +71,8 @@ namespace PCTP.Modules.KhoLinhKien
                 cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@LotIdsJson", SqlDbType.NVarChar, -1).Value = json.ToString();
                 cn.Open();
-                cmd.ExecuteNonQuery();
+                object logged = cmd.ExecuteScalar();   // LoggedLots (062)
+                return logged == null || logged == DBNull.Value ? lotIds.Count : Convert.ToInt32(logged, CultureInfo.InvariantCulture);
             }
         }
     }
@@ -92,11 +94,11 @@ namespace PCTP.Modules.KhoLinhKien
             return _repository.GetLabels(purchaseOrderId, !reprint);
         }
 
-        public void LogPrinted(long purchaseOrderId, bool reprint, string reason, IReadOnlyList<long> lotIds)
+        public int LogPrinted(long purchaseOrderId, bool reprint, string reason, IReadOnlyList<long> lotIds)
         {
             Demand(purchaseOrderId);
             if (reprint && string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Bắt buộc nhập lý do in lại.");
-            _repository.LogPrinted(purchaseOrderId, reprint ? "REPRINT" : "INITIAL_PRINT", reason, AuthorizationGuard.ActorCode, lotIds);
+            return _repository.LogPrinted(purchaseOrderId, reprint ? "REPRINT" : "INITIAL_PRINT", reason, AuthorizationGuard.ActorCode, lotIds);
         }
 
         private static void Demand(long purchaseOrderId)
@@ -122,10 +124,60 @@ namespace PCTP.Modules.KhoLinhKien
             {
                 r["DateText"] = DateText(r["LotIssueDate"], "dd-MMM");
                 r["SeqText"] = Convert.ToString(r["Seq"], Inv);
-                r["TimeText"] = printedAt.Hour.ToString(Inv) + "h";
+                r["TimeText"] = PrintHour(t, r, printedAt).ToString(Inv) + "h";
                 r["QtyText"] = QtyText(r["IssuedQty"]);
             }
             return t;
+        }
+
+        /// <summary>Giờ in của tem: giờ in lần đầu đã ghi trong lịch sử (migration 214) để in lại ra đúng tem cũ; chưa in thì giờ hiện tại.</summary>
+        private static int PrintHour(DataTable t, DataRow r, DateTime printedAt)
+        {
+            if (t.Columns.Contains("FirstPrintedAtUtc") && !r.IsNull("FirstPrintedAtUtc"))
+            {
+                DateTime utc = DateTime.SpecifyKind(Convert.ToDateTime(r["FirstPrintedAtUtc"], Inv), DateTimeKind.Utc);
+                return utc.ToLocalTime().Hour;
+            }
+            return printedAt.Hour;
+        }
+
+        /// <summary>
+        /// Tem có chữ không vừa ô cố định (PartNo / PartName / Maker / Số lượng / LOT): LabelLayoutGuard khóa chiều cao ô nên chữ dài bị co hoặc cắt
+        /// mà không báo. Trả danh sách mô tả để hỏi người in trước khi in. Ước lượng theo layout gốc (font, bề rộng ô trong ComponentCartonLabelReport).
+        /// </summary>
+        public static IList<string> FindOverflow(DataTable prepared)
+        {
+            var result = new List<string>();
+            foreach (DataRow r in prepared.Rows)
+            {
+                var bad = new List<string>();
+                Check(bad, "PartNo", "PartNo: " + Str(r, "PartNo"), 9.5f, 265, 20);
+                Check(bad, "PartName", "PartName: " + Str(r, "PartDescription"), 9.5f, 265, 20);
+                Check(bad, "Maker", "Maker: " + Str(r, "SupplierCode") + " " + Str(r, "SupplierName"), 8f, 132, 20);
+                Check(bad, "Quantity", Str(r, "QtyText"), 22f, 191, 30);
+                Check(bad, "LOT", Str(r, "LotNo"), 12f, 265, 20);
+                if (bad.Count > 0)
+                    result.Add("Dòng " + Str(r, "LineNo") + " / Stt " + Str(r, "SeqText") + " (" + Str(r, "LotNo") + "): " + string.Join(", ", bad));
+            }
+            return result;
+        }
+
+        private static string Str(DataRow r, string column)
+        {
+            return r.Table.Columns.Contains(column) && !r.IsNull(column) ? Convert.ToString(r[column], Inv).Trim() : string.Empty;
+        }
+
+        private static void Check(List<string> bad, string name, string text, float points, int cellWidthPx, int cellHeightPx)
+        {
+            if (text.Length == 0) return;
+            const int padding = 6;   // Padding 3 + 3 của ô
+            // Font tính bằng pixel (pt x 96 / 72) để kết quả không đổi theo DPI màn hình.
+            using (var font = new Font("Arial", points * 96f / 72f, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                Size size = TextRenderer.MeasureText(text, font, new Size(cellWidthPx - padding, int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                if (size.Height > cellHeightPx) bad.Add(name);
+            }
         }
 
         public static DataTable PreparePallet(DataTable source)
@@ -226,12 +278,30 @@ namespace PCTP.Modules.KhoLinhKien
                 if (XtraMessageBox.Show(owner, ask, "In tem PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
             }
 
+            // Chữ dài bị co / cắt trong ô tem cố định: báo trước để người in quyết định, không in tem thiếu chữ âm thầm.
+            IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
+            if (overflow.Count > 0)
+            {
+                string warn = overflow.Count + " tem có chữ không vừa ô, sẽ bị co nhỏ hoặc cắt:\r\n" +
+                              string.Join("\r\n", overflow.Take(8)) + (overflow.Count > 8 ? "\r\n..." : string.Empty) +
+                              "\r\n\r\nVẫn tiếp tục in?";
+                if (XtraMessageBox.Show(owner, warn, "Tem có chữ quá dài", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return null;
+            }
+
             if (!ComponentPoLabelSheet.Print(owner, labels, "Tem PO " + poNo)) return null;
 
+            // Sự kiện in của bản xem trước không biết máy in có in đủ hay người dùng chỉ in một dải trang: hỏi lại trước khi ghi "đã in".
+            string sent = "Máy in đã in đủ " + labels.Rows.Count + " tem chưa?\r\n" +
+                          "Chọn Có để ghi nhận đã in. Chọn Không để các tem này vẫn ở trạng thái chưa in (in lại bằng nút In tem).";
+            if (XtraMessageBox.Show(owner, sent, "Xác nhận đã in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return "PO " + poNo + ": chưa ghi nhận in " + labels.Rows.Count + " tem (người dùng xác nhận in chưa đủ).";
+
             var ids = labels.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ComponentLotId"], CultureInfo.InvariantCulture)).ToList();
+            int logged;
             try
             {
-                service.LogPrinted(id, reprint, reason, ids);
+                logged = service.LogPrinted(id, reprint, reason, ids);
             }
             catch (Exception ex)
             {
@@ -239,7 +309,12 @@ namespace PCTP.Modules.KhoLinhKien
                 throw new InvalidOperationException("Đã gửi " + labels.Rows.Count + " tem tới máy in nhưng KHÔNG ghi được lịch sử in: " +
                     ex.Message + "\r\nKhông bấm In tem lần nữa (tem sẽ in trùng). Báo quản trị để ghi nhận hoặc dùng \"In lại tem\" khi cần.", ex);
             }
-            return "Đã gửi " + labels.Rows.Count + " tem của PO " + poNo + " tới máy in (" + (reprint ? "in lại" : "in lần đầu") + ").";
+            string done = "Đã gửi " + labels.Rows.Count + " tem của PO " + poNo + " tới máy in (" + (reprint ? "in lại" : "in lần đầu") + ").";
+            // In lần đầu mà có tem đã được người khác ghi in lần đầu trước đó: hai người đã in cùng tem → báo để thu hồi tem thừa.
+            if (!reprint && logged < ids.Count)
+                done += "\r\nCẢNH BÁO: " + (ids.Count - logged) + " tem đã được ghi nhận in lần đầu trước đó (người khác in cùng lúc). " +
+                        "Kiểm tra và thu hồi tem in trùng.";
+            return done;
         }
     }
 

@@ -152,6 +152,7 @@
     <None Include="../PCTP/Modules/IfsSync/FormWorkCenterDepartmentLink.cs" Link="FormWorkCenterDepartmentLink.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionLineSetup.cs" Link="FormProductionLineSetup.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoBravoMapper.cs" Link="ComponentPoBravoMapper.source.cs" />
+    <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoLineNormalizer.cs" Link="ComponentPoLineNormalizer.source.cs" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ExcelNumberParser.cs" Link="ExcelNumberParser.source.cs" />
     <Compile Include="../PCTP/Shared/Helpers/ExcelTemplateDefinition.cs" Link="ExcelTemplateDefinition.source.cs" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoTemplateDefinition.cs" Link="ComponentPoTemplateDefinition.source.cs" />
