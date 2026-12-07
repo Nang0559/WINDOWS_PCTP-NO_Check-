@@ -91,7 +91,7 @@ namespace PCTP.Modules.KhoLinhKien.Reports
 
         public ComponentRequestDailyListReport(DataTable data, string headerText, string printedBy)
         {
-            PaperKind = PaperKind.A4;
+            PaperKind = DevExpress.Drawing.Printing.DXPaperKind.A4;
             Landscape = true;
             Margins = new Margins(20, 20, 20, 25);
             DisplayName = "Danh sách phiếu yêu cầu linh kiện";
@@ -175,7 +175,7 @@ namespace PCTP.Modules.KhoLinhKien.Reports
 
         public ComponentIssueSlipReport(DataTable rows, ComponentIssueSlipHeader h)
         {
-            PaperKind = PaperKind.A4;
+            PaperKind = DevExpress.Drawing.Printing.DXPaperKind.A4;
             Landscape = false;
             Margins = new Margins(30, 30, 30, 30);
             DisplayName = "Phiếu xuất linh kiện";
