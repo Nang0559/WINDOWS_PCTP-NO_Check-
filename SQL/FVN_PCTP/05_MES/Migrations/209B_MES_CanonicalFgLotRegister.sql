@@ -242,6 +242,8 @@ BEGIN TRY
                Keep SET statements: SQL Server requires their captured settings.
             */
             SET @new = LTRIM(@new);
+            WHILE LEN(@new) > 0 AND UNICODE(LEFT(@new, 1)) IN (9, 10, 13, 32)
+                SET @new = SUBSTRING(@new, 2, LEN(@new));
             WHILE LEFT(@new, 2) = N'/*'
             BEGIN
                 SET @pos = CHARINDEX(N'*/', @new, 3);
