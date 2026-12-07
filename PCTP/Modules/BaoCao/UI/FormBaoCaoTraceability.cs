@@ -56,6 +56,12 @@ namespace PCTP.Modules.BaoCao.UI
         private SimpleButton _printButton;
         private List<DeliveryTraceRow> _currentRows = new List<DeliveryTraceRow>();
         private string _pendingQuickSearch;
+        // Lần tra cứu gần nhất theo LOT: timeline dựng cho TOÀN BỘ LOT (mọi phiếu giao), không theo từng dòng giao hàng.
+        private string _lotSearchText;
+        private string _lotSearchPart;
+        private DateTime? _lotSearchFrom;
+        private DateTime? _lotSearchTo;
+        private bool IsLotSearchActive { get { return !string.IsNullOrWhiteSpace(_lotSearchText); } }
 
         public FormBaoCaoTraceability() : this(new DeliveryTraceReadService(), new StockHistoryQueryService()) { }
 
@@ -356,7 +362,7 @@ namespace PCTP.Modules.BaoCao.UI
             left.Controls.Add(deliveryQrHost, 0, 0);
 
             var timelineHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(6) };
-            _timelineCaption.Text = "TIMELINE TRUY VẾT (chọn dòng giao hàng để dựng theo toàn bộ LOT ghép)";
+            _timelineCaption.Text = "TIMELINE TRUY VẾT (tra theo LOT: toàn bộ quá trình sản xuất → kho → giao hàng của LOT; tra khác: chọn dòng giao hàng)";
             _timelineCaption.Dock = DockStyle.Top;
             _timelineCaption.Height = 28;
             _timelineCaption.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -566,6 +572,8 @@ namespace PCTP.Modules.BaoCao.UI
             if (_bindingQrGrid) return;
             DeliveryTraceRow row = GetFocusedDelivery();
             BindQrRows(row == null ? null : row.DeliveryKey);
+            // Tra theo LOT: timeline là của cả LOT (mọi phiếu giao), đổi dòng chỉ đổi danh sách QR, không dựng/xóa timeline.
+            if (IsLotSearchActive) return;
             // Không tự dựng timeline khi đổi dòng (dựng gọi nhiều truy vấn sản xuất/kho nên làm tra cứu bị chờ lâu).
             // Chỉ huỷ timeline cũ đang lệch dòng; dựng bằng nút "Dựng timeline" hoặc nhấp đúp dòng.
             _timelineDebounce.Stop();
@@ -578,6 +586,11 @@ namespace PCTP.Modules.BaoCao.UI
         private void BuildTimelineButton_Click(object sender, EventArgs e)
         {
             DeliveryTraceRow row = GetFocusedDelivery();
+            if (IsLotSearchActive && _deliveryRows.Count > 0)
+            {
+                _ = BuildLotTimelineAsync();
+                return;
+            }
             if (row == null)
             {
                 XtraMessageBox.Show(this, "Hãy chọn một dòng giao hàng trước.", "Dựng timeline",
@@ -656,6 +669,10 @@ namespace PCTP.Modules.BaoCao.UI
                     },
                     "Đang tra cứu giao hàng, LOT và dữ liệu đọc QR...");
 
+                _lotSearchText = string.IsNullOrWhiteSpace(lot) ? null : lot;
+                _lotSearchPart = string.IsNullOrWhiteSpace(part) ? null : part;
+                _lotSearchFrom = from;
+                _lotSearchTo = to;
                 _currentRows = rows == null ? new List<DeliveryTraceRow>() : rows.ToList();
                 if (ReportLookupDateFilter.NeedsPostFilter(lookupCriteria, true))
                 {
@@ -671,6 +688,10 @@ namespace PCTP.Modules.BaoCao.UI
                     (_deliveryRows.Count == 0 ? " Kiểm tra khối \"Lọc theo ngày\" và ô Khách hàng." : string.Empty);
                 if (_exportButton != null) _exportButton.Enabled = _currentRows.Count > 0;
                 if (_printButton != null) _printButton.Enabled = _currentRows.Count > 0;
+
+                // Tra theo LOT: dựng ngay timeline của cả LOT để thấy hàng sản xuất ra đã giao đi những đâu.
+                if (IsLotSearchActive && _deliveryRows.Count > 0)
+                    await BuildLotTimelineAsync();
             }
             catch (Exception ex)
             {
@@ -703,8 +724,56 @@ namespace PCTP.Modules.BaoCao.UI
             return text;
         }
 
+        /// <summary>Timeline xuôi của toàn bộ LOT đã tra cứu: sản xuất → nhập kho → TẤT CẢ phiếu giao chứa LOT.</summary>
+        private async Task BuildLotTimelineAsync()
+        {
+            if (!IsLotSearchActive) return;
+            string lot = _lotSearchText;
+            string part = _lotSearchPart;
+            if (string.IsNullOrWhiteSpace(part))
+            {
+                // Cùng một mã hàng trên mọi phiếu thì dùng làm điều kiện cho sản xuất / lịch sử kho.
+                var parts = _deliveryRows.Select(x => x.PartNo).Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (parts.Count == 1) part = parts[0];
+            }
+            DateTime? from = _lotSearchFrom, to = _lotSearchTo;
+
+            int version = ++_timelineVersion;
+            _status.Text = "Đang dựng timeline toàn bộ LOT: sản xuất, kho và các phiếu giao...";
+            await _timelineGate.WaitAsync();
+            try
+            {
+                if (version != _timelineVersion || IsDisposed) return;
+                TraceTimelineResult result = await _waitForm.RunAsync(
+                    () => Task.Run(() => _timelineBuilder.BuildForLotAsync(lot, part, from, to, CancellationToken.None)),
+                    "Đang dựng timeline toàn bộ LOT: sản xuất, kho và giao hàng...");
+                if (version != _timelineVersion || IsDisposed) return;
+
+                _timelineNodes.Clear();
+                _timelineNodes.AddRange(result.Nodes);
+                _timelineView.SetNodes(_timelineNodes, "Không có sự kiện phù hợp với LOT đã tra cứu.");
+                _status.Text = result.Summary;
+            }
+            catch (Exception ex)
+            {
+                if (version == _timelineVersion && !IsDisposed)
+                {
+                    ClearTimeline("Không dựng được timeline do lỗi truy vấn.");
+                    _status.Text = "Lỗi dựng timeline: " + ex.Message;
+                }
+            }
+            finally { _timelineGate.Release(); }
+        }
+
         private async Task BuildTimelineAsync(DeliveryTraceRow row)
         {
+            // Tra theo LOT: luôn dựng timeline của cả LOT, không phụ thuộc dòng đang chọn.
+            if (IsLotSearchActive && _deliveryRows.Count > 0)
+            {
+                await BuildLotTimelineAsync();
+                return;
+            }
             if (row == null) return;
             int version = ++_timelineVersion;
             _status.Text = "Đang dựng timeline theo toàn bộ LOT ghép...";
@@ -878,6 +947,10 @@ namespace PCTP.Modules.BaoCao.UI
             _qrGrid.DataSource = null;
             _deliveryRows.Clear();
             _qrRows.Clear();
+            _lotSearchText = null;
+            _lotSearchPart = null;
+            _lotSearchFrom = null;
+            _lotSearchTo = null;
             ClearTimeline("Đã xóa điều kiện tra cứu.");
             _currentRows.Clear();
             if (_exportButton != null) _exportButton.Enabled = false;

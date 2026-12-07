@@ -152,7 +152,7 @@ namespace PCTP.Modules.BaoCao.UI
             }
 
             // Sản xuất + lịch sử kho của (các) LOT đang tra cứu.
-            await AddLotEvidenceAsync(result.Nodes, requested, partNo, null, null, null, ct);
+            decimal? producedQty = await AddLotEvidenceAsync(result.Nodes, requested, partNo, null, null, null, ct);
 
             // Các phiếu giao chứa LOT: mỗi phiếu chỉ 1 lần (kết quả có thể nhân theo số lần đọc QR).
             IReadOnlyList<DeliveryTraceRow> hits = await _lotQuery.SearchAsync(
@@ -163,6 +163,8 @@ namespace PCTP.Modules.BaoCao.UI
                 .Select(g => g.First())
                 .ToList();
 
+            decimal deliveredQty = 0m;
+            bool legacyShared = false;
             foreach (DeliveryTraceRow d in deliveries)
             {
                 ct.ThrowIfCancellationRequested();
@@ -181,12 +183,14 @@ namespace PCTP.Modules.BaoCao.UI
                 for (int i = 0; i < mine.Count; i++)
                 {
                     int idx = all.IndexOf(mine[i]) + 1;
+                    deliveredQty += mine[i].Quantity;
                     TraceTimelineNode lotNode = TraceTimelineNode.ForDeliveryLot(d, mine[i], idx, all.Count);
                     // Nhật ký giao hàng cũ chỉ lưu 13 ký tự: một khóa 13 có thể ứng với nhiều LOT 20 ký tự (khác Line/Machine).
                     if (LotCodeHelper.ClassifyLotKey(mine[i].LotNo) == LotKeyKind.Legacy13 &&
                         requested.Any(r => LotCodeHelper.ClassifyLotKey(r.LotNo) == LotKeyKind.Full20 &&
                                            LotCodeHelper.AreLotKeysEquivalent(mine[i].LotNo, r.LotNo)))
                     {
+                        legacyShared = true;
                         lotNode.Note = (lotNode.Note ?? string.Empty) + Environment.NewLine + Environment.NewLine +
                             "Phiếu giao này lưu LOT chuẩn cũ 13 ký tự (" + mine[i].LotNo + "), khớp theo 13 ký tự đầu của LOT " +
                             "đang tra cứu. Nếu có nhiều LOT cùng 13 ký tự (khác Line/Máy) thì SL giao chưa tách riêng được từng LOT.";
@@ -197,16 +201,28 @@ namespace PCTP.Modules.BaoCao.UI
 
             result.LotCount = requested.Count;
             result.DeliveryCount = deliveries.Count;
-            Finish(result, "Truy vết xuôi: " + requested.Count + " LOT → " + deliveries.Count + " phiếu giao");
+            string totals = string.Empty;
+            if (deliveries.Count > 0 || producedQty.HasValue)
+            {
+                totals = " | SL sản xuất: " + (producedQty.HasValue ? producedQty.Value.ToString("N0") : "-") +
+                         " | đã giao: " + deliveredQty.ToString("N0");
+                if (producedQty.HasValue && producedQty.Value > 0)
+                    totals += " | chưa giao: " + (producedQty.Value - deliveredQty).ToString("N0");
+                if (legacyShared) totals += " (có phiếu lưu LOT 13 ký tự, SL giao có thể gồm LOT cùng 13 ký tự)";
+            }
+            Finish(result, "Truy vết xuôi: " + requested.Count + " LOT → " + deliveries.Count + " phiếu giao" + totals);
             return result;
         }
 
         /// <summary>Sản xuất + lịch sử kho cho TẤT CẢ LOT của LOT ghép (1 lần gọi sp_GetStockHistory cho cả nhóm).</summary>
-        private async Task AddLotEvidenceAsync(
+        private async Task<decimal?> AddLotEvidenceAsync(
             List<TraceTimelineNode> nodes, IList<LotRef> lots, string partNo,
             string qr, string customer, string document, CancellationToken ct)
         {
-            if (lots == null || lots.Count == 0) return;
+            if (lots == null || lots.Count == 0) return null;
+            decimal producedTotal = 0m;
+            bool producedAny = false;
+            var producedSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // Giữ lại bản ghi STOCKTP của từng LOT: nếu LOT không có dòng nhập trong StockHistory (dữ liệu cũ)
             // thì dùng ngày/SL nhập trên STOCKTP làm bằng chứng nhập kho thay thế (xem bên dưới).
@@ -219,7 +235,14 @@ namespace PCTP.Modules.BaoCao.UI
                 if (production != null && production.Count > 0)
                 {
                     foreach (ProductionLotTraceRow p in production)
+                    {
                         nodes.Add(TraceTimelineNode.ForProduction(lot.LotNo, partNo, p, qr, customer, document));
+                        if (p != null && p.ProducedQty.HasValue && producedSeen.Add(p.Lot ?? lot.LotNo))
+                        {
+                            producedTotal += p.ProducedQty.Value;
+                            producedAny = true;
+                        }
+                    }
                 }
                 else
                     nodes.Add(TraceTimelineNode.MissingProduction(lot.LotNo, partNo, lot.Quantity, qr, customer, document));
@@ -261,6 +284,7 @@ namespace PCTP.Modules.BaoCao.UI
                 if (matched == 0 && legacyAdded == 0)
                     nodes.Add(TraceTimelineNode.MissingStockHistory(lot.LotNo, partNo, lot.Quantity, qr, customer, document));
             }
+            return producedAny ? (decimal?)producedTotal : null;
         }
 
         /// <summary>Dòng StockHistory là lần nhập thành phẩm (IMPORT*/RECEIVE*). Nhập lại sau rework/khách trả không tính.</summary>
