@@ -642,126 +642,13 @@ namespace PCTP.Modules.MesPlanning.UI
             ShowPrintPreview(ds.Tables[0], ds.Tables[1], ds.Tables[2]);
         }
 
-        private sealed class PrintRow
-        {
-            public string Text;
-            public string[] Cells;
-            public float[] Widths;
-            public bool Bold;
-            public float GapBefore;
-        }
-
         private void ShowPrintPreview(DataTable header, DataTable lines, DataTable postings)
         {
-            DataRow h = header.Rows[0];
-            var rows = new List<PrintRow>();
-            rows.Add(new PrintRow { Text = "Số chứng từ: " + Txt(h, "VoucherNo") + "    Site: " + Txt(h, "SiteCode") + "    Trạng thái: " +
-                WarehouseVoucherRules.StatusLabel(Txt(h, "Status")) + "    In lần: " + Txt(h, "PrintCount") });
-            rows.Add(new PrintRow { Text = "Lý do: " + Txt(h, "Reason") });
-            string receiver = Txt(h, "ReceiverName");
-            rows.Add(new PrintRow { Text = "Người lập: " + Txt(h, "CreatedBy") + (receiver.Length > 0 ? "    Người nhận: " + receiver : string.Empty) +
-                "    Ngày in: " + DateTime.Now.ToString("dd/MM/yyyy HH:mm") });
-            if (Txt(h, "PlanNo").Length > 0)
-                rows.Add(new PrintRow { Text = "Kế hoạch: " + Txt(h, "PlanNo") + "    Thành phẩm: " + Txt(h, "ProductPartNo") + "    Chuyền: " + Txt(h, "ProductionLineCode") });
-            if (Txt(h, "Note").Length > 0) rows.Add(new PrintRow { Text = "Ghi chú: " + Txt(h, "Note") });
-
-            float[] lw = { 36, 130, 200, 80, 80, 80, 80, 270 };
-            rows.Add(new PrintRow { Text = "I. CÁC DÒNG LINH KIỆN", Bold = true, GapBefore = 12 });
-            rows.Add(new PrintRow { Cells = new[] { "STT", "Mã linh kiện", "Mô tả", "SL dự kiến", "SL đã ghi", "Còn thiếu", "Đủ?", "Ghi chú giao bù" }, Widths = lw, Bold = true });
-            foreach (DataRow r in lines.Rows)
-                rows.Add(new PrintRow
-                {
-                    Widths = lw,
-                    Cells = new[]
-                    {
-                        Txt(r, "LineSeq"), Txt(r, "PartNo"), Txt(r, "PartDescription"), Dec(r, "PlannedQty").ToString("N3"),
-                        Dec(r, "PostedQty").ToString("N3"), Dec(r, "RemainingQty").ToString("N3"),
-                        Txt(r, "Completeness") == "DU" ? "Đủ" : "Chưa đủ", Txt(r, "ShortageNote")
-                    }
-                });
-
-            float[] pw = { 36, 120, 130, 130, 70, 190, 190, 90 };
-            rows.Add(new PrintRow { Text = "II. CÁC THÙNG ĐÃ GHI NHẬN TRÊN PHẦN MỀM", Bold = true, GapBefore = 12 });
-            rows.Add(new PrintRow { Cells = new[] { "STT", "Mã thùng", "Mã linh kiện", "LOT", "SL", "Từ vị trí", "Đến vị trí", "Thời gian" }, Widths = pw, Bold = true });
-            int seq = 0;
-            foreach (DataRow r in postings.Rows)
-            {
-                seq++;
-                string when = r.Table.Columns.Contains("PostedAtUtc") && r["PostedAtUtc"] != DBNull.Value
-                    ? Convert.ToDateTime(r["PostedAtUtc"]).ToLocalTime().ToString("dd/MM HH:mm") : string.Empty;
-                rows.Add(new PrintRow
-                {
-                    Widths = pw,
-                    Cells = new[] { seq.ToString(), Txt(r, "ContainerCode"), Txt(r, "PartNo"), Txt(r, "LotNo"), Dec(r, "Quantity").ToString("N3"),
-                        Txt(r, "FromSlotDisplay"), Txt(r, "ToSlotDisplay"), when }
-                });
-            }
-
-            string title = WarehouseVoucherRules.PrintTitle(Txt(h, "VoucherType"));
-            string[] sign = { "Người lập", "Thủ kho (đã xuất / nhận)", "Người nhận", "Trưởng kho duyệt" };
-            string[] signName = { Txt(h, "CreatedBy"), string.Empty, receiver, string.Empty };
-            int index = 0;
-            bool signed = false;
-
-            using (var document = new PrintDocument())
-            {
-                document.DocumentName = Txt(h, "VoucherNo");
-                document.DefaultPageSettings.Landscape = true;
-                document.PrintPage += (sender, args) =>
-                {
-                    float x = args.MarginBounds.Left;
-                    float y = args.MarginBounds.Top;
-                    float width = args.MarginBounds.Width;
-                    using (var titleFont = new Font("Arial", 14, FontStyle.Bold))
-                    using (var normal = new Font("Arial", 9, FontStyle.Regular))
-                    using (var bold = new Font("Arial", 9, FontStyle.Bold))
-                    using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-                    {
-                        args.Graphics.DrawString(title, titleFont, Brushes.Black, x, y);
-                        y += 32;
-                        while (index < rows.Count && y < args.MarginBounds.Bottom - 24)
-                        {
-                            PrintRow pr = rows[index];
-                            y += pr.GapBefore;
-                            Font f = pr.Bold ? bold : normal;
-                            if (pr.Cells == null)
-                                args.Graphics.DrawString(pr.Text ?? string.Empty, f, Brushes.Black, new RectangleF(x, y, width, 18), fmt);
-                            else
-                            {
-                                float cx = x;
-                                for (int i = 0; i < pr.Cells.Length; i++)
-                                {
-                                    args.Graphics.DrawString(pr.Cells[i] ?? string.Empty, f, Brushes.Black, new RectangleF(cx, y, pr.Widths[i] - 4, 18), fmt);
-                                    cx += pr.Widths[i];
-                                }
-                                args.Graphics.DrawLine(Pens.Gray, x, y + 17, x + width, y + 17);
-                            }
-                            y += 19;
-                            index++;
-                        }
-                        if (index < rows.Count) { args.HasMorePages = true; return; }
-                        if (signed) { args.HasMorePages = false; return; }
-                        if (y + 110 > args.MarginBounds.Bottom) { args.HasMorePages = true; return; }   // chữ ký sang trang kế
-                        y += 20;
-                        float col = width / sign.Length;
-                        for (int i = 0; i < sign.Length; i++)
-                        {
-                            args.Graphics.DrawString(sign[i], bold, Brushes.Black, new RectangleF(x + i * col, y, col - 8, 18), fmt);
-                            args.Graphics.DrawString("(Ký, ghi rõ họ tên)", normal, Brushes.Gray, new RectangleF(x + i * col, y + 18, col - 8, 18), fmt);
-                            args.Graphics.DrawString(signName[i], normal, Brushes.Black, new RectangleF(x + i * col, y + 75, col - 8, 18), fmt);
-                        }
-                        signed = true;
-                        args.HasMorePages = false;
-                    }
-                };
-                using (var preview = new PrintPreviewDialog())
-                {
-                    preview.Document = document;
-                    preview.Width = 1200;
-                    preview.Height = 800;
-                    preview.ShowDialog(this);
-                }
-            }
+            // Cùng mẫu với Phiếu xuất linh kiện (XtraReport, QR = số chứng từ) — thay cho bản vẽ text cũ.
+            var ds = new DataSet();
+            ds.Tables.Add(header.Copy()); ds.Tables.Add(lines.Copy()); ds.Tables.Add(postings.Copy());
+            string title = WarehouseVoucherRules.PrintTitle(Txt(header.Rows[0], "VoucherType"));
+            PCTP.Modules.KhoLinhKien.ComponentSlipPrinter.PrintWarehouseVoucher(this, ds, title);
             ReloadAll();
         }
     }

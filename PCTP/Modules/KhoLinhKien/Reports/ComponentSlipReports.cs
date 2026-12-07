@@ -162,6 +162,12 @@ namespace PCTP.Modules.KhoLinhKien.Reports
     {
         public string IssueNo = "", RequestNos = "", Model = "", ProductPartNo = "", ProductName = "", Quantity = "";
         public string Department = "", Requester = "", IssuedDate = "", NeededDate = "", Shift = "", IssuedBy = "";
+        // Tuỳ chọn để tái dùng mẫu cho chứng từ khác (vd chứng từ kho NO_TRACK). Để null = mẫu "Phiếu xuất linh kiện".
+        public string Title = "PHIẾU XUẤT LINH KIỆN";
+        public string[] RightLabels;   // 4 nhãn cột phải của đầu phiếu
+        public string[] RightValues;   // 4 giá trị tương ứng
+        public string[] SignTitles;    // 4 chức danh ký
+        public string[] SignDepts;     // 4 bộ phận ký
     }
 
     /// <summary>
@@ -214,13 +220,16 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             head.Controls.Add(SlipReportKit.Qr(h.IssueNo, 697, 44, 70));
             head.Controls.Add(SlipReportKit.Label(h.IssueNo, 560, 116, 207, 16, 8, false, TextAlignment.MiddleRight));
 
-            head.Controls.Add(SlipReportKit.Label("PHIẾU XUẤT LINH KIỆN", 0, 100, 767, 34, 20, true, TextAlignment.MiddleCenter));
+            head.Controls.Add(SlipReportKit.Label(string.IsNullOrEmpty(h.Title) ? "PHIẾU XUẤT LINH KIỆN" : h.Title, 0, 100, 767, 34, h.Title != null && h.Title.Length > 30 ? 14f : 20f, true, TextAlignment.MiddleCenter));
 
             // Thông tin chung
             float y = 148;
             string[,] left = { { "Model:", h.Model }, { "Mã SP:", h.ProductPartNo }, { "Tên SP:", h.ProductName }, { "Số lượng:", h.Quantity } };
-            string[,] right = { { "Số phiếu xuất:", h.IssueNo }, { "Bộ phận yêu cầu:", h.Department },
-                                { "Người yêu cầu:", h.Requester }, { "Số phiếu yêu cầu:", h.RequestNos } };
+            string[,] right = (h.RightLabels != null && h.RightLabels.Length == 4 && h.RightValues != null && h.RightValues.Length == 4)
+                ? new string[,] { { h.RightLabels[0], h.RightValues[0] }, { h.RightLabels[1], h.RightValues[1] },
+                                  { h.RightLabels[2], h.RightValues[2] }, { h.RightLabels[3], h.RightValues[3] } }
+                : new string[,] { { "Số phiếu xuất:", h.IssueNo }, { "Bộ phận yêu cầu:", h.Department },
+                                  { "Người yêu cầu:", h.Requester }, { "Số phiếu yêu cầu:", h.RequestNos } };
             for (int i = 0; i < 4; i++)
             {
                 head.Controls.Add(SlipReportKit.Label(left[i, 0], 0, y + i * 22, 70, 20, 10));
@@ -238,8 +247,8 @@ namespace PCTP.Modules.KhoLinhKien.Reports
                 SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, 438, false, TextAlignment.MiddleLeft, null, true, 9),
                 SlipReportKit.Cell("Ngày phát hành:   " + h.IssuedDate, 329, false, TextAlignment.MiddleLeft, null, false, 9)));
             head.Controls.Add(SlipReportKit.Table(0, y + 42, 20,
-                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + "          Ca: " + h.Shift, 438, false, TextAlignment.MiddleLeft, null, true, 9),
-                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + "          Ca: " + h.Shift, 329, false, TextAlignment.MiddleLeft, null, false, 9)));
+                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), 438, false, TextAlignment.MiddleLeft, null, true, 9),
+                SlipReportKit.Cell("Ngày yêu cầu:   " + h.NeededDate + (string.IsNullOrEmpty(h.Shift) ? string.Empty : "          Ca: " + h.Shift), 329, false, TextAlignment.MiddleLeft, null, false, 9)));
 
             string[] lh = { "Mã linh kiện", "Tên linh kiện", "Nhà cung cấp", "Hệ số", "Số lượng", "Tổng" };
             string[] rh = { "STT", "Số lô", "Số lượng", "Ghi chú" };
@@ -264,9 +273,11 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             Bands.Add(detail);
 
             var foot = new ReportFooterBand { HeightF = 190 };
-            string[] st = { "Người xác nhận", "Người cung cấp", "Người kiểm tra", "Người nhận hàng" };
-            string[] sd = { "Part Control", "Part Control", string.IsNullOrEmpty(h.Department) ? "ASSY" : h.Department,
-                            string.IsNullOrEmpty(h.Department) ? "ASSY" : h.Department };
+            string[] st = (h.SignTitles != null && h.SignTitles.Length == 4) ? h.SignTitles
+                : new[] { "Người xác nhận", "Người cung cấp", "Người kiểm tra", "Người nhận hàng" };
+            string[] sd = (h.SignDepts != null && h.SignDepts.Length == 4) ? h.SignDepts
+                : new[] { "Part Control", "Part Control", string.IsNullOrEmpty(h.Department) ? "ASSY" : h.Department,
+                          string.IsNullOrEmpty(h.Department) ? "ASSY" : h.Department };
             for (int i = 0; i < 4; i++)
             {
                 foot.Controls.Add(SlipReportKit.Label(st[i], i * 191.75f, 14, 191.75f, 20, 10, false, TextAlignment.MiddleCenter));

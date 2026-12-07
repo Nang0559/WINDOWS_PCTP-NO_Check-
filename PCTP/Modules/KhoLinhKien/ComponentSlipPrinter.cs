@@ -226,5 +226,154 @@ ORDER BY il.PartNo, lot.LotNo, il.ComponentIssueLineId;";
             }
             return t;
         }
+        // ───────────────────────── 3) Chứng từ kho linh kiện (NO_TRACK / cấp bổ sung / trả thừa) ─────────────────────────
+
+        /// <summary>
+        /// In chứng từ kho Linh kiện theo cùng mẫu Phiếu xuất linh kiện (QR = số chứng từ).
+        /// ds = kết quả MES.usp_FVN_WhVoucher_GetPrint: [0] đầu chứng từ, [1] dòng linh kiện, [2] các thùng đã ghi nhận.
+        /// </summary>
+        public static void PrintWarehouseVoucher(IWin32Window owner, DataSet ds, string title)
+        {
+            if (ds == null || ds.Tables.Count < 3 || ds.Tables[0].Rows.Count == 0)
+                throw new InvalidOperationException("Không nhận đủ dữ liệu in chứng từ.");
+            ComponentIssueSlipHeader h;
+            DataTable rows = PrepareVoucherRows(ds.Tables[0], ds.Tables[1], ds.Tables[2], title, out h);
+            using (var report = new ComponentIssueSlipReport(rows, h))
+                new ReportPrintTool(report).ShowPreviewDialog();
+        }
+
+        private static DataRow TryRow(string sql, string site, string a, string b)
+        {
+            try
+            {
+                var dt = new DataTable();
+                using (var cn = new SqlConnection(Cs()))
+                using (var cmd = new SqlCommand(sql, cn))
+                {
+                    cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site ?? string.Empty;
+                    cmd.Parameters.Add("@A", SqlDbType.NVarChar, 100).Value = a ?? string.Empty;
+                    cmd.Parameters.Add("@B", SqlDbType.NVarChar, 120).Value = b ?? string.Empty;
+                    using (var da = new SqlDataAdapter(cmd)) da.Fill(dt);
+                }
+                return dt.Rows.Count > 0 ? dt.Rows[0] : null;
+            }
+            catch { return null; }   // thiếu thông tin phụ (NCC/Model) không được làm hỏng việc in chứng từ
+        }
+
+        public static DataTable PrepareVoucherRows(DataTable header, DataTable lines, DataTable postings, string title, out ComponentIssueSlipHeader h)
+        {
+            DataRow hd = header.Rows[0];
+            string site = Str(hd["SiteCode"]), product = Str(hd["ProductPartNo"]), lineCode = Str(hd["ProductionLineCode"]);
+            string voucherNo = Str(hd["VoucherNo"]), receiver = Str(hd["ReceiverName"]);
+
+            string productName = string.Empty, model = string.Empty, dept = string.Empty;
+            if (product.Length > 0)
+            {
+                DataRow p = TryRow(@"SELECT ip.Description AS Name, pp.ModelCode AS Model FROM IFS.FVN_InventoryPart ip
+LEFT JOIN dbo.FVN_PartOperationalProfile pp ON pp.SiteCode = ip.SiteCode AND pp.PartNo = ip.PartNo
+WHERE ip.SiteCode = @SiteCode AND ip.PartNo = @A", site, product, null);
+                if (p != null) { productName = Str(p["Name"]); model = Str(p["Model"]); }
+            }
+            if (lineCode.Length > 0)
+            {
+                DataRow d = TryRow(@"SELECT TOP (1) DepartmentCode FROM MES.FVN_ProductionLotCodeMap
+WHERE SiteCode = @SiteCode AND PlanProductionLineCode = @A AND IsActive = 1", site, lineCode, null);
+                dept = d != null ? Str(d["DepartmentCode"]) : lineCode;
+            }
+
+            string planText = Str(hd["PlanNo"]);
+            if (lineCode.Length > 0) planText = (planText.Length > 0 ? planText + " / " : string.Empty) + "Chuyền " + lineCode;
+            h = new ComponentIssueSlipHeader
+            {
+                Title = string.IsNullOrWhiteSpace(title) ? "CHỨNG TỪ KHO LINH KIỆN" : title,
+                IssueNo = voucherNo,
+                Model = model,
+                ProductPartNo = product,
+                ProductName = productName,
+                Quantity = string.Empty,
+                Department = dept,
+                IssuedBy = Str(hd["CreatedBy"]),
+                IssuedDate = Day(hd.Table.Columns.Contains("LastPostedAtUtc") && hd["LastPostedAtUtc"] != DBNull.Value ? hd["LastPostedAtUtc"] : hd["CreatedAtUtc"]),
+                NeededDate = Day(hd["CreatedAtUtc"]),
+                Shift = string.Empty,
+                RightLabels = new[] { "Số chứng từ:", "Lý do:", "Người nhận:", planText.Length > 0 ? "Kế hoạch / Chuyền:" : "Ghi chú:" },
+                RightValues = new[] { voucherNo, Str(hd["Reason"]), receiver, planText.Length > 0 ? planText : Str(hd["Note"]) },
+                SignTitles = new[] { "Người lập", "Thủ kho (đã xuất / nhận)", "Người nhận", "Trưởng kho duyệt" },
+                SignDepts = new[] { "Kho Linh kiện", "Kho Linh kiện", string.IsNullOrEmpty(dept) ? "Sản xuất" : dept, "Kho Linh kiện" }
+            };
+
+            var supplierCache = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+            Func<string, string, string> supplierOf = (part, lot) =>
+            {
+                string key = part + "\u0001" + lot, v;
+                if (supplierCache.TryGetValue(key, out v)) return v;
+                DataRow r = TryRow(@"SELECT TOP (1) ISNULL(sup.SupplierName, ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)) AS SupplierName
+FROM MES.FVN_MaterialLot lot
+OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_ComponentPackSpec s
+             WHERE s.SiteCode = lot.SiteCode AND s.PartNo = lot.PartNo AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
+             ORDER BY s.SupplierCode) ps
+LEFT JOIN IFS.FVN_Supplier sup ON sup.SupplierCode = ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)
+WHERE lot.SiteCode = @SiteCode AND lot.PartNo = @A AND lot.LotNo = @B", site, part, lot);
+                v = r != null ? Str(r["SupplierName"]) : string.Empty;
+                supplierCache[key] = v;
+                return v;
+            };
+
+            var t = new DataTable("VoucherRows");
+            foreach (string c in new[] { "ComponentPartNo", "ComponentName", "Supplier", "Factor", "RequiredQtyText", "TotalQtyText",
+                                         "Seq", "LotNo", "LotQtyText", "Note" })
+                t.Columns.Add(c, typeof(string));
+
+            // Gom theo mã linh kiện: dòng trên chứng từ trước, rồi các mã chỉ có thùng ghi nhận (nếu có)
+            var order = new System.Collections.Generic.List<string>();
+            var lineByPart = new System.Collections.Generic.Dictionary<string, DataRow>(StringComparer.Ordinal);
+            foreach (DataRow l in lines.Rows)
+            {
+                string pn = Str(l["PartNo"]);
+                if (!lineByPart.ContainsKey(pn)) { lineByPart[pn] = l; order.Add(pn); }
+            }
+            foreach (DataRow pr in postings.Rows)
+            {
+                string pn = Str(pr["PartNo"]);
+                if (!order.Contains(pn)) order.Add(pn);
+            }
+            foreach (string pn in order)
+            {
+                DataRow line; lineByPart.TryGetValue(pn, out line);
+                var lots = new System.Collections.Generic.List<DataRow>();
+                foreach (DataRow pr in postings.Rows) if (string.Equals(Str(pr["PartNo"]), pn, StringComparison.Ordinal)) lots.Add(pr);
+
+                var names = new System.Collections.Generic.List<string>();
+                foreach (DataRow pr in lots)
+                {
+                    string sn = supplierOf(pn, Str(pr["LotNo"]));
+                    if (sn.Length > 0 && !names.Contains(sn)) names.Add(sn);
+                }
+                string note = string.Empty;
+                if (line != null)
+                {
+                    string sn = Str(line["ShortageNote"]);
+                    bool enough = Str(line["Completeness"]) == "DU";
+                    note = enough ? sn : ("Giao bù: " + sn).Trim();
+                }
+                int n = Math.Max(1, lots.Count);
+                for (int i = 0; i < n; i++)
+                {
+                    bool first = i == 0;
+                    DataRow pr = i < lots.Count ? lots[i] : null;
+                    t.Rows.Add(first ? pn : string.Empty,
+                        first ? (line != null ? Str(line["PartDescription"]) : string.Empty) : string.Empty,
+                        first ? string.Join("; ", names) : string.Empty,
+                        string.Empty,
+                        first && line != null ? Qty(line["PlannedQty"]) : string.Empty,
+                        first && line != null ? Qty(line["PostedQty"]) : string.Empty,
+                        pr != null ? (i + 1).ToString(Inv) : string.Empty,
+                        pr != null ? Str(pr["LotNo"]) : string.Empty,
+                        pr != null ? Qty(pr["Quantity"]) : string.Empty,
+                        first ? note : string.Empty);
+                }
+            }
+            return t;
+        }
     }
 }
