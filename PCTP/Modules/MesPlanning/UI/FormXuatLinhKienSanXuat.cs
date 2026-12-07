@@ -1,4 +1,4 @@
-using PCTP.Infrastructure.Security;
+﻿using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.MesControls;
 using DevExpress.XtraEditors;
@@ -854,69 +854,8 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void PrintHandoverSlip()
         {
-            try
-            {
-                DataTable rows = _service.PrintHandoverSlip(_info.SiteCode, (_issueNo.Text ?? string.Empty).Trim());
-                if (rows == null || rows.Rows.Count == 0)
-                    throw new InvalidOperationException("Phiếu chưa có dòng bàn giao đã ghi sổ để in.");
-                int index = 0;
-                using (var document = new PrintDocument())
-                {
-                    document.DocumentName = _issueNo.Text;
-                    document.PrintPage += (sender, args) =>
-                    {
-                        float y = 35;
-                        using (var title = new Font("Arial", 14, FontStyle.Bold))
-                        using (var normal = new Font("Arial", 9, FontStyle.Regular))
-                        using (var bold = new Font("Arial", 9, FontStyle.Bold))
-                        {
-                            DataRow h = rows.Rows[0];
-                            args.Graphics.DrawString("PHIẾU BÀN GIAO LINH KIỆN 20-PART → 30-WIP", title, Brushes.Black, 35, y);
-                            y += 30;
-                            args.Graphics.DrawString("Phiếu bàn giao: " + _issueNo.Text + "    Phiếu yêu cầu / cấp bù: " +
-                                Convert.ToString(h["RequestNos"]) + "    Site: " + _info.SiteCode, bold, Brushes.Black, 35, y);
-                            y += 20;
-                            args.Graphics.DrawString("Kế hoạch: " + Convert.ToString(h["PlanNo"]) +
-                                "    Thành phẩm: " + Convert.ToString(h["ProductPartNo"]) +
-                                "    Ngày in: " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"), normal, Brushes.Black, 35, y);
-                            y += 28;
-                            args.Graphics.DrawString("STT | Mã thùng | PartNo | LOT | SL giao | Slot PART → WIP | Người giao | Thời gian",
-                                bold, Brushes.Black, 35, y);
-                            y += 20;
-                            while (index < rows.Rows.Count && y < args.MarginBounds.Bottom - 24)
-                            {
-                                DataRow r = rows.Rows[index];
-                                string line = (index + 1).ToString() + " | " + Convert.ToString(r["ContainerCode"]) +
-                                    " | " + Convert.ToString(r["PartNo"]) + " | " + Convert.ToString(r["LotNo"]) +
-                                    " | giao " + Convert.ToDecimal(r["DeliveredQty"]).ToString("N3") +
-                                    " / BOM " + Convert.ToDecimal(r["BomRequiredQty"]).ToString("N3") +
-                                    " / net " + Convert.ToDecimal(r["RequiredQty"]).ToString("N3") +
-                                    " / đã giao " + Convert.ToDecimal(r["TotalIssuedQty"]).ToString("N3") +
-                                    " / còn " + Convert.ToDecimal(r["RemainingQty"]).ToString("N3") +
-                                    " | đợt " + Convert.ToString(r["DeliveryRound"]) +
-                                    " | " + Convert.ToString(r["FromSlotDisplay"]) + " → " + Convert.ToString(r["ToSlotDisplay"]) +
-                                    " | " + Convert.ToString(r["DeliveredBy"]) +
-                                    " | " + Convert.ToDateTime(r["DeliveredAtUtc"]).ToString("dd/MM HH:mm");
-                                args.Graphics.DrawString(line, normal, Brushes.Black, 35, y);
-                                y += 18;
-                                index++;
-                            }
-                            args.HasMorePages = index < rows.Rows.Count;
-                        }
-                    };
-                    using (var preview = new PrintPreviewDialog())
-                    {
-                        preview.Document = document;
-                        preview.Width = 1100;
-                        preview.Height = 800;
-                        preview.ShowDialog(this);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
+            // Phiếu xuất linh kiện (XtraReport, QR = số phiếu xuất) — thay cho bản vẽ text cũ.
+            PCTP.Modules.KhoLinhKien.ComponentSlipPrinter.PrintIssueSlip(this, _info.SiteCode, (_issueNo.Text ?? string.Empty).Trim());
         }
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)

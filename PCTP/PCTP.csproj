@@ -520,6 +520,8 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentSlipPrinter.cs" />
+    <Compile Include="Modules\KhoLinhKien\Reports\ComponentSlipReports.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPalletLabel.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelPicker.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />

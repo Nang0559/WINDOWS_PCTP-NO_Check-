@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -27,6 +27,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ComboBoxEdit _status = new ComboBoxEdit();
         private readonly SimpleButton _refresh = new SimpleButton();
         private readonly SimpleButton _cancel = new SimpleButton();
+        private readonly SimpleButton _printList = new SimpleButton();
         private readonly LabelControl _info = new LabelControl();
         private readonly Timer _timer = new Timer();
         private long _loadedLinesFor;
@@ -72,6 +73,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _cancel.Enabled = false;
             _cancel.Click += (s, e) => CancelSelected();
             bar.Controls.Add(_cancel);
+            _printList.Text = "IN DS YÊU CẦU (NGÀY)";
+            _printList.Width = 170;
+            _printList.Click += (s, e) => PrintDailyList();
+            bar.Controls.Add(_printList);
             _info.Margin = new Padding(16, 6, 0, 0);
             _info.Text = "Kho cấp PART → WIP tại màn hình Yêu cầu / Xuất linh kiện; số đã cấp tự cập nhật vào phiếu.";
             bar.Controls.Add(_info);
@@ -252,6 +257,35 @@ namespace PCTP.Modules.MesPlanning.UI
             var row = FocusedRequest();
             bool canCancel = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "CREATE");
             _cancel.Enabled = canCancel && row != null && Convert.ToString(row["Status"]) == "REQUESTED";
+        }
+
+        /// <summary>Mỗi ngày sản xuất in 1 danh sách phiếu yêu cầu theo chuyền gửi kho Linh kiện (QR = số phiếu).</summary>
+        private void PrintDailyList()
+        {
+            using (var dlg = new XtraForm())
+            {
+                dlg.Text = "In danh sách phiếu yêu cầu linh kiện";
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false; dlg.MinimizeBox = false;
+                dlg.ClientSize = new Size(360, 170);
+                var fromEdit = new DateEdit { Location = new Point(110, 14), Width = 230 };
+                var to = new DateEdit { Location = new Point(110, 48), Width = 230 };
+                var line = new TextEdit { Location = new Point(110, 82), Width = 230 };
+                fromEdit.EditValue = DateTime.Today; to.EditValue = DateTime.Today;
+                var ok = new SimpleButton { Text = "XEM / IN", Location = new Point(110, 124), Width = 110, DialogResult = DialogResult.OK };
+                var cancel = new SimpleButton { Text = "ĐÓNG", Location = new Point(230, 124), Width = 110, DialogResult = DialogResult.Cancel };
+                dlg.Controls.Add(new LabelControl { Text = "Từ ngày yêu cầu", Location = new Point(14, 18) });
+                dlg.Controls.Add(new LabelControl { Text = "Đến ngày", Location = new Point(14, 52) });
+                dlg.Controls.Add(new LabelControl { Text = "Chuyền (trống = tất cả)", Location = new Point(14, 86), AutoSizeMode = LabelAutoSizeMode.None, Width = 94 });
+                dlg.Controls.AddRange(new Control[] { fromEdit, to, line, ok, cancel });
+                dlg.AcceptButton = ok; dlg.CancelButton = cancel;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                DateTime d1 = Convert.ToDateTime(fromEdit.EditValue ?? DateTime.Today);
+                DateTime d2 = Convert.ToDateTime(to.EditValue ?? d1);
+                string user = UserSession.Current != null ? (UserSession.Current.DisplayName ?? UserSession.Current.UserName) : string.Empty;
+                PCTP.Modules.KhoLinhKien.ComponentSlipPrinter.PrintDailyRequestList(this, _site, d1, d2, line.Text, user);
+            }
         }
 
         private void CancelSelected()
