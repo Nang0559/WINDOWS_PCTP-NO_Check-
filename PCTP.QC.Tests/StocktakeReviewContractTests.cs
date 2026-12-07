@@ -92,7 +92,7 @@ public sealed class StocktakeReviewContractTests
         string sql = Read("208_MES_StocktakeReviewFixes.sql");
         Assert.Contains("h.Status IN('POSTED','CANCELLED')", sql);
         Assert.Contains("UnfrozenBy=N'MIGRATION 208'", sql);
-        Assert.DoesNotContain("CREATE OR ALTER", sql);
+        Assert.False(Regex.IsMatch(sql, @"(?m)^\s*CREATE\s+OR\s+ALTER\b"), "SQL Server 2016 RTM: no CREATE OR ALTER statements.");
         foreach (string table in new[] { "UserAccount", "UserRole", "Role", "RoleFunctionPermission", "RoleDataScope", "UserDataScope", "UserFunctionOverride", "FunctionCatalog", "ActionCatalog" })
             Assert.Contains("OBJECT_ID(N'SEC." + table + "',N'U') IS NULL", sql);
     }

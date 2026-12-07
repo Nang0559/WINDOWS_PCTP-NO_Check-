@@ -245,7 +245,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (selected >= 0 && selected < StocktakeStage.All.Length)
                 filter = "[StageCode] = '" + StocktakeStage.All[selected] + "'";
             else if (_openOnly.Checked && _data.Columns.Contains("IsOpen"))
-                filter = "[IsOpen] = true OR [StageCode] = 'POST'";
+                filter = "[IsOpen] = True Or [StageCode] = 'POST'";
             _grid.View.ActiveFilterString = filter;
         }
 

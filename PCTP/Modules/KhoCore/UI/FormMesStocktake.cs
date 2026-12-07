@@ -819,7 +819,7 @@ namespace PCTP.Modules.KhoCore.UI
             {
                 DemandStocktakeScope("CONFIRM", FreezeFunction);
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
-                if (MessageBox.Show("Đóng kho: mọi giao dịch tồn (nhập, xuất, chuyển, điều chỉnh...) tại các Location của đợt này sẽ bị chặn cho đến khi bấm \"Mở kho\". Tiếp tục?",
+                if (MessageBox.Show("Đóng kho: mọi giao dịch tồn (nhập, xuất, chuyển, điều chỉnh...) tại các Location của đợt này sẽ bị chặn cho đến khi đợt được ghi sổ hoặc huỷ (kho tự mở), hoặc bấm \"Mở kho\". Tiếp tục?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 _repository.Freeze(_selectedId, _actor, _reason.Text);
                 LoadHeaders();
@@ -834,6 +834,10 @@ namespace PCTP.Modules.KhoCore.UI
             {
                 DemandStocktakeScope("CANCEL", FreezeFunction);
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
+                var header = _headerView.GetFocusedDataRow();
+                string status = header != null && header.Table.Columns.Contains("Status") ? Convert.ToString(header["Status"]) : string.Empty;
+                if ((status == "POSTED" || status == "CANCELLED") && !SelectedIsFrozen())
+                    throw new InvalidOperationException("Kho đã tự mở khi đợt " + (status == "POSTED" ? "ghi sổ" : "bị huỷ") + "; không cần mở kho.");
                 if (string.IsNullOrWhiteSpace(_reason.Text)) throw new InvalidOperationException("Nhập lý do mở kho.");
                 if (MessageBox.Show("Mở kho: cho phép giao dịch tồn trở lại. Nếu đợt còn mở, phải đóng kho lại và kiểm tra drift trước khi duyệt. Tiếp tục?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -849,7 +853,7 @@ namespace PCTP.Modules.KhoCore.UI
         {
             if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
             DemandStocktakeScope("EDIT");
-            DataTable lines = _repository.ListLines(_selectedId, _actor, !IsBlind);
+            DataTable lines = _repository.ListLines(_selectedId, _actor, false);   // phiếu kiểm luôn mù: không bao giờ xin tồn hệ thống
             var sheet = new DataTable();
             foreach (string c in new[] { "LocationNo", "PartNo", "LotNo", "StockState", "UomCode" }) sheet.Columns.Add(c, typeof(string));
             foreach (DataRow r in lines.Rows)

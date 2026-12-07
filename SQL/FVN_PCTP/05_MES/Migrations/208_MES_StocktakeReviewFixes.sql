@@ -9,7 +9,7 @@
  4. Đếm mù phía SQL: proc mới MES.usp_FVN_Stocktake_ListLines. Tồn hệ thống (Expected / Variance / tồn hiện tại / drift / %) chỉ được trả cho ActorCode có
     STOCK_ADJUST.APPROVE trong phạm vi đợt và khi người gọi yêu cầu; người đếm không còn nhận các số này trong gói dữ liệu. ỨNG DỤNG CẦN 208 (RequiredMigration).
  5. Ngưỡng đếm lại nhất quán: ngưỡng % và ngưỡng số lượng đều là "vượt" (>). Trước đây số lượng dùng >=. Dòng đúng bằng ngưỡng số lượng không còn bị bắt đếm lại.
- Prerequisites: 204-207, schema SEC. SQL Server 2016 RTM, compat 130, không CREATE OR ALTER. NOT EXECUTED: viết từ review mã, chạy trên bản sao FVN_PCTP trước.
+ Prerequisites: 204-207, schema SEC. SQL Server 2016 RTM, compat 130, không dùng cú pháp CREATE-OR-ALTER. NOT EXECUTED: viết từ review mã, chạy trên bản sao FVN_PCTP trước.
  Giới hạn không đổi: @ActorCode do client gửi (một SQL login), kiểm quyền SQL chứng minh tài khoản được nêu có quyền, không chứng minh người gọi là tài khoản đó.
  Rollback: Rollback/208_ROLLBACK.sql (trả lại định nghĩa 206/207; các khoá đã nhả ở bước dữ liệu KHÔNG được đóng lại).
 */

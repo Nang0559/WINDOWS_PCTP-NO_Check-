@@ -217,8 +217,8 @@ namespace PCTP.Modules.MesPlanning
     }
 
     /// <summary>
-    /// Đọc danh sách đợt kiểm kê từ MES.vw_FVN_StocktakeSummary (migration 206: IsFrozen, RecountRequiredLineCount, ReasonMissingLineCount)
-    /// + chính sách hiệu lực + số dòng drift / dòng ngoài snapshot. Chỉ SELECT; Area / kho lọc bằng tham số (không ghép chuỗi người dùng).
+    /// Đọc danh sách đợt kiểm kê từ MES.FVN_StocktakeHeader + dòng (MES.vw_FVN_StocktakeLineControl / LineDrift của migration 206 / 205), chính sách hiệu lực
+    /// và số dòng drift / ngoài snapshot, theo cùng định nghĩa số liệu với MES.vw_FVN_StocktakeSummary. Chỉ SELECT; Area / kho lọc bằng tham số (không ghép chuỗi người dùng).
     /// </summary>
     public sealed class StocktakeFlowRepository : IStocktakeFlowRepository
     {
@@ -265,31 +265,48 @@ namespace PCTP.Modules.MesPlanning
                             names.Add(name);
                             cmd.Parameters.Add(name, SqlDbType.Int).Value = warehouseIds[i];
                         }
-                        warehouseFilter = " AND s.WarehouseId IN (" + string.Join(",", names) + ")";
+                        warehouseFilter = " AND h.WarehouseId IN (" + string.Join(",", names) + ")";
                     }
                 }
                 cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode;
                 cmd.Parameters.Add("@from", SqlDbType.Date).Value = (object)fromDate?.Date ?? DBNull.Value;
                 cmd.Parameters.Add("@to", SqlDbType.Date).Value = (object)toDate?.Date ?? DBNull.Value;
                 // Đợt đang mở hoặc kho còn đóng luôn hiện, không phụ thuộc khoảng ngày; đợt đã đóng chỉ hiện trong khoảng ngày (theo ngày tạo, UTC).
+                // Đi từ HEADER (lọc Site / Area / kho / trạng thái / ngày trước) rồi mới gộp dòng của đúng các đợt đó. Không dùng MES.vw_FVN_StocktakeSummary:
+                // view đó GROUP BY toàn bộ lịch sử của Site (IsFrozen là cột gộp nên điều kiện lọc không đẩy xuống được) và quét mọi dòng của mọi đợt cũ.
+                // Cùng định nghĩa số liệu với view (migration 206): đã đếm, chưa đếm, dòng lệch, cần đếm lại, thiếu lý do, IsFrozen.
                 cmd.CommandText = @"
-SELECT s.StocktakeId,s.StocktakeNo,s.SiteCode,s.AreaCode,s.WarehouseId,s.WarehouseName,s.Status,s.CreatedAtUtc,s.CreatedBy,
- s.SubmittedAtUtc,s.SubmittedBy,s.ApprovedAtUtc,s.ApprovedBy,s.PostedAtUtc,
- s.LineCount,s.CountedLineCount,s.PendingLineCount,s.VarianceLineCount,s.IsFrozen,s.FrozenAtUtc,s.FrozenBy,
- s.RecountRequiredLineCount,s.ReasonMissingLineCount,
+SELECT h.StocktakeId,h.StocktakeNo,h.SiteCode,h.AreaCode,h.WarehouseId,w.Name AS WarehouseName,h.Status,h.CreatedAtUtc,h.CreatedBy,
+ h.SubmittedAtUtc,h.SubmittedBy,h.ApprovedAtUtc,h.ApprovedBy,h.PostedAtUtc,
+ ISNULL(a.LineCount,0) AS LineCount,ISNULL(a.CountedLineCount,0) AS CountedLineCount,ISNULL(a.PendingLineCount,0) AS PendingLineCount,
+ ISNULL(a.VarianceLineCount,0) AS VarianceLineCount,
+ CAST(CASE WHEN fz.FreezeId IS NULL THEN 0 ELSE 1 END AS bit) AS IsFrozen,fz.FrozenAtUtc,fz.FrozenBy,
+ ISNULL(a.RecountRequiredLineCount,0) AS RecountRequiredLineCount,ISNULL(a.ReasonMissingLineCount,0) AS ReasonMissingLineCount,
  CAST(p.RequireFreeze AS bit) AS RequireFreeze,
- ISNULL(dr.DriftLineCount,0) AS DriftLineCount,
- ISNULL(ex.UnexpectedLineCount,0) AS UnexpectedLineCount
-FROM MES.vw_FVN_StocktakeSummary s
-CROSS APPLY MES.fn_FVN_StocktakePolicy(s.SiteCode,s.AreaCode) p
-OUTER APPLY (SELECT COUNT(*) AS DriftLineCount
-             FROM MES.FVN_StocktakeLine l JOIN MES.vw_FVN_StocktakeLineDrift d ON d.StocktakeLineId=l.StocktakeLineId
-             WHERE l.StocktakeId=s.StocktakeId AND l.InventoryTransactionId IS NULL AND d.DriftQty<>0) dr
-OUTER APPLY (SELECT COUNT(*) AS UnexpectedLineCount FROM MES.FVN_StocktakeLine l WHERE l.StocktakeId=s.StocktakeId AND l.IsUnexpected=1) ex
-WHERE s.SiteCode=@site AND s.AreaCode IN (" + string.Join(",", areaNames) + ")" + warehouseFilter + @"
- AND (s.Status IN ('COUNTING','REJECTED','SUBMITTED','APPROVED') OR s.IsFrozen=1
-      OR ((@from IS NULL OR s.CreatedAtUtc>=@from) AND (@to IS NULL OR s.CreatedAtUtc<DATEADD(DAY,1,CAST(@to AS datetime2)))))
-ORDER BY CASE WHEN s.Status IN ('COUNTING','REJECTED','SUBMITTED','APPROVED') THEN 0 ELSE 1 END,s.CreatedAtUtc DESC,s.StocktakeId DESC;";
+ ISNULL(a.DriftLineCount,0) AS DriftLineCount,ISNULL(a.UnexpectedLineCount,0) AS UnexpectedLineCount
+FROM MES.FVN_StocktakeHeader h
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=h.SiteCode AND w.WarehouseId=h.WarehouseId
+LEFT JOIN MES.FVN_StocktakeFreeze fz ON fz.StocktakeId=h.StocktakeId AND fz.UnfrozenAtUtc IS NULL
+CROSS APPLY MES.fn_FVN_StocktakePolicy(h.SiteCode,h.AreaCode) p
+OUTER APPLY
+(
+ SELECT COUNT(*) AS LineCount,
+  SUM(CASE WHEN l.CountedQty IS NOT NULL THEN 1 ELSE 0 END) AS CountedLineCount,
+  SUM(CASE WHEN l.CountedQty IS NULL THEN 1 ELSE 0 END) AS PendingLineCount,
+  SUM(CASE WHEN l.CountedQty IS NOT NULL AND l.VarianceQty<>0 THEN 1 ELSE 0 END) AS VarianceLineCount,
+  SUM(CASE WHEN c.RecountRequired=1 THEN 1 ELSE 0 END) AS RecountRequiredLineCount,
+  SUM(CASE WHEN c.ReasonMissing=1 THEN 1 ELSE 0 END) AS ReasonMissingLineCount,
+  SUM(CASE WHEN l.IsUnexpected=1 THEN 1 ELSE 0 END) AS UnexpectedLineCount,
+  SUM(CASE WHEN l.InventoryTransactionId IS NULL AND d.DriftQty<>0 THEN 1 ELSE 0 END) AS DriftLineCount
+ FROM MES.FVN_StocktakeLine l
+ LEFT JOIN MES.vw_FVN_StocktakeLineControl c ON c.StocktakeLineId=l.StocktakeLineId
+ LEFT JOIN MES.vw_FVN_StocktakeLineDrift d ON d.StocktakeLineId=l.StocktakeLineId
+ WHERE l.StocktakeId=h.StocktakeId
+) a
+WHERE h.SiteCode=@site AND h.AreaCode IN (" + string.Join(",", areaNames) + ")" + warehouseFilter + @"
+ AND (h.Status IN ('COUNTING','REJECTED','SUBMITTED','APPROVED') OR fz.FreezeId IS NOT NULL
+      OR ((@from IS NULL OR h.CreatedAtUtc>=@from) AND (@to IS NULL OR h.CreatedAtUtc<DATEADD(DAY,1,CAST(@to AS datetime2)))))
+ORDER BY CASE WHEN h.Status IN ('COUNTING','REJECTED','SUBMITTED','APPROVED') THEN 0 ELSE 1 END,h.CreatedAtUtc DESC,h.StocktakeId DESC;";
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
             }
             return table;

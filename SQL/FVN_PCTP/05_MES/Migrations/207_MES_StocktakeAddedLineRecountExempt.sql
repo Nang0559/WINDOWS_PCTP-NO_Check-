@@ -5,7 +5,7 @@
  lý do chênh lệch vẫn bắt buộc ở bước duyệt và four-eyes vẫn áp dụng.
  Đổi: cột mới; MES.fn_FVN_StocktakePolicy; MES.vw_FVN_StocktakeLineControl; MES.usp_FVN_Stocktake_SetPolicy (thêm @ExemptAddedLines bit=NULL ở CUỐI, NULL = giữ giá trị hiện có).
  Ứng dụng chỉ cần 206 để chạy; 207 chỉ thêm tuỳ chọn chính sách.
- Prerequisite: 206. SQL Server 2016 RTM, compat 130, không CREATE OR ALTER. NOT EXECUTED: viết từ review mã, chạy trên bản sao FVN_PCTP trước.
+ Prerequisite: 206. SQL Server 2016 RTM, compat 130, không dùng cú pháp CREATE-OR-ALTER. NOT EXECUTED: viết từ review mã, chạy trên bản sao FVN_PCTP trước.
  Bật cho một Site/Area: EXEC MES.usp_FVN_Stocktake_SetPolicy @SiteCode=N'VN2W',@AreaCode='*',@ActorCode=N'<admin>',@RecountThresholdPct=2,@ExemptAddedLines=1;
  (SetPolicy ghi đè các tham số còn lại bằng giá trị truyền vào: truyền lại đúng ngưỡng đang dùng, xem MES.fn_FVN_StocktakePolicy.)
  Rollback: Rollback/207_ROLLBACK.sql.

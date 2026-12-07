@@ -28,7 +28,7 @@ public sealed class StocktakeFlowContractTests
         view = view.Substring(0, view.IndexOf("\nGO\n", StringComparison.Ordinal));
         string reasonReq = view.Substring(view.IndexOf("END AS Exceeds", StringComparison.Ordinal));
         Assert.DoesNotContain("ExemptAddedLines", reasonReq);
-        Assert.DoesNotContain("CREATE OR ALTER", sql);
+        Assert.False(Regex.IsMatch(sql, @"(?m)^\s*CREATE\s+OR\s+ALTER\b"), "SQL Server 2016 RTM: no CREATE OR ALTER statements.");
     }
 
     [Fact]
@@ -84,6 +84,15 @@ public sealed class StocktakeFlowContractTests
     }
 
     [Fact]
+    public void FlowRepositoryStartsFromHeadersInsteadOfScanningTheWholeSummaryView()
+    {
+        string service = Read("StocktakeFlowService.source.cs");
+        Assert.Contains("FROM MES.FVN_StocktakeHeader h", service);
+        Assert.DoesNotContain("FROM MES.vw_FVN_StocktakeSummary", service);   // GROUP BY over all history: filters on IsFrozen cannot be pushed down
+        Assert.Contains("h.Status IN ('COUNTING','REJECTED','SUBMITTED','APPROVED') OR fz.FreezeId IS NOT NULL", service);
+    }
+
+    [Fact]
     public void FlowMapDefinesAllNodesAndPillsDrivenByTheConsole()
     {
         string map = Read("MesStocktakeFlowMapControl.source.cs");
@@ -91,7 +100,8 @@ public sealed class StocktakeFlowContractTests
         foreach (string node in new[] { "create", "freeze", "count", "submit", "approve", "post", "unfreeze", "audit" })
         {
             Assert.Contains("AddNode(\"" + node + "\"", map);
-            Assert.Contains("SetNode(\"" + node + "\"", console);
+            // The console sets node state through a local helper `node("key", ...)` that calls SetNode(key, ...) (nodes are clickable and disabled without a selected stocktake).
+            Assert.Contains("node(\"" + node + "\"", console);
         }
         foreach (string pill in new[] { "snap", "notFrozen", "frozen", "counting", "recount", "drift", "pending", "noReason", "rejected", "posted", "stillFrozen", "done" })
             Assert.Contains("AddPill(\"" + pill + "\"", map);
