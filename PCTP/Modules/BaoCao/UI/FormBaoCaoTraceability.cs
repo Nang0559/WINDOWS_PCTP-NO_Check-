@@ -635,6 +635,16 @@ namespace PCTP.Modules.BaoCao.UI
                 string customerLabel = _txtCustomerLabel.Text.Trim();
                 string customer = GetLookupText(_txtCustomer);
 
+                // Tra cứu theo một LOT cụ thể (13 hoặc 20 ký tự, hoặc LOT ghép) thì không giới hạn 30 ngày gần nhất:
+                // LOT giao từ nhiều tháng trước nằm ngoài cửa sổ mặc định nên trước đây luôn trả 0 dòng.
+                // Khi người dùng tick "Lọc theo ngày" thì ResolveRange/bộ lọc sau truy vấn vẫn khoanh vùng như cũ.
+                bool lotUnlimitedDate = !string.IsNullOrWhiteSpace(lot) && !lookupCriteria.DateEnabled;
+                if (lotUnlimitedDate)
+                {
+                    from = null;
+                    to = null;
+                }
+
                 IReadOnlyList<DeliveryTraceRow> rows = await _waitForm.RunAsync(
                     async () =>
                     {
@@ -657,7 +667,7 @@ namespace PCTP.Modules.BaoCao.UI
                 BindDeliveryRows();
                 ClearTimeline("Chọn một dòng giao hàng để xem QR và dựng timeline theo toàn bộ LOT ghép.");
                 _status.Text = "Tìm thấy " + _deliveryRows.Count + " dòng giao hàng / " + _currentRows.Count + " dòng QR." +
-                    " Ngày: " + ReportLookupDateFilter.DescribeApplied(lookupCriteria) + "." +
+                    " Ngày: " + (lotUnlimitedDate ? "Không giới hạn (tra theo LOT)" : ReportLookupDateFilter.DescribeApplied(lookupCriteria)) + "." +
                     (_deliveryRows.Count == 0 ? " Kiểm tra khối \"Lọc theo ngày\" và ô Khách hàng." : string.Empty);
                 if (_exportButton != null) _exportButton.Enabled = _currentRows.Count > 0;
                 if (_printButton != null) _printButton.Enabled = _currentRows.Count > 0;
