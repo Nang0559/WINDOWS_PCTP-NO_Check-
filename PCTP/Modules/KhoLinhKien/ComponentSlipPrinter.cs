@@ -70,11 +70,12 @@ namespace PCTP.Modules.KhoLinhKien
             DateTime toUtc = DateTime.SpecifyKind(toDay.Date.AddDays(1), DateTimeKind.Local).ToUniversalTime();
             const string sql = @"
 SELECT r.RequestNo, r.NeededAtUtc, pl.ProductionLineCode, pl.ProductPartNo, ip.Description AS ProductDescription, pl.PlannedQty,
-       ISNULL(map.DepartmentCode, pl.ProductionLineCode) AS DepartmentCode, rcv.LastIssuedAtUtc
+       ISNULL(map.DepartmentCode, pl.ProductionLineCode) AS DepartmentCode, rcv.LastIssuedAtUtc, pp.ModelCode
 FROM MES.FVN_ComponentRequest r
 JOIN MES.FVN_ProductionPlanLine pl ON pl.ProductionPlanLineId = r.ProductionPlanLineId
 LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = pl.SiteCode AND ip.PartNo = pl.ProductPartNo
 LEFT JOIN MES.FVN_ProductionLotCodeMap map ON map.SiteCode = pl.SiteCode AND map.PlanProductionLineCode = pl.ProductionLineCode AND map.IsActive = 1
+LEFT JOIN dbo.FVN_PartOperationalProfile pp ON pp.SiteCode = pl.SiteCode AND pp.PartNo = pl.ProductPartNo
 OUTER APPLY (SELECT MAX(i.IssuedAtUtc) AS LastIssuedAtUtc FROM MES.FVN_ComponentIssue i
              WHERE i.ComponentDemandId = r.ComponentDemandId AND i.Status = 'POSTED') rcv
 WHERE r.SiteCode = @SiteCode AND r.Status <> 'CANCELLED'
@@ -103,7 +104,7 @@ ORDER BY pl.ProductionLineCode, r.RequestedAtUtc, r.ComponentRequestId;";
                 string line = Str(r["ProductionLineCode"]);
                 if (!string.Equals(line, lastLine, StringComparison.Ordinal)) { seq = 0; lastLine = line; }   // STT chạy lại theo chuyền
                 seq++;
-                t.Rows.Add(seq.ToString(Inv), Str(r["DepartmentCode"]), line, string.Empty /* Model: chưa có cột nguồn */,
+                t.Rows.Add(seq.ToString(Inv), Str(r["DepartmentCode"]), line, Str(r["ModelCode"]),
                     Str(r["RequestNo"]), Str(r["ProductPartNo"]), Str(r["ProductDescription"]),
                     Day(r["NeededAtUtc"]), Qty(r["PlannedQty"]), Day(r["LastIssuedAtUtc"]));
             }
@@ -142,7 +143,8 @@ SELECT i.IssueNo, i.IssuedAtUtc, i.IssuedBy, pl.ProductPartNo, pip.Description A
               ORDER BY r.ComponentRequestId FOR XML PATH(N''), TYPE).value(N'.', N'nvarchar(max)'), 1, 2, N'') AS RequestNos,
        rq.RequestedBy, rq.NeededAtUtc,
        il.ComponentIssueLineId, il.PartNo, cip.Description AS ComponentDescription,
-       dl.RequiredQty, dl.NetRequiredQty, lot.LotNo, q.LotQty
+       dl.RequiredQty, dl.NetRequiredQty, lot.LotNo, q.LotQty, pp.ModelCode,
+       ISNULL(sup.SupplierName, ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)) AS SupplierName
 FROM MES.FVN_ComponentIssue i
 JOIN MES.FVN_ComponentDemandHeader h ON h.ComponentDemandId = i.ComponentDemandId
 JOIN MES.FVN_ProductionPlanLine pl ON pl.ProductionPlanLineId = h.ProductionPlanLineId
@@ -154,6 +156,12 @@ CROSS APPLY (SELECT SUM(ev.Quantity) AS LotQty FROM MES.FVN_HandlingUnitMaterial
 LEFT JOIN IFS.FVN_InventoryPart pip ON pip.SiteCode = pl.SiteCode AND pip.PartNo = pl.ProductPartNo
 LEFT JOIN IFS.FVN_InventoryPart cip ON cip.SiteCode = i.SiteCode AND cip.PartNo = il.PartNo
 LEFT JOIN MES.FVN_ProductionShift sh ON sh.SiteCode = pl.SiteCode AND sh.ShiftCode = pl.ShiftCode
+LEFT JOIN dbo.FVN_PartOperationalProfile pp ON pp.SiteCode = pl.SiteCode AND pp.PartNo = pl.ProductPartNo
+-- Nhà cung cấp: ưu tiên NCC của chính LOT đã xuất; thiếu thì lấy quy cách đóng gói đang dùng của mã. Tên lấy từ IFS.FVN_Supplier (đã đồng bộ IFS).
+OUTER APPLY (SELECT TOP (1) s.SupplierCode FROM MES.FVN_ComponentPackSpec s
+             WHERE s.SiteCode = i.SiteCode AND s.PartNo = il.PartNo AND s.IsActive = 1 AND NULLIF(s.SupplierCode, N'') IS NOT NULL
+             ORDER BY s.SupplierCode) ps
+LEFT JOIN IFS.FVN_Supplier sup ON sup.SupplierCode = ISNULL(NULLIF(lot.SupplierCode, N''), ps.SupplierCode)
 LEFT JOIN MES.FVN_ProductionLotCodeMap map ON map.SiteCode = pl.SiteCode AND map.PlanProductionLineCode = pl.ProductionLineCode AND map.IsActive = 1
 OUTER APPLY (SELECT TOP (1) r.RequestedBy, r.NeededAtUtc FROM MES.FVN_ComponentRequest r
              WHERE r.ComponentDemandId = i.ComponentDemandId AND r.Status <> 'CANCELLED' ORDER BY r.ComponentRequestId) rq
@@ -177,7 +185,7 @@ ORDER BY il.PartNo, lot.LotNo, il.ComponentIssueLineId;";
             {
                 IssueNo = Str(f["IssueNo"]),
                 RequestNos = Str(f["RequestNos"]),
-                Model = string.Empty,   // chưa có cột nguồn
+                Model = Str(f["ModelCode"]),
                 ProductPartNo = Str(f["ProductPartNo"]),
                 ProductName = Str(f["ProductDescription"]),
                 Quantity = Qty(f["PlannedQty"]),
@@ -194,6 +202,14 @@ ORDER BY il.PartNo, lot.LotNo, il.ComponentIssueLineId;";
             foreach (string c in new[] { "ComponentPartNo", "ComponentName", "Supplier", "Factor", "RequiredQtyText", "TotalQtyText",
                                          "Seq", "LotNo", "LotQtyText", "Note" })
                 t.Columns.Add(c, typeof(string));
+            var suppliers = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(StringComparer.Ordinal);
+            foreach (DataRow r in raw.Rows)
+            {
+                string pn = Str(r["PartNo"]), sn = Str(r["SupplierName"]);
+                System.Collections.Generic.List<string> list;
+                if (!suppliers.TryGetValue(pn, out list)) { list = new System.Collections.Generic.List<string>(); suppliers[pn] = list; }
+                if (sn.Length > 0 && !list.Contains(sn)) list.Add(sn);
+            }
             string lastPart = null; int seq = 0;
             foreach (DataRow r in raw.Rows)
             {
@@ -204,7 +220,7 @@ ORDER BY il.PartNo, lot.LotNo, il.ComponentIssueLineId;";
                 decimal req = Convert.ToDecimal(r["RequiredQty"], Inv);
                 string factor = planned > 0 ? Math.Round(req / planned, 4).ToString("0.####", Inv) : string.Empty;
                 t.Rows.Add(first ? part : string.Empty, first ? Str(r["ComponentDescription"]) : string.Empty,
-                    string.Empty /* Nhà cung cấp: chưa có cột nguồn */, first ? factor : string.Empty,
+                    first ? string.Join("; ", suppliers[part]) : string.Empty, first ? factor : string.Empty,
                     first ? Qty(r["RequiredQty"]) : string.Empty, first ? Qty(r["NetRequiredQty"]) : string.Empty,
                     seq.ToString(Inv), Str(r["LotNo"]), Qty(r["LotQty"]), string.Empty);
             }
