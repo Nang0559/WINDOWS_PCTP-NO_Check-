@@ -117,9 +117,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 }
                 _grid.DataSource = table.DefaultView;
                 Caption("WarehouseName", "Kho MES"); Caption("RackName", "Rack (MES)"); Caption("SlotNumber", "Slot (MES)");
-                Caption("AreaCode", "Vùng"); Caption("WarehouseIfsCode", "Kho IFS (theo Kho)"); Caption("LocationNo", "Location IFS (theo Kho)");
+                Caption("AreaCode", "Vùng Slot"); Caption("WarehouseAreaCode", "Vùng của Kho"); Caption("WarehouseIfsCode", "Kho IFS (theo Kho)"); Caption("LocationNo", "Location IFS (theo Kho)");
                 Caption("LocationDescription", "Mô tả Location"); Caption("StatusText", "Trạng thái");
-                foreach (string hidden in new[] { "SiteCode", "SlotId", "MapStatus", "LocationWarehouseCode", "LocationGroupCode", "WarehouseLocationNo", "WarehouseMapStatus" })
+                foreach (string hidden in new[] { "SiteCode", "SlotId", "MapStatus", "LocationWarehouseCode", "LocationGroupCode", "WarehouseLocationNo", "WarehouseMapStatus", "IsVirtualA0" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 ApplyFilter();
                 _view.BestFitColumns();
@@ -142,9 +142,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                      : wh == "WAREHOUSE_MISMATCH" ? "Sẵn sàng nhưng Location khác Kho IFS của Kho"
                      : "Sẵn sàng";
             var reasons = new List<string>();
-            if (Cell(r, "AreaCode").Length == 0) reasons.Add("Chưa gán vùng");
-            if (wh == "NO_IFS_MAP") reasons.Add("Kho chưa map Kho IFS");
-            else if (wh == "NO_WH_LOCATION") reasons.Add("Kho chưa chọn Location IFS");
+            bool a0 = string.Equals(Cell(r, "IsVirtualA0"), "True", StringComparison.OrdinalIgnoreCase) || Cell(r, "IsVirtualA0") == "1";
+            if (Cell(r, "AreaCode").Length == 0)
+                reasons.Add(Cell(r, "WarehouseAreaCode").Length > 0 ? "Chưa gán vùng (Kho thuộc vùng " + Cell(r, "WarehouseAreaCode") + ")" : "Chưa gán vùng");
+            if (wh == "NO_IFS_MAP") reasons.Add(a0 ? "Kho A0 chưa map Kho IFS (cần để nhận hàng)" : "Kho chưa map Kho IFS");
+            else if (wh == "NO_WH_LOCATION") reasons.Add(a0 ? "Kho A0 chưa chọn Location IFS (cần để nhận hàng)" : "Kho chưa chọn Location IFS");
             else if (wh == "OUT_OF_SYNC") reasons.Add("Location của Kho chưa đồng bộ xuống Slot");
             else if (wh == "WAREHOUSE_MISMATCH") reasons.Add("Location khác Kho IFS của Kho");
             if (map == "LOCATION_INACTIVE") reasons.Add("Location đã ngừng trong IFS");
@@ -202,13 +204,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (ids.Count == 0) { SetStatus("Chưa chọn Slot nào.", true); return; }
             try
             {
-                using (var dlg = new AssignDialog(ids.Count, Cell(focused, "AreaCode")))
+                using (var dlg = new AssignDialog(ids.Count, Cell(focused, "AreaCode"), Cell(focused, "WarehouseAreaCode")))
                 {
                     if (dlg.ShowDialog(this) != DialogResult.OK) return;
                     var failures = new List<string>();
                     int done = _repository.Assign(_site, ids, dlg.AreaCode, failures);
                     Reload();
-                    Report("Gán vùng", "Đã gán vùng " + dlg.AreaCode + " cho " + done + " Slot.", failures);
+                    Report("Gán vùng", "Đã gán vùng " + (dlg.AreaCode ?? "theo Kho") + " cho " + done + " Slot.", failures);
                 }
             }
             catch (Exception ex) { Fail("Gán vùng", ex); }
@@ -254,7 +256,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             public string AreaCode { get; private set; }
 
-            public AssignDialog(int slotCount, string currentArea)
+            private const string FromWarehouse = "Theo vùng của Kho";
+
+            public AssignDialog(int slotCount, string currentArea, string warehouseArea)
             {
                 Text = "Gán vùng kho - " + slotCount + " Slot";
                 StartPosition = FormStartPosition.CenterParent;
@@ -263,8 +267,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 ClientSize = new Size(560, 190);
 
                 _area.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-                _area.Properties.Items.AddRange(new object[] { "PART", "WIP" });
-                _area.SelectedIndex = string.Equals(currentArea, "WIP", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                // Kho (kể cả Kho A0) đã có vùng thì mặc định lấy theo Kho; không còn bắt chọn tay một vùng có thể sai.
+                _area.Properties.Items.AddRange(new object[] { FromWarehouse, "PART", "WIP", "FG" });
+                string preset = !string.IsNullOrWhiteSpace(warehouseArea) ? null : currentArea;
+                int idx = _area.Properties.Items.IndexOf((preset ?? string.Empty).ToUpperInvariant());
+                _area.SelectedIndex = idx >= 0 ? idx : 0;
 
                 Controls.Add(new LabelControl { Text = "Vùng kho:", Location = new Point(12, 23), AutoSizeMode = LabelAutoSizeMode.None, Width = 150 });
                 _area.Location = new Point(170, 20); _area.Width = 378;
@@ -272,14 +279,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
                 Controls.Add(new LabelControl
                 {
-                    Text = "PART: Slot nhận linh kiện từ PO (màn Kiểm kê hàng về). WIP: Slot nhận linh kiện chuyển sang sản xuất. "
+                    Text = "PART: Slot nhận linh kiện từ PO (màn Kiểm kê hàng về). WIP: Slot nhận linh kiện chuyển sang sản xuất. FG: thành phẩm. \"Theo vùng của Kho\" dùng vùng đã khai báo cho Kho (A0 luôn đúng vùng của nó). "
                          + "Location IFS không chọn ở Slot (IFS không có Rack / Slot): Slot dùng Location của Kho, chọn ở \"Map Kho ↔ Location IFS…\".",
                     AutoSizeMode = LabelAutoSizeMode.None, Location = new Point(12, 60), Size = new Size(536, 70)
                 });
 
                 var ok = new SimpleButton { Text = "Lưu", Width = 90, Location = new Point(360, 146) };
                 var cancel = new SimpleButton { Text = "Hủy", Width = 90, Location = new Point(460, 146), DialogResult = DialogResult.Cancel };
-                ok.Click += (s, e) => { AreaCode = Convert.ToString(_area.SelectedItem); DialogResult = DialogResult.OK; };
+                ok.Click += (s, e) =>
+                {
+                    string picked = Convert.ToString(_area.SelectedItem);
+                    AreaCode = picked == FromWarehouse ? null : picked;   // null = để SQL lấy vùng của Kho (migration 212)
+                    DialogResult = DialogResult.OK;
+                };
                 Controls.Add(ok); Controls.Add(cancel);
                 CancelButton = cancel;
             }

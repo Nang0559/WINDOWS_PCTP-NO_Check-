@@ -50,7 +50,7 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
 SELECT l.ComponentLotId, h.PurchaseOrderId, h.SiteCode, h.PurchaseOrderNo,
        h.SupplierCode, h.SupplierNameSnapshot AS SupplierName,
        p.[LineNo], p.PartNo, p.PartDescription, p.UnitCode,
-       h.OrderDate, p.NeedByDate, p.OrderQty,
+       COALESCE(p.OrderDate, h.OrderDate) AS OrderDate, p.NeedByDate, p.OrderQty,
        l.LotNo, l.QrPayload, l.Status AS LotStatus,
        r.LastReceivedAtUtc AS ArrivalDateUtc,
        l.IssuedQty, l.ReceivedQty,

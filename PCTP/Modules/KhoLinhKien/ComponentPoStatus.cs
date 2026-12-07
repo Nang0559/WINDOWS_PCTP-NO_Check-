@@ -188,29 +188,32 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
                         lines.Columns.Add("OrderQty", typeof(decimal));
                         lines.Columns.Add("UnitCode", typeof(string));
                         lines.Columns.Add("NeedByDate", typeof(DateTime));
+                        lines.Columns.Add("OrderDate", typeof(DateTime));
                         foreach (var r in group.OrderBy(x => x.LineNo))
                             lines.Rows.Add(r.LineNo, r.PartNo,
                                 string.IsNullOrWhiteSpace(r.PartDescription) ? (object)DBNull.Value : r.PartDescription,
                                 r.OrderQty,
                                 string.IsNullOrWhiteSpace(r.UnitCode) ? (object)DBNull.Value : r.UnitCode,
-                                r.NeedByDate.HasValue ? (object)r.NeedByDate.Value.Date : DBNull.Value);
+                                r.NeedByDate.HasValue ? (object)r.NeedByDate.Value.Date : DBNull.Value,
+                                (object)r.OrderDate.Date);
+                        DateTime headerOrderDate = group.Min(x => x.OrderDate).Date;   // header = ngày đặt sớm nhất của PO
 
                         string remarks = group.Select(x => x.Remarks).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
                         string note = string.IsNullOrWhiteSpace(sourceFile) ? null : "Upload: " + sourceFile;
                         remarks = string.Join(" | ", new[] { remarks, note }.Where(x => !string.IsNullOrWhiteSpace(x)));
                         if (remarks.Length > 500) remarks = remarks.Substring(0, 500);
 
-                        using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_Import", cn, tx))
+                        using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_ImportV2", cn, tx))
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.CommandTimeout = 120;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = first.SiteCode;
                             cmd.Parameters.Add("@PurchaseOrderNo", SqlDbType.NVarChar, 60).Value = first.PurchaseOrderNo;
                             cmd.Parameters.Add("@SupplierCode", SqlDbType.NVarChar, 60).Value = first.SupplierCode;
-                            cmd.Parameters.Add("@OrderDate", SqlDbType.Date).Value = first.OrderDate.Date;
+                            cmd.Parameters.Add("@OrderDate", SqlDbType.Date).Value = headerOrderDate;
                             cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                             var tvp = cmd.Parameters.Add("@Lines", SqlDbType.Structured);
-                            tvp.TypeName = "MES.FVN_ComponentPoImportLine";
+                            tvp.TypeName = "MES.FVN_ComponentPoImportLineV2";
                             tvp.Value = lines;
                             cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value =
                                 remarks.Length == 0 ? (object)DBNull.Value : remarks;
@@ -392,8 +395,7 @@ ORDER BY l.PartNo;";
             {
                 if (po.Select(r => r.SupplierCode).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
                     throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " có nhiều SupplierCode khác nhau.");
-                if (po.Select(r => r.OrderDate.Date).Distinct().Count() > 1)
-                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " có nhiều OrderDate khác nhau.");
+                // Một PO có thể có nhiều ngày đặt (OrderDate theo từng dòng, migration 211); ngày của header = ngày sớm nhất.
                 var dup = po.GroupBy(r => r.LineNo).FirstOrDefault(g => g.Count() > 1);
                 if (dup != null)
                     throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " trùng LineNo " + dup.Key + ".");

@@ -561,6 +561,7 @@
     </Compile>
     <Compile Include="Shared\Common\LotNoLayoutCatalog.cs" />
     <Compile Include="Shared\Labels\LabelCatalog.cs" />
+    <Compile Include="Shared\Labels\LabelLayoutGuard.cs" />
     <Compile Include="Shared\Labels\LabelLayoutStore.cs" />
     <Compile Include="Shared\Labels\LabelReportService.cs" />
     <Compile Include="Shared\Labels\GhepLotLabelCatalog.cs" />

@@ -305,7 +305,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bool wasMissing = _mapSlot.Visible;
                 _mapSlot.Visible = slots.Rows.Count == 0;
                 if (slots.Rows.Count == 0)
-                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng (cần vùng PART của Slot và Location IFS của Kho). Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
+                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng. " + DiagnoseNoSlots() + " Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
                 else if (wasMissing)
                     SetStatus("Đã có " + slots.Rows.Count + " Slot PART sẵn sàng. Chọn Slot rồi quét tem.", Kind.Success);
                 if (slots.Rows.Count == 1)
@@ -317,6 +317,18 @@ namespace PCTP.Modules.KhoLinhKien.UI
             {
                 SetStatus("Không tải được Slot: " + ex.Message, Kind.Error);
             }
+        }
+
+        /// <summary>Nêu đúng khâu còn thiếu (vùng Slot / Kho IFS / Location của Kho). Người chỉ có quyền nhận hàng không đọc được bảng Map Slot thì dùng câu chung.</summary>
+        private string DiagnoseNoSlots()
+        {
+            const string generic = "Cần vùng PART của Slot và Location IFS của Kho.";
+            try
+            {
+                string reason = SlotMesLocationRepository.DescribePartShortage(new SlotMesLocationRepository().GetStatus(_siteCode));
+                return string.IsNullOrWhiteSpace(reason) ? generic : reason;
+            }
+            catch (Exception) { return generic; }
         }
 
         private void Reload()
