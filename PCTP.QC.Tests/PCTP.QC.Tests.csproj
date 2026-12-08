@@ -245,12 +245,8 @@
     <None Include="../PCTP/Modules/XuLyHangLoi/Services/QTChungService.cs" Link="QTChungService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/193_MES_ComponentNgFlowContextAndAutoClose.sql" Link="193_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRepository.cs" Link="ComponentBomTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLifecycleRepository.cs" Link="ComponentLotLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotReconciliationRepository.cs" Link="ComponentLotReconciliationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotReplacementRepository.cs" Link="ComponentLotReplacementRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="ComponentLotLineagePolicy.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/BaoCao/UI/Timeline/LotTraceTimelineBuilder.cs" Link="LotTraceTimelineBuilder.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineNode.cs" Link="TraceTimelineNode.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" Link="225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/226_MES_ComponentLineageViewsAndTemSplitMerge.sql" Link="226_MES_ComponentLineageViewsAndTemSplitMerge.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql" Link="226_ComponentHandlingUnitSplitMergeVerify.sql" CopyToOutputDirectory="PreserveNewest" />
