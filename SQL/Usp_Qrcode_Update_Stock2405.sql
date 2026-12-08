@@ -98,6 +98,10 @@ BEGIN
     -- 1b. XÁC ĐỊNH SITE
     --------------------------------------------------------------------
     SET @SITECODE = NULLIF(LTRIM(RTRIM(@SITECODE)), N'');
+    IF OBJECT_ID(N'dbo.ufn_FVN_ResolveMaterialLotId', N'FN') IS NULL
+        THROW 59301, N'Thiếu dbo.ufn_FVN_ResolveMaterialLotId (migration 129).', 1;
+    IF OBJECT_ID(N'MES.vw_FVN_InventoryLotBalance', N'V') IS NULL
+        THROW 59302, N'Thiếu MES.vw_FVN_InventoryLotBalance (migration 135).', 1;
     IF @SITECODE IS NULL
     BEGIN
         IF (SELECT COUNT(*) FROM dbo.FVN_PCTPSite WHERE IsActive = 1) = 1
@@ -131,6 +135,8 @@ BEGIN
         @PhysCnt       INT,
         @Phys          NVARCHAR(100),
         @MatId         BIGINT,
+        @ResolvedPartNo NVARCHAR(100),
+        @ResolvedPartCount INT,
         @Avail         INT,
         @LockResource  NVARCHAR(255),
         @LockResult    INT;
@@ -473,7 +479,6 @@ BEGIN
                             SET @MatId = NULL;
                             SET @Avail = 0;
 
-                            DECLARE @ResolvedPartNo nvarchar(100), @ResolvedPartCount int;
                             SET @ResolvedPartNo = NULL;
                             SET @ResolvedPartCount = 0;
                             SET @PhysCnt = 0;
