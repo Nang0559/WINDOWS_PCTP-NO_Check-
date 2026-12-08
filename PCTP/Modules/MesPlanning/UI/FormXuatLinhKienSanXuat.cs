@@ -959,6 +959,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetStatus("Ghép thùng cần ít nhất 2 QR khác nhau.", true);
                 return;
             }
+            string queuedQr = qrs.FirstOrDefault(q => QueuedSeqOfHandlingUnit(q) > 0);
+            if (!string.IsNullOrWhiteSpace(queuedQr))
+            {
+                SetStatus("Không thể ghép thùng " + queuedQr + " vì QR đang nằm trong hàng chờ xuất. Hãy xóa / xử lý dòng chờ trước.", true);
+                return;
+            }
             string reason = Convert.ToString(XtraInputBox.Show("Lý do ghép thùng",
                 "Lý do sẽ được lưu vào lịch sử thao tác tách/ghép:", "Ghép tem cùng LOT để chuẩn hóa cấp phát"));
             if (string.IsNullOrWhiteSpace(reason)) return;
