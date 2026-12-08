@@ -13,6 +13,9 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Resolve exact FVN-HU carton QR and its PART stock slots.</summary>
         DataTable GetHandlingUnitForIssue(string site,string qrPayload);
         DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload);
+        DataTable GetHandlingUnitIssueCandidates(string site,string partNo);
+        DataTable SplitHandlingUnit(string site,string sourceQr,decimal splitQty,string reason,string user,string idempotencyKey);
+        DataTable MergeHandlingUnits(string site,System.Collections.Generic.IList<string> sourceQrs,string reason,string user,string idempotencyKey);
         DataTable PrintHandoverSlip(string site,string issueNo);
         DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
         [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
