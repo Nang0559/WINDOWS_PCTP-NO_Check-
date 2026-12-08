@@ -499,11 +499,15 @@ namespace PCTP.Modules.BaoCao.UI
                 UserName = e.ActorCode,
                 SourceName = "MES.FVN_ComponentNgReturnLine (SourceType=CONSUMED_TRACED)",
                 SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT linh kiện=" + lot.ComponentLotNo +
+                    " | ParentLot=" + ValueOrDash(lot.ParentLotNo) + " (MaterialLotId=" + lot.ParentLotId + ")" +
                     " | ProductionLotId=" + (e.ProductionLotId.HasValue ? e.ProductionLotId.Value.ToString() : "-") +
+                    " | AffectedParentMaterialLotId=" + (e.AffectedParentMaterialLotId.HasValue ? e.AffectedParentMaterialLotId.Value.ToString() : "-") +
                     " | ConsumeEventId=" + (e.ConsumeEventId.HasValue ? e.ConsumeEventId.Value.ToString() : "-"),
                 EvidenceStatus = "NG sau tiêu hao có liên kết genealogy",
                 Subtitle = "Phiếu NG: " + ValueOrDash(e.ReferenceNo) + " | SL NG: " + e.Quantity.ToString("N0") +
-                    " | LOT sản xuất bị ảnh hưởng: " + (e.ProductionLotId.HasValue ? e.ProductionLotId.Value.ToString() : "-"),
+                    " | LOT sản xuất bị ảnh hưởng: " + ValueOrDash(lot.ParentLotNo) +
+                    " (ProductionLotId=" + (e.ProductionLotId.HasValue ? e.ProductionLotId.Value.ToString() : "-") + ") " +
+                    "| LOT linh kiện đã NG: " + lot.ComponentLotNo,
                 Note = "Sự kiện này không tạo InventoryTransaction và không làm thay đổi tồn kho PART/WIP. Nó ghi nhận linh kiện đã tiêu hao vào đúng ProductionLotId; ConsumeEventId liên kết sự kiện tiêu hao gốc.",
                 SortTime = sortTime,
                 SortOrder = 9,
