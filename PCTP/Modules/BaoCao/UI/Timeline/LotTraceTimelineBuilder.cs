@@ -666,7 +666,7 @@ namespace PCTP.Modules.BaoCao.UI
                             DateTime eventSortTime = TraceTimelineOrdering.ComponentSortTime(e.EventTime, prodTime);
                             if (string.Equals(e.LifecycleEventType, "COMPONENT_NG_AFTER_CONSUME", StringComparison.OrdinalIgnoreCase))
                             {
-                                if (!e.AffectedParentMaterialLotId.HasValue || e.AffectedParentMaterialLotId.Value != lot.ParentLotId)
+                                if (!ComponentLotLineagePolicy.ShouldAttachConsumedNg(e.AffectedParentMaterialLotId, lot.ParentLotId))
                                     continue;
                                 long ngKey = e.NgReturnLineId ?? e.ConsumeEventId ?? 0L;
                                 if (ngKey > 0 && !emittedNgLines.Add(ngKey)) continue;
