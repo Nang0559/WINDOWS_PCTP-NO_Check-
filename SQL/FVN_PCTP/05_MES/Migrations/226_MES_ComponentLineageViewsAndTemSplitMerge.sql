@@ -120,8 +120,22 @@ ON MES.FVN_HandlingUnitSplitMergeLine AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF EXISTS(SELECT 1 FROM inserted i JOIN MES.FVN_HandlingUnitSplitMerge h ON h.SplitMergeId=i.SplitMergeId WHERE h.Status=''POSTED'')
-        THROW 61206, N''Cannot append a line to a posted HandlingUnit split/merge.'', 1;
+    IF EXISTS(SELECT 1 FROM inserted i JOIN MES.FVN_HandlingUnitSplitMerge h ON h.SplitMergeId=i.SplitMergeId WHERE h.Status<>''OPEN'')
+        THROW 61206, N''Cannot append a line to a non-open HandlingUnit split/merge.'', 1;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        WHERE NOT EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_HandlingUnitSplitMerge h
+            JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=i.HandlingUnitId
+            JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=hu.HandlingUnitId
+            WHERE h.SplitMergeId=i.SplitMergeId AND h.SiteCode=i.SiteCode
+              AND hu.SiteCode=i.SiteCode AND c.PartNo=i.PartNo AND c.MaterialLotId=i.MaterialLotId
+        )
+    )
+        THROW 61206, N''Split/merge line must match its header, carton, PartNo and MaterialLotId.'', 1;
     IF EXISTS(SELECT 1 FROM deleted)
         THROW 61206, N''HandlingUnit split/merge lines are immutable.'', 1;
 END');
@@ -134,6 +148,33 @@ BEGIN
     SET NOCOUNT ON;
     IF EXISTS(SELECT 1 FROM deleted WHERE Status = ''POSTED'')
         THROW 61207, N''A posted HandlingUnit split/merge is immutable.'', 1;
+END');
+GO
+IF OBJECT_ID(N'MES.tr_FVN_HU_MaterialEvent_SplitMergeValidate', N'TR') IS NULL
+EXEC(N'CREATE TRIGGER MES.tr_FVN_HU_MaterialEvent_SplitMergeValidate
+ON MES.FVN_HandlingUnitMaterialEvent AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted e
+        LEFT JOIN MES.FVN_HandlingUnitSplitMergeLine l ON l.SplitMergeLineId=e.SplitMergeLineId
+        LEFT JOIN MES.FVN_HandlingUnitSplitMerge h ON h.SplitMergeId=l.SplitMergeId
+        WHERE e.EventType IN (''SPLIT_OUT'',''SPLIT_IN'',''MERGE_OUT'',''MERGE_IN'')
+          AND
+          (
+              l.SplitMergeLineId IS NULL OR h.Status<>''OPEN''
+              OR e.HandlingUnitId<>l.HandlingUnitId OR e.SiteCode<>l.SiteCode
+              OR e.PartNo<>l.PartNo OR e.MaterialLotId<>l.MaterialLotId OR e.Quantity<>l.Quantity
+              OR (e.EventType IN (''SPLIT_OUT'',''MERGE_OUT'') AND l.LineRole<>''SOURCE'')
+              OR (e.EventType IN (''SPLIT_IN'',''MERGE_IN'') AND l.LineRole<>''TARGET'')
+              OR (e.EventType IN (''SPLIT_OUT'',''SPLIT_IN'') AND h.OperationType<>''SPLIT'')
+              OR (e.EventType IN (''MERGE_OUT'',''MERGE_IN'') AND h.OperationType<>''MERGE'')
+          )
+    )
+        THROW 61227, N''HandlingUnit split/merge event does not match its open operation line.'', 1;
 END');
 GO
 IF OBJECT_ID(N'MES.tr_FVN_HUSplitMerge_ValidatePost', N'TR') IS NULL
@@ -159,6 +200,18 @@ BEGIN
               OR (i.OperationType=''MERGE'' AND
                   ((SELECT COUNT(*) FROM MES.FVN_HandlingUnitSplitMergeLine l WHERE l.SplitMergeId=i.SplitMergeId AND l.LineRole=''SOURCE'')<2
                    OR (SELECT COUNT(*) FROM MES.FVN_HandlingUnitSplitMergeLine l WHERE l.SplitMergeId=i.SplitMergeId AND l.LineRole=''TARGET'')<>1))
+              OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l WHERE l.SplitMergeId=i.SplitMergeId AND l.SiteCode<>i.SiteCode)
+              OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l
+                        WHERE l.SplitMergeId=i.SplitMergeId
+                          AND (l.PartNo<>(SELECT TOP(1) x.PartNo FROM MES.FVN_HandlingUnitSplitMergeLine x WHERE x.SplitMergeId=i.SplitMergeId)
+                            OR l.MaterialLotId<>(SELECT TOP(1) x.MaterialLotId FROM MES.FVN_HandlingUnitSplitMergeLine x WHERE x.SplitMergeId=i.SplitMergeId)))
+              OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine s
+                        JOIN MES.FVN_HandlingUnitSplitMergeLine t ON t.SplitMergeId=s.SplitMergeId
+                        WHERE s.SplitMergeId=i.SplitMergeId AND s.LineRole=''SOURCE'' AND t.LineRole=''TARGET''
+                          AND s.HandlingUnitId=t.HandlingUnitId)
+              OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l
+                        WHERE l.SplitMergeId=i.SplitMergeId
+                          AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.SplitMergeLineId=l.SplitMergeLineId))
           )
     )
         THROW 61208, N'Source and target carton quantities / line roles do not balance.', 1;
