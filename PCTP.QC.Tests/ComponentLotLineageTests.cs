@@ -106,6 +106,16 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Migration225UnresolvedDeliveryHintUsesExactPartAndLotText()
+        {
+            string migration = Source("225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql");
+            Assert.Contains("x.PartNo = t.ToPartNo", migration);
+            Assert.Contains("UPPER(LTRIM(RTRIM(x.LotNo))) = UPPER(LTRIM(RTRIM(t.ToLotNo)))", migration);
+            Assert.DoesNotContain("LEFT(x.LotNo, 13)", migration);
+            Assert.DoesNotContain("LEFT(t.ToLotNo, 13)", migration);
+        }
+
+        [Fact]
         public void Migration226GuardsPostQuantityPatchAndKeepsCanonicalStockUntouched()
         {
             string migration = Source("226_MES_ComponentLineageViewsAndTemSplitMerge.sql");
