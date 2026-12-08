@@ -89,6 +89,15 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("JOIN Originals", repository);
             Assert.DoesNotContain("JOIN Replacements", repository);
 
+            string reconciliation = Source("ComponentLotReconciliationRepository.source.cs");
+            Assert.Contains("ResolveMaterialLotIds", reconciliation);
+            Assert.Contains("dbo.ufn_FVN_ResolveMaterialLotId", reconciliation);
+            Assert.Contains("ct.MaterialLotId", reconciliation);
+            Assert.Contains("a.MaterialLotId", reconciliation);
+            Assert.Contains("AmbiguousReturnLines", reconciliation);
+            Assert.Contains("LinkedByMaterialLotId", reconciliation);
+            Assert.Contains("IS NULL AND", reconciliation);
+
             string node = Source("TraceTimelineNode.source.cs");
             Assert.Contains("TICKET_LEVEL_AMBIGUOUS", node);
             Assert.Contains("tuyệt đối không tạo các cạnh chéo N×M", node);
@@ -122,6 +131,12 @@ namespace PCTP.QC.Tests
 
             string form = Source("FormXuatLinhKienSanXuat.source.cs");
             Assert.Contains("LOT nhập trước, tem lẻ trước trong cùng LOT", form);
+            Assert.Contains("_service.SplitHandlingUnit(", form);
+            Assert.DoesNotContain("ComponentPackSplit.Plan(", form);
+
+            string packPlan = Source("ComponentPackSplit.source.cs");
+            Assert.Contains("preview", packPlan, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("usp_FVN_ComponentHU_Split", packPlan);
         }
 
         [Fact]
