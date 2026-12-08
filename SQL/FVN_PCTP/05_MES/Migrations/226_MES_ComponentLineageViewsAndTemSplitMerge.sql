@@ -142,10 +142,12 @@ END');
 GO
 IF OBJECT_ID(N'MES.tr_FVN_HUSplitMerge_HeaderImmutable', N'TR') IS NULL
 EXEC(N'CREATE TRIGGER MES.tr_FVN_HUSplitMerge_HeaderImmutable
-ON MES.FVN_HandlingUnitSplitMerge AFTER UPDATE, DELETE
+ON MES.FVN_HandlingUnitSplitMerge AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS(SELECT 1 FROM inserted i LEFT JOIN deleted d ON d.SplitMergeId=i.SplitMergeId WHERE d.SplitMergeId IS NULL AND i.Status<>''OPEN'')
+        THROW 61207, N''A HandlingUnit split/merge must be created OPEN.'', 1;
     IF EXISTS(SELECT 1 FROM deleted WHERE Status = ''POSTED'')
         THROW 61207, N''A posted HandlingUnit split/merge is immutable.'', 1;
 END');
@@ -209,9 +211,15 @@ BEGIN
                         JOIN MES.FVN_HandlingUnitSplitMergeLine t ON t.SplitMergeId=s.SplitMergeId
                         WHERE s.SplitMergeId=i.SplitMergeId AND s.LineRole=''SOURCE'' AND t.LineRole=''TARGET''
                           AND s.HandlingUnitId=t.HandlingUnitId)
-              OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l
-                        WHERE l.SplitMergeId=i.SplitMergeId
-                          AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.SplitMergeLineId=l.SplitMergeLineId))
+              OR EXISTS
+                 (
+                    SELECT l.SplitMergeLineId
+                    FROM MES.FVN_HandlingUnitSplitMergeLine l
+                    LEFT JOIN MES.FVN_HandlingUnitMaterialEvent e ON e.SplitMergeLineId=l.SplitMergeLineId
+                    WHERE l.SplitMergeId=i.SplitMergeId
+                    GROUP BY l.SplitMergeLineId
+                    HAVING COUNT(e.HandlingUnitMaterialEventId)<>1
+                 )
           )
     )
         THROW 61208, N'Source and target carton quantities / line roles do not balance.', 1;
