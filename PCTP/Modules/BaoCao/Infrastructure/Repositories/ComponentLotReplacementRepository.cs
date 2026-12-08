@@ -35,8 +35,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     }
 
     /// <summary>
-    /// Đọc liên kết giao bù theo ReturnTicketId + PartNo. Không tạo cạnh LOT gốc x LOT thay thế:
-    /// tập LOT hai phía được gom riêng trước khi timeline dựng node.
+    /// Đọc liên kết giao bù theo ReturnLineId khi có khóa dòng; nếu không có khóa thì gom ở ReturnTicketId + PartNo.
+    /// Không tạo cạnh LOT gốc x LOT thay thế; tập LOT hai phía được gom riêng trước khi timeline dựng node.
     /// </summary>
     public sealed class ComponentLotReplacementRepository : SqlRepositoryBase, IComponentLotReplacementQuery
     {
