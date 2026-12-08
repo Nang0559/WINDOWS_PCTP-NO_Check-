@@ -729,7 +729,7 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode,
                         "Không đọc được liên kết giao bù",
-                        "Lỗi truy vấn MES.vw_FVN_LotReplacementLink: " + ex.Message, prodTime));
+                        "Lỗi truy vấn MES.vw_FVN_LotReplacementTicketLot: " + ex.Message, prodTime));
                 }
             }
 
