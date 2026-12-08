@@ -209,8 +209,13 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
                 string key = chunk[i].Value.Trim();
                 ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(key) + "%" });
                 HashSet<long> set;
-                if (hasLotId && ids.TryGetValue(key, out set) && set.Count > 0)
-                    parts.Add("(" + idCol + " IN (" + JoinIds(set) + ") OR (" + idCol + " IS NULL AND " + lotCol + " LIKE @K" + i + "))");
+                if (hasLotId)
+                {
+                    if (ids.TryGetValue(key, out set) && set.Count > 0)
+                        parts.Add("(" + idCol + " IN (" + JoinIds(set) + ") OR (" + idCol + " IS NULL AND " + lotCol + " LIKE @K" + i + "))");
+                    else
+                        parts.Add("(" + idCol + " IS NULL AND " + lotCol + " LIKE @K" + i + ")");
+                }
                 else
                     parts.Add(lotCol + " LIKE @K" + i);
             }
