@@ -86,6 +86,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("t.ReturnTicketId=v.ReturnTicketId AND t.PartNo=v.PartNo", repository);
             Assert.Contains("ComponentLotLineagePolicy.ReplacementConfidence", repository);
             Assert.Contains("GroupBy(x => x.SiteCode + \"|\" + x.ReturnTicketId + \"|\" + x.PartNo", repository);
+            Assert.Contains("ReturnLineId", repository);
+            Assert.Contains("LinkScope", repository);
             Assert.DoesNotContain("JOIN Originals", repository);
             Assert.DoesNotContain("JOIN Replacements", repository);
 
@@ -137,6 +139,30 @@ namespace PCTP.QC.Tests
             string packPlan = Source("ComponentPackSplit.source.cs");
             Assert.Contains("preview", packPlan, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("usp_FVN_ComponentHU_Split", packPlan);
+        }
+
+        [Fact]
+        public void ReplacementDeliveryPersistsReturnLineOnlyWhenTicketPartIsUnique()
+        {
+            string migration = Source("227_MES_ReplacementDeliveryReturnLineLink.sql");
+            Assert.Contains("PhieuTraHangCTId", migration);
+            Assert.Contains("FK_FVN_HangChoGiao_ReturnLine", migration);
+            Assert.Contains("COUNT_BIG(*)=1", migration);
+            Assert.Contains("tm.ReturnLineId=ct.Id", migration);
+            Assert.Contains("TICKET_LEVEL_AMBIGUOUS", migration);
+            Assert.Contains("LinkScope", migration);
+
+            string repository = Source("HangChoGiaoRepository.source.cs");
+            Assert.Contains("COUNT_BIG(*)=1 THEN MIN(ct.Id)", repository);
+            Assert.Contains("ct.PhieuTraHangId=@pkt AND ct.PartNo=@maHang", repository);
+            Assert.Contains("PhieuTraHangCTId", repository);
+
+            string model = Source("HangChoGiao.source.cs");
+            Assert.Contains("public int? PhieuTraHangCTId", model);
+
+            string node = Source("TraceTimelineNode.source.cs");
+            Assert.Contains("EXACT theo dòng trả", node);
+            Assert.Contains("ReturnLineId=", node);
         }
 
         [Fact]
