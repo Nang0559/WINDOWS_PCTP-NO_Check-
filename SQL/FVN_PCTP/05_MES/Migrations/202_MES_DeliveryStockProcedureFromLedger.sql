@@ -1,10 +1,8 @@
 /*
- Migration 202: viet lai dbo.Usp_Qrcode_Update_Stock2405 (va thong qua wrapper dbo.Usp_Qrcode_Update_Stock_SP) theo so cai MES.
- Boi canh: migration 199 chan moi lan ghi dbo.FVN_STOCKTP.SLCONLAI (loi 59110). Ban cu cua proc van UPDATE STOCKTP SET SLCONLAI/SLXUAT
- va doc SLCONLAI tu bang => duong CapNhapKho se loi sau 199. Day la viec chan cutover giao hang cu (INVENTORY_CANONICAL_CUTOVER_STATUS.md).
+ Migration 202: retained legacy procedure compatibility, but LOT identity and quantity reads use only canonical MES.MaterialLot and InventoryBalance. The canonical DeliverySession flow does not call this legacy wrapper.
  Thay doi:
   - Proc KHONG con ghi ton. Ton kha dung doc tu MES.FVN_InventoryBalance (StockState='AVAILABLE', OnHandQty - ReservedQty), khoa UPDLOCK/HOLDLOCK
-    trong transaction giao hang. LOT vat ly = dbo.FVN_STOCKTP.LOT (khoa SiteCode+LOT), noi sang so cai qua MaterialLotId.
+    trong transaction giao hang. LOT vat ly duoc resolve qua dbo.ufn_FVN_ResolveMaterialLotId va MES.FVN_MaterialLot.
   - Viec tru ton (SlotLot + ISSUE tren so cai) van do PhieuKhoRepository thuc hien sau khi proc tra #STOK; proc khong tu ghi ISSUE de khong tru hai lan.
   - #STOK tra moi (STT, LOT vat ly) mot dong, cong don cac doan LOT-SL cung LOT (ban cu chi tra doan dau cua moi STT du da tru het).
   - So luong <= 0 trong chuoi LOT-SL bi tu choi (ban cu cho qua so am).
@@ -15,7 +13,7 @@
  savepoint UspQrcodeUpdateStock2405, ghi LUUPHIEUGIAOHANG/LUUDOCQRCODE, danh dau TMP=OK, xoa DOCQRCODE.
  KHONG giai quyet: SLXUAT/NGAYXUAT cua vFVN_STOCKTP van doc cot bang (xem ghi chu ban giao); duong Pick chi tru SlotLot, chua ghi ISSUE (xem ghi chu ban giao).
  THU TU: ap 202 TRUOC hoac CUNG luc voi 199 (sau 199 ban proc cu loi 59110; 202 chay duoc ca khi chua co 199).
- Yeu cau: 015 (FVN_STOCKTP, FVN_SlotLot), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
+ Yeu cau: 129 (MES.FVN_MaterialLot + resolver), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
  Ham tach chuoi: file nay TU TAO dbo.FVN_fn_Split (thay dbo.Split cu cua DB57, vi FVN_PCTP khong co dbo.Split va khong migration nao tao no).
   dbo.FVN_fn_Split = than ham dbo.Split cua DB57, doi ten theo quy uoc FVN_; them 1 dong chan @SearchString IS NULL (ban goc lap vo han khi NULL). Tra [strval] dung thu tu dau vao.
  NOT EXECUTED: viet tu doc code, chua co SQL Server de chay. Chay tren ban sao truoc (sqlcmd -b -I). Rollback: Rollback/202_ROLLBACK.sql.
@@ -25,7 +23,9 @@ SET XACT_ABORT ON;
 GO
 IF DB_NAME() <> N'FVN_PCTP' THROW 59400, N'Migration 202 may run only in FVN_PCTP.', 1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL THROW 59401, N'MES migration registry is missing.', 1;
-IF OBJECT_ID(N'dbo.FVN_STOCKTP', N'U') IS NULL THROW 59402, N'dbo.FVN_STOCKTP is missing (migration 015).', 1;
+IF OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NULL THROW 59402, N'MES.FVN_MaterialLot is missing.', 1;
+IF OBJECT_ID(N'dbo.ufn_FVN_ResolveMaterialLotId', N'FN') IS NULL THROW 59402, N'dbo.ufn_FVN_ResolveMaterialLotId is missing.', 1;
+IF OBJECT_ID(N'MES.FVN_InventoryTransaction', N'U') IS NULL THROW 59402, N'MES.FVN_InventoryTransaction is required for FIFO.', 1;
 IF OBJECT_ID(N'MES.FVN_InventoryBalance', N'U') IS NULL THROW 59403, N'MES.FVN_InventoryBalance is missing.', 1;
 IF OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL THROW 59404, N'dbo.FVN_PCTPSite is missing.', 1;
 IF OBJECT_ID(N'dbo.FVN_fn_Split', N'TF') IS NULL
@@ -99,13 +99,9 @@ BEGIN
         DOCQRCODE đã xử lý.
 
         QUY ƯỚC LOT
-        - Định danh LOT vật lý = dbo.FVN_STOCKTP.LOT (khóa SiteCode + LOT); tồn
-          của LOT đó = số dư sổ cái theo FVN_STOCKTP.MaterialLotId.
-        - Đầu vào dài hơn 13 ký tự: chỉ khớp chính xác RTRIM(LOT).
-        - Đầu vào 13 ký tự (mã gốc): chỉ chấp nhận khi ánh xạ đúng MỘT LOT vật lý;
-          nhiều LOT thì báo lỗi, không cộng gộp theo tiền tố.
-        - LOT chưa có MaterialLotId (chưa có trong sổ cái) bị từ chối với thông báo
-          riêng vì không có số tồn đáng tin.
+        - Định danh LOT vật lý được resolve qua dbo.ufn_FVN_ResolveMaterialLotId(SiteCode, PartNo, LotNo).
+        - Chỉ chấp nhận đúng một MaterialLotId; không tự cắt chuỗi, không dò tiền tố và không đọc STOCKTP.
+        - LOT chưa có MaterialLotId trong MES.FVN_MaterialLot bị từ chối vì không có số tồn đáng tin.
 
         KẾT QUẢ TRẢ VỀ (giữ nguyên hợp đồng với PhieuKhoRepository)
           1) #STOK : STT, LOT (vật lý), SOLUONG, STATUS  — mỗi (STT, LOT vật lý) một dòng,
@@ -224,7 +220,7 @@ BEGIN
         LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập (13 ký tự hoặc đầy đủ)
         SOLUONG       INT,
         STATUS        NVARCHAR(50),
-        PhysicalLot   NVARCHAR(100),     -- FVN_STOCKTP.LOT đã phân giải
+        PhysicalLot   NVARCHAR(100),     -- LOT canonical trong MES.FVN_MaterialLot
         MaterialLotId BIGINT             -- khóa sổ cái của LOT vật lý
     );
 
@@ -454,28 +450,33 @@ BEGIN
                         THROW 51035, N'Số lượng giao SP phải lớn hơn 0.', 1;
                     END;
 
-                    SELECT TOP (1) @FifoLot = s.LOT
-                    FROM dbo.FVN_STOCKTP s
+                    SELECT TOP (1) @FifoLot = RTRIM(ml.LotNo)
+                    FROM MES.FVN_MaterialLot ml
                     CROSS APPLY
                     (
                         SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailQty
                         FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
-                        WHERE b.SiteCode = s.SiteCode
-                          AND b.MaterialLotId = s.MaterialLotId
+                        WHERE b.SiteCode = ml.SiteCode
+                          AND b.MaterialLotId = ml.MaterialLotId
                           AND b.StockState = N'AVAILABLE'
                     ) a
-                    WHERE s.SiteCode = @SITECODE
-                      AND s.MaterialLotId IS NOT NULL
-                      AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@MH))
+                    OUTER APPLY
+                    (
+                        SELECT MIN(t.TransactionAtUtc) AS FirstReceiptAtUtc
+                        FROM MES.FVN_InventoryTransaction t
+                        WHERE t.SiteCode = ml.SiteCode
+                          AND t.MaterialLotId = ml.MaterialLotId
+                          AND t.MovementType = 'RECEIPT'
+                    ) r
+                    WHERE ml.SiteCode = @SITECODE
+                      AND ml.PartNo = @MH
                       AND ISNULL(a.AvailQty, 0) >= @FifoQty
-                      AND LEN(ISNULL(s.LOT, N'')) >= 7
-                      AND TRY_CONVERT(DATE, LEFT(s.LOT, 6), 12) IS NOT NULL
-                      AND SUBSTRING(s.LOT, 7, 1) IN (N'0', N'1', N'2', N'3')
-                    ORDER BY LEFT(s.LOT, 6) ASC,
-                        CASE SUBSTRING(s.LOT, 7, 1)
-                            WHEN N'0' THEN 0 WHEN N'1' THEN 1
-                            WHEN N'2' THEN 2 WHEN N'3' THEN 3
-                        END ASC, s.LOT ASC;
+                    ORDER BY CASE WHEN r.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END,
+                             r.FirstReceiptAtUtc,
+                             CASE WHEN ml.ManufacturedDate IS NULL THEN 1 ELSE 0 END,
+                             ml.ManufacturedDate,
+                             RTRIM(ml.LotNo),
+                             ml.MaterialLotId;
 
                     IF @FifoLot IS NULL
                     BEGIN
@@ -538,69 +539,53 @@ BEGIN
                         ELSE
                         BEGIN
                             ------------------------------------------------
-                            -- 6.5. PHÂN GIẢI LOT VẬT LÝ (FVN_STOCKTP) -> MaterialLotId
+                            -- 6.5. RESOLVE LOT qua MaterialLotId canonical
                             ------------------------------------------------
                             SET @PhysCnt = 0;
                             SET @Phys = NULL;
-                            SET @MatId = NULL;
+                            SET @MatId = dbo.ufn_FVN_ResolveMaterialLotId(@SITECODE, @MH, @_LOTOK, 1);
                             SET @Avail = 0;
 
-                            IF LEN(RTRIM(@_LOTOK)) > 13
-                            BEGIN
-                                SELECT @PhysCnt = COUNT(*),
-                                       @Phys = MAX(RTRIM(s.LOT)),
-                                       @MatId = MAX(s.MaterialLotId)
-                                FROM dbo.FVN_STOCKTP s
-                                WHERE s.SiteCode = @SITECODE
-                                  AND RTRIM(s.LOT) = RTRIM(@_LOTOK);
-                            END
-                            ELSE
-                            BEGIN
-                                SELECT @PhysCnt = COUNT(DISTINCT RTRIM(s.LOT)),
-                                       @Phys = MAX(RTRIM(s.LOT)),
-                                       @MatId = MAX(s.MaterialLotId)
-                                FROM dbo.FVN_STOCKTP s
-                                WHERE s.SiteCode = @SITECODE
-                                  AND LEFT(RTRIM(s.LOT), 13) = LEFT(RTRIM(@_LOTOK), 13);
-                            END;
-
-                            IF @PhysCnt = 0
+                            IF @MatId IS NULL
                             BEGIN
                                 INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
                                 VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
-                                        N'Không tồn tại LOT trong STOCKTP');
-                            END
-                            ELSE IF @PhysCnt > 1
-                            BEGIN
-                                INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-                                VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
-                                        N'Mã LOT gốc ánh xạ nhiều LOT vật lý; vui lòng cung cấp LOT đầy đủ');
-                            END
-                            ELSE IF @MatId IS NULL
-                            BEGIN
-                                INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-                                VALUES (@MH, @Phys, @_SLOK, 0, @_SLOK,
-                                        N'LOT chưa có MaterialLotId trong sổ cái MES; không có số tồn để kiểm tra');
+                                        N'LOT không resolve được thành một MaterialLotId duy nhất theo cấu hình LOT; không trừ tồn');
                             END
                             ELSE
                             BEGIN
-                                -- Tồn khả dụng theo sổ cái; khóa UPDLOCK đến hết transaction.
-                                SELECT @Avail = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
-                                FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
-                                WHERE b.SiteCode = @SITECODE
-                                  AND b.MaterialLotId = @MatId
-                                  AND b.StockState = N'AVAILABLE';
+                                SELECT @PhysCnt = COUNT(*), @Phys = MAX(RTRIM(ml.LotNo))
+                                FROM MES.FVN_MaterialLot ml
+                                WHERE ml.SiteCode = @SITECODE
+                                  AND ml.PartNo = @MH
+                                  AND ml.MaterialLotId = @MatId;
 
-                                IF @Avail >= @_SLOK
+                                IF @PhysCnt <> 1 OR @Phys IS NULL
                                 BEGIN
-                                    INSERT INTO #TMPUPDATE (STT, MH, LOT, SOLUONG, STATUS, PhysicalLot, MaterialLotId)
-                                    VALUES (@STT, @MH, @_LOTOK, @_SLOK, 'OK', @Phys, @MatId);
+                                    SET @MatId = NULL;
+                                    INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                    VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
+                                            N'MaterialLotId không còn ánh xạ duy nhất trong MES.FVN_MaterialLot');
                                 END
                                 ELSE
                                 BEGIN
-                                    INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
-                                    VALUES (@MH, @_LOTOK, @_SLOK, @Avail, @_SLOK - @Avail,
-                                            N'Không đủ tồn kho ban đầu');
+                                    SELECT @Avail = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
+                                    FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                                    WHERE b.SiteCode = @SITECODE
+                                      AND b.MaterialLotId = @MatId
+                                      AND b.StockState = N'AVAILABLE';
+
+                                    IF @Avail >= @_SLOK
+                                    BEGIN
+                                        INSERT INTO #TMPUPDATE (STT, MH, LOT, SOLUONG, STATUS, PhysicalLot, MaterialLotId)
+                                        VALUES (@STT, @MH, @_LOTOK, @_SLOK, 'OK', @Phys, @MatId);
+                                    END
+                                    ELSE
+                                    BEGIN
+                                        INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
+                                        VALUES (@MH, @_LOTOK, @_SLOK, @Avail, @_SLOK - @Avail,
+                                                N'Không đủ tồn kho ban đầu');
+                                    END;
                                 END;
                             END;
                         END;
@@ -998,13 +983,13 @@ BEGIN
         BEGIN
             -- Tổng tồn khả dụng của mã hàng theo sổ cái (chỉ để hiển thị trong thông báo lỗi).
             SELECT @ErrTon = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
-            FROM dbo.FVN_STOCKTP s
+            FROM MES.FVN_MaterialLot ml
             INNER JOIN MES.FVN_InventoryBalance b
-                ON b.SiteCode = s.SiteCode
-               AND b.MaterialLotId = s.MaterialLotId
+                ON b.SiteCode = ml.SiteCode
+               AND b.MaterialLotId = ml.MaterialLotId
                AND b.StockState = N'AVAILABLE'
-            WHERE s.SiteCode = @SITECODE
-              AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@ErrMH))
+            WHERE ml.SiteCode = @SITECODE
+              AND ml.PartNo = LTRIM(RTRIM(@ErrMH))
               AND b.OnHandQty > b.ReservedQty;
         END;
 
