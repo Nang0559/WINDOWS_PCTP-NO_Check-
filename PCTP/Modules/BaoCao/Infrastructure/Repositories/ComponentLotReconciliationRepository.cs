@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -27,6 +28,15 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public decimal ScrapQty;
         public decimal ReworkQty;
         public int DefectTicketCount;
+
+        /// <summary>Số dòng trả hàng đã cộng vào ReturnedQty nhờ khớp MaterialLotId (chắc chắn).</summary>
+        public int ReturnLinesByMaterialLotId;
+        /// <summary>Số dòng trả hàng đã cộng vào ReturnedQty nhờ khớp chuỗi LOT (dòng chưa có MaterialLotId: dữ liệu cũ / chưa resolve).</summary>
+        public int ReturnLinesByLotText;
+        /// <summary>Số dòng LOT bị ảnh hưởng (phiếu xử lý bất thường) khớp theo MaterialLotId.</summary>
+        public int DefectLinesByMaterialLotId;
+        /// <summary>Số dòng LOT bị ảnh hưởng khớp theo chuỗi LOT (chưa có MaterialLotId).</summary>
+        public int DefectLinesByLotText;
     }
 
     public interface IComponentLotReconciliationQuery
@@ -39,7 +49,14 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             IReadOnlyCollection<KeyValuePair<string, string>> partAndLotKeys, CancellationToken cancellationToken);
     }
 
-    /// <summary>Read-only. Khóa kết quả là LotCodeHelper.GetSearchKey(lot) (không phân biệt hoa thường).</summary>
+    /// <summary>
+    /// Read-only. Khóa kết quả là LotCodeHelper.GetSearchKey(lot) (không phân biệt hoa thường).
+    /// Thứ tự khớp cho mỗi khóa LOT:
+    ///   1) Khóa trùng đúng một LotNo trong MES.FVN_MaterialLot => khớp theo MaterialLotId (dòng đã có MaterialLotId),
+    ///      dòng chưa có MaterialLotId (NULL) mới dùng khớp chuỗi LOT như cũ.
+    ///   2) Khóa không resolve được (khóa legacy 13 ký tự, LOT chưa có trong MES) => giữ nguyên khớp chuỗi LOT như cũ.
+    /// Chạy được cả khi chưa áp migration 225 / 129 (thiếu cột MaterialLotId => dùng khớp chuỗi LOT).
+    /// </summary>
     public sealed class ComponentLotReconciliationRepository : SqlRepositoryBase, IComponentLotReconciliationQuery
     {
         private const int ChunkSize = 40;
@@ -57,6 +74,14 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             _site = site ?? AppSettingsSiteContext.Default;
         }
 
+        private sealed class Capabilities
+        {
+            public bool Tables;
+            public bool ReturnLineHasLotId;
+            public bool AffectedLotHasLotId;
+            public bool MaterialLotTable;
+        }
+
         public Task<IReadOnlyDictionary<string, LotReconciliation>> GetAsync(
             IReadOnlyCollection<KeyValuePair<string, string>> partAndLotKeys, CancellationToken cancellationToken)
         {
@@ -66,7 +91,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             try
             {
-                if (!TablesExist())
+                Capabilities caps = ReadCapabilities();
+                if (!caps.Tables)
                     return Task.FromResult<IReadOnlyDictionary<string, LotReconciliation>>(null);
 
                 List<KeyValuePair<string, string>> wanted = partAndLotKeys
@@ -81,8 +107,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     List<KeyValuePair<string, string>> chunk = wanted.Skip(offset).Take(ChunkSize).ToList();
-                    LoadReturns(result, chunk);
-                    LoadDefectQc(result, chunk);
+                    Dictionary<string, HashSet<long>> ids = ResolveMaterialLotIds(chunk, caps);
+                    LoadReturns(result, chunk, ids, caps.ReturnLineHasLotId);
+                    LoadDefectQc(result, chunk, ids, caps.AffectedLotHasLotId);
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -94,15 +121,72 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             return Task.FromResult<IReadOnlyDictionary<string, LotReconciliation>>(result);
         }
 
-        private bool TablesExist()
+        private Capabilities ReadCapabilities()
         {
             DataTable t = LoadData(@"
 SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
              AND OBJECT_ID(N'dbo.FVN_PhieuTraHangCT', N'U') IS NOT NULL
              AND OBJECT_ID(N'dbo.FVN_PhieuXuLyBatThuong', N'U') IS NOT NULL
              AND OBJECT_ID(N'dbo.FVN_PhieuXuLyBatThuongAffectedLot', N'U') IS NOT NULL
-             AND OBJECT_ID(N'dbo.FVN_PhieuXuLyBatThuongQCInitial', N'U') IS NOT NULL THEN 1 ELSE 0 END AS Ok");
-            return t.Rows.Count > 0 && Convert.ToInt32(t.Rows[0][0]) == 1;
+             AND OBJECT_ID(N'dbo.FVN_PhieuXuLyBatThuongQCInitial', N'U') IS NOT NULL THEN 1 ELSE 0 END AS Tables,
+       CASE WHEN COL_LENGTH(N'dbo.FVN_PhieuTraHangCT', N'MaterialLotId') IS NOT NULL THEN 1 ELSE 0 END AS CtLot,
+       CASE WHEN COL_LENGTH(N'dbo.FVN_PhieuXuLyBatThuongAffectedLot', N'MaterialLotId') IS NOT NULL THEN 1 ELSE 0 END AS AlLot,
+       CASE WHEN OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NOT NULL THEN 1 ELSE 0 END AS MlTable");
+            var caps = new Capabilities();
+            if (t.Rows.Count == 0) return caps;
+            DataRow r = t.Rows[0];
+            caps.Tables = Convert.ToInt32(r["Tables"]) == 1;
+            caps.ReturnLineHasLotId = Convert.ToInt32(r["CtLot"]) == 1;
+            caps.AffectedLotHasLotId = Convert.ToInt32(r["AlLot"]) == 1;
+            caps.MaterialLotTable = Convert.ToInt32(r["MlTable"]) == 1;
+            return caps;
+        }
+
+        /// <summary>
+        /// Khóa LOT (đã qua GetSearchKey) -> các MaterialLotId có LotNo TRÙNG ĐÚNG khóa (và đúng mã hàng nếu có).
+        /// Khóa legacy 13 ký tự thường không trùng LotNo nào nên không có trong kết quả: khóa đó dùng khớp chuỗi LOT.
+        /// </summary>
+        private Dictionary<string, HashSet<long>> ResolveMaterialLotIds(List<KeyValuePair<string, string>> chunk, Capabilities caps)
+        {
+            var map = new Dictionary<string, HashSet<long>>(StringComparer.OrdinalIgnoreCase);
+            if (!caps.MaterialLotTable || (!caps.ReturnLineHasLotId && !caps.AffectedLotHasLotId))
+                return map;
+
+            var ps = new List<SqlParameter> { new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode } };
+            var conds = new StringBuilder();
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                if (i > 0) conds.Append(" OR ");
+                string part = (chunk[i].Key ?? string.Empty).Trim();
+                ps.Add(new SqlParameter("@L" + i, SqlDbType.NVarChar, 400) { Value = chunk[i].Value.Trim() });
+                if (part.Length > 0)
+                {
+                    ps.Add(new SqlParameter("@P" + i, SqlDbType.NVarChar, 100) { Value = part });
+                    conds.Append("(PartNo = @P").Append(i).Append(" AND LotNo = @L").Append(i).Append(")");
+                }
+                else conds.Append("LotNo = @L").Append(i);
+            }
+
+            DataTable table = LoadData(
+                "SELECT PartNo, LotNo, MaterialLotId FROM MES.FVN_MaterialLot WHERE SiteCode = @Site AND (" + conds + ")",
+                ps.ToArray());
+
+            foreach (DataRow r in table.Rows)
+            {
+                string part = Convert.ToString(r["PartNo"]).Trim();
+                string lot = Convert.ToString(r["LotNo"]).Trim();
+                long id = Convert.ToInt64(r["MaterialLotId"]);
+                foreach (var w in chunk)
+                {
+                    if (!string.Equals(w.Value.Trim(), lot, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.IsNullOrWhiteSpace(w.Key) && !string.Equals(w.Key.Trim(), part, StringComparison.OrdinalIgnoreCase)) continue;
+                    HashSet<long> set;
+                    string key = w.Value.Trim();
+                    if (!map.TryGetValue(key, out set)) map[key] = set = new HashSet<long>();
+                    set.Add(id);
+                }
+            }
+            return map;
         }
 
         private static string LikeEscape(string key)
@@ -110,28 +194,52 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             return key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
         }
 
-        private List<SqlParameter> BuildLotPredicate(string column, List<KeyValuePair<string, string>> chunk, out string predicate)
+        private static string JoinIds(HashSet<long> ids)
+        {
+            return string.Join(",", ids.Select(x => x.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>
+        /// Vị từ cho một chunk. Khóa đã resolve: (MaterialLotId IN (...)) OR (MaterialLotId IS NULL AND LotNo LIKE ...).
+        /// Khóa chưa resolve: chỉ LIKE như cũ (kể cả dòng đã có MaterialLotId, vì khóa không xác định được một LOT).
+        /// </summary>
+        private List<SqlParameter> BuildPredicate(
+            string lotCol, string idCol, List<KeyValuePair<string, string>> chunk,
+            Dictionary<string, HashSet<long>> ids, bool hasLotId, out string predicate)
         {
             var ps = new List<SqlParameter> { new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode } };
-            var likes = new StringBuilder();
+            var parts = new List<string>();
             for (int i = 0; i < chunk.Count; i++)
             {
-                if (i > 0) likes.Append(" OR ");
-                likes.Append(column).Append(" LIKE @K").Append(i);
-                ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(chunk[i].Value.Trim()) + "%" });
+                string key = chunk[i].Value.Trim();
+                ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(key) + "%" });
+                HashSet<long> set;
+                if (hasLotId && ids.TryGetValue(key, out set) && set.Count > 0)
+                    parts.Add("(" + idCol + " IN (" + JoinIds(set) + ") OR (" + idCol + " IS NULL AND " + lotCol + " LIKE @K" + i + "))");
+                else
+                    parts.Add(lotCol + " LIKE @K" + i);
             }
-            predicate = "(" + likes + ")";
+            predicate = "(" + string.Join(" OR ", parts) + ")";
             return ps;
         }
 
-        private void LoadReturns(Dictionary<string, LotReconciliation> into, List<KeyValuePair<string, string>> chunk)
+        private static bool IsResolved(Dictionary<string, HashSet<long>> ids, bool hasLotId, string key, out HashSet<long> set)
+        {
+            set = null;
+            return hasLotId && ids.TryGetValue(key, out set) && set != null && set.Count > 0;
+        }
+
+        private void LoadReturns(
+            Dictionary<string, LotReconciliation> into, List<KeyValuePair<string, string>> chunk,
+            Dictionary<string, HashSet<long>> ids, bool hasLotId)
         {
             string predicate;
-            List<SqlParameter> ps = BuildLotPredicate("ct.LotNo", chunk, out predicate);
+            List<SqlParameter> ps = BuildPredicate("ct.LotNo", "ct.MaterialLotId", chunk, ids, hasLotId, out predicate);
             // Nguon = 2 (KhachTra): hàng khách trả về nhà máy. Nguon = 1 (trả nội bộ từ kho) không phải hoàn trả từ phiếu giao.
             // Status 900 = đã hủy.
             string sql = @"
-SELECT ct.PartNo, ct.LotNo, ct.SoLuong, h.Id AS HeaderId
+SELECT ct.PartNo, ct.LotNo, ct.SoLuong, h.Id AS HeaderId, " +
+(hasLotId ? "ct.MaterialLotId AS MaterialLotId" : "CAST(NULL AS bigint) AS MaterialLotId") + @"
 FROM dbo.FVN_PhieuTraHangCT ct
 JOIN dbo.FVN_PhieuTraHang h ON h.SiteCode = ct.SiteCode AND h.Id = ct.PhieuTraHangId
 WHERE ct.SiteCode = @Site AND h.Nguon = 2 AND h.Status <> 900 AND " + predicate;
@@ -144,20 +252,36 @@ WHERE ct.SiteCode = @Site AND h.Nguon = 2 AND h.Status <> 900 AND " + predicate;
                 string raw = Convert.ToString(r["LotNo"]);
                 decimal qty = Convert.ToDecimal(r["SoLuong"]);
                 int header = Convert.ToInt32(r["HeaderId"]);
+                long? rowLotId = r.IsNull("MaterialLotId") ? (long?)null : Convert.ToInt64(r["MaterialLotId"]);
 
-                List<LotAllocation> parts = LotCodeHelper.ParseCompositeLotTolerant(raw, null)
-                    .Where(p => p != null && p.IsValid).ToList();
+                List<LotAllocation> parts = null;   // chỉ parse khi cần khớp chuỗi
                 foreach (var w in chunk)
                 {
                     if (!string.IsNullOrWhiteSpace(w.Key) && !string.Equals(w.Key.Trim(), part, StringComparison.OrdinalIgnoreCase)) continue;
+                    string key = w.Value.Trim();
+                    LotReconciliation rec = into[key];
+
+                    HashSet<long> set;
+                    bool resolved = IsResolved(ids, hasLotId, key, out set);
+                    if (resolved && rowLotId.HasValue)
+                    {
+                        // Dòng đã gắn MES lot: chỉ tính cho khóa này nếu đúng lot; không bao giờ rơi về khớp chuỗi.
+                        if (!set.Contains(rowLotId.Value)) continue;
+                        rec.ReturnedQty += qty;
+                        rec.ReturnLinesByMaterialLotId++;
+                        AddHeader(headersByLot, rec.LotKey, header);
+                        continue;
+                    }
+
+                    // Khớp chuỗi LOT (dòng chưa có MaterialLotId, hoặc khóa chưa resolve): logic cũ.
+                    if (parts == null)
+                        parts = LotCodeHelper.ParseCompositeLotTolerant(raw, null).Where(p => p != null && p.IsValid).ToList();
                     if (!parts.Any(p => LotCodeHelper.AreLotKeysEquivalent(p.LotNo, w.Value))) continue;
-                    LotReconciliation rec = into[w.Value.Trim()];
                     if (parts.Count == 1)
                     {
                         rec.ReturnedQty += qty;
-                        HashSet<int> set;
-                        if (!headersByLot.TryGetValue(rec.LotKey, out set)) headersByLot[rec.LotKey] = set = new HashSet<int>();
-                        set.Add(header);
+                        rec.ReturnLinesByLotText++;
+                        AddHeader(headersByLot, rec.LotKey, header);
                     }
                     else rec.AmbiguousReturnLines++;
                 }
@@ -165,13 +289,23 @@ WHERE ct.SiteCode = @Site AND h.Nguon = 2 AND h.Status <> 900 AND " + predicate;
             foreach (var kv in headersByLot) into[kv.Key].ReturnTicketCount = kv.Value.Count;
         }
 
-        private void LoadDefectQc(Dictionary<string, LotReconciliation> into, List<KeyValuePair<string, string>> chunk)
+        private static void AddHeader(Dictionary<string, HashSet<int>> headersByLot, string lotKey, int header)
+        {
+            HashSet<int> set;
+            if (!headersByLot.TryGetValue(lotKey, out set)) headersByLot[lotKey] = set = new HashSet<int>();
+            set.Add(header);
+        }
+
+        private void LoadDefectQc(
+            Dictionary<string, LotReconciliation> into, List<KeyValuePair<string, string>> chunk,
+            Dictionary<string, HashSet<long>> ids, bool hasLotId)
         {
             string predicate;
-            List<SqlParameter> ps = BuildLotPredicate("a.LotNo", chunk, out predicate);
+            List<SqlParameter> ps = BuildPredicate("a.LotNo", "a.MaterialLotId", chunk, ids, hasLotId, out predicate);
             // Chỉ lấy phiếu khách trả (Nguon = 2), chưa hủy (Status <> 900) và đã được QC ban đầu xác nhận.
             string sql = @"
-SELECT a.PartNo, a.LotNo, a.SoLuongNG, a.SoLuongLoaiBo, a.SoLuongRework, a.PhieuXuLyBatThuongId
+SELECT a.PartNo, a.LotNo, a.SoLuongNG, a.SoLuongLoaiBo, a.SoLuongRework, a.PhieuXuLyBatThuongId, " +
+(hasLotId ? "a.MaterialLotId AS MaterialLotId" : "CAST(NULL AS bigint) AS MaterialLotId") + @"
 FROM dbo.FVN_PhieuXuLyBatThuongAffectedLot a
 JOIN dbo.FVN_PhieuXuLyBatThuong p ON p.SiteCode = a.SiteCode AND p.Id = a.PhieuXuLyBatThuongId
 JOIN dbo.FVN_PhieuXuLyBatThuongQCInitial q ON q.SiteCode = p.SiteCode AND q.PhieuXuLyBatThuongId = p.Id
@@ -183,17 +317,32 @@ WHERE a.SiteCode = @Site AND p.Nguon = 2 AND p.Status <> 900 AND q.ConfirmedAt I
             {
                 string part = Convert.ToString(r["PartNo"]).Trim();
                 string raw = Convert.ToString(r["LotNo"]);
+                long? rowLotId = r.IsNull("MaterialLotId") ? (long?)null : Convert.ToInt64(r["MaterialLotId"]);
                 foreach (var w in chunk)
                 {
                     if (!string.IsNullOrWhiteSpace(w.Key) && !string.Equals(w.Key.Trim(), part, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!LotCodeHelper.AreLotKeysEquivalent(raw, w.Value)) continue;
-                    LotReconciliation rec = into[w.Value.Trim()];
+                    string key = w.Value.Trim();
+                    LotReconciliation rec = into[key];
+
+                    HashSet<long> set;
+                    bool resolved = IsResolved(ids, hasLotId, key, out set);
+                    if (resolved && rowLotId.HasValue)
+                    {
+                        if (!set.Contains(rowLotId.Value)) continue;
+                        rec.DefectLinesByMaterialLotId++;
+                    }
+                    else
+                    {
+                        if (!LotCodeHelper.AreLotKeysEquivalent(raw, w.Value)) continue;
+                        rec.DefectLinesByLotText++;
+                    }
+
                     rec.NgQty += Convert.ToDecimal(r["SoLuongNG"]);
                     rec.ScrapQty += Convert.ToDecimal(r["SoLuongLoaiBo"]);
                     rec.ReworkQty += Convert.ToDecimal(r["SoLuongRework"]);
-                    HashSet<int> set;
-                    if (!ticketsByLot.TryGetValue(rec.LotKey, out set)) ticketsByLot[rec.LotKey] = set = new HashSet<int>();
-                    set.Add(Convert.ToInt32(r["PhieuXuLyBatThuongId"]));
+                    HashSet<int> tickets;
+                    if (!ticketsByLot.TryGetValue(rec.LotKey, out tickets)) ticketsByLot[rec.LotKey] = tickets = new HashSet<int>();
+                    tickets.Add(Convert.ToInt32(r["PhieuXuLyBatThuongId"]));
                 }
             }
             foreach (var kv in ticketsByLot) into[kv.Key].DefectTicketCount = kv.Value.Count;
