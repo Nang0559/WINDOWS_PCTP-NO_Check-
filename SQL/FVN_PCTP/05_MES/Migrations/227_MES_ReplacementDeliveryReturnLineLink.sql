@@ -69,7 +69,7 @@ SELECT ct.SiteCode,
        ct.Id                              AS ReturnLineId
 FROM dbo.FVN_PhieuTraHangCT AS ct
 JOIN dbo.FVN_HangChoGiao AS h
-  ON h.SiteCode=ct.SiteCode AND h.PartNo=ct.PartNo
+  ON h.SiteCode=ct.SiteCode AND h.PartNo=ct.PartNo AND h.PhieuKhachTraId=ct.PhieuTraHangId
  AND
  (
      (h.PhieuTraHangCTId IS NOT NULL AND h.PhieuTraHangCTId=ct.Id)
@@ -127,7 +127,7 @@ Replacements AS
       AND EXISTS
       (
           SELECT 1 FROM dbo.FVN_PhieuTraHangCT ct
-          WHERE ct.SiteCode=h.SiteCode AND ct.PartNo=h.PartNo AND ct.MaterialLotId IS NOT NULL
+          WHERE ct.SiteCode=h.SiteCode AND ct.PhieuTraHangId=h.PhieuKhachTraId AND ct.PartNo=h.PartNo AND ct.MaterialLotId IS NOT NULL
             AND
             (
                 (h.PhieuTraHangCTId IS NOT NULL AND ct.Id=h.PhieuTraHangCTId)
