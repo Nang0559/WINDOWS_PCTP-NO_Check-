@@ -59,7 +59,7 @@ namespace PCTP.Modules.MesPlanning
             user=AuthorizationGuard.ActorCode;
             AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
             if(string.IsNullOrWhiteSpace(site)||sourceQrs==null||sourceQrs.Count<2||sourceQrs.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>120||!WarehouseVoucherRules.IsHandlingUnitQr(x))||
-               string.IsNullOrWhiteSpace(reason)||string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
+               sourceQrs.Distinct(System.StringComparer.OrdinalIgnoreCase).Count()!=sourceQrs.Count||string.IsNullOrWhiteSpace(reason)||string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("Danh sách QR / lý do ghép thùng không hợp lệ.");
             return _repo.MergeHandlingUnits(site.Trim(),sourceQrs,reason.Trim(),user.Trim(),idempotencyKey.Trim());
         }
