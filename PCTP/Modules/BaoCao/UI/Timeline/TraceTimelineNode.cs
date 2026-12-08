@@ -407,6 +407,42 @@ namespace PCTP.Modules.BaoCao.UI
             };
         }
 
+        /// <summary>Liên kết giao bù ở cấp phiếu; không vẽ cạnh N x M khi cả hai phía có nhiều LOT.</summary>
+        public static TraceTimelineNode ForLotReplacement(
+            string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
+            ComponentLotReplacementLink link, bool isOriginal)
+        {
+            string originals = string.Join(", ", link.OriginalLotNos ?? new List<string>());
+            string replacements = string.Join(", ", link.ReplacementLotNos ?? new List<string>());
+            bool exact = string.Equals(link.Confidence, "EXACT", StringComparison.OrdinalIgnoreCase);
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.StockOther,
+                Title = "LOT giao bù",
+                EventType = "LOT_REPLACEMENT",
+                EventTime = link.EventAt,
+                LotNo = lot.ComponentLotNo,
+                PartNo = lot.ComponentPartNo,
+                Quantity = isOriginal ? link.ReturnedQty : link.ReplacementQty,
+                DocumentNo = "Phiếu trả #" + link.ReturnTicketId,
+                SourceName = "MES.vw_FVN_LotReplacementLink",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | ReturnTicketId=" + link.ReturnTicketId +
+                    " | PartNo=" + ValueOrDash(link.PartNo),
+                EvidenceStatus = exact ? "EXACT ở cấp phiếu" : "TICKET_LEVEL_AMBIGUOUS",
+                Subtitle = "LOT gốc {" + originals + "} → LOT giao bù {" + replacements + "}" +
+                    " | SL trả " + link.ReturnedQty.ToString("N0") + " | SL giao bù " + link.ReplacementQty.ToString("N0"),
+                Note = exact
+                    ? "Liên kết cấp phiếu có một phía chỉ gồm một LOT. Có thể xác định tập LOT gốc và tập LOT giao bù cùng tổng số lượng, nhưng không suy diễn phân bổ từng LOT khi phía còn lại có nhiều LOT."
+                    : "Cả phía LOT gốc và LOT giao bù đều có nhiều LOT. Chỉ hiển thị quan hệ ở cấp phiếu; tuyệt đối không tạo các cạnh chéo N×M.",
+                SortTime = link.EventAt ?? DateTime.MaxValue,
+                SortOrder = 11,
+                GroupLot = finishedLotNo,
+                BomSeq = lot.BomSeq,
+                BomLevel = lot.LevelNo,
+                Collapsible = true
+            };
+        }
+
         /// <summary>Sự kiện kho (nhập / xuất ra SX / hoàn trả...) của một LOT linh kiện hoặc bán thành phẩm trong cây BOM.</summary>
         /// <summary>NG được phát hiện sau tiêu hao: sự kiện genealogy, không phải movement tồn kho.</summary>
         public static TraceTimelineNode ForComponentNgAfterConsume(
