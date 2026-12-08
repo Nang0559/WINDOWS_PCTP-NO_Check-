@@ -715,7 +715,7 @@ namespace PCTP.Modules.BaoCao.UI
                                 bool isOriginal = link.OriginalMaterialLotIds.Contains(lot.ComponentLotId);
                                 bool isReplacement = link.ReplacementMaterialLotIds.Contains(lot.ComponentLotId);
                                 if (!isOriginal && !isReplacement) continue;
-                                string key = link.ReturnTicketId + "|" + link.PartNo + "|" + lot.ComponentLotId;
+                                string key = link.ReturnTicketId + "|" + link.PartNo + "|" + (link.ReturnLineId.HasValue ? link.ReturnLineId.Value.ToString() : "TICKET") + "|" + link.LinkScope + "|" + lot.ComponentLotId;
                                 if (!emittedLinks.Add(key)) continue;
                                 members.Add(TraceTimelineNode.ForLotReplacement(
                                     finishedLot, t.SiteCode, lot, link, isOriginal));
