@@ -80,6 +80,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             public bool ReturnLineHasLotId;
             public bool AffectedLotHasLotId;
             public bool MaterialLotTable;
+            public bool MaterialLotResolver;
         }
 
         public Task<IReadOnlyDictionary<string, LotReconciliation>> GetAsync(
@@ -131,7 +132,8 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
              AND OBJECT_ID(N'dbo.FVN_PhieuXuLyBatThuongQCInitial', N'U') IS NOT NULL THEN 1 ELSE 0 END AS Tables,
        CASE WHEN COL_LENGTH(N'dbo.FVN_PhieuTraHangCT', N'MaterialLotId') IS NOT NULL THEN 1 ELSE 0 END AS CtLot,
        CASE WHEN COL_LENGTH(N'dbo.FVN_PhieuXuLyBatThuongAffectedLot', N'MaterialLotId') IS NOT NULL THEN 1 ELSE 0 END AS AlLot,
-       CASE WHEN OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NOT NULL THEN 1 ELSE 0 END AS MlTable");
+       CASE WHEN OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NOT NULL THEN 1 ELSE 0 END AS MlTable,
+       CASE WHEN OBJECT_ID(N'dbo.ufn_FVN_ResolveMaterialLotId', N'FN') IS NOT NULL THEN 1 ELSE 0 END AS LotResolver");
             var caps = new Capabilities();
             if (t.Rows.Count == 0) return caps;
             DataRow r = t.Rows[0];
@@ -139,6 +141,7 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             caps.ReturnLineHasLotId = Convert.ToInt32(r["CtLot"]) == 1;
             caps.AffectedLotHasLotId = Convert.ToInt32(r["AlLot"]) == 1;
             caps.MaterialLotTable = Convert.ToInt32(r["MlTable"]) == 1;
+            caps.MaterialLotResolver = Convert.ToInt32(r["LotResolver"]) == 1;
             return caps;
         }
 
@@ -153,38 +156,30 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
                 return map;
 
             var ps = new List<SqlParameter> { new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode } };
-            var conds = new StringBuilder();
+            var selects = new List<string>();
             for (int i = 0; i < chunk.Count; i++)
             {
-                if (i > 0) conds.Append(" OR ");
                 string part = (chunk[i].Key ?? string.Empty).Trim();
-                ps.Add(new SqlParameter("@L" + i, SqlDbType.NVarChar, 400) { Value = chunk[i].Value.Trim() });
-                if (part.Length > 0)
-                {
-                    ps.Add(new SqlParameter("@P" + i, SqlDbType.NVarChar, 100) { Value = part });
-                    conds.Append("(PartNo = @P").Append(i).Append(" AND LotNo = @L").Append(i).Append(")");
-                }
-                else conds.Append("LotNo = @L").Append(i);
+                string lot = chunk[i].Value.Trim();
+                ps.Add(new SqlParameter("@L" + i, SqlDbType.NVarChar, 400) { Value = lot });
+                ps.Add(new SqlParameter("@P" + i, SqlDbType.NVarChar, 100)
+                    { Value = string.IsNullOrWhiteSpace(part) ? (object)DBNull.Value : part });
+
+                // Dùng đúng resolver của migration 129: exact LOT trước, sau đó legacy key 20/13
+                // chỉ khi ánh xạ tới đúng một MaterialLotId. Không tự suy diễn khi mơ hồ.
+                if (caps.MaterialLotResolver)
+                    selects.Add("SELECT @P" + i + " AS PartNo, @L" + i + " AS LotNo, dbo.ufn_FVN_ResolveMaterialLotId(@Site, @P" + i + ", @L" + i + ", 1) AS MaterialLotId");
+                else
+                    selects.Add("SELECT @P" + i + " AS PartNo, @L" + i + " AS LotNo, (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(MaterialLotId) END FROM MES.FVN_MaterialLot WHERE SiteCode=@Site AND PartNo=@P" + i + " AND LotNo=@L" + i + ") AS MaterialLotId");
             }
 
-            DataTable table = LoadData(
-                "SELECT PartNo, LotNo, MaterialLotId FROM MES.FVN_MaterialLot WHERE SiteCode = @Site AND (" + conds + ")",
-                ps.ToArray());
-
+            DataTable table = LoadData(string.Join(" UNION ALL ", selects), ps.ToArray());
             foreach (DataRow r in table.Rows)
             {
-                string part = Convert.ToString(r["PartNo"]).Trim();
-                string lot = Convert.ToString(r["LotNo"]).Trim();
+                if (r.IsNull("MaterialLotId")) continue;
+                string key = Convert.ToString(r["LotNo"]).Trim();
                 long id = Convert.ToInt64(r["MaterialLotId"]);
-                foreach (var w in chunk)
-                {
-                    if (!string.Equals(w.Value.Trim(), lot, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!string.IsNullOrWhiteSpace(w.Key) && !string.Equals(w.Key.Trim(), part, StringComparison.OrdinalIgnoreCase)) continue;
-                    HashSet<long> set;
-                    string key = w.Value.Trim();
-                    if (!map.TryGetValue(key, out set)) map[key] = set = new HashSet<long>();
-                    set.Add(id);
-                }
+                map[key] = new HashSet<long> { id };
             }
             return map;
         }
