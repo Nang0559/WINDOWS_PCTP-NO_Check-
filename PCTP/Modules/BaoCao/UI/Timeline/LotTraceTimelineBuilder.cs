@@ -699,7 +699,13 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     IReadOnlyList<ComponentLotReplacementLink> links = await _replacementQuery.GetAsync(
                         t.SiteCode, rows.Select(x => x.ComponentLotId).Distinct().ToList(), ct);
-                    if (links != null)
+                    if (links == null)
+                    {
+                        nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode,
+                            "Chưa đối soát liên kết giao bù",
+                            "Không đọc được MES.vw_FVN_LotReplacementTicketLot; không thể kết luận LOT này không có giao bù.", prodTime));
+                    }
+                    else
                     {
                         var emittedLinks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         foreach (ComponentLotReplacementLink link in links)
