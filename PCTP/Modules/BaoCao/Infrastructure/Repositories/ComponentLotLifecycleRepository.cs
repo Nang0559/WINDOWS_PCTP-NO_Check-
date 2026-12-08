@@ -16,6 +16,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     public sealed class ComponentLotEventRow
     {
         public long MaterialLotId { get; set; }
+        public string LifecycleEventType { get; set; }
+        public long? ProductionLotId { get; set; }
+        public long? ConsumeEventId { get; set; }
         public string MovementType { get; set; }
         public string ReferenceType { get; set; }
         public string ReferenceNo { get; set; }
@@ -56,6 +59,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
         private bool? _hasReceipt;
         private bool? _hasVoucher;
+        private bool? _hasConsumedNg;
 
         public ComponentLotLifecycleRepository() : this(new SQLPROVIDER()) { }
 
@@ -88,14 +92,17 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
         private void EnsureProbes()
         {
-            if (_hasReceipt.HasValue && _hasVoucher.HasValue) return;
+            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue) return;
             DataTable probe = LoadData(@"
 SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_MaterialReceipt', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasReceipt,
        CASE WHEN OBJECT_ID(N'MES.FVN_WhComponentVoucherPosting', N'U') IS NOT NULL
-             AND OBJECT_ID(N'MES.FVN_WhComponentVoucher', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasVoucher");
+             AND OBJECT_ID(N'MES.FVN_WhComponentVoucher', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasVoucher,
+       CASE WHEN OBJECT_ID(N'MES.FVN_ComponentNgReturnLine', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.FVN_ComponentNgReturn', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasConsumedNg");
             _hasReceipt = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasReceipt"]) == 1;
             _hasVoucher = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasVoucher"]) == 1;
+            _hasConsumedNg = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasConsumedNg"]) == 1;
         }
 
         private void LoadChunk(List<ComponentLotEventRow> into, string site, List<long> ids)
@@ -155,6 +162,38 @@ ORDER BY t.MaterialLotId, t.TransactionAtUtc, t.InventoryTransactionId;";
                     SupplierName = Str(r, "SupplierName"),
                     VoucherNo = Str(r, "VoucherNo")
                 });
+            }
+
+            // CONSUMED_TRACED là bằng chứng NG sau tiêu hao, không phát sinh InventoryTransaction.
+            // Đọc theo cả batch MaterialLotId để không tạo truy vấn riêng cho từng LOT.
+            if (_hasConsumedNg == true)
+            {
+                string ngSql = @"
+SELECT l.MaterialLotId, l.ProductionLotId, l.ConsumeEventId, l.Quantity,
+       l.CreatedAtUtc, l.CreatedBy, h.NgReturnNo
+FROM MES.FVN_ComponentNgReturnLine l
+JOIN MES.FVN_ComponentNgReturn h ON h.NgReturnId = l.NgReturnId
+WHERE h.SiteCode = @Site
+  AND l.SourceType = 'CONSUMED_TRACED'
+  AND l.MaterialLotId IN (" + names + @")
+ORDER BY l.MaterialLotId, l.CreatedAtUtc, l.NgReturnLineId;";
+                DataTable ng = LoadData(ngSql, parameters.ToArray());
+                foreach (DataRow r in ng.Rows)
+                {
+                    into.Add(new ComponentLotEventRow
+                    {
+                        MaterialLotId = Convert.ToInt64(r["MaterialLotId"]),
+                        LifecycleEventType = "COMPONENT_NG_AFTER_CONSUME",
+                        ProductionLotId = r.IsNull("ProductionLotId") ? (long?)null : Convert.ToInt64(r["ProductionLotId"]),
+                        ConsumeEventId = r.IsNull("ConsumeEventId") ? (long?)null : Convert.ToInt64(r["ConsumeEventId"]),
+                        MovementType = "NG_AFTER_CONSUME",
+                        ReferenceType = "CONSUMED_TRACED",
+                        ReferenceNo = Str(r, "NgReturnNo"),
+                        Quantity = Convert.ToDecimal(r["Quantity"]),
+                        EventTime = DateTime.SpecifyKind(Convert.ToDateTime(r["CreatedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                        ActorCode = Str(r, "CreatedBy")
+                    });
+                }
             }
         }
 
