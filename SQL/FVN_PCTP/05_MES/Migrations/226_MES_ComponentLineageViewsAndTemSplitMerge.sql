@@ -227,9 +227,8 @@ END');
 GO
 
 /* ==================== 2. Canonical per-carton balance ==================== */
-IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance', N'V') IS NOT NULL DROP VIEW MES.vw_FVN_HandlingUnitWipBalance;
 GO
-CREATE VIEW MES.vw_FVN_HandlingUnitWipBalance
+ALTER VIEW MES.vw_FVN_HandlingUnitWipBalance
 AS
 SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
        c.PartNo,c.MaterialLotId,ml.LotNo AS LotNo,c.PackedQty,
