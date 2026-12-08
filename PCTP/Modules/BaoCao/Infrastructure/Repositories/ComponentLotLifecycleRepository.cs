@@ -187,8 +187,8 @@ SELECT l.MaterialLotId,l.ProductionLotId,p.MaterialLotId AS AffectedParentMateri
        l.ConsumeEventId,l.NgReturnLineId,l.Quantity,l.CreatedAtUtc,l.CreatedBy,h.NgReturnNo
 FROM MES.FVN_ComponentNgReturnLine l
 JOIN MES.FVN_ComponentNgReturn h ON h.NgReturnId = l.NgReturnId
-JOIN MES.FVN_ProductionLot p ON p.ProductionLotId=l.ProductionLotId
-WHERE h.SiteCode = @Site
+JOIN MES.FVN_ProductionLot p ON p.ProductionLotId=l.ProductionLotId AND p.SiteCode=h.SiteCode
+WHERE h.SiteCode = @Site AND h.Status<>'CANCELLED'
   AND l.SourceType = 'CONSUMED_TRACED'
   AND l.MaterialLotId IN (" + names + @")
 ORDER BY l.MaterialLotId, l.CreatedAtUtc, l.NgReturnLineId;";
