@@ -53,7 +53,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             _currentQrFifo = new PhieuCurrentQrFifoValidationRepository(db, uow, _site, _customerNo, _fifoPerGear);
             _tmp = new PhieuTmpRepository(db, uow);
             _lot = new PhieuLotRepository(db, uow, _site, _customerNo);
-            _giaoDB = new PhieuGiaoDBRepository(db, uow);
+            _giaoDB = new PhieuGiaoDBRepository(db, uow, cfg?.CustomerNo);
             _luuTru = new PhieuLuuTruRepository(db, uow);
             _kho = new PhieuKhoRepository(db, uow, bulkStockSlotRepo, historyRepo, _validation, cfg, hangChoGiaoRepo, stockMovement);
         }
