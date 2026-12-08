@@ -54,6 +54,7 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly Label _status = new Label();
         private SimpleButton _exportButton;
         private SimpleButton _printButton;
+        private SimpleButton _pdfButton;
         private List<DeliveryTraceRow> _currentRows = new List<DeliveryTraceRow>();
         private string _pendingQuickSearch;
         // Lần tra cứu gần nhất theo LOT: timeline dựng cho TOÀN BỘ LOT (mọi phiếu giao), không theo từng dòng giao hàng.
@@ -260,12 +261,13 @@ namespace PCTP.Modules.BaoCao.UI
             var statusBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 4,
+                ColumnCount = 5,
                 RowCount = 1,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
             };
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
@@ -303,6 +305,16 @@ namespace PCTP.Modules.BaoCao.UI
             printButton.Click += PrintReport_Click;
             statusBar.Controls.Add(printButton, 3, 0);
             _printButton = printButton;
+            var pdfButton = new SimpleButton
+            {
+                Text = "Xuất PDF",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(3, 1, 3, 1),
+                Enabled = false
+            };
+            pdfButton.Click += ExportPdf_Click;
+            statusBar.Controls.Add(pdfButton, 4, 0);
+            _pdfButton = pdfButton;
             search.Controls.Add(statusBar, 0, 3);
             search.SetColumnSpan(statusBar, 6);
 
@@ -688,6 +700,7 @@ namespace PCTP.Modules.BaoCao.UI
                     (_deliveryRows.Count == 0 ? " Kiểm tra khối \"Lọc theo ngày\" và ô Khách hàng." : string.Empty);
                 if (_exportButton != null) _exportButton.Enabled = _currentRows.Count > 0;
                 if (_printButton != null) _printButton.Enabled = _currentRows.Count > 0;
+                if (_pdfButton != null) _pdfButton.Enabled = _currentRows.Count > 0;
 
                 // Tra theo LOT: dựng ngay timeline của cả LOT để thấy hàng sản xuất ra đã giao đi những đâu.
                 if (IsLotSearchActive && _deliveryRows.Count > 0)
@@ -935,6 +948,43 @@ namespace PCTP.Modules.BaoCao.UI
             }
         }
 
+        private void ExportPdf_Click(object sender, EventArgs e)
+        {
+            if (!(HasReportData()))
+            {
+                XtraMessageBox.Show(this, "Chưa có dữ liệu tra cứu để xuất.", "Xuất PDF",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "PDF (*.pdf)|*.pdf";
+                dialog.DefaultExt = "pdf";
+                dialog.AddExtension = true;
+                dialog.FileName = "TruyXuatGiaoHang_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pdf";
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    // Cùng nội dung bản in: Tổng quan, các lưới, Timeline đồ hoạ kèm chi tiết từng node, bảng chi tiết.
+                    TraceReportExporter.ExportPdf(dialog.FileName, BuildReportOverview(), BuildReportSections(), _timelineNodes);
+                    Cursor = Cursors.Default;
+
+                    if (XtraMessageBox.Show(this, "Đã xuất PDF:\r\n" + dialog.FileName + "\r\n\r\nMở file ngay?", "Xuất PDF",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Cursor = Cursors.Default;
+                    XtraMessageBox.Show(this, "Không thể xuất PDF: " + ex.Message, "Xuất PDF",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
         private void ClearButton_Click(object sender, EventArgs e)
         {
             _stockLookup.ClearInput();
@@ -955,6 +1005,7 @@ namespace PCTP.Modules.BaoCao.UI
             _currentRows.Clear();
             if (_exportButton != null) _exportButton.Enabled = false;
             if (_printButton != null) _printButton.Enabled = false;
+            if (_pdfButton != null) _pdfButton.Enabled = false;
             _status.Text = "Sẵn sàng";
         }
 

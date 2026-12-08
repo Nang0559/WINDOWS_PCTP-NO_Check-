@@ -1,6 +1,7 @@
 using PCTP.Modules.BaoCao.Application.Contracts.Queries;
 using PCTP.Modules.BaoCao.Infrastructure.Repositories;
 using System;
+using System.Collections.Generic;
 
 namespace PCTP.Modules.BaoCao.UI
 {
@@ -14,6 +15,15 @@ namespace PCTP.Modules.BaoCao.UI
         StockOther,
         Missing,
         Invalid
+    }
+
+    /// <summary>Một trường trong chi tiết node (dùng để vẽ chi tiết node vào PDF).</summary>
+    public sealed class TraceDetailField
+    {
+        public string Label;
+        public string Value;
+        /// <summary>True: giá trị dài (nguồn, khóa, ghi chú...) - chiếm cả bề ngang thẻ.</summary>
+        public bool Wide;
     }
 
     /// <summary>Một node trên timeline truy vết (giao hàng / phân bổ LOT / sản xuất / lịch sử kho / cảnh báo thiếu).</summary>
@@ -83,6 +93,39 @@ namespace PCTP.Modules.BaoCao.UI
                 "Nguồn dữ liệu         : " + ValueOrDash(SourceName) + nl +
                 "Khóa tra cứu/đối chiếu: " + ValueOrDash(SourceKey) + nl +
                 nl + Note;
+        }
+
+        /// <summary>
+        /// Chi tiết node dạng danh sách trường: cùng nội dung với <see cref="DetailText"/> (panel chi tiết) cộng Mô tả.
+        /// Sáu trường đầu luôn hiện; trường còn lại bỏ qua khi không có dữ liệu để thẻ gọn.
+        /// </summary>
+        public List<TraceDetailField> DetailFields()
+        {
+            var list = new List<TraceDetailField>();
+            Action<string, string, bool, bool> add = (label, value, wide, always) =>
+            {
+                string v = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                if (v == null && !always) return;
+                list.Add(new TraceDetailField { Label = label, Value = v ?? "-", Wide = wide });
+            };
+            add("Trạng thái", EvidenceStatus, false, true);
+            add("Loại sự kiện", EventType, false, true);
+            add("Thời gian", EventTime.HasValue ? EventTime.Value.ToString("dd/MM/yyyy HH:mm:ss") : "Không có dữ liệu", false, true);
+            add("LOT", LotNo, false, true);
+            add("Mã hàng", PartNo, false, true);
+            add("Số lượng", Quantity.HasValue ? Qty(Quantity) : null, false, true);
+            add("Vị trí từ", FromLocation, false, false);
+            add("Vị trí đến", ToLocation, false, false);
+            add("QR", QrCode, false, false);
+            add("Tem khách hàng", CustomerLabel, false, false);
+            add("Khách hàng", CustomerName, false, false);
+            add("Chứng từ", DocumentNo, false, false);
+            add("Người thực hiện", UserName, false, false);
+            add("Nguồn dữ liệu", SourceName, true, false);
+            add("Khóa đối chiếu", SourceKey, true, false);
+            add("Mô tả", Subtitle, true, false);
+            add("Ghi chú", Note, true, false);
+            return list;
         }
 
         public static TraceTimelineNode ForDelivery(DeliveryTraceRow row, int lotCount)

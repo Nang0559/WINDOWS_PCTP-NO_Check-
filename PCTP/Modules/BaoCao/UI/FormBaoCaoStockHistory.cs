@@ -37,6 +37,7 @@ namespace PCTP.Modules.BaoCao.UI
         private SimpleButton _btnCurrentStock;
         private SimpleButton _btnExport;
         private SimpleButton _btnPrint;
+        private SimpleButton _btnPdf;
         private SimpleButton _btnTraceDelivery;
         private GridControl _deliveryGrid;
         private GridView _deliveryView;
@@ -181,6 +182,8 @@ namespace PCTP.Modules.BaoCao.UI
             _btnExport.Click += ExportClick;
             _btnPrint = new SimpleButton { Left = 105, Top = 22, Width = 90, Text = "In báo cáo" };
             _btnPrint.Click += PrintClick;
+            _btnPdf = new SimpleButton { Left = 8, Top = 142, Width = 187, Text = "Xuất PDF (kèm timeline)" };
+            _btnPdf.Click += ExportPdfClick;
             _btnTraceDelivery = new SimpleButton { Left = 8, Top = 62, Width = 187, Text = "Truy vết giao hàng →" };
             _btnTraceDelivery.Click += async (s, e) => await TraceDeliveryAsync();
             // Timeline tách riêng: chỉ dựng khi người dùng bấm nút / nhấp đúp dòng LOT (không tự chạy theo dòng focus).
@@ -200,7 +203,7 @@ namespace PCTP.Modules.BaoCao.UI
             historyGroup.SizeChanged += fitLookup;
             historyGroup.HandleCreated += fitLookup;
             currentGroup.Controls.Add(_btnCurrentStock);
-            actionPanel.Controls.AddRange(new Control[] { _btnExport, _btnPrint, _btnTraceDelivery, _btnBuildTimeline });
+            actionPanel.Controls.AddRange(new Control[] { _btnExport, _btnPrint, _btnPdf, _btnTraceDelivery, _btnBuildTimeline });
             top.Controls.Add(historyGroup);
             top.Controls.Add(currentGroup);
             top.Controls.Add(actionPanel);
@@ -811,6 +814,7 @@ namespace PCTP.Modules.BaoCao.UI
             if (_btnTraceDelivery != null) _btnTraceDelivery.Enabled = enabled;
             if (_btnExport != null) _btnExport.Enabled = enabled;
             if (_btnPrint != null) _btnPrint.Enabled = enabled;
+            if (_btnPdf != null) _btnPdf.Enabled = enabled;
         }
 
         /// <summary>Đổi bộ dữ liệu: xoá cột cũ để 2 chế độ (lịch sử / kho hiện tại) không dính cột của nhau.</summary>
@@ -1016,6 +1020,43 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     Cursor = Cursors.Default;
                     XtraMessageBox.Show(this, "Không thể xuất Excel: " + ex.Message, "Xuất Excel",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        private void ExportPdfClick(object sender, EventArgs e)
+        {
+            if (!(_grid.DataSource != null))
+            {
+                XtraMessageBox.Show(this, "Chưa có dữ liệu để xuất. Hãy tra cứu trước.", "Xuất PDF",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "PDF (*.pdf)|*.pdf";
+                dialog.DefaultExt = "pdf";
+                dialog.AddExtension = true;
+                dialog.FileName = "LichSuKho_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pdf";
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    // Cùng nội dung bản in: Tổng quan, các lưới, Timeline đồ hoạ kèm chi tiết từng node, bảng chi tiết.
+                    TraceReportExporter.ExportPdf(dialog.FileName, BuildReportOverview(), BuildReportSections(), _timelineNodes);
+                    Cursor = Cursors.Default;
+
+                    if (XtraMessageBox.Show(this, "Đã xuất PDF:\r\n" + dialog.FileName + "\r\n\r\nMở file ngay?", "Xuất PDF",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Cursor = Cursors.Default;
+                    XtraMessageBox.Show(this, "Không thể xuất PDF: " + ex.Message, "Xuất PDF",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }

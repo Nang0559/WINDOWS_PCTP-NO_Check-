@@ -355,8 +355,31 @@ namespace PCTP.Modules.BaoCao.UI
             IList<ReportGridSection> sections,
             IList<TraceTimelineNode> timeline)
         {
+            RunComposite(overview, sections, timeline, composite => composite.ShowPreviewDialog());
+        }
+
+        /// <summary>
+        /// Xuất cùng nội dung với bản in (Tổng quan, các lưới, Timeline dạng đồ hoạ kèm chi tiết từng node, bảng chi tiết) ra một file PDF A4 ngang.
+        /// </summary>
+        public static void ExportPdf(
+            string path,
+            IList<ReportOverviewRow> overview,
+            IList<ReportGridSection> sections,
+            IList<TraceTimelineNode> timeline)
+        {
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("path");
+            RunComposite(overview, sections, timeline, composite => composite.ExportToPdf(path));
+        }
+
+        private static void RunComposite(
+            IList<ReportOverviewRow> overview,
+            IList<ReportGridSection> sections,
+            IList<TraceTimelineNode> timeline,
+            Action<CompositeLink> output)
+        {
             var temps = new List<GridControl>();
             var restore = new List<KeyValuePair<GridView, bool>>();
+            var bitmaps = new List<Bitmap>();
             var ps = new PrintingSystem();
             try
             {
@@ -378,6 +401,11 @@ namespace PCTP.Modules.BaoCao.UI
                     composite.Links.Add(new PrintableComponentLink(ps) { Component = section.Grid });
                 }
 
+                // Timeline dạng đồ hoạ (kèm chi tiết từng node) đặt trước bảng chi tiết.
+                if (timeline != null && timeline.Count > 0)
+                    composite.Links.Add(CreateTimelineGraphicLink(ps, timeline, bitmaps));
+
+                // Bảng chi tiết timeline giữ làm phụ lục (đầy đủ QR, chứng từ, nguồn dữ liệu...).
                 List<TimelineReportRow> rows = BuildTimelineRows(timeline);
                 if (rows.Count > 0)
                 {
@@ -387,14 +415,45 @@ namespace PCTP.Modules.BaoCao.UI
                 }
 
                 composite.CreateDocument();
-                composite.ShowPreviewDialog();
+                output(composite);
             }
             finally
             {
                 foreach (var item in restore) item.Key.OptionsPrint.AutoWidth = item.Value;
                 foreach (GridControl g in temps) g.Dispose();
                 ps.Dispose();
+                foreach (Bitmap b in bitmaps) b.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Mỗi trang A4 là một ảnh timeline kèm chi tiết node (ngắt theo node, không cắt thẻ). Ảnh dựng trong CreateDetailArea để lấy
+        /// đúng kích thước vùng in; bitmap được giữ trong 'keepAlive' tới khi in/xuất xong.
+        /// </summary>
+        private static Link CreateTimelineGraphicLink(PrintingSystem ps, IList<TraceTimelineNode> timeline, List<Bitmap> keepAlive)
+        {
+            var link = new Link(ps);
+            link.CreateDetailArea += (sender, e) =>
+            {
+                SizeF area = e.Graph.ClientPageSize;
+                float w = area.Width;
+                float h = Math.Max(10F, area.Height - 8F); // chừa chút lề để ảnh không bị đẩy sang trang kế
+                const int layoutWidth = 1100;
+                int layoutHeight = Math.Max(300, (int)(layoutWidth * h / w));
+
+                // 1.5x ≈ 170 dpi (~5MB/trang); 2.5x làm mỗi trang ~20MB, timeline dài dễ hết bộ nhớ.
+                List<Bitmap> pages = TraceTimelineControl.RenderPages(timeline, layoutWidth, layoutHeight, 1.5F);
+                keepAlive.AddRange(pages);
+
+                float y = 0F;
+                foreach (Bitmap page in pages)
+                {
+                    e.Graph.DrawPageBreak(y, Color.White);
+                    e.Graph.DrawImage(page, new RectangleF(0F, y, w, h), BorderSide.None, Color.White);
+                    y += h + 8F;
+                }
+            };
+            return link;
         }
 
         /// <summary>Lưới tạm (không gắn form) để đưa dữ liệu dạng danh sách vào bản in.</summary>

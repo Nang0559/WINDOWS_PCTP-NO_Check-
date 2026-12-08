@@ -211,6 +211,215 @@ namespace PCTP.Modules.BaoCao.UI
             AutoScrollMinSize = new Size(0, total);
         }
 
+        /// <summary>
+        /// Dựng timeline thành các ảnh trang cho PDF / bản in: cùng màu / vòng tròn số / đường nối như màn hình, nhưng mỗi node là
+        /// một thẻ hiện ĐẦY ĐỦ chi tiết (như panel chi tiết bên cạnh). Ngắt trang theo chiều cao thật của thẻ, không cắt đôi thẻ.
+        /// layoutWidth / pageLayoutHeight theo toạ độ bố cục (zoom 100%), scale nhân độ phân giải ảnh. Không đụng tới bản vẽ trên màn hình.
+        /// Người gọi chịu trách nhiệm Dispose các Bitmap trả về.
+        /// </summary>
+        public static List<Bitmap> RenderPages(IList<TraceTimelineNode> nodes, int layoutWidth, int pageLayoutHeight, float scale)
+        {
+            var pages = new List<Bitmap>();
+            if (nodes == null || nodes.Count == 0) return pages;
+            layoutWidth = Math.Max(700, layoutWidth);
+            pageLayoutHeight = Math.Max(300, pageLayoutHeight);
+            scale = Math.Max(1F, scale);
+
+            const int pad = 14, lineX = 34, radius = 17, rowGap = 12, cardTopGap = 6;
+            int cardX = lineX + radius + 34;
+            int cardW = Math.Max(160, layoutWidth - cardX - 14);
+            int avail = pageLayoutHeight - 2 * pad;
+            int maxCard = Math.Max(60, avail - rowGap);
+
+            using (var titleFont = new Font("Segoe UI", 8.5F, FontStyle.Bold))
+            using (var timeFont = new Font("Segoe UI", 10F, FontStyle.Bold))
+            using (var bodyFont = new Font("Segoe UI", 8.5F, FontStyle.Regular))
+            using (var numberFont = new Font("Segoe UI", 10F, FontStyle.Bold))
+            {
+                // 1) Đo chiều cao từng thẻ.
+                var heights = new int[nodes.Count];
+                using (var probe = new Bitmap(1, 1))
+                using (Graphics pg = Graphics.FromImage(probe))
+                {
+                    for (int i = 0; i < nodes.Count; i++)
+                        heights[i] = Math.Min(maxCard, DrawPrintDetail(pg, new Rectangle(0, 0, cardW, 0), nodes[i],
+                            Color.Black, titleFont, timeFont, bodyFont, false));
+                }
+
+                // 2) Gói node vào trang theo chiều cao thật.
+                var ranges = new List<int[]>();
+                int idx = 0;
+                while (idx < nodes.Count)
+                {
+                    int first = idx, used = 0;
+                    while (idx < nodes.Count && (idx == first || used + heights[idx] + rowGap <= avail))
+                    {
+                        used += heights[idx] + rowGap;
+                        idx++;
+                    }
+                    ranges.Add(new[] { first, idx });
+                }
+
+                // 3) Vẽ từng trang.
+                for (int p = 0; p < ranges.Count; p++)
+                {
+                    int first = ranges[p][0], end = ranges[p][1];
+                    var bmp = new Bitmap((int)Math.Round(layoutWidth * scale), (int)Math.Round(pageLayoutHeight * scale),
+                        System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                    bmp.SetResolution(96F * scale, 96F * scale);
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.White);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.ScaleTransform(scale, scale);
+
+                        var cards = new List<Rectangle>();
+                        int y = pad;
+                        for (int i = first; i < end; i++)
+                        {
+                            cards.Add(new Rectangle(cardX, y + cardTopGap, cardW, heights[i]));
+                            y += heights[i] + rowGap;
+                        }
+
+                        // Đường dọc: trang đầu bắt đầu ở node đầu, trang cuối kết thúc ở node cuối, trang giữa chạy suốt.
+                        int lineTop = p == 0 ? cards[0].Top + 17 : 0;
+                        int lineBottom = p == ranges.Count - 1 ? cards[cards.Count - 1].Top + 17 : pageLayoutHeight;
+                        using (var pen = new Pen(Color.FromArgb(176, 184, 196), 3F))
+                            g.DrawLine(pen, lineX, lineTop, lineX, lineBottom);
+
+                        for (int i = first; i < end; i++)
+                        {
+                            Rectangle card = cards[i - first];
+                            TraceTimelineNode node = nodes[i];
+                            Color color = KindColor(node.Kind);
+                            int cy = card.Top + 17;
+
+                            using (var dash = new Pen(color, 1.6F) { DashStyle = DashStyle.Dash })
+                                g.DrawLine(dash, lineX + radius, cy, card.Left, cy);
+
+                            using (var path = RoundedRect(card, 8))
+                            {
+                                using (var fill = new SolidBrush(Color.White)) g.FillPath(fill, path);
+                                using (var border = new Pen(Color.FromArgb(214, 220, 228), 1F)) g.DrawPath(border, path);
+                            }
+
+                            DrawPrintDetail(g, card, node, color, titleFont, timeFont, bodyFont, true);
+
+                            var circle = new Rectangle(lineX - radius, cy - radius, radius * 2, radius * 2);
+                            using (var white = new SolidBrush(Color.White)) g.FillEllipse(white, circle);
+                            using (var ring = new Pen(color, 3.5F)) g.DrawEllipse(ring, circle);
+                            DrawText(g, (i + 1).ToString(), numberFont, circle, color,
+                                StringAlignment.Center, StringAlignment.Center, false);
+                        }
+                    }
+                    pages.Add(bmp);
+                }
+            }
+            return pages;
+        }
+
+        /// <summary>
+        /// Đo (draw=false) hoặc vẽ (draw=true) nội dung một thẻ: nhãn tiêu đề + thời gian + lưới chi tiết (trường ngắn hai cột,
+        /// trường dài cả hàng). Đo và vẽ dùng chung một đường đi nên chiều cao đo luôn khớp. Trả về chiều cao thẻ cần thiết.
+        /// </summary>
+        private static int DrawPrintDetail(Graphics g, Rectangle card, TraceTimelineNode node, Color color,
+            Font titleFont, Font timeFont, Font bodyFont, bool draw)
+        {
+            const int pad = 9, gapX = 14, labelW = 92;
+            int inner = card.Width - pad * 2;
+            int colW = (inner - gapX) / 2;
+            int y = card.Top + 54;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            GraphicsState state = g.Save();
+            try
+            {
+                if (draw)
+                {
+                    g.IntersectClip(card); // node quá dài: phần thừa không tràn sang thẻ kế
+
+                    int pillWidth = Math.Min(inner, TextWidth(g, node.Title, titleFont) + 18);
+                    var pill = new Rectangle(card.Left + pad, card.Top + 7, pillWidth, 20);
+                    using (var path = RoundedRect(pill, 10))
+                    using (var brush = new SolidBrush(Color.FromArgb(46, color)))
+                        g.FillPath(brush, path);
+                    DrawText(g, node.Title, titleFont, pill, Darken(color), StringAlignment.Center, StringAlignment.Center, false);
+
+                    string time = node.EventTime.HasValue ? node.EventTime.Value.ToString("dd/MM/yyyy HH:mm") : "Không có thời gian";
+                    DrawText(g, time, timeFont, new Rectangle(card.Left + pad, card.Top + 30, inner, 20),
+                        Darken(color), StringAlignment.Near, StringAlignment.Center, false);
+                }
+
+                using (var fmt = new StringFormat { Trimming = StringTrimming.Word })
+                using (var labelBrush = new SolidBrush(Darken(color)))
+                using (var valueBrush = new SolidBrush(Color.FromArgb(40, 40, 40)))
+                {
+                    Func<TraceDetailField, int, int> cellHeight = (f, width) =>
+                    {
+                        int valueW = Math.Max(40, width - labelW);
+                        int hv = (int)Math.Ceiling(g.MeasureString(f.Value ?? string.Empty, bodyFont, valueW, fmt).Height);
+                        int hl = (int)Math.Ceiling(g.MeasureString(f.Label, titleFont, labelW - 4, fmt).Height);
+                        return Math.Max(hv, hl);
+                    };
+                    Action<TraceDetailField, int, int, int> drawCell = (f, cx, cy, width) =>
+                    {
+                        int valueW = Math.Max(40, width - labelW);
+                        int hh = cellHeight(f, width) + 2;
+                        g.DrawString(f.Label, titleFont, labelBrush, new RectangleF(cx, cy, labelW - 4, hh), fmt);
+                        g.DrawString(f.Value ?? string.Empty, bodyFont, valueBrush, new RectangleF(cx + labelW, cy, valueW, hh), fmt);
+                    };
+
+                    TraceDetailField pending = null;
+                    Action flushPending = () =>
+                    {
+                        if (pending == null) return;
+                        int hh = cellHeight(pending, colW) + 3;
+                        if (draw) drawCell(pending, card.Left + pad, y, colW);
+                        y += hh;
+                        pending = null;
+                    };
+
+                    foreach (TraceDetailField f in node.DetailFields())
+                    {
+                        if (f.Wide)
+                        {
+                            flushPending();
+                            int hh = cellHeight(f, inner) + 3;
+                            if (draw) drawCell(f, card.Left + pad, y, inner);
+                            y += hh;
+                        }
+                        else if (pending == null)
+                        {
+                            pending = f;
+                        }
+                        else
+                        {
+                            int hh = Math.Max(cellHeight(pending, colW), cellHeight(f, colW)) + 3;
+                            if (draw)
+                            {
+                                drawCell(pending, card.Left + pad, y, colW);
+                                drawCell(f, card.Left + pad + colW + gapX, y, colW);
+                            }
+                            y += hh;
+                            pending = null;
+                        }
+                    }
+                    flushPending();
+                }
+
+                int needed = y - card.Top + 8;
+                if (draw && needed > card.Height)
+                {
+                    // Node dài hơn một trang: ghi rõ bị cắt; đầy đủ nằm ở bảng chi tiết phụ lục.
+                    var note = new Rectangle(card.Left + pad, card.Bottom - 16, inner, 15);
+                    using (var bg = new SolidBrush(Color.White)) g.FillRectangle(bg, note);
+                    DrawText(g, "… còn nội dung, xem đầy đủ ở bảng chi tiết phụ lục", bodyFont, note,
+                        Color.FromArgb(198, 40, 40), StringAlignment.Near, StringAlignment.Center, false);
+                }
+                return needed;
+            }
+            finally { g.Restore(state); }
+        }
+
         public static Color KindColor(TraceNodeKind kind)
         {
             switch (kind)

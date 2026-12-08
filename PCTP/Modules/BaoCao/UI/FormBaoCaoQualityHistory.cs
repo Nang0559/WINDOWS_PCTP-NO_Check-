@@ -36,6 +36,7 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly Label _status = new Label();
         private readonly SimpleButton _export = new SimpleButton();
         private readonly SimpleButton _print = new SimpleButton();
+        private readonly SimpleButton _pdf = new SimpleButton();
         private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
         private readonly SemaphoreSlim _detailGate = new SemaphoreSlim(1, 1);
         private readonly System.Windows.Forms.Timer _detailDebounce = new System.Windows.Forms.Timer { Interval = 250 };
@@ -146,12 +147,13 @@ namespace PCTP.Modules.BaoCao.UI
             var statusBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
+                ColumnCount = 4,
                 RowCount = 1,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
             };
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             _status.Text = "Nhập điều kiện rồi bấm Enter / nút tra cứu.";
@@ -172,6 +174,12 @@ namespace PCTP.Modules.BaoCao.UI
             _print.Enabled = false;
             _print.Click += PrintClick;
             statusBar.Controls.Add(_print, 2, 0);
+            _pdf.Text = "Xuất PDF";
+            _pdf.Dock = DockStyle.Fill;
+            _pdf.Margin = new Padding(3, 1, 3, 1);
+            _pdf.Enabled = false;
+            _pdf.Click += ExportPdfClick;
+            statusBar.Controls.Add(_pdf, 3, 0);
             search.Controls.Add(statusBar, 0, 3);
             search.SetColumnSpan(statusBar, 6);
             return search;
@@ -669,6 +677,7 @@ namespace PCTP.Modules.BaoCao.UI
         {
             _export.Enabled = hasData;
             _print.Enabled = hasData;
+            _pdf.Enabled = hasData;
         }
 
         private void ToggleBusy(bool enabled)
@@ -678,6 +687,7 @@ namespace PCTP.Modules.BaoCao.UI
             // Xuất/In chỉ bật khi có dữ liệu (không bật lại mù quáng sau mỗi lần tra cứu).
             _export.Enabled = enabled && _rows.Count > 0;
             _print.Enabled = enabled && _rows.Count > 0;
+            _pdf.Enabled = enabled && _rows.Count > 0;
         }
 
         private List<ReportOverviewRow> BuildOverview()
@@ -729,6 +739,43 @@ namespace PCTP.Modules.BaoCao.UI
                 {
                     Cursor = Cursors.Default;
                     XtraMessageBox.Show(this, "Không thể xuất Excel: " + ex.Message, "Xuất Excel",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        private void ExportPdfClick(object sender, EventArgs e)
+        {
+            if (!(_rows.Count > 0))
+            {
+                XtraMessageBox.Show(this, "Chưa có dữ liệu để xuất. Hãy tra cứu trước.", "Xuất PDF",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "PDF (*.pdf)|*.pdf";
+                dialog.DefaultExt = "pdf";
+                dialog.AddExtension = true;
+                dialog.FileName = "LichSuQuality_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pdf";
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    // Cùng nội dung bản in: Tổng quan, các lưới, Timeline đồ hoạ kèm chi tiết từng node, bảng chi tiết.
+                    TraceReportExporter.ExportPdf(dialog.FileName, BuildOverview(), BuildSections(), _timelineNodes);
+                    Cursor = Cursors.Default;
+
+                    if (XtraMessageBox.Show(this, "Đã xuất PDF:\r\n" + dialog.FileName + "\r\n\r\nMở file ngay?", "Xuất PDF",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    Cursor = Cursors.Default;
+                    XtraMessageBox.Show(this, "Không thể xuất PDF: " + ex.Message, "Xuất PDF",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
