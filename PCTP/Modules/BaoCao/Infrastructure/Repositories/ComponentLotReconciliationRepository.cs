@@ -177,11 +177,16 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             foreach (DataRow r in table.Rows)
             {
                 if (r.IsNull("MaterialLotId")) continue;
-                string key = Convert.ToString(r["LotNo"]).Trim();
+                string key = MakeLotKey(Convert.ToString(r["PartNo"]), Convert.ToString(r["LotNo"]));
                 long id = Convert.ToInt64(r["MaterialLotId"]);
                 map[key] = new HashSet<long> { id };
             }
             return map;
+        }
+
+        private static string MakeLotKey(string partNo, string lotNo)
+        {
+            return (partNo ?? string.Empty).Trim() + "|" + (lotNo ?? string.Empty).Trim();
         }
 
         private static string LikeEscape(string key)
@@ -196,7 +201,7 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
 
         /// <summary>
         /// Vị từ cho một chunk. Khóa đã resolve: (MaterialLotId IN (...)) OR (MaterialLotId IS NULL AND LotNo LIKE ...).
-        /// Khóa chưa resolve: chỉ LIKE như cũ (kể cả dòng đã có MaterialLotId, vì khóa không xác định được một LOT).
+        /// Khóa chưa resolve: chỉ dòng MaterialLotId IS NULL mới được LIKE; không kéo các dòng đã liên kết LOT khác vào đối soát.
         /// </summary>
         private List<SqlParameter> BuildPredicate(
             string lotCol, string idCol, List<KeyValuePair<string, string>> chunk,
@@ -206,7 +211,8 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             var parts = new List<string>();
             for (int i = 0; i < chunk.Count; i++)
             {
-                string key = chunk[i].Value.Trim();
+                string lot = chunk[i].Value.Trim();
+                string key = MakeLotKey(chunk[i].Key, lot);
                 ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(key) + "%" });
                 HashSet<long> set;
                 if (hasLotId)
@@ -223,10 +229,10 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             return ps;
         }
 
-        private static bool IsResolved(Dictionary<string, HashSet<long>> ids, bool hasLotId, string key, out HashSet<long> set)
+        private static bool IsResolved(Dictionary<string, HashSet<long>> ids, bool hasLotId, string partNo, string lotNo, out HashSet<long> set)
         {
             set = null;
-            return hasLotId && ids.TryGetValue(key, out set) && set != null && set.Count > 0;
+            return hasLotId && ids.TryGetValue(MakeLotKey(partNo, lotNo), out set) && set != null && set.Count > 0;
         }
 
         private void LoadReturns(
@@ -262,7 +268,7 @@ WHERE ct.SiteCode = @Site AND h.Nguon = 2 AND h.Status <> 900 AND " + predicate;
                     LotReconciliation rec = into[key];
 
                     HashSet<long> set;
-                    bool resolved = IsResolved(ids, hasLotId, key, out set);
+                    bool resolved = IsResolved(ids, hasLotId, w.Key, key, out set);
                     if (resolved && rowLotId.HasValue)
                     {
                         // Dòng đã gắn MES lot: chỉ tính cho khóa này nếu đúng lot; không bao giờ rơi về khớp chuỗi.
@@ -273,7 +279,7 @@ WHERE ct.SiteCode = @Site AND h.Nguon = 2 AND h.Status <> 900 AND " + predicate;
                         continue;
                     }
 
-                    // Khớp chuỗi LOT (dòng chưa có MaterialLotId, hoặc khóa chưa resolve): logic cũ.
+                    // Chỉ dòng chưa có MaterialLotId mới được khớp chuỗi LOT để đếm AmbiguousReturnLines.
                     if (parts == null)
                         parts = LotCodeHelper.ParseCompositeLotTolerant(raw, null).Where(p => p != null && p.IsValid).ToList();
                     if (!parts.Any(p => LotCodeHelper.AreLotKeysEquivalent(p.LotNo, w.Value))) continue;
