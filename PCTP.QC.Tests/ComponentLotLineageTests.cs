@@ -114,6 +114,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("vw_FVN_HandlingUnitWipBalance b", migration);
             Assert.Contains("THROW 61218", migration);
             Assert.Contains("THROW 61219", migration);
+            Assert.Contains("OR CHARINDEX(N'vw_FVN_HandlingUnitWipBalance b'", migration);
             Assert.Contains("usp_FVN_ComponentHU_Split", migration);
             Assert.Contains("usp_FVN_ComponentHU_Merge", migration);
             Assert.Contains("SPLIT_OUT", migration);
