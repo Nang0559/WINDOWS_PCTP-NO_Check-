@@ -267,6 +267,27 @@ UNION ALL
 SELECT SiteCode,ReturnTicketId,PartNo,LinkRole,MaterialLotId,LotNo,Quantity,NgayGiao,DinhDanhPhieuGiao FROM Replacements;
 GO
 
+/* Existing composite return LOT rows remain untouched. New rows / changed LOT values must be one LOT per line. */
+IF OBJECT_ID(N'dbo.tr_FVN_PhieuTraHangCT_SingleLotGuard', N'TR') IS NULL
+EXEC(N'
+CREATE TRIGGER dbo.tr_FVN_PhieuTraHangCT_SingleLotGuard
+ON dbo.FVN_PhieuTraHangCT
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        LEFT JOIN deleted d ON d.Id=i.Id
+        WHERE CHARINDEX(N'','',ISNULL(i.LotNo,N''''))>0
+          AND (d.Id IS NULL OR ISNULL(d.LotNo,N'''')<>ISNULL(i.LotNo,N''''))
+    )
+        THROW 61209, N''Mỗi dòng phiếu trả chỉ được chứa một LOT; hãy tạo mỗi LOT thành một dòng riêng.'', 1;
+END');
+GO
+
 /* ==================== 4. Shared validation helpers ==================== */
 IF OBJECT_ID(N'MES.usp_FVN_ComponentHU_Split', N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_ComponentHU_Split;
 GO
