@@ -654,20 +654,27 @@ namespace PCTP.Modules.BaoCao.UI
                 if (events != null)
                 {
                     ILookup<long, ComponentLotEventRow> byLot = events.ToLookup(e => e.MaterialLotId);
-                    var emitted = new HashSet<long>();
+                    var emittedStockLots = new HashSet<long>();
+                    var emittedNgLines = new HashSet<long>();
                     foreach (ComponentBomTraceRow lot in rows)
                     {
-                        // Cùng một LOT có thể xuất hiện ở nhiều nhánh cây: chỉ phát sự kiện kho một lần (ở lần xuất hiện đầu).
-                        if (!emitted.Add(lot.ComponentLotId)) continue;
+                        // Stock / HU events are LOT-level and appear once. Consumed NG is production-event-level:
+                        // attach it only to the exact parent MaterialLotId resolved from its ProductionLotId.
+                        bool emitLotEvents = emittedStockLots.Add(lot.ComponentLotId);
                         foreach (ComponentLotEventRow e in byLot[lot.ComponentLotId])
                         {
                             DateTime eventSortTime = TraceTimelineOrdering.ComponentSortTime(e.EventTime, prodTime);
                             if (string.Equals(e.LifecycleEventType, "COMPONENT_NG_AFTER_CONSUME", StringComparison.OrdinalIgnoreCase))
                             {
+                                if (!e.AffectedParentMaterialLotId.HasValue || e.AffectedParentMaterialLotId.Value != lot.ParentLotId)
+                                    continue;
+                                long ngKey = e.NgReturnLineId ?? e.ConsumeEventId ?? 0L;
+                                if (ngKey > 0 && !emittedNgLines.Add(ngKey)) continue;
                                 members.Add(TraceTimelineNode.ForComponentNgAfterConsume(finishedLot, t.SiteCode, lot, e, eventSortTime));
                                 eventCount++;
                                 continue;
                             }
+                            if (!emitLotEvents) continue;
                             if (string.Equals(e.LifecycleEventType, "COMPONENT_SPLIT", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(e.LifecycleEventType, "COMPONENT_MERGE", StringComparison.OrdinalIgnoreCase))
                             {
