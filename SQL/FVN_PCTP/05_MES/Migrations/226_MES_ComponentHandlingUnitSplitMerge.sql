@@ -539,10 +539,45 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_ComponentHU_ListIssueCandidates', N'P') IS NOT NULL DROP PROCEDURE MES.usp_FVN_ComponentHU_ListIssueCandidates;
+GO
+CREATE PROCEDURE MES.usp_FVN_ComponentHU_ListIssueCandidates
+    @SiteCode nvarchar(30), @PartNo nvarchar(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT b.HandlingUnitId,b.SiteCode,b.ContainerCode,b.QrPayload,b.PartNo,b.MaterialLotId,b.LotNo,
+           b.EffectivePackedQty,b.PartNotIssuedQty,b.WipRemainingQty,b.CartonMaterialState,
+           CASE WHEN b.PartNotIssuedQty < b.EffectivePackedQty THEN 0 ELSE 1 END AS PartialPriority,
+           firstReceipt.FirstReceiptAtUtc
+    FROM MES.vw_FVN_HandlingUnitWipBalance b
+    OUTER APPLY
+    (
+        SELECT MIN(t.TransactionAtUtc) AS FirstReceiptAtUtc
+        FROM MES.FVN_InventoryTransaction t
+        WHERE t.SiteCode=b.SiteCode AND t.MaterialLotId=b.MaterialLotId AND t.MovementType='RECEIPT'
+    ) firstReceipt
+    WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
+      AND b.HandlingUnitStatus='SEALED' AND b.PartNotIssuedQty>0
+      AND EXISTS
+      (
+          SELECT 1
+          FROM MES.FVN_InventoryBalance ib
+          JOIN MES.vw_FVN_LocationArea la ON la.SiteCode=ib.SiteCode AND la.LocationNo=ib.LocationNo
+             AND la.AreaCount=1 AND la.AreaCode='PART'
+          WHERE ib.SiteCode=b.SiteCode AND ib.PartNo=b.PartNo AND ib.MaterialLotId=b.MaterialLotId
+            AND ib.StockState='AVAILABLE' AND ib.OnHandQty>ib.ReservedQty
+      )
+    ORDER BY CASE WHEN firstReceipt.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END,
+             firstReceipt.FirstReceiptAtUtc,PartialPriority,b.LotNo,b.HandlingUnitId;
+END;
+GO
+
 IF DATABASE_PRINCIPAL_ID(N'MES_Operator') IS NOT NULL
 BEGIN
     GRANT EXECUTE ON OBJECT::MES.usp_FVN_ComponentHU_Split TO MES_Operator;
     GRANT EXECUTE ON OBJECT::MES.usp_FVN_ComponentHU_Merge TO MES_Operator;
+    GRANT EXECUTE ON OBJECT::MES.usp_FVN_ComponentHU_ListIssueCandidates TO MES_Operator;
 END;
 GO
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='226')
