@@ -245,6 +245,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/193_MES_ComponentNgFlowContextAndAutoClose.sql" Link="193_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRepository.cs" Link="ComponentBomTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineNode.cs" Link="TraceTimelineNode.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/UI/TraceReportExporter.cs" Link="TraceReportExporter.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/QualityHistoryRepository.cs" Link="QualityHistoryRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineOrdering.cs" Link="Sut/TraceTimelineOrdering.cs" />
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/LotTraceTimelineBuilder.cs" Link="LotTraceTimelineBuilder.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLifecycleRepository.cs" Link="ComponentLotLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

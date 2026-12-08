@@ -427,7 +427,7 @@ namespace PCTP.Modules.BaoCao.UI
         }
 
         /// <summary>
-        /// Mỗi trang A4 là một ảnh timeline (ngắt theo node, không cắt thẻ). Ảnh được dựng trong CreateDetailArea
+        /// Mỗi trang A4 là một ảnh timeline kèm chi tiết từng node (ngắt theo node, không cắt thẻ). Ảnh được dựng trong CreateDetailArea
         /// để lấy đúng kích thước vùng in; bitmap được giữ trong 'keepAlive' tới khi in/xuất xong.
         /// </summary>
         private static Link CreateTimelineGraphicLink(PrintingSystem ps, IList<TraceTimelineNode> timeline, List<Bitmap> keepAlive)
@@ -441,7 +441,7 @@ namespace PCTP.Modules.BaoCao.UI
                 const int layoutWidth = 1100;
                 int layoutHeight = Math.Max(300, (int)(layoutWidth * h / w));
 
-                List<Bitmap> pages = TraceTimelineControl.RenderPages(timeline, layoutWidth, layoutHeight, true, 1.5F); // 1.5x ≈ 170 dpi; 2.5x làm mỗi trang ~20MB, timeline dài dễ hết bộ nhớ
+                List<Bitmap> pages = TraceTimelineControl.RenderPages(timeline, layoutWidth, layoutHeight, true, 1.5F, true); // includeDetail: mỗi node hiện đủ chi tiết như panel trên màn hình. 1.5x ≈ 170 dpi (~5MB/trang); 2.5x làm mỗi trang ~20MB, timeline dài dễ hết bộ nhớ
                 keepAlive.AddRange(pages);
 
                 float y = 0F;

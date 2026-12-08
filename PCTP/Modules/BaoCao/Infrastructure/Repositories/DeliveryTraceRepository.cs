@@ -30,16 +30,22 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private const string HondaHn = "HON DA - VIET NAM(NHA MAY HN)";
         private const string Yamaha = "YAMAHA - VIET NAM";
 
+        private readonly ISiteContext _site;
+
+        // Site của phiên làm việc: SqlRepositoryBase tự thêm @site cho mọi câu SQL có tham số @site (cùng cách StockHistoryRepository).
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public DeliveryTraceRepository()
             : this(new SQLPROVIDER())
         {
         }
 
-        public DeliveryTraceRepository(SQLPROVIDER sql)
+        public DeliveryTraceRepository(SQLPROVIDER sql, ISiteContext site = null)
             : base(
                 new PhieuSqlExecutor(sql ?? throw new ArgumentNullException("sql")),
                 new UnitOfWork(sql ?? throw new ArgumentNullException("sql")))
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public Task<IReadOnlyList<string>> GetItemCodesAsync(CancellationToken cancellationToken)
@@ -52,24 +58,28 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             const string sql = @"
 SELECT V.PartCode
 FROM (
-    SELECT LTRIM(RTRIM(P.MAHANG)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P
+    SELECT LTRIM(RTRIM(P.MAHANG)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P WHERE P.SiteCode = @site
     UNION
-    SELECT LTRIM(RTRIM(P.PartNo)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P
+    SELECT LTRIM(RTRIM(P.PartNo)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P WHERE P.SiteCode = @site
 ) V
 WHERE NULLIF(V.PartCode, '') IS NOT NULL
 ORDER BY V.PartCode";
 
-            // Chạy nền: truy vấn DISTINCT toàn bảng không được chặn UI thread (form từng bị treo lúc mở).
-            return Task.Run<IReadOnlyList<string>>(() => LoadStringList(sql, cancellationToken), cancellationToken);
+            // Đọc Site trên UI thread (ném SiteNotSelectedException / UnauthorizedAccessException ngay nếu chưa chọn / hết quyền),
+            // rồi truyền tường minh vào truy vấn nền. Truy vấn DISTINCT không được chặn UI thread (form từng bị treo lúc mở).
+            string site = _site.SiteCode;
+            var siteParam = new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site };
+            return Task.Run<IReadOnlyList<string>>(() => LoadStringList(sql, cancellationToken, siteParam), cancellationToken);
         }
 
         public Task<IReadOnlyList<string>> GetCustomersAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.Run<IReadOnlyList<string>>(() => LoadCustomers(cancellationToken), cancellationToken);
+            string site = _site.SiteCode;
+            return Task.Run<IReadOnlyList<string>>(() => LoadCustomers(site, cancellationToken), cancellationToken);
         }
 
-        private List<string> LoadCustomers(CancellationToken cancellationToken)
+        private List<string> LoadCustomers(string site, CancellationToken cancellationToken)
         {
             // Honda (hai nhà máy gộp một mục) và Yamaha luôn có; các khách hàng khác lấy từ NHAMAY có trên phiếu giao
             // để tra cứu theo khách không còn giới hạn ở hai khách này.
@@ -79,9 +89,11 @@ ORDER BY V.PartCode";
                 const string sql = @"
 SELECT DISTINCT LTRIM(RTRIM(P.NHAMAY)) AS NHAMAY
 FROM dbo.FVN_LUUPHIEUGIAOHANG P
-WHERE NULLIF(LTRIM(RTRIM(P.NHAMAY)), '') IS NOT NULL
+WHERE P.SiteCode = @site
+  AND NULLIF(LTRIM(RTRIM(P.NHAMAY)), '') IS NOT NULL
 ORDER BY LTRIM(RTRIM(P.NHAMAY))";
-                foreach (string name in LoadStringList(sql, cancellationToken))
+                foreach (string name in LoadStringList(sql, cancellationToken,
+                    new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site }))
                 {
                     if (string.Equals(name, HondaVp, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(name, HondaHn, StringComparison.OrdinalIgnoreCase) ||
@@ -91,6 +103,9 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
                 }
             }
             catch (OperationCanceledException) { throw; }
+            // Lỗi Site (chưa chọn / hết quyền) phải báo cho người dùng, không được nuốt thành danh sách mặc định.
+            catch (SiteNotSelectedException) { throw; }
+            catch (UnauthorizedAccessException) { throw; }
             catch (Exception) { /* giữ danh sách mặc định nếu không đọc được NHAMAY */ }
 
             return result;
@@ -355,7 +370,9 @@ LEFT JOIN dbo.LUUDOCQRCODE D
    )
 WHERE ";
 
+            // Chỉ lấy phiếu của Site đang làm việc (bảng có cột SiteCode); @site do SqlRepositoryBase tự thêm.
             string sql = sqlPrefix +
+                         "P.SiteCode = @site AND " +
                          string.Join(" AND ", where) +
                          @"
 ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
@@ -365,9 +382,10 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
 
         private List<string> LoadStringList(
             string sql,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            params SqlParameter[] parameters)
         {
-            DataTable table = LoadData(sql);
+            DataTable table = LoadData(sql, parameters);
             var result = new List<string>(table.Rows.Count);
 
             foreach (DataRow row in table.Rows)
