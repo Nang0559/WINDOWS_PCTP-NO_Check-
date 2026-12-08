@@ -26,6 +26,8 @@ namespace PCTP.Modules.BaoCao.UI
         public const float MaxZoom = 3.0F;
         private const float ZoomStep = 1.15F;
         private float _zoom = 1F;
+        // > 0: bố cục theo bề rộng cố định (dùng khi dựng bản in, không phụ thuộc kích thước control).
+        private int _layoutWidthOverride;
 
         private int RowHeight { get { return S(BaseRowHeight); } }
         private int CardHeight { get { return S(BaseCardHeight); } }
@@ -229,7 +231,7 @@ namespace PCTP.Modules.BaoCao.UI
             _centers.Clear();
             _cardOnRight.Clear();
 
-            int width = Math.Max(S(240), ClientSize.Width);
+            int width = Math.Max(S(240), _layoutWidthOverride > 0 ? _layoutWidthOverride : ClientSize.Width);
             bool narrow = width < NarrowWidth;
             int lineX = narrow ? S(34) : width / 2;
             int gap = S(34);
@@ -258,6 +260,58 @@ namespace PCTP.Modules.BaoCao.UI
 
             int total = _nodes.Count == 0 ? 0 : TopPadding * 2 + _nodes.Count * RowHeight;
             AutoScrollMinSize = new Size(0, total);
+        }
+
+        /// <summary>
+        /// Dựng timeline thành các ảnh trang (giữ nguyên bố cục: đường dọc, vòng tròn số, thẻ trái/phải, màu theo loại).
+        /// Ngắt trang theo ranh giới node nên không cắt đôi thẻ. Node nhóm BOM được mở rộng khi expandAll.
+        /// layoutWidth/pageLayoutHeight là kích thước trang theo toạ độ bố cục (zoom 100%); scale nhân độ phân giải ảnh.
+        /// Người gọi chịu trách nhiệm Dispose các Bitmap trả về.
+        /// </summary>
+        public static List<Bitmap> RenderPages(IList<TraceTimelineNode> nodes, int layoutWidth,
+            int pageLayoutHeight, bool expandAll, float scale)
+        {
+            var pages = new List<Bitmap>();
+            if (nodes == null || nodes.Count == 0) return pages;
+            layoutWidth = Math.Max(700, layoutWidth); // >= NarrowWidth để giữ bố cục hai phía
+            scale = Math.Max(1F, scale);
+
+            using (var c = new TraceTimelineControl())
+            {
+                c._layoutWidthOverride = layoutWidth;
+                c.SetNodes(nodes, string.Empty);
+                if (expandAll)
+                {
+                    c._collapsed.Clear();
+                    c.RebuildVisible();
+                }
+                c._selected = -1;
+                c.RecomputeLayout();
+
+                int rowH = c.RowHeight;
+                int count = c._nodes.Count;
+                if (count == 0) return pages;
+                int pad = c.TopPadding;
+                int rowsPerPage = Math.Max(1, (pageLayoutHeight - 2 * pad) / rowH);
+                int pageCount = (count + rowsPerPage - 1) / rowsPerPage;
+
+                for (int p = 0; p < pageCount; p++)
+                {
+                    int firstRowTop = pad + p * rowsPerPage * rowH;
+                    var bmp = new Bitmap((int)Math.Round(layoutWidth * scale), (int)Math.Round(pageLayoutHeight * scale));
+                    bmp.SetResolution(96F * scale, 96F * scale);
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.Clear(Color.White);
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.ScaleTransform(scale, scale);
+                        g.TranslateTransform(0, -(firstRowTop - pad));
+                        c.PaintNodes(g, firstRowTop, firstRowTop + rowsPerPage * rowH, false); // đúng các node của trang này
+                    }
+                    pages.Add(bmp);
+                }
+            }
+            return pages;
         }
 
         public static Color KindColor(TraceNodeKind kind)
@@ -292,15 +346,37 @@ namespace PCTP.Modules.BaoCao.UI
 
             g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
 
+            PaintNodes(g, -AutoScrollPosition.Y, -AutoScrollPosition.Y + ClientSize.Height, true);
+
+            // Nhãn zoom (cố định góc phải dưới, không cuộn theo nội dung).
+            g.ResetTransform();
+            if (Math.Abs(_zoom - 1F) > 0.001F)
+            {
+                string label = "Zoom " + Math.Round(_zoom * 100) + "%  (Ctrl+0: đặt lại)";
+                using (var font = new Font("Segoe UI", 8F, FontStyle.Regular))
+                {
+                    int w = TextWidth(g, label, font) + 12;
+                    var box = new Rectangle(ClientSize.Width - w - 6, ClientSize.Height - 24, w, 18);
+                    using (var bg = new SolidBrush(Color.FromArgb(200, 40, 48, 60)))
+                        g.FillRectangle(bg, box);
+                    DrawText(g, label, font, box, Color.White, StringAlignment.Center, StringAlignment.Center, false);
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// Vẽ đường nối + thẻ + vòng tròn trong dải [viewTop, viewBottom] (toạ độ bố cục, đã nhân zoom).
+        /// Dùng chung cho màn hình (OnPaint) và bản in/PDF (RenderPages) để hai nơi luôn giống nhau.
+        /// </summary>
+        private void PaintNodes(Graphics g, int viewTop, int viewBottom, bool showSelection)
+        {
             // Đường dọc nối các node.
             if (_centers.Count > 1)
             {
                 using (var pen = new Pen(Color.FromArgb(176, 184, 196), 3F * _zoom))
                     g.DrawLine(pen, _centers[0], _centers[_centers.Count - 1]);
             }
-
-            int viewTop = -AutoScrollPosition.Y;
-            int viewBottom = viewTop + ClientSize.Height;
 
             for (int i = 0; i < _nodes.Count; i++)
             {
@@ -310,7 +386,7 @@ namespace PCTP.Modules.BaoCao.UI
                 TraceTimelineNode node = _nodes[i];
                 Color color = KindColor(node.Kind);
                 Point c = _centers[i];
-                bool selected = i == _selected;
+                bool selected = showSelection && i == _selected;
                 bool onRight = _cardOnRight[i];
 
                 // Nét đứt nối vòng tròn -> thẻ.
@@ -341,23 +417,7 @@ namespace PCTP.Modules.BaoCao.UI
                 DrawText(g, (i + 1).ToString(), _numberFont, circle, color,
                     StringAlignment.Center, StringAlignment.Center, false);
             }
-
-            // Nhãn zoom (cố định góc phải dưới, không cuộn theo nội dung).
-            g.ResetTransform();
-            if (Math.Abs(_zoom - 1F) > 0.001F)
-            {
-                string label = "Zoom " + Math.Round(_zoom * 100) + "%  (Ctrl+0: đặt lại)";
-                using (var font = new Font("Segoe UI", 8F, FontStyle.Regular))
-                {
-                    int w = TextWidth(g, label, font) + 12;
-                    var box = new Rectangle(ClientSize.Width - w - 6, ClientSize.Height - 24, w, 18);
-                    using (var bg = new SolidBrush(Color.FromArgb(200, 40, 48, 60)))
-                        g.FillRectangle(bg, box);
-                    DrawText(g, label, font, box, Color.White, StringAlignment.Center, StringAlignment.Center, false);
-                }
-            }
         }
-
 
         // Graphics.DrawString (không dùng TextRenderer) vì TextRenderer bỏ qua TranslateTransform:
         // chữ bị lệch khỏi thẻ/vòng tròn và mất khi cuộn.

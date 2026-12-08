@@ -48,23 +48,42 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            const string sql = @"
-            SELECT DISTINCT ItemCode
-            FROM dbo.FVN_StockHistory
-            WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
-            ORDER BY ItemCode";
+            // Nguồn gợi ý = lịch sử + tồn theo slot + danh mục Inventory Part của site. Trước đây chỉ lấy DISTINCT
+            // từ FVN_StockHistory nên site chưa có lịch sử (hoặc mã chưa từng giao dịch) thì lookup trống.
+            const string fullSql = @"
+SELECT ItemCode FROM dbo.FVN_StockHistory WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
+UNION
+SELECT ItemCode FROM dbo.FVN_SlotLot WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
+UNION
+SELECT PartNo FROM IFS.FVN_InventoryPart WHERE SiteCode = @SiteCode AND PartNo IS NOT NULL
+ORDER BY 1";
 
-            var table = LoadData(sql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            const string historyOnlySql = @"
+SELECT DISTINCT ItemCode
+FROM dbo.FVN_StockHistory
+WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
+ORDER BY ItemCode";
+
+            DataTable table;
+            try
+            {
+                table = LoadData(fullSql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            }
+            catch (SqlException)
+            {
+                // Schema khác (thiếu IFS.FVN_InventoryPart / FVN_SlotLot): quay về nguồn cũ thay vì để lookup trống.
+                table = LoadData(historyOnlySql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            }
+
             var result = new List<string>(table.Rows.Count);
-
             foreach (DataRow row in table.Rows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (row[0] == DBNull.Value)
                     continue;
 
-                var value = Convert.ToString(row[0]);
-                if (!string.IsNullOrWhiteSpace(value))
+                var value = Convert.ToString(row[0]).Trim();
+                if (value.Length > 0)
                     result.Add(value);
             }
 
