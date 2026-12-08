@@ -1016,7 +1016,7 @@ namespace PCTP.Modules.XuLyHangLoi
             if (view.FocusedColumn.FieldName == nameof(PhieuTraHangCT.LotNo))
             {
                 string lotValue = Convert.ToString(e.Value)?.Trim();
-                if (!string.IsNullOrEmpty(lotValue) && lotValue.IndexOf(',', StringComparison.Ordinal) >= 0)
+                if (!string.IsNullOrEmpty(lotValue) && lotValue.IndexOf(",", StringComparison.Ordinal) >= 0)
                 {
                     e.Valid = false;
                     e.ErrorText = "Mỗi dòng chỉ được chứa một LOT. Hãy tách LOT thành nhiều dòng, không nhập chuỗi LOT có dấu phẩy.";
