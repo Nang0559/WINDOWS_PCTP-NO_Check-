@@ -111,8 +111,12 @@ namespace PCTP.QC.Tests
             string migration = Source("225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql");
             Assert.Contains("x.PartNo = t.ToPartNo", migration);
             Assert.Contains("UPPER(LTRIM(RTRIM(x.LotNo))) = UPPER(LTRIM(RTRIM(t.ToLotNo)))", migration);
-            Assert.DoesNotContain("LEFT(x.LotNo, 13)", migration);
-            Assert.DoesNotContain("LEFT(t.ToLotNo, 13)", migration);
+            string oldLotPrefix = "LEFT(" +
+                                  "x.LotNo, 13)";
+            string oldFinishedLotPrefix = "LEFT(" +
+                                          "t.ToLotNo, 13)";
+            Assert.DoesNotContain(oldLotPrefix, migration);
+            Assert.DoesNotContain(oldFinishedLotPrefix, migration);
         }
 
         [Fact]
