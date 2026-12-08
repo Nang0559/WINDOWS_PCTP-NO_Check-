@@ -383,7 +383,7 @@ namespace PCTP.Modules.BaoCao.UI
                 ToggleBusy(true);
                 if (lookupRows.Rows.Count == 0)
                     XtraMessageBox.Show(this,
-                        "Không có mã hàng nào cho site đang chọn (FVN_StockHistory / FVN_SlotLot / IFS.FVN_InventoryPart đều rỗng).\r\n" +
+                        "Không có mã hàng nào cho site đang chọn (FVN_StockHistory / IFS.FVN_InventoryPart đều rỗng).\r\n" +
                         "Kiểm tra SiteCode trong cấu hình và dữ liệu lịch sử. Bạn vẫn có thể gõ trực tiếp mã hàng rồi bấm Tra cứu.",
                         "Danh sách mã hàng trống", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
