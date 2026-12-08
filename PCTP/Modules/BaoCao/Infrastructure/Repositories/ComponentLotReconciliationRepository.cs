@@ -331,7 +331,7 @@ WHERE a.SiteCode = @Site AND p.Nguon = 2 AND p.Status <> 900 AND q.ConfirmedAt I
                     LotReconciliation rec = into[key];
 
                     HashSet<long> set;
-                    bool resolved = IsResolved(ids, hasLotId, key, out set);
+                    bool resolved = IsResolved(ids, hasLotId, w.Key, key, out set);
                     if (resolved && rowLotId.HasValue)
                     {
                         if (!set.Contains(rowLotId.Value)) continue;
