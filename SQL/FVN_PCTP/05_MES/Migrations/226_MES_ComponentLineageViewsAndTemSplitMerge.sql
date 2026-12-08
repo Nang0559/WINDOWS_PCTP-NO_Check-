@@ -395,9 +395,17 @@ BEGIN
         BEGIN TRANSACTION;
         DECLARE @ExistingId bigint;
         SELECT @ExistingId=SplitMergeId FROM MES.FVN_HandlingUnitSplitMerge WITH(UPDLOCK,HOLDLOCK)
-        WHERE IdempotencyKey=@IdempotencyKey;
+        WHERE IdempotencyKey=@IdempotencyKey AND OperationType='SPLIT';
         IF @ExistingId IS NOT NULL
         BEGIN
+            IF NOT EXISTS
+            (
+                SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l
+                JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
+                WHERE l.SplitMergeId=@ExistingId AND l.LineRole='SOURCE'
+                  AND h.QrPayload=@SourceQrPayload AND l.Quantity=@SplitQty
+            )
+                THROW 61228, 'Split idempotency key was reused with a different source QR or quantity.', 1;
             COMMIT TRANSACTION;
             SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
                    l.Quantity AS SplitQty,@ExistingId AS SplitMergeId
@@ -406,6 +414,8 @@ BEGIN
             WHERE l.SplitMergeId=@ExistingId AND l.LineRole='TARGET';
             RETURN;
         END;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMerge WHERE IdempotencyKey=@IdempotencyKey)
+            THROW 61229, 'Split idempotency key belongs to another operation type.', 1;
 
         DECLARE @Lock int,@Resource nvarchar(255)=N'FVN_HU_SPLITMERGE:'+@SourceQrPayload;
         EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
@@ -523,9 +533,17 @@ BEGIN
         BEGIN TRANSACTION;
         DECLARE @ExistingId bigint;
         SELECT @ExistingId=SplitMergeId FROM MES.FVN_HandlingUnitSplitMerge WITH(UPDLOCK,HOLDLOCK)
-        WHERE IdempotencyKey=@IdempotencyKey;
+        WHERE IdempotencyKey=@IdempotencyKey AND OperationType='MERGE';
         IF @ExistingId IS NOT NULL
         BEGIN
+            IF (SELECT COUNT(*) FROM @Qr)<>
+               (SELECT COUNT(*) FROM MES.FVN_HandlingUnitSplitMergeLine WHERE SplitMergeId=@ExistingId AND LineRole='SOURCE')
+               OR EXISTS(SELECT 1 FROM @Qr q WHERE NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
+                    WHERE l.SplitMergeId=@ExistingId AND l.LineRole='SOURCE' AND h.QrPayload=q.QrPayload))
+               OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMergeLine l JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
+                   WHERE l.SplitMergeId=@ExistingId AND l.LineRole='SOURCE' AND NOT EXISTS(SELECT 1 FROM @Qr q WHERE q.QrPayload=h.QrPayload))
+                THROW 61230, 'Merge idempotency key was reused with a different source QR set.', 1;
             COMMIT TRANSACTION;
             SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
                    l.Quantity AS MergedQty,@ExistingId AS SplitMergeId
@@ -534,6 +552,8 @@ BEGIN
             WHERE l.SplitMergeId=@ExistingId AND l.LineRole='TARGET';
             RETURN;
         END;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMerge WHERE IdempotencyKey=@IdempotencyKey)
+            THROW 61231, 'Merge idempotency key belongs to another operation type.', 1;
 
         CREATE TABLE #Source
         (
