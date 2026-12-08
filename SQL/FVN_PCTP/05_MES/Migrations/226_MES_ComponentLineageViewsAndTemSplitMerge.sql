@@ -457,6 +457,7 @@ BEGIN
         IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
         SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
         WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
+           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE QrPayload=@TargetQr)
         BEGIN
             SET @NextTemNo+=1;
             SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
