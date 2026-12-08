@@ -220,6 +220,30 @@ OUTER APPLY
 ) x;
 GO
 
+/* The original 186/196 post proc checked content.PackedQty and ignored carton split/merge outs.
+   Rebind its physical cap to EffectivePackedQty so a split source cannot issue more than its remainder. */
+DECLARE @huPostDef nvarchar(max),@huPostNew nvarchar(max),@huPostAt int;
+SET @huPostDef=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit'));
+IF @huPostDef IS NULL THROW 61217,'usp_FVN_ComponentIssue_PostHandlingUnit is missing.',1;
+IF CHARINDEX(N'@PackedQty=c.PackedQty',@huPostDef)>0
+BEGIN
+    SET @huPostNew=REPLACE(@huPostDef,N'@PackedQty=c.PackedQty',N'@PackedQty=b.EffectivePackedQty');
+    SET @huPostNew=REPLACE(@huPostNew,
+        N'JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId',
+        N'JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+     JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId');
+    IF CHARINDEX(N'@PackedQty=b.EffectivePackedQty',@huPostNew)=0
+       OR CHARINDEX(N'vw_FVN_HandlingUnitWipBalance b',@huPostNew)=0
+        THROW 61218,'PostHandlingUnit definition did not match the expected split-balance anchors.',1;
+    SET @huPostAt=CHARINDEX(N'CREATE',@huPostNew);
+    IF @huPostAt=0 THROW 61219,'Cannot locate CREATE in PostHandlingUnit definition.',1;
+    SET @huPostNew=STUFF(@huPostNew,@huPostAt,6,N'ALTER');
+    EXEC(@huPostNew);
+END
+ELSE IF CHARINDEX(N'@PackedQty=b.EffectivePackedQty',@huPostDef)=0
+    THROW 61219,'PostHandlingUnit is not using the expected effective carton quantity.',1;
+GO
+
 /* ==================== 3. Non-cross-joined ticket-level replacement lots ==================== */
 IF OBJECT_ID(N'MES.vw_FVN_LotReplacementTicketLot', N'V') IS NOT NULL DROP VIEW MES.vw_FVN_LotReplacementTicketLot;
 GO
