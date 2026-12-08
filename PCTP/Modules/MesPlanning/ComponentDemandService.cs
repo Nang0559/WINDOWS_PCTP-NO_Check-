@@ -24,16 +24,16 @@ namespace PCTP.Modules.MesPlanning
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
             if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
-               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
+               !WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))
+                throw new ArgumentException("Site và QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") là bắt buộc.");
             return _repo.GetHandlingUnitForIssue(site.Trim(),qrPayload.Trim());
         }
         public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
             if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120 ||
-               !qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Site và QR thùng FVN-HU là bắt buộc.");
+               !WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))
+                throw new ArgumentException("Site và QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") là bắt buộc.");
             return _repo.GetHandlingUnitMaterialBalance(site.Trim(),qrPayload.Trim());
         }
         public DataTable PrintHandoverSlip(string site,string issueNo)
@@ -51,8 +51,8 @@ namespace PCTP.Modules.MesPlanning
                string.IsNullOrWhiteSpace(qrPayload)||qrPayload.Length>120||from<=0||to<=0||from==to||
                qty<=0||string.IsNullOrWhiteSpace(user))
                 throw new ArgumentException("Thông tin xuất thùng linh kiện chưa đầy đủ hoặc không hợp lệ.");
-            if(!qrPayload.StartsWith("FVN-HU:",StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Chỉ chấp nhận QR định danh thùng FVN-HU.");
+            if(!WarehouseVoucherRules.IsHandlingUnitQr(qrPayload))
+                throw new ArgumentException("Chỉ chấp nhận QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
             if(string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Length>180)
                 throw new ArgumentException("IdempotencyKey không hợp lệ.");
             return _repo.PostIssueHandlingUnit(site.Trim(),no.Trim(),line,qrPayload.Trim(),from,to,qty,user.Trim(),idempotencyKey.Trim());

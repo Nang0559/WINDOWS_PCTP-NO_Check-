@@ -70,12 +70,20 @@ namespace PCTP.Modules.MesPlanning
             return string.Equals(type, ReturnToPart, StringComparison.OrdinalIgnoreCase) ? "PART" : "WIP";
         }
 
+        /// <summary>
+        /// QR định danh thùng linh kiện được kho/sản xuất chấp nhận: <c>FVN-HU:&lt;uid&gt;</c> (thùng đóng tay) hoặc tem nhập hàng
+        /// <c>FVN1|LOT|TEM</c> (tem cũ <c>FVN1|LOT</c>) — mỗi tem nhận hàng là một thùng đã niêm phong có QR đúng bằng QR in trên tem
+        /// (migration 224). SQL vẫn là nơi cưỡng chế cuối cùng: QR phải trùng chính xác QrPayload của một thùng SEALED.
+        /// </summary>
         public static bool IsHandlingUnitQr(string raw)
         {
             string text = (raw ?? string.Empty).Trim();
-            return text.Length > QrPrefix.Length && text.Length <= MaxQrLength
-                && text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase);
+            if (text.Length == 0 || text.Length > MaxQrLength) return false;
+            if (text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase)) return text.Length > QrPrefix.Length;
+            return PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.TryParse(text, true, out _, out _, out _);
         }
+
+        public const string QrFormatHint = "FVN-HU:... hoặc tem nhập hàng FVN1|LOT|TEM";
 
         /// <summary>
         /// Số lượng ghi cho một lần quét thùng: tối đa = min(còn thiếu của dòng, còn lại của thùng).

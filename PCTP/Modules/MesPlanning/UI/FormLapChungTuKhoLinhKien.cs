@@ -550,7 +550,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 RequirePost();
                 if (_voucherId <= 0) throw new InvalidOperationException("Tạo chứng từ trước khi quét thùng.");
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(raw))
-                    throw new InvalidOperationException("QR không hợp lệ. Kho phải quét mã định danh thùng FVN-HU, không quét LOT rời.");
+                    throw new InvalidOperationException("QR không hợp lệ. Kho phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + "), không quét LOT rời.");
                 if (_slot.EditValue == null || _slot.EditValue == DBNull.Value)
                     throw new InvalidOperationException("Chọn Slot đích " + WarehouseVoucherRules.TargetArea(_voucherType) + " trước khi quét.");
                 int toSlot = Convert.ToInt32(_slot.EditValue);

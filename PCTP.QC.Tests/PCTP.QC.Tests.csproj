@@ -35,6 +35,12 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeControlTower.cs" Link="FormMesStocktakeControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesStocktakeFlowConsole.cs" Link="FormMesStocktakeFlowConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesStocktakeFlowMapControl.cs" Link="MesStocktakeFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/224_MES_ComponentTemHandlingUnit.sql" Link="224_MES_ComponentTemHandlingUnit.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/224_ROLLBACK.sql" Link="224_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ComponentDemandService.cs" Link="ComponentDemandService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionService.cs" Link="ProductionExecutionService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/Documents/ComponentDemandIssueInputProvider.cs" Link="ComponentDemandIssueInputProvider.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="FormChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/196_MES_WarehouseComponentVoucher.sql" Link="196_MES_WarehouseComponentVoucher.sql" CopyToOutputDirectory="PreserveNewest" />

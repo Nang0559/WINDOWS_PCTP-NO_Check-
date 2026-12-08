@@ -14,8 +14,15 @@ public sealed class WarehouseVoucherRulesTests
     [Theory]
     [InlineData("FVN-HU:ABC123", true)]
     [InlineData("fvn-hu:abc", true)]
-    [InlineData("FVN1|LOT-001", false)]
+    [InlineData("FVN1|261208A001SA00JS|15", true)]   // tem nhập hàng = QR thùng (migration 224)
+    [InlineData("fvn1|261208A001SA00JS|1", true)]
+    [InlineData("FVN1|LOT-001", true)]                // tem cũ không mang số tem
+    [InlineData("FVN1|261208A001SA00JS|0", false)]
+    [InlineData("FVN1|261208A001SA00JS|x", false)]
+    [InlineData("FVN1|A|1|2", false)]
+    [InlineData("FVN1|", false)]
     [InlineData("LOT-001", false)]
+    [InlineData("261208A001SA00JS", false)]           // LOT trần vẫn bị từ chối
     [InlineData("FVN-HU:", false)]
     [InlineData("", false)]
     public void Only_exact_carton_qr_is_accepted(string raw, bool expected) =>

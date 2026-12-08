@@ -119,7 +119,7 @@ namespace PCTP.Modules.MesPlanning.Documents
 
                 _issueNo.Text = "WIP-" + productionPlanLineId.ToString("D10");
                 _issueNo.Properties.ReadOnly = true;
-                _qr.Properties.NullValuePrompt = "Quét mã QR FVN-HU trên thùng...";
+                _qr.Properties.NullValuePrompt = "Quét QR thùng hoặc tem FVN1|LOT|TEM...";
                 _qr.Properties.NullValuePromptShowForEmptyValue = true;
                 _qr.KeyDown += (s, e) =>
                 {
@@ -201,8 +201,8 @@ namespace PCTP.Modules.MesPlanning.Documents
                 try
                 {
                     string qr = (_qr.Text ?? string.Empty).Trim();
-                    if (!qr.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("QR không đúng định dạng định danh thùng FVN-HU.");
+                    if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
+                        throw new InvalidOperationException("QR không đúng định dạng QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
                     DataTable data = _service.GetHandlingUnitForIssue(_site, qr);
                     if (data == null || data.Rows.Count == 0)
                         throw new InvalidOperationException("Không tìm thấy thùng còn tồn khả dụng tại 20-PART.");

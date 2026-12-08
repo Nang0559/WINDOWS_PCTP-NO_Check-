@@ -639,7 +639,7 @@ namespace PCTP.Modules.MesPlanning.UI
             return null;
         }
 
-        /// <summary>Scan exact FVN-HU carton QR. One row is queued per carton, while the issue slip remains stable for the production plan line.</summary>
+        /// <summary>Scan exact carton QR (FVN-HU or received-tem FVN1|LOT|TEM). One row is queued per carton, while the issue slip remains stable for the production plan line.</summary>
         private void ScanLot()
         {
             string raw = (_scan.Text ?? string.Empty).Trim();
@@ -648,8 +648,8 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 if (_posting) { ScanFail("Đang xuất hàng chờ, chờ xong rồi quét tiếp."); return; }
-                if (!raw.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase) || raw.Length > 120)
-                    throw new InvalidOperationException("QR không hợp lệ. Kho phải quét mã định danh thùng FVN-HU, không quét LOT rời.");
+                if (!WarehouseVoucherRules.IsHandlingUnitQr(raw))
+                    throw new InvalidOperationException("QR không hợp lệ. Kho phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + "), không quét LOT rời.");
 
                 int duplicate = QueuedSeqOfHandlingUnit(raw);
                 if (duplicate > 0) { ScanFail("Thùng này đã nằm trong hàng chờ tại dòng #" + duplicate + "."); return; }

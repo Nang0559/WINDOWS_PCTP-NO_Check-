@@ -114,8 +114,8 @@ namespace PCTP.Modules.MesPlanning
             if (orderMaterialId <= 0 || productionLotId <= 0 || fromSlotId <= 0 || quantity <= 0 ||
                 string.IsNullOrWhiteSpace(actor))
                 throw new ArgumentException("Thông tin tiêu hao thùng linh kiện không hợp lệ.");
-            if (!qr.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase) || qr.Length > 120)
-                throw new ArgumentException("Sản xuất phải quét QR định danh thùng FVN-HU để ghi nhận tiêu hao theo từng thùng.");
+            if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
+                throw new ArgumentException("Sản xuất phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") để ghi nhận tiêu hao theo từng thùng.");
             if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 180)
                 throw new ArgumentException("IdempotencyKey tiêu hao không hợp lệ.");
             return _repository.ConsumeMaterialByQr(orderMaterialId, productionLotId, qr,
