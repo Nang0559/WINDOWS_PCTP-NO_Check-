@@ -177,6 +177,8 @@ namespace PCTP.Modules.MesBom
 
             _whereUsedTab = BuildWhereUsedTab();
             _tabs.TabPages.Add(_whereUsedTab);
+            _tabs.SelectedIndexChanged += (s, e) => OnTabChanged();
+            BuildWhereUsedContextMenus();
 
             var revisions = new TabPage("Revisions");
             _revisionInfo.Dock = DockStyle.Fill;
@@ -194,7 +196,7 @@ namespace PCTP.Modules.MesBom
             root.Controls.Add(split, 0, 1);
 
             var footer = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray,
-                Text = "Nguồn: FVN_PCTP / IFS snapshot  •  Read-only  •  Không ghi ngược về Oracle IFS" };
+                Text = "Nguồn: FVN_PCTP / IFS snapshot  •  Read-only  •  Không ghi ngược về Oracle IFS  •  Chuột phải vào part (cây / linh kiện) → Where-Used" };
             root.Controls.Add(footer, 0, 2);
         }
 
@@ -397,6 +399,71 @@ ORDER BY c.LineSequence,c.LineItemNo;";
         // Where-Used (reverse BOM): from any part -> every structure that uses it
         // ------------------------------------------------------------------
 
+        private bool _autoLoadingWhereUsed;
+
+        /// <summary>Opening the Where-Used tab for the first time runs it for the Part currently selected in the filter.</summary>
+        private void OnTabChanged()
+        {
+            if (_autoLoadingWhereUsed || _tabs.SelectedTab != _whereUsedTab || _whereUsedTable != null) return;
+            string part = _partSiteLookup.SelectedPartNo;
+            string site = _partSiteLookup.SelectedSiteCode;
+            if (part.Length == 0 || site.Length == 0) return;
+            _autoLoadingWhereUsed = true;
+            try { LoadWhereUsed(site, part); }
+            finally { _autoLoadingWhereUsed = false; }
+        }
+
+        private void BuildWhereUsedContextMenus()
+        {
+            // Right-click a node of the structure tree.
+            var treeMenu = new ContextMenuStrip();
+            var treeItem = new ToolStripMenuItem("Where-Used: part này đang được dùng ở đâu?");
+            treeItem.Click += (s, e) =>
+            {
+                WhereUsedTag tag = TagOfNode(_tree.SelectedNode);
+                if (tag != null) LoadWhereUsed(tag.Site, tag.Part);
+            };
+            treeMenu.Items.Add(treeItem);
+            _tree.ContextMenuStrip = treeMenu;
+            _tree.NodeMouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node;
+            };
+
+            // Right-click a component row of the structure grid.
+            var gridMenu = new ContextMenuStrip();
+            var gridItem = new ToolStripMenuItem("Where-Used của linh kiện này");
+            gridItem.Click += (s, e) =>
+            {
+                DataGridViewRow current = _components.CurrentRow;
+                DataRowView view = current == null ? null : current.DataBoundItem as DataRowView;
+                if (view == null) return;
+                WhereUsedTag owner = TagOfNode(_tree.SelectedNode);
+                string site = owner != null ? owner.Site : _partSiteLookup.SelectedSiteCode;
+                LoadWhereUsed(site, Convert.ToString(view["ComponentPartNo"]));
+            };
+            gridMenu.Items.Add(gridItem);
+            _components.ContextMenuStrip = gridMenu;
+            _components.CellMouseDown += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+                _components.ClearSelection();
+                _components.Rows[e.RowIndex].Selected = true;
+                _components.CurrentCell = _components.Rows[e.RowIndex].Cells[Math.Max(0, e.ColumnIndex)];
+            };
+        }
+
+        private static WhereUsedTag TagOfNode(TreeNode node)
+        {
+            if (node == null) return null;
+            var wu = node.Tag as WhereUsedTag;
+            if (wu != null) return wu;
+            var bom = node.Tag as BomNode;
+            if (bom != null && !string.IsNullOrEmpty(bom.PartNo) && !string.IsNullOrEmpty(bom.SiteCode))
+                return new WhereUsedTag { Site = bom.SiteCode, Part = bom.PartNo };
+            return null;
+        }
+
         private TabPage BuildWhereUsedTab()
         {
             var page = new TabPage("Where-Used");
@@ -420,6 +487,9 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                 ForeColor = Color.DimGray,
                 Padding = new Padding(16, 3, 0, 0)
             };
+            var lookupButton = new Button { Text = "Where-Used cho Part đang chọn ở trên", AutoSize = true, Height = 24 };
+            lookupButton.Click += (s, e) => LoadWhereUsed();
+            toolbar.Controls.Add(lookupButton);
             toolbar.Controls.Add(_topOnly);
             toolbar.Controls.Add(hint);
 
@@ -518,6 +588,18 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            LoadWhereUsed(site, part);
+        }
+
+        /// <summary>Core Where-Used: independent from the Site/Part lookup so it can run for any tree node or grid row.</summary>
+        private void LoadWhereUsed(string site, string part)
+        {
+            if (string.IsNullOrWhiteSpace(_connectionString))
+            {
+                MessageBox.Show("Thiếu connection string FVN_PCTP.", "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(site) || string.IsNullOrWhiteSpace(part)) return;
 
             Cursor previous = Cursor.Current;
             try
