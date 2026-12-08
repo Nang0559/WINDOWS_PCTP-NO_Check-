@@ -37,6 +37,18 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public int DefectLinesByMaterialLotId;
         /// <summary>Số dòng LOT bị ảnh hưởng khớp theo chuỗi LOT (chưa có MaterialLotId).</summary>
         public int DefectLinesByLotText;
+
+        /// <summary>Tổng số dòng đối soát được liên kết chắc chắn bằng khóa MaterialLotId (trả hàng + QC).</summary>
+        public int LinkedByMaterialLotId
+        {
+            get { return ReturnLinesByMaterialLotId + DefectLinesByMaterialLotId; }
+        }
+
+        /// <summary>Tổng số dòng chỉ khớp chuỗi LOT, không phải liên kết MaterialLotId.</summary>
+        public int LinkedByLotText
+        {
+            get { return ReturnLinesByLotText + DefectLinesByLotText; }
+        }
     }
 
     public interface IComponentLotReconciliationQuery
