@@ -125,6 +125,46 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
+        public DataTable GetHandlingUnitIssueCandidates(string site,string partNo)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_ListIssueCandidates",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@PartNo",SqlDbType.NVarChar,100).Value=partNo;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable SplitHandlingUnit(string site,string sourceQr,decimal splitQty,string reason,string user,string idempotencyKey)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Split",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@SourceQrPayload",SqlDbType.NVarChar,120).Value=sourceQr;
+                var qty=cmd.Parameters.Add("@SplitQty",SqlDbType.Decimal); qty.Precision=19; qty.Scale=6; qty.Value=splitQty;
+                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
+                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable MergeHandlingUnits(string site,System.Collections.Generic.IList<string> sourceQrs,string reason,string user,string idempotencyKey)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Merge",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@SourceQrList",SqlDbType.NVarChar,-1).Value=string.Join(";",sourceQrs);
+                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
+                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
             using(var cn=new SqlConnection(_cs))
