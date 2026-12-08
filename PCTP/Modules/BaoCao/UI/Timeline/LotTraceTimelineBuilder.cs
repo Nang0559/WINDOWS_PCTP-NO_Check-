@@ -652,10 +652,18 @@ namespace PCTP.Modules.BaoCao.UI
                         if (!emitted.Add(lot.ComponentLotId)) continue;
                         foreach (ComponentLotEventRow e in byLot[lot.ComponentLotId])
                         {
+                            DateTime eventSortTime = TraceTimelineOrdering.ComponentSortTime(e.EventTime, prodTime);
+                            if (string.Equals(e.LifecycleEventType, "COMPONENT_NG_AFTER_CONSUME", StringComparison.OrdinalIgnoreCase))
+                            {
+                                members.Add(TraceTimelineNode.ForComponentNgAfterConsume(finishedLot, t.SiteCode, lot, e, eventSortTime));
+                                eventCount++;
+                                continue;
+                            }
+
                             string cls = TraceTimelineOrdering.ClassifyComponentMovement(e.MovementType, e.ReferenceType, e.FromStockState);
                             if (cls == TraceTimelineOrdering.MoveSkip) continue;
                             members.Add(TraceTimelineNode.ForComponentEvent(finishedLot, t.SiteCode, lot, e, cls,
-                                TraceTimelineOrdering.ComponentSortTime(e.EventTime, prodTime), qr, customer, document));
+                                eventSortTime, qr, customer, document));
                             eventCount++;
                         }
                     }
