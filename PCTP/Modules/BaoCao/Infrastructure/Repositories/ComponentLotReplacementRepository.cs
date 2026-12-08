@@ -14,6 +14,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     {
         public string SiteCode { get; set; }
         public long ReturnTicketId { get; set; }
+        public int? ReturnLineId { get; set; }
+        public string LinkScope { get; set; }
         public string PartNo { get; set; }
         public List<long> OriginalMaterialLotIds { get; set; }
         public List<string> OriginalLotNos { get; set; }
@@ -79,20 +81,20 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 string sql = @"
 ;WITH Tickets AS
 (
-    SELECT DISTINCT v.SiteCode, v.ReturnTicketId, v.PartNo
+    SELECT DISTINCT v.SiteCode, v.ReturnTicketId, v.ReturnLineId, v.LinkScope, v.PartNo
     FROM MES.vw_FVN_LotReplacementTicketLot v
     WHERE v.SiteCode = @Site AND v.MaterialLotId IN (" + names + @")
 )
-SELECT v.SiteCode,v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId,v.LotNo,v.Quantity,
+SELECT v.SiteCode,v.ReturnTicketId,v.ReturnLineId,v.LinkScope,v.PartNo,v.LinkRole,v.MaterialLotId,v.LotNo,v.Quantity,
        v.NgayGiao,v.DinhDanhPhieuGiao
 FROM MES.vw_FVN_LotReplacementTicketLot v
-JOIN Tickets t ON t.SiteCode=v.SiteCode AND t.ReturnTicketId=v.ReturnTicketId AND t.PartNo=v.PartNo
-ORDER BY v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId;";
+JOIN Tickets t ON t.SiteCode=v.SiteCode AND t.ReturnTicketId=v.ReturnTicketId AND t.PartNo=v.PartNo\n AND t.LinkScope=v.LinkScope AND ((t.ReturnLineId IS NULL AND v.ReturnLineId IS NULL) OR t.ReturnLineId=v.ReturnLineId)
+ORDER BY v.ReturnTicketId,v.PartNo,v.LinkScope,v.ReturnLineId,v.LinkRole,v.MaterialLotId;";
                 DataTable table = LoadData(sql, ps.ToArray());
                 var groups = new Dictionary<string, List<DataRow>>(StringComparer.OrdinalIgnoreCase);
                 foreach (DataRow row in table.Rows)
                 {
-                    string key = Convert.ToInt64(row["ReturnTicketId"]).ToString() + "|" + Convert.ToString(row["PartNo"]).Trim();
+                    string key = Convert.ToInt64(row["ReturnTicketId"]).ToString() + "|" + Convert.ToString(row["PartNo"]).Trim() + "|" + Convert.ToString(row["LinkScope"]).Trim() + "|" + (row.IsNull("ReturnLineId") ? "TICKET" : Convert.ToInt32(row["ReturnLineId"]).ToString());
                     List<DataRow> rowsForTicket;
                     if (!groups.TryGetValue(key, out rowsForTicket))
                         groups[key] = rowsForTicket = new List<DataRow>();
@@ -116,6 +118,8 @@ ORDER BY v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId;";
                     {
                         SiteCode = Convert.ToString(first["SiteCode"]).Trim(),
                         ReturnTicketId = Convert.ToInt64(first["ReturnTicketId"]),
+                        ReturnLineId = first.IsNull("ReturnLineId") ? (int?)null : Convert.ToInt32(first["ReturnLineId"]),
+                        LinkScope = Convert.ToString(first["LinkScope"]).Trim(),
                         PartNo = Convert.ToString(first["PartNo"]).Trim(),
                         OriginalMaterialLotIds = originals.Select(x => x.Id).ToList(),
                         OriginalLotNos = originals.Select(x => x.Lot).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
@@ -130,7 +134,7 @@ ORDER BY v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId;";
                 }
             }
             return Task.FromResult<IReadOnlyList<ComponentLotReplacementLink>>(result
-                .GroupBy(x => x.SiteCode + "|" + x.ReturnTicketId + "|" + x.PartNo, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(x => x.SiteCode + "|" + x.ReturnTicketId + "|" + x.PartNo + "|" + x.LinkScope + "|" + (x.ReturnLineId.HasValue ? x.ReturnLineId.Value.ToString() : "TICKET"), StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First()).ToList());
         }
     }
