@@ -48,12 +48,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Nguồn gợi ý = lịch sử + tồn theo slot + danh mục Inventory Part của site. Trước đây chỉ lấy DISTINCT
-            // từ FVN_StockHistory nên site chưa có lịch sử (hoặc mã chưa từng giao dịch) thì lookup trống.
+            // Nguồn gợi ý = lịch sử chứng từ + danh mục IFS Inventory Part của site; không đọc SlotLot legacy.
             const string fullSql = @"
 SELECT ItemCode FROM dbo.FVN_StockHistory WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
-UNION
-SELECT ItemCode FROM dbo.FVN_SlotLot WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
 UNION
 SELECT PartNo FROM IFS.FVN_InventoryPart WHERE SiteCode = @SiteCode AND PartNo IS NOT NULL
 ORDER BY 1";
@@ -71,7 +68,7 @@ ORDER BY ItemCode";
             }
             catch (SqlException)
             {
-                // Schema khác (thiếu IFS.FVN_InventoryPart / FVN_SlotLot): quay về nguồn cũ thay vì để lookup trống.
+                // Schema cũ chưa đồng bộ IFS: chỉ dùng các mã đã có lịch sử chứng từ; không quay về SlotLot.
                 table = LoadData(historyOnlySql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
             }
 
@@ -113,9 +110,8 @@ ORDER BY ItemCode";
                 new SqlParameter("@ItemCode", string.IsNullOrWhiteSpace(criteria.PartNo) ? (object)DBNull.Value : criteria.PartNo)
             };
 
-            // sp_GetStockHistory (không có định nghĩa đầy đủ trong Git) không trả QrData / MaPhieu / FromSlotId / ToSlotId
-            // nên QR bị rơi về TemCode và vị trí/số phiếu trống. Đọc thẳng StockHistory (+ bổ sung từ SlotLot);
-            // nếu truy vấn trực tiếp lỗi (schema khác) thì quay về SP như cũ.
+            // Đọc trực tiếp StockHistory để lấy QrData / MaPhieu / FromSlotId / ToSlotId.
+            // Không bổ sung từ SlotLot legacy; nếu truy vấn trực tiếp lỗi thì dùng SP lịch sử đã triển khai.
             // Lọc theo full canonical LOT đã resolve theo Layout ngay trong SQL; không cắt còn 13/20 ký tự. Trước đây đọc cả bảng
             // StockHistory rồi mới lọc trong bộ nhớ nên dựng timeline/tra cứu theo LOT rất chậm.
             var lotKeys = new List<string>();
@@ -329,9 +325,7 @@ ORDER BY ItemCode";
             return source.Select(p => new SqlParameter(p.ParameterName, p.Value)).ToArray();
         }
 
-        // QR: ưu tiên QrData của chính dòng lịch sử, thiếu thì lấy QrData của SlotLot khớp (Slot + Item + LOT + Tem,
-        // gần thời điểm giao dịch nhất). SlotLot cũng bổ sung SlotId để ra tên vị trí khi lịch sử không lưu From/ToSlotId.
-        // Không bao giờ dùng TemCode làm QR.
+        // QR / vị trí chỉ lấy từ chính dòng StockHistory; không suy diễn từ SlotLot legacy và không dùng TemCode làm QR.
         private const string HistorySql = @"
             SELECT SH.Id,
                    SH.ActionType,
@@ -344,22 +338,9 @@ ORDER BY ItemCode";
                    SH.MaPhieu,
                    SH.FromSlotId,
                    SH.ToSlotId,
-                   COALESCE(SH.SlotId, SL.SlotId) AS SlotId,
-                   COALESCE(NULLIF(SH.QrData, N''), SL.QrData) AS QrData
+                   SH.SlotId,
+                   SH.QrData
             FROM dbo.FVN_StockHistory AS SH
-            OUTER APPLY (
-                SELECT TOP 1 sl.SlotId, sl.QrData
-                FROM dbo.FVN_SlotLot AS sl
-                WHERE sl.SiteCode = SH.SiteCode
-                  AND (NULLIF(SH.QrData, N'') IS NULL
-                       OR COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId) IS NULL)
-                  AND sl.LotNo = SH.LotNo
-                  AND sl.ItemCode = SH.ItemCode
-                  AND (SH.TemCode IS NULL OR sl.TemCode = SH.TemCode)
-                  AND (COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId) IS NULL
-                       OR sl.SlotId = COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId))
-                ORDER BY ABS(DATEDIFF(SECOND, sl.CreatedDate, SH.[Date]))
-            ) AS SL
             WHERE SH.SiteCode = @SiteCode
               AND (@FromDate IS NULL OR SH.[Date] >= @FromDate)
               AND (@ToDate IS NULL OR SH.[Date] <= @ToDate)
