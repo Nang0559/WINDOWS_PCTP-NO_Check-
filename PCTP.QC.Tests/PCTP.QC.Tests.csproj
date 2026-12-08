@@ -253,6 +253,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" Link="225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/226_MES_ComponentLineageViewsAndTemSplitMerge.sql" Link="226_MES_ComponentLineageViewsAndTemSplitMerge.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/227_MES_ReplacementDeliveryReturnLineLink.sql" Link="227_MES_ReplacementDeliveryReturnLineLink.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/227_ReplacementDeliveryReturnLineVerify.sql" Link="227_ReplacementDeliveryReturnLineVerify.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql" Link="226_ComponentHandlingUnitSplitMergeVerify.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/UI/Timeline/TraceTimelineNode.cs" Link="TraceTimelineNode.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/UI/TraceReportExporter.cs" Link="TraceReportExporter.source.cs" CopyToOutputDirectory="PreserveNewest" />
