@@ -1,4 +1,5 @@
 using System.Data;
+using System.Collections.Generic;
 namespace PCTP.Modules.MesPlanning
 {
     public interface IComponentDemandRepository
