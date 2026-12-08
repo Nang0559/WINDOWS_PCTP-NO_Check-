@@ -408,6 +408,39 @@ namespace PCTP.Modules.BaoCao.UI
         }
 
         /// <summary>Sự kiện kho (nhập / xuất ra SX / hoàn trả...) của một LOT linh kiện hoặc bán thành phẩm trong cây BOM.</summary>
+        /// <summary>NG được phát hiện sau tiêu hao: sự kiện genealogy, không phải movement tồn kho.</summary>
+        public static TraceTimelineNode ForComponentNgAfterConsume(
+            string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
+            ComponentLotEventRow e, DateTime sortTime)
+        {
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.StockOther,
+                Title = "NG linh kiện sau tiêu hao",
+                EventType = "COMPONENT_NG_AFTER_CONSUME",
+                EventTime = e.EventTime,
+                LotNo = lot.ComponentLotNo,
+                PartNo = lot.ComponentPartNo,
+                Quantity = e.Quantity,
+                DocumentNo = e.ReferenceNo,
+                UserName = e.ActorCode,
+                SourceName = "MES.FVN_ComponentNgReturnLine (SourceType=CONSUMED_TRACED)",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | LOT linh kiện=" + lot.ComponentLotNo +
+                    " | ProductionLotId=" + (e.ProductionLotId.HasValue ? e.ProductionLotId.Value.ToString() : "-") +
+                    " | ConsumeEventId=" + (e.ConsumeEventId.HasValue ? e.ConsumeEventId.Value.ToString() : "-"),
+                EvidenceStatus = "NG sau tiêu hao có liên kết genealogy",
+                Subtitle = "Phiếu NG: " + ValueOrDash(e.ReferenceNo) + " | SL NG: " + e.Quantity.ToString("N0") +
+                    " | LOT sản xuất bị ảnh hưởng: " + (e.ProductionLotId.HasValue ? e.ProductionLotId.Value.ToString() : "-"),
+                Note = "Sự kiện này không tạo InventoryTransaction và không làm thay đổi tồn kho PART/WIP. Nó ghi nhận linh kiện đã tiêu hao vào đúng ProductionLotId; ConsumeEventId liên kết sự kiện tiêu hao gốc.",
+                SortTime = sortTime,
+                SortOrder = 9,
+                GroupLot = finishedLotNo,
+                BomSeq = lot.BomSeq,
+                BomLevel = lot.LevelNo,
+                Collapsible = true
+            };
+        }
+
         public static TraceTimelineNode ForComponentEvent(string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
             ComponentLotEventRow e, string movementClass, DateTime sortTime, string qr, string customer, string document)
         {
