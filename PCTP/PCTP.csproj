@@ -526,6 +526,7 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPalletLabel.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelPicker.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormMesComponentControlTower.cs">
       <SubType>Form</SubType>

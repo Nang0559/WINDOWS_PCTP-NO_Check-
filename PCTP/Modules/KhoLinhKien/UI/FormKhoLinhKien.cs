@@ -131,7 +131,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Size = new Size(1380, 820);
             MinimumSize = new Size(1100, 650);
             BuildUi();
+            ConfigureBadgeWorker();
             Load += (s, e) => InitialLoad();
+            // Quay lại từ màn Yêu cầu / Xuất linh kiện thì đếm lại (giãn cách để không truy vấn liên tục).
+            Activated += (s, e) =>
+            {
+                if (_tabs.SelectedTabPage == _tabFlow && (DateTime.UtcNow - _badgeLoadedAtUtc).TotalSeconds >= 15)
+                    RequestBadgeReload();
+            };
         }
 
         // ───────────────────────── Quyền ─────────────────────────
@@ -162,7 +169,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _tabs.TabPages.Insert(1, _tabOps);   // sau tab Component Flow Console, trước tab Truy vết
 
             _tabs.SelectedTabPage = _tabFlow;
-            _tabs.SelectedPageChanged += (s, e) => { if (_tabs.SelectedTabPage == _tabFlow) UpdateFlowMap(); };
+            _tabs.SelectedPageChanged += (s, e) => { if (_tabs.SelectedTabPage == _tabFlow) { UpdateFlowMap(); RequestBadgeReload(); } };
             UpdateFlowMap();
 
             _statusBar.UserName = UserSession.Current.DisplayName ?? UserSession.Current.UserName;
@@ -360,6 +367,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             catch (Exception ex) { SetStatus(ex.Message); }
             UpdateContextPanel();
+            RequestBadgeReload();
         }
 
         /// <summary>Ngữ cảnh đang làm việc: ưu tiên dòng tồn LOT đang chọn, nếu không thì PO đang chọn. Chỉ hiển thị, không ghi dữ liệu.</summary>
@@ -412,33 +420,33 @@ namespace PCTP.Modules.KhoLinhKien.UI
             // Ô thuộc quy trình PO: luôn bấm được nếu có tab PO (bấm khi chưa đủ điều kiện sẽ chuyển sang tab PO để chọn PO).
             bool hasPo = _tabPo != null;
             _flowMap.SetNode("upload", _btnUpload.Enabled && hasPo ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                hasPo ? "Upload file Excel PO (Bravo) để tạo PO nháp." : "Bạn không có quyền xem tab Yêu cầu mua hàng.");
+                Tip("upload", hasPo ? "Upload file Excel PO (Bravo) để tạo PO nháp." : "Bạn không có quyền xem tab Yêu cầu mua hàng."));
             _flowMap.SetNode("validate", live && status >= ComponentPoStatus.Validated ? FlowNodeVisual.Done
                 : _btnValidate.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước.");
+                Tip("validate", "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước."));
             _flowMap.SetNode("release", live && status >= ComponentPoStatus.Released ? FlowNodeVisual.Done
                 : _btnRelease.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                "Phát hành PO đã kiểm tra và sinh LOT/QR. Chọn PO ở tab 0 trước.");
+                Tip("release", "Phát hành PO đã kiểm tra và sinh LOT/QR. Chọn PO ở tab 0 trước."));
 
             bool hasReceipt = _tabReceipt != null;
             _flowMap.SetNode("receive", !hasReceipt ? FlowNodeVisual.Disabled
                 : live && status >= ComponentPoStatus.Received ? FlowNodeVisual.Done
                 : status == ComponentPoStatus.PartiallyReceived ? FlowNodeVisual.Current
                 : FlowNodeVisual.Ready, hasReceipt,
-                hasReceipt ? "Mở tab Nhận linh kiện (quét QR)." : "Bạn không có quyền xem tab Nhận linh kiện.");
-            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, "Mở tab Tồn kho PART.");
+                Tip("receive", hasReceipt ? "Mở tab Nhận linh kiện (quét QR)." : "Bạn không có quyền xem tab Nhận linh kiện."));
+            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, Tip("stock", "Mở tab Tồn kho PART."));
             _flowMap.SetNode("transfer", _tabTransfer != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabTransfer != null,
                 "Mở tab Điều chuyển LOT.");
             _flowMap.SetNode("issue", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Mở tab Xuất theo nhu cầu sản xuất (PART → WIP).");
+                Tip("issue", "Mở tab Xuất theo nhu cầu sản xuất (PART → WIP)."));
             _flowMap.SetNode("trace", _tabTrace != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabTrace != null,
                 "Mở tab Truy xuất LOT → thành phẩm.");
             _flowMap.SetNode("print", hasPo ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                hasPo ? "In / in lại tem thùng, tem pallet ở tab Yêu cầu mua hàng (chọn PO đã phát hành)." : "Bạn không có quyền xem tab Yêu cầu mua hàng.");
+                Tip("print", hasPo ? "In / in lại tem thùng, tem pallet ở tab Yêu cầu mua hàng (chọn PO đã phát hành)." : "Bạn không có quyền xem tab Yêu cầu mua hàng."));
             _flowMap.SetNode("request", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Yêu cầu linh kiện của sản xuất theo BOM (mở tab Xuất theo nhu cầu SX).");
+                Tip("request", "Yêu cầu linh kiện của sản xuất theo BOM (mở tab Xuất theo nhu cầu SX)."));
             _flowMap.SetNode("wipmove", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Xuất kho / chuyển WIP: mở tab Xuất theo nhu cầu SX.");
+                Tip("wipmove", "Xuất kho / chuyển WIP: mở tab Xuất theo nhu cầu SX."));
             const string noData = "Chưa có dữ liệu: yêu cầu này chưa được mô hình hoá trong MES.";
             _flowMap.SetNode("qc", FlowNodeVisual.Disabled, false, noData);
             _flowMap.SetNode("pack", FlowNodeVisual.Disabled, false, noData);
@@ -447,6 +455,137 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _mapHint.Text = status < 0
                 ? "Bấm một ô trên sơ đồ để mở bước tương ứng. Chọn PO ở tab 0 để sơ đồ hiển thị trạng thái PO."
                 : "PO đang chọn: " + ComponentPoStatus.Text(status) + ".";
+        }
+
+        // ── Số đếm việc cần làm trên từng ô (cùng cách hiển thị với sơ đồ Kho thành phẩm) ──
+
+        private static readonly Color BadgeBlue = Color.FromArgb(46, 110, 190);
+        private static readonly Color BadgeRed = Color.FromArgb(190, 50, 50);
+        private static readonly Color BadgeGreen = Color.FromArgb(34, 139, 84);
+        private static readonly Color BadgeOrange = Color.FromArgb(214, 122, 0);
+        private static readonly Color BadgeGray = Color.FromArgb(130, 140, 155);
+        private static readonly string[] BadgeKeys = { "upload", "validate", "release", "print", "receive", "request", "issue", "wipmove", "stock" };
+
+        private readonly System.ComponentModel.BackgroundWorker _badgeWorker = new System.ComponentModel.BackgroundWorker();
+        private readonly Dictionary<string, string> _badgeInfo = new Dictionary<string, string>();
+        private readonly List<string> _siteCodes = new List<string>();
+        private bool _badgeReloadPending;
+        private DateTime _badgeLoadedAtUtc = DateTime.MinValue;
+
+        private sealed class BadgeRequest
+        {
+            public string Site;              // null = tất cả Site được cấp
+            public List<string> Sites;
+            public bool ReadOrders, ReadRequests;
+        }
+
+        private sealed class BadgeResult
+        {
+            public string Site;
+            public readonly ComponentFlowBadgeSource Source = new ComponentFlowBadgeSource();
+            public readonly List<string> Errors = new List<string>();
+        }
+
+        private void ConfigureBadgeWorker()
+        {
+            _site.SiteChanged += (s, e) => { UpdateContextPanel(); RequestBadgeReload(); };
+            _badgeWorker.DoWork += (s, e) => e.Result = LoadBadgeSource((BadgeRequest)e.Argument);
+            _badgeWorker.RunWorkerCompleted += (s, e) =>
+            {
+                if (IsDisposed || Disposing) return;
+                // Có yêu cầu mới trong lúc đang nạp (đổi Site, vừa chuyển trạng thái PO...): bỏ kết quả cũ, đếm lại.
+                if (_badgeReloadPending) { _badgeReloadPending = false; RequestBadgeReload(); return; }
+                if (e.Error != null) { SetStatus("Không đếm được việc trên sơ đồ: " + e.Error.GetBaseException().Message); return; }
+                ApplyBadges((BadgeResult)e.Result);
+            };
+        }
+
+        /// <summary>Đếm lại trên luồng nền; chỉ đọc, không đụng tới lưới và bộ lọc đang xem.</summary>
+        private void RequestBadgeReload()
+        {
+            if (_siteCodes.Count == 0 || IsDisposed) return;
+            if (_badgeWorker.IsBusy) { _badgeReloadPending = true; return; }
+            string site = ComboText(_site);
+            _badgeLoadedAtUtc = DateTime.UtcNow;
+            _badgeWorker.RunWorkerAsync(new BadgeRequest
+            {
+                Site = site,
+                Sites = site == null ? new List<string>(_siteCodes) : new List<string> { site },
+                ReadOrders = Can(FnPo, "VIEW"),
+                ReadRequests = Can(FnDemand, "VIEW")
+            });
+        }
+
+        private BadgeResult LoadBadgeSource(BadgeRequest request)
+        {
+            var result = new BadgeResult { Site = request.Site };
+            Action<string, Action> read = (what, load) =>
+            {
+                try { load(); }
+                catch (Exception ex) { result.Errors.Add(what + ": " + ex.GetBaseException().Message); }
+            };
+
+            if (request.ReadOrders) read("PO", () => result.Source.Orders = _po.ListOrders());
+            // Tồn đếm theo Site, không theo bộ lọc PartNo / LotNo / Slot ở tab Tồn kho.
+            read("Tồn kho PART", () => result.Source.Stock = _stock.Search(new ComponentStockFilter { SiteCode = request.Site }));
+            read("Tem LOT", () =>
+            {
+                IComponentFlowService flow = MesComponentFlowComposition.Create();
+                DataTable all = null;
+                foreach (string site in request.Sites)
+                    all = Append(all, flow.GetSnapshot(site, null, null).Grid);
+                result.Source.Lots = all;
+            });
+            if (request.ReadRequests) read("Yêu cầu linh kiện", () =>
+            {
+                IComponentRequestService requests = MesComponentRequestComposition.Create();
+                DataTable all = null;
+                foreach (string site in request.Sites)
+                {
+                    // "Tất cả Site": bỏ qua Site ngoài phạm vi yêu cầu linh kiện của tài khoản.
+                    if (request.Site == null && !UserSession.Current.HasDataScope(FnDemand, "SITE", site, site)) continue;
+                    all = Append(all, requests.List(site, null));
+                }
+                result.Source.Requests = all;
+            });
+            return result;
+        }
+
+        private static DataTable Append(DataTable all, DataTable next)
+        {
+            if (all == null) return next;
+            all.Merge(next);
+            return all;
+        }
+
+        private void ApplyBadges(BadgeResult result)
+        {
+            var badges = ComponentFlowBadgeCounter.Count(result.Source, result.Site, DateTime.UtcNow);
+            _badgeInfo.Clear();
+            foreach (string key in BadgeKeys)
+            {
+                ComponentFlowBadge badge;
+                if (!badges.TryGetValue(key, out badge))
+                {
+                    _flowMap.SetNodeAlert(key, string.Empty, BadgeBlue);   // không đọc được: giữ biểu tượng "i", không hiện 0
+                    _badgeInfo[key] = "Không có số đếm (thiếu quyền hoặc lỗi đọc dữ liệu).";
+                    continue;
+                }
+                Color color = badge.Count == 0 ? BadgeGray
+                    : badge.Level == ComponentFlowBadgeLevel.Alert ? BadgeRed
+                    : badge.Level == ComponentFlowBadgeLevel.Warn ? BadgeOrange
+                    : key == "stock" ? BadgeGreen : BadgeBlue;
+                _flowMap.SetNodeAlert(key, badge.Text, color);
+                _badgeInfo[key] = badge.Info;
+            }
+            UpdateFlowMap();   // làm mới tooltip node có kèm số đếm
+            if (result.Errors.Count > 0) SetStatus("Không đếm được trên sơ đồ — " + string.Join(" | ", result.Errors));
+        }
+
+        private string Tip(string key, string text)
+        {
+            string info;
+            return _badgeInfo.TryGetValue(key, out info) ? text + "\n" + info : text;
         }
 
         private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
@@ -769,9 +908,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 DataTable sites = _stock.ListSites();
                 FillSiteCombo(_site, sites, true);
                 FillSiteCombo(_traceSite, sites, false);
+                _siteCodes.Clear();
+                foreach (DataRow row in sites.Rows) _siteCodes.Add(Convert.ToString(row["SiteCode"]));
                 if (_tabPo != null) LoadPoOrders();
                 LoadStock();
                 ApplyPendingContext();
+                RequestBadgeReload();
             }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
@@ -959,6 +1101,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 if (status == null) return;   // cancelled
                 SetStatus(status);
                 LoadPoOrders();
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {
@@ -1017,6 +1160,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 LoadPoOrders();
                 FocusPo(id);
                 SetStatus(text);
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {
@@ -1183,6 +1327,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _xferFingerprint = string.Empty;
                 LoadTransferHistory(site);
                 LoadStock();
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {
