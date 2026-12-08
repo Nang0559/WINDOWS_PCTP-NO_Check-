@@ -39,7 +39,7 @@ BEGIN TRY
     INSERT @new EXEC MES.usp_FVN_ComponentPoLine_ReissueRemaining @PurchaseOrderLineId = @LineId, @ActorCode = @Actor, @Reason = N'test re-issue';
     SELECT @q = SUM(IssuedQty), @n = COUNT(*) FROM @new;
     IF @q <> @LotQty THROW 59849, 'FAIL 2a: re-issued quantity differs from the recalled quantity.', 1;
-    IF EXISTS (SELECT 1 FROM @new n JOIN MES.FVN_ComponentLot c ON c.LotNo = n.LotNo AND c.ComponentLotId <> n.ComponentLotId) THROW 59850, 'FAIL 2b: duplicate LOT number.', 1;
+    IF EXISTS (SELECT 1 FROM @new n JOIN MES.FVN_ComponentLot c ON c.QrPayload = n.QrPayload AND c.ComponentLotId <> n.ComponentLotId) THROW 59850, 'FAIL 2b: duplicate tem QR (221: LotNo is shared by the tems of a LOT).', 1;
     IF (SELECT SUM(IssuedQty) FROM MES.FVN_ComponentLot WHERE PurchaseOrderLineId = @LineId AND Status <> 'CANCELLED') <> @OrderQty THROW 59851, 'FAIL 2c: active labels do not cover the order quantity.', 1;
     BEGIN TRY EXEC MES.usp_FVN_ComponentPoLine_ReissueRemaining @PurchaseOrderLineId = @LineId, @ActorCode = @Actor, @Reason = N'nothing left'; THROW 59852, 'FAIL 2d: nothing-to-issue accepted.', 1; END TRY
     BEGIN CATCH IF ERROR_NUMBER() = 59852 THROW; END CATCH;

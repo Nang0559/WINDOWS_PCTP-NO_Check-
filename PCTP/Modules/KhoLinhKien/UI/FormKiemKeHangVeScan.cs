@@ -402,11 +402,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Col("OrderDate", "Ngày đặt", 90, 6, "dd/MM/yyyy");
                 Col("NeedByDate", "Ngày yêu cầu", 90, 7, "dd/MM/yyyy");
                 Col("OrderQty", "SL đặt", 80, 8, "#,##0.###");
-                Col("LotNo", "Số lô", 190, 9);
-                Col("ArrivalDateUtc", "Ngày về", 95, 10, "dd/MM/yyyy");
-                GridColumn issued = Col("IssuedQty", "SL theo tem", 85, 11, "#,##0.###");
-                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 12, "#,##0.###");
-                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 13, "#,##0.###");
+                Col("LotNo", "Số lô", 160, 9);
+                Col("TemNo", "Tem", 50, 10, "#,##0");
+                Col("ArrivalDateUtc", "Ngày về", 95, 11, "dd/MM/yyyy");
+                GridColumn issued = Col("IssuedQty", "SL theo tem", 85, 12, "#,##0.###");
+                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 13, "#,##0.###");
+                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 14, "#,##0.###");
                 Sum(issued); Sum(received); Sum(diff);
 
                 // Cột tiến độ nhận (unbound, tính bằng expression nên không cần code cập nhật).
@@ -583,7 +584,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             decimal remaining = Convert.ToDecimal(lot["IssuedQty"]) - Convert.ToDecimal(lot["ReceivedQty"]);
             if (remaining <= 0)
             {
-                Reject("Tem " + lot["LotNo"] + " đã nhận đủ.");
+                Reject("Tem " + lot["LotNo"] + " #" + lot["TemNo"] + " đã nhận đủ.");
                 return;
             }
             if (_slot.EditValue == null || _slot.EditValue == DBNull.Value)
@@ -623,7 +624,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     IdempotencyKey = _pendingKey
                 });
 
-                string lotNo = Convert.ToString(lot["LotNo"]);
+                string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
                 _pendingPayload = null;
                 _pendingKey = null;
                 LoadLots(payload);
@@ -702,7 +703,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                         QrPayload = lotQr,
                         Quantity = remaining,
                         TargetSlotId = Convert.ToInt32(_slot.EditValue),
-                        IdempotencyKey = _pendingKey + ":" + Convert.ToString(lot["LotNo"])
+                        IdempotencyKey = _pendingKey + ":" + Convert.ToString(lot["ComponentLotId"])
                     });
                     done++; total += r.ReceivedQty;
                 }

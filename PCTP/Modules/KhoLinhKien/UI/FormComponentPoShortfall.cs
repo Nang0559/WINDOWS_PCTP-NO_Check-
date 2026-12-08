@@ -114,7 +114,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Caption(_linesView, "ShortCloseReason", "Lý do chốt thiếu", 240, false);
             Caption(_lotsView, "LineNo", "Dòng", 55, false);
             Caption(_lotsView, "PartNo", "Mã vật tư", 150, false);
-            Caption(_lotsView, "LotNo", "LOT", 330, false);
+            Caption(_lotsView, "LotNo", "LOT", 200, false);
+            Caption(_lotsView, "TemNo", "Tem", 55, false);
             Caption(_lotsView, "IssuedQty", "SL tem", 90, true);
             Caption(_lotsView, "ReceivedQty", "Đã nhận", 90, true);
             Caption(_lotsView, "DiffQty", "Chênh lệch", 90, true);
@@ -190,13 +191,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             DataRow lot = _lotsView.GetFocusedDataRow();
             if (lot == null) throw new InvalidOperationException("Chưa chọn tem.");
-            string reason = XtraInputBox.Show("Thu hồi tem " + lot["LotNo"] + ".\r\nTem đã in phải được thu lại khỏi thùng hàng. Nhập lý do (bắt buộc):",
+            string reason = XtraInputBox.Show("Thu hồi tem " + lot["LotNo"] + " #" + lot["TemNo"] + ".\r\nTem đã in phải được thu lại khỏi thùng hàng. Nhập lý do (bắt buộc):",
                 "Thu hồi tem", string.Empty);
             if (string.IsNullOrWhiteSpace(reason)) return;
             _service.VoidLot(Convert.ToInt64(lot["ComponentLotId"], CultureInfo.InvariantCulture), reason);
             Changed = true;
             Reload();
-            SetStatus("Đã thu hồi tem " + lot["LotNo"] + ". QR này không còn nhận được.");
+            SetStatus("Đã thu hồi tem " + lot["LotNo"] + " #" + lot["TemNo"] + ". QR này không còn nhận được.");
         }
 
         private void Guard(Action action)

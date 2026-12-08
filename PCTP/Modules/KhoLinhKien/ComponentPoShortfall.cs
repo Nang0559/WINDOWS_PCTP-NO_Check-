@@ -56,7 +56,7 @@ WHERE l.PurchaseOrderId = @PurchaseOrderId
 ORDER BY l.[LineNo];";
 
         private const string LotSql = @"
-SELECT c.ComponentLotId, c.PurchaseOrderLineId, l.[LineNo], c.PartNo, c.LotNo,
+SELECT c.ComponentLotId, c.PurchaseOrderLineId, l.[LineNo], c.PartNo, c.LotNo, c.TemNo,
        c.IssuedQty, c.ReceivedQty, c.IssuedQty - c.ReceivedQty AS DiffQty, c.Status AS LotStatus, c.OriginalIssuedQty,
        CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM MES.FVN_ComponentLotLabelHistory y
                                        WHERE y.ComponentLotId = c.ComponentLotId AND y.ActionCode = 'INITIAL_PRINT') THEN 1 ELSE 0 END) AS IsPrinted

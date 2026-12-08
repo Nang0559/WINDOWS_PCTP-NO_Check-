@@ -84,6 +84,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _stockView = new GridView();
         private readonly SimpleButton _btnToTransfer = new SimpleButton();
         private readonly SimpleButton _btnToTrace = new SimpleButton();
+        private readonly SimpleButton _btnShowTems = new SimpleButton();
 
         // Tab 3 - Transfer
         private readonly LabelControl _xferSource = new LabelControl();
@@ -795,8 +796,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, WrapContents = false, Padding = new Padding(4, 6, 0, 0) };
             SetupButton(_btnToTransfer, "Điều chuyển LOT đã chọn →", 200, (s, e) => StartTransferFromSelection(), false);
             SetupButton(_btnToTrace, "Truy xuất LOT đã chọn →", 200, (s, e) => StartTraceFromSelection(), false);
+            SetupButton(_btnShowTems, "Xem tem của LOT đã chọn", 200, (s, e) => ShowTemsOfSelection(), false);
             actions.Controls.Add(_btnToTransfer);
             actions.Controls.Add(_btnToTrace);
+            actions.Controls.Add(_btnShowTems);
 
             ConfigureView(_stockGrid, _stockView);
             _stockView.OptionsView.ShowAutoFilterRow = true;
@@ -1204,16 +1207,17 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(_stockView, "LotNo", "LOT", 220, null, 2);
             Cfg(_stockView, "LotStatus", "Trạng thái LOT", 100, null, 3);
             Cfg(_stockView, "SupplierCode", "Mã NCC", 80, null, 4);
-            Cfg(_stockView, "PurchaseOrderNo", "Số PO", 100, null, 5);
-            Cfg(_stockView, "WarehouseName", "Kho", 120, null, 6);
-            Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 7);
-            Cfg(_stockView, "SlotNumber", "Slot", 60, null, 8);
-            Cfg(_stockView, "LocationNo", "Vị trí MES", 110, null, 9);
-            Cfg(_stockView, "StockState", "Trạng thái tồn", 100, null, 10);
-            Cfg(_stockView, "OnHandQty", "Tồn", 90, "#,##0.###", 11);
-            Cfg(_stockView, "ReservedQty", "Giữ chỗ", 90, "#,##0.###", 12);
-            Cfg(_stockView, "AvailableQty", "Khả dụng", 90, "#,##0.###", 13);
-            Cfg(_stockView, "UpdatedAtUtc", "Cập nhật (UTC)", 130, "dd/MM/yyyy HH:mm", 14);
+            Cfg(_stockView, "PurchaseOrderNo", "Số PO", 140, null, 5);
+            Cfg(_stockView, "TemCount", "Số tem đã nhận", 80, "#,##0", 6);
+            Cfg(_stockView, "WarehouseName", "Kho", 120, null, 7);
+            Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 8);
+            Cfg(_stockView, "SlotNumber", "Slot", 60, null, 9);
+            Cfg(_stockView, "LocationNo", "Vị trí MES", 110, null, 10);
+            Cfg(_stockView, "StockState", "Trạng thái tồn", 100, null, 11);
+            Cfg(_stockView, "OnHandQty", "Tồn", 90, "#,##0.###", 12);
+            Cfg(_stockView, "ReservedQty", "Giữ chỗ", 90, "#,##0.###", 13);
+            Cfg(_stockView, "AvailableQty", "Khả dụng", 90, "#,##0.###", 14);
+            Cfg(_stockView, "UpdatedAtUtc", "Cập nhật (UTC)", 130, "dd/MM/yyyy HH:mm", 15);
 
             foreach (string name in new[] { "OnHandQty", "ReservedQty", "AvailableQty" })
             {
@@ -1232,7 +1236,44 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Convert.ToDecimal(row["AvailableQty"]) > 0;
             _btnToTransfer.Enabled = available && _tabTransfer != null && Can(FnTransfer, "CONFIRM");
             _btnToTrace.Enabled = row != null && _tabTrace != null;
+            _btnShowTems.Enabled = row != null;
             UpdateContextPanel();
+        }
+
+        /// <summary>221: một LOT gom nhiều tem; hộp thoại này liệt kê từng tem (số tem, PO/dòng, SL phát hành/đã nhận).</summary>
+        private void ShowTemsOfSelection()
+        {
+            DataRow row = _stockView.FocusedRowHandle < 0 ? null : _stockView.GetFocusedDataRow();
+            if (row == null) return;
+            try
+            {
+                DataTable tems = _stock.ListTems(Convert.ToInt64(row["MaterialLotId"], CultureInfo.InvariantCulture));
+                using (var dlg = new XtraForm
+                {
+                    Text = "Tem của LOT " + Convert.ToString(row["LotNo"]),
+                    Width = 960,
+                    Height = 420,
+                    StartPosition = FormStartPosition.CenterParent
+                })
+                {
+                    var grid = new GridControl();
+                    var view = new GridView();
+                    ConfigureView(grid, view);
+                    grid.DataSource = tems;
+                    HideAll(view);
+                    Cfg(view, "TemNo", "Tem", 60, "#,##0", 0);
+                    Cfg(view, "TemStatus", "Trạng thái", 130, null, 1);
+                    Cfg(view, "PurchaseOrderNo", "Số PO", 140, null, 2);
+                    Cfg(view, "LineNo", "Dòng", 55, null, 3);
+                    Cfg(view, "IssuedQty", "SL trên tem", 90, "#,##0.###", 4);
+                    Cfg(view, "ReceivedQty", "Đã nhận", 90, "#,##0.###", 5);
+                    Cfg(view, "LotIssueDate", "Ngày phát hành", 100, "dd/MM/yyyy", 6);
+                    Cfg(view, "QrPayload", "QR", 260, null, 7);
+                    dlg.Controls.Add(grid);
+                    dlg.ShowDialog(this);
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
         }
 
         // ── Điều chuyển ──
