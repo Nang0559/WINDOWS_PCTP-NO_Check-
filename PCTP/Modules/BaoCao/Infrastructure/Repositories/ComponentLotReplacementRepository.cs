@@ -127,7 +127,7 @@ ORDER BY v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId;";
                         EventAt = first.IsNull("NgayGiao") ? (DateTime?)null : Convert.ToDateTime(first["NgayGiao"]),
                         DeliveryReference = first.IsNull("DinhDanhPhieuGiao") ? string.Empty : Convert.ToString(first["DinhDanhPhieuGiao"]).Trim()
                     });
-                }                }
+                }
             }
             return Task.FromResult<IReadOnlyList<ComponentLotReplacementLink>>(result
                 .GroupBy(x => x.SiteCode + "|" + x.ReturnTicketId + "|" + x.PartNo, StringComparer.OrdinalIgnoreCase)
