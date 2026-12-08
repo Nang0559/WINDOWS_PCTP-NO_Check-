@@ -447,9 +447,8 @@ namespace PCTP.Modules.BaoCao.UI
                 float y = 0F;
                 foreach (Bitmap page in pages)
                 {
-                    e.Graph.DrawPageBreak(y, Color.White);
                     e.Graph.DrawImage(page, new RectangleF(0F, y, w, h), BorderSide.None, Color.White);
-                    y += h + 8F;
+                    y += h + 8F; // = chiều cao vùng in: ảnh kế tiếp bắt đầu đúng đầu trang sau
                 }
             };
             return link;
