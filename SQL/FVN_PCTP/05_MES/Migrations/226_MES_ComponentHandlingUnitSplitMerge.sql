@@ -551,6 +551,9 @@ BEGIN
            ISNULL(pack.StandardPackQty,b.EffectivePackedQty) AS StandardPackQty,
            CASE WHEN b.EffectivePackedQty < ISNULL(pack.StandardPackQty,b.EffectivePackedQty)
                      OR b.PartNotIssuedQty < b.EffectivePackedQty THEN 0 ELSE 1 END AS PartialPriority,
+           CASE WHEN b.PartNotIssuedQty=b.EffectivePackedQty AND b.WipRemainingQty=0
+                     AND b.IssuedToWipQty=0 AND b.OpeningWipQty=0 AND b.ConsumedQty=0
+                     AND b.NgReturnedQty=0 AND b.DirectReturnedQty=0 THEN 1 ELSE 0 END AS CanSplit,
            firstReceipt.FirstReceiptAtUtc
     FROM MES.vw_FVN_HandlingUnitWipBalance b
     OUTER APPLY
