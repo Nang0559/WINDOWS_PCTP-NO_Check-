@@ -948,9 +948,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
 
-            string input = XtraInputBox.Show("Ghép thùng linh kiện",
+            string input = Convert.ToString(XtraInputBox.Show("Ghép thùng linh kiện",
                 "Nhập ít nhất 2 QR thùng, phân tách bằng dấu chấm phẩy (;). Chỉ ghép cùng PartNo + MaterialLotId:",
-                string.Empty);
+                string.Empty));
             if (string.IsNullOrWhiteSpace(input)) return;
             List<string> qrs = input.Split(';').Select(x => (x ?? string.Empty).Trim())
                 .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -959,8 +959,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetStatus("Ghép thùng cần ít nhất 2 QR khác nhau.", true);
                 return;
             }
-            string reason = XtraInputBox.Show("Lý do ghép thùng",
-                "Lý do sẽ được lưu vào lịch sử thao tác tách/ghép:", "Ghép tem cùng LOT để chuẩn hóa cấp phát");
+            string reason = Convert.ToString(XtraInputBox.Show("Lý do ghép thùng",
+                "Lý do sẽ được lưu vào lịch sử thao tác tách/ghép:", "Ghép tem cùng LOT để chuẩn hóa cấp phát"));
             if (string.IsNullOrWhiteSpace(reason)) return;
 
             if (XtraMessageBox.Show(this,
