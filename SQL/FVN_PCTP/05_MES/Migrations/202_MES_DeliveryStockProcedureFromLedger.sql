@@ -8,10 +8,10 @@
   - So luong <= 0 trong chuoi LOT-SL bi tu choi (ban cu cho qua so am).
   - LOT chua co MaterialLotId duoc bao loi rieng (khong co so ton dang tin).
   - Them tham so @SITECODE (mac dinh NULL = tu suy ra khi chi co dung 1 site hoat dong; nguoc lai loi 59300). Cac cho goi hien tai khong can doi.
-  - Khong con #StockByLot/#LotKeyCount (quet 66k dong STOCKTP): chi doc so du cua cac LOT co trong phieu.
+  - Khong con quet bang ton legacy; chi doc so du ledger cua cac MaterialLot co trong phieu.
  Giu nguyen: hop dong 2 resultset (#STOK: STT,LOT,SOLUONG,STATUS; #STNG: MH,LOT,SLC,SLTK,SLT,STATUS), khoa chong xac nhan trung (PCTP_DELIVERY:),
  savepoint UspQrcodeUpdateStock2405, ghi LUUPHIEUGIAOHANG/LUUDOCQRCODE, danh dau TMP=OK, xoa DOCQRCODE.
- KHONG giai quyet: SLXUAT/NGAYXUAT cua vFVN_STOCKTP van doc cot bang (xem ghi chu ban giao); duong Pick chi tru SlotLot, chua ghi ISSUE (xem ghi chu ban giao).
+ Legacy metadata SLXUAT/NGAYXUAT is not used for LOT identity or quantity; canonical DeliverySession is the active MES flow.
  THU TU: ap 202 TRUOC hoac CUNG luc voi 199 (sau 199 ban proc cu loi 59110; 202 chay duoc ca khi chua co 199).
  Yeu cau: 129 (MES.FVN_MaterialLot + resolver), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
  Ham tach chuoi: file nay TU TAO dbo.FVN_fn_Split (thay dbo.Split cu cua DB57, vi FVN_PCTP khong co dbo.Split va khong migration nao tao no).
@@ -217,7 +217,7 @@ BEGIN
     (
         STT           INT,
         MH            NVARCHAR(60),
-        LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập (13 ký tự hoặc đầy đủ)
+        LOT           NVARCHAR(MAX),     -- LOT theo layout cấu hình: business code hoặc internal LotNo đầy đủ
         SOLUONG       INT,
         STATUS        NVARCHAR(50),
         PhysicalLot   NVARCHAR(100),     -- LOT canonical trong MES.FVN_MaterialLot
@@ -311,7 +311,7 @@ BEGIN
             ------------------------------------------------------------
             -- 6.1. Serialize the complete delivery identity before checking for
             -- an existing confirmation. The lock is transaction-owned and therefore
-            -- remains held through STOCKTP, ledger, and pending-delivery writes.
+            -- remains held through MaterialLot, InventoryBalance, and pending-delivery writes.
             ------------------------------------------------------------
             SET @LockResource = NULL;
             SET @sql = N'
@@ -482,7 +482,7 @@ BEGIN
                     BEGIN
                         SET @ErrMH = @MH;
                         SET @ErrQty = @FifoQty;
-                        THROW 51036, N'Không tìm được một LOT FIFO đủ tồn cho mã hàng SP (cần đủ trong MỘT LOT, đúng định dạng yyMMdd + [0-3]).', 1;
+                        THROW 51036, N'Không tìm được một MaterialLot FIFO đủ tồn cho mã hàng SP (cần đủ trong MỘT LOT theo ledger).', 1;
                     END;
 
                     SET @_LOT = @FifoLot + N'-' + CONVERT(NVARCHAR(20), @FifoQty);
@@ -1023,7 +1023,7 @@ IF OBJECT_DEFINITION(OBJECT_ID(N'dbo.Usp_Qrcode_Update_Stock2405', N'P')) NOT LI
     THROW 59411, N'Migration 202 did not install the ledger-based delivery procedure.', 1;
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '202')
     INSERT MES.FVN_SchemaMigration (MigrationVersion, MigrationName)
-    VALUES ('202', N'Usp_Qrcode_Update_Stock2405 validates against MES ledger; no STOCKTP quantity write');
+    VALUES ('202', N'Legacy wrapper resolves LOT and reads quantity only from canonical MES ledger; no legacy stock-table read/write');
 GO
 SELECT MigrationVersion, MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '202';
 GO
