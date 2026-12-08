@@ -565,6 +565,25 @@ BEGIN
             ProductionLotCode nvarchar(120) NULL,
             Quantity decimal(19,6) NOT NULL
         );
+
+        -- Acquire application locks in QR order before row locks to avoid overlapping-merge deadlocks.
+        DECLARE @Lock int,@LockQr nvarchar(120),@Resource nvarchar(255);
+        DECLARE lock_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT QrPayload FROM @Qr ORDER BY QrPayload;
+        OPEN lock_cursor;
+        FETCH NEXT FROM lock_cursor INTO @LockQr;
+        WHILE @@FETCH_STATUS=0
+        BEGIN
+            SET @Resource=N'FVN_HU_SPLITMERGE:'+@LockQr;
+            EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+            IF @Lock<0
+            BEGIN
+                CLOSE lock_cursor; DEALLOCATE lock_cursor;
+                THROW 61224, 'Cannot lock one of the source cartons for merge.', 1;
+            END;
+            FETCH NEXT FROM lock_cursor INTO @LockQr;
+        END;
+        CLOSE lock_cursor; DEALLOCATE lock_cursor;
+
         INSERT #Source(HandlingUnitId,QrPayload,PartNo,MaterialLotId,InternalLotNo,ProductionLotCode,Quantity)
         SELECT h.HandlingUnitId,h.QrPayload,c.PartNo,c.MaterialLotId,c.InternalLotNo,c.ProductionLotCode,b.PartNotIssuedQty
         FROM @Qr q
@@ -580,23 +599,6 @@ BEGIN
         IF EXISTS(SELECT 1 FROM #Source WHERE PartNo<>(SELECT TOP(1) PartNo FROM #Source)
                                   OR MaterialLotId<>(SELECT TOP(1) MaterialLotId FROM #Source))
             THROW 61223, 'Merge is allowed only for the same PartNo and the same MaterialLotId.', 1;
-
-        DECLARE @Lock int,@LockQr nvarchar(120),@Resource nvarchar(255);
-        DECLARE lock_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT QrPayload FROM #Source ORDER BY QrPayload;
-        OPEN lock_cursor;
-        FETCH NEXT FROM lock_cursor INTO @LockQr;
-        WHILE @@FETCH_STATUS=0
-        BEGIN
-            SET @Resource=N'FVN_HU_SPLITMERGE:'+@LockQr;
-            EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
-            IF @Lock<0
-            BEGIN
-                CLOSE lock_cursor; DEALLOCATE lock_cursor;
-                THROW 61224, 'Cannot lock one of the source cartons for merge.', 1;
-            END;
-            FETCH NEXT FROM lock_cursor INTO @LockQr;
-        END;
-        CLOSE lock_cursor; DEALLOCATE lock_cursor;
 
         DECLARE @PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@ProductionLotCode nvarchar(120),
                 @TotalQty decimal(19,6),@Prefix nvarchar(140),@NextTemNo int,@TargetQr nvarchar(120),
@@ -617,6 +619,7 @@ BEGIN
         IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
         SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
         WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
+           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE QrPayload=@TargetQr)
         BEGIN
             SET @NextTemNo+=1;
             SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
