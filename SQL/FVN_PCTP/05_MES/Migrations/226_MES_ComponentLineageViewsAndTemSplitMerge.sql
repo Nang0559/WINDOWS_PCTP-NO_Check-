@@ -380,6 +380,11 @@ BEGIN
         FROM MES.FVN_HandlingUnit h
         WHERE LEFT(h.QrPayload,LEN(@Prefix))=@Prefix;
         SET @NextTemNo=ISNULL(@NextTemNo,1);
+        DECLARE @ExistingComponentTemNo int;
+        SELECT @ExistingComponentTemNo=ISNULL(MAX(TRY_CONVERT(int,TemNo)),0)
+        FROM MES.FVN_ComponentLot
+        WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId;
+        IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
         SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
         WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
         BEGIN
@@ -524,6 +529,11 @@ BEGIN
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
         WHERE c.MaterialLotId=@LotId AND LEFT(h.QrPayload,LEN(@Prefix))=@Prefix;
         SET @NextTemNo=ISNULL(@NextTemNo,1);
+        DECLARE @ExistingComponentTemNo int;
+        SELECT @ExistingComponentTemNo=ISNULL(MAX(TRY_CONVERT(int,TemNo)),0)
+        FROM MES.FVN_ComponentLot
+        WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId;
+        IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
         SET @TargetQr=@Prefix+CONVERT(nvarchar(10),@NextTemNo);
         WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
         BEGIN
