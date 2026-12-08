@@ -21,6 +21,8 @@ $allowList = @(
     'SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql',
     # Superseded compatibility text kept verbatim for rollback; replaced procedures already live in 163/165/168.
     'SQL/FVN_PCTP/05_MES/Migrations/Rollback/169_ROLLBACK.sql',
+    # Migration 202 rollback restores the pre-cutover delivery procedure and is never deployed as runtime code.
+    'SQL/FVN_PCTP/05_MES/Migrations/Rollback/202_ROLLBACK.sql',
     # Contains the guard's own positive samples (lines that must be flagged).
     'PCTP.QC.Tests/LotLayoutHardeningMigrationTests.cs',
     # Tests that assert V1 compatibility behaviour / SQL text on purpose.
