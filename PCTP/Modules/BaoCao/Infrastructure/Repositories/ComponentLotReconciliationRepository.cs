@@ -225,7 +225,7 @@ SELECT CASE WHEN OBJECT_ID(N'dbo.FVN_PhieuTraHang', N'U') IS NOT NULL
             {
                 string lot = chunk[i].Value.Trim();
                 string key = MakeLotKey(chunk[i].Key, lot);
-                ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(key) + "%" });
+                ps.Add(new SqlParameter("@K" + i, SqlDbType.NVarChar, 450) { Value = "%" + LikeEscape(lot) + "%" });
                 HashSet<long> set;
                 if (hasLotId)
                 {
