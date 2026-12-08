@@ -88,7 +88,8 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 SELECT v.SiteCode,v.ReturnTicketId,v.ReturnLineId,v.LinkScope,v.PartNo,v.LinkRole,v.MaterialLotId,v.LotNo,v.Quantity,
        v.NgayGiao,v.DinhDanhPhieuGiao
 FROM MES.vw_FVN_LotReplacementTicketLot v
-JOIN Tickets t ON t.SiteCode=v.SiteCode AND t.ReturnTicketId=v.ReturnTicketId AND t.PartNo=v.PartNo\n AND t.LinkScope=v.LinkScope AND ((t.ReturnLineId IS NULL AND v.ReturnLineId IS NULL) OR t.ReturnLineId=v.ReturnLineId)
+JOIN Tickets t ON t.SiteCode=v.SiteCode AND t.ReturnTicketId=v.ReturnTicketId AND t.PartNo=v.PartNo
+ AND t.LinkScope=v.LinkScope AND ((t.ReturnLineId IS NULL AND v.ReturnLineId IS NULL) OR t.ReturnLineId=v.ReturnLineId)
 ORDER BY v.ReturnTicketId,v.PartNo,v.LinkScope,v.ReturnLineId,v.LinkRole,v.MaterialLotId;";
                 DataTable table = LoadData(sql, ps.ToArray());
                 var groups = new Dictionary<string, List<DataRow>>(StringComparer.OrdinalIgnoreCase);
