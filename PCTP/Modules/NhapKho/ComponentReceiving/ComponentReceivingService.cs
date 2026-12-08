@@ -26,9 +26,9 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
 
             if (request.SiteCode.Length == 0) throw new ArgumentException("Chưa nhập Site.");
             if (request.ReceiptNo.Length == 0) throw new ArgumentException("Chưa nhập số phiếu nhận.");
-            if (!request.QrPayload.StartsWith("FVN1|", StringComparison.OrdinalIgnoreCase)
-                || request.QrPayload.Length <= 5)
-                throw new ArgumentException("QR linh kiện không hợp lệ. Tem phải có định dạng FVN1|LOT.");
+            string qrLot, qrError; int qrTem;
+            if (!ComponentLabelQr.TryParse(request.QrPayload, true, out qrLot, out qrTem, out qrError))
+                throw new ArgumentException(qrError);
             if (request.Quantity <= 0) throw new ArgumentException("Số lượng nhận phải lớn hơn 0.");
             if (request.TargetSlotId <= 0) throw new ArgumentException("Slot đích không hợp lệ.");
             if (request.ReceivedBy.Length == 0) throw new ArgumentException("Chưa nhập người nhận.");

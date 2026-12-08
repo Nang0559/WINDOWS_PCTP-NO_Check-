@@ -210,11 +210,15 @@ namespace PCTP.Modules.KhoLinhKien
         public static DataTable PrepareCarton(DataTable source, DateTime printedAt)
         {
             DataTable t = source.Copy();
-            foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText" }) t.Columns.Add(c, typeof(string));
+            foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText", "LotTemText" }) t.Columns.Add(c, typeof(string));
+            bool hasTem = t.Columns.Contains("TemNo");
             foreach (DataRow r in t.Rows)
             {
                 r["DateText"] = DateText(r["LotIssueDate"], "dd-MMM");
                 r["SeqText"] = Convert.ToString(r["Seq"], Inv);
+                /* Chữ cho người đọc: LotNo-TemNo (tem cũ giữ nguyên LotNo). QR vẫn lấy từ QrPayload. */
+                int temNo = hasTem && r["TemNo"] != DBNull.Value ? Convert.ToInt32(r["TemNo"], Inv) : 0;
+                r["LotTemText"] = PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.HumanText(Convert.ToString(r["LotNo"], Inv), temNo);
                 r["TimeText"] = PrintHour(t, r, printedAt).ToString(Inv) + "h";
                 r["QtyText"] = QtyText(r["IssuedQty"]);
             }
@@ -354,6 +358,7 @@ namespace PCTP.Modules.KhoLinhKien
                     new KeyValuePair<string, string>("LineNo", "Dòng"),
                     new KeyValuePair<string, string>("Seq", "Stt"),
                     new KeyValuePair<string, string>("LotNo", "Số lô"),
+                    new KeyValuePair<string, string>("TemNo", "Tem"),
                     new KeyValuePair<string, string>("PartNo", "Mã vật tư"),
                     new KeyValuePair<string, string>("IssuedQty", "Số lượng")
                 });

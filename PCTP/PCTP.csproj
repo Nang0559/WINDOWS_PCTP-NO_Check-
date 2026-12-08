@@ -1443,6 +1443,7 @@
     <Compile Include="Modules\NhapKho\ComponentReceiving\IComponentReceivingRepository.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingRepository.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\IComponentReceivingService.cs" />
+    <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentLabelQr.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingService.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingQuery.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormKiemKeHangVeList.cs">

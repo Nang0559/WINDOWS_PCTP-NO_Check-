@@ -137,4 +137,24 @@ public sealed class ComponentIssueScanValidatorTests
         Assert.Contains("QR không hợp lệ", r.Message);
         Assert.Equal(ComponentIssueScanStatus.Err, Scan("FVN1|", Demand(), Lot("22105-K1N-V000", 1m)).Status);
     }
+
+    [Fact]
+    public void Two_tems_of_the_same_lot_are_not_duplicates_of_each_other()
+    {
+        string seen = null;
+        var r = Scan("FVN1|261207A0021A02E3|2", Demand(), Lot("22105-K1N-V000", 400m, available: 400m),
+            queuedSeq: k => { seen = k; return k == "261207A0021A02E3|1" ? 1 : 0; });
+        Assert.Equal("261207A0021A02E3|2", seen);
+        Assert.NotEqual(ComponentIssueScanStatus.Duplicate, r.Status);
+        Assert.Equal("261207A0021A02E3", r.LotNo);
+    }
+
+    [Fact]
+    public void Same_tem_scanned_twice_is_a_duplicate_even_in_the_aggregated_lot()
+    {
+        var r = Scan("FVN1|261207A0021A02E3|1", Demand(), Lot("22105-K1N-V000", 400m),
+            queuedSeq: k => k == "261207A0021A02E3|1" ? 4 : 0);
+        Assert.Equal(ComponentIssueScanStatus.Duplicate, r.Status);
+        Assert.Contains("dòng #4", r.Message);
+    }
 }

@@ -38,6 +38,7 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="FormChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/196_MES_WarehouseComponentVoucher.sql" Link="196_MES_WarehouseComponentVoucher.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentLabelQr.cs" Link="ComponentLabelQr.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentNgFlowBadge.cs" Link="ComponentNgFlowBadge.source.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ComponentNgCompletionPolicy.cs" Link="ComponentNgCompletionPolicy.source.cs" />

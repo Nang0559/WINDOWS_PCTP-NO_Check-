@@ -1,4 +1,5 @@
 using System;
+using PCTP.Modules.NhapKho.ComponentReceiving;
 using System.Data;
 
 namespace PCTP.Modules.MesPlanning
@@ -50,12 +51,18 @@ namespace PCTP.Modules.MesPlanning
         public const string QrPrefix = "FVN1|";
         public const int MaxLotLength = 120;
 
-        /// <summary>QR dạng <c>FVN1|LOT</c> hoặc chỉ LOT (tem in tay). Trả chuỗi rỗng nếu không có LOT.</summary>
+        /// <summary>QR dạng <c>FVN1|LOT|TEM</c>, <c>FVN1|LOT</c> (tem cũ) hoặc chỉ LOT (tem in tay). Trả chuỗi rỗng nếu QR sai định dạng.</summary>
         public static string ParseLotNo(string raw)
         {
-            string text = (raw ?? string.Empty).Trim();
-            if (text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase)) text = text.Substring(QrPrefix.Length).Trim();
-            return text;
+            string lot, error; int tem;
+            return ComponentLabelQr.TryParse(raw, false, out lot, out tem, out error) ? lot : string.Empty;
+        }
+
+        /// <summary>Khoá một tem để kiểm tra quét trùng: <c>LOT|TEM</c> với tem mới (nhiều tem chung một LOT), <c>LOT</c> với tem cũ. Rỗng nếu QR sai.</summary>
+        public static string ParseScanKey(string raw)
+        {
+            string lot, error; int tem;
+            return ComponentLabelQr.TryParse(raw, false, out lot, out tem, out error) ? ComponentLabelQr.ScanKey(lot, tem) : string.Empty;
         }
 
         /// <param name="rawScan">Chuỗi máy quét đọc được.</param>
@@ -73,16 +80,17 @@ namespace PCTP.Modules.MesPlanning
 
             string raw = (rawScan ?? string.Empty).Trim();
             string lotNo = ParseLotNo(raw);
+            string scanKey = ParseScanKey(raw);
             if (lotNo.Length == 0 || lotNo.Length > MaxLotLength)
                 return Fail(raw.Length > 40 ? raw.Substring(0, 40) + "…" : raw, null, null, 0M,
-                    "QR không hợp lệ (cần dạng FVN1|LOT, LOT tối đa " + MaxLotLength + " ký tự).");
+                    "QR không hợp lệ (cần dạng FVN1|LOT|TEM hoặc FVN1|LOT, LOT tối đa " + MaxLotLength + " ký tự).");
 
-            int dup = queuedSeqOfLot(lotNo);
+            int dup = queuedSeqOfLot(scanKey);
             if (dup > 0)
                 return new ComponentIssueScanResult
                 {
                     Status = ComponentIssueScanStatus.Duplicate, LotNo = lotNo,
-                    Message = "LOT " + lotNo + " đã quét ở dòng #" + dup + " (không quét trùng một tem)."
+                    Message = "Tem " + scanKey.Replace("|", " #") + " đã quét ở dòng #" + dup + " (không quét trùng một tem)."
                 };
 
             DataTable info = getScannedLot(lotNo);
