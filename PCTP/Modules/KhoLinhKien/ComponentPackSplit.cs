@@ -29,7 +29,7 @@ namespace PCTP.Modules.KhoLinhKien
     }
 
     /// <summary>
-    /// Cách chia số lượng đặt của MỘT dòng PO thành thùng và palet. Phản chiếu đúng thủ tục SQL để màn hình quy cách
+    /// Cách chia số lượng đặt của MỘT dòng PO thành thùng và palet. Đây là preview đóng gói khi phát hành PO, KHÔNG phải thuật toán tách một HandlingUnit đang tồn PART khi xuất linh kiện. Việc tách HU đang tồn phải đi qua usp_FVN_ComponentHU_Split để ghi lineage. Phản chiếu đúng thủ tục SQL để màn hình quy cách
     /// cho xem trước kết quả mà không cần phát hành:
     ///  - thùng:  usp_FVN_ComponentPO_Release  (migration 061): ceil(SL đặt / SL mỗi thùng) tem, tem cuối giữ phần dư, tối đa 5000 tem / dòng;
     ///  - palet:  usp_FVN_ComponentPO_PalletBuild (migration 063): gom các thùng liên tiếp cho đến khi thêm thùng nữa sẽ vượt MaxCloseQty.
