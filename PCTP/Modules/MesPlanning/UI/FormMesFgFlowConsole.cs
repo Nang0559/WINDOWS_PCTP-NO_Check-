@@ -228,10 +228,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 ApplyCustomerFilter();
                 SelectPendingRow();
                 UpdateContext();
+                string orderWarning = loaded.Snapshot.OrderWarning;
                 _frame.SetStatus("Đang hiển thị " + _data.Rows.Count.ToString("N0") + " sự kiện giao hàng. Màn hình chỉ đọc."
                     + (loaded.CustomerError != null
                         ? " Chưa nạp được danh sách khách hàng IFS (cần migration 089 + đồng bộ CUSTOMER): " + loaded.CustomerError
-                        : string.Empty), loaded.CustomerError != null);
+                        : string.Empty)
+                    + (string.IsNullOrEmpty(orderWarning) ? string.Empty : " " + orderWarning),
+                    loaded.CustomerError != null || !string.IsNullOrEmpty(orderWarning));
             };
         }
 

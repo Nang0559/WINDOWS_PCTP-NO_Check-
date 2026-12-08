@@ -11,6 +11,9 @@ namespace PCTP.Modules.MesPlanning
     {
         public DataTable Grid { get; set; }
         public DataRow Summary { get; set; }
+
+        /// <summary>Cảnh báo khi không đọc được (đủ) đơn giao từ IFS; lưới vẫn hiển thị phần còn lại.</summary>
+        public string OrderWarning { get; set; }
     }
 
     public interface IFgFlowRepository
@@ -46,7 +49,7 @@ namespace PCTP.Modules.MesPlanning
             _dayStartHour = dayStartHour ?? ReadDayStartHour();
         }
 
-        private static byte ReadDayStartHour()
+        public static byte ReadDayStartHour()
         {
             byte hour;
             return byte.TryParse(ConfigurationManager.AppSettings["FgFlowDayStartHour"], out hour) && hour <= 23
@@ -105,10 +108,13 @@ namespace PCTP.Modules.MesPlanning
     {
         public const string Function = "SHIPPING.FG_TOWER";
         private readonly IFgFlowRepository _repository;
+        private readonly IFgIfsOrderSource _ifsOrders;
 
-        public FgFlowService(IFgFlowRepository repository)
+        /// <param name="ifsOrders">Nguồn đọc ngầm đơn giao IFS theo khoảng ngày; null = chỉ dùng dữ liệu của proc.</param>
+        public FgFlowService(IFgFlowRepository repository, IFgIfsOrderSource ifsOrders = null)
         {
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            _ifsOrders = ifsOrders;
         }
 
         public FgFlowSnapshot GetSnapshot(string siteCode, DateTime? fromDate, DateTime? toDate)
@@ -123,10 +129,31 @@ namespace PCTP.Modules.MesPlanning
 
             DataTable grid = _repository.GetGrid(site, fromDate, toDate);
             DataTable summary = _repository.GetSummary(site, fromDate, toDate);
+
+            // Nạp ngầm đơn giao IFS cho cả khoảng ngày (không phụ thuộc phiên / snapshot / ai đó mở màn giao hàng).
+            string orderWarning = null;
+            if (_ifsOrders != null)
+            {
+                byte dayStart = FgFlowRepository.ReadDayStartHour();
+                DateTime bizToday = DateTime.Now.AddHours(-dayStart).Date;
+                DateTime from = (fromDate ?? bizToday).Date;
+                DateTime to = (toDate ?? from).Date;
+                try
+                {
+                    FgIfsOrderResult ifs = _ifsOrders.Load(site, from, to);
+                    grid = FgFlowIfsOrderMerger.Merge(grid, ifs, site, DateTime.Now, dayStart);
+                    orderWarning = ifs.Warning;
+                }
+                catch (Exception ex)
+                {
+                    orderWarning = "Chưa nạp được đơn IFS: " + ex.GetBaseException().Message;
+                }
+            }
             return new FgFlowSnapshot
             {
                 Grid = grid,
-                Summary = summary != null && summary.Rows.Count > 0 ? summary.Rows[0] : null
+                Summary = summary != null && summary.Rows.Count > 0 ? summary.Rows[0] : null,
+                OrderWarning = orderWarning
             };
         }
 
@@ -175,7 +202,7 @@ namespace PCTP.Modules.MesPlanning
     {
         public static IFgFlowService Create()
         {
-            return new FgFlowService(new FgFlowRepository());
+            return new FgFlowService(new FgFlowRepository(), new FgIfsOrderSource());
         }
     }
 }
