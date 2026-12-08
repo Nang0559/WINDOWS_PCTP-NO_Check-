@@ -32,6 +32,25 @@ namespace PCTP.Modules.MesBom
         private readonly string _connectionString;
         private readonly HashSet<string> _path = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private const int MaxDepth = 20;
+        private const int WhereUsedMaxRows = 20000;
+
+        // Where-Used (reverse BOM)
+        private readonly Button _whereUsed = new Button();
+        private readonly Button _exportWhereUsed = new Button();
+        private readonly CheckBox _topOnly = new CheckBox();
+        private readonly DataGridView _whereUsedGrid = new DataGridView();
+        private readonly GroupBox _treeGroup = new GroupBox();
+        private TabPage _whereUsedTab;
+        private DataTable _whereUsedTable;
+        private string _whereUsedSite = string.Empty;
+        private string _whereUsedPart = string.Empty;
+
+        private sealed class WhereUsedTag
+        {
+            public string Site;
+            public string Part;
+            public string Path;
+        }
 
         private sealed class BomNode
         {
@@ -116,17 +135,38 @@ namespace PCTP.Modules.MesBom
             _summary.TextAlign = ContentAlignment.MiddleLeft;
             _summary.ForeColor = Color.DarkSlateGray;
             fields.Controls.Add(_summary, 1, 1);
-            fields.SetColumnSpan(_summary, 7);
+            fields.SetColumnSpan(_summary, 6);
+            var whereUsedActions = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 2, 0, 0)
+            };
+            _whereUsed.Text = "Where-Used";
+            _whereUsed.Width = 90;
+            _whereUsed.Height = 30;
+            _whereUsed.Click += (s, e) => LoadWhereUsed();
+            _exportWhereUsed.Text = "Export Where-Used";
+            _exportWhereUsed.Width = 125;
+            _exportWhereUsed.Height = 30;
+            _exportWhereUsed.Click += (s, e) => ExportWhereUsed();
+            whereUsedActions.Controls.Add(_whereUsed);
+            whereUsedActions.Controls.Add(_exportWhereUsed);
+            fields.Controls.Add(whereUsedActions, 7, 1);
             header.Controls.Add(fields);
             root.Controls.Add(header, 0, 0);
 
             var split = new SplitContainer { Dock = DockStyle.Fill, SplitterDistance = 390, FixedPanel = FixedPanel.Panel1 };
-            var treeGroup = new GroupBox { Text = "Graphical Structure", Dock = DockStyle.Fill, Padding = new Padding(6) };
+            _treeGroup.Text = "Graphical Structure";
+            _treeGroup.Dock = DockStyle.Fill;
+            _treeGroup.Padding = new Padding(6);
             _tree.Dock = DockStyle.Fill;
             _tree.HideSelection = false;
-            _tree.AfterSelect += (s, e) => LoadComponents(e.Node?.Tag as BomNode);
-            treeGroup.Controls.Add(_tree);
-            split.Panel1.Controls.Add(treeGroup);
+            _tree.AfterSelect += (s, e) => OnTreeSelect(e.Node);
+            _tree.NodeMouseDoubleClick += (s, e) => OpenStructureOf(e.Node?.Tag as WhereUsedTag);
+            _treeGroup.Controls.Add(_tree);
+            split.Panel1.Controls.Add(_treeGroup);
 
             var right = new Panel { Dock = DockStyle.Fill };
             _tabs.Dock = DockStyle.Fill;
@@ -134,6 +174,9 @@ namespace PCTP.Modules.MesBom
             ConfigureGrid();
             graphical.Controls.Add(_components);
             _tabs.TabPages.Add(graphical);
+
+            _whereUsedTab = BuildWhereUsedTab();
+            _tabs.TabPages.Add(_whereUsedTab);
 
             var revisions = new TabPage("Revisions");
             _revisionInfo.Dock = DockStyle.Fill;
@@ -220,6 +263,7 @@ namespace PCTP.Modules.MesBom
             {
                 _tree.BeginUpdate();
                 _tree.Nodes.Clear();
+                _treeGroup.Text = "Graphical Structure";
                 _components.DataSource = null;
                 _path.Clear();
                 using (var connection = new SqlConnection(_connectionString))
@@ -346,6 +390,311 @@ ORDER BY c.LineSequence,c.LineItemNo;";
                 var table = new DataTable();
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
                 return table;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Where-Used (reverse BOM): from any part -> every structure that uses it
+        // ------------------------------------------------------------------
+
+        private TabPage BuildWhereUsedTab()
+        {
+            var page = new TabPage("Where-Used");
+            ConfigureWhereUsedGrid();
+
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 32,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(4, 4, 0, 0)
+            };
+            _topOnly.Text = "Chỉ hiện cấp gốc (thành phẩm / cấu trúc trên cùng)";
+            _topOnly.AutoSize = true;
+            _topOnly.CheckedChanged += (s, e) => ApplyWhereUsedFilter();
+            var hint = new Label
+            {
+                Text = "Double-click một dòng (hoặc node trên cây) để mở cấu trúc BOM của part đó.",
+                AutoSize = true,
+                ForeColor = Color.DimGray,
+                Padding = new Padding(16, 3, 0, 0)
+            };
+            toolbar.Controls.Add(_topOnly);
+            toolbar.Controls.Add(hint);
+
+            // Fill control first, Top-docked toolbar last (WinForms docking order).
+            page.Controls.Add(_whereUsedGrid);
+            page.Controls.Add(toolbar);
+            return page;
+        }
+
+        private void ConfigureWhereUsedGrid()
+        {
+            _whereUsedGrid.Dock = DockStyle.Fill;
+            _whereUsedGrid.ReadOnly = true;
+            _whereUsedGrid.AllowUserToAddRows = false;
+            _whereUsedGrid.AllowUserToDeleteRows = false;
+            _whereUsedGrid.AllowUserToResizeRows = false;
+            _whereUsedGrid.MultiSelect = false;
+            _whereUsedGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            _whereUsedGrid.AutoGenerateColumns = false;
+            _whereUsedGrid.RowHeadersVisible = false;
+            _whereUsedGrid.BackgroundColor = SystemColors.Window;
+            AddWhereUsedColumn("Lvl", "Cấp", 45, null);
+            AddWhereUsedColumn("ParentSite", "Site", 60, null);
+            AddWhereUsedColumn("ParentPart", "Used In (Parent Part)", 170, null);
+            AddWhereUsedColumn("ParentDescription", "Parent Description", 240, null);
+            AddWhereUsedColumn("EngChgLevel", "Rev", 50, null);
+            AddWhereUsedColumn("BomTypeDb", "Type", 80, null);
+            AddWhereUsedColumn("AlternativeNo", "Alt", 45, null);
+            AddWhereUsedColumn("ComponentPartNo", "Component (con trực tiếp)", 170, null);
+            AddWhereUsedColumn("UnitMeas", "UoM", 55, null);
+            AddWhereUsedColumn("QtyPerAssembly", "Qty per Assembly", 100, "0.######");
+            AddWhereUsedColumn("LineCount", "Số dòng", 60, null);
+            AddWhereUsedColumn("OperationNo", "Operation No", 85, null);
+            AddWhereUsedColumn("ComponentScrap", "Scrap Factor", 80, "0.######");
+            AddWhereUsedColumn("EffectiveInDate", "Phase In", 90, "d");
+            AddWhereUsedColumn("EffectiveOutDate", "Phase Out", 90, "d");
+            _whereUsedGrid.Columns.Add(new DataGridViewCheckBoxColumn
+            {
+                Name = "IsTopLevel",
+                HeaderText = "Cấp gốc",
+                DataPropertyName = "IsTopLevel",
+                Width = 65,
+                SortMode = DataGridViewColumnSortMode.Automatic
+            });
+            _whereUsedGrid.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex < 0) return;
+                var view = _whereUsedGrid.Rows[e.RowIndex].DataBoundItem as DataRowView;
+                if (view == null) return;
+                OpenStructureOf(new WhereUsedTag
+                {
+                    Site = Convert.ToString(view["ParentSite"]),
+                    Part = Convert.ToString(view["ParentPart"])
+                });
+            };
+        }
+
+        private void AddWhereUsedColumn(string name, string title, int width, string format)
+        {
+            var column = new DataGridViewTextBoxColumn
+            {
+                Name = name,
+                HeaderText = title,
+                DataPropertyName = name,
+                Width = width,
+                SortMode = DataGridViewColumnSortMode.Automatic
+            };
+            if (!string.IsNullOrEmpty(format)) column.DefaultCellStyle.Format = format;
+            _whereUsedGrid.Columns.Add(column);
+        }
+
+        private void OnTreeSelect(TreeNode node)
+        {
+            var wu = node == null ? null : node.Tag as WhereUsedTag;
+            if (wu != null)
+            {
+                if (!string.Equals(wu.Path, BomWhereUsedQuery.RootPath(_whereUsedSite, _whereUsedPart), StringComparison.Ordinal))
+                    SelectWhereUsedRow(wu.Path);
+                return;
+            }
+            LoadComponents(node == null ? null : node.Tag as BomNode);
+        }
+
+        private void LoadWhereUsed()
+        {
+            if (string.IsNullOrWhiteSpace(_connectionString))
+            {
+                MessageBox.Show("Thiếu connection string FVN_PCTP.", "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            string part = _partSiteLookup.SelectedPartNo;
+            string site = _partSiteLookup.SelectedSiteCode;
+            if (part.Length == 0 || site.Length == 0)
+            {
+                MessageBox.Show("Vui lòng nhập Part No và Site. Site là bắt buộc, không tự mặc định.", "Where-Used",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            Cursor previous = Cursor.Current;
+            try
+            {
+                Cursor.Current = Cursors.WaitCursor;
+                bool truncated;
+                DataTable data = BomWhereUsedQuery.Fetch(_connectionString, site, part, _asOf.Value.Date,
+                    MaxDepth, WhereUsedMaxRows, out truncated);
+
+                _whereUsedTable = data;
+                _whereUsedSite = site;
+                _whereUsedPart = part;
+                _whereUsedGrid.DataSource = data.DefaultView;
+                ApplyWhereUsedFilter();
+                BuildWhereUsedTree(site, part, data);
+                _tabs.SelectedTab = _whereUsedTab;
+
+                int topCount = new DataView(data, "IsTopLevel = true", string.Empty, DataViewRowState.CurrentRows)
+                    .ToTable(true, "ParentSite", "ParentPart").Rows.Count;
+                if (data.Rows.Count == 0)
+                {
+                    _summary.Text = "Where-Used  |  Site: " + site + "  |  Part: " + part +
+                        "  |  Không có BOM hiệu lực nào đang dùng part này tại ngày " + _asOf.Value.ToString("d") + ".";
+                }
+                else
+                {
+                    _summary.Text = "Where-Used  |  Site: " + site + "  |  Part: " + part +
+                        "  |  " + data.Rows.Count + " dòng sử dụng  |  " + topCount + " cấu trúc gốc" +
+                        (truncated ? "  |  CẢNH BÁO: đã cắt ở " + WhereUsedMaxRows + " dòng" : string.Empty);
+                }
+                if (truncated)
+                {
+                    MessageBox.Show("Kết quả vượt " + WhereUsedMaxRows + " dòng nên chỉ hiển thị các cấp gần nhất. " +
+                        "Hãy chọn part cụ thể hơn hoặc đổi ngày As of.", "Where-Used",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Không thể tải Where-Used: " + ex.Message, "Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally { Cursor.Current = previous; }
+        }
+
+        private void BuildWhereUsedTree(string site, string part, DataTable data)
+        {
+            try
+            {
+                _tree.BeginUpdate();
+                _tree.Nodes.Clear();
+                _components.DataSource = null;
+                _path.Clear();
+                _treeGroup.Text = "Where-Used (ngược lên)";
+
+                string rootDescription = string.Empty;
+                if (data.Rows.Count > 0) rootDescription = Convert.ToString(data.Rows[0]["ComponentDescription"]);
+                var root = new TreeNode(part + (rootDescription.Length > 0 ? " - " + rootDescription : string.Empty) + "  [đang tra cứu]");
+                root.Tag = new WhereUsedTag { Site = site, Part = part, Path = BomWhereUsedQuery.RootPath(site, part) };
+                _tree.Nodes.Add(root);
+
+                var map = new Dictionary<string, TreeNode>(StringComparer.Ordinal);
+                map[BomWhereUsedQuery.RootPath(site, part)] = root;
+                foreach (DataRow row in data.Rows) // already ordered by level
+                {
+                    string path = Convert.ToString(row["Path"]);
+                    TreeNode parentNode;
+                    if (!map.TryGetValue(BomWhereUsedQuery.ParentPathOf(path), out parentNode)) continue;
+
+                    string parentPart = Convert.ToString(row["ParentPart"]);
+                    string description = Convert.ToString(row["ParentDescription"]);
+                    bool top = Convert.ToBoolean(row["IsTopLevel"], CultureInfo.InvariantCulture);
+                    string qty = Convert.ToDecimal(row["QtyPerAssembly"], CultureInfo.InvariantCulture)
+                        .ToString("0.######", CultureInfo.InvariantCulture);
+                    string text = parentPart + (description.Length > 0 ? " - " + description : string.Empty) +
+                        "   [Qty " + qty + " | Rev " + Convert.ToString(row["EngChgLevel"]) + "]" +
+                        (top ? "   << CẤP GỐC" : string.Empty);
+                    var node = new TreeNode(text);
+                    node.Tag = new WhereUsedTag { Site = Convert.ToString(row["ParentSite"]), Part = parentPart, Path = path };
+                    if (top) node.ForeColor = Color.DarkGreen;
+                    parentNode.Nodes.Add(node);
+                    map[path] = node;
+                }
+
+                if (data.Rows.Count <= 500) _tree.ExpandAll(); else root.Expand();
+                _tree.SelectedNode = root;
+            }
+            finally { _tree.EndUpdate(); }
+        }
+
+        private void ApplyWhereUsedFilter()
+        {
+            if (_whereUsedTable == null) return;
+            _whereUsedTable.DefaultView.RowFilter = _topOnly.Checked ? "IsTopLevel = true" : string.Empty;
+        }
+
+        private void SelectWhereUsedRow(string path)
+        {
+            if (string.IsNullOrEmpty(path) || _whereUsedGrid.Rows.Count == 0) return;
+            foreach (DataGridViewRow gridRow in _whereUsedGrid.Rows)
+            {
+                var view = gridRow.DataBoundItem as DataRowView;
+                if (view == null || !string.Equals(Convert.ToString(view["Path"]), path, StringComparison.Ordinal)) continue;
+                _whereUsedGrid.ClearSelection();
+                gridRow.Selected = true;
+                if (gridRow.Visible && _whereUsedGrid.Columns.Count > 0)
+                    _whereUsedGrid.CurrentCell = gridRow.Cells[0];
+                return;
+            }
+        }
+
+        /// <summary>Loads the downward structure of a part found by Where-Used.</summary>
+        private void OpenStructureOf(WhereUsedTag tag)
+        {
+            if (tag == null || string.IsNullOrEmpty(tag.Part) || string.IsNullOrEmpty(tag.Site)) return;
+            if (!string.Equals(_partSiteLookup.SelectedSiteCode, tag.Site, StringComparison.OrdinalIgnoreCase))
+                _partSiteLookup.SiteEditor.EditValue = tag.Site;
+            _partSiteLookup.PartEditor.EditValue = tag.Part;
+            if (_partSiteLookup.SelectedPartNo.Length == 0)
+            {
+                MessageBox.Show("Không chọn được Part " + tag.Part + " / Site " + tag.Site + " trong bộ lọc.",
+                    "BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            LoadStructure();
+            _tabs.SelectedIndex = 0;
+        }
+
+        private void ExportWhereUsed()
+        {
+            if (_whereUsedTable == null || _whereUsedTable.Rows.Count == 0)
+            {
+                MessageBox.Show("Chưa có dữ liệu Where-Used. Hãy chọn Part và bấm Where-Used trước.", "Export Where-Used",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            AuthorizationGuard.DemandActionAndScope("MES.BOM_VIEW", "EXPORT", "SITE", _whereUsedSite, _whereUsedSite);
+
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "Excel CSV (*.csv)|*.csv";
+                dialog.DefaultExt = "csv";
+                dialog.AddExtension = true;
+                dialog.FileName = "WHEREUSED_" + SafeFileName(_whereUsedPart) + "_" + SafeFileName(_whereUsedSite) + "_" +
+                    _asOf.Value.ToString("yyyyMMdd") + ".csv";
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    // Export exactly what is shown (respects the "chỉ cấp gốc" filter).
+                    DataTable data = _whereUsedTable.DefaultView.ToTable();
+                    if (data.Columns.Contains("Path")) data.Columns.Remove("Path");
+                    using (var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true)))
+                    {
+                        for (int col = 0; col < data.Columns.Count; col++)
+                        {
+                            if (col > 0) writer.Write(",");
+                            writer.Write(Csv(data.Columns[col].ColumnName));
+                        }
+                        writer.WriteLine();
+                        foreach (DataRow row in data.Rows)
+                        {
+                            for (int col = 0; col < data.Columns.Count; col++)
+                            {
+                                if (col > 0) writer.Write(",");
+                                writer.Write(Csv(Convert.ToString(row[col], CultureInfo.InvariantCulture)));
+                            }
+                            writer.WriteLine();
+                        }
+                    }
+                    MessageBox.Show("Đã xuất " + data.Rows.Count + " dòng Where-Used.\r\n" + dialog.FileName,
+                        "Export Where-Used", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Xuất Where-Used thất bại: " + ex.Message, "Export Where-Used",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
