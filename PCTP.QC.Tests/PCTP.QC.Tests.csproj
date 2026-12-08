@@ -168,6 +168,7 @@
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoTemplateDefinition.cs" Link="ComponentPoTemplateDefinition.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionPlanTemplateDefinition.cs" Link="ProductionPlanTemplateDefinition.source.cs" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPackSplit.cs" Link="ComponentPackSplit.source.cs" />
+    <None Include="../PCTP/Modules/KhoLinhKien/ComponentPackSplit.cs" Link="ComponentPackSplit.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoStatusCodes.cs" Link="ComponentPoStatusCodes.source.cs" />
     <Compile Include="../PCTP/Modules/KhoLinhKien/ComponentPoShortfallRules.cs" Link="ComponentPoShortfallRules.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionStatusCodes.cs" Link="ProductionStatusCodes.source.cs" />
