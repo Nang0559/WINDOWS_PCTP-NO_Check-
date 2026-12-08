@@ -123,7 +123,7 @@ ORDER BY v.ReturnTicketId,v.PartNo,v.LinkRole,v.MaterialLotId;";
                         ReplacementLotNos = replacements.Select(x => x.Lot).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                         ReturnedQty = originals.Sum(x => x.Qty),
                         ReplacementQty = replacements.Sum(x => x.Qty),
-                        Confidence = originals.Count == 1 || replacements.Count == 1 ? "EXACT" : "TICKET_LEVEL_AMBIGUOUS",
+                        Confidence = ComponentLotLineagePolicy.ReplacementConfidence(originals.Count, replacements.Count),
                         EventAt = first.IsNull("NgayGiao") ? (DateTime?)null : Convert.ToDateTime(first["NgayGiao"]),
                         DeliveryReference = first.IsNull("DinhDanhPhieuGiao") ? string.Empty : Convert.ToString(first["DinhDanhPhieuGiao"]).Trim()
                     });
