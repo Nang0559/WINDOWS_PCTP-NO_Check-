@@ -64,7 +64,8 @@ LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = p.SiteCode AND ip.PartNo = p
 OUTER APPLY (SELECT MAX(x.ReceivedAtUtc) AS LastReceivedAtUtc
              FROM MES.FVN_ComponentReceiptLine x WHERE x.ComponentLotId = l.ComponentLotId) r
 OUTER APPLY (SELECT SUM(y.CopyCount) AS PrintCount
-             FROM MES.FVN_ComponentLotLabelHistory y WHERE y.ComponentLotId = l.ComponentLotId) lb
+             FROM MES.FVN_ComponentLotLabelHistory y WHERE y.ComponentLotId = l.ComponentLotId
+               AND y.ActionCode IN ('INITIAL_PRINT','REPRINT')) lb
 WHERE h.PurchaseOrderId = @PurchaseOrderId
 ORDER BY p.[LineNo], l.ComponentLotId;";
 

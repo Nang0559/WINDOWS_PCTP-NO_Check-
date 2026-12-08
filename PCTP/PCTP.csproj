@@ -521,6 +521,8 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoShortfall.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoShortfallRules.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentSlipPrinter.cs" />
     <Compile Include="Modules\KhoLinhKien\Reports\ComponentSlipReports.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPalletLabel.cs" />
@@ -585,6 +587,9 @@
     </Compile>
     <Compile Include="Modules\KhoLinhKien\ExcelNumberParser.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPackSpec.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentPoShortfall.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\ComponentStockFilter.cs" />

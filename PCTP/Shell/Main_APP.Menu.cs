@@ -645,6 +645,7 @@ namespace PCTP
             };
             actions.AddRange(PCTP.Modules.KhoLinhKien.ComponentPoWorkflowActions.CreateSteps());
             actions.AddRange(PCTP.Modules.KhoLinhKien.ComponentPoLabelActions.Create());
+            actions.Add(PCTP.Modules.KhoLinhKien.ComponentPoShortfallAction.Create());
             actions.Add(PCTP.Modules.KhoLinhKien.ComponentPackSpecAction.Create());
             return actions;
         }

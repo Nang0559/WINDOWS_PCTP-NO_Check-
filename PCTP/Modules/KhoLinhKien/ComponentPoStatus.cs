@@ -118,7 +118,7 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
 
         private const string LineSql = @"
 SELECT l.PurchaseOrderLineId, l.[LineNo], l.PartNo, l.PartDescription, l.UnitCode, l.NeedByDate,
-       l.OrderQty, l.ReceivedQty, l.OrderQty - l.ReceivedQty AS RemainingQty,
+       l.OrderQty, l.ReceivedQty, l.ShortClosedQty, l.OrderQty - l.ReceivedQty - l.ShortClosedQty AS RemainingQty,
        ISNULL(c.LotCount, 0) AS LotCount
 FROM MES.FVN_ComponentPurchaseOrderLine l
 OUTER APPLY (SELECT COUNT(*) AS LotCount FROM MES.FVN_ComponentLot x
