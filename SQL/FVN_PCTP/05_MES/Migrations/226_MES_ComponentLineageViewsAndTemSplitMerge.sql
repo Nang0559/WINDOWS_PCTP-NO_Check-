@@ -222,7 +222,7 @@ BEGIN
                  )
           )
     )
-        THROW 61208, N'Source and target carton quantities / line roles do not balance.', 1;
+        THROW 61208, N''Source and target carton quantities / line roles do not balance.'', 1;
 END');
 GO
 
