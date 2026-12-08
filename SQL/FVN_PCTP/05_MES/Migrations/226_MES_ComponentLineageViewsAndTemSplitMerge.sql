@@ -301,7 +301,8 @@ BEGIN
     EXEC(@huPostNew);
 END
 ELSE IF CHARINDEX(N'@PackedQty=b.EffectivePackedQty',@huPostDef)=0
-    THROW 61219,'PostHandlingUnit is not using the expected effective carton quantity.',1;
+     OR CHARINDEX(N'vw_FVN_HandlingUnitWipBalance b',@huPostDef)=0
+    THROW 61219,'PostHandlingUnit is missing the effective carton quantity or its balance-view join.',1;
 GO
 
 /* ==================== 3. Non-cross-joined ticket-level replacement lots ==================== */
