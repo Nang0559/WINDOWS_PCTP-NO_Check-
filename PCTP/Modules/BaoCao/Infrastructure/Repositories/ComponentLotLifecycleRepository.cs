@@ -19,6 +19,13 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public string LifecycleEventType { get; set; }
         public long? ProductionLotId { get; set; }
         public long? ConsumeEventId { get; set; }
+        public long? HandlingUnitId { get; set; }
+        public long? SplitMergeId { get; set; }
+        public string HandlingUnitQr { get; set; }
+        public string HandlingUnitCode { get; set; }
+        public string PeerHandlingUnits { get; set; }
+        public string LineRole { get; set; }
+        public string OperationType { get; set; }
         public string MovementType { get; set; }
         public string ReferenceType { get; set; }
         public string ReferenceNo { get; set; }
@@ -60,6 +67,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private bool? _hasReceipt;
         private bool? _hasVoucher;
         private bool? _hasConsumedNg;
+        private bool? _hasSplitMerge;
 
         public ComponentLotLifecycleRepository() : this(new SQLPROVIDER()) { }
 
@@ -92,17 +100,21 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
         private void EnsureProbes()
         {
-            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue) return;
+            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue && _hasSplitMerge.HasValue) return;
             DataTable probe = LoadData(@"
 SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_MaterialReceipt', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasReceipt,
        CASE WHEN OBJECT_ID(N'MES.FVN_WhComponentVoucherPosting', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_WhComponentVoucher', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasVoucher,
        CASE WHEN OBJECT_ID(N'MES.FVN_ComponentNgReturnLine', N'U') IS NOT NULL
-             AND OBJECT_ID(N'MES.FVN_ComponentNgReturn', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasConsumedNg");
+             AND OBJECT_ID(N'MES.FVN_ComponentNgReturn', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasConsumedNg,
+       CASE WHEN OBJECT_ID(N'MES.FVN_HandlingUnitSplitMergeLine', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.FVN_HandlingUnitSplitMerge', N'U') IS NOT NULL
+             AND COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent', N'SplitMergeLineId') IS NOT NULL THEN 1 ELSE 0 END AS HasSplitMerge");
             _hasReceipt = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasReceipt"]) == 1;
             _hasVoucher = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasVoucher"]) == 1;
             _hasConsumedNg = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasConsumedNg"]) == 1;
+            _hasSplitMerge = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasSplitMerge"]) == 1;
         }
 
         private void LoadChunk(List<ComponentLotEventRow> into, string site, List<long> ids)
@@ -192,6 +204,53 @@ ORDER BY l.MaterialLotId, l.CreatedAtUtc, l.NgReturnLineId;";
                         Quantity = Convert.ToDecimal(r["Quantity"]),
                         EventTime = DateTime.SpecifyKind(Convert.ToDateTime(r["CreatedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
                         ActorCode = Str(r, "CreatedBy")
+                    });
+                }
+            }
+
+            // Split/merge chỉ đổi cấp HandlingUnit, không có InventoryTransaction.
+            // Đọc sự kiện hai phía và gom các thùng đối ứng ở cấp thao tác để không tạo cạnh LOT chéo.
+            if (_hasSplitMerge == true)
+            {
+                string splitSql = @"
+SELECT e.MaterialLotId,e.EventType,e.Quantity,e.EventAtUtc,e.ActorCode,e.ReferenceNo,
+       h.SplitMergeId,h.OperationType,l.LineRole,hu.HandlingUnitId,hu.ContainerCode,hu.QrPayload,
+       STUFF((
+           SELECT N', ' + peerHu.ContainerCode + N' [' + peerHu.QrPayload + N']'
+           FROM MES.FVN_HandlingUnitSplitMergeLine peer
+           JOIN MES.FVN_HandlingUnit peerHu ON peerHu.HandlingUnitId=peer.HandlingUnitId
+           WHERE peer.SplitMergeId=h.SplitMergeId AND peer.LineRole<>l.LineRole
+           ORDER BY peer.LineSeq
+           FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,N'') AS PeerHandlingUnits
+FROM MES.FVN_HandlingUnitMaterialEvent e
+JOIN MES.FVN_HandlingUnitSplitMergeLine l ON l.SplitMergeLineId=e.SplitMergeLineId
+JOIN MES.FVN_HandlingUnitSplitMerge h ON h.SplitMergeId=l.SplitMergeId AND h.Status='POSTED'
+JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=e.HandlingUnitId
+WHERE e.SiteCode=@Site AND e.MaterialLotId IN (" + names + @")
+  AND e.EventType IN ('SPLIT_OUT','SPLIT_IN','MERGE_OUT','MERGE_IN')
+ORDER BY e.MaterialLotId,e.EventAtUtc,e.HandlingUnitMaterialEventId;";
+                DataTable split = LoadData(splitSql, parameters.ToArray());
+                foreach (DataRow r in split.Rows)
+                {
+                    string operation = Str(r, "OperationType");
+                    into.Add(new ComponentLotEventRow
+                    {
+                        MaterialLotId = Convert.ToInt64(r["MaterialLotId"]),
+                        LifecycleEventType = string.Equals(operation, "SPLIT", StringComparison.OrdinalIgnoreCase)
+                            ? "COMPONENT_SPLIT" : "COMPONENT_MERGE",
+                        MovementType = Str(r, "EventType"),
+                        ReferenceType = operation,
+                        ReferenceNo = Str(r, "ReferenceNo"),
+                        Quantity = Convert.ToDecimal(r["Quantity"]),
+                        EventTime = DateTime.SpecifyKind(Convert.ToDateTime(r["EventAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                        ActorCode = Str(r, "ActorCode"),
+                        HandlingUnitId = Convert.ToInt64(r["HandlingUnitId"]),
+                        SplitMergeId = Convert.ToInt64(r["SplitMergeId"]),
+                        HandlingUnitQr = Str(r, "QrPayload"),
+                        HandlingUnitCode = Str(r, "ContainerCode"),
+                        PeerHandlingUnits = Str(r, "PeerHandlingUnits"),
+                        LineRole = Str(r, "LineRole"),
+                        OperationType = operation
                     });
                 }
             }
