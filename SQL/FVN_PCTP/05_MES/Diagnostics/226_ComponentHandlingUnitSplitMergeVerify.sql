@@ -14,6 +14,23 @@ BEGIN
     RETURN;
 END;
 
+-- 0. Critical PostHandlingUnit patch must use effective carton quantity and join the HU balance view.
+DECLARE @PostHandlingUnitDefinition nvarchar(max);
+SET @PostHandlingUnitDefinition=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit'));
+SELECT 'PostHandlingUnitEffectivePackedQty' AS CheckName,
+       CASE WHEN @PostHandlingUnitDefinition IS NOT NULL
+                 AND CHARINDEX(N'@PackedQty=b.EffectivePackedQty',@PostHandlingUnitDefinition)>0
+                 AND CHARINDEX(N'vw_FVN_HandlingUnitWipBalance b',@PostHandlingUnitDefinition)>0
+            THEN 'PASS' ELSE 'FAIL' END AS CheckStatus;
+
+-- Candidate ordering must keep earlier LOTs ahead of later LOTs and apply PartialPriority only inside a LOT.
+DECLARE @CandidateDefinition nvarchar(max);
+SET @CandidateDefinition=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentHU_ListIssueCandidates'));
+SELECT 'IssueCandidateLotFifoBeforePartialPriority' AS CheckName,
+       CASE WHEN @CandidateDefinition IS NOT NULL
+                 AND CHARINDEX(N'lotFifo.FifoAtUtc,b.LotNo,b.MaterialLotId,PartialPriority',@CandidateDefinition)>0
+            THEN 'PASS' ELSE 'FAIL' END AS CheckStatus;
+
 -- 1. Header source/target conservation. This result must be empty.
 SELECT h.SplitMergeId,h.SiteCode,h.OperationType,h.Status,
        SUM(CASE WHEN l.LineRole='SOURCE' THEN l.Quantity ELSE 0 END) AS SourceQty,
