@@ -106,6 +106,19 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void DeliveryProcedureUsesCanonicalMaterialLotResolverAndLedgerFifo()
+        {
+            string procedure = Source("Usp_Qrcode_Update_Stock2405.sql");
+            Assert.Contains("dbo.ufn_FVN_ResolveMaterialLotId", procedure);
+            Assert.Contains("MES.vw_FVN_InventoryLotBalance lotFifo", procedure);
+            Assert.Contains("lotFifo.FifoAtUtc", procedure);
+            string oldPrefix = "LEFT(" +
+                               "RTRIM(s.LOT), 13)";
+            Assert.DoesNotContain(oldPrefix, procedure);
+            Assert.DoesNotContain("SUBSTRING(s.LOT, 7, 1)", procedure);
+        }
+
+        [Fact]
         public void Migration225UnresolvedDeliveryHintUsesExactPartAndLotText()
         {
             string migration = Source("225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql");
