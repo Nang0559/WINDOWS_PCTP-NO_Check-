@@ -554,14 +554,17 @@ namespace PCTP.Modules.MesPlanning.UI
                 DrawFit(g, caption, inner, 13f, FontStyle.Bold, textBrush, oneLine, false);
                 // Biểu tượng thông tin hiện trên mọi node; badge cảnh báo thay thế khi form cung cấp dữ liệu thực.
                 float d = 17f;
-                var badge = new RectangleF(rect.Right - d - 5, rect.Top - 5, d, d);
                 Color badgeColor = string.IsNullOrEmpty(node.AlertText) ? Color.FromArgb(65, 125, 190) : node.AlertColor;
                 using (var badgeBrush = new SolidBrush(badgeColor))
                 using (var badgeText = new SolidBrush(Color.White))
                 using (var badgeFont = new Font("Segoe UI", 9f, FontStyle.Bold))
                 {
-                    g.FillEllipse(badgeBrush, badge);
                     string glyph = string.IsNullOrEmpty(node.AlertText) ? "i" : node.AlertText;
+                    // Số đếm 2-3 ký tự (vd. "99+") làm badge rộng ra thành viên thuốc, vẫn neo ở góc trên phải node.
+                    float w = Math.Max(d, g.MeasureString(glyph, badgeFont).Width - 2f);
+                    var badge = new RectangleF(rect.Right - w - 5, rect.Top - 5, w, d);
+                    using (var path = RoundedRectangle(badge, d / 2f))
+                        g.FillPath(badgeBrush, path);
                     g.DrawString(glyph, badgeFont, badgeText, badge, oneLine);
                 }
             }

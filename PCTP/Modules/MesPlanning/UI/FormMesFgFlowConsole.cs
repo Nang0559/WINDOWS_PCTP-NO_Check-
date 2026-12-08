@@ -278,8 +278,85 @@ namespace PCTP.Modules.MesPlanning.UI
         private void ApplyCustomerFilter()
         {
             string customer = Convert.ToString(_customerFilter.EditValue ?? string.Empty).Trim().Replace("'", "''");
+            // FIFO / hàng chờ / tồn kho / XLBT không gắn khách hàng (CustomerNo NULL): giữ lại để lọc khách không làm mất các chặng đó.
             _grid.View.ActiveFilterString = customer.Length == 0 || !_data.Columns.Contains("CustomerNo")
-                ? string.Empty : "[CustomerNo] = '" + customer + "'";
+                ? string.Empty : "[CustomerNo] = '" + customer + "' OR [CustomerNo] Is Null";
+            UpdateBadges();
+        }
+
+        // ------------------------------------------------------------------ Badge đếm trên node
+        private static readonly Color BadgeBlue = Color.FromArgb(46, 110, 190);
+        private static readonly Color BadgeRed = Color.FromArgb(190, 50, 50);
+        private static readonly Color BadgeGreen = Color.FromArgb(34, 139, 84);
+        private static readonly Color BadgePurple = Color.FromArgb(96, 84, 170);
+        private static readonly Color BadgeOrange = Color.FromArgb(214, 122, 0);
+        private static readonly Color BadgeGray = Color.FromArgb(130, 140, 155);
+        private readonly Dictionary<string, string> _badgeInfo = new Dictionary<string, string>();
+
+        private static string Cell(DataRow row, string column)
+        {
+            return row.Table.Columns.Contains(column) && !row.IsNull(column) ? Convert.ToString(row[column]).Trim() : string.Empty;
+        }
+
+        private void SetBadge(string key, int count, Color color, string info)
+        {
+            _flowMap.SetNodeAlert(key, count > 99 ? "99+" : count.ToString(), count == 0 ? BadgeGray : color);
+            _badgeInfo[key] = info;
+        }
+
+        /// <summary>
+        /// Đếm từ chính lưới đã nạp (cùng khoảng ngày + Site). Dòng có CustomerNo chỉ đếm theo khách đang lọc;
+        /// dòng không gắn khách (FIFO, hàng chờ, tồn FG, XLBT) đếm theo cả Site.
+        /// </summary>
+        private void UpdateBadges()
+        {
+            string customer = Convert.ToString(_customerFilter.EditValue ?? string.Empty).Trim();
+            var docs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var queue = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int orderLines = 0, late = 0, ng = 0, fifoBad = 0, fifoOk = 0, issued = 0, returns = 0, stockLots = 0;
+            decimal available = 0;
+            foreach (DataRow row in _data.Rows)
+            {
+                string rowCustomer = Cell(row, "CustomerNo");
+                if (customer.Length > 0 && rowCustomer.Length > 0 && !string.Equals(rowCustomer, customer, StringComparison.OrdinalIgnoreCase)) continue;
+                switch (Cell(row, "FlowStage"))
+                {
+                    case "ORDER":
+                        orderLines++;
+                        docs.Add(Cell(row, "DocKey"));
+                        if (Cell(row, "IsLate") == "True") late++;
+                        if (Cell(row, "StatusCode") == "NG") ng++;
+                        break;
+                    case "FIFO":
+                        if (Cell(row, "FifoState") == "VIOLATION") fifoBad++; else fifoOk++;
+                        break;
+                    case "QUEUE": queue.Add(Cell(row, "RowKey")); break;
+                    case "ISSUED": issued++; break;
+                    case "RETURN": returns++; break;
+                    case "STOCK":
+                        stockLots++;
+                        decimal a;
+                        if (decimal.TryParse(Cell(row, "AvailableQty"), out a)) available += a;
+                        break;
+                }
+            }
+            string scope = customer.Length > 0 ? "khách " + customer : "mọi khách";
+            SetBadge("order", orderLines, late > 0 ? BadgeRed : BadgeBlue,
+                orderLines + " dòng đơn giao / " + docs.Count + " phiếu (" + scope + "), trễ giờ: " + late + ", NG: " + ng);
+            SetBadge("fifo", fifoBad > 0 ? fifoBad : fifoOk, fifoBad > 0 ? BadgeRed : BadgeGreen,
+                "Sai thứ tự LOT: " + fifoBad + " / đạt FIFO: " + fifoOk + " (theo Site)");
+            SetBadge("queue", queue.Count, BadgePurple, queue.Count + " phiếu đang chờ giao (theo Site)");
+            SetBadge("issue", issued, BadgeBlue, issued + " dòng đã lưu phiếu giao (" + scope + ")");
+            SetBadge("return", returns, returns > 0 ? BadgeOrange : BadgeBlue, returns + " phiếu trả / xử lý bất thường đang mở");
+            SetBadge("stock", stockLots, BadgeGreen, stockLots + " LOT trong kho FG, khả dụng " + available.ToString("#,##0.###") + " (theo Site)");
+            _flowMap.SetNodeAlert("trace", string.Empty, BadgeBlue);   // chưa có màn truy vết riêng: giữ biểu tượng "i"
+            UpdateContext();   // làm mới tooltip node có kèm số đếm
+        }
+
+        private string Tip(string key, string text)
+        {
+            string info;
+            return _badgeInfo.TryGetValue(key, out info) ? text + "\n" + info : text;
         }
 
         /// <summary>Nạp danh sách khách hàng IFS vào ô lọc, giữ lại lựa chọn hiện tại (nếu còn) và ghi nhớ tên để hiển thị trong lưới.</summary>
@@ -350,14 +427,20 @@ namespace PCTP.Modules.MesPlanning.UI
             bool queue = stage == "QUEUE";
             // Node có màn đích thì bấm được; node chỉ mô tả bước (chưa có màn đích) enabled=false để không "bấm không phản hồi".
             const string info = " (chỉ mô tả bước, chưa có màn thao tác riêng)";
-            _flowMap.SetNode("order", FlowNodeVisual.Ready, false, "Đơn giao IFS trong ngày." + info);
-            _flowMap.SetNode("fifo", FlowNodeVisual.Ready, false, "Kiểm FIFO theo cấu hình Site/PartNo." + info);
-            _flowMap.SetNode("queue", queue ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true, "Hàng chờ giao (pick LOT/QR): mở màn Hàng chờ giao.");
+            bool canDispatch = UserSession.Current.HasPermission("SHIPPING.DISPATCH", "CONFIRM");
+            _flowMap.SetNode("order", canDispatch ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canDispatch,
+                Tip("order", "Đơn giao IFS trong ngày: mở màn Phiếu giao hàng của khách đang chọn."));
+            _flowMap.SetNode("fifo", canDispatch ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canDispatch,
+                Tip("fifo", "FIFO được kiểm khi pick LOT: mở màn Hàng chờ giao."));
+            _flowMap.SetNode("queue", queue ? FlowNodeVisual.Current : FlowNodeVisual.Ready, true,
+                Tip("queue", "Hàng chờ giao (pick LOT/QR): mở màn Hàng chờ giao."));
             _flowMap.SetNode("issue", _btnIssue.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _btnIssue.Enabled,
-                "Mở màn hình giao hàng hiện có (cần SHIPPING.DISPATCH / CONFIRM).");
-            _flowMap.SetNode("return", FlowNodeVisual.Ready, true, "Phiếu trả / xử lý bất thường đang mở: mở màn Quản lý tiến trình hàng lỗi.");
-            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, "Tồn khả dụng kho FG: mở Bản đồ kho.");
-            _flowMap.SetNode("trace", FlowNodeVisual.Ready, false, "Truy vết LOT giao hàng." + info);
+                Tip("issue", "Mở màn hình giao hàng hiện có (cần SHIPPING.DISPATCH / CONFIRM)."));
+            _flowMap.SetNode("return", FlowNodeVisual.Ready, true,
+                Tip("return", "Phiếu trả / xử lý bất thường đang mở: mở màn Quản lý tiến trình hàng lỗi."));
+            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, Tip("stock", "Tồn khả dụng kho FG: mở Bản đồ kho."));
+            // Chưa có màn truy vết LOT giao hàng riêng -> không bấm được (tránh bấm không phản hồi).
+            _flowMap.SetNode("trace", FlowNodeVisual.Ready, false, "Truy vết LOT giao hàng (chỉ mô tả bước, chưa có màn thao tác riêng).");
         }
 
         /// <summary>Bấm node = mở đúng màn nghiệp vụ hiện có (cùng quyền, cùng hộp xác nhận ở màn đích); màn này không tự ghi.</summary>
@@ -375,6 +458,10 @@ namespace PCTP.Modules.MesPlanning.UI
                     case "issue":
                         IssueDelivery();
                         break;
+                    case "order":
+                        OpenDeliveryOfCustomer();
+                        break;
+                    case "fifo":
                     case "queue":
                         AuthorizationGuard.Demand("SHIPPING.DISPATCH", "CONFIRM");
                         FormWindowManager.ShowSingle(this, () => new PCTP.Modules.KhoVatLy.FormHangChoGiao(
@@ -392,6 +479,25 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 XtraMessageBox.Show(this, ex.Message, "Luồng kho TP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        /// <summary>Node "Đơn giao theo ngày": mở Phiếu giao hàng của khách đang lọc (hoặc khách của dòng đang chọn).</summary>
+        private void OpenDeliveryOfCustomer()
+        {
+            AuthorizationGuard.Demand("SHIPPING.DISPATCH", "CONFIRM");
+            string customer = Convert.ToString(_customerFilter.EditValue ?? string.Empty).Trim();
+            if (customer.Length == 0 && _grid.View.FocusedRowHandle >= 0)
+            {
+                DataRow row = _grid.View.GetFocusedDataRow();
+                if (row != null) customer = Cell(row, "CustomerNo");
+            }
+            if (customer.Length == 0)
+            {
+                XtraMessageBox.Show(this, "Hãy chọn một khách hàng ở ô lọc (hoặc một dòng đơn giao) trước khi mở phiếu giao.",
+                    "Đơn giao theo ngày", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            PCTP.Common.WarehouseProcessNavigator.OpenGiaoHangHVN(this, customer);
         }
 
         // ------------------------------------------------------------------ XUẤT GIAO = mở lại thao tác giao hàng hiện có
