@@ -456,6 +456,8 @@ BEGIN
                     (
                         SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailQty
                         FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                        INNER JOIN MES.vw_FVN_LocationArea la
+                            ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCode = 'FG'
                         WHERE b.SiteCode = ml.SiteCode
                           AND b.MaterialLotId = ml.MaterialLotId
                           AND b.StockState = N'AVAILABLE'
@@ -470,6 +472,7 @@ BEGIN
                     ) r
                     WHERE ml.SiteCode = @SITECODE
                       AND ml.PartNo = @MH
+                      AND ml.LotType = 'FG'
                       AND ISNULL(a.AvailQty, 0) >= @FifoQty
                     ORDER BY CASE WHEN r.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END,
                              r.FirstReceiptAtUtc,
@@ -558,6 +561,7 @@ BEGIN
                                 FROM MES.FVN_MaterialLot ml
                                 WHERE ml.SiteCode = @SITECODE
                                   AND ml.PartNo = @MH
+                                  AND ml.LotType = 'FG'
                                   AND ml.MaterialLotId = @MatId;
 
                                 IF @PhysCnt <> 1 OR @Phys IS NULL
@@ -571,6 +575,8 @@ BEGIN
                                 BEGIN
                                     SELECT @Avail = CONVERT(INT, FLOOR(ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)))
                                     FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)
+                                    INNER JOIN MES.vw_FVN_LocationArea la
+                                        ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCode = 'FG'
                                     WHERE b.SiteCode = @SITECODE
                                       AND b.MaterialLotId = @MatId
                                       AND b.StockState = N'AVAILABLE';
@@ -988,8 +994,11 @@ BEGIN
                 ON b.SiteCode = ml.SiteCode
                AND b.MaterialLotId = ml.MaterialLotId
                AND b.StockState = N'AVAILABLE'
+            INNER JOIN MES.vw_FVN_LocationArea la
+                ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCode = 'FG'
             WHERE ml.SiteCode = @SITECODE
               AND ml.PartNo = LTRIM(RTRIM(@ErrMH))
+              AND ml.LotType = 'FG'
               AND b.OnHandQty > b.ReservedQty;
         END;
 
