@@ -9,6 +9,10 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Drawing.Printing;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -630,6 +634,19 @@ namespace PCTP.Modules.MesPlanning.UI
             System.Media.SystemSounds.Exclamation.Play();
         }
 
+        private static string BuildSplitIdempotencyKey(string site, string issueNo, long demandLineId,
+            string sourceQr, decimal splitQty, decimal outstandingQty)
+        {
+            string raw = (site ?? string.Empty) + "|" + (issueNo ?? string.Empty) + "|" +
+                demandLineId.ToString(CultureInfo.InvariantCulture) + "|" + (sourceQr ?? string.Empty) + "|" +
+                splitQty.ToString(CultureInfo.InvariantCulture) + "|" + outstandingQty.ToString(CultureInfo.InvariantCulture);
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
+                return "ISSUE-SPLIT-" + BitConverter.ToString(hash).Replace("-", string.Empty);
+            }
+        }
+
         /// <summary>Một lần quét một tem. Ô quét được xóa ngay và luôn giữ focus để máy quét bắn liên tục; không hộp thoại.</summary>
         private DataRow FindDemandLine(string partNo)
         {
@@ -670,11 +687,68 @@ namespace PCTP.Modules.MesPlanning.UI
                 decimal remaining = Dec(demand, "RequestedQty") - Dec(demand, "IssuedQty") - QueuedQty(lineId);
                 if (remaining <= 0M)
                     throw new InvalidOperationException("Dòng " + partNo + " đã đủ số lượng yêu cầu (kể cả hàng chờ).");
+                // FIFO theo LOT; trong cùng LOT ưu tiên tem lẻ / thùng đã cấp dở trước thùng nguyên.
+                DataTable fifo = _service.GetHandlingUnitIssueCandidates(_info.SiteCode, partNo);
+                DataRow nextCarton = null;
+                if (fifo != null)
+                {
+                    foreach (DataRow candidate in fifo.Rows)
+                    {
+                        if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
+                        nextCarton = candidate;
+                        break;
+                    }
+                }
+                if (nextCarton == null)
+                    throw new InvalidOperationException("Không còn thùng PART khả dụng theo FIFO cho linh kiện " + partNo + ".");
+                string nextQr = Txt(nextCarton, "QrPayload");
+                if (!string.Equals(nextQr, raw, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Sai thứ tự FIFO. Hãy quét thùng " + Txt(nextCarton, "ContainerCode") +
+                        " | LOT " + Txt(nextCarton, "LotNo") + " | QR " + nextQr +
+                        ". Quy tắc: LOT nhập trước, tem lẻ trước trong cùng LOT.");
+
                 decimal partRemaining = Dec(carton, "PartNotIssuedQty");
                 decimal available = Dec(carton, "AvailableQty");
                 decimal planned = Math.Min(remaining, Math.Min(partRemaining, available));
                 if (planned <= 0M)
                     throw new InvalidOperationException("Thùng không còn số lượng có thể giao tại vị trí PART.");
+
+                // Chỉ tách khi đây là thùng PART nguyên vẹn, còn tồn canonical đủ cho cả thùng,
+                // và số lượng còn phải cấp nhỏ hơn thùng. Các thùng lẻ FIFO đã được ưu tiên ở bước trên.
+                bool canSplit = planned < partRemaining && available >= partRemaining &&
+                    Dec(carton, "WipRemainingQty") == 0M &&
+                    string.Equals(Txt(carton, "CartonMaterialState"), "PART_AVAILABLE", StringComparison.OrdinalIgnoreCase);
+                if (canSplit && XtraMessageBox.Show(this,
+                    "Phiếu còn cần " + remaining.ToString("N3") + " nhưng thùng " + containerCode +
+                    " có " + partRemaining.ToString("N3") + ". Tách thành tem xuất " + planned.ToString("N3") +
+                    " và thùng còn lại " + (partRemaining - planned).ToString("N3") +
+                    " (giữ nguyên MaterialLot / tồn kho)?",
+                    "Tách tem theo số lượng xuất", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    string splitKey = BuildSplitIdempotencyKey(_info.SiteCode, _issueNo.Text, lineId, raw, planned, remaining);
+                    string reason = "Tách tem để cấp đúng số lượng còn thiếu theo phiếu " + _issueNo.Text + ", dòng " + lineId + ".";
+                    DataTable split = _service.SplitHandlingUnit(_info.SiteCode, raw, planned, reason, Environment.UserName, splitKey);
+                    if (split == null || split.Rows.Count == 0)
+                        throw new InvalidOperationException("Thao tác tách thùng không trả về tem con.");
+                    string childQr = Txt(split.Rows[0], "QrPayload");
+                    if (childQr.Length == 0)
+                        throw new InvalidOperationException("Thao tác tách thùng không trả về QR tem con.");
+                    int childQueued = QueuedSeqOfHandlingUnit(childQr);
+                    if (childQueued > 0)
+                        throw new InvalidOperationException("Tem con " + childQr + " đã nằm trong hàng chờ tại dòng #" + childQueued + ".");
+                    DataTable child = _service.GetHandlingUnitForIssue(_info.SiteCode, childQr);
+                    if (child == null || child.Rows.Count == 0)
+                        throw new InvalidOperationException("Đã tách thùng nhưng chưa resolve được QR tem con " + childQr + "; kiểm tra lại bằng timeline trước khi thao tác tiếp.");
+                    carton = child.Rows[0];
+                    raw = childQr;
+                    lotNo = Txt(carton, "LotNo");
+                    containerCode = Txt(carton, "ContainerCode");
+                    partRemaining = Dec(carton, "PartNotIssuedQty");
+                    available = Dec(carton, "AvailableQty");
+                    planned = Math.Min(remaining, Math.Min(partRemaining, available));
+                    if (planned <= 0M)
+                        throw new InvalidOperationException("Tem con vừa tách không còn số lượng khả dụng để xuất.");
+                }
 
                 var result = new ComponentIssueScanResult
                 {
