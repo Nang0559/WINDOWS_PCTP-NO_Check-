@@ -693,7 +693,7 @@ BEGIN
            CASE WHEN b.PartNotIssuedQty=b.EffectivePackedQty AND b.WipRemainingQty=0
                      AND b.IssuedToWipQty=0 AND b.OpeningWipQty=0 AND b.ConsumedQty=0
                      AND b.NgReturnedQty=0 AND b.DirectReturnedQty=0 THEN 1 ELSE 0 END AS CanSplit,
-           firstReceipt.FirstReceiptAtUtc
+           lotFifo.FifoAtUtc AS FirstReceiptAtUtc
     FROM MES.vw_FVN_HandlingUnitWipBalance b
     OUTER APPLY
     (
@@ -703,10 +703,10 @@ BEGIN
     ) pack
     OUTER APPLY
     (
-        SELECT MIN(t.TransactionAtUtc) AS FirstReceiptAtUtc
-        FROM MES.FVN_InventoryTransaction t
-        WHERE t.SiteCode=b.SiteCode AND t.MaterialLotId=b.MaterialLotId AND t.MovementType='RECEIPT'
-    ) firstReceipt
+        SELECT TOP (1) f.FifoAtUtc
+        FROM MES.vw_FVN_InventoryLotBalance f
+        WHERE f.SiteCode=b.SiteCode AND f.PartNo=b.PartNo AND f.MaterialLotId=b.MaterialLotId
+    ) lotFifo
     WHERE b.SiteCode=@SiteCode AND b.PartNo=@PartNo
       AND b.HandlingUnitStatus='SEALED' AND b.PartNotIssuedQty>0
       AND EXISTS
@@ -718,8 +718,9 @@ BEGIN
           WHERE ib.SiteCode=b.SiteCode AND ib.PartNo=b.PartNo AND ib.MaterialLotId=b.MaterialLotId
             AND ib.StockState='AVAILABLE' AND ib.OnHandQty>ib.ReservedQty
       )
-    ORDER BY CASE WHEN firstReceipt.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END,
-             firstReceipt.FirstReceiptAtUtc,PartialPriority,b.PartNotIssuedQty,b.LotNo,b.HandlingUnitId;
+    -- First establish LOT FIFO; only within the same LOT prefer partial cartons, then intact cartons.
+    ORDER BY CASE WHEN lotFifo.FifoAtUtc IS NULL THEN 1 ELSE 0 END,
+             lotFifo.FifoAtUtc,b.LotNo,b.MaterialLotId,PartialPriority,b.PartNotIssuedQty,b.HandlingUnitId;
 END;
 GO
 
