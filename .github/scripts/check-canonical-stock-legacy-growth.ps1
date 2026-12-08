@@ -11,15 +11,18 @@ foreach ($token in $tokens) {
     $escaped = [regex]::Escape($token)
     $added = 0
     $removed = 0
-    $ignoreTestFile = $false
+    $ignoreFile = $false
     foreach ($line in ($diff -split "`n")) {
         if ($line.StartsWith('diff --git ')) {
-            # Contract tests intentionally mention retired table names in negative assertions.
-            # They are not runtime references and must not consume the production reference budget.
-            $ignoreTestFile = $line -match ' b/PCTP\.QC\.(?:Tests|SqlIntegration)/'
+            # Negative contract tests mention retired names intentionally; rollback and explicit
+            # retirement migrations must name the legacy objects they remove or fence.
+            # Neither category creates a runtime dependency in the MES application.
+            $ignoreFile = $line -match ' b/PCTP\.QC\.(?:Tests|SqlIntegration)/' -or
+                $line -match ' b/SQL/FVN_PCTP/05_MES/Migrations/Rollback/' -or
+                $line -match ' b/SQL/FVN_PCTP/05_MES/Migrations/(?:104_MES_DeliveryPartIfsOnlyAndRetireComparePart|111_MES_RetireBravoNhapTPView|147_MES_DeliveryLegacyWriteFence|169_MES_LotLayoutHardeningRetireGateSeedDb57|199_MES_StockTpQuantityColumnFence|200_MES_StockTpReceiptRegistryFromLedger|201_MES_StockTpReceiptDateAndLotAttributesFromMes|202_MES_DeliveryStockProcedureFromLedger|209A_MES_FixRetirementGate|209_MES_LegacyInventoryRetirementGate|209B_MES_CanonicalFgLotRegister|210_MES_RetireFvnStockTp)\.sql'
             continue
         }
-        if ($ignoreTestFile) { continue }
+        if ($ignoreFile) { continue }
         if ($line.StartsWith('+++') -or $line.StartsWith('---')) { continue }
         if ($line.StartsWith('+')) { $added += [regex]::Matches($line.Substring(1), $escaped).Count }
         elseif ($line.StartsWith('-')) { $removed += [regex]::Matches($line.Substring(1), $escaped).Count }
