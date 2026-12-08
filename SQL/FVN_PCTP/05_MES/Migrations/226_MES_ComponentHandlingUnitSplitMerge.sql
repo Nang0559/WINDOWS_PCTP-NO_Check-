@@ -548,9 +548,17 @@ BEGIN
     SET NOCOUNT ON;
     SELECT b.HandlingUnitId,b.SiteCode,b.ContainerCode,b.QrPayload,b.PartNo,b.MaterialLotId,b.LotNo,
            b.EffectivePackedQty,b.PartNotIssuedQty,b.WipRemainingQty,b.CartonMaterialState,
-           CASE WHEN b.PartNotIssuedQty < b.EffectivePackedQty THEN 0 ELSE 1 END AS PartialPriority,
+           ISNULL(pack.StandardPackQty,b.EffectivePackedQty) AS StandardPackQty,
+           CASE WHEN b.EffectivePackedQty < ISNULL(pack.StandardPackQty,b.EffectivePackedQty)
+                     OR b.PartNotIssuedQty < b.EffectivePackedQty THEN 0 ELSE 1 END AS PartialPriority,
            firstReceipt.FirstReceiptAtUtc
     FROM MES.vw_FVN_HandlingUnitWipBalance b
+    OUTER APPLY
+    (
+        SELECT MAX(CONVERT(decimal(19,6),cl.IssuedQty)) AS StandardPackQty
+        FROM MES.FVN_ComponentLot cl
+        WHERE cl.SiteCode=b.SiteCode AND cl.PartNo=b.PartNo AND cl.MaterialLotId=b.MaterialLotId
+    ) pack
     OUTER APPLY
     (
         SELECT MIN(t.TransactionAtUtc) AS FirstReceiptAtUtc
@@ -569,7 +577,7 @@ BEGIN
             AND ib.StockState='AVAILABLE' AND ib.OnHandQty>ib.ReservedQty
       )
     ORDER BY CASE WHEN firstReceipt.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END,
-             firstReceipt.FirstReceiptAtUtc,PartialPriority,b.LotNo,b.HandlingUnitId;
+             firstReceipt.FirstReceiptAtUtc,PartialPriority,b.PartNotIssuedQty,b.LotNo,b.HandlingUnitId;
 END;
 GO
 
