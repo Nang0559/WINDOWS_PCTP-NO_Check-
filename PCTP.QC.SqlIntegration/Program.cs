@@ -78,33 +78,12 @@ internal static class Program
                 return 0;
             }
 
-            if (args.Any(arg => string.Equals(arg, "--delivery-preflight", StringComparison.OrdinalIgnoreCase)))
-            {
-                await VerifyDeliveryProcedureReadinessAsync(connection);
-                Console.WriteLine("PASS: delivery procedure deployment preflight completed; metadata only, no procedure execution or business writes.");
-                return 0;
-            }
-
-            if (args.Any(arg => string.Equals(arg, "--delivery-acceptance", StringComparison.OrdinalIgnoreCase)))
-            {
-                // Explicit opt-in only. Executes dbo.Usp_Qrcode_Update_Stock2405 inside rollback-only
-                // transactions, so it is never reachable from --preflight / --delivery-preflight or
-                // from an ambient environment variable.
-                await VerifyDeliveryProcedureReadinessAsync(connection);
-                await DeliveryProductionAcceptanceScenario.RunAsync(connectionString);
-                return 0;
-            }
-
             if (args.Any(arg => string.Equals(arg, "--quarantine-release-preflight", StringComparison.OrdinalIgnoreCase)))
             {
                 await QuarantineReleaseScenario.RunAsync(connectionString);
                 Console.WriteLine("PASS: quarantine release SQL-engine contract completed using isolated tempdb fixtures.");
                 return 0;
             }
-
-            Console.WriteLine("INFO: running production StockTpRepository checks against a session-local #STOCKTP fixture (dbo.STOCKTP is not touched)...");
-            ProductionStockTpRepositoryScenario.Run(connectionString, verifySharedBusinessTable: !engineOnly);
-            Console.WriteLine("PASS: production StockTpRepository integration checks completed against session-local #STOCKTP.");
 
             Console.WriteLine("INFO: running production BulkStockSlotRepository against session-local #Warehouse/#Rack/#Slot/#SlotLot fixtures...");
             ProductionBulkStockSlotRepositoryScenario.Run(connectionString);
@@ -115,9 +94,6 @@ internal static class Program
 
             Console.WriteLine("INFO: running Rework export/delivery two-session lock protocol (B0-02/B0-03) against uniquely named tempdb fixtures...");
             await ReworkTwoSessionScenario.RunAsync(connectionString);
-
-            Console.WriteLine("INFO: running YMVN customer-delivery specification (B0-01 characterization) against uniquely named tempdb fixtures...");
-            await YmvnDeliverySpecScenario.RunAsync(connectionString);
 
             Console.WriteLine("INFO: running SqlRepositoryBase.InTransaction commit/rollback/join-caller checks against a uniquely named tempdb fixture...");
             await InTransactionScenario.RunAsync(connectionString);
@@ -146,7 +122,7 @@ internal static class Program
             Console.WriteLine("INFO: running quarantine release authorization and atomicity against isolated tempdb fixtures...");
             await QuarantineReleaseScenario.RunAsync(connectionString);
 
-            Console.WriteLine("INFO: remaining runtime acceptance gates: exact Usp_Qrcode_Update_Stock2405 execution against a dedicated isolated copy of the business schema; full PhieuKhoRepository orchestration; and Windows end-to-end UI business-journey execution. No shared production workflow rows were mutated.");
+            Console.WriteLine("INFO: legacy StockTP / Usp_Qrcode delivery acceptance is retired; canonical MES delivery-session contracts are maintained separately. Remaining gates: full PhieuKhoRepository orchestration and Windows end-to-end UI business-journey execution.");
             return 0;
         }
         catch (Exception ex)
@@ -155,123 +131,6 @@ internal static class Program
             Console.Error.WriteLine(ex);
             return 1;
         }
-    }
-
-    private static async Task VerifyDeliveryProcedureReadinessAsync(SqlConnection connection)
-    {
-        // This is a read-only deployment preflight for the six procedures the
-        // operator confirmed are in active use. It never executes a procedure.
-        const string sql = @"
-SELECT
-    p.name,
-    m.definition
-FROM sys.procedures AS p
-LEFT JOIN sys.sql_modules AS m ON m.object_id = p.object_id
-WHERE p.schema_id = SCHEMA_ID(N'dbo')
-  AND p.name IN
-  (
-      N'Usp_Qrcode_Update_Stock_SP',
-      N'Usp_Qrcode_Update_Stock2405',
-      N'Usp_Qrcode_LOAD_PHIEU_DOCQR2405',
-      N'Usp_Qrcode_Take_Lot2405',
-      N'Usp_Qrcode_Take_LotYMVN2405',
-      N'sp_GetCurrentStockStatus'
-  );";
-
-        var definitions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        await using (var command = new SqlCommand(sql, connection) { CommandTimeout = 5 })
-        await using (var reader = await command.ExecuteReaderAsync())
-        {
-            while (await reader.ReadAsync())
-            {
-                var name = reader.GetString(0);
-                var definition = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-                definitions[name] = definition;
-            }
-        }
-
-        var requiredProcedures = new[]
-        {
-            "Usp_Qrcode_Update_Stock_SP",
-            "Usp_Qrcode_Update_Stock2405",
-            "Usp_Qrcode_LOAD_PHIEU_DOCQR2405",
-            "Usp_Qrcode_Take_Lot2405",
-            "Usp_Qrcode_Take_LotYMVN2405",
-            "sp_GetCurrentStockStatus"
-        };
-
-        var missing = new List<string>();
-        foreach (var name in requiredProcedures)
-        {
-            if (!definitions.TryGetValue(name, out var definition))
-                missing.Add("dbo." + name + " is missing");
-            else if (string.IsNullOrWhiteSpace(definition))
-                missing.Add("dbo." + name + " has no readable SQL module definition");
-        }
-
-        if (definitions.TryGetValue("Usp_Qrcode_Update_Stock2405", out var delivery2405))
-        {
-            if (!delivery2405.Contains("PCTP_DELIVERY:", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock2405 lacks the PCTP_DELIVERY idempotency-lock marker");
-            if (!delivery2405.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock2405 lacks sp_getapplock");
-            if (!delivery2405.Contains("SAVE TRANSACTION UspQrcodeUpdateStock2405", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock2405 lacks the expected caller savepoint");
-            if (!delivery2405.Contains("@LockOwner = N'Transaction'", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock2405 does not use a transaction-owned application lock");
-        }
-
-        if (definitions.TryGetValue("Usp_Qrcode_Update_Stock_SP", out var fifoSp))
-        {
-            // Wrapper tương thích: khóa/savepoint/guard trừ tồn nằm ở Usp_Qrcode_Update_Stock2405 (kiểm ở khối trên).
-            if (!fifoSp.Contains("Usp_Qrcode_Update_Stock2405", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP does not delegate to Usp_Qrcode_Update_Stock2405");
-            if (!fifoSp.Contains("FIFO_SP", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP does not call Usp_Qrcode_Update_Stock2405 in FIFO_SP mode");
-            if (fifoSp.Contains("STOCKTP", StringComparison.OrdinalIgnoreCase))
-                missing.Add("Usp_Qrcode_Update_Stock_SP still references the retired STOCKTP table");
-        }
-
-        if (definitions.TryGetValue("sp_GetCurrentStockStatus", out var currentStock))
-        {
-            if (!currentStock.Contains("SlotLot", StringComparison.OrdinalIgnoreCase)
-                || !currentStock.Contains("PhieuStatus", StringComparison.OrdinalIgnoreCase))
-                missing.Add("sp_GetCurrentStockStatus does not reference SlotLot and PhieuStatus");
-        }
-
-        const string objectsSql = @"
-SELECT
-    OBJECT_ID(N'dbo.LUUPHIEUGIAOHANG', N'U'),
-    OBJECT_ID(N'dbo.LUUDOCQRCODE', N'U'),
-    OBJECT_ID(N'dbo.STOCKTP', N'U'),
-    OBJECT_ID(N'dbo.TMPPHIEUGIAOHANG', N'U'),
-    OBJECT_ID(N'dbo.DOCQRCODE', N'U');";
-        await using (var objectsCommand = new SqlCommand(objectsSql, connection) { CommandTimeout = 5 })
-        await using (var objectsReader = await objectsCommand.ExecuteReaderAsync())
-        {
-            if (!await objectsReader.ReadAsync())
-                missing.Add("required delivery table metadata query returned no row");
-            else
-            {
-                var objectNames = new[] { "LUUPHIEUGIAOHANG", "LUUDOCQRCODE", "STOCKTP", "TMPPHIEUGIAOHANG", "DOCQRCODE" };
-                for (var i = 0; i < objectNames.Length; i++)
-                    if (objectsReader.IsDBNull(i))
-                        missing.Add("dbo." + objectNames[i] + " is missing");
-            }
-        }
-
-        if (missing.Count > 0)
-        {
-            foreach (var item in missing)
-                Console.Error.WriteLine("FAIL: DELIVERY PREFLIGHT: " + item);
-            Console.Error.WriteLine("ACTION: compare deployed procedures with SQL scripts and inspect required delivery tables. This check is read-only.");
-            throw new InvalidOperationException("Delivery procedure deployment preflight failed with " + missing.Count + " issue(s).");
-        }
-
-        Console.WriteLine("PASS: all six operator-confirmed stored procedures exist and have readable definitions.");
-        Console.WriteLine("PASS: both delivery ledgers, STOCKTP, TMPPHIEUGIAOHANG and DOCQRCODE exist.");
-        Console.WriteLine("PASS: deployed 2405/FIFO/current-stock procedures contain expected transaction and LOT-status markers.");
-        Console.WriteLine("INFO: deployment preflight inspected metadata only; no procedure execution or business writes occurred.");
     }
 
     private static string? GetOption(string[] args, string name)
