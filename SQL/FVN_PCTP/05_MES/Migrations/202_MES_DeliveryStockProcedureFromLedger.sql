@@ -865,9 +865,9 @@ BEGIN
                     DQ.STATUS,  
                     LEFT(DQ.MAFCC, 50),  
                     DQ.STT,  
-                    LEFT(DQ.KETQUA, 30),  
+                    CONVERT(NVARCHAR(30), DQ.KETQUA),  
                     PG.NGAYGIAO,  
-                    LEFT(@GIOGIAOFCC, 30),  
+                    CONVERT(NVARCHAR(30), @GIOGIAOFCC),  
                     LEFT(@NHAMAY, 60)  
                 FROM [' + @DOCQRTABLE + N'] DQ  
                 INNER JOIN [' + @TMPTABLE + N'] PG  
