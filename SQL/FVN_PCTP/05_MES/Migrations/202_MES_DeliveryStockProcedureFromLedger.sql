@@ -13,7 +13,7 @@
  savepoint UspQrcodeUpdateStock2405, ghi LUUPHIEUGIAOHANG/LUUDOCQRCODE, danh dau TMP=OK, xoa DOCQRCODE.
  Legacy metadata SLXUAT/NGAYXUAT is not used for LOT identity or quantity; canonical DeliverySession is the active MES flow.
  THU TU: ap 202 TRUOC hoac CUNG luc voi 199 (sau 199 ban proc cu loi 59110; 202 chay duoc ca khi chua co 199).
- Yeu cau: 129 (MES.FVN_MaterialLot + resolver), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
+ Yeu cau: 127 (MES.vw_FVN_LocationArea), 129 (MES.FVN_MaterialLot + resolver), 135 (MES.FVN_InventoryBalance), FVN_PCTPSite. SQL Server 2016. Khong CREATE OR ALTER.
  Ham tach chuoi: file nay TU TAO dbo.FVN_fn_Split (thay dbo.Split cu cua DB57, vi FVN_PCTP khong co dbo.Split va khong migration nao tao no).
   dbo.FVN_fn_Split = than ham dbo.Split cua DB57, doi ten theo quy uoc FVN_; them 1 dong chan @SearchString IS NULL (ban goc lap vo han khi NULL). Tra [strval] dung thu tu dau vao.
  NOT EXECUTED: viet tu doc code, chua co SQL Server de chay. Chay tren ban sao truoc (sqlcmd -b -I). Rollback: Rollback/202_ROLLBACK.sql.
@@ -26,6 +26,7 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL THROW 59401, N'MES migrat
 IF OBJECT_ID(N'MES.FVN_MaterialLot', N'U') IS NULL THROW 59402, N'MES.FVN_MaterialLot is missing.', 1;
 IF OBJECT_ID(N'dbo.ufn_FVN_ResolveMaterialLotId', N'FN') IS NULL THROW 59402, N'dbo.ufn_FVN_ResolveMaterialLotId is missing.', 1;
 IF OBJECT_ID(N'MES.FVN_InventoryTransaction', N'U') IS NULL THROW 59402, N'MES.FVN_InventoryTransaction is required for FIFO.', 1;
+IF OBJECT_ID(N'MES.vw_FVN_LocationArea', N'V') IS NULL THROW 59402, N'MES.vw_FVN_LocationArea is required to restrict delivery to FG locations.', 1;
 IF OBJECT_ID(N'MES.FVN_InventoryBalance', N'U') IS NULL THROW 59403, N'MES.FVN_InventoryBalance is missing.', 1;
 IF OBJECT_ID(N'dbo.FVN_PCTPSite', N'U') IS NULL THROW 59404, N'dbo.FVN_PCTPSite is missing.', 1;
 IF OBJECT_ID(N'dbo.FVN_fn_Split', N'TF') IS NULL
