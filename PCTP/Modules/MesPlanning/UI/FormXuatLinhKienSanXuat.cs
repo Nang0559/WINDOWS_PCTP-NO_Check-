@@ -716,8 +716,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 // Chỉ tách khi đây là thùng PART nguyên vẹn, còn tồn canonical đủ cho cả thùng,
                 // và số lượng còn phải cấp nhỏ hơn thùng. Các thùng lẻ FIFO đã được ưu tiên ở bước trên.
                 bool canSplit = planned < partRemaining && available >= partRemaining &&
-                    Dec(carton, "WipRemainingQty") == 0M &&
-                    string.Equals(Txt(carton, "CartonMaterialState"), "PART_AVAILABLE", StringComparison.OrdinalIgnoreCase);
+                    nextCarton.Table.Columns.Contains("CanSplit") && Convert.ToInt32(nextCarton["CanSplit"]) == 1;
                 if (canSplit && XtraMessageBox.Show(this,
                     "Phiếu còn cần " + remaining.ToString("N3") + " nhưng thùng " + containerCode +
                     " có " + partRemaining.ToString("N3") + ". Tách thành tem xuất " + planned.ToString("N3") +
