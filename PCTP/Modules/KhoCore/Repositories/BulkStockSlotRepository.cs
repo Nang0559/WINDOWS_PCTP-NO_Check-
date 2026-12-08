@@ -87,9 +87,9 @@ namespace PCTP.Modules.KhoVatLy.Repositories
 
             DataTable existing = LoadData(
                 @"SELECT TOP 1 s.SlotId, s.Capacity
-              FROM FVN_Slot s
-              JOIN FVN_Rack r ON r.RackId = s.RackId
-              JOIN FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+              FROM Slot s
+              JOIN Rack r ON r.RackId = s.RackId
+              JOIN Warehouse w ON w.WarehouseId = r.WarehouseId
               WHERE w.Name = @wh AND r.RackName = @rack",
                 new SqlParameter("@wh", warehouseName),
                 new SqlParameter("@rack", rackName));
@@ -98,13 +98,13 @@ namespace PCTP.Modules.KhoVatLy.Repositories
                 return Convert.ToInt32(existing.Rows[0]["SlotId"]);
 
             int whId = Convert.ToInt32(ExecuteScalar(
-                "INSERT INTO FVN_Warehouse (Name) OUTPUT INSERTED.WarehouseId VALUES (@n)",
+                "INSERT INTO Warehouse (Name) OUTPUT INSERTED.WarehouseId VALUES (@n)",
                 new SqlParameter("@n", warehouseName)));
             int rackId = Convert.ToInt32(ExecuteScalar(
-                "INSERT INTO FVN_Rack (WarehouseId, RackName) OUTPUT INSERTED.RackId VALUES (@w,@r)",
+                "INSERT INTO Rack (WarehouseId, RackName) OUTPUT INSERTED.RackId VALUES (@w,@r)",
                 new SqlParameter("@w", whId), new SqlParameter("@r", rackName)));
             return Convert.ToInt32(ExecuteScalar(
-                @"INSERT INTO FVN_Slot (RackId, SlotNumber, IsOccupied, Capacity, Quantity)
+                @"INSERT INTO Slot (RackId, SlotNumber, IsOccupied, Capacity, Quantity)
               OUTPUT INSERTED.SlotId
               VALUES (@rk, 1, 0, @cap, 0)",
                 new SqlParameter("@rk", rackId), new SqlParameter("@cap", capacity)));
@@ -114,14 +114,14 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         {
             if (!HasTransaction)
                 throw new InvalidOperationException("LockSlotForUpdate phải chạy trong transaction (Uow.Begin() trước).");
-            ExecuteScalar("SELECT SlotId FROM FVN_Slot WITH (UPDLOCK, ROWLOCK) WHERE SlotId = @SlotId", new SqlParameter("@SlotId", slotId));
+            ExecuteScalar("SELECT SlotId FROM Slot WITH (UPDLOCK, ROWLOCK) WHERE SlotId = @SlotId", new SqlParameter("@SlotId", slotId));
         }
 
         public List<LotInfo> GetLots(int slotId)
         {
             DataTable dt = LoadData(
                 @"SELECT ItemCode, LotNo, Quantity, TemCode, QrData, MaPhieu, ImportDate
-              FROM FVN_SlotLot WHERE SlotId = @SlotId AND PhieuStatus = 0 ORDER BY LotNo",
+              FROM SlotLot WHERE SlotId = @SlotId AND PhieuStatus = 0 ORDER BY LotNo",
                 new SqlParameter("@SlotId", slotId));
 
             var lots = new List<LotInfo>();
@@ -172,7 +172,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
 
             DataTable dt = LoadData(
                 @"SELECT SlotId, ItemCode, SUM(Quantity) AS Qty, MIN(ImportDate) AS FirstImport
-                  FROM FVN_SlotLot WITH (UPDLOCK, ROWLOCK)
+                  FROM SlotLot WITH (UPDLOCK, ROWLOCK)
                   WHERE PhieuStatus = 0 AND Quantity > 0 AND SlotId <> @ex
                     AND " + LotCodeHelper.BuildLotMatchSql("LotNo", "@lot") + @"
                   GROUP BY SlotId, ItemCode
@@ -200,18 +200,18 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         // ================================================================
 
         public int GetLotQuantity(int slotLotId)
-            => Convert.ToInt32(ExecuteScalar("SELECT ISNULL(Quantity,0) FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)) ?? 0);
+            => Convert.ToInt32(ExecuteScalar("SELECT ISNULL(Quantity,0) FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)) ?? 0);
 
         public byte GetPhieuStatus(int slotLotId)
         {
-            object value = ExecuteScalar("SELECT PhieuStatus FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
+            object value = ExecuteScalar("SELECT PhieuStatus FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
             return value == null || value == DBNull.Value ? (byte)255 : Convert.ToByte(value);
         }
 
         public StockSlotLot GetLotDetails(int slotLotId)
         {
             DataTable dt = LoadData(
-                @"SELECT LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, PhieuStatus FROM FVN_SlotLot WHERE SlotLotId=@id",
+                @"SELECT LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate, PhieuStatus FROM SlotLot WHERE SlotLotId=@id",
                 new SqlParameter("@id", slotLotId));
             if (dt.Rows.Count == 0) return null;
             DataRow r = dt.Rows[0];
@@ -228,23 +228,23 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         }
 
         public string GetLotNo(int slotLotId)
-            => Convert.ToString(ExecuteScalar("SELECT LotNo FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)));
+            => Convert.ToString(ExecuteScalar("SELECT LotNo FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)));
 
         public string GetItemCode(int slotLotId)
-            => Convert.ToString(ExecuteScalar("SELECT ItemCode FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)));
+            => Convert.ToString(ExecuteScalar("SELECT ItemCode FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId)));
 
         public string GetAreaCodeBySlotId(int slotId)
         {
             if (slotId <= 0) return null;
             DataTable dt = LoadData(
                 @"SELECT TOP 1 w.Name AS WarehouseName, w.AreaCode
-                  FROM FVN_Slot s
-                  INNER JOIN FVN_Rack r ON r.RackId = s.RackId
-                  INNER JOIN FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+                  FROM Slot s
+                  INNER JOIN Rack r ON r.RackId = s.RackId
+                  INNER JOIN Warehouse w ON w.WarehouseId = r.WarehouseId
                   WHERE s.SlotId = @slotId",
                 new SqlParameter("@slotId", slotId));
             if (dt.Rows.Count == 0) return null;
-            // A0 xác định khu vực theo tên Kho; Kho thường theo dbo.FVN_Warehouse.AreaCode (NULL = chưa gán).
+            // A0 xác định khu vực theo tên Kho; Kho thường theo dbo.Warehouse.AreaCode (NULL = chưa gán).
             string byName = BulkImportConfig.AreaOfWarehouse(Convert.ToString(dt.Rows[0]["WarehouseName"]));
             if (byName != null) return byName;
             object area = dt.Rows[0]["AreaCode"];
@@ -257,9 +257,9 @@ namespace PCTP.Modules.KhoVatLy.Repositories
 
             object value = ExecuteScalar(
                 @"SELECT w.Name
-                  FROM FVN_Slot s
-                  INNER JOIN FVN_Rack r ON r.RackId = s.RackId
-                  INNER JOIN FVN_Warehouse w ON w.WarehouseId = r.WarehouseId
+                  FROM Slot s
+                  INNER JOIN Rack r ON r.RackId = s.RackId
+                  INNER JOIN Warehouse w ON w.WarehouseId = r.WarehouseId
                   WHERE s.SlotId = @slotId",
                 new SqlParameter("@slotId", slotId));
 
@@ -270,7 +270,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
 
         public int? GetSlotId(int slotLotId)
         {
-            object value = ExecuteScalar("SELECT SlotId FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
+            object value = ExecuteScalar("SELECT SlotId FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
             return value == null || value == DBNull.Value ? (int?)null : Convert.ToInt32(value);
         }
 
@@ -278,7 +278,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         {
             if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
             int affected = ExecuteNonQuery(
-                "UPDATE FVN_SlotLot SET Quantity = Quantity - @q WHERE SlotLotId=@id AND Quantity >= @q",
+                "UPDATE SlotLot SET Quantity = Quantity - @q WHERE SlotLotId=@id AND Quantity >= @q",
                 new SqlParameter("@q", quantity), new SqlParameter("@id", slotLotId));
             if (affected != 1) throw new InvalidOperationException($"SlotLot {slotLotId} không đủ tồn hoặc đã thay đổi.");
             UpdateSlotHeader(slotLotId);
@@ -288,7 +288,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
         {
             if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
             ExecuteNonQuery(
-                "UPDATE FVN_Slot SET Quantity = ISNULL(Quantity,0) + @q, IsOccupied = 1 WHERE SlotId=@id",
+                "UPDATE Slot SET Quantity = ISNULL(Quantity,0) + @q, IsOccupied = 1 WHERE SlotId=@id",
                 new SqlParameter("@q", quantity), new SqlParameter("@id", slotId));
         }
 
@@ -311,7 +311,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
             {
                 object existing = ExecuteScalar(@"
 SELECT TOP (1) 1
-FROM FVN_SlotLot WITH (UPDLOCK, HOLDLOCK)
+FROM SlotLot WITH (UPDLOCK, HOLDLOCK)
 WHERE (@qr IS NOT NULL AND QrData = @qr)
    OR (@tem IS NOT NULL AND TemCode = @tem);",
                     new SqlParameter("@qr", (object)qr ?? DBNull.Value),
@@ -350,7 +350,7 @@ VALUES
             if (!HasTransaction) throw new InvalidOperationException("AddLot phải chạy trong transaction để SlotLot và Slot header được cập nhật nguyên tử.");
 
             ExecuteNonQuery(
-                @"INSERT INTO FVN_SlotLot
+                @"INSERT INTO SlotLot
                   (SlotId, ItemCode, LotNo, Quantity, TemCode, QrData, ImportDate, CreatedDate,
                    NgaySX, SoPhieuTong, MaPhieu, ParentSoPhieu, PhieuStatus)
                   VALUES
@@ -381,7 +381,7 @@ VALUES
 
             DataTable rows = LoadData(
                 @"SELECT SlotLotId, LotNo, ItemCode, Quantity, TemCode, QrData, ImportDate
-                  FROM FVN_SlotLot WITH (UPDLOCK, ROWLOCK)
+                  FROM SlotLot WITH (UPDLOCK, ROWLOCK)
                   WHERE SlotId=@slot AND PhieuStatus=0 AND Quantity>0
                     AND " + LotCodeHelper.BuildLotMatchSql("LotNo", "@lot") + @" AND ItemCode=@item
                   ORDER BY ImportDate ASC, SlotLotId ASC",
@@ -399,7 +399,7 @@ VALUES
                 int take = Math.Min(remain, available);
 
                 int affected = ExecuteNonQuery(
-                    "UPDATE FVN_SlotLot SET Quantity = Quantity - @q WHERE SlotLotId=@id AND Quantity >= @q",
+                    "UPDATE SlotLot SET Quantity = Quantity - @q WHERE SlotLotId=@id AND Quantity >= @q",
                     new SqlParameter("@q", take), new SqlParameter("@id", id));
                 if (affected != 1)
                     throw new InvalidOperationException($"SlotLot {id} đã thay đổi trong lúc Pick.");
@@ -425,7 +425,7 @@ VALUES
 
         private void UpdateSlotHeader(int slotLotId)
         {
-            object slot = ExecuteScalar("SELECT SlotId FROM FVN_SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
+            object slot = ExecuteScalar("SELECT SlotId FROM SlotLot WHERE SlotLotId=@id", new SqlParameter("@id", slotLotId));
             if (slot != null && slot != DBNull.Value)
                 UpdateSlotHeaderBySlotId(Convert.ToInt32(slot));
         }
@@ -436,8 +436,8 @@ VALUES
                 @"UPDATE s
                   SET s.Quantity = ISNULL(x.TotalQty,0),
                       s.IsOccupied = CASE WHEN ISNULL(x.TotalQty,0) > 0 THEN 1 ELSE 0 END
-                  FROM FVN_Slot s
-                  OUTER APPLY (SELECT SUM(Quantity) AS TotalQty FROM FVN_SlotLot WHERE SlotId=@slot AND PhieuStatus = 0) x
+                  FROM Slot s
+                  OUTER APPLY (SELECT SUM(Quantity) AS TotalQty FROM SlotLot WHERE SlotId=@slot AND PhieuStatus = 0) x
                   WHERE s.SlotId=@slot",
                 new SqlParameter("@slot", slotId));
         }
@@ -487,7 +487,7 @@ VALUES
                 throw new InvalidOperationException("RequestId này đã được xử lý; không chạy lặp lại.");
 
             object invalidIdentityRows = ExecuteScalar(
-                @"SELECT COUNT(1) FROM FVN_SlotLot WITH (UPDLOCK,HOLDLOCK)
+                @"SELECT COUNT(1) FROM SlotLot WITH (UPDLOCK,HOLDLOCK)
                   WHERE PhieuStatus=0 AND Quantity>0
                     AND " + LotCodeHelper.BuildLotMatchSql("LotNo", "@lot") + @"
                     AND (ItemCode IS NULL OR UPPER(LTRIM(RTRIM(ItemCode)))<>UPPER(@item))",
@@ -533,11 +533,11 @@ VALUES
                 DataTable slotInfo = LoadData(
                     @"SELECT s.Capacity, ISNULL(x.TotalQty,0) AS CurrentQty,
                              ISNULL(x.OtherItemCount,0) AS OtherItemCount
-                      FROM FVN_Slot s WITH (UPDLOCK,ROWLOCK)
+                      FROM Slot s WITH (UPDLOCK,ROWLOCK)
                       OUTER APPLY (
                           SELECT SUM(Quantity) AS TotalQty,
                                  COUNT(DISTINCT CASE WHEN UPPER(LTRIM(RTRIM(ItemCode)))<>UPPER(@item) THEN ItemCode END) AS OtherItemCount
-                          FROM FVN_SlotLot WHERE SlotId=s.SlotId AND PhieuStatus=0 AND Quantity>0
+                          FROM SlotLot WHERE SlotId=s.SlotId AND PhieuStatus=0 AND Quantity>0
                       ) x WHERE s.SlotId=@slot",
                     new SqlParameter("@item", item), new SqlParameter("@slot", targetSlot));
                 if (slotInfo.Rows.Count != 1) throw new InvalidOperationException("Không tìm thấy Slot đích " + targetSlot + ".");
@@ -560,7 +560,7 @@ VALUES
             int stockDelta = targetQuantity - stockBefore;
 
             int slotAfter = Convert.ToInt32(ExecuteScalar(
-                @"SELECT ISNULL(SUM(Quantity),0) FROM FVN_SlotLot WITH (UPDLOCK,HOLDLOCK)
+                @"SELECT ISNULL(SUM(Quantity),0) FROM SlotLot WITH (UPDLOCK,HOLDLOCK)
                   WHERE PhieuStatus=0 AND Quantity>0 AND " + LotCodeHelper.BuildLotMatchSql("LotNo", "@lot") + @"
                     AND UPPER(LTRIM(RTRIM(ItemCode)))=UPPER(@item)",
                 new SqlParameter("@lot", lot), new SqlParameter("@item", item)));
