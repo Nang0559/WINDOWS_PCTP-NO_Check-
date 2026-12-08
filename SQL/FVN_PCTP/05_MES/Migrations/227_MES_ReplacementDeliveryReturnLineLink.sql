@@ -83,7 +83,8 @@ JOIN MES.FVN_MaterialLot AS rl
 WHERE ct.MaterialLotId IS NOT NULL AND h.MaterialLotId IS NOT NULL;
 GO
 
-/* Ticket-level fallback is retained as one grouped set; line-linked rows are partitioned by ReturnLineId. */
+/* Ticket-level fallback is retained as one grouped set; line-linked rows are partitioned by ReturnLineId.
+   NULL PhieuTraHangCTId remains ticket-level; the repository labels multi-LOT on both sides TICKET_LEVEL_AMBIGUOUS. */
 ALTER VIEW MES.vw_FVN_LotReplacementTicketLot
 AS
 WITH TicketMeta AS
