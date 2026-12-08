@@ -142,7 +142,7 @@ namespace PCTP.QC.Tests
         {
             string builder = Source("LotTraceTimelineBuilder.source.cs");
             Assert.Contains("_lifecycleQuery.GetAsync(t.SiteCode, rows.Select(x => x.ComponentLotId).Distinct().ToList(), ct)", builder);
-            Assert.Contains("emitted.Add(lot.ComponentLotId)", builder);
+            Assert.Contains("emittedStockLots.Add(lot.ComponentLotId)", builder);
         }
 
         [Fact]
