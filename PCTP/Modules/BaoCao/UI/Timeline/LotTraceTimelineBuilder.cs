@@ -668,6 +668,13 @@ namespace PCTP.Modules.BaoCao.UI
                                 eventCount++;
                                 continue;
                             }
+                            if (string.Equals(e.LifecycleEventType, "COMPONENT_SPLIT", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(e.LifecycleEventType, "COMPONENT_MERGE", StringComparison.OrdinalIgnoreCase))
+                            {
+                                members.Add(TraceTimelineNode.ForComponentHandlingUnitSplitMerge(finishedLot, t.SiteCode, lot, e, eventSortTime));
+                                eventCount++;
+                                continue;
+                            }
 
                             string cls = TraceTimelineOrdering.ClassifyComponentMovement(e.MovementType, e.ReferenceType, e.FromStockState);
                             if (cls == TraceTimelineOrdering.MoveSkip) continue;
