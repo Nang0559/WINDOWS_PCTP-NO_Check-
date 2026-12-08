@@ -1004,6 +1004,17 @@ namespace PCTP.Modules.XuLyHangLoi
         }
 
         // Chặn mã hàng không có trong danh mục (gõ sai) ngay khi rời ô.
+        private bool IsUnchangedLegacyCompositeLot(PhieuTraHangCT row, string lotValue)
+        {
+            if (_mode != FormMode.Edit || _editPhieu == null || row == null || row.Id <= 0 ||
+                string.IsNullOrWhiteSpace(lotValue) || lotValue.IndexOf(",", StringComparison.Ordinal) < 0)
+                return false;
+            var original = (_editPhieu.ChiTiet ?? new List<PhieuTraHangCT>())
+                .FirstOrDefault(x => x.Id == row.Id);
+            return original != null &&
+                string.Equals((original.LotNo ?? string.Empty).Trim(), lotValue.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         private void GridView_ValidatingEditor(
             object sender,
             DevExpress.XtraEditors.Controls.BaseContainerValidateEditorEventArgs e)
@@ -1016,7 +1027,9 @@ namespace PCTP.Modules.XuLyHangLoi
             if (view.FocusedColumn.FieldName == nameof(PhieuTraHangCT.LotNo))
             {
                 string lotValue = Convert.ToString(e.Value)?.Trim();
-                if (!string.IsNullOrEmpty(lotValue) && lotValue.IndexOf(",", StringComparison.Ordinal) >= 0)
+                var currentRow = view.GetFocusedRow() as PhieuTraHangCT;
+                if (!string.IsNullOrEmpty(lotValue) && lotValue.IndexOf(",", StringComparison.Ordinal) >= 0
+                    && !IsUnchangedLegacyCompositeLot(currentRow, lotValue))
                 {
                     e.Valid = false;
                     e.ErrorText = "Mỗi dòng chỉ được chứa một LOT. Hãy tách LOT thành nhiều dòng, không nhập chuỗi LOT có dấu phẩy.";
