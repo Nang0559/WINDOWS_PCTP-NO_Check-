@@ -10,7 +10,7 @@
    STRICT  PCTP/, PCTP.QC.SqlIntegration/, PCTP.QC.TestRunner/, PCTP.QC.UI/, SQL/ outside historical migrations -> fail
    TESTS   PCTP.QC.Tests/ -> reported only (many tests legitimately assert the token is ABSENT or read historical migrations)
    SKIPPED SQL/**/Migrations/NNN_*.sql, SQL/**/Migrations/Rollback/, SQL/**/Diagnostics/, *.md, docs/, this script
- Comments are stripped first (// and /* */ for .cs; -- and /* */ for .sql; # and <# #> for .ps1; # for .yml).
+ Comments are stripped first (C# line/block comments, SQL line/block comments, PowerShell line/block comments, and YAML line comments).
  NOT executed on Windows PowerShell here; logic was cross-checked with an equivalent Python scan.
 #>
 [CmdletBinding()]
