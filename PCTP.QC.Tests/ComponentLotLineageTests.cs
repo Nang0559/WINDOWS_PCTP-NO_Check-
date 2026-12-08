@@ -163,6 +163,11 @@ namespace PCTP.QC.Tests
             string node = Source("TraceTimelineNode.source.cs");
             Assert.Contains("EXACT theo dòng trả", node);
             Assert.Contains("ReturnLineId=", node);
+
+            string diagnostic = Source("227_ReplacementDeliveryReturnLineVerify.sql");
+            Assert.Contains("LinkScope", diagnostic);
+            Assert.Contains("PhieuTraHangCTId", diagnostic);
+            Assert.Contains("ReturnLineCount", diagnostic);
         }
 
         [Fact]
