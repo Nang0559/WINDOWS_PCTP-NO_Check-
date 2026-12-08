@@ -17,7 +17,7 @@
    4. MES.vw_FVN_LotReplacementLink: original (returned) LOT -> replacement LOT queued for delivery, by exact MaterialLotId.
       Granularity is the return ticket (HangChoGiao.PhieuKhachTraId), not the line: LinkScope = 'TICKET'.
    5. MES.usp_FVN_ComponentLot_TraceToDelivery: wraps usp_FVN_ComponentLot_Trace and appends the delivery rows of every traced LOT via
-      MaterialLotId (FVN_LUUPHIEUGIAOHANG_Lot, RESOLVED only) plus a hint when unresolved delivery rows share the 13-character key.
+      MaterialLotId (FVN_LUUPHIEUGIAOHANG_Lot, RESOLVED only) plus a conservative hint when an unresolved delivery row has the exact same PartNo + LOT text.
 
  SQL Server 2016 RTM compatible (no CREATE OR ALTER). Requires 018, 034, 095, 129. Apply after 224.
  NOT EXECUTED: written from reading the code. Run Diagnostics/225_ExceptionLotLinkCoverage.sql before and after.
@@ -171,7 +171,7 @@ BEGIN
                 WHEN t.ToLotType <> 'FG' THEN 'NOT_FINISHED_GOODS'
                 WHEN EXISTS (SELECT 1 FROM dbo.FVN_LUUPHIEUGIAOHANG_Lot x
                              WHERE x.SiteCode = t.ToSiteCode AND x.ResolveStatus <> 'RESOLVED'
-                               AND LEFT(x.LotNo, 13) = LEFT(t.ToLotNo, 13)) THEN 'POSSIBLY_DELIVERED_UNRESOLVED'
+                               AND x.PartNo = t.ToPartNo AND UPPER(LTRIM(RTRIM(x.LotNo))) = UPPER(LTRIM(RTRIM(t.ToLotNo)))) THEN 'POSSIBLY_DELIVERED_UNRESOLVED'
                 ELSE 'NO_DELIVERY_FOUND' END AS DeliveryStatus
     FROM #Trace AS t
     LEFT JOIN MES.FVN_MaterialLot AS m
