@@ -46,20 +46,31 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // Gợi ý mã hàng = MAHANG (mã khách / mã cũ) HỢP với PartNo (mã nhà máy thật của luồng xác nhận,
+            // migration 119) - cùng tập cột mà bộ lọc AddPartFilter đang khớp. Trước đây chỉ lấy MAHANG nên
+            // phiếu mới (MAHANG rỗng, chỉ có PartNo) không hiện trong danh sách.
             const string sql = @"
-SELECT DISTINCT P.MAHANG
-FROM dbo.FVN_LUUPHIEUGIAOHANG P
-WHERE NULLIF(LTRIM(RTRIM(P.MAHANG)), '') IS NOT NULL
-ORDER BY P.MAHANG";
+SELECT V.PartCode
+FROM (
+    SELECT LTRIM(RTRIM(P.MAHANG)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P
+    UNION
+    SELECT LTRIM(RTRIM(P.PartNo)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P
+) V
+WHERE NULLIF(V.PartCode, '') IS NOT NULL
+ORDER BY V.PartCode";
 
-            return Task.FromResult<IReadOnlyList<string>>(
-                LoadStringList(sql, cancellationToken));
+            // Chạy nền: truy vấn DISTINCT toàn bảng không được chặn UI thread (form từng bị treo lúc mở).
+            return Task.Run<IReadOnlyList<string>>(() => LoadStringList(sql, cancellationToken), cancellationToken);
         }
 
         public Task<IReadOnlyList<string>> GetCustomersAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            return Task.Run<IReadOnlyList<string>>(() => LoadCustomers(cancellationToken), cancellationToken);
+        }
 
+        private List<string> LoadCustomers(CancellationToken cancellationToken)
+        {
             // Honda (hai nhà máy gộp một mục) và Yamaha luôn có; các khách hàng khác lấy từ NHAMAY có trên phiếu giao
             // để tra cứu theo khách không còn giới hạn ở hai khách này.
             var result = new List<string> { "HON DA - VIET NAM", Yamaha };
@@ -82,7 +93,7 @@ ORDER BY LTRIM(RTRIM(P.NHAMAY))";
             catch (OperationCanceledException) { throw; }
             catch (Exception) { /* giữ danh sách mặc định nếu không đọc được NHAMAY */ }
 
-            return Task.FromResult<IReadOnlyList<string>>(result);
+            return result;
         }
 
         public Task<IReadOnlyList<DeliveryTraceRow>> SearchQrAsync(

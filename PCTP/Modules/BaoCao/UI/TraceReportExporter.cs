@@ -441,7 +441,7 @@ namespace PCTP.Modules.BaoCao.UI
                 const int layoutWidth = 1100;
                 int layoutHeight = Math.Max(300, (int)(layoutWidth * h / w));
 
-                List<Bitmap> pages = TraceTimelineControl.RenderPages(timeline, layoutWidth, layoutHeight, true, 2.5F);
+                List<Bitmap> pages = TraceTimelineControl.RenderPages(timeline, layoutWidth, layoutHeight, true, 1.5F); // 1.5x ≈ 170 dpi; 2.5x làm mỗi trang ~20MB, timeline dài dễ hết bộ nhớ
                 keepAlive.AddRange(pages);
 
                 float y = 0F;

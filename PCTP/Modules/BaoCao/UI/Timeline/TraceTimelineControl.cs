@@ -298,7 +298,8 @@ namespace PCTP.Modules.BaoCao.UI
                 for (int p = 0; p < pageCount; p++)
                 {
                     int firstRowTop = pad + p * rowsPerPage * rowH;
-                    var bmp = new Bitmap((int)Math.Round(layoutWidth * scale), (int)Math.Round(pageLayoutHeight * scale));
+                    var bmp = new Bitmap((int)Math.Round(layoutWidth * scale), (int)Math.Round(pageLayoutHeight * scale),
+                        System.Drawing.Imaging.PixelFormat.Format24bppRgb);
                     bmp.SetResolution(96F * scale, 96F * scale);
                     using (Graphics g = Graphics.FromImage(bmp))
                     {
