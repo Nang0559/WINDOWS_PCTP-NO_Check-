@@ -251,6 +251,7 @@
     <None Include="../PCTP/Shared/Models/HangChoGiao.cs" Link="HangChoGiao.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="ComponentLotLineagePolicy.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" Link="225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/Usp_Qrcode_Update_Stock2405.sql" Link="Usp_Qrcode_Update_Stock2405.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/226_MES_ComponentLineageViewsAndTemSplitMerge.sql" Link="226_MES_ComponentLineageViewsAndTemSplitMerge.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/227_MES_ReplacementDeliveryReturnLineLink.sql" Link="227_MES_ReplacementDeliveryReturnLineLink.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/227_ReplacementDeliveryReturnLineVerify.sql" Link="227_ReplacementDeliveryReturnLineVerify.sql" CopyToOutputDirectory="PreserveNewest" />
