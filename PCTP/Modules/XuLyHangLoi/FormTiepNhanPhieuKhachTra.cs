@@ -79,6 +79,7 @@ namespace PCTP.Modules.XuLyHangLoi
         public int? CreatedPhieuId { get; private set; }
         private readonly int _phieuId;
         private PhieuTraHang _editPhieu;
+        private readonly Dictionary<int, string> _originalLotNoByLineId = new Dictionary<int, string>();
 
         // Đã có PhieuXuLyBatThuong → chỉ sửa thông tin chung.
         private bool _choSuaChiTiet = true;
@@ -144,6 +145,8 @@ namespace PCTP.Modules.XuLyHangLoi
             _editPhieu = _khachTraHangService.GetById(phieuTraHangId)
                 ?? throw new InvalidOperationException(
                     $"Không tìm thấy phiếu khách trả Id={phieuTraHangId}.");
+            foreach (PhieuTraHangCT line in _editPhieu.ChiTiet ?? new List<PhieuTraHangCT>())
+                _originalLotNoByLineId[line.Id] = line.LotNo ?? string.Empty;
 
             _mode = _khachTraHangService.LaPhieuDaDong(_editPhieu)
                 ? FormMode.ReadOnly
@@ -1009,10 +1012,9 @@ namespace PCTP.Modules.XuLyHangLoi
             if (_mode != FormMode.Edit || _editPhieu == null || row == null || row.Id <= 0 ||
                 string.IsNullOrWhiteSpace(lotValue) || lotValue.IndexOf(",", StringComparison.Ordinal) < 0)
                 return false;
-            var original = (_editPhieu.ChiTiet ?? new List<PhieuTraHangCT>())
-                .FirstOrDefault(x => x.Id == row.Id);
-            return original != null &&
-                string.Equals((original.LotNo ?? string.Empty).Trim(), lotValue.Trim(), StringComparison.OrdinalIgnoreCase);
+            string originalLot;
+            return _originalLotNoByLineId.TryGetValue(row.Id, out originalLot) &&
+                string.Equals((originalLot ?? string.Empty).Trim(), lotValue.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         private void GridView_ValidatingEditor(
