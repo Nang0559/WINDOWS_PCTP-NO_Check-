@@ -563,8 +563,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     // Số đếm 2-3 ký tự (vd. "99+") làm badge rộng ra thành viên thuốc, vẫn neo ở góc trên phải node.
                     float w = Math.Max(d, g.MeasureString(glyph, badgeFont).Width - 2f);
                     var badge = new RectangleF(rect.Right - w - 5, rect.Top - 5, w, d);
-                    using (var path = RoundedRectangle(badge, d / 2f))
-                        g.FillPath(badgeBrush, path);
+                    using (var badgePath = RoundedRectangle(badge, d / 2f))
+                        g.FillPath(badgeBrush, badgePath);
                     g.DrawString(glyph, badgeFont, badgeText, badge, oneLine);
                 }
             }
