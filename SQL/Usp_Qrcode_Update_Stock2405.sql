@@ -32,8 +32,8 @@ BEGIN
         QUY ƯỚC LOT
         - Định danh LOT vật lý = MES.vw_FVN_FgLotRegister.LOT (khóa SiteCode + LOT); tồn
           của LOT đó = số dư sổ cái theo MES.vw_FVN_FgLotRegister.MaterialLotId.
-        - Đầu vào dài hơn 13 ký tự: chỉ khớp chính xác RTRIM(LOT).
-        - Đầu vào 13 ký tự (mã gốc): chỉ chấp nhận khi ánh xạ đúng MỘT LOT vật lý;
+        - Mọi đầu vào LOT được phân giải qua dbo.ufn_FVN_ResolveMaterialLotId.
+        - Chỉ chấp nhận khi resolver trả đúng một MaterialLotId; không tự so prefix trong procedure.
           nhiều LOT thì báo lỗi, không cộng gộp theo tiền tố.
         - LOT chưa có MaterialLotId (chưa có trong sổ cái) bị từ chối với thông báo
           riêng vì không có số tồn đáng tin.
@@ -152,7 +152,7 @@ BEGIN
     (
         STT           INT,
         MH            NVARCHAR(60),
-        LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập (13 ký tự hoặc đầy đủ)
+        LOT           NVARCHAR(MAX),     -- LOT như người dùng nhập; resolver chuẩn hóa và kiểm tra duy nhất
         SOLUONG       INT,
         STATUS        NVARCHAR(50),
         PhysicalLot   NVARCHAR(100),     -- MES.vw_FVN_FgLotRegister.LOT đã phân giải
@@ -387,6 +387,10 @@ BEGIN
 
                     SELECT TOP (1) @FifoLot = s.LOT
                     FROM MES.vw_FVN_FgLotRegister s
+                    INNER JOIN MES.vw_FVN_InventoryLotBalance lotFifo
+                        ON lotFifo.SiteCode = s.SiteCode
+                       AND lotFifo.PartNo = s.PART
+                       AND lotFifo.MaterialLotId = s.MaterialLotId
                     CROSS APPLY
                     (
                         SELECT SUM(b.OnHandQty - b.ReservedQty) AS AvailQty
@@ -399,20 +403,13 @@ BEGIN
                       AND s.MaterialLotId IS NOT NULL
                       AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@MH))
                       AND ISNULL(a.AvailQty, 0) >= @FifoQty
-                      AND LEN(ISNULL(s.LOT, N'')) >= 7
-                      AND TRY_CONVERT(DATE, LEFT(s.LOT, 6), 12) IS NOT NULL
-                      AND SUBSTRING(s.LOT, 7, 1) IN (N'0', N'1', N'2', N'3')
-                    ORDER BY LEFT(s.LOT, 6) ASC,
-                        CASE SUBSTRING(s.LOT, 7, 1)
-                            WHEN N'0' THEN 0 WHEN N'1' THEN 1
-                            WHEN N'2' THEN 2 WHEN N'3' THEN 3
-                        END ASC, s.LOT ASC;
+                    ORDER BY lotFifo.FifoAtUtc ASC, lotFifo.LotNo ASC, lotFifo.MaterialLotId ASC;
 
                     IF @FifoLot IS NULL
                     BEGIN
                         SET @ErrMH = @MH;
                         SET @ErrQty = @FifoQty;
-                        THROW 51036, N'Không tìm được một LOT FIFO đủ tồn cho mã hàng SP (cần đủ trong MỘT LOT, đúng định dạng yyMMdd + [0-3]).', 1;
+                        THROW 51036, N'Không tìm được một LOT FIFO đủ tồn theo sổ cái MES cho mã hàng SP (cần đủ trong MỘT LOT).', 1;
                     END;
 
                     SET @_LOT = @FifoLot + N'-' + CONVERT(NVARCHAR(20), @FifoQty);
@@ -476,24 +473,37 @@ BEGIN
                             SET @MatId = NULL;
                             SET @Avail = 0;
 
-                            IF LEN(RTRIM(@_LOTOK)) > 13
+                            DECLARE @ResolvedPartNo nvarchar(100), @ResolvedPartCount int;
+                            SET @ResolvedPartNo = NULL;
+                            SET @ResolvedPartCount = 0;
+                            SET @PhysCnt = 0;
+
+                            SELECT @ResolvedPartCount = COUNT(DISTINCT s.PART),
+                                   @ResolvedPartNo = MAX(s.PART)
+                            FROM MES.vw_FVN_FgLotRegister s
+                            WHERE s.SiteCode = @SITECODE
+                              AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@MH));
+
+                            IF @ResolvedPartCount = 1
                             BEGIN
-                                SELECT @PhysCnt = COUNT(*),
-                                       @Phys = MAX(RTRIM(s.LOT)),
-                                       @MatId = MAX(s.MaterialLotId)
-                                FROM MES.vw_FVN_FgLotRegister s
-                                WHERE s.SiteCode = @SITECODE
-                                  AND RTRIM(s.LOT) = RTRIM(@_LOTOK);
+                                SET @MatId = dbo.ufn_FVN_ResolveMaterialLotId(@SITECODE, @ResolvedPartNo, @_LOTOK, 1);
+                                IF @MatId IS NULL
+                                BEGIN
+                                    -- Resolver returned NULL: not found or legacy key is ambiguous. Never guess a physical LOT.
+                                    SET @PhysCnt = 2;
+                                END
+                                ELSE
+                                BEGIN
+                                    SELECT @PhysCnt = COUNT(DISTINCT s.MaterialLotId),
+                                           @Phys = MAX(RTRIM(s.LOT))
+                                    FROM MES.vw_FVN_FgLotRegister s
+                                    WHERE s.SiteCode = @SITECODE
+                                      AND s.PART = @ResolvedPartNo
+                                      AND s.MaterialLotId = @MatId;
+                                END;
                             END
-                            ELSE
-                            BEGIN
-                                SELECT @PhysCnt = COUNT(DISTINCT RTRIM(s.LOT)),
-                                       @Phys = MAX(RTRIM(s.LOT)),
-                                       @MatId = MAX(s.MaterialLotId)
-                                FROM MES.vw_FVN_FgLotRegister s
-                                WHERE s.SiteCode = @SITECODE
-                                  AND LEFT(RTRIM(s.LOT), 13) = LEFT(RTRIM(@_LOTOK), 13);
-                            END;
+                            ELSE IF @ResolvedPartCount > 1
+                                SET @PhysCnt = 2; -- one delivery code resolves to multiple IFS PartNo values
 
                             IF @PhysCnt = 0
                             BEGIN
@@ -505,7 +515,7 @@ BEGIN
                             BEGIN
                                 INSERT INTO #STNG (MH, LOT, SLCAN, SLCO, SLTHIEU, STATUS)
                                 VALUES (@MH, @_LOTOK, @_SLOK, 0, @_SLOK,
-                                        N'Mã LOT gốc ánh xạ nhiều LOT vật lý; vui lòng cung cấp LOT đầy đủ');
+                                        N'LOT không được phân giải duy nhất theo PartNo + MaterialLotId (không tồn tại hoặc mơ hồ); vui lòng kiểm tra mã hàng và LOT đầy đủ');
                             END
                             ELSE IF @MatId IS NULL
                             BEGIN
