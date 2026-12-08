@@ -116,11 +116,14 @@ GO
 
 IF OBJECT_ID(N'MES.tr_FVN_HUSplitMergeLine_AppendOnly', N'TR') IS NULL
 EXEC(N'CREATE TRIGGER MES.tr_FVN_HUSplitMergeLine_AppendOnly
-ON MES.FVN_HandlingUnitSplitMergeLine AFTER UPDATE, DELETE
+ON MES.FVN_HandlingUnitSplitMergeLine AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    THROW 61206, N''HandlingUnit split/merge lines are immutable.'', 1;
+    IF EXISTS(SELECT 1 FROM inserted i JOIN MES.FVN_HandlingUnitSplitMerge h ON h.SplitMergeId=i.SplitMergeId WHERE h.Status=''POSTED'')
+        THROW 61206, N''Cannot append a line to a posted HandlingUnit split/merge.'', 1;
+    IF EXISTS(SELECT 1 FROM deleted)
+        THROW 61206, N''HandlingUnit split/merge lines are immutable.'', 1;
 END');
 GO
 IF OBJECT_ID(N'MES.tr_FVN_HUSplitMerge_HeaderImmutable', N'TR') IS NULL
@@ -222,25 +225,27 @@ IF OBJECT_ID(N'MES.vw_FVN_LotReplacementTicketLot', N'V') IS NOT NULL DROP VIEW 
 GO
 CREATE VIEW MES.vw_FVN_LotReplacementTicketLot
 AS
-WITH TicketKeys AS
+WITH TicketMeta AS
 (
-    SELECT DISTINCT SiteCode, PhieuTraHangId AS ReturnTicketId, PartNo
-    FROM dbo.FVN_PhieuTraHangCT
-    WHERE MaterialLotId IS NOT NULL
+    SELECT h.SiteCode,h.PhieuKhachTraId AS ReturnTicketId,h.PartNo,
+           MAX(h.NgayGiao) AS NgayGiao,MAX(h.DinhDanhPhieuGiao) AS DinhDanhPhieuGiao
+    FROM dbo.FVN_HangChoGiao h
+    WHERE h.PhieuKhachTraId IS NOT NULL AND h.MaterialLotId IS NOT NULL
+    GROUP BY h.SiteCode,h.PhieuKhachTraId,h.PartNo
 ),
 Originals AS
 (
     SELECT ct.SiteCode,ct.PhieuTraHangId AS ReturnTicketId,ct.PartNo,
            CAST('ORIGINAL' AS varchar(12)) AS LinkRole,ct.MaterialLotId,ml.LotNo,
            SUM(CONVERT(decimal(19,6),ct.SoLuong)) AS Quantity,
-           MAX(h.NgayGiao) AS NgayGiao,MAX(h.DinhDanhPhieuGiao) AS DinhDanhPhieuGiao
+           tm.NgayGiao,tm.DinhDanhPhieuGiao
     FROM dbo.FVN_PhieuTraHangCT ct
-    JOIN dbo.FVN_HangChoGiao h
-      ON h.SiteCode=ct.SiteCode AND h.PhieuKhachTraId=ct.PhieuTraHangId AND h.PartNo=ct.PartNo
+    JOIN TicketMeta tm
+      ON tm.SiteCode=ct.SiteCode AND tm.ReturnTicketId=ct.PhieuTraHangId AND tm.PartNo=ct.PartNo
     JOIN MES.FVN_MaterialLot ml
       ON ml.SiteCode=ct.SiteCode AND ml.PartNo=ct.PartNo AND ml.MaterialLotId=ct.MaterialLotId
-    WHERE ct.MaterialLotId IS NOT NULL AND h.MaterialLotId IS NOT NULL
-    GROUP BY ct.SiteCode,ct.PhieuTraHangId,ct.PartNo,ct.MaterialLotId,ml.LotNo
+    WHERE ct.MaterialLotId IS NOT NULL
+    GROUP BY ct.SiteCode,ct.PhieuTraHangId,ct.PartNo,ct.MaterialLotId,ml.LotNo,tm.NgayGiao,tm.DinhDanhPhieuGiao
 ),
 Replacements AS
 (
@@ -249,11 +254,12 @@ Replacements AS
            SUM(CONVERT(decimal(19,6),h.SoLuong)) AS Quantity,
            MAX(h.NgayGiao) AS NgayGiao,MAX(h.DinhDanhPhieuGiao) AS DinhDanhPhieuGiao
     FROM dbo.FVN_HangChoGiao h
-    JOIN dbo.FVN_PhieuTraHangCT ct
-      ON ct.SiteCode=h.SiteCode AND ct.PhieuTraHangId=h.PhieuKhachTraId AND ct.PartNo=h.PartNo
     JOIN MES.FVN_MaterialLot ml
       ON ml.SiteCode=h.SiteCode AND ml.PartNo=h.PartNo AND ml.MaterialLotId=h.MaterialLotId
-    WHERE h.PhieuKhachTraId IS NOT NULL AND h.MaterialLotId IS NOT NULL AND ct.MaterialLotId IS NOT NULL
+    WHERE h.PhieuKhachTraId IS NOT NULL AND h.MaterialLotId IS NOT NULL
+      AND EXISTS (SELECT 1 FROM dbo.FVN_PhieuTraHangCT ct
+                  WHERE ct.SiteCode=h.SiteCode AND ct.PhieuTraHangId=h.PhieuKhachTraId
+                    AND ct.PartNo=h.PartNo AND ct.MaterialLotId IS NOT NULL)
     GROUP BY h.SiteCode,h.PhieuKhachTraId,h.PartNo,h.MaterialLotId,ml.LotNo
 )
 SELECT SiteCode,ReturnTicketId,PartNo,LinkRole,MaterialLotId,LotNo,Quantity,NgayGiao,DinhDanhPhieuGiao FROM Originals
@@ -394,7 +400,7 @@ BEGIN
         THROW 61220, 'Site, source QR list, reason, actor and idempotency key are required.', 1;
 
     DECLARE @Xml xml;
-    SET @Xml=CONVERT(xml,N'<r><i>'+REPLACE(REPLACE(@SourceQrList,N'&',N'&amp;'),N';',N'</i><i>')+N'</i></r>');
+    SET @Xml=CONVERT(xml,N'<r><i>'+REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@SourceQrList,N'&',N'&amp;'),N'<',N'&lt;'),N'>',N'&gt;'),N';',N'</i><i>'),N'"',N'&quot;')+N'</i></r>');
     DECLARE @Qr TABLE(QrPayload nvarchar(120) NOT NULL PRIMARY KEY);
     INSERT @Qr(QrPayload)
     SELECT DISTINCT LTRIM(RTRIM(T.C.value('.','nvarchar(120)')))
