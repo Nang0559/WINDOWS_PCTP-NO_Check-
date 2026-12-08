@@ -29,6 +29,7 @@ namespace PCTP.Modules.BaoCao.UI
                 bom,
                 new ComponentLotLifecycleRepository(),
                 new ComponentLotReconciliationRepository())
+                .WithReplacementSource(new ComponentLotReplacementRepository())
                 // Khóa tra cứu chính xác theo MaterialLotId (migration 095) + công đoạn MES; không có thì quay về khóa theo chuỗi LOT.
                 .WithKeyedSources(new DeliveryLotKeyRepository(), bom, new ProductionOperationRepository());
         }
@@ -77,6 +78,7 @@ namespace PCTP.Modules.BaoCao.UI
         private IDeliveryLotKeyQuery _lotKeyQuery;
         private IComponentBomTraceByIdQuery _bomByIdQuery;
         private IProductionOperationQuery _operationQuery;
+        private IComponentLotReplacementQuery _replacementQuery;
 
         public LotTraceTimelineBuilder(
             IQrTraceQuery qrQuery,
@@ -143,6 +145,13 @@ namespace PCTP.Modules.BaoCao.UI
             _lotKeyQuery = lotKeyQuery;
             _bomByIdQuery = bomByIdQuery;
             _operationQuery = operationQuery;
+            return this;
+        }
+
+        /// <summary>Nguồn liên kết giao bù theo ticket + part, không tạo quan hệ chéo giữa các LOT.</summary>
+        public LotTraceTimelineBuilder WithReplacementSource(IComponentLotReplacementQuery replacementQuery)
+        {
+            _replacementQuery = replacementQuery;
             return this;
         }
 
@@ -667,6 +676,40 @@ namespace PCTP.Modules.BaoCao.UI
                             eventCount++;
                         }
                     }
+                }
+            }
+
+            if (_replacementQuery != null && rows.Count > 0)
+            {
+                try
+                {
+                    IReadOnlyList<ComponentLotReplacementLink> links = await _replacementQuery.GetAsync(
+                        t.SiteCode, rows.Select(x => x.ComponentLotId).Distinct().ToList(), ct);
+                    if (links != null)
+                    {
+                        var emittedLinks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (ComponentLotReplacementLink link in links)
+                        {
+                            foreach (ComponentBomTraceRow lot in rows)
+                            {
+                                bool isOriginal = link.OriginalMaterialLotIds.Contains(lot.ComponentLotId);
+                                bool isReplacement = link.ReplacementMaterialLotIds.Contains(lot.ComponentLotId);
+                                if (!isOriginal && !isReplacement) continue;
+                                string key = link.ReturnTicketId + "|" + link.PartNo + "|" + lot.ComponentLotId;
+                                if (!emittedLinks.Add(key)) continue;
+                                members.Add(TraceTimelineNode.ForLotReplacement(
+                                    finishedLot, t.SiteCode, lot, link, isOriginal));
+                                eventCount++;
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    nodes.Add(TraceTimelineNode.MissingBom(finishedLot, finishedPart, t.SiteCode,
+                        "Không đọc được liên kết giao bù",
+                        "Lỗi truy vấn MES.vw_FVN_LotReplacementLink: " + ex.Message, prodTime));
                 }
             }
 
