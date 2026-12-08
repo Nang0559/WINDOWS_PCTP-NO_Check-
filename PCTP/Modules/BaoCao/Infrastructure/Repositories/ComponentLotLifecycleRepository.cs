@@ -18,7 +18,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public long MaterialLotId { get; set; }
         public string LifecycleEventType { get; set; }
         public long? ProductionLotId { get; set; }
+        public long? AffectedParentMaterialLotId { get; set; }
         public long? ConsumeEventId { get; set; }
+        public long? NgReturnLineId { get; set; }
         public long? HandlingUnitId { get; set; }
         public long? SplitMergeId { get; set; }
         public string HandlingUnitQr { get; set; }
@@ -181,10 +183,11 @@ ORDER BY t.MaterialLotId, t.TransactionAtUtc, t.InventoryTransactionId;";
             if (_hasConsumedNg == true)
             {
                 string ngSql = @"
-SELECT l.MaterialLotId, l.ProductionLotId, l.ConsumeEventId, l.Quantity,
-       l.CreatedAtUtc, l.CreatedBy, h.NgReturnNo
+SELECT l.MaterialLotId,l.ProductionLotId,p.MaterialLotId AS AffectedParentMaterialLotId,
+       l.ConsumeEventId,l.NgReturnLineId,l.Quantity,l.CreatedAtUtc,l.CreatedBy,h.NgReturnNo
 FROM MES.FVN_ComponentNgReturnLine l
 JOIN MES.FVN_ComponentNgReturn h ON h.NgReturnId = l.NgReturnId
+JOIN MES.FVN_ProductionLot p ON p.ProductionLotId=l.ProductionLotId
 WHERE h.SiteCode = @Site
   AND l.SourceType = 'CONSUMED_TRACED'
   AND l.MaterialLotId IN (" + names + @")
@@ -197,7 +200,9 @@ ORDER BY l.MaterialLotId, l.CreatedAtUtc, l.NgReturnLineId;";
                         MaterialLotId = Convert.ToInt64(r["MaterialLotId"]),
                         LifecycleEventType = "COMPONENT_NG_AFTER_CONSUME",
                         ProductionLotId = r.IsNull("ProductionLotId") ? (long?)null : Convert.ToInt64(r["ProductionLotId"]),
+                        AffectedParentMaterialLotId = r.IsNull("AffectedParentMaterialLotId") ? (long?)null : Convert.ToInt64(r["AffectedParentMaterialLotId"]),
                         ConsumeEventId = r.IsNull("ConsumeEventId") ? (long?)null : Convert.ToInt64(r["ConsumeEventId"]),
+                        NgReturnLineId = r.IsNull("NgReturnLineId") ? (long?)null : Convert.ToInt64(r["NgReturnLineId"]),
                         MovementType = "NG_AFTER_CONSUME",
                         ReferenceType = "CONSUMED_TRACED",
                         ReferenceNo = Str(r, "NgReturnNo"),
