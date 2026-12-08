@@ -1342,6 +1342,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowTaskPolicy.cs" />
     <Compile Include="Modules\MesPlanning\MesProductionFlowComposition.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormMesProductionControlTower.cs">

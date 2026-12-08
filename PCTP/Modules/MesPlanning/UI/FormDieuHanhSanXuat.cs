@@ -124,6 +124,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private IComponentNgReturnService _ngService;
         private ComponentNgBadge _ngBadge = new ComponentNgBadge();
         private string _ngBadgeKey = string.Empty;
+        // Số đếm việc cần làm trên từng node, tính lại mỗi khi danh sách lệnh được nạp (rỗng = chưa có dữ liệu).
+        private IDictionary<string, ComponentFlowBadge> _taskBadges = new Dictionary<string, ComponentFlowBadge>();
         private IComponentNgReturnService NgService { get { return _ngService ?? (_ngService = new ComponentNgReturnService()); } }
         private static readonly Color Green = Color.FromArgb(34, 139, 84);
         private static readonly Color Red = Color.FromArgb(192, 57, 43);
@@ -387,11 +389,28 @@ namespace PCTP.Modules.MesPlanning.UI
             bool enabled = cmd != null && cmd.Button.Enabled;
             FlowNodeVisual visual = done ? FlowNodeVisual.Done : current ? FlowNodeVisual.Current
                 : enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled;
-            _flowMap.SetNode(key, visual, enabled, cmd == null ? null : cmd.Button.ToolTip);
-            // Badge theo trạng thái thật: ✓ = bước đã xong, II = đang tạm dừng; node khác giữ biểu tượng "i".
-            if (done) _flowMap.SetNodeAlert(key, "\u2713", Green);
+            _flowMap.SetNode(key, visual, enabled, TaskTip(key, cmd == null ? null : cmd.Button.ToolTip));
+            // Node có hàng việc thì badge là số đếm (trạng thái của lệnh đang chọn vẫn thể hiện bằng màu node và nhãn).
+            ComponentFlowBadge task;
+            if (_taskBadges.TryGetValue(key, out task)) _flowMap.SetNodeAlert(key, task.Text, TaskBadgeColor(task));
+            // Node còn lại giữ badge theo trạng thái thật: ✓ = bước đã xong, II = đang tạm dừng, ngoài ra biểu tượng "i".
+            else if (done) _flowMap.SetNodeAlert(key, "\u2713", Green);
             else if (current) _flowMap.SetNodeAlert(key, "II", Orange);
             else _flowMap.SetNodeAlert(key, string.Empty, Blue);
+        }
+
+        private static Color TaskBadgeColor(ComponentFlowBadge badge)
+        {
+            if (badge.Count == 0) return Gray;
+            if (badge.Level == ComponentFlowBadgeLevel.Alert) return Red;
+            return badge.Level == ComponentFlowBadgeLevel.Warn ? Orange : Blue;
+        }
+
+        private string TaskTip(string key, string text)
+        {
+            ComponentFlowBadge task;
+            if (!_taskBadges.TryGetValue(key, out task)) return text;
+            return string.IsNullOrEmpty(text) ? task.Info : text + "\n" + task.Info;
         }
 
         private static Color NgBadgeColor(ComponentNgBadgeLevel level)
@@ -478,7 +497,11 @@ namespace PCTP.Modules.MesPlanning.UI
             MapNode("output", _cmdCreateLot, false, false);
             bool canConsume = hasLot && (s == 10 || s == 20 || s == 30);
             _flowMap.SetNode("consume", canConsume ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canConsume,
-                canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động.");
+                TaskTip("consume", canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động."));
+            ComponentFlowBadge consumeTask;
+            if (_taskBadges.TryGetValue("consume", out consumeTask))
+                _flowMap.SetNodeAlert("consume", consumeTask.Text, TaskBadgeColor(consumeTask));
+            else _flowMap.SetNodeAlert("consume", string.Empty, Blue);
             bool canHandleNg = hasOrder && UserSession.Current != null &&
                 (UserSession.Current.HasPermission("MES.COMPONENT_NG_RECEIVE", "VIEW") ||
                  UserSession.Current.HasPermission("MES.COMPONENT_DEMAND", "VIEW"));
@@ -1192,6 +1215,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _refreshWork.Enabled = true;
             if (error != null)
             {
+                _taskBadges = new Dictionary<string, ComponentFlowBadge>();   // không giữ số đếm cũ (có thể của Site khác)
+                ApplyOrderState();
                 SetStatus("Không tải được danh sách lệnh: " + error.GetBaseException().Message, StatusKind.Error);
                 return;
             }
@@ -1207,6 +1232,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
             }
             finally { _syncing = false; }
+            _taskBadges = ProductionFlowBadgeCounter.Count(table, DateTime.Today);
+            ApplyOrderState();
             SetStatus("Đã tải " + _workView.RowCount.ToString("N0") + " dòng kế hoạch FIRM trong phạm vi của bạn.", StatusKind.Info);
             RefreshNgBadge();
         }
