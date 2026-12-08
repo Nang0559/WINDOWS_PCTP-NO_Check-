@@ -745,6 +745,9 @@ namespace PCTP.Modules.BaoCao.UI
                 if (rec.NgQty > 0m || rec.ReworkQty > 0m)
                     note.Append("Tham khảo QC: NG ").Append(Qty(rec.NgQty)).Append(", rework ").Append(Qty(rec.ReworkQty))
                         .Append(" (hàng rework / giao bù chạy theo LOT khác nên chưa nối về LOT này). ");
+                note.Append("Độ chắc chắn liên kết: ").Append(rec.LinkedByMaterialLotId)
+                    .Append(" dòng liên kết MaterialLotId (chắc chắn), ")
+                    .Append(rec.LinkedByLotText).Append(" dòng chỉ khớp chuỗi LOT (không phải khóa chắc chắn). ");
                 if (rec.AmbiguousReturnLines > 0)
                     note.Append("CÓ ").Append(rec.AmbiguousReturnLines)
                         .Append(" dòng trả hàng ghi LOT ghép không tách được số lượng - KHÔNG được cộng vào số dư. ");
