@@ -115,7 +115,7 @@ BEGIN
 
         INSERT MES.FVN_ComponentPurchaseOrderLine (PurchaseOrderId, [LineNo], SiteCode, PartNo, PartDescription, OrderQty, UnitCode, NeedByDate, OrderDate)
         SELECT @PoId, l.[LineNo], @SiteCode, l.PartNo, l.PartDescription, l.OrderQty,
-               LEFT(ISNULL(l.UnitCode, p.UnitMeas), 20), l.NeedByDate, ISNULL(l.OrderDate, @OrderDate)
+               CONVERT(nvarchar(20), ISNULL(l.UnitCode, p.UnitMeas)), l.NeedByDate, ISNULL(l.OrderDate, @OrderDate)
         FROM @Lines l
         JOIN IFS.FVN_InventoryPart p ON p.SiteCode = @SiteCode AND p.PartNo = l.PartNo;
 
