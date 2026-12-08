@@ -91,6 +91,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _removeButton = new SimpleButton();
         private readonly SimpleButton _clearButton = new SimpleButton();
         private readonly SimpleButton _printButton = new SimpleButton();
+        private readonly SimpleButton _mergeButton = new SimpleButton();
         private readonly SimpleButton _closeButton = new SimpleButton();
         private FvnConsoleScreenFrame _frame;
 
@@ -221,6 +222,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_removeButton, "BỎ DÒNG CHỌN", 140, (s, e) => RemoveSelectedLot());
             FvnConsoleScreen.StyleButton(_clearButton, "XÓA HÀNG CHỜ", 140, (s, e) => ClearQueue());
             FvnConsoleScreen.StyleButton(_printButton, "IN PHIẾU BÀN GIAO", 170, (s, e) => PrintHandoverSlip());
+            FvnConsoleScreen.StyleButton(_mergeButton, "GHÉP THÙNG CÙNG LOT", 180, MergeCartons, canIssue);
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
             _queueInfo.AutoSizeMode = LabelAutoSizeMode.None;
             _queueInfo.Width = 640;
@@ -231,6 +233,7 @@ namespace PCTP.Modules.MesPlanning.UI
             bar.Controls.Add(_removeButton);
             bar.Controls.Add(_clearButton);
             bar.Controls.Add(_printButton);
+            bar.Controls.Add(_mergeButton);
             bar.Controls.Add(_closeButton);
             bar.Controls.Add(_queueInfo);
             var barCard = new FvnCardPanel
@@ -828,6 +831,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _clearButton.Enabled = !posting;
             _closeButton.Enabled = !posting;
             _printButton.Enabled = !posting;
+            _mergeButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
             UseWaitCursor = posting;
         }
 
@@ -921,6 +925,69 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 SetPosting(false);
                 RefreshQueueInfo();
+                _scan.Focus();
+            }
+        }
+
+        private static string BuildMergeIdempotencyKey(string site, IEnumerable<string> sourceQrs)
+        {
+            string raw = (site ?? string.Empty) + "|" + string.Join("|", sourceQrs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
+                return "ISSUE-MERGE-" + BitConverter.ToString(hash).Replace("-", string.Empty);
+            }
+        }
+
+        private void MergeCartons(object sender, EventArgs e)
+        {
+            if (_posting) return;
+            if (UserSession.Current == null || !UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM"))
+            {
+                SetStatus("Bạn không có quyền ghép thùng linh kiện.", true);
+                return;
+            }
+
+            string input = XtraInputBox.Show("Ghép thùng linh kiện",
+                "Nhập ít nhất 2 QR thùng, phân tách bằng dấu chấm phẩy (;). Chỉ ghép cùng PartNo + MaterialLotId:",
+                string.Empty);
+            if (string.IsNullOrWhiteSpace(input)) return;
+            List<string> qrs = input.Split(';').Select(x => (x ?? string.Empty).Trim())
+                .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (qrs.Count < 2)
+            {
+                SetStatus("Ghép thùng cần ít nhất 2 QR khác nhau.", true);
+                return;
+            }
+            string reason = XtraInputBox.Show("Lý do ghép thùng",
+                "Lý do sẽ được lưu vào lịch sử thao tác tách/ghép:", "Ghép tem cùng LOT để chuẩn hóa cấp phát");
+            if (string.IsNullOrWhiteSpace(reason)) return;
+
+            if (XtraMessageBox.Show(this,
+                "Ghép " + qrs.Count + " thùng thành một thùng mới? Thùng nguồn sẽ chuyển VOID; tồn kho và MaterialLot không thay đổi.",
+                "Xác nhận ghép thùng", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                SetPosting(true);
+                DataTable merged = _service.MergeHandlingUnits(_info.SiteCode, qrs, reason.Trim(),
+                    Environment.UserName, BuildMergeIdempotencyKey(_info.SiteCode, qrs));
+                if (merged == null || merged.Rows.Count == 0)
+                    throw new InvalidOperationException("Thao tác ghép thùng không trả về thùng đích.");
+                string qr = Txt(merged.Rows[0], "QrPayload");
+                string code = Txt(merged.Rows[0], "ContainerCode");
+                SetStatus("Đã ghép thành " + code + " | QR " + qr +
+                    ". Thùng nguồn đã VOID; hãy in lại tem thùng đích trong màn hình quản lý HandlingUnit.", false);
+                ShowScan("✔ Đã ghép " + qrs.Count + " thùng cùng LOT thành " + code, false);
+                LoadLines();
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không thể ghép thùng: " + ex.Message, true);
+                XtraMessageBox.Show(this, ex.Message, "Ghép thùng linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                SetPosting(false);
                 _scan.Focus();
             }
         }
