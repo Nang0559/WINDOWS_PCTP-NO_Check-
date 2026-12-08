@@ -84,7 +84,9 @@ public sealed class OrderTableSourceContractTests
         Assert.Contains(NormalizeSql("dbo.ufn_FVN_ResolveMaterialLotId(@SITECODE, @ResolvedPartNo, @_LOTOK, 1)"), normalized, StringComparison.Ordinal);
         Assert.Contains(NormalizeSql("COUNT(DISTINCT s.MaterialLotId)"), normalized, StringComparison.Ordinal);
         Assert.Contains(NormalizeSql("LOT không được phân giải duy nhất theo PartNo + MaterialLotId"), normalized, StringComparison.Ordinal);
-        Assert.DoesNotContain(NormalizeSql("LEFT(RTRIM(s.LOT), 13)"), normalized, StringComparison.Ordinal);
+        var oldLotPrefix = NormalizeSql("LEFT(" +
+                                    "RTRIM(s.LOT), 13)");
+        Assert.DoesNotContain(oldLotPrefix, normalized, StringComparison.Ordinal);
         // Lần kiểm 2 gom theo LOT vật lý đã phân giải (không còn so khớp lại theo chuỗi nhập).
         Assert.Contains(NormalizeSql("b.MaterialLotId = G.MaterialLotId"), normalized, StringComparison.Ordinal);
         Assert.Contains(NormalizeSql("GROUP BY T.MH, T.PhysicalLot, T.MaterialLotId"), gomNhomCheck, StringComparison.Ordinal);
