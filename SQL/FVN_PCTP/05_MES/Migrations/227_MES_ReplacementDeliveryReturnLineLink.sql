@@ -66,7 +66,7 @@ SELECT ct.SiteCode,
        h.DinhDanhPhieuGiao,
        h.NgayGiao,
        CAST(CASE WHEN h.PhieuTraHangCTId IS NULL THEN 'TICKET' ELSE 'LINE' END AS varchar(10)) AS LinkScope,
-       ct.Id                              AS ReturnLineId
+       CASE WHEN h.PhieuTraHangCTId IS NOT NULL THEN ct.Id ELSE NULL END AS ReturnLineId
 FROM dbo.FVN_PhieuTraHangCT AS ct
 JOIN dbo.FVN_HangChoGiao AS h
   ON h.SiteCode=ct.SiteCode AND h.PartNo=ct.PartNo AND h.PhieuKhachTraId=ct.PhieuTraHangId
