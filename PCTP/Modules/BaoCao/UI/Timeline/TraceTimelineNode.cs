@@ -445,6 +445,7 @@ namespace PCTP.Modules.BaoCao.UI
         }
 
         /// <summary>Liên kết giao bù ở cấp phiếu; không vẽ cạnh N x M khi cả hai phía có nhiều LOT.</summary>
+        /// <summary>Liên kết giao bù theo dòng trả khi có khóa; nếu thiếu khóa chỉ hiển thị tập LOT ở cấp phiếu.</summary>
         public static TraceTimelineNode ForLotReplacement(
             string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
             ComponentLotReplacementLink link, bool isOriginal)
@@ -452,25 +453,30 @@ namespace PCTP.Modules.BaoCao.UI
             string originals = string.Join(", ", link.OriginalLotNos ?? new List<string>());
             string replacements = string.Join(", ", link.ReplacementLotNos ?? new List<string>());
             bool exact = string.Equals(link.Confidence, "EXACT", StringComparison.OrdinalIgnoreCase);
+            bool lineLinked = string.Equals(link.LinkScope, "LINE", StringComparison.OrdinalIgnoreCase) && link.ReturnLineId.HasValue && exact;
+            string scopeLabel = lineLinked ? "Dòng trả #" + link.ReturnLineId.Value : "Phiếu trả #" + link.ReturnTicketId;
             return new TraceTimelineNode
             {
                 Kind = TraceNodeKind.StockOther,
-                Title = "LOT giao bù",
+                Title = lineLinked ? "LOT giao bù theo dòng trả" : "LOT giao bù theo phiếu",
                 EventType = "LOT_REPLACEMENT",
                 EventTime = link.EventAt,
                 LotNo = lot.ComponentLotNo,
                 PartNo = lot.ComponentPartNo,
                 Quantity = isOriginal ? link.ReturnedQty : link.ReplacementQty,
-                DocumentNo = "Phiếu trả #" + link.ReturnTicketId,
-                SourceName = "MES.vw_FVN_LotReplacementLink",
+                DocumentNo = "Phiếu trả #" + link.ReturnTicketId + (lineLinked ? " / Dòng #" + link.ReturnLineId.Value : string.Empty),
+                SourceName = "MES.vw_FVN_LotReplacementTicketLot",
                 SourceKey = "Site=" + ValueOrDash(siteCode) + " | ReturnTicketId=" + link.ReturnTicketId +
-                    " | PartNo=" + ValueOrDash(link.PartNo),
-                EvidenceStatus = exact ? "EXACT ở cấp phiếu" : "TICKET_LEVEL_AMBIGUOUS",
-                Subtitle = "LOT gốc {" + originals + "} → LOT giao bù {" + replacements + "}" +
+                    " | ReturnLineId=" + (link.ReturnLineId.HasValue ? link.ReturnLineId.Value.ToString() : "-") +
+                    " | LinkScope=" + ValueOrDash(link.LinkScope) + " | PartNo=" + ValueOrDash(link.PartNo),
+                EvidenceStatus = lineLinked ? "EXACT theo dòng trả" : exact ? "EXACT ở cấp phiếu" : "TICKET_LEVEL_AMBIGUOUS",
+                Subtitle = scopeLabel + " | LOT gốc {" + originals + "} → LOT giao bù {" + replacements + "}" +
                     " | SL trả " + link.ReturnedQty.ToString("N0") + " | SL giao bù " + link.ReplacementQty.ToString("N0"),
-                Note = exact
-                    ? "Liên kết cấp phiếu có một phía chỉ gồm một LOT. Có thể xác định tập LOT gốc và tập LOT giao bù cùng tổng số lượng, nhưng không suy diễn phân bổ từng LOT khi phía còn lại có nhiều LOT."
-                    : "Cả phía LOT gốc và LOT giao bù đều có nhiều LOT. Chỉ hiển thị quan hệ ở cấp phiếu; tuyệt đối không tạo các cạnh chéo N×M.",
+                Note = lineLinked
+                    ? "Liên kết giao bù được nối bằng PhieuTraHangCTId; không suy diễn cạnh LOT chéo."
+                    : exact
+                        ? "Liên kết cấp phiếu có một phía chỉ gồm một LOT. Có thể xác định tập LOT gốc và tập LOT giao bù cùng tổng số lượng, nhưng không suy diễn phân bổ từng LOT khi phía còn lại có nhiều LOT."
+                        : "Không có khóa dòng trả duy nhất; cả hai phía có nhiều LOT. Chỉ hiển thị quan hệ ở cấp phiếu; tuyệt đối không tạo các cạnh chéo N×M.",
                 SortTime = link.EventAt ?? DateTime.MaxValue,
                 SortOrder = 11,
                 GroupLot = finishedLotNo,
