@@ -45,6 +45,15 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public string SupplierName { get; set; }
         /// <summary>Số phiếu xuất/hoàn trả của kho linh kiện (MES.FVN_WhComponentVoucher).</summary>
         public string VoucherNo { get; set; }
+        /// <summary>COMPONENT_SUPPLIER_REPLACEMENT: ORIGINAL (lot gốc đã trả NCC), REPLACEMENT (lot NCC giao bù), PENDING (đã nhập, chưa phân bổ), DUE (còn nợ NCC).</summary>
+        public string SupplierReplacementRole { get; set; }
+        /// <summary>EXACT khi kho đã xác nhận phân bổ; PENDING_ALLOCATION / OUTSTANDING_DEBT khi chưa có cạnh về lot đối ứng.</summary>
+        public string LinkConfidence { get; set; }
+        public long? AllocationId { get; set; }
+        public long? PeerMaterialLotId { get; set; }
+        public string PeerLotNo { get; set; }
+        public string SupplierCode { get; set; }
+        public string DeliveryNoteNo { get; set; }
     }
 
     public interface IComponentLotLifecycleQuery
@@ -70,6 +79,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private bool? _hasVoucher;
         private bool? _hasConsumedNg;
         private bool? _hasSplitMerge;
+        private bool? _hasSupplierReplacement;
 
         public ComponentLotLifecycleRepository() : this(new SQLPROVIDER()) { }
 
@@ -102,7 +112,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
         private void EnsureProbes()
         {
-            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue && _hasSplitMerge.HasValue) return;
+            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue && _hasSplitMerge.HasValue && _hasSupplierReplacement.HasValue) return;
             DataTable probe = LoadData(@"
 SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_MaterialReceipt', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasReceipt,
@@ -112,11 +122,16 @@ SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_ComponentNgReturn', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasConsumedNg,
        CASE WHEN OBJECT_ID(N'MES.FVN_HandlingUnitSplitMergeLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_HandlingUnitSplitMerge', N'U') IS NOT NULL
-             AND COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent', N'SplitMergeLineId') IS NOT NULL THEN 1 ELSE 0 END AS HasSplitMerge");
+             AND COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent', N'SplitMergeLineId') IS NOT NULL THEN 1 ELSE 0 END AS HasSplitMerge,
+       CASE WHEN OBJECT_ID(N'MES.FVN_ComponentSupplierReplacementAllocation', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.FVN_ComponentSupplierReplacementReceipt', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.FVN_ComponentSupplierReplacementBatch', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.vw_FVN_ComponentSupplierReplacementDebt', N'V') IS NOT NULL THEN 1 ELSE 0 END AS HasSupplierReplacement");
             _hasReceipt = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasReceipt"]) == 1;
             _hasVoucher = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasVoucher"]) == 1;
             _hasConsumedNg = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasConsumedNg"]) == 1;
             _hasSplitMerge = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasSplitMerge"]) == 1;
+            _hasSupplierReplacement = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasSupplierReplacement"]) == 1;
         }
 
         private void LoadChunk(List<ComponentLotEventRow> into, string site, List<long> ids)
@@ -213,6 +228,75 @@ ORDER BY l.MaterialLotId, l.CreatedAtUtc, l.NgReturnLineId;";
                 }
             }
 
+            // Giao bù từ NCC không có movement riêng: hàng lỗi đã ISSUE trả NCC (192), hàng bù là RECEIPT mới.
+            // Cạnh lot gốc <-> lot bù chỉ lấy từ bảng phân bổ đã xác nhận (EXACT); hàng đã nhập chưa phân bổ
+            // và dòng còn nợ NCC chỉ hiện ở chính lot đó, không suy đoán cạnh. Một query cho mỗi nhóm, theo batch MaterialLotId.
+            if (_hasSupplierReplacement == true)
+            {
+                var idSet = new HashSet<long>(ids);
+                string allocSql = @"
+SELECT a.AllocationId,a.Quantity,a.CreatedBy,t.TransactionAtUtc AS ReceiptAtUtc,h.NgReturnNo,
+       l.MaterialLotId AS OriginalLotId,mlo.LotNo AS OriginalLotNo,
+       r.MaterialLotId AS ReplacementLotId,mlr.LotNo AS ReplacementLotNo,
+       b.SupplierCode,b.DeliveryNoteNo
+FROM MES.FVN_ComponentSupplierReplacementAllocation a
+JOIN MES.FVN_ComponentSupplierReplacementReceipt r ON r.BatchReceiptId=a.BatchReceiptId
+JOIN MES.FVN_ComponentSupplierReplacementBatch b ON b.BatchId=r.BatchId
+JOIN MES.FVN_ComponentNgReturnLine l ON l.NgReturnLineId=a.NgReturnLineId
+JOIN MES.FVN_ComponentNgReturn h ON h.NgReturnId=l.NgReturnId
+JOIN MES.FVN_MaterialLot mlo ON mlo.MaterialLotId=l.MaterialLotId
+JOIN MES.FVN_MaterialLot mlr ON mlr.MaterialLotId=r.MaterialLotId
+JOIN MES.FVN_InventoryTransaction t ON t.InventoryTransactionId=r.ReceiptTransactionId
+WHERE a.SiteCode=@Site AND a.VoidedAtUtc IS NULL
+  AND (l.MaterialLotId IN (" + names + @") OR r.MaterialLotId IN (" + names + @"))
+ORDER BY a.AllocationId;";
+                foreach (DataRow r in LoadData(allocSql, parameters.ToArray()).Rows)
+                {
+                    long originalId = Convert.ToInt64(r["OriginalLotId"]);
+                    long replacementId = Convert.ToInt64(r["ReplacementLotId"]);
+                    DateTime at = DateTime.SpecifyKind(Convert.ToDateTime(r["ReceiptAtUtc"]), DateTimeKind.Utc).ToLocalTime();
+                    long allocationId = Convert.ToInt64(r["AllocationId"]);
+                    if (idSet.Contains(originalId))
+                        into.Add(NewSupplierReplacementRow(originalId, "ORIGINAL", "EXACT", allocationId, replacementId, Str(r, "ReplacementLotNo"),
+                            Convert.ToDecimal(r["Quantity"]), at, Str(r, "CreatedBy"), Str(r, "NgReturnNo"), Str(r, "SupplierCode"), Str(r, "DeliveryNoteNo")));
+                    if (idSet.Contains(replacementId))
+                        into.Add(NewSupplierReplacementRow(replacementId, "REPLACEMENT", "EXACT", allocationId, originalId, Str(r, "OriginalLotNo"),
+                            Convert.ToDecimal(r["Quantity"]), at, Str(r, "CreatedBy"), Str(r, "NgReturnNo"), Str(r, "SupplierCode"), Str(r, "DeliveryNoteNo")));
+                }
+
+                string pendingSql = @"
+SELECT r.MaterialLotId,r.Quantity-ISNULL(x.Allocated,0) AS PendingQty,t.TransactionAtUtc AS ReceiptAtUtc,
+       r.RegisteredBy,b.SupplierCode,b.DeliveryNoteNo
+FROM MES.FVN_ComponentSupplierReplacementReceipt r
+JOIN MES.FVN_ComponentSupplierReplacementBatch b ON b.BatchId=r.BatchId
+JOIN MES.FVN_InventoryTransaction t ON t.InventoryTransactionId=r.ReceiptTransactionId
+OUTER APPLY (SELECT SUM(a.Quantity) AS Allocated FROM MES.FVN_ComponentSupplierReplacementAllocation a
+             WHERE a.BatchReceiptId=r.BatchReceiptId AND a.VoidedAtUtc IS NULL) x
+WHERE r.SiteCode=@Site AND r.MaterialLotId IN (" + names + @")
+  AND r.Quantity-ISNULL(x.Allocated,0)>0
+ORDER BY r.BatchReceiptId;";
+                foreach (DataRow r in LoadData(pendingSql, parameters.ToArray()).Rows)
+                {
+                    into.Add(NewSupplierReplacementRow(Convert.ToInt64(r["MaterialLotId"]), "PENDING", "PENDING_ALLOCATION", null, null, null,
+                        Convert.ToDecimal(r["PendingQty"]),
+                        DateTime.SpecifyKind(Convert.ToDateTime(r["ReceiptAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                        Str(r, "RegisteredBy"), null, Str(r, "SupplierCode"), Str(r, "DeliveryNoteNo")));
+                }
+
+                string dueSql = @"
+SELECT d.MaterialLotId,d.OutstandingQty,d.NgReturnNo,d.SupplierCode,d.DispositionAtUtc
+FROM MES.vw_FVN_ComponentSupplierReplacementDebt d
+WHERE d.SiteCode=@Site AND d.OutstandingQty>0 AND d.MaterialLotId IN (" + names + @")
+ORDER BY d.MaterialLotId,d.DispositionAtUtc,d.NgReturnLineId;";
+                foreach (DataRow r in LoadData(dueSql, parameters.ToArray()).Rows)
+                {
+                    into.Add(NewSupplierReplacementRow(Convert.ToInt64(r["MaterialLotId"]), "DUE", "OUTSTANDING_DEBT", null, null, null,
+                        Convert.ToDecimal(r["OutstandingQty"]),
+                        r.IsNull("DispositionAtUtc") ? DateTime.MaxValue : DateTime.SpecifyKind(Convert.ToDateTime(r["DispositionAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                        null, Str(r, "NgReturnNo"), Str(r, "SupplierCode"), null));
+                }
+            }
+
             // Split/merge chỉ đổi cấp HandlingUnit, không có InventoryTransaction.
             // Đọc sự kiện hai phía và gom các thùng đối ứng ở cấp thao tác để không tạo cạnh LOT chéo.
             if (_hasSplitMerge == true)
@@ -259,6 +343,29 @@ ORDER BY e.MaterialLotId,e.EventAtUtc,e.HandlingUnitMaterialEventId;";
                     });
                 }
             }
+        }
+
+        private static ComponentLotEventRow NewSupplierReplacementRow(long materialLotId, string role, string confidence, long? allocationId,
+            long? peerLotId, string peerLotNo, decimal quantity, DateTime eventTime, string actor, string referenceNo, string supplierCode, string deliveryNoteNo)
+        {
+            return new ComponentLotEventRow
+            {
+                MaterialLotId = materialLotId,
+                LifecycleEventType = "COMPONENT_SUPPLIER_REPLACEMENT",
+                SupplierReplacementRole = role,
+                LinkConfidence = confidence,
+                AllocationId = allocationId,
+                PeerMaterialLotId = peerLotId,
+                PeerLotNo = peerLotNo,
+                MovementType = "SUPPLIER_REPLACEMENT_" + role,
+                ReferenceType = "SUPPLIER_REPLACEMENT",
+                ReferenceNo = referenceNo,
+                Quantity = quantity,
+                EventTime = eventTime,
+                ActorCode = actor,
+                SupplierCode = supplierCode,
+                DeliveryNoteNo = deliveryNoteNo
+            };
         }
 
         private static string Str(DataRow r, string c) =>

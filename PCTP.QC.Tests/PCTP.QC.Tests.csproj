@@ -243,6 +243,10 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesProductionFlowMapControl.cs" Link="MesProductionFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentNgReturnConsole.cs" Link="FormComponentNgReturnConsole.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormComponentSupplierReplacement.cs" Link="FormComponentSupplierReplacement.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ComponentSupplierReplacementService.cs" Link="ComponentSupplierReplacementService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/228_MES_SupplierReplacementAllocation.sql" Link="228_MES_SupplierReplacementAllocation.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/229_MES_SupplierReplacementGuardAndReaders.sql" Link="229_MES_SupplierReplacementGuardAndReaders.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Services/QTChungService.cs" Link="QTChungService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/193_MES_ComponentNgFlowContextAndAutoClose.sql" Link="193_migration.source.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentBomTraceRepository.cs" Link="ComponentBomTraceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />

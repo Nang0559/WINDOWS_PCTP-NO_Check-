@@ -1344,6 +1344,7 @@
     <Compile Include="Modules\MesPlanning\ComponentRequestRepository.cs" />
     <Compile Include="Modules\MesPlanning\ComponentRequestService.cs" />
     <Compile Include="Modules\MesPlanning\ComponentNgReturnService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentSupplierReplacementService.cs" />
     <Compile Include="Modules\MesPlanning\ComponentNgFlowBadge.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormComponentRequestBoard.cs">
       <SubType>Form</SubType>
@@ -1368,6 +1369,9 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionExecutionService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentSupplierReplacement.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormComponentNgReturnConsole.cs">

@@ -486,6 +486,71 @@ namespace PCTP.Modules.BaoCao.UI
             };
         }
 
+        /// <summary>
+        /// Giao bù linh kiện từ NCC: lot gốc đã xuất trả NCC (192) và lot NCC giao bù nhập lại.
+        /// Cạnh gốc ↔ bù chỉ có khi kho đã xác nhận phân bổ (EXACT); chưa phân bổ thì chỉ ghi nhận ở chính lot đó.
+        /// </summary>
+        public static TraceTimelineNode ForComponentSupplierReplacement(
+            string finishedLotNo, string siteCode, ComponentBomTraceRow lot,
+            ComponentLotEventRow e, DateTime sortTime)
+        {
+            string role = e.SupplierReplacementRole ?? string.Empty;
+            bool exact = string.Equals(e.LinkConfidence, "EXACT", StringComparison.OrdinalIgnoreCase);
+            string title;
+            string evidence;
+            string note;
+            switch (role.ToUpperInvariant())
+            {
+                case "ORIGINAL":
+                    title = "Hàng lỗi được NCC giao bù";
+                    evidence = "Phân bổ giao bù đã xác nhận (EXACT)";
+                    note = "LOT này đã xuất trả NCC. Lot giao bù được nối bằng dòng phân bổ do kho xác nhận, không suy đoán theo phiếu.";
+                    break;
+                case "REPLACEMENT":
+                    title = "Hàng NCC giao bù nhập kho";
+                    evidence = "Phân bổ giao bù đã xác nhận (EXACT)";
+                    note = "LOT này là hàng NCC giao bù. NCC giao gộp nhiều lỗi một lượt; số lượng bù cho từng lot gốc lấy từ bảng phân bổ.";
+                    break;
+                case "PENDING":
+                    title = "Hàng giao bù NCC chờ phân bổ";
+                    evidence = "Đã nhập, chưa phân bổ về lot gốc (PENDING_ALLOCATION)";
+                    note = "Hàng đã nhập kho trong đợt giao bù nhưng kho chưa phân bổ vào dòng lỗi nào, nên chưa nối được về lot gốc.";
+                    break;
+                default:
+                    title = "Còn nợ giao bù từ NCC";
+                    evidence = "Chưa nhận đủ hàng bù (OUTSTANDING_DEBT)";
+                    note = "LOT này đã xuất trả NCC và vẫn còn số lượng chưa được giao bù.";
+                    break;
+            }
+            return new TraceTimelineNode
+            {
+                Kind = TraceNodeKind.StockOther,
+                Title = title,
+                EventType = "COMPONENT_SUPPLIER_REPLACEMENT",
+                EventTime = e.EventTime,
+                LotNo = lot.ComponentLotNo,
+                PartNo = lot.ComponentPartNo,
+                Quantity = e.Quantity,
+                DocumentNo = !string.IsNullOrWhiteSpace(e.DeliveryNoteNo) ? e.DeliveryNoteNo : e.ReferenceNo,
+                UserName = e.ActorCode,
+                SourceName = "MES.FVN_ComponentSupplierReplacementAllocation / Receipt / vw_FVN_ComponentSupplierReplacementDebt",
+                SourceKey = "Site=" + ValueOrDash(siteCode) + " | MaterialLotId=" + e.MaterialLotId +
+                    " | Role=" + ValueOrDash(role) + " | AllocationId=" + (e.AllocationId.HasValue ? e.AllocationId.Value.ToString() : "-") +
+                    " | PeerMaterialLotId=" + (e.PeerMaterialLotId.HasValue ? e.PeerMaterialLotId.Value.ToString() : "-"),
+                EvidenceStatus = evidence,
+                Subtitle = "NCC: " + ValueOrDash(e.SupplierCode) + " | Phiếu giao: " + ValueOrDash(e.DeliveryNoteNo) +
+                    " | Phiếu NG: " + ValueOrDash(e.ReferenceNo) + " | SL: " + e.Quantity.ToString("N0") +
+                    (exact ? " | LOT đối ứng: " + ValueOrDash(e.PeerLotNo) : string.Empty),
+                Note = note + " Sự kiện không tạo InventoryTransaction mới; tồn kho đã ghi ở bước xuất trả NCC và nhập hàng bù.",
+                SortTime = sortTime,
+                SortOrder = 12,
+                GroupLot = finishedLotNo,
+                BomSeq = lot.BomSeq,
+                BomLevel = lot.LevelNo,
+                Collapsible = true
+            };
+        }
+
         /// <summary>Sự kiện kho (nhập / xuất ra SX / hoàn trả...) của một LOT linh kiện hoặc bán thành phẩm trong cây BOM.</summary>
         /// <summary>NG được phát hiện sau tiêu hao: sự kiện genealogy, không phải movement tồn kho.</summary>
         public static TraceTimelineNode ForComponentNgAfterConsume(

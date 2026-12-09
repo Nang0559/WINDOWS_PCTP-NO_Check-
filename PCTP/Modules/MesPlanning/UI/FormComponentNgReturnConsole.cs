@@ -91,6 +91,13 @@ namespace PCTP.Modules.MesPlanning.UI
             finally { _loadingTickets = false; }
         }
 
+        /// <summary>Mở màn hình nhập giao bù từ NCC (đăng ký lô nhập vào đợt và phân bổ vào dòng hàng lỗi).</summary>
+        private void OpenSupplierReplacement()
+        {
+            using (var form = new FormComponentSupplierReplacement(CurrentSite()))
+                form.ShowDialog(this);
+        }
+
         private void BuildUi()
         {
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 4 };
@@ -192,6 +199,8 @@ namespace PCTP.Modules.MesPlanning.UI
             bottom.Controls.Add(_status,0,0);
             var close = new SimpleButton { Text = "ĐÓNG", Dock = DockStyle.Right, Width = 100 };
             close.Click += (s,e) => { DialogResult = _changed ? DialogResult.OK : DialogResult.Cancel; Close(); }; bottom.Controls.Add(close,0,1);
+            var supplierBtn = new SimpleButton { Text = "GIAO BÙ NCC", Dock = DockStyle.Left, Width = 130 };
+            supplierBtn.Click += (s,e) => Safe(OpenSupplierReplacement); bottom.Controls.Add(supplierBtn,0,1);
 
             actions.Controls.Add(receive,0,0); actions.Controls.Add(consumed,1,0);
             actions.Controls.Add(dispose,0,1); actions.Controls.Add(issue,1,1);

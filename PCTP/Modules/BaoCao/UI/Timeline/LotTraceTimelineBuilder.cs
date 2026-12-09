@@ -675,6 +675,12 @@ namespace PCTP.Modules.BaoCao.UI
                                 continue;
                             }
                             if (!emitLotEvents) continue;
+                            if (string.Equals(e.LifecycleEventType, "COMPONENT_SUPPLIER_REPLACEMENT", StringComparison.OrdinalIgnoreCase))
+                            {
+                                members.Add(TraceTimelineNode.ForComponentSupplierReplacement(finishedLot, t.SiteCode, lot, e, eventSortTime));
+                                eventCount++;
+                                continue;
+                            }
                             if (string.Equals(e.LifecycleEventType, "COMPONENT_SPLIT", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(e.LifecycleEventType, "COMPONENT_MERGE", StringComparison.OrdinalIgnoreCase))
                             {
