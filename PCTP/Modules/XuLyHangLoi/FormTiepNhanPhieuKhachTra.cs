@@ -2206,7 +2206,7 @@ namespace PCTP.Modules.XuLyHangLoi
                 // Lot No KHÔNG bắt buộc, nhưng mỗi dòng chỉ được có đúng một LOT.
                 // Không chấp nhận chuỗi ghép LOT1,LOT2 vì không thể resolve an toàn thành MaterialLotId.
                 item.LotNo = (item.LotNo ?? string.Empty).Trim();
-                if (item.LotNo.IndexOf(',', StringComparison.Ordinal) >= 0)
+                if (item.LotNo.IndexOf(',') >= 0)
                 {
                     XtraMessageBox.Show(
                         $"Dòng {i + 1}: một dòng chỉ được chứa một LOT. Hãy tách từng LOT thành dòng riêng; không nhập LOT ghép có dấu phẩy.",
