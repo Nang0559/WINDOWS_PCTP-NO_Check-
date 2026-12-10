@@ -772,6 +772,9 @@ namespace PCTP.Modules.MesPlanning.UI
                         foreach (DataRow candidate in fifo.Rows)
                         {
                             if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
+                            // Thùng đã giữ hết cho tem ghép FVNG không quét lẻ được => không phải "thùng FIFO kế tiếp" của quét lẻ.
+                            if (candidate.Table.Columns.Contains("PartFreeQty") && candidate["PartFreeQty"] != DBNull.Value &&
+                                Dec(candidate, "PartFreeQty") <= 0M) continue;
                             expected = candidate;
                             break;
                         }
@@ -1155,10 +1158,11 @@ namespace PCTP.Modules.MesPlanning.UI
                     int from = Convert.ToInt32(row["FromSlotId"]);
                     decimal qty = Dec(row, "PlanQty");
                     string key = Txt(row, "IdempotencyKey");
+                    string combineQr = Txt(row, "CombineQr");   // tem ghép FVNG: SQL chỉ nhả phần thùng giữ cho đúng tem này
                     SetStatus("Đang xuất " + index + "/" + pending.Count + "…", false);
                     try
                     {
-                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key));
+                        DataTable result = await Task.Run(() => _service.PostIssueHandlingUnit(site, issueNo, line, qrPayload, from, toSlot, qty, user, key, combineQr.Length == 0 ? null : combineQr));
                         row["Status"] = "DONE";
                         row["Message"] = "Đã giao thùng. Giao dịch MES #" +
                             (result != null && result.Rows.Count > 0 && result.Columns.Contains("InventoryTransactionId") ? Convert.ToString(result.Rows[0]["InventoryTransactionId"]) : "?");
@@ -1268,7 +1272,10 @@ namespace PCTP.Modules.MesPlanning.UI
                             ContainerCode = Txt(c, "ContainerCode"),
                             LotNo = Txt(c, "LotNo"),
                             MaterialLotId = Lng(c, "MaterialLotId"),
-                            PartRemainingQty = Dec(c, "PartNotIssuedQty"),
+                            // 235: bỏ phần tem ghép FVNG đang giữ (CSDL chưa có cột => dùng PartNotIssuedQty như trước)
+                            PartRemainingQty = c.Table.Columns.Contains("PartFreeQty") && c["PartFreeQty"] != DBNull.Value
+                                ? Math.Max(0M, Dec(c, "PartFreeQty")) : Dec(c, "PartNotIssuedQty"),
+                            LotHeldQty = c.Table.Columns.Contains("LotHeldQty") && c["LotHeldQty"] != DBNull.Value ? Dec(c, "LotHeldQty") : 0M,
                             LotAvailableQty = c.Table.Columns.Contains("LotAvailableQty") && c["LotAvailableQty"] != DBNull.Value
                                 ? (decimal?)Convert.ToDecimal(c["LotAvailableQty"]) : null,
                             CanSplit = c.Table.Columns.Contains("CanSplit") && c["CanSplit"] != DBNull.Value && Convert.ToInt32(c["CanSplit"]) == 1,

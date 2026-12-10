@@ -24,6 +24,8 @@ namespace PCTP.Modules.MesPlanning
         public decimal PartRemainingQty;
         /// <summary>Tồn khả dụng của cả LOT tại PART; null = CSDL chưa trả cột này (chưa chạy migration 232).</summary>
         public decimal? LotAvailableQty;
+        /// <summary>Phần của LOT đang giữ cho tem ghép FVNG còn mở (migration 235). Không được lấy lẻ, nhưng FIFO của CSDL vẫn tính nó là tồn khả dụng.</summary>
+        public decimal LotHeldQty;
         public bool CanSplit;
         public bool EnforceFifo = true;
     }
@@ -78,14 +80,16 @@ namespace PCTP.Modules.MesPlanning
 
             var used = new HashSet<string>(queuedCartonQrs ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             var cartonLeft = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-            var lotLeft = new Dictionary<long, decimal>();
+            var lotLeft = new Dictionary<long, decimal>();      // lấy được: tồn LOT trừ hàng chờ trừ phần tem ghép đang giữ
+            var lotGross = new Dictionary<long, decimal>();     // tồn LOT mà FIFO của CSDL nhìn thấy (chưa trừ phần tem ghép giữ)
             foreach (ComponentLotCarton c in cartonsInFifoOrder)
             {
                 cartonLeft[c.QrPayload] = c.PartRemainingQty;
                 if (!c.LotAvailableQty.HasValue || lotLeft.ContainsKey(c.MaterialLotId)) continue;
                 decimal queued = 0M;
                 if (queuedQtyByLot != null) queuedQtyByLot.TryGetValue(c.MaterialLotId, out queued);
-                lotLeft[c.MaterialLotId] = Math.Max(0M, c.LotAvailableQty.Value - queued);
+                lotLeft[c.MaterialLotId] = Math.Max(0M, c.LotAvailableQty.Value - queued - Math.Max(0M, c.LotHeldQty));
+                lotGross[c.MaterialLotId] = Math.Max(0M, c.LotAvailableQty.Value - queued);
             }
 
             var result = new List<ComponentLotLinePlan>();
@@ -104,9 +108,11 @@ namespace PCTP.Modules.MesPlanning
                     // FIFO bắt buộc: sang LOT mới khi LOT trước còn tồn chưa lấy được thì CSDL sẽ chặn lúc xuất => dừng và báo rõ.
                     decimal older;
                     if (carton.EnforceFifo && previous != null && previous.MaterialLotId != carton.MaterialLotId &&
-                        lotLeft.TryGetValue(previous.MaterialLotId, out older) && older > 0M)
+                        lotGross.TryGetValue(previous.MaterialLotId, out older) && older > 0M)
                     {
+                        decimal heldOlder = Math.Max(0M, previous.LotHeldQty);
                         line.Warning = "LOT " + previous.LotNo + " còn " + Format(older) +
+                            (heldOlder > 0M ? " (trong đó " + Format(Math.Min(heldOlder, older)) + " đang giữ cho tem ghép FVNG chưa xuất)" : string.Empty) +
                             " chưa lấy được qua tem thùng; FIFO không cho lấy LOT sau.";
                         break;
                     }
@@ -134,7 +140,12 @@ namespace PCTP.Modules.MesPlanning
                         NeedsSplit = split
                     });
                     need -= take;
-                    if (hasLot) lotLeft[carton.MaterialLotId] = inLot - take;
+                    if (hasLot)
+                    {
+                        lotLeft[carton.MaterialLotId] = inLot - take;
+                        decimal gross;
+                        if (lotGross.TryGetValue(carton.MaterialLotId, out gross)) lotGross[carton.MaterialLotId] = Math.Max(0M, gross - take);
+                    }
 
                     // Tách tem: phần còn lại vẫn mang QR gốc nên dòng sau dùng tiếp được. Lấy một phần không tách: QR đã nằm trong phiếu.
                     if (split) cartonLeft[carton.QrPayload] = inCarton - take;

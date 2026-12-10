@@ -48,6 +48,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/231_ROLLBACK.sql" Link="231_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentFlowService.cs" Link="ComponentFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesComponentControlTower.cs" Link="FormMesComponentControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/235_MES_ComponentCombineHoldGuard.sql" Link="235_MES_ComponentCombineHoldGuard.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/235_ROLLBACK.sql" Link="235_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentDemandService.cs" Link="ComponentDemandService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionService.cs" Link="ProductionExecutionService.source.cs" CopyToOutputDirectory="PreserveNewest" />

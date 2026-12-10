@@ -38,6 +38,21 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Quantity_held_by_an_open_combine_tem_is_not_picked_and_fifo_does_not_skip_that_lot()
+        {
+            // LOT1 còn 500 tại PART nhưng 300 đang giữ cho tem ghép FVNG => thùng chỉ còn 200 lấy lẻ được.
+            var held = Carton("A1", 1, 200, 500);
+            held.LotHeldQty = 300M;
+            var line = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 400) },
+                new[] { held, Carton("B1", 2, 600, 600) }).Single();
+
+            Assert.Equal(200M, line.Planned);                 // không lấy phần 300 đã giữ
+            Assert.Equal("LOT1-200", line.LotChain);
+            Assert.Contains("FVNG", line.Warning);            // CSDL vẫn thấy LOT1 còn tồn => FIFO không cho lấy LOT2
+            Assert.Equal(200M, line.Shortage);
+        }
+
+        [Fact]
         public void Split_remainder_serves_the_next_line_of_the_same_part()
         {
             var plan = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 400), Demand(2, 100) },

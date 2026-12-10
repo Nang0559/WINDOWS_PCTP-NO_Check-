@@ -23,6 +23,6 @@ namespace PCTP.Modules.MesPlanning
         DataTable VoidLotCombine(string site,string combineQr,string reason,string user);
         void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user);
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user,string key);
-        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key,string combineQr=null);
     }
 }

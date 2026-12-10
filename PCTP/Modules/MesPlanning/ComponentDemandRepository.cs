@@ -285,11 +285,17 @@ ELSE
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
-        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key)
+        public DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string key,string combineQr=null)
         {
             using(var cn=new SqlConnection(_cs))
             using(var cmd=new SqlCommand("MES.usp_FVN_ComponentIssue_PostHandlingUnit",cn))
             {
+                cn.Open();
+                bool hasCombine=!string.IsNullOrWhiteSpace(combineQr);
+                // Trigger tr_FVN_HandlingUnitMaterialEvent_CombineHold (migration 235) đọc SESSION_CONTEXT trên đúng kết nối này.
+                if(hasCombine) SetCombineContext(cn,combineQr);
+                try
+                {
                 cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=90;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
@@ -301,6 +307,17 @@ ELSE
                 cmd.Parameters.Add("@IssuedBy",SqlDbType.NVarChar,100).Value=user;
                 cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=key;
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+                }
+                finally { if(hasCombine) SetCombineContext(cn,null); }
+            }
+        }
+
+        private static void SetCombineContext(SqlConnection cn,string combineQr)
+        {
+            using(var ctx=new SqlCommand("EXEC sys.sp_set_session_context @key=N'FVN_COMBINE_QR', @value=@v;",cn))
+            {
+                ctx.Parameters.Add("@v",SqlDbType.NVarChar,40).Value=(object)combineQr??DBNull.Value;
+                ctx.ExecuteNonQuery();
             }
         }
 

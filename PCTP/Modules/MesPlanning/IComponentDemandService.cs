@@ -27,7 +27,7 @@ namespace PCTP.Modules.MesPlanning
         DataTable GetLotCombine(string site,string combineQr);
         DataTable VoidLotCombine(string site,string combineQr,string reason,string user);
         void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user);
-        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey);
+        DataTable PostIssueHandlingUnit(string site,string issueNo,long demandLineId,string qrPayload,int fromSlot,int toSlot,decimal qty,string user,string idempotencyKey,string combineQr=null);
         [System.Obsolete("Use PostIssueHandlingUnit; component issue must be recorded by carton QR.")]
         DataTable PostIssue(string site,string issueNo,long demandLineId,long lotId,int fromSlot,int toSlot,decimal qty,string user);
         /// <summary>Legacy LOT-only overload; retained only for binary compatibility and rejected by service.</summary>
