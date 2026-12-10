@@ -11,42 +11,36 @@ namespace PCTP.QC.Tests;
 public sealed class FifoPartScopeQueryTests
 {
     [Fact]
-    public void PartOnly_ScopesToSiteStock_FromTheCanonicalBalance()
+    public void PartOnly_ListsEveryPartOfTheSite()
     {
         string sql = FifoPartScopeQuery.BuildSql(false, false);
-        Assert.Contains("FROM MES.FVN_InventoryBalance b", sql);
-        Assert.Contains("b.SiteCode = @site AND b.OnHandQty > 0", sql);
+        Assert.Contains("CAST(1 AS bit) AS InScope", sql);
         Assert.Contains("c.SiteCode = @site", sql);
+        Assert.Contains("FROM MES.FVN_InventoryBalance b", sql);
         Assert.DoesNotContain("FVN_SlotLot", sql);
         Assert.DoesNotContain("@area", sql);
         Assert.DoesNotContain("@loc", sql);
+        Assert.Null(FifoPartScopeQuery.FilterCaption(null, null));
     }
 
     [Fact]
-    public void PartArea_UsesTheAreaOfTheBalanceLocation_AsAParameter()
+    public void PartArea_MembershipComesFromAccountingGroup_NotFromStock()
     {
         string sql = FifoPartScopeQuery.BuildSql(true, false);
-        Assert.Contains("JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCount = 1 AND la.AreaCode = @area", sql);
+        Assert.Contains("FROM MES.vw_FVN_ComponentPartClassification v", sql);
+        Assert.Contains("v.EffectiveSourceAreaCode = @area AND v.Reason <> 'GROUP_NOT_CONFIGURED'", sql);
+        Assert.Contains("CASE WHEN m.PartNo IS NULL THEN 0 ELSE 1 END AS bit) AS InScope", sql);
         Assert.DoesNotContain("@loc", sql);
     }
 
     [Fact]
-    public void PartLocation_FiltersTheBalanceLocation_AsAParameter()
+    public void PartLocation_ListsOnlyPartsStockedInThatLocation()
     {
         string sql = FifoPartScopeQuery.BuildSql(false, true);
         Assert.Contains("b.LocationNo = @loc", sql);
+        Assert.Contains("CASE WHEN s.PartNo IS NULL THEN 0 ELSE 1 END AS bit) AS InScope", sql);
+        Assert.DoesNotContain("vw_FVN_ComponentPartClassification", sql);
         Assert.DoesNotContain("@area", sql);
-    }
-
-    [Fact]
-    public void AllCatalogPartsAreReturned_WithInScopeFlag_SoRulesCanBeSetBeforeStockExists()
-    {
-        string sql = FifoPartScopeQuery.BuildSql(true, false);
-        Assert.Contains("FROM dbo.vFVN_PCTP_ItemCatalog c", sql);
-        Assert.Contains("LEFT JOIN (", sql);
-        Assert.Contains("AS InScope", sql);
-        Assert.Contains("AS StockQty", sql);
-        Assert.Contains("ORDER BY CASE WHEN s.PartNo IS NULL THEN 1 ELSE 0 END, c.Code", sql);
     }
 
     [Fact]

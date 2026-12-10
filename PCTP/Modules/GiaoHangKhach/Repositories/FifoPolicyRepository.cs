@@ -44,12 +44,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             "SELECT LocationNo, AreaCode FROM MES.vw_FVN_LocationArea WHERE SiteCode = @site AND AreaCount = 1 ORDER BY AreaCode, LocationNo");
         }
 
-        /// <summary>Toàn bộ danh mục mã, kèm tồn tại Site (InScope = có tồn). Giữ cho code cũ.</summary>
+        /// <summary>Toàn bộ danh mục mã của Site kèm tồn (mọi mã đều InScope). Giữ cho code cũ.</summary>
         public DataTable GetParts() => GetParts(null, null);
 
         /// <summary>
-        /// Danh mục mã kèm tồn trong phạm vi: Site (cả hai null), Area (areaCode) hoặc Location (locationNo).
-        /// Cột: Code, Name, StockQty, InScope. Mã không có tồn trong phạm vi vẫn có mặt với InScope = 0.
+        /// Danh mục mã theo phạm vi: Site (cả hai null), Area (areaCode, theo Accounting Group) hoặc Location (locationNo, theo tồn).
+        /// Cột: Code, Name, StockQty, InScope. Mã ngoài phạm vi vẫn có mặt với InScope = 0.
         /// </summary>
         public DataTable GetParts(string areaCode, string locationNo)
         {

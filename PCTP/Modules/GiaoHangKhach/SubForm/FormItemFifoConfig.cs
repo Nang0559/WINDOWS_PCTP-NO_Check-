@@ -444,8 +444,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void PickParts()
         {
-            // Danh sách mã tự lọc theo phạm vi đang chọn: Mã hàng+Area → mã có tồn ở Area, Mã hàng+Location → mã có tồn ở Location,
-            // Mã hàng (cả Site) → mã có tồn tại Site. Chưa chọn Location thì không mở hộp chọn (không đoán phạm vi).
+            // Danh sách mã theo phạm vi đang chọn: Mã hàng+Area → mã thuộc Area (Accounting Group IFS), Mã hàng+Location → mã có tồn
+            // ở Location, Mã hàng (cả Site) → mọi mã của Site. Chưa chọn Location thì không mở hộp chọn (không đoán phạm vi).
             string areaFilter, locationFilter;
             try
             {
@@ -466,7 +466,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 return;
             }
 
-            using (var form = new FormChonMaHang(parts, FifoPartScopeQuery.Describe(_repo.SiteCode, areaFilter, locationFilter)))
+            using (var form = new FormChonMaHang(parts, FifoPartScopeQuery.Describe(_repo.SiteCode, areaFilter, locationFilter),
+                       FifoPartScopeQuery.FilterCaption(areaFilter, locationFilter)))
             {
                 if (form.ShowDialog(this) != DialogResult.OK) return;
                 _parts.Clear();
@@ -568,13 +569,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private string _keyword = string.Empty;
         private bool _hasScope;
 
-        public FormChonMaHang(DataTable dsMaHang) : this(dsMaHang, null) { }
+        public FormChonMaHang(DataTable dsMaHang) : this(dsMaHang, null, null) { }
 
         /// <summary>
-        /// scopeText != null và bảng có cột InScope: hiện ô "Chỉ mã có tồn tại {scopeText}" (mặc định bật) và cột Tồn.
-        /// Tắt ô này để đặt quy tắc trước cho mã chưa có tồn.
+        /// scopeText: phạm vi ghi trên tiêu đề. filterCaption != null và bảng có cột InScope: hiện ô lọc phạm vi (mặc định bật),
+        /// tắt ô này để thấy mọi mã của Site. Bảng có cột StockQty thì hiện cột Tồn.
         /// </summary>
-        public FormChonMaHang(DataTable dsMaHang, string scopeText)
+        public FormChonMaHang(DataTable dsMaHang, string scopeText, string filterCaption)
         {
             _dt = dsMaHang ?? new DataTable();
             if (!_dt.Columns.Contains("Code")) _dt.Columns.Add("Code", typeof(string));
@@ -586,11 +587,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 foreach (DataRow r in _dt.Rows) r[ColChon] = false;
             }
 
-            _hasScope = scopeText != null && _dt.Columns.Contains(ColInScope);
-            this.Text = _hasScope
+            _hasScope = filterCaption != null && _dt.Columns.Contains(ColInScope);
+            this.Text = scopeText != null
                 ? "Chọn Mã Hàng - " + scopeText + " (tick để chọn nhiều)"
                 : "Chọn Mã Hàng (tick để chọn nhiều)";
-            this.Size = new Size(560, 600);
+            this.Size = new Size(660, 600);
             this.StartPosition = FormStartPosition.CenterParent;
 
             // ── Ô tìm kiếm ──────────────────────────────────────────
@@ -603,7 +604,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (_hasScope)
             {
                 int inScope = _dt.AsEnumerable().Count(r => r[ColInScope] != DBNull.Value && (bool)r[ColInScope]);
-                _onlyInScope.Text = "Chỉ mã có tồn tại " + scopeText + "  (" + inScope + " / " + _dt.Rows.Count + " mã)";
+                _onlyInScope.Text = filterCaption + "  (" + inScope + " / " + _dt.Rows.Count + " mã)";
                 _onlyInScope.Dock = DockStyle.Fill;
                 _onlyInScope.CheckedChanged += (s, e) =>
                 {
@@ -673,10 +674,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             colName.Caption = "Tên Hàng";
             colName.Visible = true;
             colName.VisibleIndex = 2;
-            colName.Width = 280;
+            colName.Width = 260;
             colName.OptionsColumn.AllowEdit = false;
 
-            if (_hasScope && _dt.Columns.Contains("StockQty"))
+            if (_dt.Columns.Contains("StockQty"))
             {
                 var colQty = _gridView.Columns.AddField("StockQty");
                 colQty.Caption = "Tồn";
@@ -687,7 +688,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 colQty.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
                 colQty.DisplayFormat.FormatString = "#,##0.###";
             }
-            // Lọc đã do ô "Chỉ mã có tồn" điều khiển: không hiện thanh Filter "In Scope = Checked" của DevExpress.
+            // Lọc đã do ô lọc phạm vi điều khiển: không hiện thanh Filter "In Scope = Checked" của DevExpress.
             _gridView.OptionsView.ShowFilterPanelMode = DevExpress.XtraGrid.Views.Base.ShowFilterPanelMode.Never;
             if (_hasScope)
             {
@@ -750,7 +751,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             CapNhatLoc();
         }
 
-        // Bộ lọc = (mã hoặc tên chứa từ khóa) VÀ (trong phạm vi, khi bật "Chỉ mã có tồn").
+        // Bộ lọc = (mã hoặc tên chứa từ khóa) VÀ (trong phạm vi, khi bật ô lọc phạm vi).
         private void CapNhatLoc()
         {
             CriteriaOperator criteria = null;

@@ -3,12 +3,12 @@ using System;
 namespace PCTP.Shared.Common
 {
     /// <summary>
-    /// Danh sách mã hàng để chọn khi thêm quy tắc FIFO phải theo PHẠM VI của quy tắc:
-    ///   Mã hàng (cả Site)  → mã có tồn tại Site;
-    ///   Mã hàng + Area      → mã có tồn ở các Location thuộc Area đó (MES.vw_FVN_LocationArea);
-    ///   Mã hàng + Location  → mã có tồn ở đúng Location đó.
-    /// Nguồn tồn duy nhất là MES.FVN_InventoryBalance (migration 135). KHÔNG đọc dbo.FVN_SlotLot: phiếu nhập linh kiện không ghi vào đó.
-    /// Mã không có tồn vẫn được trả về (InScope = 0) để đặt quy tắc trước; màn hình mặc định chỉ hiện mã có tồn.
+    /// Danh sách mã hàng để chọn khi thêm quy tắc FIFO theo PHẠM VI của quy tắc:
+    ///   Mã hàng (cả Site)  → mọi mã IFS của Site;
+    ///   Mã hàng + Area      → mọi mã THUỘC Area theo Accounting Group của IFS (có tồn hay chưa),
+    ///                         dùng đúng phân loại MES.vw_FVN_ComponentPartClassification (migration 194);
+    ///   Mã hàng + Location  → mã đang có tồn ở đúng Location đó (A0 hoặc Rack cụ thể).
+    /// Cột StockQty (nguồn: MES.FVN_InventoryBalance, migration 135) chỉ để tham khảo, trừ mức Location là điều kiện lọc.
     /// </summary>
     public static class FifoPartScopeQuery
     {
@@ -39,8 +39,16 @@ namespace PCTP.Shared.Common
             return "Site " + site;
         }
 
+        /// <summary>Chữ của ô lọc phạm vi; null = mức này không lọc (Mã hàng cả Site: hiện mọi mã).</summary>
+        public static string FilterCaption(string areaFilter, string locationFilter)
+        {
+            if (!string.IsNullOrEmpty(locationFilter)) return "Chỉ mã đang có tồn tại Location " + locationFilter;
+            if (!string.IsNullOrEmpty(areaFilter)) return "Chỉ mã thuộc Area " + areaFilter + " (theo Accounting Group IFS)";
+            return null;
+        }
+
         /// <summary>
-        /// SQL trả (Code, Name, StockQty, InScope) cho toàn bộ danh mục, tồn tính theo phạm vi. Tham số: @site, và @area / @loc khi có.
+        /// SQL trả (Code, Name, StockQty, InScope) cho toàn bộ danh mục của Site. Tham số: @site, và @area / @loc khi có.
         /// Chuỗi SQL chỉ ghép các đoạn cố định; giá trị Area / Location luôn là tham số.
         /// </summary>
         public static string BuildSql(bool byArea, bool byLocation)
@@ -48,25 +56,39 @@ namespace PCTP.Shared.Common
             if (byArea && byLocation)
                 throw new ArgumentException("Một quy tắc chỉ giới hạn theo Area hoặc Location, không đồng thời cả hai.");
 
-            string join = string.Empty;
-            string where = "           WHERE b.SiteCode = @site AND b.OnHandQty > 0";
+            string stockJoin = string.Empty;
+            string stockWhere = "           WHERE b.SiteCode = @site AND b.OnHandQty > 0";
+            string memberJoin = string.Empty;
+            string inScope = "CAST(1 AS bit)";
             if (byArea)
-                join = "           JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCount = 1 AND la.AreaCode = @area\n";
+            {
+                // Tồn hiển thị = tồn ở các Location của Area; còn mã THUỘC Area quyết định bởi Accounting Group.
+                stockJoin = "           JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCount = 1 AND la.AreaCode = @area\n";
+                memberJoin =
+                    "LEFT JOIN (SELECT DISTINCT v.PartNo\n" +
+                    "           FROM MES.vw_FVN_ComponentPartClassification v\n" +
+                    "           WHERE v.SiteCode = @site AND v.EffectiveSourceAreaCode = @area AND v.Reason <> 'GROUP_NOT_CONFIGURED') m ON m.PartNo = c.Code\n";
+                inScope = "CAST(CASE WHEN m.PartNo IS NULL THEN 0 ELSE 1 END AS bit)";
+            }
             else if (byLocation)
-                where += " AND b.LocationNo = @loc";
+            {
+                stockWhere += " AND b.LocationNo = @loc";
+                inScope = "CAST(CASE WHEN s.PartNo IS NULL THEN 0 ELSE 1 END AS bit)";
+            }
 
             return
                 "SELECT c.Code, c.Name,\n" +
                 "       CAST(ISNULL(s.Qty, 0) AS decimal(18, 3)) AS StockQty,\n" +
-                "       CAST(CASE WHEN s.PartNo IS NULL THEN 0 ELSE 1 END AS bit) AS InScope\n" +
+                "       " + inScope + " AS InScope\n" +
                 "FROM dbo.vFVN_PCTP_ItemCatalog c\n" +
                 "LEFT JOIN (SELECT b.PartNo, SUM(b.OnHandQty) AS Qty\n" +
                 "           FROM MES.FVN_InventoryBalance b\n" +
-                join +
-                where + "\n" +
+                stockJoin +
+                stockWhere + "\n" +
                 "           GROUP BY b.PartNo) s ON s.PartNo = c.Code\n" +
+                memberJoin +
                 "WHERE c.SiteCode = @site AND LEN(c.Code) > 0\n" +
-                "ORDER BY CASE WHEN s.PartNo IS NULL THEN 1 ELSE 0 END, c.Code";
+                "ORDER BY InScope DESC, CASE WHEN s.PartNo IS NULL THEN 1 ELSE 0 END, c.Code";
         }
 
         private static string Required(string value, string what)
