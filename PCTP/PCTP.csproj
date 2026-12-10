@@ -871,6 +871,7 @@
     <Compile Include="Presentation\Views\IYmvnView.cs" />
     <Compile Include="Shared\Common\ItemFifoConfig.cs" />
     <Compile Include="Shared\Common\FifoPolicyRules.cs" />
+    <Compile Include="Shared\Common\FifoPartScopeQuery.cs" />
     <Compile Include="Shared\Enums\IfsOrderQueryMode.cs" />
     <Compile Include="Shared\Helpers\GioHelpper.cs" />
     <Compile Include="Shared\MesControls\FvnConsoleTheme.cs" />

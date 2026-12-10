@@ -26,8 +26,22 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public DataTable GetLocations() => LoadData(
             "SELECT LocationNo, AreaCode FROM MES.vw_FVN_LocationArea WHERE SiteCode = @site AND AreaCount = 1 ORDER BY AreaCode, LocationNo");
 
-        public DataTable GetParts() => LoadData(
-            "SELECT Code, Name FROM dbo.vFVN_PCTP_ItemCatalog WHERE LEN(Code) > 0 ORDER BY Code");
+        /// <summary>Toàn bộ danh mục mã, kèm tồn tại Site (InScope = có tồn). Giữ cho code cũ.</summary>
+        public DataTable GetParts() => GetParts(null, null);
+
+        /// <summary>
+        /// Danh mục mã kèm tồn trong phạm vi: Site (cả hai null), Area (areaCode) hoặc Location (locationNo).
+        /// Cột: Code, Name, StockQty, InScope. Mã không có tồn trong phạm vi vẫn có mặt với InScope = 0.
+        /// </summary>
+        public DataTable GetParts(string areaCode, string locationNo)
+        {
+            bool byArea = !string.IsNullOrWhiteSpace(areaCode);
+            bool byLocation = !string.IsNullOrWhiteSpace(locationNo);
+            string sql = FifoPartScopeQuery.BuildSql(byArea, byLocation);
+            if (byArea) return LoadData(sql, Text("@area", areaCode));
+            if (byLocation) return LoadData(sql, Text("@loc", locationNo));
+            return LoadData(sql);
+        }
 
         /// <summary>Kết quả thực tế cho một mã lấy từ một Location (cùng hàm mà lệnh xuất dùng).</summary>
         public DataTable Check(string locationNo, string partNo) => LoadData(
