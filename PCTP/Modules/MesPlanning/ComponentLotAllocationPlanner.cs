@@ -66,6 +66,15 @@ namespace PCTP.Modules.MesPlanning
     /// </summary>
     public static class ComponentFifoPolicy
     {
+        /// <summary>Các dòng ứng viên của đúng những thùng đang xét; không thùng nào có trong danh sách thì trả cả danh sách (an toàn hơn).</summary>
+        public static IList<T> RowsFor<T>(IList<T> candidates, Func<T, string> qrOf, IEnumerable<string> cartonQrs)
+        {
+            if (cartonQrs == null) return candidates;
+            var wanted = new HashSet<string>(cartonQrs, StringComparer.OrdinalIgnoreCase);
+            List<T> matched = candidates.Where(x => wanted.Contains(qrOf(x) ?? string.Empty)).ToList();
+            return matched.Count > 0 ? matched : candidates;
+        }
+
         /// <param name="columnPresent">CSDL có trả cột EnforceFifo (từ migration 232).</param>
         /// <param name="flags">Giá trị EnforceFifo của các dòng ứng viên (null = chưa cấu hình).</param>
         public static bool IsEnforced(bool columnPresent, IEnumerable<bool?> flags)

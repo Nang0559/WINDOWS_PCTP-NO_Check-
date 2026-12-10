@@ -5,8 +5,8 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.ClassSQL;
-using PCTP.Modules.GiaoHangKhach.Intefaces;
 using PCTP.Modules.GiaoHangKhach.Repositories;
+using DevExpress.XtraEditors.Controls;
 using PCTP.Shared.Common;   // ★ THÊM — IUnitOfWork
 using System;
 using System.Collections.Generic;
@@ -20,320 +20,464 @@ using System.Windows.Forms;
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
     /// <summary>
-    /// Màn hình quản trị: bật/tắt bắt buộc FIFO theo từng mã hàng (FVN_ItemFifoConfig).
-    /// Không phụ thuộc file Designer.cs — toàn bộ UI dựng bằng code.
+    /// Màn hình quản trị: bật/tắt bắt buộc FIFO theo Site / Area / Location / Mã hàng (migration 237).
+    /// Quy tắc cụ thể nhất thắng; không có quy tắc nào = không buộc. UI dựng hoàn toàn bằng code.
     /// </summary>
     public partial class FormItemFifoConfig : XtraForm
     {
-        private readonly IItemFifoConfigRepository _repo;
-        private GridControl _grid;
-        private GridView _gridView;
-        private DataTable _dt;
-        private SimpleButton _btnThem;
-        private SimpleButton _btnXoa;
-        private SimpleButton _btnLuu;
-        private SimpleButton _btnDong;
-        private SimpleButton _btnLamMoi;
+        private readonly FifoPolicyRepository _repo;
+        private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _gridView;
+        private readonly DataTable _dt = new DataTable();
 
-        // ── Ctor mặc định: tự dựng dependency, dùng khi mở form từ menu ─────
         public FormItemFifoConfig()
             : this(CreateDefaultRepo())
         {
         }
 
-        // ★ SỬA — tách factory riêng, dùng CHUNG 1 SQLPROVIDER cho cả
-        // PhieuSqlExecutor và UnitOfWork (đúng nguyên tắc "1 phiên làm việc =
-        // 1 kết nối logic" áp dụng xuyên suốt project).
-        private static IItemFifoConfigRepository CreateDefaultRepo()
+        private static FifoPolicyRepository CreateDefaultRepo()
         {
             var provider = new SQLPROVIDER();
-            var sql = new PhieuSqlExecutor(provider);
-            var uow = new UnitOfWork(provider);
-            return new ItemFifoConfigRepository(sql, uow);
+            return new FifoPolicyRepository(new PhieuSqlExecutor(provider), new UnitOfWork(provider));
         }
 
-        // ── Ctor cho phép inject repo (test/tái sử dụng) ─────────────────────
-        public FormItemFifoConfig(IItemFifoConfigRepository repo)
+        public FormItemFifoConfig(FifoPolicyRepository repo)
         {
             _repo = repo ?? throw new ArgumentNullException(nameof(repo));
+            _gridView = new GridView(_grid);
             BuildUI();
-            LoadData();
+            Load += (s, e) => LoadData();
         }
 
-        // ★ THÊM — người thực hiện = tên máy, dùng chung cho Upsert/Delete
         private static string NguoiThucHien => System.Net.Dns.GetHostName();
 
-        // ════════════════════════════════════════════════════════════════
-        // Dựng UI
-        // ════════════════════════════════════════════════════════════════
         private void BuildUI()
         {
-            this.Text = "Cấu hình bắt buộc FIFO theo mã hàng";
-            this.Size = new Size(720, 520);
-            this.StartPosition = FormStartPosition.CenterScreen;
+            Text = "Cấu hình bắt buộc FIFO";
+            Size = new Size(1280, 640);
+            StartPosition = FormStartPosition.CenterScreen;
 
-            // ── Panel nút phía trên ─────────────────────────────────────
-            var panelTop = new PanelControl
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(4) };
+            AddButton(bar, "Thêm quy tắc", 120, AddRules);
+            AddButton(bar, "Xóa dòng chọn", 120, DeleteRule);
+            AddButton(bar, "Làm mới", 90, () => { if (ConfirmDiscard()) LoadData(); });
+            AddButton(bar, "Lưu", 90, Save);
+            AddButton(bar, "Kiểm tra áp dụng", 140, CheckEffective);
+            AddButton(bar, "Lịch sử", 90, ShowHistory);
+            AddButton(bar, "Đóng", 90, Close);
+
+            var note = new LabelControl
             {
-                Dock = DockStyle.Top,
-                Height = 44
+                Dock = DockStyle.Bottom, AutoSizeMode = LabelAutoSizeMode.None, Height = 40, Padding = new Padding(6, 2, 6, 2),
+                Text = "Ưu tiên: Mã hàng+Location > Mã hàng+Area > Mã hàng > Location > Area > Cả Site; không có quy tắc = không buộc. " +
+                       "Giao thành phẩm hiện CHỈ đọc quy tắc \"Mã hàng (cả Site)\"."
             };
+            note.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
 
-            _btnThem = new SimpleButton
-            {
-                Text = "Thêm Mã Hàng",
-                Location = new Point(8, 8),
-                Width = 120
-            };
-            _btnThem.Click += BtnThem_Click;
+            foreach (string c in new[] { "Scope", "SiteCode", "AreaCode", "LocationAreaCode", "LocationNo", "PartNo", "TenHang",
+                         "Effective", "AppliesTo", "UpdatedBy" })
+                _dt.Columns.Add(c, typeof(string));
+            _dt.Columns.Add("EnforceFifo", typeof(bool));
+            _dt.Columns.Add("UpdatedAt", typeof(DateTime));
 
-            _btnXoa = new SimpleButton
-            {
-                Text = "Xóa Dòng Chọn",
-                Location = new Point(_btnThem.Right + 8, 8),
-                Width = 120
-            };
-            _btnXoa.Click += BtnXoa_Click;
-
-            _btnLamMoi = new SimpleButton
-            {
-                Text = "Làm Mới",
-                Location = new Point(_btnXoa.Right + 8, 8),
-                Width = 90
-            };
-            _btnLamMoi.Click += (s, e) => LoadData();
-
-            _btnLuu = new SimpleButton
-            {
-                Text = "Lưu",
-                Location = new Point(_btnLamMoi.Right + 8, 8),
-                Width = 90
-            };
-            _btnLuu.Click += BtnLuu_Click;
-
-            _btnDong = new SimpleButton
-            {
-                Text = "Đóng",
-                Location = new Point(_btnLuu.Right + 8, 8),
-                Width = 90
-            };
-            _btnDong.Click += (s, e) => this.Close();
-
-            panelTop.Controls.AddRange(new Control[]
-            {
-                _btnThem, _btnXoa, _btnLamMoi, _btnLuu, _btnDong
-            });
-
-            // ── Grid chính ───────────────────────────────────────────────
-            _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
             _grid.MainView = _gridView;
             _grid.ViewCollection.Add(_gridView);
-            _gridView.OptionsBehavior.Editable = true;
             _gridView.OptionsView.ShowGroupPanel = false;
             _gridView.OptionsView.ColumnAutoWidth = false;
+            _gridView.OptionsView.ShowAutoFilterRow = true;
+            _gridView.OptionsBehavior.AutoPopulateColumns = false;
+            AddColumn("Scope", "Phạm vi", 150);
+            AddColumn("SiteCode", "Site", 60);
+            AddColumn("AreaCode", "Area", 60);
+            AddColumn("LocationNo", "Location", 130);
+            AddColumn("PartNo", "Mã hàng", 140);
+            AddColumn("TenHang", "Tên hàng", 200);
+            GridColumn enforce = AddColumn("EnforceFifo", "Bắt buộc FIFO", 95);
+            enforce.OptionsColumn.AllowEdit = true;
+            var check = new RepositoryItemCheckEdit();
+            check.EditValueChanged += (s, e) => _gridView.PostEditor();
+            _grid.RepositoryItems.Add(check);
+            enforce.ColumnEdit = check;
+            AddColumn("Effective", "Áp dụng thực tế", 230);
+            AddColumn("AppliesTo", "Hiệu lực tại", 230);
+            GridColumn updated = AddColumn("UpdatedAt", "Cập nhật lúc", 120);
+            updated.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+            updated.DisplayFormat.FormatString = "dd/MM/yyyy HH:mm";
+            AddColumn("UpdatedBy", "Máy cập nhật", 110);
+            _gridView.CellValueChanged += (s, e) => { if (e.Column.FieldName == "EnforceFifo") RefreshEffective(); };
+            _grid.DataSource = _dt;
 
-            this.Controls.Add(_grid);
-            this.Controls.Add(panelTop);
+            Controls.Add(_grid);
+            Controls.Add(note);
+            Controls.Add(bar);
         }
 
-        // ════════════════════════════════════════════════════════════════
-        // Load dữ liệu
-        // ════════════════════════════════════════════════════════════════
+        private static void AddButton(Control bar, string text, int width, Action action)
+        {
+            var button = new SimpleButton { Text = text, Width = width, Height = 28 };
+            button.Click += (s, e) => action();
+            bar.Controls.Add(button);
+        }
+
+        private GridColumn AddColumn(string field, string caption, int width)
+        {
+            GridColumn column = _gridView.Columns.AddField(field);
+            column.Caption = caption;
+            column.Width = width;
+            column.Visible = true;
+            column.OptionsColumn.AllowEdit = false;
+            return column;
+        }
+
+        private static string Value(DataRow row, string column)
+        {
+            return row.IsNull(column) || Convert.ToString(row[column]).Trim().Length == 0 ? null : Convert.ToString(row[column]).Trim();
+        }
+
+        private static FifoRule ToRule(DataRow row)
+        {
+            return new FifoRule
+            {
+                AreaCode = Value(row, "AreaCode"), LocationAreaCode = Value(row, "LocationAreaCode"),
+                LocationNo = Value(row, "LocationNo"), PartNo = Value(row, "PartNo"),
+                Enforce = !row.IsNull("EnforceFifo") && (bool)row["EnforceFifo"]
+            };
+        }
+
         private void LoadData()
         {
             try
             {
-                _dt = _repo.GetAll();
-                if (!_dt.Columns.Contains("_IsNew"))
-                    _dt.Columns.Add("_IsNew", typeof(bool));
-
-                _grid.DataSource = _dt;
-                SetupColumns();
+                DataTable data = _repo.GetRules();
+                _dt.BeginLoadData();
+                _dt.Rows.Clear();
+                foreach (DataRow source in data.Rows)
+                {
+                    DataRow row = _dt.NewRow();
+                    foreach (DataColumn column in data.Columns)
+                        if (_dt.Columns.Contains(column.ColumnName)) row[column.ColumnName] = source[column];
+                    row["Scope"] = FifoPolicyRules.ScopeName(FifoPolicyRules.Level(ToRule(row)));
+                    _dt.Rows.Add(row);
+                }
+                _dt.EndLoadData();
+                RefreshEffective();
+                _dt.AcceptChanges();
             }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(
-                    $"Lỗi load dữ liệu FIFO Config: {ex.Message}",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            catch (Exception ex) { ShowError("Lỗi tải cấu hình FIFO", ex); }
         }
 
-        private void SetupColumns()
+        /// <summary>Cột "Áp dụng thực tế": giá trị của quy tắc và số quy tắc cụ thể hơn đang cho kết quả ngược lại.</summary>
+        private void RefreshEffective()
         {
-            _gridView.Columns.Clear();
-
-            GridColumn colItemCode = _gridView.Columns.AddField("ItemCode");
-            colItemCode.Caption = "Mã Hàng";
-            colItemCode.Visible = true;
-            colItemCode.OptionsColumn.AllowEdit = false; // sửa mã hàng qua "Thêm", không edit trực tiếp
-            colItemCode.Width = 150;
-
-            GridColumn colTenHang = _gridView.Columns.AddField("TenHang");
-            colTenHang.Caption = "Tên Hàng";
-            colTenHang.Visible = true;
-            colTenHang.OptionsColumn.AllowEdit = false;
-            colTenHang.Width = 320;
-
-            GridColumn colEnforce = _gridView.Columns.AddField("EnforceFifo");
-            colEnforce.Caption = "Bắt Buộc FIFO";
-            colEnforce.Visible = true;
-            colEnforce.Width = 120;
-
-            var riCheck = new RepositoryItemCheckEdit();
-            _grid.RepositoryItems.Add(riCheck);
-            colEnforce.ColumnEdit = riCheck;
-
-            // ★ THÊM — hiển thị thông tin cập nhật gần nhất (giờ đã có sẵn từ
-            // GetAll() sau khi ItemFifoConfigRepository trả thêm UpdatedAt/UpdatedBy)
-            if (_dt.Columns.Contains("UpdatedAt"))
+            var rows = _dt.Rows.Cast<DataRow>().Where(r => r.RowState != DataRowState.Deleted).ToList();
+            var rules = rows.Select(ToRule).ToList();
+            for (int i = 0; i < rows.Count; i++)
             {
-                GridColumn colUpdatedAt = _gridView.Columns.AddField("UpdatedAt");
-                colUpdatedAt.Caption = "Cập nhật lúc";
-                colUpdatedAt.Visible = true;
-                colUpdatedAt.OptionsColumn.AllowEdit = false;
-                colUpdatedAt.Width = 130;
-                colUpdatedAt.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-                colUpdatedAt.DisplayFormat.FormatString = "dd/MM/yyyy HH:mm";
+                int over = FifoPolicyRules.OverrideCount(rules[i], rules);
+                string text = (rules[i].Enforce ? "BẬT" : "TẮT") +
+                    (over == 0 ? string.Empty : " - trừ " + over + " quy tắc cụ thể hơn đang " + (rules[i].Enforce ? "TẮT" : "BẬT"));
+                string applies = FifoPolicyRules.AppliesTo(rules[i]);
+                // Chỉ ghi khi đổi để dòng chưa sửa không bị đánh dấu "Modified".
+                bool unchanged = rows[i].RowState == DataRowState.Unchanged;
+                if (Value(rows[i], "Effective") != text) rows[i]["Effective"] = text;
+                if (Value(rows[i], "AppliesTo") != applies) rows[i]["AppliesTo"] = applies;
+                if (unchanged && rows[i].RowState == DataRowState.Modified && !IsEnforceChanged(rows[i])) rows[i].AcceptChanges();
             }
-
-            if (_dt.Columns.Contains("UpdatedBy"))
-            {
-                GridColumn colUpdatedBy = _gridView.Columns.AddField("UpdatedBy");
-                colUpdatedBy.Caption = "Máy cập nhật";
-                colUpdatedBy.Visible = true;
-                colUpdatedBy.OptionsColumn.AllowEdit = false;
-                colUpdatedBy.Width = 130;
-            }
-
-            //_gridView.Columns["_IsNew"].Visible = false;
-            _gridView.BestFitColumns();
         }
 
-        // ════════════════════════════════════════════════════════════════
-        // Thêm mã hàng mới — chọn từ B20Item, mặc định EnforceFifo = false
-        // ════════════════════════════════════════════════════════════════
-        private void BtnThem_Click(object sender, EventArgs e)
+        private static bool IsEnforceChanged(DataRow row)
+        {
+            return row.HasVersion(DataRowVersion.Original) &&
+                !Equals(row["EnforceFifo", DataRowVersion.Original], row["EnforceFifo", DataRowVersion.Current]);
+        }
+
+        private List<DataRow> Pending()
+        {
+            return _dt.Rows.Cast<DataRow>()
+                .Where(r => r.RowState == DataRowState.Added || (r.RowState == DataRowState.Modified && IsEnforceChanged(r))).ToList();
+        }
+
+        private bool ConfirmDiscard()
+        {
+            return Pending().Count == 0 || XtraMessageBox.Show(this, "Bỏ các thay đổi chưa lưu?", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        }
+
+        private void AddRules()
         {
             try
             {
-                // Qua repository (Form -> Repository), không query trực tiếp trong Form.
-                DataTable dsMaHang = _repo.GetDanhSachMaHangKhaDung();
-
-                using (var frm = new FormChonMaHang(dsMaHang))
+                using (var form = new FormThemQuyTacFifo(_repo))
                 {
-                    if (frm.ShowDialog() != DialogResult.OK) return;
-                    if (frm.SelectedItems.Count == 0) return;
-
-                    // Tập mã đã có trong lưới, dùng để bỏ qua mã trùng
-                    var daCo = new HashSet<string>(
-                        _dt.AsEnumerable()
-                           .Where(r => r.RowState != DataRowState.Deleted)
-                           .Select(r => (r["ItemCode"]?.ToString() ?? "").Trim()),
-                        StringComparer.OrdinalIgnoreCase);
-
-                    int soThem = 0, soTrung = 0;
-                    foreach (var item in frm.SelectedItems)
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                    int skipped = 0;
+                    foreach (FifoRule rule in form.Rules)
                     {
-                        string ma = (item.Key ?? "").Trim();
-                        if (ma.Length == 0) continue;
-
-                        if (!daCo.Add(ma)) { soTrung++; continue; }
-
+                        bool exists = _dt.Rows.Cast<DataRow>().Any(r =>
+                            string.Equals(Value(r, "AreaCode"), rule.AreaCode, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(Value(r, "LocationNo"), rule.LocationNo, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(Value(r, "PartNo"), rule.PartNo, StringComparison.OrdinalIgnoreCase));
+                        if (exists) { skipped++; continue; }
                         DataRow row = _dt.NewRow();
-                        row["ItemCode"] = ma;
-                        row["TenHang"] = item.Value ?? "";
-                        row["EnforceFifo"] = false;
-                        row["_IsNew"] = true;
+                        row["Scope"] = FifoPolicyRules.ScopeName(FifoPolicyRules.Level(rule));
+                        row["SiteCode"] = _repo.SiteCode;
+                        row["AreaCode"] = (object)rule.AreaCode ?? DBNull.Value;
+                        row["LocationAreaCode"] = (object)rule.LocationAreaCode ?? DBNull.Value;
+                        row["LocationNo"] = (object)rule.LocationNo ?? DBNull.Value;
+                        row["PartNo"] = (object)rule.PartNo ?? DBNull.Value;
+                        string name;
+                        if (rule.PartNo != null && form.PartNames.TryGetValue(rule.PartNo, out name)) row["TenHang"] = name;
+                        row["EnforceFifo"] = rule.Enforce;
                         _dt.Rows.Add(row);
-                        soThem++;
                     }
-
-                    _gridView.RefreshData();
-
-                    if (soTrung > 0)
-                    {
-                        XtraMessageBox.Show(
-                            $"Đã thêm {soThem} mã hàng. Bỏ qua {soTrung} mã đã có trong danh sách.\n" +
-                            "Bấm \"Lưu\" để ghi vào cơ sở dữ liệu.",
-                            "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    }
+                    RefreshEffective();
+                    if (skipped > 0)
+                        XtraMessageBox.Show(this, "Bỏ qua " + skipped + " quy tắc đã có trong danh sách (sửa trực tiếp ô \"Bắt buộc FIFO\").", Text);
                 }
             }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show($"Lỗi thêm mã hàng: {ex.Message}",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            catch (Exception ex) { ShowError("Lỗi thêm quy tắc", ex); }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        // Xóa dòng đang chọn — xóa cả trong DB nếu đã tồn tại
-        // ════════════════════════════════════════════════════════════════
-        private void BtnXoa_Click(object sender, EventArgs e)
+        private void DeleteRule()
         {
-            int handle = _gridView.FocusedRowHandle;
-            if (handle < 0) return;
-
-            string ma = _gridView.GetRowCellDisplayText(handle, "ItemCode").Trim();
-            if (string.IsNullOrEmpty(ma)) return;
-
-            if (XtraMessageBox.Show($"Xóa cấu hình FIFO cho mã hàng '{ma}'?",
-                "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-
+            DataRow row = _gridView.GetFocusedDataRow();
+            if (row == null) return;
+            if (XtraMessageBox.Show(this, "Xóa quy tắc \"" + row["Scope"] + "\" " + row["AreaCode"] + " " + row["LocationNo"] + " " + row["PartNo"] + "?",
+                    "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try
             {
-                // ★ SỬA — thêm NguoiThucHien (tên máy) để ghi vào bảng lịch sử
-                _repo.Delete(ma, NguoiThucHien);
-                _gridView.DeleteRow(handle);
-
-                XtraMessageBox.Show("Đã xóa.", "Thông báo",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (row.RowState != DataRowState.Added)
+                    _repo.Delete(Value(row, "AreaCode"), Value(row, "LocationNo"), Value(row, "PartNo"), NguoiThucHien);
+                _dt.Rows.Remove(row);
+                RefreshEffective();
             }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show($"Lỗi xóa: {ex.Message}",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            catch (Exception ex) { ShowError("Lỗi xóa", ex); }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        // Lưu toàn bộ — Upsert từng dòng trong grid
-        // ════════════════════════════════════════════════════════════════
-        private void BtnLuu_Click(object sender, EventArgs e)
+        private void Save()
         {
             _gridView.CloseEditor();
             _gridView.UpdateCurrentRow();
-
-            int soLuong = 0;
+            List<DataRow> pending = Pending();
+            if (pending.Count == 0) { XtraMessageBox.Show(this, "Không có thay đổi cần lưu.", Text); return; }
+            int saved = 0;
             try
             {
-                foreach (DataRow row in _dt.Rows)
+                foreach (DataRow row in pending)
                 {
-                    if (row.RowState == DataRowState.Deleted) continue;
-
-                    string ma = row["ItemCode"]?.ToString().Trim() ?? "";
-                    if (string.IsNullOrEmpty(ma)) continue;
-
-                    bool enforce = row["EnforceFifo"] != DBNull.Value
-                        && Convert.ToBoolean(row["EnforceFifo"]);
-
-                    // ★ SỬA — thêm NguoiThucHien (tên máy)
-                    _repo.Upsert(ma, enforce, NguoiThucHien);
-                    soLuong++;
+                    _repo.Save(Value(row, "AreaCode"), Value(row, "LocationNo"), Value(row, "PartNo"),
+                        !row.IsNull("EnforceFifo") && (bool)row["EnforceFifo"], NguoiThucHien);
+                    row.AcceptChanges();
+                    saved++;
                 }
-
-                XtraMessageBox.Show($"Đã lưu {soLuong} mã hàng.",
-                    "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-                LoadData(); // reload để đồng bộ lại _IsNew, thứ tự, UpdatedAt/UpdatedBy...
+                XtraMessageBox.Show(this, "Đã lưu " + saved + " quy tắc.", "Thành công");
+                LoadData();
             }
-            catch (Exception ex)
+            catch (Exception ex) { ShowError("Đã lưu " + saved + "/" + pending.Count + " quy tắc. Lỗi lưu quy tắc tiếp theo", ex); }
+        }
+
+        private void CheckEffective()
+        {
+            try
             {
-                XtraMessageBox.Show($"Lỗi lưu cấu hình: {ex.Message}",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DataRow focused = _gridView.GetFocusedDataRow();
+                using (var form = new FormKiemTraFifo(_repo, focused == null ? null : Value(focused, "LocationNo"),
+                           focused == null ? null : Value(focused, "PartNo")))
+                    form.ShowDialog(this);
             }
+            catch (Exception ex) { ShowError("Lỗi kiểm tra", ex); }
+        }
+
+        private void ShowHistory()
+        {
+            try
+            {
+                using (var form = new XtraForm { Text = "Lịch sử cấu hình FIFO", Size = new Size(900, 500), StartPosition = FormStartPosition.CenterParent })
+                {
+                    var grid = new GridControl { Dock = DockStyle.Fill };
+                    var view = new GridView(grid);
+                    grid.MainView = view;
+                    grid.ViewCollection.Add(view);
+                    view.OptionsBehavior.Editable = false;
+                    view.OptionsView.ShowAutoFilterRow = true;
+                    form.Controls.Add(grid);
+                    grid.DataSource = _repo.GetHistory();
+                    form.Load += (s, e) =>
+                    {
+                        if (view.Columns["ThoiGian"] == null) return;
+                        view.Columns["ThoiGian"].DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+                        view.Columns["ThoiGian"].DisplayFormat.FormatString = "dd/MM/yyyy HH:mm:ss";
+                        view.BestFitColumns();
+                    };
+                    form.ShowDialog(this);
+                }
+            }
+            catch (Exception ex) { ShowError("Lỗi tải lịch sử", ex); }
+        }
+
+        private void ShowError(string title, Exception ex)
+        {
+            XtraMessageBox.Show(this, title + ": " + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>Chọn phạm vi trước, rồi chỉ hiện các ô cần cho phạm vi đó.</summary>
+    internal sealed class FormThemQuyTacFifo : XtraForm
+    {
+        private readonly FifoPolicyRepository _repo;
+        private readonly ComboBoxEdit _scope = new ComboBoxEdit();
+        private readonly ComboBoxEdit _area = new ComboBoxEdit();
+        private readonly LookUpEdit _location = new LookUpEdit();
+        private readonly SimpleButton _pick = new SimpleButton { Text = "Chọn mã hàng..." };
+        private readonly CheckEdit _enforce = new CheckEdit { Text = "Bắt buộc FIFO", Checked = true };
+        private readonly DataTable _locations;
+        private readonly List<string> _parts = new List<string>();
+        private static readonly int[] Levels =
+        {
+            FifoPolicyRules.Site, FifoPolicyRules.Area, FifoPolicyRules.Location,
+            FifoPolicyRules.Part, FifoPolicyRules.PartArea, FifoPolicyRules.PartLocation
+        };
+
+        public List<FifoRule> Rules { get; } = new List<FifoRule>();
+        public Dictionary<string, string> PartNames { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private int Level { get { return Levels[Math.Max(0, _scope.SelectedIndex)]; } }
+
+        public FormThemQuyTacFifo(FifoPolicyRepository repo)
+        {
+            _repo = repo;
+            _locations = repo.GetLocations();
+            Text = "Thêm quy tắc FIFO - Site " + repo.SiteCode;
+            Size = new Size(460, 300);
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+
+            foreach (int level in Levels) _scope.Properties.Items.Add(FifoPolicyRules.ScopeName(level));
+            _scope.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _area.Properties.Items.AddRange(new object[] { "PART", "WIP", "FG" });
+            _area.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
+            _area.SelectedIndex = 0;
+            _location.Properties.DataSource = _locations;
+            _location.Properties.DisplayMember = "LocationNo";
+            _location.Properties.ValueMember = "LocationNo";
+            _location.Properties.NullText = "(chọn Location)";
+            _location.Properties.Columns.Add(new LookUpColumnInfo("LocationNo", "Location", 140));
+            _location.Properties.Columns.Add(new LookUpColumnInfo("AreaCode", "Area", 60));
+
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 0; i < 6; i++) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            AddRow(layout, 0, "Phạm vi", _scope);
+            LabelControl areaLabel = AddRow(layout, 1, "Area", _area);
+            LabelControl locationLabel = AddRow(layout, 2, "Location", _location);
+            LabelControl partLabel = AddRow(layout, 3, "Mã hàng", _pick);
+            AddRow(layout, 4, string.Empty, _enforce);
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var cancel = new SimpleButton { Text = "Hủy", Width = 80, DialogResult = DialogResult.Cancel };
+            var ok = new SimpleButton { Text = "Thêm", Width = 90 };
+            ok.Click += (s, e) => Accept();
+            buttons.Controls.Add(cancel);
+            buttons.Controls.Add(ok);
+            layout.Controls.Add(buttons, 1, 5);
+            Controls.Add(layout);
+            CancelButton = cancel;
+
+            _pick.Click += (s, e) => PickParts();
+            _scope.SelectedIndexChanged += (s, e) =>
+            {
+                int level = Level;
+                _area.Visible = areaLabel.Visible = level == FifoPolicyRules.Area || level == FifoPolicyRules.PartArea;
+                _location.Visible = locationLabel.Visible = level == FifoPolicyRules.Location || level == FifoPolicyRules.PartLocation;
+                _pick.Visible = partLabel.Visible = level <= FifoPolicyRules.Part;
+            };
+            _scope.SelectedIndex = Array.IndexOf(Levels, FifoPolicyRules.Part);
+        }
+
+        private static LabelControl AddRow(TableLayoutPanel layout, int row, string caption, Control editor)
+        {
+            var label = new LabelControl { Text = caption, Padding = new Padding(0, 6, 0, 0) };
+            editor.Dock = DockStyle.Top;
+            layout.Controls.Add(label, 0, row);
+            layout.Controls.Add(editor, 1, row);
+            return label;
+        }
+
+        private void PickParts()
+        {
+            using (var form = new FormChonMaHang(_repo.GetParts()))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+                _parts.Clear();
+                foreach (var item in form.SelectedItems)
+                {
+                    _parts.Add(item.Key);
+                    PartNames[item.Key] = item.Value;
+                }
+                _pick.Text = _parts.Count == 1 ? _parts[0] : "Đã chọn " + _parts.Count + " mã hàng";
+            }
+        }
+
+        private void Accept()
+        {
+            int level = Level;
+            string area = level == FifoPolicyRules.Area || level == FifoPolicyRules.PartArea ? Convert.ToString(_area.EditValue) : null;
+            string location = null, locationArea = null;
+            if (level == FifoPolicyRules.Location || level == FifoPolicyRules.PartLocation)
+            {
+                location = _location.EditValue as string;
+                if (string.IsNullOrWhiteSpace(location)) { XtraMessageBox.Show(this, "Chọn Location.", Text); return; }
+                DataRow row = _locations.Rows.Cast<DataRow>().First(r => Convert.ToString(r["LocationNo"]) == location);
+                locationArea = Convert.ToString(row["AreaCode"]);
+            }
+            if (level <= FifoPolicyRules.Part && _parts.Count == 0) { XtraMessageBox.Show(this, "Chọn ít nhất một mã hàng.", Text); return; }
+
+            Rules.Clear();
+            foreach (string part in level <= FifoPolicyRules.Part ? _parts : new List<string> { null })
+                Rules.Add(new FifoRule { AreaCode = area, LocationNo = location, LocationAreaCode = locationArea, PartNo = part, Enforce = _enforce.Checked });
+            DialogResult = DialogResult.OK;
+        }
+    }
+
+    /// <summary>Mã X lấy từ Location Y: có bị buộc FIFO không và do quy tắc nào (theo cấu hình ĐÃ LƯU).</summary>
+    internal sealed class FormKiemTraFifo : XtraForm
+    {
+        public FormKiemTraFifo(FifoPolicyRepository repo, string locationNo, string partNo)
+        {
+            Text = "Kiểm tra áp dụng FIFO (theo cấu hình đã lưu)";
+            Size = new Size(520, 220);
+            StartPosition = FormStartPosition.CenterParent;
+            var location = new LookUpEdit { Dock = DockStyle.Top };
+            location.Properties.DataSource = repo.GetLocations();
+            location.Properties.DisplayMember = "LocationNo";
+            location.Properties.ValueMember = "LocationNo";
+            location.Properties.NullText = "(chọn Location lấy hàng)";
+            location.EditValue = locationNo;
+            var part = new TextEdit { Dock = DockStyle.Top, Text = partNo ?? string.Empty };
+            part.Properties.NullValuePrompt = "Mã hàng";
+            part.Properties.NullValuePromptShowForEmptyValue = true;
+            var result = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Padding = new Padding(8) };
+            var check = new SimpleButton { Text = "Kiểm tra", Dock = DockStyle.Bottom, Height = 32 };
+            check.Click += (s, e) =>
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(location.EditValue as string) || string.IsNullOrWhiteSpace(part.Text))
+                    { result.Text = "Chọn Location và nhập mã hàng."; return; }
+                    DataRow row = repo.Check((string)location.EditValue, part.Text).Rows[0];
+                    result.Text = row.IsNull("RuleLevel")
+                        ? "KHÔNG buộc FIFO (không có quy tắc nào khớp). Area: " + row["AreaCode"]
+                        : (Convert.ToBoolean(row["EnforceFifo"]) ? "BẮT BUỘC FIFO" : "KHÔNG buộc FIFO") + " theo quy tắc \"" +
+                          FifoPolicyRules.ScopeName(Convert.ToInt32(row["RuleLevel"])) + "\". Area: " + row["AreaCode"];
+                }
+                catch (Exception ex) { result.Text = ex.Message; }
+            };
+            Controls.Add(result);
+            Controls.Add(part);
+            Controls.Add(location);
+            Controls.Add(check);
         }
     }
 

@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
+    <Compile Include="../PCTP/Shared/Common/FifoPolicyRules.cs" Link="Sut/FifoPolicyRules.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentFlowBadgeCounter.cs" Link="Sut/ComponentFlowBadgeCounter.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowBadgeCounter.cs" Link="Sut/ProductionFlowBadgeCounter.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentLotAllocationPlanner.cs" Link="Sut/ComponentLotAllocationPlanner.cs" />

@@ -447,7 +447,8 @@ namespace PCTP.Modules.MesPlanning.UI
             // Chỉ mã được thiết lập EnforceFifo = 1 mới buộc FIFO (cùng quy tắc quét xuất / giao thành phẩm).
             bool present = candidates.Columns.Contains("EnforceFifo");
             bool enforce = ComponentFifoPolicy.IsEnforced(present, present
-                ? candidates.Rows.Cast<DataRow>().Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
+                ? ComponentFifoPolicy.RowsFor(candidates.Rows.Cast<DataRow>().ToList(), r => Convert.ToString(r["QrPayload"]), lines.Select(l => Txt(l, "QR")))
+                    .Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
                 : null);
             if (!enforce) return null;
             List<ComponentTemRef> ordered = candidates.Rows.Cast<DataRow>().Select(r => new ComponentTemRef

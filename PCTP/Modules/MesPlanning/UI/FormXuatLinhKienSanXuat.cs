@@ -764,7 +764,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 // FIFO theo LOT; trong cùng LOT ưu tiên tem lẻ / thùng đã cấp dở trước thùng nguyên.
                 DataTable fifo = _service.GetHandlingUnitIssueCandidates(_info.SiteCode, partNo);
                 // Thùng trong kế hoạch đã được chọn theo FIFO. Mã tắt FIFO (Cấu hình FIFO) được quét thùng bất kỳ.
-                if (planRow == null && EnforcesFifo(fifo))
+                if (planRow == null && EnforcesFifo(fifo, new[] { raw }))
                 {
                     DataRow expected = null;
                     if (fifo != null)
@@ -926,7 +926,7 @@ namespace PCTP.Modules.MesPlanning.UI
             // FIFO theo LOT: không được bỏ qua LOT cũ hơn không có trong tem ghép (mã tắt FIFO thì bỏ qua).
             DataTable fifo = await Task.Run(() => _service.GetHandlingUnitIssueCandidates(siteCode, partNo));
             if (IsDisposed) return;
-            if (EnforcesFifo(fifo) && fifo != null)
+            if (fifo != null && EnforcesFifo(fifo, data.Rows.Cast<DataRow>().Select(r => Txt(r, "HandlingUnitQrPayload"))))
             {
                 var ordered = fifo.Rows.Cast<DataRow>().Select(r => new ComponentTemRef
                 { QrPayload = Txt(r, "QrPayload"), LotNo = Txt(r, "LotNo"), ContainerCode = Txt(r, "ContainerCode") }).ToList();
@@ -1219,12 +1219,14 @@ namespace PCTP.Modules.MesPlanning.UI
 
         // ------------------------------------------------------------------ ghép LOT tự động
 
-        private static bool EnforcesFifo(DataTable candidates)
+        /// <param name="cartonQrs">Thùng đang quét: quy tắc theo Location (237) xét đúng nơi thùng được lấy. Null / không có trong danh sách = xét cả mã.</param>
+        private static bool EnforcesFifo(DataTable candidates, IEnumerable<string> cartonQrs = null)
         {
             // Chỉ mã được thiết lập EnforceFifo = 1 (Cấu hình FIFO) mới buộc FIFO khi xuất; mã chưa cấu hình thì không.
             bool present = candidates != null && candidates.Columns.Contains("EnforceFifo");
             return ComponentFifoPolicy.IsEnforced(present, present
-                ? candidates.Rows.Cast<DataRow>().Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
+                ? ComponentFifoPolicy.RowsFor(candidates.Rows.Cast<DataRow>().ToList(), r => Convert.ToString(r["QrPayload"]), cartonQrs)
+                    .Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
                 : null);
         }
 
