@@ -17,11 +17,15 @@ namespace PCTP.Modules.MesPlanning
     {
         DataTable GetGrid(string siteCode, DateTime? fromDate, DateTime? toDate);
         DataTable GetSummary(string siteCode, DateTime? fromDate, DateTime? toDate);
+        /// <summary>Dòng yêu cầu SX / phiếu xuất / tồn không gắn PO (migration 230), cùng cột với GetGrid + SourceKind.</summary>
+        DataTable GetStageRows(string siteCode, DateTime? fromDate, DateTime? toDate);
     }
 
     public interface IComponentFlowService
     {
         ComponentFlowSnapshot GetSnapshot(string siteCode, DateTime? fromDate, DateTime? toDate);
+        /// <summary>Chỉ dùng cho Control Tower: bổ sung dòng cho chặng 04–06 (không ảnh hưởng GetSnapshot của các màn khác).</summary>
+        DataTable GetStageRows(string siteCode, DateTime? fromDate, DateTime? toDate);
     }
 
     public sealed class ComponentFlowRepository : IComponentFlowRepository
@@ -43,6 +47,11 @@ namespace PCTP.Modules.MesPlanning
         public DataTable GetSummary(string siteCode, DateTime? fromDate, DateTime? toDate)
         {
             return Run("MES.usp_FVN_ComponentFlow_Summary", siteCode, fromDate, toDate);
+        }
+
+        public DataTable GetStageRows(string siteCode, DateTime? fromDate, DateTime? toDate)
+        {
+            return Run("MES.usp_FVN_ComponentFlow_StageRows", siteCode, fromDate, toDate);
         }
 
         private DataTable Run(string procedure, string siteCode, DateTime? fromDate, DateTime? toDate)
@@ -93,6 +102,18 @@ namespace PCTP.Modules.MesPlanning
                 Grid = grid,
                 Summary = summary != null && summary.Rows.Count > 0 ? summary.Rows[0] : null
             };
+        }
+
+        public DataTable GetStageRows(string siteCode, DateTime? fromDate, DateTime? toDate)
+        {
+            string site = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (site.Length == 0) throw new ArgumentException("SiteCode là bắt buộc.");
+            if (fromDate.HasValue && toDate.HasValue && fromDate.Value.Date > toDate.Value.Date)
+                throw new ArgumentException("Từ ngày không được lớn hơn đến ngày.");
+
+            AuthorizationGuard.Demand(Function, "VIEW");
+            AuthorizationGuard.DemandScope(Function, "SITE", site, site);
+            return _repository.GetStageRows(site, fromDate, toDate);
         }
     }
 

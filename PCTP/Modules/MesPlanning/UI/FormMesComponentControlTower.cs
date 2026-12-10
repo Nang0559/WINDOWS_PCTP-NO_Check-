@@ -184,7 +184,23 @@ namespace PCTP.Modules.MesPlanning.UI
             _worker.DoWork += (s, e) =>
             {
                 var a = (LoadArgs)e.Argument;
-                e.Result = _service.GetSnapshot(a.Site, a.From, a.To);
+                ComponentFlowSnapshot snap = _service.GetSnapshot(a.Site, a.From, a.To);
+                string stageError = null;
+                try
+                {
+                    DataTable extra = _service.GetStageRows(a.Site, a.From, a.To);
+                    if (extra != null && extra.Rows.Count > 0)
+                    {
+                        if (snap.Grid == null) snap.Grid = extra.Clone();
+                        snap.Grid.Merge(extra, false, MissingSchemaAction.Add);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Chưa chạy migration 230 (hoặc lỗi riêng phần này): vẫn hiện dòng PO / LotNo.
+                    stageError = ex.GetBaseException().Message;
+                }
+                e.Result = new LoadResult { Snapshot = snap, StageError = stageError };
             };
             _worker.RunWorkerCompleted += (s, e) =>
             {
@@ -196,7 +212,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     return;
                 }
                 _statusBar.IsConnected = true;
-                var snapshot = (ComponentFlowSnapshot)e.Result;
+                var loaded = (LoadResult)e.Result;
+                var snapshot = loaded.Snapshot;
                 _data = snapshot.Grid ?? new DataTable();
                 _summary = snapshot.Summary;
                 PrepareColumns(_data);
@@ -207,6 +224,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _refreshStamp.Text = "Cập nhật: " + DateTime.Now.ToString("HH:mm:ss");
                 _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
                     " dòng PO / LotNo trong phạm vi Site được cấp. Màn hình chỉ đọc.";
+                if (!string.IsNullOrEmpty(loaded.StageError))
+                    _status.Text += "  |  ⚠ Chưa tải được dòng yêu cầu / phiếu xuất / tồn không gắn PO (đã chạy migration 230 chưa?): " + loaded.StageError;
                 string stageHint = StageHintText();
                 if (stageHint.Length > 0) _status.Text = stageHint;
             };
@@ -378,8 +397,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 return head + "Số liệu toàn Site cho chặng này cũng đang bằng 0 trong " + range + ".";
 
             return head + "Thẻ đếm theo toàn Site (" + Compact(count) + "), còn lưới chỉ liệt kê dòng PO / LotNo có PO trong " + range +
-                ". Yêu cầu, phiếu xuất hoặc tồn không gắn PO (hoặc PO ngoài khoảng ngày) sẽ không có dòng. " +
-                "Xem chi tiết ở màn Xuất linh kiện / Quản lý linh kiện MES.";
+                ". Nếu thẻ có số mà lưới vẫn trống, kiểm tra đã chạy migration 230 chưa và bộ lọc 'Dòng chảy Đang hoạt động & Cảnh báo'.";
         }
 
         private void UpdateFilterChip()
@@ -415,7 +433,8 @@ namespace PCTP.Modules.MesPlanning.UI
             int lots = 0, printed = 0, received = 0, waitingReceive = 0;
             foreach (DataRow row in _data.Rows)
             {
-                poStatus[Convert.ToInt64(row["PurchaseOrderId"])] = Convert.ToString(row["PoStatus"]);
+                if (row["PurchaseOrderId"] != DBNull.Value)
+                    poStatus[Convert.ToInt64(row["PurchaseOrderId"])] = Convert.ToString(row["PoStatus"]);
                 if (row["ComponentLotId"] == DBNull.Value) continue;
                 lots++;
                 if (Convert.ToBoolean(row["IsPrinted"])) printed++;
@@ -509,6 +528,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 XtraMessageBox.Show(this, ex.Message, "Quản lý linh kiện MES", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             StartLoad();
+        }
+
+        private sealed class LoadResult
+        {
+            public ComponentFlowSnapshot Snapshot;
+            public string StageError;
         }
 
         private sealed class LoadArgs
