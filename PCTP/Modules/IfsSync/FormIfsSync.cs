@@ -296,7 +296,7 @@ namespace PCTP.Modules.IfsSync
                         {
                             if (ex.Number == 208)
                                 throw new InvalidOperationException(
-                                    "Không tìm thấy một hoặc nhiều bảng đồng bộ (IFS.FVN_SyncBatch, IFS.FVN_SyncStageRow, IFS.FVN_Supplier) trong FVN_PCTP. " +
+                                    "Không tìm thấy một hoặc nhiều bảng đồng bộ (IFS.FVN_SyncBatch, IFS.FVN_SyncStageRow, IFS.FVN_Supplier, IFS.FVN_InventoryPartDefaultLocation hoặc MES.FVN_IfsInventoryLocation) trong FVN_PCTP. " +
                                     "Hãy kiểm tra đúng database/schema và trạng thái migration 027/037/068/069. " +
                                     "SQL: " + ex.Message, ex);
                             if (ex.Number == 207)
