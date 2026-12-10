@@ -1456,3 +1456,12 @@ Apply after 240. Components (PART issue, WIP consumption, direct warehouse issue
 ### Migration 242 - One FIFO key for finished goods (LOT date / shift)
 
 Apply after 241 and **before** deploying the updated application (`DeliveryStockResolverFifo` calls `MES.ufn_FVN_FgLotFifoKey`). Confirm stock (`ConfirmStockPlan` FIFO_EXCEPTION), MES session scan (allocation order and the 240 gate) and FIFO_SP in `Usp_Qrcode_Update_Stock2405` use the key of 239: LOT date, shift (character 12), LOT key. `ImportDate` still orders slots inside one LOT. Re-running 202, 239 or 240-era scripts reverts the patched procedure: run 242 again after removing its ledger row. Rollback: `Rollback/242_ROLLBACK.sql`. THROW 61730-61735. Not executed on SQL Server.
+
+
+### Migration 243 - IFS default putaway location per inventory part
+
+Apply after migrations 084, 127 and 173, then deploy the updated IFS sync application. Adds the selectable entity `INVENTORY_PART_DEF_LOC` sourced from `IFSAPP.INVENTORY_PART_DEF_LOC`: `CONTRACT -> SiteCode`, `PART_NO -> PartNo`, `LOCATION_NO -> LocationNo`. It uses the existing IFS batch/staging pipeline and stores a source snapshot in `IFS.FVN_InventoryPartDefaultLocation`, keyed by `(SiteCode, PartNo)`.
+
+Selecting this entity automatically includes `INVENTORY_LOCATION` and `WAREHOUSE`, so its location and warehouse masters are applied first. The read-only resolver `MES.vw_FVN_InventoryPartDefaultPutaway` returns the part's IFS default location, mapped PCTP warehouse, and the warehouse's actual `AreaCode`. It does not infer an area from the warehouse name and does not update `dbo.FVN_Warehouse.AreaCode`.
+
+The migration prints a VN2W audit for `40-FG-DOMESTIC`, `50-PART-DOMESTI`, `60-FG-EXPORT`, and `70-PART-EXPORT`. Verify the AreaCode mapping as a separate master-data decision; in the current area model, `PART`, `WIP`, and `FG` are distinct areas. Rollback: `Rollback/243_ROLLBACK.sql`. SQL Server 2016 compatible. Not executed against SQL Server in this session.
