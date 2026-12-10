@@ -267,6 +267,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" Link="225_MES_ExceptionLotMaterialLotLinkAndTraceToDelivery.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/Usp_Qrcode_Update_Stock2405.sql" Link="Usp_Qrcode_Update_Stock2405.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/226_MES_ComponentLineageViewsAndTemSplitMerge.sql" Link="226_MES_ComponentLineageViewsAndTemSplitMerge.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/221_MES_ComponentAggregatedLotNo.sql" Link="221_MES_ComponentAggregatedLotNo.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/233_MES_ComponentTemManualCombineAndSplit.sql" Link="233_MES_ComponentTemManualCombineAndSplit.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/234_MES_ComponentTemNumberingAndTemStatus.sql" Link="234_MES_ComponentTemNumberingAndTemStatus.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/227_MES_ReplacementDeliveryReturnLineLink.sql" Link="227_MES_ReplacementDeliveryReturnLineLink.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/227_ReplacementDeliveryReturnLineVerify.sql" Link="227_ReplacementDeliveryReturnLineVerify.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql" Link="226_ComponentHandlingUnitSplitMergeVerify.sql" CopyToOutputDirectory="PreserveNewest" />

@@ -1208,7 +1208,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(_stockView, "LotStatus", "Trạng thái LOT", 100, null, 3);
             Cfg(_stockView, "SupplierCode", "Mã NCC", 80, null, 4);
             Cfg(_stockView, "PurchaseOrderNo", "Số PO", 140, null, 5);
-            Cfg(_stockView, "TemCount", "Số tem đã nhận", 80, "#,##0", 6);
+            Cfg(_stockView, "TemCount", "Số tem còn hàng", 80, "#,##0", 6);
             Cfg(_stockView, "WarehouseName", "Kho", 120, null, 7);
             Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 8);
             Cfg(_stockView, "SlotNumber", "Slot", 60, null, 9);
@@ -1251,8 +1251,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 using (var dlg = new XtraForm
                 {
                     Text = "Tem của LOT " + Convert.ToString(row["LotNo"]),
-                    Width = 960,
-                    Height = 420,
+                    Width = 1280,
+                    Height = 460,
                     StartPosition = FormStartPosition.CenterParent
                 })
                 {
@@ -1261,14 +1261,20 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     ConfigureView(grid, view);
                     grid.DataSource = tems;
                     HideAll(view);
-                    Cfg(view, "TemNo", "Tem", 60, "#,##0", 0);
-                    Cfg(view, "TemStatus", "Trạng thái", 130, null, 1);
-                    Cfg(view, "PurchaseOrderNo", "Số PO", 140, null, 2);
-                    Cfg(view, "LineNo", "Dòng", 55, null, 3);
-                    Cfg(view, "IssuedQty", "SL trên tem", 90, "#,##0.###", 4);
-                    Cfg(view, "ReceivedQty", "Đã nhận", 90, "#,##0.###", 5);
-                    Cfg(view, "LotIssueDate", "Ngày phát hành", 100, "dd/MM/yyyy", 6);
-                    Cfg(view, "QrPayload", "QR", 260, null, 7);
+                    Cfg(view, "TemNo", "Tem", 50, "#,##0", 0);
+                    Cfg(view, "TemKind", "Loại tem", 110, null, 1);
+                    Cfg(view, "TemStatus", "Trạng thái", 170, null, 2);
+                    Cfg(view, "PartNotIssuedQty", "Còn tại PART", 90, "#,##0.###", 3);
+                    Cfg(view, "WipRemainingQty", "Còn tại WIP", 90, "#,##0.###", 4);
+                    Cfg(view, "IssuedQty", "SL trên tem", 90, "#,##0.###", 5);
+                    Cfg(view, "ReceivedQty", "Đã nhận", 90, "#,##0.###", 6);
+                    Cfg(view, "SourceTemQr", "Từ tem (QR)", 200, null, 7);
+                    Cfg(view, "DerivedTemQr", "Sinh ra tem (QR)", 200, null, 8);
+                    Cfg(view, "OpenCombineNo", "Tem ghép đang giữ", 120, null, 9);
+                    Cfg(view, "PurchaseOrderNo", "Số PO", 120, null, 10);
+                    Cfg(view, "LineNo", "Dòng", 50, null, 11);
+                    Cfg(view, "LotIssueDate", "Ngày phát hành", 100, "dd/MM/yyyy", 12);
+                    Cfg(view, "QrPayload", "QR", 240, null, 13);
                     dlg.Controls.Add(grid);
                     dlg.ShowDialog(this);
                 }

@@ -745,6 +745,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 string partNo = Txt(carton, "PartNo");
                 string lotNo = Txt(carton, "LotNo");
                 string containerCode = Txt(carton, "ContainerCode");
+                // 234: thùng đã được giữ chỗ cho tem ghép LOT (FVNG) chưa xuất thì không xuất lẻ; phải quét tem ghép để không vỡ tem đã in.
+                if (carton.Table.Columns.Contains("OpenCombineNo") && Txt(carton, "OpenCombineNo").Length > 0)
+                    throw new InvalidOperationException("Thùng " + containerCode + " thuộc tem ghép " + Txt(carton, "OpenCombineNo") +
+                        " (QR " + Txt(carton, "OpenCombineQr") + "). Hãy quét tem ghép; nếu không dùng nữa, hủy tem ghép trước khi xuất lẻ thùng này.");
                 DataRow demand = planRow == null ? FindDemandLine(partNo)
                     : _lines.Rows.Cast<DataRow>().FirstOrDefault(x => Lng(x, "ComponentDemandLineId") == Lng(planRow, "DemandLineId"));
                 if (demand == null)

@@ -51,7 +51,7 @@ namespace PCTP.Modules.KhoLinhKien
         private const string StockSql = @"
 SELECT TOP (5000)
        b.SiteCode, b.PartNo, ml.MaterialLotId, ml.LotNo, ml.LotStatus,
-       cl.SupplierCode, po.PurchaseOrderNo, ISNULL(cl.TemCount, 0) AS TemCount,
+       cl.SupplierCode, po.PurchaseOrderNo, ISNULL(tc.TemCount, 0) AS TemCount,
        s.SlotId, w.Name AS WarehouseName, r.RackName, s.SlotNumber, b.LocationNo,
        b.StockState, b.OnHandQty, b.ReservedQty, b.OnHandQty - b.ReservedQty AS AvailableQty,
        b.UpdatedAtUtc
@@ -62,10 +62,14 @@ JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = 
 JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
 JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
 JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
-OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode,
-                    SUM(CASE WHEN c.ReceivedQty > 0 THEN 1 ELSE 0 END) AS TemCount
+OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode
                FROM MES.FVN_ComponentLot c
               WHERE c.MaterialLotId = ml.MaterialLotId AND c.Status <> 'CANCELLED') cl
+-- 234: số tem = số thùng còn hàng của LOT (tem nhận + tem con sau tách / tem đích sau ghép), không đếm tem đã VOID hoặc đã dùng hết.
+OUTER APPLY (SELECT COUNT(*) AS TemCount
+               FROM MES.vw_FVN_ComponentTemStatus t
+              WHERE t.MaterialLotId = ml.MaterialLotId AND t.HandlingUnitStatus <> 'VOID'
+                AND t.PartNotIssuedQty + t.WipRemainingQty > 0) tc
 OUTER APPLY (SELECT STUFF((SELECT DISTINCT N', ' + h2.PurchaseOrderNo
                              FROM MES.FVN_ComponentLot c2
                              JOIN MES.FVN_ComponentPurchaseOrderLine l2 ON l2.PurchaseOrderLineId = c2.PurchaseOrderLineId
@@ -101,13 +105,31 @@ WHERE t.SiteCode = @SiteCode
 ORDER BY t.TransferredAtUtc DESC, t.ComponentLotTransferId DESC;";
 
         private const string TemSql = @"
-SELECT c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo, c.Status AS TemStatus, c.IssuedQty, c.ReceivedQty,
+-- 234: danh sách tem đọc theo THÙNG (tem nhận hàng, tem con sau tách, tem đích sau ghép) để thấy SL còn lại và quan hệ tem gốc → tem con.
+-- Tem đã phát hành nhưng chưa có thùng (chưa nhận / đã hủy) vẫn hiện ở nhánh UNION ALL phía dưới.
+SELECT t.HandlingUnitId, t.ComponentLotId, t.SiteCode, t.PartNo, t.LotNo, t.TemNo,
+       CASE t.TemKind WHEN 'SPLIT_CHILD' THEN N'Tem con (tách)' WHEN 'MERGE_TARGET' THEN N'Tem đích (ghép)' ELSE N'Tem nhận hàng' END AS TemKind,
+       t.TemStateText AS TemStatus, t.LabelQty AS IssuedQty, t.ReceivedQty,
+       t.EffectivePackedQty, t.PartNotIssuedQty, t.WipRemainingQty,
+       t.SourceTemQr, t.DerivedTemQr, t.OpenCombineNo, t.HeldByOpenCombineQty,
+       po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, t.QrPayload
+FROM MES.vw_FVN_ComponentTemStatus t
+LEFT JOIN MES.FVN_ComponentLot c ON c.ComponentLotId = t.ComponentLotId
+LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = c.PurchaseOrderLineId
+LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId
+WHERE t.MaterialLotId = @MaterialLotId
+UNION ALL
+SELECT CAST(NULL AS bigint), c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo,
+       N'Tem nhận hàng', c.Status, c.IssuedQty, c.ReceivedQty,
+       CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)),
+       CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(400)), CAST(0 AS decimal(19,6)),
        po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, c.QrPayload
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = c.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId
 WHERE c.MaterialLotId = @MaterialLotId
-ORDER BY c.TemNo, c.ComponentLotId;";
+  AND NOT EXISTS (SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload = c.QrPayload)
+ORDER BY TemNo, QrPayload;";
 
         private readonly string _connectionString;
 

@@ -111,7 +111,44 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 cmd.CommandType=CommandType.StoredProcedure;
                 cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
                 cmd.Parameters.Add("@HandlingUnitQrPayload",SqlDbType.NVarChar,120).Value=qrPayload;
-                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt);
+                AttachOpenCombineHold(cn,dt,site,qrPayload);
+                return dt;
+            }
+        }
+        /// <summary>234: thùng nằm trong tem ghép LOT (FVNG) còn OPEN đã được giữ chỗ cho tem đó; màn hình quét lẻ phải báo thay vì cho xuất lẻ.</summary>
+        private static void AttachOpenCombineHold(SqlConnection cn,DataTable carton,string site,string qrPayload)
+        {
+            carton.Columns.Add("OpenCombineNo",typeof(string));
+            carton.Columns.Add("OpenCombineQr",typeof(string));
+            carton.Columns.Add("OpenCombineHeldQty",typeof(decimal));
+            if(carton.Rows.Count==0) return;
+            const string sql=@"
+IF OBJECT_ID(N'MES.FVN_ComponentLotCombineLine',N'U') IS NULL OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
+    SELECT CAST(NULL AS nvarchar(20)) AS CombineNo,CAST(NULL AS nvarchar(40)) AS QrPayload,CAST(NULL AS decimal(19,6)) AS Quantity WHERE 1=0;
+ELSE
+    SELECT g.CombineNo,g.QrPayload,y.Quantity
+    FROM MES.FVN_ComponentLotCombineLine y
+    JOIN MES.FVN_ComponentLotCombine g ON g.ComponentLotCombineId=y.ComponentLotCombineId AND g.Status='OPEN'
+    JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=y.HandlingUnitId
+    WHERE h.SiteCode=@SiteCode AND h.QrPayload=@Qr
+    ORDER BY g.ComponentLotCombineId;";
+            var hold=new DataTable();
+            using(var cmd=new SqlCommand(sql,cn))
+            {
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@Qr",SqlDbType.NVarChar,120).Value=qrPayload;
+                using(var da=new SqlDataAdapter(cmd)) da.Fill(hold);
+            }
+            if(hold.Rows.Count==0) return;
+            var nos=new System.Collections.Generic.List<string>();
+            decimal held=0M;
+            foreach(DataRow h in hold.Rows){ nos.Add(Convert.ToString(h["CombineNo"])); held+=Convert.ToDecimal(h["Quantity"]); }
+            foreach(DataRow r in carton.Rows)
+            {
+                r["OpenCombineNo"]=string.Join(", ",nos);
+                r["OpenCombineQr"]=Convert.ToString(hold.Rows[0]["QrPayload"]);
+                r["OpenCombineHeldQty"]=held;
             }
         }
         public DataTable GetHandlingUnitMaterialBalance(string site,string qrPayload)
