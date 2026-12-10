@@ -284,7 +284,6 @@ namespace PCTP.Modules.IfsSync
                             SELECT TOP (0) SiteCode, WorkCenterNo FROM [IFS].[FVN_WorkCenter];
                             SELECT TOP (0) SiteCode, LocationNo, WarehouseCode FROM [MES].[FVN_IfsInventoryLocation];
                             SELECT TOP (0) SiteCode, PartNo, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
-                            SELECT TOP (0) SiteCode, PartNo, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
                             SELECT TOP (0) CustomerNo, CustomerName FROM [IFS].[FVN_Customer];
                             SELECT TOP (0) SiteCode, CatalogNo, InventoryPartNo FROM [IFS].[FVN_SalesPart];
                             SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];
