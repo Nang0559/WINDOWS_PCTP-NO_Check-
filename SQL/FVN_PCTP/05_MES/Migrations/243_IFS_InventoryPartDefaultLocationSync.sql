@@ -175,4 +175,16 @@ SELECT SiteCode,ResolutionStatus,COUNT_BIG(*) AS PartCount
 FROM MES.vw_FVN_InventoryPartDefaultPutaway
 GROUP BY SiteCode,ResolutionStatus
 ORDER BY SiteCode,ResolutionStatus;
+
+-- VN2W destination-location audit. This is diagnostic only; it does not change AreaCode.
+SELECT l.SiteCode,l.LocationNo,l.WarehouseCode,w.WarehouseId,w.Name AS WarehouseName,w.AreaCode,
+       CASE WHEN w.WarehouseId IS NULL THEN N'CHƯA MAP KHO PCTP'
+            WHEN ISNULL(w.AreaCode,'')<>'FG' THEN N'CẦN KIỂM TRA AREA FG'
+            ELSE N'OK' END AS AreaCheck
+FROM MES.FVN_IfsInventoryLocation l
+LEFT JOIN dbo.FVN_Warehouse w
+  ON w.SiteCode=l.SiteCode AND w.IfsWarehouseCode=l.WarehouseCode AND w.IsActive=1
+WHERE l.SiteCode=N'VN2W'
+  AND l.LocationNo IN(N'40-FG-DOMESTIC',N'50-PART-DOMESTI',N'60-FG-EXPORT',N'70-PART-EXPORT')
+ORDER BY l.LocationNo;
 GO
