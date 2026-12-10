@@ -25,7 +25,7 @@ namespace PCTP.Modules.IfsSync
         private readonly SimpleButton _checkButton = new SimpleButton();
         private readonly SimpleButton _syncButton = new SimpleButton();
         private readonly SimpleButton _selectiveSyncButton = new SimpleButton();
-        private readonly CheckBox[] _entityChecks = new CheckBox[15];
+        private readonly CheckBox[] _entityChecks = new CheckBox[16];
         private readonly SimpleButton _refreshButton = new SimpleButton();
         private readonly IWaitFormService _waitForm;
         private bool _isRunning;
@@ -95,7 +95,7 @@ namespace PCTP.Modules.IfsSync
                 WrapContents = true,
                 AutoScroll = true
             };
-            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "PRODUCTION_LINE_PART", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
+            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "PRODUCTION_LINE_PART", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "INVENTORY_PART_DEF_LOC", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
             for (int i = 0; i < entityNames.Length; i++)
             {
                 _entityChecks[i] = new CheckBox { Text = entityNames[i], AutoSize = true, Margin = new Padding(8, 6, 18, 4) };
@@ -276,13 +276,14 @@ namespace PCTP.Modules.IfsSync
                         try
                         {
                             using (var command = new SqlCommand(@"
-                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows, ProductionLinePartRows FROM [IFS].[SyncBatch];
+                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, InventoryPartDefaultLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows, ProductionLinePartRows FROM [IFS].[SyncBatch];
                             SELECT TOP (0) SyncStageRowId FROM [IFS].[SyncStageRow];
                             SELECT TOP (0) SiteCode, WarehouseCode, Description FROM [MES].[FVN_IfsWarehouse];
                             SELECT TOP (0) SupplierCode, SupplierName FROM [IFS].[FVN_Supplier];
                             SELECT TOP (0) SiteCode, SiteName FROM [IFS].[FVN_Site];
                             SELECT TOP (0) SiteCode, WorkCenterNo FROM [IFS].[FVN_WorkCenter];
                             SELECT TOP (0) SiteCode, LocationNo, WarehouseCode FROM [MES].[FVN_IfsInventoryLocation];
+                            SELECT TOP (0) SiteCode, PartNo, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
                             SELECT TOP (0) CustomerNo, CustomerName FROM [IFS].[FVN_Customer];
                             SELECT TOP (0) SiteCode, CatalogNo, InventoryPartNo FROM [IFS].[FVN_SalesPart];
                             SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];
@@ -300,7 +301,7 @@ namespace PCTP.Modules.IfsSync
                                     "SQL: " + ex.Message, ex);
                             if (ex.Number == 207)
                                 throw new InvalidOperationException(
-                                    "Thiếu cột/bảng runtime đồng bộ IFS (SelectedEntities / SiteRows / WorkCenterRows / InventoryLocationRows / CustomerRows / SalesPartRows hoặc Site/Work Center). " +
+                                    "Thiếu cột/bảng runtime đồng bộ IFS (SelectedEntities / SiteRows / WorkCenterRows / InventoryLocationRows / InventoryPartDefaultLocationRows / CustomerRows / SalesPartRows hoặc Site/Work Center). " +
                                     "Hãy chạy migration 068, 069, 084, 089 và 097 trên FVN_PCTP. SQL: " + ex.Message, ex);
                             if (ex.Number == 229)
                                 throw new InvalidOperationException(
@@ -310,7 +311,7 @@ namespace PCTP.Modules.IfsSync
                         }
                     }
 
-                    return "Kết nối Oracle IFS OK; SQL Server FVN_PCTP OK; migrations 012, 027, 028, 037, 068, 069 và 084 đã sẵn sàng.";
+                    return "Kết nối Oracle IFS OK; SQL Server FVN_PCTP OK; migrations 012, 027, 028, 037, 068, 069, 084 và 243 đã sẵn sàng.";
                 }), "Đang kiểm tra kết nối Oracle IFS và SQL Server FVN_PCTP...");
 
                 _status.Text = message;
@@ -408,6 +409,7 @@ namespace PCTP.Modules.IfsSync
                     "SITE: " + result.SiteRows + Environment.NewLine +
                     "WORK_CENTER: " + result.WorkCenterRows + Environment.NewLine +
                     "INVENTORY_LOCATION: " + result.InventoryLocationRows + Environment.NewLine +
+                    "INVENTORY_PART_DEF_LOC: " + result.InventoryPartDefaultLocationRows + Environment.NewLine +
                     "CUSTOMER: " + result.CustomerRows + Environment.NewLine +
                     "SALES_PART: " + result.SalesPartRows + Environment.NewLine +
                     "SALES_PART_CROSS_REF: " + result.SalesPartCrossRefRows;
