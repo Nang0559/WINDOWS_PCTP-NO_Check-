@@ -137,9 +137,10 @@ namespace PCTP.Modules.IfsSync
             if (selected.Count == 0)
                 throw new InvalidOperationException("Hãy chọn ít nhất một nhóm dữ liệu IFS.");
 
-            // Preserve BOM foreign-key dependencies. Selecting a child automatically
-            // includes its parents so the same batch remains transactionally applicable.
-            // Mỗi Location phải có Warehouse IFS (FK_MES_IfsLoc_Wh): chọn INVENTORY_LOCATION tự kèm WAREHOUSE.
+            // Preserve source dependencies in the same batch.
+            // Default putaway depends on the IFS location master; the location master depends on IFS warehouses.
+            if (selected.Contains("INVENTORY_PART_DEF_LOC"))
+                selected.Add("INVENTORY_LOCATION");
             if (selected.Contains("INVENTORY_LOCATION"))
                 selected.Add("WAREHOUSE");
 
