@@ -92,6 +92,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _clearButton = new SimpleButton();
         private readonly SimpleButton _printButton = new SimpleButton();
         private readonly SimpleButton _mergeButton = new SimpleButton();
+        private readonly SimpleButton _planButton = new SimpleButton();
+        private readonly SimpleButton _lotLabelButton = new SimpleButton();
         private readonly SimpleButton _closeButton = new SimpleButton();
         private FvnConsoleScreenFrame _frame;
 
@@ -99,6 +101,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DataTable _queue = BuildQueueTable();
         private readonly DataTable _display = BuildDisplayTable();
         private bool _posting;
+        private bool _planning;
         private readonly Queue<string> _scanBacklog = new Queue<string>();   // máy quét bắn liên tục: xử lý lần lượt, không song song
         private bool _scanRunning;
 
@@ -226,16 +229,20 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_printButton, "IN PHIẾU BÀN GIAO", 170, (s, e) => PrintHandoverSlip());
             FvnConsoleScreen.StyleButton(_mergeButton, "GHÉP THÙNG CÙNG LOT", 180, MergeCartons, canIssue);
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
+            FvnConsoleScreen.StyleButton(_planButton, "GHÉP LOT TỰ ĐỘNG", 170, AutoPlanClick, canIssue);
+            FvnConsoleScreen.StyleButton(_lotLabelButton, "IN TEM GHÉP LOT", 150, (s, e) => PrintLotChainLabels());
             _queueInfo.AutoSizeMode = LabelAutoSizeMode.None;
             _queueInfo.Width = 640;
             _queueInfo.Height = 34;
             _queueInfo.Padding = new Padding(8, 7, 0, 0);
             _queueInfo.Margin = new Padding(4, 0, 0, 0);
+            bar.Controls.Add(_planButton);
             bar.Controls.Add(_postButton);
             bar.Controls.Add(_removeButton);
             bar.Controls.Add(_clearButton);
             bar.Controls.Add(_printButton);
             bar.Controls.Add(_mergeButton);
+            bar.Controls.Add(_lotLabelButton);
             bar.Controls.Add(_closeButton);
             bar.Controls.Add(_queueInfo);
             var barCard = new FvnCardPanel
@@ -310,7 +317,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             var t = new DataTable("ComponentIssueQueue");
             t.Columns.Add("Seq", typeof(int));
-            t.Columns.Add("Status", typeof(string));      // OK / WARN / ERR / DONE / FAILED
+            t.Columns.Add("Status", typeof(string));      // PLAN / OK / WARN / ERR / DONE / FAILED
             t.Columns.Add("LotNo", typeof(string));
             t.Columns.Add("ContainerCode", typeof(string));
             t.Columns.Add("FromSlotDisplay", typeof(string));
@@ -350,9 +357,11 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("WipRemainingQty", typeof(decimal));
             t.Columns.Add("HandlingUnitQrPayload", typeof(string));
             t.Columns.Add("LotQty", typeof(decimal));
+            t.Columns.Add("LotChain", typeof(string));
+            t.Columns.Add("QueueSeq", typeof(int));
             t.Columns.Add("Diff", typeof(decimal));
             t.Columns.Add("Note", typeof(string));
-            t.Columns.Add("RowState", typeof(string));    // OPEN / OK / WARN / DONE / FAILED / FULL
+            t.Columns.Add("RowState", typeof(string));    // OPEN / PLAN / OK / WARN / DONE / FAILED / FULL
             return t;
         }
 
@@ -405,6 +414,17 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static bool IsPending(string status) { return status == "OK" || status == "WARN" || status == "FAILED"; }
 
+        /// <summary>Đang giữ chỗ trong phiếu: tem đã quét (chờ xuất) hoặc thùng trong kế hoạch ghép LOT chưa quét.</summary>
+        private static bool IsReserved(string status) { return status == "PLAN" || IsPending(status); }
+
+        private string LineLotChain(long demandLineId, bool includePlan)
+        {
+            return ComponentLotAllocationPlanner.BuildLotChain(_queue.Rows.Cast<DataRow>()
+                .Where(q => Lng(q, "DemandLineId") == demandLineId &&
+                    (Txt(q, "Status") == "DONE" || (includePlan ? IsReserved(Txt(q, "Status")) : Txt(q, "Status") == "OK" || Txt(q, "Status") == "WARN")))
+                .Select(q => new KeyValuePair<string, decimal>(Txt(q, "LotNo"), Dec(q, "PlanQty"))));
+        }
+
         /// <summary>
         /// Mỗi linh kiện của phiếu = một nhóm dòng như Bravo. Dòng đầu mang SL yêu cầu / SL xuất / chênh lệch, mỗi dòng có một số lô.
         /// SL xuất = đã xuất (CSDL) + các tem đang chờ xuất; tem vừa xuất xong (DONE) đã nằm trong số đã xuất của CSDL sau khi tải lại.
@@ -444,6 +464,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     DataRow q = lots[i];
                     string st = Txt(q, "Status");
                     AddDisplay(line, i == 0, requested, issued, needed, today, q, st, Txt(q, "Message"));
+                    if (i == 0) _display.Rows[_display.Rows.Count - 1]["LotChain"] = LineLotChain(lineId, true);
                 }
             }
             _display.EndLoadData();
@@ -475,6 +496,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 r["WipRemainingQty"] = Dec(lot, "WipRemainingQty");
                 r["HandlingUnitQrPayload"] = Txt(lot, "HandlingUnitQrPayload");
                 r["LotQty"] = Dec(lot, "PlanQty");
+                r["QueueSeq"] = Convert.ToInt32(lot["Seq"]);
                 if (!first) r["IssueDate"] = today;
             }
             r["Note"] = note;
@@ -488,11 +510,12 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "PartNo", "Mã linh kiện" }, { "PartDescription", "Tên linh kiện" }, { "UomCode", "Đvt" },
                 { "RequestDate", "Ngày yêu cầu" }, { "RequestQty", "SL yêu cầu" }, { "IssueDate", "Ngày xuất" },
-                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT - Tem" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
+                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT - Tem" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "LotChain", "LOT ghép" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (_view.Columns[captions[i, 0]] != null) _view.Columns[captions[i, 0]].Caption = captions[i, 1];
             if (_view.Columns["RowState"] != null) _view.Columns["RowState"].Visible = false;
+            if (_view.Columns["QueueSeq"] != null) _view.Columns["QueueSeq"].Visible = false;
             foreach (string date in new[] { "RequestDate", "IssueDate" })
                 if (_view.Columns[date] != null)
                 {
@@ -515,6 +538,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_view.Columns["WipRemainingQty"] != null) _view.Columns["WipRemainingQty"].Width = 115;
             if (_view.Columns["LotNo"] != null) _view.Columns["LotNo"].Width = 190;
             if (_view.Columns["HandlingUnitQrPayload"] != null) _view.Columns["HandlingUnitQrPayload"].Visible = false;
+            if (_view.Columns["LotChain"] != null) _view.Columns["LotChain"].Width = 330;
             if (_view.Columns["Note"] != null) _view.Columns["Note"].Width = 420;
         }
 
@@ -542,6 +566,7 @@ namespace PCTP.Modules.MesPlanning.UI
             string state = Txt(row, "RowState");
             Color? back = null;
             if (state == "FAILED") back = Color.FromArgb(255, 222, 226);
+            else if (state == "PLAN") back = Color.FromArgb(221, 235, 255);
             else if (state == "WARN") back = Color.FromArgb(255, 243, 205);
             else if (state == "DONE" || state == "FULL") back = Color.FromArgb(222, 245, 230);
             if (back.HasValue)
@@ -555,13 +580,13 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private bool HasPending()
         {
-            foreach (DataRow r in _queue.Rows) if (IsPending(Txt(r, "Status"))) return true;
+            foreach (DataRow r in _queue.Rows) if (IsReserved(Txt(r, "Status"))) return true;
             return false;
         }
 
         private void RefreshQueueInfo()
         {
-            int ok = 0, warn = 0, err = 0, done = 0;
+            int ok = 0, warn = 0, err = 0, done = 0, plan = 0;
             decimal total = 0M;
             foreach (DataRow r in _queue.Rows)
             {
@@ -571,9 +596,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 else if (st == "FAILED") { err++; total += Dec(r, "PlanQty"); }
                 else if (st == "ERR") err++;
                 else if (st == "DONE") done++;
+                else if (st == "PLAN") plan++;
             }
             _queueInfo.Text = "Hàng chờ: " + (ok + warn) + " tem hợp lệ (" + warn + " xuất một phần), tổng " + total.ToString("N3") +
-                " | lỗi " + err + " | đã xuất " + done;
+                (plan > 0 ? " | chờ quét " + plan : string.Empty) + " | lỗi " + err + " | đã xuất " + done;
         }
 
         private int QueuedSeqOfHandlingUnit(string qrPayload)
@@ -582,7 +608,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (!string.Equals(Txt(r, "HandlingUnitQrPayload"), qrPayload, StringComparison.OrdinalIgnoreCase)) continue;
                 string st = Txt(r, "Status");
-                if (st == "OK" || st == "WARN" || st == "FAILED") return Convert.ToInt32(r["Seq"]);
+                if (IsReserved(st)) return Convert.ToInt32(r["Seq"]);
             }
             return 0;
         }
@@ -591,7 +617,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             decimal sum = 0M;
             foreach (DataRow r in _queue.Rows)
-                if (Lng(r, "DemandLineId") == demandLineId && IsPending(Txt(r, "Status"))) sum += Dec(r, "PlanQty");
+                if (Lng(r, "DemandLineId") == demandLineId && IsReserved(Txt(r, "Status"))) sum += Dec(r, "PlanQty");
             return sum;
         }
 
@@ -610,6 +636,12 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (DataRow q in _queue.Rows) seq = Math.Max(seq, Convert.ToInt32(q["Seq"]));
             DataRow row = _queue.NewRow();
             row["Seq"] = seq + 1;
+            FillQueueRow(row, r, status);
+            _queue.Rows.Add(row);
+        }
+
+        private static void FillQueueRow(DataRow row, ComponentIssueScanResult r, string status)
+        {
             row["Status"] = status;
             row["LotNo"] = r.LotNo;
             row["ContainerCode"] = r.ContainerCode;
@@ -629,7 +661,6 @@ namespace PCTP.Modules.MesPlanning.UI
             row["MaterialLotId"] = r.MaterialLotId;
             row["FromSlotId"] = r.FromSlotId;
             row["IdempotencyKey"] = Guid.NewGuid().ToString("N");   // ổn định cho thùng này: retry không xuất đôi
-            _queue.Rows.Add(row);
         }
 
         private void ScanFail(string message)
@@ -688,10 +719,13 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 if (_posting) { ScanFail("Đang xuất hàng chờ, chờ xong rồi quét tiếp."); return; }
+                if (_planning) { ScanFail("Đang lập kế hoạch ghép LOT, chờ xong rồi quét tiếp."); return; }
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(raw))
                     throw new InvalidOperationException("QR không hợp lệ. Kho phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + "), không quét LOT rời.");
 
-                int duplicate = QueuedSeqOfHandlingUnit(raw);
+                DataRow planRow = _queue.Rows.Cast<DataRow>().FirstOrDefault(q => Txt(q, "Status") == "PLAN" &&
+                    string.Equals(Txt(q, "HandlingUnitQrPayload"), raw, StringComparison.OrdinalIgnoreCase));
+                int duplicate = planRow == null ? QueuedSeqOfHandlingUnit(raw) : 0;
                 if (duplicate > 0) { ScanFail("Thùng này đã nằm trong hàng chờ tại dòng #" + duplicate + "."); return; }
 
                 string siteCode = _info.SiteCode;
@@ -703,47 +737,57 @@ namespace PCTP.Modules.MesPlanning.UI
                 string partNo = Txt(carton, "PartNo");
                 string lotNo = Txt(carton, "LotNo");
                 string containerCode = Txt(carton, "ContainerCode");
-                DataRow demand = FindDemandLine(partNo);
+                DataRow demand = planRow == null ? FindDemandLine(partNo)
+                    : _lines.Rows.Cast<DataRow>().FirstOrDefault(x => Lng(x, "ComponentDemandLineId") == Lng(planRow, "DemandLineId"));
                 if (demand == null)
                     throw new InvalidOperationException("Linh kiện " + partNo + " của thùng " + containerCode +
                         " không thuộc phiếu yêu cầu " + _info.RequestNo + ".");
 
                 long lineId = Lng(demand, "ComponentDemandLineId");
-                decimal remaining = Dec(demand, "RequestedQty") - Dec(demand, "IssuedQty") - QueuedQty(lineId);
+                decimal remaining = Dec(demand, "RequestedQty") - Dec(demand, "IssuedQty") - QueuedQty(lineId) +
+                    (planRow == null ? 0M : Dec(planRow, "PlanQty"));
                 if (remaining <= 0M)
-                    throw new InvalidOperationException("Dòng " + partNo + " đã đủ số lượng yêu cầu (kể cả hàng chờ).");
+                    throw new InvalidOperationException("Dòng " + partNo + " đã đủ số lượng yêu cầu (kể cả hàng chờ / kế hoạch ghép LOT; muốn đổi thùng thì bỏ dòng chờ quét trước).");
+                decimal wanted = planRow == null ? remaining : Math.Min(remaining, Dec(planRow, "PlanQty"));
                 // FIFO theo LOT; trong cùng LOT ưu tiên tem lẻ / thùng đã cấp dở trước thùng nguyên.
                 DataTable fifo = _service.GetHandlingUnitIssueCandidates(_info.SiteCode, partNo);
-                DataRow nextCarton = null;
-                if (fifo != null)
+                // Thùng trong kế hoạch đã được chọn theo FIFO. Mã tắt FIFO (Cấu hình FIFO) được quét thùng bất kỳ.
+                if (planRow == null && EnforcesFifo(fifo))
                 {
-                    foreach (DataRow candidate in fifo.Rows)
+                    DataRow expected = null;
+                    if (fifo != null)
                     {
-                        if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
-                        nextCarton = candidate;
-                        break;
+                        foreach (DataRow candidate in fifo.Rows)
+                        {
+                            if (QueuedSeqOfHandlingUnit(Txt(candidate, "QrPayload")) > 0) continue;
+                            expected = candidate;
+                            break;
+                        }
                     }
+                    if (expected == null)
+                        throw new InvalidOperationException("Không còn thùng PART khả dụng theo FIFO cho linh kiện " + partNo + ".");
+                    string nextQr = Txt(expected, "QrPayload");
+                    if (!string.Equals(nextQr, raw, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Sai thứ tự FIFO. Hãy quét thùng " + Txt(expected, "ContainerCode") +
+                            " | LOT " + Txt(expected, "LotNo") + " | QR " + nextQr +
+                            ". Quy tắc: LOT nhập trước, tem lẻ trước trong cùng LOT.");
                 }
-                if (nextCarton == null)
-                    throw new InvalidOperationException("Không còn thùng PART khả dụng theo FIFO cho linh kiện " + partNo + ".");
-                string nextQr = Txt(nextCarton, "QrPayload");
-                if (!string.Equals(nextQr, raw, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Sai thứ tự FIFO. Hãy quét thùng " + Txt(nextCarton, "ContainerCode") +
-                        " | LOT " + Txt(nextCarton, "LotNo") + " | QR " + nextQr +
-                        ". Quy tắc: LOT nhập trước, tem lẻ trước trong cùng LOT.");
 
+                // Giữ lại thông tin chọn tách cho thùng quét ngoài thứ tự gợi ý.
+                DataRow nextCarton = fifo == null ? null : fifo.Rows.Cast<DataRow>()
+                    .FirstOrDefault(x => string.Equals(Txt(x, "QrPayload"), raw, StringComparison.OrdinalIgnoreCase));
                 decimal partRemaining = Dec(carton, "PartNotIssuedQty");
                 decimal available = Dec(carton, "AvailableQty");
-                decimal planned = Math.Min(remaining, Math.Min(partRemaining, available));
+                decimal planned = Math.Min(wanted, Math.Min(partRemaining, available));
                 if (planned <= 0M)
                     throw new InvalidOperationException("Thùng không còn số lượng có thể giao tại vị trí PART.");
 
                 // Chỉ tách khi đây là thùng PART nguyên vẹn, còn tồn canonical đủ cho cả thùng,
                 // và số lượng còn phải cấp nhỏ hơn thùng. Các thùng lẻ FIFO đã được ưu tiên ở bước trên.
                 bool canSplit = planned < partRemaining && available >= partRemaining &&
-                    nextCarton.Table.Columns.Contains("CanSplit") && Convert.ToInt32(nextCarton["CanSplit"]) == 1;
+                    nextCarton != null && nextCarton.Table.Columns.Contains("CanSplit") && Convert.ToInt32(nextCarton["CanSplit"]) == 1;
                 if (canSplit && XtraMessageBox.Show(this,
-                    "Phiếu còn cần " + remaining.ToString("N3") + " nhưng thùng " + containerCode +
+                    "Cần xuất " + wanted.ToString("N3") + " nhưng thùng " + containerCode +
                     " có " + partRemaining.ToString("N3") + ". Tách thành tem xuất " + planned.ToString("N3") +
                     " và thùng còn lại " + (partRemaining - planned).ToString("N3") +
                     " (giữ nguyên MaterialLot / tồn kho)?",
@@ -769,7 +813,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     containerCode = Txt(carton, "ContainerCode");
                     partRemaining = Dec(carton, "PartNotIssuedQty");
                     available = Dec(carton, "AvailableQty");
-                    planned = Math.Min(remaining, Math.Min(partRemaining, available));
+                    planned = Math.Min(wanted, Math.Min(partRemaining, available));
                     if (planned <= 0M)
                         throw new InvalidOperationException("Tem con vừa tách không còn số lượng khả dụng để xuất.");
                 }
@@ -797,7 +841,9 @@ namespace PCTP.Modules.MesPlanning.UI
                         ? "Thùng cấp " + planned.ToString("N3") + "; dòng yêu cầu còn " + remaining.ToString("N3") + "."
                         : "Thùng hợp lệ, sẵn sàng giao."
                 };
-                AddQueueRow(result, result.Status == ComponentIssueScanStatus.Warn ? "WARN" : "OK");
+                string status = result.Status == ComponentIssueScanStatus.Warn ? "WARN" : "OK";
+                if (planRow == null) AddQueueRow(result, status);
+                else FillQueueRow(planRow, result, status);   // giữ vị trí trong hàng chờ = thứ tự xuất FIFO
                 RebuildDisplay();
                 ShowScan("✔ " + containerCode + " | " + partNo + " | LOT-Tem " + LotTemText(raw, lotNo) +
                     " | giao " + planned.ToString("N3"), false);
@@ -848,7 +894,8 @@ namespace PCTP.Modules.MesPlanning.UI
             for (int i = _queue.Rows.Count - 1; i >= 0; i--)
             {
                 DataRow q = _queue.Rows[i];
-                if (string.Equals(Txt(q, "HandlingUnitQrPayload"), qrPayload, StringComparison.OrdinalIgnoreCase) && IsPending(Txt(q, "Status"))) { _queue.Rows.RemoveAt(i); break; }
+                // Theo số dòng chờ: một thùng tách cho 2 dòng yêu cầu có 2 dòng kế hoạch cùng QR.
+                if (Convert.ToInt32(q["Seq"]) == (int)Lng(shown, "QueueSeq") && IsReserved(Txt(q, "Status"))) { _queue.Rows.RemoveAt(i); break; }
             }
             RebuildDisplay();
             _scan.Focus();
@@ -873,6 +920,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _clearButton.Enabled = !posting;
             _closeButton.Enabled = !posting;
             _printButton.Enabled = !posting;
+            _planButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+            _lotLabelButton.Enabled = !posting;
             _mergeButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
             UseWaitCursor = posting;
         }
@@ -884,7 +933,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private async void PostAllClick(object sender, EventArgs e)
         {
             if (_posting) return;
-            if (_scanRunning) { SetStatus("Đang xử lý các tem vừa quét, chờ xong rồi bấm xuất.", true); return; }
+            if (_scanRunning || _planning) { SetStatus("Đang xử lý tem / kế hoạch ghép LOT, chờ xong rồi bấm xuất.", true); return; }
             try
             {
                 var pending = new List<DataRow>();
@@ -901,7 +950,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 if (XtraMessageBox.Show(this,
                         "Xuất " + pending.Count + " tem, tổng " + total.ToString("N3") + ", từ PART sang slot WIP \"" + _wipSlots.Text +
-                        "\" (số phiếu " + issueNo + ")?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                        "\" (số phiếu " + issueNo + ")?" + UnscannedPlanNote(), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
                 SetPosting(true);
                 string user = Environment.UserName;
@@ -969,6 +1018,164 @@ namespace PCTP.Modules.MesPlanning.UI
                 SetPosting(false);
                 RefreshQueueInfo();
                 _scan.Focus();
+            }
+        }
+
+        // ------------------------------------------------------------------ ghép LOT tự động
+
+        private static bool EnforcesFifo(DataTable candidates)
+        {
+            // Chưa chạy migration 232 (không có cột) = giữ quy tắc cũ: bắt buộc FIFO.
+            if (candidates == null || !candidates.Columns.Contains("EnforceFifo")) return true;
+            return !candidates.Rows.Cast<DataRow>().Any(r => r["EnforceFifo"] != DBNull.Value && !Convert.ToBoolean(r["EnforceFifo"]));
+        }
+
+        private string UnscannedPlanNote()
+        {
+            int plan = _queue.Rows.Cast<DataRow>().Count(q => Txt(q, "Status") == "PLAN");
+            return plan == 0 ? string.Empty
+                : "\n\nCòn " + plan + " thùng trong kế hoạch ghép LOT CHƯA QUÉT sẽ không được xuất (mã bắt buộc FIFO có thể bị chặn nếu bỏ qua LOT cũ).";
+        }
+
+        /// <summary>
+        /// Từ số còn phải cấp của phiếu yêu cầu và tồn từng LOT/thùng, tự chọn thùng theo FIFO và ghép LOT. Kết quả chỉ vào phiếu ở
+        /// trạng thái "chờ quét": kho vẫn quét QR từng thùng để xác nhận, tem chỉ được tách khi quét đúng thùng đó.
+        /// </summary>
+        private async void AutoPlanClick(object sender, EventArgs e)
+        {
+            if (_posting || _planning) return;
+            if (_scanRunning) { SetStatus("Đang xử lý các tem vừa quét, chờ xong rồi ghép LOT.", true); return; }
+            try
+            {
+                _planning = true;
+                UseWaitCursor = true;
+                var demands = new List<ComponentLotDemand>();
+                foreach (DataRow line in _lines.Rows)
+                {
+                    long lineId = Lng(line, "ComponentDemandLineId");
+                    decimal queued = _queue.Rows.Cast<DataRow>()
+                        .Where(q => Lng(q, "DemandLineId") == lineId && IsPending(Txt(q, "Status"))).Sum(q => Dec(q, "PlanQty"));
+                    decimal outstanding = Dec(line, "RequestedQty") - Dec(line, "IssuedQty") - queued;
+                    if (outstanding > 0M)
+                        demands.Add(new ComponentLotDemand { DemandLineId = lineId, PartNo = Txt(line, "ComponentPartNo"), Outstanding = outstanding });
+                }
+                if (demands.Count == 0) { SetStatus("Phiếu đã đủ số lượng (kể cả tem đang chờ xuất).", false); return; }
+
+                string site = _info.SiteCode;
+                var cartons = new List<ComponentLotCarton>();
+                foreach (string part in demands.Select(x => x.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+                {
+                    DataTable candidates = await Task.Run(() => _service.GetHandlingUnitIssueCandidates(site, part));
+                    if (candidates == null) continue;
+                    bool enforceFifo = EnforcesFifo(candidates);
+                    foreach (DataRow c in candidates.Rows)
+                        cartons.Add(new ComponentLotCarton
+                        {
+                            PartNo = part,
+                            QrPayload = Txt(c, "QrPayload"),
+                            ContainerCode = Txt(c, "ContainerCode"),
+                            LotNo = Txt(c, "LotNo"),
+                            MaterialLotId = Lng(c, "MaterialLotId"),
+                            PartRemainingQty = Dec(c, "PartNotIssuedQty"),
+                            LotAvailableQty = c.Table.Columns.Contains("LotAvailableQty") && c["LotAvailableQty"] != DBNull.Value
+                                ? (decimal?)Convert.ToDecimal(c["LotAvailableQty"]) : null,
+                            CanSplit = c.Table.Columns.Contains("CanSplit") && c["CanSplit"] != DBNull.Value && Convert.ToInt32(c["CanSplit"]) == 1,
+                            EnforceFifo = enforceFifo
+                        });
+                }
+
+                var pendingRows = _queue.Rows.Cast<DataRow>().Where(q => IsPending(Txt(q, "Status"))).ToList();
+                List<ComponentLotLinePlan> plan = ComponentLotAllocationPlanner.Plan(demands, cartons,
+                    pendingRows.Select(q => Txt(q, "HandlingUnitQrPayload")).ToList(),
+                    pendingRows.GroupBy(q => Lng(q, "MaterialLotId")).ToDictionary(g => g.Key, g => g.Sum(q => Dec(q, "PlanQty"))));
+                if (IsDisposed) return;
+
+                using (var preview = new FormGhepLotLinhKien(plan))
+                    if (preview.ShowDialog(this) != DialogResult.OK) return;
+
+                // Đọc đủ slot nguồn của mọi thùng trước, lỗi giữa chừng thì hàng chờ giữ nguyên.
+                var planned = new List<ComponentIssueScanResult>();
+                foreach (ComponentLotPick pick in plan.SelectMany(x => x.Picks))
+                {
+                    string qr = pick.QrPayload;
+                    DataTable hu = await Task.Run(() => _service.GetHandlingUnitForIssue(site, qr));
+                    if (hu == null || hu.Rows.Count == 0)
+                        throw new InvalidOperationException("Thùng " + pick.ContainerCode + " không còn khả dụng, hãy ghép LOT lại.");
+                    DataRow carton = hu.Rows[0];
+                    planned.Add(new ComponentIssueScanResult
+                    {
+                        Status = ComponentIssueScanStatus.Ok,
+                        LotNo = pick.LotNo,
+                        PartNo = pick.PartNo,
+                        PartDescription = Txt(carton, "PartDescription"),
+                        LabelQty = Dec(carton, "PackedQty"),
+                        AvailableQty = Dec(carton, "AvailableQty"),
+                        PlanQty = pick.Qty,
+                        DemandLineId = pick.DemandLineId,
+                        MaterialLotId = pick.MaterialLotId,
+                        FromSlotId = Convert.ToInt32(carton["FromSlotId"]),
+                        HandlingUnitId = Lng(carton, "HandlingUnitId"),
+                        HandlingUnitQrPayload = qr,
+                        ContainerCode = pick.ContainerCode,
+                        FromSlotDisplay = Txt(carton, "SourceDisplay"),
+                        CartonMaterialState = Txt(carton, "CartonMaterialState"),
+                        PartRemainingQty = Dec(carton, "PartNotIssuedQty"),
+                        WipRemainingQty = Dec(carton, "WipRemainingQty"),
+                        Message = "Chờ quét xác nhận: lấy " + pick.Qty.ToString("N3") + " / thùng " + pick.CartonQty.ToString("N3") +
+                            (pick.NeedsSplit ? " (tách tem khi quét)." : ".")
+                    });
+                }
+
+                for (int i = _queue.Rows.Count - 1; i >= 0; i--)
+                    if (Txt(_queue.Rows[i], "Status") == "PLAN") _queue.Rows.RemoveAt(i);
+                foreach (ComponentIssueScanResult item in planned) AddQueueRow(item, "PLAN");
+                RebuildDisplay();
+
+                decimal shortage = plan.Sum(x => x.Shortage);
+                SetStatus("Đã ghép LOT " + planned.Count + " thùng. Quét QR từng thùng theo lưới để xác nhận rồi bấm XUẤT PART → WIP." +
+                    (shortage > 0M ? " Còn thiếu " + shortage.ToString("N3") + "." : string.Empty), shortage > 0M);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không thể ghép LOT: " + ex.Message, true);
+                XtraMessageBox.Show(this, ex.Message, "Ghép LOT tự động", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                _planning = false;
+                if (!IsDisposed)
+                {
+                    UseWaitCursor = false;
+                    _scan.Focus();
+                }
+            }
+        }
+
+        /// <summary>In tem ghép LOT bằng đúng luồng in của thành phẩm, cho các dòng có từ 2 LOT trở lên (chỉ tính tem đã quét / đã xuất).</summary>
+        private void PrintLotChainLabels()
+        {
+            try
+            {
+                var items = new List<PCTP.Domain.Entities.GhepLotItem>();
+                foreach (DataRow line in _lines.Rows)
+                {
+                    string chain = LineLotChain(Lng(line, "ComponentDemandLineId"), false);
+                    if (chain.IndexOf(',') < 0) continue;
+                    items.Add(new PCTP.Domain.Entities.GhepLotItem { MaHang = Txt(line, "ComponentPartNo"), Lot = chain });
+                }
+                if (items.Count == 0) { SetStatus("Chưa có linh kiện nào ghép từ 2 LOT trở lên (chỉ tính tem đã quét).", true); return; }
+
+                var sql = new PCTP.ClassSQL.SQLPROVIDER();
+                var repository = new PCTP.Infrastructure.Repositories.SqlRepository(
+                    new PCTP.Modules.GiaoHangKhach.PhieuSqlExecutor(sql), new PCTP.Shared.Common.UnitOfWork(sql));
+                repository.XoaVaInsertTmpLotGhep(items, Environment.MachineName);
+                DataTable data = repository.GetGhepLotPrint(Environment.MachineName);
+                if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem ghép LOT.");
+                new DevExpress.XtraReports.UI.ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", data)).ShowPreviewDialog();
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không thể in tem ghép LOT: " + ex.Message, true);
             }
         }
 

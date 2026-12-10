@@ -22,6 +22,9 @@
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentFlowBadgeCounter.cs" Link="Sut/ComponentFlowBadgeCounter.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowBadgeCounter.cs" Link="Sut/ProductionFlowBadgeCounter.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentLotAllocationPlanner.cs" Link="Sut/ComponentLotAllocationPlanner.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/232_MES_ComponentLotCombineFifo.sql" Link="232_MES_ComponentLotCombineFifo.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/232_ROLLBACK.sql" Link="232_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/WarehouseVoucherRules.cs" Link="WarehouseVoucherRules.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/204_MES_StocktakePartWipFg.sql" Link="204_MES_StocktakePartWipFg.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/205_MES_StocktakeHardening.sql" Link="205_MES_StocktakeHardening.sql" CopyToOutputDirectory="PreserveNewest" />
