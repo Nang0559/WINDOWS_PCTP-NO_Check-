@@ -661,6 +661,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 colQty.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
                 colQty.DisplayFormat.FormatString = "#,##0.###";
             }
+            // Lọc đã do ô "Chỉ mã có tồn" điều khiển: không hiện thanh Filter "In Scope = Checked" của DevExpress.
+            _gridView.OptionsView.ShowFilterPanelMode = DevExpress.XtraGrid.Views.Base.ShowFilterPanelMode.Never;
             if (_hasScope)
             {
                 var colScope = _gridView.Columns.AddField(ColInScope);

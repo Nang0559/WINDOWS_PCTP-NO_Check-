@@ -11,32 +11,31 @@ namespace PCTP.QC.Tests;
 public sealed class FifoPartScopeQueryTests
 {
     [Fact]
-    public void PartOnly_ScopesToSiteStock_WithoutAreaOrLocationJoin()
+    public void PartOnly_ScopesToSiteStock_FromTheCanonicalBalance()
     {
         string sql = FifoPartScopeQuery.BuildSql(false, false);
-        Assert.Contains("FROM dbo.FVN_SlotLot sl", sql);
-        Assert.Contains("sl.SiteCode = @site", sql);
-        Assert.Contains("sl.Quantity > 0", sql);
-        Assert.DoesNotContain("FVN_InventoryAreaSlot", sql);
-        Assert.DoesNotContain("FVN_SlotMesLocation", sql);
+        Assert.Contains("FROM MES.FVN_InventoryBalance b", sql);
+        Assert.Contains("b.SiteCode = @site AND b.OnHandQty > 0", sql);
+        Assert.Contains("c.SiteCode = @site", sql);
+        Assert.DoesNotContain("FVN_SlotLot", sql);
         Assert.DoesNotContain("@area", sql);
         Assert.DoesNotContain("@loc", sql);
     }
 
     [Fact]
-    public void PartArea_JoinsTheAreaOfTheSlot_AsAParameter()
+    public void PartArea_UsesTheAreaOfTheBalanceLocation_AsAParameter()
     {
         string sql = FifoPartScopeQuery.BuildSql(true, false);
-        Assert.Contains("JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode = sl.SiteCode AND a.SlotId = sl.SlotId AND a.IsActive = 1 AND a.AreaCode = @area", sql);
-        Assert.DoesNotContain("FVN_SlotMesLocation", sql);
+        Assert.Contains("JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = b.LocationNo AND la.AreaCount = 1 AND la.AreaCode = @area", sql);
+        Assert.DoesNotContain("@loc", sql);
     }
 
     [Fact]
-    public void PartLocation_JoinsThePrimaryMesLocationOfTheSlot_AsAParameter()
+    public void PartLocation_FiltersTheBalanceLocation_AsAParameter()
     {
         string sql = FifoPartScopeQuery.BuildSql(false, true);
-        Assert.Contains("JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode = sl.SiteCode AND sm.SlotId = sl.SlotId AND sm.IsPrimary = 1 AND sm.IsActive = 1 AND sm.LocationNo = @loc", sql);
-        Assert.DoesNotContain("FVN_InventoryAreaSlot", sql);
+        Assert.Contains("b.LocationNo = @loc", sql);
+        Assert.DoesNotContain("@area", sql);
     }
 
     [Fact]
@@ -47,7 +46,7 @@ public sealed class FifoPartScopeQueryTests
         Assert.Contains("LEFT JOIN (", sql);
         Assert.Contains("AS InScope", sql);
         Assert.Contains("AS StockQty", sql);
-        Assert.Contains("ORDER BY CASE WHEN s.ItemCode IS NULL THEN 1 ELSE 0 END, c.Code", sql);
+        Assert.Contains("ORDER BY CASE WHEN s.PartNo IS NULL THEN 1 ELSE 0 END, c.Code", sql);
     }
 
     [Fact]
