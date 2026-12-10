@@ -87,8 +87,8 @@ namespace PCTP.Modules.IfsSync
                 // Location kho IFS (bin/location). Location IFS chỉ chọn trong bảng này, ở cấp Kho PCTP (IFS không có Rack / Slot).
                 // SELECT * để PayloadJson giữ đủ cột; IFS.usp_ApplyInventoryLocationBatch (migration 084) đọc các khóa JSON đã biết.
                 { "INVENTORY_LOCATION", "SELECT * FROM IFSAPP.INVENTORY_LOCATION ORDER BY CONTRACT, LOCATION_NO" },
-                // Default putaway location per inventory part (CONTRACT + PART_NO -> LOCATION_NO).
-                { "INVENTORY_PART_DEF_LOC", "SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO" },
+                // Default location per inventory part (CONTRACT + PART_NO + LOCATION_TYPE_DB PICKING/MANUFACTURING -> LOCATION_NO). Migration 243/244.
+                { "INVENTORY_PART_DEF_LOC", "SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO, LOCATION_TYPE_DB, LOCATION_NO" },
                 { "SUPPLIER", "SELECT SUPPLIER_ID, NAME, OBJKEY, OBJVERSION FROM IFSAPP.SUPPLIER_INFO_GENERAL ORDER BY SUPPLIER_ID" },
                 // Màn IFS "Customers" (tbwCustomerInfoOverview, view CUSTOMER_INFO). SELECT * giữ nguyên mọi cột IFS trong PayloadJson;
                 // IFS.usp_ApplyCustomerBatch (migration 089) đọc các khóa JSON đã biết. Khách hàng không thuộc một Site (CONTRACT).
@@ -700,7 +700,17 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                 if (string.IsNullOrWhiteSpace(alternativeNo))
                     throw new InvalidOperationException("PRODUCTION_LINE_PART có dòng thiếu PRODUCTION_LINE (kiểm tra tên cột của view IFSAPP.PRODUCTION_LINE_PART).");
             }
-            if (lookupEntity || entityName == "PRODUCTION_LINE_PART")
+            if (entityName == "INVENTORY_PART_DEF_LOC")
+            {
+                // Khóa (CONTRACT, PART_NO, LOCATION_TYPE_DB, LOCATION_NO): một part có thể có default PICKING lẫn MANUFACTURING.
+                // Lưu 'LOCATION_TYPE_DB|LOCATION_NO' ở cột AlternativeNo của staging để bước loại trùng không coi hai dòng này là xung đột.
+                string locationType = ReadString(reader, "LOCATION_TYPE_DB");
+                string locationNo = ReadString(reader, "LOCATION_NO");
+                if (string.IsNullOrWhiteSpace(locationType) || string.IsNullOrWhiteSpace(locationNo))
+                    throw new InvalidOperationException("INVENTORY_PART_DEF_LOC có dòng thiếu LOCATION_TYPE_DB hoặc LOCATION_NO (kiểm tra tên cột của view IFSAPP.INVENTORY_PART_DEF_LOC).");
+                alternativeNo = locationType.Trim().ToUpperInvariant() + "|" + locationNo.Trim();
+            }
+            if (lookupEntity || entityName == "PRODUCTION_LINE_PART" || entityName == "INVENTORY_PART_DEF_LOC")
             {
                 // Khóa lưu vào staging đã Trim hai đầu, tránh 'ABC' và ' ABC' / 'ABC ' thành hai khóa khác nhau ở Oracle nhưng trùng ở SQL Server.
                 siteCode = siteCode == null ? null : siteCode.Trim();

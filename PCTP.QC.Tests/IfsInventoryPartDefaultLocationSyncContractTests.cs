@@ -35,15 +35,49 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void Snapshot_IsKeyedBySiteAndPart_AndRetainsTheOriginalIfsPayload()
+        public void Migration243_KeepsTheOriginalSiteAndPartSnapshotKey()
         {
             string sql = Read("243_IFS_InventoryPartDefaultLocationSync.sql");
             Assert.Contains("PRIMARY KEY(SiteCode, PartNo)", sql);
-            Assert.Contains("JSON_VALUE(s.PayloadJson, ''$.LOCATION_NO'')", sql);
-            Assert.Contains("MERGE IFS.FVN_InventoryPartDefaultLocation", sql);
             Assert.Contains("SourcePayloadJson", sql);
+            Assert.DoesNotContain("DELETE FROM IFS.FVN_InventoryPartDefaultLocation", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Migration244_KeysTheSnapshotByLocationTypeAndLocation()
+        {
+            string sql = Read("244_IFS_InventoryPartDefaultLocationType.sql");
+            Assert.Contains("MigrationVersion = '243'", sql);
+            Assert.Contains("PRIMARY KEY (SiteCode, PartNo, LocationType, LocationNo)", sql);
+            Assert.Contains("$.LOCATION_TYPE_DB", sql);
+            Assert.Contains("$.LOCATION_NO", sql);
+            Assert.Contains("MERGE IFS.FVN_InventoryPartDefaultLocation", sql);
+            Assert.Contains("target.LocationType = source.LocationType", sql);
             Assert.Contains("IsActive = 0", sql);
             Assert.DoesNotContain("DELETE FROM IFS.FVN_InventoryPartDefaultLocation", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Migration244_ResolverExposesTypeButDoesNotGuessTheFinishedGoodsDestination()
+        {
+            string sql = Read("244_IFS_InventoryPartDefaultLocationType.sql");
+            Assert.Contains("d.LocationType,", sql);
+            Assert.Contains("IsPickingDefault", sql);
+            Assert.Contains("IsManufacturingDefault", sql);
+            Assert.Contains("w.AreaCode", sql);
+            Assert.DoesNotContain("IsProductionReceiptDestination", sql);
+            Assert.DoesNotContain("UPDATE dbo.FVN_Warehouse", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("SET AreaCode", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void StagingKeepsPickingAndManufacturingRowsOfOnePartApart()
+        {
+            string svc = Read("IfsSyncService.source.cs");
+            Assert.Contains("entityName == \"INVENTORY_PART_DEF_LOC\"", svc);
+            Assert.Contains("ReadString(reader, \"LOCATION_TYPE_DB\")", svc);
+            Assert.Contains("locationType.Trim().ToUpperInvariant() + \"|\" + locationNo.Trim()", svc);
         }
 
         [Fact]
@@ -66,11 +100,11 @@ namespace PCTP.QC.Tests
         public void ServiceReadsEntityAndAppliesItAfterItsLocationDependency()
         {
             string svc = Read("IfsSyncService.source.cs");
-            Assert.Contains("SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO", svc);
+            Assert.Contains("SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO, LOCATION_TYPE_DB, LOCATION_NO", svc);
             Assert.Contains("InventoryPartDefaultLocationRows=@InventoryPartDefaultLocationRows", svc);
             Assert.Contains("IFS.usp_ApplyInventoryPartDefaultLocationBatch", svc);
             Assert.Contains("InventoryPartDefaultLocationRows = GetCount(counts, \"INVENTORY_PART_DEF_LOC\")", svc);
-            Assert.Contains("if (selected.Contains(\"INVENTORY_PART_DEF_LOC\"))\n                selected.Add(\"INVENTORY_LOCATION\");", svc);
+            Assert.Matches(@"if \(selected\.Contains\(""INVENTORY_PART_DEF_LOC""\)\)\s+selected\.Add\(""INVENTORY_LOCATION""\);", svc);
             Assert.Contains("if (selected.Contains(\"INVENTORY_LOCATION\"))\n                selected.Add(\"WAREHOUSE");", svc);
         }
 
