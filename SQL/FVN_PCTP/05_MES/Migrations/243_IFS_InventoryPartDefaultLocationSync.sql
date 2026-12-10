@@ -21,7 +21,7 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='084'
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='127')
  THROW 57963,N'Cần chạy migration 127 trước migration 243.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='243') RETURN;
-GO
+
 BEGIN TRY
  BEGIN TRANSACTION;
 
@@ -149,7 +149,6 @@ BEGIN TRY
          WHEN l.LocationNo IS NULL THEN ''LOCATION_NOT_SYNCED''
          WHEN l.IsActive=0 THEN ''LOCATION_INACTIVE''
          WHEN w.WarehouseId IS NULL THEN ''WAREHOUSE_NOT_MAPPED''
-         WHEN w.IsActive=0 THEN ''WAREHOUSE_INACTIVE''
          WHEN ISNULL(w.AreaCode,'''')<>''FG'' THEN ''WAREHOUSE_AREA_NOT_FG''
          ELSE ''READY''
         END AS ResolutionStatus,
@@ -158,7 +157,7 @@ BEGIN TRY
  LEFT JOIN MES.FVN_IfsInventoryLocation l
   ON l.SiteCode=d.SiteCode AND l.LocationNo=d.LocationNo
  LEFT JOIN dbo.FVN_Warehouse w
-  ON w.SiteCode=l.SiteCode AND w.IfsWarehouseCode=l.WarehouseCode
+  ON w.SiteCode=l.SiteCode AND w.IfsWarehouseCode=l.WarehouseCode AND w.IsActive=1
  WHERE d.IsActive=1;');
 
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
