@@ -109,6 +109,28 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Migration245_ReceivesAfterProductionAtTheManufacturingDefault()
+        {
+            string sql = Read("245_IFS_PartProductionReceiptDestination.sql");
+            Assert.Contains("m.LocationType = ''MANUFACTURING''", sql);
+            Assert.Contains("NO_MANUFACTURING_DEFAULT", sql);
+            Assert.Contains("AMBIGUOUS_MANUFACTURING_DEFAULT", sql);
+            Assert.DoesNotContain("NO_PICKING_DEFAULT", sql);
+            Assert.DoesNotContain("IsReceiptEnforceable", sql);
+            Assert.DoesNotContain("CREATE OR ALTER", sql);
+        }
+
+        [Fact]
+        public void Migration246_FeedsMapCenterCard13()
+        {
+            string sql = Read("246_IFS_PartDefaultLocationMapHub.sql");
+            Assert.Contains("MES.vw_FVN_PartDefaultLocationMapHub", sql);
+            Assert.Contains("CONVERT(int, 13) AS StageOrder", sql);
+            Assert.Contains("GetPartDefaultLocationHub(_site)", Read("FormIfsMapCenter.source.cs"));
+            Assert.Contains("MES.vw_FVN_PartDefaultLocationMapHub", Read("IfsMapCenterRepository.source.cs"));
+        }
+
+        [Fact]
         public void FormOffersTheEntityAndShowsItsSyncStatus()
         {
             string form = Read("FormIfsSync.source.cs");

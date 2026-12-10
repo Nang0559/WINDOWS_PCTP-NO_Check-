@@ -1,6 +1,5 @@
 /*
- Rollback 245. Deploy the application build without the receipt-destination check first
- (NhapTpReceivingService tolerates a missing view, but the deployment order stays explicit).
+ Rollback 245. Run 246_ROLLBACK first.
  Removes only MES.vw_FVN_PartProductionReceiptDestination; 243/244 objects stay.
 */
 SET NOCOUNT ON;
@@ -11,6 +10,9 @@ IF DB_NAME() <> N'FVN_PCTP'
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '245')
     RETURN;
+
+IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '246')
+    THROW 57996, N'Chạy 246_ROLLBACK trước.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;

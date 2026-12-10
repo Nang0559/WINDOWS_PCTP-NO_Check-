@@ -51,6 +51,12 @@ namespace PCTP.Modules.IfsSync
         /// <summary>Thẻ "12 MÃ HÀNG THEO CHUYỀN" (IFS Production Line by Part): chuyền đã map LOT nào đã có danh sách mã hàng (MES.vw_FVN_ProductionLinePartMapHub, migration 174).</summary>
         DataTable GetLinePartHub(string siteCode);
 
+        /// <summary>Thẻ "13 NHẬP SAU SẢN XUẤT" (migration 246).</summary>
+        DataTable GetPartDefaultLocationHub(string siteCode);
+
+        /// <summary>Mã sản xuất của Site và Location / Kho nhận sau sản xuất (migration 245).</summary>
+        DataTable GetPartProductionDestination(string siteCode);
+
         /// <summary>Mọi Sales Part của Site kèm CheckStatus (MES.vw_FVN_SalesPartStatus, migration 097).</summary>
         DataTable GetSalesPartStatus(string siteCode);
 
@@ -325,6 +331,28 @@ SELECT SiteCode, StageCode, StageOrder, TotalCount, MappedCount, PendingCount, L
 FROM MES.vw_FVN_ProductionLinePartMapHub
 WHERE SiteCode = @SiteCode
 ORDER BY StageOrder;", site);
+        }
+
+        public DataTable GetPartDefaultLocationHub(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT SiteCode, StageCode, StageOrder, TotalCount, MappedCount, PendingCount, LastSyncUtc
+FROM MES.vw_FVN_PartDefaultLocationMapHub
+WHERE SiteCode = @SiteCode;", site);
+        }
+
+        public DataTable GetPartProductionDestination(string siteCode)
+        {
+            string site = RequireSite(siteCode);
+            AuthorizationGuard.DemandScope(HubFunctionCode, "SITE", site, site);
+            return Query(@"
+SELECT PartNo, ReceiptStatus, ReceiptLocationNo, ReceiptIfsWarehouseCode, ReceiptWarehouseName,
+       ReceiptAreaCode, PickingLocationNo, SyncedAtUtc
+FROM MES.vw_FVN_PartProductionReceiptDestination
+WHERE SiteCode = @SiteCode AND IsManufacturedPart = 1
+ORDER BY CASE ReceiptStatus WHEN 'READY' THEN 1 ELSE 0 END, ReceiptStatus, PartNo;", site);
         }
 
         public DataTable GetSalesHub(string siteCode)

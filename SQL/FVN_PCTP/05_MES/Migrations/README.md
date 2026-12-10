@@ -1471,3 +1471,11 @@ The migration prints a VN2W audit for `40-FG-DOMESTIC`, `50-PART-DOMESTI`, `60-F
 Apply after 243, then deploy the updated IFS sync application. `IFSAPP.INVENTORY_PART_DEF_LOC` holds two kinds of default: `PICKING` and `MANUFACTURING` (`LOCATION_TYPE_DB`). 243 stored only `LOCATION_NO`; 244 adds `IFS.FVN_InventoryPartDefaultLocation.LocationType` (backfilled from `SourcePayloadJson`), changes the PK to `(SiteCode, PartNo, LocationType, LocationNo)`, and rebuilds `IFS.usp_ApplyInventoryPartDefaultLocationBatch` and `MES.vw_FVN_InventoryPartDefaultPutaway` (new columns `LocationType`, `IsPickingDefault`, `IsManufacturingDefault`). The staging key now includes `LOCATION_TYPE_DB|LOCATION_NO` (`IfsSyncService`), so a part with both defaults no longer counts as a staging conflict.
 
 The view does **not** flag a finished-goods receipt destination. VN2W data: PICKING defaults sit at `10-MATERIAL`, `20-PART`, `30-WIP`, `50-PART-DOMESTI` (mostly purchased parts at `20-PART`), and none at `40-FG-DOMESTIC` / `60-FG-EXPORT`; 2248 of 2264 manufactured parts with a default have it as MANUFACTURING at `30-WIP`. The receipt warehouse after a shop order is a separate master-data decision. Rollback: `Rollback/244_ROLLBACK.sql` (refuses while a part has more than one row). Not executed on SQL Server in this session.
+
+### Migration 245 - Production receipt location per part
+
+Apply after 244. Production receives a manufactured part into its IFS `MANUFACTURING` default location (normally `30-WIP`); the "Nhập kho thành phẩm" screen then moves it to FG warehouse 40/50/60/70. `MES.vw_FVN_PartProductionReceiptDestination` answers the first step only (`ReceiptStatus`, location, PCTP warehouse); `PICKING` is informational. Do not use it to restrict FG slots. Re-runnable (replaces an earlier 245 definition). Rollback: `Rollback/245_ROLLBACK.sql`.
+
+### Migration 246 - Map center card 13
+
+Apply after 245, then deploy the application. `MES.vw_FVN_PartDefaultLocationMapHub` counts manufactured parts with `ReceiptStatus='READY'`. The card opens the IFS sync and a read-only per-part list. Rollback: `Rollback/246_ROLLBACK.sql`.

@@ -122,6 +122,13 @@ namespace PCTP.Modules.IfsSync
                         a("Đồng bộ Production Line by Part từ IFS…", () => new FormIfsSync()),
                         a("Xem / điều chỉnh mã hàng theo chuyền (MES)…", () => new PCTP.Modules.MesPlanning.UI.FormProductionLinePart(site)),
                         a("Khai báo chuyền sản xuất…", () => new PCTP.Modules.MesPlanning.UI.FormProductionLineSetup(site))
+                    } },
+                // Theo Site: sản xuất xong nhập vào default MANUFACTURING (migration 245 / 246).
+                new Stage { Code = "INVENTORY_PART_DEF_LOC", Title = "13 NHẬP SAU SẢN XUẤT", Hint = "Default Location MANUFACTURING: kho nhận mã hàng sau khi sản xuất", Accent = Color.FromArgb(180, 120, 30),
+                    Actions = new[]
+                    {
+                        a("Xem mã hàng → kho nhận sau sản xuất…", () => new FormPartProductionDestination(site, _repository)),
+                        a("Đồng bộ Default Location từ IFS…", () => new FormIfsSync())
                     } }
             };
         }
@@ -254,6 +261,10 @@ namespace PCTP.Modules.IfsSync
                 string linePartHubError = null;
                 try { hub.Merge(_repository.GetLinePartHub(_site)); }
                 catch (Exception ex) { linePartHubError = ex.GetBaseException().Message; }
+                // Kho nhận sau sản xuất (migration 246). Chưa chạy thì chỉ thẻ này báo thiếu.
+                string defLocHubError = null;
+                try { hub.Merge(_repository.GetPartDefaultLocationHub(_site)); }
+                catch (Exception ex) { defLocHubError = ex.GetBaseException().Message; }
                 var byStage = new Dictionary<string, DataRow>();
                 foreach (DataRow r in hub.Rows) byStage[Convert.ToString(r["StageCode"])] = r;
 
@@ -269,6 +280,16 @@ namespace PCTP.Modules.IfsSync
                         count.Text = "0";
                         bool salesStage = stage.Code == "SALES_PART" || stage.Code == "SALES_PART_CROSS_REF";
                         bool lotItemIdStage = stage.Code == "PRODUCTION_LOT_ITEM_ID";
+                        if (stage.Code == "INVENTORY_PART_DEF_LOC")
+                        {
+                            pending.Text = defLocHubError != null ? "Chưa chạy migration 245 / 246" : "Chưa có mã sản xuất";
+                            pending.ForeColor = Color.DarkOrange;
+                            if (firstPending == null)
+                                firstPending = defLocHubError != null
+                                    ? stage.Title + ": chưa đọc được số liệu (" + defLocHubError + "). Chạy migration 243 đến 246."
+                                    : stage.Title + ": đồng bộ INVENTORY_PART và INVENTORY_PART_DEF_LOC trước.";
+                            continue;
+                        }
                         if (stage.Code == "PRODUCTION_LINE_PART")
                         {
                             pending.Text = linePartHubError != null ? "Chưa chạy migration 173 / 174" : "Chưa có chuyền đã map LOT";
