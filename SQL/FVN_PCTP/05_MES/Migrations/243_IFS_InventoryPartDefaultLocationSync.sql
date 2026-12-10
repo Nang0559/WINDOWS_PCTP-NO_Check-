@@ -74,7 +74,7 @@ BEGIN TRY
             PartNo nvarchar(100) NOT NULL,
             LocationNo nvarchar(100) NOT NULL,
             SourceRowKey nvarchar(250) NULL,
-            SourceObjVersion nvarchar(30) NULL,
+            SourceObjVersion nvarchar(56) NULL,
             SourceHash varbinary(32) NOT NULL,
             SourcePayloadJson nvarchar(max) NOT NULL,
             IsActive bit NOT NULL CONSTRAINT DF_IFS_FVN_PartDefLoc_IsActive DEFAULT(1),
@@ -137,7 +137,7 @@ BEGIN TRY
                 PartNo nvarchar(100) NOT NULL,
                 LocationNo nvarchar(100) NOT NULL,
                 SourceRowKey nvarchar(250) NULL,
-                SourceObjVersion nvarchar(30) NULL,
+                SourceObjVersion nvarchar(56) NULL,
                 SourceHash varbinary(32) NOT NULL,
                 SourcePayloadJson nvarchar(max) NOT NULL,
                 PRIMARY KEY(SiteCode, PartNo)
@@ -150,7 +150,7 @@ BEGIN TRY
                 LTRIM(RTRIM(s.PartNo)),
                 LTRIM(RTRIM(JSON_VALUE(s.PayloadJson, ''$.LOCATION_NO''))),
                 LEFT(s.SourceRowKey, 250),
-                LEFT(s.SourceObjVersion, 30),
+                LEFT(s.SourceObjVersion, 56),
                 s.SourceHash,
                 s.PayloadJson
             FROM IFS.FVN_SyncStageRow AS s
