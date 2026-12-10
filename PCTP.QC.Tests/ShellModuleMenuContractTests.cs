@@ -87,11 +87,29 @@ public sealed class ShellModuleMenuContractTests
         string menu = Read("Main_APP.Menu.source.cs");
         Assert.Contains("accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang))", menu);
         Assert.Contains("Name = \"menuGiaoCauHinh\"", menu);
-        // machine / time / label / FIFO configuration moved out of the old tools group into delivery
+        // machine / time / label configuration moved out of the old tools group into delivery
         foreach (var element in new[] { "accordionControlElement24", "accordionControlElement21", "accordionControlElement19",
-                                        "accordionControlElement38", "accordionControlElement29" })
+                                        "accordionControlElement29" })
             Assert.Contains("_menuGiaoCauHinh.Elements.Add(" + element + ")", menu);
         Assert.Contains("\"menuLabelCenter\"", menu.Substring(menu.IndexOf("_menuGiaoCauHinh.Elements.Add(accordionControlElement19)", StringComparison.Ordinal), 400));
+    }
+
+    [Fact]
+    public void Fifo_configuration_is_a_system_wide_screen_with_per_action_permissions()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.Contains("_menuQuanTri.Elements.Add(accordionControlElement38)", menu);
+        Assert.DoesNotContain("_menuGiaoCauHinh.Elements.Add(accordionControlElement38)", menu);
+        Assert.Contains("[\"accordionControlElement38\"] = \"SYSTEM.FIFO_CONFIG\"", menu);
+
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        int system = catalog.IndexOf("[HeThong] = new", StringComparison.Ordinal);
+        Assert.True(catalog.IndexOf("accordionControlElement38", StringComparison.Ordinal) > system);
+
+        string repo = Read("FifoPolicyRepository.source.cs");
+        Assert.Contains("Demand(isNew ? \"CREATE\" : \"EDIT\")", repo);
+        Assert.Contains("Demand(\"DELETE\")", repo);
+        Assert.Contains("AuthorizationGuard.DemandActionAndScope(FunctionCode, action, \"SITE\"", repo);
     }
 
     [Fact]

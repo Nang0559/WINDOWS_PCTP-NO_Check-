@@ -29,16 +29,32 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _gridView;
         private readonly DataTable _dt = new DataTable();
+        private readonly bool _canCreate = Can("CREATE");
+        private readonly bool _canEdit = Can("EDIT");
+        private readonly bool _canDelete = Can("DELETE");
 
-        public FormItemFifoConfig()
-            : this(CreateDefaultRepo())
+        public FormItemFifoConfig(string siteCode)
+            : this(CreateRepo(siteCode))
         {
         }
 
-        private static FifoPolicyRepository CreateDefaultRepo()
+        private static FifoPolicyRepository CreateRepo(string siteCode)
         {
             var provider = new SQLPROVIDER();
-            return new FifoPolicyRepository(new PhieuSqlExecutor(provider), new UnitOfWork(provider));
+            return new FifoPolicyRepository(new PhieuSqlExecutor(provider), new UnitOfWork(provider), new SelectedSite(siteCode));
+        }
+
+        /// <summary>Site đã chọn khi mở màn hình, cố định suốt vòng đời form (đổi Site ở shell không làm lẫn dữ liệu).</summary>
+        private sealed class SelectedSite : ISiteContext
+        {
+            public SelectedSite(string siteCode) { SiteCode = siteCode; }
+            public string SiteCode { get; }
+        }
+
+        private static bool Can(string action)
+        {
+            var session = PCTP.Security.UserSession.Current;
+            return session != null && session.HasPermission(FifoPolicyRepository.FunctionCode, action);
         }
 
         public FormItemFifoConfig(FifoPolicyRepository repo)
@@ -49,19 +65,17 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             Load += (s, e) => LoadData();
         }
 
-        private static string NguoiThucHien => System.Net.Dns.GetHostName();
-
         private void BuildUI()
         {
-            Text = "Cấu hình bắt buộc FIFO";
+            Text = "Cấu hình bắt buộc FIFO - Site " + _repo.SiteCode;
             Size = new Size(1280, 640);
             StartPosition = FormStartPosition.CenterScreen;
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(4) };
-            AddButton(bar, "Thêm quy tắc", 120, AddRules);
-            AddButton(bar, "Xóa dòng chọn", 120, DeleteRule);
+            AddButton(bar, "Thêm quy tắc", 120, AddRules).Enabled = _canCreate;
+            AddButton(bar, "Xóa dòng chọn", 120, DeleteRule).Enabled = _canDelete || _canCreate;
             AddButton(bar, "Làm mới", 90, () => { if (ConfirmDiscard()) LoadData(); });
-            AddButton(bar, "Lưu", 90, Save);
+            AddButton(bar, "Lưu", 90, Save).Enabled = _canCreate || _canEdit;
             AddButton(bar, "Kiểm tra áp dụng", 140, CheckEffective);
             AddButton(bar, "Lịch sử", 90, ShowHistory);
             AddButton(bar, "Đóng", 90, Close);
@@ -103,7 +117,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             GridColumn updated = AddColumn("UpdatedAt", "Cập nhật lúc", 120);
             updated.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
             updated.DisplayFormat.FormatString = "dd/MM/yyyy HH:mm";
-            AddColumn("UpdatedBy", "Máy cập nhật", 110);
+            AddColumn("UpdatedBy", "Người cập nhật", 110);
+            // Dòng mới (chưa lưu) cần quyền CREATE; sửa dòng đã có cần quyền EDIT.
+            _gridView.ShowingEditor += (s, e) =>
+            {
+                DataRow row = _gridView.GetFocusedDataRow();
+                e.Cancel = row == null || !(row.RowState == DataRowState.Added ? _canCreate : _canEdit);
+            };
             _gridView.CellValueChanged += (s, e) => { if (e.Column.FieldName == "EnforceFifo") RefreshEffective(); };
             _grid.DataSource = _dt;
 
@@ -112,11 +132,12 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             Controls.Add(bar);
         }
 
-        private static void AddButton(Control bar, string text, int width, Action action)
+        private static SimpleButton AddButton(Control bar, string text, int width, Action action)
         {
             var button = new SimpleButton { Text = text, Width = width, Height = 28 };
             button.Click += (s, e) => action();
             bar.Controls.Add(button);
+            return button;
         }
 
         private GridColumn AddColumn(string field, string caption, int width)
@@ -242,12 +263,17 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             DataRow row = _gridView.GetFocusedDataRow();
             if (row == null) return;
+            if (row.RowState != DataRowState.Added && !_canDelete)
+            {
+                XtraMessageBox.Show(this, "Bạn không có quyền xóa quy tắc FIFO đã lưu.", Text);
+                return;
+            }
             if (XtraMessageBox.Show(this, "Xóa quy tắc \"" + row["Scope"] + "\" " + row["AreaCode"] + " " + row["LocationNo"] + " " + row["PartNo"] + "?",
                     "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try
             {
                 if (row.RowState != DataRowState.Added)
-                    _repo.Delete(Value(row, "AreaCode"), Value(row, "LocationNo"), Value(row, "PartNo"), NguoiThucHien);
+                    _repo.Delete(Value(row, "AreaCode"), Value(row, "LocationNo"), Value(row, "PartNo"));
                 _dt.Rows.Remove(row);
                 RefreshEffective();
             }
@@ -266,7 +292,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 foreach (DataRow row in pending)
                 {
                     _repo.Save(Value(row, "AreaCode"), Value(row, "LocationNo"), Value(row, "PartNo"),
-                        !row.IsNull("EnforceFifo") && (bool)row["EnforceFifo"], NguoiThucHien);
+                        !row.IsNull("EnforceFifo") && (bool)row["EnforceFifo"], row.RowState == DataRowState.Added);
                     row.AcceptChanges();
                     saved++;
                 }

@@ -729,10 +729,26 @@ namespace PCTP
 
         private void accordionControlElement38_Click(object sender, EventArgs e)
         {
-            // Màn hình quản trị: yêu cầu đăng nhập trước khi mở
-            if (!LogIn.XacThuc(this)) return;
-
-            FormWindowManager.ShowSingle(this, () => new FormItemFifoConfig());
+            // Không đi qua OpenFromMenu (đoán quyền theo tiêu đề): kiểm đúng chức năng, rồi chọn Site trong phạm vi được cấp.
+            const string function = PCTP.Modules.GiaoHangKhach.Repositories.FifoPolicyRepository.FunctionCode;
+            try
+            {
+                var session = PCTP.Security.UserSession.Current;
+                if (session == null || !session.HasPermission(function, "VIEW"))
+                {
+                    XtraMessageBox.Show(this, "Bạn không có quyền xem cấu hình FIFO.",
+                        "PCTP - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                string site = ResolveDocumentSite(function);
+                if (site == null) return; // người dùng huỷ hộp chọn Site
+                FormWindowManager.ShowSingle(this, () => new FormItemFifoConfig(site), "FifoConfig:" + site);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, "Không thể mở cấu hình FIFO.\r\n\r\n" + ex.Message,
+                    "Cấu hình FIFO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void accordionControlElement37_Click(object sender, EventArgs e) { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); }

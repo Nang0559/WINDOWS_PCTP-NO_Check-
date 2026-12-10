@@ -139,7 +139,6 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("accordionControlElement21", "Giờ giao", "Đổi thời gian"),
                         new FlowStage("accordionControlElement19", "Layout tem ghép LOT", "Mẫu in Ghép LOT"),
                         new FlowStage("menuLabelCenter", "Thiết kế tem", "Tem thùng / palet / ghép LOT"),
-                        new FlowStage("accordionControlElement38", "FIFO theo mã hàng", "Bật / tắt bắt buộc FIFO"),
                         new FlowStage("accordionControlElement29", "Compare Part", "Mã HVN → mã FCC"))),
 
                 // Kiểm kê là nghiệp vụ CHUNG toàn nhà máy (Area PART / WIP / FG, nhiều kho), không phải của riêng Linh kiện.
@@ -178,6 +177,8 @@ namespace PCTP.Shell.Navigation
                     new FlowLane("Người dùng & phân quyền",
                         new FlowStage("menuSecurityAdmin", "Tài khoản & phân quyền", "User / Role / Site / nhật ký"),
                         new FlowStage("menuChangePassword", "Đổi mật khẩu", "Tài khoản đang đăng nhập")),
+                    new FlowLane("Quy tắc toàn hệ thống",
+                        new FlowStage("accordionControlElement38", "Bắt buộc FIFO", "Site / Area / Location / Mã hàng")),
                     new FlowLane("Giao diện & thiết lập",
                         new FlowStage("menuDocumentDesigner", "UI Designer", "Thiết kế giao diện"),
                         new FlowStage("menuUiDataSourceDesigner", "CSDL giao diện", "Khai báo nguồn dữ liệu UI"),

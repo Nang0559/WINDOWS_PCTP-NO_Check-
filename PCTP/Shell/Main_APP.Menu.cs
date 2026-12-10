@@ -193,7 +193,6 @@ namespace PCTP
             accordionControlElement20.Elements.Remove(accordionControlElement38);
             accordionControlElement21.Text = "Cấu hình giờ (đổi thời gian)";
             accordionControlElement19.Text = "Cấu hình tem: Layout Ghép LOT";
-            accordionControlElement38.Text = "Cấu hình FIFO theo mã hàng";
             _menuGiaoCauHinh.Elements.Add(accordionControlElement24);   // máy đọc QR / máy giao
             _menuGiaoCauHinh.Elements.Add(accordionControlElement21);   // giờ
             _menuGiaoCauHinh.Elements.Add(accordionControlElement19);   // tem: layout ghép LOT
@@ -201,7 +200,6 @@ namespace PCTP
                 "menuLabelCenter",
                 "Thiết kế layout tem (tem thùng / palet / ghép LOT)",
                 OpenLabelCenter));
-            _menuGiaoCauHinh.Elements.Add(accordionControlElement38);   // FIFO
 
             accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang));
             accordionControlElement22.Elements.Add(menuGiaoKhach);
@@ -275,6 +273,9 @@ namespace PCTP
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện MES", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
+            // FIFO là quy tắc toàn hệ thống (Site / Area / Location / Mã hàng), không thuộc riêng Giao hàng.
+            accordionControlElement38.Text = "Cấu hình bắt buộc FIFO";
+            _menuQuanTri.Elements.Add(accordionControlElement38);
             accordionControlElement20.Elements.Remove(acrImageControl);
             _menuQuanTri.Elements.Add(acrImageControl);
             _menuQuanTri.Elements.Add(CreateMenuItem("menuChangePassword", "Đổi mật khẩu đăng nhập", OpenChangePassword));
@@ -452,7 +453,7 @@ namespace PCTP
                 "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
                 "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
                 "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
-                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4"
+                "menuLienKetWorkCenter", "menuMaChuyen5Va3", "menuMaBoPhan4", "accordionControlElement38"
             };
 
         /// <summary>Thao tác của chính tài khoản đang đăng nhập: luôn hiện, không tính là "việc nghiệp vụ" của nhóm.</summary>

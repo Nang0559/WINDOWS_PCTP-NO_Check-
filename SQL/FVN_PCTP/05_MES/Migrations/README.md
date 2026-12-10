@@ -1430,3 +1430,7 @@ Apply after 226 and before deploying the updated application. Adds nullable dbo.
 
 Rebuilds MES.vw_FVN_LotReplacementLink and MES.vw_FVN_LotReplacementTicketLot so a non-NULL line key partitions the original/replacement sets by ReturnLineId; rows without a line key remain ticket-level. The timeline emits a line-exact node when the key exists and never invents N×M LOT edges. Diagnostics: run Diagnostics/227_ReplacementDeliveryReturnLineVerify.sql and rerun Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql; inspect ReturnLineId / LinkScope in vw_FVN_LotReplacementTicketLot.
 
+
+### Migration 238 - FIFO configuration permissions
+
+Apply after 237 and before deploying the updated application. The screen moves to "Cấu hình hệ thống"; `SYSTEM.FIFO_CONFIG` is checked per action (VIEW / CREATE / EDIT / DELETE) plus SITE data scope. Existing ADMIN grants are carried forward; no scope is granted. Check the two result sets it prints. Rollback: `Rollback/238_ROLLBACK.sql`. THROW range 61690-61692. Not executed on SQL Server.
