@@ -532,6 +532,11 @@
     <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentTemSplitCombineRules.cs" />
+    <Compile Include="Modules\MesPlanning\UI\ComponentTemLabelPrinter.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormGhepLotLinhKienThuCong.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesComponentControlTower.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -542,6 +547,9 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeFlowConsole.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormTachTemLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\MesStocktakeFlowMapControl.cs">
