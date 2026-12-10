@@ -68,6 +68,14 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void SelectingDefaultLocationAlsoStagesItsLocationAndWarehouseMasters()
+        {
+            string svc = Read("IfsSyncService.source.cs");
+            Assert.Contains("if (selected.Contains(\"INVENTORY_PART_DEF_LOC\"))\n                selected.Add(\"INVENTORY_LOCATION\");", svc);
+            Assert.Contains("if (selected.Contains(\"INVENTORY_LOCATION\"))\n                selected.Add(\"WAREHOUSE");", svc);
+        }
+
+        [Fact]
         public void SyncFormExposesTheEntityAndItsResolvedSnapshot()
         {
             string form = Read("FormIfsSync.source.cs");
