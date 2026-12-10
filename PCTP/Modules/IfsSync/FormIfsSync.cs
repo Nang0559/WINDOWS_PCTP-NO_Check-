@@ -347,7 +347,7 @@ namespace PCTP.Modules.IfsSync
                     XtraMessageBox.Show(this, "Hãy chọn ít nhất một nhóm dữ liệu.", "Đồng bộ IFS", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                // Cùng danh sách mà IfsSyncService sẽ đồng bộ (kèm nhóm cha bắt buộc: Warehouse cho Location, BOM Header/Alternative), để thông báo xác nhận đúng.
+                // Cùng danh sách mà IfsSyncService sẽ đồng bộ (kèm Warehouse cho Location, Location cho Default Location, BOM Header/Alternative), để thông báo xác nhận đúng.
                 selectedEntities = new System.Collections.Generic.List<string>(IfsSyncService.ExpandSelection(selectedEntities));
             }
             string modeDescription = selectedOnly
