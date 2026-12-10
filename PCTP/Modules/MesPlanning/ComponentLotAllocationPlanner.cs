@@ -63,6 +63,7 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>
     /// FIFO khi XUẤT / CẬP NHẬT KHO linh kiện: chỉ buộc với mã được thiết lập EnforceFifo = 1 (màn "Cấu hình FIFO"),
     /// giống giao thành phẩm. Mã chưa có cấu hình không bị buộc. (Ghép LOT TỰ ĐỘNG vẫn luôn theo FIFO, xem ComponentLotAllocationPlanner.)
+    /// Khóa FIFO (migration 241): ngày trong mã LOT (yyMMdd), rồi LotNo, giống giao thành phẩm; thứ tự do CSDL trả về.
     /// </summary>
     public static class ComponentFifoPolicy
     {

@@ -460,7 +460,7 @@ namespace PCTP.Modules.MesPlanning.UI
             ComponentTemRef bad = ComponentTemSplitCombineRules.FindFifoViolation(ordered,
                 lines.Select(l => new ComponentTemRef { QrPayload = Txt(l, "QR"), LotNo = Txt(l, "LOT") }).ToList());
             return bad == null ? null
-                : "Sai FIFO: LOT " + bad.LotNo + " (thùng " + bad.ContainerCode + ") nhập trước nhưng chưa được ghép.";
+                : "Sai FIFO: LOT " + bad.LotNo + " (thùng " + bad.ContainerCode + ") có ngày LOT cũ hơn nhưng chưa được ghép.";
         }
 
         private string BlockReason(DataRow tem, bool checkFifo)
