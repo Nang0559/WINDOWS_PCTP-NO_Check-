@@ -111,7 +111,7 @@ namespace PCTP.QC.Tests
             string procedure = Source("Usp_Qrcode_Update_Stock2405.sql");
             Assert.Contains("dbo.ufn_FVN_ResolveMaterialLotId", procedure);
             Assert.Contains("MES.vw_FVN_InventoryLotBalance lotFifo", procedure);
-            Assert.Contains("lotFifo.FifoAtUtc", procedure);
+            Assert.Contains("MES.ufn_FVN_FgLotFifoKey(s.LOT)", procedure);
             string oldPrefix = "LEFT(" +
                                "RTRIM(s.LOT), 13)";
             Assert.DoesNotContain(oldPrefix, procedure);

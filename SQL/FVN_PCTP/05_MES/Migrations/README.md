@@ -1452,3 +1452,7 @@ Legacy scripts changed in the same patch (run on the legacy DB, outside the migr
 ### Migration 241 - Component FIFO uses the LOT date (same key as finished-goods delivery)
 
 Apply after 240. Components (PART issue, WIP consumption, direct warehouse issue, carton order for automatic and FVNG combine) switch from the receipt timestamp `FifoAtUtc` to (LOT date yyMMdd, LotNo, MaterialLotId). A LOT without a valid yyMMdd prefix falls back to the receipt date. Whether FIFO is enforced is unchanged (236/237). The component LOT date is the tem issue date (221), not the receipt date. Rollback: `Rollback/241_ROLLBACK.sql`. THROW 61720-61726. Not executed on SQL Server.
+
+### Migration 242 - One FIFO key for finished goods (LOT date / shift)
+
+Apply after 241 and **before** deploying the updated application (`DeliveryStockResolverFifo` calls `MES.ufn_FVN_FgLotFifoKey`). Confirm stock (`ConfirmStockPlan` FIFO_EXCEPTION), MES session scan (allocation order and the 240 gate) and FIFO_SP in `Usp_Qrcode_Update_Stock2405` use the key of 239: LOT date, shift (character 12), LOT key. `ImportDate` still orders slots inside one LOT. Re-running 202, 239 or 240-era scripts reverts the patched procedure: run 242 again after removing its ledger row. Rollback: `Rollback/242_ROLLBACK.sql`. THROW 61730-61735. Not executed on SQL Server.

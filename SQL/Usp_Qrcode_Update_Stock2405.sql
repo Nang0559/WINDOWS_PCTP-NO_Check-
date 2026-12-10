@@ -409,7 +409,7 @@ BEGIN
                       AND s.MaterialLotId IS NOT NULL
                       AND COALESCE(NULLIF(LTRIM(RTRIM(s.SP)), N''), NULLIF(LTRIM(RTRIM(s.PART)), N'')) = LTRIM(RTRIM(@MH))
                       AND ISNULL(a.AvailQty, 0) >= @FifoQty
-                    ORDER BY lotFifo.FifoAtUtc ASC, lotFifo.LotNo ASC, lotFifo.MaterialLotId ASC;
+                    ORDER BY MES.ufn_FVN_FgLotFifoKey(s.LOT) ASC, lotFifo.LotNo ASC, lotFifo.MaterialLotId ASC;
 
                     IF @FifoLot IS NULL
                     BEGIN
