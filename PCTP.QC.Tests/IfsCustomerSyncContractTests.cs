@@ -66,8 +66,8 @@ namespace PCTP.QC.Tests
         public void SyncForm_OffersCustomer_WithEnoughCheckBoxes()
         {
             string form = Read("FormIfsSync.source.cs");
-            Assert.Contains("\"INVENTORY_LOCATION\", \"CUSTOMER\" }", form);
-            Assert.Contains("new CheckBox[12]", form);
+            Assert.Contains("\"INVENTORY_LOCATION\", \"INVENTORY_PART_DEF_LOC\", \"CUSTOMER\"", form);
+            Assert.Contains("new CheckBox[16]", form);
         }
 
         [Fact]
