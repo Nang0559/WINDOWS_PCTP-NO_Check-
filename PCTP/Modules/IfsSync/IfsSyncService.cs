@@ -27,6 +27,7 @@ namespace PCTP.Modules.IfsSync
         public int SiteRows { get; internal set; }
         public int WorkCenterRows { get; internal set; }
         public int InventoryLocationRows { get; internal set; }
+        public int InventoryPartDefaultLocationRows { get; internal set; }
         public int CustomerRows { get; internal set; }
         public int SalesPartRows { get; internal set; }
         public int SalesPartCrossRefRows { get; internal set; }
@@ -86,6 +87,7 @@ namespace PCTP.Modules.IfsSync
                 // Location kho IFS (bin/location). Location IFS chỉ chọn trong bảng này, ở cấp Kho PCTP (IFS không có Rack / Slot).
                 // SELECT * để PayloadJson giữ đủ cột; IFS.usp_ApplyInventoryLocationBatch (migration 084) đọc các khóa JSON đã biết.
                 { "INVENTORY_LOCATION", "SELECT * FROM IFSAPP.INVENTORY_LOCATION ORDER BY CONTRACT, LOCATION_NO" },
+                { "INVENTORY_PART_DEF_LOC", "SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO" },
                 { "SUPPLIER", "SELECT SUPPLIER_ID, NAME, OBJKEY, OBJVERSION FROM IFSAPP.SUPPLIER_INFO_GENERAL ORDER BY SUPPLIER_ID" },
                 // Màn IFS "Customers" (tbwCustomerInfoOverview, view CUSTOMER_INFO). SELECT * giữ nguyên mọi cột IFS trong PayloadJson;
                 // IFS.usp_ApplyCustomerBatch (migration 089) đọc các khóa JSON đã biết. Khách hàng không thuộc một Site (CONTRACT).
@@ -140,6 +142,8 @@ namespace PCTP.Modules.IfsSync
             // Mỗi Location phải có Warehouse IFS (FK_MES_IfsLoc_Wh): chọn INVENTORY_LOCATION tự kèm WAREHOUSE.
             if (selected.Contains("INVENTORY_LOCATION"))
                 selected.Add("WAREHOUSE");
+
+            // Per-part default putaway location is an independent IFS snapshot keyed by (CONTRACT, PART_NO).
 
             // Sales Part / Cross Reference KHÔNG kéo theo nhóm nào khác: bảng đích không có khóa ngoại tới Inventory Part, Customer hay Sales Part
             // (migration 097); liên kết chỉ được kiểm bằng MES.vw_FVN_SalesPartStatus / vw_FVN_CustomerPartResolve. Chọn nhóm nào đồng bộ nhóm đó.
@@ -211,6 +215,7 @@ SET Status='STAGED',
     SiteRows=@SiteRows,
     WorkCenterRows=@WorkCenterRows,
     InventoryLocationRows=@InventoryLocationRows,
+    InventoryPartDefaultLocationRows=@InventoryPartDefaultLocationRows,
     CustomerRows=@CustomerRows,
     SalesPartRows=@SalesPartRows,
     SalesPartCrossRefRows=@SalesPartCrossRefRows
@@ -228,6 +233,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.Parameters.AddWithValue("@SiteRows", GetCount(counts, "SITE"));
                         command.Parameters.AddWithValue("@WorkCenterRows", GetCount(counts, "WORK_CENTER"));
                         command.Parameters.AddWithValue("@InventoryLocationRows", GetCount(counts, "INVENTORY_LOCATION"));
+                        command.Parameters.AddWithValue("@InventoryPartDefaultLocationRows", GetCount(counts, "INVENTORY_PART_DEF_LOC"));
                         command.Parameters.AddWithValue("@CustomerRows", GetCount(counts, "CUSTOMER"));
                         command.Parameters.AddWithValue("@SalesPartRows", GetCount(counts, "SALES_PART"));
                         command.Parameters.AddWithValue("@SalesPartCrossRefRows", GetCount(counts, "SALES_PART_CROSS_REF"));
@@ -324,6 +330,21 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         currentEntity = null;
                     }
 
+                    if (counts.ContainsKey("INVENTORY_PART_DEF_LOC"))
+                    {
+                        locationApplyFailedAfterBase = true;
+                        currentEntity = "INVENTORY_PART_DEF_LOC";
+                        using (var command = new SqlCommand("IFS.usp_ApplyInventoryPartDefaultLocationBatch", connection))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.CommandTimeout = 600;
+                            command.Parameters.AddWithValue("@SyncBatchId", batchId);
+                            command.ExecuteNonQuery();
+                        }
+                        locationApplyFailedAfterBase = false;
+                        currentEntity = null;
+                    }
+
                     return new IfsSyncResult
                     {
                         SyncBatchId = batchId,
@@ -339,6 +360,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         SiteRows = GetCount(counts, "SITE"),
                         WorkCenterRows = GetCount(counts, "WORK_CENTER"),
                         InventoryLocationRows = GetCount(counts, "INVENTORY_LOCATION"),
+                        InventoryPartDefaultLocationRows = GetCount(counts, "INVENTORY_PART_DEF_LOC"),
                         CustomerRows = GetCount(counts, "CUSTOMER"),
                         SalesPartRows = GetCount(counts, "SALES_PART"),
                         SalesPartCrossRefRows = GetCount(counts, "SALES_PART_CROSS_REF"),
