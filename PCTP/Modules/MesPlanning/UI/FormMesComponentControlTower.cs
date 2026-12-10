@@ -207,6 +207,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 _refreshStamp.Text = "Cập nhật: " + DateTime.Now.ToString("HH:mm:ss");
                 _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
                     " dòng PO / LotNo trong phạm vi Site được cấp. Màn hình chỉ đọc.";
+                string stageHint = StageHintText();
+                if (stageHint.Length > 0) _status.Text = stageHint;
             };
             _refreshTimer.Interval = 15000;
             _refreshTimer.Tick += (s, e) => StartLoad();
@@ -347,6 +349,37 @@ namespace PCTP.Modules.MesPlanning.UI
             if (selected >= 0 && selected < StageKeys.Length) parts.Add("[FlowStage] = '" + StageKeys[selected] + "'");
             _grid.View.ActiveFilterString = string.Join(" AND ", parts);
             UpdateFilterChip();
+            string hint = StageHintText();
+            if (hint.Length > 0) _status.Text = hint;
+        }
+
+        /// <summary>
+        /// Thẻ 04–06 đếm theo toàn Site (yêu cầu SX, phiếu xuất, tồn) còn lưới chỉ liệt kê dòng PO/LotNo theo Ngày PO.
+        /// Bấm một chặng mà lưới trống thì giải thích vì sao, thay vì để người dùng tưởng thẻ không bấm được.
+        /// </summary>
+        private string StageHintText()
+        {
+            int selected = _stageCards.SelectedIndex;
+            if (selected < 0 || selected >= StageKeys.Length || _grid.View.DataRowCount > 0) return string.Empty;
+
+            string[] names = { "01 PO linh kiện", "02 Tem thùng / Pallet", "03 Nhập kho PART", "04 Yêu cầu SX", "05 Xuất kho", "06 Tồn LotNo" };
+            DateTime? from = _filters.FromDate, to = _filters.ToDate;
+            string range = (from.HasValue ? from.Value.ToString("dd/MM/yyyy") : "…") + " – " + (to.HasValue ? to.Value.ToString("dd/MM/yyyy") : "…");
+            string head = "Chặng " + names[selected] + ": không có dòng nào trong lưới. ";
+
+            if (selected <= 2)
+                return head + "Site " + _filters.SiteCode + " không có PO / tem / nhập kho nào có Ngày PO trong " + range +
+                    ". Mở rộng Từ ngày / Đến ngày rồi Làm mới.";
+
+            decimal count = selected == 3 ? Dec(_summary, "OpenDemandCount")
+                          : selected == 4 ? Dec(_summary, "PostedIssueCount")
+                          : Dec(_summary, "PartOnHandQty") + Dec(_summary, "WipOnHandQty");
+            if (count <= 0m)
+                return head + "Số liệu toàn Site cho chặng này cũng đang bằng 0 trong " + range + ".";
+
+            return head + "Thẻ đếm theo toàn Site (" + Compact(count) + "), còn lưới chỉ liệt kê dòng PO / LotNo có PO trong " + range +
+                ". Yêu cầu, phiếu xuất hoặc tồn không gắn PO (hoặc PO ngoài khoảng ngày) sẽ không có dòng. " +
+                "Xem chi tiết ở màn Xuất linh kiện / Quản lý linh kiện MES.";
         }
 
         private void UpdateFilterChip()
@@ -357,7 +390,9 @@ namespace PCTP.Modules.MesPlanning.UI
             string[] names = { "01 PO linh kiện", "02 Tem thùng / Pallet", "03 Nhập kho PART", "04 Yêu cầu", "05 Xuất kho", "06 Tồn LotNo" };
             int selected = _stageCards.SelectedIndex;
             _filterChip.Text = "Bộ lọc: " + mode +
-                (selected >= 0 && selected < names.Length ? "  ›  Chặng " + names[selected] : string.Empty);
+                (selected >= 0 && selected < names.Length
+                    ? "  ›  Chặng " + names[selected] + "  (" + _grid.View.DataRowCount.ToString("N0") + " dòng)"
+                    : string.Empty);
         }
 
         // ------------------------------------------------------------------ 6 thẻ chặng
