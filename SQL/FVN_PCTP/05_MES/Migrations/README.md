@@ -1434,3 +1434,11 @@ Rebuilds MES.vw_FVN_LotReplacementLink and MES.vw_FVN_LotReplacementTicketLot so
 ### Migration 238 - FIFO configuration permissions
 
 Apply after 237 and before deploying the updated application. The screen moves to "Cấu hình hệ thống"; `SYSTEM.FIFO_CONFIG` is checked per action (VIEW / CREATE / EDIT / DELETE) plus SITE data scope. Existing ADMIN grants are carried forward; no scope is granted. Check the two result sets it prints. Rollback: `Rollback/238_ROLLBACK.sql`. THROW range 61690-61692. Not executed on SQL Server.
+
+### Migration 239 - Delivery FIFO: auto LOT merge always FIFO, block + split when the oldest tag does not fit
+
+Apply after 238. Replaces `dbo.usp_FVN_Delivery_TakeLot` (called by `usp_FVN_Delivery_TakeLotAndMerge`) and `dbo.usp_FVN_Delivery_ConfirmStockPlan` (used by `usp_FVN_Delivery_ConfirmStock`).
+
+- **TakeLot** takes QR tags strictly oldest first (LOT date, shift = character 12, LOT key, QR STT - the same key as the scan-time validator), whether or not a FIFO rule is configured. Business decision: if the oldest remaining tag is larger than the quantity still needed (old tag 60, line needs 50) the line is blocked with error 61700 and the tag must be split (form IN TÁCH LOT) and scanned again; older tags are never skipped to complete the line with newer ones. Not enough QR in total still returns an empty set as before.
+- **ConfirmStockPlan** decides `FIFO_EXCEPTION` per factory PartNo over the whole delivery at LOT level: an older LOT fully taken across lines is allowed; taking a newer LOT while an older LOT is not fully taken is an exception. Output columns unchanged. Still limited to parts with `EnforceFifo=1` in `dbo.FVN_ItemFifoConfig`.
+- Not in this migration: the legacy YMVN branch (`Usp_Qrcode_Take_LotYMVN2405`, table `YMVN_DOCQRCODE` without `TGLUU`), the legacy `Usp_Qrcode_Take_Lot2405`, and the MES session path with a LOT already on the QR. Rollback: `Rollback/239_ROLLBACK.sql`. THROW 61700-61703. Not executed on SQL Server.
