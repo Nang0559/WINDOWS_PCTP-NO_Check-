@@ -453,6 +453,8 @@ SELECT TOP (100)
        b.BomAlternativeRows,
        b.BomComponentRows,
        b.WarehouseRows,
+       b.InventoryLocationRows,
+       b.InventoryPartDefaultLocationRows,
        b.SupplierRows,
        b.InsertCount,
        b.UpdateCount,
