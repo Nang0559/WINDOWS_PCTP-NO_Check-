@@ -5,6 +5,8 @@
  Safety rule: a tem is back-filled only when its whole LOT is still intact, i.e. the LOT's on-hand quantity (all locations/states) is >= the sum of
  ReceivedQty of ALL its tems. If part of the LOT was already issued/consumed by the old LOT-level flow, the per-tem split is unknown, so those tems are
  listed as NEEDS_REVIEW and are NOT written. PackedQty = ReceivedQty of the tem.
+ Moving stock PART -> WIP does NOT lower on-hand, so a LOT that already has any MES.FVN_ComponentIssueLine row is also NEEDS_REVIEW
+ (its per-tem PART/WIP split is unknown).
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -16,7 +18,9 @@ DECLARE @SiteCode nvarchar(30) = NULL;        -- NULL = every site
 
 IF OBJECT_ID(N'tempdb..#Tem') IS NOT NULL DROP TABLE #Tem;
 SELECT c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo, c.QrPayload, c.MaterialLotId, c.ReceivedQty,
-       CASE WHEN ISNULL(b.OnHand, 0) >= ISNULL(r.LotReceived, 0) THEN 'READY' ELSE 'NEEDS_REVIEW' END AS BackfillState
+       CASE WHEN ISNULL(b.OnHand, 0) >= ISNULL(r.LotReceived, 0)
+             AND NOT EXISTS (SELECT 1 FROM MES.FVN_ComponentIssueLine il WHERE il.MaterialLotId = c.MaterialLotId)
+            THEN 'READY' ELSE 'NEEDS_REVIEW' END AS BackfillState
   INTO #Tem
   FROM MES.FVN_ComponentLot c
   OUTER APPLY (SELECT SUM(x.ReceivedQty) AS LotReceived FROM MES.FVN_ComponentLot x

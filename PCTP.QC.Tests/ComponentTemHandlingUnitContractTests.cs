@@ -15,6 +15,17 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Backfill_skips_lots_that_already_have_issue_lines_and_form_scans_off_the_ui_thread()
+        {
+            string backfill = Read("ComponentTemHandlingUnitBackfill.sql");
+            Assert.Contains("FVN_ComponentIssueLine", backfill);   // PART->WIP does not lower on-hand, so on-hand alone is not proof the LOT is intact
+            string form = Read("FormXuatLinhKienSanXuat.source.cs");
+            Assert.Contains("await Task.Run(() => _service.GetHandlingUnitForIssue", form);
+            Assert.Contains("_scanBacklog", form);                 // scanner bursts are processed one by one, never in parallel
+            Assert.Contains("chưa có thùng", form);                // legacy tem (received before 224) gets an actionable message
+        }
+
+        [Fact]
         public void Migration_creates_a_sealed_carton_per_tem_with_the_tem_qr_and_hooks_the_receipt_proc()
         {
             string sql = Read("224_MES_ComponentTemHandlingUnit.sql");

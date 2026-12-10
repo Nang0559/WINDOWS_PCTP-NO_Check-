@@ -99,6 +99,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DataTable _queue = BuildQueueTable();
         private readonly DataTable _display = BuildDisplayTable();
         private bool _posting;
+        private readonly Queue<string> _scanBacklog = new Queue<string>();   // máy quét bắn liên tục: xử lý lần lượt, không song song
+        private bool _scanRunning;
 
         public FormXuatLinhKienSanXuat(IComponentDemandService service, IComponentRequestService requests, ComponentIssueRequestInfo info)
         {
@@ -160,7 +162,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (e.KeyCode != Keys.Enter) return;
                 e.SuppressKeyPress = true;
-                ScanLot();
+                EnqueueScan();
             };
             scanBar.Controls.Add(_scan);
             _scanInfo.AutoSizeMode = LabelAutoSizeMode.None;
@@ -465,7 +467,7 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             if (lot != null)
             {
-                r["LotNo"] = Txt(lot, "LotNo");
+                r["LotNo"] = LotTemText(Txt(lot, "HandlingUnitQrPayload"), Txt(lot, "LotNo"));
                 r["ContainerCode"] = Txt(lot, "ContainerCode");
                 r["FromSlotDisplay"] = Txt(lot, "FromSlotDisplay");
                 r["CartonMaterialState"] = Txt(lot, "CartonMaterialState");
@@ -486,7 +488,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "PartNo", "Mã linh kiện" }, { "PartDescription", "Tên linh kiện" }, { "UomCode", "Đvt" },
                 { "RequestDate", "Ngày yêu cầu" }, { "RequestQty", "SL yêu cầu" }, { "IssueDate", "Ngày xuất" },
-                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT linh kiện" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
+                { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT - Tem" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
                 if (_view.Columns[captions[i, 0]] != null) _view.Columns[captions[i, 0]].Caption = captions[i, 1];
@@ -660,11 +662,29 @@ namespace PCTP.Modules.MesPlanning.UI
         }
 
         /// <summary>Scan exact carton QR (FVN-HU or received-tem FVN1|LOT|TEM). One row is queued per carton, while the issue slip remains stable for the production plan line.</summary>
-        private void ScanLot()
+        /// <summary>Lấy mã đang gõ/quét vào hàng đợi rồi xử lý lần lượt (tra cứu SQL chạy nền, UI không đứng).</summary>
+        private async void EnqueueScan()
         {
             string raw = (_scan.Text ?? string.Empty).Trim();
             _scan.Text = string.Empty;
             if (raw.Length == 0) return;
+            _scanBacklog.Enqueue(raw);
+            if (_scanRunning) return;
+            _scanRunning = true;
+            try
+            {
+                while (_scanBacklog.Count > 0 && !IsDisposed)
+                    await ScanLotAsync(_scanBacklog.Dequeue());
+            }
+            finally
+            {
+                _scanRunning = false;
+                if (!IsDisposed) _scan.Focus();
+            }
+        }
+
+        private async Task ScanLotAsync(string raw)
+        {
             try
             {
                 if (_posting) { ScanFail("Đang xuất hàng chờ, chờ xong rồi quét tiếp."); return; }
@@ -674,7 +694,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 int duplicate = QueuedSeqOfHandlingUnit(raw);
                 if (duplicate > 0) { ScanFail("Thùng này đã nằm trong hàng chờ tại dòng #" + duplicate + "."); return; }
 
-                DataTable hu = _service.GetHandlingUnitForIssue(_info.SiteCode, raw);
+                string siteCode = _info.SiteCode;
+                DataTable hu = await Task.Run(() => _service.GetHandlingUnitForIssue(siteCode, raw));
+                if (IsDisposed) return;
                 if (hu == null || hu.Rows.Count == 0)
                     throw new InvalidOperationException("Không tìm thấy thùng còn khả dụng tại 20-PART.");
                 DataRow carton = hu.Rows[0];
@@ -777,7 +799,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 };
                 AddQueueRow(result, result.Status == ComponentIssueScanStatus.Warn ? "WARN" : "OK");
                 RebuildDisplay();
-                ShowScan("✔ " + containerCode + " | " + partNo + " | LOT " + lotNo +
+                ShowScan("✔ " + containerCode + " | " + partNo + " | LOT-Tem " + LotTemText(raw, lotNo) +
                     " | giao " + planned.ToString("N3"), false);
                 SetStatus("Đã thêm thùng " + containerCode + " vào phiếu bàn giao " + _issueNo.Text + ".", false);
             }
@@ -788,13 +810,33 @@ namespace PCTP.Modules.MesPlanning.UI
                     Status = ComponentIssueScanStatus.Err,
                     LotNo = raw,
                     HandlingUnitQrPayload = raw,
-                    Message = ex.Message
+                    Message = ExplainScanError(raw, ex)
                 };
                 AddQueueRow(rejected, "ERR");
                 RebuildDisplay();
-                ScanFail(ex.Message);
+                ScanFail(rejected.Message);
             }
-            finally { _scan.Focus(); }
+        }
+
+        /// <summary>Tem nhận hàng trước migration 224 chưa có thùng: báo rõ nguyên nhân thay vì "QR thùng không tồn tại".</summary>
+        private static string ExplainScanError(string raw, Exception ex)
+        {
+            string message = ex == null ? string.Empty : ex.Message ?? string.Empty;
+            bool notFound = message.IndexOf("không tồn tại", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (notFound && raw.StartsWith("FVN1|", StringComparison.OrdinalIgnoreCase))
+                return "Tem này nhận hàng trước migration 224 nên chưa có thùng (chưa có QR thùng). Nhờ quản trị chạy script back-fill " +
+                    "ComponentTemHandlingUnitBackfill.sql (xem danh sách trước khi áp dụng) rồi quét lại.";
+            return message;
+        }
+
+        /// <summary>LOT-Tem (vd 261207A0021A02E3-2) để phân biệt các tem cùng một LOT gộp; tem cũ giữ nguyên LOT.</summary>
+        private static string LotTemText(string qrPayload, string lotNo)
+        {
+            string lot, error; int tem;
+            if (!string.IsNullOrEmpty(qrPayload) &&
+                PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.TryParse(qrPayload, true, out lot, out tem, out error))
+                return PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.HumanText(lot, tem);
+            return lotNo ?? string.Empty;
         }
 
         private void RemoveSelectedLot()
@@ -842,6 +884,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private async void PostAllClick(object sender, EventArgs e)
         {
             if (_posting) return;
+            if (_scanRunning) { SetStatus("Đang xử lý các tem vừa quét, chờ xong rồi bấm xuất.", true); return; }
             try
             {
                 var pending = new List<DataRow>();
