@@ -41,6 +41,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/224_ROLLBACK.sql" Link="224_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/230_MES_ComponentFlowStageRows.sql" Link="230_MES_ComponentFlowStageRows.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/230_ROLLBACK.sql" Link="230_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/231_MES_ComponentFlowStockDetail.sql" Link="231_MES_ComponentFlowStockDetail.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/231_ROLLBACK.sql" Link="231_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentFlowService.cs" Link="ComponentFlowService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormMesComponentControlTower.cs" Link="FormMesComponentControlTower.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />

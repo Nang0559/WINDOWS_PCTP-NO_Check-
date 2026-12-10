@@ -44,6 +44,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private DataTable _data = new DataTable();
         private DataRow _summary;
         private string _filterMode = "ACTIVE";
+        private string _stageError;   // lỗi tải dòng chặng 04–06 (vd chưa chạy migration 230/231); không được bị câu gợi ý ghi đè
 
         public FormMesComponentControlTower()
             : this(MesComponentFlowComposition.Create())
@@ -224,10 +225,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 _refreshStamp.Text = "Cập nhật: " + DateTime.Now.ToString("HH:mm:ss");
                 _status.Text = "Đang theo dõi " + _data.Rows.Count.ToString("N0") +
                     " dòng PO / LotNo trong phạm vi Site được cấp. Màn hình chỉ đọc.";
-                if (!string.IsNullOrEmpty(loaded.StageError))
-                    _status.Text += "  |  ⚠ Chưa tải được dòng yêu cầu / phiếu xuất / tồn không gắn PO (đã chạy migration 230 chưa?): " + loaded.StageError;
-                string stageHint = StageHintText();
-                if (stageHint.Length > 0) _status.Text = stageHint;
+                _stageError = loaded.StageError;
+                string notice = StatusNotice(StageHintText());
+                if (notice.Length > 0) _status.Text = _status.Text + (_stageError != null ? "  |  " : string.Empty) + notice;
             };
             _refreshTimer.Interval = 15000;
             _refreshTimer.Tick += (s, e) => StartLoad();
@@ -289,7 +289,8 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 { "RowNo", "STT", "56" }, { "PoLotKey", "Mã PO / LotNo", "250" }, { "PartText", "Tên linh kiện", "230" },
                 { "SiteCode", "Site", "90" }, { "LocationText", "Vị trí / Tuyến", "170" }, { "StageText", "Công đoạn di chuyển", "170" },
-                { "Qty", "Số lượng", "100" }, { "UnitCode", "Đơn vị", "70" }, { "TransactionDate", "Ngày giao dịch", "120" },
+                { "Qty", "Số lượng", "100" }, { "PartOnHandQty", "Tồn PART", "90" }, { "WipOnHandQty", "Tồn WIP", "90" },
+                { "UnitCode", "Đơn vị", "70" }, { "TransactionDate", "Ngày giao dịch", "120" },
                 { "MaterialStatus", "Trạng thái vật tư", "170" }, { "WarningText", "Cảnh báo / Điểm nghẽn", "250" },
                 { "StatusText", "Trạng thái", "120" }
             };
@@ -309,6 +310,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 qty.DisplayFormat.FormatString = "n0";
                 qty.SummaryItem.SummaryType = SummaryItemType.Sum;
                 qty.SummaryItem.DisplayFormat = "{0:n0}";
+            }
+            foreach (string stockColumn in new[] { "PartOnHandQty", "WipOnHandQty" })
+            {
+                var stock = view.Columns[stockColumn];
+                if (stock == null) continue;
+                stock.DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+                stock.DisplayFormat.FormatString = "n0";
             }
             var date = view.Columns["TransactionDate"];
             if (date != null)
@@ -368,8 +376,17 @@ namespace PCTP.Modules.MesPlanning.UI
             if (selected >= 0 && selected < StageKeys.Length) parts.Add("[FlowStage] = '" + StageKeys[selected] + "'");
             _grid.View.ActiveFilterString = string.Join(" AND ", parts);
             UpdateFilterChip();
-            string hint = StageHintText();
-            if (hint.Length > 0) _status.Text = hint;
+            string notice = StatusNotice(StageHintText());
+            if (notice.Length > 0) _status.Text = notice;
+        }
+
+        /// <summary>Lỗi tải dòng chặng 04–06 (nếu có) luôn đứng trước câu gợi ý của chặng đang chọn.</summary>
+        private string StatusNotice(string stageHint)
+        {
+            string error = string.IsNullOrEmpty(_stageError) ? string.Empty :
+                "⚠ Chưa tải được dòng yêu cầu / phiếu xuất / tồn (đã chạy migration 230 và 231 chưa?): " + _stageError;
+            if (error.Length == 0) return stageHint ?? string.Empty;
+            return string.IsNullOrEmpty(stageHint) ? error : error + "  |  " + stageHint;
         }
 
         /// <summary>
@@ -397,7 +414,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 return head + "Số liệu toàn Site cho chặng này cũng đang bằng 0 trong " + range + ".";
 
             return head + "Thẻ đếm theo toàn Site (" + Compact(count) + "), còn lưới chỉ liệt kê dòng PO / LotNo có PO trong " + range +
-                ". Nếu thẻ có số mà lưới vẫn trống, kiểm tra đã chạy migration 230 chưa và bộ lọc 'Dòng chảy Đang hoạt động & Cảnh báo'.";
+                ". Nếu thẻ có số mà lưới vẫn trống, kiểm tra đã chạy migration 230 / 231 chưa và bộ lọc 'Dòng chảy Đang hoạt động & Cảnh báo'.";
         }
 
         private void UpdateFilterChip()
