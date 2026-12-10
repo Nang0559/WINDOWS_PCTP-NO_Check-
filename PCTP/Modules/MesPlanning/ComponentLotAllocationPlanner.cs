@@ -27,6 +27,7 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Phần của LOT đang giữ cho tem ghép FVNG còn mở (migration 235). Không được lấy lẻ, nhưng FIFO của CSDL vẫn tính nó là tồn khả dụng.</summary>
         public decimal LotHeldQty;
         public bool CanSplit;
+        /// <summary>Chỉ để thông tin (mã có bật EnforceFifo hay không). Ghép LOT TỰ ĐỘNG luôn theo FIFO, không phụ thuộc cờ này (giống ghép LOT khi giao thành phẩm).</summary>
         public bool EnforceFifo = true;
     }
 
@@ -56,6 +57,23 @@ namespace PCTP.Modules.MesPlanning
         public string LotChain
         {
             get { return ComponentLotAllocationPlanner.BuildLotChain(Picks.Select(x => new KeyValuePair<string, decimal>(x.LotNo, x.Qty))); }
+        }
+    }
+
+    /// <summary>
+    /// FIFO khi XUẤT / CẬP NHẬT KHO linh kiện: chỉ buộc với mã được thiết lập EnforceFifo = 1 (màn "Cấu hình FIFO"),
+    /// giống giao thành phẩm. Mã chưa có cấu hình không bị buộc. (Ghép LOT TỰ ĐỘNG vẫn luôn theo FIFO, xem ComponentLotAllocationPlanner.)
+    /// </summary>
+    public static class ComponentFifoPolicy
+    {
+        /// <param name="columnPresent">CSDL có trả cột EnforceFifo (từ migration 232).</param>
+        /// <param name="flags">Giá trị EnforceFifo của các dòng ứng viên (null = chưa cấu hình).</param>
+        public static bool IsEnforced(bool columnPresent, IEnumerable<bool?> flags)
+        {
+            // CSDL cũ (trước 232) không có cột: SQL vẫn luôn chặn FIFO nên giữ quy tắc cũ.
+            if (!columnPresent) return true;
+            if (flags == null) return false;
+            return flags.Any(f => f.HasValue && f.Value);
         }
     }
 
@@ -107,7 +125,7 @@ namespace PCTP.Modules.MesPlanning
 
                     // FIFO bắt buộc: sang LOT mới khi LOT trước còn tồn chưa lấy được thì CSDL sẽ chặn lúc xuất => dừng và báo rõ.
                     decimal older;
-                    if (carton.EnforceFifo && previous != null && previous.MaterialLotId != carton.MaterialLotId &&
+                    if (previous != null && previous.MaterialLotId != carton.MaterialLotId &&
                         lotGross.TryGetValue(previous.MaterialLotId, out older) && older > 0M)
                     {
                         decimal heldOlder = Math.Max(0M, previous.LotHeldQty);

@@ -80,8 +80,34 @@ namespace PCTP.QC.Tests
             Assert.Equal("LOT1-600", blocked.LotChain);
             Assert.Contains("FIFO", blocked.Warning);
 
+            // Ghép tự động LUÔN theo FIFO: mã chưa/không bật EnforceFifo cũng không được nhảy qua LOT cũ còn tồn.
             foreach (var c in cartons) c.EnforceFifo = false;
-            Assert.Equal("LOT1-600,LOT2-400", ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 1000) }, cartons).Single().LotChain);
+            var stillBlocked = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 1000) }, cartons).Single();
+            Assert.Equal("LOT1-600", stillBlocked.LotChain);
+            Assert.Contains("FIFO", stillBlocked.Warning);
+        }
+
+        [Fact]
+        public void Fifo_is_enforced_when_issuing_only_for_parts_configured_with_enforce_fifo()
+        {
+            Assert.True(ComponentFifoPolicy.IsEnforced(false, null));                                  // CSDL cũ: SQL luôn chặn
+            Assert.False(ComponentFifoPolicy.IsEnforced(true, new bool?[0]));                          // không có thùng ứng viên
+            Assert.False(ComponentFifoPolicy.IsEnforced(true, new bool?[] { null, null }));            // chưa cấu hình => không buộc
+            Assert.False(ComponentFifoPolicy.IsEnforced(true, new bool?[] { false }));                 // cấu hình tắt
+            Assert.True(ComponentFifoPolicy.IsEnforced(true, new bool?[] { true, true }));             // cấu hình bật
+        }
+
+        [Fact]
+        public void Migration_236_enforces_fifo_only_for_configured_parts_in_every_issue_path()
+        {
+            string sql = Read("236_MES_ComponentFifoOnlyConfigured.sql");
+            Assert.Contains("AND EXISTS(SELECT 1 FROM dbo.FVN_ItemFifoConfig fc WHERE fc.SiteCode=@SiteCode AND fc.PartNo=@PartNo AND fc.EnforceFifo=1)", sql);   // PostHandlingUnit
+            Assert.Contains("AND EXISTS(SELECT 1 FROM dbo.FVN_ItemFifoConfig fc WHERE fc.SiteCode=@Site AND fc.PartNo=@PartNo AND fc.EnforceFifo=1)", sql);         // 196 PostCarton
+            Assert.Contains("ISNULL(fc.EnforceFifo,0) AS EnforceFifo", sql);                       // chưa cấu hình = không buộc
+            Assert.DoesNotContain("ISNULL(fc.EnforceFifo,1)", sql);
+            Assert.DoesNotContain("INSERT MES.FVN_InventoryBalance", sql);
+            Assert.Contains("MigrationVersion = '235'", sql);
+            Assert.Contains("MigrationVersion = '236'", Read("236_ROLLBACK.sql"));
         }
 
         [Fact]

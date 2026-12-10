@@ -444,8 +444,11 @@ namespace PCTP.Modules.MesPlanning.UI
             if (lines.Count == 0) return null;
             DataTable candidates = _service.GetHandlingUnitIssueCandidates(_site, Txt(lines[0], "PARTNO"));
             if (candidates == null) return null;
-            bool enforce = !candidates.Columns.Contains("EnforceFifo") ||
-                !candidates.Rows.Cast<DataRow>().Any(r => r["EnforceFifo"] != DBNull.Value && !Convert.ToBoolean(r["EnforceFifo"]));
+            // Chỉ mã được thiết lập EnforceFifo = 1 mới buộc FIFO (cùng quy tắc quét xuất / giao thành phẩm).
+            bool present = candidates.Columns.Contains("EnforceFifo");
+            bool enforce = ComponentFifoPolicy.IsEnforced(present, present
+                ? candidates.Rows.Cast<DataRow>().Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
+                : null);
             if (!enforce) return null;
             List<ComponentTemRef> ordered = candidates.Rows.Cast<DataRow>().Select(r => new ComponentTemRef
             {

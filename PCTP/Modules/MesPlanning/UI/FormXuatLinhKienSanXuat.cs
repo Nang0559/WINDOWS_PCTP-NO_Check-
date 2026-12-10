@@ -1221,9 +1221,11 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static bool EnforcesFifo(DataTable candidates)
         {
-            // Chưa chạy migration 232 (không có cột) = giữ quy tắc cũ: bắt buộc FIFO.
-            if (candidates == null || !candidates.Columns.Contains("EnforceFifo")) return true;
-            return !candidates.Rows.Cast<DataRow>().Any(r => r["EnforceFifo"] != DBNull.Value && !Convert.ToBoolean(r["EnforceFifo"]));
+            // Chỉ mã được thiết lập EnforceFifo = 1 (Cấu hình FIFO) mới buộc FIFO khi xuất; mã chưa cấu hình thì không.
+            bool present = candidates != null && candidates.Columns.Contains("EnforceFifo");
+            return ComponentFifoPolicy.IsEnforced(present, present
+                ? candidates.Rows.Cast<DataRow>().Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
+                : null);
         }
 
         private string UnscannedPlanNote()
