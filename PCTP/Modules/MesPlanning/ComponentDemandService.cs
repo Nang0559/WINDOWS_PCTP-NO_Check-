@@ -63,6 +63,67 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("Danh sách QR / lý do ghép thùng không hợp lệ.");
             return _repo.MergeHandlingUnits(site.Trim(),sourceQrs,reason.Trim(),user.Trim(),idempotencyKey.Trim());
         }
+        // ---------------- migration 233: tách tem 2/3, ghép LOT thủ công ----------------
+        public DataTable GetHandlingUnitLabels(string site,System.Collections.Generic.IList<string> qrPayloads)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||qrPayloads==null||qrPayloads.Count==0)
+                throw new ArgumentException("Site và danh sách QR thùng là bắt buộc.");
+            var list=qrPayloads.Select(x=>(x??string.Empty).Trim()).Where(x=>x.Length>0).ToList();
+            if(list.Count==0||list.Any(x=>x.Length>120||x.IndexOf(';')>=0))
+                throw new ArgumentException("QR thùng trống, quá 120 ký tự hoặc chứa ';'.");
+            return _repo.GetHandlingUnitLabels(site.Trim(),string.Join(";",list));
+        }
+        public DataTable SplitHandlingUnitMulti(string site,string sourceQr,System.Collections.Generic.IList<decimal> parts,string reason,string user,string idempotencyKey)
+        {
+            user=AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(sourceQr)||sourceQr.Length>120||
+               !WarehouseVoucherRules.IsHandlingUnitQr(sourceQr)||string.IsNullOrWhiteSpace(reason)||
+               string.IsNullOrWhiteSpace(user)||string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Trim().Length>170)
+                throw new ArgumentException("Thông tin tách tem chưa đầy đủ hoặc không hợp lệ.");
+            if(parts==null||parts.Count<ComponentTemSplitCombineRules.MinSplitParts||parts.Count>ComponentTemSplitCombineRules.MaxSplitParts||parts.Any(x=>x<=0M))
+                throw new ArgumentException("Tách tem phải chia thành "+ComponentTemSplitCombineRules.MinSplitParts+" đến "+
+                    ComponentTemSplitCombineRules.MaxSplitParts+" phần, mỗi phần lớn hơn 0.");
+            return _repo.SplitHandlingUnitMulti(site.Trim(),sourceQr.Trim(),ComponentTemSplitCombineRules.BuildSplitQuantityList(parts),
+                reason.Trim(),user.Trim(),idempotencyKey.Trim());
+        }
+        public DataTable CreateLotCombine(string site,System.Collections.Generic.IList<System.Collections.Generic.KeyValuePair<string,decimal>> lines,string user,string idempotencyKey)
+        {
+            user=AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||lines==null||string.IsNullOrWhiteSpace(user)||
+               string.IsNullOrWhiteSpace(idempotencyKey)||idempotencyKey.Trim().Length>180)
+                throw new ArgumentException("Thông tin tem ghép LOT chưa đầy đủ hoặc không hợp lệ.");
+            if(lines.Count<ComponentTemSplitCombineRules.MinCombineLots||lines.Count>ComponentTemSplitCombineRules.MaxCombineLots)
+                throw new ArgumentException("Tem ghép LOT phải có từ "+ComponentTemSplitCombineRules.MinCombineLots+" đến "+
+                    ComponentTemSplitCombineRules.MaxCombineLots+" thùng.");
+            if(lines.Any(l=>!WarehouseVoucherRules.IsHandlingUnitQr((l.Key??string.Empty).Trim())))
+                throw new ArgumentException("Chỉ ghép được QR thùng ("+WarehouseVoucherRules.QrFormatHint+").");
+            return _repo.CreateLotCombine(site.Trim(),ComponentTemSplitCombineRules.BuildCombineLineList(lines),user.Trim(),idempotencyKey.Trim());
+        }
+        public DataTable GetLotCombine(string site,string combineQr)
+        {
+            AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)) throw new ArgumentException("Site là bắt buộc.");
+            return _repo.GetLotCombine(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr));
+        }
+        public DataTable VoidLotCombine(string site,string combineQr,string reason,string user)
+        {
+            user=AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(reason)||string.IsNullOrWhiteSpace(user))
+                throw new ArgumentException("Site, lý do hủy và người thao tác là bắt buộc.");
+            return _repo.VoidLotCombine(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr),reason.Trim(),user.Trim());
+        }
+        public void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user)
+        {
+            user=AuthorizationGuard.ActorCode;
+            AuthorizationGuard.DemandActionAndScope("MES.COMPONENT_ISSUE","CONFIRM","SITE",site,site);
+            if(string.IsNullOrWhiteSpace(site)||string.IsNullOrWhiteSpace(issueNo)||string.IsNullOrWhiteSpace(user))
+                throw new ArgumentException("Site, số phiếu xuất và người thao tác là bắt buộc.");
+            _repo.MarkLotCombineIssued(site.Trim(),ComponentTemSplitCombineRules.NormalizeCombineQr(combineQr),issueNo.Trim(),user.Trim());
+        }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
             AuthorizationGuard.DemandScope("MES.COMPONENT_ISSUE","SITE",site,site);

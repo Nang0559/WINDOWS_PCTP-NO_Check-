@@ -79,8 +79,13 @@ namespace PCTP.Modules.MesPlanning.UI
             var open = new SimpleButton();
             FvnConsoleScreen.StyleButton(open, "XUẤT LINH KIỆN", 170, (s, e) => OpenIssueScreen(),
                 UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "VIEW"));
+            bool canConfirmIssue = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
+            var manualCombine = new SimpleButton();
+            FvnConsoleScreen.StyleButton(manualCombine, "GHÉP LOT THỦ CÔNG", 170, (s, e) => OpenManualCombine(), canConfirmIssue);
+            var splitTem = new SimpleButton();
+            FvnConsoleScreen.StyleButton(splitTem, "TÁCH TEM", 110, (s, e) => OpenSplitTem(), canConfirmIssue);
             var filter = FvnConsoleScreen.CreateFilterCard(
-                FvnConsoleScreen.Caption("Site"), _site, reload, reconcile, board, open);
+                FvnConsoleScreen.Caption("Site"), _site, reload, reconcile, board, open, manualCombine, splitTem);
 
             ConfigureGrid(_plans, _planView);
             ConfigureGrid(_demands, _demandView);
@@ -229,6 +234,33 @@ namespace PCTP.Modules.MesPlanning.UI
                 using (var form = new FormXuatLinhKienSanXuat(_service, _requests, ComponentIssueRequestInfo.FromRow(plan)))
                     form.ShowDialog(this);
                 LoadPlans(requestId);   // đã xuất / còn phải cấp của phiếu có thể đã đổi
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        /// <summary>Ghép LOT thủ công theo Site (mọi mã linh kiện); tem FVNG|id quét ở màn hình Xuất linh kiện sản xuất.</summary>
+        private void OpenManualCombine()
+        {
+            try
+            {
+                string site = _site.SiteCode;
+                if (string.IsNullOrWhiteSpace(site)) throw new InvalidOperationException("Chọn Site.");
+                AuthorizationGuard.Demand("MES.COMPONENT_ISSUE", "VIEW");
+                using (var form = new FormGhepLotLinhKienThuCong(_service, site))
+                    form.ShowDialog(this);
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        private void OpenSplitTem()
+        {
+            try
+            {
+                string site = _site.SiteCode;
+                if (string.IsNullOrWhiteSpace(site)) throw new InvalidOperationException("Chọn Site.");
+                AuthorizationGuard.Demand("MES.COMPONENT_ISSUE", "VIEW");
+                using (var form = new FormTachTemLinhKien(_service, site))
+                    form.ShowDialog(this);
             }
             catch (Exception ex) { ShowError(ex); }
         }

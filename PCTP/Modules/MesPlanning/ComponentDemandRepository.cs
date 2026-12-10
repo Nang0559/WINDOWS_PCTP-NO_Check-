@@ -165,6 +165,78 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 WHEN 'WIP' THEN 1 ELSE 2 END,b.Loca
                 var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
             }
         }
+        // ---------------- migration 233 ----------------
+        private DataTable Fill(string proc,Action<SqlParameterCollection> bind,int timeout=60)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand(proc,cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=timeout;
+                bind(cmd.Parameters);
+                var dt=new DataTable(); using(var da=new SqlDataAdapter(cmd)) da.Fill(dt); return dt;
+            }
+        }
+        public DataTable GetHandlingUnitLabels(string site,string qrList)
+        {
+            return Fill("MES.usp_FVN_ComponentHU_LabelData",p=>
+            {
+                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                p.Add("@QrList",SqlDbType.NVarChar,-1).Value=qrList;
+            });
+        }
+        public DataTable SplitHandlingUnitMulti(string site,string sourceQr,string quantityList,string reason,string user,string idempotencyKey)
+        {
+            return Fill("MES.usp_FVN_ComponentHU_SplitMulti",p=>
+            {
+                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                p.Add("@SourceQrPayload",SqlDbType.NVarChar,120).Value=sourceQr;
+                p.Add("@QuantityList",SqlDbType.NVarChar,400).Value=quantityList;
+                p.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
+                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+                p.Add("@IdempotencyKey",SqlDbType.NVarChar,170).Value=idempotencyKey;
+            },120);
+        }
+        public DataTable CreateLotCombine(string site,string lineList,string user,string idempotencyKey)
+        {
+            return Fill("MES.usp_FVN_ComponentLotCombine_Create",p=>
+            {
+                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                p.Add("@LineList",SqlDbType.NVarChar,-1).Value=lineList;
+                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+                p.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=idempotencyKey;
+            },90);
+        }
+        public DataTable GetLotCombine(string site,string combineQr)
+        {
+            return Fill("MES.usp_FVN_ComponentLotCombine_Get",p=>
+            {
+                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                p.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
+            });
+        }
+        public DataTable VoidLotCombine(string site,string combineQr,string reason,string user)
+        {
+            return Fill("MES.usp_FVN_ComponentLotCombine_Void",p=>
+            {
+                p.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                p.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
+                p.Add("@Reason",SqlDbType.NVarChar,400).Value=reason;
+                p.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+            });
+        }
+        public void MarkLotCombineIssued(string site,string combineQr,string issueNo,string user)
+        {
+            using(var cn=new SqlConnection(_cs))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentLotCombine_MarkIssued",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure; cmd.CommandTimeout=60;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=site;
+                cmd.Parameters.Add("@CombineQrPayload",SqlDbType.NVarChar,40).Value=combineQr;
+                cmd.Parameters.Add("@IssueNo",SqlDbType.NVarChar,80).Value=issueNo;
+                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=user;
+                cn.Open(); cmd.ExecuteNonQuery();
+            }
+        }
         public DataTable PrintHandoverSlip(string site,string issueNo)
         {
             using(var cn=new SqlConnection(_cs))

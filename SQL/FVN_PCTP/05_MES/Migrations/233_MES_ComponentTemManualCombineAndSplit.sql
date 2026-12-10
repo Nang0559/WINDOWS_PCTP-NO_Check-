@@ -470,6 +470,10 @@ BEGIN
 
         DECLARE @Prefix nvarchar(140) = N'FVN1|' + @LotNo + N'|';
         IF LEN(@Prefix) + 10 > 120 THROW 61460, 'LOT quá dài để tạo QR tem FVN1.', 1;
+        -- Hai thùng khác nhau của cùng LOT tách đồng thời sẽ cùng tính MAX(TemNo)+1: khóa theo LOT khi cấp số tem.
+        DECLARE @TemLock int, @TemResource nvarchar(255) = LEFT(N'FVN_COMPONENT_TEMNO:' + @SiteCode + N'|' + @LotNo, 255);
+        EXEC @TemLock = sys.sp_getapplock @Resource = @TemResource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+        IF @TemLock < 0 THROW 61463, 'Không khóa được số tem của LOT, thử lại sau.', 1;
 
         INSERT @Out(Seq, LineRole, HandlingUnitId, SplitMergeId) VALUES(1, 'SOURCE', @HuId, NULL);
 
