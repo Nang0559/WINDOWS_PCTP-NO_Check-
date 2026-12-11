@@ -79,6 +79,8 @@ public class WarehouseRackAreaContractTests
         Assert.Contains("AssignWarehouseArea", form);
         Assert.Contains("new FormSlotMesLocation(_site)", form);   // per-Slot screen stays reachable as detail
         Assert.Contains("FormWarehouseIfsMap", form);
+        Assert.Contains("Summarize(ids, before, after, dlg.AreaCode)", form);   // the result of an assignment is always shown, never only a status line
+        Assert.Contains("XtraMessageBox.Show(this, sb.ToString(), caption, MessageBoxButtons.OK, failures.Count == 0", form);
         Assert.DoesNotContain("\"SlotId\"", form);
     }
 

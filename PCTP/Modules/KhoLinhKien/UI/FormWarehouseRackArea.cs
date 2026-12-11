@@ -26,6 +26,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _view;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 26 };
+        private DataTable _lastTable;
         private readonly CheckEdit _onlyPending = new CheckEdit { Text = "Chỉ Rack chưa sẵn sàng", Width = 170 };
 
         private static bool CanEdit
@@ -108,11 +109,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             return row != null && row.Table.Columns.Contains(column) && !row.IsNull(column) ? Convert.ToString(row[column]).Trim() : string.Empty;
         }
 
-        private void Reload()
+        private DataTable Reload()
         {
             try
             {
                 DataTable table = _repository.GetStatus(_site);
+                _lastTable = table;
                 table.Columns.Add("AreaText", typeof(string));
                 table.Columns.Add("StatusText", typeof(string));
                 table.Columns.Add("A0Text", typeof(string));
@@ -144,8 +146,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     : khos.Count + " Kho, " + khosReady.Count + " Kho đủ sẵn sàng" + (khosNotReady.Count > 0 ? ", " + khosNotReady.Count + " Kho còn Rack chưa sẵn sàng" : string.Empty)
                       + ". Vùng gán cho Kho; Rack / Slot kế thừa. Location IFS chọn ở \"Map Kho ↔ Location IFS…\".",
                     table.Rows.Count == 0);
+                return table;
             }
-            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); }
+            catch (Exception ex) { SetStatus("Không tải được: " + ex.GetBaseException().Message, true); return null; }
         }
 
         private static bool IsTrue(DataRow r, string column)
@@ -162,8 +165,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 case "WAREHOUSE_NO_AREA": return "Kho chưa gán vùng";
                 case "NO_RACK": return "Kho chưa có Rack";
                 case "SLOT_AREA_MISSING": return "Còn Slot chưa theo vùng của Kho - bấm \"Gán vùng cho Kho…\" để áp lại";
-                case "NO_IFS_MAP": return "Kho chưa map Kho IFS";
-                case "NO_WH_LOCATION": return "Kho chưa chọn Location IFS";
+                case "NO_IFS_MAP": return "Kho chưa map Kho IFS - dùng \"Map Kho ↔ Location IFS…\"";
+                case "NO_WH_LOCATION": return "Kho chưa chọn Location IFS - dùng \"Map Kho ↔ Location IFS…\" (gán vùng không thay được bước này)";
                 case "LOCATION_NOT_SYNCED": return "Location của Kho chưa xuống hết Slot - bấm \"Đồng bộ Location\"";
                 default: return Cell(r, "RackStatus");
             }
@@ -220,7 +223,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void AssignSelected()
         {
-            if (!CanEdit) return;
+            if (!CanEdit) { SetStatus("Bạn không có quyền " + SlotMesLocationRepository.FunctionCode + " / EDIT.", true); return; }
             DataRow focused;
             List<int> ids = SelectedWarehouseIds(out focused);
             if (ids.Count == 0) { SetStatus("Chưa chọn Kho nào.", true); return; }
@@ -229,10 +232,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 using (var dlg = new AssignDialog(ids.Count, Cell(focused, "WarehouseAreaCode")))
                 {
                     if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    Dictionary<int, KhoState> before = Snapshot(_lastTable);
                     var failures = new List<string>();
                     int done = _repository.AssignWarehouseArea(_site, ids, dlg.AreaCode, failures);
-                    Reload();
-                    Report("Gán vùng", "Đã gán vùng " + dlg.AreaCode + " cho " + done + " Kho (Rack và Slot theo Kho).", failures);
+                    DataTable after = Reload();
+                    Report("Gán vùng", "Đã gán vùng " + dlg.AreaCode + " cho " + done + " / " + ids.Count + " Kho.", failures,
+                           Summarize(ids, before, after, dlg.AreaCode));
                 }
             }
             catch (Exception ex) { Fail("Gán vùng", ex); }
@@ -240,7 +245,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void EnsureA0Selected()
         {
-            if (!CanEdit) return;
+            if (!CanEdit) { SetStatus("Bạn không có quyền " + SlotMesLocationRepository.FunctionCode + " / EDIT.", true); return; }
             DataRow focused;
             List<int> ids = SelectedWarehouseIds(out focused);
             if (ids.Count == 0) { SetStatus("Chưa chọn Kho nào.", true); return; }
@@ -256,7 +261,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void SyncSelected()
         {
-            if (!CanEdit) return;
+            if (!CanEdit) { SetStatus("Bạn không có quyền " + SlotMesLocationRepository.FunctionCode + " / EDIT.", true); return; }
             DataRow focused;
             List<int> ids = SelectedWarehouseIds(out focused);
             if (ids.Count == 0) { SetStatus("Chưa chọn Kho nào.", true); return; }
@@ -292,11 +297,81 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void Report(string caption, string success, List<string> failures)
         {
-            if (failures.Count == 0) { SetStatus(success, false); return; }
-            SetStatus(success + " Lỗi " + failures.Count + " Kho.", true);
+            Report(caption, success, failures, null);
+        }
+
+        /// <summary>Luôn hiện hộp thoại kết quả (không chỉ dòng trạng thái nhỏ ở đáy form) để việc gán không bao giờ "im lặng".</summary>
+        private void Report(string caption, string success, List<string> failures, string detail)
+        {
             var sb = new StringBuilder();
-            foreach (string f in failures) sb.AppendLine(f);
-            XtraMessageBox.Show(this, sb.ToString(), caption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            sb.AppendLine(success);
+            if (!string.IsNullOrEmpty(detail)) { sb.AppendLine(); sb.AppendLine(detail); }
+            if (failures.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Lỗi " + failures.Count + " Kho:");
+                foreach (string f in failures) sb.AppendLine(f);
+            }
+            SetStatus(failures.Count == 0 ? success : success + " Lỗi " + failures.Count + " Kho.", failures.Count > 0);
+            XtraMessageBox.Show(this, sb.ToString(), caption, MessageBoxButtons.OK, failures.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+
+        private sealed class KhoState
+        {
+            public string Name;
+            public string Area;
+            public int Racks;
+            public bool HasA0;
+            public bool NeedsIfsLocation;
+        }
+
+        private static Dictionary<int, KhoState> Snapshot(DataTable table)
+        {
+            var map = new Dictionary<int, KhoState>();
+            if (table == null) return map;
+            foreach (DataRow r in table.Rows)
+            {
+                if (r.IsNull("WarehouseId")) continue;
+                int id = Convert.ToInt32(r["WarehouseId"]);
+                KhoState k;
+                if (!map.TryGetValue(id, out k)) { k = new KhoState { Name = Cell(r, "WarehouseName"), Area = Cell(r, "WarehouseAreaCode") }; map[id] = k; }
+                if (!r.IsNull("RackId")) { k.Racks++; if (IsTrue(r, "IsA0Rack")) k.HasA0 = true; }
+                string st = Cell(r, "RackStatus");
+                if (st == "NO_IFS_MAP" || st == "NO_WH_LOCATION") k.NeedsIfsLocation = true;
+            }
+            return map;
+        }
+
+        /// <summary>Mỗi Kho một dòng: vùng trước → sau, số Rack, rack A0, và còn thiếu Location IFS hay không.</summary>
+        private static string Summarize(List<int> ids, Dictionary<int, KhoState> before, DataTable afterTable, string area)
+        {
+            Dictionary<int, KhoState> after = Snapshot(afterTable);
+            var sb = new StringBuilder();
+            bool needLocation = false;
+            foreach (int id in ids)
+            {
+                KhoState b, a;
+                before.TryGetValue(id, out b); after.TryGetValue(id, out a);
+                string name = a != null ? a.Name : (b != null ? b.Name : "Kho " + id);
+                string oldArea = b == null || b.Area.Length == 0 ? "(chưa gán)" : b.Area;
+                string newArea = a == null || a.Area.Length == 0 ? "(chưa gán)" : a.Area;
+                if (oldArea == newArea)
+                    sb.Append("• " + name + ": đã thuộc vùng " + newArea + ", vùng không đổi");
+                else
+                    sb.Append("• " + name + ": " + oldArea + " → " + newArea);
+                if (a != null)
+                {
+                    sb.Append("; " + a.Racks + " Rack" + (a.HasA0 && (b == null || !b.HasA0) ? " (đã tạo rack ảo A0)" : string.Empty));
+                    if (a.NeedsIfsLocation) needLocation = true;
+                }
+                sb.AppendLine();
+            }
+            if (needLocation)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Một số Kho vẫn \"chưa sẵn sàng\" vì chưa map Kho IFS / Location IFS. Đó là bước riêng: bấm \"Map Kho ↔ Location IFS…\" (gán vùng không thay được bước này).");
+            }
+            return sb.ToString();
         }
 
         private void Fail(string caption, Exception ex)
