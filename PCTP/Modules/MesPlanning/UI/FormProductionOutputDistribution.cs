@@ -402,7 +402,7 @@ ORDER BY l.LineNo;", cn))
                 Margins = new DXMargins(18F, 18F, 12F, 12F);
                 Bands.Add(new TopMarginBand { HeightF = 10F });
 
-                var voucherGroup = new GroupHeaderBand { HeightF = 170F, Level = 1, RepeatEveryPage = true };
+                var voucherGroup = new GroupHeaderBand { HeightF = 190F, Level = 1, RepeatEveryPage = true };
                 voucherGroup.GroupFields.Add(new GroupField("VoucherId"));
                 Bands.Add(voucherGroup);
 
@@ -410,7 +410,7 @@ ORDER BY l.LineNo;", cn))
                 palletGroup.GroupFields.Add(new GroupField("PalletId"));
                 Bands.Add(palletGroup);
 
-                var detail = new DetailBand { HeightF = 190F };
+                var detail = new DetailBand { HeightF = 215F };
                 Bands.Add(detail);
                 Bands.Add(new BottomMarginBand { HeightF = 10F });
 
@@ -418,8 +418,9 @@ ORDER BY l.LineNo;", cn))
                 AddText(voucherGroup, "Phiếu: ", 18, 34, 370, 24, 10, true, "VoucherNo");
                 AddText(voucherGroup, "Khách hàng: ", 18, 60, 370, 22, 9, false, "CustomerName");
                 AddText(voucherGroup, "Sales Part / Part: ", 18, 83, 370, 22, 9, true, "CatalogNo");
-                AddText(voucherGroup, "Kho nhận: ", 18, 106, 370, 22, 9, true, "DestinationLocation");
-                AddText(voucherGroup, "Tổng số lượng: ", 18, 129, 370, 22, 9, true, "VoucherQty");
+                AddText(voucherGroup, "Mã khách: ", 18, 106, 370, 22, 9, false, "CustomerPartNo");
+                AddText(voucherGroup, "Kho nhận: ", 18, 129, 370, 22, 9, true, "DestinationLocation");
+                AddText(voucherGroup, "Tổng số lượng: ", 18, 152, 370, 22, 9, true, "VoucherQty");
                 AddQr(voucherGroup, "VoucherQrPayload", 410, 18, "QR PHIẾU", 120);
 
                 AddText(palletGroup, "PALLET: ", 18, 4, 370, 24, 11, true, "PalletNo");
@@ -435,6 +436,7 @@ ORDER BY l.LineNo;", cn))
                 AddText(detail, "Khách hàng: ", 18, 127, 370, 22, 9, false, "CustomerName");
                 AddText(detail, "Kho nhận: ", 18, 151, 370, 22, 9, false, "DestinationLocation");
                 AddText(detail, "Sales Part: ", 18, 175, 370, 22, 9, false, "CatalogNo");
+                AddText(detail, "Mã khách: ", 18, 199, 370, 22, 9, false, "CustomerPartNo");
                 AddQr(detail, "CartonQrPayload", 410, 4, "QR THÙNG", 120);
             }
 
