@@ -32,7 +32,9 @@ namespace PCTP.QC.Tests
             string sql = Source("250_production_output_distribution.sql");
             Assert.Contains("IFS.FVN_SalesPartCrossReference", sql);
             Assert.Contains("s.InventoryPartNo=@Part", sql);
+            Assert.Contains("MES.usp_FVN_ProductionOutputDestinationRule_Save", sql);
             Assert.Contains("RuleCount<>1", sql);
+            Assert.Contains("overlapping active destination rule already exists", sql);
             Assert.Contains("THROW 58267", sql);
             Assert.Contains("THROW 58268", sql);
             Assert.Contains("a.AreaCode='FG'", sql);
