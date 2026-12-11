@@ -13,7 +13,7 @@ namespace PCTP.Modules.MesPlanning
 {
     /// <summary>
     /// Posts a production output receipt directly through the canonical MES ledger repository.
-    /// It intentionally does not use StockMovementService's legacy SlotLot detail adapter.
+    /// It intentionally avoids the legacy slot-detail adapter.
     /// Claim, InventoryTransaction MOVE, receipt completion and IFS outbox trigger share one UnitOfWork.
     /// </summary>
     public sealed class ProductionOutputReceivingService : IDisposable
