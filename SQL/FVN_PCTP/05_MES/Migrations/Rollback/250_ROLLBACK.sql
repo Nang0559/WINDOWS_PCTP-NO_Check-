@@ -29,6 +29,8 @@ BEGIN TRY
         DROP VIEW MES.vw_FVN_ProductionOutputDistribution;
     IF OBJECT_ID(N'MES.usp_FVN_ProductionOutputDistribution_Save',N'P') IS NOT NULL
         DROP PROCEDURE MES.usp_FVN_ProductionOutputDistribution_Save;
+    IF OBJECT_ID(N'MES.usp_FVN_ProductionOutputDestinationRule_Save',N'P') IS NOT NULL
+        DROP PROCEDURE MES.usp_FVN_ProductionOutputDestinationRule_Save;
     IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_DestinationCandidates',N'P') IS NOT NULL
         DROP PROCEDURE MES.usp_FVN_ProductionOutput_DestinationCandidates;
     IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_CustomerCandidates',N'P') IS NOT NULL
