@@ -726,6 +726,16 @@ namespace PCTP.Modules.MesPlanning.UI
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
+            var reopenDistribution = new SimpleButton
+            {
+                Text = "PHÂN CHIA / IN LẠI",
+                Width = 170,
+                Height = 30,
+                Enabled = Can("VIEW")
+            };
+            reopenDistribution.ToolTip = "Mở lại lần hoàn thành công đoạn cuối đang chọn; nạp phân chia đã lưu và tạo/in lại phiếu mà không sinh trùng.";
+            reopenDistribution.Click += (s, e) => OpenLatestOutputDistribution();
+            bComplete.Controls.Add(reopenDistribution);
             var bPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
             bPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             bPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -1450,6 +1460,28 @@ namespace PCTP.Modules.MesPlanning.UI
                 RefreshOrderState();
                 LoadWorklist();
                 return message;
+            });
+        }
+
+        private void OpenLatestOutputDistribution()
+        {
+            Run(() =>
+            {
+                long productionLotId = LongValue(_operationLotId, "ProductionLotId");
+                DataTable executions = _service.GetLatestFinalOutputExecution(productionLotId);
+                if (executions == null || executions.Rows.Count == 0)
+                    throw new InvalidOperationException("LOT này chưa có lần hoàn thành công đoạn cuối của thành phẩm.");
+
+                DataRow row = executions.Rows[0];
+                long executionId = Convert.ToInt64(row["OperationExecutionId"]);
+                decimal goodQty = Convert.ToDecimal(row["GoodQty"]);
+                using (var distribution = new FormProductionOutputDistribution(
+                    _service, executionId, productionLotId, goodQty, Environment.UserName))
+                {
+                    distribution.ShowDialog(this);
+                }
+                return "Đã mở lại phân chia của lần hoàn thành #" + executionId.ToString(CultureInfo.InvariantCulture) +
+                    ". Nếu đã lưu, dữ liệu cũ được khóa và thao tác IN LẠI dùng cùng package idempotency key.";
             });
         }
 
