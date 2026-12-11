@@ -342,19 +342,21 @@ BEGIN
     CREATE TABLE #Input
     (
         LineNo int NOT NULL PRIMARY KEY,
+        DestinationRuleId bigint NOT NULL,
         CustomerNo nvarchar(30) NULL,
         CatalogNo nvarchar(100) NULL,
         CustomerPartNo nvarchar(100) NULL,
         Qty decimal(19,6) NOT NULL
     );
 
-    INSERT #Input(LineNo, CustomerNo, CatalogNo, CustomerPartNo, Qty)
-    SELECT LineNo, NULLIF(LTRIM(RTRIM(CustomerNo)),N''),
+    INSERT #Input(LineNo, DestinationRuleId, CustomerNo, CatalogNo, CustomerPartNo, Qty)
+    SELECT LineNo, DestinationRuleId, NULLIF(LTRIM(RTRIM(CustomerNo)),N''),
            NULLIF(LTRIM(RTRIM(CatalogNo)),N''), NULLIF(LTRIM(RTRIM(CustomerPartNo)),N''), Qty
     FROM OPENJSON(@LinesJson)
     WITH
     (
         LineNo int '$.lineNo',
+        DestinationRuleId bigint '$.destinationRuleId',
         CustomerNo nvarchar(30) '$.customerNo',
         CatalogNo nvarchar(100) '$.catalogNo',
         CustomerPartNo nvarchar(100) '$.customerPartNo',
@@ -363,8 +365,10 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM #Input)
         THROW 58260, 'At least one distribution line is required; unallocated GoodQty remains WIP.', 1;
-    IF EXISTS (SELECT 1 FROM #Input WHERE LineNo <= 0 OR Qty <= 0)
+    IF EXISTS (SELECT 1 FROM #Input WHERE LineNo <= 0 OR DestinationRuleId <= 0 OR Qty <= 0)
         THROW 58261, 'Each allocation line requires a positive line number and quantity.', 1;
+    IF EXISTS (SELECT 1 FROM #Input WHERE CustomerNo IS NOT NULL AND (CatalogNo IS NULL OR CustomerPartNo IS NULL))
+        THROW 58262, 'Customer allocation requires an exact CatalogNo and CustomerPartNo CrossReference.', 1;
     IF EXISTS (SELECT 1 FROM #Input WHERE CustomerNo IS NULL AND (CatalogNo IS NOT NULL OR CustomerPartNo IS NOT NULL))
         THROW 58262, 'CatalogNo/CustomerPartNo cannot be supplied without CustomerNo.', 1;
 
@@ -409,8 +413,7 @@ BEGIN
                     ON x.SiteCode=s.SiteCode AND x.CatalogNo=s.CatalogNo
                   WHERE s.SiteCode=@Site AND s.InventoryPartNo=@Part
                     AND s.CatalogNo=i.CatalogNo
-                    AND x.CustomerNo=i.CustomerNo
-                    AND (i.CustomerPartNo IS NULL OR x.CustomerPartNo=i.CustomerPartNo)
+                    AND x.CustomerNo=i.CustomerNo AND x.CustomerPartNo=i.CustomerPartNo
                     AND s.IsPresentInIfs=1 AND x.IsPresentInIfs=1
               )
         )
@@ -431,8 +434,7 @@ BEGIN
         );
 
         INSERT #Resolved(LineNo,CustomerNo,CatalogNo,CustomerPartNo,Qty,RuleCount,RuleId,DestinationSlotId,QtyPerCarton,QtyPerPallet)
-        SELECT i.LineNo, i.CustomerNo, i.CatalogNo,
-               CASE WHEN i.CustomerNo IS NULL THEN NULL ELSE x.CustomerPartNo END,
+        SELECT i.LineNo, i.CustomerNo, i.CatalogNo,i.CustomerPartNo,
                i.Qty, rr.RuleCount, rr.RuleId, rr.DestinationSlotId,
                COALESCE(rr.QtyPerCarton, ps.QtyPerCarton),
                COALESCE(rr.QtyPerPallet, ps.QtyPerPallet)
@@ -443,19 +445,12 @@ BEGIN
                    MIN(r.DestinationSlotId) AS DestinationSlotId,
                    MIN(r.QtyPerCarton) AS QtyPerCarton, MIN(r.QtyPerPallet) AS QtyPerPallet
             FROM MES.FVN_ProductionOutputDestinationRule r
-            WHERE r.SiteCode=@Site AND r.PartNo=@Part
+            WHERE r.SiteCode=@Site AND r.PartNo=@Part AND r.RuleId=i.DestinationRuleId
               AND ((r.CustomerNo=i.CustomerNo) OR (r.CustomerNo IS NULL AND i.CustomerNo IS NULL))
               AND (r.CatalogNo IS NULL OR r.CatalogNo=i.CatalogNo)
               AND r.IsActive=1 AND r.EffectiveFrom<=CONVERT(date,SYSUTCDATETIME())
               AND (r.EffectiveTo IS NULL OR r.EffectiveTo>=CONVERT(date,SYSUTCDATETIME()))
         ) rr
-        OUTER APPLY
-        (
-            SELECT MAX(x0.CustomerPartNo) AS CustomerPartNo
-            FROM IFS.FVN_SalesPartCrossReference x0
-            WHERE x0.SiteCode=@Site AND x0.CustomerNo=i.CustomerNo AND x0.CatalogNo=i.CatalogNo
-              AND x0.IsPresentInIfs=1
-        ) x
         LEFT JOIN MES.FVN_ProductionPackSpec ps
           ON ps.SiteCode=@Site AND ps.PartNo=@Part AND ps.IsActive=1;
 
