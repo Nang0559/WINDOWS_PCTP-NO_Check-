@@ -250,10 +250,7 @@ BEGIN
         (
             SELECT 1 FROM MES.InventoryTransaction t
             WHERE t.InventoryTransactionId=@InventoryTransactionId
-              AND t.SiteCode=@SiteCode AND t.PartNo=@PartNo AND t.MaterialLotId=
-                  (SELECT MaterialLotId FROM MES.FVN_ProductionOutputDistribution d
-                   JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
-                   WHERE l.DistributionLineId=@LineId)
+              AND t.SiteCode=@SiteCode AND t.PartNo=@PartNo AND t.MaterialLotId=@MaterialLotId
               AND t.MovementType='MOVE' AND t.Quantity=@Qty
               AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo
               AND t.FromStockState='WIP' AND t.ToStockState='AVAILABLE'
