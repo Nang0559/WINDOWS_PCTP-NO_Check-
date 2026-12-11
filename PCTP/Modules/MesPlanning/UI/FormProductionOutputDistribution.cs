@@ -400,30 +400,42 @@ ORDER BY l.LineNo;", cn))
                 PaperKind = DXPaperKind.A5;
                 Landscape = false;
                 Margins = new DXMargins(18F, 18F, 12F, 12F);
-                var detail = new DetailBand { HeightF = 600F };
                 Bands.Add(new TopMarginBand { HeightF = 10F });
+
+                var voucherGroup = new GroupHeaderBand { HeightF = 170F, Level = 1, RepeatEveryPage = true };
+                voucherGroup.GroupFields.Add(new GroupField("VoucherId"));
+                Bands.Add(voucherGroup);
+
+                var palletGroup = new GroupHeaderBand { HeightF = 145F, Level = 0, RepeatEveryPage = true };
+                palletGroup.GroupFields.Add(new GroupField("PalletId"));
+                Bands.Add(palletGroup);
+
+                var detail = new DetailBand { HeightF = 150F };
                 Bands.Add(detail);
                 Bands.Add(new BottomMarginBand { HeightF = 10F });
 
-                AddText(detail, "PHIẾU PALLET / TEM THÙNG THÀNH PHẨM", 18, 8, 520, 34, 15, true, null);
-                AddText(detail, "Phiếu: ", 18, 48, 520, 28, 11, true, "VoucherNo");
-                AddText(detail, "Khách hàng: ", 18, 80, 520, 26, 10, false, "CustomerName");
-                AddText(detail, "Sales Part: ", 18, 110, 520, 26, 10, false, "CatalogNo");
-                AddText(detail, "PartNo: ", 18, 140, 520, 26, 10, true, "PartNo");
-                AddText(detail, "Kho nhận: ", 18, 170, 520, 26, 10, true, "DestinationLocation");
-                AddText(detail, "Số lượng phiếu: ", 18, 200, 520, 26, 10, true, "VoucherQty");
-                AddText(detail, "Pallet: ", 18, 232, 520, 26, 10, true, "PalletNo");
-                AddText(detail, "Số lượng Pallet: ", 18, 262, 520, 26, 10, true, "PalletQty");
-                AddText(detail, "Thùng: ", 18, 292, 520, 26, 10, true, "ContainerCode");
-                AddText(detail, "Số lượng thùng: ", 18, 322, 520, 26, 10, true, "CartonQty");
-                AddText(detail, "LOT sản xuất: ", 18, 352, 520, 26, 10, true, "ProductionLotCode");
+                AddText(voucherGroup, "PHIẾU PALLET THÀNH PHẨM", 18, 4, 370, 28, 14, true, null);
+                AddText(voucherGroup, "Phiếu: ", 18, 34, 370, 24, 10, true, "VoucherNo");
+                AddText(voucherGroup, "Khách hàng: ", 18, 60, 370, 22, 9, false, "CustomerName");
+                AddText(voucherGroup, "Sales Part / Part: ", 18, 83, 370, 22, 9, true, "CatalogNo");
+                AddText(voucherGroup, "Kho nhận: ", 18, 106, 370, 22, 9, true, "DestinationLocation");
+                AddText(voucherGroup, "Tổng số lượng: ", 18, 129, 370, 22, 9, true, "VoucherQty");
+                AddQr(voucherGroup, "VoucherQrPayload", 410, 18, "QR PHIẾU", 120);
 
-                AddQr(detail, "VoucherQrPayload", 18, 390, "QR PHIẾU", 145);
-                AddQr(detail, "PalletQrPayload", 195, 390, "QR PALLET", 145);
-                AddQr(detail, "CartonQrPayload", 372, 390, "QR THÙNG", 145);
+                AddText(palletGroup, "PALLET: ", 18, 4, 370, 24, 11, true, "PalletNo");
+                AddText(palletGroup, "Số lượng Pallet: ", 18, 31, 370, 22, 9, true, "PalletQty");
+                AddText(palletGroup, "Quy cách: ", 18, 55, 370, 22, 9, false, "QtyPerPallet");
+                AddQr(palletGroup, "PalletQrPayload", 410, 4, "QR PALLET", 120);
+
+                AddText(detail, "TEM THÙNG THÀNH PHẨM", 18, 4, 370, 24, 11, true, null);
+                AddText(detail, "Mã thùng: ", 18, 31, 370, 22, 9, true, "ContainerCode");
+                AddText(detail, "Số lượng: ", 18, 55, 370, 22, 9, true, "CartonQty");
+                AddText(detail, "LOT nội bộ: ", 18, 79, 370, 22, 9, false, "InternalLotNo");
+                AddText(detail, "LOT sản xuất: ", 18, 103, 370, 22, 9, false, "ProductionLotCode");
+                AddQr(detail, "CartonQrPayload", 410, 4, "QR THÙNG", 120);
             }
 
-            private static void AddText(DetailBand band, string caption, float x, float y, float width,
+            private static void AddText(Band band, string caption, float x, float y, float width,
                 float height, float fontSize, bool bold, string field)
             {
                 var label = new XRLabel
@@ -438,21 +450,21 @@ ORDER BY l.LineNo;", cn))
                 band.Controls.Add(label);
             }
 
-            private static void AddQr(DetailBand band, string field, float x, float y, string caption, float width)
+            private static void AddQr(Band band, string field, float x, float y, string caption, float width)
             {
                 var label = new XRLabel
                 {
                     Text = caption,
                     LocationFloat = new PointFloat(x, y),
-                    SizeF = new SizeF(width, 22),
-                    Font = new DXFont("Arial", 9F, DXFontStyle.Bold),
+                    SizeF = new SizeF(width, 18),
+                    Font = new DXFont("Arial", 8F, DXFontStyle.Bold),
                     TextAlignment = DevExpress.XtraPrinting.TextAlignment.MiddleCenter
                 };
                 band.Controls.Add(label);
                 var qr = new XRBarCode
                 {
-                    LocationFloat = new PointFloat(x, y + 24),
-                    SizeF = new SizeF(width, 125),
+                    LocationFloat = new PointFloat(x, y + 19),
+                    SizeF = new SizeF(width, 112),
                     AutoModule = true,
                     ShowText = false,
                     Symbology = new QRCodeGenerator
