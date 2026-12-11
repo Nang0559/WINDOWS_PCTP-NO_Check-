@@ -163,5 +163,33 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", sql);
             Assert.DoesNotContain("CREATE TRIGGER", sql, StringComparison.OrdinalIgnoreCase);
         }
+
+        [Fact]
+        public void Migration248_FinalOperationReceivesIntoWipAndNhapTpBecomesMove()
+        {
+            string sql = Read("248_MES_FgReceiptMoveFromWip.sql");
+            Assert.Contains("G248FinalWip", sql);
+            Assert.Contains("(@NextStepId IS NULL /*G248FinalWip*/))", sql);
+            Assert.Contains("THROW 53446", sql);
+            Assert.Contains("MES.vw_FVN_PartProductionReceiptDestination", sql);
+            Assert.Contains("MovementType /*G248*/ IN (''PROD_RECEIPT'',''MOVE'')", sql);
+            Assert.Contains("OPERATION_WIP_OUTPUT", sql);
+            Assert.Contains("MigrationVersion = '217'", sql);
+            Assert.Contains("MigrationVersion = '245'", sql);
+            Assert.Contains("MigrationVersion = '247'", sql);
+        }
+
+        [Fact]
+        public void NhapTp_ReceivesFromWipAndFollowsDefaultFgLocation()
+        {
+            string service = Read("NhapTpReceivingService.source.cs");
+            Assert.Contains("MovementType = StockMovementRequest.Types.ReceiveFromWip", service);
+            Assert.DoesNotContain("MovementType = StockMovementRequest.Types.Receive,", service);
+            Assert.Contains("CheckSlotMatchesDefaultFgLocation(", service);
+            string movement = Read("StockMovementService.source.cs");
+            Assert.Contains("IStockWipBalanceRepository", movement);
+            Assert.Contains("FromStockState = isReceiveFromWip ? \"WIP\" : null", movement);
+            Assert.Contains("isReceiveFromWip ? \"MOVE\"", movement);
+        }
     }
 }

@@ -135,6 +135,11 @@ namespace PCTP.Modules.NhapKho.Services
                 !_productionRepo.IsFinishedGoodsSlot(phieuLive.SiteCode, slotId))
                 return ScanResult.Fail("Slot đích chưa được cấu hình AreaCode=FG cho Site của LOT. Hãy chọn Slot thành phẩm đã khai báo trong MES.");
 
+            // Kho FG chuẩn (40/50/60/70) theo IFS default location của part; chưa có default thì giữ lựa chọn Slot FG của người dùng.
+            string defaultFgMismatch = _productionRepo.CheckSlotMatchesDefaultFgLocation(phieuLive.SiteCode, qr.ItemCode, slotId);
+            if (defaultFgMismatch != null)
+                return ScanResult.Fail(defaultFgMismatch);
+
             string lotNo = phieuLive.LotNo;
             if (string.IsNullOrWhiteSpace(lotNo))
                 return ScanResult.Fail("Không xác định được LOT.");
@@ -214,7 +219,8 @@ namespace PCTP.Modules.NhapKho.Services
 
                 var movement = _stockMovement.Receive(new StockMovementRequest
                 {
-                    MovementType = StockMovementRequest.Types.Receive,
+                    // MOVE từ 30-WIP sang Slot FG (không còn PROD_RECEIPT thẳng vào FG): ton WIP duoc tru that, khop IFS.
+                    MovementType = StockMovementRequest.Types.ReceiveFromWip,
                     TargetSlotId = slotId,
                     LotNo = lotNo,
                     ItemCode = qr.ItemCode,

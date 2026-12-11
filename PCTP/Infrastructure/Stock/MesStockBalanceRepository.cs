@@ -15,7 +15,7 @@ namespace PCTP.Infrastructure.Stock
     /// KHÔNG cập nhật FVN_STOCKTP.SLCONLAI / FVN_SlotLot.Quantity như nguồn tồn.
     /// Chạy trong UnitOfWork của caller để ledger + chứng từ nghiệp vụ cùng commit/rollback.
     /// </summary>
-    public sealed class MesStockBalanceRepository : SqlRepositoryBase, IStockBalanceRepository
+    public sealed class MesStockBalanceRepository : SqlRepositoryBase, IStockBalanceRepository, IStockWipBalanceRepository
     {
         private const int MaxIdempotencyKeyLength = 180;
         private readonly ISiteContext _site;
@@ -94,6 +94,30 @@ WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b
                 new SqlParameter("@lotId", SqlDbType.BigInt) { Value = lot.MaterialLotId },
                 new SqlParameter("@slotId", SqlDbType.Int) { Value = slotId });
             return value == null || value == DBNull.Value ? 0m : Convert.ToDecimal(value);
+        }
+
+        /// <summary>
+        /// Slot WIP (AreaCode = WIP) đang giữ đủ <paramref name="quantity"/> của LOT ở StockState WIP.
+        /// Dùng cho nhập kho thành phẩm: MOVE từ đây sang Slot FG nên tồn 30-WIP được trừ thật.
+        /// </summary>
+        public int? FindWipSlot(StockLotKey lot, decimal quantity)
+        {
+            if (lot == null) throw new ArgumentNullException(nameof(lot));
+            object value = ExecuteScalar(@"
+SELECT TOP (1) m.SlotId
+FROM MES.FVN_InventoryBalance AS b
+JOIN dbo.FVN_SlotMesLocation AS m
+  ON m.SiteCode = b.SiteCode AND m.LocationNo = b.LocationNo AND m.IsPrimary = 1 AND m.IsActive = 1
+JOIN dbo.FVN_InventoryAreaSlot AS a
+  ON a.SiteCode = m.SiteCode AND a.SlotId = m.SlotId AND a.AreaCode = 'WIP' AND a.IsActive = 1
+WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b.StockState = 'WIP'
+  AND b.OnHandQty - b.ReservedQty >= @qty
+ORDER BY b.OnHandQty DESC, m.SlotId;",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = lot.SiteCode },
+                new SqlParameter("@part", SqlDbType.NVarChar, 100) { Value = lot.PartNo },
+                new SqlParameter("@lotId", SqlDbType.BigInt) { Value = lot.MaterialLotId },
+                new SqlParameter("@qty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = quantity });
+            return value == null || value == DBNull.Value ? (int?)null : Convert.ToInt32(value);
         }
 
         /// <summary>
