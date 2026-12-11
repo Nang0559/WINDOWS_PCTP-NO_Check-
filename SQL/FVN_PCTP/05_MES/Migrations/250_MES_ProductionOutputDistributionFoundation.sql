@@ -25,6 +25,7 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '1
 IF OBJECT_ID(N'MES.FVN_ProductionOperationExecution', N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionLot', N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrder', N'U') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume', N'P') IS NULL
    OR OBJECT_ID(N'IFS.FVN_SalesPart', N'U') IS NULL
    OR OBJECT_ID(N'IFS.FVN_SalesPartCrossReference', N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionPackSpec', N'U') IS NULL
@@ -128,6 +129,16 @@ BEGIN TRY
             ON MES.FVN_ProductionOutputDistributionLine (DestinationSlotId, DistributionId)
             INCLUDE (CustomerNo, Qty);
     END;
+
+    IF COL_LENGTH(N'MES.FVN_ProductionOutputDistributionLine', N'ReceivedQty') IS NULL
+        ALTER TABLE MES.FVN_ProductionOutputDistributionLine ADD ReceivedQty decimal(19,6) NOT NULL
+            CONSTRAINT DF_FVN_OutputDistributionLine_Received DEFAULT (0) WITH VALUES;
+
+    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+                   WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputDistributionLine')
+                     AND name=N'CK_FVN_ProductionOutputDistributionLine_Received')
+        ALTER TABLE MES.FVN_ProductionOutputDistributionLine WITH CHECK
+            ADD CONSTRAINT CK_FVN_ProductionOutputDistributionLine_Received CHECK (ReceivedQty>=0 AND ReceivedQty<=Qty);
 
     COMMIT TRANSACTION;
 END TRY
