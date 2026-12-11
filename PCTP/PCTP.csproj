@@ -1441,7 +1441,9 @@
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionStatusCodes.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelData.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelReports.cs" />
-    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputLabelReports.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputLabelReports.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputPrintData.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelCatalog.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOrderLabelPrint.cs" />
