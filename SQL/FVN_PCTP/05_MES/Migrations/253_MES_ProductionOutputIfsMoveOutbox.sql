@@ -90,7 +90,7 @@ BEGIN
         JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=od.MaterialLotId
         LEFT JOIN dbo.FVN_SlotMesLocation smf ON smf.SiteCode=od.SiteCode AND smf.SlotId=od.SourceSlotId AND smf.IsPrimary=1 AND smf.IsActive=1
         LEFT JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
-        LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=od.SiteCode AND ip.PartNo=od.PartNo AND ip.IsPresentInIfs=1
+        LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=od.SiteCode AND ip.PartNo=od.PartNo 
         WHERE i.ReceiptStatus='POSTED' AND d.ReceiptStatus<>'POSTED'
           AND (i.InventoryTransactionId IS NULL OR smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL)
     )
@@ -110,7 +110,7 @@ BEGIN
     JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=od.MaterialLotId
     JOIN dbo.FVN_SlotMesLocation smf ON smf.SiteCode=od.SiteCode AND smf.SlotId=od.SourceSlotId AND smf.IsPrimary=1 AND smf.IsActive=1
     JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
-    JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=od.SiteCode AND ip.PartNo=od.PartNo AND ip.IsPresentInIfs=1
+    JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=od.SiteCode AND ip.PartNo=od.PartNo 
     WHERE i.ReceiptStatus='POSTED' AND d.ReceiptStatus<>'POSTED'
       AND NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputIfsMoveOutbox x
                      WHERE x.InventoryTransactionId=i.InventoryTransactionId);
@@ -128,7 +128,7 @@ IF EXISTS
     JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=d.MaterialLotId
     LEFT JOIN dbo.FVN_SlotMesLocation smf ON smf.SiteCode=d.SiteCode AND smf.SlotId=d.SourceSlotId AND smf.IsPrimary=1 AND smf.IsActive=1
     LEFT JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
-    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo AND ip.IsPresentInIfs=1
+    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo 
     WHERE r.ReceiptStatus='POSTED' AND r.InventoryTransactionId IS NOT NULL
       AND (smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL)
 )
@@ -148,7 +148,7 @@ JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.Distribut
 JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=d.MaterialLotId
 JOIN dbo.FVN_SlotMesLocation smf ON smf.SiteCode=d.SiteCode AND smf.SlotId=d.SourceSlotId AND smf.IsPrimary=1 AND smf.IsActive=1
 JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
-JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo AND ip.IsPresentInIfs=1
+JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo 
 WHERE r.ReceiptStatus='POSTED' AND r.InventoryTransactionId IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputIfsMoveOutbox x
                  WHERE x.InventoryTransactionId=r.InventoryTransactionId);
