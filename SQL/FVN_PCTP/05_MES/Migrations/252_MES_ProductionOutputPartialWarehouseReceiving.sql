@@ -116,6 +116,8 @@ BEGIN
             JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
             JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
             JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
+ AND hc.MaterialLotId=v.MaterialLotId AND hc.PartNo=v.PartNo AND hc.PackedQty=ct.PlannedQty
             WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty
               AND v.SiteCode=@SiteCode AND h.QrPayload=@CartonQr
               AND (v.QrPayload=@VoucherOrPalletQr OR p.QrPayload=@VoucherOrPalletQr)
@@ -156,6 +158,8 @@ BEGIN
     JOIN MES.FVN_ProductionOutputPallet p WITH(UPDLOCK,HOLDLOCK) ON p.VoucherId=v.VoucherId
     JOIN MES.FVN_ProductionOutputCarton ct WITH(UPDLOCK,HOLDLOCK) ON ct.PalletId=p.PalletId
     JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
+ AND hc.MaterialLotId=v.MaterialLotId AND hc.PartNo=v.PartNo AND hc.PackedQty=ct.PlannedQty
     WHERE v.SiteCode=@SiteCode AND v.PackageStatus IN('READY_TO_PRINT','PRINTED')
       AND v.QrPayload=@VoucherOrPalletQr AND h.QrPayload=@CartonQr;
 
@@ -176,6 +180,8 @@ BEGIN
         JOIN MES.FVN_ProductionOutputPallet p WITH(UPDLOCK,HOLDLOCK) ON p.VoucherId=v.VoucherId
         JOIN MES.FVN_ProductionOutputCarton ct WITH(UPDLOCK,HOLDLOCK) ON ct.PalletId=p.PalletId
         JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
+ AND hc.MaterialLotId=v.MaterialLotId AND hc.PartNo=v.PartNo AND hc.PackedQty=ct.PlannedQty
         WHERE v.SiteCode=@SiteCode AND v.PackageStatus IN('READY_TO_PRINT','PRINTED')
           AND p.QrPayload=@VoucherOrPalletQr AND h.QrPayload=@CartonQr;
     END;
@@ -317,6 +323,8 @@ JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.Distri
 JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.PalletId=p.PalletId
 JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
+ AND hc.MaterialLotId=v.MaterialLotId AND hc.PartNo=v.PartNo AND hc.PackedQty=ct.PlannedQty
 LEFT JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1;
 GO
 
