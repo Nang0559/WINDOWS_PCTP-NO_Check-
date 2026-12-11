@@ -108,6 +108,9 @@ BEGIN
     WHERE IdempotencyKey=@IdempotencyKey;
     IF @ExistingReceiptId IS NOT NULL
     BEGIN
+        IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt
+                  WHERE ReceiptId=@ExistingReceiptId AND ReceiptStatus<>'POSTED')
+            THROW 58419,N'Receipt idempotency key đang ở trạng thái chưa POSTED; cần đối soát trước khi retry.',1;
         IF NOT EXISTS
         (
             SELECT 1
