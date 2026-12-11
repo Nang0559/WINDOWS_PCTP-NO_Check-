@@ -96,6 +96,7 @@ BEGIN
     SET @CartonQr=NULLIF(LTRIM(RTRIM(@CartonQr)),N'');
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
+    IF @@TRANCOUNT=0 THROW 58417,N'ReceiptClaim phải chạy trong UnitOfWork transaction cùng MOVE và ReceiptComplete.',1;
     IF @SiteCode=N'' OR @VoucherOrPalletQr IS NULL OR @CartonQr IS NULL
        OR @ReceiveQty IS NULL OR @ReceiveQty<=0 OR @ReceiveQty<>ROUND(@ReceiveQty,0)
        OR @ActorCode IS NULL OR @IdempotencyKey IS NULL
@@ -226,6 +227,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+    IF @@TRANCOUNT=0 THROW 58418,N'ReceiptComplete phải chạy trong UnitOfWork transaction cùng MOVE.',1;
     IF @ReceiptId<=0 OR @InventoryTransactionId<=0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
         THROW 58407,N'ReceiptId, InventoryTransactionId và Actor là bắt buộc.',1;
 
