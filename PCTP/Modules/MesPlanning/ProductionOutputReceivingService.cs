@@ -107,7 +107,6 @@ namespace PCTP.Modules.MesPlanning
 
                     _uow.Commit();
 
-                    var result = claim.Clone();
                     claimRow["ReceiptStatus"] = "POSTED";
                     claimRow["InventoryTransactionId"] = movement.InventoryTransactionId.Value;
                     claimRow["AlreadyPosted"] = false;
