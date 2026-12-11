@@ -71,6 +71,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void BuildUi()
         {
             _lines.Columns.Add("LineNo", typeof(int));
+            _lines.Columns.Add("DestinationRuleId", typeof(long));
             _lines.Columns.Add("CustomerNo", typeof(string));
             _lines.Columns.Add("CatalogNo", typeof(string));
             _lines.Columns.Add("CustomerPartNo", typeof(string));
@@ -281,7 +282,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             int lineNo = _lines.Rows.Count + 1;
-            _lines.Rows.Add(lineNo, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
+            _lines.Rows.Add(lineNo, destination.RuleId, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
                 destination.CustomerPartNo ?? string.Empty, destination.DestinationSlotId, destination.Text,
                 qty, destination.QtyPerCarton, destination.QtyPerPallet);
             UpdateSummary();
@@ -314,6 +315,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataRow row = _lines.Rows[i];
                 if (i > 0) json.Append(",");
                 json.Append("{\"lineNo\":").Append(Convert.ToInt32(row["LineNo"]))
+                    .Append(",\"destinationRuleId\":").Append(Convert.ToInt64(row["DestinationRuleId"]))
                     .Append(",\"customerNo\":").Append(JsonString(Convert.ToString(row["CustomerNo"])))
                     .Append(",\"catalogNo\":").Append(JsonString(Convert.ToString(row["CatalogNo"])))
                     .Append(",\"customerPartNo\":").Append(JsonString(Convert.ToString(row["CustomerPartNo"])))
