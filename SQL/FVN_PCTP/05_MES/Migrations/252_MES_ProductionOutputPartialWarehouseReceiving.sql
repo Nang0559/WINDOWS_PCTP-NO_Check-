@@ -168,13 +168,13 @@ BEGIN
     IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL
         THROW 58406,N'Thiếu LOT hoặc Slot nguồn/đích cho MOVE.',1;
     IF NOT EXISTS
-       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+       (SELECT 1 FROM dbo.FVN_SlotMesLocation sm
         JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
         WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@SourceSlotId
           AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP')
         THROW 58413,N'Slot nguồn không còn là Slot WIP hợp lệ.',1;
     IF NOT EXISTS
-       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+       (SELECT 1 FROM dbo.FVN_SlotMesLocation sm
         JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
         WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@TargetSlotId
           AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG')
@@ -268,7 +268,7 @@ JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.Distri
 JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.PalletId=p.PalletId
 JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
-LEFT JOIN MES.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1;
+LEFT JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1;
 GO
 
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='252')
