@@ -109,9 +109,13 @@ BEGIN
     BEGIN
         SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,
                CAST(CASE WHEN r.ReceiptStatus='POSTED' THEN 1 ELSE 0 END AS bit) AS AlreadyPosted,
-               v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId
+               v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
+               ct.PlannedQty-ct.ReceivedQty AS CartonRemainingQty,
+               l.Qty-l.ReceivedQty AS LineRemainingQty
         FROM MES.FVN_ProductionOutputReceipt r
         JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=r.DistributionLineId
+        JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=r.DistributionLineId
+        JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
         WHERE r.ReceiptId=@ExistingReceiptId;
         RETURN;
     END;
@@ -188,6 +192,8 @@ BEGIN
     SELECT @ExistingReceiptId AS ReceiptId,'PENDING' AS ReceiptStatus,@ReceiveQty AS Qty,
            CAST(NULL AS bigint) AS InventoryTransactionId,CAST(0 AS bit) AS AlreadyPosted,
            v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
+           @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty,
+           @LineQty-@LineReceived-@ReceiveQty AS LineRemainingQty,
            @Site AS SiteCode,@LotNo AS LotNo,@MaterialLotId AS MaterialLotId,
            @SourceSlotId AS SourceSlotId,@TargetSlotId AS TargetSlotId,
            @CartonQr AS CartonQrPayload
