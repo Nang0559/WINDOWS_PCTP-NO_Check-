@@ -582,6 +582,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         // ══════════════════ Xóa cả phiếu ══════════════════
         private void BtnXoaPhieu_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
             if (!_coPhieu) return;
 
             if (XtraMessageBox.Show(
