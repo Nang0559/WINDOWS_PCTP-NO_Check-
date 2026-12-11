@@ -495,6 +495,13 @@
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/UploadedOrderRepository.cs" Link="UploadedOrderRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Controls/UploadedOrderManagerControl.cs" Link="UploadedOrderManagerControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FRM_UploadMikrun.cs" Link="FRM_UploadMikrun.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shell/Main_APP.Menu.cs" Link="Main_APP.Menu.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/PhieuActionBarControl.cs" Link="PhieuActionBarControl.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/HVN_PGH.cs" Link="HVN_PGH.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FRM_UploadMikrun.cs" Link="FRM_UploadMikrun.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Controls/UploadedOrderManagerControl.cs" Link="UploadedOrderManagerControl.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/UploadedOrderRepository.cs" Link="UploadedOrderRepository.upload.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormCustomerOrderUploadCenter.cs" Link="FormCustomerOrderUploadCenter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/PCTP.csproj" Link="PCTP.csproj.source.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Contracts/PhieuGiao/IPhieuGiaoDBRepository.cs" Link="IPhieuGiaoDBRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.giaodb.source.cs" CopyToOutputDirectory="PreserveNewest" />
