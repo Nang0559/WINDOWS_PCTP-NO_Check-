@@ -175,6 +175,8 @@ BEGIN
     IF @SiteCode=N'' OR @PartNo IS NULL OR @DestinationSlotId<=0
        OR NULLIF(LTRIM(RTRIM(ISNULL(@ActorCode,N''))),N'') IS NULL
         THROW 58274, 'Site, Part, destination slot and actor are required.', 1;
+    IF @CustomerNo IS NULL AND @CatalogNo IS NOT NULL
+        THROW 58275, 'CatalogNo cannot be configured without CustomerNo.', 1;
     IF @EffectiveFrom IS NULL OR (@EffectiveTo IS NOT NULL AND @EffectiveTo<@EffectiveFrom)
         THROW 58275, 'Destination rule effective dates are invalid.', 1;
     IF (@QtyPerCarton IS NOT NULL AND @QtyPerCarton NOT BETWEEN 1 AND 9999)
