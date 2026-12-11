@@ -1,0 +1,385 @@
+/*
+ Migration 250: production output distribution foundation.
+ Target: SQL Server 2016 RTM, compatibility level 130. No CREATE OR ALTER.
+ Apply after 248, 249, 097, 065 and 155.
+ This migration stores one immutable allocation snapshot per final operation execution.
+ It does NOT post inventory, create FG stock, or claim that an allocation is a warehouse receipt.
+ Warehouse destination rules are explicit configuration; no customer/location hard-coding.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+IF DB_NAME() <> N'FVN_PCTP'
+    THROW 58250, N'Migration 250 chỉ chạy trong FVN_PCTP.', 1;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
+    THROW 58251, N'MES.FVN_SchemaMigration chưa tồn tại.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '248')
+    THROW 58252, N'Cần chạy migration 248 trước migration 250.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '097')
+    THROW 58253, N'Cần chạy migration 097 (IFS SalesPart/CrossReference) trước migration 250.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '065')
+    THROW 58254, N'Cần chạy migration 065 (production pack spec) trước migration 250.', 1;
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '155')
+    THROW 58255, N'Cần chạy migration 155 (Handling Unit) trước migration 250.', 1;
+IF OBJECT_ID(N'MES.FVN_ProductionOperationExecution', N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionLot', N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionOrder', N'U') IS NULL
+   OR OBJECT_ID(N'IFS.FVN_SalesPart', N'U') IS NULL
+   OR OBJECT_ID(N'IFS.FVN_SalesPartCrossReference', N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionPackSpec', N'U') IS NULL
+   OR OBJECT_ID(N'dbo.FVN_SlotMesLocation', N'U') IS NULL
+   OR OBJECT_ID(N'dbo.FVN_InventoryAreaSlot', N'U') IS NULL
+    THROW 58256, N'Thiếu bảng nền sản xuất, IFS, pack spec hoặc slot mapping.', 1;
+GO
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    IF OBJECT_ID(N'MES.FVN_ProductionOutputDestinationRule', N'U') IS NULL
+    BEGIN
+        CREATE TABLE MES.FVN_ProductionOutputDestinationRule
+        (
+            RuleId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ProductionOutputDestinationRule PRIMARY KEY,
+            SiteCode nvarchar(30) NOT NULL,
+            PartNo nvarchar(100) NOT NULL,
+            CustomerNo nvarchar(30) NULL,
+            CatalogNo nvarchar(100) NULL,
+            DestinationSlotId int NOT NULL,
+            QtyPerCarton int NULL,
+            QtyPerPallet int NULL,
+            EffectiveFrom date NOT NULL CONSTRAINT DF_FVN_OutputDestRule_From DEFAULT (CONVERT(date, SYSUTCDATETIME())),
+            EffectiveTo date NULL,
+            IsActive bit NOT NULL CONSTRAINT DF_FVN_OutputDestRule_Active DEFAULT (1),
+            CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputDestRule_Created DEFAULT (SYSUTCDATETIME()),
+            CreatedBy nvarchar(100) NOT NULL,
+            UpdatedAtUtc datetime2(3) NULL,
+            UpdatedBy nvarchar(100) NULL,
+            CONSTRAINT CK_FVN_OutputDestRule_Dates CHECK (EffectiveTo IS NULL OR EffectiveTo >= EffectiveFrom),
+            CONSTRAINT CK_FVN_OutputDestRule_Pack CHECK
+                ((QtyPerCarton IS NULL OR QtyPerCarton BETWEEN 1 AND 9999)
+                 AND (QtyPerPallet IS NULL OR QtyPerPallet BETWEEN 1 AND 9999))
+        );
+        CREATE INDEX IX_FVN_OutputDestRule_Resolve
+            ON MES.FVN_ProductionOutputDestinationRule
+               (SiteCode, PartNo, CustomerNo, CatalogNo, IsActive, EffectiveFrom, EffectiveTo)
+            INCLUDE (DestinationSlotId, QtyPerCarton, QtyPerPallet);
+    END;
+
+    IF OBJECT_ID(N'MES.FVN_ProductionOutputDistribution', N'U') IS NULL
+    BEGIN
+        CREATE TABLE MES.FVN_ProductionOutputDistribution
+        (
+            DistributionId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ProductionOutputDistribution PRIMARY KEY,
+            OperationExecutionId bigint NOT NULL,
+            ProductionLotId bigint NOT NULL,
+            SiteCode nvarchar(30) NOT NULL,
+            PartNo nvarchar(100) NOT NULL,
+            MaterialLotId bigint NOT NULL,
+            SourceSlotId int NOT NULL,
+            GoodQty decimal(19,6) NOT NULL,
+            AllocatedQty decimal(19,6) NOT NULL,
+            WipRemainderQty decimal(19,6) NOT NULL,
+            Status varchar(16) NOT NULL CONSTRAINT DF_FVN_OutputDistribution_Status DEFAULT ('RECORDED'),
+            IdempotencyKey nvarchar(180) NOT NULL,
+            CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputDistribution_Created DEFAULT (SYSUTCDATETIME()),
+            CreatedBy nvarchar(100) NOT NULL,
+            CONSTRAINT UQ_FVN_OutputDistribution_Execution UNIQUE (OperationExecutionId),
+            CONSTRAINT UQ_FVN_OutputDistribution_Idempotency UNIQUE (IdempotencyKey),
+            CONSTRAINT FK_FVN_OutputDistribution_Execution FOREIGN KEY (OperationExecutionId)
+                REFERENCES MES.FVN_ProductionOperationExecution(OperationExecutionId),
+            CONSTRAINT FK_FVN_OutputDistribution_Lot FOREIGN KEY (ProductionLotId)
+                REFERENCES MES.FVN_ProductionLot(ProductionLotId),
+            CONSTRAINT FK_FVN_OutputDistribution_MaterialLot FOREIGN KEY (MaterialLotId)
+                REFERENCES MES.FVN_MaterialLot(MaterialLotId),
+            CONSTRAINT CK_FVN_OutputDistribution_Qty CHECK
+                (GoodQty >= 0 AND AllocatedQty >= 0 AND WipRemainderQty >= 0
+                 AND AllocatedQty + WipRemainderQty = GoodQty),
+            CONSTRAINT CK_FVN_OutputDistribution_Status CHECK (Status IN ('RECORDED','CANCELLED'))
+        );
+    END;
+
+    IF OBJECT_ID(N'MES.FVN_ProductionOutputDistributionLine', N'U') IS NULL
+    BEGIN
+        CREATE TABLE MES.FVN_ProductionOutputDistributionLine
+        (
+            DistributionLineId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_OutputDistributionLine PRIMARY KEY,
+            DistributionId bigint NOT NULL,
+            LineNo int NOT NULL,
+            CustomerNo nvarchar(30) NULL,
+            CatalogNo nvarchar(100) NULL,
+            CustomerPartNo nvarchar(100) NULL,
+            DestinationRuleId bigint NOT NULL,
+            DestinationSlotId int NOT NULL,
+            Qty decimal(19,6) NOT NULL,
+            QtyPerCarton int NOT NULL,
+            QtyPerPallet int NOT NULL,
+            CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputDistributionLine_Created DEFAULT (SYSUTCDATETIME()),
+            CONSTRAINT FK_FVN_OutputDistributionLine_Header FOREIGN KEY (DistributionId)
+                REFERENCES MES.FVN_ProductionOutputDistribution(DistributionId),
+            CONSTRAINT FK_FVN_OutputDistributionLine_Rule FOREIGN KEY (DestinationRuleId)
+                REFERENCES MES.FVN_ProductionOutputDestinationRule(RuleId),
+            CONSTRAINT UQ_FVN_OutputDistributionLine_No UNIQUE (DistributionId, LineNo),
+            CONSTRAINT CK_FVN_OutputDistributionLine_Qty CHECK (LineNo > 0 AND Qty > 0
+                AND QtyPerCarton BETWEEN 1 AND 9999 AND QtyPerPallet BETWEEN 1 AND 9999)
+        );
+        CREATE INDEX IX_FVN_OutputDistributionLine_Destination
+            ON MES.FVN_ProductionOutputDistributionLine (DestinationSlotId, DistributionId)
+            INCLUDE (CustomerNo, PartNo, Qty);
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '250')
+        INSERT MES.FVN_SchemaMigration(MigrationVersion, MigrationName)
+        VALUES ('250', N'Production output distribution foundation: per-final-execution allocation and explicit destination rules');
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_CustomerCandidates', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_CustomerCandidates AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOutput_CustomerCandidates
+    @ProductionLotId bigint
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Site nvarchar(30), @Part nvarchar(100);
+    SELECT @Site=o.SiteCode, @Part=o.ProductPartNo
+    FROM MES.FVN_ProductionLot l
+    JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+    WHERE l.ProductionLotId=@ProductionLotId;
+    IF @Site IS NULL THROW 58257, 'Production LOT not found.', 1;
+
+    SELECT x.CustomerNo, c.CustomerName, x.CatalogNo, x.CustomerPartNo,
+           s.InventoryPartNo, s.Description AS SalesPartDescription,
+           x.CustomerUnitMeas, x.ConvFactor, x.InvertedConvFactor
+    FROM IFS.FVN_SalesPart s
+    JOIN IFS.FVN_SalesPartCrossReference x
+      ON x.SiteCode=s.SiteCode AND x.CatalogNo=s.CatalogNo
+    LEFT JOIN IFS.FVN_Customer c ON c.CustomerNo=x.CustomerNo
+    WHERE s.SiteCode=@Site AND s.InventoryPartNo=@Part
+      AND s.IsPresentInIfs=1 AND x.IsPresentInIfs=1
+    ORDER BY c.CustomerName, x.CustomerNo, x.CatalogNo, x.CustomerPartNo;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOutputDistribution_Save', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutputDistribution_Save AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOutputDistribution_Save
+    @OperationExecutionId bigint,
+    @LinesJson nvarchar(max),
+    @ActorCode nvarchar(100),
+    @IdempotencyKey nvarchar(180)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @OperationExecutionId <= 0 OR ISJSON(@LinesJson) <> 1
+        THROW 58258, 'OperationExecutionId or allocation JSON is invalid.', 1;
+    IF NULLIF(LTRIM(RTRIM(@ActorCode)), N'') IS NULL
+       OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)), N'') IS NULL
+        THROW 58259, 'ActorCode and IdempotencyKey are required.', 1;
+
+    CREATE TABLE #Input
+    (
+        LineNo int NOT NULL PRIMARY KEY,
+        CustomerNo nvarchar(30) NULL,
+        CatalogNo nvarchar(100) NULL,
+        CustomerPartNo nvarchar(100) NULL,
+        Qty decimal(19,6) NOT NULL
+    );
+
+    INSERT #Input(LineNo, CustomerNo, CatalogNo, CustomerPartNo, Qty)
+    SELECT LineNo, NULLIF(LTRIM(RTRIM(CustomerNo)),N''),
+           NULLIF(LTRIM(RTRIM(CatalogNo)),N''), NULLIF(LTRIM(RTRIM(CustomerPartNo)),N''), Qty
+    FROM OPENJSON(@LinesJson)
+    WITH
+    (
+        LineNo int '$.lineNo',
+        CustomerNo nvarchar(30) '$.customerNo',
+        CatalogNo nvarchar(100) '$.catalogNo',
+        CustomerPartNo nvarchar(100) '$.customerPartNo',
+        Qty decimal(19,6) '$.qty'
+    );
+
+    IF NOT EXISTS (SELECT 1 FROM #Input)
+        THROW 58260, 'At least one distribution line is required; unallocated GoodQty remains WIP.', 1;
+    IF EXISTS (SELECT 1 FROM #Input WHERE LineNo <= 0 OR Qty <= 0)
+        THROW 58261, 'Each allocation line requires a positive line number and quantity.', 1;
+    IF EXISTS (SELECT 1 FROM #Input WHERE CustomerNo IS NULL AND (CatalogNo IS NOT NULL OR CustomerPartNo IS NOT NULL))
+        THROW 58262, 'CatalogNo/CustomerPartNo cannot be supplied without CustomerNo.', 1;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DECLARE @Site nvarchar(30), @Part nvarchar(100), @LotId bigint, @MaterialLotId bigint,
+                @SourceSlotId int, @GoodQty decimal(19,6), @AllocatedQty decimal(19,6),
+                @WipRemainder decimal(19,6), @DistributionId bigint;
+
+        SELECT @Site=o.SiteCode, @Part=o.ProductPartNo, @LotId=l.ProductionLotId,
+               @MaterialLotId=l.MaterialLotId, @SourceSlotId=e.OutputSlotId, @GoodQty=e.GoodQty
+        FROM MES.FVN_ProductionOperationExecution e WITH (UPDLOCK, HOLDLOCK)
+        JOIN MES.FVN_ProductionLot l WITH (UPDLOCK, HOLDLOCK) ON l.ProductionLotId=e.ProductionLotId
+        JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+        JOIN MES.FVN_ProductionRoutingStep s ON s.RoutingStepId=e.RoutingStepId
+        WHERE e.OperationExecutionId=@OperationExecutionId
+          AND s.IsFinalOutput=1 AND l.IsFinishedProduct=1;
+
+        IF @Site IS NULL THROW 58263, 'Only a completed final-output execution of a finished-product LOT can be distributed.', 1;
+        IF @MaterialLotId IS NULL OR @SourceSlotId IS NULL
+            THROW 58264, 'Final output LOT is missing its MaterialLot or source WIP slot.', 1;
+
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_SlotMesLocation sm
+            JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+            WHERE sm.SiteCode=@Site AND sm.SlotId=@SourceSlotId
+              AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP'
+        ) = 0
+            THROW 58265, 'Final operation output slot must be an active WIP slot.', 1;
+
+        IF EXISTS
+        (
+            SELECT 1 FROM #Input i
+            WHERE i.CustomerNo IS NOT NULL
+              AND NOT EXISTS
+              (
+                  SELECT 1
+                  FROM IFS.FVN_SalesPart s
+                  JOIN IFS.FVN_SalesPartCrossReference x
+                    ON x.SiteCode=s.SiteCode AND x.CatalogNo=s.CatalogNo
+                  WHERE s.SiteCode=@Site AND s.InventoryPartNo=@Part
+                    AND s.CatalogNo=i.CatalogNo
+                    AND x.CustomerNo=i.CustomerNo
+                    AND (i.CustomerPartNo IS NULL OR x.CustomerPartNo=i.CustomerPartNo)
+                    AND s.IsPresentInIfs=1 AND x.IsPresentInIfs=1
+              )
+        )
+            THROW 58266, 'Customer/CatalogNo/CrossReference does not resolve to this Site + InventoryPart. Refresh IFS candidates and select an exact SalesPart.', 1;
+
+        CREATE TABLE #Resolved
+        (
+            LineNo int NOT NULL PRIMARY KEY,
+            CustomerNo nvarchar(30) NULL,
+            CatalogNo nvarchar(100) NULL,
+            CustomerPartNo nvarchar(100) NULL,
+            Qty decimal(19,6) NOT NULL,
+            RuleCount int NOT NULL,
+            RuleId bigint NULL,
+            DestinationSlotId int NULL,
+            QtyPerCarton int NULL,
+            QtyPerPallet int NULL
+        );
+
+        INSERT #Resolved(LineNo,CustomerNo,CatalogNo,CustomerPartNo,Qty,RuleCount,RuleId,DestinationSlotId,QtyPerCarton,QtyPerPallet)
+        SELECT i.LineNo, i.CustomerNo, i.CatalogNo,
+               CASE WHEN i.CustomerNo IS NULL THEN NULL ELSE x.CustomerPartNo END,
+               i.Qty, rr.RuleCount, rr.RuleId, rr.DestinationSlotId,
+               COALESCE(rr.QtyPerCarton, ps.QtyPerCarton),
+               COALESCE(rr.QtyPerPallet, ps.QtyPerPallet)
+        FROM #Input i
+        OUTER APPLY
+        (
+            SELECT COUNT(*) AS RuleCount, MIN(r.RuleId) AS RuleId,
+                   MIN(r.DestinationSlotId) AS DestinationSlotId,
+                   MIN(r.QtyPerCarton) AS QtyPerCarton, MIN(r.QtyPerPallet) AS QtyPerPallet
+            FROM MES.FVN_ProductionOutputDestinationRule r
+            WHERE r.SiteCode=@Site AND r.PartNo=@Part
+              AND ((r.CustomerNo=i.CustomerNo) OR (r.CustomerNo IS NULL AND i.CustomerNo IS NULL))
+              AND (r.CatalogNo IS NULL OR r.CatalogNo=i.CatalogNo)
+              AND r.IsActive=1 AND r.EffectiveFrom<=CONVERT(date,SYSUTCDATETIME())
+              AND (r.EffectiveTo IS NULL OR r.EffectiveTo>=CONVERT(date,SYSUTCDATETIME()))
+        ) rr
+        OUTER APPLY
+        (
+            SELECT TOP (1) x0.CustomerPartNo
+            FROM IFS.FVN_SalesPartCrossReference x0
+            WHERE x0.SiteCode=@Site AND x0.CustomerNo=i.CustomerNo AND x0.CatalogNo=i.CatalogNo
+              AND x0.IsPresentInIfs=1
+        ) x
+        LEFT JOIN MES.FVN_ProductionPackSpec ps
+          ON ps.SiteCode=@Site AND ps.PartNo=@Part AND ps.IsActive=1;
+
+        IF EXISTS (SELECT 1 FROM #Resolved WHERE RuleCount<>1 OR RuleId IS NULL OR DestinationSlotId IS NULL)
+            THROW 58267, 'Destination rule is missing or ambiguous for one or more allocation lines. Configure exactly one active Site/Part/Customer/Catalog rule.', 1;
+        IF EXISTS (SELECT 1 FROM #Resolved WHERE QtyPerCarton IS NULL OR QtyPerPallet IS NULL OR QtyPerCarton<=0 OR QtyPerPallet<=0)
+            THROW 58268, 'Pack spec is missing or ambiguous. Configure Site + Part pack spec or explicit quantities on the destination rule.', 1;
+        IF EXISTS
+        (
+            SELECT 1 FROM #Resolved r
+            WHERE NOT EXISTS
+            (
+                SELECT 1 FROM MES.FVN_SlotMesLocation sm
+                JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+                WHERE sm.SiteCode=@Site AND sm.SlotId=r.DestinationSlotId
+                  AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG'
+            )
+        )
+            THROW 58269, 'Destination slot must be an active FG slot in the same Site.', 1;
+
+        SELECT @AllocatedQty=SUM(Qty) FROM #Resolved;
+        IF @AllocatedQty>@GoodQty
+            THROW 58270, 'Total allocated quantity exceeds GoodQty of the final operation execution.', 1;
+        SET @WipRemainder=@GoodQty-@AllocatedQty;
+
+        IF EXISTS (SELECT 1 FROM MES.FVN_ProductionOutputDistribution WITH (UPDLOCK,HOLDLOCK)
+                   WHERE OperationExecutionId=@OperationExecutionId)
+        BEGIN
+            SELECT @DistributionId=DistributionId
+            FROM MES.FVN_ProductionOutputDistribution
+            WHERE OperationExecutionId=@OperationExecutionId AND IdempotencyKey=@IdempotencyKey;
+            IF @DistributionId IS NULL
+                THROW 58271, 'A distribution already exists for this operation execution with a different idempotency key.', 1;
+            COMMIT TRANSACTION;
+            SELECT * FROM MES.FVN_ProductionOutputDistribution WHERE DistributionId=@DistributionId;
+            SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY LineNo;
+            RETURN;
+        END;
+
+        INSERT MES.FVN_ProductionOutputDistribution
+            (OperationExecutionId,ProductionLotId,SiteCode,PartNo,MaterialLotId,SourceSlotId,
+             GoodQty,AllocatedQty,WipRemainderQty,Status,IdempotencyKey,CreatedBy)
+        VALUES
+            (@OperationExecutionId,@LotId,@Site,@Part,@MaterialLotId,@SourceSlotId,
+             @GoodQty,@AllocatedQty,@WipRemainder,'RECORDED',@IdempotencyKey,@ActorCode);
+        SET @DistributionId=SCOPE_IDENTITY();
+
+        INSERT MES.FVN_ProductionOutputDistributionLine
+            (DistributionId,LineNo,CustomerNo,CatalogNo,CustomerPartNo,DestinationRuleId,
+             DestinationSlotId,Qty,QtyPerCarton,QtyPerPallet)
+        SELECT @DistributionId,LineNo,CustomerNo,CatalogNo,CustomerPartNo,RuleId,
+               DestinationSlotId,Qty,QtyPerCarton,QtyPerPallet
+        FROM #Resolved;
+
+        COMMIT TRANSACTION;
+
+        SELECT * FROM MES.FVN_ProductionOutputDistribution WHERE DistributionId=@DistributionId;
+        SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY LineNo;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+IF OBJECT_ID(N'MES.vw_FVN_ProductionOutputDistribution', N'V') IS NOT NULL
+    DROP VIEW MES.vw_FVN_ProductionOutputDistribution;
+GO
+CREATE VIEW MES.vw_FVN_ProductionOutputDistribution
+AS
+SELECT d.DistributionId,d.OperationExecutionId,d.ProductionLotId,d.SiteCode,d.PartNo,d.MaterialLotId,
+       d.SourceSlotId,d.GoodQty,d.AllocatedQty,d.WipRemainderQty,d.Status,
+       l.DistributionLineId,l.LineNo,l.CustomerNo,c.CustomerName,l.CatalogNo,l.CustomerPartNo,
+       l.DestinationSlotId,l.Qty,l.QtyPerCarton,l.QtyPerPallet,d.CreatedAtUtc,d.CreatedBy
+FROM MES.FVN_ProductionOutputDistribution d
+LEFT JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+LEFT JOIN IFS.FVN_Customer c ON c.CustomerNo=l.CustomerNo;
+GO
