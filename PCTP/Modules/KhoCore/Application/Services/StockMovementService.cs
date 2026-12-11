@@ -397,6 +397,11 @@ namespace PCTP.Modules.KhoCore.Application.Services
                     if (!wipSourceSlot.HasValue)
                         return StockMovementResult.Fail("LOT [" + request.LotNo + "] không đủ tồn WIP (30-WIP) để nhập kho "
                             + request.Quantity + " thành phẩm. Công đoạn cuối phải ghi nhận thành phẩm vào 30-WIP trước.");
+                    if (request.SourceSlotId.HasValue && request.SourceSlotId.Value > 0
+                        && wipSourceSlot.Value != request.SourceSlotId.Value)
+                        return StockMovementResult.Fail("LOT đang nằm ở WIP Slot " + wipSourceSlot.Value
+                            + " nhưng chứng từ phân chia yêu cầu Slot nguồn " + request.SourceSlotId.Value
+                            + ". Không tự chuyển từ một Slot WIP khác.");
                 }
 
                 if (isNormalReceive && _receiving != null)
