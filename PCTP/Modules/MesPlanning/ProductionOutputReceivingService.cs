@@ -2,25 +2,27 @@ using System;
 using System.Data;
 using System.Data.SqlClient;
 using PCTP.ClassSQL;
+using PCTP.Infrastructure.Security;
 using PCTP.Infrastructure.Stock;
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.KhoCore.Application.Contracts.Stock;
-using PCTP.Modules.KhoCore.Application.Services;
-using PCTP.Modules.KhoVatLy.Repositories;
+using PCTP.Security;
 using PCTP.Shared.Common;
 
 namespace PCTP.Modules.MesPlanning
 {
     /// <summary>
-    /// Posts a production output receipt through KhoCore and completes the receipt record
-    /// in the same UnitOfWork transaction. The caller never writes InventoryBalance/Transaction.
+    /// Posts a production output receipt directly through the canonical MES ledger repository.
+    /// It intentionally does not use StockMovementService's legacy SlotLot detail adapter.
+    /// Claim, InventoryTransaction MOVE, receipt completion and IFS outbox trigger share one UnitOfWork.
     /// </summary>
     public sealed class ProductionOutputReceivingService : IDisposable
     {
         private readonly string _siteCode;
         private readonly PhieuSqlExecutor _db;
         private readonly UnitOfWork _uow;
-        private readonly IStockMovementService _stockMovement;
+        private readonly IStockBalanceRepository _balance;
+        private readonly IStockWipBalanceRepository _wipBalance;
 
         public ProductionOutputReceivingService(string siteCode)
         {
@@ -31,10 +33,10 @@ namespace PCTP.Modules.MesPlanning
             var provider = new SQLPROVIDER();
             _db = new PhieuSqlExecutor(provider);
             _uow = new UnitOfWork(provider);
-
-            var balance = new MesStockBalanceRepository(_db, _uow, AppSettingsSiteContext.Default);
-            var slots = new BulkStockSlotRepository(_db, _uow);
-            _stockMovement = new StockMovementService(balance, slots, null, _uow);
+            _balance = new MesStockBalanceRepository(_db, _uow, AppSettingsSiteContext.Default);
+            _wipBalance = _balance as IStockWipBalanceRepository;
+            if (_wipBalance == null)
+                throw new InvalidOperationException("MES ledger chưa hỗ trợ truy vấn WIP balance.");
         }
 
         public DataTable Receive(string voucherOrPalletQr, string cartonQr, decimal receiveQty,
@@ -44,11 +46,14 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentOutOfRangeException(nameof(receiveQty), "Số lượng nhận phải là số nguyên dương trong giới hạn hỗ trợ.");
             if (string.IsNullOrWhiteSpace(voucherOrPalletQr) || string.IsNullOrWhiteSpace(cartonQr))
                 throw new ArgumentException("Cần quét QR phiếu/Pallet và QR thùng.");
+            if (string.IsNullOrWhiteSpace(actorCode))
+                throw new ArgumentException("ActorCode là bắt buộc.", nameof(actorCode));
             if (string.IsNullOrWhiteSpace(idempotencyKey))
                 throw new ArgumentException("IdempotencyKey là bắt buộc.", nameof(idempotencyKey));
 
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM", "SITE", _siteCode, _siteCode);
                 _uow.Begin();
                 try
                 {
@@ -58,7 +63,7 @@ namespace PCTP.Modules.MesPlanning
                         new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, 120) { Value = voucherOrPalletQr.Trim() },
                         new SqlParameter("@CartonQr", SqlDbType.NVarChar, 120) { Value = cartonQr.Trim() },
                         new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = receiveQty },
-                        new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode ?? string.Empty },
+                        new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
                         new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = idempotencyKey.Trim() });
 
                     if (claim.Rows.Count == 0)
@@ -79,37 +84,44 @@ namespace PCTP.Modules.MesPlanning
                     int targetSlotId = Convert.ToInt32(claimRow["TargetSlotId"]);
                     string partNo = Convert.ToString(claimRow["PartNo"]);
                     string lotNo = Convert.ToString(claimRow["LotNo"]);
+                    long materialLotId = Convert.ToInt64(claimRow["MaterialLotId"]);
 
-                    var movement = _stockMovement.Receive(new StockMovementRequest
+                    StockLotKey lot = _balance.ResolveLot(partNo, lotNo, false);
+                    if (lot == null || lot.MaterialLotId != materialLotId)
+                        throw new InvalidOperationException("LOT không khớp MaterialLotId của pallet/carton đã claim.");
+
+                    decimal wipAvailable = _wipBalance.GetWipAvailableQuantity(lot, sourceSlotId);
+                    if (wipAvailable < receiveQty)
+                        throw new InvalidOperationException("WIP tại Slot nguồn " + sourceSlotId
+                            + " chỉ còn " + wipAvailable.ToString("N3") + ", không đủ nhận " + receiveQty.ToString("N3") + ".");
+
+                    // Canonical ledger MOVE only. No FVN_SlotLot / FVN_STOCKTP side-write.
+                    long inventoryTransactionId = _balance.Post(new StockLedgerEntry
                     {
-                        MovementType = StockMovementRequest.Types.ReceiveFromWip,
-                        SourceSlotId = sourceSlotId,
-                        TargetSlotId = targetSlotId,
-                        ItemCode = partNo,
-                        LotNo = lotNo,
-                        Quantity = Convert.ToInt32(receiveQty),
+                        MovementType = "MOVE",
+                        Lot = lot,
+                        Quantity = receiveQty,
+                        FromSlotId = sourceSlotId,
+                        FromStockState = "WIP",
+                        ToSlotId = targetSlotId,
+                        ToStockState = "AVAILABLE",
                         ReferenceType = "PROD_OUT_RECEIPT",
-                        ReferenceId = receiptId.ToString(),
-                        // The HU QR was validated by ReceiptClaim and is stored via CartonId.
-                        // Do not feed it to the one-time movement QR guard: one sealed carton may be received in several partial receipts.
-                        PerformedBy = actorCode
+                        ReferenceNo = receiptId.ToString(),
+                        IdempotencyKey = "PROD-OUT-RECEIPT-" + receiptId.ToString(),
+                        ActorCode = actorCode.Trim(),
+                        OccurredAtUtc = DateTime.UtcNow
                     });
-
-                    if (movement == null || !movement.Success || !movement.InventoryTransactionId.HasValue)
-                        throw new InvalidOperationException(movement == null
-                            ? "KhoCore không trả kết quả MOVE."
-                            : movement.Message ?? "Không ghi được MOVE từ WIP sang FG.");
 
                     _db.ExecuteStoredProcedureNonQuery(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ReceiptComplete",
                         new SqlParameter("@ReceiptId", SqlDbType.BigInt) { Value = receiptId },
-                        new SqlParameter("@InventoryTransactionId", SqlDbType.BigInt) { Value = movement.InventoryTransactionId.Value },
-                        new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode ?? string.Empty });
+                        new SqlParameter("@InventoryTransactionId", SqlDbType.BigInt) { Value = inventoryTransactionId },
+                        new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() });
 
                     _uow.Commit();
 
                     claimRow["ReceiptStatus"] = "POSTED";
-                    claimRow["InventoryTransactionId"] = movement.InventoryTransactionId.Value;
+                    claimRow["InventoryTransactionId"] = inventoryTransactionId;
                     claimRow["AlreadyPosted"] = false;
                     return claim;
                 }
