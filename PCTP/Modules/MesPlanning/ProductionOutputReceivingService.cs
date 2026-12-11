@@ -90,7 +90,8 @@ namespace PCTP.Modules.MesPlanning
                         Quantity = Convert.ToInt32(receiveQty),
                         ReferenceType = "PROD_OUT_RECEIPT",
                         ReferenceId = receiptId.ToString(),
-                        QrData = cartonQr.Trim(),
+                        // The HU QR was validated by ReceiptClaim and is stored via CartonId.
+                        // Do not feed it to the one-time movement QR guard: one sealed carton may be received in several partial receipts.
                         PerformedBy = actorCode
                     });
 
