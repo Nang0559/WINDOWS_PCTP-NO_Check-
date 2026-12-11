@@ -157,6 +157,26 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        /// <summary>Phiếu chỉ in một loại tem: từ một QR suy ra cặp QR phiếu + thùng.</summary>
+        public DataTable ResolveScan(string qr)
+        {
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
+                _uow.Begin();
+                try
+                {
+                    DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_ResolveScan",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@Qr", SqlDbType.NVarChar, 120) { Value = qr.Trim() });
+                    _uow.Commit();
+                    return table;
+                }
+                catch { _uow.Rollback(); throw; }
+            }
+        }
+
         public void Dispose()
         {
             _uow.Dispose();

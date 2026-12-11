@@ -19,7 +19,9 @@ SELECT o.SiteCode,o.ProductPartNo,o.PlannedQty,ml.LotNo,g.ProductionLotCode,e.Go
        (SELECT COUNT(*) FROM MES.FVN_ProductionOutputPalletVoucher v
         JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
         JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId
-        WHERE d.OperationExecutionId=e.OperationExecutionId AND v.HandedOverAtUtc IS NOT NULL) AS HandedOverCount
+        WHERE d.OperationExecutionId=e.OperationExecutionId AND d.Status='RECORDED' AND v.HandedOverAtUtc IS NOT NULL) AS HandedOverCount,
+       (SELECT COUNT(*) FROM MES.FVN_ProductionOutputDistribution c
+        WHERE c.OperationExecutionId=e.OperationExecutionId AND c.Status='CANCELLED') AS CancelledCount
 FROM MES.FVN_ProductionOperationExecution e
 JOIN MES.FVN_ProductionLot l ON l.ProductionLotId=e.ProductionLotId
 JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
@@ -51,6 +53,13 @@ WHERE e.OperationExecutionId=@Id;", P("@Id", operationExecutionId));
             Procedure("MES.usp_FVN_ProductionOutput_PackageState",
                 P("@OperationExecutionId", operationExecutionId), P("@Action", action),
                 P("@ActorCode", AuthorizationGuard.ActorCode));
+        }
+
+        public static void CancelDistribution(long operationExecutionId, string siteCode, string reason)
+        {
+            Demand("CANCEL", siteCode);
+            Procedure("MES.usp_FVN_ProductionOutputDistribution_Cancel", P("@OperationExecutionId", operationExecutionId),
+                P("@Reason", reason), P("@ActorCode", AuthorizationGuard.ActorCode));
         }
 
         public static DataTable GetDestinationRules(string siteCode)

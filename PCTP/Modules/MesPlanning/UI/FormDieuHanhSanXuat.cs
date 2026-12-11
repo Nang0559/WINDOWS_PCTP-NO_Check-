@@ -1,4 +1,4 @@
-using PCTP.Infrastructure.Security;
+﻿using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using System;
 using System.Collections.Generic;
@@ -72,6 +72,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _mapHint = new LabelControl();
         private XtraTabControl _tabs;
         private XtraTabPage _tabFlow, _tabOrder, _tabConsume;
+        private readonly Panel _distributionHost = new Panel { Dock = DockStyle.Fill };
+        private TableLayoutPanel _operationRoot;
 
         // --- Tab "Công đoạn"
         private readonly TextEdit _operationLotId = new TextEdit();
@@ -655,8 +657,11 @@ namespace PCTP.Modules.MesPlanning.UI
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+            root.RowCount = 3;
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 350));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 320));
+            _operationRoot = root;
 
             // --- Nhóm A: chọn LOT + công đoạn
             _operationLotId.Properties.NullValuePrompt = "ProductionLotId";
@@ -786,7 +791,9 @@ namespace PCTP.Modules.MesPlanning.UI
             root.Controls.Add(Group("Chọn LOT && công đoạn", aPanel), 0, 0);
             root.Controls.Add(Group("Điều khiển công đoạn && sản lượng", bPanel), 1, 0);
             var labelGroup = Group("Tem công đoạn", cPanel);
-            root.Controls.Add(labelGroup, 0, 1);
+            root.Controls.Add(_distributionHost, 0, 1);
+            root.SetColumnSpan(_distributionHost, 2);
+            root.Controls.Add(labelGroup, 0, 2);
             root.SetColumnSpan(labelGroup, 2);
             page.Controls.Add(root);
             return page;
@@ -1470,6 +1477,28 @@ namespace PCTP.Modules.MesPlanning.UI
             });
         }
 
+        private void CloseDistribution()
+        {
+            while (_distributionHost.Controls.Count > 0) _distributionHost.Controls[0].Dispose();
+            _operationRoot.RowStyles[1].Height = 0;
+            _operationRoot.AutoScrollMinSize = new Size(0, 700);
+        }
+
+        private void ShowDistribution(long executionId, long productionLotId, decimal goodQty)
+        {
+            CloseDistribution();
+            var view = new FormProductionOutputDistribution(_service, executionId, productionLotId, goodQty, Environment.UserName)
+            {
+                TopLevel = false, FormBorderStyle = FormBorderStyle.None, MinimumSize = Size.Empty, Dock = DockStyle.Fill
+            };
+            view.FormClosed += (s, e) => BeginInvoke((Action)CloseDistribution);
+            _operationRoot.RowStyles[1].Height = 520;
+            _operationRoot.AutoScrollMinSize = new Size(0, 1220);
+            _distributionHost.Controls.Add(view);
+            view.Show();
+            _operationRoot.ScrollControlIntoView(_distributionHost);
+        }
+
         private void OpenLatestOutputDistribution()
         {
             Run(() =>
@@ -1482,11 +1511,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataRow row = executions.Rows[0];
                 long executionId = Convert.ToInt64(row["OperationExecutionId"]);
                 decimal goodQty = Convert.ToDecimal(row["GoodQty"]);
-                using (var distribution = new FormProductionOutputDistribution(
-                    _service, executionId, productionLotId, goodQty, Environment.UserName))
-                {
-                    distribution.ShowDialog(this);
-                }
+                ShowDistribution(executionId, productionLotId, goodQty);
                 return "Đã mở lại phân chia của lần hoàn thành #" + executionId.ToString(CultureInfo.InvariantCulture) +
                     ". Nếu đã lưu, dữ liệu cũ được khóa và thao tác IN LẠI dùng cùng package idempotency key.";
             });
@@ -1513,14 +1538,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     && completed.Columns.Contains("OperationExecutionId"))
                 {
                     long executionId = Convert.ToInt64(completed.Rows[0]["OperationExecutionId"]);
-                    using (var distribution = new FormProductionOutputDistribution(
-                        _service, executionId, productionLotId, goodQty, Environment.UserName))
-                    {
-                        if (distribution.ShowDialog(this) == DialogResult.OK)
-                            distributionMessage = " Đã lưu các dòng phân chia; phần OK còn lại được tính và giữ ở WIP.";
-                        else
-                            distributionMessage = " Không phân chia: toàn bộ " + goodQty.ToString("N3") + " OK tiếp tục ở WIP.";
-                    }
+                    ShowDistribution(executionId, productionLotId, goodQty);
+                    distributionMessage = " Phân chia sản lượng ở khung bên dưới; phần chưa phân chia giữ ở WIP.";
                 }
 
                 _routingSteps.DataSource = _service.GetRoutingSteps(productionLotId);

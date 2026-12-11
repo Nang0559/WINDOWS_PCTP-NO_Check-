@@ -83,7 +83,20 @@ namespace PCTP.Modules.MesPlanning.UI
             _receiveQty.EditValueChanged += (s, e) => _attemptKey = null;
             _voucherQr.KeyDown += (s, e) =>
             {
-                if (e.KeyCode == Keys.Enter) { LoadCartons(); _cartonQr.Focus(); e.Handled = true; }
+                if (e.KeyCode != Keys.Enter) return;
+                e.Handled = true;
+                try
+                {
+                    DataTable pair = _service.ResolveScan(_voucherQr.Text);
+                    if (pair.Rows.Count == 1)
+                    {
+                        _voucherQr.Text = Convert.ToString(pair.Rows[0]["VoucherQr"]);
+                        _cartonQr.Text = Convert.ToString(pair.Rows[0]["CartonQr"]);
+                    }
+                }
+                catch (Exception ex) { _status.Text = ex.Message; }
+                LoadCartons();
+                if (string.IsNullOrWhiteSpace(_cartonQr.Text)) _cartonQr.Focus(); else _receiveQty.Focus();
             };
             _cartonQr.KeyDown += (s, e) =>
             {

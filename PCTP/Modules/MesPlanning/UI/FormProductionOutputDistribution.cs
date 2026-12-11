@@ -32,7 +32,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly long _productionLotId;
         private readonly decimal _goodQty;
         private readonly string _actor;
-        private readonly string _distributionIdempotencyKey;
+        private string _distributionIdempotencyKey;
+        private readonly ComboBox _labelKind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+        private readonly CheckBox _single = new CheckBox { Text = "Chỉ in 1 tem Pallet (toàn bộ SL)", Dock = DockStyle.Fill };
+        private SimpleButton _cancelVoucherButton;
         private bool _distributionSaved;
         private readonly ComboBox _customer = new ComboBox();
         private readonly ComboBox _salesPart = new ComboBox();
@@ -80,6 +83,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 "    LOT sản xuất: " + (_info["ProductionLotCode"] == DBNull.Value ? "(chưa đăng ký)" : _info["ProductionLotCode"]) +
                 "\nKế hoạch: " + Number(_info["PlannedQty"]) + "    OK: " + Number(_goodQty) +
                 "    NG (LOT): " + Number(_info["LotNgQty"]) + "    Chênh lệch kế hoạch (lệnh): " + Number(_info["PlanDifferenceQty"]);
+            int revision = Convert.ToInt32(_info["CancelledCount"]);
+            _distributionIdempotencyKey = "PROD-OUT-DIST-" + _operationExecutionId.ToString(CultureInfo.InvariantCulture) +
+                (revision > 0 ? "-R" + revision : "");
+            _cancelVoucherButton.Enabled = _distributionSaved;
             bool handedOver = Convert.ToInt32(_info["HandedOverCount"]) > 0;
             _handoverButton.Enabled = _distributionSaved && !handedOver;
             _handoverButton.Text = handedOver ? "ĐÃ BÀN GIAO CHO KHO" : "BÀN GIAO CHO KHO";
@@ -105,6 +112,27 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        private void CancelDistribution()
+        {
+            string reason = XtraInputBox.Show("Lý do hủy (bắt buộc). Phiếu và tem đã in sẽ hết hiệu lực, cần thu hồi.", "Hủy phiếu", "");
+            if (string.IsNullOrWhiteSpace(reason)) return;
+            try
+            {
+                ProductionOutputRepository.CancelDistribution(_operationExecutionId, Convert.ToString(_info["SiteCode"]), reason);
+                _distributionSaved = false;
+                foreach (Control c in new Control[] { _customer, _salesPart, _destination, _quantity, _grid, _addLineButton, _removeLineButton })
+                    c.Enabled = true;
+                _saveButton.Text = "LƯU PHÂN CHIA / TẠO PHIẾU";
+                LoadContext();
+                UpdateSummary();
+                XtraMessageBox.Show(this, "Đã hủy. Xóa dòng sai, thêm dòng đúng rồi lưu lại để phát hành phiếu thay thế.", "Hủy phiếu");
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Hủy phiếu", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         private void BuildUi()
         {
             _lines.Columns.Add("LineNo", typeof(int));
@@ -117,6 +145,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _lines.Columns.Add("Qty", typeof(decimal));
             _lines.Columns.Add("QtyPerCarton", typeof(int));
             _lines.Columns.Add("QtyPerPallet", typeof(int));
+            _lines.Columns.Add("LabelMode", typeof(string));
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 4 };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
@@ -156,7 +185,14 @@ namespace PCTP.Modules.MesPlanning.UI
             selectors.RowCount = 3;
             selectors.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
             selectors.Controls.Add(_routingWarning, 0, 2);
-            selectors.SetColumnSpan(_routingWarning, 8);
+            selectors.SetColumnSpan(_routingWarning, 4);
+            _labelKind.Items.AddRange(new object[] { "Tem Pallet + tem thùng", "Chỉ tem thùng" });
+            _labelKind.SelectedIndex = 0;
+            _single.CheckedChanged += (s, e) => _labelKind.Enabled = !_single.Checked;
+            selectors.Controls.Add(_labelKind, 4, 2);
+            selectors.SetColumnSpan(_labelKind, 2);
+            selectors.Controls.Add(_single, 6, 2);
+            selectors.SetColumnSpan(_single, 2);
 
             _grid.Dock = DockStyle.Fill;
             _grid.ReadOnly = true;
@@ -195,6 +231,9 @@ namespace PCTP.Modules.MesPlanning.UI
             footer.Controls.Add(_saveButton);
             footer.Controls.Add(_handoverButton);
             footer.Controls.Add(cancel);
+            _cancelVoucherButton = new SimpleButton { Text = "HỦY PHIẾU / ĐỔI ĐÍCH", Width = 190, Height = 34, Enabled = false };
+            _cancelVoucherButton.Click += (s, e) => CancelDistribution();
+            footer.Controls.Add(_cancelVoucherButton);
 
             root.Controls.Add(selectors, 0, 0);
             root.Controls.Add(_grid, 0, 1);
@@ -350,9 +389,11 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             int lineNo = _lines.Rows.Count + 1;
+            string mode = _single.Checked ? "SINGLE" : _labelKind.SelectedIndex == 1 ? "CARTON" : "FULL";
             _lines.Rows.Add(lineNo, destination.RuleId, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
                 destination.CustomerPartNo ?? string.Empty, destination.DestinationSlotId, destination.Text,
-                qty, destination.QtyPerCarton, destination.QtyPerPallet);
+                qty, mode == "SINGLE" ? (int)qty : destination.QtyPerCarton,
+                mode == "FULL" ? destination.QtyPerPallet : (int)qty, mode);
             UpdateSummary();
         }
 
@@ -371,7 +412,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _view.Rows.Clear();
             foreach (DataRow row in _lines.Rows)
                 _view.Rows.Add(Convert.ToString(row["LineNo"]), row["CustomerNo"], row["CatalogNo"], row["DestinationText"],
-                    row["Qty"], ProductionOutputPrintData.DescribePacking(Convert.ToDecimal(row["Qty"]),
+                    row["Qty"], Convert.ToString(row["LabelMode"]) == "SINGLE" ? "1 tem Pallet" :
+                    (Convert.ToString(row["LabelMode"]) == "CARTON" ? "Chỉ tem thùng: " : "") + ProductionOutputPrintData.DescribePacking(Convert.ToDecimal(row["Qty"]),
                         Convert.ToInt32(row["QtyPerCarton"]), Convert.ToInt32(row["QtyPerPallet"])));
             _view.Rows.Add("WIP (tự động)", string.Empty, string.Empty, "Giữ tại WIP", _goodQty - allocated, string.Empty);
         }
@@ -395,6 +437,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     .Append(",\"catalogNo\":").Append(JsonString(Convert.ToString(row["CatalogNo"])))
                     .Append(",\"customerPartNo\":").Append(JsonString(Convert.ToString(row["CustomerPartNo"])))
                     .Append(",\"qty\":").Append(Convert.ToDecimal(row["Qty"]).ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"labelMode\":").Append(JsonString(Convert.ToString(row["LabelMode"])))
                     .Append("}");
             }
             json.Append("]");
@@ -443,7 +486,7 @@ namespace PCTP.Modules.MesPlanning.UI
             using (var cmd = new SqlCommand(@"
 SELECT d.GoodQty,d.AllocatedQty,d.WipRemainderQty,
        l.[LineNo],l.DestinationRuleId,l.CustomerNo,l.CatalogNo,l.CustomerPartNo,
-       l.DestinationSlotId,sm.LocationNo,l.Qty,l.QtyPerCarton,l.QtyPerPallet
+       l.DestinationSlotId,sm.LocationNo,l.Qty,l.QtyPerCarton,l.QtyPerPallet,l.LabelMode
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
 LEFT JOIN dbo.FVN_SlotMesLocation sm
@@ -472,7 +515,8 @@ ORDER BY l.[LineNo];", cn))
                             location + " | Slot " + Convert.ToString(reader["DestinationSlotId"]),
                             Convert.ToDecimal(reader["Qty"]),
                             Convert.ToInt32(reader["QtyPerCarton"]),
-                            Convert.ToInt32(reader["QtyPerPallet"]));
+                            Convert.ToInt32(reader["QtyPerPallet"]),
+                            Convert.ToString(reader["LabelMode"]));
                     }
                     if (found)
                     {
@@ -504,7 +548,7 @@ ORDER BY l.[LineNo];", cn))
             var lineIds = new DataTable();
             using (var cn = new SqlConnection(connectionString))
             using (var cmd = new SqlCommand(@"
-SELECT l.DistributionLineId
+SELECT l.DistributionLineId,l.LabelMode
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
 WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
@@ -516,7 +560,8 @@ ORDER BY l.[LineNo];", cn))
             if (lineIds.Rows.Count == 0)
                 throw new InvalidOperationException("Đã lưu phân chia nhưng không tìm thấy dòng để tạo phiếu Pallet.");
 
-            var printRows = new DataTable();
+            var palletRows = new DataTable();
+            var cartonRows = new DataTable();
             foreach (DataRow line in lineIds.Rows)
             {
                 long lineId = Convert.ToInt64(line["DistributionLineId"], CultureInfo.InvariantCulture);
@@ -535,24 +580,27 @@ ORDER BY l.[LineNo];", cn))
                 DataTable result = resultSets.Tables.Count == 0 ? null : resultSets.Tables[resultSets.Tables.Count - 1];
                 if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("Không tạo được dữ liệu in cho dòng phân chia " + lineId + ".");
-                if (printRows.Columns.Count == 0) printRows = result.Clone();
-                printRows.Merge(result, true, MissingSchemaAction.Add);
+                string mode = Convert.ToString(line["LabelMode"]);
+                if (mode != "CARTON") palletRows.Merge(result, true, MissingSchemaAction.Add);
+                if (mode != "SINGLE") cartonRows.Merge(result, true, MissingSchemaAction.Add);
             }
 
-            bool voucherPrinted;
+            bool voucherPrinted = palletRows.Rows.Count == 0;
+            if (!voucherPrinted)
             using (var report = Reports.ProductionPalletLabelReport.ForOutputVoucher())
             {
-                report.DataSource = ProductionOutputPrintData.PreparePalletVouchers(printRows);
+                report.DataSource = ProductionOutputPrintData.PreparePalletVouchers(palletRows);
                 voucherPrinted = Preview(report);
             }
-            bool cartonPrinted;
+            bool cartonPrinted = cartonRows.Rows.Count == 0;
+            if (!cartonPrinted)
             using (var report = new Reports.ProductionOutputCartonLabelReport())
             {
-                report.DataSource = ProductionOutputPrintData.PrepareCartons(printRows);
+                report.DataSource = ProductionOutputPrintData.PrepareCartons(cartonRows);
                 cartonPrinted = Preview(report);
             }
             bool printed = (voucherPrinted && cartonPrinted)
-                || XtraMessageBox.Show(this, "Đã in ra giấy đủ cả phiếu Pallet và tem thùng chưa?", "Xác nhận in",
+                || XtraMessageBox.Show(this, "Đã in ra giấy đủ các phiếu / tem vừa xem chưa?", "Xác nhận in",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             if (printed)
                 ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");

@@ -288,7 +288,7 @@ ORDER BY e.OperationExecutionId DESC;", cn))
 
         public DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey)
         {
-            return Execute("MES.usp_FVN_ProductionOutputDistribution_Save", cmd =>
+            return Execute("MES.usp_FVN_ProductionOutputDistribution_SaveWithLabels", cmd =>
             {
                 cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = operationExecutionId;
                 cmd.Parameters.Add("@LinesJson", SqlDbType.NVarChar, -1).Value = linesJson;
