@@ -21,6 +21,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.FVN_ProductionOutputDistributionLine", sql);
             Assert.Contains("SET @WipRemainder=@GoodQty-@AllocatedQty", sql);
             Assert.Contains("IF @AllocatedQty>@GoodQty", sql);
+            Assert.Contains("Qty <> ROUND(Qty,0)", sql);
+            Assert.Contains("@GoodQty <> ROUND(@GoodQty,0)", sql);
             Assert.Contains("UQ_FVN_OutputDistribution_Execution UNIQUE (OperationExecutionId)", sql);
             Assert.Contains("UQ_FVN_OutputDistribution_Idempotency UNIQUE (IdempotencyKey)", sql);
             Assert.Contains("ISNULL(ISJSON(@LinesJson),0) <> 1", sql);
