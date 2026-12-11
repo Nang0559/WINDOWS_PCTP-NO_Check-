@@ -1457,15 +1457,36 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             Run(() =>
             {
-                _service.CompleteOperation(LongValue(_operationLotId, "ProductionLotId"), _operationNo.Text,
-                    DecimalValue(_inputQty, "InputQty", false), DecimalValue(_opGoodQty, "GoodQty", true),
-                    OptionalDecimal(_opNgQty, "NgQty"), OptionalSlot(_inputSlot), OptionalSlot(_outputSlot),
+                long productionLotId = LongValue(_operationLotId, "ProductionLotId");
+                DataRow selectedStep = _routingView.GetFocusedDataRow();
+                bool isFinalOutput = selectedStep != null && selectedStep.Table.Columns.Contains("IsFinalOutput")
+                    && Convert.ToBoolean(selectedStep["IsFinalOutput"]);
+                decimal goodQty = DecimalValue(_opGoodQty, "GoodQty", true);
+                DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
+                    DecimalValue(_inputQty, "InputQty", false), goodQty,
+                    OptionalDecimal(_opNgQty), OptionalSlot(_inputSlot), OptionalSlot(_outputSlot),
                     Environment.UserName);
-                _routingSteps.DataSource = _service.GetRoutingSteps(LongValue(_operationLotId, "ProductionLotId"));
+
+                string distributionMessage = string.Empty;
+                if (isFinalOutput && goodQty > 0 && completed != null && completed.Rows.Count > 0
+                    && completed.Columns.Contains("OperationExecutionId"))
+                {
+                    long executionId = Convert.ToInt64(completed.Rows[0]["OperationExecutionId"]);
+                    using (var distribution = new FormProductionOutputDistribution(
+                        _service, executionId, productionLotId, goodQty, Environment.UserName))
+                    {
+                        if (distribution.ShowDialog(this) == DialogResult.OK)
+                            distributionMessage = " Đã lưu các dòng phân chia; phần OK còn lại được tính và giữ ở WIP.";
+                        else
+                            distributionMessage = " Không phân chia: toàn bộ " + goodQty.ToString("N3") + " OK tiếp tục ở WIP.";
+                    }
+                }
+
+                _routingSteps.DataSource = _service.GetRoutingSteps(productionLotId);
                 _routingView.BestFitColumns();
                 RefreshOperationState();
                 LoadWorklist();
-                return "Đã ghi nhận hoàn thành công đoạn và bàn giao theo cấu hình DIRECT/VIA_WIP. Workflow đã được SQL đồng bộ.";
+                return "Đã ghi nhận hoàn thành công đoạn và bàn giao theo cấu hình DIRECT/VIA_WIP. Workflow đã được SQL đồng bộ." + distributionMessage;
             });
         }
 
