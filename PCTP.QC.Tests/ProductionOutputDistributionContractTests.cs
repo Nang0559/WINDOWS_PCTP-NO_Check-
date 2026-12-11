@@ -77,9 +77,21 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_HandlingUnit_Seal", sql);
             Assert.Contains("FVN-PALLET:", sql);
             Assert.Contains("OUTPKG-LINE-", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("IF @ExistingKey<>@IdempotencyKey", sql);
+            Assert.Contains("Rollback/251_ROLLBACK.sql", Source("251_production_output_packages.sql"));
             Assert.Contains("ProductionOutputPackageReport", Source("FormProductionOutputDistribution.source.cs"));
             Assert.DoesNotContain("InventoryBalance", sql);
             Assert.DoesNotContain("InventoryTransaction", sql);
+        }
+
+        [Fact]
+        public void PackageRollbackRefusesToOrphanGeneratedPalletAndCartonQr()
+        {
+            string rollback = Source("251_production_output_packages.rollback.sql");
+            Assert.Contains("FVN_ProductionOutputCarton", rollback);
+            Assert.Contains("FVN_ProductionOutputPallet", rollback);
+            Assert.Contains("THROW 58351", rollback);
+            Assert.Contains("THROW 58352", rollback);
         }
 
         [Fact]
