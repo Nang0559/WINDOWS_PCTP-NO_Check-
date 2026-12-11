@@ -197,7 +197,7 @@ BEGIN
           AND (@CustomerNo IS NULL OR x.CustomerNo=@CustomerNo))
         THROW 58279, 'CatalogNo does not resolve to the selected Site/Part/Customer in IFS.', 1;
     IF NOT EXISTS
-       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+       (SELECT 1 FROM dbo.FVN_SlotMesLocation sm
         JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
         WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@DestinationSlotId
           AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG')
@@ -303,7 +303,7 @@ BEGIN
            COALESCE(r.QtyPerPallet,ps.QtyPerPallet) AS QtyPerPallet,
            COUNT(*) OVER() AS MatchingRuleCount
     FROM MES.FVN_ProductionOutputDestinationRule r
-    JOIN MES.FVN_SlotMesLocation sm
+    JOIN dbo.FVN_SlotMesLocation sm
       ON sm.SiteCode=r.SiteCode AND sm.SlotId=r.DestinationSlotId
      AND sm.IsPrimary=1 AND sm.IsActive=1
     JOIN dbo.FVN_InventoryAreaSlot a
@@ -394,7 +394,7 @@ BEGIN
 
         IF NOT EXISTS
         (
-            SELECT 1 FROM MES.FVN_SlotMesLocation sm
+            SELECT 1 FROM dbo.FVN_SlotMesLocation sm
             JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
             WHERE sm.SiteCode=@Site AND sm.SlotId=@SourceSlotId
               AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP'
@@ -463,7 +463,7 @@ BEGIN
             SELECT 1 FROM #Resolved r
             WHERE NOT EXISTS
             (
-                SELECT 1 FROM MES.FVN_SlotMesLocation sm
+                SELECT 1 FROM dbo.FVN_SlotMesLocation sm
                 JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
                 WHERE sm.SiteCode=@Site AND sm.SlotId=r.DestinationSlotId
                   AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG'
