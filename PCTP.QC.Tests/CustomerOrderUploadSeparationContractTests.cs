@@ -26,9 +26,9 @@ public sealed class CustomerOrderUploadSeparationContractTests
     [Fact]
     public void UploadAndMaintenanceActionsAreCheckedAtUiAndRepositoryLayers()
     {
-        string upload = Read("FRM_UploadMikrun.upload.source.cs");
-        string manager = Read("UploadedOrderManagerControl.upload.source.cs");
-        string repository = Read("UploadedOrderRepository.upload.source.cs");
+        string upload = Read("FRM_UploadMikrun.source.cs");
+        string manager = Read("UploadedOrderManagerControl.source.cs");
+        string repository = Read("UploadedOrderRepository.source.cs");
         string hub = Read("FormCustomerOrderUploadCenter.source.cs");
 
         Assert.Contains("AuthorizationGuard.Demand(\"SHIPPING.ORDER_UPLOAD\", \"CREATE\")", upload, StringComparison.Ordinal);
