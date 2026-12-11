@@ -153,3 +153,20 @@ E. Tích hợp posting vào canonical InventoryTransaction/InventoryBalance và 
 F. Bổ sung tests: split math, customer lookup cardinality, destination ambiguity, pack-spec split, HU uniqueness, partial receiving, concurrency, duplicate posting, WIP downstream issue exclusion.
 
 G. Build solution, run tests và SQL integration trên DB thử nghiệm; cập nhật README migration order/rollback và status audit. Không tuyên bố đã kiểm chứng khi chưa chạy thực tế.
+
+---
+
+## Implementation status — 2026-12-11
+
+The first implementation pass is now committed on \`fix/customer-label-scan-routing\`.
+
+| Area | Implemented | Remaining |
+|---|---|---|
+| Production output split | Migration 250 stores each final-operation allocation; SQL computes the unallocated WIP remainder and blocks ordinary WIP consumption from taking allocated-but-not-received quantity. | Admin UI for maintaining destination rules. Rules must be configured before production users can allocate to them. |
+| IFS customer / SalesPart lookup | Runtime candidates use \`IFS.FVN_SalesPart\` and \`IFS.FVN_SalesPartCrossReference\`; save validates the exact selected CatalogNo + CustomerPartNo and selected destination RuleId. | Operational validation against each site's synchronized IFS data. |
+| Production UI | Final operation of a finished-product LOT opens the distribution dialog. | Reopen/reprint entry point for an already completed execution. |
+| Pallet / carton package | Migration 251 creates one voucher per distribution line, pallet identities and sealed carton HUs using the existing HandlingUnit procedures. Grouped print preview shows voucher QR, pallet QR and carton QR; customer/destination snapshots are printed on cartons. | Physical printer/label-format validation at each site. |
+| Warehouse receipt | Migration 252 and the warehouse QR form support partial carton receipts. Claim, canonical \`MES.FVN_InventoryTransaction\` MOVE, receipt completion and trigger-driven outbox creation share one UnitOfWork. The posting path uses \`MesStockBalanceRepository.Post\` directly and does not dual-write legacy SlotLot detail. | Site-by-site operational acceptance and permission configuration. |
+| IFS MOVE reconciliation | Migration 253 adds a transactional outbox, lease-based claim, acknowledge/retry/dead-letter procedures and a reconciliation view. | The worker that calls the supported IFS API, including credentials, request mapping and external acknowledgement handling, is not implemented. No direct writes to IFS mirror tables are permitted. |
+
+Migrations 250–253 target SQL Server 2016 RTM / compatibility level 130 and avoid \`CREATE OR ALTER\`. They have not yet been applied to the production database. CI/build results must be checked before deployment; repository changes alone are not evidence that SQL deployment or physical printing has passed.
