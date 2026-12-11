@@ -112,6 +112,7 @@ BEGIN TRY
             DestinationRuleId bigint NOT NULL,
             DestinationSlotId int NOT NULL,
             Qty decimal(19,6) NOT NULL,
+            ReceivedQty decimal(19,6) NOT NULL CONSTRAINT DF_FVN_OutputDistributionLine_Received DEFAULT (0),
             QtyPerCarton int NOT NULL,
             QtyPerPallet int NOT NULL,
             CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputDistributionLine_Created DEFAULT (SYSUTCDATETIME()),
@@ -403,6 +404,20 @@ BEGIN
         IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
         THROW;
     END CATCH
+END;
+GO
+
+/* Protect allocated output quantity from being consumed as ordinary WIP. */
+IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume')) NOT LIKE N'%G250OutputHold%'
+BEGIN
+    DECLARE @g250Def nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume'));
+    DECLARE @g250Anchor nvarchar(max)=N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity)';
+    DECLARE @g250Replacement nvarchar(max)=N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty-ISNULL((SELECT SUM(dl.Qty-dl.ReceivedQty) FROM MES.FVN_ProductionOutputDistribution d JOIN MES.FVN_ProductionOutputDistributionLine dl ON dl.DistributionId=d.DistributionId WHERE d.SiteCode=b.SiteCode AND d.PartNo=b.PartNo AND d.MaterialLotId=b.MaterialLotId AND d.SourceSlotId=@FromSlotId AND d.Status=''RECORDED''),0)>=@Quantity) /*G250OutputHold*/';
+    IF @g250Def IS NULL OR CHARINDEX(@g250Anchor,@g250Def)=0
+        THROW 58273, 'ProductionMaterial_Consume stock availability anchor not found; migration stopped without recording 250.', 1;
+    SET @g250Def=REPLACE(@g250Def,@g250Anchor,@g250Replacement);
+    SET @g250Def=STUFF(@g250Def,CHARINDEX(N'CREATE',@g250Def),6,N'ALTER');
+    EXEC(@g250Def);
 END;
 GO
 
