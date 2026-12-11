@@ -367,6 +367,8 @@ BEGIN
         THROW 58260, 'At least one distribution line is required; unallocated GoodQty remains WIP.', 1;
     IF EXISTS (SELECT 1 FROM #Input WHERE LineNo <= 0 OR DestinationRuleId <= 0 OR Qty <= 0)
         THROW 58261, 'Each allocation line requires a positive line number and quantity.', 1;
+    IF EXISTS (SELECT 1 FROM #Input WHERE Qty <> ROUND(Qty,0))
+        THROW 58261, 'Finished-product allocation quantities must be whole PCS quantities.', 1;
     IF EXISTS (SELECT 1 FROM #Input WHERE CustomerNo IS NOT NULL AND (CatalogNo IS NULL OR CustomerPartNo IS NULL))
         THROW 58262, 'Customer allocation requires an exact CatalogNo and CustomerPartNo CrossReference.', 1;
     IF EXISTS (SELECT 1 FROM #Input WHERE CustomerNo IS NULL AND (CatalogNo IS NOT NULL OR CustomerPartNo IS NOT NULL))
@@ -389,6 +391,8 @@ BEGIN
           AND s.IsFinalOutput=1 AND l.IsFinishedProduct=1;
 
         IF @Site IS NULL THROW 58263, 'Only a completed final-output execution of a finished-product LOT can be distributed.', 1;
+        IF @GoodQty <> ROUND(@GoodQty,0)
+            THROW 58263, 'Finished-product GoodQty must be a whole PCS quantity.', 1;
         IF @MaterialLotId IS NULL OR @SourceSlotId IS NULL
             THROW 58264, 'Final output LOT is missing its MaterialLot or source WIP slot.', 1;
 
