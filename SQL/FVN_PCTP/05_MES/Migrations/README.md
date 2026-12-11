@@ -1493,6 +1493,10 @@ Apply after 217, 245 and 247, **together with** the application build that sends
 Apply after 248, then deploy the new `FormWarehouseRackArea` (menu ⑥). `MES.usp_FVN_Warehouse_SetAreaCode` (127) chỉ ghi `FVN_Warehouse.AreaCode`, còn mọi nơi đọc vùng lại đọc `FVN_InventoryAreaSlot` từng Slot, nên Kho FG vẫn hiện từng Slot "Chưa gán vùng". 249 cho `SetAreaCode` cascade xuống Rack / Slot (qua `usp_FVN_Warehouse_SetArea` 096, vẫn từ chối khi Kho có tồn), thêm `MES.usp_FVN_Warehouse_EnsureA0Rack` (rack `A0`, Slot 1, chỉ Kho thật), trigger `TR_FVN_Slot_InheritWarehouseAreaLocation` (Slot mới nhận vùng + Location của Kho) và view `MES.vw_FVN_WarehouseRackAreaStatus` (một dòng một Rack). Backfill mọi Kho đã có vùng; Kho không đổi được (có tồn) được báo bằng warning, không xóa gì. Kho A0 hệ thống `KHO_AO_*` giữ nguyên. Rollback: `Rollback/249_ROLLBACK.sql` (giữ dữ liệu đã tạo).
 
 
+
+
+
+
 ### Migration 252 - Quét QR và nhận từng phần từ WIP sang FG
 
 Apply after 251. Adds `MES.FVN_ProductionOutputReceipt`, carton cumulative `ReceivedQty`, and claim/complete procedures. Warehouse scans the voucher or pallet QR together with the sealed carton HU QR and confirms an integer PCS quantity; SQL checks that both QRs belong together and the quantity does not exceed either carton or distribution-line remainder. The C# receiving service claims the receipt, invokes KhoCore `StockMovementService.Receive` with `RECEIVE_FROM_WIP`, then stores the returned `InventoryTransactionId` and completes the receipt in the same UnitOfWork transaction. The exact source WIP Slot and destination FG Slot are revalidated; no direct inventory table writes occur in this workflow. A repeated idempotency key returns the already-posted receipt without another MOVE. Rollback: `Rollback/252_ROLLBACK.sql`; it refuses to roll back after any receipt event exists because a posted MOVE is an inventory fact. SQL Server 2016 RTM / compatibility 130 target; not executed against SQL Server in this session.
