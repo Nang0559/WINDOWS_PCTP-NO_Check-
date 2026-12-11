@@ -38,6 +38,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly decimal _goodQty;
         private readonly string _actor;
         private readonly string _distributionIdempotencyKey;
+        private bool _distributionSaved;
         private readonly ComboBox _customer = new ComboBox();
         private readonly ComboBox _salesPart = new ComboBox();
         private readonly ComboBox _destination = new ComboBox();
@@ -322,14 +323,21 @@ namespace PCTP.Modules.MesPlanning.UI
             json.Append("]");
             try
             {
-                _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, _distributionIdempotencyKey);
+                if (!_distributionSaved)
+                {
+                    _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, _distributionIdempotencyKey);
+                    _distributionSaved = true;
+                }
                 BuildAndPreviewPackages();
                 DialogResult = DialogResult.OK;
                 Close();
             }
             catch (Exception ex)
             {
-                XtraMessageBox.Show(this, ex.Message, "Không lưu được phân chia", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                XtraMessageBox.Show(this, (_distributionSaved
+                    ? "Phân chia đã được lưu. Tạo/in phiếu có thể thử lại mà không lưu trùng. "
+                    : "Không lưu được phân chia. ") + ex.Message,
+                    "Phân chia / in phiếu", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
