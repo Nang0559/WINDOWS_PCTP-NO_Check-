@@ -10,6 +10,18 @@ namespace PCTP.Modules.MesPlanning
     /// <summary>Truy vấn và lệnh bổ sung cho phân chia sản lượng (migration 254).</summary>
     public static class ProductionOutputRepository
     {
+        /// <summary>Slot khu WIP nhận được tồn (đã gắn Location) trong Site của LOT; A0 đứng đầu.</summary>
+        public static DataTable ListWipSlots(long productionLotId)
+        {
+            return Query(@"
+SELECT s.SlotId,
+       s.WarehouseName + N' / ' + s.RackName + N' / ' + CONVERT(nvarchar(20), s.SlotNumber) + N'  (' + s.LocationNo + N')' AS [Text]
+FROM MES.FVN_ProductionLot l
+JOIN MES.vw_FVN_SlotMesLocationStatus s ON s.SiteCode = l.SiteCode
+WHERE l.ProductionLotId = @Id AND s.AreaCode = 'WIP' AND s.MapStatus = 'READY'
+ORDER BY s.IsVirtualA0 DESC, s.WarehouseName, s.RackName, s.SlotNumber;", new SqlParameter("@Id", productionLotId));
+        }
+
         public static DataRow GetContext(long operationExecutionId)
         {
             DataTable t = Query(@"

@@ -1536,3 +1536,7 @@ Chạy sau 256, cùng đợt với bản C# mới. Hủy cả lần phân chia k
 ### Migration 256 - Định tuyến khách hàng không lùi về kho mặc định, mẫu phiếu/tem
 
 Apply after 255, **cùng đợt** với bản C# mới. Nội dung: khách hàng đã chọn chỉ dùng rule của chính khách đó (rule theo Part, sau đó rule mọi Part `PartNo IS NULL`); không còn lùi về rule chung của Part hay kho mặc định Site (thay thứ tự ưu tiên của 254). Không chọn khách: rule chung của Part, rồi mặc định Site. Seed mặc định VN2W = `40-FG-DOMESTIC` khi Site chưa có dòng mặc định và Location đó là đúng một slot FG. View in thêm tên hàng, ca, ngày SX; danh sách thùng thêm thông tin phiếu. Cuối script in hai danh sách kiểm tra: Site chưa có kho mặc định, và dòng khách hàng đã lưu sai rule còn chờ nhận. **Trước khi cho người dùng thao tác:** cấu hình rule cho từng khách hàng đang giao, nếu không các dòng của khách đó bị chặn. Rollback: `Rollback/256_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 259 - One optional store slot on operation completion
+
+Apply after 248 and before deploying the updated application. The input slot is taken from the previous operation. An empty store slot resolves to the WIP slot of the part's READY MANUFACTURING default location (final operation), otherwise the WIP A0 slot. The final query lists default locations that still have no mapped WIP slot. Rollback: `Rollback/259_ROLLBACK.sql`. THROW 61800-61805. Not executed on SQL Server.

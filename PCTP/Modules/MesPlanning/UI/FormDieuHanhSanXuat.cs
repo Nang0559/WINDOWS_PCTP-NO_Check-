@@ -84,8 +84,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _inputQty = new TextEdit();
         private readonly TextEdit _opGoodQty = new TextEdit();
         private readonly TextEdit _opNgQty = new TextEdit();
-        private readonly TextEdit _inputSlot = new TextEdit();
-        private readonly TextEdit _outputSlot = new TextEdit();
+        private readonly LookUpEdit _storeSlot = new LookUpEdit();
+        private long _storeSlotLotId = -1;
         private readonly GridControl _routingSteps = new GridControl();
         private readonly GridView _routingView = new GridView();
         private readonly GridControl _labels = new GridControl();
@@ -792,14 +792,19 @@ namespace PCTP.Modules.MesPlanning.UI
             Numeric(_inputQty, "Số lượng đầu vào (InputQty)");
             Numeric(_opGoodQty, "Số lượng đạt (GoodQty)");
             Numeric(_opNgQty, "Số lượng lỗi (NgQty)");
-            Slot(_inputSlot, "Bắt buộc nếu công đoạn trước chạy VIA_WIP, ngược lại để trống.");
-            Slot(_outputSlot, "Bắt buộc nếu công đoạn này chạy VIA_WIP, ngược lại để trống.");
+            _storeSlot.Properties.DisplayMember = "Text";
+            _storeSlot.Properties.ValueMember = "SlotId";
+            _storeSlot.Properties.Columns.Add(new LookUpColumnInfo("Text", "Slot khu 30-WIP"));
+            _storeSlot.Properties.ShowHeader = false;
+            _storeSlot.Properties.NullText = "";
+            _storeSlot.Properties.NullValuePromptShowForEmptyValue = true;
+            _storeSlot.Properties.AllowNullInput = DevExpress.Utils.DefaultBoolean.True;
+            _storeSlot.ToolTip = "Chỉ chọn ở công đoạn cuối. Để trống = Location sản xuất mặc định của part trên IFS, không có thì A0. Ctrl+Del để bỏ chọn.";
             var bFields = FormRows(
                 Row("InputQty", _inputQty),
                 Row("GoodQty", _opGoodQty),
                 Row("NgQty", _opNgQty),
-                Row("Slot đầu vào (InputSlotId)", _inputSlot),
-                Row("Slot đầu ra (OutputSlotId)", _outputSlot));
+                Row("Slot lưu (30-WIP)", _storeSlot));
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
@@ -1278,6 +1283,38 @@ namespace PCTP.Modules.MesPlanning.UI
                 default: StyleBadge(_opBadge, "CHƯA CHỌN CĐ", Gray); break;
             }
             ApplyDistributionState();
+            ApplyStoreSlotState();
+        }
+
+        /// <summary>
+        /// Chỉ công đoạn cuối mới cần chỉ định chỗ lưu. Công đoạn giữa nằm trong 30-WIP: SQL tự lưu A0 và công đoạn sau tự lấy.
+        /// </summary>
+        private void ApplyStoreSlotState()
+        {
+            long lotId;
+            if (!long.TryParse(_operationLotId.Text.Trim(), out lotId) || lotId <= 0) lotId = 0;
+            if (lotId != _storeSlotLotId)
+            {
+                _storeSlotLotId = lotId;
+                _storeSlot.EditValue = null;
+                _storeSlot.Properties.DataSource = null;
+                if (lotId > 0)
+                {
+                    try { _storeSlot.Properties.DataSource = ProductionOutputRepository.ListWipSlots(lotId); }
+                    catch (Exception ex) { SetStatus("Không tải được danh sách Slot WIP: " + ex.Message, StatusKind.Error); }
+                }
+            }
+            DataRow step = _routingView.GetFocusedDataRow();
+            bool isFinal = step != null && step.Table.Columns.Contains("IsFinalOutput") && Convert.ToBoolean(step["IsFinalOutput"]);
+            if (!isFinal) _storeSlot.EditValue = null;
+            _storeSlot.Enabled = isFinal;
+            _storeSlot.Properties.NullValuePrompt = isFinal ? "Mặc định (để trống)" : "Công đoạn giữa: tự chuyển trong 30-WIP";
+        }
+
+        private int? SelectedStoreSlot()
+        {
+            if (!_storeSlot.Enabled || _storeSlot.EditValue == null || _storeSlot.EditValue == DBNull.Value) return null;
+            return Convert.ToInt32(_storeSlot.EditValue);
         }
 
         /// <summary>Tem thành phẩm chỉ in được sau khi LOT đã hoàn thành công đoạn cuối và có sản lượng OK.</summary>
@@ -1515,15 +1552,6 @@ namespace PCTP.Modules.MesPlanning.UI
             return string.IsNullOrWhiteSpace(input.Text) ? 0m : DecimalValue(input, name, true);
         }
 
-        private static int? OptionalSlot(TextEdit input)
-        {
-            if (string.IsNullOrWhiteSpace(input.Text)) return null;
-            int value;
-            if (!int.TryParse(input.Text.Trim(), out value) || value <= 0)
-                throw new InvalidOperationException("SlotId phải là số nguyên dương hoặc để trống.");
-            return value;
-        }
-
         private bool Confirm(string message, string title)
         {
             return XtraMessageBox.Show(this, message, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
@@ -1680,7 +1708,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 decimal goodQty = DecimalValue(_opGoodQty, "GoodQty", true);
                 DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
                     DecimalValue(_inputQty, "InputQty", false), goodQty,
-                    OptionalDecimal(_opNgQty, "NgQty"), OptionalSlot(_inputSlot), OptionalSlot(_outputSlot),
+                    // Slot đầu vào do SQL tự lấy từ công đoạn trước (migration 259).
+                    OptionalDecimal(_opNgQty, "NgQty"), null, SelectedStoreSlot(),
                     Environment.UserName);
 
                 string distributionMessage = string.Empty;
