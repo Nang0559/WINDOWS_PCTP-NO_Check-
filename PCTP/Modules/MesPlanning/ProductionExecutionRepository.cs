@@ -243,6 +243,31 @@ ORDER BY rs.SequenceNo;", cn))
             }
         }
 
+        public DataTable GetLatestFinalOutputExecution(long productionLotId)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT TOP (1) e.OperationExecutionId,e.ProductionLotId,e.GoodQty,
+       d.DistributionId,d.AllocatedQty,d.WipRemainderQty,d.Status AS DistributionStatus
+FROM MES.FVN_ProductionOperationExecution e
+JOIN MES.FVN_ProductionLot l ON l.ProductionLotId=e.ProductionLotId
+JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+JOIN MES.FVN_ProductionRoutingStep s ON s.RoutingStepId=e.RoutingStepId
+LEFT JOIN MES.FVN_ProductionOutputDistribution d ON d.OperationExecutionId=e.OperationExecutionId
+WHERE e.ProductionLotId=@ProductionLotId
+  AND s.IsFinalOutput=1 AND l.IsFinishedProduct=1
+ORDER BY e.OperationExecutionId DESC;", cn))
+            {
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
+                using (var adapter = new SqlDataAdapter(cmd))
+                {
+                    var table = new DataTable();
+                    adapter.Fill(table);
+                    return table;
+                }
+            }
+        }
+
         public DataTable GetOutputCustomerCandidates(long productionLotId)
         {
             return Execute("MES.usp_FVN_ProductionOutput_CustomerCandidates", cmd =>
