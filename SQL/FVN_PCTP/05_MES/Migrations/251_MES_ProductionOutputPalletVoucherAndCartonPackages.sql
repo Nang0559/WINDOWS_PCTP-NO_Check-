@@ -207,10 +207,10 @@ BEGIN
                 SET @HuQr=NULL;
                 EXEC MES.usp_FVN_HandlingUnit_Create
                     @SiteCode=@Site,@HandlingUnitType='BOX',@CreatedBy=@ActorCode,
-                    @HandlingUnitId=@HuId OUTPUT,@QrPayload=@HuQr OUTPUT;
+                    @HandlingUnitId=@HuId OUTPUT,@QrPayload=@HuQr OUTPUT WITH RESULT SETS NONE;
                 EXEC MES.usp_FVN_HandlingUnit_AddLot
-                    @HandlingUnitId=@HuId,@MaterialLotId=@MaterialLotId,@PackedQty=@CartonQty,@Actor=@ActorCode;
-                EXEC MES.usp_FVN_HandlingUnit_Seal @HandlingUnitId=@HuId,@Actor=@ActorCode;
+                    @HandlingUnitId=@HuId,@MaterialLotId=@MaterialLotId,@PackedQty=@CartonQty,@Actor=@ActorCode WITH RESULT SETS NONE;
+                EXEC MES.usp_FVN_HandlingUnit_Seal @HandlingUnitId=@HuId,@Actor=@ActorCode WITH RESULT SETS NONE;
 
                 INSERT MES.FVN_ProductionOutputCarton(PalletId,HandlingUnitId,CartonNo,PlannedQty)
                 VALUES(@PalletId,@HuId,@CartonNo,@CartonQty);
