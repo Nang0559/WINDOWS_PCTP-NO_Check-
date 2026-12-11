@@ -736,6 +736,13 @@ namespace PCTP.Modules.MesPlanning.UI
             reopenDistribution.ToolTip = "Mở lại lần hoàn thành công đoạn cuối đang chọn; nạp phân chia đã lưu và tạo/in lại phiếu mà không sinh trùng.";
             reopenDistribution.Click += (s, e) => OpenLatestOutputDistribution();
             bComplete.Controls.Add(reopenDistribution);
+            var destinationRules = new SimpleButton { Text = "CẤU HÌNH KHO ĐÍCH", Width = 170, Height = 30, Enabled = Can("CREATE") };
+            destinationRules.Click += (s, e) =>
+            {
+                using (var rules = new FormProductionOutputDestinationRule(_siteLookup.SiteCode))
+                    rules.ShowDialog(this);
+            };
+            bComplete.Controls.Add(destinationRules);
             var bPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
             bPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             bPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));

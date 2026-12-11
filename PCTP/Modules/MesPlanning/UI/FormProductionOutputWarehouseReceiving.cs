@@ -19,6 +19,12 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _receiveQty = new TextEdit { Width = 130, Text = "0" };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 42 };
         private string _attemptKey;
+        private readonly DataGridView _cartons = new DataGridView
+        {
+            Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+        };
+        private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top };
 
         private string Actor
         {
@@ -39,8 +45,8 @@ namespace PCTP.Modules.MesPlanning.UI
 
             Text = "NHẬN KHO THÀNH PHẨM – QUÉT PALLET / CARTON – " + _siteCode;
             StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(760, 390);
-            MinimumSize = new Size(700, 350);
+            Size = new Size(860, 680);
+            MinimumSize = new Size(760, 560);
 
             BuildUi();
             FormClosed += (s, e) => _service.Dispose();
@@ -61,6 +67,8 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+            root.RowCount = 6;
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             AddField(root, 0, "QR phiếu Pallet", _voucherQr);
@@ -75,7 +83,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _receiveQty.EditValueChanged += (s, e) => _attemptKey = null;
             _voucherQr.KeyDown += (s, e) =>
             {
-                if (e.KeyCode == Keys.Enter) { _cartonQr.Focus(); e.Handled = true; }
+                if (e.KeyCode == Keys.Enter) { LoadCartons(); _cartonQr.Focus(); e.Handled = true; }
             };
             _cartonQr.KeyDown += (s, e) =>
             {
@@ -93,7 +101,36 @@ namespace PCTP.Modules.MesPlanning.UI
             _status.Text = "Quét QR phiếu/Pallet và QR thùng đã SEALED. Nhập số lượng thực nhận; có thể nhận từng phần.";
             root.Controls.Add(_status, 0, 4);
             root.SetColumnSpan(_status, 2);
+            var list = new Panel { Dock = DockStyle.Fill };
+            list.Controls.Add(_cartons);
+            list.Controls.Add(_progress);
+            root.Controls.Add(list, 0, 5);
+            root.SetColumnSpan(list, 2);
             Controls.Add(root);
+        }
+
+        private void LoadCartons()
+        {
+            if (string.IsNullOrWhiteSpace(_voucherQr.Text)) return;
+            try
+            {
+                DataTable cartons = _service.GetCartons(_voucherQr.Text);
+                _cartons.DataSource = cartons;
+                int done = 0;
+                decimal missing = 0;
+                foreach (DataRow row in cartons.Rows)
+                {
+                    decimal left = Convert.ToDecimal(row["Còn thiếu"]);
+                    if (left == 0) done++;
+                    missing += left;
+                }
+                _progress.Text = "Đã nhận đủ " + done + " / " + cartons.Rows.Count + " thùng – còn thiếu " +
+                    (cartons.Rows.Count - done) + " thùng (" + missing.ToString("N0") + " PCS).";
+            }
+            catch (Exception ex)
+            {
+                _progress.Text = "Không tải được danh sách thùng: " + ex.Message;
+            }
         }
 
         private static void AddField(TableLayoutPanel panel, int row, string caption, Control editor)
@@ -155,6 +192,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
 
                 _attemptKey = null;
+                LoadCartons();
                 _cartonQr.EditValue = null;
                 _receiveQty.Text = "0";
                 _cartonQr.Focus();

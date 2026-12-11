@@ -1516,3 +1516,7 @@ Apply after 252. A trigger creates exactly one outbox event for each posted prod
 ## Production output distribution and FG receiving — design standard
 
 The approved business design for splitting each actual production receipt's OK quantity across multiple customer/warehouse destinations, generating a separate pallet/receipt voucher per distribution line, and retaining the unallocated remainder in WIP is documented in [`docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md`](../../../../docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md). This is a design reference, not evidence that the production UI, receiving workflow, or IFS posting integration has already been deployed. Implementation must reuse the canonical inventory ledger and reconcile with the existing final-operation WIP / NHAP_TP movement flow (migration 248).
+
+### Migration 254 - Bổ sung phần còn thiếu của phân chia sản lượng
+
+Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc định theo Site (rule `PartNo IS NULL`, tự seed `40-FG` khi Site có đúng một slot FG đó); ưu tiên rule khách hàng → rule chung của Part → mặc định Site; xác nhận LOT đầu ra và đăng ký ProductionLotCode; trạng thái PRINTED và bàn giao (kho chỉ nhận phiếu đã bàn giao); trigger trên `MES.FVN_InventoryBalance` chặn mọi luồng lấy WIP đã phân chia. Worker IFS: `PCTP.exe /ifs-outbox`, appSettings `IfsMoveEndpointUrl`, `IfsMoveBearerToken`. Rollback: `Rollback/254_ROLLBACK.sql`. Chưa chạy trên SQL Server.

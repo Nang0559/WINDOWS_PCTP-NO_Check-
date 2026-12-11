@@ -133,6 +133,30 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        /// <summary>Danh sách thùng của phiếu (quét QR phiếu hoặc QR một Pallet thuộc phiếu).</summary>
+        public DataTable GetCartons(string voucherOrPalletQr)
+        {
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
+                _uow.Begin();
+                try
+                {
+                    DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_VoucherCartons",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@QrPayload", SqlDbType.NVarChar, 120) { Value = voucherOrPalletQr.Trim() });
+                    _uow.Commit();
+                    return table;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
         public void Dispose()
         {
             _uow.Dispose();

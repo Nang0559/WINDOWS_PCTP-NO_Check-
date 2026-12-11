@@ -48,6 +48,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private SimpleButton _addLineButton;
         private SimpleButton _removeLineButton;
         private SimpleButton _saveButton;
+        private SimpleButton _handoverButton;
+        private readonly Label _context = new Label { Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 6, 12, 0) };
+        private DataRow _info;
+        private readonly DataTable _view = new DataTable();
 
         public FormProductionOutputDistribution(IProductionExecutionService service, long operationExecutionId,
             long productionLotId, decimal goodQty, string actor)
@@ -69,6 +73,39 @@ namespace PCTP.Modules.MesPlanning.UI
             BuildUi();
             LoadCandidates();
             LoadExistingDistribution();
+            LoadContext();
+        }
+
+        private void LoadContext()
+        {
+            _info = ProductionOutputRepository.GetContext(_operationExecutionId);
+            _context.Text = "Part: " + _info["ProductPartNo"] + "    LOT nội bộ: " + _info["LotNo"] +
+                "    LOT sản xuất: " + (_info["ProductionLotCode"] == DBNull.Value ? "(chưa đăng ký)" : _info["ProductionLotCode"]) +
+                "\nKế hoạch: " + Number(_info["PlannedQty"]) + "    OK: " + Number(_goodQty) +
+                "    NG (LOT): " + Number(_info["LotNgQty"]) + "    Chênh lệch kế hoạch (lệnh): " + Number(_info["PlanDifferenceQty"]);
+            bool handedOver = Convert.ToInt32(_info["HandedOverCount"]) > 0;
+            _handoverButton.Enabled = _distributionSaved && !handedOver;
+            _handoverButton.Text = handedOver ? "ĐÃ BÀN GIAO CHO KHO" : "BÀN GIAO CHO KHO";
+        }
+
+        private static string Number(object value)
+        {
+            return value == DBNull.Value ? "0" : Convert.ToDecimal(value).ToString("N0");
+        }
+
+        private void Handover()
+        {
+            if (XtraMessageBox.Show(this, "Xác nhận sản xuất đã bàn giao toàn bộ pallet/thùng của lần ghi nhận này cho kho?",
+                "Bàn giao", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "HANDOVER");
+                LoadContext();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Bàn giao", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void BuildUi()
@@ -126,13 +163,19 @@ namespace PCTP.Modules.MesPlanning.UI
             _grid.AllowUserToDeleteRows = false;
             _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            _grid.DataSource = _lines;
+            _view.Columns.Add("Dòng", typeof(string));
+            _view.Columns.Add("Khách hàng", typeof(string));
+            _view.Columns.Add("Sales Part", typeof(string));
+            _view.Columns.Add("Kho nhận", typeof(string));
+            _view.Columns.Add("Số lượng", typeof(decimal));
+            _view.Columns.Add("Thùng / Pallet", typeof(string));
+            _grid.DataSource = _view;
 
             _removeLineButton = new SimpleButton { Text = "XÓA DÒNG ĐANG CHỌN", Dock = DockStyle.Left, Width = 190 };
             _removeLineButton.Click += (s, e) =>
             {
                 if (_distributionSaved) return;
-                if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0)
+                if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0 && _grid.CurrentRow.Index < _lines.Rows.Count)
                     _lines.Rows.RemoveAt(_grid.CurrentRow.Index);
                 Renumber();
                 UpdateSummary();
@@ -145,8 +188,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _saveButton = new SimpleButton { Text = "LƯU PHÂN CHIA / TẠO PHIẾU", Width = 210, Height = 34 };
             var cancel = new SimpleButton { Text = "ĐỂ TOÀN BỘ Ở WIP / ĐÓNG", Width = 230, Height = 34 };
             _saveButton.Click += (s, e) => SaveDistribution();
-            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+            cancel.Click += (s, e) => { DialogResult = _distributionSaved ? DialogResult.OK : DialogResult.Cancel; Close(); };
+            _handoverButton = new SimpleButton { Text = "BÀN GIAO CHO KHO", Width = 190, Height = 34, Enabled = false };
+            _handoverButton.Click += (s, e) => Handover();
             footer.Controls.Add(_saveButton);
+            footer.Controls.Add(_handoverButton);
             footer.Controls.Add(cancel);
 
             root.Controls.Add(selectors, 0, 0);
@@ -159,6 +205,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.Controls.Add(summaryPanel, 0, 2);
             root.Controls.Add(footer, 0, 3);
             Controls.Add(root);
+            Controls.Add(_context);
             UpdateSummary();
         }
 
@@ -254,7 +301,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var destination = _destination.SelectedItem as Choice;
             if (destination == null || destination.RuleId <= 0)
             {
-                XtraMessageBox.Show(this, "Không có đúng một rule kho FG đang hoạt động. Cần cấu hình hoặc xử lý mapping mơ hồ trước.",
+                XtraMessageBox.Show(this, "Chưa chọn kho nhận. Nếu danh sách trống, cần cấu hình kho mặc định Site hoặc rule cho Part.",
                     "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -301,8 +348,14 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             decimal allocated = 0;
             foreach (DataRow row in _lines.Rows) allocated += Convert.ToDecimal(row["Qty"]);
-            _summary.Text = "OK: " + _goodQty.ToString("N3") + "    Đã phân chia: " +
-                allocated.ToString("N3") + "    Tự giữ WIP: " + (_goodQty - allocated).ToString("N3");
+            _summary.Text = "OK: " + _goodQty.ToString("N0") + "    Đã phân chia: " + allocated.ToString("N0") +
+                "    Chưa phân chia: " + (_distributionSaved ? 0 : _goodQty - allocated).ToString("N0") +
+                "    Tự giữ WIP: " + (_goodQty - allocated).ToString("N0");
+            _view.Rows.Clear();
+            foreach (DataRow row in _lines.Rows)
+                _view.Rows.Add(Convert.ToString(row["LineNo"]), row["CustomerNo"], row["CatalogNo"], row["DestinationText"],
+                    row["Qty"], row["QtyPerCarton"] + " / " + row["QtyPerPallet"]);
+            _view.Rows.Add("WIP (tự động)", string.Empty, string.Empty, "Giữ tại WIP", _goodQty - allocated, string.Empty);
         }
 
         private void SaveDistribution()
@@ -329,6 +382,12 @@ namespace PCTP.Modules.MesPlanning.UI
             json.Append("]");
             try
             {
+                string site = Convert.ToString(_info["SiteCode"]);
+                if (!_distributionSaved && XtraMessageBox.Show(this, "Xác nhận LOT đầu ra " + _info["LotNo"] +
+                    " với " + _goodQty.ToString("N0") + " PCS OK?", "Xác nhận LOT đầu ra",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                // Idempotent: đăng ký ProductionLotCode trước khi đóng thùng.
+                ProductionOutputRepository.ConfirmLot(_operationExecutionId, site);
                 if (!_distributionSaved)
                 {
                     _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, _distributionIdempotencyKey);
@@ -342,9 +401,9 @@ namespace PCTP.Modules.MesPlanning.UI
                     _removeLineButton.Enabled = false;
                     _saveButton.Text = "THỬ LẠI / IN PHIẾU";
                 }
+                UpdateSummary();
                 BuildAndPreviewPackages();
-                DialogResult = DialogResult.OK;
-                Close();
+                LoadContext();
             }
             catch (Exception ex)
             {
@@ -365,14 +424,14 @@ namespace PCTP.Modules.MesPlanning.UI
             using (var cn = new SqlConnection(connectionString))
             using (var cmd = new SqlCommand(@"
 SELECT d.GoodQty,d.AllocatedQty,d.WipRemainderQty,
-       l.LineNo,l.DestinationRuleId,l.CustomerNo,l.CatalogNo,l.CustomerPartNo,
+       l.[LineNo],l.DestinationRuleId,l.CustomerNo,l.CatalogNo,l.CustomerPartNo,
        l.DestinationSlotId,sm.LocationNo,l.Qty,l.QtyPerCarton,l.QtyPerPallet
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
 LEFT JOIN dbo.FVN_SlotMesLocation sm
-  ON sm.SlotId=l.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+  ON sm.SiteCode=d.SiteCode AND sm.SlotId=l.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
 WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
-ORDER BY l.LineNo;", cn))
+ORDER BY l.[LineNo];", cn))
             {
                 cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = _operationExecutionId;
                 cn.Open();
@@ -465,7 +524,14 @@ ORDER BY l.[LineNo];", cn))
             using (var report = new ProductionOutputPackageReport())
             {
                 report.DataSource = printRows;
+                bool printed = false;
+                report.PrintingSystem.EndPrint += (s, e) => printed = true;
                 new ReportPrintTool(report).ShowPreviewDialog();
+                if (!printed)
+                    printed = XtraMessageBox.Show(this, "Phiếu và tem đã được in ra giấy chưa?", "Xác nhận in",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (printed)
+                    ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
             }
         }
 
