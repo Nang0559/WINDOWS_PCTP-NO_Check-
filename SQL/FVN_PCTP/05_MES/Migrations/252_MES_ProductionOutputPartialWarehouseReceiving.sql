@@ -167,6 +167,18 @@ BEGIN
         THROW 58405,N'Số lượng nhận vượt số lượng còn lại của thùng hoặc dòng phân chia.',1;
     IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL
         THROW 58406,N'Thiếu LOT hoặc Slot nguồn/đích cho MOVE.',1;
+    IF NOT EXISTS
+       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+        WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@SourceSlotId
+          AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP')
+        THROW 58413,N'Slot nguồn không còn là Slot WIP hợp lệ.',1;
+    IF NOT EXISTS
+       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+        WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@TargetSlotId
+          AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG')
+        THROW 58414,N'Slot đích không còn là Slot FG hợp lệ.',1;
 
     INSERT MES.FVN_ProductionOutputReceipt
         (DistributionLineId,CartonId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
