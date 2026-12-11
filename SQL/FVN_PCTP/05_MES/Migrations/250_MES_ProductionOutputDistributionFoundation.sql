@@ -125,12 +125,8 @@ BEGIN TRY
         );
         CREATE INDEX IX_FVN_OutputDistributionLine_Destination
             ON MES.FVN_ProductionOutputDistributionLine (DestinationSlotId, DistributionId)
-            INCLUDE (CustomerNo, PartNo, Qty);
+            INCLUDE (CustomerNo, Qty);
     END;
-
-    IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '250')
-        INSERT MES.FVN_SchemaMigration(MigrationVersion, MigrationName)
-        VALUES ('250', N'Production output distribution foundation: per-final-execution allocation and explicit destination rules');
 
     COMMIT TRANSACTION;
 END TRY
@@ -236,13 +232,13 @@ BEGIN
         IF @MaterialLotId IS NULL OR @SourceSlotId IS NULL
             THROW 58264, 'Final output LOT is missing its MaterialLot or source WIP slot.', 1;
 
-        IF EXISTS
+        IF NOT EXISTS
         (
             SELECT 1 FROM MES.FVN_SlotMesLocation sm
             JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
             WHERE sm.SiteCode=@Site AND sm.SlotId=@SourceSlotId
               AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='WIP'
-        ) = 0
+        )
             THROW 58265, 'Final operation output slot must be an active WIP slot.', 1;
 
         IF EXISTS
@@ -382,4 +378,9 @@ SELECT d.DistributionId,d.OperationExecutionId,d.ProductionLotId,d.SiteCode,d.Pa
 FROM MES.FVN_ProductionOutputDistribution d
 LEFT JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
 LEFT JOIN IFS.FVN_Customer c ON c.CustomerNo=l.CustomerNo;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '250')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion, MigrationName)
+    VALUES ('250', N'Production output distribution foundation: per-final-execution allocation and explicit destination rules');
 GO
