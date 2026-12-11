@@ -92,7 +92,7 @@ BEGIN
         LEFT JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
         LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=od.SiteCode AND ip.PartNo=od.PartNo 
         WHERE i.ReceiptStatus='POSTED' AND d.ReceiptStatus<>'POSTED'
-          AND (i.InventoryTransactionId IS NULL OR smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL)
+          AND (i.InventoryTransactionId IS NULL OR smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL OR LEN(ip.UnitMeas)>30)
     )
         THROW 58503,N'Không tạo được IFS outbox: thiếu InventoryTransactionId, Location hoặc IFS UOM.',1;
 
@@ -130,7 +130,7 @@ IF EXISTS
     LEFT JOIN dbo.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
     LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo 
     WHERE r.ReceiptStatus='POSTED' AND r.InventoryTransactionId IS NOT NULL
-      AND (smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL)
+      AND (smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL OR LEN(ip.UnitMeas)>30)
 )
     THROW 58510,N'Không thể tạo IFS outbox cho receipt cũ: thiếu Location mapping hoặc IFS UOM. Cần sửa master trước.',1;
 
