@@ -102,6 +102,10 @@ namespace PCTP.QC.Tests
             Assert.Contains("UX_FVN_OutputReceipt_InventoryTxn", sql);
             Assert.Contains("StockMovementRequest.Types.ReceiveFromWip", service);
             Assert.Contains("SourceSlotId = sourceSlotId", service);
+            Assert.DoesNotContain("QrData =", service);
+            Assert.Contains("CartonRemainingQty", sql);
+            Assert.Contains("LineRemainingQty", sql);
+            Assert.Contains("IdempotencyKey đã được dùng cho một QR hoặc số lượng khác", sql);
             Assert.Contains("_uow.Begin()", service);
             Assert.Contains("_uow.Commit()", service);
             Assert.Contains("_uow.Rollback()", service);
