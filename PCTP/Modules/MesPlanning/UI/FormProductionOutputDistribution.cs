@@ -8,6 +8,9 @@ using System.Text;
 using System.Windows.Forms;
 using PCTP.Modules.MesPlanning;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraReports.UI;
 
 namespace PCTP.Modules.MesPlanning.UI
@@ -33,23 +36,24 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly decimal _goodQty;
         private readonly string _actor;
         private string _distributionIdempotencyKey;
-        private readonly ComboBox _labelKind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-        private readonly CheckBox _single = new CheckBox { Text = "Chỉ in 1 tem Pallet (toàn bộ SL)", Dock = DockStyle.Fill };
+        private readonly ComboBoxEdit _labelKind = new ComboBoxEdit { Dock = DockStyle.Fill };
+        private readonly CheckEdit _single = new CheckEdit { Text = "Chỉ in 1 tem Pallet (toàn bộ SL)", Dock = DockStyle.Fill };
         private SimpleButton _cancelVoucherButton;
         private bool _distributionSaved;
-        private readonly ComboBox _customer = new ComboBox();
-        private readonly ComboBox _salesPart = new ComboBox();
-        private readonly ComboBox _destination = new ComboBox();
-        private readonly TextBox _quantity = new TextBox();
-        private readonly DataGridView _grid = new DataGridView();
-        private readonly Label _summary = new Label();
-        private readonly Label _routingWarning = new Label { Dock = DockStyle.Fill, ForeColor = Color.Firebrick, TextAlign = ContentAlignment.MiddleLeft };
+        private readonly ComboBoxEdit _customer = new ComboBoxEdit();
+        private readonly ComboBoxEdit _salesPart = new ComboBoxEdit();
+        private readonly ComboBoxEdit _destination = new ComboBoxEdit();
+        private readonly SpinEdit _quantity = new SpinEdit();
+        private readonly GridControl _grid = new GridControl();
+        private readonly GridView _gridView = new GridView();
+        private readonly LabelControl _summary = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None };
+        private readonly LabelControl _routingWarning = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Fill };
         private readonly DataTable _lines = new DataTable();
         private SimpleButton _addLineButton;
         private SimpleButton _removeLineButton;
         private SimpleButton _saveButton;
         private SimpleButton _handoverButton;
-        private readonly Label _context = new Label { Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 6, 12, 0) };
+        private readonly LabelControl _context = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 6, 12, 0) };
         private DataRow _info;
         private readonly DataTable _view = new DataTable();
 
@@ -171,11 +175,15 @@ namespace PCTP.Modules.MesPlanning.UI
             foreach (var combo in new[] { _customer, _salesPart, _destination })
             {
                 combo.Dock = DockStyle.Fill;
-                combo.DropDownStyle = ComboBoxStyle.DropDownList;
+                combo.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
             }
             _quantity.Dock = DockStyle.Fill;
-            _quantity.TextAlign = HorizontalAlignment.Right;
-            _quantity.Text = "0";
+            _quantity.Properties.IsFloatValue = false;
+            _quantity.Properties.MinValue = 0;
+            _quantity.Properties.MaxValue = 999999999;
+            _routingWarning.Appearance.ForeColor = Color.Firebrick;
+            _context.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
+            _labelKind.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
             _customer.SelectedIndexChanged += (s, e) => LoadSalesParts();
             _salesPart.SelectedIndexChanged += (s, e) => LoadDestinations();
 
@@ -186,7 +194,7 @@ namespace PCTP.Modules.MesPlanning.UI
             selectors.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
             selectors.Controls.Add(_routingWarning, 0, 2);
             selectors.SetColumnSpan(_routingWarning, 4);
-            _labelKind.Items.AddRange(new object[] { "Tem Pallet + tem thùng", "Chỉ tem thùng" });
+            _labelKind.Properties.Items.AddRange(new object[] { "Tem Pallet + tem thùng", "Chỉ tem thùng" });
             _labelKind.SelectedIndex = 0;
             _single.CheckedChanged += (s, e) => _labelKind.Enabled = !_single.Checked;
             selectors.Controls.Add(_labelKind, 4, 2);
@@ -195,11 +203,14 @@ namespace PCTP.Modules.MesPlanning.UI
             selectors.SetColumnSpan(_single, 2);
 
             _grid.Dock = DockStyle.Fill;
-            _grid.ReadOnly = true;
-            _grid.AllowUserToAddRows = false;
-            _grid.AllowUserToDeleteRows = false;
-            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            _grid.MainView = _gridView;
+            _grid.ViewCollection.Add(_gridView);
+            _gridView.OptionsBehavior.Editable = false;
+            _gridView.OptionsView.ShowGroupPanel = false;
+            _gridView.CustomColumnDisplayText += (s, e) =>
+            {
+                if (e.Value is decimal) e.DisplayText = ((decimal)e.Value).ToString("N0");
+            };
             _view.Columns.Add("Dòng", typeof(string));
             _view.Columns.Add("Khách hàng", typeof(string));
             _view.Columns.Add("Sales Part", typeof(string));
@@ -212,14 +223,14 @@ namespace PCTP.Modules.MesPlanning.UI
             _removeLineButton.Click += (s, e) =>
             {
                 if (_distributionSaved) return;
-                if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0 && _grid.CurrentRow.Index < _lines.Rows.Count)
-                    _lines.Rows.RemoveAt(_grid.CurrentRow.Index);
+                int index = _gridView.GetDataSourceRowIndex(_gridView.FocusedRowHandle);
+                if (index >= 0 && index < _lines.Rows.Count) _lines.Rows.RemoveAt(index);
                 Renumber();
                 UpdateSummary();
             };
             _summary.Dock = DockStyle.Fill;
-            _summary.TextAlign = ContentAlignment.MiddleRight;
-            _summary.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            _summary.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+            _summary.Appearance.Font = new Font("Segoe UI", 10, FontStyle.Bold);
 
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
             _saveButton = new SimpleButton { Text = "LƯU PHÂN CHIA / TẠO PHIẾU", Width = 210, Height = 34 };
@@ -251,24 +262,31 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static void AddSelector(TableLayoutPanel panel, int column, string caption, Control editor)
         {
-            panel.Controls.Add(new Label { Text = caption, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, column, 0);
+            panel.Controls.Add(new LabelControl { Text = caption }, column, 0);
             panel.Controls.Add(editor, column, 1);
             panel.SetRowSpan(editor, 1);
+        }
+
+        // ComboBoxEdit giữ EditValue cũ sau khi xóa Items, phải xóa cả hai.
+        private static void Reset(ComboBoxEdit combo)
+        {
+            combo.Properties.Items.Clear();
+            combo.EditValue = null;
         }
 
         private void LoadCandidates()
         {
             var candidates = _service.GetOutputCustomerCandidates(_productionLotId);
-            _customer.Items.Clear();
-            _customer.Items.Add(new Choice { Text = "Kho chung / không gắn khách hàng" });
+            Reset(_customer);
+            _customer.Properties.Items.Add(new Choice { Text = "Kho chung / không gắn khách hàng" });
             foreach (DataRow row in candidates.Rows)
             {
                 string customerNo = Convert.ToString(row["CustomerNo"]);
                 bool exists = false;
-                foreach (Choice item in _customer.Items)
+                foreach (Choice item in _customer.Properties.Items)
                     if (item.CustomerNo == customerNo) { exists = true; break; }
                 if (!exists)
-                    _customer.Items.Add(new Choice
+                    _customer.Properties.Items.Add(new Choice
                     {
                         CustomerNo = customerNo,
                         Text = Convert.ToString(row["CustomerName"]) + " (" + customerNo + ")"
@@ -280,8 +298,8 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void LoadSalesParts()
         {
-            _salesPart.Items.Clear();
-            _destination.Items.Clear();
+            Reset(_salesPart);
+            Reset(_destination);
             var customer = _customer.SelectedItem as Choice;
             if (customer == null || string.IsNullOrWhiteSpace(customer.CustomerNo))
             {
@@ -293,7 +311,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (!string.Equals(Convert.ToString(row["CustomerNo"]), customer.CustomerNo, StringComparison.OrdinalIgnoreCase))
                     continue;
-                _salesPart.Items.Add(new Choice
+                _salesPart.Properties.Items.Add(new Choice
                 {
                     CustomerNo = customer.CustomerNo,
                     CatalogNo = Convert.ToString(row["CatalogNo"]),
@@ -302,13 +320,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 });
             }
             // Nhiều SalesPart/CrossReference: người dùng phải chọn, không tự lấy dòng đầu.
-            if (_salesPart.Items.Count == 1) _salesPart.SelectedIndex = 0;
+            if (_salesPart.Properties.Items.Count == 1) _salesPart.SelectedIndex = 0;
             else LoadDestinations();
         }
 
         private void LoadDestinations()
         {
-            _destination.Items.Clear();
+            Reset(_destination);
             var customer = _customer.SelectedItem as Choice;
             var sales = _salesPart.SelectedItem as Choice;
             string customerNo = customer == null ? null : customer.CustomerNo;
@@ -322,7 +340,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var destinations = _service.GetOutputDestinationCandidates(_productionLotId, customerNo, catalogNo);
             foreach (DataRow row in destinations.Rows)
             {
-                _destination.Items.Add(new Choice
+                _destination.Properties.Items.Add(new Choice
                 {
                     CustomerNo = customerNo,
                     CatalogNo = catalogNo,
@@ -337,8 +355,8 @@ namespace PCTP.Modules.MesPlanning.UI
                            Convert.ToString(row["QtyPerPallet"])
                 });
             }
-            if (_destination.Items.Count == 1) _destination.SelectedIndex = 0;
-            if (_destination.Items.Count == 0) _routingWarning.Text = MissingRuleMessage(customerNo);
+            if (_destination.Properties.Items.Count == 1) _destination.SelectedIndex = 0;
+            if (_destination.Properties.Items.Count == 0) _routingWarning.Text = MissingRuleMessage(customerNo);
         }
 
         private static string MissingRuleMessage(string customerNo)
@@ -363,12 +381,12 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             if (destination == null || destination.RuleId <= 0)
             {
-                XtraMessageBox.Show(this, _destination.Items.Count == 0 ? MissingRuleMessage(customerNo) : "Chưa chọn kho nhận.",
+                XtraMessageBox.Show(this, _destination.Properties.Items.Count == 0 ? MissingRuleMessage(customerNo) : "Chưa chọn kho nhận.",
                     "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            decimal qty;
-            if (!decimal.TryParse(_quantity.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out qty) || qty <= 0 || qty != decimal.Truncate(qty))
+            decimal qty = _quantity.Value;
+            if (qty <= 0 || qty != decimal.Truncate(qty))
             {
                 XtraMessageBox.Show(this, "Số lượng phân chia phải là số nguyên PCS lớn hơn 0.", "Số lượng không hợp lệ",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);

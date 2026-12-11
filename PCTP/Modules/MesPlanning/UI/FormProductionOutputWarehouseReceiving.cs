@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 
@@ -19,11 +21,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _receiveQty = new TextEdit { Width = 130, Text = "0" };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 42 };
         private string _attemptKey;
-        private readonly DataGridView _cartons = new DataGridView
-        {
-            Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-        };
+        private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _cartonView = new GridView();
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical };
 
         private string Actor
@@ -114,6 +113,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _status.Text = "Quét QR phiếu/Pallet và QR thùng đã SEALED. Nhập số lượng thực nhận; có thể nhận từng phần.";
             root.Controls.Add(_status, 0, 4);
             root.SetColumnSpan(_status, 2);
+            _cartons.MainView = _cartonView;
+            _cartons.ViewCollection.Add(_cartonView);
+            _cartonView.OptionsBehavior.Editable = false;
+            _cartonView.OptionsView.ShowGroupPanel = false;
             var list = new Panel { Dock = DockStyle.Fill };
             list.Controls.Add(_cartons);
             list.Controls.Add(_progress);
@@ -129,6 +132,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 DataTable cartons = _service.GetCartons(_voucherQr.Text);
                 _cartons.DataSource = cartons;
+                _cartonView.PopulateColumns();
                 int done = 0;
                 decimal missing = 0;
                 foreach (DataRow row in cartons.Rows)
@@ -157,7 +161,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 (Convert.ToBoolean(first["Đã bàn giao"]) ? "Đã bàn giao" : "CHƯA BÀN GIAO - chưa thể nhận") +
                 Environment.NewLine + _progress.Text;
             foreach (string name in new[] { "Phiếu", "Khách hàng", "Part", "Kho nhận", "Đã bàn giao" })
-                if (_cartons.Columns.Contains(name)) _cartons.Columns[name].Visible = false;
+                if (_cartonView.Columns[name] != null) _cartonView.Columns[name].Visible = false;
         }
 
         private static void AddField(TableLayoutPanel panel, int row, string caption, Control editor)

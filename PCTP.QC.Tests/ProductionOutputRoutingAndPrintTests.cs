@@ -36,8 +36,8 @@ namespace PCTP.QC.Tests
         public void SeveralSalesPartsRequireAnExplicitChoice()
         {
             string form = Source("FormProductionOutputDistribution.source.cs");
-            Assert.Contains("if (_salesPart.Items.Count == 1) _salesPart.SelectedIndex = 0;", form);
-            Assert.DoesNotContain("if (_salesPart.Items.Count > 0) _salesPart.SelectedIndex = 0;", form);
+            Assert.Contains("if (_salesPart.Properties.Items.Count == 1) _salesPart.SelectedIndex = 0;", form);
+            Assert.DoesNotContain("if (_salesPart.Properties.Items.Count > 0) _salesPart.SelectedIndex = 0;", form);
         }
 
         [Theory]

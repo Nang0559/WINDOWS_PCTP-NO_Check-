@@ -3,6 +3,9 @@ using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -12,13 +15,14 @@ namespace PCTP.Modules.MesPlanning.UI
     /// </summary>
     public sealed class FormProductionOutputDestinationRule : XtraForm
     {
-        private readonly TextBox _site = new TextBox(), _part = new TextBox(), _customer = new TextBox(),
-            _catalog = new TextBox(), _carton = new TextBox(), _pallet = new TextBox();
-        private readonly ComboBox _slot = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-        private readonly DateTimePicker _from = new DateTimePicker { Format = DateTimePickerFormat.Short };
-        private readonly DateTimePicker _to = new DateTimePicker { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false };
-        private readonly CheckBox _active = new CheckBox { Checked = true };
-        private readonly DataGridView _grid = new DataGridView();
+        private readonly TextEdit _site = new TextEdit(), _part = new TextEdit(), _customer = new TextEdit(),
+            _catalog = new TextEdit(), _carton = new TextEdit(), _pallet = new TextEdit();
+        private readonly LookUpEdit _slot = new LookUpEdit();
+        private readonly DateEdit _from = new DateEdit { DateTime = DateTime.Today };
+        private readonly DateEdit _to = new DateEdit();
+        private readonly CheckEdit _active = new CheckEdit { Checked = true, Text = "Đang dùng" };
+        private readonly GridControl _grid = new GridControl();
+        private readonly GridView _gridView = new GridView();
         private long? _ruleId;
 
         public FormProductionOutputDestinationRule(string siteCode)
@@ -37,12 +41,15 @@ namespace PCTP.Modules.MesPlanning.UI
             AddButton(fields, "RULE MỚI", () => { _ruleId = null; _part.Text = _customer.Text = _catalog.Text = _carton.Text = _pallet.Text = string.Empty; });
             AddButton(fields, "LƯU", Save);
 
+            _slot.Properties.NullText = string.Empty;
+            _slot.Properties.Columns.Add(new LookUpColumnInfo("Display", "Kho FG"));
+            _to.Properties.NullValuePrompt = "Không thời hạn";
             _grid.Dock = DockStyle.Fill;
-            _grid.ReadOnly = true;
-            _grid.AllowUserToAddRows = false;
-            _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            _grid.CellClick += (s, e) => { if (e.RowIndex >= 0) Pick(); };
+            _grid.MainView = _gridView;
+            _grid.ViewCollection.Add(_gridView);
+            _gridView.OptionsBehavior.Editable = false;
+            _gridView.OptionsView.ShowGroupPanel = false;
+            _gridView.RowClick += (s, e) => Pick();
             Controls.Add(_grid);
             Controls.Add(fields);
             Shown += (s, e) => { if (_site.Text.Length > 0) Run(Reload); };
@@ -51,7 +58,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private static void Add(Control panel, string caption, Control editor)
         {
             var box = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown };
-            box.Controls.Add(new Label { Text = caption, AutoSize = true });
+            box.Controls.Add(new LabelControl { Text = caption });
             editor.Width = 140;
             box.Controls.Add(editor);
             panel.Controls.Add(box);
@@ -76,46 +83,47 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             DataTable slots = ProductionOutputRepository.GetFgSlots(Site);
             slots.Columns.Add("Display", typeof(string), "LocationNo + ' | Slot ' + SlotId");
-            _slot.DataSource = slots;
-            _slot.DisplayMember = "Display";
-            _slot.ValueMember = "SlotId";
+            _slot.Properties.DataSource = slots;
+            _slot.Properties.DisplayMember = "Display";
+            _slot.Properties.ValueMember = "SlotId";
+            _slot.EditValue = null;
             _grid.DataSource = ProductionOutputRepository.GetDestinationRules(Site);
+            _gridView.PopulateColumns();
             _ruleId = null;
         }
 
         private void Pick()
         {
-            var view = _grid.CurrentRow == null ? null : _grid.CurrentRow.DataBoundItem as DataRowView;
+            DataRow view = _gridView.GetFocusedDataRow();
             if (view == null) return;
             _ruleId = Convert.ToInt64(view["RuleId"]);
             _part.Text = Convert.ToString(view["PartNo"]);
             _customer.Text = Convert.ToString(view["CustomerNo"]);
             _catalog.Text = Convert.ToString(view["CatalogNo"]);
-            _slot.SelectedValue = view["DestinationSlotId"];
+            _slot.EditValue = view["DestinationSlotId"];
             _carton.Text = Convert.ToString(view["QtyPerCarton"]);
             _pallet.Text = Convert.ToString(view["QtyPerPallet"]);
-            _from.Value = Convert.ToDateTime(view["EffectiveFrom"]);
-            _to.Checked = view["EffectiveTo"] != DBNull.Value;
-            if (_to.Checked) _to.Value = Convert.ToDateTime(view["EffectiveTo"]);
+            _from.DateTime = Convert.ToDateTime(view["EffectiveFrom"]);
+            _to.EditValue = view["EffectiveTo"] == DBNull.Value ? null : view["EffectiveTo"];
             _active.Checked = Convert.ToBoolean(view["IsActive"]);
         }
 
-        private static string Text0(TextBox box)
+        private static string Text0(TextEdit box)
         {
             return string.IsNullOrWhiteSpace(box.Text) ? null : box.Text.Trim();
         }
 
-        private static int? Number(TextBox box)
+        private static int? Number(TextEdit box)
         {
             return string.IsNullOrWhiteSpace(box.Text) ? (int?)null : int.Parse(box.Text.Trim());
         }
 
         private void Save()
         {
-            if (_slot.SelectedValue == null) throw new InvalidOperationException("Bấm TẢI rồi chọn kho FG.");
+            if (_slot.EditValue == null) throw new InvalidOperationException("Bấm TẢI rồi chọn kho FG.");
             ProductionOutputRepository.SaveDestinationRule(_ruleId, Site, Text0(_part), Text0(_customer), Text0(_catalog),
-                Convert.ToInt32(_slot.SelectedValue), Number(_carton), Number(_pallet), _from.Value,
-                _to.Checked ? _to.Value.Date : (DateTime?)null, _active.Checked);
+                Convert.ToInt32(_slot.EditValue), Number(_carton), Number(_pallet), _from.DateTime.Date,
+                _to.EditValue == null ? (DateTime?)null : _to.DateTime.Date, _active.Checked);
             Reload();
         }
     }
