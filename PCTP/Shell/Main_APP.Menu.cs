@@ -77,7 +77,7 @@ namespace PCTP
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
 
-            // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → In tem thành phẩm → BOM (OrderProductionMenu) ══════════════
+            // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → BOM (OrderProductionMenu) ══════════════
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuSanXuat",
@@ -677,6 +677,7 @@ namespace PCTP
                 var screens = PCTP.Framework.UiLayout.UiLayoutModule.CreateCatalog().List()
                     .Where(x => !string.Equals(x.ScreenCode,
                         PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoScreenCode, StringComparison.Ordinal))   // has its own menu item
+                    .Where(x => !PCTP.Framework.UiLayout.UiMenuScreenKey.IsRetired(x.ScreenCode))
                     .OrderBy(x => PCTP.Framework.UiLayout.UiMenuScreenKey.ProductionOrder(x.ScreenCode))
                     .ToList();
                 // Màn hình sản xuất được gắn vào nhóm "Sản xuất": gỡ bản cũ trước khi dựng lại để không bị nhân đôi.
@@ -728,7 +729,7 @@ namespace PCTP
 
         /// <summary>
         /// Thứ tự cố định của nhóm Sản xuất (không phụ thuộc thứ tự chèn theo tên): Sơ đồ chức năng, Control Tower,
-        /// Kế hoạch, Điều hành (sở hữu chuyển trạng thái lệnh), In tem thành phẩm, BOM. Mục lạ giữ nguyên thứ tự tương đối, đứng cuối.
+        /// Kế hoạch, Điều hành (sở hữu chuyển trạng thái lệnh), BOM. Mục lạ giữ nguyên thứ tự tương đối, đứng cuối.
         /// Chạy trước ApplyMenuProfile nên thứ tự do menu designer lưu vẫn được ưu tiên.
         /// </summary>
         private static readonly string[] ProductionMenuOrder =
@@ -736,7 +737,6 @@ namespace PCTP
             "menuMesProductionFlow",
             "menuUiScreen_PRODUCTION_PLAN",
             "menuDieuHanhSanXuat",
-            "menuUiScreen_PRODUCTION_ORDER",
             "menuMesBomGraphic"
         };
 

@@ -73,6 +73,12 @@ namespace PCTP.Framework.UiLayout
 
         public static string For(string screenCode) { return Prefix + screenCode; }
 
+        /// <summary>
+        /// Màn hình đã thay bằng luồng khác, không còn hiện trên menu. PRODUCTION_ORDER (In tem thành phẩm) được thay bằng
+        /// "In tem thùng / palet &amp; bàn giao kho" ở tab Công đoạn của Điều hành sản xuất. Dữ liệu tem cũ giữ nguyên.
+        /// </summary>
+        public static bool IsRetired(string screenCode) { return screenCode == "PRODUCTION_ORDER"; }
+
         public static bool IsProductionScreen(string screenCode)
         {
             return screenCode != null && Array.IndexOf(ProductionScreens, screenCode) >= 0;

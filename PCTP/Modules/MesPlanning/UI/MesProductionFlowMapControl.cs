@@ -85,6 +85,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddConnector(true, 881, 420, 881, 382, 913, 382);
             AddConnector(true, 881, 420, 881, 454, 913, 454);
             AddPill("ok", "Số lượng OK", 913, 369, 91, 26, green, true);
+            AllowPillClick("ok");
             AddNote(913, 399, "LOT thành phẩm", true, Color.FromArgb(30, 36, 46));
             AddNote(913, 414, "(Finished Goods LOT)", false, note);
             AddPill("ng", "Số lượng NG", 913, 441, 91, 26, Color.FromArgb(200, 55, 45), true);

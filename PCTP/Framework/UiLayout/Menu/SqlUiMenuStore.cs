@@ -147,7 +147,7 @@ namespace PCTP.Framework.UiLayout
         public IList<UiMenuItemInfo> ListScreenItems(long actorUserId)
         {
             var ds = Fill("MES.usp_FVN_UiMenuProfile_ListScreens", p => p.Add("@ActorUserId", SqlDbType.BigInt).Value = actorUserId);
-            return ds.Tables[0].Rows.Cast<DataRow>().Select(r => new UiMenuItemInfo
+            return ds.Tables[0].Rows.Cast<DataRow>().Where(r => !UiMenuScreenKey.IsRetired((string)r["ScreenCode"])).Select(r => new UiMenuItemInfo
             {
                 ItemKey = UiMenuScreenKey.For((string)r["ScreenCode"]),
                 Caption = (string)r["Title"],

@@ -31,7 +31,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private sealed class Lane { public string Title; public float X0, X1; public bool Done; }
         private sealed class Group { public RectangleF Rect; public string Title, Subtitle; }
         private sealed class Box { public RectangleF Rect; public string Text, Sub; }
-        private sealed class Pill { public string Key; public RectangleF Rect; public string Text; public Color Accent; public bool Active, Always; }
+        private sealed class Pill { public string Key; public RectangleF Rect; public string Text; public Color Accent; public bool Active, Always, Clickable; }
         private sealed class Note { public PointF At; public string Text; public bool Bold; public Color Color; }
         private sealed class Connector { public PointF[] Points; public bool Arrow; public string Label; public PointF LabelAt; }
 
@@ -110,6 +110,22 @@ namespace PCTP.Modules.MesPlanning.UI
             var pill = new Pill { Key = key, Text = text, Rect = new RectangleF(x, y, w, h), Accent = accent, Always = always };
             _pills.Add(pill);
             if (!string.IsNullOrEmpty(key)) _pillByKey[key] = pill;
+        }
+
+        /// <summary>Cho phép bấm một nhãn trạng thái như một ô thao tác (phát NodeClicked với khóa của nhãn).</summary>
+        protected void AllowPillClick(string key)
+        {
+            Pill pill;
+            if (_pillByKey.TryGetValue(key, out pill)) pill.Clickable = true;
+        }
+
+        private Pill HitClickablePill(Point point)
+        {
+            UpdateTransform();
+            PointF p = ToCanvas(point);
+            foreach (var pill in _pills)
+                if (pill.Clickable && Sx(pill.Rect).Contains(p)) return pill;
+            return null;
         }
 
         protected void AddNote(float x, float y, string text, bool bold, Color color)
@@ -374,7 +390,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             base.OnMouseDown(e);
             Focus();   // để nhận Ctrl + lăn chuột / phím tắt sau khi bấm vào sơ đồ
-            if (e.Button != MouseButtons.Left || _zoom <= MinZoom || ChipHit(e.Location) >= 0 || HitTest(e.Location) != null) return;
+            if (e.Button != MouseButtons.Left || _zoom <= MinZoom || ChipHit(e.Location) >= 0 || HitTest(e.Location) != null || HitClickablePill(e.Location) != null) return;
             _dragging = true;
             _dragStart = e.Location;
             _panStart = new PointF(_panX, _panY);
@@ -643,7 +659,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 _toolTip.SetToolTip(this, string.Empty);
             }
             var node = HitTest(e.Location);
-            if (node == _hot) return;
+            if (node == null && HitClickablePill(e.Location) != null)
+            {
+                _hot = null;
+                Cursor = Cursors.Hand;
+                Invalidate();
+                return;
+            }
+            if (node == _hot) { if (node == null) Cursor = Cursors.Default; return; }
             _hot = node;
             Cursor = node != null && node.Enabled ? Cursors.Hand : Cursors.Default;
             _toolTip.SetToolTip(this, node != null && node.Tip.Length > 0 ? node.Tip : string.Empty);
@@ -674,8 +697,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             var node = HitTest(e.Location);
-            if (node == null) return;
             var handler = NodeClicked;
+            if (node == null)
+            {
+                var pill = HitClickablePill(e.Location);
+                if (pill != null && handler != null) handler(this, new FlowNodeEventArgs(pill.Key, true, string.Empty));
+                return;
+            }
             if (handler != null) handler(this, new FlowNodeEventArgs(node.Key, node.Enabled, node.Tip));
         }
 

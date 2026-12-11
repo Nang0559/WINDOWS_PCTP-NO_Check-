@@ -93,13 +93,12 @@ namespace PCTP.Shell.Navigation
 
                 [SanXuat] = new ModuleFlowDefinition(SanXuat,
                     "Sản xuất",
-                    "Theo dõi dòng chảy → kế hoạch → điều hành lệnh → in tem thành phẩm → cấu trúc sản phẩm",
+                    "Theo dõi dòng chảy → kế hoạch → điều hành lệnh (gồm in tem thành phẩm, bàn giao kho) → cấu trúc sản phẩm",
                     "IFS · Excel kế hoạch theo ca",
                     new FlowLane("Dòng chảy sản xuất",
                         new FlowStage("menuMesProductionFlow", "Control Tower", "Dòng chảy sản xuất (chỉ đọc)"),
                         new FlowStage("menuUiScreen_PRODUCTION_PLAN", "Kế hoạch sản xuất", "Upload theo Site / chuyền · Kiểm tra · Chốt · Hủy"),
-                        new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Tạo lệnh · Release · LOT · Start · Complete · Close · Hủy"),
-                        new FlowStage("menuUiScreen_PRODUCTION_ORDER", "In tem thành phẩm", "Tem thùng / palet theo lệnh đã Release"),
+                        new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Tạo lệnh · LOT · Công đoạn · Tem thùng / palet · Bàn giao · Close"),
                         new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM dạng sơ đồ"))),
 
                 [ThanhPham] = new ModuleFlowDefinition(ThanhPham,

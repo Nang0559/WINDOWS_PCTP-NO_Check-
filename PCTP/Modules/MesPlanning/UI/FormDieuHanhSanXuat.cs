@@ -71,9 +71,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _mapBadge = new LabelControl();
         private readonly LabelControl _mapHint = new LabelControl();
         private XtraTabControl _tabs;
-        private XtraTabPage _tabFlow, _tabOrder, _tabConsume;
+        private XtraTabPage _tabFlow, _tabOrder, _tabOperation, _tabConsume;
         private readonly Panel _distributionHost = new Panel { Dock = DockStyle.Fill };
         private TableLayoutPanel _operationRoot;
+        private Cmd _cmdDistribution;
+        private readonly LabelControl _distributionBlocked = new LabelControl();
 
         // --- Tab "Công đoạn"
         private readonly TextEdit _operationLotId = new TextEdit();
@@ -183,7 +185,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _tabConsume = BuildConsumeTab();
             tabs.TabPages.Add(_tabFlow);
             tabs.TabPages.Add(_tabOrder);
-            tabs.TabPages.Add(BuildOperationTab());
+            _tabOperation = BuildOperationTab();
+            tabs.TabPages.Add(_tabOperation);
             tabs.TabPages.Add(_tabConsume);
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1, Padding = new Padding(10, 10, 10, 4) };
@@ -362,8 +365,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 case "complete": if (CanRunNode(e, _cmdComplete)) ClickCmd(_cmdComplete); break;
                 case "close": if (CanRunNode(e, _cmdClose)) ClickCmd(_cmdClose); break;
                 case "history": if (CanRunNode(e, _cmdHistory)) ClickCmd(_cmdHistory); break;
-                case "lot":
                 case "output":
+                case "ok":
+                    // Đã có LOT: sản lượng OK / NG và tem thành phẩm làm ở tab Công đoạn. Chưa có LOT thì tạo LOT như cũ.
+                    long lotId;
+                    if (long.TryParse(_lotId.Text.Trim(), out lotId) && lotId > 0) { GoToFinalOutputStep(); break; }
+                    goto case "lot";
+                case "lot":
                     if (!CanRunNode(e, _cmdCreateLot)) return;
                     if (_goodQty.Text.Trim().Length > 0) { _cmdCreateLot.Button.PerformClick(); break; }
                     _goodQty.Focus();
@@ -550,6 +558,9 @@ namespace PCTP.Modules.MesPlanning.UI
             MapNode("release", _cmdRelease, live && s >= 10, false);
             MapNode("lot", _cmdCreateLot, hasLot, false);
             MapNode("output", _cmdCreateLot, false, false);
+            if (hasLot)
+                _flowMap.SetNode("output", FlowNodeVisual.Ready, true,
+                    TaskTip("output", "Mở tab Công đoạn sản xuất tại công đoạn cuối để ghi OK / NG và in tem thùng / palet."));
             bool canConsume = hasLot && (s == 10 || s == 20 || s == 30);
             _flowMap.SetNode("consume", canConsume ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, canConsume,
                 TaskTip("consume", canConsume ? "Mở tab Tiêu hao thùng linh kiện theo BOM." : "Cần có LOT sản xuất và lệnh đang hoạt động."));
@@ -792,16 +803,15 @@ namespace PCTP.Modules.MesPlanning.UI
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
-            var reopenDistribution = new SimpleButton
-            {
-                Text = "PHÂN CHIA / IN LẠI",
-                Width = 170,
-                Height = 30,
-                Enabled = Can("VIEW")
-            };
-            reopenDistribution.ToolTip = "Mở lại lần hoàn thành công đoạn cuối đang chọn; nạp phân chia đã lưu và tạo/in lại phiếu mà không sinh trùng.";
-            reopenDistribution.Click += (s, e) => OpenLatestOutputDistribution();
-            bComplete.Controls.Add(reopenDistribution);
+            _cmdDistribution = NewCmd(null, bComplete, "IN TEM THÙNG / PALET && BÀN GIAO KHO", "images/print/print_16x16.png",
+                (s, e) => OpenLatestOutputDistribution(), Can("VIEW"), null,
+                "In tem thùng / palet theo SL OK của lần hoàn thành công đoạn cuối, chọn khách / kho nhận và bàn giao kho. Mở lại để in lại mà không sinh trùng.");
+            // Nút tắt thì tooltip khó thấy: ghi lý do ngay cạnh nút.
+            _distributionBlocked.Margin = new Padding(6, 9, 0, 0);
+            _distributionBlocked.Appearance.ForeColor = Color.Firebrick;
+            bComplete.Controls.Add(_distributionBlocked);
+            _operationLotId.TextChanged += (s, e) => ApplyDistributionState();
+            ApplyDistributionState();
             var bPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
             bPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             bPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -1267,6 +1277,55 @@ namespace PCTP.Modules.MesPlanning.UI
                 case 900: StyleBadge(_opBadge, "ĐÃ HỦY", Red); break;
                 default: StyleBadge(_opBadge, "CHƯA CHỌN CĐ", Gray); break;
             }
+            ApplyDistributionState();
+        }
+
+        /// <summary>Tem thành phẩm chỉ in được sau khi LOT đã hoàn thành công đoạn cuối và có sản lượng OK.</summary>
+        private void ApplyDistributionState()
+        {
+            if (_cmdDistribution == null) return;
+            string blocked = null;
+            long lotId;
+            if (!long.TryParse(_operationLotId.Text.Trim(), out lotId) || lotId <= 0)
+                blocked = "Chưa chọn LOT sản xuất.";
+            else
+            {
+                try
+                {
+                    DataTable executions = _service.GetLatestFinalOutputExecution(lotId);
+                    if (executions == null || executions.Rows.Count == 0)
+                        blocked = "LOT chưa hoàn thành công đoạn cuối của thành phẩm.";
+                    else if (Convert.ToDecimal(executions.Rows[0]["GoodQty"]) <= 0)
+                        blocked = "Lần hoàn thành cuối không có sản lượng OK.";
+                }
+                catch (Exception ex) { blocked = ex.Message; }
+            }
+            SetCmd(_cmdDistribution, blocked == null, blocked);
+            _distributionBlocked.Text = blocked ?? string.Empty;
+        }
+
+        /// <summary>Từ sơ đồ: mở tab Công đoạn, nạp routing của LOT hiện tại và chọn công đoạn cuối của thành phẩm.</summary>
+        private void GoToFinalOutputStep()
+        {
+            _operationLotId.Text = _lotId.Text.Trim();
+            _tabs.SelectedTabPage = _tabOperation;
+            Run(() =>
+            {
+                _routingSteps.DataSource = _service.GetRoutingSteps(LongValue(_operationLotId, "ProductionLotId"));
+                _routingView.BestFitColumns();
+                for (int i = 0; i < _routingView.DataRowCount; i++)
+                {
+                    DataRow step = _routingView.GetDataRow(i);
+                    if (!Convert.ToBoolean(step["IsFinalOutput"]) || !Convert.ToBoolean(step["IsFinishedProduct"])) continue;
+                    _routingView.FocusedRowHandle = i;
+                    _routingStepId.Text = Convert.ToString(step["RoutingStepId"]);
+                    _operationNo.Text = Convert.ToString(step["OperationNo"]);
+                    RefreshOperationState();
+                    return "Đang ở công đoạn cuối " + _operationNo.Text + ". Hoàn thành công đoạn (OK / NG) rồi in tem thùng / palet và bàn giao kho.";
+                }
+                RefreshOperationState();
+                return "LOT này không có công đoạn cuối của thành phẩm trong routing. Chọn công đoạn cần thao tác.";
+            });
         }
 
         // =====================================================================================================

@@ -29,6 +29,13 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Old_label_screen_is_retired_from_the_menu_but_plan_screen_is_not()
+        {
+            Assert.True(UiMenuScreenKey.IsRetired("PRODUCTION_ORDER"));
+            Assert.False(UiMenuScreenKey.IsRetired("PRODUCTION_PLAN"));
+        }
+
+        [Fact]
         public void Plan_comes_before_order()
         {
             Assert.True(UiMenuScreenKey.ProductionOrder("PRODUCTION_PLAN") < UiMenuScreenKey.ProductionOrder("PRODUCTION_ORDER"));
