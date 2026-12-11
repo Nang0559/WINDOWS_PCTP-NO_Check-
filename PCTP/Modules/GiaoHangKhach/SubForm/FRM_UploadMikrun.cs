@@ -294,7 +294,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
                         if (rs != DialogResult.Yes) return;
 
-                        // ── Xóa dữ liệu cũ chưa giao ────────────────────────────
+                        // ── Xóa dữ liệu cũ chưa giao: cần quyền DELETE riêng ──
+                        AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
                         XoaDuLieuCuChuaGiao(_previewDt, _targetTable);
                     }
                 }
@@ -308,8 +309,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                             MessageBoxIcon.Question) != DialogResult.Yes) return;
 
                     if (chkXoaCu.Checked)
+                    {
+                        AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
                         _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
                             $"DELETE FROM [{_targetTable}]");
+                    }
                 }
 
                 // ── Thực hiện INSERT ─────────────────────────────────────────────
