@@ -158,7 +158,7 @@ WHERE l.ProductionPlanLineId=@Id;", cn))
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(@"
 SELECT rs.RoutingStepId,rs.OperationNo,rs.OperationName,rs.SequenceNo,rs.TransferMode,
-       rs.IsFinalOutput,ISNULL(w.StatusCode,0) AS WorkflowStatusCode,
+       rs.IsFinalOutput,pl.IsFinishedProduct,ISNULL(w.StatusCode,0) AS WorkflowStatusCode,
        CASE ISNULL(w.StatusCode,0) WHEN 0 THEN N'Chưa chuẩn bị'
             WHEN 10 THEN N'Đang chuẩn bị' WHEN 20 THEN N'Sẵn sàng'
             WHEN 30 THEN N'Đang chạy' WHEN 40 THEN N'Tạm dừng'
