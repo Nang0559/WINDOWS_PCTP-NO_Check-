@@ -1,11 +1,18 @@
 using System;
 using System.Data;
+using System.Configuration;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
 using System.Text;
 using System.Windows.Forms;
 using PCTP.Modules.MesPlanning;
 using DevExpress.XtraEditors;
+using DevExpress.Drawing;
+using DevExpress.Drawing.Printing;
+using DevExpress.XtraReports.UI;
+using DevExpress.XtraPrinting;
+using DevExpress.XtraPrinting.BarCode;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -30,6 +37,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly long _productionLotId;
         private readonly decimal _goodQty;
         private readonly string _actor;
+        private readonly string _distributionIdempotencyKey;
         private readonly ComboBox _customer = new ComboBox();
         private readonly ComboBox _salesPart = new ComboBox();
         private readonly ComboBox _destination = new ComboBox();
@@ -48,6 +56,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _productionLotId = productionLotId;
             _goodQty = goodQty;
             _actor = actor ?? string.Empty;
+            _distributionIdempotencyKey = "PROD-OUT-DIST-" + operationExecutionId.ToString(CultureInfo.InvariantCulture);
 
             Text = "Phân chia sản lượng OK theo khách hàng / kho nhận";
             StartPosition = FormStartPosition.CenterParent;
@@ -313,13 +322,137 @@ namespace PCTP.Modules.MesPlanning.UI
             json.Append("]");
             try
             {
-                _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, Guid.NewGuid().ToString("N"));
+                _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, _distributionIdempotencyKey);
+                BuildAndPreviewPackages();
                 DialogResult = DialogResult.OK;
                 Close();
             }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, ex.Message, "Không lưu được phân chia", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void BuildAndPreviewPackages()
+        {
+            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
+                ? null : ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP để tạo phiếu Pallet.");
+
+            var lineIds = new DataTable();
+            using (var cn = new SqlConnection(connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT l.DistributionLineId
+FROM MES.FVN_ProductionOutputDistribution d
+JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
+ORDER BY l.LineNo;", cn))
+            {
+                cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = _operationExecutionId;
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(lineIds);
+            }
+            if (lineIds.Rows.Count == 0)
+                throw new InvalidOperationException("Đã lưu phân chia nhưng không tìm thấy dòng để tạo phiếu Pallet.");
+
+            var printRows = new DataTable();
+            foreach (DataRow line in lineIds.Rows)
+            {
+                long lineId = Convert.ToInt64(line["DistributionLineId"], CultureInfo.InvariantCulture);
+                var result = new DataTable();
+                using (var cn = new SqlConnection(connectionString))
+                using (var cmd = new SqlCommand("MES.usp_FVN_ProductionOutput_PackageBuild", cn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@DistributionLineId", SqlDbType.BigInt).Value = lineId;
+                    cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = _actor;
+                    cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value =
+                        "OUTPKG-LINE-" + lineId.ToString(CultureInfo.InvariantCulture);
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                }
+                if (result.Rows.Count == 0)
+                    throw new InvalidOperationException("Không tạo được dữ liệu in cho dòng phân chia " + lineId + ".");
+                if (printRows.Columns.Count == 0) printRows = result.Clone();
+                printRows.Merge(result, true, MissingSchemaAction.Add);
+            }
+
+            using (var report = new ProductionOutputPackageReport())
+            {
+                report.DataSource = printRows;
+                new ReportPrintTool(report).ShowPreviewDialog();
+            }
+        }
+
+        internal sealed class ProductionOutputPackageReport : XtraReport
+        {
+            public ProductionOutputPackageReport()
+            {
+                PaperKind = DXPaperKind.A5;
+                Landscape = false;
+                Margins = new DXMargins(18F, 18F, 12F, 12F);
+                var detail = new DetailBand { HeightF = 600F };
+                Bands.Add(new TopMarginBand { HeightF = 10F });
+                Bands.Add(detail);
+                Bands.Add(new BottomMarginBand { HeightF = 10F });
+
+                AddText(detail, "PHIẾU PALLET / TEM THÙNG THÀNH PHẨM", 18, 8, 520, 34, 15, true, null);
+                AddText(detail, "Phiếu: ", 18, 48, 520, 28, 11, true, "VoucherNo");
+                AddText(detail, "Khách hàng: ", 18, 80, 520, 26, 10, false, "CustomerName");
+                AddText(detail, "Sales Part: ", 18, 110, 520, 26, 10, false, "CatalogNo");
+                AddText(detail, "PartNo: ", 18, 140, 520, 26, 10, true, "PartNo");
+                AddText(detail, "Kho nhận: ", 18, 170, 520, 26, 10, true, "DestinationLocation");
+                AddText(detail, "Số lượng phiếu: ", 18, 200, 520, 26, 10, true, "VoucherQty");
+                AddText(detail, "Pallet: ", 18, 232, 520, 26, 10, true, "PalletNo");
+                AddText(detail, "Số lượng Pallet: ", 18, 262, 520, 26, 10, true, "PalletQty");
+                AddText(detail, "Thùng: ", 18, 292, 520, 26, 10, true, "ContainerCode");
+                AddText(detail, "Số lượng thùng: ", 18, 322, 520, 26, 10, true, "CartonQty");
+                AddText(detail, "LOT sản xuất: ", 18, 352, 520, 26, 10, true, "ProductionLotCode");
+
+                AddQr(detail, "VoucherQrPayload", 18, 390, "QR PHIẾU", 145);
+                AddQr(detail, "PalletQrPayload", 195, 390, "QR PALLET", 145);
+                AddQr(detail, "CartonQrPayload", 372, 390, "QR THÙNG", 145);
+            }
+
+            private static void AddText(DetailBand band, string caption, float x, float y, float width,
+                float height, float fontSize, bool bold, string field)
+            {
+                var label = new XRLabel
+                {
+                    Text = caption,
+                    LocationFloat = new PointFloat(x, y),
+                    SizeF = new SizeF(width, height),
+                    Font = new DXFont("Arial", fontSize, bold ? DXFontStyle.Bold : DXFontStyle.Regular)
+                };
+                if (!string.IsNullOrWhiteSpace(field))
+                    label.DataBindings.Add("Text", null, field, caption + "{0}");
+                band.Controls.Add(label);
+            }
+
+            private static void AddQr(DetailBand band, string field, float x, float y, string caption, float width)
+            {
+                var label = new XRLabel
+                {
+                    Text = caption,
+                    LocationFloat = new PointFloat(x, y),
+                    SizeF = new SizeF(width, 22),
+                    Font = new DXFont("Arial", 9F, DXFontStyle.Bold),
+                    TextAlignment = DevExpress.XtraPrinting.TextAlignment.MiddleCenter
+                };
+                band.Controls.Add(label);
+                var qr = new XRBarCode
+                {
+                    LocationFloat = new PointFloat(x, y + 24),
+                    SizeF = new SizeF(width, 125),
+                    AutoModule = true,
+                    ShowText = false,
+                    Symbology = new QRCodeGenerator
+                    {
+                        CompactionMode = QRCodeCompactionMode.Byte,
+                        ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M
+                    }
+                };
+                qr.DataBindings.Add("Text", null, field);
+                band.Controls.Add(qr);
             }
         }
 
