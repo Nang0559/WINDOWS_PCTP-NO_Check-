@@ -264,9 +264,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
             decimal qty;
-            if (!decimal.TryParse(_quantity.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out qty) || qty <= 0)
+            if (!decimal.TryParse(_quantity.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out qty) || qty <= 0 || qty != decimal.Truncate(qty))
             {
-                XtraMessageBox.Show(this, "Số lượng phân chia phải lớn hơn 0.", "Số lượng không hợp lệ",
+                XtraMessageBox.Show(this, "Số lượng phân chia phải là số nguyên PCS lớn hơn 0.", "Số lượng không hợp lệ",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
