@@ -40,18 +40,23 @@ BEGIN TRY
             PlannedQty decimal(19,6) NOT NULL,
             QtyPerCarton int NOT NULL,
             QtyPerPallet int NOT NULL,
+            IdempotencyKey nvarchar(180) NOT NULL,
             PackageStatus varchar(20) NOT NULL CONSTRAINT DF_FVN_OutputPalletVoucher_Status DEFAULT('READY_TO_PRINT'),
             CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputPalletVoucher_Created DEFAULT SYSUTCDATETIME(),
             CreatedBy nvarchar(100) NOT NULL,
             CONSTRAINT UQ_FVN_OutputPalletVoucher_Line UNIQUE(DistributionLineId),
             CONSTRAINT UQ_FVN_OutputPalletVoucher_No UNIQUE(VoucherNo),
             CONSTRAINT UQ_FVN_OutputPalletVoucher_Qr UNIQUE(QrPayload),
+            CONSTRAINT UQ_FVN_OutputPalletVoucher_Idempotency UNIQUE(IdempotencyKey),
             CONSTRAINT FK_FVN_OutputPalletVoucher_Line FOREIGN KEY(DistributionLineId)
                 REFERENCES MES.FVN_ProductionOutputDistributionLine(DistributionLineId),
             CONSTRAINT CK_FVN_OutputPalletVoucher_Qty CHECK(PlannedQty>0 AND QtyPerCarton>0 AND QtyPerPallet>0),
             CONSTRAINT CK_FVN_OutputPalletVoucher_Status CHECK(PackageStatus IN('READY_TO_PRINT','PRINTED','CANCELLED'))
         );
     END;
+
+    IF COL_LENGTH(N'MES.FVN_ProductionOutputPalletVoucher',N'IdempotencyKey') IS NULL
+        ALTER TABLE MES.FVN_ProductionOutputPalletVoucher ADD IdempotencyKey nvarchar(180) NULL;
 
     IF OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
     BEGIN
@@ -162,10 +167,10 @@ BEGIN
         SET @VoucherQr=N'FVN-PALLET:'+CONVERT(nvarchar(36),NEWID());
         INSERT MES.FVN_ProductionOutputPalletVoucher
             (DistributionLineId,VoucherNo,QrPayload,SiteCode,PartNo,MaterialLotId,CustomerNo,
-             CatalogNo,CustomerPartNo,DestinationSlotId,PlannedQty,QtyPerCarton,QtyPerPallet,CreatedBy)
+             CatalogNo,CustomerPartNo,DestinationSlotId,PlannedQty,QtyPerCarton,QtyPerPallet,IdempotencyKey,CreatedBy)
         VALUES
             (@DistributionLineId,@VoucherNo,@VoucherQr,@Site,@Part,@MaterialLotId,@CustomerNo,
-             @CatalogNo,@CustomerPartNo,@DestinationSlotId,@Qty,@QtyPerCarton,@QtyPerPallet,@ActorCode);
+             @CatalogNo,@CustomerPartNo,@DestinationSlotId,@Qty,@QtyPerCarton,@QtyPerPallet,@IdempotencyKey,@ActorCode);
         SET @VoucherId=SCOPE_IDENTITY();
 
         SET @PalletCount=CONVERT(int,CEILING(@Qty/CONVERT(decimal(19,6),@QtyPerPallet)));
