@@ -68,6 +68,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             BuildUi();
             LoadCandidates();
+            LoadExistingDistribution();
         }
 
         private void BuildUi()
@@ -352,6 +353,68 @@ namespace PCTP.Modules.MesPlanning.UI
                     : "Không lưu được phân chia. ") + ex.Message,
                     "Phân chia / in phiếu", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        private void LoadExistingDistribution()
+        {
+            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
+                ? null : ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP để đọc phân chia đã lưu.");
+
+            using (var cn = new SqlConnection(connectionString))
+            using (var cmd = new SqlCommand(@"
+SELECT d.GoodQty,d.AllocatedQty,d.WipRemainderQty,
+       l.LineNo,l.DestinationRuleId,l.CustomerNo,l.CatalogNo,l.CustomerPartNo,
+       l.DestinationSlotId,sm.LocationNo,l.Qty,l.QtyPerCarton,l.QtyPerPallet
+FROM MES.FVN_ProductionOutputDistribution d
+JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+LEFT JOIN dbo.FVN_SlotMesLocation sm
+  ON sm.SlotId=l.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
+ORDER BY l.LineNo;", cn))
+            {
+                cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = _operationExecutionId;
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                {
+                    bool found = false;
+                    while (reader.Read())
+                    {
+                        found = true;
+                        if (Convert.ToDecimal(reader["GoodQty"]) != _goodQty)
+                            throw new InvalidOperationException("GoodQty của lần hoàn thành đã thay đổi; không thể mở lại phân chia bằng dữ liệu cũ.");
+                        string location = reader["LocationNo"] == DBNull.Value ? "Slot " + Convert.ToString(reader["DestinationSlotId"]) : Convert.ToString(reader["LocationNo"]);
+                        _lines.Rows.Add(
+                            Convert.ToInt32(reader["LineNo"]),
+                            Convert.ToInt64(reader["DestinationRuleId"]),
+                            reader["CustomerNo"] == DBNull.Value ? string.Empty : Convert.ToString(reader["CustomerNo"]),
+                            reader["CatalogNo"] == DBNull.Value ? string.Empty : Convert.ToString(reader["CatalogNo"]),
+                            reader["CustomerPartNo"] == DBNull.Value ? string.Empty : Convert.ToString(reader["CustomerPartNo"]),
+                            Convert.ToInt32(reader["DestinationSlotId"]),
+                            location + " | Slot " + Convert.ToString(reader["DestinationSlotId"]),
+                            Convert.ToDecimal(reader["Qty"]),
+                            Convert.ToInt32(reader["QtyPerCarton"]),
+                            Convert.ToInt32(reader["QtyPerPallet"]));
+                    }
+                    if (found)
+                    {
+                        _distributionSaved = true;
+                        _customer.Enabled = false;
+                        _salesPart.Enabled = false;
+                        _destination.Enabled = false;
+                        _quantity.Enabled = false;
+                        _grid.Enabled = false;
+                        _addLineButton.Enabled = false;
+                        _removeLineButton.Enabled = false;
+                        _saveButton.Text = "THỬ LẠI / IN LẠI PHIẾU";
+                        _summary.Text = "OK: " + _goodQty.ToString("N3") +
+                            "    Đã phân chia: " + _lines.Compute("SUM(Qty)", string.Empty) +
+                            "    WIP tự giữ theo dữ liệu đã lưu";
+                    }
+                }
+            }
+            UpdateSummary();
         }
 
         private void BuildAndPreviewPackages()
