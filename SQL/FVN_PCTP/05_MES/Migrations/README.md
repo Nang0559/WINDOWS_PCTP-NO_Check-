@@ -1491,3 +1491,8 @@ Apply after 217, 245 and 247, **together with** the application build that sends
 ### Migration 249 - Vùng thuộc Kho, Rack / Slot kế thừa, rack ảo A0 cho mỗi Kho thật
 
 Apply after 248, then deploy the new `FormWarehouseRackArea` (menu ⑥). `MES.usp_FVN_Warehouse_SetAreaCode` (127) chỉ ghi `FVN_Warehouse.AreaCode`, còn mọi nơi đọc vùng lại đọc `FVN_InventoryAreaSlot` từng Slot, nên Kho FG vẫn hiện từng Slot "Chưa gán vùng". 249 cho `SetAreaCode` cascade xuống Rack / Slot (qua `usp_FVN_Warehouse_SetArea` 096, vẫn từ chối khi Kho có tồn), thêm `MES.usp_FVN_Warehouse_EnsureA0Rack` (rack `A0`, Slot 1, chỉ Kho thật), trigger `TR_FVN_Slot_InheritWarehouseAreaLocation` (Slot mới nhận vùng + Location của Kho) và view `MES.vw_FVN_WarehouseRackAreaStatus` (một dòng một Rack). Backfill mọi Kho đã có vùng; Kho không đổi được (có tồn) được báo bằng warning, không xóa gì. Kho A0 hệ thống `KHO_AO_*` giữ nguyên. Rollback: `Rollback/249_ROLLBACK.sql` (giữ dữ liệu đã tạo).
+
+
+## Production output distribution and FG receiving — design standard
+
+The approved business design for splitting each actual production receipt's OK quantity across multiple customer/warehouse destinations, generating a separate pallet/receipt voucher per distribution line, and retaining the unallocated remainder in WIP is documented in [`docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md`](../../../../docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md). This is a design reference, not evidence that the production UI, receiving workflow, or IFS posting integration has already been deployed. Implementation must reuse the canonical inventory ledger and reconcile with the existing final-operation WIP / NHAP_TP movement flow (migration 248).
