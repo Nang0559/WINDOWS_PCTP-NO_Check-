@@ -25,7 +25,6 @@ namespace PCTP.Modules.MesPlanning.UI
             public string CatalogNo;
             public string CustomerPartNo;
             public long RuleId;
-            public int RuleCount;
             public int DestinationSlotId;
             public int QtyPerCarton;
             public int QtyPerPallet;
@@ -234,7 +233,6 @@ namespace PCTP.Modules.MesPlanning.UI
                     CatalogNo = catalogNo,
                     CustomerPartNo = sales == null ? null : sales.CustomerPartNo,
                     RuleId = Convert.ToInt64(row["RuleId"]),
-                    RuleCount = row["MatchingRuleCount"] == DBNull.Value ? 0 : Convert.ToInt32(row["MatchingRuleCount"]),
                     DestinationSlotId = Convert.ToInt32(row["DestinationSlotId"]),
                     QtyPerCarton = row["QtyPerCarton"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerCarton"]),
                     QtyPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]),
