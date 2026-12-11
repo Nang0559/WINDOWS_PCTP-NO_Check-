@@ -65,6 +65,24 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void PackageBuildCreatesOnePalletVoucherPerDistributionLineAndUsesCanonicalCartonHu()
+        {
+            string sql = Source("251_production_output_packages.sql");
+            Assert.Contains("MES.FVN_ProductionOutputPalletVoucher", sql);
+            Assert.Contains("UQ_FVN_OutputPalletVoucher_Line UNIQUE(DistributionLineId)", sql);
+            Assert.Contains("MES.FVN_ProductionOutputPallet", sql);
+            Assert.Contains("MES.FVN_ProductionOutputCarton", sql);
+            Assert.Contains("MES.usp_FVN_HandlingUnit_Create", sql);
+            Assert.Contains("MES.usp_FVN_HandlingUnit_AddLot", sql);
+            Assert.Contains("MES.usp_FVN_HandlingUnit_Seal", sql);
+            Assert.Contains("FVN-PALLET:", sql);
+            Assert.Contains("OUTPKG-LINE-", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("ProductionOutputPackageReport", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.DoesNotContain("InventoryBalance", sql);
+            Assert.DoesNotContain("InventoryTransaction", sql);
+        }
+
+        [Fact]
         public void RollbackRestoresTheOriginalWipConsumptionGuard()
         {
             string rollback = Source("250_production_output_distribution.rollback.sql");
