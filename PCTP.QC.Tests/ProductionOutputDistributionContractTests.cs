@@ -67,6 +67,10 @@ namespace PCTP.QC.Tests
             Assert.Contains("Tự giữ WIP", form);
             Assert.Contains("new FormProductionOutputDistribution", execution);
             Assert.Contains("Convert.ToBoolean(selectedStep[\"IsFinishedProduct\"])", execution);
+            Assert.Contains("PHÂN CHIA / IN LẠI", execution);
+            Assert.Contains("GetLatestFinalOutputExecution", execution);
+            Assert.Contains("LoadExistingDistribution", form);
+            Assert.Contains("THỬ LẠI / IN LẠI PHIẾU", form);
         }
 
         [Fact]
