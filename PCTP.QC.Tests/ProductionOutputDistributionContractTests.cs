@@ -35,6 +35,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_ProductionOutputDestinationRule_Save", sql);
             Assert.Contains("RuleCount<>1", sql);
             Assert.Contains("overlapping active destination rule already exists", sql);
+            Assert.Contains("DestinationRuleId bigint '$.destinationRuleId'", sql);
+            Assert.Contains("r.RuleId=i.DestinationRuleId", sql);
+            Assert.Contains("destinationRuleId", Source("FormProductionOutputDistribution.source.cs"));
             Assert.Contains("THROW 58267", sql);
             Assert.Contains("THROW 58268", sql);
             Assert.Contains("a.AreaCode='FG'", sql);
