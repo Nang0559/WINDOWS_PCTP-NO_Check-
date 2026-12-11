@@ -107,6 +107,20 @@ BEGIN
     WHERE IdempotencyKey=@IdempotencyKey;
     IF @ExistingReceiptId IS NOT NULL
     BEGIN
+        IF NOT EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_ProductionOutputReceipt r
+            JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=r.DistributionLineId
+            JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
+            JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+            JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+            WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty
+              AND v.SiteCode=@SiteCode AND h.QrPayload=@CartonQr
+              AND (v.QrPayload=@VoucherOrPalletQr OR p.QrPayload=@VoucherOrPalletQr)
+        )
+            THROW 58416,N'IdempotencyKey đã được dùng cho một QR hoặc số lượng khác.',1;
+
         SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,
                CAST(CASE WHEN r.ReceiptStatus='POSTED' THEN 1 ELSE 0 END AS bit) AS AlreadyPosted,
                v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
