@@ -2,7 +2,7 @@
  Migration 251: pallet voucher and carton HU package generation for each output distribution line.
  Reuses MES.FVN_HandlingUnit_Create / AddLot / Seal from migration 155.
  No inventory posting occurs here. These are package identities and print snapshots only.
- SQL Server 2016 RTM / compatibility 130. No CREATE OR ALTER.
+ SQL Server 2016 RTM / compatibility 130. No CREATE OR ALTER. Rollback: Rollback/251_ROLLBACK.sql.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
