@@ -184,7 +184,7 @@ BEGIN
         SELECT N'CORQ-'+CONVERT(nvarchar(12),NEXT VALUE FOR MES.FVN_CustomerOrderPartRequestNoSeq),
                @SiteCode,@CustomerNo,@OrderTableName,o.SourceRowId,o.OrderNo,o.PartNo,o.Qty,
                r.DestinationSlotId,
-               N'CUSTOMER_ORDER|'+@SiteCode+N'|'+@CustomerNo+N'|'+@OrderTableName+N'|'+CONVERT(nvarchar(30),o.SourceRowId),
+               CONVERT(nvarchar(64),HASHBYTES('SHA2_256',CONVERT(varbinary(max),N'CUSTOMER_ORDER|'+@SiteCode+N'|'+@CustomerNo+N'|'+@OrderTableName+N'|'+CONVERT(nvarchar(30),o.SourceRowId))),2),
                @ActorCode
         FROM #OrderRows o
         JOIN MES.FVN_CustomerOrderPartSupplyRule r
