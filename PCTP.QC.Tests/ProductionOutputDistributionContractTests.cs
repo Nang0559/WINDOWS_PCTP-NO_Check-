@@ -113,6 +113,23 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void IFSOutboxIsTransactionalAndRequiresExternalAcknowledgement()
+        {
+            string sql = Source("253_production_output_ifs_outbox.sql");
+            string rollback = Source("253_production_output_ifs_outbox.rollback.sql");
+            Assert.Contains("TR_FVN_ProductionOutputReceipt_IfsOutbox", sql);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_IfsOutboxClaim", sql);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_IfsOutboxAcknowledge", sql);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_IfsOutboxFail", sql);
+            Assert.Contains("ExternalTransactionId", sql);
+            Assert.Contains("UX_FVN_OutputIfsOutbox", sql);
+            Assert.Contains("THROW 58510", sql);
+            Assert.Contains("THROW 58551", rollback);
+            Assert.DoesNotContain("UPDATE IFS.", sql);
+            Assert.DoesNotContain("INSERT IFS.", sql);
+        }
+
+        [Fact]
         public void PartialReceiptRollbackRefusesToErasePostedInventoryFacts()
         {
             string rollback = Source("252_production_output_receiving.rollback.sql");
