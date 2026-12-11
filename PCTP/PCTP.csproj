@@ -1385,6 +1385,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDistribution.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormComponentSupplierReplacement.cs">
       <SubType>Form</SubType>
     </Compile>
