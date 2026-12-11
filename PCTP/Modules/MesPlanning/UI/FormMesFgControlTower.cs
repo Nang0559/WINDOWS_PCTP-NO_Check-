@@ -94,7 +94,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var actions = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
-                Width = 260,
+                Width = 500,
                 WrapContents = false,
                 FlowDirection = FlowDirection.RightToLeft,
                 Padding = new Padding(0, 6, 0, 0)
@@ -106,6 +106,28 @@ namespace PCTP.Modules.MesPlanning.UI
             _openConsole.ToolTip = "Chuyển ngữ cảnh dòng đang chọn sang màn hình Quản lý luồng dữ liệu kho TP.";
             _openConsole.Click += (s, e) => OpenFlowConsole();
             actions.Controls.Add(_openConsole);
+
+            var openReceiving = new SimpleButton
+            {
+                Text = "NHẬN KHO THEO QR",
+                Width = 220,
+                Height = 32,
+                Enabled = UserSession.Current.HasPermission("WAREHOUSE.RECEIPT", "VIEW")
+            };
+            openReceiving.ToolTip = "Quét QR phiếu/Pallet và QR thùng, xác nhận số lượng thực nhận và MOVE WIP → FG.";
+            openReceiving.Click += (s, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(_filters.SiteCode))
+                {
+                    XtraMessageBox.Show(this, "Chưa xác định Site làm việc.", "Nhận kho thành phẩm",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                using (var receiving = new FormProductionOutputWarehouseReceiving(_filters.SiteCode))
+                    receiving.ShowDialog(this);
+                StartLoad();
+            };
+            actions.Controls.Add(openReceiving);
             header.Controls.Add(actions);
 
             _stageCards.Dock = DockStyle.Fill;
