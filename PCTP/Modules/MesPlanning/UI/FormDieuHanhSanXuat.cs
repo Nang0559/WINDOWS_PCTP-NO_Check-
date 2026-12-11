@@ -1460,7 +1460,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 long productionLotId = LongValue(_operationLotId, "ProductionLotId");
                 DataRow selectedStep = _routingView.GetFocusedDataRow();
                 bool isFinalOutput = selectedStep != null && selectedStep.Table.Columns.Contains("IsFinalOutput")
-                    && Convert.ToBoolean(selectedStep["IsFinalOutput"]);
+                    && selectedStep.Table.Columns.Contains("IsFinishedProduct")
+                    && Convert.ToBoolean(selectedStep["IsFinalOutput"])
+                    && Convert.ToBoolean(selectedStep["IsFinishedProduct"]);
                 decimal goodQty = DecimalValue(_opGoodQty, "GoodQty", true);
                 DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
                     DecimalValue(_inputQty, "InputQty", false), goodQty,
