@@ -114,6 +114,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("_uow.Commit()", service);
             Assert.Contains("_uow.Rollback()", service);
             Assert.Contains("InventoryTransactionId", service);
+            Assert.Contains("FROM MES.FVN_InventoryTransaction t", sql);
             Assert.Contains("request.SourceSlotId", movement);
             Assert.Contains("SourceSlotId { get; set; }", request);
             Assert.Contains("NHẬN KHO THEO QR", Source("FormMesFgControlTower.source.cs"));
