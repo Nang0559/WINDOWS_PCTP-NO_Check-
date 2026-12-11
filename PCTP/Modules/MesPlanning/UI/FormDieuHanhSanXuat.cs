@@ -389,7 +389,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (hasPlan || hasOrder)
             {
                 if (e.Enabled) return true;
-                SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Bước này chưa đủ điều kiện thao tác." : e.Tooltip, StatusKind.Info);
+                ExplainBlocked(e.Tooltip);
                 return false;
             }
             GoToWorklist("Chưa chọn kế hoạch / lệnh. Chọn một dòng trong danh sách (nhấp đúp để quay lại sơ đồ), rồi bấm lại bước này.");
@@ -400,8 +400,16 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (!HasActiveContext(e)) return false;
             if (cmd == null || cmd.Button.Enabled) return true;
-            SetStatus(cmd.Button.ToolTip == null ? "Bước này chưa đủ điều kiện thao tác." : cmd.Button.ToolTip, StatusKind.Info);
+            ExplainBlocked(cmd.Button.ToolTip);
             return false;
+        }
+
+        /// <summary>Nói rõ vì sao bước này chưa làm được (hộp thông báo + thanh trạng thái), không chỉ tô xám nút.</summary>
+        private void ExplainBlocked(string reason)
+        {
+            string text = string.IsNullOrWhiteSpace(reason) ? "Bước này chưa đủ điều kiện thao tác." : reason.Trim();
+            SetStatus(text, StatusKind.Info);
+            XtraMessageBox.Show(this, text, "Chưa thực hiện được", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void GoToWorklist(string message)
@@ -566,6 +574,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _flowMap.ApplyOrderStatus(hasOrder ? s : -1, hasLot);
 
             _mapHint.Text = _hint.Text;
+            StyleHint(_mapHint, _hint.Appearance.BackColor == HintWarnBack);
             string orderText = _orderNo.Text.Trim();
             _header.RuntimeText = (hasOrder ? "RUNTIME ACTIVE" : "RUNTIME READY") + " | " +
                 (orderText.Length > 0 ? orderText : "Chưa chọn lệnh") + " | " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
@@ -1123,10 +1132,16 @@ namespace PCTP.Modules.MesPlanning.UI
             bool hasPlan = long.TryParse(_planLineId.Text.Trim(), out planLine) && planLine > 0;
             bool hasOrder = long.TryParse(_orderId.Text.Trim(), out orderId) && orderId > 0;
             int s = hasOrder ? _orderStatus : -1;
-            const string needOrder = "Chưa có lệnh. Hãy tạo lệnh từ kế hoạch hoặc chọn một lệnh trong danh sách.";
 
             SetCmd(_cmdSelectPlan, true, null);
             decimal missing = MissingComponentQty(hasPlan ? planLine : 0);
+            // Lý do chặn cụ thể cho mọi bước cần có lệnh (tooltip nút, node sơ đồ và hộp thông báo khi bấm).
+            string needOrder = !hasPlan
+                ? "Chưa chọn kế hoạch FIRM. Hãy chọn một dòng kế hoạch trước."
+                : missing > 0m
+                    ? "CHƯA ĐỦ LINH KIỆN (còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
+                      "): cấp đủ linh kiện cho dòng kế hoạch, tạo lệnh và RELEASE rồi mới thao tác được."
+                    : "Chưa có lệnh. Nhập OrderNo rồi bấm TẠO LỆNH TỪ KẾ HOẠCH.";
             SetCmd(_cmdCreateOrder, hasPlan && !hasOrder && missing <= 0m,
                 hasOrder ? "Dòng kế hoạch này đã có lệnh."
                 : missing > 0m ? "Dòng kế hoạch còn thiếu linh kiện (" + missing.ToString("n0", CultureInfo.CurrentCulture) + "), chưa thể tạo lệnh."
@@ -1134,7 +1149,7 @@ namespace PCTP.Modules.MesPlanning.UI
             SetCmd(_cmdRelease, hasOrder && s == 0, hasOrder ? "Chỉ release được lệnh ở trạng thái Mới tạo." : needOrder);
             SetCmd(_cmdCreateLot, hasOrder && (s == 10 || s == 20 || s == 30),
                 hasOrder ? "Chỉ tạo LOT khi lệnh đã phát hành / đang chạy / tạm dừng." : needOrder);
-            SetCmd(_cmdStart, hasOrder && s == 10, hasOrder ? "Chỉ start được lệnh đã phát hành." : needOrder);
+            SetCmd(_cmdStart, hasOrder && s == 10, hasOrder ? "Chưa START được: lệnh đang ở trạng thái \"" + ProductionOrderStatus.Text(s) + "\"; chỉ START khi lệnh đã phát hành (cần RELEASE trước)." : needOrder);
             SetCmd(_cmdPause, hasOrder && s == 20, hasOrder ? "Chỉ pause được lệnh đang sản xuất." : needOrder);
             SetCmd(_cmdResume, hasOrder && s == 30, hasOrder ? "Chỉ resume được lệnh đang tạm dừng." : needOrder);
             SetCmd(_cmdComplete, hasOrder && s == 20, hasOrder ? "Chỉ complete được lệnh đang sản xuất." : needOrder);
@@ -1152,7 +1167,12 @@ namespace PCTP.Modules.MesPlanning.UI
             else StyleBadge(_badge, s == 0 ? "MỚI TẠO" : "KHÔNG RÕ", Gray);
 
             UpdateStepper(hasOrder ? s : -1);
-            _hint.Text = HintFor(hasPlan, hasOrder, s);
+            bool shortage = hasPlan && !hasOrder && missing > 0m;
+            _hint.Text = shortage
+                ? "⚠ Chưa đủ linh kiện (còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
+                  "): chưa thể tạo lệnh / START. Cấp đủ linh kiện rồi bấm TẢI LẠI DANH SÁCH (F5)."
+                : HintFor(hasPlan, hasOrder, s);
+            StyleHint(_hint, shortage);
             UpdateFlowMap(hasPlan, hasOrder, s);
         }
 
@@ -1182,6 +1202,18 @@ namespace PCTP.Modules.MesPlanning.UI
                 else if (i == current) { label.Appearance.BackColor = status == 30 ? Orange : Blue; label.Appearance.ForeColor = Color.White; label.Appearance.Font = new Font(Font, FontStyle.Bold); }
                 else { label.Appearance.BackColor = Color.FromArgb(238, 238, 238); label.Appearance.ForeColor = Gray; label.Appearance.Font = new Font(Font, FontStyle.Regular); }
             }
+        }
+
+        private static readonly Color HintWarnBack = Color.FromArgb(255, 236, 200);
+
+        private static void StyleHint(LabelControl hint, bool warning)
+        {
+            hint.Appearance.BackColor = warning ? HintWarnBack : Color.FromArgb(232, 241, 252);
+            hint.Appearance.ForeColor = warning ? Color.FromArgb(150, 70, 0) : Color.FromArgb(20, 70, 130);
+            hint.Appearance.Font = new Font(hint.Font, warning ? FontStyle.Bold : FontStyle.Regular);
+            hint.Appearance.Options.UseBackColor = true;
+            hint.Appearance.Options.UseForeColor = true;
+            hint.Appearance.Options.UseFont = true;
         }
 
         private static string HintFor(bool hasPlan, bool hasOrder, int s)
