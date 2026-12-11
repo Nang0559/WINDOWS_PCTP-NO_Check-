@@ -1,5 +1,5 @@
 /*
- Migration 264: split the "Đơn hàng khách hàng" menu into 3 permission codes.
+ Migration 263: split the "Đơn hàng khách hàng" menu into 3 permission codes.
   - SHIPPING.ORDER_UPLOAD          : Mục 1 - Upload đơn hàng khách hàng
   - SHIPPING.ORDER_MANAGE          : Mục 2 - Quản lý đơn hàng đã upload
   - SHIPPING.ORDER_UPLOAD_HISTORY  : Mục 3 - Lịch sử upload / kết quả kiểm tra (chỉ xem)
@@ -7,7 +7,7 @@
  Why a new file: 08_Security/089_MES_CustomerOrderUploadPermission.sql uses MigrationVersion '089', the same
  version already registered by 05_MES/Migrations/089_IFS_CustomerSyncAndCustomerMap.sql. If the IFS script ran
  first, the permission script returns early and SHIPPING.ORDER_UPLOAD is never created. This migration therefore
- (re)creates SHIPPING.ORDER_UPLOAD idempotently and does NOT edit 089. Version 264 is unused (260,261,263 exist).
+ (re)creates SHIPPING.ORDER_UPLOAD idempotently and does NOT edit 089. Version 263 follows 262 (customer-order import fix); apply after 262.
 
  Existing grants are preserved: roles that already hold ORDER_UPLOAD get the same actions on ORDER_MANAGE and
  VIEW on ORDER_UPLOAD_HISTORY, so nobody loses access on deploy. Tighten later in the permission matrix.
@@ -16,14 +16,14 @@
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
-IF DB_NAME() <> N'FVN_PCTP' THROW 58910, 'Migration 264 may run only in FVN_PCTP.', 1;
+IF DB_NAME() <> N'FVN_PCTP' THROW 58910, 'Migration 263 may run only in FVN_PCTP.', 1;
 IF OBJECT_ID(N'SEC.FunctionCatalog', N'U') IS NULL
    OR OBJECT_ID(N'SEC.RoleFunctionPermission', N'U') IS NULL
    OR OBJECT_ID(N'SEC.ActionCatalog', N'U') IS NULL
    OR OBJECT_ID(N'SEC.Role', N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_SchemaMigration', N'U') IS NULL
-    THROW 58911, 'RBAC objects and MES migration registry must exist before migration 264.', 1;
-IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '264') RETURN;
+    THROW 58911, 'RBAC objects and MES migration registry must exist before migration 263.', 1;
+IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '263') RETURN;
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -69,7 +69,7 @@ BEGIN TRY
                       WHERE x.RoleId=p.RoleId AND x.FunctionCode='SHIPPING.ORDER_UPLOAD_HISTORY' AND x.ActionCode=p.ActionCode);
 
     INSERT MES.FVN_SchemaMigration(MigrationVersion, MigrationName)
-    VALUES('264', N'Customer order menu: 3 separate permission codes, repair 089 version collision');
+    VALUES('263', N'Customer order menu: 3 separate permission codes, repair 089 version collision');
 
     COMMIT TRANSACTION;
 END TRY

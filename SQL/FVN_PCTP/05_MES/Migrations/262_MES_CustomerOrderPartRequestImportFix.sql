@@ -1,5 +1,5 @@
 /*
- Migration 263: fixes to the customer-order PART request import (supersedes the procedure body of 260).
+ Migration 262: fixes to the customer-order PART request import (supersedes the procedure body of 260).
  Migration 260 is NOT edited; it may already be applied. This migration:
   1. Creates MES.FVN_CustomerOrderPartRequestNoSeq BEFORE the procedure that uses it.
   2. Adds CustomerPartNo / CatalogNo / UpdatedAtUtc / UpdatedBy to MES.FVN_CustomerOrderPartRequest.
@@ -24,11 +24,11 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
-    THROW 62200,N'Migration 263 chỉ chạy trong FVN_PCTP.',1;
+    THROW 62200,N'Migration 262 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 62201,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='261')
-    THROW 62202,N'Cần áp dụng migration 260 và 261 trước migration 263.',1;
+    THROW 62202,N'Cần áp dụng migration 260 và 261 trước migration 262.',1;
 IF OBJECT_ID(N'MES.FVN_CustomerOrderPartRequest',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_CustomerOrderPartSupplyRule',N'U') IS NULL
     THROW 62203,N'Thiếu bảng của migration 260.',1;
@@ -268,7 +268,7 @@ BEGIN
     ORDER BY c.ResultCode;
 END;
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='263')
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='262')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('263',N'Customer order PART import: stock-part resolution, no delivered lines, upsert, check history');
+    VALUES('262',N'Customer order PART import: stock-part resolution, no delivered lines, upsert, check history');
 GO
