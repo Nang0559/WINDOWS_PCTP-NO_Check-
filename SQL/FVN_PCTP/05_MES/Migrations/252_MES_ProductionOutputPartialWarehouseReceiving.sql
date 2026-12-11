@@ -25,6 +25,9 @@ BEGIN TRY
         ALTER TABLE MES.FVN_ProductionOutputCarton ADD ReceivedQty decimal(19,6) NOT NULL
             CONSTRAINT DF_FVN_OutputCarton_Received DEFAULT(0) WITH VALUES;
 
+    IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'PostedBy') IS NULL
+        ALTER TABLE MES.FVN_ProductionOutputReceipt ADD PostedBy nvarchar(100) NULL;
+
     IF NOT EXISTS(SELECT 1 FROM sys.check_constraints
                   WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputCarton')
                     AND name=N'CK_FVN_OutputCarton_Received')
@@ -45,6 +48,7 @@ BEGIN TRY
             CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_OutputReceipt_Created DEFAULT SYSUTCDATETIME(),
             CreatedBy nvarchar(100) NOT NULL,
             PostedAtUtc datetime2(3) NULL,
+            PostedBy nvarchar(100) NULL,
             CONSTRAINT FK_FVN_OutputReceipt_Line FOREIGN KEY(DistributionLineId)
                 REFERENCES MES.FVN_ProductionOutputDistributionLine(DistributionLineId),
             CONSTRAINT FK_FVN_OutputReceipt_Carton FOREIGN KEY(CartonId)
@@ -296,7 +300,7 @@ BEGIN
 
         UPDATE MES.FVN_ProductionOutputReceipt
            SET ReceiptStatus='POSTED',InventoryTransactionId=@InventoryTransactionId,
-               PostedAtUtc=SYSUTCDATETIME()
+               PostedAtUtc=SYSUTCDATETIME(),PostedBy=@ActorCode
          WHERE ReceiptId=@ReceiptId AND ReceiptStatus='PENDING';
 
         COMMIT TRANSACTION;
