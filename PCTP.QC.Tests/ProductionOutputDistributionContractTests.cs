@@ -122,7 +122,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.usp_FVN_ProductionOutput_IfsOutboxAcknowledge", sql);
             Assert.Contains("MES.usp_FVN_ProductionOutput_IfsOutboxFail", sql);
             Assert.Contains("ExternalTransactionId", sql);
-            Assert.Contains("UX_FVN_OutputIfsOutbox", sql);
+            Assert.Contains("UQ_FVN_OutputIfsOutbox_EventKey", sql);
             Assert.Contains("THROW 58510", sql);
             Assert.Contains("THROW 58551", rollback);
             Assert.DoesNotContain("UPDATE IFS.", sql);
