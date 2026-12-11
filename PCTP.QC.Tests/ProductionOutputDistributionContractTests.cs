@@ -83,6 +83,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("IF @ExistingKey<>@IdempotencyKey", sql);
             Assert.Contains("Rollback/251_ROLLBACK.sql", Source("251_production_output_packages.sql"));
             Assert.Contains("ProductionOutputPackageReport", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("GroupField(\"VoucherId\")", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("GroupField(\"PalletId\")", Source("FormProductionOutputDistribution.source.cs"));
             Assert.DoesNotContain("InventoryBalance", sql);
             Assert.DoesNotContain("InventoryTransaction", sql);
         }
@@ -98,6 +100,8 @@ namespace PCTP.QC.Tests
 
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptClaim", sql);
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptComplete", sql);
+            Assert.Contains("IF @@TRANCOUNT=0 THROW 58417", sql);
+            Assert.Contains("IF @@TRANCOUNT=0 THROW 58418", sql);
             Assert.Contains("ReceivedQty<=PlannedQty", sql);
             Assert.Contains("UX_FVN_OutputReceipt_InventoryTxn", sql);
             Assert.Contains("StockMovementRequest.Types.ReceiveFromWip", service);
