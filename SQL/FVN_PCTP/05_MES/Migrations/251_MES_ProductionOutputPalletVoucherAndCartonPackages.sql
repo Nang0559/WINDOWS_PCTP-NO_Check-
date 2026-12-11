@@ -255,7 +255,7 @@ JOIN MES.FVN_ProductionOutputCarton ct ON ct.PalletId=p.PalletId
 JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
 JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
 LEFT JOIN IFS.FVN_Customer c ON c.CustomerNo=v.CustomerNo
-LEFT JOIN MES.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1;
+LEFT JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1;
 GO
 
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_PalletVoucherResolve',N'P') IS NULL
