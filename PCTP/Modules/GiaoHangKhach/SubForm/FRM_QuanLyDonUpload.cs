@@ -1,6 +1,7 @@
 ﻿using DevExpress.XtraEditors;
 using PCTP.ClassSQL;
 using PCTP.Modules.GiaoHangKhach.Controls;
+using PCTP.Infrastructure.Security;
 using System;
 using System.Windows.Forms;
 
@@ -16,6 +17,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         public FRM_QuanLyDonUpload(SQLPROVIDER sql, string orderTable, string title)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             Text = string.IsNullOrWhiteSpace(title) ? $"Đơn đã upload — {orderTable}" : title;
             Size = new System.Drawing.Size(1150, 650);
             StartPosition = FormStartPosition.CenterParent;
