@@ -27,7 +27,7 @@ namespace PCTP.Modules.KhoCore.Application.Contracts.Stock
     }
 
     /// <summary>
-    /// Đọc tồn WIP của LOT trên MES ledger. Nhập kho thành phẩm (NHAP_TP) dùng để tìm Slot WIP (30-WIP) đang giữ LOT
+    /// Đọc tồn WIP của LOT trên MES ledger. NHAP_TP và nhận thành phẩm từ phân chia sản lượng dùng để tìm Slot WIP đang giữ LOT
     /// rồi MOVE sang Slot FG. Triển khai riêng để các adapter cũ của IStockBalanceRepository không phải đổi.
     /// </summary>
     public interface IStockWipBalanceRepository
