@@ -95,7 +95,7 @@ namespace PCTP.Modules.MesPlanning
                         throw new InvalidOperationException("WIP tại Slot nguồn " + sourceSlotId
                             + " chỉ còn " + wipAvailable.ToString("N3") + ", không đủ nhận " + receiveQty.ToString("N3") + ".");
 
-                    // Canonical ledger MOVE only. No FVN_SlotLot / FVN_STOCKTP side-write.
+                    // Canonical ledger MOVE only; no legacy slot side-write.
                     long inventoryTransactionId = _balance.Post(new StockLedgerEntry
                     {
                         MovementType = "MOVE",
