@@ -98,6 +98,34 @@ namespace PCTP.Modules.MesPlanning
                 goodQty, ngQty, inputSlotId, outputSlotId, actor.Trim(), Guid.NewGuid().ToString("N"));
         }
 
+        public DataTable GetOutputCustomerCandidates(long productionLotId)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.GetOutputCustomerCandidates(productionLotId);
+        }
+
+        public DataTable GetOutputDestinationCandidates(long productionLotId, string customerNo, string catalogNo)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.GetOutputDestinationCandidates(productionLotId,
+                string.IsNullOrWhiteSpace(customerNo) ? null : customerNo.Trim(),
+                string.IsNullOrWhiteSpace(catalogNo) ? null : catalogNo.Trim());
+        }
+
+        public DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey)
+        {
+            actor = AuthorizationGuard.ActorCode;
+            if (operationExecutionId <= 0) throw new ArgumentException("OperationExecutionId không hợp lệ.");
+            if (string.IsNullOrWhiteSpace(linesJson)) throw new ArgumentException("Danh sách phân chia OK là bắt buộc.");
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 180)
+                throw new ArgumentException("IdempotencyKey phân chia không hợp lệ.");
+            long lotId = _repository.GetExecutionLotId(operationExecutionId);
+            DemandProductionScope("CONFIRM", _repository.GetLotSiteCode(lotId), _repository.GetLotDepartmentCode(lotId));
+            return _repository.SaveOutputDistribution(operationExecutionId, linesJson, actor.Trim(), idempotencyKey.Trim());
+        }
+
         public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor)
         {

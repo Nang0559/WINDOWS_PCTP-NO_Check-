@@ -562,6 +562,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormHandlingUnitPacking.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputWarehouseReceiving.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgFlowConsole.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -1372,6 +1375,7 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\IProductionExecutionRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionExecutionRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionOutputReceivingService.cs" />
     <Compile Include="Modules\MesPlanning\IProductionExecutionService.cs" />
     <Compile Include="Modules\MesPlanning\IProductionWorkflowRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionWorkflowRepository.cs" />
@@ -1383,6 +1387,9 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionExecutionService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDistribution.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormComponentSupplierReplacement.cs">

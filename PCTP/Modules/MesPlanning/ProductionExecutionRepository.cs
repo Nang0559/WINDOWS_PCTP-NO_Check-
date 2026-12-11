@@ -158,7 +158,7 @@ WHERE l.ProductionPlanLineId=@Id;", cn))
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand(@"
 SELECT rs.RoutingStepId,rs.OperationNo,rs.OperationName,rs.SequenceNo,rs.TransferMode,
-       rs.IsFinalOutput,ISNULL(w.StatusCode,0) AS WorkflowStatusCode,
+       rs.IsFinalOutput,pl.IsFinishedProduct,ISNULL(w.StatusCode,0) AS WorkflowStatusCode,
        CASE ISNULL(w.StatusCode,0) WHEN 0 THEN N'Chưa chuẩn bị'
             WHEN 10 THEN N'Đang chuẩn bị' WHEN 20 THEN N'Sẵn sàng'
             WHEN 30 THEN N'Đang chạy' WHEN 40 THEN N'Tạm dừng'
@@ -224,6 +224,50 @@ ORDER BY rs.SequenceNo;", cn))
                 cmd.Parameters.Add("@OutputSlotId", SqlDbType.Int).Value = (object)outputSlotId ?? DBNull.Value;
                 cmd.Parameters.Add("@OperatorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value = DBNull.Value;
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey;
+            });
+        }
+
+        public long GetExecutionLotId(long operationExecutionId)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(
+                "SELECT ProductionLotId FROM MES.FVN_ProductionOperationExecution WHERE OperationExecutionId=@Id;", cn))
+            {
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = operationExecutionId;
+                cn.Open();
+                var value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("Không tìm thấy lần hoàn thành công đoạn.");
+                return Convert.ToInt64(value);
+            }
+        }
+
+        public DataTable GetOutputCustomerCandidates(long productionLotId)
+        {
+            return Execute("MES.usp_FVN_ProductionOutput_CustomerCandidates", cmd =>
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId);
+        }
+
+        public DataTable GetOutputDestinationCandidates(long productionLotId, string customerNo, string catalogNo)
+        {
+            return Execute("MES.usp_FVN_ProductionOutput_DestinationCandidates", cmd =>
+            {
+                cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value =
+                    (object)customerNo ?? DBNull.Value;
+                cmd.Parameters.Add("@CatalogNo", SqlDbType.NVarChar, 100).Value =
+                    (object)catalogNo ?? DBNull.Value;
+            });
+        }
+
+        public DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey)
+        {
+            return Execute("MES.usp_FVN_ProductionOutputDistribution_Save", cmd =>
+            {
+                cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = operationExecutionId;
+                cmd.Parameters.Add("@LinesJson", SqlDbType.NVarChar, -1).Value = linesJson;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey;
             });
         }

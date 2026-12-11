@@ -175,6 +175,26 @@ ORDER BY b.OnHandQty DESC, m.SlotId;",
             return result;
         }
 
+        public decimal GetWipAvailableQuantity(StockLotKey lot, int slotId)
+        {
+            if (lot == null) throw new ArgumentNullException(nameof(lot));
+            if (slotId <= 0) throw new ArgumentOutOfRangeException(nameof(slotId));
+            object value = ExecuteScalar(@"
+SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)
+FROM MES.FVN_InventoryBalance AS b
+JOIN dbo.FVN_SlotMesLocation AS m
+  ON m.SiteCode=b.SiteCode AND m.LocationNo=b.LocationNo
+ AND m.SlotId=@slotId AND m.IsPrimary=1 AND m.IsActive=1
+JOIN dbo.FVN_InventoryAreaSlot AS a
+  ON a.SiteCode=m.SiteCode AND a.SlotId=m.SlotId AND a.AreaCode='WIP' AND a.IsActive=1
+WHERE b.SiteCode=@site AND b.PartNo=@part AND b.MaterialLotId=@lotId AND b.StockState='WIP';",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = lot.SiteCode },
+                new SqlParameter("@part", SqlDbType.NVarChar, 100) { Value = lot.PartNo },
+                new SqlParameter("@lotId", SqlDbType.BigInt) { Value = lot.MaterialLotId },
+                new SqlParameter("@slotId", SqlDbType.Int) { Value = slotId });
+            return value == null || value == DBNull.Value ? 0m : Convert.ToDecimal(value);
+        }
+
         public long Post(StockLedgerEntry entry)
         {
             if (entry == null) throw new ArgumentNullException(nameof(entry));
