@@ -368,7 +368,7 @@ SELECT l.DistributionLineId
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
 WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
-ORDER BY l.LineNo;", cn))
+ORDER BY l.[LineNo];", cn))
             {
                 cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = _operationExecutionId;
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(lineIds);
@@ -380,7 +380,7 @@ ORDER BY l.LineNo;", cn))
             foreach (DataRow line in lineIds.Rows)
             {
                 long lineId = Convert.ToInt64(line["DistributionLineId"], CultureInfo.InvariantCulture);
-                var result = new DataTable();
+                var resultSets = new DataSet();
                 using (var cn = new SqlConnection(connectionString))
                 using (var cmd = new SqlCommand("MES.usp_FVN_ProductionOutput_PackageBuild", cn))
                 {
@@ -389,9 +389,11 @@ ORDER BY l.LineNo;", cn))
                     cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = _actor;
                     cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value =
                         "OUTPKG-LINE-" + lineId.ToString(CultureInfo.InvariantCulture);
-                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+                    // Các proc HandlingUnit lồng bên trong cũng trả result set; dữ liệu in là result set cuối.
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(resultSets);
                 }
-                if (result.Rows.Count == 0)
+                DataTable result = resultSets.Tables.Count == 0 ? null : resultSets.Tables[resultSets.Tables.Count - 1];
+                if (result == null || result.Rows.Count == 0)
                     throw new InvalidOperationException("Không tạo được dữ liệu in cho dòng phân chia " + lineId + ".");
                 if (printRows.Columns.Count == 0) printRows = result.Clone();
                 printRows.Merge(result, true, MissingSchemaAction.Add);

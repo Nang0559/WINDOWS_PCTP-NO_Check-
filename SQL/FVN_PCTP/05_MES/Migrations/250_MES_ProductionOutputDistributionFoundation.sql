@@ -106,7 +106,7 @@ BEGIN TRY
         (
             DistributionLineId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_OutputDistributionLine PRIMARY KEY,
             DistributionId bigint NOT NULL,
-            LineNo int NOT NULL,
+            [LineNo] int NOT NULL,
             CustomerNo nvarchar(30) NULL,
             CatalogNo nvarchar(100) NULL,
             CustomerPartNo nvarchar(100) NULL,
@@ -121,8 +121,8 @@ BEGIN TRY
                 REFERENCES MES.FVN_ProductionOutputDistribution(DistributionId),
             CONSTRAINT FK_FVN_OutputDistributionLine_Rule FOREIGN KEY (DestinationRuleId)
                 REFERENCES MES.FVN_ProductionOutputDestinationRule(RuleId),
-            CONSTRAINT UQ_FVN_OutputDistributionLine_No UNIQUE (DistributionId, LineNo),
-            CONSTRAINT CK_FVN_OutputDistributionLine_Qty CHECK (LineNo > 0 AND Qty > 0
+            CONSTRAINT UQ_FVN_OutputDistributionLine_No UNIQUE (DistributionId, [LineNo]),
+            CONSTRAINT CK_FVN_OutputDistributionLine_Qty CHECK ([LineNo] > 0 AND Qty > 0
                 AND QtyPerCarton BETWEEN 1 AND 9999 AND QtyPerPallet BETWEEN 1 AND 9999)
         );
         CREATE INDEX IX_FVN_OutputDistributionLine_Destination
@@ -137,8 +137,7 @@ BEGIN TRY
     IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
                    WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputDistributionLine')
                      AND name=N'CK_FVN_ProductionOutputDistributionLine_Received')
-        ALTER TABLE MES.FVN_ProductionOutputDistributionLine WITH CHECK
-            ADD CONSTRAINT CK_FVN_ProductionOutputDistributionLine_Received CHECK (ReceivedQty>=0 AND ReceivedQty<=Qty);
+        EXEC(N'ALTER TABLE MES.FVN_ProductionOutputDistributionLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionOutputDistributionLine_Received CHECK (ReceivedQty>=0 AND ReceivedQty<=Qty);');
 
     COMMIT TRANSACTION;
 END TRY
@@ -341,7 +340,7 @@ BEGIN
 
     CREATE TABLE #Input
     (
-        LineNo int NOT NULL PRIMARY KEY,
+        [LineNo] int NOT NULL PRIMARY KEY,
         DestinationRuleId bigint NOT NULL,
         CustomerNo nvarchar(30) NULL,
         CatalogNo nvarchar(100) NULL,
@@ -349,13 +348,13 @@ BEGIN
         Qty decimal(19,6) NOT NULL
     );
 
-    INSERT #Input(LineNo, DestinationRuleId, CustomerNo, CatalogNo, CustomerPartNo, Qty)
-    SELECT LineNo, DestinationRuleId, NULLIF(LTRIM(RTRIM(CustomerNo)),N''),
+    INSERT #Input([LineNo], DestinationRuleId, CustomerNo, CatalogNo, CustomerPartNo, Qty)
+    SELECT [LineNo], DestinationRuleId, NULLIF(LTRIM(RTRIM(CustomerNo)),N''),
            NULLIF(LTRIM(RTRIM(CatalogNo)),N''), NULLIF(LTRIM(RTRIM(CustomerPartNo)),N''), Qty
     FROM OPENJSON(@LinesJson)
     WITH
     (
-        LineNo int '$.lineNo',
+        [LineNo] int '$.lineNo',
         DestinationRuleId bigint '$.destinationRuleId',
         CustomerNo nvarchar(30) '$.customerNo',
         CatalogNo nvarchar(100) '$.catalogNo',
@@ -365,7 +364,7 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM #Input)
         THROW 58260, 'At least one distribution line is required; unallocated GoodQty remains WIP.', 1;
-    IF EXISTS (SELECT 1 FROM #Input WHERE LineNo <= 0 OR DestinationRuleId <= 0 OR Qty <= 0)
+    IF EXISTS (SELECT 1 FROM #Input WHERE [LineNo] <= 0 OR DestinationRuleId <= 0 OR Qty <= 0)
         THROW 58261, 'Each allocation line requires a positive line number and quantity.', 1;
     IF EXISTS (SELECT 1 FROM #Input WHERE Qty <> ROUND(Qty,0))
         THROW 58261, 'Finished-product allocation quantities must be whole PCS quantities.', 1;
@@ -425,7 +424,7 @@ BEGIN
 
         CREATE TABLE #Resolved
         (
-            LineNo int NOT NULL PRIMARY KEY,
+            [LineNo] int NOT NULL PRIMARY KEY,
             CustomerNo nvarchar(30) NULL,
             CatalogNo nvarchar(100) NULL,
             CustomerPartNo nvarchar(100) NULL,
@@ -437,8 +436,8 @@ BEGIN
             QtyPerPallet int NULL
         );
 
-        INSERT #Resolved(LineNo,CustomerNo,CatalogNo,CustomerPartNo,Qty,RuleCount,RuleId,DestinationSlotId,QtyPerCarton,QtyPerPallet)
-        SELECT i.LineNo, i.CustomerNo, i.CatalogNo,i.CustomerPartNo,
+        INSERT #Resolved([LineNo],CustomerNo,CatalogNo,CustomerPartNo,Qty,RuleCount,RuleId,DestinationSlotId,QtyPerCarton,QtyPerPallet)
+        SELECT i.[LineNo], i.CustomerNo, i.CatalogNo,i.CustomerPartNo,
                i.Qty, rr.RuleCount, rr.RuleId, rr.DestinationSlotId,
                COALESCE(rr.QtyPerCarton, ps.QtyPerCarton),
                COALESCE(rr.QtyPerPallet, ps.QtyPerPallet)
@@ -490,7 +489,7 @@ BEGIN
                 THROW 58271, 'A distribution already exists for this operation execution with a different idempotency key.', 1;
             COMMIT TRANSACTION;
             SELECT * FROM MES.FVN_ProductionOutputDistribution WHERE DistributionId=@DistributionId;
-            SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY LineNo;
+            SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY [LineNo];
             RETURN;
         END;
 
@@ -503,16 +502,16 @@ BEGIN
         SET @DistributionId=SCOPE_IDENTITY();
 
         INSERT MES.FVN_ProductionOutputDistributionLine
-            (DistributionId,LineNo,CustomerNo,CatalogNo,CustomerPartNo,DestinationRuleId,
+            (DistributionId,[LineNo],CustomerNo,CatalogNo,CustomerPartNo,DestinationRuleId,
              DestinationSlotId,Qty,QtyPerCarton,QtyPerPallet)
-        SELECT @DistributionId,LineNo,CustomerNo,CatalogNo,CustomerPartNo,RuleId,
+        SELECT @DistributionId,[LineNo],CustomerNo,CatalogNo,CustomerPartNo,RuleId,
                DestinationSlotId,Qty,QtyPerCarton,QtyPerPallet
         FROM #Resolved;
 
         COMMIT TRANSACTION;
 
         SELECT * FROM MES.FVN_ProductionOutputDistribution WHERE DistributionId=@DistributionId;
-        SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY LineNo;
+        SELECT * FROM MES.FVN_ProductionOutputDistributionLine WHERE DistributionId=@DistributionId ORDER BY [LineNo];
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
@@ -542,7 +541,7 @@ CREATE VIEW MES.vw_FVN_ProductionOutputDistribution
 AS
 SELECT d.DistributionId,d.OperationExecutionId,d.ProductionLotId,d.SiteCode,d.PartNo,d.MaterialLotId,
        d.SourceSlotId,d.GoodQty,d.AllocatedQty,d.WipRemainderQty,d.Status,
-       l.DistributionLineId,l.LineNo,l.CustomerNo,c.CustomerName,l.CatalogNo,l.CustomerPartNo,
+       l.DistributionLineId,l.[LineNo],l.CustomerNo,c.CustomerName,l.CatalogNo,l.CustomerPartNo,
        l.DestinationSlotId,l.Qty,l.QtyPerCarton,l.QtyPerPallet,d.CreatedAtUtc,d.CreatedBy
 FROM MES.FVN_ProductionOutputDistribution d
 LEFT JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId

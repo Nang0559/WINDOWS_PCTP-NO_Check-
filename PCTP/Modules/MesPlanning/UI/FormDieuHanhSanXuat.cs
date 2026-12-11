@@ -1466,7 +1466,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 decimal goodQty = DecimalValue(_opGoodQty, "GoodQty", true);
                 DataTable completed = _service.CompleteOperation(productionLotId, _operationNo.Text,
                     DecimalValue(_inputQty, "InputQty", false), goodQty,
-                    OptionalDecimal(_opNgQty), OptionalSlot(_inputSlot), OptionalSlot(_outputSlot),
+                    OptionalDecimal(_opNgQty, "NgQty"), OptionalSlot(_inputSlot), OptionalSlot(_outputSlot),
                     Environment.UserName);
 
                 string distributionMessage = string.Empty;

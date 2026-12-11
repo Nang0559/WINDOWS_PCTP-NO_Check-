@@ -25,14 +25,11 @@ BEGIN TRY
         ALTER TABLE MES.FVN_ProductionOutputCarton ADD ReceivedQty decimal(19,6) NOT NULL
             CONSTRAINT DF_FVN_OutputCarton_Received DEFAULT(0) WITH VALUES;
 
-    IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'PostedBy') IS NULL
-        ALTER TABLE MES.FVN_ProductionOutputReceipt ADD PostedBy nvarchar(100) NULL;
 
     IF NOT EXISTS(SELECT 1 FROM sys.check_constraints
                   WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputCarton')
                     AND name=N'CK_FVN_OutputCarton_Received')
-        ALTER TABLE MES.FVN_ProductionOutputCarton WITH CHECK
-            ADD CONSTRAINT CK_FVN_OutputCarton_Received CHECK(ReceivedQty>=0 AND ReceivedQty<=PlannedQty);
+        EXEC(N'ALTER TABLE MES.FVN_ProductionOutputCarton WITH CHECK ADD CONSTRAINT CK_FVN_OutputCarton_Received CHECK(ReceivedQty>=0 AND ReceivedQty<=PlannedQty);');
 
     IF OBJECT_ID(N'MES.FVN_ProductionOutputReceipt',N'U') IS NULL
     BEGIN
@@ -61,6 +58,9 @@ BEGIN TRY
             ON MES.FVN_ProductionOutputReceipt(CartonId,ReceiptStatus)
             INCLUDE(Qty,InventoryTransactionId);
     END;
+
+    IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'PostedBy') IS NULL
+        ALTER TABLE MES.FVN_ProductionOutputReceipt ADD PostedBy nvarchar(100) NULL;
 
     IF EXISTS(SELECT 1 FROM sys.key_constraints
               WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputReceipt')
