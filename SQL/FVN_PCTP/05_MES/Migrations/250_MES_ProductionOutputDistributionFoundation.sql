@@ -177,7 +177,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @OperationExecutionId <= 0 OR ISJSON(@LinesJson) <> 1
+    IF @OperationExecutionId <= 0 OR ISNULL(ISJSON(@LinesJson),0) <> 1
         THROW 58258, 'OperationExecutionId or allocation JSON is invalid.', 1;
     IF NULLIF(LTRIM(RTRIM(@ActorCode)), N'') IS NULL
        OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)), N'') IS NULL
