@@ -9,6 +9,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.ClassSQL;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach.Configuration;
+using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
 using PCTP.Shared.Models;
 
@@ -52,11 +53,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             var reload = new SimpleButton { Text = "Tải lại", Width = 90, Height = 28 };
             var upload = new SimpleButton { Text = "Upload đơn hàng", Width = 150, Height = 28 };
             var manage = new SimpleButton { Text = "Quản lý đơn đã upload", Width = 180, Height = 28 };
+            var giaoDb = new SimpleButton { Text = "Upload Giao DB", Width = 130, Height = 28 };
             var close = new SimpleButton { Text = "Đóng", Width = 90, Height = 28, DialogResult = DialogResult.Cancel };
             reload.Click += (s, e) => Reload();
             upload.Click += (s, e) => OpenUpload();
             manage.Click += (s, e) => OpenManager();
-            bar.Controls.AddRange(new Control[] { reload, upload, manage, close });
+            giaoDb.Click += (s, e) => OpenGiaoDbUpload();
+            bar.Controls.AddRange(new Control[] { reload, upload, manage, giaoDb, close });
             Controls.Add(_grid);
             Controls.Add(bar);
             Controls.Add(_status);
@@ -117,6 +120,28 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             using (var form = new FRM_UploadMikrun(_sql, cfg, cfg.Delivery.OrderTable,
                 "Upload đơn hàng — " + cfg.DisplayName + " [" + cfg.Delivery.OrderTable + "]"))
                 form.ShowDialog(this);
+        }
+
+        private void OpenGiaoDbUpload()
+        {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
+            CustomerConfig cfg = SelectedConfig();
+            if (cfg == null)
+            {
+                _status.Text = "Chọn khách hàng trước.";
+                return;
+            }
+            GiaoHangKhachModuleFactory.Module module = null;
+            try
+            {
+                module = GiaoHangKhachModuleFactory.Build(cfg.CustomerNo);
+                using (var form = new FRM_UploadGiaoDB(module.PhieuService))
+                    form.ShowDialog(this);
+            }
+            finally
+            {
+                module?.MachinePermissionService?.Dispose();
+            }
         }
 
         private void OpenManager()
