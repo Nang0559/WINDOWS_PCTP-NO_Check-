@@ -283,7 +283,7 @@ namespace PCTP.Modules.IfsSync
                             SELECT TOP (0) SiteCode, SiteName FROM [IFS].[FVN_Site];
                             SELECT TOP (0) SiteCode, WorkCenterNo FROM [IFS].[FVN_WorkCenter];
                             SELECT TOP (0) SiteCode, LocationNo, WarehouseCode FROM [MES].[FVN_IfsInventoryLocation];
-                            SELECT TOP (0) SiteCode, PartNo, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
+                            SELECT TOP (0) SiteCode, PartNo, LocationType, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
                             SELECT TOP (0) CustomerNo, CustomerName FROM [IFS].[FVN_Customer];
                             SELECT TOP (0) SiteCode, CatalogNo, InventoryPartNo FROM [IFS].[FVN_SalesPart];
                             SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];
@@ -302,7 +302,7 @@ namespace PCTP.Modules.IfsSync
                             if (ex.Number == 207)
                                 throw new InvalidOperationException(
                                     "Thiếu cột/bảng runtime đồng bộ IFS (SelectedEntities / SiteRows / WorkCenterRows / InventoryLocationRows / InventoryPartDefaultLocationRows / CustomerRows / SalesPartRows hoặc bảng default location). " +
-                                    "Hãy chạy migration 068, 069, 084, 089, 097, 127, 173 và 243 trên FVN_PCTP. SQL: " + ex.Message, ex);
+                                    "Hãy chạy migration 068, 069, 084, 089, 097, 127, 173, 243 và 244 (LocationType) trên FVN_PCTP. SQL: " + ex.Message, ex);
                             if (ex.Number == 229)
                                 throw new InvalidOperationException(
                                     "Các bảng đồng bộ có thể đã tồn tại nhưng tài khoản SQL của ứng dụng thiếu quyền SELECT. " +

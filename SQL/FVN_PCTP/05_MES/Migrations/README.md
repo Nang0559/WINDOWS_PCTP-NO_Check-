@@ -1479,3 +1479,7 @@ Apply after 244. Production receives a manufactured part into its IFS `MANUFACTU
 ### Migration 246 - Map center card 13
 
 Apply after 245, then deploy the application. `MES.vw_FVN_PartDefaultLocationMapHub` counts manufactured parts with `ReceiptStatus='READY'`. The card opens the IFS sync and a read-only per-part list. Rollback: `Rollback/246_ROLLBACK.sql`.
+
+### Migration 247 - 30-WIP deduction check on finished-goods receipt
+
+Apply after 217 and 245. Read-only view `MES.vw_FVN_FgReceiptWipDeductionCheck`: per MES finished LOT, PROD_RECEIPT into / issues out of / balance at the part's production receipt location (245, normally `30-WIP`) next to the NHAP_TP quantity. Current code never credits 30-WIP for a finished LOT (final `OperationComplete` posts no WIP output) and NHAP_TP receives straight into the FG slot, so the expected status is `WIP_BYPASSED`; `WIP_NOT_DEDUCTED` (LOT still on hand at 30-WIP after receipt) must stay empty. No guard, no stock change. Rollback: `Rollback/247_ROLLBACK.sql`. THROW 58010-58015. Not executed on SQL Server.

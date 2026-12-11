@@ -173,6 +173,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/244_IFS_InventoryPartDefaultLocationType.sql" Link="244_IFS_InventoryPartDefaultLocationType.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/245_IFS_PartProductionReceiptDestination.sql" Link="245_IFS_PartProductionReceiptDestination.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/246_IFS_PartDefaultLocationMapHub.sql" Link="246_IFS_PartDefaultLocationMapHub.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/247_MES_FgReceiptWipDeductionCheck.sql" Link="247_MES_FgReceiptWipDeductionCheck.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/079b_MES_LineCodeCrossRefSeed.sql" Link="079b_MES_LineCodeCrossRefSeed.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/078_MES_WorkCenterLinkCodesFromIfs.sql" Link="078_MES_WorkCenterLinkCodesFromIfs.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/076_MES_MasterDataUnification.sql" Link="076_MES_MasterDataUnification.sql" CopyToOutputDirectory="PreserveNewest" />

@@ -139,5 +139,29 @@ namespace PCTP.QC.Tests
             Assert.Contains("InventoryPartDefaultLocationRows", form);
             Assert.Contains("IFS.FVN_InventoryPartDefaultLocation", form);
         }
+
+        [Fact]
+        public void FormProbeRequiresMigration244LocationType()
+        {
+            string form = Read("FormIfsSync.source.cs");
+            Assert.Contains("SiteCode, PartNo, LocationType, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation]", form);
+            Assert.Contains("243 và 244 (LocationType)", form);
+        }
+
+        [Fact]
+        public void Migration247_ChecksThirtyWipDeductionReadOnly()
+        {
+            string sql = Read("247_MES_FgReceiptWipDeductionCheck.sql");
+            Assert.Contains("MES.vw_FVN_FgReceiptWipDeductionCheck", sql);
+            Assert.Contains("MES.vw_FVN_PartProductionReceiptDestination", sql);
+            Assert.Contains("MES.vFVN_ProductionLotFgReconciliation", sql);
+            Assert.Contains("t.ToLocationNo = d.ReceiptLocationNo", sql);
+            Assert.Contains("t.FromLocationNo = d.ReceiptLocationNo", sql);
+            foreach (string status in new[] { "NO_RECEIPT_LOCATION", "NOT_RECEIVED", "WIP_NOT_DEDUCTED", "WIP_BYPASSED" })
+                Assert.Contains(status, sql);
+            Assert.DoesNotContain("CREATE OR ALTER", sql);
+            Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", sql);
+            Assert.DoesNotContain("CREATE TRIGGER", sql, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }
