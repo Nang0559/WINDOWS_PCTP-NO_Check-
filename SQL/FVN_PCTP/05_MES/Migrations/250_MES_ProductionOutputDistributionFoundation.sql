@@ -184,10 +184,10 @@ BEGIN
         THROW 58276, 'Pack quantities must be between 1 and 9999.', 1;
     IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
         THROW 58277, 'Site is inactive or unknown.', 1;
-    IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND IsPresentInIfs=1)
+    IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@PartNo)
         THROW 58278, 'Inventory Part is not present in synchronized IFS master.', 1;
     IF @CustomerNo IS NOT NULL AND NOT EXISTS
-       (SELECT 1 FROM IFS.FVN_Customer WHERE CustomerNo=@CustomerNo AND IsPresentInIfs=1)
+       (SELECT 1 FROM IFS.FVN_Customer WHERE CustomerNo=@CustomerNo)
         THROW 58279, 'Customer is not present in synchronized IFS customer master.', 1;
     IF @CatalogNo IS NOT NULL AND NOT EXISTS
        (SELECT 1 FROM IFS.FVN_SalesPart s
