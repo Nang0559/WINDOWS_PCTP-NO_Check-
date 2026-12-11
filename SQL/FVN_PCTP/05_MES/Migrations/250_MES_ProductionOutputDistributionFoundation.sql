@@ -148,6 +148,108 @@ BEGIN CATCH
 END CATCH;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOutputDestinationRule_Save', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutputDestinationRule_Save AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOutputDestinationRule_Save
+    @RuleId bigint=NULL,
+    @SiteCode nvarchar(30),
+    @PartNo nvarchar(100),
+    @CustomerNo nvarchar(30)=NULL,
+    @CatalogNo nvarchar(100)=NULL,
+    @DestinationSlotId int,
+    @QtyPerCarton int=NULL,
+    @QtyPerPallet int=NULL,
+    @EffectiveFrom date,
+    @EffectiveTo date=NULL,
+    @IsActive bit=1,
+    @ActorCode nvarchar(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+    SET @PartNo=NULLIF(LTRIM(RTRIM(ISNULL(@PartNo,N''))),N'');
+    SET @CustomerNo=NULLIF(LTRIM(RTRIM(ISNULL(@CustomerNo,N''))),N'');
+    SET @CatalogNo=NULLIF(LTRIM(RTRIM(ISNULL(@CatalogNo,N''))),N'');
+    IF @SiteCode=N'' OR @PartNo IS NULL OR @DestinationSlotId<=0
+       OR NULLIF(LTRIM(RTRIM(ISNULL(@ActorCode,N''))),N'') IS NULL
+        THROW 58274, 'Site, Part, destination slot and actor are required.', 1;
+    IF @EffectiveFrom IS NULL OR (@EffectiveTo IS NOT NULL AND @EffectiveTo<@EffectiveFrom)
+        THROW 58275, 'Destination rule effective dates are invalid.', 1;
+    IF (@QtyPerCarton IS NOT NULL AND @QtyPerCarton NOT BETWEEN 1 AND 9999)
+       OR (@QtyPerPallet IS NOT NULL AND @QtyPerPallet NOT BETWEEN 1 AND 9999)
+        THROW 58276, 'Pack quantities must be between 1 and 9999.', 1;
+    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
+        THROW 58277, 'Site is inactive or unknown.', 1;
+    IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND IsPresentInIfs=1)
+        THROW 58278, 'Inventory Part is not present in synchronized IFS master.', 1;
+    IF @CustomerNo IS NOT NULL AND NOT EXISTS
+       (SELECT 1 FROM IFS.FVN_Customer WHERE CustomerNo=@CustomerNo AND IsPresentInIfs=1)
+        THROW 58279, 'Customer is not present in synchronized IFS customer master.', 1;
+    IF @CatalogNo IS NOT NULL AND NOT EXISTS
+       (SELECT 1 FROM IFS.FVN_SalesPart s
+        JOIN IFS.FVN_SalesPartCrossReference x ON x.SiteCode=s.SiteCode AND x.CatalogNo=s.CatalogNo
+        WHERE s.SiteCode=@SiteCode AND s.InventoryPartNo=@PartNo AND s.CatalogNo=@CatalogNo
+          AND s.IsPresentInIfs=1 AND x.IsPresentInIfs=1
+          AND (@CustomerNo IS NULL OR x.CustomerNo=@CustomerNo))
+        THROW 58279, 'CatalogNo does not resolve to the selected Site/Part/Customer in IFS.', 1;
+    IF NOT EXISTS
+       (SELECT 1 FROM MES.FVN_SlotMesLocation sm
+        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+        WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@DestinationSlotId
+          AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG')
+        THROW 58279, 'Destination slot must be an active FG slot in the selected Site.', 1;
+    IF COALESCE(@QtyPerCarton,(SELECT QtyPerCarton FROM MES.FVN_ProductionPackSpec
+                               WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND IsActive=1)) IS NULL
+       OR COALESCE(@QtyPerPallet,(SELECT QtyPerPallet FROM MES.FVN_ProductionPackSpec
+                                  WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND IsActive=1)) IS NULL
+        THROW 58279, 'Pack spec is required either on the rule or on the Site/Part master.', 1;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_ProductionOutputDestinationRule r WITH (UPDLOCK,HOLDLOCK)
+            WHERE r.SiteCode=@SiteCode AND r.PartNo=@PartNo AND r.RuleId<>ISNULL(@RuleId,0)
+              AND ((r.CustomerNo=@CustomerNo) OR (r.CustomerNo IS NULL AND @CustomerNo IS NULL))
+              AND (r.CatalogNo IS NULL OR @CatalogNo IS NULL OR r.CatalogNo=@CatalogNo)
+              AND r.IsActive=1 AND @IsActive=1
+              AND @EffectiveFrom<=ISNULL(r.EffectiveTo,CONVERT(date,'99991231',112))
+              AND ISNULL(@EffectiveTo,CONVERT(date,'99991231',112))>=r.EffectiveFrom
+        )
+            THROW 58279, 'An overlapping active destination rule already exists; mapping must resolve uniquely.', 1;
+
+        IF @RuleId IS NULL
+        BEGIN
+            INSERT MES.FVN_ProductionOutputDestinationRule
+                (SiteCode,PartNo,CustomerNo,CatalogNo,DestinationSlotId,QtyPerCarton,QtyPerPallet,
+                 EffectiveFrom,EffectiveTo,IsActive,CreatedBy)
+            VALUES
+                (@SiteCode,@PartNo,@CustomerNo,@CatalogNo,@DestinationSlotId,@QtyPerCarton,@QtyPerPallet,
+                 @EffectiveFrom,@EffectiveTo,@IsActive,@ActorCode);
+            SET @RuleId=SCOPE_IDENTITY();
+        END
+        ELSE
+        BEGIN
+            UPDATE MES.FVN_ProductionOutputDestinationRule
+               SET SiteCode=@SiteCode,PartNo=@PartNo,CustomerNo=@CustomerNo,CatalogNo=@CatalogNo,
+                   DestinationSlotId=@DestinationSlotId,QtyPerCarton=@QtyPerCarton,QtyPerPallet=@QtyPerPallet,
+                   EffectiveFrom=@EffectiveFrom,EffectiveTo=@EffectiveTo,IsActive=@IsActive,
+                   UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
+             WHERE RuleId=@RuleId;
+            IF @@ROWCOUNT=0 THROW 58279, 'Destination rule not found.', 1;
+        END;
+        COMMIT TRANSACTION;
+        SELECT * FROM MES.FVN_ProductionOutputDestinationRule WHERE RuleId=@RuleId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_CustomerCandidates', N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_CustomerCandidates AS BEGIN SET NOCOUNT ON; END;');
 GO
