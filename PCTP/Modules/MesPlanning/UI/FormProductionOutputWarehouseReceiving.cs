@@ -149,7 +149,9 @@ namespace PCTP.Modules.MesPlanning.UI
                     _status.Text = "Đã nhận kho thành công. ReceiptId: " + Convert.ToString(row["ReceiptId"])
                         + " – Phiếu: " + Convert.ToString(row["VoucherNo"])
                         + " – Part: " + Convert.ToString(row["PartNo"])
-                        + " – InventoryTransactionId: " + Convert.ToString(row["InventoryTransactionId"]);
+                        + " – InventoryTransactionId: " + Convert.ToString(row["InventoryTransactionId"])
+                        + " – Còn lại thùng: " + Convert.ToString(row["CartonRemainingQty"])
+                        + " – Còn lại dòng: " + Convert.ToString(row["LineRemainingQty"]);
                 }
 
                 _attemptKey = null;
