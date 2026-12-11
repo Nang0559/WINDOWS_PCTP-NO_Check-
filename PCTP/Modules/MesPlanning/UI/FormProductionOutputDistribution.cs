@@ -18,6 +18,7 @@ namespace PCTP.Modules.MesPlanning.UI
             public string CatalogNo;
             public string CustomerPartNo;
             public long RuleId;
+            public int RuleCount;
             public int DestinationSlotId;
             public int QtyPerCarton;
             public int QtyPerPallet;
@@ -218,6 +219,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     CatalogNo = catalogNo,
                     CustomerPartNo = sales == null ? null : sales.CustomerPartNo,
                     RuleId = Convert.ToInt64(row["RuleId"]),
+                    RuleCount = row["MatchingRuleCount"] == DBNull.Value ? 0 : Convert.ToInt32(row["MatchingRuleCount"]),
                     DestinationSlotId = Convert.ToInt32(row["DestinationSlotId"]),
                     QtyPerCarton = row["QtyPerCarton"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerCarton"]),
                     QtyPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]),
@@ -235,7 +237,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var customer = _customer.SelectedItem as Choice;
             var sales = _salesPart.SelectedItem as Choice;
             var destination = _destination.SelectedItem as Choice;
-            if (destination == null)
+            if (destination == null || destination.RuleCount != 1)
             {
                 XtraMessageBox.Show(this, "Không có đúng một rule kho FG đang hoạt động. Cần cấu hình hoặc xử lý mapping mơ hồ trước.",
                     "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
