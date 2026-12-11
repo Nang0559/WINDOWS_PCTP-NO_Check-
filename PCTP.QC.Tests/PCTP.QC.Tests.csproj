@@ -175,6 +175,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/246_IFS_PartDefaultLocationMapHub.sql" Link="246_IFS_PartDefaultLocationMapHub.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/247_MES_FgReceiptWipDeductionCheck.sql" Link="247_MES_FgReceiptWipDeductionCheck.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/248_MES_FgReceiptMoveFromWip.sql" Link="248_MES_FgReceiptMoveFromWip.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/249_MES_WarehouseRackAreaInheritance.sql" Link="249_MES_WarehouseRackAreaInheritance.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/079b_MES_LineCodeCrossRefSeed.sql" Link="079b_MES_LineCodeCrossRefSeed.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/078_MES_WorkCenterLinkCodesFromIfs.sql" Link="078_MES_WorkCenterLinkCodesFromIfs.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/076_MES_MasterDataUnification.sql" Link="076_MES_MasterDataUnification.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -260,6 +261,8 @@
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKhoLinhKien.cs" Link="FormKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormSlotMesLocation.cs" Link="FormSlotMesLocation.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/SlotMesLocationRepository.cs" Link="SlotMesLocationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoLinhKien/WarehouseRackAreaRepository.cs" Link="WarehouseRackAreaRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoLinhKien/UI/FormWarehouseRackArea.cs" Link="FormWarehouseRackArea.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentSlotLookupRepository.cs" Link="ComponentSlotLookupRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeScan.cs" Link="FormKiemKeHangVeScan.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/MesFlowCanvasControl.cs" Link="MesFlowCanvasControl.source.cs" CopyToOutputDirectory="PreserveNewest" />

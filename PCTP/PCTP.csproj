@@ -1480,6 +1480,10 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\SlotMesLocationRepository.cs" />
+    <Compile Include="Modules\KhoLinhKien\WarehouseRackAreaRepository.cs" />
+    <Compile Include="Modules\KhoLinhKien\UI\FormWarehouseRackArea.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Infrastructure\Repositories\PhieuTrackingRepository.cs" />
     <Compile Include="Modules\NhapKho\Repository\StockTPRepository.cs" />
     <Compile Include="Modules\KhoVatLy\Report\RpInNhapKho.cs">

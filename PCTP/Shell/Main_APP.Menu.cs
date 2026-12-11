@@ -256,7 +256,7 @@ namespace PCTP
             // Khu vực (Area) PART / WIP / FG của Site: gán từng Kho vào khu vực; Rack chỉ hiện trên bản đồ kho khi Kho đã có khu vực.
             _menuIfsMap.Elements.Add(CreateMenuItem("menuWarehouseAreaSetup", "⑤b Khu vực (Area): gán Kho vào PART / WIP / FG", OpenWarehouseAreaSetup));
             // Khai báo Slot (MES) nào là kho PART / WIP; Location IFS đã chọn ở cấp Kho (bước ⑤, IFS không có Rack / Slot): điều kiện để Kiểm kê hàng về có Slot nhập kho.
-            _menuIfsMap.Elements.Add(CreateMenuItem("menuSlotMesLocation", "⑥ Map Slot kho MES ↔ Vùng PART / WIP", OpenSlotMesLocation));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuSlotMesLocation", "⑥ Vùng ↔ Kho ↔ Rack (PART / WIP / FG)", OpenSlotMesLocation));
 
             // ══ 6. CẤU HÌNH HỆ THỐNG: người dùng, phân quyền, giao diện, thiết lập chung ═════════
             _menuQuanTri = new AccordionControlElement(ElementStyle.Group)
@@ -959,7 +959,7 @@ namespace PCTP
                 "Kho linh kiện PART");
         }
 
-        /// <summary>Map Slot kho MES ↔ vùng PART / WIP (Location IFS do Kho quyết định). Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW/EDIT + SITE).</summary>
+        /// <summary>Vùng PART / WIP / FG gán cho Kho, Rack / Slot kế thừa (màn từng Slot: nút "Chi tiết Slot…"; Location IFS do Kho quyết định). Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW/EDIT + SITE).</summary>
         private void OpenSlotMesLocation(object sender, EventArgs e)
         {
             OpenFromMenu(() =>
@@ -967,9 +967,9 @@ namespace PCTP
                 string site = ResolveDocumentSite("WAREHOUSE.SLOT_MES_LOCATION");
                 if (site == null) return; // user cancelled the site chooser
                 FormWindowManager.ShowSingle(this,
-                    () => new PCTP.Modules.KhoLinhKien.UI.FormSlotMesLocation(site),
-                    "SlotMesLocation:" + site);
-            }, "Map Slot ↔ Vùng PART / WIP");
+                    () => new PCTP.Modules.KhoLinhKien.UI.FormWarehouseRackArea(site),
+                    "WarehouseRackArea:" + site);
+            }, "Vùng ↔ Kho ↔ Rack");
         }
 
         /// <summary>Trung tâm đồng bộ &amp; map IFS (hub): số liệu map từng công đoạn của một Site. Quyền MES.IFS_MAP_CENTER (VIEW + SITE).</summary>
