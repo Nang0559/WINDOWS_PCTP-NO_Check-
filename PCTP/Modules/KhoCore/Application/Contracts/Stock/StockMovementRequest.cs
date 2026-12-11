@@ -26,6 +26,8 @@ namespace PCTP.Modules.KhoCore.Application.Contracts.Stock
 
         public string MovementType { get; set; }
         public int? SlotId { get; set; }
+        /// <summary>Optional exact WIP source Slot for guarded finished-goods receipt from a production allocation.</summary>
+        public int? SourceSlotId { get; set; }
         public int? SlotLotId { get; set; }
         public int? TargetSlotId { get; set; }
         public string LotNo { get; set; }
