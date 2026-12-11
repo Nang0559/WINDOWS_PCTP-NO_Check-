@@ -10,6 +10,19 @@ IF OBJECT_ID(N'MES.FVN_ProductionOutputDistribution',N'U') IS NOT NULL
 IF OBJECT_ID(N'MES.FVN_ProductionOutputDestinationRule',N'U') IS NOT NULL
    AND EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputDestinationRule)
     THROW 58282,N'Không rollback 250 khi đã cấu hình destination rules.',1;
+/* Restore the original WIP consumption guard before removing the allocation tables. */
+IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume')) LIKE N'%G250OutputHold%'
+BEGIN
+    DECLARE @g250RollbackDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume'));
+    DECLARE @g250RollbackReplacement nvarchar(max)=N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty-ISNULL((SELECT SUM(dl.Qty-dl.ReceivedQty) FROM MES.FVN_ProductionOutputDistribution d JOIN MES.FVN_ProductionOutputDistributionLine dl ON dl.DistributionId=d.DistributionId WHERE d.SiteCode=b.SiteCode AND d.PartNo=b.PartNo AND d.MaterialLotId=b.MaterialLotId AND d.SourceSlotId=@FromSlotId AND d.Status=''RECORDED''),0)>=@Quantity) /*G250OutputHold*/';
+    DECLARE @g250RollbackAnchor nvarchar(max)=N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity)';
+    IF CHARINDEX(@g250RollbackReplacement,@g250RollbackDef)=0
+        THROW 58283, 'Could not safely reverse G250OutputHold; manual rollback required.', 1;
+    SET @g250RollbackDef=REPLACE(@g250RollbackDef,@g250RollbackReplacement,@g250RollbackAnchor);
+    SET @g250RollbackDef=STUFF(@g250RollbackDef,CHARINDEX(N'CREATE',@g250RollbackDef),6,N'ALTER');
+    EXEC(@g250RollbackDef);
+END;
+
 BEGIN TRY
     BEGIN TRANSACTION;
     IF OBJECT_ID(N'MES.vw_FVN_ProductionOutputDistribution',N'V') IS NOT NULL
