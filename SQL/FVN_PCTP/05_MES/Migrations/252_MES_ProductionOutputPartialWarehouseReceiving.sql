@@ -232,6 +232,36 @@ BEGIN
         END;
         IF @Status<>'PENDING' THROW 58410,N'Receipt không ở trạng thái PENDING.',1;
 
+        DECLARE @SiteCode nvarchar(30),@PartNo nvarchar(100),@MaterialLotId bigint,
+                @SourceSlotId int,@TargetSlotId int,@FromLocationNo nvarchar(100),
+                @ToLocationNo nvarchar(100);
+        SELECT @SiteCode=d.SiteCode,@PartNo=d.PartNo,@MaterialLotId=d.MaterialLotId,
+               @SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId
+        FROM MES.FVN_ProductionOutputDistributionLine l
+        JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId
+        JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
+        WHERE l.DistributionLineId=@LineId;
+        SELECT @FromLocationNo=LocationNo FROM dbo.FVN_SlotMesLocation
+        WHERE SiteCode=@SiteCode AND SlotId=@SourceSlotId AND IsPrimary=1 AND IsActive=1;
+        SELECT @ToLocationNo=LocationNo FROM dbo.FVN_SlotMesLocation
+        WHERE SiteCode=@SiteCode AND SlotId=@TargetSlotId AND IsPrimary=1 AND IsActive=1;
+
+        IF NOT EXISTS
+        (
+            SELECT 1 FROM MES.InventoryTransaction t
+            WHERE t.InventoryTransactionId=@InventoryTransactionId
+              AND t.SiteCode=@SiteCode AND t.PartNo=@PartNo AND t.MaterialLotId=
+                  (SELECT MaterialLotId FROM MES.FVN_ProductionOutputDistribution d
+                   JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+                   WHERE l.DistributionLineId=@LineId)
+              AND t.MovementType='MOVE' AND t.Quantity=@Qty
+              AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo
+              AND t.FromStockState='WIP' AND t.ToStockState='AVAILABLE'
+              AND t.ReferenceType='PROD_OUT_RECEIPT'
+              AND t.ReferenceNo=CONVERT(nvarchar(100),@ReceiptId)
+        )
+            THROW 58415,N'InventoryTransaction không khớp MOVE WIP → FG của Receipt này; không được hoàn tất nhận kho.',1;
+
         UPDATE MES.FVN_ProductionOutputCarton
            SET ReceivedQty=ReceivedQty+@Qty
          WHERE CartonId=@CartonId AND ReceivedQty+@Qty<=PlannedQty;
