@@ -88,9 +88,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("OUTPKG-LINE-", Source("FormProductionOutputDistribution.source.cs"));
             Assert.Contains("IF @ExistingKey<>@IdempotencyKey", sql);
             Assert.Contains("Rollback/251_ROLLBACK.sql", Source("251_production_output_packages.sql"));
-            Assert.Contains("ProductionOutputPackageReport", Source("FormProductionOutputDistribution.source.cs"));
-            Assert.Contains("GroupField(\"VoucherId\")", Source("FormProductionOutputDistribution.source.cs"));
-            Assert.Contains("GroupField(\"PalletId\")", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("ForOutputVoucher", Source("FormProductionOutputDistribution.source.cs"));
+            Assert.Contains("ProductionOutputCartonLabelReport", Source("FormProductionOutputDistribution.source.cs"));
             Assert.DoesNotContain("InventoryBalance", sql);
             Assert.DoesNotContain("InventoryTransaction", sql);
         }

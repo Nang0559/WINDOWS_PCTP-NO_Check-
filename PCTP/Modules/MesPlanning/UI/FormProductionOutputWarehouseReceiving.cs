@@ -24,7 +24,7 @@ namespace PCTP.Modules.MesPlanning.UI
             Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
         };
-        private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top };
+        private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical };
 
         private string Actor
         {
@@ -126,11 +126,25 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
                 _progress.Text = "Đã nhận đủ " + done + " / " + cartons.Rows.Count + " thùng – còn thiếu " +
                     (cartons.Rows.Count - done) + " thùng (" + missing.ToString("N0") + " PCS).";
+                ShowVoucherHeader(cartons);
             }
             catch (Exception ex)
             {
                 _progress.Text = "Không tải được danh sách thùng: " + ex.Message;
             }
+        }
+
+        /// <summary>Đưa thông tin chung của phiếu (migration 256) lên đầu danh sách, ẩn các cột lặp lại.</summary>
+        private void ShowVoucherHeader(DataTable cartons)
+        {
+            if (cartons.Rows.Count == 0 || !cartons.Columns.Contains("Đã bàn giao")) return;
+            DataRow first = cartons.Rows[0];
+            _progress.Text = "Phiếu " + first["Phiếu"] + " | Khách: " + first["Khách hàng"] + " | Part: " + first["Part"] +
+                " | Kho nhận: " + first["Kho nhận"] + " | " +
+                (Convert.ToBoolean(first["Đã bàn giao"]) ? "Đã bàn giao" : "CHƯA BÀN GIAO - chưa thể nhận") +
+                Environment.NewLine + _progress.Text;
+            foreach (string name in new[] { "Phiếu", "Khách hàng", "Part", "Kho nhận", "Đã bàn giao" })
+                if (_cartons.Columns.Contains(name)) _cartons.Columns[name].Visible = false;
         }
 
         private static void AddField(TableLayoutPanel panel, int row, string caption, Control editor)

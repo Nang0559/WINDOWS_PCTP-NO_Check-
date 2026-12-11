@@ -174,3 +174,13 @@ Migrations 250–253 target SQL Server 2016 RTM / compatibility level 130 and av
 ## Phạm vi IFS (cập nhật)
 
 Chưa có API IFS: mục gửi chứng từ sang IFS (mục 6.9, 11.E) được **hoãn**. PCTP chỉ đọc dữ liệu IFS đã đồng bộ. Migration 255 tắt trigger outbox.
+
+## Cập nhật migration 256 - thứ tự chọn kho nhận
+
+| Trường hợp | Rule được xét (lấy mức đầu tiên có) | Không có rule |
+|---|---|---|
+| Có chọn khách hàng | 1. khách + Part; 2. khách + mọi Part | Chặn, báo lỗi cấu hình |
+| Không chọn khách hàng | 1. rule chung của Part; 2. mặc định Site | Chặn, báo lỗi cấu hình |
+
+`40-FG` là tên quy tắc nghiệp vụ; Location thực tế là slot FG ghi trong rule của Site (VN2W: `40-FG-DOMESTIC`).
+Công đoạn trung gian không mở màn phân chia. Phiếu Pallet in theo mẫu "Phiếu quản lý nhập hàng thành phẩm" có thêm Khách Hàng / Kho Nhận; QR thùng vẫn chỉ định danh HU.

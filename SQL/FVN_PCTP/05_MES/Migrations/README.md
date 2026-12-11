@@ -1524,3 +1524,7 @@ Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc �
 ### Migration 255 - Bỏ ngỏ việc gửi sang IFS
 
 Apply after 254. Chưa có API IFS nên tắt trigger outbox của 253; nhận kho WIP → FG không còn phụ thuộc phần này. IFS chỉ được đọc (dữ liệu đã đồng bộ về). Tồn trên IFS không tự cập nhật theo MES. Bật lại: chạy lại 253. Rollback: `Rollback/255_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 256 - Định tuyến khách hàng không lùi về kho mặc định, mẫu phiếu/tem
+
+Apply after 255, **cùng đợt** với bản C# mới. Nội dung: khách hàng đã chọn chỉ dùng rule của chính khách đó (rule theo Part, sau đó rule mọi Part `PartNo IS NULL`); không còn lùi về rule chung của Part hay kho mặc định Site (thay thứ tự ưu tiên của 254). Không chọn khách: rule chung của Part, rồi mặc định Site. Seed mặc định VN2W = `40-FG-DOMESTIC` khi Site chưa có dòng mặc định và Location đó là đúng một slot FG. View in thêm tên hàng, ca, ngày SX; danh sách thùng thêm thông tin phiếu. Cuối script in hai danh sách kiểm tra: Site chưa có kho mặc định, và dòng khách hàng đã lưu sai rule còn chờ nhận. **Trước khi cho người dùng thao tác:** cấu hình rule cho từng khách hàng đang giao, nếu không các dòng của khách đó bị chặn. Rollback: `Rollback/256_ROLLBACK.sql`. Chưa chạy trên SQL Server.

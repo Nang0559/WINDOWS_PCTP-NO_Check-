@@ -8,11 +8,7 @@ using System.Text;
 using System.Windows.Forms;
 using PCTP.Modules.MesPlanning;
 using DevExpress.XtraEditors;
-using DevExpress.Drawing;
-using DevExpress.Drawing.Printing;
 using DevExpress.XtraReports.UI;
-using DevExpress.XtraPrinting;
-using DevExpress.XtraPrinting.BarCode;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -44,6 +40,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextBox _quantity = new TextBox();
         private readonly DataGridView _grid = new DataGridView();
         private readonly Label _summary = new Label();
+        private readonly Label _routingWarning = new Label { Dock = DockStyle.Fill, ForeColor = Color.Firebrick, TextAlign = ContentAlignment.MiddleLeft };
         private readonly DataTable _lines = new DataTable();
         private SimpleButton _addLineButton;
         private SimpleButton _removeLineButton;
@@ -156,6 +153,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _addLineButton = new SimpleButton { Text = "THÊM DÒNG PHÂN CHIA", Dock = DockStyle.Right, Width = 190 };
             _addLineButton.Click += (s, e) => AddLine();
             selectors.Controls.Add(_addLineButton, 7, 1);
+            selectors.RowCount = 3;
+            selectors.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+            selectors.Controls.Add(_routingWarning, 0, 2);
+            selectors.SetColumnSpan(_routingWarning, 8);
 
             _grid.Dock = DockStyle.Fill;
             _grid.ReadOnly = true;
@@ -168,7 +169,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _view.Columns.Add("Sales Part", typeof(string));
             _view.Columns.Add("Kho nhận", typeof(string));
             _view.Columns.Add("Số lượng", typeof(decimal));
-            _view.Columns.Add("Thùng / Pallet", typeof(string));
+            _view.Columns.Add("Đóng gói", typeof(string));
             _grid.DataSource = _view;
 
             _removeLineButton = new SimpleButton { Text = "XÓA DÒNG ĐANG CHỌN", Dock = DockStyle.Left, Width = 190 };
@@ -261,7 +262,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     Text = Convert.ToString(row["CatalogNo"]) + " / " + Convert.ToString(row["CustomerPartNo"])
                 });
             }
-            if (_salesPart.Items.Count > 0) _salesPart.SelectedIndex = 0;
+            // Nhiều SalesPart/CrossReference: người dùng phải chọn, không tự lấy dòng đầu.
+            if (_salesPart.Items.Count == 1) _salesPart.SelectedIndex = 0;
             else LoadDestinations();
         }
 
@@ -272,6 +274,12 @@ namespace PCTP.Modules.MesPlanning.UI
             var sales = _salesPart.SelectedItem as Choice;
             string customerNo = customer == null ? null : customer.CustomerNo;
             string catalogNo = sales == null ? null : sales.CatalogNo;
+            _routingWarning.Text = string.Empty;
+            if (!string.IsNullOrWhiteSpace(customerNo) && sales == null)
+            {
+                _routingWarning.Text = "Chọn đúng Sales Part / mã khách trước khi chọn kho nhận.";
+                return;
+            }
             var destinations = _service.GetOutputDestinationCandidates(_productionLotId, customerNo, catalogNo);
             foreach (DataRow row in destinations.Rows)
             {
@@ -291,6 +299,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 });
             }
             if (_destination.Items.Count == 1) _destination.SelectedIndex = 0;
+            if (_destination.Items.Count == 0) _routingWarning.Text = MissingRuleMessage(customerNo);
+        }
+
+        private static string MissingRuleMessage(string customerNo)
+        {
+            return string.IsNullOrWhiteSpace(customerNo)
+                ? "LỖI CẤU HÌNH: Site chưa có kho thành phẩm mặc định và Part chưa có rule kho nhận."
+                : "LỖI CẤU HÌNH: khách " + customerNo + " chưa có quy tắc kho nhận. Không tự chuyển về kho mặc định.";
         }
 
         private void AddLine()
@@ -299,16 +315,17 @@ namespace PCTP.Modules.MesPlanning.UI
             var customer = _customer.SelectedItem as Choice;
             var sales = _salesPart.SelectedItem as Choice;
             var destination = _destination.SelectedItem as Choice;
-            if (destination == null || destination.RuleId <= 0)
-            {
-                XtraMessageBox.Show(this, "Chưa chọn kho nhận. Nếu danh sách trống, cần cấu hình kho mặc định Site hoặc rule cho Part.",
-                    "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-            if (customer != null && !string.IsNullOrWhiteSpace(customer.CustomerNo) && sales == null)
+            string customerNo = customer == null ? null : customer.CustomerNo;
+            if (!string.IsNullOrWhiteSpace(customerNo) && sales == null)
             {
                 XtraMessageBox.Show(this, "Khách hàng đã chọn nhưng chưa chọn SalesPart/CrossReference.",
                     "Thiếu SalesPart", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (destination == null || destination.RuleId <= 0)
+            {
+                XtraMessageBox.Show(this, _destination.Items.Count == 0 ? MissingRuleMessage(customerNo) : "Chưa chọn kho nhận.",
+                    "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             decimal qty;
@@ -354,7 +371,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _view.Rows.Clear();
             foreach (DataRow row in _lines.Rows)
                 _view.Rows.Add(Convert.ToString(row["LineNo"]), row["CustomerNo"], row["CatalogNo"], row["DestinationText"],
-                    row["Qty"], row["QtyPerCarton"] + " / " + row["QtyPerPallet"]);
+                    row["Qty"], ProductionOutputPrintData.DescribePacking(Convert.ToDecimal(row["Qty"]),
+                        Convert.ToInt32(row["QtyPerCarton"]), Convert.ToInt32(row["QtyPerPallet"])));
             _view.Rows.Add("WIP (tự động)", string.Empty, string.Empty, "Giữ tại WIP", _goodQty - allocated, string.Empty);
         }
 
@@ -521,108 +539,31 @@ ORDER BY l.[LineNo];", cn))
                 printRows.Merge(result, true, MissingSchemaAction.Add);
             }
 
-            using (var report = new ProductionOutputPackageReport())
+            bool voucherPrinted;
+            using (var report = Reports.ProductionPalletLabelReport.ForOutputVoucher())
             {
-                report.DataSource = printRows;
-                bool printed = false;
-                report.PrintingSystem.EndPrint += (s, e) => printed = true;
-                new ReportPrintTool(report).ShowPreviewDialog();
-                if (!printed)
-                    printed = XtraMessageBox.Show(this, "Phiếu và tem đã được in ra giấy chưa?", "Xác nhận in",
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-                if (printed)
-                    ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
+                report.DataSource = ProductionOutputPrintData.PreparePalletVouchers(printRows);
+                voucherPrinted = Preview(report);
             }
+            bool cartonPrinted;
+            using (var report = new Reports.ProductionOutputCartonLabelReport())
+            {
+                report.DataSource = ProductionOutputPrintData.PrepareCartons(printRows);
+                cartonPrinted = Preview(report);
+            }
+            bool printed = (voucherPrinted && cartonPrinted)
+                || XtraMessageBox.Show(this, "Đã in ra giấy đủ cả phiếu Pallet và tem thùng chưa?", "Xác nhận in",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            if (printed)
+                ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
         }
 
-        internal sealed class ProductionOutputPackageReport : XtraReport
+        private static bool Preview(XtraReport report)
         {
-            public ProductionOutputPackageReport()
-            {
-                PaperKind = DXPaperKind.A5;
-                Landscape = false;
-                Margins = new DXMargins(18F, 18F, 12F, 12F);
-                Bands.Add(new TopMarginBand { HeightF = 10F });
-
-                var voucherGroup = new GroupHeaderBand { HeightF = 190F, Level = 1, RepeatEveryPage = true };
-                voucherGroup.GroupFields.Add(new GroupField("VoucherId"));
-                Bands.Add(voucherGroup);
-
-                var palletGroup = new GroupHeaderBand { HeightF = 145F, Level = 0, RepeatEveryPage = true };
-                palletGroup.GroupFields.Add(new GroupField("PalletId"));
-                Bands.Add(palletGroup);
-
-                var detail = new DetailBand { HeightF = 215F };
-                Bands.Add(detail);
-                Bands.Add(new BottomMarginBand { HeightF = 10F });
-
-                AddText(voucherGroup, "PHIẾU PALLET THÀNH PHẨM", 18, 4, 370, 28, 14, true, null);
-                AddText(voucherGroup, "Phiếu: ", 18, 34, 370, 24, 10, true, "VoucherNo");
-                AddText(voucherGroup, "Khách hàng: ", 18, 60, 370, 22, 9, false, "CustomerName");
-                AddText(voucherGroup, "Sales Part / Part: ", 18, 83, 370, 22, 9, true, "CatalogNo");
-                AddText(voucherGroup, "Mã khách: ", 18, 106, 370, 22, 9, false, "CustomerPartNo");
-                AddText(voucherGroup, "Kho nhận: ", 18, 129, 370, 22, 9, true, "DestinationLocation");
-                AddText(voucherGroup, "Tổng số lượng: ", 18, 152, 370, 22, 9, true, "VoucherQty");
-                AddQr(voucherGroup, "VoucherQrPayload", 410, 18, "QR PHIẾU", 120);
-
-                AddText(palletGroup, "PALLET: ", 18, 4, 370, 24, 11, true, "PalletNo");
-                AddText(palletGroup, "Số lượng Pallet: ", 18, 31, 370, 22, 9, true, "PalletQty");
-                AddText(palletGroup, "Quy cách: ", 18, 55, 370, 22, 9, false, "QtyPerPallet");
-                AddQr(palletGroup, "PalletQrPayload", 410, 4, "QR PALLET", 120);
-
-                AddText(detail, "TEM THÙNG THÀNH PHẨM", 18, 4, 370, 24, 11, true, null);
-                AddText(detail, "Mã thùng: ", 18, 31, 370, 22, 9, true, "ContainerCode");
-                AddText(detail, "Số lượng: ", 18, 55, 370, 22, 9, true, "CartonQty");
-                AddText(detail, "LOT nội bộ: ", 18, 79, 370, 22, 9, false, "InternalLotNo");
-                AddText(detail, "LOT sản xuất: ", 18, 103, 370, 22, 9, false, "ProductionLotCode");
-                AddText(detail, "Khách hàng: ", 18, 127, 370, 22, 9, false, "CustomerName");
-                AddText(detail, "Kho nhận: ", 18, 151, 370, 22, 9, false, "DestinationLocation");
-                AddText(detail, "Sales Part: ", 18, 175, 370, 22, 9, false, "CatalogNo");
-                AddText(detail, "Mã khách: ", 18, 199, 370, 22, 9, false, "CustomerPartNo");
-                AddQr(detail, "CartonQrPayload", 410, 4, "QR THÙNG", 120);
-            }
-
-            private static void AddText(Band band, string caption, float x, float y, float width,
-                float height, float fontSize, bool bold, string field)
-            {
-                var label = new XRLabel
-                {
-                    Text = caption,
-                    LocationFloat = new PointFloat(x, y),
-                    SizeF = new SizeF(width, height),
-                    Font = new DXFont("Arial", fontSize, bold ? DXFontStyle.Bold : DXFontStyle.Regular)
-                };
-                if (!string.IsNullOrWhiteSpace(field))
-                    label.DataBindings.Add("Text", null, field, caption + "{0}");
-                band.Controls.Add(label);
-            }
-
-            private static void AddQr(Band band, string field, float x, float y, string caption, float width)
-            {
-                var label = new XRLabel
-                {
-                    Text = caption,
-                    LocationFloat = new PointFloat(x, y),
-                    SizeF = new SizeF(width, 18),
-                    Font = new DXFont("Arial", 8F, DXFontStyle.Bold),
-                    TextAlignment = DevExpress.XtraPrinting.TextAlignment.MiddleCenter
-                };
-                band.Controls.Add(label);
-                var qr = new XRBarCode
-                {
-                    LocationFloat = new PointFloat(x, y + 19),
-                    SizeF = new SizeF(width, 112),
-                    AutoModule = true,
-                    ShowText = false,
-                    Symbology = new QRCodeGenerator
-                    {
-                        CompactionMode = QRCodeCompactionMode.Byte,
-                        ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M
-                    }
-                };
-                qr.DataBindings.Add("Text", null, field);
-                band.Controls.Add(qr);
-            }
+            bool printed = false;
+            report.PrintingSystem.EndPrint += (s, e) => printed = true;
+            new ReportPrintTool(report).ShowPreviewDialog();
+            return printed;
         }
 
         private static string JsonString(string value)

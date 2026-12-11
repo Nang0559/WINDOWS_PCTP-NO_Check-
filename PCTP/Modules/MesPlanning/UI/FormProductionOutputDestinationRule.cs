@@ -6,7 +6,10 @@ using DevExpress.XtraEditors;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
-    /// <summary>Cấu hình kho đích. Part trống = kho mặc định của Site.</summary>
+    /// <summary>
+    /// Cấu hình kho đích. Có CustomerNo: rule của khách (Part trống = mọi Part).
+    /// Không CustomerNo: rule chung của Part, hoặc kho thành phẩm mặc định của Site khi Part cũng trống.
+    /// </summary>
     public sealed class FormProductionOutputDestinationRule : XtraForm
     {
         private readonly TextBox _site = new TextBox(), _part = new TextBox(), _customer = new TextBox(),
@@ -20,7 +23,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         public FormProductionOutputDestinationRule(string siteCode)
         {
-            Text = "Cấu hình kho đích thành phẩm (Part trống = mặc định Site)";
+            Text = "Kho đích thành phẩm (Part trống = mọi Part; Part và CustomerNo trống = kho mặc định Site)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 640);
             _site.Text = siteCode ?? string.Empty;

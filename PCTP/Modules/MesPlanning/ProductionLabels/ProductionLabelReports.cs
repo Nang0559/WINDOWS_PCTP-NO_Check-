@@ -142,7 +142,18 @@ namespace PCTP.Modules.MesPlanning.Reports
     /// </summary>
     public sealed class ProductionPalletLabelReport : XtraReport
     {
-        public ProductionPalletLabelReport()
+        public ProductionPalletLabelReport() : this(false) { }
+
+        /// <summary>
+        /// Cùng mẫu phiếu, thêm dòng Khách Hàng / Kho Nhận và in số phiếu ở dòng cuối.
+        /// DataSource: <see cref="ProductionOutputPrintData.PreparePalletVouchers"/>.
+        /// </summary>
+        public static ProductionPalletLabelReport ForOutputVoucher()
+        {
+            return new ProductionPalletLabelReport(true);
+        }
+
+        private ProductionPalletLabelReport(bool outputVoucher)
         {
             DetailBand d;
             ProductionLabelLayout.SetupPage(this, out d);
@@ -167,12 +178,20 @@ namespace PCTP.Modules.MesPlanning.Reports
             string[] column = { "SeqText", "ProductDescription", "ProductPartNo", "LabelNo", "QtyText", "", "" };
             float[] height = { 38, 38, 44, 44, 38, 40, 50 };
             float[] size = { 20, 20, 22, 20, 20, 12, 12 };
+            if (outputVoucher)
+            {
+                caption = new[] { "Số Thứ Tự Xe(Pallet)", "Tên Sản Phẩm", "Mã Sản Phẩm", "Lot No", "Số Lượng", "Khách Hàng", "Kho Nhận", "Check Tem", "Người Thực Hiện" };
+                column = new[] { "SeqText", "ProductDescription", "ProductPartNo", "LabelNo", "QtyText", "CustomerText", "DestinationText", "", "" };
+                height = new float[] { 38, 38, 44, 44, 38, 28, 28, 40, 50 };
+                size = new float[] { 20, 20, 22, 20, 20, 11, 14, 12, 12 };
+            }
+
             float y = oy + 92;
             for (int i = 0; i < caption.Length; i++)
             {
                 ProductionLabelLayout.Cell(d, "lblCap" + i, ox, y, 210, height[i], caption[i], null, L, 13, true, false, l);
                 ProductionLabelLayout.Cell(d, "lblVal" + i, ox + 210, y, 392, height[i], null, column[i].Length == 0 ? null : column[i], T, size[i], true, false, c);
-                if (i < 6)
+                if (i < caption.Length - 1)
                 {
                     ProductionLabelLayout.Cell(d, "chkAssy" + i, ox + 602, y, 126, height[i], "☐", null, box, 12, false, false, c);
                     ProductionLabelLayout.Cell(d, "chkPc" + i, ox + 728, y, 135, height[i], "☐", null, box, 12, false, false, c);
@@ -187,7 +206,7 @@ namespace PCTP.Modules.MesPlanning.Reports
             }
 
             // Khối dưới: QR + ghi chú | Quản lý sản xuất
-            float by = y;   // = oy + 92 + 292
+            float by = y;
             ProductionLabelLayout.Cell(d, "boxQr", ox, by, 250, 174, null, null, L, 10, false, false, c);
             ProductionLabelLayout.Qr(d, "qrLabel", ox + 2, by + 2, 246, 170, "QrPayload");
             ProductionLabelLayout.Cell(d, "lblNoteHead", ox + 250, by, 352, 54,
@@ -211,8 +230,8 @@ namespace PCTP.Modules.MesPlanning.Reports
             ProductionLabelLayout.Cell(d, "lblRule", ox, gy, 602, 82,
                 "- Nếu thông tin và số liệu trùng khớp \"V\".\n-Nếu thông tin và số liệu có sự sai lệch \"X\".\n(Báo cáo ngay với trưởng ca khi có bất thường)",
                 null, T, 8.5F, false, false, c);
-            // Số tem (= Lot No) ở dòng cuối
-            ProductionLabelLayout.Cell(d, "lblLabelNo", ox, gy + 82 + 4, 1070, 36, null, "LabelNo", T, 14, true, false, c);
+            // Số tem (= Lot No) hoặc số phiếu phân chia ở dòng cuối
+            ProductionLabelLayout.Cell(d, "lblLabelNo", ox, gy + 82 + 4, 1070, 36, null, outputVoucher ? "VoucherNo" : "LabelNo", T, 14, true, false, c);
         }
     }
 }

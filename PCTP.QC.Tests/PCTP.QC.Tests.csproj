@@ -64,6 +64,8 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputWarehouseReceiving.cs" Link="FormProductionOutputWarehouseReceiving.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockBalanceRepository.cs" Link="IStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOutputPrintData.cs" Link="Sut/ProductionOutputPrintData.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/256_MES_ProductionOutputCustomerRoutingAndPrint.sql" Link="256_production_output_routing.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/250_MES_ProductionOutputDistributionFoundation.sql" Link="250_production_output_distribution.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/251_MES_ProductionOutputPalletVoucherAndCartonPackages.sql" Link="251_production_output_packages.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/252_MES_ProductionOutputPartialWarehouseReceiving.sql" Link="252_production_output_receiving.sql" CopyToOutputDirectory="PreserveNewest" />
