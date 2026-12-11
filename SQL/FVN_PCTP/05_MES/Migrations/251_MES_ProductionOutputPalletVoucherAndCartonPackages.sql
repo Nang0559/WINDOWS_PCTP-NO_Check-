@@ -58,6 +58,17 @@ BEGIN TRY
     IF COL_LENGTH(N'MES.FVN_ProductionOutputPalletVoucher',N'IdempotencyKey') IS NULL
         ALTER TABLE MES.FVN_ProductionOutputPalletVoucher ADD IdempotencyKey nvarchar(180) NULL;
 
+    UPDATE MES.FVN_ProductionOutputPalletVoucher
+       SET IdempotencyKey=N'LEGACY-VOUCHER-'+CONVERT(nvarchar(30),VoucherId)
+     WHERE IdempotencyKey IS NULL;
+    IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher')
+              AND name=N'IdempotencyKey' AND is_nullable=1)
+        ALTER TABLE MES.FVN_ProductionOutputPalletVoucher ALTER COLUMN IdempotencyKey nvarchar(180) NOT NULL;
+    IF NOT EXISTS(SELECT 1 FROM sys.key_constraints
+                  WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher')
+                    AND name=N'UQ_FVN_OutputPalletVoucher_Idempotency')
+        ALTER TABLE MES.FVN_ProductionOutputPalletVoucher ADD CONSTRAINT UQ_FVN_OutputPalletVoucher_Idempotency UNIQUE(IdempotencyKey);
+
     IF OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
     BEGIN
         CREATE TABLE MES.FVN_ProductionOutputPallet
