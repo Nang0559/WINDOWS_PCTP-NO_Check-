@@ -85,6 +85,43 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void PartialWarehouseReceiptUsesKhoCoreAndCompletesMoveInTheSameUnitOfWork()
+        {
+            string sql = Source("252_production_output_receiving.sql");
+            string service = Source("ProductionOutputReceivingService.source.cs");
+            string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
+            string movement = Source("StockMovementService.source.cs");
+            string request = Source("StockMovementRequest.source.cs");
+
+            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptClaim", sql);
+            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptComplete", sql);
+            Assert.Contains("ReceivedQty<=PlannedQty", sql);
+            Assert.Contains("UX_FVN_OutputReceipt_InventoryTxn", sql);
+            Assert.Contains("StockMovementRequest.Types.ReceiveFromWip", service);
+            Assert.Contains("SourceSlotId = sourceSlotId", service);
+            Assert.Contains("_uow.Begin()", service);
+            Assert.Contains("_uow.Commit()", service);
+            Assert.Contains("_uow.Rollback()", service);
+            Assert.Contains("InventoryTransactionId", service);
+            Assert.Contains("request.SourceSlotId", movement);
+            Assert.Contains("SourceSlotId { get; set; }", request);
+            Assert.Contains("NHẬN KHO THEO QR", Source("FormMesFgControlTower.source.cs"));
+            Assert.Contains("AlreadyPosted", form);
+            Assert.DoesNotContain("INSERT MES.FVN_InventoryBalance", service);
+            Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", service);
+            Assert.DoesNotContain("INSERT MES.FVN_InventoryTransaction", service);
+        }
+
+        [Fact]
+        public void PartialReceiptRollbackRefusesToErasePostedInventoryFacts()
+        {
+            string rollback = Source("252_production_output_receiving.rollback.sql");
+            Assert.Contains("THROW 58451", rollback);
+            Assert.Contains("FVN_ProductionOutputReceipt", rollback);
+            Assert.Contains("DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='252'", rollback);
+        }
+
+        [Fact]
         public void PackageRollbackRefusesToOrphanGeneratedPalletAndCartonQr()
         {
             string rollback = Source("251_production_output_packages.rollback.sql");
