@@ -270,7 +270,7 @@ BEGIN
 
         IF NOT EXISTS
         (
-            SELECT 1 FROM MES.InventoryTransaction t
+            SELECT 1 FROM MES.FVN_InventoryTransaction t
             WHERE t.InventoryTransactionId=@InventoryTransactionId
               AND t.SiteCode=@SiteCode AND t.PartNo=@PartNo AND t.MaterialLotId=@MaterialLotId
               AND t.MovementType='MOVE' AND t.Quantity=@Qty
