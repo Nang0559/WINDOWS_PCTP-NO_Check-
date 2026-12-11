@@ -180,13 +180,20 @@ LEFT JOIN dbo.FVN_Rack AS r ON r.SiteCode = w.SiteCode AND r.WarehouseId = w.War
 OUTER APPLY
 (
     SELECT COUNT(*) AS SlotCount,
-           SUM(CASE WHEN a.SlotId IS NOT NULL THEN 1 ELSE 0 END) AS SlotWithAreaCount,
-           SUM(CASE WHEN a.SlotId IS NOT NULL AND sm.LocationNo IS NOT NULL AND loc.IsActive = 1 AND loc.WarehouseCode = w.IfsWarehouseCode THEN 1 ELSE 0 END) AS SlotReadyCount
-    FROM dbo.FVN_Slot AS s
-    LEFT JOIN dbo.FVN_InventoryAreaSlot AS a ON a.SiteCode = s.SiteCode AND a.SlotId = s.SlotId AND a.IsActive = 1
-    LEFT JOIN dbo.FVN_SlotMesLocation AS sm ON sm.SiteCode = s.SiteCode AND sm.SlotId = s.SlotId AND sm.IsPrimary = 1 AND sm.IsActive = 1
-    LEFT JOIN MES.FVN_IfsInventoryLocation AS loc ON loc.SiteCode = sm.SiteCode AND loc.LocationNo = sm.LocationNo
-    WHERE s.SiteCode = r.SiteCode AND s.RackId = r.RackId AND s.IsActive = 1
+           ISNULL(SUM(t.HasArea), 0) AS SlotWithAreaCount,
+           ISNULL(SUM(t.IsReady), 0) AS SlotReadyCount
+    FROM
+    (
+        /* the Kho comparison (outer reference) is evaluated per Slot here, so no aggregate mixes outer and inner columns */
+        SELECT CASE WHEN a.SlotId IS NOT NULL THEN 1 ELSE 0 END AS HasArea,
+               CASE WHEN a.SlotId IS NOT NULL AND sm.LocationNo IS NOT NULL AND loc.IsActive = 1
+                         AND loc.WarehouseCode = w.IfsWarehouseCode THEN 1 ELSE 0 END AS IsReady
+        FROM dbo.FVN_Slot AS s
+        LEFT JOIN dbo.FVN_InventoryAreaSlot AS a ON a.SiteCode = s.SiteCode AND a.SlotId = s.SlotId AND a.IsActive = 1
+        LEFT JOIN dbo.FVN_SlotMesLocation AS sm ON sm.SiteCode = s.SiteCode AND sm.SlotId = s.SlotId AND sm.IsPrimary = 1 AND sm.IsActive = 1
+        LEFT JOIN MES.FVN_IfsInventoryLocation AS loc ON loc.SiteCode = sm.SiteCode AND loc.LocationNo = sm.LocationNo
+        WHERE s.SiteCode = r.SiteCode AND s.RackId = r.RackId AND s.IsActive = 1
+    ) AS t
 ) AS x
 WHERE w.IsActive = 1;
 GO
