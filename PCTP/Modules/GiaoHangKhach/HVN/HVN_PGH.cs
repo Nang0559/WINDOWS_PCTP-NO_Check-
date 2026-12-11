@@ -333,8 +333,8 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
             _phieuGridControl.OrderView.ShowingEditor += GridViewDONHANG_ShowingEditor_LOT;
             _phieuGridControl.NoteEdited += (stt, note) => NoteEdited.Invoke(this, new TTPHIEUEventArgs(stt, note));
             if (dateNX.DateTime == DateTime.MinValue || dateNX.DateTime.Year < 2000) dateNX.DateTime = DateTime.Now;
-            if (_cfg.Delivery.CoGear) btnUploadMilkrun.Click += btnUploadMilkrun_Click;
-            else if (_cfg.Delivery.LoadTheoNgay) btnUploadMilkrun.Click += btnUploadMilkrun_Click;
+            // Upload đơn hàng đã chuyển sang module "Đơn hàng khách hàng" có phân quyền riêng.
+            btnUploadMilkrun.Visible = false;
             FormLoaded.Invoke(this, EventArgs.Empty);
             try
             {
