@@ -14,6 +14,7 @@ using System.Data;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -64,6 +65,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         public FRM_UploadGiaoDB(IPhieuService phieuSvc)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             _phieuSvc = phieuSvc ?? throw new ArgumentNullException(nameof(phieuSvc));
          
             _danhSachMaHang = _phieuSvc.GetDanhSachMaHangGiaoDB() ?? new DataTable();
@@ -606,6 +608,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         // và cập nhật header. Dòng đã giao bị khóa (cả ở form lẫn ở repository).
         private void BtnUpload_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", _coPhieu ? "EDIT" : "CREATE");
             if (_previewDt == null) return;
 
             var dongMoi = _previewDt.Rows.Cast<DataRow>().Where(r => r.RowState == DataRowState.Added).ToList();
