@@ -105,7 +105,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("IFS.usp_ApplyInventoryPartDefaultLocationBatch", svc);
             Assert.Contains("InventoryPartDefaultLocationRows = GetCount(counts, \"INVENTORY_PART_DEF_LOC\")", svc);
             Assert.Matches(@"if \(selected\.Contains\(""INVENTORY_PART_DEF_LOC""\)\)\s+selected\.Add\(""INVENTORY_LOCATION""\);", svc);
-            Assert.Contains("if (selected.Contains(\"INVENTORY_LOCATION\"))\n                selected.Add(\"WAREHOUSE");", svc);
+            Assert.Contains("if (selected.Contains(\"INVENTORY_LOCATION\"))\n                selected.Add(\"WAREHOUSE\");", svc);
         }
 
         [Fact]
