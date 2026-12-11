@@ -37,7 +37,7 @@ Ví dụ nghiệp vụ:
 4. WIP remainder luôn không âm và được tính phía server, không nhận giá trị WIP do client tự gửi.
 5. Dòng giao có CustomerNo phải kiểm tra quan hệ Site + InventoryPartNo → SalesPart → SalesPartCrossReference + CustomerNo. Không suy đoán ngược mã khách nếu có nhiều CatalogNo.
 6. Không có CustomerNo là hợp lệ cho đích kho chung/WIP theo cấu hình. CustomerNo không phải thuộc tính bắt buộc của Production Order, Production LOT hoặc MaterialLot.
-7. Kho nhận phải được giải quyết bằng mapping đích theo Site + Customer + Part (và các điều kiện nghiệp vụ đã cấu hình). Không hard-code 40-FG/50-FG theo tên khách hàng. Nếu thiếu hoặc mơ hồ mapping thì chặn phát hành dòng đó.
+7. Kho nhận phải được giải quyết bằng mapping đích theo Site + Customer + Part (và các điều kiện nghiệp vụ đã cấu hình). Không hard-code 40-FG/50-FG theo tên khách hàng. Nếu có nhiều rule phù hợp, UI phải cho người dùng chọn RuleId cụ thể; nếu không có rule thì chặn phát hành dòng đó.
 8. Đổi đích sau khi phát hành phải hủy/thu hồi chứng từ cũ và phát hành chứng từ thay thế; không sửa ngầm QR đã in.
 
 ## 3. Phân biệt ba luồng tồn kho
@@ -65,7 +65,7 @@ Lookup tại dòng phân chia:
 2. Join SalesPart với CrossReference theo SiteCode + CatalogNo và lọc InventoryPartNo tương ứng.
 3. Hiển thị CustomerNo/CustomerName, CatalogNo, CustomerPartNo để người dùng chọn chính xác.
 4. Không dùng TOP 1, không chọn tự động khi một khách hàng có nhiều SalesPart/CrossReference không phân biệt được.
-5. CrossReference chỉ xác thực quyền dùng mã khách với mã bán; nó **không** tự xác định kho nhận. Kho nhận phải qua rule kho riêng và phải fail-closed nếu thiếu/mơ hồ.
+5. CrossReference chỉ xác thực quyền dùng mã khách với mã bán; nó **không** tự xác định kho nhận. Kho nhận phải qua rule kho riêng; nếu có nhiều rule thì yêu cầu chọn rõ RuleId, tuyệt đối không tự lấy TOP 1.
 6. Lưu snapshot CustomerNo, CatalogNo, CustomerPartNo, InventoryPartNo, UOM/factor và đích kho tại thời điểm phát hành để lịch sử phiếu không đổi khi IFS master được đồng bộ lại.
 
 ## 5. Pallet và carton
