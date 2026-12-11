@@ -410,7 +410,7 @@ ORDER BY l.LineNo;", cn))
                 palletGroup.GroupFields.Add(new GroupField("PalletId"));
                 Bands.Add(palletGroup);
 
-                var detail = new DetailBand { HeightF = 150F };
+                var detail = new DetailBand { HeightF = 190F };
                 Bands.Add(detail);
                 Bands.Add(new BottomMarginBand { HeightF = 10F });
 
@@ -432,6 +432,9 @@ ORDER BY l.LineNo;", cn))
                 AddText(detail, "Số lượng: ", 18, 55, 370, 22, 9, true, "CartonQty");
                 AddText(detail, "LOT nội bộ: ", 18, 79, 370, 22, 9, false, "InternalLotNo");
                 AddText(detail, "LOT sản xuất: ", 18, 103, 370, 22, 9, false, "ProductionLotCode");
+                AddText(detail, "Khách hàng: ", 18, 127, 370, 22, 9, false, "CustomerName");
+                AddText(detail, "Kho nhận: ", 18, 151, 370, 22, 9, false, "DestinationLocation");
+                AddText(detail, "Sales Part: ", 18, 175, 370, 22, 9, false, "CatalogNo");
                 AddQr(detail, "CartonQrPayload", 410, 4, "QR THÙNG", 120);
             }
 
