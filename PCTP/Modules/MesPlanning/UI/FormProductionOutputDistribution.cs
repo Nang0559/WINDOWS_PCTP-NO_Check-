@@ -46,6 +46,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DataGridView _grid = new DataGridView();
         private readonly Label _summary = new Label();
         private readonly DataTable _lines = new DataTable();
+        private SimpleButton _addLineButton;
+        private SimpleButton _removeLineButton;
+        private SimpleButton _saveButton;
 
         public FormProductionOutputDistribution(IProductionExecutionService service, long operationExecutionId,
             long productionLotId, decimal goodQty, string actor)
@@ -113,9 +116,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _customer.SelectedIndexChanged += (s, e) => LoadSalesParts();
             _salesPart.SelectedIndexChanged += (s, e) => LoadDestinations();
 
-            var add = new SimpleButton { Text = "THÊM DÒNG PHÂN CHIA", Dock = DockStyle.Right, Width = 190 };
-            add.Click += (s, e) => AddLine();
-            selectors.Controls.Add(add, 7, 1);
+            _addLineButton = new SimpleButton { Text = "THÊM DÒNG PHÂN CHIA", Dock = DockStyle.Right, Width = 190 };
+            _addLineButton.Click += (s, e) => AddLine();
+            selectors.Controls.Add(_addLineButton, 7, 1);
 
             _grid.Dock = DockStyle.Fill;
             _grid.ReadOnly = true;
@@ -125,9 +128,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             _grid.DataSource = _lines;
 
-            var remove = new SimpleButton { Text = "XÓA DÒNG ĐANG CHỌN", Dock = DockStyle.Left, Width = 190 };
-            remove.Click += (s, e) =>
+            _removeLineButton = new SimpleButton { Text = "XÓA DÒNG ĐANG CHỌN", Dock = DockStyle.Left, Width = 190 };
+            _removeLineButton.Click += (s, e) =>
             {
+                if (_distributionSaved) return;
                 if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0)
                     _lines.Rows.RemoveAt(_grid.CurrentRow.Index);
                 Renumber();
@@ -138,11 +142,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _summary.Font = new Font("Segoe UI", 10, FontStyle.Bold);
 
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-            var save = new SimpleButton { Text = "LƯU PHÂN CHIA", Width = 170, Height = 34 };
+            _saveButton = new SimpleButton { Text = "LƯU PHÂN CHIA / TẠO PHIẾU", Width = 210, Height = 34 };
             var cancel = new SimpleButton { Text = "ĐỂ TOÀN BỘ Ở WIP / ĐÓNG", Width = 230, Height = 34 };
-            save.Click += (s, e) => SaveDistribution();
+            _saveButton.Click += (s, e) => SaveDistribution();
             cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
-            footer.Controls.Add(save);
+            footer.Controls.Add(_saveButton);
             footer.Controls.Add(cancel);
 
             root.Controls.Add(selectors, 0, 0);
@@ -150,7 +154,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var summaryPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));
             summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            summaryPanel.Controls.Add(remove, 0, 0);
+            summaryPanel.Controls.Add(_removeLineButton, 0, 0);
             summaryPanel.Controls.Add(_summary, 1, 0);
             root.Controls.Add(summaryPanel, 0, 2);
             root.Controls.Add(footer, 0, 3);
@@ -245,6 +249,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void AddLine()
         {
+            if (_distributionSaved) return;
             var customer = _customer.SelectedItem as Choice;
             var sales = _salesPart.SelectedItem as Choice;
             var destination = _destination.SelectedItem as Choice;
@@ -329,6 +334,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, _distributionIdempotencyKey);
                     _distributionSaved = true;
+                    _customer.Enabled = false;
+                    _salesPart.Enabled = false;
+                    _destination.Enabled = false;
+                    _quantity.Enabled = false;
+                    _grid.Enabled = false;
+                    _addLineButton.Enabled = false;
+                    _removeLineButton.Enabled = false;
+                    _saveButton.Text = "THỬ LẠI / IN PHIẾU";
                 }
                 BuildAndPreviewPackages();
                 DialogResult = DialogResult.OK;
