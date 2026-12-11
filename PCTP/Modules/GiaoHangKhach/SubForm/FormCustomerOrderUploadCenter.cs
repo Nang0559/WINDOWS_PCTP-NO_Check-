@@ -80,19 +80,22 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 table.Columns.Add("OrderTable", typeof(string));
                 foreach (CustomerConfig cfg in configs)
                 {
-                    if (cfg.Delivery == null || string.IsNullOrWhiteSpace(cfg.Delivery.OrderTable))
+                    if (cfg.Delivery == null)
                         continue;
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(cfg.Delivery.OrderTable, "^[A-Za-z_][A-Za-z0-9_]{0,127}$"))
+                    string orderTable = cfg.Delivery.OrderTable;
+                    if (!string.IsNullOrWhiteSpace(orderTable) &&
+                        !System.Text.RegularExpressions.Regex.IsMatch(orderTable, "^[A-Za-z_][A-Za-z0-9_]{0,127}$"))
                         continue;
                     _configs[cfg.CustomerNo] = cfg;
-                    table.Rows.Add(cfg.CustomerNo, cfg.DisplayName ?? cfg.CustomerNo, cfg.Delivery.OrderTable);
+                    table.Rows.Add(cfg.CustomerNo, cfg.DisplayName ?? cfg.CustomerNo,
+                        string.IsNullOrWhiteSpace(orderTable) ? "(chưa cấu hình bảng đơn)" : orderTable);
                 }
                 _grid.DataSource = table;
                 if (_view.Columns["CustomerNo"] != null) _view.Columns["CustomerNo"].Caption = "Mã khách hàng";
                 if (_view.Columns["CustomerName"] != null) _view.Columns["CustomerName"].Caption = "Khách hàng";
                 if (_view.Columns["OrderTable"] != null) _view.Columns["OrderTable"].Caption = "Bảng đơn hàng hiện hữu";
                 _view.BestFitColumns();
-                _status.Text = table.Rows.Count + " cấu hình khách hàng có bảng đơn hàng hỗ trợ upload template hiện tại.";
+                _status.Text = table.Rows.Count + " khách hàng có Delivery Profile. Upload Excel Milkrun cần cấu hình OrderTable.";
             }
             catch (Exception ex)
             {
@@ -112,9 +115,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
             CustomerConfig cfg = SelectedConfig();
-            if (cfg == null)
+            if (cfg == null || cfg.Delivery == null || string.IsNullOrWhiteSpace(cfg.Delivery.OrderTable))
             {
-                _status.Text = "Chọn khách hàng có cấu hình bảng đơn hàng trước.";
+                _status.Text = "Khách hàng chưa cấu hình OrderTable cho template upload hiện tại.";
                 return;
             }
             using (var form = new FRM_UploadMikrun(_sql, cfg, cfg.Delivery.OrderTable,
@@ -148,9 +151,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             CustomerConfig cfg = SelectedConfig();
-            if (cfg == null)
+            if (cfg == null || cfg.Delivery == null || string.IsNullOrWhiteSpace(cfg.Delivery.OrderTable))
             {
-                _status.Text = "Chọn khách hàng có cấu hình bảng đơn hàng trước.";
+                _status.Text = "Khách hàng chưa cấu hình OrderTable.";
                 return;
             }
             using (var form = new FRM_QuanLyDonUpload(_sql, cfg.Delivery.OrderTable,
