@@ -170,3 +170,7 @@ The first implementation pass is now committed on \`fix/customer-label-scan-rout
 | IFS MOVE reconciliation | Migration 253 adds a transactional outbox, lease-based claim, acknowledge/retry/dead-letter procedures and a reconciliation view. | The worker that calls the supported IFS API, including credentials, request mapping and external acknowledgement handling, is not implemented. No direct writes to IFS mirror tables are permitted. |
 
 Migrations 250–253 target SQL Server 2016 RTM / compatibility level 130 and avoid \`CREATE OR ALTER\`. They have not yet been applied to the production database. CI/build results must be checked before deployment; repository changes alone are not evidence that SQL deployment or physical printing has passed.
+
+## Phạm vi IFS (cập nhật)
+
+Chưa có API IFS: mục gửi chứng từ sang IFS (mục 6.9, 11.E) được **hoãn**. PCTP chỉ đọc dữ liệu IFS đã đồng bộ. Migration 255 tắt trigger outbox.

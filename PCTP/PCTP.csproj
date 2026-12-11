@@ -1377,7 +1377,6 @@
     <Compile Include="Modules\MesPlanning\ProductionExecutionRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionOutputReceivingService.cs" />
     <Compile Include="Modules\MesPlanning\ProductionOutputRepository.cs" />
-    <Compile Include="Modules\MesPlanning\ProductionOutputIfsOutboxWorker.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDestinationRule.cs">
       <SubType>Form</SubType>
     </Compile>

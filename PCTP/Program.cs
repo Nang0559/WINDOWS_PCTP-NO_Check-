@@ -13,20 +13,13 @@ namespace PCTP
         /// The main entry point for the application.
         /// </summary>
         [STAThread]
-        static void Main(string[] args)
+        static void Main()
         {
             // Load mutable configuration from %ProgramData% before any SQL/EF/XPO settings are read.
             PCTP.Infrastructure.Configuration.RuntimeConfigurationBootstrap.Initialize();
 
             // B7R2_FCCdb is the only SQL declaration; derive the XPO name used by the DevExpress reports from it.
             PCTP.Infrastructure.Configuration.ReportConnectionAlias.Apply();
-
-            // Chế độ không giao diện cho Task Scheduler: gửi outbox MOVE sang adapter IFS.
-            if (args.Length == 1 && string.Equals(args[0], "/ifs-outbox", StringComparison.OrdinalIgnoreCase))
-            {
-                Environment.ExitCode = PCTP.Modules.MesPlanning.ProductionOutputIfsOutboxWorker.RunOnce();
-                return;
-            }
 
             OfficeOpenXml.ExcelPackage.License.SetNonCommercialOrganization("YMVN_APP");
             Application.EnableVisualStyles();

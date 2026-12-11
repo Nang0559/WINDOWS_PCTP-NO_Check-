@@ -1519,4 +1519,8 @@ The approved business design for splitting each actual production receipt's OK q
 
 ### Migration 254 - Bổ sung phần còn thiếu của phân chia sản lượng
 
-Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc định theo Site (rule `PartNo IS NULL`, tự seed `40-FG` khi Site có đúng một slot FG đó); ưu tiên rule khách hàng → rule chung của Part → mặc định Site; xác nhận LOT đầu ra và đăng ký ProductionLotCode; trạng thái PRINTED và bàn giao (kho chỉ nhận phiếu đã bàn giao); trigger trên `MES.FVN_InventoryBalance` chặn mọi luồng lấy WIP đã phân chia. Worker IFS: `PCTP.exe /ifs-outbox`, appSettings `IfsMoveEndpointUrl`, `IfsMoveBearerToken`. Rollback: `Rollback/254_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc định theo Site (rule `PartNo IS NULL`, tự seed `40-FG` khi Site có đúng một slot FG đó); ưu tiên rule khách hàng → rule chung của Part → mặc định Site; xác nhận LOT đầu ra và đăng ký ProductionLotCode; trạng thái PRINTED và bàn giao (kho chỉ nhận phiếu đã bàn giao); trigger trên `MES.FVN_InventoryBalance` chặn mọi luồng lấy WIP đã phân chia. Phần gửi IFS: xem migration 255. Rollback: `Rollback/254_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 255 - Bỏ ngỏ việc gửi sang IFS
+
+Apply after 254. Chưa có API IFS nên tắt trigger outbox của 253; nhận kho WIP → FG không còn phụ thuộc phần này. IFS chỉ được đọc (dữ liệu đã đồng bộ về). Tồn trên IFS không tự cập nhật theo MES. Bật lại: chạy lại 253. Rollback: `Rollback/255_ROLLBACK.sql`. Chưa chạy trên SQL Server.
