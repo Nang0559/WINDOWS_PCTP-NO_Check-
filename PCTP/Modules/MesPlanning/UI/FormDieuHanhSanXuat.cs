@@ -347,38 +347,83 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Bấm ô trên sơ đồ = bấm đúng nút lệnh tương ứng (cùng quyền, cùng điều kiện trạng thái, cùng hộp xác nhận).</summary>
         private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
         {
-            // Node luôn có thể bấm để xem hướng dẫn; node chưa đủ điều kiện chỉ hiển thị lý do, không chạy lệnh.
-            if (!e.Enabled && e.Key != "select")
-            {
-                SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Node này chưa đủ điều kiện thao tác." : e.Tooltip, StatusKind.Info);
-                return;
-            }
+            // Cùng cách làm với sơ đồ linh kiện: bấm node luôn đi tới đúng nơi thao tác; node chưa đủ điều kiện
+            // thì dẫn người dùng tới bước cần làm trước (chọn dòng ở danh sách) kèm lý do, không bỏ qua im lặng.
             switch (e.Key)
             {
-                case "select": ClickCmd(_cmdSelectPlan); break;
-                case "create": ClickCmd(_cmdCreateOrder); break;
-                case "release": ClickCmd(_cmdRelease); break;
-                case "start": ClickCmd(_cmdStart); break;
-                case "pause": ClickCmd(_cmdPause); break;
-                case "resume": ClickCmd(_cmdResume); break;
-                case "complete": ClickCmd(_cmdComplete); break;
-                case "close": ClickCmd(_cmdClose); break;
-                case "history": ClickCmd(_cmdHistory); break;
+                case "select": SelectFromFlow(); break;
+                case "create":
+                    if (CanRunNode(e, _cmdCreateOrder)) { ClickCmd(_cmdCreateOrder); if (_orderNo.Text.Trim().Length == 0) _orderNo.Focus(); }
+                    break;
+                case "release": if (CanRunNode(e, _cmdRelease)) ClickCmd(_cmdRelease); break;
+                case "start": if (CanRunNode(e, _cmdStart)) ClickCmd(_cmdStart); break;
+                case "pause": if (CanRunNode(e, _cmdPause)) ClickCmd(_cmdPause); break;
+                case "resume": if (CanRunNode(e, _cmdResume)) ClickCmd(_cmdResume); break;
+                case "complete": if (CanRunNode(e, _cmdComplete)) ClickCmd(_cmdComplete); break;
+                case "close": if (CanRunNode(e, _cmdClose)) ClickCmd(_cmdClose); break;
+                case "history": if (CanRunNode(e, _cmdHistory)) ClickCmd(_cmdHistory); break;
                 case "lot":
                 case "output":
-                    if (_cmdCreateLot == null || !_cmdCreateLot.Button.Enabled) return;
+                    if (!CanRunNode(e, _cmdCreateLot)) return;
                     if (_goodQty.Text.Trim().Length > 0) { _cmdCreateLot.Button.PerformClick(); break; }
-                    _tabs.SelectedTabPage = _tabOrder;
                     _goodQty.Focus();
-                    SetStatus("Nhập Số lượng OK / NG (và LOT thành phẩm nếu cần) rồi bấm TẠO LOT SẢN XUẤT.", StatusKind.Info);
+                    SetStatus("Nhập Số lượng OK / NG (và LOT thành phẩm nếu cần) ở khối thông tin bên dưới rồi bấm GHI SẢN LƯỢNG.", StatusKind.Info);
                     break;
                 case "consume":
+                    if (!HasActiveContext(e)) return;
                     _tabs.SelectedTabPage = _tabConsume;
                     break;
                 case "ngreturn":
+                    if (!CanRunNode(e, null)) return;
                     OpenComponentNgReturnClick(this, EventArgs.Empty);
                     break;
             }
+        }
+
+        /// <summary>Chưa chọn dòng kế hoạch / lệnh thì mọi bước sau đều chưa làm được: đưa người dùng tới danh sách để chọn.</summary>
+        private bool HasActiveContext(FlowNodeEventArgs e)
+        {
+            long id;
+            bool hasPlan = long.TryParse(_planLineId.Text.Trim(), out id) && id > 0;
+            bool hasOrder = long.TryParse(_orderId.Text.Trim(), out id) && id > 0;
+            if (hasPlan || hasOrder)
+            {
+                if (e.Enabled) return true;
+                SetStatus(string.IsNullOrWhiteSpace(e.Tooltip) ? "Bước này chưa đủ điều kiện thao tác." : e.Tooltip, StatusKind.Info);
+                return false;
+            }
+            GoToWorklist("Chưa chọn kế hoạch / lệnh. Chọn một dòng trong danh sách (nhấp đúp để quay lại sơ đồ), rồi bấm lại bước này.");
+            return false;
+        }
+
+        private bool CanRunNode(FlowNodeEventArgs e, Cmd cmd)
+        {
+            if (!HasActiveContext(e)) return false;
+            if (cmd == null || cmd.Button.Enabled) return true;
+            SetStatus(cmd.Button.ToolTip == null ? "Bước này chưa đủ điều kiện thao tác." : cmd.Button.ToolTip, StatusKind.Info);
+            return false;
+        }
+
+        private void GoToWorklist(string message)
+        {
+            _tabs.SelectedTabPage = _tabOrder;
+            _work.Focus();
+            SetStatus(message, StatusKind.Info);
+        }
+
+        /// <summary>
+        /// CHỌN KẾ HOẠCH FIRM: mở Control Tower (chỉ chọn được dòng đã đủ linh kiện, chưa có lệnh) khi có dòng như vậy;
+        /// nếu không (badge "TẠO LỆNH" = 0) thì mở danh sách trong form để người dùng chọn dòng và xem còn thiếu gì.
+        /// </summary>
+        private void SelectFromFlow()
+        {
+            ComponentFlowBadge ready;
+            bool noneReady = _taskBadges.TryGetValue("create", out ready) && ready.Count == 0;
+            if (_cmdSelectPlan != null && _cmdSelectPlan.Button.Enabled && !noneReady) { ClickCmd(_cmdSelectPlan); return; }
+            ComponentFlowBadge all;
+            string total = _taskBadges.TryGetValue("select", out all) ? all.Count + " dòng FIRM chưa có lệnh, " : string.Empty;
+            GoToWorklist(total + "chưa dòng nào đủ linh kiện để tạo lệnh. Chọn một dòng trong danh sách để xem, " +
+                "cấp đủ linh kiện rồi quay lại (nhấp đúp dòng để về sơ đồ).");
         }
 
         private static void ClickCmd(Cmd cmd)
@@ -632,6 +677,13 @@ namespace PCTP.Modules.MesPlanning.UI
             _workView.OptionsView.ShowFooter = true;
             _workView.CustomColumnDisplayText += WorkView_CustomColumnDisplayText;
             _workView.FocusedRowChanged += (s, e) => WorkRowChanged();
+            _workView.DoubleClick += (s, e) =>
+            {
+                var hit = _workView.CalcHitInfo(_work.PointToClient(Control.MousePosition));
+                if (hit == null || !hit.InRow) return;
+                WorkRowChanged();
+                _tabs.SelectedTabPage = _tabFlow;
+            };
             workPanel.Controls.Add(workBar, 0, 0);
             workPanel.Controls.Add(_work, 0, 1);
 
@@ -1074,8 +1126,11 @@ namespace PCTP.Modules.MesPlanning.UI
             const string needOrder = "Chưa có lệnh. Hãy tạo lệnh từ kế hoạch hoặc chọn một lệnh trong danh sách.";
 
             SetCmd(_cmdSelectPlan, true, null);
-            SetCmd(_cmdCreateOrder, hasPlan && !hasOrder,
-                hasOrder ? "Dòng kế hoạch này đã có lệnh." : "Hãy chọn dòng kế hoạch FIRM trước.");
+            decimal missing = MissingComponentQty(hasPlan ? planLine : 0);
+            SetCmd(_cmdCreateOrder, hasPlan && !hasOrder && missing <= 0m,
+                hasOrder ? "Dòng kế hoạch này đã có lệnh."
+                : missing > 0m ? "Dòng kế hoạch còn thiếu linh kiện (" + missing.ToString("n0", CultureInfo.CurrentCulture) + "), chưa thể tạo lệnh."
+                : "Hãy chọn dòng kế hoạch FIRM trước.");
             SetCmd(_cmdRelease, hasOrder && s == 0, hasOrder ? "Chỉ release được lệnh ở trạng thái Mới tạo." : needOrder);
             SetCmd(_cmdCreateLot, hasOrder && (s == 10 || s == 20 || s == 30),
                 hasOrder ? "Chỉ tạo LOT khi lệnh đã phát hành / đang chạy / tạm dừng." : needOrder);
@@ -1099,6 +1154,17 @@ namespace PCTP.Modules.MesPlanning.UI
             UpdateStepper(hasOrder ? s : -1);
             _hint.Text = HintFor(hasPlan, hasOrder, s);
             UpdateFlowMap(hasPlan, hasOrder, s);
+        }
+
+        /// <summary>Số linh kiện còn thiếu của dòng kế hoạch đang focus ở danh sách (0 nếu không xác định được).</summary>
+        private decimal MissingComponentQty(long planLineId)
+        {
+            if (planLineId <= 0) return 0m;
+            var row = _workView.GetFocusedDataRow();
+            if (row == null || !row.Table.Columns.Contains("OutstandingComponentQty") ||
+                Str(row, "ProductionPlanLineId") != planLineId.ToString(CultureInfo.InvariantCulture)) return 0m;
+            decimal qty;
+            return decimal.TryParse(Str(row, "OutstandingComponentQty"), NumberStyles.Any, CultureInfo.InvariantCulture, out qty) ? qty : 0m;
         }
 
         private void UpdateStepper(int status)

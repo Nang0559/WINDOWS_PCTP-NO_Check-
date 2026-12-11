@@ -606,7 +606,12 @@ namespace PCTP.Modules.MesPlanning.UI
             UpdateTransform();
             PointF p = ToCanvas(point);
             foreach (var node in _nodes)
-                if (Sx(node.Rect).Contains(p)) return node;
+            {
+                RectangleF r = Sx(node.Rect);
+                if (r.Contains(p)) return node;
+                // Badge số đếm neo ở góc trên phải và nhô lên 5px khỏi node: bấm vào badge cũng là bấm node.
+                if (new RectangleF(r.Right - 44f, r.Top - 6f, 44f, 6f).Contains(p)) return node;
+            }
             return null;
         }
 
