@@ -6,6 +6,7 @@ using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Modules.GiaoHangKhach.Repositories;
 using PCTP.Infrastructure.Security;
+using PCTP.Security;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -343,9 +344,11 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
         private void View_ShowingEditor(object sender, CancelEventArgs e)
         {
             var v = (GridView)sender;
-            if (DaGiao(v.GetDataRow(v.FocusedRowHandle)) ||
-                UserSession.Current == null || !UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD", "EDIT"))
-                e.Cancel = true;
+            DataRow row = v.GetDataRow(v.FocusedRowHandle);
+            bool canEdit = UserSession.Current != null &&
+                UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD",
+                    row != null && row.RowState == DataRowState.Added ? "CREATE" : "EDIT");
+            if (DaGiao(row) || !canEdit) e.Cancel = true;
         }
 
         private void View_RowStyle(object sender, RowStyleEventArgs e)
