@@ -55,6 +55,32 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void ExecutionContextPanelGuidesLocksAndExplainsRecordOutput()
+        {
+            string form = Source("FormDieuHanhSanXuat.source.cs");
+            // Hướng dẫn bước hiện tại + nhãn theo thứ tự điền thay cho tên cột kỹ thuật.
+            Assert.Contains("_contextGuide", form);
+            Assert.Contains("ApplyContextPanelState(hasPlan, hasOrder, s);", form);
+            Assert.Contains("\"① Dòng kế hoạch FIRM\"", form);
+            Assert.Contains("\"② Số lệnh SX (OrderNo)\"", form);
+            Assert.Contains("\"③ Số lượng OK *\"", form);
+            Assert.DoesNotContain("put(0, 1, \"ProductionPlanLineId\", _planLineId);", form);
+            // Không gõ tay ID dòng kế hoạch.
+            Assert.Contains("_planLineId.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;", form);
+            // Nút GHI SẢN LƯỢNG không còn bị tắt im lặng: bấm khi chưa đủ điều kiện -> báo lý do; số liệu sai -> đánh dấu ô.
+            Assert.DoesNotContain("_recordOutput.Enabled = false;", form);
+            Assert.Contains("_recordOutput.Click += (s, e) => RecordOutputClick();", form);
+            int record = form.IndexOf("private void RecordOutputClick()", StringComparison.Ordinal);
+            Assert.True(record > 0);
+            string body = form.Substring(record, form.IndexOf("private void RejectInput(", record, StringComparison.Ordinal) - record);
+            Assert.Contains("ExplainBlocked(_cmdCreateLot.Button.ToolTip);", body);
+            Assert.Contains("RejectInput(_goodQty, \"Số lượng OK phải lớn hơn 0.\");", body);
+            Assert.Contains("Xác nhận ghi sản lượng", body);
+            Assert.Contains("ClickCmd(_cmdCreateLot)", body);
+            Assert.Contains("LockInput(_goodQty, !canOutput", form);
+        }
+
+        [Fact]
         public void ExecutionConsoleCaptionsKeepTheirAmpersand()
         {
             string form = Source("FormDieuHanhSanXuat.source.cs");

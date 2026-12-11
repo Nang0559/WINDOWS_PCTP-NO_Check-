@@ -112,6 +112,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly PCTP.Shared.MesControls.FvnConsoleStatusBarControl _statusBar = new PCTP.Shared.MesControls.FvnConsoleStatusBarControl();
         private readonly PCTP.Shared.MesControls.FvnConsoleHeaderControl _header = new PCTP.Shared.MesControls.FvnConsoleHeaderControl();
         private readonly SimpleButton _recordOutput = new SimpleButton();
+        // Dòng hướng dẫn trong panel Active Context: nói rõ đang ở bước nào và ô nào cần điền (ô khác bị khoá).
+        private readonly LabelControl _contextGuide = new LabelControl();
         private readonly SimpleButton _contextRefresh = new SimpleButton();
         private DataTable _printRows;
         private int _printIndex;
@@ -120,9 +122,10 @@ namespace PCTP.Modules.MesPlanning.UI
         private bool _syncing;
         private bool _loadingWork;
 
-        // Panel "THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG": 3 hàng x 36 + padding lưới 6 + tiêu đề group (font 10.5 đậm) ~ 32
-        // + lề group 8 + viền / đệm ~ 12 = ~ 166; 176 chừa dư cho DPI / font lớn. 132 trước đây làm cắt hàng "Loại LOT" và các nút.
-        private const int ContextPanelHeight = 176;
+        // Panel "THÔNG TIN ĐIỀU HÀNH & GHI NHẬN SẢN LƯỢNG": dòng hướng dẫn 30 + 3 hàng x 36 + padding lưới 6 + tiêu đề group
+        // (font 10.5 đậm) ~ 32 + lề group 8 + viền / đệm ~ 12 = ~ 196; 206 chừa dư cho DPI / font lớn.
+        // 132 trước đây làm cắt hàng "Loại LOT" và các nút.
+        private const int ContextPanelHeight = 206;
         private const int FlowMapMinHeight = 300;
 
         private IComponentNgReturnService _ngService;
@@ -268,8 +271,13 @@ namespace PCTP.Modules.MesPlanning.UI
             _planLineId.Properties.NullValuePrompt = "Chọn dòng kế hoạch FIRM...";
             _planLineId.Properties.NullValuePromptShowForEmptyValue = true;
             _planLineId.ButtonClick += (s, e) => SelectPlanLineClick(s, e);
-            _planLineId.ToolTip = "Nhập ID hoặc bấm biểu tượng kính lúp để chọn dòng kế hoạch FIRM.";
+            // Không cho gõ tay ID: gõ một số bất kỳ trước đây không được kiểm tra và không báo gì.
+            // Chỉ chọn qua kính lúp (hoặc nhấp đúp dòng trong tab LỆNH && DANH SÁCH FIRM).
+            _planLineId.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+            _planLineId.DoubleClick += (s, e) => SelectPlanLineClick(s, e);
+            _planLineId.ToolTip = "Bấm kính lúp để chọn dòng kế hoạch FIRM (không gõ tay).";
             _orderNo.Properties.NullValuePrompt = "Số lệnh sản xuất (nhập khi tạo lệnh)";
+            _orderNo.EditValueChanged += (s, e) => _orderNo.ErrorText = string.Empty;
             _orderNo.Properties.NullValuePromptShowForEmptyValue = true;
             ReadOnly(_orderId, "Tự điền sau khi tạo lệnh");
             ReadOnly(_lotId, "Tự điền sau khi tạo LOT");
@@ -285,6 +293,10 @@ namespace PCTP.Modules.MesPlanning.UI
             _productionDate.DateTime = DateTime.Now;
             Numeric(_goodQty, "Số lượng đạt (OK) của LOT");
             Numeric(_ngQty, "Số lượng lỗi (NG) - để 0 nếu không có");
+            _goodQty.EditValueChanged += (s, e) => _goodQty.ErrorText = string.Empty;
+            _ngQty.EditValueChanged += (s, e) => _ngQty.ErrorText = string.Empty;
+            _productionDate.EditValueChanged += (s, e) => _productionDate.ErrorText = string.Empty;
+            _lotPurpose.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
             _lotPurpose.Properties.Items.AddRange(new object[] { "1 - Bình thường", "2 - Hàng sửa", "3 - Hàng áp dụng đặc biệt" });
             _lotPurpose.SelectedIndex = 0;
             _lotPurpose.ToolTip = "1: LOT bình thường / đầu điểm thay đổi; 2: hàng sửa; 3: hàng áp dụng đặc biệt.";
@@ -293,12 +305,13 @@ namespace PCTP.Modules.MesPlanning.UI
             _finished.Dock = DockStyle.Fill;
 
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 3, Padding = new Padding(8, 4, 8, 2) };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 4, Padding = new Padding(8, 4, 8, 2) };
             for (int c = 0; c < 4; c++)
             {
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
             }
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -311,26 +324,35 @@ namespace PCTP.Modules.MesPlanning.UI
                 editor.Margin = new Padding(0, 3, 14, 3);
                 grid.Controls.Add(editor, col * 2 + 1, row);
             };
-            put(0, 0, "OrderNo", _orderNo);
-            put(0, 1, "ProductionPlanLineId", _planLineId);
-            put(0, 2, "ProductionOrderId", _orderId);
-            put(0, 3, "ProductionLotId (sau khi tạo LOT)", _lotId);
-            put(1, 0, "Ngày/giờ sản xuất", _productionDate);
-            put(1, 1, "Số lượng OK", _goodQty);
-            put(1, 2, "Số lượng NG", _ngQty);
-            put(2, 0, "Loại LOT 1/2/3", _lotPurpose);
-            put(2, 1, "Mã sản phẩm", _productText);
+            // Hàng 0: hướng dẫn bước hiện tại. Số ①②③ = thứ tự điền; ô "(tự điền)" chỉ để xem.
+            _contextGuide.AutoSizeMode = LabelAutoSizeMode.None;
+            _contextGuide.Dock = DockStyle.Fill;
+            _contextGuide.Padding = new Padding(8, 0, 8, 0);
+            _contextGuide.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            _contextGuide.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            grid.Controls.Add(_contextGuide, 0, 0);
+            grid.SetColumnSpan(_contextGuide, 8);
+
+            put(1, 0, "① Dòng kế hoạch FIRM", _planLineId);
+            put(1, 1, "② Số lệnh SX (OrderNo)", _orderNo);
+            put(1, 2, "ID lệnh MES (tự điền)", _orderId);
+            put(1, 3, "ID LOT MES (tự điền)", _lotId);
+            put(2, 0, "Mã sản phẩm", _productText);
+            put(2, 1, "③ Ngày/giờ sản xuất", _productionDate);
+            put(2, 2, "③ Số lượng OK *", _goodQty);
+            put(2, 3, "Số lượng NG", _ngQty);
+            put(3, 0, "③ Loại LOT", _lotPurpose);
 
             _recordOutput.Text = "GHI SẢN LƯỢNG";
             _recordOutput.Width = 140;
             _recordOutput.Height = 30;
-            _recordOutput.Enabled = false;
+            // Luôn bấm được: khi chưa đủ điều kiện, nút xám và bấm vào sẽ báo lý do (trước đây nút tắt nhưng vẫn tô xanh, bấm không có phản hồi).
             _recordOutput.Appearance.BackColor = Color.FromArgb(24, 98, 200);
             _recordOutput.Appearance.ForeColor = Color.White;
             _recordOutput.Appearance.Options.UseBackColor = true;
             _recordOutput.Appearance.Options.UseForeColor = true;
             _recordOutput.ToolTip = "Ghi nhận sản lượng OK/NG và tạo LOT sản xuất cho lệnh (cùng lệnh TẠO LOT SẢN XUẤT).";
-            _recordOutput.Click += (s, e) => ClickCmd(_cmdCreateLot);
+            _recordOutput.Click += (s, e) => RecordOutputClick();
             _contextRefresh.Text = "LÀM MỚI";
             _contextRefresh.Width = 110;
             _contextRefresh.Height = 30;
@@ -341,8 +363,8 @@ namespace PCTP.Modules.MesPlanning.UI
             actions.Controls.Add(_finished);
             actions.Controls.Add(_recordOutput);
             actions.Controls.Add(_contextRefresh);
-            grid.Controls.Add(actions, 4, 2);
-            grid.SetColumnSpan(actions, 4);
+            grid.Controls.Add(actions, 2, 3);
+            grid.SetColumnSpan(actions, 6);
 
             return Group("THÔNG TIN ĐIỀU HÀNH && GHI NHẬN SẢN LƯỢNG (ACTIVE CONTEXT)", grid);
         }
@@ -373,7 +395,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     goto case "lot";
                 case "lot":
                     if (!CanRunNode(e, _cmdCreateLot)) return;
-                    if (_goodQty.Text.Trim().Length > 0) { _cmdCreateLot.Button.PerformClick(); break; }
+                    if (_goodQty.Text.Trim().Length > 0) { RecordOutputClick(); break; }
                     _goodQty.Focus();
                     SetStatus("Nhập Số lượng OK / NG (và LOT thành phẩm nếu cần) ở khối thông tin bên dưới rồi bấm GHI SẢN LƯỢNG.", StatusKind.Info);
                     break;
@@ -589,7 +611,7 @@ namespace PCTP.Modules.MesPlanning.UI
             string orderText = _orderNo.Text.Trim();
             _header.RuntimeText = (hasOrder ? "RUNTIME ACTIVE" : "RUNTIME READY") + " | " +
                 (orderText.Length > 0 ? orderText : "Chưa chọn lệnh") + " | " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-            _recordOutput.Enabled = _cmdCreateLot != null && _cmdCreateLot.Button.Enabled;
+            ApplyContextPanelState(hasPlan, hasOrder, s);
             StyleBadge(_mapBadge, _badge.Text, _badge.Appearance.BackColor);
         }
 
@@ -1110,6 +1132,126 @@ namespace PCTP.Modules.MesPlanning.UI
         //  STATE (ORDER / OPERATION)
         // =====================================================================================================
 
+        /// <summary>
+        /// Khoá/mở ô của panel Active Context theo bước hiện tại và ghi rõ cần làm gì tiếp: chỉ ô của bước đang làm được sửa,
+        /// nút GHI SẢN LƯỢNG xám khi chưa đủ điều kiện (bấm vẫn báo lý do).
+        /// </summary>
+        private void ApplyContextPanelState(bool hasPlan, bool hasOrder, int s)
+        {
+            long planLine;
+            long.TryParse(_planLineId.Text.Trim(), out planLine);
+            decimal missing = MissingComponentQty(hasPlan ? planLine : 0);
+            bool canOrderNo = hasPlan && !hasOrder && missing <= 0m && _cmdCreateOrder != null && _cmdCreateOrder.Permitted;
+            bool canOutput = _cmdCreateLot != null && _cmdCreateLot.Button.Enabled;
+
+            LockInput(_orderNo, !canOrderNo, hasOrder ? "Lệnh đã tạo" : !hasPlan ? "Chọn ① dòng kế hoạch trước"
+                : missing > 0m ? "Chưa đủ linh kiện, chưa tạo lệnh được" : "Số lệnh sản xuất (nhập khi tạo lệnh)");
+            string outputPrompt = canOutput ? null : "Mở sau khi lệnh đã RELEASE";
+            LockInput(_goodQty, !canOutput, canOutput ? "Số lượng đạt (OK) của LOT" : outputPrompt);
+            LockInput(_ngQty, !canOutput, canOutput ? "Số lượng lỗi (NG) - để 0 nếu không có" : outputPrompt);
+            _productionDate.Properties.ReadOnly = !canOutput;
+            _lotPurpose.Properties.ReadOnly = !canOutput;
+            _finished.Properties.ReadOnly = !canOutput;
+
+            string guide;
+            bool warn = false;
+            if (!hasPlan)
+                guide = "① Chưa chọn dòng kế hoạch: bấm kính lúp ở ô \"Dòng kế hoạch FIRM\" (hoặc nhấp đúp một dòng ở tab LỆNH && DANH SÁCH FIRM). Các ô còn lại mở theo từng bước.";
+            else if (!hasOrder && missing > 0m)
+            {
+                guide = "Dòng kế hoạch " + planLine + " còn thiếu " + missing.ToString("n0", CultureInfo.CurrentCulture) +
+                        " linh kiện: chưa tạo lệnh được nên ô Số lệnh và sản lượng đang khoá. Cấp đủ linh kiện rồi bấm LÀM MỚI.";
+                warn = true;
+            }
+            else if (!hasOrder)
+                guide = "② Nhập Số lệnh SX (OrderNo) rồi bấm TẠO LỆNH TỪ KẾ HOẠCH trên sơ đồ. Ô sản lượng mở sau khi lệnh được RELEASE.";
+            else if (canOutput)
+                guide = "③ Nhập Ngày/giờ SX, Số lượng OK (bắt buộc > 0), NG (trống = 0), Loại LOT; tick \"LOT thành phẩm\" nếu là FG cuối; rồi bấm GHI SẢN LƯỢNG (tạo LOT).";
+            else if (s == 0)
+                guide = "Lệnh " + _orderNo.Text.Trim() + " mới tạo: bấm RELEASE LỆNH trên sơ đồ. Ô sản lượng mở sau khi phát hành.";
+            else
+                guide = HintFor(true, true, s) + " (Không cần điền gì ở khối này.)";
+            _contextGuide.Text = guide;
+            StyleHint(_contextGuide, warn);
+
+            _recordOutput.Appearance.BackColor = canOutput ? Color.FromArgb(24, 98, 200) : Color.FromArgb(190, 190, 190);
+            _recordOutput.ToolTip = canOutput
+                ? "Ghi nhận sản lượng OK/NG và tạo LOT sản xuất cho lệnh (cùng lệnh TẠO LOT SẢN XUẤT)."
+                : "Chưa ghi được: " + (_cmdCreateLot == null ? "đang tải." : _cmdCreateLot.Button.ToolTip);
+        }
+
+        private static void LockInput(TextEdit input, bool locked, string prompt)
+        {
+            input.Properties.ReadOnly = locked;
+            input.Properties.NullValuePrompt = prompt ?? string.Empty;
+            input.Properties.NullValuePromptShowForEmptyValue = true;
+            input.Properties.Appearance.BackColor = locked ? Color.FromArgb(244, 244, 244) : Color.White;
+            input.Properties.Appearance.Options.UseBackColor = true;
+            if (locked) input.ErrorText = string.Empty;
+        }
+
+        /// <summary>
+        /// GHI SẢN LƯỢNG: chặn và báo rõ khi chưa đủ điều kiện hoặc số liệu sai (đánh dấu đúng ô), xác nhận tóm tắt,
+        /// rồi đi qua đúng lệnh TẠO LOT SẢN XUẤT.
+        /// </summary>
+        private void RecordOutputClick()
+        {
+            if (_cmdCreateLot == null) return;
+            if (!_cmdCreateLot.Button.Enabled)
+            {
+                ExplainBlocked(_cmdCreateLot.Button.ToolTip);
+                return;
+            }
+
+            decimal good, ng = 0m;
+            if (!decimal.TryParse(_goodQty.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out good) || good <= 0m)
+            {
+                RejectInput(_goodQty, "Số lượng OK phải lớn hơn 0.");
+                return;
+            }
+            if (_ngQty.Text.Trim().Length > 0 &&
+                (!decimal.TryParse(_ngQty.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out ng) || ng < 0m))
+            {
+                RejectInput(_ngQty, "Số lượng NG không hợp lệ (để trống = 0).");
+                return;
+            }
+            DateTime at = _productionDate.DateTime;
+            if (at == DateTime.MinValue || at > DateTime.Now.AddMinutes(10))
+            {
+                RejectInput(_productionDate, "Ngày/giờ sản xuất không được ở tương lai.");
+                return;
+            }
+            if (at < DateTime.Now.AddDays(-3) &&
+                !Confirm("Ngày/giờ sản xuất " + at.ToString("dd/MM/yyyy HH:mm") + " đã quá 3 ngày. Vẫn ghi?", "Kiểm tra ngày sản xuất"))
+            {
+                _productionDate.Focus();
+                return;
+            }
+            if (_lotPurpose.SelectedIndex < 0)
+            {
+                XtraMessageBox.Show(this, "Chọn Loại LOT.", "Thiếu thông tin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _lotPurpose.Focus();
+                return;
+            }
+
+            string summary = "Ghi sản lượng cho lệnh " + _orderNo.Text.Trim() + ":\n" +
+                "  OK: " + good.ToString("n2", CultureInfo.CurrentCulture) + "   NG: " + ng.ToString("n2", CultureInfo.CurrentCulture) + "\n" +
+                "  Ngày/giờ SX: " + at.ToString("dd/MM/yyyy HH:mm") + "\n" +
+                "  Loại LOT: " + Convert.ToString(_lotPurpose.SelectedItem) + "\n" +
+                "  " + (_finished.Checked ? "LOT THÀNH PHẨM (FG)" : "BÁN THÀNH PHẨM (WIP) - không phải FG cuối") + "\n\n" +
+                "Hệ thống sẽ tạo LOT sản xuất. Tiếp tục?";
+            if (!Confirm(summary, "Xác nhận ghi sản lượng")) return;
+            ClickCmd(_cmdCreateLot);
+        }
+
+        private void RejectInput(BaseEdit input, string message)
+        {
+            input.ErrorText = message;
+            SetStatus(message, StatusKind.Error);
+            XtraMessageBox.Show(this, message, "Chưa ghi sản lượng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            input.Focus();
+        }
+
         /// <summary>Hiện mã + tên sản phẩm của dòng kế hoạch đang chọn (lấy từ danh sách FIRM đã tải).</summary>
         private void RefreshProductText()
         {
@@ -1615,7 +1757,11 @@ namespace PCTP.Modules.MesPlanning.UI
             Run(() =>
             {
                 if (string.IsNullOrWhiteSpace(_orderNo.Text))
-                    throw new InvalidOperationException("Nhập OrderNo cho lệnh sản xuất.");
+                {
+                    _orderNo.ErrorText = "Nhập Số lệnh SX (OrderNo).";
+                    _orderNo.Focus();
+                    throw new InvalidOperationException("Nhập Số lệnh SX (OrderNo) ở ô ② rồi bấm lại TẠO LỆNH TỪ KẾ HOẠCH.");
+                }
                 var result = _service.CreateOrder(LongValue(_planLineId, "ProductionPlanLineId"),
                     _orderNo.Text.Trim(), Environment.UserName);
                 if (result.Rows.Count > 0) _orderId.Text = Convert.ToString(result.Rows[0]["ProductionOrderId"]);
