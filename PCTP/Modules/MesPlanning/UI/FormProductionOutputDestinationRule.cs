@@ -44,6 +44,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _slot.Properties.NullText = string.Empty;
             _slot.Properties.Columns.Add(new LookUpColumnInfo("Display", "Kho FG"));
             _to.Properties.NullValuePrompt = "Không thời hạn";
+            _to.EditValue = null;
             _grid.Dock = DockStyle.Fill;
             _grid.MainView = _gridView;
             _grid.ViewCollection.Add(_gridView);

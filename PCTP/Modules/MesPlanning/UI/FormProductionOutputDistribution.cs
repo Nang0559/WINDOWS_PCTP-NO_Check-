@@ -292,7 +292,8 @@ namespace PCTP.Modules.MesPlanning.UI
                         Text = Convert.ToString(row["CustomerName"]) + " (" + customerNo + ")"
                     });
             }
-            _customer.SelectedIndex = 0;
+            // Mã chỉ link một khách thì chọn sẵn.
+            _customer.SelectedIndex = _customer.Properties.Items.Count == 2 ? 1 : 0;
             LoadSalesParts();
         }
 
@@ -356,14 +357,16 @@ namespace PCTP.Modules.MesPlanning.UI
                 });
             }
             if (_destination.Properties.Items.Count == 1) _destination.SelectedIndex = 0;
+            _destination.Properties.ReadOnly = _destination.Properties.Items.Count <= 1;
             if (_destination.Properties.Items.Count == 0) _routingWarning.Text = MissingRuleMessage(customerNo);
         }
 
         private static string MissingRuleMessage(string customerNo)
         {
             return string.IsNullOrWhiteSpace(customerNo)
-                ? "LỖI CẤU HÌNH: Site chưa có kho thành phẩm mặc định và Part chưa có rule kho nhận."
-                : "LỖI CẤU HÌNH: khách " + customerNo + " chưa có quy tắc kho nhận. Không tự chuyển về kho mặc định.";
+                ? "LỖI CẤU HÌNH: Site cần đúng một Location 40-FG* thuộc khu FG."
+                : "LỖI CẤU HÌNH: không xác định được kho cho khách " + customerNo +
+                  ". Kiểm tra Country của khách trên IFS và Location 40-FG* / 60-FG* (khu FG) của Site.";
         }
 
         private void AddLine()

@@ -1525,6 +1525,10 @@ Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc �
 
 Apply after 254. Chưa có API IFS nên tắt trigger outbox của 253; nhận kho WIP → FG không còn phụ thuộc phần này. IFS chỉ được đọc (dữ liệu đã đồng bộ về). Tồn trên IFS không tự cập nhật theo MES. Bật lại: chạy lại 253. Rollback: `Rollback/255_ROLLBACK.sql`. Chưa chạy trên SQL Server.
 
+### Migration 258 - Tự xác định kho nhận theo khách hàng
+
+Chạy sau 257. Khách có Country là Việt Nam → Location `40-FG*`, nước khác → `60-FG*`; kho chung → `40-FG*`. Rule thủ công đã có vẫn được ưu tiên. Rollback: `Rollback/258_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
 ### Migration 257 - Hủy/đổi đích phiếu và kiểu in tem
 
 Chạy sau 256, cùng đợt với bản C# mới. Hủy cả lần phân chia khi kho chưa nhận gì; kiểu tem FULL / CARTON / SINGLE. Rollback: `Rollback/257_ROLLBACK.sql`. Chưa chạy trên SQL Server.
