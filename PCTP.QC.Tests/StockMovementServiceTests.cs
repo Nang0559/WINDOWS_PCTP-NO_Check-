@@ -483,6 +483,7 @@ public sealed class StockMovementServiceTests
         }
         public decimal GetAvailableQuantity(StockLotKey lot) => decimal.MaxValue;
         public decimal GetAvailableQuantity(StockLotKey lot, int slotId) => decimal.MaxValue;
+        public decimal GetWipAvailableQuantity(StockLotKey lot, int slotId) => decimal.MaxValue;
         public long Post(StockLedgerEntry entry)
         {
             if (!AllowDecrease && (entry.MovementType == "ISSUE" || entry.MovementType == "SCRAP"))
