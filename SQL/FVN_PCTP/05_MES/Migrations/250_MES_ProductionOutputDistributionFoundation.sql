@@ -164,6 +164,46 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_DestinationCandidates', N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_DestinationCandidates AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOutput_DestinationCandidates
+    @ProductionLotId bigint,
+    @CustomerNo nvarchar(30)=NULL,
+    @CatalogNo nvarchar(100)=NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Site nvarchar(30), @Part nvarchar(100);
+    SELECT @Site=o.SiteCode, @Part=o.ProductPartNo
+    FROM MES.FVN_ProductionLot l
+    JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+    WHERE l.ProductionLotId=@ProductionLotId;
+    IF @Site IS NULL THROW 58272, 'Production LOT not found.', 1;
+
+    SELECT r.RuleId,r.SiteCode,r.PartNo,r.CustomerNo,r.CatalogNo,
+           r.DestinationSlotId,sm.LocationNo,a.AreaCode,
+           COALESCE(r.QtyPerCarton,ps.QtyPerCarton) AS QtyPerCarton,
+           COALESCE(r.QtyPerPallet,ps.QtyPerPallet) AS QtyPerPallet,
+           COUNT(*) OVER() AS MatchingRuleCount
+    FROM MES.FVN_ProductionOutputDestinationRule r
+    JOIN MES.FVN_SlotMesLocation sm
+      ON sm.SiteCode=r.SiteCode AND sm.SlotId=r.DestinationSlotId
+     AND sm.IsPrimary=1 AND sm.IsActive=1
+    JOIN dbo.FVN_InventoryAreaSlot a
+      ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+     AND a.IsActive=1 AND a.AreaCode='FG'
+    LEFT JOIN MES.FVN_ProductionPackSpec ps
+      ON ps.SiteCode=r.SiteCode AND ps.PartNo=r.PartNo AND ps.IsActive=1
+    WHERE r.SiteCode=@Site AND r.PartNo=@Part
+      AND ((r.CustomerNo=@CustomerNo) OR (r.CustomerNo IS NULL AND @CustomerNo IS NULL))
+      AND (r.CatalogNo IS NULL OR r.CatalogNo=@CatalogNo)
+      AND r.IsActive=1 AND r.EffectiveFrom<=CONVERT(date,SYSUTCDATETIME())
+      AND (r.EffectiveTo IS NULL OR r.EffectiveTo>=CONVERT(date,SYSUTCDATETIME()))
+    ORDER BY r.CatalogNo,r.RuleId;
+END;
+GO
+
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutputDistribution_Save', N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutputDistribution_Save AS BEGIN SET NOCOUNT ON; END;');
 GO
