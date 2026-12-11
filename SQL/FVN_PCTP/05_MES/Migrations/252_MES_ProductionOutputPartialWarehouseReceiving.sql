@@ -50,7 +50,6 @@ BEGIN TRY
             CONSTRAINT FK_FVN_OutputReceipt_Carton FOREIGN KEY(CartonId)
                 REFERENCES MES.FVN_ProductionOutputCarton(CartonId),
             CONSTRAINT UQ_FVN_OutputReceipt_Idempotency UNIQUE(IdempotencyKey),
-            CONSTRAINT UQ_FVN_OutputReceipt_InventoryTxn UNIQUE(InventoryTransactionId),
             CONSTRAINT CK_FVN_OutputReceipt_Qty CHECK(Qty>0),
             CONSTRAINT CK_FVN_OutputReceipt_Status CHECK(ReceiptStatus IN('PENDING','POSTED','CANCELLED'))
         );
@@ -58,6 +57,17 @@ BEGIN TRY
             ON MES.FVN_ProductionOutputReceipt(CartonId,ReceiptStatus)
             INCLUDE(Qty,InventoryTransactionId);
     END;
+
+    IF EXISTS(SELECT 1 FROM sys.key_constraints
+              WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ProductionOutputReceipt')
+                AND name=N'UQ_FVN_OutputReceipt_InventoryTxn')
+        ALTER TABLE MES.FVN_ProductionOutputReceipt DROP CONSTRAINT UQ_FVN_OutputReceipt_InventoryTxn;
+    IF NOT EXISTS(SELECT 1 FROM sys.indexes
+                  WHERE object_id=OBJECT_ID(N'MES.FVN_ProductionOutputReceipt')
+                    AND name=N'UX_FVN_OutputReceipt_InventoryTxn')
+        CREATE UNIQUE INDEX UX_FVN_OutputReceipt_InventoryTxn
+            ON MES.FVN_ProductionOutputReceipt(InventoryTransactionId)
+            WHERE InventoryTransactionId IS NOT NULL;
 
     COMMIT TRANSACTION;
 END TRY
@@ -87,7 +97,7 @@ BEGIN
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
     IF @SiteCode=N'' OR @VoucherOrPalletQr IS NULL OR @CartonQr IS NULL
-       OR @ReceiveQty<=0 OR @ReceiveQty<>ROUND(@ReceiveQty,0)
+       OR @ReceiveQty IS NULL OR @ReceiveQty<=0 OR @ReceiveQty<>ROUND(@ReceiveQty,0)
        OR @ActorCode IS NULL OR @IdempotencyKey IS NULL
         THROW 58403,N'Site, QR phiếu/Pallet, QR thùng, số lượng nguyên dương, Actor và IdempotencyKey là bắt buộc.',1;
 
