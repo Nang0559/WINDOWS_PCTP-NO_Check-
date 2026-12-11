@@ -172,7 +172,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         {
             if (!IsPanelUsable()) return;
             Clear();
-            Add("Upload Đơn Hàng", "Import;Size16x16;Colored", PhieuActionBarAction.UploadGiaoDB);
             Add("DOC QRCODE", "IndentIncrease;Size16x16;Colored", PhieuActionBarAction.DocQRCode);
             Add("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu);
         }
