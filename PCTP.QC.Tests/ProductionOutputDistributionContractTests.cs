@@ -95,8 +95,8 @@ namespace PCTP.QC.Tests
             string sql = Source("252_production_output_receiving.sql");
             string service = Source("ProductionOutputReceivingService.source.cs");
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
-            string movement = Source("StockMovementService.source.cs");
-            string request = Source("StockMovementRequest.source.cs");
+            string balanceContract = Source("IStockBalanceRepository.source.cs");
+            string balanceRepository = Source("MesStockBalanceRepository.source.cs");
 
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptClaim", sql);
             Assert.Contains("MES.usp_FVN_ProductionOutput_ReceiptComplete", sql);
@@ -104,8 +104,14 @@ namespace PCTP.QC.Tests
             Assert.Contains("IF @@TRANCOUNT=0 THROW 58418", sql);
             Assert.Contains("ReceivedQty<=PlannedQty", sql);
             Assert.Contains("UX_FVN_OutputReceipt_InventoryTxn", sql);
-            Assert.Contains("StockMovementRequest.Types.ReceiveFromWip", service);
-            Assert.Contains("SourceSlotId = sourceSlotId", service);
+            Assert.Contains("IStockBalanceRepository", service);
+            Assert.Contains("_balance.Post(new StockLedgerEntry", service);
+            Assert.Contains("MovementType = \"MOVE\"", service);
+            Assert.Contains("FromStockState = \"WIP\"", service);
+            Assert.Contains("ToStockState = \"AVAILABLE\"", service);
+            Assert.Contains("_wipBalance.GetWipAvailableQuantity(lot, sourceSlotId)", service);
+            Assert.Contains("GetWipAvailableQuantity(StockLotKey lot, int slotId)", balanceContract);
+            Assert.Contains("b.StockState='WIP'", balanceRepository);
             Assert.DoesNotContain("QrData =", service);
             Assert.Contains("CartonRemainingQty", sql);
             Assert.Contains("LineRemainingQty", sql);
@@ -115,10 +121,11 @@ namespace PCTP.QC.Tests
             Assert.Contains("_uow.Rollback()", service);
             Assert.Contains("InventoryTransactionId", service);
             Assert.Contains("FROM MES.FVN_InventoryTransaction t", sql);
-            Assert.Contains("request.SourceSlotId", movement);
-            Assert.Contains("SourceSlotId { get; set; }", request);
             Assert.Contains("NHẬN KHO THEO QR", Source("FormMesFgControlTower.source.cs"));
             Assert.Contains("AlreadyPosted", form);
+            Assert.DoesNotContain("StockMovementService", service);
+            Assert.DoesNotContain("_slots.AddLot", service);
+            Assert.DoesNotContain("FVN_SlotLot", service);
             Assert.DoesNotContain("INSERT MES.FVN_InventoryBalance", service);
             Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", service);
             Assert.DoesNotContain("INSERT MES.FVN_InventoryTransaction", service);
