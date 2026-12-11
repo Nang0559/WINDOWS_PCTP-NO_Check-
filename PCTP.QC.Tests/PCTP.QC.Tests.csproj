@@ -59,6 +59,10 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentDemandService.cs" Link="ComponentDemandService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionService.cs" Link="ProductionExecutionService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputDistribution.cs" Link="FormProductionOutputDistribution.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/250_MES_ProductionOutputDistributionFoundation.sql" Link="250_production_output_distribution.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/250_ROLLBACK.sql" Link="250_production_output_distribution.rollback.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/Documents/ComponentDemandIssueInputProvider.cs" Link="ComponentDemandIssueInputProvider.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormLapChungTuKhoLinhKien.cs" Link="FormLapChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormChungTuKhoLinhKien.cs" Link="FormChungTuKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
