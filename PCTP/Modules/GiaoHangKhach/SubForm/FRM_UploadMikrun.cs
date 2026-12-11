@@ -4,6 +4,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using OfficeOpenXml;
 using PCTP.ClassSQL;
 using PCTP.FuctionMain;
+using PCTP.Infrastructure.Security;
 using PCTP.Shared.Models;
 using PCTP.VIEWSTOCK.Models;
 using System;
@@ -52,10 +53,12 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             _sql = sql;
             _cfg = cfg;
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
+            if (string.IsNullOrWhiteSpace(targetTable) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(targetTable, "^[A-Za-z_][A-Za-z0-9_]{0,127}$"))
+                throw new ArgumentException("Tên bảng đơn hàng không hợp lệ.", nameof(targetTable));
             _targetTable = targetTable;
             _title = title;
-
-       
 
             BuildUI();
         }
@@ -246,6 +249,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         // ════════════════════════════════════════════════════════════
         private void BtnUpload_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
             if (_previewDt == null || _previewDt.Rows.Count == 0)
             { ShowWarn("Chưa có dữ liệu. Bấm Xem Trước trước!"); return; }
 
@@ -342,6 +346,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void BtnQuanLy_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             try
             {
                 using (var frm = new FRM_QuanLyDonUpload(_sql, _targetTable, $"Đơn đã upload — {_targetTable}"))
