@@ -69,6 +69,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/250_MES_ProductionOutputDistributionFoundation.sql" Link="250_production_output_distribution.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/251_MES_ProductionOutputPalletVoucherAndCartonPackages.sql" Link="251_production_output_packages.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/252_MES_ProductionOutputPartialWarehouseReceiving.sql" Link="252_production_output_receiving.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/253_MES_ProductionOutputIfsMoveOutbox.sql" Link="253_production_output_ifs_outbox.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/253_ROLLBACK.sql" Link="253_production_output_ifs_outbox.rollback.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/252_ROLLBACK.sql" Link="252_production_output_receiving.rollback.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/251_ROLLBACK.sql" Link="251_production_output_packages.rollback.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/250_ROLLBACK.sql" Link="250_production_output_distribution.rollback.sql" CopyToOutputDirectory="PreserveNewest" />
