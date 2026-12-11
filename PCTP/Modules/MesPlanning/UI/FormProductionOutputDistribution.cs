@@ -248,7 +248,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var customer = _customer.SelectedItem as Choice;
             var sales = _salesPart.SelectedItem as Choice;
             var destination = _destination.SelectedItem as Choice;
-            if (destination == null || destination.RuleCount != 1)
+            if (destination == null || destination.RuleId <= 0)
             {
                 XtraMessageBox.Show(this, "Không có đúng một rule kho FG đang hoạt động. Cần cấu hình hoặc xử lý mapping mơ hồ trước.",
                     "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
