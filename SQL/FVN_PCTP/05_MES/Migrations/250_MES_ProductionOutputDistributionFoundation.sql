@@ -347,7 +347,7 @@ BEGIN
         ) rr
         OUTER APPLY
         (
-            SELECT TOP (1) x0.CustomerPartNo
+            SELECT MAX(x0.CustomerPartNo) AS CustomerPartNo
             FROM IFS.FVN_SalesPartCrossReference x0
             WHERE x0.SiteCode=@Site AND x0.CustomerNo=i.CustomerNo AND x0.CatalogNo=i.CatalogNo
               AND x0.IsPresentInIfs=1
