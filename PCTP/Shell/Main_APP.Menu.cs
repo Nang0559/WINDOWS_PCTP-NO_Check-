@@ -2,6 +2,7 @@
 using DevExpress.XtraEditors;
 using PCTP.Modules.BaoCao.UI;
 using PCTP.Modules.GiaoHangKhach.SubForm;
+using PCTP.Infrastructure.Security;
 using System;
 using System.Data;
 using System.Collections.Generic;
@@ -45,6 +46,7 @@ namespace PCTP
         private AccordionControlElement _menuIfsMap;
         private AccordionControlElement _menuThanhPham;
         private AccordionControlElement _menuGiaoCauHinh;
+        private AccordionControlElement _menuDonHangKhachHang;
 
         private void BuildStandardMenus()
         {
@@ -76,6 +78,18 @@ namespace PCTP
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
+
+            // ══ ĐƠN HÀNG KHÁCH HÀNG: upload tách khỏi phiếu giao hàng, có RBAC riêng ══════════════
+            _menuDonHangKhachHang = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = "menuDonHangKhachHang",
+                Text = "Đơn hàng khách hàng",
+                Expanded = true
+            };
+            _menuDonHangKhachHang.Elements.Add(CreateMenuItem(
+                "menuUploadDonHangKhachHang",
+                "Upload / Quản lý đơn hàng khách hàng",
+                OpenCustomerOrderUploadCenter));
 
             // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → BOM (OrderProductionMenu) ══════════════
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
@@ -284,6 +298,7 @@ namespace PCTP
             // ── Thứ tự nhóm cấp 1 ───────────────────────────────────────
             // "Công Cụ" cũ không còn: toàn bộ mục của nó đã chuyển về module sử dụng. "Màn hình UI" (RefreshUiScreenMenu)
             // được chèn trước "Thiết lập master".
+            mainAccordionGroup.Elements.Add(_menuDonHangKhachHang);       // Đơn hàng khách hàng (upload độc lập)
             mainAccordionGroup.Elements.Add(_menuLinhKien);               // Linh kiện
             mainAccordionGroup.Elements.Add(_menuSanXuat);                // Sản xuất
             mainAccordionGroup.Elements.Add(_menuThanhPham);              // Thành phẩm
@@ -291,6 +306,22 @@ namespace PCTP
             mainAccordionGroup.Elements.Add(_menuKiemKe);                 // Kiểm kê kho (toàn nhà máy)
             mainAccordionGroup.Elements.Add(_menuIfsMap);                 // Thiết lập master (IFS & Map)
             mainAccordionGroup.Elements.Add(_menuQuanTri);                // Cấu hình hệ thống
+        }
+
+        private void OpenCustomerOrderUploadCenter(object sender, EventArgs e)
+        {
+            try
+            {
+                AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
+                FormWindowManager.ShowSingle(this,
+                    () => new FormCustomerOrderUploadCenter(),
+                    "CustomerOrderUploadCenter");
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message,
+                    "Đơn hàng khách hàng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         /// <summary>Mục đầu mỗi module: mở sơ đồ chức năng (dòng chảy) của module đó.</summary>
@@ -366,7 +397,7 @@ namespace PCTP
         private static readonly HashSet<string> AutoHiddenGroups =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe",
+                "menuDonHangKhachHang", "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe",
                 "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuGiaoKhach", "menuGiaoCauHinh",
                 "NHAccordionControlElement", "E_Trahang", "accordionControlElement22", "accordionControlElement28"
             };
@@ -384,6 +415,7 @@ namespace PCTP
                 ["menuLotNoLayout"] = "MES.IFS_MAP_CENTER",
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
+                ["menuUploadDonHangKhachHang"] = "SHIPPING.ORDER_UPLOAD",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
@@ -449,7 +481,7 @@ namespace PCTP
         private static readonly HashSet<string> SiteScopedMenuItems =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "menuPhieuDatHangLinhKienUi", "menuQuyCachDongGoi", "menuHandlingUnitPacking", "menuSlotMesLocation",
+                "menuUploadDonHangKhachHang", "menuPhieuDatHangLinhKienUi", "menuQuyCachDongGoi", "menuHandlingUnitPacking", "menuSlotMesLocation",
                 "menuIfsMapCenter", "menuLotCodeRule", "menuLotNoLayout", "menuCustomerDeliveryProfiles",
                 "menuSalesPartInventoryVariant", "menuSalesPartManagement", "menuWarehouseIfsMap", "menuWarehouseAreaSetup",
                 "menuKhaiBaoChuyenSanXuat", "menuChinhSachTheoDoiBtp", "menuKhaiBaoCaSanXuat", "menuMaHangTheoChuyen",
