@@ -135,8 +135,12 @@ namespace PCTP.Modules.MesPlanning.UI
 
             root.Controls.Add(selectors, 0, 0);
             root.Controls.Add(_grid, 0, 1);
-            root.Controls.Add(remove, 0, 2);
-            root.Controls.Add(_summary, 0, 2);
+            var summaryPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));
+            summaryPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            summaryPanel.Controls.Add(remove, 0, 0);
+            summaryPanel.Controls.Add(_summary, 1, 0);
+            root.Controls.Add(summaryPanel, 0, 2);
             root.Controls.Add(footer, 0, 3);
             Controls.Add(root);
             UpdateSummary();
@@ -176,7 +180,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _salesPart.Items.Clear();
             _destination.Items.Clear();
             var customer = _customer.SelectedItem as Choice;
-            if (customer == null || string.IsNullOrWhiteSpace(customer.CustomerNo)) return;
+            if (customer == null || string.IsNullOrWhiteSpace(customer.CustomerNo))
+            {
+                LoadDestinations();
+                return;
+            }
             var candidates = _service.GetOutputCustomerCandidates(_productionLotId);
             foreach (DataRow row in candidates.Rows)
             {
@@ -211,8 +219,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     CustomerPartNo = sales == null ? null : sales.CustomerPartNo,
                     RuleId = Convert.ToInt64(row["RuleId"]),
                     DestinationSlotId = Convert.ToInt32(row["DestinationSlotId"]),
-                    QtyPerCarton = Convert.ToInt32(row["QtyPerCarton"]),
-                    QtyPerPallet = Convert.ToInt32(row["QtyPerPallet"]),
+                    QtyPerCarton = row["QtyPerCarton"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerCarton"]),
+                    QtyPerPallet = row["QtyPerPallet"] == DBNull.Value ? 0 : Convert.ToInt32(row["QtyPerPallet"]),
                     Text = Convert.ToString(row["LocationNo"]) + " | Slot " +
                            Convert.ToString(row["DestinationSlotId"]) + " | Carton " +
                            Convert.ToString(row["QtyPerCarton"]) + " / Pallet " +
@@ -228,16 +236,38 @@ namespace PCTP.Modules.MesPlanning.UI
             var sales = _salesPart.SelectedItem as Choice;
             var destination = _destination.SelectedItem as Choice;
             if (destination == null)
-                throw new InvalidOperationException("Không có đúng một rule kho FG đang hoạt động. Cần cấu hình hoặc xử lý mapping mơ hồ trước.");
+            {
+                XtraMessageBox.Show(this, "Không có đúng một rule kho FG đang hoạt động. Cần cấu hình hoặc xử lý mapping mơ hồ trước.",
+                    "Không thể phân chia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             if (customer != null && !string.IsNullOrWhiteSpace(customer.CustomerNo) && sales == null)
-                throw new InvalidOperationException("Khách hàng đã chọn nhưng chưa chọn SalesPart/CrossReference.");
+            {
+                XtraMessageBox.Show(this, "Khách hàng đã chọn nhưng chưa chọn SalesPart/CrossReference.",
+                    "Thiếu SalesPart", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             decimal qty;
             if (!decimal.TryParse(_quantity.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out qty) || qty <= 0)
-                throw new InvalidOperationException("Số lượng phân chia phải lớn hơn 0.");
+            {
+                XtraMessageBox.Show(this, "Số lượng phân chia phải lớn hơn 0.", "Số lượng không hợp lệ",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (destination.QtyPerCarton <= 0 || destination.QtyPerPallet <= 0)
+            {
+                XtraMessageBox.Show(this, "Chưa có pack spec hợp lệ cho đích nhận này.", "Thiếu quy cách đóng gói",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             decimal allocated = 0;
             foreach (DataRow row in _lines.Rows) allocated += Convert.ToDecimal(row["Qty"]);
             if (allocated + qty > _goodQty)
-                throw new InvalidOperationException("Tổng phân chia không được vượt số lượng OK.");
+            {
+                XtraMessageBox.Show(this, "Tổng phân chia không được vượt số lượng OK.", "Vượt sản lượng OK",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             int lineNo = _lines.Rows.Count + 1;
             _lines.Rows.Add(lineNo, destination.CustomerNo ?? string.Empty, destination.CatalogNo ?? string.Empty,
                 destination.CustomerPartNo ?? string.Empty, destination.DestinationSlotId, destination.Text,
@@ -261,7 +291,11 @@ namespace PCTP.Modules.MesPlanning.UI
         private void SaveDistribution()
         {
             if (_lines.Rows.Count == 0)
-                throw new InvalidOperationException("Chưa có dòng phân chia. Đóng cửa sổ để giữ toàn bộ OK ở WIP.");
+            {
+                XtraMessageBox.Show(this, "Chưa có dòng phân chia. Đóng cửa sổ để giữ toàn bộ OK ở WIP.",
+                    "Chưa có phân chia", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             var json = new StringBuilder("[");
             for (int i = 0; i < _lines.Rows.Count; i++)
             {
@@ -275,9 +309,16 @@ namespace PCTP.Modules.MesPlanning.UI
                     .Append("}");
             }
             json.Append("]");
-            _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, Guid.NewGuid().ToString("N"));
-            DialogResult = DialogResult.OK;
-            Close();
+            try
+            {
+                _service.SaveOutputDistribution(_operationExecutionId, json.ToString(), _actor, Guid.NewGuid().ToString("N"));
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Không lưu được phân chia", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private static string JsonString(string value)
