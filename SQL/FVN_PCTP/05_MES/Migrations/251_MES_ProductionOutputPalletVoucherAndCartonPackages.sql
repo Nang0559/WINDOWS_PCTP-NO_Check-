@@ -138,17 +138,19 @@ BEGIN
                 @LotNo nvarchar(120),@CustomerNo nvarchar(30),@CatalogNo nvarchar(100),
                 @CustomerPartNo nvarchar(100),@DestinationSlotId int,@Qty decimal(19,6),
                 @QtyPerCarton int,@QtyPerPallet int,@ExistingVoucherId bigint,
-                @VoucherId bigint,@VoucherNo nvarchar(100),@VoucherQr nvarchar(120),
+                @VoucherId bigint,@VoucherNo nvarchar(100),@VoucherQr nvarchar(120),@ExistingKey nvarchar(180),
                 @PalletCount int,@PalletNo int,@PalletId bigint,@PalletQty decimal(19,6),
                 @PalletRemaining decimal(19,6),@TotalRemaining decimal(19,6),
                 @CartonQty decimal(19,6),@CartonNo int,@HuId bigint,@HuQr nvarchar(120),
                 @CartonNoOverall int,@PackageQty decimal(19,6);
 
-        SELECT @ExistingVoucherId=VoucherId
+        SELECT @ExistingVoucherId=VoucherId,@ExistingKey=IdempotencyKey
         FROM MES.FVN_ProductionOutputPalletVoucher WITH(UPDLOCK,HOLDLOCK)
         WHERE DistributionLineId=@DistributionLineId;
         IF @ExistingVoucherId IS NOT NULL
         BEGIN
+            IF @ExistingKey<>@IdempotencyKey
+                THROW 58310,N'Dòng phân chia đã tạo package bằng idempotency key khác.',1;
             SELECT * FROM MES.vw_FVN_ProductionOutputPackagePrint WHERE VoucherId=@ExistingVoucherId
                 ORDER BY PalletNo,CartonNo;
             COMMIT TRANSACTION;
