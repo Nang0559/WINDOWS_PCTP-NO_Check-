@@ -117,6 +117,23 @@ BEGIN
 END;
 GO
 
+/* Fail closed instead of silently skipping already-posted receipts with missing IFS mapping/UOM. */
+IF EXISTS
+(
+    SELECT 1
+    FROM MES.FVN_ProductionOutputReceipt r
+    JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=r.DistributionLineId
+    JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
+    JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=d.MaterialLotId
+    LEFT JOIN MES.FVN_SlotMesLocation smf ON smf.SiteCode=d.SiteCode AND smf.SlotId=d.SourceSlotId AND smf.IsPrimary=1 AND smf.IsActive=1
+    LEFT JOIN MES.FVN_SlotMesLocation smt ON smt.SiteCode=v.SiteCode AND smt.SlotId=v.DestinationSlotId AND smt.IsPrimary=1 AND smt.IsActive=1
+    LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=d.SiteCode AND ip.PartNo=d.PartNo AND ip.IsPresentInIfs=1
+    WHERE r.ReceiptStatus='POSTED' AND r.InventoryTransactionId IS NOT NULL
+      AND (smf.LocationNo IS NULL OR smt.LocationNo IS NULL OR ip.UnitMeas IS NULL)
+)
+    THROW 58510,N'Không thể tạo IFS outbox cho receipt cũ: thiếu Location mapping hoặc IFS UOM. Cần sửa master trước.',1;
+
 /* Backfill receipt events posted before this outbox migration. */
 INSERT MES.FVN_ProductionOutputIfsMoveOutbox
     (EventKey,InventoryTransactionId,ReceiptId,SiteCode,PartNo,MaterialLotId,LotNo,
