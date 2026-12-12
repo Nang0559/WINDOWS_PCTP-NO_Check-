@@ -34,6 +34,7 @@ namespace PCTP.Modules.IfsSync
             new[] { "IFS", "Từ IFS" },
             new[] { "MES_ALLOW", "MES thêm / sửa (ALLOW)" },
             new[] { "MES_BLOCK", "MES chặn (BLOCK)" },
+            new[] { "MES_CONFLICT", "Lệch hệ số quy đổi" },
             new[] { "IFS_RETIRED", "IFS đã gỡ" },
             new[] { "NOT_EFFECTIVE", "PC-TP không dùng" }
         };
@@ -180,6 +181,7 @@ namespace PCTP.Modules.IfsSync
             {
                 case "MES_ALLOW": e.Appearance.BackColor = Color.FromArgb(220, 240, 255); break;
                 case "MES_BLOCK": e.Appearance.BackColor = Color.FromArgb(255, 226, 226); break;
+                case "MES_CONFLICT": e.Appearance.BackColor = Color.FromArgb(255, 238, 200); break;
                 case "IFS_RETIRED": e.Appearance.BackColor = Color.FromArgb(235, 235, 235); e.Appearance.ForeColor = Color.DimGray; break;
             }
         }

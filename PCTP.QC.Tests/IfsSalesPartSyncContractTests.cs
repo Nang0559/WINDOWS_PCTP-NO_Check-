@@ -91,5 +91,14 @@ namespace PCTP.QC.Tests
                 Assert.Contains(module, sql);
             Assert.Contains("VALUES ('278'", sql);
         }
+
+        [Fact]
+        public void Migration279_ConflictingAliasFactorsFailClosed()
+        {
+            string sql = Read("279_IfsAliasOverrideConversion.sql");
+            Assert.Contains("MES_CONFLICT", sql);
+            Assert.Contains("THROW 59356", sql);
+            Assert.DoesNotContain("ISNULL(pr.ConvFactor", sql);
+        }
     }
 }
