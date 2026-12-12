@@ -403,6 +403,9 @@
     <Compile Include="Modules\GiaoHangKhach\SubForm\FormCustomerOrderUploadCenter.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\GiaoHangKhach\SubForm\FormCustomerOrderImportHistory.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_QuanLyDonUpload.cs">
       <SubType>Form</SubType>
     </Compile>

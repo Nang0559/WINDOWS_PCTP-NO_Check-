@@ -247,6 +247,33 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         // ════════════════════════════════════════════════════════════
         // Upload — logic IsDelivered
         // ════════════════════════════════════════════════════════════
+        /// <summary>
+        /// Sau khi upload: tạo/cập nhật yêu cầu xuất 20-PART (CORQ) và ghi kết quả kiểm tra.
+        /// Lỗi ở bước này không làm mất kết quả upload; chi tiết xem ở "Lịch sử upload / kết quả kiểm tra".
+        /// </summary>
+        private string RunPartRequestImport()
+        {
+            try
+            {
+                string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+                DataSet ds = _sql.ExecuteProcedureReturnDataSet(_sql.FVN_PCTPdb,
+                    "MES.usp_FVN_CustomerOrderPartRequest_Import",
+                    new SqlParameter("@SiteCode", site),
+                    new SqlParameter("@CustomerNo", _cfg.CustomerNo),
+                    new SqlParameter("@OrderTableName", _targetTable),
+                    new SqlParameter("@ActorCode", AuthorizationGuard.ActorCode));
+                if (ds == null || ds.Tables.Count == 0) return "Kiểm tra yêu cầu xuất 20-PART: không có kết quả.";
+                var sb = new StringBuilder("Kết quả kiểm tra yêu cầu xuất 20-PART:");
+                foreach (DataRow r in ds.Tables[ds.Tables.Count - 1].Rows)
+                    sb.Append("\n  • ").Append(r["ResultCode"]).Append(": ").Append(r["RowCount"]);
+                return sb.ToString();
+            }
+            catch (Exception ex)
+            {
+                return "Không kiểm tra/tạo được yêu cầu xuất 20-PART: " + ex.GetBaseException().Message;
+            }
+        }
+
         private void BtnUpload_Click(object sender, EventArgs e)
         {
             AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
@@ -338,7 +365,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     n++;
                 }
 
-                XtraMessageBox.Show($"✅ Upload thành công {n} dòng!",
+                string importSummary = RunPartRequestImport();
+                XtraMessageBox.Show($"✅ Upload thành công {n} dòng!" +
+                    (string.IsNullOrEmpty(importSummary) ? "" : "\n\n" + importSummary),
                     "Thành công", MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
 

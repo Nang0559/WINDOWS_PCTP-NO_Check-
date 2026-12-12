@@ -88,8 +88,16 @@ namespace PCTP
             };
             _menuDonHangKhachHang.Elements.Add(CreateMenuItem(
                 "menuUploadDonHangKhachHang",
-                "Upload / Quản lý đơn hàng khách hàng",
+                "Upload đơn hàng khách hàng",
                 OpenCustomerOrderUploadCenter));
+            _menuDonHangKhachHang.Elements.Add(CreateMenuItem(
+                "menuQuanLyDonHangKhachHang",
+                "Quản lý đơn hàng đã upload",
+                OpenCustomerOrderManageCenter));
+            _menuDonHangKhachHang.Elements.Add(CreateMenuItem(
+                "menuLichSuUploadDonHang",
+                "Lịch sử upload / kết quả kiểm tra",
+                OpenCustomerOrderImportHistory));
 
             // ══ 2. SẢN XUẤT: Control Tower → Kế hoạch → Điều hành → BOM (OrderProductionMenu) ══════════════
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
@@ -314,8 +322,40 @@ namespace PCTP
             {
                 AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
                 FormWindowManager.ShowSingle(this,
-                    () => new FormCustomerOrderUploadCenter(),
+                    () => new FormCustomerOrderUploadCenter(CustomerOrderCenterMode.Upload),
                     "CustomerOrderUploadCenter");
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message,
+                    "Đơn hàng khách hàng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void OpenCustomerOrderManageCenter(object sender, EventArgs e)
+        {
+            try
+            {
+                AuthorizationGuard.Demand("SHIPPING.ORDER_MANAGE", "VIEW");
+                FormWindowManager.ShowSingle(this,
+                    () => new FormCustomerOrderUploadCenter(CustomerOrderCenterMode.Manage),
+                    "CustomerOrderManageCenter");
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.GetBaseException().Message,
+                    "Đơn hàng khách hàng", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void OpenCustomerOrderImportHistory(object sender, EventArgs e)
+        {
+            try
+            {
+                AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD_HISTORY", "VIEW");
+                FormWindowManager.ShowSingle(this,
+                    () => new FormCustomerOrderImportHistory(),
+                    "CustomerOrderImportHistory");
             }
             catch (Exception ex)
             {
@@ -416,6 +456,8 @@ namespace PCTP
                 ["menuCustomerDeliveryProfiles"] = "MES.IFS_MAP_CENTER",
                 ["menuDeliveryCustomerPicker"] = "SHIPPING.DISPATCH",
                 ["menuUploadDonHangKhachHang"] = "SHIPPING.ORDER_UPLOAD",
+                ["menuQuanLyDonHangKhachHang"] = "SHIPPING.ORDER_MANAGE",
+                ["menuLichSuUploadDonHang"] = "SHIPPING.ORDER_UPLOAD_HISTORY",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",

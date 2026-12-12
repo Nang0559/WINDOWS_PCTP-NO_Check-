@@ -19,8 +19,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
     /// Entry point for customer-order uploads. Reuses the existing Excel importer and uploaded-order manager;
     /// delivery forms no longer own the upload entry point.
     /// </summary>
+    public enum CustomerOrderCenterMode { Upload, Manage }
+
     public sealed class FormCustomerOrderUploadCenter : XtraForm
     {
+        private readonly CustomerOrderCenterMode _mode;
+        private string ViewFunction =>
+            _mode == CustomerOrderCenterMode.Manage ? "SHIPPING.ORDER_MANAGE" : "SHIPPING.ORDER_UPLOAD";
+
         private readonly SQLPROVIDER _sql = new SQLPROVIDER();
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _view;
@@ -28,12 +34,17 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly Dictionary<string, CustomerConfig> _configs =
             new Dictionary<string, CustomerConfig>(StringComparer.OrdinalIgnoreCase);
 
-        public FormCustomerOrderUploadCenter()
+        public FormCustomerOrderUploadCenter() : this(CustomerOrderCenterMode.Upload) { }
+
+        public FormCustomerOrderUploadCenter(CustomerOrderCenterMode mode)
         {
+            _mode = mode;
             string site = AppSettingsSiteContext.Default.SiteCode;
-            AuthorizationGuard.DemandScope("SHIPPING.ORDER_UPLOAD", "SITE", site, site);
+            AuthorizationGuard.DemandScope(ViewFunction, "SITE", site, site);
             _view = new GridView(_grid);
-            Text = "Đơn hàng khách hàng — Upload / Quản lý";
+            Text = mode == CustomerOrderCenterMode.Manage
+                ? "Đơn hàng khách hàng — Quản lý đơn đã upload"
+                : "Đơn hàng khách hàng — Upload";
             StartPosition = FormStartPosition.CenterParent;
             Size = new System.Drawing.Size(900, 560);
             BuildUi();
@@ -47,7 +58,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _view.OptionsBehavior.Editable = false;
             _view.OptionsView.ShowAutoFilterRow = true;
             _view.OptionsView.ColumnAutoWidth = false;
-            _view.DoubleClick += (s, e) => OpenUpload();
+            _view.DoubleClick += (s, e) =>
+            {
+                if (_mode == CustomerOrderCenterMode.Manage) OpenManager(); else OpenUpload();
+            };
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6) };
             var reload = new SimpleButton { Text = "Tải lại", Width = 90, Height = 28 };
@@ -59,7 +73,10 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             upload.Click += (s, e) => OpenUpload();
             manage.Click += (s, e) => OpenManager();
             giaoDb.Click += (s, e) => OpenGiaoDbUpload();
-            bar.Controls.AddRange(new Control[] { reload, upload, manage, giaoDb, close });
+            if (_mode == CustomerOrderCenterMode.Manage)
+                bar.Controls.AddRange(new Control[] { reload, manage, close });
+            else
+                bar.Controls.AddRange(new Control[] { reload, upload, giaoDb, close });
             Controls.Add(_grid);
             Controls.Add(bar);
             Controls.Add(_status);
@@ -71,7 +88,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             try
             {
                 string site = AppSettingsSiteContext.Default.SiteCode;
-                AuthorizationGuard.DemandScope("SHIPPING.ORDER_UPLOAD", "SITE", site, site);
+                AuthorizationGuard.DemandScope(ViewFunction, "SITE", site, site);
                 IList<CustomerConfig> configs = new CustomerDeliveryProfileResolver().GetAllCustomerConfigs(site);
                 _configs.Clear();
                 var table = new DataTable();
@@ -149,7 +166,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void OpenManager()
         {
-            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
+            AuthorizationGuard.Demand("SHIPPING.ORDER_MANAGE", "VIEW");
             CustomerConfig cfg = SelectedConfig();
             if (cfg == null || cfg.Delivery == null || string.IsNullOrWhiteSpace(cfg.Delivery.OrderTable))
             {

@@ -39,4 +39,43 @@ public sealed class CustomerOrderUploadSeparationContractTests
         Assert.Contains("new FRM_UploadGiaoDB", hub, StringComparison.Ordinal);
         Assert.Contains("new FRM_QuanLyDonUpload", hub, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CustomerOrderGroupHasThreeMenuItemsEachWithItsOwnPermission()
+    {
+        string menu = Read("Main_APP.Menu.upload.source.cs");
+
+        Assert.Contains("\"menuUploadDonHangKhachHang\"", menu, StringComparison.Ordinal);
+        Assert.Contains("\"menuQuanLyDonHangKhachHang\"", menu, StringComparison.Ordinal);
+        Assert.Contains("\"menuLichSuUploadDonHang\"", menu, StringComparison.Ordinal);
+        Assert.Contains("[\"menuQuanLyDonHangKhachHang\"] = \"SHIPPING.ORDER_MANAGE\"", menu, StringComparison.Ordinal);
+        Assert.Contains("[\"menuLichSuUploadDonHang\"] = \"SHIPPING.ORDER_UPLOAD_HISTORY\"", menu, StringComparison.Ordinal);
+        Assert.Contains("AuthorizationGuard.Demand(\"SHIPPING.ORDER_MANAGE\", \"VIEW\")", menu, StringComparison.Ordinal);
+        Assert.Contains("AuthorizationGuard.Demand(\"SHIPPING.ORDER_UPLOAD_HISTORY\", \"VIEW\")", menu, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UploadRunsPartRequestImportAndHistoryReadsImportCheck()
+    {
+        string upload = Read("FRM_UploadMikrun.source.cs");
+        string history = Read("FormCustomerOrderImportHistory.source.cs");
+
+        Assert.Contains("MES.usp_FVN_CustomerOrderPartRequest_Import", upload, StringComparison.Ordinal);
+        Assert.Contains("AuthorizationGuard.ActorCode", upload, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_CustomerOrderImportCheck", history, StringComparison.Ordinal);
+        Assert.Contains("SHIPPING.ORDER_UPLOAD_HISTORY", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT", history, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", history, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void IssueProcedureAnswersIdempotentReplayBeforeStatusCheck()
+    {
+        string sql = Read("266_MES_CustomerOrderPartIssueIdempotencyFix.sql");
+        int replay = sql.IndexOf("WHERE IdempotencyKey=@IdempotencyKey", StringComparison.Ordinal);
+        int status = sql.IndexOf("IF @Status NOT IN('REQUESTED','PARTIAL')", StringComparison.Ordinal);
+
+        Assert.True(replay > 0 && status > 0);
+        Assert.True(replay < status, "Idempotency lookup must run before the status check.");
+    }
 }
