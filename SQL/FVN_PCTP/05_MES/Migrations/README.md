@@ -1567,3 +1567,11 @@ Apply after 269 (273 recommended). Adds the last column `FulfilmentStatus` to `M
 ### CORQ screen: `IFS_OUTBOX_ENABLED` (PCTP App.config, default `false`)
 
 While there is no IFS API, the CORQ screens hide the IFS tab, columns and the requeue button. The SQL procedures still write MOVE events to `MES.FVN_CustomerOrderPartIfsMoveOutbox` (status `PENDING`, no effect on stock); `PCTP.IfsOutboxWorker` must not be run. Set the flag to `true` only after the worker has a real endpoint.
+
+### Migration 284 - Data lifecycle controls (không di chuyển / xóa dữ liệu)
+
+Apply after 281. `MES.FVN_DataRetentionPolicy` (ngưỡng HOT/WARM theo ngày, `MinRetentionYears=20`, `ArchiveMode='NONE'`, `PurgeAllowed=0`), `MES.FVN_DataHold` (giữ theo LOT / mã hàng / khách / đơn / Site), `MES.FVN_DataLifecycleAudit` (chỉ thêm), procedure `usp_FVN_DataHold_Place/_Release` và `usp_FVN_DataRetentionPolicy_SetZones`. Không có procedure bật `PurgeAllowed`. RBAC mới: `SYSTEM.DATA_HISTORY`, `SYSTEM.DATA_LIFECYCLE`. THROW 63710-63729. Rollback: `Rollback/284_ROLLBACK.sql` (từ chối khi còn hold ACTIVE). Chưa chạy thử trên SQL Server.
+
+### Migration 285 - Unified history search + chỉ mục lịch sử
+
+Apply after 284. `MES.usp_FVN_History_Search` gộp sổ cái `FVN_InventoryTransaction` và `FVN_DeliveryScan` theo Site / mã hàng / LOT / QR / thời gian, trả Zone (HOT/WARM/COLD) và OnHold; luôn có giới hạn thời gian hoặc khóa mạnh, tối đa 5000 dòng. Tạo 4 chỉ mục (`IX_FVN_InvTxn_Site_Time`, `IX_FVN_DeliveryScan_Lot_Time`, `IX_FVN_DeliveryScan_QrHash`, `IX_FVN_DeliveryScan_Time`) khi bảng còn nhỏ. THROW 63730-63739. Rollback: `Rollback/285_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.

@@ -296,6 +296,9 @@ namespace PCTP
             // Quy tắc mã Lô nghiệp vụ (ProductionLotCode) theo Site / loại LOT / mã hàng / bộ phận / chuyền; cấu trúc LotNo nội bộ được quản trị riêng bên dưới.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotCodeRule", "Quy tắc mã LOT / Lô sản xuất", OpenLotCodeRuleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuLotNoLayout", "Cấu trúc LOT nội bộ (Layout / Gear / Plant)", OpenLotNoLayoutAdmin));
+            // Vòng đời dữ liệu 20 năm: tra cứu lịch sử thống nhất + tăng trưởng / chính sách / data hold.
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuUnifiedHistory", "Tra cứu lịch sử thống nhất (HOT/WARM/COLD)", OpenUnifiedHistory));
+            _menuQuanTri.Elements.Add(CreateMenuItem("menuDataLifecycle", "Vòng đời dữ liệu: tăng trưởng, chính sách, data hold", OpenDataLifecycleAdmin));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện MES", OpenDocumentDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUiMenuDesigner", "Thiết kế menu (Tùy chọn trình đơn)", OpenUiMenuDesigner));
@@ -449,6 +452,8 @@ namespace PCTP
         private static readonly Dictionary<string, string> MenuFunctionMap =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
+                ["menuUnifiedHistory"] = "SYSTEM.DATA_HISTORY",
+                ["menuDataLifecycle"] = "SYSTEM.DATA_LIFECYCLE",
                 ["menuChuyenHangNoiBo"] = "WAREHOUSE.MOVE",
                 ["menuThuHoiHangNoiBo"] = "WAREHOUSE.MOVE",
                 ["menuKhoTonTP"] = "WAREHOUSE.STOCK_VIEW",
@@ -1260,6 +1265,18 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormDepartmentCodeCrossRef(site),
                     "DepartmentCodeCrossRef:" + site);
             }, "Work Center IFS ↔ mã bộ phận 4 ký tự");
+        }
+
+        private void OpenUnifiedHistory(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Modules.DataLifecycle.FormUnifiedHistory()), "Tra cứu lịch sử thống nhất");
+        }
+
+        private void OpenDataLifecycleAdmin(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Modules.DataLifecycle.FormDataLifecycleAdmin()), "Vòng đời dữ liệu 20 năm");
         }
 
         private void OpenCorqRules(object sender, EventArgs e)

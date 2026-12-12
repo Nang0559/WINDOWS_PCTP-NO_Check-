@@ -410,6 +410,13 @@
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartUi.cs" />
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartSettings.cs" />
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartRepository.cs" />
+    <Compile Include="Modules\DataLifecycle\DataLifecycleRepository.cs" />
+    <Compile Include="Modules\DataLifecycle\FormUnifiedHistory.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\DataLifecycle\FormDataLifecycleAdmin.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartService.cs" />
     <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartRules.cs">
       <SubType>Form</SubType>

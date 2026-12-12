@@ -1,0 +1,48 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class DataLifecycleContractTests
+{
+    private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+
+    [Fact]
+    public void ControlsMigrationNeverEnablesPurgeAndKeepsAuditAndHolds()
+    {
+        string sql = Read("284_MES_DataLifecycleControls.sql");
+        Assert.Contains("PurgeAllowed bit NOT NULL CONSTRAINT DF_FVN_DataRetentionPolicy_Purge DEFAULT(0)", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("PurgeAllowed=1", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("DELETE FROM MES.FVN_Inventory", sql, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_DataLifecycleAudit", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_DataHold_Place", sql, StringComparison.Ordinal);
+        Assert.Contains("SYSTEM.DATA_HISTORY", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HistorySearchIsBoundedAndSargable()
+    {
+        string sql = Read("285_MES_UnifiedHistorySearch.sql");
+        Assert.Contains("THROW 63733", sql, StringComparison.Ordinal);
+        Assert.Contains("@MaxRows>5000", sql, StringComparison.Ordinal);
+        Assert.Contains("t.TransactionAtUtc>=@FromUtc AND t.TransactionAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("s.ScannedAtUtc>=@FromUtc AND s.ScannedAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("YEAR(t.", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MenuUiAndFlowAreWiredToTheTwoNewFunctions()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        string flow = Read("ModuleFlowCatalog.source.cs");
+        Assert.Contains("[\"menuUnifiedHistory\"] = \"SYSTEM.DATA_HISTORY\"", menu, StringComparison.Ordinal);
+        Assert.Contains("[\"menuDataLifecycle\"] = \"SYSTEM.DATA_LIFECYCLE\"", menu, StringComparison.Ordinal);
+        Assert.Contains("new FlowStage(\"menuUnifiedHistory\"", flow, StringComparison.Ordinal);
+        Assert.Contains("new FlowStage(\"menuDataLifecycle\"", flow, StringComparison.Ordinal);
+        Assert.Contains("AuthorizationGuard.Demand(FunctionCode, \"VIEW\")", Read("FormUnifiedHistory.source.cs"), StringComparison.Ordinal);
+        Assert.Contains("AuthorizationGuard.Demand(FunctionCode, \"EDIT\")", Read("FormDataLifecycleAdmin.source.cs"), StringComparison.Ordinal);
+    }
+}
