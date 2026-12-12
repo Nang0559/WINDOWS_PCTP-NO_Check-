@@ -61,7 +61,13 @@ namespace PCTP.Modules.CustomerOrderPart
 
             _reason.Properties.Items.AddRange(new object[] { "SHORT - Thiếu hàng", "DAMAGED - Hư hỏng", "WRONG_ITEM - Sai mã / LOT", "OTHER - Khác (ghi chú)" });
             _reason.SelectedIndex = 0;
-            _qty.Properties.DecimalPlaces = 3; _qty.Properties.MinValue = 0; _qty.Properties.MaxValue = 1000000000;
+            // RepositoryItemSpinEdit không có DecimalPlaces; độ chính xác cấu hình qua numeric mask.
+            _qty.Properties.IsFloatValue = true;
+            _qty.Properties.Increment = 1;
+            _qty.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Numeric;
+            _qty.Properties.Mask.EditMask = "n3";
+            _qty.Properties.Mask.UseMaskAsDisplayFormat = true;
+            _qty.Properties.MinValue = 0; _qty.Properties.MaxValue = 1000000000;
             _qty.EditValueChanged += (s, e) => UpdateButtons();
             _scan.Properties.NullValuePrompt = "Quét tem LOT để tìm dòng cần nhận";
             _scan.Properties.NullValuePromptShowForEmptyValue = true;

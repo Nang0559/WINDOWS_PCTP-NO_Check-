@@ -136,7 +136,7 @@ public sealed class IfsHttpMoveClientTests
     [InlineData("{}", null)]
     public void ParseReadsConfiguredIdField(string body, string expected)
     {
-        var r = new IfsHttpMoveClient("http://x").Parse(body);
+        var r = new IfsHttpMoveClient("http://x", null).Parse(body);
         Assert.True(r.Success); Assert.Equal(expected, r.ExternalTransactionId);
     }
 }
