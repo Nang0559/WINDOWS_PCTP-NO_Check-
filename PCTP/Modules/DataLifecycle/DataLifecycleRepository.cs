@@ -41,6 +41,22 @@ namespace PCTP.Modules.DataLifecycle
             }
         }
 
+        /// <summary>Truy vết genealogy nhiều tầng: DOWN = linh kiện → thành phẩm đã dùng; UP = thành phẩm → linh kiện đã tiêu thụ.</summary>
+        public DataTable TraceLot(string site, string lot, string part, string direction, int maxDepth, int maxRows)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand("MES.usp_FVN_History_LotTrace", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 120 })
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = Db(site);
+                cmd.Parameters.Add("@LotNo", SqlDbType.NVarChar, 120).Value = Db(lot);
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 60).Value = Db(part);
+                cmd.Parameters.Add("@Direction", SqlDbType.VarChar, 4).Value = direction;
+                cmd.Parameters.Add("@MaxDepth", SqlDbType.Int).Value = maxDepth;
+                cmd.Parameters.Add("@MaxRows", SqlDbType.Int).Value = maxRows;
+                return Fill(cmd);
+            }
+        }
+
         public DataTable GrowthTrend()
         {
             using (var cn = new SqlConnection(_cs))

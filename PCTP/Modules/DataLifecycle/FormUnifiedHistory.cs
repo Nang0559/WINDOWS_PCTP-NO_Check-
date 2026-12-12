@@ -33,7 +33,7 @@ namespace PCTP.Modules.DataLifecycle
         {
             AuthorizationGuard.Demand(FunctionCode, "VIEW");
             _view = new GridView(_grid);
-            Text = "Tra cứu lịch sử thống nhất (sổ cái + quét giao hàng; HOT / WARM / COLD)";
+            Text = "Tra cứu lịch sử thống nhất (sổ cái, quét giao, sự kiện vật tư, genealogy; HOT / WARM / COLD)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1250, 680);
             _site.Text = AppSettingsSiteContext.Default.SiteCode;
@@ -65,6 +65,13 @@ namespace PCTP.Modules.DataLifecycle
             AddLabelled(bar, "QR quét giao:", _qr);
             AddLabelled(bar, "Từ ngày:", _from); AddLabelled(bar, "Đến ngày:", _to); AddLabelled(bar, "Tối đa:", _max);
             bar.Controls.Add(search);
+            var traceDown = new SimpleButton { Text = "Truy vết xuống (thành phẩm)", Width = 190, Height = 28 };
+            traceDown.ToolTip = "Từ LOT linh kiện: những LOT thành phẩm đã dùng nó (nhiều tầng).";
+            traceDown.Click += (s, e) => Trace("DOWN");
+            var traceUp = new SimpleButton { Text = "Truy vết lên (linh kiện)", Width = 170, Height = 28 };
+            traceUp.ToolTip = "Từ LOT thành phẩm: những LOT linh kiện đã tiêu thụ (nhiều tầng).";
+            traceUp.Click += (s, e) => Trace("UP");
+            bar.Controls.Add(traceDown); bar.Controls.Add(traceUp);
             AcceptButton = null;
 
             Controls.Add(_grid); Controls.Add(bar); Controls.Add(_status);
@@ -87,12 +94,35 @@ namespace PCTP.Modules.DataLifecycle
                 int max = Convert.ToInt32(_max.Value);
                 DataTable t = _repo.SearchHistory(_site.Text, _part.Text, _lot.Text, _qr.Text, from, to, max);
                 _grid.DataSource = t;
+                _view.PopulateColumns();
                 Cap("SourceType", "Nguồn"); Cap("RecordId", "Mã bản ghi"); Cap("EventAtUtc", "Thời điểm (UTC)"); Cap("SiteCode", "Site");
                 Cap("PartNo", "Mã hàng"); Cap("LotNo", "LOT"); Cap("MaterialLotId", "MaterialLotId"); Cap("EventType", "Loại / trạng thái");
-                Cap("Quantity", "Số lượng"); Cap("Detail", "Chi tiết"); Cap("Zone", "Vùng"); Cap("OnHold", "Data hold");
+                Cap("Quantity", "Số lượng"); Cap("Detail", "Chi tiết"); Cap("RelatedLotNo", "LOT liên quan"); Cap("Zone", "Vùng"); Cap("OnHold", "Data hold");
                 _view.BestFitColumns();
                 _status.Text = t.Rows.Count + " dòng" + (t.Rows.Count >= max ? " (đã chạm giới hạn — thu hẹp bộ lọc để thấy đủ)" : "")
                                + ". Thời gian hiển thị là UTC.";
+            }
+            catch (Exception ex)
+            { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            finally { Cursor = Cursors.Default; }
+        }
+
+        private void Trace(string direction)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_lot.Text))
+                { _status.Text = "Nhập LOT để truy vết."; return; }
+                Cursor = Cursors.WaitCursor;
+                DataTable t = _repo.TraceLot(_site.Text, _lot.Text, _part.Text, direction, 6, 2000);
+                _grid.DataSource = t;
+                _view.PopulateColumns();
+                Cap("Lvl", "Tầng"); Cap("Direction", "Hướng"); Cap("SiteCode", "Site");
+                Cap("FromPartNo", "Mã (từ)"); Cap("FromLotNo", "LOT (từ)"); Cap("ToPartNo", "Mã (đến)"); Cap("ToLotNo", "LOT (đến)");
+                Cap("ProductionOrderId", "Lệnh SX"); Cap("ConsumedQty", "SL tiêu thụ"); Cap("LastAtUtc", "Lần cuối (UTC)");
+                _view.BestFitColumns();
+                _status.Text = t.Rows.Count + " liên kết (" + (direction == "DOWN" ? "xuống thành phẩm" : "lên linh kiện") +
+                               ", tối đa 6 tầng). Bấm \"Tra cứu\" để quay lại lịch sử.";
             }
             catch (Exception ex)
             { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }

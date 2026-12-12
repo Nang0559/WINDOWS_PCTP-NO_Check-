@@ -1575,3 +1575,7 @@ Apply after 281. `MES.FVN_DataRetentionPolicy` (ngưỡng HOT/WARM theo ngày, `
 ### Migration 285 - Unified history search + chỉ mục lịch sử
 
 Apply after 284. `MES.usp_FVN_History_Search` gộp sổ cái `FVN_InventoryTransaction` và `FVN_DeliveryScan` theo Site / mã hàng / LOT / QR / thời gian, trả Zone (HOT/WARM/COLD) và OnHold; luôn có giới hạn thời gian hoặc khóa mạnh, tối đa 5000 dòng. Tạo 4 chỉ mục (`IX_FVN_InvTxn_Site_Time`, `IX_FVN_DeliveryScan_Lot_Time`, `IX_FVN_DeliveryScan_QrHash`, `IX_FVN_DeliveryScan_Time`) khi bảng còn nhỏ. THROW 63730-63739. Rollback: `Rollback/285_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.
+
+### Migration 286 - History: material execution events, genealogy, LOT trace
+
+Apply after 285. `MES.usp_FVN_History_Search` (ALTER, thay thân 285) gộp thêm `MATERIAL_EVENT` (ISSUE/CONSUME/RETURN/SCRAP) và `GENEALOGY` (thành phẩm LOT ← linh kiện LOT), thêm cột `RelatedLotNo`; Data hold theo LOT khớp cả LOT liên quan. `MES.usp_FVN_History_LotTrace` truy vết `DOWN`/`UP` tối đa 10 tầng, 5000 dòng, không vòng lặp. Chỉ mục mới `IX_FVN_MaterialExecEvent_Time`. THROW 63737-63742. Rollback: `Rollback/286_ROLLBACK.sql` (chạy lại phần ALTER của 285 trước). Chưa chạy thử trên SQL Server.

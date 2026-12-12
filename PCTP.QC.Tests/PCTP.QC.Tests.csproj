@@ -87,7 +87,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" Link="267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/284_MES_DataLifecycleControls.sql" Link="284_MES_DataLifecycleControls.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/285_MES_UnifiedHistorySearch.sql" Link="285_MES_UnifiedHistorySearch.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/286_MES_HistoryGenealogyAndLotTrace.sql" Link="286_MES_HistoryGenealogyAndLotTrace.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormUnifiedHistory.cs" Link="FormUnifiedHistory.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/DataLifecycle/DataLifecycleRepository.cs" Link="DataLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormDataLifecycleAdmin.cs" Link="FormDataLifecycleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/274_MES_CustomerOrderPartFulfilmentStatus.sql" Link="274_MES_CustomerOrderPartFulfilmentStatus.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/268_MES_CustomerOrderPartFgReceiveConfirmation.sql" Link="268_MES_CustomerOrderPartFgReceiveConfirmation.sql" CopyToOutputDirectory="PreserveNewest" />

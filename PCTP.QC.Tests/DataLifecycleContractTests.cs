@@ -45,4 +45,17 @@ public sealed class DataLifecycleContractTests
         Assert.Contains("AuthorizationGuard.Demand(FunctionCode, \"VIEW\")", Read("FormUnifiedHistory.source.cs"), StringComparison.Ordinal);
         Assert.Contains("AuthorizationGuard.Demand(FunctionCode, \"EDIT\")", Read("FormDataLifecycleAdmin.source.cs"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void HistoryAddsEventsGenealogyAndBoundedAcyclicLotTrace()
+    {
+        string sql = Read("286_MES_HistoryGenealogyAndLotTrace.sql");
+        Assert.Contains("'MATERIAL_EVENT'", sql, StringComparison.Ordinal);
+        Assert.Contains("'GENEALOGY'", sql, StringComparison.Ordinal);
+        Assert.Contains("e.EventAtUtc>=@FromUtc AND e.EventAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("@MaxDepth>10", sql, StringComparison.Ordinal);
+        Assert.Contains("NOT EXISTS(SELECT 1 FROM #Seen", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_History_LotTrace", Read("FormUnifiedHistory.source.cs") + Read("DataLifecycleRepository.source.cs"), StringComparison.Ordinal);
+    }
 }
