@@ -248,7 +248,8 @@ BEGIN TRY
         (N'fn_FVN_StockPartOfCustomerPart', 'IF'),
         (N'vw_FVN_StockPartCoverage', 'V'),
         (N'fn_FVN_StockPartCandidates', 'IF'),
-        (N'vw_FVN_StockPartVariants', 'V');
+        (N'vw_FVN_StockPartVariants', 'V'),
+        (N'usp_FVN_SalesPartCrossRefOverride_Set', 'P');
 
     DECLARE @ObjectName sysname, @ObjectType char(2), @Definition nvarchar(max), @ObjectId int;
     DECLARE module_cursor CURSOR LOCAL FAST_FORWARD FOR
@@ -272,6 +273,11 @@ BEGIN TRY
                     N'LEFT JOIN IFS.FVN_SalesPartCrossReference AS pr');
                 IF @ObjectType = 'V'
                     SET @Definition = REPLACE(@Definition, N'CREATE VIEW', N'ALTER VIEW');
+                ELSE IF @ObjectType = 'P'
+                BEGIN
+                    SET @Definition = REPLACE(@Definition, N'CREATE PROCEDURE', N'ALTER PROCEDURE');
+                    SET @Definition = REPLACE(@Definition, N'CREATE   PROCEDURE', N'ALTER PROCEDURE');
+                END
                 ELSE
                     SET @Definition = REPLACE(@Definition, N'CREATE FUNCTION', N'ALTER FUNCTION');
                 EXEC sp_executesql @Definition;
