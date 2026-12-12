@@ -107,6 +107,8 @@ DECLARE @TxnBefore bigint = (SELECT COUNT_BIG(*) FROM MES.FVN_InventoryTransacti
 DECLARE @ReqId bigint, @LineId bigint, @Tag nvarchar(40) = CONVERT(nvarchar(40), NEWID()), @Err nvarchar(2048), @ErrNo int;
 DECLARE @Status varchar(20), @RecvStatus varchar(10), @Cnt int, @Diff decimal(19,6), @Fulfil varchar(30), @Qty2 decimal(19,6) = 2;
 DECLARE @Step int = 0;
+DECLARE @KIss nvarchar(160), @KRcv nvarchar(160), @KRet nvarchar(160), @KOver nvarchar(160);
+SELECT @KIss = @Tag + N'|ISS', @KRcv = @Tag + N'|RCV', @KRet = @Tag + N'|RET', @KOver = @Tag + N'|OVR';
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -155,7 +157,7 @@ BEGIN TRY
     /* ---- Step 2: issue @Q ---- */
     SET @Step = 2;
     EXEC MES.usp_FVN_CustomerOrderPartRequest_Issue @RequestId = @ReqId, @MaterialLotId = @Lot, @FromSlotId = @PartSlot,
-         @Quantity = @Q, @IdempotencyKey = @Tag + N'|ISS', @ActorCode = @Actor;
+         @Quantity = @Q, @IdempotencyKey = @KIss, @ActorCode = @Actor;
     SELECT @LineId = IssueLineId FROM MES.FVN_CustomerOrderPartRequestIssueLine WHERE RequestId = @ReqId;
     /*SNAPSHOT*/
     SELECT @PA = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'AVAILABLE' THEN OnHandQty END), 0),
@@ -190,7 +192,7 @@ BEGIN TRY
     /* ---- Step 3: partial receive 2 ---- */
     SET @Step = 3;
     EXEC MES.usp_FVN_CustomerOrderPartIssue_Receive @IssueLineId = @LineId, @ReceivedQty = @Qty2,
-         @IdempotencyKey = @Tag + N'|RCV', @ActorCode = @Actor, @Note = N'smoke';
+         @IdempotencyKey = @KRcv, @ActorCode = @Actor, @Note = N'smoke';
     /*SNAPSHOT*/
     SELECT @PA = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'AVAILABLE' THEN OnHandQty END), 0),
            @PB = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'BLOCKED' THEN OnHandQty END), 0),
@@ -228,7 +230,7 @@ BEGIN TRY
     /* ---- Step 4: replay the same receive key ---- */
     SET @Step = 4;
     EXEC MES.usp_FVN_CustomerOrderPartIssue_Receive @IssueLineId = @LineId, @ReceivedQty = @Qty2,
-         @IdempotencyKey = @Tag + N'|RCV', @ActorCode = @Actor, @Note = N'smoke';
+         @IdempotencyKey = @KRcv, @ActorCode = @Actor, @Note = N'smoke';
     SELECT @FA = ISNULL(SUM(CASE WHEN LocationNo = @FgLoc AND StockState = 'AVAILABLE' THEN OnHandQty END), 0),
            @PB = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'BLOCKED' THEN OnHandQty END), 0)
     FROM MES.FVN_InventoryBalance WHERE SiteCode = @Site AND PartNo = @Part AND MaterialLotId = @Lot;
@@ -239,7 +241,7 @@ BEGIN TRY
     /* ---- Step 5: return the in-transit remainder (1) ---- */
     SET @Step = 5;
     EXEC MES.usp_FVN_CustomerOrderPartIssue_Return @IssueLineId = @LineId, @ReturnedQty = 1,
-         @ReasonCode = 'SHORT', @IdempotencyKey = @Tag + N'|RET', @ActorCode = @Actor, @Note = N'smoke';
+         @ReasonCode = 'SHORT', @IdempotencyKey = @KRet, @ActorCode = @Actor, @Note = N'smoke';
     /*SNAPSHOT*/
     SELECT @PA = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'AVAILABLE' THEN OnHandQty END), 0),
            @PB = ISNULL(SUM(CASE WHEN LocationNo = @PartLoc AND StockState = 'BLOCKED' THEN OnHandQty END), 0),
@@ -277,7 +279,9 @@ BEGIN TRY
        CASE WHEN @Diff = 0 THEN 'PASS' WHEN @B_FA <> 0 THEN 'WARN' ELSE 'FAIL' END);
     IF COL_LENGTH(N'MES.vw_FVN_CustomerOrderPartRequestReconciliation', N'FulfilmentStatus') IS NOT NULL
     BEGIN
-        SELECT @Fulfil = FulfilmentStatus FROM MES.vw_FVN_CustomerOrderPartRequestReconciliation WHERE RequestId = @ReqId;
+        /* Dynamic: the column exists only after migration 274; a plain reference would fail the whole batch if 274 is not applied. */
+        EXEC sys.sp_executesql N'SELECT @f = FulfilmentStatus FROM MES.vw_FVN_CustomerOrderPartRequestReconciliation WHERE RequestId = @r',
+             N'@f varchar(30) OUTPUT, @r bigint', @f = @Fulfil OUTPUT, @r = @ReqId;
         INSERT @Log (Step, CheckName, Expected, Actual, Result) VALUES
           (6, N'FulfilmentStatus (274): da nhan du phan con lai, chua giao', N'AT_FG', ISNULL(@Fulfil, N'(null)'), CASE WHEN @Fulfil = 'AT_FG' THEN 'PASS' ELSE 'WARN' END);
     END;
@@ -286,7 +290,7 @@ BEGIN TRY
     SET @Step = 7;
     BEGIN TRY
         EXEC MES.usp_FVN_CustomerOrderPartIssue_Receive @IssueLineId = @LineId, @ReceivedQty = 1,
-             @IdempotencyKey = N'SMOKE|OVER|' + @Tag, @ActorCode = @Actor;
+             @IdempotencyKey = @KOver, @ActorCode = @Actor;
         INSERT @Log (Step, CheckName, Expected, Actual, Result) VALUES (7, N'Nhan vuot phai bi tu choi', N'loi 62814', N'khong loi', 'FAIL');
     END TRY
     BEGIN CATCH
