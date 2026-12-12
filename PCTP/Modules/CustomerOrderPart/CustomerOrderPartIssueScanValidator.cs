@@ -68,7 +68,11 @@ namespace PCTP.Modules.CustomerOrderPart
                 return Fail(lotNo, scanKey, "Request đã đủ số lượng (kể cả các tem đang chờ xác nhận).");
 
             decimal available = Dec(stock, "AvailableQty");
-            decimal plan = Math.Min(remaining, available);
+            // Kho chiếu slot theo số nguyên (migration 270/275): chỉ xuất phần nguyên, phần lẻ ở lại PART.
+            decimal plan = Math.Floor(Math.Min(remaining, available));
+            if (plan <= 0M)
+                return Fail(lotNo, scanKey, "Chỉ còn phần lẻ (khả dụng " + available.ToString("N3") + ", còn phải xuất " + remaining.ToString("N3")
+                    + "); kho xuất theo số nguyên nên không xuất được tem này.");
             var result = new CorqScanResult
             {
                 Status = CorqScanStatus.Ok, ScanKey = scanKey, LotNo = lotNo, PartNo = partNo,

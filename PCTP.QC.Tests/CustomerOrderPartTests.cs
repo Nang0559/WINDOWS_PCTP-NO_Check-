@@ -54,6 +54,18 @@ public sealed class CustomerOrderPartIssueScanValidatorTests
         var r = Run("L1", Lot(available: 100m), remaining: 60m, queued: 10m);
         Assert.Equal(CorqScanStatus.Warn, r.Status); Assert.Equal(50m, r.PlanQty);
     }
+
+    [Fact] public void FractionalAvailableIsFlooredToWholeUnits()
+    {
+        var r = Run("L1", Lot(available: 40.5m), remaining: 60m);
+        Assert.Equal(CorqScanStatus.Warn, r.Status); Assert.Equal(40m, r.PlanQty);
+    }
+
+    [Fact] public void OnlyFractionalLeftIsRejected()
+    {
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(available: 0.5m), remaining: 60m).Status);
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(available: 40m), remaining: 0.5m).Status);
+    }
 }
 
 public sealed class CustomerOrderPartIfsOutboxWorkerTests
