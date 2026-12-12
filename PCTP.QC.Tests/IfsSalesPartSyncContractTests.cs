@@ -100,5 +100,14 @@ namespace PCTP.QC.Tests
             Assert.Contains("THROW 59356", sql);
             Assert.DoesNotContain("ISNULL(pr.ConvFactor", sql);
         }
+
+        [Fact]
+        public void Migration280_CoreApplyKeyIncludesCustomerPartNo()
+        {
+            string sql = Read("280_IfsApplySyncBatchAliasKey.sql");
+            Assert.Contains("IFS.usp_ApplySyncBatch", sql);
+            Assert.Contains("$.CUSTOMER_PART_NO", sql);
+            Assert.Contains("VALUES ('280'", sql);
+        }
     }
 }

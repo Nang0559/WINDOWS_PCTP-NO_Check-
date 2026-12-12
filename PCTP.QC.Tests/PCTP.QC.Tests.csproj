@@ -578,6 +578,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/277_MES_IFS_SalesPartCrossRefAliases.sql" Link="277_IfsSalesPartCrossRefAliases.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/278_MES_IFS_CrossRefAliasRemainingConsumers.sql" Link="278_IfsCrossRefAliasConsumers.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/279_MES_IFS_AliasOverrideConversionFactor.sql" Link="279_IfsAliasOverrideConversion.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/280_MES_IFS_ApplySyncBatchAliasKey.sql" Link="280_IfsApplySyncBatchAliasKey.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Infrastructure/Sql/QcSqlOverride.cs" Link="Sut/QcSqlOverride.cs" />
     <Compile Include="../PCTP/Shared/Helpers/QRCodeParser.cs" Link="Sut/QRCodeParser.cs" />
     <Compile Include="../PCTP/Shared/Helpers/DateText.cs" Link="Sut/DateText.cs" />
