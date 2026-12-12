@@ -11,6 +11,8 @@ namespace PCTP.Modules.CustomerOrderPart
         public const string QueueFn = "MES.CORQ_QUEUE";
         public const string IssueFn = "MES.CORQ_ISSUE";
         public const string OutboxFn = "MES.CORQ_IFS_OUTBOX";
+        public const string ReceiveFn = "MES.CORQ_RECEIVE";
+        public const string ReturnFn = "MES.CORQ_RETURN";
 
         private readonly CustomerOrderPartRepository _repo;
         public CustomerOrderPartService() : this(new CustomerOrderPartRepository()) { }
@@ -43,6 +45,18 @@ namespace PCTP.Modules.CustomerOrderPart
         {
             Act(IssueFn, "CONFIRM", site);
             return _repo.Issue(requestId, lotId, fromSlotId, qty, key, AuthorizationGuard.ActorCode);
+        }
+
+        public DataTable ListReceiveWorklist(string site) { View(ReceiveFn, site); return _repo.ListReceiveWorklist(site); }
+        public DataTable Receive(string site, long issueLineId, decimal qty, string key, string note)
+        {
+            Act(ReceiveFn, "CONFIRM", site);
+            return _repo.Receive(issueLineId, qty, key, AuthorizationGuard.ActorCode, note);
+        }
+        public DataTable Return(string site, long issueLineId, decimal qty, string reason, string key, string note)
+        {
+            Act(ReturnFn, "CONFIRM", site);
+            return _repo.Return(issueLineId, qty, reason, key, AuthorizationGuard.ActorCode, note);
         }
 
         public DataTable ListOutbox(string site, string status) { View(OutboxFn, site); return _repo.ListOutbox(site, status); }

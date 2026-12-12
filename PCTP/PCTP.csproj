@@ -418,6 +418,9 @@
     <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartIssue.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartReceive.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_QuanLyDonUpload.cs">
       <SubType>Form</SubType>
     </Compile>

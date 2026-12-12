@@ -169,6 +169,55 @@ ORDER BY CASE la.AreaCode WHEN 'PART' THEN 0 ELSE 1 END,b.LocationNo;", cn))
             }
         }
 
+        /// <summary>Dòng xuất PART → FG chưa được kho FG nhận xong và chưa trả hết (migration 268/269).</summary>
+        public DataTable ListReceiveWorklist(string site)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand(@"
+SELECT IssueLineId, RequestId, RequestNo, RequestStatus, CustomerNo, OrderNo, CustomerPartNo, StockPartNo,
+       MaterialLotId, LotNo, FgSlotId, FgLocationNo, PartSlotId, IssuedQty, ReturnedQty, ReceivedQty,
+       OutstandingQty, ReceiveStatus, IssuedBy, IssuedAtUtc
+FROM MES.vw_FVN_CustomerOrderPartReceiveWorklist
+WHERE SiteCode=@SiteCode
+ORDER BY IssuedAtUtc, IssueLineId;", cn))
+            {
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                return Fill(cmd);
+            }
+        }
+
+        public DataTable Receive(long issueLineId, decimal qty, string key, string actor, string note)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerOrderPartIssue_Receive", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure; cmd.CommandTimeout = 90;
+                cmd.Parameters.Add("@IssueLineId", SqlDbType.BigInt).Value = issueLineId;
+                var p = cmd.Parameters.Add("@ReceivedQty", SqlDbType.Decimal); p.Precision = 19; p.Scale = 6; p.Value = qty;
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 160).Value = key;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 200).Value = Db(note);
+                return Fill(cmd);
+            }
+        }
+
+        /// <summary>Trả phần CHƯA NHẬN từ slot FG (BLOCKED) về slot PART và mở lại request (migration 269).</summary>
+        public DataTable Return(long issueLineId, decimal qty, string reason, string key, string actor, string note)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerOrderPartIssue_Return", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure; cmd.CommandTimeout = 90;
+                cmd.Parameters.Add("@IssueLineId", SqlDbType.BigInt).Value = issueLineId;
+                var p = cmd.Parameters.Add("@ReturnedQty", SqlDbType.Decimal); p.Precision = 19; p.Scale = 6; p.Value = qty;
+                cmd.Parameters.Add("@ReasonCode", SqlDbType.VarChar, 20).Value = reason;
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 160).Value = key;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                cmd.Parameters.Add("@Note", SqlDbType.NVarChar, 200).Value = Db(note);
+                return Fill(cmd);
+            }
+        }
+
         public DataTable ListOutbox(string site, string status)
         {
             using (var cn = new SqlConnection(_cs))

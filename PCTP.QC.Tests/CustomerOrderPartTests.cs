@@ -196,3 +196,69 @@ public sealed class CustomerOrderPartMigration268ContractTests
         Assert.Contains("AS InTransitQty", Sql);
     }
 }
+
+public sealed class CustomerOrderPartMigration269ContractTests
+{
+    private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+    private static string Sql => Read("269_MES_CustomerOrderPartFgReturnAndReopen.sql");
+
+    [Fact] public void ReturnMovesBlockedFgStockBackToAvailablePartSlot()
+    {
+        Assert.Contains("@FromSlotId=@FgSlot,@ToSlotId=@PartSlot", Sql);
+        Assert.Contains("@FromStockState='BLOCKED',@ToStockState='AVAILABLE'", Sql);
+        Assert.Contains("'CORQ_FG_RETURN'", Sql);
+    }
+
+    [Fact] public void OnlyTheUnreceivedQuantityCanBeReturned()
+    {
+        Assert.Contains("IF @ReturnedQty>@Qty-@Recv-@Ret", Sql);
+        Assert.Contains("ReceivedQty+ReturnedQty<=Quantity", Sql);
+    }
+
+    [Fact] public void ReturnReplayIsAnsweredBeforeTheQuantityChecks()
+    {
+        int replay = Sql.IndexOf("WHERE IdempotencyKey=@IdempotencyKey;", StringComparison.Ordinal);
+        int check = Sql.IndexOf("62916", StringComparison.Ordinal);
+        Assert.True(replay > 0 && check > replay);
+    }
+
+    [Fact] public void RequestIsReopenedFromTheNetIssuedQuantity()
+    {
+        Assert.Contains("SUM(Quantity-ReturnedQty)", Sql);
+        Assert.Contains("WHEN @Net>0 THEN 'PARTIAL' ELSE 'REQUESTED'", Sql);
+    }
+
+    [Fact] public void IssueCancelAndQueueCountNetQuantity()
+    {
+        Assert.Contains("ISNULL(SUM(Quantity-ReturnedQty),0)", Sql);
+        Assert.Contains("SUM(l.Quantity-l.ReturnedQty) AS IssuedQty", Sql);
+        Assert.Contains("@Qty=Quantity-ReturnedQty,@Recv=ReceivedQty", Sql);
+    }
+
+    [Fact] public void ReturnEventsNeverCountAsIssuedInTheDeliveryView()
+    {
+        Assert.Contains("o.IssueLineId=l.IssueLineId AND o.Direction='ISSUE'", Sql);
+        Assert.Contains("'RETURN'", Sql);
+    }
+
+    [Fact] public void ReturnPermissionIsSeededAndTheWorklistHidesFinishedLines()
+    {
+        Assert.Contains("MES.CORQ_RETURN", Sql);
+        Assert.Contains("l.ReceiveStatus NOT IN('RECEIVED','RETURNED')", Sql);
+    }
+
+    [Fact] public void ReceiveScreenUsesTheReceiveAndReturnProceduresWithStableKeys()
+    {
+        string form = Read("FormCustomerOrderPartReceive.source.txt");
+        string svc = Read("CustomerOrderPartService.source.txt");
+        string repo = Read("CustomerOrderPartRepository.source.txt");
+        Assert.Contains("XÁC NHẬN NHẬN", form);
+        Assert.Contains("TRẢ VỀ PART", form);
+        Assert.Contains("KeyFor(", form);
+        Assert.Contains("ReceiveFn = \"MES.CORQ_RECEIVE\"", svc);
+        Assert.Contains("ReturnFn = \"MES.CORQ_RETURN\"", svc);
+        Assert.Contains("MES.usp_FVN_CustomerOrderPartIssue_Receive", repo);
+        Assert.Contains("MES.usp_FVN_CustomerOrderPartIssue_Return", repo);
+        Assert.Contains("MES.vw_FVN_CustomerOrderPartReceiveWorklist", repo);
+    }
+}

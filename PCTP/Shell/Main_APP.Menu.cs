@@ -184,6 +184,7 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
             _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitPacking", "Đóng gói LOT / phát hành QR thùng", OpenHandlingUnitPacking));
+            _menuThanhPham.Elements.Add(CreateMenuItem("menuCorqReceive", "Nhận hàng PART → FG theo đơn khách", OpenCorqReceive));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
             _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
 
@@ -1271,6 +1272,12 @@ namespace PCTP
         {
             OpenFromMenu(() => FormWindowManager.ShowSingle(this,
                 () => new PCTP.Modules.CustomerOrderPart.FormCustomerOrderPartQueue()), "Yêu cầu xuất PART theo đơn khách (CORQ)");
+        }
+
+        private void OpenCorqReceive(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Modules.CustomerOrderPart.FormCustomerOrderPartReceive()), "Nhận hàng PART → FG theo đơn khách");
         }
 
         /// <summary>Mở danh sách CORQ; người dùng chọn request rồi bấm "Quét xuất PART → FG" (màn quét luôn gắn với một request).</summary>
