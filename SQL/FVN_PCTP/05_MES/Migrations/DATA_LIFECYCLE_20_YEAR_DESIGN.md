@@ -188,3 +188,63 @@ From the schema migrations reviewed at the baseline commit:
 - The migration package README still advertises SQL Server 2016 RTM as the minimum baseline. The optional partition feature therefore requires an explicit post-upgrade verification gate; it must not silently change the supported baseline for all existing deployments.
 
 No row counts, growth rates, live query plans, FK audit results or partition suitability can be asserted from source code alone.
+
+
+## 12. Live schema audit findings — 2026-12-12
+
+**Evidence:** read-only execution of `DataLifecycle_SchemaAudit.sql` against `FVN_PCTP`; results supplied for review. These are a point-in-time snapshot, not a growth baseline.
+
+### 12.1 Engine and storage facts
+
+- Engine: SQL Server `13.0.1742.0`, ProductLevel `RTM`, Standard Edition (64-bit), compatibility 130.
+- Recovery model `FULL`; page verification `CHECKSUM`; READ_COMMITTED_SNAPSHOT is OFF; auto-create and auto-update statistics are ON; async auto-update is OFF.
+- Only one ROWS file was reported, in `PRIMARY` (about 520 MB), plus one log file (about 264 MB). No `FG_MES_HOT`, `FG_MES_ARCHIVE`, partition scheme or partition function was reported.
+- The index-placement/partition inventory reports the user table indexes on `PRIMARY`; the table/index inventory shows one current partition per clustered heap/index. No table is currently partitioned.
+
+**Decision:** do not author production partition DDL against this SQL Server 2016 RTM Standard instance. First complete the side-by-side SQL Server 2022 Standard upgrade evaluation already described in section 2. Keep compatibility 130 during initial validation. Filegroup provisioning remains a DBA deployment task after storage capacity, disk layout, backup/restore and monitoring have been approved.
+
+### 12.2 Observed data volumes
+
+The largest object is `IFS.FVN_SyncStageRow` at approximately 78,328 rows / 301.89 MB reserved. It is followed by IFS reference snapshots such as `FVN_InventoryPart` (3,779 rows / 30.71 MB), `FVN_BomComponent` (6,216 / 29.83 MB), `FVN_PartCatalog` (4,914 / 19.63 MB) and `FVN_SalesPart` (2,065 / 13.02 MB).
+
+Core MES counts are currently small: `FVN_InventoryTransaction` 49 rows, `FVN_InventoryBalance` 14, `FVN_MaterialLot` 635, `FVN_MaterialExecutionEvent` 0, `FVN_DeliverySession` 49, `FVN_DeliverySessionLine` 448, `FVN_DeliveryScan` 0, `FVN_DeliveryAllocation` 0 and `FVN_FinishedLotGenealogy` 0. These values are not evidence that the system will remain small; they show that there is not yet a production-scale volume baseline from which to select monthly or quarterly partitions.
+
+### 12.3 Confirmed date columns and semantic candidates
+
+- `MES.FVN_InventoryTransaction.TransactionAtUtc` is `datetime2(7)`, NOT NULL; `CreatedAtUtc` is also NOT NULL. Use `TransactionAtUtc` as the business-time candidate, not the row creation timestamp.
+- `MES.FVN_MaterialExecutionEvent.EventAtUtc` is `datetime2(7)`, NOT NULL; `CreatedAtUtc` is also NOT NULL. It is a valid event-time candidate but the table currently has no rows.
+- `MES.FVN_DeliveryScan.ScannedAtUtc` is the scan-time candidate. `MES.FVN_DeliveryAllocation` has `CreatedAtUtc` and `PostedAtUtc`; its business lifecycle and nullability must be validated before choosing a partition key.
+- `MES.FVN_DeliverySession` has `SessionDate`, `CreatedAtUtc` and `ClosedAtUtc`; `DeliverySessionLine` has `DueAt` and `CreatedAtUtc`. Session/line tables are workflow roots, not first-wave archive candidates.
+- `dbo.FVN_StockHistory.Date` and `dbo.FVN_InspectionLog.CheckedAt` exist, but both tables currently report zero rows. Confirm their continued business ownership and whether any application writes still target them before lifecycle design.
+- `IFS.FVN_SyncStageRow.StagedAtUtc` and `IFS.FVN_SyncBatch.StartedAtUtc/CompletedAtUtc` support a separate staging lifecycle.
+
+The catalog audit establishes column types/nullability but not data quality, date distribution, backfill completeness or application query usage. A separate read-only profiling step is required before any key is accepted for partitioning.
+
+### 12.4 FK and index constraints confirmed by catalog
+
+- `MES.FVN_InventoryTransaction` has clustered PK `InventoryTransactionId`, unique `IdempotencyKey`, LOT timeline index beginning `SiteCode, PartNo, MaterialLotId, TransactionAtUtc, InventoryTransactionId`, and a reference lookup index. It also has a self-FK for `ReversalOfTransactionId`.
+- Inbound references include material execution events, material receipt lines, production operation executions (input and output), operation transfers, stocktake events/lines, component voucher postings, delivery allocations and handling-unit material events.
+- `MES.FVN_MaterialExecutionEvent` has a unique transaction key and inbound references from component NG return details, finished-lot genealogy and handling-unit material events.
+- `MES.FVN_DeliveryScan` is referenced by delivery allocations and handling-unit delivery claims; it itself references session, session line and MaterialLot. Delivery allocation references the scan, session/line, MaterialLot and inventory transaction.
+- `MES.FVN_MaterialLot` is referenced by inventory balance/transactions, delivery scans/allocations, handling units, genealogy, production LOT registration and other evidence. It must remain a stable identity/master table.
+
+**Decision:** no partitioning of `FVN_InventoryTransaction`, `FVN_MaterialExecutionEvent`, `FVN_DeliveryScan` or `FVN_DeliveryAllocation` until a dependency-aware design proves all PK/unique/FK contracts and application lookup paths remain valid. Do not disable or drop FKs to enable partitioning.
+
+### 12.5 Existing objects and migration ledger
+
+- The audit reports `MES.FVN_LegacyObjectArchive` and `MES.FVN_LegacyRetireAck` already exist. Reuse/assess these for legacy retirement evidence; do not create parallel legacy archive/acknowledgement tables.
+- No exact `FVN_DataRetentionPolicy`, `FVN_ArchiveRun`, `FVN_DataHold` or fiscal-period table was present in the supplied object inventory. This is not proof that no differently named equivalent exists; search migrations and application code before creating lifecycle controls.
+- The ledger is `MES.FVN_SchemaMigration`; it reports through migration `276` in the supplied snapshot. The audit itself completed read-only. The migration ledger's existence does not imply that a lifecycle migration has been applied.
+
+### 12.6 Revised implementation order
+
+1. **No DDL yet:** preserve this audit as the baseline snapshot.
+2. Add a read-only data profile for candidate timestamps: NULL counts, min/max, yearly/monthly distribution, future/outlier dates, duplicate/idempotency checks and row counts by Site. Include IFS stage rows by batch state and age.
+3. Measure workload and growth over a representative operating period; identify whether stage data can be regenerated and set a class-specific retention period approved by IFS/MES owners.
+4. Evaluate SQL Server 2022 Standard side-by-side and test restore, application, provider, jobs, IFS integration and compatibility 130.
+5. Provision HOT/ARCHIVE filegroups only after storage and backup design approval. Start with filegroup placement for new eligible objects; do not rebuild the ledger just to claim partitioning.
+6. Prototype partitioning on a restored copy. Inventory every FK and unique index, test transaction posting/reversal, FIFO, LOT trace, delivery scan/allocation and historical query paths. If safe partition alignment requires changing stable identifiers or removing business FKs, reject that partition design.
+7. Introduce fiscal close and retention/hold controls only after confirming there are no equivalent objects or workflows.
+8. Implement archive and purge as separate, auditable, resumable operations. No business-row purge is part of the first lifecycle migration.
+
+**Current gate:** schema audit reviewed; growth/workload profiling and engine-upgrade evaluation remain open. No production migration is authorized by this document.
