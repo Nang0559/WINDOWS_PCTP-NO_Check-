@@ -141,6 +141,8 @@ ORDER BY s.name,t.name,i.index_id;
 
 -------------------------------------------------------------------------------
 -- 5. Current partitioning state (including nonpartitioned tables).
+-- The filegroup join handles ordinary filegroup-backed indexes as well as
+-- partition-scheme-backed indexes.
 -------------------------------------------------------------------------------
 SELECT
     s.name AS SchemaName,t.name AS TableName,i.name AS IndexName,
@@ -153,9 +155,10 @@ FROM sys.tables t
 JOIN sys.schemas s ON s.schema_id=t.schema_id
 JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id IN(0,1)
 JOIN sys.partitions p ON p.object_id=i.object_id AND p.index_id=i.index_id
-JOIN sys.destination_data_spaces dds
+LEFT JOIN sys.destination_data_spaces dds
   ON dds.partition_scheme_id=i.data_space_id AND dds.destination_id=p.partition_number
-JOIN sys.filegroups fg ON fg.data_space_id=dds.data_space_id
+LEFT JOIN sys.filegroups fg
+  ON fg.data_space_id=CASE WHEN dds.data_space_id IS NULL THEN i.data_space_id ELSE dds.data_space_id END
 LEFT JOIN sys.partition_schemes ps ON ps.data_space_id=i.data_space_id
 LEFT JOIN sys.partition_functions pf ON pf.function_id=ps.function_id
 WHERE t.is_ms_shipped=0
