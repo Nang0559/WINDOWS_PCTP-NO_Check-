@@ -1,6 +1,7 @@
 using System;
 using PCTP.Infrastructure.Security;
 using System.Data;
+using System.Data.SqlClient;
 
 namespace PCTP.Modules.MesPlanning
 {
@@ -51,10 +52,25 @@ namespace PCTP.Modules.MesPlanning
                 throw new InvalidOperationException("Chỉ được tạo lệnh sản xuất từ dòng kế hoạch đã chuyển FIRM.");
             decimal? outstanding = _repository.GetPlanLineOutstandingComponentQty(planLineId);
             if (!outstanding.HasValue)
-                throw new InvalidOperationException("Kế hoạch chưa có yêu cầu linh kiện được sinh từ BOM.");
-            if (outstanding.Value > 0m)
-                throw new InvalidOperationException("Chưa thể tạo lệnh: còn thiếu " + outstanding.Value.ToString("N3") + " đơn vị linh kiện theo yêu cầu cấp phát.");
+                throw new InvalidOperationException("Kế hoạch chưa có nhu cầu linh kiện được sinh từ BOM.");
+
+            // FIRM creates Demand only. Request creation is deliberately gated by production review.
+
             return _repository.CreateOrder(planLineId, orderNo.Trim(), actor.Trim());
+        }
+
+        public DataTable OpenComponentDemandReviewForOrder(long orderId, string note)
+        {
+            if (orderId <= 0) throw new ArgumentException("ProductionOrderId không hợp lệ.");
+            string site = _repository.GetOrderSiteCode(orderId);
+            string department = _repository.GetOrderDepartmentCode(orderId);
+            DemandProductionScope("CREATE", site, department);
+            long planLineId = _repository.GetOrderPlanLineId(orderId);
+            if (planLineId <= 0)
+                throw new InvalidOperationException("Lệnh sản xuất chưa liên kết với dòng kế hoạch FIRM.");
+            var requests = MesComponentRequestComposition.Create();
+            return requests.OpenReview(site, planLineId, null,
+                string.IsNullOrWhiteSpace(note) ? "Điều hành sản xuất rà soát nhu cầu linh kiện." : note.Trim());
         }
 
         public DataTable CreateLot(long orderId, DateTime producedAtUtc, decimal goodQty,
@@ -82,31 +98,69 @@ namespace PCTP.Modules.MesPlanning
                 goodQty, ngQty, inputSlotId, outputSlotId, actor.Trim(), Guid.NewGuid().ToString("N"));
         }
 
+        public DataTable GetLatestFinalOutputExecution(long productionLotId)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.GetLatestFinalOutputExecution(productionLotId);
+        }
+
+        public DataTable GetOutputCustomerCandidates(long productionLotId)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.GetOutputCustomerCandidates(productionLotId);
+        }
+
+        public DataTable GetOutputDestinationCandidates(long productionLotId, string customerNo, string catalogNo)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.GetOutputDestinationCandidates(productionLotId,
+                string.IsNullOrWhiteSpace(customerNo) ? null : customerNo.Trim(),
+                string.IsNullOrWhiteSpace(catalogNo) ? null : catalogNo.Trim());
+        }
+
+        public DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey)
+        {
+            actor = AuthorizationGuard.ActorCode;
+            if (operationExecutionId <= 0) throw new ArgumentException("OperationExecutionId không hợp lệ.");
+            if (string.IsNullOrWhiteSpace(linesJson)) throw new ArgumentException("Danh sách phân chia OK là bắt buộc.");
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 180)
+                throw new ArgumentException("IdempotencyKey phân chia không hợp lệ.");
+            long lotId = _repository.GetExecutionLotId(operationExecutionId);
+            DemandProductionScope("CONFIRM", _repository.GetLotSiteCode(lotId), _repository.GetLotDepartmentCode(lotId));
+            return _repository.SaveOutputDistribution(operationExecutionId, linesJson, actor.Trim(), idempotencyKey.Trim());
+        }
+
         public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor)
+        {
+            return ConsumeMaterialByQr(orderMaterialId, productionLotId, qrRawValue, fromSlotId,
+                quantity, actor, Guid.NewGuid().ToString("N"));
+        }
+
+        public DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
+            int fromSlotId, decimal quantity, string actor, string idempotencyKey)
         {
             actor = AuthorizationGuard.ActorCode;
             DemandProductionScope("CONFIRM", _repository.GetLotSiteCode(productionLotId), _repository.GetLotDepartmentCode(productionLotId));
             string qr = (qrRawValue ?? string.Empty).Trim();
             if (orderMaterialId <= 0 || productionLotId <= 0 || fromSlotId <= 0 || quantity <= 0 ||
                 string.IsNullOrWhiteSpace(actor))
-                throw new ArgumentException("Thông tin tiêu hao LOT linh kiện không hợp lệ.");
-            if (!qr.StartsWith("FVN1|", StringComparison.OrdinalIgnoreCase) || qr.Length <= 5 || qr.Length > 125)
-                throw new ArgumentException("QR linh kiện phải có định dạng FVN1|LOT và LOT không vượt quá 120 ký tự.");
+                throw new ArgumentException("Thông tin tiêu hao thùng linh kiện không hợp lệ.");
+            if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
+                throw new ArgumentException("Sản xuất phải quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + ") để ghi nhận tiêu hao theo từng thùng.");
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 180)
+                throw new ArgumentException("IdempotencyKey tiêu hao không hợp lệ.");
             return _repository.ConsumeMaterialByQr(orderMaterialId, productionLotId, qr,
-                fromSlotId, quantity, actor.Trim(), Guid.NewGuid().ToString("N"));
+                fromSlotId, quantity, actor.Trim(), idempotencyKey.Trim());
         }
 
         public DataTable ConsumeMaterial(long orderMaterialId, long productionLotId, long materialLotId,
             int fromSlotId, decimal quantity, string actor)
         {
-            actor = AuthorizationGuard.ActorCode;
-            DemandProductionScope("CONFIRM", _repository.GetLotSiteCode(productionLotId), _repository.GetLotDepartmentCode(productionLotId));
-            if (orderMaterialId <= 0 || productionLotId <= 0 || materialLotId <= 0 ||
-                fromSlotId <= 0 || quantity <= 0 || string.IsNullOrWhiteSpace(actor))
-                throw new ArgumentException("Thông tin tiêu hao LOT linh kiện không hợp lệ.");
-            return _repository.ConsumeMaterial(orderMaterialId, productionLotId, materialLotId,
-                fromSlotId, quantity, actor.Trim(), Guid.NewGuid().ToString("N"));
+            throw new InvalidOperationException("Đã khóa tiêu hao theo LOT rời. Sản xuất phải quét QR thùng FVN-HU để ghi nhận chính xác tồn từng thùng.");
         }
         public DataTable PrepareLabels(long productionLotId, string operationNo, int targetQty, string actor)
         {

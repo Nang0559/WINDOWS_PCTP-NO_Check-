@@ -36,6 +36,16 @@ namespace PCTP.Shared.MesControls
             Controls.Add(Grid);
         }
 
+        /// <summary>
+        /// True khi con trỏ đang nằm trên một dòng dữ liệu (RowHandle &gt;= 0). Dùng trong handler DoubleClick để header,
+        /// dòng lọc tự động, cột indicator, mép cột (auto-fit) và vùng trống không kích hoạt thao tác mở màn khác.
+        /// </summary>
+        public bool IsOverDataRow()
+        {
+            var hit = View.CalcHitInfo(Grid.PointToClient(Control.MousePosition));
+            return hit != null && hit.InRow && hit.RowHandle >= 0;
+        }
+
         public void Bind(object dataSource)
         {
             Grid.DataSource = dataSource;

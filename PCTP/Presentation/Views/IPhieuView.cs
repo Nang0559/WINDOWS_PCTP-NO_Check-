@@ -29,7 +29,7 @@ namespace PCTP.Presentation.Views
         void BindLechIFS(DataTable dt);
         void SwitchToPhieuView();
         void SwitchToPhieuDBView();
-        void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop = false, bool showHangThieuCaNgay = true);
+        void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop = false, bool showHangThieuCaNgay = true, bool showOpenSession = true);
         void SetDate(DateTime date);
         void SetTab(int addNM);
         bool SelectGioXuatByConcreteHour(string gioGiao);

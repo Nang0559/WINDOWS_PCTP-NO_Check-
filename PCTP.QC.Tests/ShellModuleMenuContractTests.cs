@@ -7,7 +7,7 @@ using Xunit;
 namespace PCTP.QC.Tests;
 
 /// <summary>
-/// Source-level guards for the module-based shell menu: six standard groups in business order, a function-flow item at
+/// Source-level guards for the module-based shell menu: seven standard groups in business order (stocktake is its own factory-wide module), a function-flow item at
 /// the top of every group, every flow step pointing at a real menu item, and the quick menu search switched on.
 /// </summary>
 public sealed class ShellModuleMenuContractTests
@@ -16,7 +16,7 @@ public sealed class ShellModuleMenuContractTests
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Fact]
-    public void Top_level_groups_follow_the_six_standard_modules_in_order()
+    public void Top_level_groups_follow_the_seven_standard_modules_in_order()
     {
         string menu = Read("Main_APP.Menu.source.cs");
         int build = menu.IndexOf("private void BuildStandardMenus()", StringComparison.Ordinal);
@@ -25,13 +25,14 @@ public sealed class ShellModuleMenuContractTests
         // groups are detached first, then re-attached: an element can only belong to one group
         Assert.True(clear > build && clear < menu.IndexOf("_menuLinhKien = new", build, StringComparison.Ordinal));
         Assert.True(firstAdd > clear);
-        string block = menu.Substring(firstAdd, 900);
+        string block = menu.Substring(firstAdd, 1200);
         var order = new[]
         {
             "mainAccordionGroup.Elements.Add(_menuLinhKien)",
             "mainAccordionGroup.Elements.Add(_menuSanXuat)",
             "mainAccordionGroup.Elements.Add(_menuThanhPham)",
             "mainAccordionGroup.Elements.Add(accordionControlElement22)",
+            "mainAccordionGroup.Elements.Add(_menuKiemKe)",
             "mainAccordionGroup.Elements.Add(_menuIfsMap)",
             "mainAccordionGroup.Elements.Add(_menuQuanTri)"
         }.Select(x => block.IndexOf(x, StringComparison.Ordinal)).ToArray();
@@ -44,6 +45,7 @@ public sealed class ShellModuleMenuContractTests
 
     [Theory]
     [InlineData("menuLinhKien", "_menuLinhKien", "LinhKien")]
+    [InlineData("menuKiemKe", "_menuKiemKe", "KiemKe")]
     [InlineData("menuSanXuat", "_menuSanXuat", "SanXuat")]
     [InlineData("menuThanhPham", "_menuThanhPham", "ThanhPham")]
     [InlineData("menuIfsMap", "_menuIfsMap", "Master")]
@@ -60,16 +62,54 @@ public sealed class ShellModuleMenuContractTests
     }
 
     [Fact]
+    public void Stocktake_is_a_factory_wide_module_not_part_of_the_component_group()
+    {
+        string shell = Read("Main_APP.source.cs");
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        foreach (var item in new[] { "menuMesStocktake", "menuMesStocktakeFlow", "menuMesStocktakeFlowConsole" })
+        {
+            Assert.Matches("AddMesMenuItem\\(_menuKiemKe[^\\n]*\"" + item + "\"", shell);
+            Assert.DoesNotMatch("AddMesMenuItem\\(_menuLinhKien[^\\n]*\"" + item + "\"", shell);
+        }
+
+        int linhKien = catalog.IndexOf("[LinhKien] = new", StringComparison.Ordinal);
+        int sanXuat = catalog.IndexOf("[SanXuat] = new", StringComparison.Ordinal);
+        int kiemKe = catalog.IndexOf("[KiemKe] = new", StringComparison.Ordinal);
+        int master = catalog.IndexOf("[Master] = new", StringComparison.Ordinal);
+        Assert.True(linhKien >= 0 && sanXuat > linhKien && kiemKe > sanXuat && master > kiemKe);
+        Assert.DoesNotContain("menuMesStocktake", catalog.Substring(linhKien, sanXuat - linhKien));
+        Assert.Contains("menuMesStocktake\"", catalog.Substring(kiemKe, master - kiemKe));
+    }
+
+    [Fact]
     public void Delivery_group_has_the_flow_item_and_a_configuration_subgroup()
     {
         string menu = Read("Main_APP.Menu.source.cs");
         Assert.Contains("accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang))", menu);
         Assert.Contains("Name = \"menuGiaoCauHinh\"", menu);
-        // machine / time / label / FIFO configuration moved out of the old tools group into delivery
+        // machine / time / label configuration moved out of the old tools group into delivery
         foreach (var element in new[] { "accordionControlElement24", "accordionControlElement21", "accordionControlElement19",
-                                        "accordionControlElement38", "accordionControlElement29" })
+                                        "accordionControlElement29" })
             Assert.Contains("_menuGiaoCauHinh.Elements.Add(" + element + ")", menu);
         Assert.Contains("\"menuLabelCenter\"", menu.Substring(menu.IndexOf("_menuGiaoCauHinh.Elements.Add(accordionControlElement19)", StringComparison.Ordinal), 400));
+    }
+
+    [Fact]
+    public void Fifo_configuration_is_a_system_wide_screen_with_per_action_permissions()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.Contains("_menuQuanTri.Elements.Add(accordionControlElement38)", menu);
+        Assert.DoesNotContain("_menuGiaoCauHinh.Elements.Add(accordionControlElement38)", menu);
+        Assert.Contains("[\"accordionControlElement38\"] = \"SYSTEM.FIFO_CONFIG\"", menu);
+
+        string catalog = Read("ModuleFlowCatalog.source.cs");
+        int system = catalog.IndexOf("[HeThong] = new", StringComparison.Ordinal);
+        Assert.True(catalog.IndexOf("accordionControlElement38", StringComparison.Ordinal) > system);
+
+        string repo = Read("FifoPolicyRepository.source.cs");
+        Assert.Contains("Demand(isNew ? \"CREATE\" : \"EDIT\")", repo);
+        Assert.Contains("Demand(\"DELETE\")", repo);
+        Assert.Contains("AuthorizationGuard.DemandActionAndScope(FunctionCode, action, \"SITE\"", repo);
     }
 
     [Fact]
@@ -84,7 +124,13 @@ public sealed class ShellModuleMenuContractTests
 
         foreach (var step in steps)
         {
+            // Màn hình UI sản xuất (migration 066): tên mục dựng động "menuUiScreen_" + mã, gắn vào nhóm Sản xuất.
+            bool dynamicProductionScreen =
+                step.StartsWith(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix, StringComparison.Ordinal) &&
+                PCTP.Framework.UiLayout.UiMenuScreenKey.IsProductionScreen(
+                    step.Substring(PCTP.Framework.UiLayout.UiMenuScreenKey.Prefix.Length));
             bool known =
+                dynamicProductionScreen ||
                 Regex.IsMatch(menu, "CreateMenuItem\\(\\s*\"" + step + "\"") ||
                 menu.Contains("_menuActions[\"" + step + "\"]") ||          // legacy designer elements
                 Regex.IsMatch(shell, "AddMesMenuItem\\([^\\n]*\"" + step + "\"") ||

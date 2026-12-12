@@ -33,7 +33,7 @@
     <MinimumRequiredVersion>1.0.1.274</MinimumRequiredVersion>
     <CreateWebPageOnPublish>true</CreateWebPageOnPublish>
     <WebPage>publish.htm</WebPage>
-    <ApplicationRevision>276</ApplicationRevision>
+    <ApplicationRevision>283</ApplicationRevision>
     <ApplicationVersion>2.0.0.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
@@ -357,6 +357,12 @@
     <Compile Include="Modules\BaoCao\Infrastructure\Queries\QualityHistoryQueryService.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Queries\StockHistoryQueryService.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentBomTraceRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotLifecycleRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotReplacementRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotLineagePolicy.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ComponentLotReconciliationRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DeliveryLotKeyRepository.cs" />
+    <Compile Include="Modules\BaoCao\Infrastructure\Repositories\ProductionOperationRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\CurrentStockRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DeliveryTraceRepository.cs" />
     <Compile Include="Modules\BaoCao\Infrastructure\Repositories\DefectTicketHistoryReader.cs" />
@@ -374,8 +380,10 @@
     <Compile Include="Modules\BaoCao\UI\Timeline\LotTraceTimelineBuilder.cs" />
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineControl.cs" />
     <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineNode.cs" />
+    <Compile Include="Modules\BaoCao\UI\Timeline\TraceTimelineOrdering.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\GiaoHangKhachConfiguration.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerLabelSpec.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Configuration\DefaultCustomerLabelSpec.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\CustomerDeliveryProfileResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Configuration\DeliveryPhysicalObjectNaming.cs" />
     <Compile Include="Modules\GiaoHangKhach\HVN\FormDeliveryCustomerPicker.cs">
@@ -392,6 +400,29 @@
     <Compile Include="Modules\GiaoHangKhach\Models\DeliverySessionSelection.cs" />
     <Compile Include="Modules\GiaoHangKhach\Models\OrderLineKey.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\UploadedOrderRepository.cs" />
+    <Compile Include="Modules\GiaoHangKhach\SubForm\FormCustomerOrderUploadCenter.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\GiaoHangKhach\SubForm\FormCustomerOrderImportHistory.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartIssueScanValidator.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartUi.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartSettings.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartRepository.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartService.cs" />
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartRules.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartQueue.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartIssue.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartReceive.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_QuanLyDonUpload.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -422,9 +453,15 @@
     <Compile Include="Modules\GiaoHangKhach\OrderLoading\OrderSourceFactory.cs" />
     <Compile Include="Modules\GiaoHangKhach\OrderLoading\TableOrder\TableOrderSource.cs" />
     <Compile Include="Modules\GiaoHangKhach\Repositories\ItemFifoConfigRepository.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Repositories\FifoPolicyRepository.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRScanEngine.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRSessionState.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliveryLabelPairComparer.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanGridEnricher.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanRouter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\CustomerOrderPartReconciler.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionLineResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRTableResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\HangThieuCaNgayService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\IBulkStockAdjustService.cs" />
@@ -505,23 +542,51 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPoStatusCodes.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoWorkflowActions.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoBravoMapper.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoLineNormalizer.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoBravoExcelReader.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoWorkflowActions.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoShortfall.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoShortfallRules.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentSlipPrinter.cs" />
+    <Compile Include="Modules\KhoLinhKien\Reports\ComponentSlipReports.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPalletLabel.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelPicker.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentLabelCatalog.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ComponentFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentTemSplitCombineRules.cs" />
+    <Compile Include="Modules\MesPlanning\UI\ComponentTemLabelPrinter.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormGhepLotLinhKienThuCong.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesComponentControlTower.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\FgFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\FgFlowIfsOrders.cs" />
+    <Compile Include="Modules\MesPlanning\StocktakeFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeControlTower.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeFlowConsole.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormTachTemLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\MesStocktakeFlowMapControl.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgControlTower.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormHandlingUnitPacking.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputWarehouseReceiving.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesFgFlowConsole.cs">
@@ -537,7 +602,9 @@
     <Compile Include="Modules\MesPlanning\UI\MesComponentFlowMapControl.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Shared\Common\LotNoLayoutCatalog.cs" />
     <Compile Include="Shared\Labels\LabelCatalog.cs" />
+    <Compile Include="Shared\Labels\LabelLayoutGuard.cs" />
     <Compile Include="Shared\Labels\LabelLayoutStore.cs" />
     <Compile Include="Shared\Labels\LabelReportService.cs" />
     <Compile Include="Shared\Labels\GhepLotLabelCatalog.cs" />
@@ -558,6 +625,9 @@
     </Compile>
     <Compile Include="Modules\KhoLinhKien\ExcelNumberParser.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPackSpec.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentPoShortfall.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\ComponentStockFilter.cs" />
@@ -587,6 +657,7 @@
     <Compile Include="Modules\KhoVatLy\NhapTpModuleFactory.cs" />
     <Compile Include="Modules\KhoCore\Repositories\BulkStockSlotRepository.cs" />
     <Compile Include="Modules\KhoCore\Repositories\IBulkStockSlotRepository.cs" />
+    <Compile Include="Modules\MesBom\BomWhereUsedQuery.cs" />
     <Compile Include="Modules\MesBom\FormProductStructureGraphic.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -605,6 +676,9 @@
     <Compile Include="Modules\IfsSync\FormIfsMapCenter.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\IfsSync\FormPartProductionDestination.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormSalesPartCheck.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -618,10 +692,18 @@
     <Compile Include="Shell\UI\GridFocusStyle.cs" />
     <Compile Include="Modules\IfsSync\ProductionLotItemIdRepository.cs" />
     <Compile Include="Modules\IfsSync\LotCodeRuleRepository.cs" />
+    <Compile Include="Modules\IfsSync\LotNoLayoutRepository.cs" />
+    <Compile Include="Modules\IfsSync\FormLotNoLayoutAdmin.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\IfsSync\FormLotCodeRuleAdmin.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\IfsSync\FormProductionLotItemId.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\IfsSync\SalesPartOverrideSetup.cs" />
+    <Compile Include="Modules\IfsSync\FormSalesPartManagement.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\IfsSync\FormSalesPartInventoryVariant.cs">
@@ -793,6 +875,8 @@
     <Compile Include="Modules\XuLyHangLoi\Services\AffectedLotTraceService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\GiaoBuNGService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IAffectedLotTraceService.cs" />
+    <Compile Include="Modules\XuLyHangLoi\Services\ComponentReplacementGateway.cs" />
+    <Compile Include="Modules\XuLyHangLoi\Services\ComponentNgCompletionPolicy.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IQTChungService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\IReworkStockService.cs" />
     <Compile Include="Modules\XuLyHangLoi\Services\ReworkQuantityPolicy.cs" />
@@ -808,6 +892,7 @@
     <Compile Include="Presentation\Presenters\GiaoDbPresenter.cs" />
     <Compile Include="Presentation\Presenters\HVNPresenterContext.cs" />
     <Compile Include="Presentation\Presenters\PhieuPresenter.cs" />
+    <Compile Include="Presentation\Presenters\SessionDocQrWorkflow.cs" />
     <Compile Include="Presentation\Presenters\YmvnPresenter.cs" />
     <Compile Include="Presentation\Views\IDocQrView.cs" />
     <Compile Include="Presentation\Views\IGiaoDbView.cs" />
@@ -815,6 +900,8 @@
     <Compile Include="Presentation\Views\IViewFeedback.cs" />
     <Compile Include="Presentation\Views\IYmvnView.cs" />
     <Compile Include="Shared\Common\ItemFifoConfig.cs" />
+    <Compile Include="Shared\Common\FifoPolicyRules.cs" />
+    <Compile Include="Shared\Common\FifoPartScopeQuery.cs" />
     <Compile Include="Shared\Enums\IfsOrderQueryMode.cs" />
     <Compile Include="Shared\Helpers\GioHelpper.cs" />
     <Compile Include="Shared\MesControls\FvnConsoleTheme.cs" />
@@ -879,6 +966,13 @@
     <Compile Include="Modules\KhoCore\Repositories\WarehouseRepository.cs" />
     <Compile Include="Shared\Common\IUnitOfWork.cs" />
     <Compile Include="Shared\Common\LotCodeHelper.cs" />
+    <Compile Include="Shared\Common\LotNoLayout.cs" />
+    <Compile Include="Shared\Common\LotContext.cs" />
+    <Compile Include="Shared\Common\MaterialLotContext.cs" />
+    <Compile Include="Shared\Common\LotStockKey.cs" />
+    <Compile Include="Shared\Common\LotNoLayoutProvider.cs" />
+    <Compile Include="Shared\Common\LotNoLayoutAmbient.cs" />
+    <Compile Include="Shared\Common\SqlLotLayoutSource.cs" />
     <Compile Include="Shared\Common\PhieuValueObject.cs" />
     <Compile Include="Shared\Common\SqlRepositoryBase.cs" />
     <Compile Include="Shared\Common\ISiteContext.cs" />
@@ -1108,11 +1202,19 @@
     <Compile Include="Modules\KhoCore\UI\FormDieuChinhTonKhoLot.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\KhoCore\Repositories\MesStocktakeRepository.cs" />
+    <Compile Include="Modules\KhoCore\UI\FormMesStocktake.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Shell\Main_APP.MenuProfile.cs">
       <DependentUpon>Main_APP.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Shell\Main_APP.Menu.cs">
+      <DependentUpon>Main_APP.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Shell\Main_APP.Theme.cs">
       <DependentUpon>Main_APP.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
@@ -1131,6 +1233,7 @@
     <Compile Include="Shell\UI\FormQuanLyMayDocQR.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Shell\UI\ShellTheme.cs" />
     <Compile Include="Shell\UI\WmsTitleBarForm.cs" />
     <Compile Include="Shell\Widgets\MainAppDashboardController.cs" />
     <Compile Include="Shell\Widgets\ShellSystemInfoRibbon.cs" />
@@ -1141,6 +1244,9 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Shell\Widgets\WmsFgHomePanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Shell\Widgets\WmsRoleInsightPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Shell\Widgets\WmsWorklistBar.cs">
@@ -1276,7 +1382,16 @@
     <Compile Include="Modules\MesPlanning\IProductionFlowRepository.cs" />
     <Compile Include="Modules\MesPlanning\IProductionFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentRequestRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentRequestService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentNgReturnService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentSupplierReplacementService.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentNgFlowBadge.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormComponentRequestBoard.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\ProductionFlowService.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionFlowBadgeCounter.cs" />
     <Compile Include="Modules\MesPlanning\ProductionFlowTaskPolicy.cs" />
     <Compile Include="Modules\MesPlanning\MesProductionFlowComposition.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormMesProductionControlTower.cs">
@@ -1284,6 +1399,11 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\IProductionExecutionRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionExecutionRepository.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionOutputReceivingService.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionOutputRepository.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDestinationRule.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\IProductionExecutionService.cs" />
     <Compile Include="Modules\MesPlanning\IProductionWorkflowRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionWorkflowRepository.cs" />
@@ -1295,6 +1415,18 @@
     </Compile>
     <Compile Include="Modules\MesPlanning\ProductionExecutionService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormDieuHanhSanXuat.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDistribution.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentSupplierReplacement.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentNgReturnConsole.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormComponentDemandReviewDialog.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\IProductionTraceRepository.cs" />
@@ -1311,9 +1443,32 @@
     <Compile Include="Modules\MesPlanning\UI\FormYeuCauVaXuatLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\WarehouseVoucherRules.cs" />
+    <Compile Include="Modules\MesPlanning\WarehouseVoucherRepository.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormChungTuKhoLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormLapChungTuKhoLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormDoiSoatTonLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\ComponentIssueScanValidator.cs" />
+    <Compile Include="Modules\MesPlanning\ComponentLotAllocationPlanner.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormGhepLotLinhKien.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormXuatLinhKienSanXuat.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionStatusCodes.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelData.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelReports.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputLabelReports.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOutputPrintData.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionLabelCatalog.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionOrderLabelPrint.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLabels\ProductionPlanExcelReader.cs" />
@@ -1323,7 +1478,18 @@
     <Compile Include="Modules\MesPlanning\IProductionPlanRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionPlanRepository.cs" />
     <Compile Include="Modules\MesPlanning\ProductionLineSetup.cs" />
+    <Compile Include="Modules\MesPlanning\ShiftGearSetup.cs" />
+    <Compile Include="Modules\MesPlanning\ProductionLinePartSetup.cs" />
+    <Compile Include="Modules\MesPlanning\UI\FormShiftGearSetup.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormProductionLineSetup.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionPartTrackingPolicy.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionLinePart.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\IProductionPlanService.cs" />
@@ -1340,6 +1506,7 @@
     <Compile Include="Modules\NhapKho\ComponentReceiving\IComponentReceivingRepository.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingRepository.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\IComponentReceivingService.cs" />
+    <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentLabelQr.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingService.cs" />
     <Compile Include="Modules\NhapKho\ComponentReceiving\ComponentReceivingQuery.cs" />
     <Compile Include="Modules\KhoLinhKien\UI\FormKiemKeHangVeList.cs">
@@ -1352,6 +1519,10 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\KhoLinhKien\SlotMesLocationRepository.cs" />
+    <Compile Include="Modules\KhoLinhKien\WarehouseRackAreaRepository.cs" />
+    <Compile Include="Modules\KhoLinhKien\UI\FormWarehouseRackArea.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Infrastructure\Repositories\PhieuTrackingRepository.cs" />
     <Compile Include="Modules\NhapKho\Repository\StockTPRepository.cs" />
     <Compile Include="Modules\KhoVatLy\Report\RpInNhapKho.cs">

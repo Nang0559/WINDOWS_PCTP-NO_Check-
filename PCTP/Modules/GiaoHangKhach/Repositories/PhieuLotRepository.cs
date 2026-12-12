@@ -254,8 +254,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 .ToList();
             if (candidates.Count == 0) return new DataTable();
 
-            const int keyLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
-            const int fullKeyLen = PCTP.Common.LotCodeHelper.LEN_HEAD_FIXED;
+            const int minLotLen = PCTP.Common.LotCodeHelper.LEN_LEGACY_KEY;
             var names = new List<string>();
             var parameters = new List<SqlParameter>
             {
@@ -268,29 +267,82 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, 100) { Value = candidates[i] });
             }
 
+            // SQL chỉ gom theo LOT nguyên văn; khóa gom tồn và thứ tự FIFO do LotContext quyết định
+            // theo layout đã publish (không còn LEFT(LOT,20|13) / SUBSTRING(LOTKEY,12,1) cố định).
             string sql = $@"
-;WITH StockLot AS
-(
-    SELECT PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END AS LOTKEY, MIN(LOT) AS LOTDISPLAY,
-           SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
-    FROM dbo.vFVN_STOCKTP
-    WHERE SiteCode = @site AND PART IN ({string.Join(",", names)})
-      AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {keyLen}
-    GROUP BY PART, CASE WHEN LEN(LOT) >= {fullKeyLen} THEN LEFT(LOT, {fullKeyLen}) ELSE LEFT(LOT, {keyLen}) END
-),
-Fifo AS
-(
-    SELECT PART, LOTKEY, LOTDISPLAY, SLCONLAI, SLXUAT, NAME,
-           ROW_NUMBER() OVER (PARTITION BY PART ORDER BY
-               LEFT(LOTKEY, 6) ASC,
-               CASE SUBSTRING(LOTKEY, 12, 1) WHEN '0' THEN 0 WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN '3' THEN 3 ELSE 9 END ASC,
-               LOTKEY ASC) AS FIFO_RANK
-    FROM StockLot
-)
-SELECT LOTDISPLAY AS LOT, SLCONLAI, SLXUAT, PART, NAME, FIFO_RANK,
-       CAST(1 AS bit) AS FIFO_REQUIRED
-FROM Fifo ORDER BY PART, FIFO_RANK;";
-            return Db.LoadData(sql, parameters.ToArray());
+SELECT PART, LOT, SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI, SUM(ISNULL(SLXUAT, 0)) AS SLXUAT, MIN(NAME) AS NAME
+FROM MES.vw_FVN_FgLotRegister
+WHERE SiteCode = @site AND PART IN ({string.Join(",", names)})
+  AND ISNULL(SLCONLAI, 0) > 0 AND LEN(ISNULL(LOT, '')) >= {minLotLen}
+GROUP BY PART, LOT;";
+            DataTable raw = Db.LoadData(sql, parameters.ToArray());
+            var ctx = new PCTP.Common.LotContext(_site.SiteCode, "FG", PCTP.Common.LotNoLayoutAmbient.Current);
+            return BuildFifoLotTable(raw, ctx);
+        }
+
+        /// <summary>
+        /// Gom các dòng tồn theo (PART, khóa LOT theo layout) và xếp FIFO: ngày sản xuất, rồi ca (0..3 trước), rồi khóa LOT.
+        /// Cột trả về giữ nguyên hợp đồng cũ: LOT, SLCONLAI, SLXUAT, PART, NAME, FIFO_RANK, FIFO_REQUIRED.
+        /// </summary>
+        internal static DataTable BuildFifoLotTable(DataTable raw, PCTP.Common.LotContext ctx)
+        {
+            var result = new DataTable();
+            result.Columns.Add("LOT", typeof(string));
+            result.Columns.Add("SLCONLAI", typeof(decimal));
+            result.Columns.Add("SLXUAT", typeof(decimal));
+            result.Columns.Add("PART", typeof(string));
+            result.Columns.Add("NAME", typeof(string));
+            result.Columns.Add("FIFO_RANK", typeof(int));
+            result.Columns.Add("FIFO_REQUIRED", typeof(bool));
+            if (raw == null || raw.Rows.Count == 0) return result;
+
+            var groups = new Dictionary<string, FifoLotGroup>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow r in raw.Rows)
+            {
+                string lot = Convert.ToString(r["LOT"]);
+                string stockKey, dateCode;
+                int shiftRank;
+                if (!ctx.TryGetFifoKey(lot, out stockKey, out dateCode, out shiftRank)) continue;
+
+                string part = Convert.ToString(r["PART"]);
+                string gk = part + "\u0001" + stockKey;
+                FifoLotGroup g;
+                if (!groups.TryGetValue(gk, out g))
+                {
+                    g = new FifoLotGroup { Part = part, Key = stockKey, DateCode = dateCode, ShiftRank = shiftRank, Display = lot.Trim() };
+                    groups.Add(gk, g);
+                }
+                else if (string.CompareOrdinal(lot.Trim(), g.Display) < 0)
+                {
+                    g.Display = lot.Trim();
+                }
+                g.Remaining += r["SLCONLAI"] == DBNull.Value ? 0m : Convert.ToDecimal(r["SLCONLAI"]);
+                g.Issued += r["SLXUAT"] == DBNull.Value ? 0m : Convert.ToDecimal(r["SLXUAT"]);
+                string name = r["NAME"] == DBNull.Value ? null : Convert.ToString(r["NAME"]);
+                if (name != null && (g.Name == null || string.Compare(name, g.Name, StringComparison.OrdinalIgnoreCase) < 0))
+                    g.Name = name;
+            }
+
+            foreach (var byPart in groups.Values.GroupBy(x => x.Part, StringComparer.OrdinalIgnoreCase).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                int rank = 0;
+                foreach (FifoLotGroup g in byPart
+                    .OrderBy(x => x.DateCode, StringComparer.Ordinal)
+                    .ThenBy(x => x.ShiftRank)
+                    .ThenBy(x => x.Key, StringComparer.Ordinal))
+                {
+                    rank++;
+                    result.Rows.Add(g.Display, g.Remaining, g.Issued, g.Part, g.Name == null ? (object)DBNull.Value : g.Name, rank, true);
+                }
+            }
+            return result;
+        }
+
+        private sealed class FifoLotGroup
+        {
+            public string Part, Key, DateCode, Display, Name;
+            public int ShiftRank;
+            public decimal Remaining, Issued;
         }
 
         public DataTable TakeLotYMVN(string tmpTable, string docQRTable, bool isLoaiSP)

@@ -245,7 +245,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             DataTable tonDt = Db.LoadData(
                 $"SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON " +
-                $"FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND PART IN ({inClause}) GROUP BY PART",
+                $"FROM MES.vw_FVN_FgLotRegister WHERE SiteCode = @site AND PART IN ({inClause}) GROUP BY PART",
                 new SqlParameter("@site", _site.SiteCode));
 
             var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

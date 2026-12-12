@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -28,8 +29,6 @@ public sealed class DeliveryTransactionContractTests
         Assert.Contains("IF @StartedTransaction = 1", sql);
         Assert.Contains("COMMIT TRANSACTION;", sql);
         Assert.Contains("ROLLBACK TRANSACTION UspQrcodeUpdateStock2405", sql);
-        Assert.Contains("DECLARE @ErrorSnapshot TABLE", sql);
-        Assert.Contains("FROM @ErrorSnapshot", sql);
         Assert.Contains("ELSE IF XACT_STATE() = -1", sql);
         Assert.Contains("THROW; -- the caller must roll back the doomed outer transaction", sql);
     }
@@ -55,32 +54,54 @@ public sealed class DeliveryTransactionContractTests
     {
         var sql = ReadSource("Usp_Qrcode_Update_Stock2405.sql");
 
-        Assert.Contains("FROM dbo.FVN_STOCKTP WITH (UPDLOCK, HOLDLOCK, ROWLOCK)", sql);
-        Assert.Contains("AND ISNULL(SLCONLAI, 0) >= @_SLUD", sql);
-        Assert.Contains("SET @StockRowsUpdated = @@ROWCOUNT", sql);
-        Assert.Contains("IF @StockRowsUpdated <> 1", sql);
-        Assert.Contains("Tồn kho LOT đã thay đổi trong lúc xác nhận giao", sql);
+        // Thiết kế sổ cái (migration 202): proc chỉ ĐỌC tồn từ MES.FVN_InventoryBalance (khóa UPDLOCK/HOLDLOCK);
+        // việc trừ tồn (SlotLot + ISSUE) do PhieuKhoRepository làm, nên proc không có bước "trừ kho" nào.
+        var code = Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
+
+        Assert.Contains("FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)", code);
+        Assert.Contains("b.StockState = N'AVAILABLE'", code);
+        Assert.Contains("b.OnHandQty - b.ReservedQty", code);
+        // LOT vật lý -> MaterialLotId đọc từ sổ đăng ký canonical (209B); dbo.FVN_STOCKTP đã bị gỡ ở 210.
+        Assert.Contains("FROM MES.vw_FVN_FgLotRegister s", code);
+        Assert.DoesNotContain("FVN_STOCKTP", code, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void StockProcedureSp_SerializesFifoAndGuardsStockDecrement()
+    public void StockProcedure_NeverWritesStockQuantityAndDoesNotPostLedgerItself()
     {
-        var sql = ReadSource("Usp_Qrcode_Update_Stock_SP.sql");
+        var sql = ReadSource("Usp_Qrcode_Update_Stock2405.sql");
+        var code = Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
 
-        var transactionStart = sql.IndexOf("IF @@TRANCOUNT = 0", StringComparison.OrdinalIgnoreCase);
-        var appLock = sql.IndexOf("sys.sp_getapplock", StringComparison.OrdinalIgnoreCase);
-        var fifoCursor = sql.IndexOf("DECLARE cur CURSOR", StringComparison.OrdinalIgnoreCase);
-        var stockUpdate = sql.IndexOf("UPDATE STOCKTP", StringComparison.OrdinalIgnoreCase);
-
-        Assert.Contains("PCTP_DELIVERY_FIFO_SP", sql);
-        Assert.Contains("@LockOwner = N'Transaction'", sql);
-        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", sql);
-        Assert.Contains("AND ISNULL(SLCONLAI, 0) >= @slCan", sql);
-        Assert.Contains("SET @StockUpdated = CASE WHEN @@ROWCOUNT = 1 THEN 1 ELSE 0 END", sql);
-        Assert.Contains("IF @StockUpdated <> 1", sql);
-        Assert.True(transactionStart >= 0 && appLock > transactionStart && fifoCursor > appLock && stockUpdate > fifoCursor,
-            "The FIFO path must start/join its transaction and acquire the transaction-owned lock before reading delivery rows or decrementing stock.");
+        Assert.DoesNotContain("UPDATE STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE dbo.FVN_STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("FROM STOCKTP", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SLXUAT", code, StringComparison.OrdinalIgnoreCase);
+        // ISSUE do tầng ứng dụng ghi (TruKhoAoTuKetQuaSP); proc tự ghi nữa sẽ trừ hai lần.
+        Assert.DoesNotContain("usp_PostInventoryMovement", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", code, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LOT chưa có MaterialLotId trong sổ cái MES", code);
     }
+
+    [Fact]
+    public void StockProcedureSp_IsThinWrapperOverStock2405InFifoMode()
+    {
+        // Usp_Qrcode_Update_Stock_SP chỉ còn là wrapper tương thích: khóa FIFO, savepoint và guard trừ tồn
+        // nằm trong Usp_Qrcode_Update_Stock2405 (sổ cái). Wrapper không được tự mở transaction hay ghi tồn.
+        var wrapper = StripSqlComments(ReadSource("Usp_Qrcode_Update_Stock_SP.sql"));
+        Assert.Contains("EXEC dbo.Usp_Qrcode_Update_Stock2405", wrapper);
+        Assert.Contains("@LOTRESOLUTIONMODE = N'FIFO_SP'", wrapper);
+        Assert.DoesNotContain("STOCKTP", wrapper, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("BEGIN TRANSACTION", wrapper, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", wrapper, StringComparison.OrdinalIgnoreCase);
+
+        var core = StripSqlComments(ReadSource("Usp_Qrcode_Update_Stock2405.sql"));
+        Assert.Contains("N'FIFO_SP'", core);
+        Assert.Contains("SAVE TRANSACTION UspQrcodeUpdateStock2405", core);
+        Assert.Contains("@LockOwner = N'Transaction'", core);
+    }
+
+    private static string StripSqlComments(string sql) =>
+        Regex.Replace(Regex.Replace(sql, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
 
     [Fact]
     public void YmvnFifoAllocation_UsesStableTieBreakerForEqualReceiptDates()

@@ -4,7 +4,13 @@ Cách tách tem khi quét giao hàng không còn bắt buộc nằm trong code. 
 `DeliveryConfigJson → Delivery.Labels` (màn hình **Customer Delivery Profile → CẤU HÌNH ĐỘNG JSON**).
 Khách đổi tem → sửa JSON, không phải build lại.
 
-* `Labels` null hoặc `"Formats": []` → giữ nguyên cách tách cứng hiện tại (không đổi hành vi).
+* `Labels` null hoặc `"Formats": []`:
+  * màn hình đọc QR cũ (không phải MES Session) giữ nguyên cách tách cứng;
+  * **MES Delivery Session** (một ô quét FCC + tem khách) dùng định nghĩa mặc định `DefaultCustomerLabelSpec`
+    cho khách không Gear: `FCC-6` (khi không `CoNhieuNhaMay`), `FCC-4`, `HVN-TAGGED`, `HVN`. Trước đây các khách này
+    bị chặn với thông báo "Khách hàng chưa khai báo định dạng tem (Delivery.Labels)".
+  * Khách `CoGear` (YMVN) vẫn phải khai báo `Labels` tường minh vì vị trí Gear phụ thuộc layout LOT.
+  * Khai báo `Labels` có `Formats` luôn thay hoàn toàn định nghĩa mặc định.
 * Có `Formats` → tem được tách theo cấu hình, sau đó đi vào **đúng các luồng quét cũ**
   (`ScanFCC`, `ScanFCC_SP`, `ScanFCC_TongTem`, `ScanFCC_YMVN`, `ScanHVN`, `ScanTemYamaha`).
   Cấu hình chỉ thay phần *tách chuỗi*; mapping 3 lớp mã, kiểm LOT, FIFO, số lượng… giữ nguyên.
@@ -84,6 +90,21 @@ Khách đổi tem → sửa JSON, không phải build lại.
       { "Key": "OrderNo", "Identifier": "K" },
       { "Key": "Qty",     "Identifier": "Q", "Type": "INT" } ] }
 ] }
+```
+
+## Tem HVN có LOT riêng (khách kiểu HVN MP)
+
+Tem khách dạng `LOT:MÃ:MÃ  <xuống dòng>REF;SL;MÃ;`, ví dụ `26121106004582:28130KWW 7403:28130KWW 7403  ⏎ zzz;100;3c4;`,
+đi cùng tem FCC `LOTFCC:28130-KWW-7403-HTVG:28/11/2026:100`. LOT trên tem khách là LOT của khách, **không bằng LOT FCC**,
+nên Format này chỉ lấy `PartNo` và `Qty`, không ánh xạ `LotNo` (LOT của cặp tem lấy từ tem FCC; luồng cặp tem không
+bắt buộc tem khách có `LotNo`). Khai báo tường minh (tương đương mặc định):
+
+```json
+{ "Name": "HVN-TAGGED", "Role": "CUSTOMER", "Pairing": "LOT", "Mode": "REGEX",
+  "Pattern": "^(?<Lot>[A-Z0-9]+):(?<Part>[A-Z0-9][A-Z0-9 \\-]*?):(?<Part2>[A-Z0-9][A-Z0-9 \\-]*?)[\\s\\u001C-\\u001F\\u0004]*(?<Ref>[^;\\s]*);(?<Qty>\\d+);(?<Code>[^;]*);?$",
+  "Fields": [
+    { "Key": "PartNo", "Group": "Part", "RemoveSpaces": true },
+    { "Key": "Qty",    "Group": "Qty",  "Type": "INT" } ] }
 ```
 
 ## Khi khách đổi tem

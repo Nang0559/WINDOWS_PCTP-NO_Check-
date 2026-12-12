@@ -57,7 +57,7 @@ namespace PCTP.Shell.Navigation
     }
 
     /// <summary>
-    /// Danh mục sơ đồ chức năng của 6 module chuẩn. Chỉ MÔ TẢ thứ tự và liên kết tới mục menu đã có;
+    /// Danh mục sơ đồ chức năng của 7 module chuẩn (Kiểm kê kho là module dùng chung toàn nhà máy, không thuộc Linh kiện). Chỉ MÔ TẢ thứ tự và liên kết tới mục menu đã có;
     /// quyền VIEW của từng bước vẫn do chính mục menu quyết định (bước không có quyền bị làm mờ).
     /// </summary>
     public static class ModuleFlowCatalog
@@ -66,6 +66,7 @@ namespace PCTP.Shell.Navigation
         public const string SanXuat = "SANXUAT";
         public const string ThanhPham = "THANHPHAM";
         public const string GiaoHang = "GIAOHANG";
+        public const string KiemKe = "KIEMKE";
         public const string Master = "MASTER";
         public const string HeThong = "HETHONG";
 
@@ -76,15 +77,19 @@ namespace PCTP.Shell.Navigation
             {
                 [LinhKien] = new ModuleFlowDefinition(LinhKien,
                     "Linh kiện",
-                    "Dòng chảy linh kiện PART: đặt hàng → nhận hàng → kho → yêu cầu → xuất sang WIP",
+                    "Dòng chảy linh kiện PART: đặt hàng → nhận hàng → kho → yêu cầu → xuất sang WIP hoặc FG (đơn khách)",
                     "IFS · Excel PO · Tem QR nhà cung cấp",
                     new FlowLane("Dòng chảy linh kiện",
                         new FlowStage("menuPhieuDatHangLinhKienUi", "Đặt hàng linh kiện", "Upload PO từ Excel"),
                         new FlowStage("menuQuyCachDongGoi", "Quy cách đóng gói", "SL / thùng, SL / palet"),
                         new FlowStage("menuNhanLinhKien", "Kiểm kê hàng về", "Quét QR tem, đối chiếu SL"),
                         new FlowStage("menuKhoLinhKien", "Kho linh kiện", "PO / Tem / Nhập / Xuất / Tồn LotNo"),
-                        new FlowStage("menuChungTuYeuCauLinhKien", "Chứng từ yêu cầu", "Nhu cầu linh kiện"),
+                        new FlowStage("menuChungTuYeuCauLinhKien", "Chứng từ kho", "Cấp NO_TRACK, bổ sung, trả thừa"),
                         new FlowStage("menuYeuCauXuatLinhKien", "Xuất PART → WIP", "Yêu cầu và xuất kho")),
+                    new FlowLane("Xuất theo đơn khách (PART → FG)",
+                        new FlowStage("menuCorqRule", "Rule PART → FG", "Khai báo slot FG đích theo khách"),
+                        new FlowStage("menuCorqQueue", "Yêu cầu xuất theo đơn", "Danh sách, hủy, đối soát giao hàng"),
+                        new FlowStage("menuCorqIssue", "Quét xuất PART → FG", "Quét tem, kiểm FIFO")),
                     new FlowLane("Giám sát & truy xuất",
                         new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
                         new FlowStage("menuMesComponentConsole", "Điều hành linh kiện", "Màn hình nghiệp vụ kho linh kiện"),
@@ -92,12 +97,12 @@ namespace PCTP.Shell.Navigation
 
                 [SanXuat] = new ModuleFlowDefinition(SanXuat,
                     "Sản xuất",
-                    "Kế hoạch → điều hành → theo dõi dòng chảy → cấu trúc sản phẩm",
+                    "Theo dõi dòng chảy → kế hoạch → điều hành lệnh (gồm in tem thành phẩm, bàn giao kho) → cấu trúc sản phẩm",
                     "IFS · Excel kế hoạch theo ca",
                     new FlowLane("Dòng chảy sản xuất",
-                        new FlowStage("menuUploadKeHoachSanXuat", "Kế hoạch sản xuất", "Upload theo Site / chuyền"),
-                        new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Live Execution Console"),
                         new FlowStage("menuMesProductionFlow", "Control Tower", "Dòng chảy sản xuất (chỉ đọc)"),
+                        new FlowStage("menuUiScreen_PRODUCTION_PLAN", "Kế hoạch sản xuất", "Upload theo Site / chuyền · Kiểm tra · Chốt · Hủy"),
+                        new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Tạo lệnh · LOT · Công đoạn · Tem thùng / palet · Bàn giao · Close"),
                         new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM dạng sơ đồ"))),
 
                 [ThanhPham] = new ModuleFlowDefinition(ThanhPham,
@@ -106,6 +111,7 @@ namespace PCTP.Shell.Navigation
                     "Tem QR thành phẩm · LOT sản xuất",
                     new FlowLane("Nhập & lưu kho FG",
                         new FlowStage("E_NhapTP", "Nhập thành phẩm", "Quét QR vào kho"),
+                        new FlowStage("menuCorqReceive", "Nhận hàng từ PART", "Xác nhận hàng theo đơn khách"),
                         new FlowStage("menuKhoTonTP", "Tồn kho thành phẩm", "Tồn theo LOT / slot"),
                         new FlowStage("cmdRackControl", "Bản đồ kho", "Rack / Slot thuộc kho FG"),
                         new FlowStage("menuDieuChinhTonKhoLot", "Điều chỉnh tồn LOT", "Có kiểm soát và lưu vết"),
@@ -137,8 +143,18 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("accordionControlElement21", "Giờ giao", "Đổi thời gian"),
                         new FlowStage("accordionControlElement19", "Layout tem ghép LOT", "Mẫu in Ghép LOT"),
                         new FlowStage("menuLabelCenter", "Thiết kế tem", "Tem thùng / palet / ghép LOT"),
-                        new FlowStage("accordionControlElement38", "FIFO theo mã hàng", "Bật / tắt bắt buộc FIFO"),
                         new FlowStage("accordionControlElement29", "Compare Part", "Mã HVN → mã FCC"))),
+
+                // Kiểm kê là nghiệp vụ CHUNG toàn nhà máy (Area PART / WIP / FG, nhiều kho), không phải của riêng Linh kiện.
+                [KiemKe] = new ModuleFlowDefinition(KiemKe,
+                    "Kiểm kê kho (toàn nhà máy)",
+                    "Dùng chung cho PART / WIP / FG: lập đợt → đóng kho → đếm → nộp & duyệt → ghi sổ qua ledger → mở kho",
+                    "Tồn MES (ledger) · Area PART / WIP / FG · Excel số đếm",
+                    new FlowLane("Thao tác kiểm kê",
+                        new FlowStage("menuMesStocktake", "Kiểm kê kho MES", "PART / WIP / FG: đóng kho, đếm, duyệt, ghi sổ, mở kho")),
+                    new FlowLane("Giám sát (chỉ đọc)",
+                        new FlowStage("menuMesStocktakeFlow", "Control Tower", "Dòng chảy kiểm kê (chỉ đọc)"),
+                        new FlowStage("menuMesStocktakeFlowConsole", "Luồng dữ liệu kiểm kê", "Sơ đồ quy trình kiểm kê"))),
 
                 [Master] = new ModuleFlowDefinition(Master,
                     "Thiết lập master (IFS & Map)",
@@ -152,7 +168,8 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuMaBoPhan4", "① Mã bộ phận", "Work Center ↔ 4 ký tự"),
                         new FlowStage("menuMaChuyen5Va3", "② Mã chuyền", "5 ký tự ↔ 3 ký tự"),
                         new FlowStage("menuLienKetWorkCenter", "③ Liên kết WC", "Work Center ↔ Bộ phận"),
-                        new FlowStage("menuKhaiBaoChuyenSanXuat", "④ Chuyền sản xuất", "Theo Site")),
+                        new FlowStage("menuKhaiBaoChuyenSanXuat", "④ Chuyền sản xuất", "Theo Site"),
+                        new FlowStage("menuChinhSachTheoDoiBtp", "④c Theo dõi BTP", "TRACKED / VIRTUAL / NO_TRACK")),
                     new FlowLane("Kho → Slot",
                         new FlowStage("menuWarehouseIfsMap", "⑤ Đăng ký Warehouse", "Kho PCTP ↔ Kho IFS + Location"),
                         new FlowStage("menuSlotMesLocation", "⑥ Map Slot", "Slot ↔ vùng PART / WIP"))),
@@ -164,6 +181,8 @@ namespace PCTP.Shell.Navigation
                     new FlowLane("Người dùng & phân quyền",
                         new FlowStage("menuSecurityAdmin", "Tài khoản & phân quyền", "User / Role / Site / nhật ký"),
                         new FlowStage("menuChangePassword", "Đổi mật khẩu", "Tài khoản đang đăng nhập")),
+                    new FlowLane("Quy tắc toàn hệ thống",
+                        new FlowStage("accordionControlElement38", "Bắt buộc FIFO", "Site / Area / Location / Mã hàng")),
                     new FlowLane("Giao diện & thiết lập",
                         new FlowStage("menuDocumentDesigner", "UI Designer", "Thiết kế giao diện"),
                         new FlowStage("menuUiDataSourceDesigner", "CSDL giao diện", "Khai báo nguồn dữ liệu UI"),

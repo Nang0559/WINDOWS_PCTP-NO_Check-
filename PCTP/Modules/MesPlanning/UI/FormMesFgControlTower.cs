@@ -28,7 +28,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private static readonly string[] StageKeys = { "ORDER", "FIFO", "QUEUE", "ISSUED", "RETURN", "STOCK" };
 
         private readonly IFgFlowService _service;
-        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteDateRangeFilterControl _filters = new FvnSiteDateRangeFilterControl { SyncActiveSite = false };
         private readonly FvnFlowStageCardsControl _stageCards = new FvnFlowStageCardsControl();
         private readonly FvnDepartmentTaskGridControl _grid = new FvnDepartmentTaskGridControl();
         private readonly FvnConsoleStatusBarControl _statusBar = new FvnConsoleStatusBarControl();
@@ -92,7 +94,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var actions = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
-                Width = 260,
+                Width = 500,
                 WrapContents = false,
                 FlowDirection = FlowDirection.RightToLeft,
                 Padding = new Padding(0, 6, 0, 0)
@@ -104,6 +106,28 @@ namespace PCTP.Modules.MesPlanning.UI
             _openConsole.ToolTip = "Chuyển ngữ cảnh dòng đang chọn sang màn hình Quản lý luồng dữ liệu kho TP.";
             _openConsole.Click += (s, e) => OpenFlowConsole();
             actions.Controls.Add(_openConsole);
+
+            var openReceiving = new SimpleButton
+            {
+                Text = "NHẬN KHO THEO QR",
+                Width = 220,
+                Height = 32,
+                Enabled = UserSession.Current.HasPermission("WAREHOUSE.RECEIPT", "VIEW")
+            };
+            openReceiving.ToolTip = "Quét QR phiếu/Pallet và QR thùng, xác nhận số lượng thực nhận và MOVE WIP → FG.";
+            openReceiving.Click += (s, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(_filters.SiteCode))
+                {
+                    XtraMessageBox.Show(this, "Chưa xác định Site làm việc.", "Nhận kho thành phẩm",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                using (var receiving = new FormProductionOutputWarehouseReceiving(_filters.SiteCode))
+                    receiving.ShowDialog(this);
+                StartLoad();
+            };
+            actions.Controls.Add(openReceiving);
             header.Controls.Add(actions);
 
             _stageCards.Dock = DockStyle.Fill;
@@ -112,7 +136,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _grid.Dock = DockStyle.Fill;
             _grid.View.RowStyle += View_RowStyle;
             _grid.View.CustomUnboundColumnData += View_CustomUnboundColumnData;
-            _grid.View.DoubleClick += (s, e) => OpenFlowConsole();
+            _grid.View.DoubleClick += (s, e) => { if (_grid.IsOverDataRow()) OpenFlowConsole(); };
 
             var gridHost = new Panel { Dock = DockStyle.Fill };
             var filterBar = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 4) };

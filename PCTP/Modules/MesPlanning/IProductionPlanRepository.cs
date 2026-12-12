@@ -8,6 +8,8 @@ namespace PCTP.Modules.MesPlanning
         IList<string> GetActiveSites();
         /// <summary>Chuyền hợp lệ của Site (MES.FVN_ProductionLotCodeMap đang hoạt động): LineCode, LotLineCode, DepartmentCode, LineName.</summary>
         System.Data.DataTable GetProductionLines(string siteCode);
+        /// <summary>Mã hàng IFS gán cho chuyền (IFS.FVN_ProductionLinePart, IsPresentInIfs = 1). Rỗng nếu chưa đồng bộ PRODUCTION_LINE_PART.</summary>
+        IList<string> GetLineParts(string siteCode, string productionLineCode);
         void ImportRows(IList<ProductionPlanImportRow> rows, string sourceFileName, string createdBy);
     }
 }

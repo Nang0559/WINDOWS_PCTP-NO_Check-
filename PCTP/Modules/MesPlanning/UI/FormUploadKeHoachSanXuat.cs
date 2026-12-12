@@ -69,7 +69,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _columnHint.AutoSizeMode = LabelAutoSizeMode.None;
             _columnHint.Appearance.ForeColor = Color.DarkSlateGray;
             _columnHint.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            _columnHint.Text = "Cột Excel yêu cầu: PlanNo, PlanDate, LineNo, ShiftCode, ProductPartNo, PlannedQty, UomCode; PlannedStart/PlannedEnd tùy chọn.";
+            _columnHint.Text = "Cột Excel yêu cầu: PlanNo, PlanDate, ShiftCode, ProductPartNo, PlannedQty, UomCode; PlanLineNo, PlannedStart, PlannedEnd tùy chọn. Site / Chuyền chọn ở trên.";
             top.Controls.Add(_file, 0, 0); top.Controls.Add(_choose, 1, 0);
             top.Controls.Add(_sheet, 2, 0); top.Controls.Add(_preview, 3, 0);
             top.Controls.Add(_columnHint, 0, 1); top.Controls.Add(_template, 1, 1);
@@ -149,17 +149,27 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 _rows = ReadRows(_filePath, _sheet.Text, _target.SelectedSite, _target.SelectedLine);
+                // Mã hàng phải thuộc chuyền đã chọn theo IFS Production Line by Part; sai thì chặn upload và liệt kê mã sai.
+                var partCheck = _service.CheckPartsForLine(_target.SelectedSite, _target.SelectedLine, _rows.Select(x => x.ProductPartNo));
+                var unknown = new HashSet<string>(partCheck.UnknownParts, StringComparer.OrdinalIgnoreCase);
                 _grid.DataSource = _rows.Select(x => new {
                     x.SiteCode,x.PlanNo,PlanDate=x.PlanDate.ToString("yyyy-MM-dd"),x.LineNo,x.ShiftCode,
-                    x.ProductionLineCode,x.ProductPartNo,x.PlannedQty,x.UomCode,
+                    x.ProductionLineCode,x.ProductPartNo,
+                    ThuocChuyen = !partCheck.LineHasPartList ? "CHƯA ĐỒNG BỘ" : (unknown.Contains((x.ProductPartNo ?? string.Empty).Trim()) ? "KHÔNG THUỘC CHUYỀN" : "OK"),
+                    x.PlannedQty,x.UomCode,
                     PlannedStart=x.PlannedStart?.ToString("yyyy-MM-dd HH:mm"),
                     PlannedEnd=x.PlannedEnd?.ToString("yyyy-MM-dd HH:mm")
                 }).ToList();
                 _gridView.BestFitColumns();
-                _upload.Enabled = _rows.Count > 0;
+                _upload.Enabled = _rows.Count > 0 && partCheck.IsOk;
+                if (!partCheck.IsOk)
+                {
+                    SetStatus(partCheck.Describe(_target.SelectedSite, _target.SelectedLine), true);
+                    return;
+                }
                 var legacy = ProductionPlanExcelReader.LegacyColumnsPresent(_filePath, _sheet.Text);
                 SetStatus("Đọc được " + _rows.Count + " dòng cho Site " + _target.SelectedSite + ", chuyền " + _target.SelectedLine +
-                    ". Upload chạy trong một transaction; nếu một dòng lỗi, toàn bộ batch rollback." +
+                    "; mọi mã hàng thuộc chuyền (IFS). Upload chạy trong một transaction; nếu một dòng lỗi, toàn bộ batch rollback." +
                     (legacy.Count > 0 ? " Cột " + string.Join(", ", legacy) + " trong file bị bỏ qua." : string.Empty), false);
             }
             catch (Exception ex) { _rows.Clear(); _upload.Enabled = false; SetStatus("Lỗi dữ liệu Excel: " + ex.Message, true); }

@@ -7,7 +7,7 @@ namespace PCTP.Modules.MesPlanning.UI
     /// Khởi tạo &amp; lập kế hoạch → Phát hành lệnh → Tạo LOT sản xuất &amp; BOM → Vận hành sản xuất thực tế → Hoàn thành &amp; đóng lệnh.
     /// Mỗi ô lệnh vừa hiển thị trạng thái (đã xong / đang ở bước này / có thể bấm / chưa thể bấm) vừa là nút lệnh;
     /// các nhãn (DRAFT, RELEASED, LOT CREATED, RUNNING, PAUSED, COMPLETED, CLOSED) sáng lên theo trạng thái lệnh.
-    /// Khóa ô lệnh: select, create, release, lot, consume, output, start, pause, resume, complete, close, history.
+    /// Khóa ô lệnh: select, create, release, lot, consume, output, ngreturn, start, pause, resume, complete, close, history.
     /// Khóa nhãn: draft, released, lotcreated, running, paused, completed, closed, ok, ng.
     /// </summary>
     public sealed class MesProductionFlowMapControl : MesFlowCanvasControl
@@ -85,11 +85,14 @@ namespace PCTP.Modules.MesPlanning.UI
             AddConnector(true, 881, 420, 881, 382, 913, 382);
             AddConnector(true, 881, 420, 881, 454, 913, 454);
             AddPill("ok", "Số lượng OK", 913, 369, 91, 26, green, true);
+            AllowPillClick("ok");
             AddNote(913, 399, "LOT thành phẩm", true, Color.FromArgb(30, 36, 46));
             AddNote(913, 414, "(Finished Goods LOT)", false, note);
             AddPill("ng", "Số lượng NG", 913, 441, 91, 26, Color.FromArgb(200, 55, 45), true);
             AddNote(913, 471, "Defect/Scrap", true, Color.FromArgb(30, 36, 46));
             AddNote(913, 486, "Phế phẩm & Lỗi", false, note);
+            AddNode("ngreturn", "XỬ LÝ NG LINH KIỆN", 681, 474, 171, 38, Color.FromArgb(190, 65, 55));
+            AddConnector(true, 1004, 454, 1034, 454, 1034, 493, 852, 493);
 
             // Cột 4
             AddNode("complete", "COMPLETE LỆNH", 1080, 192, 175, 40, teal);

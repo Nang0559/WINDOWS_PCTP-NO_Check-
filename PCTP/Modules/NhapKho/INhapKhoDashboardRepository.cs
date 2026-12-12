@@ -13,6 +13,11 @@ namespace PCTP.Modules.NhapKho
         DataTable GetGridChoNhap();
         DataTable GetGridDaNhapHomNay();
         DataTable GetGridLechDoiChieu();
+        // Canonical FG inventory dashboard reads (MES ledger only; no STOCKTP / SlotLot reconciliation).
+        decimal GetMesAvailableQuantity();
+        decimal GetMesReservedQuantity();
+        DataTable GetGridMesInventory();
+        DataTable GetMesInventoryByLocation();
         // ── THÊM cho Dashboard bar của MainStockSV ──
         int GetTongTonStockTp();
         int GetTongTonRackThat();

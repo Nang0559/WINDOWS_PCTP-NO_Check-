@@ -23,9 +23,11 @@ namespace PCTP.Modules.IfsSync
         public int WarehouseRows { get; internal set; }
         public int SupplierRows { get; internal set; }
         public int ProductionLineRows { get; internal set; }
+        public int ProductionLinePartRows { get; internal set; }
         public int SiteRows { get; internal set; }
         public int WorkCenterRows { get; internal set; }
         public int InventoryLocationRows { get; internal set; }
+        public int InventoryPartDefaultLocationRows { get; internal set; }
         public int CustomerRows { get; internal set; }
         public int SalesPartRows { get; internal set; }
         public int SalesPartCrossRefRows { get; internal set; }
@@ -85,6 +87,8 @@ namespace PCTP.Modules.IfsSync
                 // Location kho IFS (bin/location). Location IFS chỉ chọn trong bảng này, ở cấp Kho PCTP (IFS không có Rack / Slot).
                 // SELECT * để PayloadJson giữ đủ cột; IFS.usp_ApplyInventoryLocationBatch (migration 084) đọc các khóa JSON đã biết.
                 { "INVENTORY_LOCATION", "SELECT * FROM IFSAPP.INVENTORY_LOCATION ORDER BY CONTRACT, LOCATION_NO" },
+                // Default location per inventory part (CONTRACT + PART_NO + LOCATION_TYPE_DB PICKING/MANUFACTURING -> LOCATION_NO). Migration 243/244.
+                { "INVENTORY_PART_DEF_LOC", "SELECT * FROM IFSAPP.INVENTORY_PART_DEF_LOC ORDER BY CONTRACT, PART_NO, LOCATION_TYPE_DB, LOCATION_NO" },
                 { "SUPPLIER", "SELECT SUPPLIER_ID, NAME, OBJKEY, OBJVERSION FROM IFSAPP.SUPPLIER_INFO_GENERAL ORDER BY SUPPLIER_ID" },
                 // Màn IFS "Customers" (tbwCustomerInfoOverview, view CUSTOMER_INFO). SELECT * giữ nguyên mọi cột IFS trong PayloadJson;
                 // IFS.usp_ApplyCustomerBatch (migration 089) đọc các khóa JSON đã biết. Khách hàng không thuộc một Site (CONTRACT).
@@ -95,6 +99,9 @@ namespace PCTP.Modules.IfsSync
                 { "SALES_PART_CROSS_REF", "SELECT * FROM IFSAPP.SALES_PART_CROSS_REFERENCE ORDER BY CONTRACT, CUSTOMER_NO, CATALOG_NO, OBJKEY" },
                 // Logical Unit ProductionLine (frmProdLineMgt). SELECT * giữ nguyên mọi cột IFS trong PayloadJson.
                 { "PRODUCTION_LINE", "SELECT * FROM IFSAPP.PRODUCTION_LINE ORDER BY CONTRACT, PRODUCTION_LINE" },
+                // Màn IFS "Production Line by Part" (frmProductionLinePart, LU ProductionLinePart): mã hàng nào được sản xuất trên chuyền nào.
+                // Migration 173; staging: SiteCode = CONTRACT, PartNo = PART_NO, AlternativeNo = PRODUCTION_LINE; apply: IFS.usp_ApplyProductionLinePartBatch.
+                { "PRODUCTION_LINE_PART", "SELECT * FROM IFSAPP.PRODUCTION_LINE_PART ORDER BY CONTRACT, PRODUCTION_LINE, PART_NO" },
                 // Site và Work Center (= bộ phận sản xuất PCTP). SELECT * để payload JSON giữ đủ cột IFS;
                 // IFS.usp_ApplySiteWorkCenterBatch chỉ đọc các khóa JSON đã biết và bỏ qua phần còn lại.
                 { "SITE", "SELECT * FROM IFSAPP.SITE ORDER BY CONTRACT" },
@@ -133,6 +140,9 @@ namespace PCTP.Modules.IfsSync
 
             // Preserve BOM foreign-key dependencies. Selecting a child automatically
             // includes its parents so the same batch remains transactionally applicable.
+            // Default putaway depends on the IFS Location master; Location depends on the IFS Warehouse master.
+            if (selected.Contains("INVENTORY_PART_DEF_LOC"))
+                selected.Add("INVENTORY_LOCATION");
             // Mỗi Location phải có Warehouse IFS (FK_MES_IfsLoc_Wh): chọn INVENTORY_LOCATION tự kèm WAREHOUSE.
             if (selected.Contains("INVENTORY_LOCATION"))
                 selected.Add("WAREHOUSE");
@@ -203,9 +213,11 @@ SET Status='STAGED',
     WarehouseRows=@WarehouseRows,
     SupplierRows=@SupplierRows,
     ProductionLineRows=@ProductionLineRows,
+    ProductionLinePartRows=@ProductionLinePartRows,
     SiteRows=@SiteRows,
     WorkCenterRows=@WorkCenterRows,
     InventoryLocationRows=@InventoryLocationRows,
+    InventoryPartDefaultLocationRows=@InventoryPartDefaultLocationRows,
     CustomerRows=@CustomerRows,
     SalesPartRows=@SalesPartRows,
     SalesPartCrossRefRows=@SalesPartCrossRefRows
@@ -219,9 +231,11 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.Parameters.AddWithValue("@WarehouseRows", GetCount(counts, "WAREHOUSE"));
                         command.Parameters.AddWithValue("@SupplierRows", GetCount(counts, "SUPPLIER"));
                         command.Parameters.AddWithValue("@ProductionLineRows", GetCount(counts, "PRODUCTION_LINE"));
+                        command.Parameters.AddWithValue("@ProductionLinePartRows", GetCount(counts, "PRODUCTION_LINE_PART"));
                         command.Parameters.AddWithValue("@SiteRows", GetCount(counts, "SITE"));
                         command.Parameters.AddWithValue("@WorkCenterRows", GetCount(counts, "WORK_CENTER"));
                         command.Parameters.AddWithValue("@InventoryLocationRows", GetCount(counts, "INVENTORY_LOCATION"));
+                        command.Parameters.AddWithValue("@InventoryPartDefaultLocationRows", GetCount(counts, "INVENTORY_PART_DEF_LOC"));
                         command.Parameters.AddWithValue("@CustomerRows", GetCount(counts, "CUSTOMER"));
                         command.Parameters.AddWithValue("@SalesPartRows", GetCount(counts, "SALES_PART"));
                         command.Parameters.AddWithValue("@SalesPartCrossRefRows", GetCount(counts, "SALES_PART_CROSS_REF"));
@@ -268,6 +282,23 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.ExecuteNonQuery();
                     }
 
+                    // Production Line by Part (migration 173) có proc apply riêng, không phụ thuộc FK nào; chạy SAU usp_ApplySyncBatch
+                    // (batch đã APPLIED) nên nếu lỗi phải đánh dấu lại FAILED (xem catch).
+                    if (counts.ContainsKey("PRODUCTION_LINE_PART"))
+                    {
+                        locationApplyFailedAfterBase = true;
+                        currentEntity = "PRODUCTION_LINE_PART";
+                        using (var command = new SqlCommand("IFS.usp_ApplyProductionLinePartBatch", connection))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.CommandTimeout = 600;
+                            command.Parameters.AddWithValue("@SyncBatchId", batchId);
+                            command.ExecuteNonQuery();
+                        }
+                        locationApplyFailedAfterBase = false;
+                        currentEntity = null;
+                    }
+
                     // Sales Part + Cross Reference (migration 097) cần Inventory Part đã apply (view kiểm tra liên kết), nên chạy SAU usp_ApplySyncBatch.
                     if (counts.ContainsKey("SALES_PART") || counts.ContainsKey("SALES_PART_CROSS_REF"))
                     {
@@ -301,6 +332,22 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         currentEntity = null;
                     }
 
+                    // Part default putaway is resolved only after the IFS Location snapshot is current.
+                    if (counts.ContainsKey("INVENTORY_PART_DEF_LOC"))
+                    {
+                        locationApplyFailedAfterBase = true;
+                        currentEntity = "INVENTORY_PART_DEF_LOC";
+                        using (var command = new SqlCommand("IFS.usp_ApplyInventoryPartDefaultLocationBatch", connection))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.CommandTimeout = 600;
+                            command.Parameters.AddWithValue("@SyncBatchId", batchId);
+                            command.ExecuteNonQuery();
+                        }
+                        locationApplyFailedAfterBase = false;
+                        currentEntity = null;
+                    }
+
                     return new IfsSyncResult
                     {
                         SyncBatchId = batchId,
@@ -312,9 +359,11 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         WarehouseRows = GetCount(counts, "WAREHOUSE"),
                         SupplierRows = GetCount(counts, "SUPPLIER"),
                         ProductionLineRows = GetCount(counts, "PRODUCTION_LINE"),
+                        ProductionLinePartRows = GetCount(counts, "PRODUCTION_LINE_PART"),
                         SiteRows = GetCount(counts, "SITE"),
                         WorkCenterRows = GetCount(counts, "WORK_CENTER"),
                         InventoryLocationRows = GetCount(counts, "INVENTORY_LOCATION"),
+                        InventoryPartDefaultLocationRows = GetCount(counts, "INVENTORY_PART_DEF_LOC"),
                         CustomerRows = GetCount(counts, "CUSTOMER"),
                         SalesPartRows = GetCount(counts, "SALES_PART"),
                         SalesPartCrossRefRows = GetCount(counts, "SALES_PART_CROSS_REF"),
@@ -644,7 +693,24 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                 if (string.IsNullOrWhiteSpace(alternativeNo))
                     throw new InvalidOperationException("SALES_PART_CROSS_REFERENCE có dòng thiếu CUSTOMER_NO (kiểm tra tên cột của view).");
             }
-            if (lookupEntity)
+            if (entityName == "PRODUCTION_LINE_PART")
+            {
+                // Khóa (CONTRACT, PRODUCTION_LINE, PART_NO): PRODUCTION_LINE lưu ở cột AlternativeNo của staging.
+                alternativeNo = ReadString(reader, "PRODUCTION_LINE");
+                if (string.IsNullOrWhiteSpace(alternativeNo))
+                    throw new InvalidOperationException("PRODUCTION_LINE_PART có dòng thiếu PRODUCTION_LINE (kiểm tra tên cột của view IFSAPP.PRODUCTION_LINE_PART).");
+            }
+            if (entityName == "INVENTORY_PART_DEF_LOC")
+            {
+                // Khóa (CONTRACT, PART_NO, LOCATION_TYPE_DB, LOCATION_NO): một part có thể có default PICKING lẫn MANUFACTURING.
+                // Lưu 'LOCATION_TYPE_DB|LOCATION_NO' ở cột AlternativeNo của staging để bước loại trùng không coi hai dòng này là xung đột.
+                string locationType = ReadString(reader, "LOCATION_TYPE_DB");
+                string locationNo = ReadString(reader, "LOCATION_NO");
+                if (string.IsNullOrWhiteSpace(locationType) || string.IsNullOrWhiteSpace(locationNo))
+                    throw new InvalidOperationException("INVENTORY_PART_DEF_LOC có dòng thiếu LOCATION_TYPE_DB hoặc LOCATION_NO (kiểm tra tên cột của view IFSAPP.INVENTORY_PART_DEF_LOC).");
+                alternativeNo = locationType.Trim().ToUpperInvariant() + "|" + locationNo.Trim();
+            }
+            if (lookupEntity || entityName == "PRODUCTION_LINE_PART" || entityName == "INVENTORY_PART_DEF_LOC")
             {
                 // Khóa lưu vào staging đã Trim hai đầu, tránh 'ABC' và ' ABC' / 'ABC ' thành hai khóa khác nhau ở Oracle nhưng trùng ở SQL Server.
                 siteCode = siteCode == null ? null : siteCode.Trim();

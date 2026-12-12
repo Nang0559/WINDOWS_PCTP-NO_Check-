@@ -36,10 +36,11 @@ namespace PCTP.Modules.KhoLinhKien
             t.Columns.Add("SupplierName", typeof(string));
             t.Columns.Add("QrPayload", typeof(string));
             t.Columns.Add("LotNo", typeof(string));
+            t.Columns.Add("TemNo", typeof(int));
             t.Columns.Add("IssuedQty", typeof(decimal));
             for (int i = 1; i <= 16; i++)
                 t.Rows.Add((long)i, DateTime.Today, i, "23123-KPH-9002", "RETAINER SPRING", 10, "VN001", "ABC CO LTD",
-                    "SAMPLE-LOT-" + i.ToString("D4"), "261126131088731" + i.ToString("D5"), 2400m);
+                    "FVN1|261207A0021A02E3|" + i, "261207A0021A02E3", i, 2400m);
             return t;
         }
 

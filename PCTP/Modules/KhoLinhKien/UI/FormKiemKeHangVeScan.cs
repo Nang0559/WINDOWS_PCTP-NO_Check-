@@ -1,4 +1,5 @@
 ﻿using DevExpress.Data;
+using DevExpress.LookAndFeel;
 using DevExpress.Utils;
 using DevExpress.Utils.Layout;
 using DevExpress.XtraEditors;
@@ -11,6 +12,7 @@ using PCTP.Infrastructure.Security;
 using PCTP.Modules.KhoLinhKien;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Security;
+using PCTP.Shell.UI;
 using System;
 using System.Data;
 using System.Drawing;
@@ -34,6 +36,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         // Slot gần nhất người dùng chọn — nhớ trong phiên làm việc để mỗi yêu cầu mới không phải chọn lại.
         private static int? _lastSlotId;
         private readonly SimpleButton _mapSlot = new SimpleButton();
+        private bool _themeHooked;
 
         private readonly IComponentReceivingService _receiving;
         private readonly IComponentReceivingQueryService _query;
@@ -300,23 +303,54 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             try
             {
-                DataTable slots = _slotLookup.GetActiveSlots(_siteCode);
+                DataTable slots = _slotLookup.GetReceivingSlots(_siteCode);
                 _slot.Properties.DataSource = slots;
+                int readyCount = slots.Select("IsReady = 1").Length;
                 bool wasMissing = _mapSlot.Visible;
-                _mapSlot.Visible = slots.Rows.Count == 0;
-                if (slots.Rows.Count == 0)
-                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng (cần vùng PART của Slot và Location IFS của Kho). Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
+                // Slot A0 luôn hiện trong danh sách; nút Map chỉ cần khi chưa có Slot nào nhận hàng được.
+                _mapSlot.Visible = readyCount == 0;
+                if (readyCount == 0)
+                    SetStatus("Site " + _siteCode + " chưa có Slot PART sẵn sàng nhận hàng. " + DiagnoseNoSlots() + " Bấm \"Map Slot ↔ Vùng kho…\" để khai báo.", Kind.Warning);
                 else if (wasMissing)
-                    SetStatus("Đã có " + slots.Rows.Count + " Slot PART sẵn sàng. Chọn Slot rồi quét tem.", Kind.Success);
+                    SetStatus("Đã có " + readyCount + " Slot PART sẵn sàng. Chọn Slot rồi quét tem.", Kind.Success);
                 if (slots.Rows.Count == 1)
                     _slot.EditValue = slots.Rows[0]["SlotId"];
                 else if (_lastSlotId.HasValue && slots.Select("SlotId = " + _lastSlotId.Value).Length > 0)
                     _slot.EditValue = _lastSlotId.Value;
+                else if (readyCount == 1)
+                    _slot.EditValue = slots.Select("IsReady = 1")[0]["SlotId"];
             }
             catch (Exception ex)
             {
                 SetStatus("Không tải được Slot: " + ex.Message, Kind.Error);
             }
+        }
+
+        /// <summary>
+        /// Slot A0 luôn hiện trong danh sách nhưng chỉ ghi được khi Kho đã map Location IFS (proc nhận hàng và sổ kho cần Location primary active).
+        /// Chặn tại đây để báo đúng việc cần làm thay vì lỗi 53232 từ SQL.
+        /// </summary>
+        private bool SelectedSlotReady()
+        {
+            var row = _slot.GetSelectedDataRow() as DataRowView;
+            if (row == null || !row.DataView.Table.Columns.Contains("IsReady")) return true;
+            if (!row.Row.IsNull("IsReady") && Convert.ToBoolean(row["IsReady"])) return true;
+            Reject("Slot " + row["SlotDisplay"] + " chưa nhận hàng được: Kho chưa map Location IFS. "
+                 + "Bấm \"Map Slot ↔ Vùng kho…\" → \"Map Kho ↔ Location IFS…\", chọn Kho IFS + Location cho kho A0 rồi chọn lại Slot.");
+            _mapSlot.Visible = true;
+            return false;
+        }
+
+        /// <summary>Nêu đúng khâu còn thiếu (vùng Slot / Kho IFS / Location của Kho). Người chỉ có quyền nhận hàng không đọc được bảng Map Slot thì dùng câu chung.</summary>
+        private string DiagnoseNoSlots()
+        {
+            const string generic = "Cần vùng PART của Slot và Location IFS của Kho.";
+            try
+            {
+                string reason = SlotMesLocationRepository.DescribePartShortage(new SlotMesLocationRepository().GetStatus(_siteCode));
+                return string.IsNullOrWhiteSpace(reason) ? generic : reason;
+            }
+            catch (Exception) { return generic; }
         }
 
         private void Reload()
@@ -368,11 +402,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Col("OrderDate", "Ngày đặt", 90, 6, "dd/MM/yyyy");
                 Col("NeedByDate", "Ngày yêu cầu", 90, 7, "dd/MM/yyyy");
                 Col("OrderQty", "SL đặt", 80, 8, "#,##0.###");
-                Col("LotNo", "Số lô", 190, 9);
-                Col("ArrivalDateUtc", "Ngày về", 95, 10, "dd/MM/yyyy");
-                GridColumn issued = Col("IssuedQty", "SL theo tem", 85, 11, "#,##0.###");
-                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 12, "#,##0.###");
-                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 13, "#,##0.###");
+                Col("LotNo", "Số lô", 160, 9);
+                Col("TemNo", "Tem", 50, 10, "#,##0");
+                Col("ArrivalDateUtc", "Ngày về", 95, 11, "dd/MM/yyyy");
+                GridColumn issued = Col("IssuedQty", "SL theo tem", 85, 12, "#,##0.###");
+                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 13, "#,##0.###");
+                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 14, "#,##0.###");
                 Sum(issued); Sum(received); Sum(diff);
 
                 // Cột tiến độ nhận (unbound, tính bằng expression nên không cần code cập nhật).
@@ -381,16 +416,21 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 pct.UnboundType = UnboundColumnType.Decimal;
                 pct.UnboundExpression = "Iif([IssuedQty] > 0, [ReceivedQty] * 100 / [IssuedQty], 0)";
                 var bar = new RepositoryItemProgressBar { Minimum = 0, Maximum = 100, ShowTitle = true, PercentView = false };
-                bar.DisplayFormat.FormatType = FormatType.Numeric;
-                bar.DisplayFormat.FormatString = "n0";
+                // Hiện "100%" (không phải "100") để không bị đọc nhầm thành số lượng.
+                bar.DisplayFormat.FormatType = FormatType.Custom;
+                bar.DisplayFormat.FormatString = "{0:0}%";
                 _grid.RepositoryItems.Add(bar);
                 pct.ColumnEdit = bar;
                 pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 14;
 
-                // Tô màu theo trạng thái nhận: đủ = xanh, một phần = vàng (thay cho vẽ tay trong RowCellStyle).
-                _view.FormatRules.Clear();
-                _view.FormatRules.Add(Rule("done", "[IssuedQty] > 0 And [ReceivedQty] >= [IssuedQty]", Color.FromArgb(220, 244, 224)));
-                _view.FormatRules.Add(Rule("partial", "[ReceivedQty] > 0 And [ReceivedQty] < [IssuedQty]", Color.FromArgb(255, 245, 195)));
+                ApplyFormatRules();
+                if (!_themeHooked)
+                {
+                    _themeHooked = true;
+                    EventHandler onStyleChanged = (s, e) => ApplyFormatRules();
+                    UserLookAndFeel.Default.StyleChanged += onStyleChanged;
+                    FormClosed += (s, e) => UserLookAndFeel.Default.StyleChanged -= onStyleChanged;
+                }
             }
             finally { _view.EndUpdate(); }
         }
@@ -421,6 +461,72 @@ namespace PCTP.Modules.KhoLinhKien.UI
             cond.Appearance.BackColor = back;
             cond.Appearance.Options.UseBackColor = true;
             return new GridFormatRule { Name = name, ApplyToRow = true, Rule = cond };
+        }
+
+        /// <summary>Luật tô màu cho MỘT cột (không tô cả dòng): nền pha từ màu skin, chữ đậm.</summary>
+        private static GridFormatRule ColumnRule(string name, GridColumn column, string expression, Color back, Color fore)
+        {
+            var cond = new FormatConditionRuleExpression { Expression = expression };
+            cond.Appearance.BackColor = back;
+            cond.Appearance.Options.UseBackColor = true;
+            cond.Appearance.ForeColor = fore;
+            cond.Appearance.Options.UseForeColor = true;
+            cond.Appearance.FontStyleDelta = FontStyle.Bold;
+            cond.Appearance.Options.UseFont = true;
+            return new GridFormatRule { Name = name, Column = column, ApplyToRow = false, Rule = cond, StopIfTrue = true };
+        }
+
+        /// <summary>Màu nhấn lấy từ skin DevExpress đang chọn (Critical / Warning / Information); skin không có thì dùng màu dự phòng.</summary>
+        private static Color SkinAccent(string skinColorName, Color fallback)
+        {
+            try
+            {
+                Color c = DevExpress.Skins.CommonSkins.GetSkin(UserLookAndFeel.Default).Colors[skinColorName];
+                if (!c.IsEmpty && c.A > 0) return c;
+            }
+            catch (Exception) { }
+            return fallback;
+        }
+
+        /// <summary>
+        /// Tô màu grid theo trạng thái nhận. Mọi màu đều pha từ nền / chữ / màu nhấn của SKIN hiện tại (ShellTheme.Blend) nên đúng cả skin sáng lẫn tối;
+        /// gọi lại mỗi khi UserLookAndFeel.Default.StyleChanged.
+        ///   - Cả dòng: đủ = xanh lá nhạt, một phần = vàng nhạt.
+        ///   - Cột "SL thực tế" + "% đã nhận": nền xanh dương (Information) khi đã nhận &gt; 0 — khác màu dòng.
+        ///   - Cột "Chênh lệch": chữ + nền đỏ (Critical) khi còn lệch.
+        /// Luật theo cột đứng trước luật theo dòng nên thắng màu dòng ở đúng ô đó.
+        /// </summary>
+        private void ApplyFormatRules()
+        {
+            if (_view == null) return;
+            Color surface = ShellTheme.Surface();
+            Color ok = Color.FromArgb(46, 160, 67);
+            Color warn = SkinAccent("Warning", Color.FromArgb(240, 165, 0));
+            Color danger = SkinAccent("Critical", Color.FromArgb(215, 45, 60));
+            Color info = SkinAccent("Information", Color.FromArgb(0, 120, 212));
+            Color text = ShellTheme.Foreground();
+
+            _view.BeginUpdate();
+            try
+            {
+                _view.FormatRules.Clear();
+                GridColumn received = _view.Columns["ReceivedQty"];
+                GridColumn pct = _view.Columns["PctReceived"];
+                GridColumn diff = _view.Columns["DiffQty"];
+                Color infoBack = ShellTheme.Blend(surface, info, 0.30);
+                Color infoFore = ShellTheme.Blend(info, text, 0.35);
+                Color dangerBack = ShellTheme.Blend(surface, danger, 0.18);
+                Color dangerFore = ShellTheme.Blend(danger, text, 0.10);
+                if (diff != null)
+                    _view.FormatRules.Add(ColumnRule("diff", diff, "[DiffQty] <> 0", dangerBack, dangerFore));
+                if (received != null)
+                    _view.FormatRules.Add(ColumnRule("received", received, "[ReceivedQty] > 0", infoBack, infoFore));
+                if (pct != null)
+                    _view.FormatRules.Add(ColumnRule("pct", pct, "[ReceivedQty] > 0", infoBack, infoFore));
+                _view.FormatRules.Add(Rule("done", "[IssuedQty] > 0 And [ReceivedQty] >= [IssuedQty]", ShellTheme.Blend(surface, ok, 0.18)));
+                _view.FormatRules.Add(Rule("partial", "[ReceivedQty] > 0 And [ReceivedQty] < [IssuedQty]", ShellTheme.Blend(surface, warn, 0.22)));
+            }
+            finally { _view.EndUpdate(); }
         }
 
         private void UpdateSummary(DataTable lots)
@@ -478,7 +584,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             decimal remaining = Convert.ToDecimal(lot["IssuedQty"]) - Convert.ToDecimal(lot["ReceivedQty"]);
             if (remaining <= 0)
             {
-                Reject("Tem " + lot["LotNo"] + " đã nhận đủ.");
+                Reject("Tem " + lot["LotNo"] + " #" + lot["TemNo"] + " đã nhận đủ.");
                 return;
             }
             if (_slot.EditValue == null || _slot.EditValue == DBNull.Value)
@@ -487,6 +593,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _slot.Focus();
                 return;
             }
+            if (!SelectedSlotReady()) return;
 
             decimal qty = _qty.Value > 0 ? _qty.Value : remaining;
             if (qty > remaining)
@@ -517,7 +624,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     IdempotencyKey = _pendingKey
                 });
 
-                string lotNo = Convert.ToString(lot["LotNo"]);
+                string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
                 _pendingPayload = null;
                 _pendingKey = null;
                 LoadLots(payload);
@@ -556,6 +663,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _slot.Focus();
                 return;
             }
+            if (!SelectedSlotReady()) return;
 
             DataTable palletLots;
             try { palletLots = new ComponentPalletRepository().GetPalletLots(_siteCode, payload); }
@@ -595,7 +703,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                         QrPayload = lotQr,
                         Quantity = remaining,
                         TargetSlotId = Convert.ToInt32(_slot.EditValue),
-                        IdempotencyKey = _pendingKey + ":" + Convert.ToString(lot["LotNo"])
+                        IdempotencyKey = _pendingKey + ":" + Convert.ToString(lot["ComponentLotId"])
                     });
                     done++; total += r.ReceivedQty;
                 }

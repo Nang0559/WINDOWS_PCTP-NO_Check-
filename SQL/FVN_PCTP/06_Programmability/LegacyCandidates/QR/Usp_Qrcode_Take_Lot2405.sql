@@ -29,7 +29,7 @@ BEGIN
  IF NULLIF(LTRIM(RTRIM(@_MaFCC)),N'') IS NULL OR @_STTP<=0 OR @_SLGIAO<=0
   THROW 51103,N'Thông tin mã hàng, STT hoặc số lượng giao không hợp lệ.',1;
 
- DECLARE @OwnTran bit=0,@Savepoint bit=0,@sql nvarchar(max),@path nvarchar(max),
+ DECLARE @OwnTran bit=0,@Savepoint bit=0,@sql nvarchar(max),
          @chosenCount int=0,@affected int=0;
  BEGIN TRY
   IF @@TRANCOUNT=0
@@ -59,31 +59,37 @@ BEGIN
      AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(LOTFCC,CHAR(13),N''''),CHAR(10),N''''),CHAR(9),N''''))),N'''') IS NOT NULL;';
   EXEC sys.sp_executesql @sql,N'@ma nvarchar(100)',@_MaFCC;
 
-  CREATE TABLE #DP(Qty int NOT NULL PRIMARY KEY,Path nvarchar(max) NOT NULL);
-  CREATE TABLE #DPPrev(Qty int NOT NULL PRIMARY KEY,Path nvarchar(max) NOT NULL);
-  INSERT #DP VALUES(0,N',');
-  DECLARE @qrStt int,@qrQty int,@qrLot nvarchar(1000),@qrHvn int;
-  DECLARE QrCursor CURSOR LOCAL FAST_FORWARD FOR SELECT STT,SLTEMFCC,LOTFCC,SLTEMHVN FROM #QRData ORDER BY STT;
-  OPEN QrCursor;
-  FETCH NEXT FROM QrCursor INTO @qrStt,@qrQty,@qrLot,@qrHvn;
-  WHILE @@FETCH_STATUS=0
+  -- FIFO LUÔN BẬT (không phụ thuộc "Cấu hình FIFO"). Khóa giống migration 239 / PhieuCurrentQrFifoValidationRepository:
+  -- ngày LOT (6 ký tự), ca (ký tự 12: 0<1<2<3), khóa LOT, STT tem. Lấy tem từ cũ đến mới, KHÔNG bỏ qua tem cũ.
+  -- Tem cũ nhất không vừa số còn cần (tem 60, dòng cần 50) => chặn (51109), phải tách tem rồi quét lại.
+  CREATE TABLE #Fifo(STT int NOT NULL PRIMARY KEY,Qty int NOT NULL,OldLot nvarchar(1000) NULL,Seq int NOT NULL,Cum bigint NOT NULL);
+  ;WITH k AS
+  (
+   SELECT q.STT,q.SLTEMFCC AS Qty,x.OldLot
+   FROM #QRData q
+   CROSS APPLY(SELECT CASE WHEN CHARINDEX(N',',q.LOTFCC)>0 THEN LTRIM(RTRIM(LEFT(q.LOTFCC,CHARINDEX(N',',q.LOTFCC)-1))) ELSE q.LOTFCC END AS Tok) t
+   CROSS APPLY(SELECT CASE WHEN CHARINDEX(N',',q.LOTFCC)>0 AND CHARINDEX(N'-',t.Tok)>1
+                           THEN LEFT(t.Tok,LEN(t.Tok)-CHARINDEX(N'-',REVERSE(t.Tok))) ELSE t.Tok END AS OldLot) x
+  ),
+  o AS(SELECT k.*,CASE WHEN LEN(k.OldLot)>=20 THEN LEFT(k.OldLot,20) ELSE LEFT(k.OldLot,13) END AS LotKey FROM k),
+  r AS(SELECT o.*,LEFT(o.LotKey,6) AS LotDate,
+              CASE SUBSTRING(o.LotKey,12,1) WHEN N'0' THEN 0 WHEN N'1' THEN 1 WHEN N'2' THEN 2 WHEN N'3' THEN 3 ELSE 9 END AS ShiftRank FROM o),
+  s AS(SELECT r.STT,r.Qty,r.OldLot,
+              ROW_NUMBER() OVER(ORDER BY r.LotDate,r.ShiftRank,r.LotKey,r.STT) AS Seq,
+              SUM(CONVERT(bigint,r.Qty)) OVER(ORDER BY r.LotDate,r.ShiftRank,r.LotKey,r.STT ROWS UNBOUNDED PRECEDING) AS Cum FROM r)
+  INSERT #Fifo(STT,Qty,OldLot,Seq,Cum) SELECT STT,Qty,OldLot,Seq,Cum FROM s;
+
+  DECLARE @hitSeq int,@hitCum bigint,@hitQty int,@hitLot nvarchar(1000);
+  SELECT TOP(1) @hitSeq=Seq,@hitCum=Cum,@hitQty=Qty,@hitLot=OldLot FROM #Fifo WHERE Cum>=@_SLGIAO ORDER BY Seq;
+  IF @hitSeq IS NOT NULL AND @hitCum<>@_SLGIAO
   BEGIN
-   IF @qrQty>0 AND @qrQty<=@_SLGIAO
-   BEGIN
-    TRUNCATE TABLE #DPPrev;
-    INSERT #DPPrev SELECT Qty,Path FROM #DP;
-    INSERT #DP(Qty,Path)
-    SELECT p.Qty+@qrQty,p.Path+CONVERT(nvarchar(20),@qrStt)+N','
-    FROM #DPPrev p
-    WHERE p.Qty+@qrQty<=@_SLGIAO
-      AND NOT EXISTS(SELECT 1 FROM #DP d WHERE d.Qty=p.Qty+@qrQty);
-    IF EXISTS(SELECT 1 FROM #DP WHERE Qty=@_SLGIAO) BREAK;
-   END;
-   FETCH NEXT FROM QrCursor INTO @qrStt,@qrQty,@qrLot,@qrHvn;
+   DECLARE @blockMsg nvarchar(2048)=CONCAT(N'FIFO: tem cũ nhất còn lại LOT ',RTRIM(@hitLot),N' có ',@hitQty,
+    N', lớn hơn số còn cần ',@_SLGIAO-(@hitCum-@hitQty),N' của dòng STT ',@_STTP,
+    N'. Không được bỏ qua tem cũ để lấy tem mới: hãy TÁCH tem này (form IN TÁCH LOT) để có tem đúng ',
+    @_SLGIAO-(@hitCum-@hitQty),N' rồi quét lại.');
+   THROW 51109,@blockMsg,1;
   END;
-  CLOSE QrCursor; DEALLOCATE QrCursor;
-  SELECT @path=Path FROM #DP WHERE Qty=@_SLGIAO;
-  IF @path IS NULL
+  IF @hitSeq IS NULL
   BEGIN
    IF @OwnTran=1 COMMIT TRANSACTION;
    SELECT CAST(NULL AS nvarchar(56)) AS LOTFCC,CAST(0 AS int) AS FCC,CAST(0 AS int) AS HVN WHERE 1=0;
@@ -91,8 +97,7 @@ BEGIN
   END;
 
   CREATE TABLE #Chosen(STT int NOT NULL PRIMARY KEY);
-  INSERT #Chosen SELECT DISTINCT TRY_CONVERT(int,value) FROM STRING_SPLIT(@path,N',')
-   WHERE NULLIF(value,N'') IS NOT NULL AND TRY_CONVERT(int,value) IS NOT NULL;
+  INSERT #Chosen(STT) SELECT STT FROM #Fifo WHERE Seq<=@hitSeq;
   SELECT @chosenCount=COUNT(*) FROM #Chosen;
   IF @chosenCount=0 THROW 51105,N'Danh sách QR phân bổ rỗng.',1;
 
@@ -167,7 +172,6 @@ BEGIN
   IF @OwnTran=1 COMMIT TRANSACTION;
  END TRY
  BEGIN CATCH
-  IF CURSOR_STATUS('local','QrCursor')>=0 BEGIN CLOSE QrCursor; DEALLOCATE QrCursor; END;
   IF CURSOR_STATUS('local','ChosenCursor')>=0 BEGIN CLOSE ChosenCursor; DEALLOCATE ChosenCursor; END;
   IF @OwnTran=1 AND XACT_STATE()<>0 ROLLBACK TRANSACTION;
   ELSE IF @Savepoint=1 AND XACT_STATE()=1 ROLLBACK TRANSACTION PctpTakeLot2405;

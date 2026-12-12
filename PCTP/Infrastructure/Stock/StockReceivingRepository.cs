@@ -8,29 +8,20 @@ using PCTP.Shared.Common;
 namespace PCTP.Infrastructure.Stock
 {
     /// <summary>
-    /// KhoCore receiving persistence cho dbo.FVN_STOCKTP (khoá SiteCode + LOT).
-    /// Chỉ giữ siêu dữ liệu nhập (SLNHAP, NGAYNHAP, SATUS, MaterialLotId). Tồn kho nằm ở
-    /// MES.FVN_InventoryBalance; SLCONLAI không bao giờ được ghi ở đây (đọc qua dbo.vFVN_STOCKTP).
-    /// Mọi thao tác tham gia UnitOfWork nên FVN_STOCKTP, MES ledger và Slot/SlotLot cùng atomic.
+    /// KhoCore receiving persistence trên kiến trúc canonical MES (migration 209B).
+    /// Không còn đọc/ghi dbo.FVN_STOCKTP. Thuộc tính LOT (CASX, SLSX, SATUS, NGAYSX...) ghi qua
+    /// MES.usp_FVN_FgLotRegister_Upsert / _SetStatus vào MES.FVN_FgLotReceiptRegister; SLNHAP/NGAYNHAP/SLCONLAI
+    /// là số liệu SỔ CÁI đọc qua MES.vw_FVN_FgLotRegister (PROD_RECEIPT/NHAP_TP do StockMovementService ghi sau bước này).
+    /// Mọi thao tác tham gia UnitOfWork nên register, MES ledger và Slot/SlotLot cùng atomic.
     /// </summary>
     public sealed class StockReceivingRepository : SqlRepositoryBase, IStockReceivingRepository
     {
-        private readonly string _stockTable;
-        private readonly string _siteFilter;
         private readonly ISiteContext _site;
 
         public StockReceivingRepository(PhieuSqlExecutor db, IUnitOfWork uow, ISiteContext site = null)
-            : this(db, uow, "dbo.FVN_STOCKTP", site) { }
-
-        // Override bảng chỉ dành cho fixture tích hợp dùng #STOCKTP (fixture phải có cột SiteCode).
-        public StockReceivingRepository(PhieuSqlExecutor db, IUnitOfWork uow, string stockTable, ISiteContext site = null)
             : base(db, uow)
         {
-            if (stockTable != "dbo.FVN_STOCKTP" && stockTable != "#STOCKTP")
-                throw new ArgumentException("Only dbo.FVN_STOCKTP or the isolated #STOCKTP fixture is supported.", nameof(stockTable));
-            _stockTable = stockTable;
             _site = site ?? AppSettingsSiteContext.Default;
-            _siteFilter = "SiteCode=@site";
         }
 
         private SqlParameter SiteParam()
@@ -42,12 +33,16 @@ namespace PCTP.Infrastructure.Stock
         {
             EnsureTransaction();
             if (string.IsNullOrWhiteSpace(lotNo)) return false;
+            // "Đã có" = LOT thành phẩm đã có dòng register (đã từng nhập qua workflow này).
             object value = ExecuteScalar(
-                "SELECT COUNT(1) FROM " + _stockTable + " WITH (UPDLOCK, HOLDLOCK) WHERE " + _siteFilter + " AND LOT=@lot",
+                @"SELECT COUNT(1)
+FROM MES.FVN_FgLotReceiptRegister AS rg WITH (UPDLOCK, HOLDLOCK)
+JOIN MES.FVN_MaterialLot AS ml ON ml.MaterialLotId = rg.MaterialLotId
+WHERE ml.SiteCode = @site AND ml.LotNo = @lot AND ml.LotType = 'FG'",
                 SiteParam(), new SqlParameter("@lot", lotNo.Trim()));
             int count = value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value);
             if (count > 1) throw new InvalidOperationException(
-                string.Format("FVN_STOCKTP vi phạm khóa (SiteCode, LOT): LOT [{0}] có {1} dòng.", lotNo, count));
+                string.Format("MES.FVN_FgLotReceiptRegister: LOT [{0}] trùng trên {1} MaterialLot FG.", lotNo, count));
             return count == 1;
         }
 
@@ -56,11 +51,11 @@ namespace PCTP.Infrastructure.Stock
             EnsureTransaction();
             if (string.IsNullOrWhiteSpace(lotNo)) return 0;
             DataTable rows = LoadData(
-                "SELECT ISNULL(SLNHAP,0) AS SLNHAP FROM " + _stockTable + " WITH (UPDLOCK, HOLDLOCK) WHERE " + _siteFilter + " AND LOT=@lot",
+                "SELECT ISNULL(SLNHAP,0) AS SLNHAP FROM MES.vw_FVN_FgLotRegister WHERE SiteCode=@site AND LOT=@lot",
                 SiteParam(), new SqlParameter("@lot", lotNo.Trim()));
             if (rows == null || rows.Rows.Count == 0) return 0;
             if (rows.Rows.Count != 1) throw new InvalidOperationException(
-                string.Format("FVN_STOCKTP vi phạm khóa (SiteCode, LOT): LOT [{0}] có {1} dòng.", lotNo, rows.Rows.Count));
+                string.Format("MES.vw_FVN_FgLotRegister: LOT [{0}] có {1} dòng (khoá SiteCode+LOT phải duy nhất).", lotNo, rows.Rows.Count));
             return Convert.ToInt32(rows.Rows[0]["SLNHAP"]);
         }
 
@@ -73,29 +68,22 @@ namespace PCTP.Infrastructure.Stock
             if (record.MaterialLotId <= 0) throw new ArgumentException("MaterialLotId là bắt buộc (MES.FVN_MaterialLot).", nameof(record));
             if (record.ReceivedQuantity <= 0) throw new ArgumentOutOfRangeException(nameof(record.ReceivedQuantity));
             if (Exists(record.LotNo)) throw new InvalidOperationException(
-                string.Format("LOT [{0}] đã tồn tại trong FVN_STOCKTP; không được tạo dòng thứ hai.", record.LotNo));
+                string.Format("LOT [{0}] đã có trong MES.FVN_FgLotReceiptRegister; không được tạo dòng thứ hai.", record.LotNo));
 
             int caSx;
             if (!int.TryParse(record.ProductionCase, out caSx)) caSx = 0;
 
-            // NAME/MODEL không lưu ở đây (IFS.FVN_InventoryPart / FVN_PartOperationalProfile là nguồn, xem vFVN_STOCKTP).
-            // SLCONLAI để mặc định 0: chỉ là projection legacy, số thật = MES.FVN_InventoryBalance.
-            int affected = ExecuteNonQuery(@"
-INSERT INTO " + _stockTable + @"
-    (SiteCode, LOT, PART, CASX, NGAYSX, SLSX, NGAYNHAP, SLNHAP, NGAYXUAT, SLXUAT, SLCONLAI, SATUS, MaterialLotId)
-VALUES
-    (@site, @lot, @part, @casx, @ngaysx, @slsx, GETDATE(), @slnhap, GETDATE(), 0, 0, @status, @materialLotId);",
+            // SLNHAP/NGAYNHAP KHÔNG ghi ở đây: sổ cái (PROD_RECEIPT/NHAP_TP) là nguồn duy nhất, StockMovementService ghi ngay sau.
+            ExecuteNonQuery(@"
+EXEC MES.usp_FVN_FgLotRegister_Upsert
+     @SiteCode = @site, @MaterialLotId = @materialLotId, @ShiftCode = @casx, @PlannedQty = @slsx,
+     @ReceiptStatusCode = @status, @ProductionDate = @ngaysx;",
                 SiteParam(),
-                new SqlParameter("@lot", record.LotNo.Trim()),
-                new SqlParameter("@part", record.ItemCode.Trim()),
-                new SqlParameter("@casx", caSx),
-                new SqlParameter("@ngaysx", (object)record.ProductionDate ?? DBNull.Value),
-                new SqlParameter("@slsx", record.ProductionQuantity),
-                new SqlParameter("@slnhap", record.ReceivedQuantity),
-                new SqlParameter("@status", record.Status),
-                new SqlParameter("@materialLotId", SqlDbType.BigInt) { Value = record.MaterialLotId });
-            if (affected != 1) throw new InvalidOperationException(
-                string.Format("FVN_STOCKTP INSERT LOT [{0}] phải tạo đúng một dòng, thực tế {1}.", record.LotNo, affected));
+                new SqlParameter("@materialLotId", SqlDbType.BigInt) { Value = record.MaterialLotId },
+                new SqlParameter("@casx", SqlDbType.SmallInt) { Value = (short)caSx },
+                new SqlParameter("@slsx", SqlDbType.Int) { Value = record.ProductionQuantity },
+                new SqlParameter("@status", SqlDbType.SmallInt) { Value = (short)record.Status },
+                new SqlParameter("@ngaysx", SqlDbType.SmallDateTime) { Value = (object)record.ProductionDate ?? DBNull.Value });
         }
 
         public void Update(string lotNo, int receivedQuantityDelta, int status)
@@ -103,18 +91,15 @@ VALUES
             EnsureTransaction();
             if (string.IsNullOrWhiteSpace(lotNo)) throw new ArgumentException("LOT không được để trống.", nameof(lotNo));
             if (receivedQuantityDelta <= 0) throw new ArgumentOutOfRangeException(nameof(receivedQuantityDelta));
-            int affected = ExecuteNonQuery(@"
-UPDATE " + _stockTable + @"
-SET SLNHAP = ISNULL(SLNHAP, 0) + @sl,
-    NGAYNHAP = GETDATE(),
-    SATUS = @status
-WHERE " + _siteFilter + @" AND LOT = @lot;",
+            // receivedQuantityDelta chỉ để validate: số lượng nhập tích luỹ do sổ cái tính. Ở đây chỉ cập nhật trạng thái LOT.
+            DataTable res = LoadData(
+                "EXEC MES.usp_FVN_FgLotRegister_SetStatus @SiteCode=@site, @LotNo=@lot, @StatusCode=@status;",
                 SiteParam(),
-                new SqlParameter("@sl", receivedQuantityDelta),
-                new SqlParameter("@status", status),
-                new SqlParameter("@lot", lotNo.Trim()));
-            if (affected != 1) throw new InvalidOperationException(
-                string.Format("FVN_STOCKTP yêu cầu đúng một dòng LOT [{0}], nhưng UPDATE tác động {1} dòng. Transaction phải rollback.", lotNo, affected));
+                new SqlParameter("@lot", lotNo.Trim()),
+                new SqlParameter("@status", SqlDbType.SmallInt) { Value = (short)status });
+            if (res == null || res.Rows.Count != 1 || Convert.ToInt32(res.Rows[0]["RowsAffected"]) != 1)
+                throw new InvalidOperationException(
+                    string.Format("Register LOT [{0}]: SetStatus phải tác động đúng một dòng. Transaction phải rollback.", lotNo));
         }
 
         private void EnsureTransaction()

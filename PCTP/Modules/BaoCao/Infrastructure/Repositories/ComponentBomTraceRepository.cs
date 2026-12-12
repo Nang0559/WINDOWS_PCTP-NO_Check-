@@ -48,6 +48,10 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         /// <summary>Số lượng yêu cầu của dòng BOM trong lệnh sản xuất (cả lệnh, không phải riêng LOT).</summary>
         public decimal? RequiredQty { get; set; }
         public string OperationNo { get; set; }
+        /// <summary>BTP VIRTUAL mà dòng vật tư này được bung ra từ BOM của nó (migration 190); rỗng nếu tiêu hao ở cấp sản phẩm.</summary>
+        public string VirtualParentPartNo { get; set; }
+        /// <summary>Công đoạn của BTP ảo trong BOM cha.</summary>
+        public string VirtualOperationNo { get; set; }
         public string OrderNo { get; set; }
         public DateTime? ConsumedAt { get; set; }
         public string OperatorCode { get; set; }
@@ -64,6 +68,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public decimal RequiredQty { get; set; }
         public string UomCode { get; set; }
         public string OperationNo { get; set; }
+        /// <summary>BTP VIRTUAL của dòng thiếu (migration 190). Cùng một mã linh kiện dưới hai BTP ảo cho ra hai dòng riêng.</summary>
+        public string VirtualParentPartNo { get; set; }
+        public string VirtualOperationNo { get; set; }
     }
 
     public sealed class ComponentBomTraceResult
@@ -74,6 +81,23 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public string FinishedPartNo;
         public List<ComponentBomTraceRow> Rows = new List<ComponentBomTraceRow>();
         public List<ComponentBomGapRow> MissingLines = new List<ComponentBomGapRow>();
+
+        /// <summary>MaterialLotId của LOT thành phẩm (gốc cây BOM); 0 nếu chưa gắn MES.</summary>
+        public long FinishedMaterialLotId;
+
+        /// <summary>
+        /// True khi cây BOM bị cắt ở cấp tối đa (<see cref="ComponentBomTraceRepository.MaxLevels"/>) mà một số LOT ở cấp đó
+        /// vẫn còn linh kiện bên dưới: cây hiển thị KHÔNG đầy đủ.
+        /// </summary>
+        public bool BomTruncated;
+        /// <summary>Số LOT ở cấp cuối vẫn còn linh kiện chưa được bung.</summary>
+        public int TruncatedLotCount;
+
+        // Sản xuất theo MES (MES.FVN_ProductionLot) - nguồn chính; MES.vw_FVN_FgLotRegister chỉ để đối soát / LOT cũ.
+        public DateTime? MesProducedAt;
+        public decimal? MesGoodQty;
+        public decimal? MesNgQty;
+        public string MesOrderNo;
     }
 
     public interface IComponentBomTraceQuery
@@ -84,6 +108,13 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         /// </summary>
         Task<IReadOnlyList<ComponentBomTraceResult>> GetByFinishedLotAsync(
             string lotNo, string partNo, CancellationToken cancellationToken);
+    }
+
+    /// <summary>Tra cứu cây BOM theo khóa chính xác MaterialLotId (không theo chuỗi LOT).</summary>
+    public interface IComponentBomTraceByIdQuery
+    {
+        Task<ComponentBomTraceResult> GetByMaterialLotIdAsync(
+            string siteCode, long materialLotId, CancellationToken cancellationToken);
     }
 
     /// <summary>Quyền xem LOT linh kiện: cùng chức năng và phạm vi Site với màn hình Truy xuất linh kiện.</summary>
@@ -105,11 +136,15 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
     /// và MES.FVN_MaterialExecutionEvent (thời điểm / người tiêu hao). Cây BOM nhiều cấp: LOT linh kiện là bán thành phẩm sẽ được
     /// mở tiếp xuống các linh kiện của nó.
     /// </summary>
-    public sealed class ComponentBomTraceRepository : SqlRepositoryBase, IComponentBomTraceQuery
+    public sealed class ComponentBomTraceRepository : SqlRepositoryBase, IComponentBomTraceQuery, IComponentBomTraceByIdQuery
     {
         private const int MaxBomLevels = 8;
 
+        /// <summary>Số cấp BOM tối đa được bung ở màn truy vết.</summary>
+        public const int MaxLevels = MaxBomLevels;
+
         private readonly Func<IReadOnlyList<string>> _allowedSites;
+        private bool? _hasVirtualColumns;
 
         public ComponentBomTraceRepository() : this(new SQLPROVIDER(), ComponentTraceAccess.AllowedSites) { }
 
@@ -131,11 +166,15 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
             string lot = lotNo.Trim();
             string sql = @"
-SELECT TOP (20) S.SiteCode, S.MaterialLotId, S.PART, S.LOT
-FROM dbo.vFVN_STOCKTP S
-WHERE " + LotCodeHelper.BuildLotMatchSql("S.LOT", "@Lot") + @"
-  AND (@Part IS NULL OR LTRIM(RTRIM(S.PART)) = @Part)
-ORDER BY S.NGAYSX DESC, S.LOT";
+SELECT TOP (20) ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT,
+       pl.ProducedAtUtc, pl.GoodQty AS MesGoodQty, pl.NgQty AS MesNgQty, po.OrderNo AS MesOrderNo
+FROM MES.FVN_MaterialLot ml
+LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+LEFT JOIN MES.FVN_ProductionOrder po ON po.ProductionOrderId = pl.ProductionOrderId
+WHERE " + LotCodeHelper.BuildLotMatchSql("ml.LotNo", "@Lot") + @"
+  AND (pl.ProductionLotId IS NOT NULL OR ml.LotType = 'FG')
+  AND (@Part IS NULL OR LTRIM(RTRIM(ml.PartNo)) = @Part)
+ORDER BY pl.ProducedAtUtc DESC, ml.LotNo";
             DataTable finished = LoadData(sql,
                 new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot },
                 new SqlParameter("@Part", SqlDbType.NVarChar, 100)
@@ -159,7 +198,14 @@ ORDER BY S.NGAYSX DESC, S.LOT";
                 {
                     SiteCode = site,
                     FinishedLotNo = fgLot,
-                    FinishedPartNo = Str(f, "PART")
+                    FinishedPartNo = Str(f, "PART"),
+                    FinishedMaterialLotId = materialLotId ?? 0L,
+                    MesProducedAt = f["ProducedAtUtc"] == DBNull.Value
+                        ? (DateTime?)null
+                        : DateTime.SpecifyKind(Convert.ToDateTime(f["ProducedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                    MesGoodQty = f["MesGoodQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesGoodQty"]),
+                    MesNgQty = f["MesNgQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesNgQty"]),
+                    MesOrderNo = Str(f, "MesOrderNo")
                 };
 
                 if (!allowed.Contains(site, StringComparer.OrdinalIgnoreCase))
@@ -169,6 +215,7 @@ ORDER BY S.NGAYSX DESC, S.LOT";
                 else
                 {
                     LoadTree(result, site, materialLotId.Value, cancellationToken);
+                    DetectTruncation(result, site);
                     LoadGaps(result, site, materialLotId.Value);
                     result.Status = result.Rows.Count > 0 ? ComponentTraceStatus.Found : ComponentTraceStatus.NoConsumption;
                 }
@@ -176,6 +223,70 @@ ORDER BY S.NGAYSX DESC, S.LOT";
             }
 
             return Task.FromResult<IReadOnlyList<ComponentBomTraceResult>>(results);
+        }
+
+        public Task<ComponentBomTraceResult> GetByMaterialLotIdAsync(
+            string siteCode, long materialLotId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(siteCode) || materialLotId <= 0)
+                return Task.FromResult<ComponentBomTraceResult>(null);
+
+            string site = siteCode.Trim();
+            DataTable finished = LoadData(@"
+SELECT ml.SiteCode, ml.MaterialLotId, ml.PartNo AS PART, ml.LotNo AS LOT,
+       pl.ProducedAtUtc, pl.GoodQty AS MesGoodQty, pl.NgQty AS MesNgQty, po.OrderNo AS MesOrderNo
+FROM MES.FVN_MaterialLot ml
+LEFT JOIN MES.FVN_ProductionLot pl ON pl.MaterialLotId = ml.MaterialLotId
+LEFT JOIN MES.FVN_ProductionOrder po ON po.ProductionOrderId = pl.ProductionOrderId
+WHERE ml.SiteCode = @Site AND ml.MaterialLotId = @Id",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = site },
+                new SqlParameter("@Id", SqlDbType.BigInt) { Value = materialLotId });
+            if (finished.Rows.Count == 0)
+                return Task.FromResult<ComponentBomTraceResult>(null);
+
+            DataRow f = finished.Rows[0];
+            var result = new ComponentBomTraceResult
+            {
+                SiteCode = site,
+                FinishedLotNo = Str(f, "LOT"),
+                FinishedPartNo = Str(f, "PART"),
+                FinishedMaterialLotId = materialLotId,
+                MesProducedAt = f["ProducedAtUtc"] == DBNull.Value
+                    ? (DateTime?)null
+                    : DateTime.SpecifyKind(Convert.ToDateTime(f["ProducedAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                MesGoodQty = f["MesGoodQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesGoodQty"]),
+                MesNgQty = f["MesNgQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(f["MesNgQty"]),
+                MesOrderNo = Str(f, "MesOrderNo")
+            };
+
+            IReadOnlyList<string> allowed = _allowedSites() ?? new string[0];
+            if (!allowed.Contains(site, StringComparer.OrdinalIgnoreCase))
+                result.Status = ComponentTraceStatus.Denied;
+            else
+            {
+                LoadTree(result, site, materialLotId, cancellationToken);
+                DetectTruncation(result, site);
+                LoadGaps(result, site, materialLotId);
+                result.Status = result.Rows.Count > 0 ? ComponentTraceStatus.Found : ComponentTraceStatus.NoConsumption;
+            }
+            return Task.FromResult(result);
+        }
+
+        /// <summary>
+        /// Cột VirtualParentPartNo / VirtualOperationNo của MES.FVN_ProductionOrderMaterial chỉ có sau migration 190. Trước đó trả NULL
+        /// để truy vấn không lỗi trên CSDL chưa nâng cấp.
+        /// </summary>
+        private string VirtualColumns(string alias)
+        {
+            if (!_hasVirtualColumns.HasValue)
+            {
+                DataTable probe = LoadData("SELECT CASE WHEN COL_LENGTH(N'MES.FVN_ProductionOrderMaterial', N'VirtualParentPartNo') IS NULL THEN 0 ELSE 1 END AS HasCols");
+                _hasVirtualColumns = probe.Rows.Count > 0 && probe.Rows[0][0] != DBNull.Value && Convert.ToInt32(probe.Rows[0][0]) == 1;
+            }
+            return _hasVirtualColumns.Value
+                ? alias + ".VirtualParentPartNo, " + alias + ".VirtualOperationNo"
+                : "CAST(NULL AS nvarchar(100)) AS VirtualParentPartNo, CAST(NULL AS nvarchar(40)) AS VirtualOperationNo";
         }
 
         private void LoadTree(ComponentBomTraceResult result, string site, long finishedLotId, CancellationToken ct)
@@ -202,7 +313,7 @@ SELECT t.LevelNo, t.ParentLotId, t.ComponentLotId, t.ConsumedQty, t.UomCode,
        cl.LotNo AS ComponentLotNo, cl.PartNo AS ComponentPartNo, cl.LotType,
        cl.SupplierLotNo, cl.SupplierCode, sup.SupplierName,
        ip.Description AS ComponentName,
-       o.OrderNo, pm.OperationNo, pm.RequiredQty,
+       o.OrderNo, pm.OperationNo, pm.RequiredQty, " + VirtualColumns("pm") + @",
        ev.EventAtUtc, ev.OperatorCode
 FROM Tree t
 JOIN MES.FVN_MaterialLot cl ON cl.MaterialLotId = t.ComponentLotId
@@ -240,6 +351,8 @@ OPTION (MAXRECURSION 20);";
                     UomCode = Str(r, "UomCode"),
                     RequiredQty = r["RequiredQty"] == DBNull.Value ? (decimal?)null : Convert.ToDecimal(r["RequiredQty"]),
                     OperationNo = Str(r, "OperationNo"),
+                    VirtualParentPartNo = Str(r, "VirtualParentPartNo"),
+                    VirtualOperationNo = Str(r, "VirtualOperationNo"),
                     OrderNo = Str(r, "OrderNo"),
                     ConsumedAt = r["EventAtUtc"] == DBNull.Value
                         ? (DateTime?)null
@@ -249,6 +362,25 @@ OPTION (MAXRECURSION 20);";
             }
 
             result.Rows = OrderAsBomTree(rows, finishedLotId);
+        }
+
+        /// <summary>
+        /// Cây bị cắt âm thầm khi chạm <see cref="MaxLevels"/>: kiểm tra các LOT ở cấp cuối còn có genealogy bên dưới hay không.
+        /// Chỉ đánh dấu để UI cảnh báo, không đổi dữ liệu cây.
+        /// </summary>
+        private void DetectTruncation(ComponentBomTraceResult result, string site)
+        {
+            var edge = result.Rows.Where(x => x.LevelNo >= MaxBomLevels).Select(x => x.ComponentLotId).Distinct().Take(1000).ToList();
+            if (edge.Count == 0) return;
+
+            string ids = string.Join(",", edge.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            DataTable t = LoadData(
+                "SELECT COUNT(DISTINCT g.FinishedLotId) AS Cnt FROM MES.FVN_FinishedLotGenealogy g " +
+                "WHERE g.SiteCode = @Site AND g.FinishedLotId IN (" + ids + ")",
+                new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = site });
+            int count = t.Rows.Count > 0 && t.Rows[0][0] != DBNull.Value ? Convert.ToInt32(t.Rows[0][0]) : 0;
+            result.TruncatedLotCount = count;
+            result.BomTruncated = count > 0;
         }
 
         /// <summary>Cha trước con; cùng cấp theo thao tác BOM, mã linh kiện, LOT. Gán BomSeq theo thứ tự duyệt.</summary>
@@ -280,7 +412,8 @@ OPTION (MAXRECURSION 20);";
         private void LoadGaps(ComponentBomTraceResult result, string site, long finishedLotId)
         {
             string sql = @"
-SELECT o.OrderNo, m.ComponentPartNo, ip.Description AS ComponentName, m.RequiredQty, m.UomCode, m.OperationNo
+SELECT o.OrderNo, m.ComponentPartNo, ip.Description AS ComponentName, m.RequiredQty, m.UomCode, m.OperationNo,
+       " + VirtualColumns("m") + @"
 FROM MES.FVN_ProductionLot pl
 JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId = pl.ProductionOrderId
 JOIN MES.FVN_ProductionOrderMaterial m ON m.ProductionOrderId = pl.ProductionOrderId
@@ -293,7 +426,7 @@ WHERE pl.MaterialLotId = @Fg AND pl.SiteCode = @Site
       JOIN MES.FVN_MaterialExecutionEvent ev ON ev.MaterialExecutionEventId = g.MaterialExecutionEventId
       WHERE g.FinishedLotId = @Fg AND ev.ProductionOrderMaterialId = m.ProductionOrderMaterialId
   )
-ORDER BY m.OperationNo, m.ComponentPartNo;";
+ORDER BY m.OperationNo, m.ComponentPartNo, m.ProductionOrderMaterialId;";
 
             DataTable table = LoadData(sql,
                 new SqlParameter("@Fg", SqlDbType.BigInt) { Value = finishedLotId },
@@ -307,7 +440,9 @@ ORDER BY m.OperationNo, m.ComponentPartNo;";
                     ComponentName = Str(r, "ComponentName"),
                     RequiredQty = r["RequiredQty"] == DBNull.Value ? 0m : Convert.ToDecimal(r["RequiredQty"]),
                     UomCode = Str(r, "UomCode"),
-                    OperationNo = Str(r, "OperationNo")
+                    OperationNo = Str(r, "OperationNo"),
+                    VirtualParentPartNo = Str(r, "VirtualParentPartNo"),
+                    VirtualOperationNo = Str(r, "VirtualOperationNo")
                 });
         }
 

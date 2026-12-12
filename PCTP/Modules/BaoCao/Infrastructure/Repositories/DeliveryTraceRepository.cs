@@ -30,43 +30,85 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private const string HondaHn = "HON DA - VIET NAM(NHA MAY HN)";
         private const string Yamaha = "YAMAHA - VIET NAM";
 
+        private readonly ISiteContext _site;
+
+        // Site của phiên làm việc: SqlRepositoryBase tự thêm @site cho mọi câu SQL có tham số @site (cùng cách StockHistoryRepository).
+        protected override string AmbientSiteCode => _site.SiteCode;
+
         public DeliveryTraceRepository()
             : this(new SQLPROVIDER())
         {
         }
 
-        public DeliveryTraceRepository(SQLPROVIDER sql)
+        public DeliveryTraceRepository(SQLPROVIDER sql, ISiteContext site = null)
             : base(
                 new PhieuSqlExecutor(sql ?? throw new ArgumentNullException("sql")),
                 new UnitOfWork(sql ?? throw new ArgumentNullException("sql")))
         {
+            _site = site ?? AppSettingsSiteContext.Default;
         }
 
         public Task<IReadOnlyList<string>> GetItemCodesAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // Gợi ý mã hàng = MAHANG (mã khách / mã cũ) HỢP với PartNo (mã nhà máy thật của luồng xác nhận,
+            // migration 119) - cùng tập cột mà bộ lọc AddPartFilter đang khớp. Trước đây chỉ lấy MAHANG nên
+            // phiếu mới (MAHANG rỗng, chỉ có PartNo) không hiện trong danh sách.
             const string sql = @"
-SELECT DISTINCT P.MAHANG
-FROM dbo.FVN_LUUPHIEUGIAOHANG P
-WHERE NULLIF(LTRIM(RTRIM(P.MAHANG)), '') IS NOT NULL
-ORDER BY P.MAHANG";
+SELECT V.PartCode
+FROM (
+    SELECT LTRIM(RTRIM(P.MAHANG)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P WHERE P.SiteCode = @site
+    UNION
+    SELECT LTRIM(RTRIM(P.PartNo)) AS PartCode FROM dbo.FVN_LUUPHIEUGIAOHANG P WHERE P.SiteCode = @site
+) V
+WHERE NULLIF(V.PartCode, '') IS NOT NULL
+ORDER BY V.PartCode";
 
-            return Task.FromResult<IReadOnlyList<string>>(
-                LoadStringList(sql, cancellationToken));
+            // Đọc Site trên UI thread (ném SiteNotSelectedException / UnauthorizedAccessException ngay nếu chưa chọn / hết quyền),
+            // rồi truyền tường minh vào truy vấn nền. Truy vấn DISTINCT không được chặn UI thread (form từng bị treo lúc mở).
+            string site = _site.SiteCode;
+            var siteParam = new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site };
+            return Task.Run<IReadOnlyList<string>>(() => LoadStringList(sql, cancellationToken, siteParam), cancellationToken);
         }
 
         public Task<IReadOnlyList<string>> GetCustomersAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            string site = _site.SiteCode;
+            return Task.Run<IReadOnlyList<string>>(() => LoadCustomers(site, cancellationToken), cancellationToken);
+        }
 
-            IReadOnlyList<string> result = new List<string>
+        private List<string> LoadCustomers(string site, CancellationToken cancellationToken)
+        {
+            // Honda (hai nhà máy gộp một mục) và Yamaha luôn có; các khách hàng khác lấy từ NHAMAY có trên phiếu giao
+            // để tra cứu theo khách không còn giới hạn ở hai khách này.
+            var result = new List<string> { "HON DA - VIET NAM", Yamaha };
+            try
             {
-                "HON DA - VIET NAM",
-                Yamaha
-            };
+                const string sql = @"
+SELECT DISTINCT LTRIM(RTRIM(P.NHAMAY)) AS NHAMAY
+FROM dbo.FVN_LUUPHIEUGIAOHANG P
+WHERE P.SiteCode = @site
+  AND NULLIF(LTRIM(RTRIM(P.NHAMAY)), '') IS NOT NULL
+ORDER BY LTRIM(RTRIM(P.NHAMAY))";
+                foreach (string name in LoadStringList(sql, cancellationToken,
+                    new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = site }))
+                {
+                    if (string.Equals(name, HondaVp, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, HondaHn, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, Yamaha, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!result.Contains(name, StringComparer.OrdinalIgnoreCase)) result.Add(name);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            // Lỗi Site (chưa chọn / hết quyền) phải báo cho người dùng, không được nuốt thành danh sách mặc định.
+            catch (SiteNotSelectedException) { throw; }
+            catch (UnauthorizedAccessException) { throw; }
+            catch (Exception) { /* giữ danh sách mặc định nếu không đọc được NHAMAY */ }
 
-            return Task.FromResult(result);
+            return result;
         }
 
         public Task<IReadOnlyList<DeliveryTraceRow>> SearchQrAsync(
@@ -84,7 +126,7 @@ ORDER BY P.MAHANG";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             AddCustomerFilter(where, parameters, customerName);
 
             if (!string.IsNullOrWhiteSpace(qrCode))
@@ -123,7 +165,7 @@ ORDER BY P.MAHANG";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             List<string> requestedLots = ParseRequestedLots(lotNo);
             if (!string.IsNullOrWhiteSpace(lotNo))
             {
@@ -185,7 +227,7 @@ ORDER BY P.MAHANG";
             var parameters = new List<SqlParameter>();
 
             AddDateFilter(where, parameters, from, to);
-            AddLikeFilter(where, parameters, "P.MAHANG", partNo, "@PartNo");
+            AddPartFilter(where, parameters, partNo);
             AddCustomerFilter(where, parameters, customerName);
 
             return Task.FromResult<IReadOnlyList<DeliveryTraceRow>>(
@@ -258,6 +300,9 @@ ORDER BY P.MAHANG";
         {
             const string sqlPrefix = @"
 SELECT
+    P.SiteCode,
+    P.DeliveryRowId,
+    P.PartNo AS FactoryPartNo,
     P.STT,
     P.CUA,
     P.TRUYEN,
@@ -325,7 +370,9 @@ LEFT JOIN dbo.LUUDOCQRCODE D
    )
 WHERE ";
 
+            // Chỉ lấy phiếu của Site đang làm việc (bảng có cột SiteCode); @site do SqlRepositoryBase tự thêm.
             string sql = sqlPrefix +
+                         "P.SiteCode = @site AND " +
                          string.Join(" AND ", where) +
                          @"
 ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
@@ -335,9 +382,10 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
 
         private List<string> LoadStringList(
             string sql,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            params SqlParameter[] parameters)
         {
-            DataTable table = LoadData(sql);
+            DataTable table = LoadData(sql, parameters);
             var result = new List<string>(table.Rows.Count);
 
             foreach (DataRow row in table.Rows)
@@ -380,6 +428,9 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
             return new DeliveryTraceRow
             {
                 DeliveryKey = BuildDeliveryKey(nhaMay, ngayGiao, gioGiao, poNo, stt),
+                SiteCode = row.Table.Columns.Contains("SiteCode") && row["SiteCode"] != DBNull.Value ? Convert.ToString(row["SiteCode"]).Trim() : null,
+                FactoryPartNo = row.Table.Columns.Contains("FactoryPartNo") && row["FactoryPartNo"] != DBNull.Value ? Convert.ToString(row["FactoryPartNo"]).Trim() : null,
+                DeliveryRowId = row.Table.Columns.Contains("DeliveryRowId") && row["DeliveryRowId"] != DBNull.Value ? Convert.ToInt64(row["DeliveryRowId"]) : (long?)null,
                 DeliveryStt = stt,
                 Door = DbValueHelper.GetString(row, "CUA"),
                 Conveyor = DbValueHelper.GetString(row, "TRUYEN"),
@@ -458,7 +509,9 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
                 return;
             }
 
-            where.Add("1 = 0");
+            // Khách hàng khác Honda / Yamaha: khớp đúng tên nhà máy (NHAMAY) thay vì loại hết kết quả.
+            where.Add("UPPER(LTRIM(RTRIM(P.NHAMAY))) = @CustomerNhaMay");
+            parameters.Add(new SqlParameter("@CustomerNhaMay", SqlDbType.NVarChar, 200) { Value = customer.ToUpperInvariant() });
         }
 
         private static void AddDateFilter(
@@ -478,6 +531,16 @@ ORDER BY P.NGAYGIAO DESC, P.STT DESC, D.STT DESC";
                 where.Add("P.NGAYGIAO < @ToDateExclusive");
                 parameters.Add(new SqlParameter("@ToDateExclusive", to.Value.Date.AddDays(1)));
             }
+        }
+
+        /// <summary>Mã hàng khớp MAHANG (mã khách / mã cũ) HOẶC PartNo (mã nhà máy thật, luồng xác nhận từ migration 119).</summary>
+        private static void AddPartFilter(List<string> where, List<SqlParameter> parameters, string partNo)
+        {
+            if (string.IsNullOrWhiteSpace(partNo))
+                return;
+
+            where.Add("(ISNULL(P.MAHANG, '') LIKE @PartNo OR ISNULL(P.PartNo, '') LIKE @PartNo)");
+            parameters.Add(new SqlParameter("@PartNo", "%" + partNo.Trim() + "%"));
         }
 
         private static void AddLikeFilter(

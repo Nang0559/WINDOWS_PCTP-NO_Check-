@@ -187,9 +187,10 @@ public sealed class AtomicityFindingsSourceContractTests
         Assert.Contains("result.ContainsKey(lot)", Method(stock, "public Dictionary<string, int> GetSlConLaiBatch("), StringComparison.Ordinal);
 
         var export = ReadSource("StockExportRepository.source.cs");
-        Assert.Contains("rows != 1", Method(export, "public void DecreaseStockTp("), StringComparison.Ordinal);
-        Assert.Contains("rows != 1", Method(export, "public void AdjustSlConLai("), StringComparison.Ordinal);
-        Assert.Contains("rows > 1", Method(export, "public bool TryDecreaseSlConLai("), StringComparison.Ordinal);
+        // SLCONLAI không còn ghi được trên FVN_STOCKTP: ba hàm trừ/chỉnh tồn trực tiếp phải không quay lại.
+        Assert.DoesNotContain("DecreaseStockTp", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdjustSlConLai", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryDecreaseSlConLai", export, StringComparison.Ordinal);
         var balance = ReadSource("MesStockBalanceRepository.source.cs");
         Assert.Contains("usp_FVN_PCTP_PostStockMovement", Method(balance, "public long Post("), StringComparison.Ordinal);
         Assert.DoesNotContain("UPDATE", Method(balance, "public long Post("), StringComparison.OrdinalIgnoreCase);
@@ -226,26 +227,18 @@ public sealed class AtomicityFindingsSourceContractTests
     }
 
     [Fact]
-    public void LegacyFifoProcedure_IsAtomicAndArchivesOnlyRowsCompletedByThisExecution()
+    public void LegacyFifoProcedure_DelegatesAtomicWorkToStock2405()
     {
-        var sql = ReadSource("Usp_Qrcode_Update_Stock_SP.sql");
-        var normalized = Regex.Replace(sql, @"\s+", " ");
+        // Wrapper Usp_Qrcode_Update_Stock_SP không còn thân FIFO riêng (savepoint PctpFifoDeliverySp, #STOK_SP, UPDATE STOCKTP đã bị bỏ).
+        // Tính nguyên tử nằm ở Usp_Qrcode_Update_Stock2405 (đã có test riêng ở trên): wrapper chỉ được gọi nó ở chế độ FIFO_SP.
+        var wrapper = Regex.Replace(Regex.Replace(ReadSource("Usp_Qrcode_Update_Stock_SP.sql"), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline), @"(?m)--.*$", string.Empty);
+        var normalized = Regex.Replace(wrapper, @"\s+", " ");
 
-        Assert.Contains("IF @@TRANCOUNT = 0 BEGIN BEGIN TRANSACTION;", normalized, StringComparison.Ordinal);
-        Assert.Contains("SAVE TRANSACTION PctpFifoDeliverySp;", normalized, StringComparison.Ordinal);
-        Assert.Contains("IF @StartedTransaction = 1 COMMIT TRANSACTION;", normalized, StringComparison.Ordinal);
-        Assert.Contains("ROLLBACK TRANSACTION PctpFifoDeliverySp;", normalized, StringComparison.Ordinal);
-        Assert.Contains("@Resource = N'PCTP_DELIVERY_FIFO_SP'", normalized, StringComparison.Ordinal);
-        Assert.Contains("COMMIT TRANSACTION;", normalized, StringComparison.Ordinal);
-        Assert.Contains("IF XACT_STATE() <> 0 BEGIN IF @StartedTransaction = 1 ROLLBACK TRANSACTION;", normalized, StringComparison.Ordinal);
-        Assert.Contains("ELSE IF XACT_STATE() = 1 AND @SavepointCreated = 1 ROLLBACK TRANSACTION PctpFifoDeliverySp;", normalized, StringComparison.Ordinal);
-        Assert.Contains("INNER JOIN #STOK_SP AS completed", normalized, StringComparison.Ordinal);
-        Assert.Contains("AND ISNULL(SLCONLAI, 0) >= @slCan", normalized, StringComparison.Ordinal);
-        Assert.Contains("IF @StockUpdated <> 1", normalized, StringComparison.Ordinal);
-        Assert.Contains("IF @slCan IS NULL OR @slCan <= 0", normalized, StringComparison.Ordinal);
-        Assert.Contains("FROM dbo.FVN_STOCKTP s WITH (UPDLOCK, HOLDLOCK)", normalized, StringComparison.Ordinal);
-        Assert.Contains("AND ISNULL(s.SLCONLAI, 0) >= @slCan", normalized, StringComparison.Ordinal);
-        Assert.DoesNotContain("AND ISNULL(s.SLCONLAI, 0) > 0", normalized, StringComparison.Ordinal);
+        Assert.Contains("EXEC dbo.Usp_Qrcode_Update_Stock2405", normalized, StringComparison.Ordinal);
+        Assert.Contains("@LOTRESOLUTIONMODE = N'FIFO_SP'", normalized, StringComparison.Ordinal);
+        Assert.DoesNotContain("STOCKTP", normalized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TRANSACTION", normalized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", normalized, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

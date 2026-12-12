@@ -21,8 +21,9 @@ namespace PCTP.Shared.Helpers
         => PCTP.Common.LotCodeHelper.NormalizeLotForSlotDisplay(rawLotNo);
 
         /// <summary>
-        /// Khoá CHUẨN DUY NHẤT dùng để ghi/so khớp cột STOCKTP.LOT (20 ký tự đầu:
-        /// Date+ItemId+Shift+Gear+Line+Machine). Mọi nơi ghi vào STOCKTP hoặc so khớp
+        /// Khoá CHUẨN DUY NHẤT dùng để ghi/so khớp cột STOCKTP.LOT (V1: 20 ký tự đầu
+        /// Date+ItemId+Shift+Gear+Line+Machine; LOT theo layout mới được catalog layout nhận ra thì giữ nguyên
+        /// toàn bộ segment, gồm cả PLANT). Mọi nơi ghi vào STOCKTP hoặc so khớp
         /// với STOCKTP đều PHẢI gọi qua hàm này — KHÔNG tự Substring riêng.
         /// </summary>
         public static string GetStockTpKey(string rawLotNo)
@@ -39,6 +40,16 @@ namespace PCTP.Shared.Helpers
             string legacy13 = PCTP.Common.LotCodeHelper.GetLegacyKey(value);
             return !string.IsNullOrEmpty(legacy13) ? legacy13 : value;
         }
+        /// <summary>
+        /// Layout-aware STOCKTP key. The canonical LOT identity is read from its persisted
+        /// layout; it is never truncated to the historical first 20 characters.
+        /// Callers must supply the layout resolved from MaterialLot.LotLayoutId.
+        /// </summary>
+        public static string GetStockTpKey(string rawLotNo, LotNoLayout layout)
+        {
+            return LotStockKey.FromLayout(rawLotNo, layout);
+        }
+
         // Giữ nguyên logic cũ từ NHAP_TP — build danh sách FIND để tìm grid
         public static List<string> BuildFindList(string lotNoSL, string idSP)
          => PCTP.Common.LotCodeHelper.BuildCandidateFinds(lotNoSL, idSP);

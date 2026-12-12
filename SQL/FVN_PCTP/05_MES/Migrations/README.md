@@ -9,6 +9,20 @@ The following historical migrations contained executable `CREATE OR ALTER` state
 
 SQL Server 2014 or earlier is not supported by this package as currently designed: migrations 012 and later use SQL Server 2016 JSON functionality, and migrations 095/100/112/118 use `STRING_SPLIT`. Those features require SQL Server 2016 and database compatibility level 130. If the actual engine is older than 2016, the JSON and split logic must be rewritten; removing `CREATE OR ALTER` alone is insufficient.
 
+## SQL Server 2016 RTM compatibility rule for migrations 163–165 and later LOT-layout work
+
+The deployment baseline is **SQL Server 2016 RTM (13.0.1742.0) with database compatibility level 130**. Migrations 163–165 are compatible with this baseline. Migration 165 deliberately accepts a typed XML segment document (`@SegmentsXml xml`) from the WinForms caller; XML is the selected interface contract, not a workaround required by this server version.
+
+For every new migration in this LOT-layout stream:
+- Declare the minimum tested SQL Server version in the header; target SQL Server 2016 RTM with compatibility level 130.
+- `OPENJSON`, `ISJSON`, and `STRING_SPLIT` are available at compatibility level 130; use them when appropriate, while retaining XML where it is the established typed contract.
+- Do not use `CREATE OR ALTER`: the deployed engine is SQL Server 2016 RTM, before SP1. Use guarded create-stub + `ALTER` patterns where an existing object must be upgraded.
+- Do not introduce `STRING_AGG` or syntax/features requiring a later SQL Server release unless the deployment baseline is formally raised.
+- Use idempotent object/column/index/constraint guards, explicit prerequisite checks, and a migration-ledger write only after all changes succeed.
+- Use `GO` only as a client-side batch separator and run with an error-stopping batch-aware executor.
+
+The package-wide compatibility baseline remains SQL Server 2016 RTM; the focused LOT-layout stream must not silently lower that baseline or require a newer engine.
+
 ## Migration order
 
 Run one file at a time, in order:
@@ -1092,7 +1106,7 @@ After applying migration 150, verify its result set shows active profiles with `
 
 ### Migration 154 - versioned business LOT code rules and issuance
 
-Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). It keeps canonical `MaterialLotId` and internal 20-character `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
+Apply corrected full script after migrations 120 and 129 (branch sequence is through 153). At that migration stage it keeps canonical `MaterialLotId` and the then-current 20-character internal `LotNo`, and separately registers `ProductionLotCode` using immutable published rule versions. The internal LotNo structure is later made dynamic by migrations 163-165; `ProductionLotCode` remains a separate business-code concept. It adds draft/preview/publish/retire, sequence scopes, purpose 1/2/3 and production LOT result code. If an earlier run reported procedure syntax errors, rerun the entire corrected 154; the script does not short-circuit on the 154 ledger row.
 
 ### Migration 155 - handling unit / container QR
 
@@ -1131,3 +1145,425 @@ Apply after 159. Part / Department / Line / Shift / Machine of a LOT code rule o
 - Nothing existing is rewritten. The migration ends with two read-only result sets (`RULE_SCOPE_NOT_IN_MASTER`, `MACHINE_MAP_NOT_IN_MASTER`) listing rules and machine-map rows outside the master data: complete `dbo.FVN_ProductionLine` / `dbo.FVN_ProductionDepartment` / `MES.FVN_ProductionShift` for the Site before editing those rules again, otherwise the screen offers no Line / Department to choose.
 - App side: `FvnMasterDataDirectory` (completed) plus the shared lookups `FvnProductionLineLookupEdit`, `FvnDepartmentLookupEdit` (filtered by Line), `FvnShiftLookupEdit`, `FvnMachineLookupEdit`, `FvnPartLookupEdit`; `FormLotCodeRuleAdmin` uses them everywhere.
 
+
+### Migration 163 - dynamic internal LOT layout foundation
+
+Apply after 162. Adds Site + LotType + version layout metadata, ordered segments, Site-to-PlantCode mapping, audit, V1 seed for RAW/WIP/FG/PACK, inline layout readers and canonical `LotLayoutId` / `GearCode` snapshots on `MES.FVN_MaterialLot` and `MES.FVN_ProductionLot`. WIP/FG V1 reproduces the exact existing 20-character format. RAW/PACK use opaque EXTERNAL layouts so supplier LOTs are preserved. DB57 has no MES dependency.
+
+### Migration 164 - dynamic production LOT generator and writer cutover
+
+**Update (fresh installs):** 164 no longer patches `usp_FVN_ProductionLot_Create`, `usp_FVN_Delivery_ScanAndAllocate` or `usp_FVN_ProductionOrder_LabelBuild`; those REPLACE anchors did not match the live definitions. 164 now installs only the renderer, widens the label column and records its ledger row. Migration 166 patches the three procedures. Databases that already ran 164 are unaffected.
+
+Apply after 163. Replaces the hard-coded 20-character `MES.usp_FVN_BuildProductionLotNo` with a segment-driven renderer using the published Site + LotType + production date layout. Existing named parameters remain compatible; `@LotType` defaults to WIP, output `@LotNo` is widened to `nvarchar(120)`, and the procedure returns `LayoutId` and `GearCode`. Updates `MES.usp_FVN_ProductionLot_Create` to pass WIP/FG type and persist the exact layout snapshot. Updates `MES.usp_FVN_ProductionLot_Create` to pass WIP/FG type and persist `LotLayoutId`/`GearCode` with the canonical MaterialLot; ProductionLot inherits the same snapshot through the existing trigger. Replaces migration 162's fixed LEFT(13)/LEFT(20) delivery LOT pairing with DATE/ITEM/SHIFT/GEAR segment comparison under each candidate MaterialLot's stored LayoutId. Updates `MES.usp_FVN_ProductionOrder_LabelBuild` and widens `LabelNo` so the suffix remains `counter(4)+quantity(4)` independent of LOT length. V1 output remains byte-for-byte 20 characters. Verify SQL procedure definitions match the migration's guarded patch patterns before running.
+
+### Migration 166 - repair the partial dynamic LOT migration 164 cutover
+
+Apply after the 164 ledger entry is present and before 165. This is the recovery migration for databases where 164 recorded its ledger but one or more procedure patches failed. It repairs the live MES.usp_FVN_ProductionLot_Create, MES.usp_FVN_Delivery_ScanAndAllocate, and MES.usp_FVN_ProductionOrder_LabelBuild definitions without dropping/recreating procedures or changing LOT data. Delivery LOT matching reads each candidate MaterialLot's persisted LotLayoutId and compares all complete configured segments; a scanned value may contain the full LOT plus the carton/pallet 8-character suffix. Production carton/pallet labels use the FG layout and retain counter(4)+quantity(4). Migration 166 writes its ledger only after transactional post-checks pass. Do not rerun 164. Migration 165 is gated on ledger 166.
+
+### Migration 165 - internal LOT layout lifecycle and permission
+
+Apply after 166. The script checks for migration 166 and refuses to run before the repair is verified. Uses the existing `MES.IFS_MAP_CENTER` VIEW/EDIT permission and Site scope; immutable published layout headers; `SaveDraft`, `Preview`, `Publish`, `Retire`, `List`; and audited Site PlantCode maintenance. New layout versions can only be published with a future `EffectiveFrom`; no backdating. The menu **Cấu hình hệ thống → Cấu trúc LOT nội bộ (Layout / Gear / Plant)** is separate from business **Quy tắc mã LOT / Lô sản xuất**. The app uses `LotNoLayoutProvider` to resolve stored `LotLayoutId` and `GearCode` and cache immutable layout definitions.
+
+**Deployment note:** migration 163 is already applied by the operator. The known recovery path for the affected database is `163 → 164 (ledger may exist although one or more patches failed) → 166 → 167 → 165`. Do not rerun 163 or 164. Apply 166 only when the 164 ledger entry exists; apply 167 to repair the FormatCode reader/Preview contract; then apply 165 only if its ledger entry is still absent. If 165 is already recorded, do not rerun it. Always inspect `MES.FVN_SchemaMigration` before choosing the path. The read-only `Diagnostics/ValidateDynamicInternalLotLayout.sql` reports versions 163–167 and the current layout/data checks. Do not publish V2 until remaining legacy fixed-offset consumers, old SQL reports and DB57-local configuration strategy are migrated and verified.
+
+
+### Migration 167 - repair LOT layout reader FormatCode projection
+
+Apply after migration 166 when migration 165 fails at `usp_FVN_LotNoLayout_Preview` with `Invalid column name 'FormatCode'`. The segment table already stores `FormatCode`, but the inline reader `MES.ufn_FVN_LotNo_ReadSegments` created by migration 163 did not expose it. Migration 167 alters the reader in place (preserving its dependencies), adds the missing projection, recreates the Preview procedure so it compiles against the corrected reader metadata, verifies both objects and only then records migration 167. It does not alter LOT values, layout segment data, or the 20-character V1 format.
+
+If migration 165 did not complete, apply migration 167 first and then rerun migration 165 from the corrected branch so the remaining lifecycle objects and its ledger entry are installed. If migration 165 is already recorded, do not rerun it; migration 167 independently repairs the reader and Preview. Check `MES.FVN_SchemaMigration` before choosing the path.
+
+### Migration 168 - LOT layout publish guard and stored-LOT production labels
+
+Apply after 163, 164, 166, 167 and 165. Adds `MES.usp_FVN_LotNoLayout_AssertPublishable` (allow-list of SegmentCode / ValueSource / length / FormatCode / SourceParameter for GENERATED layouts; `GEAR_CODE` and `LOT_PURPOSE_CODE` are rejected because no writer supplies them; ITEM shorter than 5 is rejected), recreates `usp_FVN_LotNoLayout_Publish` to call it, adds the filtered unique index `UX_FVN_LotNoLayout_Published_Effective` (Site + LotType + EffectiveFrom where PUBLISHED) and the `CK_FVN_LotNoLayout_GeneratedMax60` constraint (GENERATED <= 60, EXTERNAL keeps 120). Carton/pallet labels now read the LOT stored on the order's ProductionLot; with no ProductionLot the LOT is built with `ProductionPartPolicy.OutputLotType` (default FG). The ledger row is written last, after post-checks. THROW range 55740-55759. Fresh-install order: `163 -> 164 -> 166 -> 167 -> 165 -> 168`. Note: THROW codes 55680-55704 are used by both 165 and 166; they are left unchanged because both migrations may already be applied.
+
+### Migration 169 - LOT layout hardening (retire guard, V2/DB57 gate, Site seed, LOT-date assignment)
+
+Apply after 168 (fresh-install order: `163 -> 164 -> 166 -> 167 -> 165 -> 168 -> 169`). Rollback: `Migrations/Rollback/169_ROLLBACK.sql`. THROW range 55760-55779.
+
+- **Retire** (`THROW 55760`) refuses the layout that is effective today for its Site + LotType; before, retiring it left the resolver to fall back to an older version. To replace a layout: publish the successor with a future `EffectiveFrom`, wait until it is effective, then retire the old one.
+- **SaveDraft** rejects `MaxLotLength > 60` for GENERATED layouts (`THROW 55761`).
+- **V2/DB57 gate** (`THROW 55762`): Publish of layout version >= 2 requires the newest `MES.FVN_LotLayoutSiteReadiness` row of the Site to have both `Db57LocalConfigReady` and `LegacyConsumersMigrated` = 1. Write it with `MES.usp_FVN_LotLayoutReadiness_Set @SiteCode,@Db57LocalConfigReady,@LegacyConsumersMigrated,@Actor,@Note`. The table is append-only. Set the flags only after `05_MES/Db57/DB57_LotNoLayoutLocalConfig.sql` is applied on DB57, the layouts are imported there and the remaining fixed-offset consumers are migrated.
+- **Site seed**: `MES.usp_FVN_LotNoLayout_SeedSiteV1 @SiteCode,@Actor` creates the V1 baseline (WIP/FG generated, RAW/PACK external, `EffectiveFrom` 1900-01-01) for a Site that has no layout of a LotType. Publish forbids today/past dates, so a Site created after 163 could not create LOTs without it.
+
+## LOT-layout consumer migration audit (C#)
+
+The following consumers have been moved from fixed V1 offsets to the active layout bridge on branch `fix/customer-label-scan-routing`:
+
+| Consumer | Change |
+|---|---|
+| `QRCodeParser.ParseQRCode` | Preserves printed token in `RawLotNoSL` / `RawQr`; sets `LotNo` to the layout-resolved canonical LOT. V1-only fallback is allowed only when no catalog is installed. |
+| `QRCodeWorkflowAdapter` | Both receiving and delivery requests consume parser-normalized `qr.LotNo`; the printed QR remains in `QrData`. |
+| `QRCodeParser.ParseTachLotQr` | Removes the 27-character branch; strips only a quantity suffix proven by the QR quantity field, otherwise rejects. |
+| `PhieuRepository` | Selected LOT keys, FIFO grouping and Gear extraction use `LotNoLayoutAmbient`; FIFO no longer groups by SQL `LEFT(LOT,20)` / Gear offset 12. |
+| `StockTPRepository` | Exact stock lookup uses the resolved canonical LOT length and the layout genealogy key for legacy-prefix compatibility. |
+| `YMVNDOCQRCODE.cs`, `GIAOHANGYMN.cs`, `YAMAHAQRCDE_SP.cs` | Active layout is preferred for genealogy key and Gear; the YMVN stock Gear filter resolves each LOT in C# rather than fixed SQL substring offsets. Legacy 26-character branch remains only when no catalog is installed. |
+| `DocQRScanEngine`, `TemFccParseResult` | Layout-configured Sites must resolve the scan through the catalog; unresolved tokens fail closed. Legacy short-token construction remains only when no catalog is installed. |
+| `FifoSessionState`, `FormGhepLotThuCong` | Gear extraction uses the layout-aware compatibility bridge. |
+| `BaoCao.StockHistoryRepository` | Report LOT filter uses the full canonical LOT from `GetSearchKey`, preserving all layout segments instead of truncating to 13/20 characters. |
+
+The compatibility bridge falls back to V1 only when no layout catalog is available. If a catalog exists and a generated LOT cannot be resolved, it fails closed rather than silently applying V1 offsets.
+
+**Known residual risk:** `GIAOHANGYMN.TruTK` / `KIEMTRA` now match the full canonical LOT length for full LOT scans, so layouts that move GEAR are not reduced to a 13-character prefix. A legacy short-key fallback remains for old inputs and can only identify the genealogy group, not a unique physical LOT; keep that fallback out of V2/V3 posting paths and verify the full-LOT scan journey before enabling readiness. The legacy `YMVNDOCQRCODE` 26-character branch is retained only for no-catalog V1 compatibility.
+
+**Readiness is not yet granted.** Do not set `LegacyConsumersMigrated=1` and do not publish V2 until the remaining repository-wide fixed-offset audit, Windows build, QC tests, catalog-backed V2 tests, SQL Server integration tests, DB57-local configuration, and production UI scan/print round-trip have all passed. In particular, audit the other scan/stock/report paths (including other unlisted consumers, SQL report procedures, label templates, and DB57 callers; the named C# consumers above have been migrated but still require runtime tests) before setting the readiness flag.
+- **Layout assignment trigger**: when `ManufacturedDate` is NULL, WIP/FG LOTs use the DATE written in the LOT (YYMMDD) instead of today, so a late-entered old LOT is not bound to a newer layout. RAW/PACK keep today.
+- **DB57 export**: `MES.usp_FVN_LotNoLayout_ExportForDb57 @SiteCode` returns PUBLISHED and RETIRED layouts + segments with `MES.ufn_FVN_LotNoLayout_Checksum` (SHA2_256 over the canonical text). DB57 imports through `dbo.usp_PCTP_LotNoLayoutLocal_Import`, recomputes the checksum and refuses a changed definition or a mismatch. `dbo.usp_PCTP_LotNoLayoutLocal_Assert @LayoutId` makes a DB57 procedure fail on an unknown layout instead of guessing offsets. Nothing on DB57 reads MES.
+- `MES.ufn_FVN_LotNo_IsWellFormed(@LayoutId,@LotNo)`: exact-length check (the inline reader still truncates silently). Used by the diagnostic; writers are unchanged.
+- The ledger row is written last, after post-checks.
+
+
+### Migration 170 - delivery session read model SourcePayload
+
+Apply after 143. Adds `MES.FVN_DeliverySessionLine.SourcePayload` to the session read-model result so the delivery UI can restore order metadata (Cửa/Truyền/Xe/Hộp/Gear/Đơn vị) without adding duplicate columns to the canonical line table.
+
+### Migration 171 - FVN merge-LOT label staging and report
+
+Apply after 170. Replaces the unavailable Bravo `Usp_gheplotPrint` dependency with Site + machine-scoped FVN staging (`dbo.FVN_DeliveryGhepLotPrintTmp`), a typed line table and the procedures `dbo.usp_FVN_Delivery_StageGhepLotPrint` / `dbo.usp_FVN_Report_MergeLotLabel`. It does not recreate the old Bravo objects.
+
+### Migration 172 - delivery scan LOT-key boundary guard
+
+Apply after 169, 170 and 171. Repairs only the LOT predicate in `MES.usp_FVN_Delivery_ScanAndAllocate`; it does not change QR classification, C# parsing, FIFO ordering, reservations, Handling Unit claims, or stored LOT data.
+
+- EXTERNAL RAW/PACK LOTs remain opaque and require exact value + exact stored length. A supplier LOT of 19 characters remains 19 characters.
+- GENERATED LOTs are matched through the candidate MaterialLot's stored `LotLayoutId`. The stored LOT must have exactly the total segment width of that layout.
+- Compatibility is retained for a scanned key that ends on a complete configured segment boundary and includes GEAR (including the legacy 13-character key), or the full LOT.
+- The optional printed-label suffix is accepted only when it is exactly eight numeric characters (Counter(4)+Quantity(4)). Arbitrary extra characters, a partial segment, or a nonnumeric suffix no longer match.
+- SQL uses `DATALENGTH()/2` for strict nvarchar length checks; this avoids SQL Server's trailing-space behavior and does not assume every LOT is 20 characters.
+
+The migration requires the layout-aware scan predicate installed by 166 and writes its ledger row only after the procedure definition passes post-checks. For the current recovery state with migrations through 169 recorded, apply 170, then 171, then 172. Do not rerun 163, 164 or 166. The manual `pctp-mes-migration-chain` workflow still defaults to `stop_at=169`; set `stop_at=172` when dispatching it to include this migration.
+
+
+### Migration 173 - IFS Production Line by Part sync and plan upload part-to-line gate
+
+Apply after 075 and 097. Adds the read-only mirror `IFS.FVN_ProductionLinePart` (key `SiteCode, ProductionLineCode, PartNo`) fed by the new sync entity `PRODUCTION_LINE_PART` (`IFSAPP.PRODUCTION_LINE_PART`; staging: `SiteCode` = CONTRACT, `PartNo` = PART_NO, `AlternativeNo` = PRODUCTION_LINE) and applied by `IFS.usp_ApplyProductionLinePartBatch` (`IFS.usp_ApplySyncBatch` is not modified). Rows removed in IFS are flagged `IsPresentInIfs = 0`, never deleted. `MES.vw_FVN_ProductionLinePartStatus` shows the part count per line.
+
+`MES.usp_FVN_ProductionPlan_ImportRow` is patched (same anchor technique as 075) so SQL refuses a plan line whose `ProductPartNo` is not assigned to the selected line: error 59201 when the line has no synchronized part list (fail closed; synchronize `PRODUCTION_LINE_PART` first), 59202 when the part is not on the line. The C# service and both upload screens check the same rule first and list every offending part code.
+
+Verify in IFS that `IFSAPP.PRODUCTION_LINE_PART` exposes `CONTRACT`, `PART_NO` and `PRODUCTION_LINE` before the first sync; the screen's data source view is `PRODUCTION_LINE_DISTINCT_PART` (package `PRODUCTION_LINE_PART_API`). To include this migration in the manual `pctp-mes-migration-chain` workflow, set `stop_at=174` (the new default).
+
+### Migration 174 - IFS map center card for Production Line by Part
+
+Apply after 173. Adds the read-only view `MES.vw_FVN_ProductionLinePartMapHub` (same columns as the other map-hub views) used by stage card "12 MÃ HÀNG THEO CHUYỀN" in the IFS map center: Total = lines of the Site usable for plans (active IFS line + active LOT mapping), Mapped = lines with at least one synchronized part, Pending = lines whose plan upload is refused until `PRODUCTION_LINE_PART` is synchronized. No table is changed.
+
+### Migration 175 - MES override layer for Production Line by Part (PC-TP only)
+
+Apply after 173 and 174, in FVN_PCTP. `IFS.FVN_ProductionLinePart` stays a read-only IFS mirror; nothing is ever written back to IFS and synchronization never touches the new tables. Adds `MES.FVN_ProductionLinePartOverride` (ALLOW = part allowed on the line although IFS does not list it, BLOCK = part refused although IFS lists it; a reason is mandatory), the append-only `MES.FVN_ProductionLinePartOverrideAudit`, the view `MES.vw_FVN_ProductionLinePartEffective` (IFS rows + overrides, `IsEffective` is the answer), and the procedures `MES.usp_FVN_ProductionLinePartOverride_Set` / `_Remove`. `MES.usp_FVN_ProductionPlan_ImportRow` (patched by 173) now reads the effective view instead of the IFS mirror (SQL errors 59201 / 59202 are unchanged and still fail closed), and `MES.vw_FVN_ProductionLinePartStatus` / `MES.vw_FVN_ProductionLinePartMapHub` count effective parts. Registers function `MES.PRODUCTION_LINE_PART` (VIEW / CREATE, scope SITE), carried forward from `MES.PRODUCTION_LINE_SETUP`. UI: menu "④b Mã hàng theo chuyền" and the action in map center card 12 (`FormProductionLinePart`). To include it in the manual `pctp-mes-migration-chain` workflow, set `stop_at=175` (the new default).
+
+### Migration 176 - Delivery scan follows the 3-layer part model
+
+Apply after 175, in FVN_PCTP, **before** running the matching application build (the QR scan grid reads `MES.FVN_DeliveryScan.CustomerQrPayload`). `MES.usp_FVN_Delivery_ScanAndAllocate` is patched in place: the customer-label PartNo is also accepted when `MES.fn_FVN_DeliveryPartCheck` returns MATCH for the line factory part (Cross Reference -> Sales Part -> Inventory Part) or when it differs from the line CustomerPartNo only by '-' / spaces. Adds `MES.usp_FVN_Delivery_SetScanCustomerLabel`. If the application login is granted EXECUTE per procedure, grant it on the new one. To include it in the manual `pctp-mes-migration-chain` workflow, set `stop_at=176` (the new default).
+
+### Migration 177 - MES override layer for IFS Sales Part and Sales Part Cross Reference (PC-TP only)
+
+Apply after 176, in FVN_PCTP. `IFS.FVN_SalesPart` and `IFS.FVN_SalesPartCrossReference` stay read-only IFS mirrors; nothing is written back to IFS and synchronization never touches the new tables. Adds `MES.FVN_SalesPartOverride` (key Site + CatalogNo; ALLOW = use the Sales Part with the stated factory part, BLOCK = ignore the IFS row) and `MES.FVN_SalesPartCrossRefOverride` (key Site + CustomerNo + CatalogNo + CustomerPartNo; ALLOW = accept this customer code, BLOCK = ignore the IFS row), their append-only audit tables, the admin views `MES.vw_FVN_SalesPartEffective` / `MES.vw_FVN_SalesPartCrossReferenceEffective`, the runtime views `MES.vw_FVN_SalesPartRuntime` / `MES.vw_FVN_SalesPartCrossReferenceRuntime` (same columns as the mirrors, only usable rows) and the validated procedures `MES.usp_FVN_SalesPartOverride_Set/_Remove` and `MES.usp_FVN_SalesPartCrossRefOverride_Set/_Remove` (errors 59330-59349, reason mandatory).
+
+`MES.fn_FVN_StockPartCandidates` (106 + 120) is patched in place to read the runtime views, so `MES.fn_FVN_DeliveryPartCheck` (delivery QR scan, migration 176) and `MES.usp_FVN_DeliveryPartKey_Resolve` follow the overrides; the migration fails (59351-59354) instead of guessing when the function text differs. Objects still reading the IFS mirrors: 097 status / resolve views, 098, 101, 103-105, 120 audit views, 122. A MES-only (CustomerNo, CatalogNo) pair cannot be stored in `dbo.FVN_LUUPHIEUGIAOHANG` while `FK_FVN_LUU_CrossRef` (migration 100) exists; the screen warns. Registers function `MES.SALES_PART_OVERRIDE` (VIEW / CREATE, scope SITE; VIEW and data scopes copied from `MES.IFS_MAP_CENTER`). UI: menu "⑧ Mã bán / Mã khách IFS", map center cards 09 and 10 (`FormSalesPartManagement`), button "KIỂM TRA MÃ TEM". Diagnostic: `Diagnostics/177_diagnose_customer_label_part.sql`. Grant EXECUTE on the four new procedures if the application login is granted per procedure.
+
+### Migration 178 - Gear and production shift definitions from Bravo (B20Gear, B20Shift)
+
+Apply after 177, in FVN_PCTP. `MES.FVN_ProductionShift` (033) is kept as the single shift table (plan upload, LOT scope check 160 and the shift lookups read it); its `StartTime` / `EndTime` become NULLable (both NULL, or both set and different) because Bravo `B20Shift` has no times. New procedures, all with `@DryRun = 1` by default for the imports: `MES.usp_FVN_ProductionShift_ImportBravo @SiteCode` (Site scoped; only name / active flag are synchronised, maintained times are never overwritten), `MES.usp_FVN_Gear_ImportBravo` (global `dbo.FVN_Gear`; skips non-integer codes, names over 20 characters and duplicate names), `MES.usp_FVN_ProductionShift_Save`, `MES.usp_FVN_Gear_Save`. Registers SEC functions `MES.PRODUCTION_SHIFT_SETUP` (Site scope) and `MES.GEAR_SETUP`, carrying forward the VIEW / CREATE grants of `MES.PRODUCTION_LINE_SETUP`. Screen: IFS map menu "④a Khai báo Ca sản xuất & Gear (đồng bộ Bravo)". The Bravo database name comes from appSettings `BravoDatabase` (default `B7R2_FCC`) and must be on the same SQL Server instance.
+### Migration 179 - One customer code can map to several Sales Parts (1 mã khách : N mã bán) in PC-TP
+
+Apply after 177, in FVN_PCTP. IFS Cross Reference refuses a second Sales Part for the same customer code, so PC-TP now allows it through the 177 override layer: `MES.usp_FVN_SalesPartCrossRefOverride_Set` no longer throws 59347 ("IFS maps the same customer code to a different Sales Part"); the new 59355 only refuses an ALLOW that IFS already gives (same customer + Sales Part + code ignoring `-` / spaces). New view `MES.vw_FVN_SalesPartCrossReferenceAdmin` = the 177 effective view + `CatalogCountForKey` (distinct effective Sales Parts for the same customer code); the 177 effective / runtime views and the delivery gate (`MES.fn_FVN_StockPartCandidates` -> `MES.fn_FVN_DeliveryPartCheck`) are unchanged, and already return one candidate factory part per Sales Part for the FCC label to choose from. IFS sync only MERGEs `IFS.*`, so overrides are never overwritten. Screen `FormSalesPartManagement`: STT column, "Số mã bán / mã khách" column, and "THÊM / CHẶN" on the Cross Reference tab keeps the customer + customer code of the focused row so a second Sales Part can be added. `FK_FVN_LUU_CrossRef` (migration 100) is unchanged: it still needs the (Customer, CatalogNo) pair to exist in IFS. Rollback: `Rollback/179_ROLLBACK.sql`.
+
+
+### Migration 180 - ALLOW re-opens a customer code that PC-TP BLOCKed
+
+Apply after 179, in FVN_PCTP. Only `MES.usp_FVN_SalesPartCrossRefOverride_Set` is altered. Before: choosing ALLOW on an IFS Cross Reference row that PC-TP had BLOCKed failed with 59346 ("IFS already lists this customer code ..."), so the row stayed `MES_BLOCK` and the delivery screen kept saying the customer code has no IFS Cross Reference / Sales Part. Now ALLOW on a row IFS lists (customer code compared ignoring `-` / spaces / case) deletes the PC-TP BLOCK (row returns to `SourceCode = IFS`) and writes an audit row (`REMOVE`, `BLOCK`, reason = new reason + old BLOCK reason); with no BLOCK it still throws 59346; 59355 is no longer thrown. ALLOW of a code IFS does not list (1 customer code : N Sales Parts, migration 179) and BLOCK are unchanged. Overrides stay in `MES.FVN_SalesPartCrossRefOverride`; IFS sync only MERGEs `IFS.*`, so a re-sync never overwrites a PC-TP row and never un-blocks a BLOCKed IFS row. Screen: the dialog hint explains "ALLOW re-opens a BLOCKed row" and the status line says "Đã mở lại mã khách". Rollback: `Rollback/180_ROLLBACK.sql`.
+
+### Migration 181 - REPAIR: "Could not find stored procedure 'MES.usp_FVN_ProductionPlan_Firm'"
+
+Apply after 180 (needs 033, 036 and the base generator `MES.usp_FVN_GenerateComponentDemand`), in FVN_PCTP. The "Chot ke hoach" button (`ProductionWorkflowRepository.Transition`, PLAN -> FIRM, ToStatus 20) calls `MES.usp_FVN_ProductionPlan_Firm`, which only migration 038 creates. 038 cannot install on a database that already has 034: it runs `CREATE PROCEDURE MES.usp_FVN_GenerateComponentDemandV2`, which 034 created first (error 2714, the 038 transaction rolls back), or the `'038'` registry row was inserted by hand / the DB was restored without the objects (039, 046 and 047 only check that row, so they still ran). Re-running 038 is therefore a no-op or fails again. 181 is object-based (not gated by the `'038'` row) and can run more than once: it creates-or-alters `MES.usp_FVN_GenerateComponentDemandV2` (idempotent wrapper over the 033 / 096 generator), `MES.usp_FVN_ProductionPlan_Firm` and `MES.tr_FVN_ProductionPlan_GenerateComponentDemand` with the 038 bodies, verifies them, then records `'181'`. Tables, the 036 transition engine and the application are unchanged. After it, a FIRM may still be refused for data reasons: 53407 (no effective IFS BOM for the product / plan date), 53408 (several effective BOM alternatives), 53409 (BOM without usable inventory components for the Site). Rollback: `Rollback/181_ROLLBACK.sql`.
+
+### Migration 182 - REPAIR: "CHECK constraint CK_MES_Plan_Status" when pressing "Chot ke hoach"
+
+Apply after 181 (needs 036), in FVN_PCTP. Migration 002 created `CK_MES_Plan_Status` as `Status IN ('IMPORTED','VALIDATED','RELEASED','CLOSED','CANCELLED')` and `CK_MES_Order_Status` as `Status IN ('CREATED','RELEASED','RUNNING','COMPLETED','CLOSED','CANCELLED')`, while the 036 workflow (`MES.usp_FVN_ProductionWorkflow_Transition`) writes `'FIRM'` on a plan and `'PAUSED'` on an order; nothing ever widened them, so FIRM (after 181 made the procedure exist) failed with "The UPDATE statement conflicted with the CHECK constraint CK_MES_Plan_Status" and the whole transaction, including the generated component demand, rolled back. 182 re-creates both constraints (same names, `WITH CHECK`, trusted) with the extra value; it only widens, changes no data, is idempotent and is not gated by the registry. Rollback: `Rollback/182_ROLLBACK.sql` (refuses while a plan is FIRM or an order is PAUSED).
+
+### Migration 184 - Component request = BOM minus WIP stock, requested from PART
+
+Apply after 183, in FVN_PCTP. Before: `NetRequiredQty` was `RequiredQty - PART stock` (033 / 096 / 034), so the Control Tower BOM grid showed "Ton kho PART" and "Can cap" = the whole BOM, which does not match what the production side must ask the PART warehouse for. Now `Need = RequiredQty - max(0, WIP stock - IssuedQty)` for `SupplyMode = 'BUY'` lines (issued goods already sit in WIP stock, so they are not subtracted twice; consumed goods are not requested again). Adds `WipAvailableQty` on `MES.FVN_ComponentDemandLine`, `MES.fn_FVN_ComponentDemandNet`, `MES.usp_FVN_ComponentDemand_RefreshNet`, trigger `MES.tr_FVN_ComponentDemandLine_NetAgainstWip` (new demand lines are netted against WIP at FIRM), and alters `MES.usp_FVN_ComponentDemand_ListV2` (refreshes, returns `WipStockQty`) and `MES.usp_FVN_ComponentRequest_Create` (refreshes against WIP right before the request is created). Existing open demands are recalculated by the migration. `MES.usp_FVN_ComponentIssue_Post` and the 183 allocation trigger are unchanged. Rollback: `Rollback/184_ROLLBACK.sql`.
+
+
+### Migration 185 - Production order can start while component request is being fulfilled
+
+Apply after 184, in FVN_PCTP. Removes the old MES.tr_FVN_ProductionOrder_RequireFulfilledDemand gate installed by 048. A FIRM plan can create its production order while the production-side component request is still open and the warehouse is progressively scanning cartons from 20-PART to 30-WIP. This does not relax stock issue validation: the issue procedure still checks demand, FIFO, source/destination areas, available quantity and idempotency. SQL Server 2016 RTM compatible.
+
+### Migration 186 - Component carton QR issue, one handover slip, and production carton consumption
+
+Apply after 185, in FVN_PCTP. Requires migrations 155, 156, 183, 184 and 185, plus canonical inventory, FIFO, rack/slot and production execution objects.
+
+- Adds MES.FVN_HandlingUnitMaterialEvent as a carton trace subledger linked to the canonical MES.FVN_InventoryTransaction and production execution event. It is not a second inventory balance or quantity source.
+- Adds MES.usp_FVN_ComponentIssue_ResolveHandlingUnit and MES.usp_FVN_ComponentIssue_PostHandlingUnit. Warehouse scans the exact FVN-HU: carton QR, confirms source PART rack/slot and destination WIP slot, and posts each carton line through the existing canonical PART → WIP issue procedure. SQL enforces the canonical FIFO key both when the warehouse posts a carton from PART to WIP and when production consumes a carton from WIP.
+- Handover slip number is stable per ProductionPlanLineId (WIP-<plan line>). Every carton, LOT, issue round and top-up for that plan line appends to the same MES.FVN_ComponentIssue / MES.FVN_ComponentIssueLine slip. MES.usp_FVN_ComponentIssue_PrintHandoverSlip returns all LOT/carton rows, required quantity, cumulative issued quantity, remaining shortage, rack/slot, operator and time for print preview.
+- Adds MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit. Production scans the same carton QR when material is actually used; the wrapper validates the exact HU remaining quantity at the selected 30-WIP slot, checks that the carton was handed over for the same production plan line, then calls the existing production consumption procedure. The result returns both carton remaining quantity at that slot and total WIP.
+- Adds MES.vw_FVN_HandlingUnitWipBalance for per-carton remaining WIP and not-yet-issued PART quantity, plus MES.usp_FVN_HandlingUnit_GetMaterialBalance so the warehouse queue refreshes the same carton immediately after each posting. The event subledger is append-only; corrections must be new events.
+- MES.usp_FVN_HandlingUnit_WipOpeningBalance is a one-time warehouse cutover attribution for cartons already physically in WIP before migration 186. It only attributes counted carton quantities to existing canonical WIP balance; it does not post a receipt, movement or production WIP-receiving scan.
+- Diagnostic: Diagnostics/ComponentHandlingUnitWipReconciliation.sql. Run it after migration 186. Any NEEDS_CARTON_OPENING rows must be reconciled by the warehouse before production begins carton-level consumption; any BLOCK row is a data inconsistency and must be corrected before use.
+
+The production screen opens a Demand Review session; the production controller can adjust each BUY line's approved quantity and must submit the review before a ComponentRequest is created. Submit re-nets current WIP and open requests under SQL locks. Direct calls to MES.usp_FVN_ComponentRequest_Create are blocked. The warehouse issue screen scans multiple cartons in one queue and prints/reprints the consolidated handover slip. There is no production-side WIP Receiving scan step. All new SQL remains SQL Server 2016 RTM compatible; no CREATE OR ALTER is used.
+
+### Migration 187 - Production review gate and effective TRACKED / VIRTUAL policy
+
+Apply after 186 in FVN_PCTP. FIRM continues to create the BOM Demand only; it does not create a ComponentRequest. The production execution screen opens a review session, shows outstanding BUY demand after WIP and open-request netting, allows approved quantities to be reduced with a required reason, and creates a request only after the controller submits. Submission recalculates shortage against current WIP/open requests and rejects quantities that now exceed the current shortage. Reduced quantities remain outstanding for a later review/top-up round. Direct MES.usp_FVN_ComponentRequest_Create is disabled in SQL and the service layer.
+
+Also adds MES.FVN_ProductionPartTrackingPolicy, effective-dated by Site / optional ProductionLine / optional Operation / Part, with TRACKED or VIRTUAL mode and audit history. MES.fn_FVN_ProductionPartTrackingMode resolves the most specific effective policy. The configuration screen is opened beside Production Line Setup. Recursive BOM expansion and virtual consumption are the next migration phase; migration 187 does not yet change the current one-level BOM generator or the carton ledger event types. Diagnostic: Diagnostics/ComponentDemandReviewAndTrackingPolicy.sql. SQL Server 2016 compatible; no CREATE OR ALTER.
+
+
+### Migration 188 - Explicit NO_TRACK mode and TRACKED fallback
+
+Apply after 187 in FVN_PCTP. Expands `MES.FVN_ProductionPartTrackingPolicy.TrackingMode` to `TRACKED`, `VIRTUAL`, and `NO_TRACK`. These are three distinct behaviors: NO_TRACK is not virtual consumption and must never cause automatic/estimated consumption at the operation. The policy resolver now always returns a row: the most-specific effective policy, or `TRACKED` when no active policy matches. Deactivating a policy through `MES.usp_FVN_ProductionPartTrackingPolicy_Deactivate` preserves its audit history and immediately restores TRACKED fallback for that scope. The production tracking setup screen exposes NO_TRACK and the deactivate action.
+
+A SQL guard refuses insertion/update of production ComponentRequest lines for a NO_TRACK part. This prevents the existing production Demand Review route from accidentally sending NO_TRACK replenishment to the warehouse. **This migration is a policy and safety-gate slice only:** it does not yet implement the warehouse-owned replenishment queue/direct carton issue for NO_TRACK. That next step must post real 20-PART inventory movements through the canonical inventory ledger and must not fabricate a quantity balance at the untracked operation. Do not treat NO_TRACK as complete until that warehouse flow is installed. SQL Server 2016 RTM compatible; no CREATE OR ALTER.
+
+### Migration 190 - Order materials from the recursive demand, explicit MAKE criterion, generator hardening
+
+Apply after 189 in FVN_PCTP. `usp_FVN_ProductionOrder_CreateFromPlan` now builds `FVN_ProductionOrderMaterial` from `FVN_ComponentDemandExpansion` (BUY_LEAF / MAKE_TRACKED / NO_TRACK_LEAF) instead of the single-level IFS BOM, so an A -> B(VIRTUAL) order carries LK1 (with `VirtualParentPartNo` and `VirtualOperationNo`) and no row for B. LK1 still goes PART -> WIP -> CONSUME_FROM_WIP; no `CONSUME_VIRTUAL` event type is added and B never gets WIP stock. A plan line without demand is refused (58941); demand generated before 189 falls back to one row per demand line.
+
+A part is MAKE_TRACKED only with an active legacy `FVN_ProductionPartPolicy` row, or an effective BOM plus (a `BomTypeDb` flagged in the new `FVN_ProductionBomTypeConfig`, or an explicit TRACKED policy). The config table ships empty: fill it from `Diagnostics/ComponentDemandMakeClassification.sql` before relying on BOM-only classification. New guards: 58936 (leaf without IFS inventory part), 58937 (same part MAKE in one branch and BUY/NO_TRACK in another). Adds `MES.fn_FVN_ComponentDemandLineShortage` (single shortage formula, not yet wired into 183/184/187) and `MES.vw_FVN_ComponentDemandPolicyDrift` (open demand whose stored mode differs from today's policy; demand is intentionally not recomputed).
+
+Rollback: `Rollback/190_ROLLBACK.sql`, then `Rollback/189_ROLLBACK.sql`; `Rollback/185_ROLLBACK.sql` added. Rollbacks for 186-188 are still missing. Contract test: `09_Tests/MES/02_MES_RecursiveBomDemand_ContractTest.sql`.
+
+### Migration 191 - Demand review shows the VIRTUAL parent
+
+Apply after 190 in FVN_PCTP. `MES.usp_FVN_ComponentDemandReview_Open` returns one extra trailing column, `VirtualParentPartNos` (distinct virtual parents, comma separated, NULL when consumed at product level or for demand generated before 189). Nothing else in the review changes. Rollback: `Rollback/191_ROLLBACK.sql`.
+
+
+### Migration 194 - MAKE/BUY from IFS Accounting Group
+
+Apply after 193 in FVN_PCTP. Adds `MES.FVN_ProductionAccountingGroupConfig` (AccountingGroup -> BUY/PART or MAKE/WIP|FG, seeded with the 7 IFS groups, editable) and `MES.vw_FVN_ComponentPartClassification`; `usp_FVN_GenerateComponentDemand` treats a part whose Accounting Group is configured MAKE as a semi-finished part (leaves the PART request list). Demand already generated is NOT recomputed: cancel and regenerate the plan line. Run `Diagnostics/ComponentPartClassification.sql` first. Rollback: `Rollback/194_ROLLBACK.sql`.
+
+### Migration 199 - Fence dbo.FVN_STOCKTP.SLCONLAI
+
+Apply in FVN_PCTP after 172 (independent of 173-198). Adds trigger `dbo.TR_FVN_STOCKTP_NoQuantityWrite`: changing `SLCONLAI` to a different non-zero value raises 59110; other columns (including `SLCONLAITMP`) are untouched. Controlled escape for data migration: `sp_set_session_context N'FVN_STOCKTP_QTY_UNLOCK', N'1'`. **Before applying**, resolve the two writers that use the bare name `STOCKTP` (see `INVENTORY_CANONICAL_CUTOVER_STATUS.md`). Verify on a copy with rows: `Diagnostics/199_VerifyStockTpQuantityFence.sql`. Rollback: `Rollback/199_ROLLBACK.sql`. Not executed.
+
+### Migration 200 - Receiving register quantity from the ledger
+
+Apply in FVN_PCTP after 015, 025 and 135. `ALTER VIEW dbo.vFVN_STOCKTP`: `SLNHAP` becomes the sum of `PROD_RECEIPT` / `NHAP_TP` ledger entries per `MaterialLotId` (rows without a `MaterialLotId` keep the table value). All other columns are unchanged. Run `Diagnostics/200_StockTpReceiptRegistryReconcile.sql` first. Rollback: `Rollback/200_ROLLBACK.sql`. Not executed.
+
+
+### Migration 204 - MES stocktake for PART / WIP / FG
+
+Apply after 025, 127, 129 and 135 in FVN_PCTP. Adds the stocktake document lifecycle `COUNTING → SUBMITTED → APPROVED → POSTED` (with REJECTED / CANCELLED paths), immutable snapshot/count evidence, audit events, and the summary view. Scope is resolved from Site + Area + optional Warehouse through active physical Slot → MES Location mappings; duplicate Slots mapped to the same LocationNo do not multiply canonical quantity. A0 virtual slots are excluded.
+
+Approved non-zero variances post `ADJUST_IN` / `ADJUST_OUT` through `dbo.usp_FVN_PCTP_PostStockMovement`; the resulting InventoryTransactionId is stored on the line. The procedure uses one outer transaction so a failed line rolls back the complete posting. Negative adjustments are refused when the counted quantity would be below ReservedQty or when the canonical posting procedure cannot take the variance from available quantity. Approver must differ from every counter (four-eyes).
+
+Important operational limitation: this first slice captures a snapshot but does not globally freeze other inventory movements. Run counts in a controlled count window and reconcile movement activity since SnapshotAtUtc before approval. The first UI counts LOTs already present in the canonical balance snapshot; unknown/unregistered LOT discovery and scan-based line creation are follow-up work. Do not interpret the snapshot as a physical movement lock.
+
+Application code: `MesStocktakeRepository` and `FormMesStocktake`; menu entry is shown under the component/warehouse group and is gated by `WAREHOUSE.STOCK_VIEW`. Create requires `WAREHOUSE.STOCK_ADJUST.CREATE`; count/submit/cancel require `WAREHOUSE.STOCK_ADJUST.EDIT`; approval/post requires `WAREHOUSE.STOCK_ADJUST.APPROVE`; all operations enforce Area data scope in the form. Grant these permissions and PART/WIP/FG scopes before enabling the menu. SQL Server 2016 RTM compatible; no `CREATE OR ALTER`.
+
+
+### Migration 205 - Stocktake hardening (drift guard, unexpected lines, four-eyes)
+
+Apply in FVN_PCTP after 204. Adds `MES.vw_FVN_StocktakeLineDrift` (snapshot `ExpectedQty` vs current ledger balance), `MES.FVN_StocktakeLine.IsUnexpected`, event types `REBASED` / `LINE_ADDED`, and procedures `usp_FVN_Stocktake_Rebase` and `usp_FVN_Stocktake_AddLine`; re-creates `Submit`, `Reject` and `ApproveAndPost`.
+
+- Drift guard: `Submit` (58432) and `ApproveAndPost` (58457) refuse when any line's ledger balance differs from its snapshot, because the posted adjustment is `Counted - Expected`. Resolve with Reject → Reopen → `Rebase` (resets only drifted lines, picks up stock that appeared, stamps a new snapshot time) → recount. This detects drift; it does not freeze movements. A movement landing between the drift check and posting inside `ApproveAndPost` is still possible; `usp_FVN_PCTP_PostStockMovement` validates availability for the ADJUST_OUT leg.
+- Unexpected stock: `AddLine` records a counted line for a lot/location not in the snapshot (lot must already exist in `MES.FVN_MaterialLot`, location must belong to the stocktake's Area/Warehouse, reason is mandatory). Stock found at the wrong location is handled by adding the line at the right location and counting the wrong location down.
+- Four-eyes: the approver/rejecter must not be the creator, the submitter, nor anyone who counted or added lines at any time (taken from `FVN_StocktakeEvent`, so overwriting `CountedBy` cannot bypass it).
+- One open stocktake per Area/Warehouse overlap is enforced in `usp_FVN_Stocktake_Create` (migration 204 revision, app lock + open-status check).
+
+Application: `FormMesStocktake` now checks the WAREHOUSE data scope for the selected stocktake (and hides "all warehouses" for warehouse-scoped users), and adds Reopen, Rebase, Add-line, History, Excel export, scan-to-locate and row highlighting (drift / below reserve / variance / unexpected). Tests: `StocktakeMigrationContractTests`.
+
+Stocktake UI follow-up (application only, no migration): blind-count mode (design §7.3; expected/variance/reserve columns and variance colours hidden, switch-off only for users with `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area; this is a UI guard, not a server-side one), variance-only filter for review (design §7.4, disabled while blind), scan-to-locate no longer selects the first row matching a single token (needs LOT or PART match, Location only narrows, ambiguous scans select nothing), the grid keeps the focused line and scroll position after saving a count, and the counted-quantity box is cleared after each save so a previous quantity is never reused.
+
+
+### Migration 206 - Stocktake controls (freeze, SQL permission, variance policy, Excel import)
+
+Apply in FVN_PCTP after 205, in a quiet window (it creates a trigger on `MES.FVN_InventoryTransaction`). Not executed; run it on a copy first. Rollback: `Rollback/206_ROLLBACK.sql` (restores the 204/205 procedures, keeps data tables and columns). Design: `docs/WMS_STOCKTAKE_DESIGN.md` section 10. Diagnostic: `Diagnostics/206_StocktakeControlsVerify.sql`.
+
+- **Freeze.** `Freeze` / `Unfreeze` block every MES ledger movement at the Locations of the stocktake's Area/Warehouse (error 58500) until reopened. `ApproveAndPost` holds the freeze row, which closes the drift-check/posting race noted in 205. Count, import, confirm-match, add-line, submit and approve now require an active freeze (policy `RequireFreeze`). Existing COUNTING stocktakes need "Đóng kho" once after this migration.
+- **SQL-side permission.** All stocktake procedures re-check function/action and Area/Warehouse scope from `SEC` using `@ActorCode`. Submit and Cancel stay on EDIT. New functions `WAREHOUSE.STOCKTAKE_FREEZE`, `_UPLOAD`, `_POLICY` are granted to roles that already hold `STOCK_ADJUST.APPROVE` (freeze, confirm match) or `.EDIT` (upload); policy only to SYSTEM_ADMIN. To disable the SQL check in an emergency: `UPDATE MES.FVN_StocktakePolicy SET EnforceSqlPermission=0 WHERE SiteCode=N'<site>'`. `@ActorCode` is still client-supplied.
+- **Variance policy.** `MES.FVN_StocktakePolicy` (seeded per active site: recount above 2%, different recounter, reason on every non-zero variance, freeze required). Existing counted lines that already exceed the threshold become "recount required" and a SUBMITTED stocktake with such lines must be rejected and reopened.
+- **Operations.** Excel count import (`ImportCounts`, table-valued parameter), bulk confirm match (`ConfirmMatch`), bulk variance reasons (`SetVarianceReason`), count sheet print and Excel template in `FormMesStocktake`. Event types added: FROZEN, UNFROZEN, IMPORTED, CONFIRMED_MATCH, REASON_SET.
+
+### Migration 207 - Stocktake: exempt added lines from recount (policy flag)
+
+Apply in FVN_PCTP after 206. Adds `MES.FVN_StocktakePolicy.ExemptAddedLines bit NOT NULL DEFAULT 0` and re-creates `MES.fn_FVN_StocktakePolicy`, `MES.vw_FVN_StocktakeLineControl` and `MES.usp_FVN_Stocktake_SetPolicy` (new last parameter `@ExemptAddedLines bit = NULL`, NULL keeps the current value). Default 0 keeps the strict 206 behaviour: a line added with "Thêm dòng ngoài snapshot" has expected 0, is 100% off and must be recounted by another person. With the flag on, such lines (`IsUnexpected=1`) are not forced to recount; the variance reason is still mandatory at approval. The application does not need 207 (it needs 206). Rollback: `Rollback/207_ROLLBACK.sql`.
+
+Deployment notes for the stocktake screens (no new migration):
+- Apply 204 -> 205 -> 206 (and optionally 207) BEFORE deploying the new application build: `FormMesStocktake` now checks that migration 206 is installed and closes with a clear message otherwise (the `ListLines` query reads 206 columns/views).
+- Permissions for `WAREHOUSE.STOCKTAKE_FREEZE`, `_UPLOAD`, `_POLICY` are loaded into the session at login: users must sign out and in again after the grants.
+- Counters normally hold only `STOCK_ADJUST.EDIT` and cannot close the warehouse. Workflow: the approver (with `STOCKTAKE_FREEZE.CONFIRM`) closes the warehouse first, then counting, import, add-line, confirm-match and submit are allowed. The screen explains this instead of showing the raw SQL error 58504.
+- New read-only screens (same permission and Area/Warehouse scope as the stocktake screen, `WAREHOUSE.STOCK_VIEW`): "MES Control Tower - Dòng chảy kiểm kê kho" and "Quản lý luồng dữ liệu kiểm kê". Variance, drift and missing-reason counts are shown only to users with `WAREHOUSE.STOCK_ADJUST.APPROVE` in the Area.
+- Known limit (unchanged): SQL-side permission checks use `@ActorCode` sent by the client over one SQL login. See design doc section 10.
+
+### Migration 208 - Stocktake review fixes
+
+Apply after 207, before the application build that reads it (`MesStocktakeRepository.RequiredMigration` is now `208`: the screen calls `MES.usp_FVN_Stocktake_ListLines` and refuses to open without it). 207 stays optional for the application.
+- **Freeze released automatically.** `ApproveAndPost` (POSTED) and `Cancel` (CANCELLED) release `MES.FVN_StocktakeFreeze` in the same transaction and log `UNFROZEN`. Before, a forgotten "Mở kho" left the trigger blocking every movement at those Locations (error 58500). The migration also releases freezes still held by already POSTED / CANCELLED stocktakes (`UnfrozenBy = 'MIGRATION 208'`); rollback does not re-freeze them.
+- **ActorCode is trimmed** in ApproveAndPost, Reject, Reopen, Cancel, Create, Rebase, AddLine (the four-eyes comparison used the raw value).
+- **Cancel of a SUBMITTED stocktake needs APPROVE** (like Reject); COUNTING / REJECTED keep EDIT.
+- **Blind count in SQL.** Expected / Variance / current on-hand / drift / variance % are returned only to an ActorCode holding `STOCK_ADJUST.APPROVE` in the stocktake scope who asked for them; the counter's data set no longer contains them (drift is a 0/1 flag). Still subject to the ActorCode limit below.
+- **Thresholds consistent:** percentage and quantity are both "exceeds" (`>`).
+- Migration headers (206 and 208) check all nine `SEC.*` tables the stocktake functions read.
+- Diagnostics: `Diagnostics/StocktakePolicyReview.sql` (per Site / Area effective policy, strict defaults flagged) and `Diagnostics/StocktakeFreezeTriggerCost.sql` (cost of the ledger fence while a freeze is active). Run both on a copy before go-live.
+- Unchanged limit: SQL permission checks trust the `@ActorCode` sent by the client over a single SQL login.
+
+### 214 - Component carton label integrity
+Apply after 213, in FVN_PCTP. Only `MES.usp_FVN_ComponentPO_LabelData` is altered: `Seq` (Stt on the label) is counted over every LOT of the PO line, cancelled ones included, so cancelling a LOT never renumbers the labels already stuck on cartons; new columns `FirstPrintedAtUtc` (first INITIAL_PRINT, used for the stable print hour on reprints) and `LotStatus` are appended. App side: overflow warning before printing, "printed completely?" confirmation before the print is logged, and a warning when `usp_FVN_ComponentPO_LabelLog` logs fewer first prints than labels printed (another user printed the same labels). Rollback: `Rollback/214_ROLLBACK.sql`.
+
+### 215 - Component label print claim + grants for 211
+Apply after 214, in FVN_PCTP, before the application build that calls `usp_FVN_ComponentLabel_Reserve`. Two users printing the first copy of the same PO labels at the same time no longer both get the same labels: the app reserves the unprinted LOTs / pallets (15 min) before the preview; whoever reserves second gets only the rest (or a message that someone else is printing). REPRINT is unchanged. `LabelLog` / `PalletLabelLog` take an optional `@ClaimToken`. Also grants EXECUTE on `usp_FVN_ComponentPO_ImportV2` and the table type `FVN_ComponentPoImportLineV2` (missing since 211) to role `MES_Operator`; the last result set lists who really holds EXECUTE - the application login must be a member of that role or be granted directly.
+
+
+### Migration 225 - exception-flow LOT -> MaterialLotId, replacement link, component LOT trace to delivery
+
+Apply after 224 (requires 018, 034, 095, 129). Adds `FVN_PhieuTraHangCT.MaterialLotId` (+FK/index); AFTER INSERT/UPDATE triggers `tr_<table>_ResolveMaterialLot` on the return / defect / rework / compensation / QT-Chung tables fill `MaterialLotId` only when it is NULL, the LOT is a single token (no `,`) and `dbo.ufn_FVN_ResolveMaterialLotId(..., 1)` finds exactly one MES lot; a batched back-fill applies the same rule. Composite LOT strings stay NULL by design. Adds `MES.vw_FVN_LotReplacementLink` (original LOT -> replacement LOT, ticket level) and `MES.usp_FVN_ComponentLot_TraceToDelivery` (component LOT -> finished LOT -> delivery rows). Run `Diagnostics/225_ExceptionLotLinkCoverage.sql` before and after. Rollback: `Rollback/225_ROLLBACK.sql`. THROW range 59900-59909. Written from code reading, NOT executed on SQL Server. The unresolved-delivery hint now requires exact PartNo + LOT text; it does not use a 13-character prefix.
+
+
+### Migration 226 - component LOT lineage and HandlingUnit split / merge
+
+Apply after 225 (requires 224, 196, 192, 225). This is the canonical migration 226 file: `226_MES_ComponentLineageViewsAndTemSplitMerge.sql`.
+- **Consumed NG timeline:** application reads `FVN_ComponentNgReturnLine` with `SourceType='CONSUMED_TRACED'` by a batch of `MaterialLotId`; it does not invent an inventory movement. Timeline node `COMPONENT_NG_AFTER_CONSUME` preserves `ProductionLotId` and `ConsumeEventId`.
+- **Replacement lineage:** adds `vw_FVN_LotReplacementTicketLot`, normalized as one row per (ticket, PartNo, side, MaterialLotId), avoiding the ticket-level N×M join. Timeline shows one ticket-level node on original and replacement LOTs. Confidence is `EXACT` when either side has one LOT; otherwise `TICKET_LEVEL_AMBIGUOUS`. No per-LOT edge is fabricated.
+- **Customer return LOT input:** each new/changed detail line accepts at most one LOT token. Existing composite historical rows are not rewritten; the UI and SQL trigger block newly entered comma-separated LOT strings.
+- **HU split/merge:** creates immutable `FVN_HandlingUnitSplitMerge` / `Line` records and four append-only events `SPLIT_OUT`, `SPLIT_IN`, `MERGE_OUT`, `MERGE_IN`. A posting trigger checks SOURCE quantity = TARGET quantity. Split/merge is permitted only for sealed cartons wholly in PART with no issue, WIP, consumption, NG return or direct return. Merge requires identical Site + PartNo + MaterialLotId; source HUs become `VOID`. New labels use `FVN1|<InternalLotNo>|<TemNo>`.
+- **Stock invariant:** split/merge does not call the inventory posting procedure and creates no `FVN_InventoryTransaction`; only the carton content projection changes. The source's `SPLIT_OUT` / `MERGE_OUT` quantity is deducted from its effective carton balance; target content is created with the transferred quantity and `SPLIT_IN` / `MERGE_IN` is lineage evidence, not a second quantity addition.
+- **Issue order:** usp_FVN_ComponentHU_ListIssueCandidates sorts by canonical FifoAtUtc / LOT first, then partial cartons before full cartons within that LOT. `FormXuatLinhKienSanXuat` enforces this order and offers a split only for the final exact-quantity issue when the SQL candidate says `CanSplit=1`. The new target QR is queued for issue; the remainder stays under the source QR.
+- **UI / service:** the component issue screen now exposes a merge action for multiple QR values; SQL rejects mixed LOTs even if the UI input is tampered with. The existing `ComponentPackSplit.cs` is only a PO pack-spec / pallet preview (migrations 061/063), not a runtime HU lineage service, so it was not reused as the stock/carton posting engine.
+- **Diagnostics:** run `Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql` after migration and after split/merge operations. Review source/target quantity conservation, event linkage, VOID source balance, and replacement ticket confidence.
+- **Deployment status:** repository changes only. This migration has not been executed against the user's SQL Server, and the C# solution has not been built in this session. Apply on a database copy first and verify the ledger contains 226.
+
+### Migration 227 - exact return-detail link for replacement delivery
+
+Apply after 226 and before deploying the updated application. Adds nullable dbo.FVN_HangChoGiao.PhieuTraHangCTId with a composite FK to FVN_PhieuTraHangCT. The queue writer fills it only when the customer-return ticket has exactly one detail for the same factory PartNo; existing rows are backfilled under the same uniqueness rule. When multiple return lines share a PartNo, the key stays NULL and the timeline retains the grouped TICKET_LEVEL_AMBIGUOUS result.
+
+Rebuilds MES.vw_FVN_LotReplacementLink and MES.vw_FVN_LotReplacementTicketLot so a non-NULL line key partitions the original/replacement sets by ReturnLineId; rows without a line key remain ticket-level. The timeline emits a line-exact node when the key exists and never invents N×M LOT edges. Diagnostics: run Diagnostics/227_ReplacementDeliveryReturnLineVerify.sql and rerun Diagnostics/226_ComponentHandlingUnitSplitMergeVerify.sql; inspect ReturnLineId / LinkScope in vw_FVN_LotReplacementTicketLot.
+
+
+### Migration 238 - FIFO configuration permissions
+
+Apply after 237 and before deploying the updated application. The screen moves to "Cấu hình hệ thống"; `SYSTEM.FIFO_CONFIG` is checked per action (VIEW / CREATE / EDIT / DELETE) plus SITE data scope. Existing ADMIN grants are carried forward; no scope is granted. Check the two result sets it prints. Rollback: `Rollback/238_ROLLBACK.sql`. THROW range 61690-61692. Not executed on SQL Server.
+
+### Migration 239 - Delivery FIFO: auto LOT merge always FIFO, block + split when the oldest tag does not fit
+
+Apply after 238. Replaces `dbo.usp_FVN_Delivery_TakeLot` (called by `usp_FVN_Delivery_TakeLotAndMerge`) and `dbo.usp_FVN_Delivery_ConfirmStockPlan` (used by `usp_FVN_Delivery_ConfirmStock`).
+
+- **TakeLot** takes QR tags strictly oldest first (LOT date, shift = character 12, LOT key, QR STT - the same key as the scan-time validator), whether or not a FIFO rule is configured. Business decision: if the oldest remaining tag is larger than the quantity still needed (old tag 60, line needs 50) the line is blocked with error 61700 and the tag must be split (form IN TÁCH LOT) and scanned again; older tags are never skipped to complete the line with newer ones. Not enough QR in total still returns an empty set as before.
+- **ConfirmStockPlan** decides `FIFO_EXCEPTION` per factory PartNo over the whole delivery at LOT level: an older LOT fully taken across lines is allowed; taking a newer LOT while an older LOT is not fully taken is an exception. Output columns unchanged. Still limited to parts with `EnforceFifo=1` in `dbo.FVN_ItemFifoConfig`.
+- Not in this migration: the legacy YMVN branch (`Usp_Qrcode_Take_LotYMVN2405`, table `YMVN_DOCQRCODE` without `TGLUU`), the legacy `Usp_Qrcode_Take_Lot2405`, and the MES session path with a LOT already on the QR. Rollback: `Rollback/239_ROLLBACK.sql`. THROW 61700-61703. Not executed on SQL Server.
+
+### Migration 240 - Delivery session scan: configured FIFO also for a named LOT / handling unit
+
+Apply after 239. `MES.usp_FVN_Delivery_ScanAndAllocate` reserved exactly the LOT in the QR (or the FVN-HU tem thùng) without any FIFO check. The migration patches the procedure in place (anchor: the 58325 insufficient-stock check; stops with 61715 if the anchor is not found exactly once) so that, for parts with `EnforceFifo=1` in `dbo.FVN_ItemFifoConfig`, a scan that leaves an older available LOT (canonical `FifoAtUtc`) untouched is rejected with 61710 and the reservation rolls back. Parts without a rule are unchanged. Rollback: `Rollback/240_ROLLBACK.sql`. Not executed on SQL Server.
+
+Legacy scripts changed in the same patch (run on the legacy DB, outside the migration chain): `Usp_Qrcode_Take_Lot2405.sql` (always FIFO, 51109 blocks when the oldest tag does not fit, same key as 239); `Usp_Qrcode_Take_LotYMVN2405.sql` (legacy branch refuses a slip with several lines of the same part, 51216, and writes STTBAN/GIO when the columns exist); new `PCTP_Ymvn_DocQr_ClaimColumns.sql` adds TGLUU/STTBAN/GIO to `YMVN_DOCQRCODE` so YMVN runs in CLAIM MODE (per-line allocation).
+
+### Migration 241 - Component FIFO uses the LOT date (same key as finished-goods delivery)
+
+Apply after 240. Components (PART issue, WIP consumption, direct warehouse issue, carton order for automatic and FVNG combine) switch from the receipt timestamp `FifoAtUtc` to (LOT date yyMMdd, LotNo, MaterialLotId). A LOT without a valid yyMMdd prefix falls back to the receipt date. Whether FIFO is enforced is unchanged (236/237). The component LOT date is the tem issue date (221), not the receipt date. Rollback: `Rollback/241_ROLLBACK.sql`. THROW 61720-61726. Not executed on SQL Server.
+
+### Migration 242 - One FIFO key for finished goods (LOT date / shift)
+
+Apply after 241 and **before** deploying the updated application (`DeliveryStockResolverFifo` calls `MES.ufn_FVN_FgLotFifoKey`). Confirm stock (`ConfirmStockPlan` FIFO_EXCEPTION), MES session scan (allocation order and the 240 gate) and FIFO_SP in `Usp_Qrcode_Update_Stock2405` use the key of 239: LOT date, shift (character 12), LOT key. `ImportDate` still orders slots inside one LOT. Re-running 202, 239 or 240-era scripts reverts the patched procedure: run 242 again after removing its ledger row. Rollback: `Rollback/242_ROLLBACK.sql`. THROW 61730-61735. Not executed on SQL Server.
+
+
+### Migration 243 - IFS default putaway location per inventory part
+
+Apply after migrations 084, 127 and 173, then deploy the updated IFS sync application. Adds the selectable entity `INVENTORY_PART_DEF_LOC` sourced from `IFSAPP.INVENTORY_PART_DEF_LOC`: `CONTRACT -> SiteCode`, `PART_NO -> PartNo`, `LOCATION_NO -> LocationNo`. It uses the existing IFS batch/staging pipeline and stores a source snapshot in `IFS.FVN_InventoryPartDefaultLocation`, keyed by `(SiteCode, PartNo)`.
+
+Selecting this entity automatically includes `INVENTORY_LOCATION` and `WAREHOUSE`, so its location and warehouse masters are applied first. The read-only resolver `MES.vw_FVN_InventoryPartDefaultPutaway` returns the part's IFS default location, mapped PCTP warehouse, and the warehouse's actual `AreaCode`. It does not infer an area from the warehouse name and does not update `dbo.FVN_Warehouse.AreaCode`.
+
+The migration prints a VN2W audit for `40-FG-DOMESTIC`, `50-PART-DOMESTI`, `60-FG-EXPORT`, and `70-PART-EXPORT`. `ResolutionStatus='READY'` means the location and PCTP warehouse mapping are active and an AreaCode is assigned; it does not decide the business category of the part. `IsFgArea=1` only when the mapped warehouse actually has `AreaCode='FG'`. Verify the AreaCode mapping as a separate master-data decision; migration 127 defines `PART` as the component warehouse area, `WIP` as production, and `FG` as finished goods. Do not relabel the two `PART` warehouses from their names alone. Rollback: `Rollback/243_ROLLBACK.sql`. SQL Server 2016 compatible. Not executed against SQL Server in this session.
+
+### Migration 244 - IFS default location type (PICKING / MANUFACTURING)
+
+Apply after 243, then deploy the updated IFS sync application. `IFSAPP.INVENTORY_PART_DEF_LOC` holds two kinds of default: `PICKING` and `MANUFACTURING` (`LOCATION_TYPE_DB`). 243 stored only `LOCATION_NO`; 244 adds `IFS.FVN_InventoryPartDefaultLocation.LocationType` (backfilled from `SourcePayloadJson`), changes the PK to `(SiteCode, PartNo, LocationType, LocationNo)`, and rebuilds `IFS.usp_ApplyInventoryPartDefaultLocationBatch` and `MES.vw_FVN_InventoryPartDefaultPutaway` (new columns `LocationType`, `IsPickingDefault`, `IsManufacturingDefault`). The staging key now includes `LOCATION_TYPE_DB|LOCATION_NO` (`IfsSyncService`), so a part with both defaults no longer counts as a staging conflict.
+
+The view does **not** flag a finished-goods receipt destination. VN2W data: PICKING defaults sit at `10-MATERIAL`, `20-PART`, `30-WIP`, `50-PART-DOMESTI` (mostly purchased parts at `20-PART`), and none at `40-FG-DOMESTIC` / `60-FG-EXPORT`; 2248 of 2264 manufactured parts with a default have it as MANUFACTURING at `30-WIP`. The receipt warehouse after a shop order is a separate master-data decision. Rollback: `Rollback/244_ROLLBACK.sql` (refuses while a part has more than one row). Not executed on SQL Server in this session.
+
+### Migration 245 - Production receipt location per part
+
+Apply after 244. Production receives a manufactured part into its IFS `MANUFACTURING` default location (normally `30-WIP`); the "Nhập kho thành phẩm" screen then moves it to FG warehouse 40/50/60/70. `MES.vw_FVN_PartProductionReceiptDestination` answers the first step only (`ReceiptStatus`, location, PCTP warehouse); `PICKING` is informational. Do not use it to restrict FG slots. Re-runnable (replaces an earlier 245 definition). Rollback: `Rollback/245_ROLLBACK.sql`.
+
+### Migration 246 - Map center card 13
+
+Apply after 245, then deploy the application. `MES.vw_FVN_PartDefaultLocationMapHub` counts manufactured parts with `ReceiptStatus='READY'`. The card opens the IFS sync and a read-only per-part list. Rollback: `Rollback/246_ROLLBACK.sql`.
+
+### Migration 247 - 30-WIP deduction check on finished-goods receipt
+
+Apply after 217 and 245. Read-only view `MES.vw_FVN_FgReceiptWipDeductionCheck`: per MES finished LOT, PROD_RECEIPT into / issues out of / balance at the part's production receipt location (245, normally `30-WIP`) next to the NHAP_TP quantity. Current code never credits 30-WIP for a finished LOT (final `OperationComplete` posts no WIP output) and NHAP_TP receives straight into the FG slot, so the expected status is `WIP_BYPASSED`; `WIP_NOT_DEDUCTED` (LOT still on hand at 30-WIP after receipt) must stay empty. No guard, no stock change. Rollback: `Rollback/247_ROLLBACK.sql`. THROW 58010-58015. Not executed on SQL Server.
+
+### Migration 248 - Final operation PROD_RECEIPT into 30-WIP; NHAP_TP = MOVE WIP -> FG
+
+Apply after 217, 245 and 247, **together with** the application build that sends `StockMovementRequest.Types.ReceiveFromWip`. (1) `MES.usp_FVN_ProductionOperation_Complete`: the final operation of a finished-product LOT now requires an active WIP output Slot and posts `PROD_RECEIPT` (`OPERATION_WIP_OUTPUT`, StockState WIP); when the part has a READY MANUFACTURING default (245) the Slot must map to that Location (THROW 53446), otherwise any active WIP Slot is accepted. (2) NHAP_TP posts `MOVE` `NHAP_TP` from the WIP Slot to the FG Slot (WIP -> AVAILABLE), so 30-WIP is really deducted and matches IFS. Every view / trigger / procedure that read "FG receipt" as `PROD_RECEIPT` + `NHAP_TP` is altered to `MovementType IN ('PROD_RECEIPT','MOVE')` (marker `/*G248*/`; discovered from `sys.sql_modules`, modules that cannot be patched safely are listed as `MANUAL:` rows in the result set for manual change). Old direct receipts stay valid. The FG Slot must belong to the part's PICKING default location when that default is a READY FG location (40/50/60/70); parts without such a default keep the manual FG Slot choice. 247 `WipCredited` now counts only `OPERATION_WIP_OUTPUT`. LOTs completed before 248 have no WIP stock: the diagnostic at the end lists them; adjust their WIP balance before deploying the build or their NHAP_TP is refused ("không đủ tồn WIP"). THROW 58020-58025, 53446. Rollback: `Rollback/248_ROLLBACK.sql` (reverts only the final-operation change). Not executed on SQL Server.
+
+### Migration 249 - Vùng thuộc Kho, Rack / Slot kế thừa, rack ảo A0 cho mỗi Kho thật
+
+Apply after 248, then deploy the new `FormWarehouseRackArea` (menu ⑥). `MES.usp_FVN_Warehouse_SetAreaCode` (127) chỉ ghi `FVN_Warehouse.AreaCode`, còn mọi nơi đọc vùng lại đọc `FVN_InventoryAreaSlot` từng Slot, nên Kho FG vẫn hiện từng Slot "Chưa gán vùng". 249 cho `SetAreaCode` cascade xuống Rack / Slot (qua `usp_FVN_Warehouse_SetArea` 096, vẫn từ chối khi Kho có tồn), thêm `MES.usp_FVN_Warehouse_EnsureA0Rack` (rack `A0`, Slot 1, chỉ Kho thật), trigger `TR_FVN_Slot_InheritWarehouseAreaLocation` (Slot mới nhận vùng + Location của Kho) và view `MES.vw_FVN_WarehouseRackAreaStatus` (một dòng một Rack). Backfill mọi Kho đã có vùng; Kho không đổi được (có tồn) được báo bằng warning, không xóa gì. Kho A0 hệ thống `KHO_AO_*` giữ nguyên. Rollback: `Rollback/249_ROLLBACK.sql` (giữ dữ liệu đã tạo).
+
+
+
+
+
+
+### Migration 250 - Production output distribution foundation
+
+Apply after 248, 249, 097, 065 and 155. Adds an explicit destination-rule table, a per-final-operation distribution header and lines, and MES.usp_FVN_ProductionOutputDestinationRule_Save / MES.usp_FVN_ProductionOutput_CustomerCandidates / MES.usp_FVN_ProductionOutput_DestinationCandidates / MES.usp_FVN_ProductionOutputDistribution_Save. Customer candidates are read from the synchronized IFS SalesPart + SalesPartCrossReference mirrors. Candidates are listed from active rules; when multiple rules are returned, the user explicitly selects a RuleId. Save revalidates the exact Site/Part/Customer/Catalog rule, FG slot and pack spec; it never applies TOP 1 or guesses a destination. WipRemainderQty is computed server-side as GoodQty - SUM(allocated Qty). The FormDieuHanhSanXuat final-operation flow now opens a distribution dialog backed by ProductionExecutionService/Repository. This migration records allocation snapshots and enforces an output-allocation hold in the production WIP consumption guard: allocated-but-not-received quantity is excluded from ordinary WIP consumption. It does not post stock, create FG inventory, or replace NHAP_TP; printing, partial warehouse receiving / MOVE posting and IFS reconciliation are subsequent implementation steps. Rollback: Rollback/250_ROLLBACK.sql. SQL Server 2016 RTM / compatibility 130 target; not executed against SQL Server in this session.
+
+### Migration 251 - Pallet voucher và carton HU theo từng dòng phân chia
+
+Apply after 250 and 155. Adds one pallet voucher per output distribution line, pallet QR identities, and carton-package rows linked to canonical Handling Units. `MES.usp_FVN_ProductionOutput_PackageBuild` creates each carton through the existing 155 procedures (`HandlingUnit_Create`, `HandlingUnit_AddLot`, `HandlingUnit_Seal`), applies the configured QtyPerCarton / QtyPerPallet, and is idempotent by distribution line and package idempotency key. `MES.vw_FVN_ProductionOutputPackagePrint` is the print data source; `MES.usp_FVN_ProductionOutput_PalletVoucherResolve` resolves voucher/pallet QR for warehouse receiving. The production distribution dialog now saves the allocation, builds packages, and opens a print preview containing voucher, pallet and carton QR codes. This migration creates package/label identities only: it does not post inventory, receive stock or MOVE WIP to FG. Rollback: `Rollback/251_ROLLBACK.sql`; it refuses to drop generated package identities after cartons/pallets have been created. SQL Server 2016 RTM / compatibility 130 target; not executed against SQL Server in this session.
+
+### Migration 252 - Quét QR và nhận từng phần từ WIP sang FG
+
+Apply after 251. Adds `MES.FVN_ProductionOutputReceipt`, carton cumulative `ReceivedQty`, and claim/complete procedures. Warehouse scans the voucher or pallet QR together with the sealed carton HU QR and confirms an integer PCS quantity; SQL checks that both QRs belong together and the quantity does not exceed either carton or distribution-line remainder. The C# receiving service claims the receipt, invokes KhoCore `StockMovementService.Receive` with `RECEIVE_FROM_WIP`, then stores the returned `InventoryTransactionId` and completes the receipt in the same UnitOfWork transaction. The exact source WIP Slot and destination FG Slot are revalidated; no direct inventory table writes occur in this workflow. A repeated idempotency key returns the already-posted receipt without another MOVE. Rollback: `Rollback/252_ROLLBACK.sql`; it refuses to roll back after any receipt event exists because a posted MOVE is an inventory fact. SQL Server 2016 RTM / compatibility 130 target; not executed against SQL Server in this session.
+
+### Migration 253 - Transactional outbox MOVE để đối soát IFS
+
+Apply after 252. A trigger creates exactly one outbox event for each posted production-output MOVE receipt, with canonical InventoryTransactionId, Site/Part/LOT, quantity/UOM and source/destination IFS locations. The integration worker claims events with a lease, calls the supported IFS API, then acknowledges the external transaction ID or schedules bounded retries/dead-letter status. The reconciliation view exposes MES transaction and IFS acknowledgement state. This migration does not write to IFS mirror tables and does not include credentials or an IFS API worker; it provides the transactional handoff contract only. Missing location/UOM mappings fail closed. Rollback: `Rollback/253_ROLLBACK.sql`; it refuses to remove any outbox event. SQL Server 2016 RTM / compatibility 130 target; not executed against SQL Server in this session.
+
+## Production output distribution and FG receiving — design standard
+
+The approved business design for splitting each actual production receipt's OK quantity across multiple customer/warehouse destinations, generating a separate pallet/receipt voucher per distribution line, and retaining the unallocated remainder in WIP is documented in [`docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md`](../../../../docs/MES_PRODUCTION_OUTPUT_DISTRIBUTION_AND_FG_RECEIVING.md). This is a design reference, not evidence that the production UI, receiving workflow, or IFS posting integration has already been deployed. Implementation must reuse the canonical inventory ledger and reconcile with the existing final-operation WIP / NHAP_TP movement flow (migration 248).
+
+### Migration 254 - Bổ sung phần còn thiếu của phân chia sản lượng
+
+Apply after 253, **trước khi** chạy bản C# mới. Nội dung: kho mặc định theo Site (rule `PartNo IS NULL`, tự seed `40-FG` khi Site có đúng một slot FG đó); ưu tiên rule khách hàng → rule chung của Part → mặc định Site; xác nhận LOT đầu ra và đăng ký ProductionLotCode; trạng thái PRINTED và bàn giao (kho chỉ nhận phiếu đã bàn giao); trigger trên `MES.FVN_InventoryBalance` chặn mọi luồng lấy WIP đã phân chia. Phần gửi IFS: xem migration 255. Rollback: `Rollback/254_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 255 - Bỏ ngỏ việc gửi sang IFS
+
+Apply after 254. Chưa có API IFS nên tắt trigger outbox của 253; nhận kho WIP → FG không còn phụ thuộc phần này. IFS chỉ được đọc (dữ liệu đã đồng bộ về). Tồn trên IFS không tự cập nhật theo MES. Bật lại: chạy lại 253. Rollback: `Rollback/255_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 258 - Tự xác định kho nhận theo khách hàng
+
+Chạy sau 257. Khách có Country là Việt Nam → Location `40-FG*`, nước khác → `60-FG*`; kho chung → `40-FG*`. Rule thủ công đã có vẫn được ưu tiên. Rollback: `Rollback/258_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 257 - Hủy/đổi đích phiếu và kiểu in tem
+
+Chạy sau 256, cùng đợt với bản C# mới. Hủy cả lần phân chia khi kho chưa nhận gì; kiểu tem FULL / CARTON / SINGLE. Rollback: `Rollback/257_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 256 - Định tuyến khách hàng không lùi về kho mặc định, mẫu phiếu/tem
+
+Apply after 255, **cùng đợt** với bản C# mới. Nội dung: khách hàng đã chọn chỉ dùng rule của chính khách đó (rule theo Part, sau đó rule mọi Part `PartNo IS NULL`); không còn lùi về rule chung của Part hay kho mặc định Site (thay thứ tự ưu tiên của 254). Không chọn khách: rule chung của Part, rồi mặc định Site. Seed mặc định VN2W = `40-FG-DOMESTIC` khi Site chưa có dòng mặc định và Location đó là đúng một slot FG. View in thêm tên hàng, ca, ngày SX; danh sách thùng thêm thông tin phiếu. Cuối script in hai danh sách kiểm tra: Site chưa có kho mặc định, và dòng khách hàng đã lưu sai rule còn chờ nhận. **Trước khi cho người dùng thao tác:** cấu hình rule cho từng khách hàng đang giao, nếu không các dòng của khách đó bị chặn. Rollback: `Rollback/256_ROLLBACK.sql`. Chưa chạy trên SQL Server.
+
+### Migration 259 - One optional store slot on operation completion
+
+Apply after 248 and before deploying the updated application. The input slot is taken from the previous operation. An empty store slot resolves to the WIP slot of the part's READY MANUFACTURING default location (final operation), otherwise the WIP A0 slot. The final query lists default locations that still have no mapped WIP slot. Rollback: `Rollback/259_ROLLBACK.sql`. THROW 61800-61805. Not executed on SQL Server.
+
+### Migration 268 - FG receive confirmation for customer-order PART issues
+
+Apply after 267, in a maintenance window with nobody scanning CORQ issues. Issue now posts PART (AVAILABLE) -> FG slot (BLOCKED = in transit); `MES.usp_FVN_CustomerOrderPartIssue_Receive` confirms receipt per issue line (partial and repeated allowed) with a same-slot MOVE BLOCKED -> AVAILABLE. Delivery reads AVAILABLE/FG only, so goods not yet received cannot be shipped. Issue lines that exist when 268 is applied are back-filled as RECEIVED (they were already AVAILABLE) with no ledger movement. Adds `ReceivedQty` / `ReceiveStatus` on the issue line, `MES.FVN_CustomerOrderPartReceiveLine`, `MES.vw_FVN_CustomerOrderPartReceiveWorklist`, `InTransitQty` / `ReceivedQty` on the reconciliation view, and RBAC `MES.CORQ_RECEIVE`. Not included yet: returning goods from FG to PART and reopening the request, and the receive screen. THROW 62800-62817. Not executed on SQL Server; confirm on a copy that the ledger accepts a same-slot MOVE with a state change.
+
+### Migration 269 - Return goods in transit from FG to PART, reopen the request
+
+Apply after 268, in the same maintenance window rule as 268 (nobody scanning CORQ issues). `MES.usp_FVN_CustomerOrderPartIssue_Return` moves the **unreceived** part of an issue line (BLOCKED at the FG slot, `OutstandingQty` in the receive worklist) back to its PART slot (AVAILABLE), writes `MES.FVN_CustomerOrderPartReturnLine`, queues a reverse IFS MOVE (`Direction='RETURN'` on the outbox) and reopens the request (`REQUESTED` / `PARTIAL` from the net issued quantity). A line's issued quantity is now `Quantity - ReturnedQty` everywhere it was `Quantity` (issue, cancel, queue, delivery link, reconciliation, receive). Goods already received into FG (AVAILABLE) are not returned by this migration. New RBAC code `MES.CORQ_RETURN` (grants copied from `MES.CORQ_RECEIVE`; assign roles in the RBAC screen). New screen **Nhận hàng PART → FG theo đơn khách** (menu Thành phẩm) for receive and return. Rollback: `Rollback/269_ROLLBACK.sql` (refuses once a return exists). THROW 62900-62930. Not executed on SQL Server; confirm on a copy that the ledger accepts MOVE BLOCKED -> AVAILABLE across two locations.
+
+### Migration 272 - Source policy FG_DIRECT (tách "giao từ tồn FG" khỏi NO_RULE)
+
+Apply after 262. Creates `MES.FVN_CustomerOrderPartSourcePolicy` and `MES.usp_FVN_CustomerOrderPartSourcePolicy_Save/_List`. Patches `MES.usp_FVN_CustomerOrderPartRequest_Import` (exactly two fragments, THROW 62279 if the live text differs): an order line with no active PART -> FG rule whose production part is marked `FG_DIRECT` gets `ResultCode='FG_DIRECT'` (informational, no request, not an action code) instead of `NO_RULE`. An active PART -> FG rule always wins; marking `FG_DIRECT` is refused while an active rule exists (62278). UI: buttons "Giao từ tồn FG" / "Bỏ giao từ FG" on the rule screen. Rollback: `Rollback/272_ROLLBACK.sql` (restore the 262 procedure body first). Not executed on SQL Server.
+
+### Migration 273 - Hold open requests whose order line is no longer resolvable
+
+Apply after 269 and 272. Re-importing an order used to cancel only requests whose source line disappeared or was delivered; a line changed to a code with no rule (`NO_RULE`, `CODE_NOT_FOUND`, also `MULTIPLE_STOCK_PART`, `QTY_CONVERSION`, `INVALID_ROW`, `FG_DIRECT`) left the `REQUESTED` / `PARTIAL` request issuable with stale data. Import now **holds** such a request (`ImportHoldCode` / `ImportHoldMessage` / `ImportHoldAtUtc` on `MES.FVN_CustomerOrderPartRequest`); `_Issue` refuses it (THROW 62730, idempotent replay still answered); the request list shows the hold (orange row); the check history message names the held request. The hold clears itself when the line becomes `UNCHANGED` / `UPDATED` / `CHANGE_BLOCKED` on a later import. Requests are held, not cancelled, because cancelled requests are never recreated by import and a temporary `CODE_NOT_FOUND` (IFS sync gap) would otherwise cancel them in bulk; cancel manually from the request list when the line is really gone. Patches `_Import`, `_Issue`, `_Queue` in place (exactly one fragment each, THROW 62732 otherwise). Rollback: `Rollback/273_ROLLBACK.sql`. THROW 62730-62735. Not executed on SQL Server.
+
+### Diagnostic - CORQ delivery readiness (no migration)
+`05_MES/Diagnostics/CorqDeliveryReadiness.sql` is read-only. For every LOT issued by CORQ it shows net issued / received, FG ledger AVAILABLE vs `FVN_SlotLot` at FG slots (the two delivery paths read different places), the delivery scan search key (a 16-character component LOT is cut to its first 13 characters by `LotCodeHelper.GetSearchKey`), other LOTs of the same part sharing that 13-character key, and parts that mix PART-origin and manufactured FG LOTs in FG (the FIFO key of migration 242 is built for FG LOT numbers).
+
+### Migration 274 - FulfilmentStatus (delivered-in-full) on the CORQ reconciliation view
+
+Apply after 269 (273 recommended). Adds the last column `FulfilmentStatus` to `MES.vw_FVN_CustomerOrderPartRequestReconciliation` (`NOT_ISSUED`, `IN_TRANSIT`, `PARTLY_RECEIVED`, `AT_FG`, `PARTLY_DELIVERED`, `DELIVERED`, `CANCELLED`); no table or stored column changes and the request status (`REQUESTED` / `PARTIAL` / `ISSUED` / `CANCELLED`) is untouched. `DELIVERED` means `DeliveredQty >= RequestedQty`, where `DeliveredQty` is still the LOT + FG-location attribution of posted deliveries, not a hard request key. All earlier columns keep their names and order. The CORQ screen shows it as "Tiến độ" (it reads `SELECT *`, so the screen also works before 274 and then shows a hint). Rollback: `Rollback/274_ROLLBACK.sql`. THROW 63300-63302. Not executed on SQL Server.
+
+### CORQ screen: `IFS_OUTBOX_ENABLED` (PCTP App.config, default `false`)
+
+While there is no IFS API, the CORQ screens hide the IFS tab, columns and the requeue button. The SQL procedures still write MOVE events to `MES.FVN_CustomerOrderPartIfsMoveOutbox` (status `PENDING`, no effect on stock); `PCTP.IfsOutboxWorker` must not be run. Set the flag to `true` only after the worker has a real endpoint.

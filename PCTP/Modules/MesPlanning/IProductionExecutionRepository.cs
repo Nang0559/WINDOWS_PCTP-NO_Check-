@@ -11,6 +11,7 @@ namespace PCTP.Modules.MesPlanning
         decimal? GetPlanLineOutstandingComponentQty(long planLineId);
         string GetOrderSiteCode(long orderId);
         string GetOrderDepartmentCode(long orderId);
+        long GetOrderPlanLineId(long orderId);
         string GetLotSiteCode(long productionLotId);
         string GetLotDepartmentCode(long productionLotId);
         string GetLabelSiteCode(string labelCode);
@@ -23,6 +24,11 @@ namespace PCTP.Modules.MesPlanning
             decimal goodQty, decimal ngQty, int? inputSlotId, int? outputSlotId,
             string actor, string idempotencyKey);
         long ResolveMaterialLotIdByQr(long productionLotId, string lotNo);
+        long GetExecutionLotId(long operationExecutionId);
+        DataTable GetLatestFinalOutputExecution(long productionLotId);
+        DataTable GetOutputCustomerCandidates(long productionLotId);
+        DataTable GetOutputDestinationCandidates(long productionLotId, string customerNo, string catalogNo);
+        DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey);
         DataTable ConsumeMaterialByQr(long orderMaterialId, long productionLotId, string qrRawValue,
             int fromSlotId, decimal quantity, string actor, string idempotencyKey);
         DataTable ConsumeMaterial(long orderMaterialId, long productionLotId, long materialLotId,

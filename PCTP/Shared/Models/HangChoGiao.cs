@@ -64,6 +64,9 @@ namespace PCTP.Modules.XuLyHangLoi.Models
         /// </summary>
         public int? YeuCauGiaoId { get; set; }
 
+        /// <summary>Return detail được liên kết chính xác khi ticket + PartNo chỉ có duy nhất một dòng.</summary>
+        public int? PhieuTraHangCTId { get; set; }
+
         /// <summary>
         /// Thời điểm hàng được xuất khỏi Slot.
         /// </summary>

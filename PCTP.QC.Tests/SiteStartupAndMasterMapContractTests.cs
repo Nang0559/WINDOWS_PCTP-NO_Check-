@@ -47,6 +47,21 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void RoleInsightPanel_BuildsFilterBar_WithoutThrowingWhenNoSiteSelected()
+        {
+            // Panel được dựng ngay khi mở phần mềm. Tài khoản nhiều Site chưa chọn Site thì AppSettingsSiteContext.SiteCode ném
+            // SiteNotSelectedException, nên BuildFilterBar chỉ được đọc ActiveSiteStore.Current (không ném).
+            string src = Read("WmsRoleInsightPanel.source.cs");
+            Match build = Regex.Match(src, @"private void BuildFilterBar\(\)(?<body>.*?)\n        }", RegexOptions.Singleline);
+            Assert.True(build.Success);
+            Assert.DoesNotContain("AppSettingsSiteContext", build.Groups["body"].Value);
+            Match label = Regex.Match(src, @"private void UpdateSiteLabel\(\)(?<body>.*?)\n        }", RegexOptions.Singleline);
+            Assert.True(label.Success);
+            Assert.Contains("ActiveSiteStore.Current", label.Groups["body"].Value);
+            Assert.DoesNotContain("AppSettingsSiteContext", label.Groups["body"].Value);
+        }
+
+        [Fact]
         public void Startup_NeverCallsThePickSiteDialog()
         {
             string menu = Read("Main_APP.Menu.source.cs");

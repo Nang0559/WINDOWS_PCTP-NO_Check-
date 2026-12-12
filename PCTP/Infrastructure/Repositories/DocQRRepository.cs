@@ -321,7 +321,7 @@ namespace PCTP.Infrastructure.Repositories
                     @"WITH exactStock AS
                       (
                           SELECT DISTINCT s.PART
-                          FROM dbo.vFVN_STOCKTP AS s
+                          FROM MES.vw_FVN_FgLotRegister AS s
                           WHERE s.SiteCode = @Site AND s.LOT = @LotKey AND ISNULL(s.SLCONLAI, 0) > 0
                       ),
                       stockMatches AS
@@ -329,7 +329,7 @@ namespace PCTP.Infrastructure.Repositories
                           SELECT PART FROM exactStock
                           UNION ALL
                           SELECT DISTINCT s.PART
-                          FROM dbo.vFVN_STOCKTP AS s
+                          FROM MES.vw_FVN_FgLotRegister AS s
                           WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
                             AND LEFT(s.LOT, LEN(@LotKey)) = @LotKey
                             AND NOT EXISTS (SELECT 1 FROM exactStock)

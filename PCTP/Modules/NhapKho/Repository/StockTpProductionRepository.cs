@@ -42,6 +42,35 @@ WHERE SiteCode=@SiteCode AND SlotId=@SlotId AND AreaCode='FG' AND IsActive=1;",
             return dt != null && dt.Rows.Count > 0 && Convert.ToInt32(dt.Rows[0]["SlotCount"]) == 1;
         }
 
+        public string CheckSlotMatchesDefaultFgLocation(string siteCode, string partNo, int slotId)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode) || string.IsNullOrWhiteSpace(partNo) || slotId <= 0) return null;
+            DataTable dt = LoadData(@"
+SELECT d.LocationNo,
+       CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.FVN_SlotMesLocation AS m
+                              WHERE m.SiteCode = d.SiteCode AND m.LocationNo = d.LocationNo
+                                AND m.SlotId = @SlotId AND m.IsPrimary = 1 AND m.IsActive = 1)
+                 THEN 1 ELSE 0 END AS int) AS SlotMatches
+FROM MES.vw_FVN_InventoryPartDefaultPutaway AS d
+WHERE d.SiteCode = @SiteCode AND d.PartNo = @PartNo
+  AND d.LocationType = 'PICKING' AND d.ResolutionStatus = 'READY' AND d.AreaCode = 'FG'
+ORDER BY d.LocationNo;",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = siteCode.Trim() },
+                new SqlParameter("@PartNo", SqlDbType.NVarChar, 100) { Value = partNo.Trim() },
+                new SqlParameter("@SlotId", SqlDbType.Int) { Value = slotId });
+
+            // Chưa đồng bộ / chưa có default FG: không chặn, giữ cách chọn Slot FG thủ công.
+            if (dt == null || dt.Rows.Count == 0) return null;
+            var expected = new System.Collections.Generic.List<string>();
+            foreach (DataRow row in dt.Rows)
+            {
+                if (Convert.ToInt32(row["SlotMatches"]) == 1) return null;
+                expected.Add(Convert.ToString(row["LocationNo"]));
+            }
+            return "Mã " + partNo.Trim() + " có IFS default location thành phẩm là " + string.Join(", ", expected)
+                + ". Slot đã chọn không thuộc Location này; chọn Slot FG của đúng kho (40/50/60/70).";
+        }
+
         // ============================================================
         // PHIẾU SẢN XUẤT
         // ============================================================

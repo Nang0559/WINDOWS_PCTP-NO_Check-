@@ -7,7 +7,7 @@ The MES navigation is registered in `Shell/Main_APP.cs`. It opens these function
 | Workspace | Form | Purpose |
 |---|---|---|
 | Component warehouse PART | `Modules/KhoLinhKien/UI/FormKhoLinhKien.cs` | Purchase request, QR receiving, PART stock, LOT transfer, issue to WIP, trace |
-| Production plan upload | `Modules/MesPlanning/UI/FormUploadKeHoachSanXuat.cs` | Excel file/sheet selection, preview, validation and transactional import |
+| Production plan upload | Screen `PRODUCTION_PLAN` button "Upload Excel kế hoạch…" (`ProductionPlanUploadFlow`); legacy form `UI/FormUploadKeHoachSanXuat.cs` has no menu entry any more | Site/line chosen on screen, Excel read, part-to-line check against IFS Production Line by Part, transactional import |
 | Plan worklist/workflow | `Modules/MesPlanning/UI/FormProductionPlanWorkflow.cs` | Plan list, VALIDATE, FIRM, CANCEL, workflow timeline and selecting a FIRM plan line |
 | Production execution | `Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs` | Production order, production LOT, routing, labels, actual component consumption and operation execution |
 
@@ -111,7 +111,7 @@ This avoids a second UI-only completion path. DIRECT/VIA_WIP transfer behavior s
 
 ### 5.3 Labels and component consumption
 
-Label preparation, print authorization, QR apply and void use the existing `IProductionExecutionService` methods. Actual component consumption selects the order material line, production LOT, source slot and quantity, then scans the supplier/component QR in `FVN1|LOT` format. The service resolves that LOT only within the production LOT's Site; the repository calls the existing consumption procedure and preserves the raw QR for audit. SQL validates the component PartNo, available balance and slot before posting the transaction and genealogy link. BOM demand is not treated as actual consumption.
+Label preparation, print authorization, QR apply and void use the existing `IProductionExecutionService` methods. Actual component consumption selects the order material line, production LOT, source slot and quantity, then scans the supplier/component QR in `FVN1|LOT` format. The service resolves that LOT only within the production LOT's Site; the repository calls the existing consumption procedure and preserves the raw QR for audit. SQL (migration 216) validates that the production order is RELEASED/RUNNING, that the component LOT PartNo equals the order material line PartNo, that cumulative consumption does not exceed the line RequiredQty (plus the tolerance in `MES.FVN_ProductionGuardPolicy`, key `CONSUME_TOLERANCE_PCT`, default 0; migration 217), and the available balance and slot before posting the transaction and genealogy link. BOM demand is not treated as actual consumption.
 
 Order creation starts in CREATED. RELEASE (0 → 10) is an explicit APPROVE transition, followed by START (10 → 20), PAUSE, RESUME, COMPLETE and CLOSE through the shared workflow service. SQL guards prevent completion while routing execution is incomplete and prevent close while labels remain unused.
 
@@ -251,3 +251,7 @@ Upstream department visibility is derived from effective IFS BOM and
 `FVN_ProductionDepartmentRelation` table remains available for non-BOM or
 special dependencies; it must be populated with real plant relationships
 before those additional links can appear.
+
+## Production plan upload: part-to-line rule (migration 173)
+
+Site and production line are chosen on the upload screen and are not columns of the Excel file. Every `ProductPartNo` must be assigned to the chosen line in IFS "Production Line by Part" (`IFS.FVN_ProductionLinePart`, synchronized by entity `PRODUCTION_LINE_PART`). `ProductionPlanService.CheckPartsForLine` reports all parts that do not belong; `ImportRows` re-checks and SQL re-checks in `MES.usp_FVN_ProductionPlan_ImportRow`. A line without any synchronized part list is refused (fail closed). The optional `PlanLineNo` column (legacy name `LineNo`) is the row number inside a plan, not a line code; when absent the reader numbers rows 1, 2, 3... per `PlanNo`.

@@ -63,8 +63,15 @@ namespace PCTP
                 }
             });
 
+            // Catalog layout LOT theo Site cho các hàm LOT không có tham số layout (nạp lười, không hỏi Site, lỗi → V1).
+            PCTP.Common.LotNoLayoutAmbient.Configure(
+                new PCTP.Common.SqlLotLayoutSource(),
+                () => PCTP.Shared.Common.ActiveSiteStore.ScopedSite ?? PCTP.Shared.Common.ActiveSiteStore.Current);
+            PCTP.Common.LotNoLayoutAmbient.ConfigureExternalLookup(new PCTP.Common.SqlExternalLotLookup());
+
             Application.Run(new Main_APP());
             PCTP.Shared.Common.ActiveSiteStore.Resolver = null;
+            PCTP.Shared.Common.ActiveSiteStore.ChangeGuard = null;
             PCTP.Shared.Common.ActiveSiteStore.Clear();
             UserSession.SignOut();
             // Application.Run(new UF_QRCodeERR());

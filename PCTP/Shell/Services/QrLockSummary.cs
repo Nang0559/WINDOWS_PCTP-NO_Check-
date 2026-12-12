@@ -17,7 +17,14 @@ namespace PCTP.Shell.Services
             var parts = new List<string>();
             hostOwnsAny = false;
 
-            foreach (CustomerConfig cfg in CustomerTableConfig.All)
+            // Danh sách khách theo Site làm việc: chưa chọn Site (hoặc Site ngoài quyền) thì không đoán Site,
+            // trả thông báo thay vì ném lỗi làm sập màn hình chính lúc mở phần mềm.
+            IEnumerable<CustomerConfig> customers;
+            try { customers = CustomerTableConfig.All.ToList(); }
+            catch (PCTP.Shared.Common.SiteNotSelectedException) { return "(chưa chọn Site)"; }
+            catch (UnauthorizedAccessException) { return "(Site ngoài quyền)"; }
+
+            foreach (CustomerConfig cfg in customers)
             {
                 if (cfg.Delivery == null) continue;
 

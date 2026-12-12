@@ -16,14 +16,13 @@ public sealed class DeliveryQrAllocationSourceContractTests
     }
 
     [Fact]
-    public void SqlAllocator_MustSearchExactSubsetsInsteadOfGreedyAccumulation()
+    public void SqlAllocator_MustTakeTagsOldestFirstAndBlockWhenOldestTagDoesNotFit()
     {
         var sql = Read("Usp_Qrcode_Take_Lot2405.sql");
-        Assert.Contains("CREATE TABLE #DP", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("CREATE TABLE #DPPrev", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("p.Qty+@qrQty<=@_SLGIAO", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("WHERE Qty=@_SLGIAO", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("ORDER BY STT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ORDER BY r.LotDate,r.ShiftRank,r.LotKey,r.STT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("THROW 51109", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("@hitCum<>@_SLGIAO", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE TABLE #DP", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("SET @SLTT = @SLTT + @_SLTEMFCC", sql, StringComparison.OrdinalIgnoreCase);
     }
 

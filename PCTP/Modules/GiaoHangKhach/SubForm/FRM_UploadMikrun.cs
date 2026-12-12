@@ -4,6 +4,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using OfficeOpenXml;
 using PCTP.ClassSQL;
 using PCTP.FuctionMain;
+using PCTP.Infrastructure.Security;
 using PCTP.Shared.Models;
 using PCTP.VIEWSTOCK.Models;
 using System;
@@ -52,10 +53,12 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             _sql = sql;
             _cfg = cfg;
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
+            if (string.IsNullOrWhiteSpace(targetTable) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(targetTable, "^[A-Za-z_][A-Za-z0-9_]{0,127}$"))
+                throw new ArgumentException("Tên bảng đơn hàng không hợp lệ.", nameof(targetTable));
             _targetTable = targetTable;
             _title = title;
-
-       
 
             BuildUI();
         }
@@ -244,111 +247,222 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         // ════════════════════════════════════════════════════════════
         // Upload — logic IsDelivered
         // ════════════════════════════════════════════════════════════
+        /// <summary>
+        /// Sau khi upload: tạo/cập nhật yêu cầu xuất 20-PART (CORQ) và ghi kết quả kiểm tra.
+        /// Lỗi ở bước này không làm mất kết quả upload; chi tiết xem ở "Lịch sử upload / kết quả kiểm tra".
+        /// </summary>
+        private static readonly string[] ActionResultCodes =
+        { "NO_RULE", "CODE_NOT_FOUND", "MULTIPLE_STOCK_PART", "QTY_CONVERSION", "CHANGE_BLOCKED", "ORPHAN_BLOCKED" };
+        private bool _importNeedsAction;
+        private static readonly System.Text.RegularExpressions.Regex SafeIdent =
+            new System.Text.RegularExpressions.Regex("^[A-Za-z_][A-Za-z0-9_]{0,127}$");
+
+        private string RunPartRequestImport()
+        {
+            try
+            {
+                string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+                DataSet ds = _sql.ExecuteProcedureReturnDataSet(_sql.FVN_PCTPdb,
+                    "MES.usp_FVN_CustomerOrderPartRequest_Import",
+                    new SqlParameter("@SiteCode", site),
+                    new SqlParameter("@CustomerNo", _cfg.CustomerNo),
+                    new SqlParameter("@OrderTableName", _targetTable),
+                    new SqlParameter("@ActorCode", AuthorizationGuard.ActorCode));
+                if (ds == null || ds.Tables.Count == 0) return "Kiểm tra yêu cầu xuất 20-PART: không có kết quả.";
+                var sb = new StringBuilder("Kết quả kiểm tra yêu cầu xuất 20-PART:");
+                _importNeedsAction = false;
+                foreach (DataRow r in ds.Tables[ds.Tables.Count - 1].Rows)
+                {
+                    string code = Convert.ToString(r["ResultCode"]);
+                    sb.Append("\n  • ").Append(code).Append(": ").Append(r["RowCount"]);
+                    if (Array.IndexOf(ActionResultCodes, code) >= 0) _importNeedsAction = true;
+                }
+                return sb.ToString();
+            }
+            catch (Exception ex)
+            {
+                return "Không kiểm tra/tạo được yêu cầu xuất 20-PART: " + ex.GetBaseException().Message;
+            }
+        }
+
+        private bool CoSourceRowId(string orderTable)
+{
+    string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
+        $"SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS " +
+        $"WHERE TABLE_NAME  = '{orderTable}' AND COLUMN_NAME = 'SourceRowId'");
+    return raw == "1";
+}
+
+/// <summary>
+/// Upsert theo khóa dòng đơn (PO + Part + NgayGiao theo PHÚT) trong một transaction.
+/// Dòng đã có (chưa giao) được UPDATE tại chỗ nên SourceRowId không đổi và yêu cầu xuất PART không bị hủy/tạo lại.
+/// </summary>
+private void UpsertOrderRows(DataTable dt, string table, bool hasIsDelivered, bool deleteAllLegacy,
+    out int inserted, out int updated)
+{
+    if (!SafeIdent.IsMatch(table ?? "")) throw new InvalidOperationException("Tên bảng đơn hàng không hợp lệ.");
+    inserted = 0; updated = 0;
+    using (var cn = new SqlConnection(_sql.FVN_PCTPdb))
+    {
+        cn.Open();
+        using (SqlTransaction tx = cn.BeginTransaction())
+        {
+            try
+            {
+                if (!hasIsDelivered && deleteAllLegacy)
+                    using (var del = new SqlCommand($"DELETE FROM [{table}]", cn, tx)) del.ExecuteNonQuery();
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    object d = row["NgayGiao"] == DBNull.Value ? DBNull.Value : row["NgayGiao"];
+                    if (hasIsDelivered)
+                    {
+                        using (var up = new SqlCommand($@"
+UPDATE [{table}] SET Part_name=@pn, Slgiao=@s, QCDG=@q, Gear=@g, CUA=@c
+WHERE Oder_no=@o AND Part_no=@p AND IsDelivered=0
+  AND ((@d IS NULL AND NgayGiao IS NULL)
+    OR (@d IS NOT NULL AND NgayGiao IS NOT NULL AND DATEDIFF(minute,@d,NgayGiao)=0));", cn, tx))
+                        {
+                            AddRowParams(up, row, d);
+                            int hit = up.ExecuteNonQuery();
+                            if (hit > 0) { updated += hit; continue; }
+                        }
+                    }
+                    using (var ins = new SqlCommand($@"
+INSERT INTO [{table}] (Oder_no, Part_no, Part_name, NgayGiao, Slgiao, QCDG, Gear, CUA)
+VALUES(@o,@p,@pn,@d,@s,@q,@g,@c);", cn, tx))
+                    {
+                        AddRowParams(ins, row, d);
+                        ins.ExecuteNonQuery();
+                        inserted++;
+                    }
+                }
+                tx.Commit();
+            }
+            catch { tx.Rollback(); throw; }
+        }
+    }
+}
+
+private static void AddRowParams(SqlCommand cmd, DataRow row, object ngayGiao)
+{
+    cmd.Parameters.Add(new SqlParameter("@o", row["Oder_no"]));
+    cmd.Parameters.Add(new SqlParameter("@p", row["Part_no"]));
+    cmd.Parameters.Add(new SqlParameter("@pn", row["Part_name"]));
+    cmd.Parameters.Add(new SqlParameter("@d", SqlDbType.DateTime) { Value = ngayGiao });
+    cmd.Parameters.Add(new SqlParameter("@s", row["Slgiao"]));
+    cmd.Parameters.Add(new SqlParameter("@q", row["QCDG"]));
+    cmd.Parameters.Add(new SqlParameter("@g", row["Gear"]));
+    cmd.Parameters.Add(new SqlParameter("@c", row["CUA"]));
+}
+
         private void BtnUpload_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
             if (_previewDt == null || _previewDt.Rows.Count == 0)
             { ShowWarn("Chưa có dữ liệu. Bấm Xem Trước trước!"); return; }
 
             try
             {
-                // ── Kiểm tra bảng có cột IsDelivered không ───────────────────────
-                bool hasIsDelivered = CoIsDelivered(_targetTable);
-
-                if (hasIsDelivered)
-                {
-                    // ── Disable chkXoaCu — logic xóa được kiểm soát tự động ──────
-                    chkXoaCu.Enabled = false;
-                    chkXoaCu.Checked = false;
-
-                    // ── Kiểm tra trùng theo 4 điều kiện ─────────────────────────
-                    var trungInfo = KiemTraTrungPO(_previewDt, _targetTable);
-
-                    if (trungInfo.CoTrung)
-                    {
-                        if (trungInfo.CoDelivered)
-                        {
-                            // ── Có đơn đã giao → BLOCK ───────────────────────────
-                            XtraMessageBox.Show(
-                                $"Phát hiện {trungInfo.SoDongTrung} dòng trùng " +
-                                $"đã được giao hàng:\n\n" +
-                                $"{trungInfo.ThongTinTrung}\n\n" +
-                                "Không thể upload đè lên đơn đã giao!",
-                                "Lỗi", MessageBoxButtons.OK,
-                                MessageBoxIcon.Error);
-                            return;
-                        }
-
-                        // ── Trùng nhưng chưa giao → hỏi xóa cũ ─────────────────
-                        var rs = XtraMessageBox.Show(
-                            $"Phát hiện {trungInfo.SoDongTrung} dòng trùng " +
-                            $"(chưa giao hàng):\n\n" +
-                            $"{trungInfo.ThongTinTrung}\n\n" +
-                            "Bạn có muốn XÓA dữ liệu cũ và upload lại không?",
-                            "Xác Nhận",
-                            MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Question);
-
-                        if (rs != DialogResult.Yes) return;
-
-                        // ── Xóa dữ liệu cũ chưa giao ────────────────────────────
-                        XoaDuLieuCuChuaGiao(_previewDt, _targetTable);
-                    }
-                }
-                else
-                {
-                    // ── Chưa có IsDelivered → logic cũ ──────────────────────────
-                    if (XtraMessageBox.Show(
-                            $"Upload {_previewDt.Rows.Count} dòng vào " +
-                            $"[{_targetTable}]?",
-                            "Xác nhận", MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Question) != DialogResult.Yes) return;
-
-                    if (chkXoaCu.Checked)
-                        _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
-                            $"DELETE FROM [{_targetTable}]");
-                }
-
-                // ── Thực hiện INSERT ─────────────────────────────────────────────
-                int n = 0;
-                foreach (DataRow row in _previewDt.Rows)
-                {
-                    _sql.ExecuteNonQuery(_sql.B7R2_FCCdb,
-                        $"INSERT INTO [{_targetTable}] " +
-                        "(Oder_no, Part_no, Part_name, NgayGiao, " +
-                        " Slgiao, QCDG, Gear, CUA) " +
-                        "VALUES(@o,@p,@pn,@d,@s,@q,@g,@c)",
-                        new SqlParameter("@o", row["Oder_no"]),
-                        new SqlParameter("@p", row["Part_no"]),
-                        new SqlParameter("@pn", row["Part_name"]),
-                        new SqlParameter("@d", row["NgayGiao"] == DBNull.Value
-                            ? (object)DBNull.Value : row["NgayGiao"]),
-                        new SqlParameter("@s", row["Slgiao"]),
-                        //new SqlParameter("@tq", row["TotalQty"]),
-                        new SqlParameter("@q", row["QCDG"]),
-                        new SqlParameter("@g", row["Gear"]),
-                        new SqlParameter("@c", row["CUA"]));
-                    n++;
-                }
-
-                XtraMessageBox.Show($"✅ Upload thành công {n} dòng!",
-                    "Thành công", MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                // ── Enable lại chkXoaCu sau khi upload xong ─────────────────────
-                chkXoaCu.Enabled = true;
-            }
-            catch (Exception ex) { ShowErr($"Lỗi Upload: {ex.Message}"); }
-        }
-
-        private void BtnQuanLy_Click(object sender, EventArgs e)
+// ── Kiểm tra bảng có cột IsDelivered không ───────────────────────
+        if (!SafeIdent.IsMatch(_targetTable ?? ""))
+        { ShowErr("Tên bảng đơn hàng không hợp lệ."); return; }
+        bool hasIsDelivered = CoIsDelivered(_targetTable);
+        if (!hasIsDelivered || !CoSourceRowId(_targetTable))
         {
-            try
-            {
-                using (var frm = new FRM_QuanLyDonUpload(_sql, _targetTable, $"Đơn đã upload — {_targetTable}"))
-                    frm.ShowDialog(this);
-            }
-            catch (Exception ex) { ShowErr($"Lỗi mở danh sách đơn: {ex.Message}"); }
+            if (XtraMessageBox.Show(
+                    $"Bảng [{_targetTable}] chưa có cột IsDelivered/SourceRowId (chưa nâng cấp migration 261).\n\n" +
+                    "Vẫn upload được nhưng KHÔNG sinh yêu cầu xuất 20-PART cho dòng đơn.\nTiếp tục?",
+                    "Bảng đơn chưa nâng cấp", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
         }
+
+        if (hasIsDelivered)
+        {
+            // ── Disable chkXoaCu — logic xóa được kiểm soát tự động ──────
+            chkXoaCu.Enabled = false;
+            chkXoaCu.Checked = false;
+
+            // ── Kiểm tra trùng theo 4 điều kiện ─────────────────────────
+            var trungInfo = KiemTraTrungPO(_previewDt, _targetTable);
+
+            if (trungInfo.CoTrung)
+            {
+                if (trungInfo.CoDelivered)
+                {
+                    // ── Có đơn đã giao → BLOCK ───────────────────────────
+                    XtraMessageBox.Show(
+                        $"Phát hiện {trungInfo.SoDongTrung} dòng trùng " +
+                        $"đã được giao hàng:\n\n" +
+                        $"{trungInfo.ThongTinTrung}\n\n" +
+                        "Không thể upload đè lên đơn đã giao!",
+                        "Lỗi", MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return;
+                }
+
+                // ── Trùng nhưng chưa giao → hỏi xóa cũ ─────────────────
+                var rs = XtraMessageBox.Show(
+                    $"Phát hiện {trungInfo.SoDongTrung} dòng trùng " +
+                    $"(chưa giao hàng):\n\n" +
+                    $"{trungInfo.ThongTinTrung}\n\n" +
+                    "Các dòng này sẽ được CẬP NHẬT tại chỗ (giữ nguyên mã dòng và yêu cầu xuất PART đã có). Tiếp tục?",
+                    "Xác Nhận",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (rs != DialogResult.Yes) return;
+
+            }
+        }
+        else
+        {
+            // ── Chưa có IsDelivered → logic cũ ──────────────────────────
+            if (XtraMessageBox.Show(
+                    $"Upload {_previewDt.Rows.Count} dòng vào " +
+                    $"[{_targetTable}]?",
+                    "Xác nhận", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            if (chkXoaCu.Checked)
+                AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
+        }
+
+        // ── Upsert trong MỘT transaction: giữ SourceRowId của dòng hiện hữu ──
+        int inserted, updated;
+        UpsertOrderRows(_previewDt, _targetTable, hasIsDelivered, chkXoaCu.Checked, out inserted, out updated);
+        int n = inserted + updated;
+
+        string importSummary = RunPartRequestImport();
+        XtraMessageBox.Show($"✅ Upload thành công {n} dòng (thêm mới {inserted}, cập nhật {updated})." +
+            (string.IsNullOrEmpty(importSummary) ? "" : "\n\n" + importSummary),
+            "Thành công", MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+        if (_importNeedsAction &&
+            XtraMessageBox.Show("Có dòng cần người xử lý (NO_RULE, CODE_NOT_FOUND, ...). Mở \"Lịch sử upload / kết quả kiểm tra\"?",
+                "Cần xử lý", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+        {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD_HISTORY", "VIEW");
+            using (var hist = new FormCustomerOrderImportHistory())
+                hist.ShowDialog(this);
+        }
+
+        // ── Enable lại chkXoaCu sau khi upload xong ─────────────────────
+        chkXoaCu.Enabled = true;
+    }
+    catch (Exception ex) { ShowErr($"Lỗi Upload: {ex.Message}"); }
+}
+
+private void BtnQuanLy_Click(object sender, EventArgs e)
+{
+    AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
+    try
+    {
+        using (var frm = new FRM_QuanLyDonUpload(_sql, _targetTable, $"Đơn đã upload — {_targetTable}", _cfg.CustomerNo))
+            frm.ShowDialog(this);
+    }
+    catch (Exception ex) { ShowErr($"Lỗi mở danh sách đơn: {ex.Message}"); }
+}
 
         // ── Kiểm tra bảng có cột IsDelivered không ───────────────────────────────
         private bool CoIsDelivered(string orderTable)

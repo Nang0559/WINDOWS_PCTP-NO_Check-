@@ -49,9 +49,10 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
         private const string LotSql = @"
 SELECT l.ComponentLotId, h.PurchaseOrderId, h.SiteCode, h.PurchaseOrderNo,
        h.SupplierCode, h.SupplierNameSnapshot AS SupplierName,
-       p.[LineNo], p.PartNo, p.PartDescription, p.UnitCode,
-       h.OrderDate, p.NeedByDate, p.OrderQty,
-       l.LotNo, l.QrPayload, l.Status AS LotStatus,
+       p.[LineNo], p.PartNo,
+       COALESCE(NULLIF(LTRIM(RTRIM(p.PartDescription)), N''), ip.Description) AS PartDescription, p.UnitCode,
+       COALESCE(p.OrderDate, h.OrderDate) AS OrderDate, p.NeedByDate, p.OrderQty,
+       l.LotNo, l.TemNo, l.QrPayload, l.Status AS LotStatus,
        r.LastReceivedAtUtc AS ArrivalDateUtc,
        l.IssuedQty, l.ReceivedQty,
        l.IssuedQty - l.ReceivedQty AS DiffQty,
@@ -59,10 +60,12 @@ SELECT l.ComponentLotId, h.PurchaseOrderId, h.SiteCode, h.PurchaseOrderNo,
 FROM MES.FVN_ComponentLot l
 JOIN MES.FVN_ComponentPurchaseOrderLine p ON p.PurchaseOrderLineId = l.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder h ON h.PurchaseOrderId = p.PurchaseOrderId
+LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode = p.SiteCode AND ip.PartNo = p.PartNo
 OUTER APPLY (SELECT MAX(x.ReceivedAtUtc) AS LastReceivedAtUtc
              FROM MES.FVN_ComponentReceiptLine x WHERE x.ComponentLotId = l.ComponentLotId) r
 OUTER APPLY (SELECT SUM(y.CopyCount) AS PrintCount
-             FROM MES.FVN_ComponentLotLabelHistory y WHERE y.ComponentLotId = l.ComponentLotId) lb
+             FROM MES.FVN_ComponentLotLabelHistory y WHERE y.ComponentLotId = l.ComponentLotId
+               AND y.ActionCode IN ('INITIAL_PRINT','REPRINT')) lb
 WHERE h.PurchaseOrderId = @PurchaseOrderId
 ORDER BY p.[LineNo], l.ComponentLotId;";
 

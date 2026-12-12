@@ -6,6 +6,7 @@ using PCTP.Modules.XuLyHangLoi.Repository;
 using PCTP.Shared.Common;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Security;
+using PCTP.Shell.UI;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,12 +16,12 @@ using System.Windows.Forms;
 namespace PCTP.Shell.Widgets
 {
     /// <summary>
-    /// Màn hình công việc Main_APP — KHO THÀNH PHẨM (FG), hiển thị theo quyền.
+    /// Màn hình công việc Main_APP — KHO THÀNH PHẨM &amp; GIAO HÀNG, hiển thị theo quyền (màu theo skin DevExpress đang chọn).
     /// Mỗi ô nghiệp vụ chỉ xuất hiện (và chỉ truy vấn số liệu) khi tài khoản có quyền VIEW tương ứng:
     ///   Xuất hàng   -> SHIPPING.DISPATCH      (hàng đã pick chờ giao - FVN_HangChoGiao, chờ giao bù)
     ///   Nhập kho    -> WAREHOUSE.RECEIPT      (phiếu chờ nhập, chờ nhập lại)
-    ///   Tồn kho     -> WAREHOUSE.STOCK_VIEW   (lệch đối chiếu A0)
-    ///   Công việc khác -> QUALITY.RETURN      (QC định hướng / QC cuối / rework)
+    ///   Tồn kho     -> WAREHOUSE.STOCK_VIEW   (tồn FG khả dụng / đã giữ từ MES.InventoryBalance)
+    ///   QC &amp; hàng lỗi -> QUALITY.RETURN      (QC định hướng / QC cuối / rework)
     /// MainApp chỉ điều hướng; kiểm tra nghiệp vụ vẫn nằm ở module service.
     /// </summary>
     public sealed class WmsFgHomePanel : XtraUserControl
@@ -82,17 +83,14 @@ namespace PCTP.Shell.Widgets
 
         private void BuildUi()
         {
-            BackColor = Color.FromArgb(246, 248, 250);
 
             _lblHeader.Dock = DockStyle.Top;
             _lblHeader.Height = 28;
             _lblHeader.Font = new Font("Tahoma", 10F, FontStyle.Bold);
-            _lblHeader.ForeColor = Color.FromArgb(40, 60, 90);
             _lblHeader.Padding = new Padding(12, 6, 0, 0);
 
             _lblEmpty.Dock = DockStyle.Fill;
             _lblEmpty.Font = new Font("Tahoma", 10F, FontStyle.Italic);
-            _lblEmpty.ForeColor = Color.DimGray;
             _lblEmpty.TextAlign = ContentAlignment.MiddleCenter;
             _lblEmpty.Text = "Tài khoản chưa được cấp quyền thao tác kho thành phẩm. Vui lòng liên hệ quản trị để được phân quyền.";
             _lblEmpty.Visible = false;
@@ -104,15 +102,38 @@ namespace PCTP.Shell.Widgets
             _cardXuat = NewCard("XUẤT HÀNG", Color.FromArgb(0, 122, 204), _openHangChoGiao);
             _cardNhap = NewCard("NHẬP KHO", Color.FromArgb(46, 139, 87), _openNhapKho);
             _cardTon = NewCard("TỒN KHO", Color.FromArgb(230, 126, 34), _openTonKho);
-            _cardKhac = NewCard("CÔNG VIỆC KHÁC", Color.FromArgb(142, 68, 173),
+            _cardKhac = NewCard("QC & HÀNG LỖI", Color.FromArgb(142, 68, 173),
                 delegate { WarehouseProcessNavigator.OpenQuanLyTienTrinhHangLoi(this); });
 
             Controls.Add(_grid);
             Controls.Add(_lblEmpty);
             Controls.Add(_lblHeader);
-            _lblEmpty.BringToFront();
-            _grid.BringToFront();
-            _lblHeader.SendToBack();
+
+            // Header must stay above the Fill grid. Sending it behind the grid
+            // caused the first line of the KPI cards/header to be clipped.
+            _grid.SendToBack();
+            _lblHeader.BringToFront();
+            if (_lblEmpty.Visible) _lblEmpty.BringToFront();
+            ApplyTheme();
+        }
+
+        /// <summary>
+        /// Tô lại màu nền / chữ theo skin hiện tại (gọi lúc dựng và mỗi khi đổi theme). Màu nhấn của từng thẻ
+        /// (xanh dương / xanh lá / cam / tím) giữ nguyên vì là mã màu nghiệp vụ, còn nền và chữ thì theo skin.
+        /// </summary>
+        public void ApplyTheme()
+        {
+            BackColor = ShellTheme.Canvas();
+            _lblHeader.ForeColor = ShellTheme.Foreground();
+            _lblEmpty.ForeColor = ShellTheme.Muted();
+            foreach (Card c in new[] { _cardXuat, _cardNhap, _cardTon, _cardKhac })
+            {
+                if (c == null || c.Root == null) continue;
+                c.Root.BackColor = ShellTheme.Surface();
+                c.Count.ForeColor = ShellTheme.Foreground();
+                c.Line1.ForeColor = ShellTheme.Foreground();
+                c.Line2.ForeColor = ShellTheme.Muted();
+            }
         }
 
         private Card NewCard(string title, Color accent, Action open)
@@ -123,47 +144,60 @@ namespace PCTP.Shell.Widgets
             {
                 Dock = DockStyle.Fill,
                 Margin = new Padding(4),
-                BackColor = Color.White,
+                BackColor = ShellTheme.Surface(),
                 Cursor = Cursors.Hand,
-                Padding = new Padding(14, 8, 8, 6)
+                Padding = Padding.Empty
             };
             var stripe = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accent };
+
+            // Dùng tọa độ tường minh, chừa khoảng đệm phía trên lớn hơn để tránh
+            // font bị cắt ascent khi Windows DPI / DevExpress skin thay đổi.
             card.Title = new Label
             {
-                Dock = DockStyle.Top, Height = 22, Text = title, ForeColor = accent,
-                Font = new Font("Tahoma", 9.5F, FontStyle.Bold)
+                Location = new Point(16, 16), Size = new Size(220, 30),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = title, ForeColor = accent, BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 9.5F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             card.Count = new Label
             {
-                Dock = DockStyle.Top, Height = 40, Text = LoadingText, ForeColor = Color.FromArgb(40, 40, 40),
+                Location = new Point(16, 49), Size = new Size(220, 46),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = LoadingText, ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
                 Font = new Font("Tahoma", 22F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft
             };
             card.Line1 = new Label
             {
-                Dock = DockStyle.Top, Height = 18, ForeColor = Color.FromArgb(70, 70, 70),
-                Font = new Font("Tahoma", 8.5F)
+                Location = new Point(16, 101), Size = new Size(220, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                ForeColor = ShellTheme.Foreground(), BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
             card.Line2 = new Label
             {
-                Dock = DockStyle.Top, Height = 18, ForeColor = Color.DimGray,
-                Font = new Font("Tahoma", 8.5F)
+                Location = new Point(16, 125), Size = new Size(220, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                ForeColor = ShellTheme.Muted(), BackColor = Color.Transparent,
+                Font = new Font("Tahoma", 8.5F), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true
             };
 
-            // Thứ tự Add ngược để Dock=Top xếp đúng: Title -> Count -> Line1 -> Line2
+            card.Root.Controls.Add(stripe);
             card.Root.Controls.Add(card.Line2);
             card.Root.Controls.Add(card.Line1);
             card.Root.Controls.Add(card.Count);
             card.Root.Controls.Add(card.Title);
-            card.Root.Controls.Add(stripe);
+            card.Title.BringToFront();
+            card.Count.BringToFront();
+            card.Line1.BringToFront();
+            card.Line2.BringToFront();
 
-            Color normal = card.Root.BackColor;
-            Color hover = Color.FromArgb(235, 244, 252);
             foreach (Control c in new Control[] { card.Root, card.Title, card.Count, card.Line1, card.Line2, stripe })
             {
                 c.Cursor = Cursors.Hand;
                 c.Click += delegate { OpenCard(card); };
-                c.MouseEnter += delegate { card.Root.BackColor = hover; };
-                c.MouseLeave += delegate { card.Root.BackColor = normal; };
+                c.MouseEnter += delegate { card.Root.BackColor = ShellTheme.Hover(); };
+                c.MouseLeave += delegate { card.Root.BackColor = ShellTheme.Surface(); };
             }
             return card;
         }
@@ -174,7 +208,7 @@ namespace PCTP.Shell.Widgets
             if (!IsAllowed(card))
             {
                 XtraMessageBox.Show(this, "Bạn không có quyền truy cập chức năng này.",
-                    "PCTP - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "MES - Phân quyền", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 ApplyPermissions();
                 return;
             }
@@ -211,9 +245,16 @@ namespace PCTP.Shell.Widgets
             if (signature == _permissionSignature) return false;
             _permissionSignature = signature;
 
-            _lblHeader.Text = "MAIN APP — KHO THÀNH PHẨM (FG)" +
+            // Tiêu đề nói rõ tài khoản đang phụ trách mảng nào (đúng các thẻ được hiện bên dưới).
+            var duties = new List<string>();
+            if (Has("SHIPPING.DISPATCH")) duties.Add("Xuất hàng");
+            if (Has("WAREHOUSE.RECEIPT")) duties.Add("Nhập kho");
+            if (Has("WAREHOUSE.STOCK_VIEW")) duties.Add("Tồn kho");
+            if (Has("QUALITY.RETURN")) duties.Add("QC & hàng lỗi");
+            _lblHeader.Text = "KHO THÀNH PHẨM & GIAO HÀNG" +
                 (s == null ? string.Empty : "    |    " +
-                    (string.IsNullOrWhiteSpace(s.DisplayName) ? s.UserName : s.DisplayName));
+                    (string.IsNullOrWhiteSpace(s.DisplayName) ? s.UserName : s.DisplayName)) +
+                (duties.Count == 0 ? string.Empty : "    |    Phụ trách: " + string.Join(" · ", duties));
 
             foreach (Card c in new[] { _cardXuat, _cardNhap, _cardTon, _cardKhac })
                 c.Allowed = IsAllowed(c);
@@ -293,9 +334,10 @@ namespace PCTP.Shell.Widgets
                 if (_cardTon.Allowed)
                     Fill(_cardTon, delegate
                     {
-                        int lech = _nhapKhoRepo.DemLechDoiChieu();
-                        return new CardData(lech.ToString(), "Đối chiếu và cảnh báo tồn",
-                            lech > 0 ? "⚠ Lệch đối chiếu A0" : "✔ Không lệch đối chiếu A0", lech);
+                        decimal available = _nhapKhoRepo.GetMesAvailableQuantity();
+                        decimal reserved = _nhapKhoRepo.GetMesReservedQuantity();
+                        return new CardData(available.ToString("N0"), "Tồn FG khả dụng · MES ledger",
+                            "Đang giữ: " + reserved.ToString("N0"), 0);
                     });
 
                 if (_cardKhac.Allowed)
@@ -304,8 +346,8 @@ namespace PCTP.Shell.Widgets
                         int dinhHuong = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaTaoPhieuBatThuong);
                         int qcCuoi = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaGiaoSanXuat);
                         int rework = _phieuXuLyRepo.CountByStatus(QTChungStatus.DaDinhHuong);
-                        return new CardData((dinhHuong + qcCuoi + rework).ToString(), "Các chức năng được phân quyền",
-                            "QC định hướng " + dinhHuong + " · QC cuối " + qcCuoi + " · Rework " + rework,
+                        return new CardData((dinhHuong + qcCuoi + rework).ToString(), "Phiếu hàng lỗi đang chờ xử lý",
+                            "QC định hướng " + dinhHuong + " · QC cuối " + qcCuoi + " · Sau định hướng " + rework,
                             dinhHuong + qcCuoi + rework);
                     });
             }
@@ -331,13 +373,13 @@ namespace PCTP.Shell.Widgets
                 card.Count.Text = d.Count;
                 card.Line1.Text = d.Line1;
                 card.Line2.Text = d.Line2;
-                card.Count.ForeColor = d.Pending > 0 ? Color.DarkOrange : Color.SeaGreen;
+                card.Count.ForeColor = ShellTheme.Foreground();
                 _tip.SetToolTip(card.Count, string.Empty);
             }
             catch (SiteNotSelectedException)
             {
                 card.Count.Text = "–";
-                card.Count.ForeColor = Color.FromArgb(90, 100, 115);
+                card.Count.ForeColor = ShellTheme.Muted();
                 card.Line1.Text = "Chọn Site ở thanh trạng thái để xem số liệu";
                 card.Line2.Text = string.Empty;
                 _tip.SetToolTip(card.Count, "Số liệu kho theo từng Site. Bấm nút Site ở thanh trạng thái để chọn.");

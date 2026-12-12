@@ -18,7 +18,33 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         public const string TableHd = "FVN_Purchase_Order_DB_HD";
         public const string TableCt = "FVN_Purchase_Order_DB_CT";
 
-        public PhieuGiaoDBRepository(PhieuSqlExecutor db, IUnitOfWork uow) : base(db, uow) { }
+        // Khách hàng của phiếu giao hàng đang mở. Đơn Giao DB (giao bù NG, hàng không có đơn IFS/bảng riêng) luôn phục vụ MỘT khách:
+        // header FVN_Purchase_Order_DB_HD.CustomerNo được ghi theo khách này khi upload/lưu, và mọi truy vấn chỉ thấy đơn của khách này.
+        private readonly string _customerNo;
+        private bool _customerColumnChecked;
+
+        public PhieuGiaoDBRepository(PhieuSqlExecutor db, IUnitOfWork uow, string customerNo = null) : base(db, uow)
+        {
+            _customerNo = (customerNo ?? string.Empty).Trim();
+        }
+
+        /// <summary>Tham số @cust (mới mỗi lần gọi vì một SqlParameter không dùng chung được giữa các lệnh). Ném lỗi nếu repository không gắn khách.</summary>
+        private SqlParameter PKhach()
+        {
+            if (_customerNo.Length == 0)
+                throw new InvalidOperationException(
+                    "Đơn Giao DB phải thuộc một khách hàng nhưng phiếu giao hàng đang mở không có CustomerNo.");
+            if (!_customerColumnChecked)
+            {
+                if (!TonTaiCot("dbo." + TableHd, "CustomerNo"))
+                    throw new InvalidOperationException(
+                        "Thiếu cột CustomerNo trong " + TableHd + ". Hãy chạy migration 219_MES_GiaoDbCustomerOwnership.sql.");
+                _customerColumnChecked = true;
+            }
+            return new SqlParameter("@cust", SqlDbType.NVarChar, 30) { Value = _customerNo };
+        }
+
+        private const string DungKhach = "H.CustomerNo = @cust";
 
         // ============================================================
         // IPhieuGiaoDBRepository
@@ -86,10 +112,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                    COUNT(*)               AS SODONG
             FROM [{TableCt}] D
             INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
-            WHERE D.STATUS = 'NG'
+            WHERE D.STATUS = 'NG' AND {DungKhach}
             GROUP BY CAST(H.NGAYLAP AS date), H.NHAMAY
             ORDER BY CAST(H.NGAYLAP AS date), H.NHAMAY";
-            return LoadData(sql);
+            return LoadData(sql, PKhach());
         }
 
         public void LuuGiaoDB(
@@ -189,10 +215,12 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 ON D.STT = T.STT
                AND D.MAHANG = T.MAHANG
                AND ISNULL(D.STATUS, 'NG') = 'NG'
+            INNER JOIN [{TableHd}] H ON H.IDP = D.IDP AND {DungKhach}
             WHERE T.STATUS = 'OK'
               AND ISNULL(T.LOT, '') <> ''";
 
-            return InTransaction(() => ExecuteNonQuery(sql));
+            // STT chỉ duy nhất trong phạm vi một khách: không nối STT sang dòng của khách khác.
+            return InTransaction(() => ExecuteNonQuery(sql, PKhach()));
         }
 
         // Dựng bảng nguồn cho TMPPHIEUGIAOHANGDB từ FVN_Purchase_Order_DB_CT:
@@ -219,10 +247,10 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 CAST(CASE WHEN ISNULL(D.STATUS, 'NG') = 'NG' THEN 0 ELSE 1 END AS bit) AS DA_GIAO
             FROM [{TableCt}] D
             INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
-            WHERE ISNULL(D.STATUS, 'NG') IN ('NG', 'OK')
+            WHERE ISNULL(D.STATUS, 'NG') IN ('NG', 'OK') AND {DungKhach}
             ORDER BY H.NGAYLAP, D.ID";
 
-            DataTable raw = LoadData(sql);
+            DataTable raw = LoadData(sql, PKhach());
 
             var dt = new DataTable();
             dt.Columns.Add("STT", typeof(string));
@@ -300,11 +328,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sql = $@"
             SELECT TOP (1) H.IDP, H.NAME, H.Note, H.NGAYLAP, H.NHAMAY, H.NHAMAYNAME,
                    (SELECT COUNT(*) FROM [{TableHd}] X
-                    WHERE CAST(X.NGAYLAP AS date) = @ngay AND X.NHAMAY = @nm) AS SOPHIEU
+                    WHERE CAST(X.NGAYLAP AS date) = @ngay AND X.NHAMAY = @nm AND X.CustomerNo = @cust) AS SOPHIEU
             FROM [{TableHd}] H
-            WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm
+            WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm AND {DungKhach}
             ORDER BY H.IDP";
-            return LoadData(sql, PNgay(ngayLap), new SqlParameter("@nm", nhaMay));
+            return LoadData(sql, PNgay(ngayLap), new SqlParameter("@nm", nhaMay), PKhach());
         }
 
         /// <summary>
@@ -324,9 +352,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                    CAST(CASE WHEN {ChuaGiao} THEN 0 ELSE 1 END AS bit) AS DaGiao
             FROM [{TableCt}] D
             INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
-            WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm
+            WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm AND {DungKhach}
             ORDER BY D.ID";
-            return LoadData(sql, PNgay(ngayLap), new SqlParameter("@nm", nhaMay));
+            return LoadData(sql, PNgay(ngayLap), new SqlParameter("@nm", nhaMay), PKhach());
         }
 
         // Giữ tên cũ cho code gọi cũ: nay cũng theo quy tắc 1 ngày + 1 nhà máy = 1 phiếu
@@ -364,9 +392,9 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 // không thể cùng tạo 2 phiếu cho một ngày + nhà máy.
                 object found = ExecuteScalar($@"
                     SELECT TOP (1) IDP FROM [{TableHd}] WITH (UPDLOCK, HOLDLOCK)
-                    WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm
+                    WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm AND CustomerNo = @cust
                     ORDER BY IDP",
-                    PNgay(ngay), new SqlParameter("@nm", nhaMay));
+                    PNgay(ngay), new SqlParameter("@nm", nhaMay), PKhach());
 
                 int idp;
                 if (found == null || found == DBNull.Value)
@@ -379,11 +407,11 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                     ExecuteNonQuery($@"
                         UPDATE [{TableHd}]
                         SET NAME = @ten, Note = @note, NHAMAYNAME = @nhaMayName
-                        WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm",
+                        WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm AND CustomerNo = @cust",
                         new SqlParameter("@ten", (object)ten ?? DBNull.Value),
                         new SqlParameter("@note", (object)note ?? DBNull.Value),
                         new SqlParameter("@nhaMayName", (object)nhaMayName ?? DBNull.Value),
-                        PNgay(ngay), new SqlParameter("@nm", nhaMay));
+                        PNgay(ngay), new SqlParameter("@nm", nhaMay), PKhach());
                 }
 
                 KiemTraDongSuaXoa(chiTiet, ngay, nhaMay);
@@ -432,13 +460,14 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             try
             {
                 var pNm = new SqlParameter("@nm", nhaMay);
+                SqlParameter pKh = PKhach();
 
                 object daGiao = ExecuteScalar($@"
                     SELECT COUNT(*) FROM [{TableCt}] D WITH (UPDLOCK, HOLDLOCK)
                     INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
-                    WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm
+                    WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm AND {DungKhach}
                       AND NOT ({ChuaGiao})",
-                    PNgay(ngayLap), pNm);
+                    PNgay(ngayLap), pNm, pKh);
                 int soDaGiao = Convert.ToInt32(daGiao);
                 if (soDaGiao > 0)
                     throw new InvalidOperationException(
@@ -448,13 +477,13 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 int soCt = ExecuteNonQuery($@"
                     DELETE D FROM [{TableCt}] D
                     INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
-                    WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm",
-                    PNgay(ngayLap), new SqlParameter("@nm", nhaMay));
+                    WHERE CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm AND {DungKhach}",
+                    PNgay(ngayLap), new SqlParameter("@nm", nhaMay), PKhach());
 
                 ExecuteNonQuery($@"
                     DELETE FROM [{TableHd}]
-                    WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm",
-                    PNgay(ngayLap), new SqlParameter("@nm", nhaMay));
+                    WHERE CAST(NGAYLAP AS date) = @ngay AND NHAMAY = @nm AND CustomerNo = @cust",
+                    PNgay(ngayLap), new SqlParameter("@nm", nhaMay), PKhach());
 
                 if (ownTransaction) Uow.Commit();
                 return soCt;
@@ -483,16 +512,16 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             string sqlHeader = idpLaIdentity
                 ? $@"
                 INSERT INTO [{TableHd}]
-                    (NAME, TRANGTHAIGIAO, Note, NGAYLAP, NHAMAY, NHAMAYNAME)
+                    (NAME, TRANGTHAIGIAO, Note, NGAYLAP, NHAMAY, NHAMAYNAME, CustomerNo)
                 OUTPUT INSERTED.IDP
-                VALUES (@ten, 0, @note, @ngayLap, @nhaMay, @nhaMayName)"
+                VALUES (@ten, 0, @note, @ngayLap, @nhaMay, @nhaMayName, @cust)"
                 // Không identity: tự cấp IDP = MAX+1 trong CÙNG câu lệnh, khóa UPDLOCK/HOLDLOCK
                 // để 2 máy lưu cùng lúc không trùng IDP (nằm trong transaction của Uow).
                 : $@"
                 INSERT INTO [{TableHd}]
-                    (IDP, NAME, TRANGTHAIGIAO, Note, NGAYLAP, NHAMAY, NHAMAYNAME)
+                    (IDP, NAME, TRANGTHAIGIAO, Note, NGAYLAP, NHAMAY, NHAMAYNAME, CustomerNo)
                 OUTPUT INSERTED.IDP
-                SELECT ISNULL(MAX(IDP), 0) + 1, @ten, 0, @note, @ngayLap, @nhaMay, @nhaMayName
+                SELECT ISNULL(MAX(IDP), 0) + 1, @ten, 0, @note, @ngayLap, @nhaMay, @nhaMayName, @cust
                 FROM [{TableHd}] WITH (UPDLOCK, HOLDLOCK)";
 
             object idpObj = ExecuteScalar(sqlHeader,
@@ -500,7 +529,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 new SqlParameter("@note", (object)note ?? DBNull.Value),
                 new SqlParameter("@ngayLap", ngay),
                 new SqlParameter("@nhaMay", nhaMay),
-                new SqlParameter("@nhaMayName", (object)nhaMayName ?? DBNull.Value));
+                new SqlParameter("@nhaMayName", (object)nhaMayName ?? DBNull.Value),
+                PKhach());
 
             return Convert.ToInt32(idpObj);
         }
@@ -540,8 +570,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 FROM [{TableCt}] D
                 INNER JOIN [{TableHd}] H ON H.IDP = D.IDP
                 WHERE D.ID IN ({string.Join(",", ids)})
-                  AND CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm",
-                PNgay(ngay), new SqlParameter("@nm", nhaMay));
+                  AND CAST(H.NGAYLAP AS date) = @ngay AND H.NHAMAY = @nm AND {DungKhach}",
+                PNgay(ngay), new SqlParameter("@nm", nhaMay), PKhach());
 
             var trangThai = new Dictionary<int, bool>();
             var tenMa = new Dictionary<int, string>();

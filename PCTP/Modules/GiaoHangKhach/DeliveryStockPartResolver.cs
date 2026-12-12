@@ -145,7 +145,7 @@ namespace PCTP.Modules.GiaoHangKhach
                 using (var cmd = new SqlCommand(
                     @"WITH exactStock AS
                       (
-                          SELECT PART FROM dbo.vFVN_STOCKTP
+                          SELECT PART FROM MES.vw_FVN_FgLotRegister
                           WHERE SiteCode = @Site AND LOT = @LotKey AND ISNULL(SLCONLAI, 0) > 0
                       ),
                       stockMatches AS
@@ -153,7 +153,7 @@ namespace PCTP.Modules.GiaoHangKhach
                           SELECT PART FROM exactStock
                           UNION ALL
                           SELECT s.PART
-                          FROM dbo.vFVN_STOCKTP AS s
+                          FROM MES.vw_FVN_FgLotRegister AS s
                           WHERE s.SiteCode = @Site AND ISNULL(s.SLCONLAI, 0) > 0
                             AND NOT EXISTS (SELECT 1 FROM exactStock)
                             AND LEFT(s.LOT, LEN(@LotKey)) = @LotKey
@@ -210,7 +210,7 @@ namespace PCTP.Modules.GiaoHangKhach
                     cmd.Parameters.Add("@p" + i, SqlDbType.NVarChar, 100).Value = parts[i];
                 }
                 cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
-                cmd.CommandText = "SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND PART IN (" +
+                cmd.CommandText = "SELECT PART, ISNULL(SUM(SLCONLAI),0) AS TONG_TON FROM MES.vw_FVN_FgLotRegister WHERE SiteCode = @site AND PART IN (" +
                     string.Join(",", names) + ")" + (onlyPositive ? " AND SLCONLAI > 0" : string.Empty) + " GROUP BY PART";
                 var table = new DataTable();
                 new SqlDataAdapter(cmd).Fill(table);

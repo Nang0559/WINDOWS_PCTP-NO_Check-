@@ -323,13 +323,15 @@ namespace PCTP.Modules.MesPlanning
 
         private static UiScreenAction Step(string caption, int width, ProductionLabelKind kind, bool reprint)
         {
+            // Nút luôn hiện; thiếu quyền CONFIRM thì chỉ bị làm mờ (giống Console). Service / SQL vẫn kiểm lại quyền khi chạy.
             return new UiScreenAction(caption, width, "ProductionOrderId",
-                () =>
+                null,
+                row =>
                 {
                     var session = UserSession.Current;
-                    return session != null && session.HasPermission(ProductionOrderStatus.Function, "CONFIRM");
+                    return session != null && session.HasPermission(ProductionOrderStatus.Function, "CONFIRM")
+                        && ProductionOrderLabelFlow.CanPrint(row, reprint);
                 },
-                row => ProductionOrderLabelFlow.CanPrint(row, reprint),
                 (owner, site, row) => ProductionOrderLabelFlow.Run(owner, row, kind, reprint));
         }
     }

@@ -23,6 +23,7 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable Search(ComponentStockFilter filter);
         DataTable ListSites();
         DataTable ListTransfers(string siteCode);
+        DataTable ListTems(long materialLotId);
         DataTable Transfer(string siteCode, string transferNo, long materialLotId, int fromSlotId, int toSlotId,
             decimal quantity, string actor, string idempotencyKey, string reason);
     }
@@ -35,18 +36,22 @@ namespace PCTP.Modules.KhoLinhKien
         /// <summary>Slot PART đang hoạt động của Site (đích điều chuyển).</summary>
         DataTable ListSlots(string siteCode);
         DataTable ListTransfers(string siteCode);
+        /// <summary>Các tem (nhãn) của một LOT: số tem, PO/dòng, SL phát hành / đã nhận, trạng thái.</summary>
+        DataTable ListTems(long materialLotId);
         DataTable Transfer(string siteCode, string transferNo, long materialLotId, int fromSlotId, int toSlotId,
             decimal quantity, string reason, string idempotencyKey);
     }
 
     public sealed class ComponentStockRepository : IComponentStockRepository
     {
+        // 221: một LOT (MaterialLot) gom nhiều tem (ComponentLot), nên thông tin tem được gộp bằng OUTER APPLY (một dòng cho mỗi LOT) —
+        // nối thẳng ComponentLot sẽ nhân số tồn lên bằng số tem.
         // Chỉ tính các Location thuộc khu PART; số dư lấy từ sổ tồn MES chuẩn. Tồn theo Location (= Kho) nên mỗi dòng tồn chỉ xuất hiện một lần
         // (Slot/Rack hiển thị là Slot đại diện của Location) — không nối tồn với từng Slot để tránh nhân số lượng (migration 096).
         private const string StockSql = @"
 SELECT TOP (5000)
        b.SiteCode, b.PartNo, ml.MaterialLotId, ml.LotNo, ml.LotStatus,
-       cl.SupplierCode, po.PurchaseOrderNo,
+       cl.SupplierCode, po.PurchaseOrderNo, ISNULL(tc.TemCount, 0) AS TemCount,
        s.SlotId, w.Name AS WarehouseName, r.RackName, s.SlotNumber, b.LocationNo,
        b.StockState, b.OnHandQty, b.ReservedQty, b.OnHandQty - b.ReservedQty AS AvailableQty,
        b.UpdatedAtUtc
@@ -57,9 +62,20 @@ JOIN MES.vw_FVN_LocationArea la ON la.SiteCode = b.SiteCode AND la.LocationNo = 
 JOIN dbo.FVN_Slot s ON s.SiteCode = la.SiteCode AND s.SlotId = la.RepresentativeSlotId
 JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
 JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
-LEFT JOIN MES.FVN_ComponentLot cl ON cl.MaterialLotId = ml.MaterialLotId
-LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = cl.PurchaseOrderLineId
-LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId
+OUTER APPLY (SELECT MIN(c.SupplierCode) AS SupplierCode
+               FROM MES.FVN_ComponentLot c
+              WHERE c.MaterialLotId = ml.MaterialLotId AND c.Status <> 'CANCELLED') cl
+-- 234: số tem = số thùng còn hàng của LOT (tem nhận + tem con sau tách / tem đích sau ghép), không đếm tem đã VOID hoặc đã dùng hết.
+OUTER APPLY (SELECT COUNT(*) AS TemCount
+               FROM MES.vw_FVN_ComponentTemStatus t
+              WHERE t.MaterialLotId = ml.MaterialLotId AND t.HandlingUnitStatus <> 'VOID'
+                AND t.PartNotIssuedQty + t.WipRemainingQty > 0) tc
+OUTER APPLY (SELECT STUFF((SELECT DISTINCT N', ' + h2.PurchaseOrderNo
+                             FROM MES.FVN_ComponentLot c2
+                             JOIN MES.FVN_ComponentPurchaseOrderLine l2 ON l2.PurchaseOrderLineId = c2.PurchaseOrderLineId
+                             JOIN MES.FVN_ComponentPurchaseOrder h2 ON h2.PurchaseOrderId = l2.PurchaseOrderId
+                            WHERE c2.MaterialLotId = ml.MaterialLotId AND c2.Status <> 'CANCELLED'
+                              FOR XML PATH(N''), TYPE).value('.', 'nvarchar(400)'), 1, 2, N'') AS PurchaseOrderNo) po
 WHERE (@SiteCode IS NULL OR b.SiteCode = @SiteCode)
   AND (@PartNo IS NULL OR b.PartNo LIKE @PartNo ESCAPE N'\')
   AND (@LotNo IS NULL OR ml.LotNo LIKE @LotNo ESCAPE N'\')
@@ -88,6 +104,33 @@ JOIN dbo.FVN_Warehouse tw ON tw.SiteCode = tr.SiteCode AND tw.WarehouseId = tr.W
 WHERE t.SiteCode = @SiteCode
 ORDER BY t.TransferredAtUtc DESC, t.ComponentLotTransferId DESC;";
 
+        private const string TemSql = @"
+-- 234: danh sách tem đọc theo THÙNG (tem nhận hàng, tem con sau tách, tem đích sau ghép) để thấy SL còn lại và quan hệ tem gốc → tem con.
+-- Tem đã phát hành nhưng chưa có thùng (chưa nhận / đã hủy) vẫn hiện ở nhánh UNION ALL phía dưới.
+SELECT t.HandlingUnitId, t.ComponentLotId, t.SiteCode, t.PartNo, t.LotNo, t.TemNo,
+       CASE t.TemKind WHEN 'SPLIT_CHILD' THEN N'Tem con (tách)' WHEN 'MERGE_TARGET' THEN N'Tem đích (ghép)' ELSE N'Tem nhận hàng' END AS TemKind,
+       t.TemStateText AS TemStatus, t.LabelQty AS IssuedQty, t.ReceivedQty,
+       t.EffectivePackedQty, t.PartNotIssuedQty, t.WipRemainingQty,
+       t.SourceTemQr, t.DerivedTemQr, t.OpenCombineNo, t.HeldByOpenCombineQty,
+       po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, t.QrPayload
+FROM MES.vw_FVN_ComponentTemStatus t
+LEFT JOIN MES.FVN_ComponentLot c ON c.ComponentLotId = t.ComponentLotId
+LEFT JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = c.PurchaseOrderLineId
+LEFT JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId
+WHERE t.MaterialLotId = @MaterialLotId
+UNION ALL
+SELECT CAST(NULL AS bigint), c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo,
+       N'Tem nhận hàng', c.Status, c.IssuedQty, c.ReceivedQty,
+       CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)), CAST(0 AS decimal(19,6)),
+       CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(1000)), CAST(NULL AS nvarchar(400)), CAST(0 AS decimal(19,6)),
+       po.PurchaseOrderNo, pl.[LineNo], c.SupplierCode, c.LotIssueDate, c.QrPayload
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId = c.PurchaseOrderLineId
+JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId = pl.PurchaseOrderId
+WHERE c.MaterialLotId = @MaterialLotId
+  AND NOT EXISTS (SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload = c.QrPayload)
+ORDER BY TemNo, QrPayload;";
+
         private readonly string _connectionString;
 
         public ComponentStockRepository(string connectionString = null)
@@ -111,6 +154,11 @@ ORDER BY t.TransferredAtUtc DESC, t.ComponentLotTransferId DESC;";
         }
 
         public DataTable ListSites() { return Fill(SiteSql, null); }
+
+        public DataTable ListTems(long materialLotId)
+        {
+            return Fill(TemSql, c => c.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId);
+        }
 
         public DataTable ListTransfers(string siteCode)
         {
@@ -235,6 +283,21 @@ ORDER BY t.TransferredAtUtc DESC, t.ComponentLotTransferId DESC;";
             string site = siteCode.Trim().ToUpperInvariant();
             AuthorizationGuard.DemandScope(TransferFunction, "SITE", site, site);
             return _repository.ListTransfers(site);
+        }
+
+        public DataTable ListTems(long materialLotId)
+        {
+            if (materialLotId <= 0) return new DataTable();
+            var session = AuthorizationGuard.Demand(StockFunction, "VIEW");
+            DataTable table = _repository.ListTems(materialLotId);
+            for (int i = table.Rows.Count - 1; i >= 0; i--)
+            {
+                string rowSite = Convert.ToString(table.Rows[i]["SiteCode"]);
+                if (!session.HasDataScope(StockFunction, "SITE", rowSite, rowSite))
+                    table.Rows.RemoveAt(i);
+            }
+            table.AcceptChanges();
+            return table;
         }
 
         public DataTable Transfer(string siteCode, string transferNo, long materialLotId, int fromSlotId, int toSlotId,

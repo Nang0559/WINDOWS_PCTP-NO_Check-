@@ -25,7 +25,7 @@ namespace PCTP.Modules.IfsSync
         private readonly SimpleButton _checkButton = new SimpleButton();
         private readonly SimpleButton _syncButton = new SimpleButton();
         private readonly SimpleButton _selectiveSyncButton = new SimpleButton();
-        private readonly CheckBox[] _entityChecks = new CheckBox[14];
+        private readonly CheckBox[] _entityChecks = new CheckBox[16];
         private readonly SimpleButton _refreshButton = new SimpleButton();
         private readonly IWaitFormService _waitForm;
         private bool _isRunning;
@@ -79,7 +79,7 @@ namespace PCTP.Modules.IfsSync
             _connectionInfo.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
             _connectionInfo.Text =
                 "Nguồn: Oracle IFS (chỉ đọc)     →     Đích: SQL Server / FVN_PCTP\r\n" +
-                "Dữ liệu: Part Catalog, Inventory Part, BOM, Warehouse, Supplier, Production Line, Site, Work Center, Location, Customer, Sales Part và Sales Part Cross Reference.";
+                "Dữ liệu: Part Catalog, Inventory Part, BOM, Warehouse, Supplier, Production Line, Site, Work Center, Location, Default Location theo Part, Customer, Sales Part và Sales Part Cross Reference.";
             heading.Controls.Add(_connectionInfo);
             root.Controls.Add(heading, 0, 0);
 
@@ -95,7 +95,7 @@ namespace PCTP.Modules.IfsSync
                 WrapContents = true,
                 AutoScroll = true
             };
-            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
+            string[] entityNames = { "PART_CATALOG", "INVENTORY_PART", "BOM_HEADER", "BOM_ALTERNATIVE", "BOM_COMPONENT", "WAREHOUSE", "SUPPLIER", "PRODUCTION_LINE", "PRODUCTION_LINE_PART", "SITE", "WORK_CENTER", "INVENTORY_LOCATION", "INVENTORY_PART_DEF_LOC", "CUSTOMER", "SALES_PART", "SALES_PART_CROSS_REF" };
             for (int i = 0; i < entityNames.Length; i++)
             {
                 _entityChecks[i] = new CheckBox { Text = entityNames[i], AutoSize = true, Margin = new Padding(8, 6, 18, 4) };
@@ -276,16 +276,18 @@ namespace PCTP.Modules.IfsSync
                         try
                         {
                             using (var command = new SqlCommand(@"
-                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows FROM [IFS].[SyncBatch];
+                            SELECT TOP (0) SyncBatchId, WarehouseRows, SelectedEntities, SiteRows, WorkCenterRows, InventoryLocationRows, InventoryPartDefaultLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows, ProductionLinePartRows FROM [IFS].[SyncBatch];
                             SELECT TOP (0) SyncStageRowId FROM [IFS].[SyncStageRow];
                             SELECT TOP (0) SiteCode, WarehouseCode, Description FROM [MES].[FVN_IfsWarehouse];
                             SELECT TOP (0) SupplierCode, SupplierName FROM [IFS].[FVN_Supplier];
                             SELECT TOP (0) SiteCode, SiteName FROM [IFS].[FVN_Site];
                             SELECT TOP (0) SiteCode, WorkCenterNo FROM [IFS].[FVN_WorkCenter];
                             SELECT TOP (0) SiteCode, LocationNo, WarehouseCode FROM [MES].[FVN_IfsInventoryLocation];
+                            SELECT TOP (0) SiteCode, PartNo, LocationType, LocationNo FROM [IFS].[FVN_InventoryPartDefaultLocation];
                             SELECT TOP (0) CustomerNo, CustomerName FROM [IFS].[FVN_Customer];
                             SELECT TOP (0) SiteCode, CatalogNo, InventoryPartNo FROM [IFS].[FVN_SalesPart];
-                            SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];", sql))
+                            SELECT TOP (0) SiteCode, CustomerNo, CatalogNo, CustomerPartNo FROM [IFS].[FVN_SalesPartCrossReference];
+                            SELECT TOP (0) SiteCode, ProductionLineCode, PartNo FROM [IFS].[FVN_ProductionLinePart];", sql))
                             {
                                 command.ExecuteNonQuery();
                             }
@@ -294,13 +296,13 @@ namespace PCTP.Modules.IfsSync
                         {
                             if (ex.Number == 208)
                                 throw new InvalidOperationException(
-                                    "Không tìm thấy một hoặc nhiều bảng đồng bộ (IFS.FVN_SyncBatch, IFS.FVN_SyncStageRow, IFS.FVN_Supplier) trong FVN_PCTP. " +
+                                    "Không tìm thấy một hoặc nhiều bảng đồng bộ (IFS.FVN_SyncBatch, IFS.FVN_SyncStageRow, IFS.FVN_Supplier, IFS.FVN_InventoryPartDefaultLocation hoặc MES.FVN_IfsInventoryLocation) trong FVN_PCTP. " +
                                     "Hãy kiểm tra đúng database/schema và trạng thái migration 027/037/068/069. " +
                                     "SQL: " + ex.Message, ex);
                             if (ex.Number == 207)
                                 throw new InvalidOperationException(
-                                    "Thiếu cột/bảng runtime đồng bộ IFS (SelectedEntities / SiteRows / WorkCenterRows / InventoryLocationRows / CustomerRows / SalesPartRows hoặc Site/Work Center). " +
-                                    "Hãy chạy migration 068, 069, 084, 089 và 097 trên FVN_PCTP. SQL: " + ex.Message, ex);
+                                    "Thiếu cột/bảng runtime đồng bộ IFS (SelectedEntities / SiteRows / WorkCenterRows / InventoryLocationRows / InventoryPartDefaultLocationRows / CustomerRows / SalesPartRows hoặc bảng default location). " +
+                                    "Hãy chạy migration 068, 069, 084, 089, 097, 127, 173, 243 và 244 (LocationType) trên FVN_PCTP. SQL: " + ex.Message, ex);
                             if (ex.Number == 229)
                                 throw new InvalidOperationException(
                                     "Các bảng đồng bộ có thể đã tồn tại nhưng tài khoản SQL của ứng dụng thiếu quyền SELECT. " +
@@ -309,7 +311,7 @@ namespace PCTP.Modules.IfsSync
                         }
                     }
 
-                    return "Kết nối Oracle IFS OK; SQL Server FVN_PCTP OK; migrations 012, 027, 028, 037, 068, 069 và 084 đã sẵn sàng.";
+                    return "Kết nối Oracle IFS OK; SQL Server FVN_PCTP OK; migrations 012, 027, 028, 037, 068, 069, 084, 089, 097, 127, 173 và 243 đã sẵn sàng.";
                 }), "Đang kiểm tra kết nối Oracle IFS và SQL Server FVN_PCTP...");
 
                 _status.Text = message;
@@ -344,7 +346,7 @@ namespace PCTP.Modules.IfsSync
                     XtraMessageBox.Show(this, "Hãy chọn ít nhất một nhóm dữ liệu.", "Đồng bộ IFS", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                // Cùng danh sách mà IfsSyncService sẽ đồng bộ (kèm nhóm cha bắt buộc: Warehouse cho Location, BOM Header/Alternative), để thông báo xác nhận đúng.
+                // Cùng danh sách mà IfsSyncService sẽ đồng bộ (kèm nhóm cha bắt buộc: Warehouse cho Location, Location cho Default Location, BOM Header/Alternative), để thông báo xác nhận đúng.
                 selectedEntities = new System.Collections.Generic.List<string>(IfsSyncService.ExpandSelection(selectedEntities));
             }
             string modeDescription = selectedOnly
@@ -403,9 +405,11 @@ namespace PCTP.Modules.IfsSync
                     "WAREHOUSE: " + result.WarehouseRows + Environment.NewLine +
                     "SUPPLIER: " + result.SupplierRows + Environment.NewLine +
                     "PRODUCTION_LINE: " + result.ProductionLineRows + Environment.NewLine +
+                    "PRODUCTION_LINE_PART: " + result.ProductionLinePartRows + Environment.NewLine +
                     "SITE: " + result.SiteRows + Environment.NewLine +
                     "WORK_CENTER: " + result.WorkCenterRows + Environment.NewLine +
                     "INVENTORY_LOCATION: " + result.InventoryLocationRows + Environment.NewLine +
+                    "INVENTORY_PART_DEF_LOC: " + result.InventoryPartDefaultLocationRows + Environment.NewLine +
                     "CUSTOMER: " + result.CustomerRows + Environment.NewLine +
                     "SALES_PART: " + result.SalesPartRows + Environment.NewLine +
                     "SALES_PART_CROSS_REF: " + result.SalesPartCrossRefRows;
@@ -449,6 +453,8 @@ SELECT TOP (100)
        b.BomAlternativeRows,
        b.BomComponentRows,
        b.WarehouseRows,
+       b.InventoryLocationRows,
+       b.InventoryPartDefaultLocationRows,
        b.SupplierRows,
        b.InsertCount,
        b.UpdateCount,
@@ -486,7 +492,7 @@ ORDER BY b.SyncBatchId DESC;", connection))
 (
     SELECT TOP (1) SyncBatchId, SyncMode, SelectedEntities, Status, StartedAtUtc, CompletedAtUtc, ErrorSummary,
            PartCatalogRows, InventoryPartRows, BomHeaderRows, BomAlternativeRows,
-           BomComponentRows, WarehouseRows, SupplierRows, ProductionLineRows, SiteRows, WorkCenterRows, InventoryLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows
+           BomComponentRows, WarehouseRows, SupplierRows, ProductionLineRows, ProductionLinePartRows, SiteRows, WorkCenterRows, InventoryLocationRows, InventoryPartDefaultLocationRows, CustomerRows, SalesPartRows, SalesPartCrossRefRows
     FROM IFS.FVN_SyncBatch
     ORDER BY SyncBatchId DESC
 )
@@ -494,7 +500,7 @@ SELECT v.EntityName, v.SourceObject, v.TargetObject, v.SourceRows, v.TargetRows,
        CASE
          WHEN l.SyncBatchId IS NULL THEN N'CHƯA ĐỒNG BỘ'
          WHEN entityError.SyncErrorId IS NOT NULL THEN N'LỖI ENTITY'
-         WHEN l.SyncMode = 'SELECTIVE' AND CHARINDEX(v.EntityName, COALESCE(l.SelectedEntities,N'')) = 0 THEN N'KHÔNG CHỌN TRONG BATCH GẦN NHẤT'
+         WHEN l.SyncMode = 'SELECTIVE' AND CHARINDEX(N',' + v.EntityName + N',', N',' + COALESCE(l.SelectedEntities,N'') + N',') = 0 THEN N'KHÔNG CHỌN TRONG BATCH GẦN NHẤT'
          WHEN l.Status = 'FAILED' THEN N'LỖI BATCH'
          WHEN l.Status <> 'APPLIED' THEN N'ĐANG XỬ LÝ / CHƯA APPLY'
          WHEN v.TargetRows = 0 THEN N'ĐÃ ĐỌC - ĐÍCH CHƯA CÓ DỮ LIỆU'
@@ -531,6 +537,9 @@ CROSS APPLY
     SELECT N'PRODUCTION_LINE', N'IFSAPP.PRODUCTION_LINE', N'IFS.FVN_ProductionLine',
            l.ProductionLineRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLine)
     UNION ALL
+    SELECT N'PRODUCTION_LINE_PART', N'IFSAPP.PRODUCTION_LINE_PART', N'IFS.FVN_ProductionLinePart',
+           l.ProductionLinePartRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLinePart)
+    UNION ALL
     SELECT N'SITE', N'IFSAPP.SITE', N'IFS.FVN_Site',
            l.SiteRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_Site)
     UNION ALL
@@ -539,6 +548,9 @@ CROSS APPLY
     UNION ALL
     SELECT N'INVENTORY_LOCATION', N'IFSAPP.INVENTORY_LOCATION', N'MES.FVN_IfsInventoryLocation',
            l.InventoryLocationRows, (SELECT COUNT_BIG(*) FROM MES.FVN_IfsInventoryLocation)
+    UNION ALL
+    SELECT N'INVENTORY_PART_DEF_LOC', N'IFSAPP.INVENTORY_PART_DEF_LOC', N'IFS.FVN_InventoryPartDefaultLocation',
+           l.InventoryPartDefaultLocationRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_InventoryPartDefaultLocation)
     UNION ALL
     SELECT N'CUSTOMER', N'IFSAPP.CUSTOMER_INFO', N'IFS.FVN_Customer',
            l.CustomerRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_Customer)
@@ -578,12 +590,16 @@ FROM
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Supplier)
     UNION ALL SELECT N'PRODUCTION_LINE', N'IFSAPP.PRODUCTION_LINE', N'IFS.FVN_ProductionLine',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLine)
+    UNION ALL SELECT N'PRODUCTION_LINE_PART', N'IFSAPP.PRODUCTION_LINE_PART', N'IFS.FVN_ProductionLinePart',
+           (SELECT COUNT_BIG(*) FROM IFS.FVN_ProductionLinePart)
     UNION ALL SELECT N'SITE', N'IFSAPP.SITE', N'IFS.FVN_Site',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Site)
     UNION ALL SELECT N'WORK_CENTER', N'IFSAPP.WORK_CENTER', N'IFS.FVN_WorkCenter',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_WorkCenter)
     UNION ALL SELECT N'INVENTORY_LOCATION', N'IFSAPP.INVENTORY_LOCATION', N'MES.FVN_IfsInventoryLocation',
            (SELECT COUNT_BIG(*) FROM MES.FVN_IfsInventoryLocation)
+    UNION ALL SELECT N'INVENTORY_PART_DEF_LOC', N'IFSAPP.INVENTORY_PART_DEF_LOC', N'IFS.FVN_InventoryPartDefaultLocation',
+           (SELECT COUNT_BIG(*) FROM IFS.FVN_InventoryPartDefaultLocation)
     UNION ALL SELECT N'CUSTOMER', N'IFSAPP.CUSTOMER_INFO', N'IFS.FVN_Customer',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Customer)
     UNION ALL SELECT N'SALES_PART', N'IFSAPP.SALES_PART', N'IFS.FVN_SalesPart',

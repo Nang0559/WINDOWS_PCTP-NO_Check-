@@ -241,29 +241,31 @@ namespace PCTP.Modules.KhoLinhKien.UI
         internal static void FormatLotColumns(GridView v)
         {
             foreach (GridColumn c in v.Columns) c.Visible = false;
-            Cfg(v, "LotNo", "Số lot", 170, null, 0);
-            Cfg(v, "PurchaseOrderNo", "Số PO", 80, null, 1);
-            Cfg(v, "OrderDate", "Ngày PO", 90, "dd/MM/yyyy", 2);
-            Cfg(v, "SupplierName", "Nhà cung cấp", 250, null, 3);
-            Cfg(v, "SupplierCode", "Mã maker", 80, null, 4);
-            Cfg(v, "PartNo", "Mã vật tư", 150, null, 5);
-            Cfg(v, "PartDescription", "Tên phụ tùng", 230, null, 6);
-            Cfg(v, "UnitCode", "Đvt", 50, null, 7);
-            Cfg(v, "NeedByDate", "Ngày y.cầu", 90, "dd/MM/yyyy", 8);
-            Cfg(v, "OrderQty", "SL đặt", 80, "#,##0.###", 9);
-            Cfg(v, "IssuedQty", "SL theo tem", 90, "#,##0.###", 10);
-            Cfg(v, "ReceivedQty", "SL thực tế", 90, "#,##0.###", 11);
+            Cfg(v, "LotNo", "Số lot", 150, null, 0);
+            Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
+            Cfg(v, "PurchaseOrderNo", "Số PO", 80, null, 2);
+            Cfg(v, "OrderDate", "Ngày PO", 90, "dd/MM/yyyy", 3);
+            Cfg(v, "SupplierName", "Nhà cung cấp", 250, null, 4);
+            Cfg(v, "SupplierCode", "Mã maker", 80, null, 5);
+            Cfg(v, "PartNo", "Mã vật tư", 150, null, 6);
+            Cfg(v, "PartDescription", "Tên phụ tùng", 230, null, 7);
+            Cfg(v, "UnitCode", "Đvt", 50, null, 8);
+            Cfg(v, "NeedByDate", "Ngày y.cầu", 90, "dd/MM/yyyy", 9);
+            Cfg(v, "OrderQty", "SL đặt", 80, "#,##0.###", 10);
+            Cfg(v, "IssuedQty", "SL theo tem", 90, "#,##0.###", 11);
+            Cfg(v, "ReceivedQty", "SL thực tế", 90, "#,##0.###", 12);
         }
 
         private static void FormatLabelColumns(GridView v)
         {
             foreach (GridColumn c in v.Columns) c.Visible = false;
-            Cfg(v, "LotNo", "Số lot", 190, null, 0);
-            Cfg(v, "QrPayload", "Nội dung QR", 260, null, 1);
-            Cfg(v, "PartNo", "Mã vật tư", 150, null, 2);
-            Cfg(v, "IssuedQty", "SL trên tem", 90, "#,##0.###", 3);
-            Cfg(v, "LotStatus", "Trạng thái tem", 130, null, 4);
-            Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 5);
+            Cfg(v, "LotNo", "Số lot", 160, null, 0);
+            Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
+            Cfg(v, "QrPayload", "Nội dung QR", 260, null, 2);
+            Cfg(v, "PartNo", "Mã vật tư", 150, null, 3);
+            Cfg(v, "IssuedQty", "SL trên tem", 90, "#,##0.###", 4);
+            Cfg(v, "LotStatus", "Trạng thái tem", 130, null, 5);
+            Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 6);
         }
 
         private static void Cfg(GridView v, string field, string caption = null, int width = 100,

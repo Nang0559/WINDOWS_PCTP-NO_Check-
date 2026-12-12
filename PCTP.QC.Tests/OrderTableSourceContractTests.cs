@@ -81,11 +81,15 @@ public sealed class OrderTableSourceContractTests
         var normalized = NormalizeSql(sql);
         var gomNhomCheck = ExtractGomNhomCheckBlock(sql);
 
-        Assert.Contains(NormalizeSql("RTRIM(LOT) = RTRIM(@_LOTOK)"), normalized, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("RTRIM(LOT) = RTRIM(@_LOTUD)"), normalized, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("COUNT(DISTINCT RTRIM(LOT))"), normalized, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("Mã LOT gốc ánh xạ nhiều LOT vật lý"), normalized, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("S.PhysicalLot = RTRIM(G.LOT)"), normalized, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("dbo.ufn_FVN_ResolveMaterialLotId(@SITECODE, @ResolvedPartNo, @_LOTOK, 1)"), normalized, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("COUNT(DISTINCT s.MaterialLotId)"), normalized, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("LOT không được phân giải duy nhất theo PartNo + MaterialLotId"), normalized, StringComparison.Ordinal);
+        var oldLotPrefix = NormalizeSql("LEFT(" +
+                                    "RTRIM(s.LOT), 13)");
+        Assert.DoesNotContain(oldLotPrefix, normalized, StringComparison.Ordinal);
+        // Lần kiểm 2 gom theo LOT vật lý đã phân giải (không còn so khớp lại theo chuỗi nhập).
+        Assert.Contains(NormalizeSql("b.MaterialLotId = G.MaterialLotId"), normalized, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("GROUP BY T.MH, T.PhysicalLot, T.MaterialLotId"), gomNhomCheck, StringComparison.Ordinal);
 
         // Scope these assertions to #GomNhomCheck. Later control-flow queries
         // legitimately contain SELECT DISTINCT STT FROM #STNG.
@@ -100,9 +104,11 @@ public sealed class OrderTableSourceContractTests
         // every delivery line with every STOCKTP LOT and ran for minutes on the shared test database.
         var normalized = NormalizeSql(ReadSource("Usp_Qrcode_Update_Stock2405.sql"));
 
-        Assert.Contains("INTO #StockByLot", normalized, StringComparison.Ordinal);
-        Assert.Contains("INTO #LotKeyCount", normalized, StringComparison.Ordinal);
+        // Bản sổ cái không còn quét toàn bộ STOCKTP: chỉ đọc số dư của các LOT có trong phiếu (CROSS APPLY theo MaterialLotId).
+        Assert.DoesNotContain("#StockByLot", normalized, StringComparison.Ordinal);
+        Assert.DoesNotContain("#LotKeyCount", normalized, StringComparison.Ordinal);
         Assert.DoesNotContain("COUNT(DISTINCT RTRIM(S2.LOT))", normalized, StringComparison.Ordinal);
+        Assert.Contains("FROM MES.FVN_InventoryBalance b WITH (UPDLOCK, HOLDLOCK)", normalized, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -112,8 +118,8 @@ public sealed class OrderTableSourceContractTests
 
         Assert.Contains(NormalizeSql("COL_LENGTH(N'dbo.' + @TMPTABLE, N'PO_NO') IS NOT NULL"), sql, StringComparison.Ordinal);
         Assert.Contains(NormalizeSql("COL_LENGTH(N'dbo.' + @TMPTABLE, N'PO_ITEM') IS NOT NULL"), sql, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("Note' + @LuuPoCols + N'"), sql, StringComparison.Ordinal);
-        Assert.Contains(NormalizeSql("LEFT(tmp.Note, 250)' + @LuuPoSel + N'"), sql, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("STATUSDOC' + @LuuNoteCols + @LuuPoCols + N'"), sql, StringComparison.Ordinal);
+        Assert.Contains(NormalizeSql("LEFT(tmp.STATUSDOC, 50)' + @LuuNoteSel + @LuuPoSel + N'"), sql, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace PCTP.Shell.Widgets
 {
     /// <summary>
     /// Hiển thị trên Ribbon của Main_APP (sát mép phải): máy đang chạy app, máy được
-    /// phép bắn QR và cơ sở dữ liệu app đang thao tác. Không bao giờ hiển thị mật khẩu.
+    /// phép bắn QR, database và menu tài khoản (quản trị / đổi mật khẩu / đăng xuất). Không bao giờ hiển thị mật khẩu.
     /// </summary>
     internal sealed class ShellSystemInfoRibbon
     {
@@ -21,11 +21,18 @@ namespace PCTP.Shell.Widgets
         private readonly BarStaticItem _hostItem;
         private readonly BarStaticItem _qrItem;
         private readonly BarStaticItem _databaseItem;
+        private readonly BarSubItem _accountMenu;
+        private readonly BarButtonItem _accountAdminItem;
+        private readonly BarButtonItem _changePasswordItem;
+        private readonly BarButtonItem _signOutItem;
 
-        internal ShellSystemInfoRibbon(RibbonControl ribbon, RibbonPage page)
+        internal ShellSystemInfoRibbon(RibbonControl ribbon, RibbonPage page, Action openAccountAdmin, Action changePassword, Action signOut)
         {
             if (ribbon == null) throw new ArgumentNullException("ribbon");
             if (page == null) throw new ArgumentNullException("page");
+            if (openAccountAdmin == null) throw new ArgumentNullException("openAccountAdmin");
+            if (changePassword == null) throw new ArgumentNullException("changePassword");
+            if (signOut == null) throw new ArgumentNullException("signOut");
 
             RibbonPageGroup group = new RibbonPageGroup("Hệ thống");
             group.Name = "ribbonPageGroupSystemInfo";
@@ -35,7 +42,37 @@ namespace PCTP.Shell.Widgets
             _qrItem = CreateItem(ribbon, group, "Máy bắn QR: ...");
             _databaseItem = CreateItem(ribbon, group, "Database: ...");
 
+            _accountMenu = new BarSubItem { Caption = "Tài khoản", Name = "barSubItemSystemAccount" };
+            _accountMenu.RibbonStyle = RibbonItemStyles.Large;
+            _accountMenu.Hint = "Quản trị tài khoản, đổi mật khẩu và đăng xuất.";
+            _accountAdminItem = CreateActionItem(ribbon, _accountMenu, "Quản trị tài khoản & phân quyền", "barSystemAccountAdmin", openAccountAdmin);
+            _changePasswordItem = CreateActionItem(ribbon, _accountMenu, "Đổi mật khẩu", "barSystemChangePassword", changePassword);
+            _signOutItem = CreateActionItem(ribbon, _accountMenu, "Đăng xuất", "barSystemSignOut", signOut);
+            group.ItemLinks.Add(_accountMenu);
+
             page.Groups.Add(group);
+            ApplyIcons();
+        }
+
+        /// <summary>
+        /// Icon cho 3 dòng thông tin (máy / máy bắn QR / database), tô theo màu chữ của skin hiện tại.
+        /// Gọi lại khi đổi theme để icon không bị chìm trên skin tối hoặc quá nhạt trên skin sáng.
+        /// </summary>
+        internal void ApplyIcons()
+        {
+            SetIcon(_hostItem, PCTP.Shell.UI.ShellTheme.Monitor);
+            SetIcon(_qrItem, PCTP.Shell.UI.ShellTheme.Qr);
+            SetIcon(_databaseItem, PCTP.Shell.UI.ShellTheme.Database);
+            _accountMenu.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.User);
+            _accountAdminItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.ShieldCheck);
+            _changePasswordItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.Gear);
+            _signOutItem.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(PCTP.Shell.UI.ShellTheme.Dispatch);
+        }
+
+        private static void SetIcon(BarStaticItem item, string pathData)
+        {
+            if (item == null) return;
+            item.ImageOptions.SvgImage = PCTP.Shell.UI.ShellTheme.Create(pathData);
         }
 
         /// <summary>
@@ -185,10 +222,20 @@ namespace PCTP.Shell.Widgets
             return "LIVE";
         }
 
+        private static BarButtonItem CreateActionItem(RibbonControl ribbon, BarSubItem parent, string caption, string name, Action action)
+        {
+            BarButtonItem item = new BarButtonItem { Caption = caption, Name = name };
+            item.ItemClick += (s, e) => action();
+            ribbon.Items.Add(item);
+            parent.ItemLinks.Add(item);
+            return item;
+        }
+
         private static BarStaticItem CreateItem(RibbonControl ribbon, RibbonPageGroup group, string caption)
         {
             BarStaticItem item = new BarStaticItem();
             item.Caption = caption;
+            item.RibbonStyle = RibbonItemStyles.SmallWithText;
             item.ItemAppearance.Normal.Font = new Font("Tahoma", 8.25f, FontStyle.Bold);
             ribbon.Items.Add(item);
             group.ItemLinks.Add(item);
@@ -197,7 +244,7 @@ namespace PCTP.Shell.Widgets
 
         private static void SetColor(BarStaticItem item, Color color)
         {
-            item.ItemAppearance.Normal.ForeColor = color;
+            item.ItemAppearance.Normal.ForeColor = PCTP.Shell.UI.ShellTheme.Foreground();
         }
 
         private static string Display(string value)

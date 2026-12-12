@@ -18,9 +18,18 @@ namespace PCTP.Modules.NhapKho.Repository
     {
         public StockTpStatusRepository(
             PhieuSqlExecutor db,
-            IUnitOfWork uow)
+            IUnitOfWork uow,
+            ISiteContext site = null)
             : base(db, uow)
         {
+            _site = site ?? AppSettingsSiteContext.Default;
+        }
+
+        private readonly ISiteContext _site;
+
+        private SqlParameter SiteParam()
+        {
+            return new SqlParameter("@Site", SqlDbType.NVarChar, 30) { Value = _site.SiteCode };
         }
 
         // ============================================================
@@ -43,26 +52,20 @@ namespace PCTP.Modules.NhapKho.Repository
                     "LOT không được rỗng.",
                     nameof(lot));
 
+            // Register canonical (209B): SetStatus ném lỗi 59632 nếu LOT không có trong MES.FVN_MaterialLot (FG).
             const string sql = @"
-UPDATE dbo.FVN_STOCKTP
-SET Satus = 0
-WHERE LOT = @Lot;";
+EXEC MES.usp_FVN_FgLotRegister_SetStatus @SiteCode = @Site, @LotNo = @Lot, @StatusCode = 0;";
 
-            int affected = ExecuteNonQuery(
+            DataTable res = LoadData(
                 sql,
-                new SqlParameter(
-                    "@Lot",
-                    SqlDbType.NVarChar,
-                    100)
-                {
-                    Value = lot.Trim()
-                });
+                SiteParam(),
+                new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot.Trim() });
 
-            // Không có LOT thì không nên âm thầm coi là thành công.
-            if (affected == 0)
+            // Không có dòng nào thì không nên âm thầm coi là thành công.
+            if (res == null || res.Rows.Count != 1)
             {
                 throw new InvalidOperationException(
-                    "Không tìm thấy LOT [" + lot + "] trong STOCKTP.");
+                    "Không tìm thấy LOT [" + lot + "] trong register thành phẩm MES.");
             }
 
             // Thông báo cho các Form / service đang theo dõi LOT.
@@ -111,11 +114,12 @@ WHERE LOT = @Lot;";
 SELECT
     Satus,
     ISNULL(SLSX, 0) AS SLSX
-FROM dbo.vFVN_STOCKTP
-WHERE LOT = @Lot;";
+FROM MES.vw_FVN_FgLotRegister
+WHERE SiteCode = @Site AND LOT = @Lot;";
 
             DataTable dt = LoadData(
                 selectSql,
+                SiteParam(),
                 new SqlParameter(
                     "@Lot",
                     SqlDbType.NVarChar,
@@ -145,34 +149,23 @@ WHERE LOT = @Lot;";
                 return false;
 
             const string updateSql = @"
-UPDATE dbo.FVN_STOCKTP
-SET
-    Satus = 0,
-    SLSX = @SLSXMoi
-WHERE LOT = @Lot
-  AND Satus = 1;";
+DECLARE @mid bigint;
+SELECT @mid = MaterialLotId
+FROM MES.vw_FVN_FgLotRegister
+WHERE SiteCode = @Site AND LOT = @Lot AND SATUS = 1;
+IF @mid IS NOT NULL
+    EXEC MES.usp_FVN_FgLotRegister_Upsert
+         @SiteCode = @Site, @MaterialLotId = @mid, @ReceiptStatusCode = 0, @PlannedQty = @SLSXMoi;
+SELECT CASE WHEN @mid IS NULL THEN 0 ELSE 1 END AS Affected;";
 
-            int affected = ExecuteNonQuery(
+            DataTable upd = LoadData(
                 updateSql,
+                SiteParam(),
+                new SqlParameter("@SLSXMoi", SqlDbType.Int) { Value = slsxMoiTuMES },
+                new SqlParameter("@Lot", SqlDbType.NVarChar, 100) { Value = lot.Trim() });
 
-                new SqlParameter(
-                    "@SLSXMoi",
-                    SqlDbType.Int)
-                {
-                    Value = slsxMoiTuMES
-                },
-
-                new SqlParameter(
-                    "@Lot",
-                    SqlDbType.NVarChar,
-                    100)
-                {
-                    Value = lot.Trim()
-                });
-
-            // Có thể transaction/connection khác đã thay đổi trạng thái
-            // trước khi UPDATE.
-            if (affected == 0)
+            // Có thể transaction/connection khác đã thay đổi trạng thái trước khi cập nhật.
+            if (upd == null || upd.Rows.Count == 0 || Convert.ToInt32(upd.Rows[0]["Affected"]) == 0)
                 return false;
 
             AppEventBus.Instance.Publish(

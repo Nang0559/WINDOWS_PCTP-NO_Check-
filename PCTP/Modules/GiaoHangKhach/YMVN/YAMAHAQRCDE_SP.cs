@@ -13,6 +13,7 @@ using PCTP.ClassSQL;
 using DevExpress.XtraReports.UI;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.QRCODE_HVN.YMN;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.YMN
 {
@@ -24,6 +25,12 @@ namespace PCTP.YMN
             //this.Load += YAMAHAQRCDE_SP_Load;
             //end-users cannot add rows
             //GridVTTDH.OptionsBehavior.AllowAddRows = DevExpress.Utils.DefaultBoolean.False;
+        }
+
+        public YAMAHAQRCDE_SP(string customerNo) : this()
+        {
+            CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(
+                PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, customerNo, nameof(YAMAHAQRCDE_SP));
         }
         IFSPROVIDER iFSPROVIDER = new IFSPROVIDER();
         SQLPROVIDER sqlBRV = new SQLPROVIDER();
@@ -267,23 +274,9 @@ namespace PCTP.YMN
 
                         if (arrQRFCC_GHEP.Length == 1)
                         {
-                            if (LOTSLFCC.Length == 27)
-                            {
-
-                                LOTFCC = LOTSLFCC.Substring(0, 12);
-                                int PartCode = int.Parse(LOTFCC.Substring(6, 5));
-                                LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                Gear = int.Parse(LOTSLFCC.Substring(12, 1));
-                                LOTFCC = LOTFCC + Gear.ToString();
-                                string sql = "select Name from B20Gear where Code = " + Gear + "";
-                               // S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-
-
-                            }
-                            else
-                            {
-                                LOTFCC = LOTSLFCC.Substring(0, LOTSLFCC.Length - arrQRFCC[3].Length);
-                            }
+                            LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
+                            string gearCode = PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC);
+                            Gear = string.IsNullOrWhiteSpace(gearCode) ? 0 : int.Parse(gearCode);
                         }
                         else
                         {
@@ -458,7 +451,7 @@ namespace PCTP.YMN
                             string IDM, LTX = tb.Rows[j]["LOTNO"].ToString();
                             if(LTX.Length > 15 )
                             {
-                                LTX = LTX.Substring(0, 13);
+                                LTX = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LTX);
                                 IDM = int.Parse(LTX.Substring(6, 5)).ToString();
                                 LTX = LTX.Substring(0, 6) + IDM + LTX.Substring(11, 2);
                             }

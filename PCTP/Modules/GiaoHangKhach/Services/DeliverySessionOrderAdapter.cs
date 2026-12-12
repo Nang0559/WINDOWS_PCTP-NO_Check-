@@ -5,6 +5,9 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Linq;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -75,12 +78,40 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 DateTime due;
                 line["DueAt"] = DateTime.TryParse(ReadText(row, "NGAYGIAO"), CultureInfo.CurrentCulture,
                     DateTimeStyles.None, out due) ? (object)due : DBNull.Value;
-                line["SourcePayload"] = DBNull.Value;
+                line["SourcePayload"] = SerializeOrderReferencePayload(row);
                 lines.Rows.Add(line);
             }
 
             return _repository.CreateSessionWithLines(siteCode, customerNo, deliveryMode,
                 orderSource, sessionDate, deliveryHour, actor, lines);
+        }
+
+        /// <summary>Legacy grid columns preserved in SourcePayload for the session View grid.</summary>
+        public static readonly string[] DisplayPayloadColumns = { "CUA", "TRUYEN", "XE", "HOP", "GEAR", "DV" };
+
+        private static object SerializeOrderReferencePayload(DataRow row)
+        {
+            if (row == null || row.Table == null) return DBNull.Value;
+            var payload = new JObject();
+            foreach (DataColumn column in row.Table.Columns)
+            {
+                string normalized = (column.ColumnName ?? string.Empty).Replace("_", string.Empty)
+                    .Replace("-", string.Empty).Trim().ToUpperInvariant();
+                bool isOrderRef = normalized.Contains("PO") || normalized.Contains("ORDER")
+                    || normalized.Contains("DONHANG") || normalized.Contains("SOPHIEU");
+                // Display-only columns of the legacy delivery grid (Cửa/Truyền/Xe/Hộp/Gear/ĐV).
+                // The session line table has no dedicated columns for them, so they travel in
+                // SourcePayload and SessionViewGridMapper reads them back for the View grid.
+                // None of these keys is a PO/order key, so migration 162 PO_PART matching ignores them.
+                bool isDisplayField = Array.IndexOf(DisplayPayloadColumns, normalized) >= 0;
+                if (!(isOrderRef || isDisplayField))
+                    continue;
+                object value = row[column];
+                if (value == null || value == DBNull.Value) continue;
+                try { payload[column.ColumnName] = JToken.FromObject(value); }
+                catch { payload[column.ColumnName] = Convert.ToString(value, CultureInfo.InvariantCulture); }
+            }
+            return payload.Properties().Any() ? payload.ToString(Formatting.None) : (object)DBNull.Value;
         }
 
         private static object DbValue(string value)

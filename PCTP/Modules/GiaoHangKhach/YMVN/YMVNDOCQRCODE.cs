@@ -14,6 +14,7 @@ using DevExpress.Pdf.Native;
 using PCTP.QRCODE_HVN.YMN;
 using DevExpress.CodeParser;
 using PCTP.Shared.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 
 namespace PCTP.YMN
 {
@@ -30,6 +31,8 @@ namespace PCTP.YMN
                 throw new ArgumentException("CustomerNo không được để trống.", nameof(customerNo));
             _customerNo = CustomerTableConfig.GetForDelivery(customerNo.Trim()).CustomerNo;
             var config = CustomerTableConfig.GetForDelivery(_customerNo);
+            CustomerDeliveryProfileResolver.DemandLegacyLabelScannerDisabled(
+                PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode, _customerNo, nameof(YMVNDOCQRCODE));
             _docQrTable = YMVN_CHONGIAO.MP_SP == "SP" && !string.IsNullOrWhiteSpace(config.Delivery.DocQRTableSP)
                 ? config.Delivery.DocQRTableSP : config.Delivery.DocQRTable;
             if (string.IsNullOrWhiteSpace(_docQrTable) ||
@@ -495,7 +498,16 @@ namespace PCTP.YMN
                                 if (arrQRFCC_GHEP.Length == 1)
                                 {
                                     int kt = LOTSLFCC.Length;
-                                    if (LOTSLFCC.Length == 26)
+                                    if (PCTP.Common.LotNoLayoutAmbient.Current != null &&
+                                        PCTP.Common.LotNoLayoutAmbient.Current.Count > 0)
+                                    {
+                                        LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
+                                        string gearCode = PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC);
+                                        Gear = string.IsNullOrWhiteSpace(gearCode) ? 0 : int.Parse(gearCode);
+                                        string sql = "select Name from B20Gear where Code = " + Gear + "";
+                                        S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
+                                    }
+                                    else if (LOTSLFCC.Length == 26)
                                     {
                                         string LOT = LOTSLFCC.Substring(0, LOTSLFCC.Length - 14);
                                         int PartCode = int.Parse(LOT.Substring(6, 5));
@@ -504,79 +516,11 @@ namespace PCTP.YMN
                                     }
                                     else
                                     {
-                                        if (LOTSLFCC.Length == 27)
-                                        {
-
-                                            LOTFCC = LOTSLFCC.Substring(0, 13);
-                                            //int PartCode = int.Parse(LOTFCC.Substring(6, 5));
-                                            //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                            //Gear = int.Parse(LOTSLFCC.Substring(12, 1));
-                                            //if (Gear == 0)
-                                            //{
-                                            //    LOTFCC = LOTFCC;
-                                            //}
-                                            //else
-                                            //{
-                                            //    LOTFCC = LOTFCC + Gear.ToString();
-                                            //}
-
-                                            string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                            S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                        }
-                                        else
-                                        {
-                                            if (LOTSLFCC.Length == 28)
-                                            {
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
-                                                int PartCode = int.Parse(LOTFCC.Substring(6, 5));
-                                                //LOTFCC = LOTSLFCC.Substring(0, 6) + PartCode + LOTFCC.Substring(LOTFCC.Length - 1, 1);
-                                                Gear = int.Parse(LOTSLFCC.Substring(12, 1));
-                                                //if (Gear == 0)
-                                                //{
-                                                //    LOTFCC = LOTFCC;
-                                                //}
-                                                //else
-                                                //{
-                                                //    LOTFCC = LOTFCC + Gear.ToString();
-                                                //}
-
-                                                string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                                S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                            }
-                                            else
-                                                if (kt > 29)
-                                            {
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
-                                            }
-                                            else
-                                                LOTFCC = LOTSLFCC.Substring(0, 13);
-
-                                        }
-                                    }
-
-                                }
-                                else
-                                {
-                                    if (LOTSLFCC.Length == 22)
-                                    {
-                                        string LOT = LOTSLFCC.Substring(1, LOTSLFCC.Length - 10);
-                                        string PartCode = LOT.Substring(7, 5);
-                                        LOTFCC = LOTSLFCC;
-
-                                    }
-                                    else 
-                                    {
-
-                                        //string[] arrQRFCC_GHEP1 = arrQRFCC_GHEP[0].Split('-');
-                                        //if (arrQRFCC_GHEP1[0].Length == 10)
-                                        //    Gear = 0;
-                                        //if (arrQRFCC_GHEP1[0].Length == 11)
-                                        //        Gear = int.Parse(arrQRFCC_GHEP1[0].Substring(10, 1));
-                                        //if (arrQRFCC_GHEP1[0].Length > 11)
-                                        //    Gear = int.Parse(arrQRFCC_GHEP1[0].Substring(12, 1));
-                                        //string sql = "select Name from B20Gear where Code = " + Gear + "";
-                                        //S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
-                                        LOTFCC = LOTSLFCC;
+                                        LOTFCC = PCTP.Common.LotNoLayoutAmbient.GetGenealogyKey(LOTSLFCC);
+                                        string gearCode = PCTP.Common.LotNoLayoutAmbient.GetGearCode(LOTSLFCC);
+                                        Gear = string.IsNullOrWhiteSpace(gearCode) ? 0 : int.Parse(gearCode);
+                                        string sql = "select Name from B20Gear where Code = " + Gear + "";
+                                        S_Gear = sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql);
                                     }
                                 }
 
@@ -831,9 +775,6 @@ namespace PCTP.YMN
             //                    }
             //                }
             //            }
-            //            //select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from YMVN_DOCQRCODE group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13)
-            //            sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) as SLB from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //                MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //        }
             //        if (sqlBRV.ExecuteReader(sqlBRV.B7R2_FCCdb, sql) == "")
             //        {
@@ -851,14 +792,10 @@ namespace PCTP.YMN
 
             //            //if (Gear == "")
             //            //{
-            //            ////    sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //            ////MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear = '" + Gear + "' and LOTHVN  = '" + PO.ToString().Trim() + "' ";
             //            //}
             //            //else
             //            //{
-            //            //    //sql = "select case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end as LOT,sum(SLTEMFCC) from " + "[" + _docQrTable + "]" + " where MAHANGFCC = '" +
-            //            //    //MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "' group by case when(CHARINDEX(',', LOTFCC, 1) > 1) then LOTFCC else SUBSTRING(LOTFCC, 1, 13) end";
             //            //    sql1 = "update " + "[" + _docQrTable + "]" + " set KETQUA = 'DG' where  MAHANGFCC = '" + MH.ToString() + "' and Gear in (" + G + ") and LOTHVN  = '" + PO.ToString().Trim() + "'";
             //            //}
 
