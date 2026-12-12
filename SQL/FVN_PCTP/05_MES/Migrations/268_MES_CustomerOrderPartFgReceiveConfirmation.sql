@@ -200,13 +200,14 @@ BEGIN
   SELECT @Uom=UnitMeas FROM IFS.FVN_InventoryPart WHERE SiteCode=@Site AND PartNo=@Part;
   IF @Uom IS NULL OR LEN(@Uom)>30 THROW 62421,N'IFS InventoryPart thiếu UOM hợp lệ.',1;
 
+  DECLARE @RefNoText209 nvarchar(100)=CONVERT(nvarchar(100),@RequestId);
   EXEC dbo.usp_FVN_PCTP_PostStockMovement
    @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@MaterialLotId,
    @MovementType='MOVE',@Quantity=@Quantity,@ReferenceType='CUSTOMER_ORDER_PART',
    @IdempotencyKey=@IdempotencyKey,@ActorCode=@ActorCode,
    @InventoryTransactionId=@Txn OUTPUT,@FromSlotId=@FromSlotId,@ToSlotId=@DestSlot,
    @FromStockState='AVAILABLE',@ToStockState='BLOCKED',
-   @ReferenceNo=CONVERT(nvarchar(100),@RequestId),@ReferenceLineNo=NULL;
+   @ReferenceNo=@RefNoText209,@ReferenceLineNo=NULL;
 
   INSERT MES.FVN_CustomerOrderPartRequestIssueLine
    (RequestId,SiteCode,PartNo,MaterialLotId,LotNo,FromSlotId,DestinationSlotId,Quantity,
@@ -293,13 +294,14 @@ BEGIN
   IF @Location IS NULL THROW 62817,N'Slot FG thiếu primary MES Location mapping.',1;
 
   SET @Ledger=N'CORQ-RCV|'+@IdempotencyKey;
+  DECLARE @RefNoText302 nvarchar(100)=CONVERT(nvarchar(100),@RequestId);
   EXEC dbo.usp_FVN_PCTP_PostStockMovement
    @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@Lot,
    @MovementType='MOVE',@Quantity=@ReceivedQty,@ReferenceType='CORQ_FG_RECEIVE',
    @IdempotencyKey=@Ledger,@ActorCode=@ActorCode,
    @InventoryTransactionId=@Txn OUTPUT,@FromSlotId=@Slot,@ToSlotId=@Slot,
    @FromStockState='BLOCKED',@ToStockState='AVAILABLE',
-   @ReferenceNo=CONVERT(nvarchar(100),@RequestId),@ReferenceLineNo=NULL;
+   @ReferenceNo=@RefNoText302,@ReferenceLineNo=NULL;
 
   INSERT MES.FVN_CustomerOrderPartReceiveLine
    (IssueLineId,RequestId,SiteCode,PartNo,MaterialLotId,FgSlotId,ReceivedQty,IdempotencyKey,
