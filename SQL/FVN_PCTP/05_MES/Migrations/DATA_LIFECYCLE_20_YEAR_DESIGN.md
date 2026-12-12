@@ -22,13 +22,18 @@
 
 The repository README currently declares SQL Server 2016 RTM (13.0.1742.0), compatibility level 130 as the baseline. The owner has confirmed that the server can be upgraded.
 
-SQL Server 2016 SP1 introduced partitioning support across editions. Before any partition DDL:
-- upgrade the instance to an approved, supported SQL Server 2016 service/update level (prefer the latest approved servicing level available to the organization; SP1 is the feature floor, not the recommended final patch);
-- verify the actual edition, product version/build, database compatibility level and maintenance window from the audit output;
-- take and test a full backup before engine upgrade;
-- retain compatibility level 130 unless a separate application compatibility review approves a change.
+SQL Server 2016 SP1 introduced partitioning support across editions, but SP1 is only the technical feature floor and is not a sensible long-term target. Microsoft lists SQL Server 2016 extended support as ending on 15 July 2026. Since this design is being prepared after that date, do not plan a new 20-year MES platform around SQL Server 2016 unless the organization has an approved Extended Security Updates arrangement.
 
-Do not infer partitioning availability from a client tool or database compatibility level. It is an engine/edition capability and must be verified after upgrade.
+**Preferred upgrade target for the currently reported Windows Server 2016 host:** evaluate SQL Server 2022 Standard side-by-side first. Microsoft documents SQL Server 2022 as supported on Windows Server 2016 and later; SQL Server 2022 extended support currently runs to 11 January 2033. SQL Server 2025 is not supported on Windows Server 2016, so that target requires an operating-system upgrade as well. This is a compatibility recommendation, not an approval to upgrade production without testing.
+
+Before any production upgrade or partition DDL:
+- confirm the installed Windows Server edition/build and SQL Server edition/build from the read-only audit;
+- restore a recent production backup to a test environment and test all migration scripts, stored procedures, WinForms data access, SQL drivers/providers, reports, jobs, backup/restore and IFS integration;
+- run application compatibility assessment and compare query plans/performance under the intended database compatibility level;
+- take and test a full backup and define rollback/side-by-side cutover;
+- retain database compatibility level 130 initially unless a separate application compatibility review approves raising it.
+
+Do not infer partitioning availability from a client tool or database compatibility level. It is an engine/edition capability and must be verified after upgrade. Keep the new MES SQL code conservative and SQL Server 2016-compatible where practical; the upgrade should unlock supported engine features without introducing unnecessary syntax churn.
 
 ## 3. Storage zones in one database
 
