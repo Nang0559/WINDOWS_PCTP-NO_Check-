@@ -14,7 +14,10 @@ FROM (VALUES
  (N'MES.usp_FVN_CustomerOrderPartRequest_Import',  '272',N'FG_DIRECT'),
  (N'MES.usp_FVN_CustomerOrderPartRequest_Import',  '273',N'ImportHoldCode'),
  (N'MES.vw_FVN_CustomerOrderPartRequestReconciliation','274',N'FulfilmentStatus'),
- (N'dbo.usp_FVN_Delivery_ConfirmStockPlan',        '270',N'fia.AreaCode')
+ (N'dbo.usp_FVN_Delivery_ConfirmStockPlan',        '270',N'fia.AreaCode'),
+ (N'dbo.usp_FVN_Delivery_ConfirmStockPlan',        '242',N'ufn_FVN_FgLotFifoKey'),
+ (N'MES.usp_FVN_Delivery_ScanAndAllocate',         '242',N'ufn_FVN_FgLotFifoKey'),
+ (N'MES.usp_FVN_ComponentLot_IssueTem',            '271',N'SET @MaterialLotId = NULL; /* 271')
 ) x(ObjectName,Migration,Marker)
 LEFT JOIN sys.objects o ON o.object_id=OBJECT_ID(x.ObjectName)
 ORDER BY x.ObjectName,x.Migration;
@@ -24,5 +27,8 @@ SELECT COUNT(*) AS LinesWaitingAtFgBlocked
 FROM MES.FVN_CustomerOrderPartRequestIssueLine l
 WHERE l.Quantity-l.ReceivedQty-l.ReturnedQty>0 AND l.ReceiveStatus IN('PENDING','PARTIAL')
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_InventoryTransaction t WHERE t.IdempotencyKey=N'CORQ-REHOME|'+CONVERT(nvarchar(20),l.IssueLineId));
+
+/* Lines already received (before the repair they were not projected into FVN_SlotLot): review after the repair. */
+SELECT COUNT(*) AS LinesWithReceivedQty FROM MES.FVN_CustomerOrderPartRequestIssueLine WHERE ReceivedQty>0;
 
 SELECT TOP (10) MigrationVersion,AppliedAtUtc FROM MES.FVN_SchemaMigration ORDER BY AppliedAtUtc DESC,MigrationVersion DESC;
