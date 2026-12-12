@@ -407,6 +407,8 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartIssueScanValidator.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartUi.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartSettings.cs" />
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartRepository.cs" />
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartService.cs" />
     <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartRules.cs">

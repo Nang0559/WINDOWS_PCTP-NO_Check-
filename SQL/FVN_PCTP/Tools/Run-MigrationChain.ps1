@@ -11,8 +11,8 @@
   on a TEST instance (restore the backup under that name on another server, or on a scratch instance).
   Never point this at production.
 
-  sqlcmd flags used: -b (stop + errorlevel on error), -I (QUOTED_IDENTIFIER ON), -f 65001 (UTF-8 input;
-  the files contain Vietnamese text), -i file.
+  sqlcmd flags used: -b (stop + errorlevel on error), -I (QUOTED_IDENTIFIER ON), -i file, and -f 65001
+  (UTF-8 input; the files contain Vietnamese text) when the installed sqlcmd supports it (classic yes, go-sqlcmd no).
 
   Order = migration number, then letter suffix (079b, 209A, 209B), then folder (05_MES before 08_Security).
   This order is INFERRED from file names. Read the printed plan before executing; duplicates are flagged.
@@ -36,6 +36,8 @@ param(
     [switch]$Execute,
     [string]$ConfirmTarget,
     [switch]$RunDiagnostics,
+    # Adds -C (trust the server certificate). Newer sqlcmd builds require encryption by default.
+    [switch]$TrustServerCertificate,
     # Files that are manual worksheets, not migrations. 142_ProfileMapping_Worksheet.sql is an explicit
     # initial-configuration worksheet (see its header) and must not run automatically.
     [string[]]$Exclude = @('142_ProfileMapping_Worksheet.sql'),
@@ -93,9 +95,15 @@ if ($ConfirmTarget -ne "$Server/$Database") {
 }
 if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) { throw 'sqlcmd not found in PATH (install SQL Server command line utilities).' }
 
+# Windows PowerShell 5.1 turns any text a native program writes to stderr (2>&1) into a terminating error
+# while $ErrorActionPreference is 'Stop'. From here on every native call is judged by $LASTEXITCODE and by
+# scanning its output, never by PowerShell's error stream.
+$ErrorActionPreference = 'Continue'
+
 $auth = @()
 if ($SqlUser) { $auth = @('-U', $SqlUser); $env:SQLCMDPASSWORD = $SqlPassword } else { $auth = @('-E') }
-$base = @('-S', $Server, '-d', $Database) + $auth + @('-b', '-I', '-f', '65001')
+$base = @('-S', $Server, '-d', $Database) + $auth + @('-b', '-I')
+if ($TrustServerCertificate) { $base += '-C' }
 
 function Invoke-Sql([string]$Query) {
     $out = & sqlcmd @base -h -1 -W -Q "SET NOCOUNT ON; $Query" 2>&1
@@ -106,6 +114,16 @@ function Invoke-Sql([string]$Query) {
 $dbName = Invoke-Sql 'SELECT DB_NAME();'
 if ($dbName -ne $Database) { throw "Connected to '$dbName', expected '$Database'." }
 Write-Host ("Connected: {0} / {1}" -f $Server, $dbName)
+
+# UTF-8 input (-f 65001) exists in the classic sqlcmd but NOT in go-sqlcmd (winget Microsoft.Sqlcmd).
+# Probe it so the script works with both; without it the tool's default file encoding is used.
+$probe = & sqlcmd @base -f 65001 -h -1 -W -Q 'SET NOCOUNT ON; SELECT 1' 2>&1 | Out-String
+if ($LASTEXITCODE -eq 0 -and $probe -notmatch 'Unknown Option|unknown shorthand|invalid') {
+    $base += @('-f', '65001'); Write-Host 'Input codepage: UTF-8 (-f 65001)'
+} else {
+    Write-Warning 'This sqlcmd does not accept -f 65001. Files are read with its default encoding. After the run, verify Vietnamese text (see the note printed at the end).'
+    $script:noCodepage = $true
+}
 
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $log = Join-Path $LogDir ("migration-chain-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -149,6 +167,11 @@ if ($RunDiagnostics) {
         Write-Host "`n--- CorqDeliveryReadiness.sql (read-only diagnostic) ---"
         & sqlcmd @base -i $diag 2>&1 | Out-Host
     } else { Write-Warning "Diagnostic not found: $diag" }
+}
+
+if ($script:noCodepage) {
+    Write-Host "`nEncoding check (this sqlcmd has no -f): the next result must show proper Vietnamese, not garbled characters." -ForegroundColor Yellow
+    Invoke-Sql "SELECT FunctionCode, FunctionName FROM SEC.FunctionCatalog WHERE FunctionCode='SHIPPING.ORDER_UPLOAD';" | Out-Host
 }
 
 Write-Host @"

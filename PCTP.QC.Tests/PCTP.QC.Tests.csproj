@@ -81,9 +81,11 @@
     <Compile Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentLabelQr.cs" Link="ComponentLabelQr.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartIssueScanValidator.cs" Link="CustomerOrderPartIssueScanValidator.source.cs" />
+    <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartUi.cs" Link="CustomerOrderPartUi.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/Ifs/CustomerOrderPartIfsOutboxWorker.cs" Link="CustomerOrderPartIfsOutboxWorker.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/Ifs/IfsHttpMoveClient.cs" Link="IfsHttpMoveClient.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" Link="267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/274_MES_CustomerOrderPartFulfilmentStatus.sql" Link="274_MES_CustomerOrderPartFulfilmentStatus.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/268_MES_CustomerOrderPartFgReceiveConfirmation.sql" Link="268_MES_CustomerOrderPartFgReceiveConfirmation.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/273_MES_CustomerOrderPartImportHold.sql" Link="273_MES_CustomerOrderPartImportHold.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartQueue.cs" Link="FormCustomerOrderPartQueue.source.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -91,6 +93,7 @@
     <None Include="../PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartReceive.cs" Link="FormCustomerOrderPartReceive.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartService.cs" Link="CustomerOrderPartService.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartRepository.cs" Link="CustomerOrderPartRepository.source.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/App.config" Link="PCTP.App.config.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentNgFlowBadge.cs" Link="ComponentNgFlowBadge.source.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ComponentNgCompletionPolicy.cs" Link="ComponentNgCompletionPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />

@@ -1559,3 +1559,11 @@ Apply after 269 and 272. Re-importing an order used to cancel only requests whos
 
 ### Diagnostic - CORQ delivery readiness (no migration)
 `05_MES/Diagnostics/CorqDeliveryReadiness.sql` is read-only. For every LOT issued by CORQ it shows net issued / received, FG ledger AVAILABLE vs `FVN_SlotLot` at FG slots (the two delivery paths read different places), the delivery scan search key (a 16-character component LOT is cut to its first 13 characters by `LotCodeHelper.GetSearchKey`), other LOTs of the same part sharing that 13-character key, and parts that mix PART-origin and manufactured FG LOTs in FG (the FIFO key of migration 242 is built for FG LOT numbers).
+
+### Migration 274 - FulfilmentStatus (delivered-in-full) on the CORQ reconciliation view
+
+Apply after 269 (273 recommended). Adds the last column `FulfilmentStatus` to `MES.vw_FVN_CustomerOrderPartRequestReconciliation` (`NOT_ISSUED`, `IN_TRANSIT`, `PARTLY_RECEIVED`, `AT_FG`, `PARTLY_DELIVERED`, `DELIVERED`, `CANCELLED`); no table or stored column changes and the request status (`REQUESTED` / `PARTIAL` / `ISSUED` / `CANCELLED`) is untouched. `DELIVERED` means `DeliveredQty >= RequestedQty`, where `DeliveredQty` is still the LOT + FG-location attribution of posted deliveries, not a hard request key. All earlier columns keep their names and order. The CORQ screen shows it as "Tiến độ" (it reads `SELECT *`, so the screen also works before 274 and then shows a hint). Rollback: `Rollback/274_ROLLBACK.sql`. THROW 63300-63302. Not executed on SQL Server.
+
+### CORQ screen: `IFS_OUTBOX_ENABLED` (PCTP App.config, default `false`)
+
+While there is no IFS API, the CORQ screens hide the IFS tab, columns and the requeue button. The SQL procedures still write MOVE events to `MES.FVN_CustomerOrderPartIfsMoveOutbox` (status `PENDING`, no effect on stock); `PCTP.IfsOutboxWorker` must not be run. Set the flag to `true` only after the worker has a real endpoint.

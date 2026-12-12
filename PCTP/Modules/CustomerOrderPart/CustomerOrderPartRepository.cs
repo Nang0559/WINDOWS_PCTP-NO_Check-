@@ -85,7 +85,7 @@ ORDER BY sm.LocationNo, s.SlotNumber;", cn))
             }
         }
 
-        public DataTable ListQueue(string site, string status, string customer, string part)
+        public DataTable ListQueue(string site, string status, string customer, string part, bool includeIfsStatus = true)
         {
             using (var cn = new SqlConnection(_cs))
             using (var cmd = new SqlCommand("MES.usp_FVN_CustomerOrderPartRequest_Queue", cn))
@@ -97,24 +97,27 @@ ORDER BY sm.LocationNo, s.SlotNumber;", cn))
                 cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = Db(part);
                 cmd.Parameters.Add("@DestinationSlotId", SqlDbType.Int).Value = DBNull.Value;
                 DataTable q = Fill(cmd);
-                q.Columns.Add("IfsOpenCount", typeof(int));
-                q.Columns.Add("IfsDeadCount", typeof(int));
-                q.Columns.Add("IfsAckCount", typeof(int));
-                using (var cmd2 = new SqlCommand(@"
+                if (includeIfsStatus)
+                {
+                    q.Columns.Add("IfsOpenCount", typeof(int));
+                    q.Columns.Add("IfsDeadCount", typeof(int));
+                    q.Columns.Add("IfsAckCount", typeof(int));
+                    using (var cmd2 = new SqlCommand(@"
 SELECT s.RequestId, s.IfsOpenCount, s.IfsDeadCount, s.IfsAckCount
 FROM MES.vw_FVN_CustomerOrderPartRequestIfsStatus s
 JOIN MES.FVN_CustomerOrderPartRequest r ON r.RequestId=s.RequestId
 WHERE r.SiteCode=@SiteCode;", cn))
-                {
-                    cmd2.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
-                    DataTable st = Fill(cmd2);
-                    foreach (DataRow s in st.Rows)
                     {
-                        DataRow[] hit = q.Select("RequestId=" + Convert.ToInt64(s["RequestId"]));
-                        if (hit.Length == 0) continue;
-                        hit[0]["IfsOpenCount"] = s["IfsOpenCount"];
-                        hit[0]["IfsDeadCount"] = s["IfsDeadCount"];
-                        hit[0]["IfsAckCount"] = s["IfsAckCount"];
+                        cmd2.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                        DataTable st = Fill(cmd2);
+                        foreach (DataRow s in st.Rows)
+                        {
+                            DataRow[] hit = q.Select("RequestId=" + Convert.ToInt64(s["RequestId"]));
+                            if (hit.Length == 0) continue;
+                            hit[0]["IfsOpenCount"] = s["IfsOpenCount"];
+                            hit[0]["IfsDeadCount"] = s["IfsDeadCount"];
+                            hit[0]["IfsAckCount"] = s["IfsAckCount"];
+                        }
                     }
                 }
                 return q;
@@ -125,8 +128,7 @@ WHERE r.SiteCode=@SiteCode;", cn))
         {
             using (var cn = new SqlConnection(_cs))
             using (var cmd = new SqlCommand(@"
-SELECT RequestNo, CustomerNo, OrderNo, CustomerPartNo, StockPartNo, RequestedQty, IssuedPartQty, DeliveredQty,
-       AwaitingDeliveryQty, CurrentFgQty, FgDifferenceQty, RequestStatus
+SELECT *
 FROM MES.vw_FVN_CustomerOrderPartRequestReconciliation
 WHERE SiteCode=@SiteCode
 ORDER BY RequestId DESC;", cn))

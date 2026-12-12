@@ -22,6 +22,7 @@ namespace PCTP.Modules.CustomerOrderPart
         private readonly GridControl _gridOutbox = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _viewOutbox;
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 28 };
+        private readonly bool _ifsEnabled = CustomerOrderPartSettings.IfsOutboxEnabled;
         private readonly ComboBoxEdit _statusFilter = new ComboBoxEdit { Width = 130 };
         private readonly TextEdit _customer = new TextEdit { Width = 110 };
         private readonly TextEdit _part = new TextEdit { Width = 150 };
@@ -47,14 +48,18 @@ namespace PCTP.Modules.CustomerOrderPart
 
         private void BuildUi()
         {
-            Setup(_gridQueue, _viewQueue); Setup(_gridRecon, _viewRecon); Setup(_gridOutbox, _viewOutbox);
+            Setup(_gridQueue, _viewQueue); Setup(_gridRecon, _viewRecon);
+            if (_ifsEnabled) Setup(_gridOutbox, _viewOutbox);
             _statusFilter.Properties.Items.AddRange(new object[] { "(Tất cả)", "REQUESTED", "PARTIAL", "ISSUED", "CANCELLED" });
             _statusFilter.SelectedIndex = 0;
             _viewQueue.RowStyle += (s, e) =>
             {
                 if (e.RowHandle < 0) return;
-                object dead = _viewQueue.GetRowCellValue(e.RowHandle, "IfsDeadCount");
-                if (dead != null && dead != DBNull.Value && Convert.ToInt32(dead) > 0) { e.Appearance.BackColor = Color.FromArgb(255, 220, 220); return; }
+                if (_ifsEnabled)
+                {
+                    object dead = _viewQueue.GetRowCellValue(e.RowHandle, "IfsDeadCount");
+                    if (dead != null && dead != DBNull.Value && Convert.ToInt32(dead) > 0) { e.Appearance.BackColor = Color.FromArgb(255, 220, 220); return; }
+                }
                 object hold = _viewQueue.GetRowCellValue(e.RowHandle, "ImportHoldCode");
                 if (hold != null && hold != DBNull.Value) e.Appearance.BackColor = Color.FromArgb(255, 232, 176);   // bị giữ: dòng đơn không còn hợp lệ
             };
@@ -74,12 +79,13 @@ namespace PCTP.Modules.CustomerOrderPart
             bar.Controls.Add(_customer);
             bar.Controls.Add(new LabelControl { Text = "Mã tồn:", Margin = new Padding(8, 8, 3, 0) });
             bar.Controls.Add(_part);
-            bar.Controls.Add(reload); bar.Controls.Add(issue); bar.Controls.Add(cancel); bar.Controls.Add(requeue);
+            bar.Controls.Add(reload); bar.Controls.Add(issue); bar.Controls.Add(cancel);
+            if (_ifsEnabled) bar.Controls.Add(requeue);
 
             var tabs = new XtraTabControl { Dock = DockStyle.Fill };
             var p1 = tabs.TabPages.Add("Yêu cầu xuất"); p1.Controls.Add(_gridQueue);
             var p2 = tabs.TabPages.Add("Đối soát giao hàng"); p2.Controls.Add(_gridRecon);
-            var p3 = tabs.TabPages.Add("Outbox IFS"); p3.Controls.Add(_gridOutbox);
+            if (_ifsEnabled) { var p3 = tabs.TabPages.Add("Outbox IFS"); p3.Controls.Add(_gridOutbox); }
 
             Controls.Add(tabs); Controls.Add(bar); Controls.Add(_status);
         }
@@ -104,16 +110,31 @@ namespace PCTP.Modules.CustomerOrderPart
                 Cap(_viewRecon, "RequestNo", "Số yêu cầu"); Cap(_viewRecon, "StockPartNo", "Mã tồn"); Cap(_viewRecon, "RequestedQty", "SL yêu cầu");
                 Cap(_viewRecon, "IssuedPartQty", "Đã xuất PART"); Cap(_viewRecon, "DeliveredQty", "Đã giao khách"); Cap(_viewRecon, "AwaitingDeliveryQty", "Chờ giao");
                 Cap(_viewRecon, "CurrentFgQty", "Tồn FG hiện tại"); Cap(_viewRecon, "FgDifferenceQty", "Chênh lệch"); Cap(_viewRecon, "RequestStatus", "Trạng thái");
+                Cap(_viewRecon, "InTransitQty", "Đang chuyển"); Cap(_viewRecon, "ReceivedQty", "FG đã nhận"); Cap(_viewRecon, "ReturnedQty", "Đã trả về PART");
+                if (r.Columns.Contains("FulfilmentStatus"))
+                {
+                    if (!r.Columns.Contains("FulfilmentText")) r.Columns.Add("FulfilmentText", typeof(string));
+                    foreach (DataRow fr in r.Rows) fr["FulfilmentText"] = CustomerOrderPartUi.FulfilmentLabel(Convert.ToString(fr["FulfilmentStatus"]));
+                    Cap(_viewRecon, "FulfilmentText", "Tiến độ");
+                    if (_viewRecon.Columns["FulfilmentStatus"] != null) _viewRecon.Columns["FulfilmentStatus"].Visible = false;
+                    if (_viewRecon.Columns["FulfilmentText"] != null) _viewRecon.Columns["FulfilmentText"].VisibleIndex = 0;
+                }
+                else _status.Text = "Chưa có cột Tiến độ: áp dụng migration 274.";
                 _viewRecon.BestFitColumns();
 
-                try
+                if (_ifsEnabled)
                 {
-                    _gridOutbox.DataSource = _svc.ListOutbox(_site, null);
-                    _viewOutbox.BestFitColumns();
+                    try
+                    {
+                        _gridOutbox.DataSource = _svc.ListOutbox(_site, null);
+                        _viewOutbox.BestFitColumns();
+                    }
+                    catch (Exception ex) { _gridOutbox.DataSource = null; _status.Text = "Outbox IFS: " + ex.GetBaseException().Message; return; }
                 }
-                catch (Exception ex) { _gridOutbox.DataSource = null; _status.Text = "Outbox IFS: " + ex.GetBaseException().Message; return; }
 
-                _status.Text = q.Rows.Count + " yêu cầu. Dòng đỏ = có event IFS lỗi (DEAD). DeliveredQty phân bổ theo LOT + vị trí FG.";
+                if (r.Columns.Contains("FulfilmentStatus"))
+                    _status.Text = q.Rows.Count + " yêu cầu. " + (_ifsEnabled ? "Dòng đỏ = có event IFS lỗi (DEAD). " : "Đồng bộ IFS đang tắt. ")
+                        + "Số đã giao phân bổ theo LOT + vị trí FG (không phải khóa liên kết).";
             }
             catch (Exception ex) { _status.Text = "Không tải được dữ liệu: " + ex.GetBaseException().Message; }
         }

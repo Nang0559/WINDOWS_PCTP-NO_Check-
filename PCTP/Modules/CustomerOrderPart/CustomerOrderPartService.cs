@@ -39,7 +39,7 @@ namespace PCTP.Modules.CustomerOrderPart
             return _repo.SaveSourcePolicy(site, customer, part, active, AuthorizationGuard.ActorCode);
         }
 
-        public DataTable ListQueue(string site, string status, string customer, string part) { View(QueueFn, site); return _repo.ListQueue(site, status, customer, part); }
+        public DataTable ListQueue(string site, string status, string customer, string part) { View(QueueFn, site); return _repo.ListQueue(site, status, customer, part, CustomerOrderPartSettings.IfsOutboxEnabled); }
         public DataTable ListReconciliation(string site) { View(QueueFn, site); return _repo.ListReconciliation(site); }
         public DataTable Cancel(string site, long requestId, string reason)
         {
@@ -69,6 +69,8 @@ namespace PCTP.Modules.CustomerOrderPart
         public DataTable ListOutbox(string site, string status) { View(OutboxFn, site); return _repo.ListOutbox(site, status); }
         public DataTable RequeueOutbox(string site, long outboxId)
         {
+            if (!CustomerOrderPartSettings.IfsOutboxEnabled)
+                throw new InvalidOperationException("Đồng bộ IFS đang tắt (IFS_OUTBOX_ENABLED=false).");
             Act(OutboxFn, "EDIT", site);
             return _repo.RequeueOutbox(outboxId, AuthorizationGuard.ActorCode);
         }

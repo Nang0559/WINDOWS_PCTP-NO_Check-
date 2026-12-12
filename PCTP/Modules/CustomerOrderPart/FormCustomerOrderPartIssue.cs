@@ -139,7 +139,8 @@ namespace PCTP.Modules.CustomerOrderPart
             }
             LoadHeader();
             _status.Appearance.ForeColor = Color.ForestGreen;
-            _status.Text = "Đã xuất " + ok + " tem PART → FG. Event IFS MOVE đã vào outbox, worker sẽ gửi.";
+            _status.Text = "Đã xuất " + ok + " tem PART → FG; hàng đang chuyển, chờ kho FG xác nhận nhận."
+                + (CustomerOrderPartSettings.IfsOutboxEnabled ? " Event IFS MOVE đã vào outbox, worker sẽ gửi." : string.Empty);
         }
     }
 }
