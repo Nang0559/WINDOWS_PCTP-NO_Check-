@@ -61,11 +61,12 @@ namespace PCTP.Modules.CustomerOrderPart
 
             _reason.Properties.Items.AddRange(new object[] { "SHORT - Thiếu hàng", "DAMAGED - Hư hỏng", "WRONG_ITEM - Sai mã / LOT", "OTHER - Khác (ghi chú)" });
             _reason.SelectedIndex = 0;
-            // RepositoryItemSpinEdit không có DecimalPlaces; độ chính xác cấu hình qua numeric mask.
-            _qty.Properties.IsFloatValue = true;
+            // Số lượng CORQ là số nguyên: migration 270 chiếu slot vào FVN_SlotLot.Quantity (int), THROW 63012 nếu có phần lẻ.
+            // RepositoryItemSpinEdit không có DecimalPlaces; cấu hình qua numeric mask.
+            _qty.Properties.IsFloatValue = false;
             _qty.Properties.Increment = 1;
             _qty.Properties.Mask.MaskType = DevExpress.XtraEditors.Mask.MaskType.Numeric;
-            _qty.Properties.Mask.EditMask = "n3";
+            _qty.Properties.Mask.EditMask = "n0";
             _qty.Properties.Mask.UseMaskAsDisplayFormat = true;
             _qty.Properties.MinValue = 0; _qty.Properties.MaxValue = 1000000000;
             _qty.EditValueChanged += (s, e) => UpdateButtons();
@@ -187,6 +188,7 @@ namespace PCTP.Modules.CustomerOrderPart
             decimal qty = Convert.ToDecimal(_qty.Value);
             if (r == null) why = "Chọn một dòng chờ nhận trước.";
             else if (qty <= 0m) why = "Nhập số lượng lớn hơn 0.";
+            else if (qty != decimal.Truncate(qty)) why = "Số lượng phải là số nguyên (kho chỉ chiếu slot theo số nguyên).";
             else if (qty > Convert.ToDecimal(r["OutstandingQty"])) why = "Số lượng vượt phần còn chờ nhận (" + Convert.ToDecimal(r["OutstandingQty"]).ToString("N3") + ").";
             _receive.Enabled = why == null;
             _return.Enabled = why == null;
