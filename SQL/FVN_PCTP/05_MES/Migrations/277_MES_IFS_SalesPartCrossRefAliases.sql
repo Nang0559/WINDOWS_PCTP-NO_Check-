@@ -21,7 +21,6 @@ IF OBJECT_ID(N'IFS.FVN_SalesPartCrossReference', N'U') IS NULL
     THROW 58271, 'IFS Sales Part / Sync objects from migration 097 are required.', 1;
 IF EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '277')
     RETURN;
-GO
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -265,6 +264,10 @@ BEGIN TRY
             IF CHARINDEX(N'IFS.FVN_SalesPartCrossReference', @Definition) > 0
             BEGIN
                 SET @Definition = REPLACE(@Definition, N'IFS.FVN_SalesPartCrossReference', N'IFS.FVN_SalesPartCrossReferenceAlias');
+                /* Pair-presence probe must remain on the three-key parent, or each alias multiplies the effective rows. */
+                SET @Definition = REPLACE(@Definition,
+                    N'LEFT JOIN IFS.FVN_SalesPartCrossReferenceAlias AS pr',
+                    N'LEFT JOIN IFS.FVN_SalesPartCrossReference AS pr');
                 IF @ObjectType = 'V'
                     SET @Definition = REPLACE(@Definition, N'CREATE VIEW', N'ALTER VIEW');
                 ELSE
