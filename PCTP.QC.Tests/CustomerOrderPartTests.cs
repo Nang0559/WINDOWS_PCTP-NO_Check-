@@ -159,3 +159,40 @@ public sealed class CustomerOrderPartMigration267ContractTests
         foreach (string c in new[] { "MES.CORQ_RULE", "MES.CORQ_QUEUE", "MES.CORQ_ISSUE", "MES.CORQ_IFS_OUTBOX" }) Assert.Contains(c, Sql);
     }
 }
+
+public sealed class CustomerOrderPartMigration268ContractTests
+{
+    private static string Sql => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "268_MES_CustomerOrderPartFgReceiveConfirmation.sql"));
+
+    [Fact] public void IssueGoesInTransitAndNeverStraightToAvailable()
+    {
+        Assert.Contains("@FromStockState='AVAILABLE',@ToStockState='BLOCKED'", Sql);
+        Assert.DoesNotContain("@FromStockState='AVAILABLE',@ToStockState='AVAILABLE'", Sql);
+        Assert.DoesNotContain("'QUARANTINE'", Sql);
+    }
+
+    [Fact] public void ReceiveReleasesBlockedToAvailableAtTheSameFgSlot()
+    {
+        Assert.Contains("@FromStockState='BLOCKED',@ToStockState='AVAILABLE'", Sql);
+        Assert.Contains("@FromSlotId=@Slot,@ToSlotId=@Slot", Sql);
+    }
+
+    [Fact] public void ReceiveReplayIsAnsweredBeforeTheStatusChecks()
+    {
+        int replay = Sql.IndexOf("WHERE IdempotencyKey=@IdempotencyKey;", StringComparison.Ordinal);
+        int full = Sql.IndexOf("62814", StringComparison.Ordinal);
+        Assert.True(replay > 0 && full > replay);
+    }
+
+    [Fact] public void LegacyIssueLinesAreBackFilledAsReceivedWithoutLedgerMovement()
+    {
+        Assert.Contains("SET ReceivedQty=Quantity,ReceiveStatus=''RECEIVED''", Sql);
+        Assert.Contains("MES.CORQ_RECEIVE", Sql);
+    }
+
+    [Fact] public void ReconciliationDoesNotCountInTransitAsDifference()
+    {
+        Assert.Contains("-ISNULL(t.InTransitQty,0)-", Sql);
+        Assert.Contains("AS InTransitQty", Sql);
+    }
+}

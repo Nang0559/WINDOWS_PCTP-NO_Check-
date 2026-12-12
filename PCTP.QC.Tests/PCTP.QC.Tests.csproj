@@ -84,6 +84,7 @@
     <Compile Include="../PCTP/Modules/CustomerOrderPart/Ifs/CustomerOrderPartIfsOutboxWorker.cs" Link="CustomerOrderPartIfsOutboxWorker.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/Ifs/IfsHttpMoveClient.cs" Link="IfsHttpMoveClient.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" Link="267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/268_MES_CustomerOrderPartFgReceiveConfirmation.sql" Link="268_MES_CustomerOrderPartFgReceiveConfirmation.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentNgFlowBadge.cs" Link="ComponentNgFlowBadge.source.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ComponentNgCompletionPolicy.cs" Link="ComponentNgCompletionPolicy.source.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/SessionViewGridMapper.cs" Link="SessionViewGridMapper.source.cs" />

@@ -87,6 +87,7 @@ BEGIN
     AND (f.FifoAtUtc<@FifoAt OR (f.FifoAtUtc=@FifoAt AND
       (f.LotNo<@LotNo OR (f.LotNo=@LotNo AND f.MaterialLotId<@MaterialLotId)))
   )
+  )
    THROW 62419,N'Vi phạm FIFO: còn LOT cũ hơn khả dụng trong khu 20-PART.',1;
 
   SELECT @AlreadyIssued=ISNULL(SUM(Quantity),0)
