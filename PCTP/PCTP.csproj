@@ -406,6 +406,18 @@
     <Compile Include="Modules\GiaoHangKhach\SubForm\FormCustomerOrderImportHistory.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartIssueScanValidator.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartRepository.cs" />
+    <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartService.cs" />
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartRules.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartQueue.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\CustomerOrderPart\FormCustomerOrderPartIssue.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\SubForm\FRM_QuanLyDonUpload.cs">
       <SubType>Form</SubType>
     </Compile>

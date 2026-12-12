@@ -76,6 +76,9 @@ namespace PCTP
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Quản lý linh kiện MES (PO / Tem / Nhập / Xuất / Tồn LotNo)", OpenKhoLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqRule", "Rule PART → FG theo khách (đơn hàng)", OpenCorqRules));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqQueue", "Yêu cầu xuất PART theo đơn khách (CORQ)", OpenCorqQueue));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqIssue", "Quét xuất PART → FG theo đơn khách", OpenCorqIssue));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
             _menuLinhKien.Elements.Add(CreateMenuItem("menuBcTruyXuatLinhKien", "Truy xuất linh kiện / LOT sản xuất", OpenBaoCaoTruyXuatLinhKien));
 
@@ -1256,6 +1259,24 @@ namespace PCTP
                     () => new PCTP.Modules.IfsSync.FormDepartmentCodeCrossRef(site),
                     "DepartmentCodeCrossRef:" + site);
             }, "Work Center IFS ↔ mã bộ phận 4 ký tự");
+        }
+
+        private void OpenCorqRules(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Modules.CustomerOrderPart.FormCustomerOrderPartRules()), "Rule PART → FG theo khách (đơn hàng)");
+        }
+
+        private void OpenCorqQueue(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Modules.CustomerOrderPart.FormCustomerOrderPartQueue()), "Yêu cầu xuất PART theo đơn khách (CORQ)");
+        }
+
+        /// <summary>Mở danh sách CORQ; người dùng chọn request rồi bấm "Quét xuất PART → FG" (màn quét luôn gắn với một request).</summary>
+        private void OpenCorqIssue(object sender, EventArgs e)
+        {
+            OpenCorqQueue(sender, e);
         }
 
         private void OpenYeuCauXuatLinhKien(object sender, EventArgs e)

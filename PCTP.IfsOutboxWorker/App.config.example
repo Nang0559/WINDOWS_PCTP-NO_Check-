@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <connectionStrings>
+    <add name="FVN_PCTP" connectionString="Server=...;Database=FVN_PCTP;User Id=...;Password=...;" providerName="System.Data.SqlClient" />
+  </connectionStrings>
+  <appSettings>
+    <!-- Endpoint tích hợp IFS do IT/IFS cung cấp; xem comment trong IfsHttpMoveClient về JSON gửi đi. -->
+    <add key="IFS_MOVE_URL" value="https://CHANGE-ME" />
+    <add key="IFS_MOVE_TOKEN" value="" />
+    <add key="IFS_MOVE_ID_FIELD" value="transactionId" />
+    <add key="IFS_MOVE_TIMEOUT_MS" value="30000" />
+    <add key="IFS_MOVE_IDLE_SECONDS" value="10" />
+  </appSettings>
+</configuration>

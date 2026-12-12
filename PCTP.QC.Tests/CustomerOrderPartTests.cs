@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.IO;
+using PCTP.Modules.CustomerOrderPart;
+using PCTP.Modules.CustomerOrderPart.Ifs;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class CustomerOrderPartIssueScanValidatorTests
+{
+    private const string Part = "22105-K1N-V000";
+
+    private static DataTable Lot(string part = Part, string area = "PART", string state = "AVAILABLE", decimal available = 100m, bool slot = true)
+    {
+        var t = new DataTable();
+        t.Columns.Add("PartNo", typeof(string)); t.Columns.Add("AreaCode", typeof(string)); t.Columns.Add("StockState", typeof(string));
+        t.Columns.Add("AvailableQty", typeof(decimal)); t.Columns.Add("SlotId", typeof(int)); t.Columns.Add("MaterialLotId", typeof(long));
+        t.Rows.Add(part, area, state, available, slot ? (object)7 : DBNull.Value, 55L);
+        return t;
+    }
+
+    private static CorqScanResult Run(string raw, DataTable lot, decimal remaining = 60m, decimal queued = 0m, Func<string, int> seq = null) =>
+        CustomerOrderPartIssueScanValidator.Evaluate(raw, Part, remaining, _ => lot, seq ?? (_ => 0), queued);
+
+    [Fact] public void BadQrIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("a|b|c", Lot()).Status);
+
+    [Fact] public void DuplicateScanIsRejected() =>
+        Assert.Equal(CorqScanStatus.Duplicate, Run("FVN1|L1|1", Lot(), seq: k => k == "L1|1" ? 2 : 0).Status);
+
+    [Fact] public void UnknownLotIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("L1", new DataTable()).Status);
+
+    [Fact] public void OtherPartIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(part: "OTHER")).Status);
+
+    [Fact] public void StockOutsidePartAreaOrNotAvailableIsRejected()
+    {
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(area: "FG")).Status);
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(state: "HOLD")).Status);
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(available: 0m)).Status);
+        Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(slot: false)).Status);
+    }
+
+    [Fact] public void RequestAlreadyCoveredByQueueIsRejected() => Assert.Equal(CorqScanStatus.Err, Run("L1", Lot(), remaining: 60m, queued: 60m).Status);
+
+    [Fact] public void FullLotWithinRemainingIsOk()
+    {
+        var r = Run("L1", Lot(available: 40m), remaining: 60m);
+        Assert.Equal(CorqScanStatus.Ok, r.Status); Assert.Equal(40m, r.PlanQty); Assert.Equal(7, r.FromSlotId); Assert.Equal(55L, r.MaterialLotId);
+    }
+
+    [Fact] public void LotLargerThanRemainingIsPartialWarn()
+    {
+        var r = Run("L1", Lot(available: 100m), remaining: 60m, queued: 10m);
+        Assert.Equal(CorqScanStatus.Warn, r.Status); Assert.Equal(50m, r.PlanQty);
+    }
+}
+
+public sealed class CustomerOrderPartIfsOutboxWorkerTests
+{
+    private sealed class FakeOutbox : IIfsMoveOutbox
+    {
+        public List<IfsMoveEvent> Events = new List<IfsMoveEvent>();
+        public List<string> Log = new List<string>();
+        public bool ThrowOnUpdate;
+        public IList<IfsMoveEvent> Claim(int batchSize, Guid lease) { foreach (var e in Events) e.LeaseToken = lease; return Events; }
+        public void Acknowledge(long id, Guid lease, string ext) { if (ThrowOnUpdate) throw new InvalidOperationException("lease"); Log.Add("ACK:" + id + ":" + ext); }
+        public void Fail(long id, Guid lease, string err, bool retry) { if (ThrowOnUpdate) throw new InvalidOperationException("lease"); Log.Add("FAIL:" + id + ":" + retry); }
+    }
+
+    private sealed class FakeClient : IIfsMoveClient
+    {
+        public Func<IfsMoveEvent, IfsMoveResult> Handler;
+        public IfsMoveResult Move(IfsMoveEvent e) => Handler(e);
+    }
+
+    private static IfsMoveEvent Evt(long id) => new IfsMoveEvent { OutboxId = id, EventKey = "CORQ-MOVE-" + id, PartNo = "P", Quantity = 5m };
+
+    [Fact] public void SuccessWithIdIsAcknowledged()
+    {
+        var box = new FakeOutbox(); box.Events.Add(Evt(1));
+        var w = new CustomerOrderPartIfsOutboxWorker(box, new FakeClient { Handler = e => IfsMoveResult.Ok("IFS-9") });
+        Assert.Equal(1, w.RunOnce());
+        Assert.Equal(new[] { "ACK:1:IFS-9" }, box.Log);
+    }
+
+    [Fact] public void SuccessWithoutIdIsDeadNotAcknowledged()
+    {
+        var box = new FakeOutbox(); box.Events.Add(Evt(2));
+        var w = new CustomerOrderPartIfsOutboxWorker(box, new FakeClient { Handler = e => new IfsMoveResult { Success = true } });
+        w.RunOnce();
+        Assert.Equal(new[] { "FAIL:2:False" }, box.Log);
+    }
+
+    [Fact] public void ExceptionIsRetryableAndDoesNotStopOtherEvents()
+    {
+        var box = new FakeOutbox(); box.Events.Add(Evt(3)); box.Events.Add(Evt(4));
+        var w = new CustomerOrderPartIfsOutboxWorker(box, new FakeClient
+        {
+            Handler = e => { if (e.OutboxId == 3) throw new TimeoutException("t"); return IfsMoveResult.Ok("X"); }
+        });
+        Assert.Equal(2, w.RunOnce());
+        Assert.Equal(new[] { "FAIL:3:True", "ACK:4:X" }, box.Log);
+    }
+
+    [Fact] public void ClientFailureKeepsItsRetryFlag()
+    {
+        var box = new FakeOutbox(); box.Events.Add(Evt(5));
+        var w = new CustomerOrderPartIfsOutboxWorker(box, new FakeClient { Handler = e => IfsMoveResult.Fail("400", false) });
+        w.RunOnce();
+        Assert.Equal(new[] { "FAIL:5:False" }, box.Log);
+    }
+
+    [Fact] public void LeaseLostOnUpdateIsSwallowedAndNotCounted()
+    {
+        var box = new FakeOutbox { ThrowOnUpdate = true }; box.Events.Add(Evt(6));
+        var w = new CustomerOrderPartIfsOutboxWorker(box, new FakeClient { Handler = e => IfsMoveResult.Ok("Z") });
+        Assert.Equal(0, w.RunOnce());
+    }
+}
+
+public sealed class IfsHttpMoveClientTests
+{
+    [Fact] public void PayloadEscapesAndUsesInvariantDecimal()
+    {
+        string json = IfsHttpMoveClient.BuildPayload(new IfsMoveEvent { EventKey = "K\"1", PartNo = "P", LotNo = "L", Quantity = 12.5m, FromLocationNo = "20-PART", ToLocationNo = "50-FG" });
+        Assert.Contains("\"eventKey\":\"K\\\"1\"", json);
+        Assert.Contains("\"quantity\":12.5,", json);
+        Assert.Contains("\"movementType\":\"MOVE\"", json);
+    }
+
+    [Theory]
+    [InlineData("{\"transactionId\":\"T-1\"}", "T-1")]
+    [InlineData("{\"a\":1, \"transactionId\": 4521 }", "4521")]
+    [InlineData("{\"transactionId\":null}", null)]
+    [InlineData("{}", null)]
+    public void ParseReadsConfiguredIdField(string body, string expected)
+    {
+        var r = new IfsHttpMoveClient("http://x").Parse(body);
+        Assert.True(r.Success); Assert.Equal(expected, r.ExternalTransactionId);
+    }
+}
+
+public sealed class CustomerOrderPartMigration267ContractTests
+{
+    private static string Sql => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "267_MES_CustomerOrderPartScreensAndDeliveryLink.sql"));
+
+    [Fact] public void ReconciliationNoLongerHardCodesDeliveredQtyToZero()
+    {
+        Assert.DoesNotContain("CAST(0 AS decimal(19,6)) AS DeliveredQty", Sql);
+        Assert.Contains("MES.FVN_DeliveryAllocation", Sql);
+        Assert.Contains("AllocationStatus='POSTED'", Sql);
+    }
+
+    [Fact] public void RequeueOnlyTouchesDeadEvents() => Assert.Contains("WHERE OutboxId=@OutboxId AND Status='DEAD'", Sql);
+
+    [Fact] public void FourRbacCodesAreSeeded()
+    {
+        foreach (string c in new[] { "MES.CORQ_RULE", "MES.CORQ_QUEUE", "MES.CORQ_ISSUE", "MES.CORQ_IFS_OUTBOX" }) Assert.Contains(c, Sql);
+    }
+}
