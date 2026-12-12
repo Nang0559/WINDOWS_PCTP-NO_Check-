@@ -1,4 +1,4 @@
-/*
+﻿/*
  Migration 242: finished-goods "Cập nhật kho" and MES delivery session use the same FIFO key as TakeLot (239) and the
  scan-time validator: LOT date (6 chars), shift (character 12: 0<1<2<3), LOT key (20 or 13 chars).
  Prerequisites: 202, 239, 240, 241.
@@ -63,17 +63,34 @@ BEGIN TRY
      N'(s.Age>o.Age OR (s.Age=o.Age AND s.LotNo>o.LotNo))',
      N'(s.Age>o.Age)');
 
-    /* Update_Stock2405 has two published variants (migration 202 / SQL/Usp_Qrcode_Update_Stock2405.sql). */
-    IF CHARINDEX(N'CASE WHEN r.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END',OBJECT_DEFINITION(OBJECT_ID(N'dbo.Usp_Qrcode_Update_Stock2405',N'P')))>0
-        INSERT @Patch(ProcName,OldText,NewText) VALUES
-    (N'dbo.Usp_Qrcode_Update_Stock2405',
-     N'CASE WHEN r.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END',
-     N'MES.ufn_FVN_FgLotFifoKey(ml.LotNo)');
+    /* Update_Stock2405: the live text may be the 202 variant, the SQL/Usp_Qrcode_Update_Stock2405.sql variant, or a hand-edited copy.
+       Pick the one candidate fragment that occurs EXACTLY once. If none does, skip only this procedure (print a warning and
+       the diagnostic hint) instead of aborting the whole migration: the other three procedures are still patched and the
+       FIFO_SP LOT choice can be fixed afterwards by deploying SQL/Usp_Qrcode_Update_Stock2405.sql (already contains the key). */
+    DECLARE @Live nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.Usp_Qrcode_Update_Stock2405',N'P'));
+    DECLARE @Cand TABLE(Id int IDENTITY(1,1),OldText nvarchar(400),NewText nvarchar(400));
+    INSERT @Cand(OldText,NewText) VALUES
+    (N'CASE WHEN r.FirstReceiptAtUtc IS NULL THEN 1 ELSE 0 END',N'MES.ufn_FVN_FgLotFifoKey(ml.LotNo)'),
+    (N'ORDER BY lotFifo.FifoAtUtc ASC,',N'ORDER BY MES.ufn_FVN_FgLotFifoKey(s.LOT) ASC,'),
+    (N'lotFifo.FifoAtUtc ASC,',N'MES.ufn_FVN_FgLotFifoKey(s.LOT) ASC,'),
+    (N'lotFifo.FifoAtUtc ASC ,',N'MES.ufn_FVN_FgLotFifoKey(s.LOT) ASC ,'),
+    (N'lotFifo.FifoAtUtc,',N'MES.ufn_FVN_FgLotFifoKey(s.LOT),');
+    DECLARE @CandOld nvarchar(400),@CandNew nvarchar(400);
+    IF @Live IS NULL
+        PRINT N'CẢNH BÁO 242: không có dbo.Usp_Qrcode_Update_Stock2405; bỏ qua bước này.';
+    ELSE IF CHARINDEX(N'ufn_FVN_FgLotFifoKey',@Live)>0
+        PRINT N'242: Usp_Qrcode_Update_Stock2405 đã dùng ufn_FVN_FgLotFifoKey; không cần vá.';
     ELSE
-        INSERT @Patch(ProcName,OldText,NewText) VALUES
-    (N'dbo.Usp_Qrcode_Update_Stock2405',
-     N'lotFifo.FifoAtUtc ASC,',
-     N'MES.ufn_FVN_FgLotFifoKey(s.LOT) ASC,');
+    BEGIN
+        SELECT TOP(1) @CandOld=OldText,@CandNew=NewText FROM @Cand
+        WHERE (DATALENGTH(@Live)-DATALENGTH(REPLACE(@Live,OldText,N'')))/DATALENGTH(OldText)=1
+        ORDER BY Id;
+        IF @CandOld IS NOT NULL
+            INSERT @Patch(ProcName,OldText,NewText) VALUES(N'dbo.Usp_Qrcode_Update_Stock2405',@CandOld,@CandNew);
+        ELSE
+            PRINT N'CẢNH BÁO 242: KHÔNG vá Usp_Qrcode_Update_Stock2405 (không có đoạn FIFO nào xuất hiện đúng 1 lần). '
+                + N'Chạy SQL/FVN_PCTP/05_MES/Diagnostics/242_Diagnose_Update_Stock2405.sql rồi deploy SQL/Usp_Qrcode_Update_Stock2405.sql.';
+    END;
 
     DECLARE @Proc nvarchar(200),@Def nvarchar(max),@Old nvarchar(400),@New nvarchar(400),@Id int,@At int,@Msg nvarchar(2048);
     DECLARE p CURSOR LOCAL STATIC FOR SELECT ProcName FROM @Patch GROUP BY ProcName ORDER BY MIN(Id);
