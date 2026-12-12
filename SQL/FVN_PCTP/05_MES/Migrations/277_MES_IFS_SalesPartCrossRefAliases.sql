@@ -155,7 +155,10 @@ BEGIN TRY
 
             IF EXISTS (SELECT 1 FROM IFS.FVN_SyncStageRow WHERE SyncBatchId = @SyncBatchId AND EntityName = ''SALES_PART'')
                 UPDATE IFS.FVN_SalesPart SET IsPresentInIfs = 0
-                WHERE ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
+                WHERE SiteCode IN
+                    (SELECT DISTINCT SiteCode FROM IFS.FVN_SyncStageRow
+                     WHERE SyncBatchId = @SyncBatchId AND EntityName = ''SALES_PART'')
+                  AND ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
 
             /* Parent row remains unique on the legacy three-column FK key.
                It carries an alias only when exactly one exists; otherwise it carries NULL. */
@@ -223,10 +226,16 @@ BEGIN TRY
             BEGIN
                 UPDATE IFS.FVN_SalesPartCrossReference
                    SET IsPresentInIfs = 0
-                 WHERE ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
+                 WHERE SiteCode IN
+                       (SELECT DISTINCT SiteCode FROM IFS.FVN_SyncStageRow
+                        WHERE SyncBatchId = @SyncBatchId AND EntityName = ''SALES_PART_CROSS_REF'')
+                   AND ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
                 UPDATE IFS.FVN_SalesPartCrossReferenceAlias
                    SET IsPresentInIfs = 0
-                 WHERE ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
+                 WHERE SiteCode IN
+                       (SELECT DISTINCT SiteCode FROM IFS.FVN_SyncStageRow
+                        WHERE SyncBatchId = @SyncBatchId AND EntityName = ''SALES_PART_CROSS_REF'')
+                   AND ISNULL(LastSeenBatchId, 0) <> @SyncBatchId AND IsPresentInIfs = 1;
             END;
 
             COMMIT TRANSACTION;
