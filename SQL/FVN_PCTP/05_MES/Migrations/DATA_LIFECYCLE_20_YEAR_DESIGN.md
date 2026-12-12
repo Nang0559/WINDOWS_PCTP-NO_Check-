@@ -248,3 +248,37 @@ The catalog audit establishes column types/nullability but not data quality, dat
 8. Implement archive and purge as separate, auditable, resumable operations. No business-row purge is part of the first lifecycle migration.
 
 **Current gate:** schema audit reviewed; growth/workload profiling and engine-upgrade evaluation remain open. No production migration is authorized by this document.
+
+
+## 13. Data profiling diagnostic
+
+The next read-only step is:
+
+\`SQL/FVN_PCTP/05_MES/Diagnostics/DataLifecycle_DataProfile.sql\`
+
+Run it after the schema audit, in \`FVN_PCTP\`, and capture every result set. It is a diagnostic, not a migration. It does not create permanent objects, modify data, delete staging rows, or change retention settings.
+
+It profiles only the explicit candidate list:
+- date-column NULL counts, minimum/maximum values, future timestamps, pre-2000 values and yearly distribution;
+- inventory transaction volume by Site/MovementType and Site/Part, quantity totals and basic key/time anomalies;
+- LOT counts by Site/Type/Status and manufactured/expiry date consistency;
+- IFS sync batch state/mode, start/completion ages and selected entities;
+- stage rows by batch state, entity and age, including invalid JSON/hash signals and duplicate generic source keys;
+- IFS sync errors by entity/error code and batch state;
+- current inventory balance counts/quantities as a high-level signal only.
+
+The balance-vs-ledger section is explicitly **not** a full stock reconciliation. It does not infer movement signs, opening balances or location transfer semantics. A formal reconciliation must use the canonical posting rules and opening-balance evidence.
+
+The profile performs aggregate scans of the listed candidate tables. Although the latest audit snapshot is small, run it in a low-traffic window if table volumes have since increased. It sets a five-second lock timeout and low deadlock priority; if it cannot acquire required locks, resolve the operational contention and rerun rather than weakening application locking.
+
+### Interpretation rules
+
+- A batch in \`RUNNING\` or \`STAGED\` is not eligible for staging cleanup.
+- \`APPLIED\` does not alone prove that the stage payload can be deleted: confirm the target snapshot is complete, the batch is accepted, errors are resolved, and replay/reconciliation requirements are met.
+- \`FAILED\` rows and sync errors must remain available until an IFS/MES owner has reviewed and acknowledged the failure.
+- Retention for raw payload rows and sync error/audit evidence must be defined separately.
+- Duplicate-key output is an investigation list, not an instruction to delete duplicates.
+- Future/pre-2000 dates are exception candidates; do not normalize or update them automatically.
+- Inventory balance totals are a current-state snapshot, not a substitute for ledger reconciliation.
+
+No staging retention period is approved by this profile. The owner must define the support/audit period after reviewing actual batch age, replay needs, error investigations and IFS source reproducibility.
