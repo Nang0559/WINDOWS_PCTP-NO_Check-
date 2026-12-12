@@ -65,5 +65,18 @@ namespace PCTP.QC.Tests
             Assert.Contains("alternativeNo = ReadString(reader, \"CUSTOMER_NO\")", cs);
             Assert.Contains("SalesPartCrossRefRows=@SalesPartCrossRefRows", cs);
         }
+
+        [Fact]
+        public void CrossReferenceSync_PreservesDistinctCustomerAliasesAndKeepsLegacyParentKey()
+        {
+            string sql = Read("277_IfsSalesPartCrossRefAliases.sql");
+            string service = Read("IfsSyncService.source.cs");
+            Assert.Contains("PRIMARY KEY (SiteCode, CustomerNo, CatalogNo, CustomerPartNo)", sql);
+            Assert.Contains("IFS.FVN_SalesPartCrossReferenceAlias", sql);
+            Assert.Contains("FK_FVN_LUU_CrossRef", sql);
+            Assert.Contains("customerPartNo.TrimEnd()", service);
+            Assert.DoesNotContain("warnings.Add(", service);
+            Assert.Contains("conflicts.Add(", service);
+        }
     }
 }

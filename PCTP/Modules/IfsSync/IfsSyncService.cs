@@ -434,7 +434,6 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             // Khóa trùng được kiểm ngay lúc đọc (cùng khóa và cùng cách so sánh của IFS.usp_ApplySyncBatch) để báo rõ nhóm và dòng nào, thay vì lỗi chung của bước Apply.
             var seen = new Dictionary<string, SeenRow>(StringComparer.OrdinalIgnoreCase);
             var conflicts = new List<string>();
-            var warnings = new List<string>();
             int collapsed = 0;
             try
             {
@@ -451,7 +450,7 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                     {
                         while (reader.Read())
                         {
-                            if (!AddStageRow(stage, batchId, entityName, reader, seen, conflicts, warnings, ref collapsed))
+                            if (!AddStageRow(stage, batchId, entityName, reader, seen, conflicts, ref collapsed))
                                 continue;
                             count++;
                             if (stage.Rows.Count >= 2000)
@@ -476,12 +475,6 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
 
             if (collapsed > 0 && phaseChanged != null)
                 phaseChanged(entityName + ": bỏ " + collapsed + " dòng IFS trả về lặp y hệt (cùng khóa, cùng nội dung).");
-
-            // Sales Part / Cross Reference là bảng tra cứu: khóa trùng sau khi chuẩn hóa được gộp về MỘT dòng (dòng đầu theo OBJKEY) và ghi cảnh báo, không dừng đồng bộ.
-            if (warnings.Count > 0 && phaseChanged != null)
-                phaseChanged(entityName + ": gộp " + warnings.Count + " dòng trùng khóa (SQL Server coi là cùng khóa), giữ dòng đầu theo OBJKEY. Ví dụ:" + Environment.NewLine
-                    + string.Join(Environment.NewLine, warnings.GetRange(0, Math.Min(10, warnings.Count)))
-                    + (warnings.Count > 10 ? Environment.NewLine + "..." : string.Empty));
 
             if (count == 0)
                 throw new InvalidOperationException("IFS view " + entityName +
@@ -618,7 +611,7 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
         }
 
         private static bool AddStageRow(DataTable stage, long batchId, string entityName, OracleDataReader reader,
-            IDictionary<string, SeenRow> seen, IList<string> conflicts, IList<string> warnings, ref int collapsed)
+            IDictionary<string, SeenRow> seen, IList<string> conflicts, ref int collapsed)
         {
             var payload = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < reader.FieldCount; i++)
@@ -738,12 +731,21 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             if (seen != null)
             {
                 // Đúng khóa mà IFS.usp_ApplySyncBatch nhóm theo; SQL Server so sánh không phân biệt hoa/thường và bỏ khoảng trắng cuối.
+                string customerPartNo = entityName == "SALES_PART_CROSS_REF"
+                    ? (ReadString(reader, "CUSTOMER_PART_NO") ?? string.Empty).Trim()
+                    : string.Empty;
+                if (entityName == "SALES_PART_CROSS_REF" && customerPartNo.Length == 0)
+                    throw new InvalidOperationException("SALES_PART_CROSS_REFERENCE có dòng thiếu CUSTOMER_PART_NO.");
+
+                // Cross Reference identity includes CUSTOMER_PART_NO; multiple aliases are valid rows.
+                // The legacy three-column parent key is maintained separately for delivery FK compatibility.
                 string raw = (siteCode ?? string.Empty).TrimEnd() + " | " + partNo.TrimEnd()
                     + " | " + (engChgLevel ?? string.Empty).TrimEnd() + " | " + (bomTypeDb ?? string.Empty).TrimEnd()
-                    + " | " + (alternativeNo ?? string.Empty).TrimEnd() + " | " + (lineItem == DBNull.Value ? string.Empty : Convert.ToString(lineItem, CultureInfo.InvariantCulture));
+                    + " | " + (alternativeNo ?? string.Empty).TrimEnd() + " | " + customerPartNo.TrimEnd()
+                    + " | " + (lineItem == DBNull.Value ? string.Empty : Convert.ToString(lineItem, CultureInfo.InvariantCulture));
                 string hashText = lookupEntity ? dedupHashText : Convert.ToBase64String(hash);
                 string detail = lookupEntity
-                    ? "CUSTOMER_PART_NO=" + ((ReadString(reader, "CUSTOMER_PART_NO") ?? string.Empty).Trim()) + ", OBJKEY=" + (ReadString(reader, "OBJKEY") ?? "?")
+                    ? "CUSTOMER_PART_NO=" + customerPartNo + ", OBJKEY=" + (ReadString(reader, "OBJKEY") ?? "?")
                     : null;
                 SeenRow previous;
                 if (seen.TryGetValue(raw, out previous))
@@ -755,8 +757,9 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
                     }
                     if (lookupEntity)
                     {
-                        // Cùng khóa (CONTRACT, CUSTOMER_NO, CATALOG_NO) nhưng nội dung khác: giữ dòng đầu, ghi rõ dòng bị bỏ để kiểm tra lại trong IFS.
-                        warnings.Add("  " + entityName + " [" + raw + "] giữ (" + previous.Detail + "), bỏ (" + detail + ")");
+                        // Same alias key with different payload is unsafe: fail the batch, never silently drop a source row.
+                        conflicts.Add("  " + entityName + " [" + raw + "] có payload khác nhau: trước (" +
+                            previous.Detail + "), sau (" + detail + ")");
                         return false;
                     }
                     conflicts.Add("  " + entityName + " [" + previous.Raw + "] và [" + raw + "] (OBJKEY " + (ReadString(reader, "OBJKEY") ?? "?") + ")");

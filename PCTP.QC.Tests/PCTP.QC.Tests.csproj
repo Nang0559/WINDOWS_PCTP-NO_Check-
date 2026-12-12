@@ -575,6 +575,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/117_MES_QrChangeTimeTable.sql" Link="117_QrChangeTime.source.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/277_MES_IFS_SalesPartCrossRefAliases.sql" Link="277_IfsSalesPartCrossRefAliases.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Infrastructure/Sql/QcSqlOverride.cs" Link="Sut/QcSqlOverride.cs" />
     <Compile Include="../PCTP/Shared/Helpers/QRCodeParser.cs" Link="Sut/QRCodeParser.cs" />
     <Compile Include="../PCTP/Shared/Helpers/DateText.cs" Link="Sut/DateText.cs" />
