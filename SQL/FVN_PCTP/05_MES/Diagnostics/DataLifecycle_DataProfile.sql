@@ -29,6 +29,9 @@ WHERE d.database_id = DB_ID();
 -------------------------------------------------------------------------------
 -- 1. Explicit candidate inventory. Missing candidates are reported, not errors.
 -------------------------------------------------------------------------------
+IF OBJECT_ID(N'tempdb..#Candidates', N'U') IS NOT NULL
+    DROP TABLE #Candidates;
+
 CREATE TABLE #Candidates
 (
     SchemaName sysname NOT NULL,
@@ -58,6 +61,9 @@ VALUES
 (N'IFS',N'FVN_SyncBatch',N'StartedAtUtc',N'IFS sync batch start time',1),
 (N'IFS',N'FVN_SyncBatch',N'CompletedAtUtc',N'IFS sync batch completion time',1);
 
+IF OBJECT_ID(N'tempdb..#DateProfile', N'U') IS NOT NULL
+    DROP TABLE #DateProfile;
+
 CREATE TABLE #DateProfile
 (
     SchemaName sysname,
@@ -72,6 +78,9 @@ CREATE TABLE #DateProfile
     Before2000Rows bigint
 );
 
+IF OBJECT_ID(N'tempdb..#YearProfile', N'U') IS NOT NULL
+    DROP TABLE #YearProfile;
+
 CREATE TABLE #YearProfile
 (
     SchemaName sysname,
@@ -80,6 +89,9 @@ CREATE TABLE #YearProfile
     YearNumber int,
     RowsInYear bigint
 );
+
+IF OBJECT_ID(N'tempdb..#MissingCandidates', N'U') IS NOT NULL
+    DROP TABLE #MissingCandidates;
 
 CREATE TABLE #MissingCandidates
 (
