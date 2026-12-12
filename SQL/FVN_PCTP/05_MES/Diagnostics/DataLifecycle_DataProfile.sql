@@ -282,6 +282,32 @@ BEGIN
 END;
 
 -------------------------------------------------------------------------------
+-- 4.1 IFS sync errors. Error evidence may have a different retention class
+-- from raw staging payloads; measure it separately before proposing cleanup.
+-------------------------------------------------------------------------------
+IF OBJECT_ID(N'IFS.FVN_SyncError',N'U') IS NOT NULL
+BEGIN
+    SELECT EntityName,ErrorCode,COUNT_BIG(*) AS ErrorCount,
+           MIN(LoggedAtUtc) AS FirstLoggedAtUtc,
+           MAX(LoggedAtUtc) AS LastLoggedAtUtc,
+           SUM(CASE WHEN LoggedAtUtc < DATEADD(day,-30,@AsOfUtc)
+                    THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS OlderThan30Days,
+           SUM(CASE WHEN LoggedAtUtc < DATEADD(day,-90,@AsOfUtc)
+                    THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS OlderThan90Days
+    FROM IFS.FVN_SyncError
+    GROUP BY EntityName,ErrorCode
+    ORDER BY ErrorCount DESC,EntityName,ErrorCode;
+
+    SELECT b.Status,COUNT_BIG(*) AS ErrorRows,
+           MIN(e.LoggedAtUtc) AS FirstLoggedAtUtc,
+           MAX(e.LoggedAtUtc) AS LastLoggedAtUtc
+    FROM IFS.FVN_SyncError AS e
+    INNER JOIN IFS.FVN_SyncBatch AS b ON b.SyncBatchId=e.SyncBatchId
+    GROUP BY b.Status
+    ORDER BY b.Status;
+END;
+
+-------------------------------------------------------------------------------
 -- 5. Duplicate source business keys inside a batch. This is a diagnostic only.
 -- Entity-specific nullable key columns reflect the shared generic staging row.
 -------------------------------------------------------------------------------
