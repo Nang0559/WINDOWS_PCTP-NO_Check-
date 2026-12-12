@@ -1579,3 +1579,7 @@ Apply after 284. `MES.usp_FVN_History_Search` gộp sổ cái `FVN_InventoryTran
 ### Migration 286 - History: material execution events, genealogy, LOT trace
 
 Apply after 285. `MES.usp_FVN_History_Search` (ALTER, thay thân 285) gộp thêm `MATERIAL_EVENT` (ISSUE/CONSUME/RETURN/SCRAP) và `GENEALOGY` (thành phẩm LOT ← linh kiện LOT), thêm cột `RelatedLotNo`; Data hold theo LOT khớp cả LOT liên quan. `MES.usp_FVN_History_LotTrace` truy vết `DOWN`/`UP` tối đa 10 tầng, 5000 dòng, không vòng lặp. Chỉ mục mới `IX_FVN_MaterialExecEvent_Time`. THROW 63737-63742. Rollback: `Rollback/286_ROLLBACK.sql` (chạy lại phần ALTER của 285 trước). Chưa chạy thử trên SQL Server.
+
+### Migration 287 - History search: delivery scan carries SiteCode
+
+Apply after 286. `MES.usp_FVN_History_Search` (ALTER, giữ nguyên schema kết quả): nguồn `DELIVERY_SCAN` lấy `SiteCode` từ `MES.FVN_DeliverySession` và lọc theo `@SiteCode`. Trước đây dòng quét giao có `SiteCode = NULL` nên tra cứu theo Site trộn dữ liệu Site khác và Data hold theo Site không bao giờ khớp (OnHold luôn 0). THROW 63743-63744. Rollback: `Rollback/287_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.

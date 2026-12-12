@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using Xunit;
 
@@ -57,5 +57,29 @@ public sealed class DataLifecycleContractTests
         Assert.Contains("NOT EXISTS(SELECT 1 FROM #Seen", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_History_LotTrace", Read("FormUnifiedHistory.source.cs") + Read("DataLifecycleRepository.source.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HistorySearchDeliveryScanCarriesSiteAndHonoursSiteFilter()
+    {
+        string sql = Read("287_MES_HistorySearchDeliveryScanSite.sql");
+        Assert.Contains("JOIN MES.FVN_DeliverySession ses ON ses.DeliverySessionId=s.DeliverySessionId", sql, StringComparison.Ordinal);
+        Assert.Contains("'DELIVERY_SCAN',s.DeliveryScanId,s.ScannedAtUtc,ses.SiteCode", sql, StringComparison.Ordinal);
+        Assert.Contains("AND (@SiteCode IS NULL OR ses.SiteCode=@SiteCode)", sql, StringComparison.Ordinal);
+        Assert.Contains("s.ScannedAtUtc>=@FromUtc AND s.ScannedAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("@MaxRows>5000", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnifiedHistoryFormShowsTimelineAndKeepsMaxRowsEditorValid()
+    {
+        string form = Read("FormUnifiedHistory.source.cs");
+        Assert.Contains("TraceTimelineControl", form, StringComparison.Ordinal);
+        Assert.Contains("UnifiedHistoryTimeline.Build", form, StringComparison.Ordinal);
+        // Giới hạn của SpinEdit phải được đặt TRƯỚC khi gán giá trị 500 (nếu không ô "Tối đa" bị kẹp về 1).
+        int limits = form.IndexOf("_max.Properties.MaxValue = 5000", StringComparison.Ordinal);
+        int value = form.IndexOf("_max.Value = 500", StringComparison.Ordinal);
+        Assert.True(limits >= 0 && value > limits);
     }
 }

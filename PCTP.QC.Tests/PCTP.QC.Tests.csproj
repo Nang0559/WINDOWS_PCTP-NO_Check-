@@ -88,6 +88,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/284_MES_DataLifecycleControls.sql" Link="284_MES_DataLifecycleControls.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/285_MES_UnifiedHistorySearch.sql" Link="285_MES_UnifiedHistorySearch.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/286_MES_HistoryGenealogyAndLotTrace.sql" Link="286_MES_HistoryGenealogyAndLotTrace.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/287_MES_HistorySearchDeliveryScanSite.sql" Link="287_MES_HistorySearchDeliveryScanSite.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormUnifiedHistory.cs" Link="FormUnifiedHistory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/DataLifecycleRepository.cs" Link="DataLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormDataLifecycleAdmin.cs" Link="FormDataLifecycleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
