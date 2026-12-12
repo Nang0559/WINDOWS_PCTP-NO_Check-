@@ -14,6 +14,8 @@
   sqlcmd flags used: -b (stop + errorlevel on error), -I (QUOTED_IDENTIFIER ON), -i file, and -f 65001
   (UTF-8 input; the files contain Vietnamese text) when the installed sqlcmd supports it (classic yes, go-sqlcmd no).
 
+  Files whose version is already recorded in the ledger are skipped unless -Reapply is given (see that parameter).
+
   Order = migration number, then letter suffix (079b, 209A, 209B), then folder (05_MES before 08_Security).
   This order is INFERRED from file names. Read the printed plan before executing; duplicates are flagged.
 
@@ -38,6 +40,10 @@ param(
     [switch]$RunDiagnostics,
     # Adds -C (trust the server certificate). Newer sqlcmd builds require encryption by default.
     [switch]$TrustServerCertificate,
+    # By default a file whose version (e.g. '268') is already in MES.FVN_SchemaMigration is SKIPPED. Several migrations
+    # (264..269, 260/262/265...) re-create procedures/views without a ledger guard, so re-running them would overwrite
+    # later in-place patches (270, 273, 274). -Reapply runs every file in the range again regardless of the ledger.
+    [switch]$Reapply,
     # Files that are manual worksheets, not migrations. 142_ProfileMapping_Worksheet.sql is an explicit
     # initial-configuration worksheet (see its header) and must not run automatically.
     [string[]]$Exclude = @('142_ProfileMapping_Worksheet.sql'),
@@ -131,10 +137,21 @@ Write-Host "Log: $log"
 
 # ---------- run ----------
 $notRecorded = @()
+$skipped = @()
+# Versions shared by several files are never skipped here: each such file decides for itself whether to return early.
+$dupKeys = @($plan | Group-Object Key | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
 $i = 0
 foreach ($m in $plan) {
     $i++
     Write-Host ("[{0}/{1}] {2}\{3}" -f $i, $plan.Count, $m.Folder, $m.Name) -NoNewline
+    if (-not $Reapply -and $m.Suffix -eq '' -and ($dupKeys -notcontains $m.Key)) {
+        $done = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration WHERE MigrationVersion = N'$($m.Key)' ELSE SELECT 0;")
+        if ($done -gt 0) {
+            Write-Host '  skipped (already in ledger; -Reapply to force)' -ForegroundColor DarkGray
+            $skipped += $m.Name
+            continue
+        }
+    }
     $before = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration ELSE SELECT 0;")
     $out = & sqlcmd @base -i $m.Path 2>&1
     $code = $LASTEXITCODE
@@ -153,7 +170,7 @@ foreach ($m in $plan) {
     else { Write-Host '  ok, but added NO ledger row' -ForegroundColor Yellow; $notRecorded += $m.Name }
 }
 
-Write-Host "`nDone: $($plan.Count) files, no SQL error."
+Write-Host "`nDone: $($plan.Count) files ($($skipped.Count) skipped as already applied), no SQL error."
 if ($notRecorded.Count -gt 0) {
     Write-Host "Files that added no ledger row (already applied, returned early on a version collision such as 037/038/039/089/218, or do not register themselves; check each):" -ForegroundColor Yellow
     $notRecorded | ForEach-Object { "  $_" }
