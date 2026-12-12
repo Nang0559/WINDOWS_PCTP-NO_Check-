@@ -40,3 +40,8 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           ./.github/scripts/check-lot-layout-offset-growth.ps1 -BaseRef $env:BASE_REF -HeadRef $env:HEAD_REF
+
+      - name: No new dependency on the old B7R2_FCC architecture (legacy procedures / bare tables)
+        shell: pwsh
+        run: |
+          ./.github/scripts/check-b7r2-legacy-calls.ps1
