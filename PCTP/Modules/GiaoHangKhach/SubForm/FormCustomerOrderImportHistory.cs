@@ -58,7 +58,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
             _result.Properties.Items.AddRange(new object[]
             {
-                "(Tất cả)", "CREATED", "UPDATED", "UNCHANGED", "NO_RULE", "CHANGE_BLOCKED",
+                "(Tất cả)", "CREATED", "UPDATED", "UNCHANGED", "FG_DIRECT", "NO_RULE", "CHANGE_BLOCKED",
                 "ORPHAN_BLOCKED", "CANCELLED_SOURCE_REMOVED", "CANCELLED_EXISTS", "CODE_NOT_FOUND",
                 "MULTIPLE_STOCK_PART", "QTY_CONVERSION", "INVALID_ROW"
             });

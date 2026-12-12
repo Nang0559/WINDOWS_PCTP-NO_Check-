@@ -32,6 +32,13 @@ namespace PCTP.Modules.CustomerOrderPart
             return _repo.SaveRule(site, customer, part, slotId, active, AuthorizationGuard.ActorCode);
         }
 
+        /// <summary>Đánh dấu mã sản xuất của khách là giao thẳng từ tồn FG (không xuất 20-PART) hoặc bỏ đánh dấu.</summary>
+        public DataTable SaveSourcePolicy(string site, string customer, string part, bool active)
+        {
+            Act(RuleFn, "EDIT", site);
+            return _repo.SaveSourcePolicy(site, customer, part, active, AuthorizationGuard.ActorCode);
+        }
+
         public DataTable ListQueue(string site, string status, string customer, string part) { View(QueueFn, site); return _repo.ListQueue(site, status, customer, part); }
         public DataTable ListReconciliation(string site) { View(QueueFn, site); return _repo.ListReconciliation(site); }
         public DataTable Cancel(string site, long requestId, string reason)

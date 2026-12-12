@@ -70,6 +70,21 @@ ORDER BY sm.LocationNo, s.SlotNumber;", cn))
             }
         }
 
+        public DataTable SaveSourcePolicy(string site, string customer, string part, bool active, string actor)
+        {
+            using (var cn = new SqlConnection(_cs))
+            using (var cmd = new SqlCommand("MES.usp_FVN_CustomerOrderPartSourcePolicy_Save", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                cmd.Parameters.Add("@CustomerNo", SqlDbType.NVarChar, 30).Value = customer;
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = part;
+                cmd.Parameters.Add("@IsActive", SqlDbType.Bit).Value = active;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
+                return Fill(cmd);
+            }
+        }
+
         public DataTable ListQueue(string site, string status, string customer, string part)
         {
             using (var cn = new SqlConnection(_cs))

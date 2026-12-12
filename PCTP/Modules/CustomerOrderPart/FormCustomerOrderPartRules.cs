@@ -57,6 +57,11 @@ namespace PCTP.Modules.CustomerOrderPart
             var edit = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6) };
             var save = new SimpleButton { Text = "Lưu rule", Width = 100, Height = 28 };
             save.Click += (s, e) => Save();
+            var fgDirect = new SimpleButton { Text = "Giao từ tồn FG", Width = 120, Height = 28 };
+            fgDirect.ToolTip = "Đánh dấu mã này KHÔNG lấy từ 20-PART (giao thẳng từ tồn FG): dòng đơn sẽ ra FG_DIRECT thay vì NO_RULE.";
+            fgDirect.Click += (s, e) => SaveFgDirect(true);
+            var fgDirectOff = new SimpleButton { Text = "Bỏ \"giao từ FG\"", Width = 120, Height = 28 };
+            fgDirectOff.Click += (s, e) => SaveFgDirect(false);
             edit.Controls.Add(new LabelControl { Text = "Khách:", Margin = new Padding(3, 8, 3, 0) });
             edit.Controls.Add(_customer);
             edit.Controls.Add(new LabelControl { Text = "Mã tồn (mã sản xuất):", Margin = new Padding(10, 8, 3, 0) });
@@ -65,6 +70,8 @@ namespace PCTP.Modules.CustomerOrderPart
             edit.Controls.Add(_slot);
             edit.Controls.Add(_active);
             edit.Controls.Add(save);
+            edit.Controls.Add(fgDirect);
+            edit.Controls.Add(fgDirectOff);
 
             Controls.Add(_grid); Controls.Add(edit); Controls.Add(filter); Controls.Add(_status);
         }
@@ -126,6 +133,21 @@ namespace PCTP.Modules.CustomerOrderPart
                 _svc.SaveRule(_site, customer, part, slotId, _active.Checked);
                 Reload();
                 _status.Text = "Đã lưu rule " + customer + " / " + part + ". Upload lại đơn để tạo yêu cầu cho các dòng đang báo NO_RULE.";
+            }
+            catch (Exception ex)
+            { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        private void SaveFgDirect(bool active)
+        {
+            try
+            {
+                string customer = (_customer.Text ?? string.Empty).Trim(), part = (_part.Text ?? string.Empty).Trim();
+                if (customer.Length == 0 || part.Length == 0)
+                { XtraMessageBox.Show(this, "Nhập khách hàng và mã tồn (mã sản xuất).", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                _svc.SaveSourcePolicy(_site, customer, part, active);
+                _status.Text = (active ? "Đã đánh dấu giao từ tồn FG: " : "Đã bỏ đánh dấu giao từ tồn FG: ") + customer + " / " + part +
+                               ". Upload lại đơn để cập nhật kết quả kiểm tra.";
             }
             catch (Exception ex)
             { XtraMessageBox.Show(this, ex.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
