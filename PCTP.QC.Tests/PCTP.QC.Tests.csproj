@@ -90,6 +90,10 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/286_MES_HistoryGenealogyAndLotTrace.sql" Link="286_MES_HistoryGenealogyAndLotTrace.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/287_MES_HistorySearchDeliveryScanSite.sql" Link="287_MES_HistorySearchDeliveryScanSite.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormUnifiedHistory.cs" Link="FormUnifiedHistory.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/DataLifecycle/LedgerMovementClassifier.cs" Link="LedgerMovementClassifier.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/288_MES_HistorySearchProductionAndOperations.sql" Link="288_MES_HistorySearchProductionAndOperations.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/288_ROLLBACK.sql" Link="288_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/002_MES_InventoryProductionGenealogy.sql" Link="002_MES_InventoryProductionGenealogy.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/DataLifecycleRepository.cs" Link="DataLifecycleRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/DataLifecycle/FormDataLifecycleAdmin.cs" Link="FormDataLifecycleAdmin.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/274_MES_CustomerOrderPartFulfilmentStatus.sql" Link="274_MES_CustomerOrderPartFulfilmentStatus.sql" CopyToOutputDirectory="PreserveNewest" />

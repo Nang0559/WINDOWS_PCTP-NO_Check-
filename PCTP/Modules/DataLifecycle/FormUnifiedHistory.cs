@@ -93,7 +93,7 @@ namespace PCTP.Modules.DataLifecycle
             traceUp.Click += (s, e) => Trace("UP");
             bar.Controls.Add(traceDown); bar.Controls.Add(traceUp);
             var buildTimeline = new SimpleButton { Text = "Dựng timeline LOT", Width = 150, Height = 28 };
-            buildTimeline.ToolTip = "Timeline đầy đủ của LOT (sổ cái, quét giao, vật tư, genealogy) từ HOT / WARM / COLD. LOT lấy từ dòng đang chọn hoặc ô LOT; nhấp đúp một dòng cũng dựng timeline.";
+            buildTimeline.ToolTip = "Timeline đầy đủ của LOT (sổ cái, quét giao, vật tư, genealogy, sản xuất, công đoạn) từ HOT / WARM / COLD. LOT lấy từ dòng đang chọn hoặc ô LOT; nhấp đúp một dòng cũng dựng timeline.";
             buildTimeline.Click += (s, e) => BuildTimelineForLot();
             var detailTimeline = new SimpleButton { Text = "Timeline chi tiết (BOM / SX)", Width = 190, Height = 28 };
             detailTimeline.ToolTip = "Timeline như màn Báo cáo - Lịch sử kho: sản xuất, công đoạn, cây BOM linh kiện, nhập/xuất kho và phiếu giao.";
@@ -211,7 +211,7 @@ namespace PCTP.Modules.DataLifecycle
             List<TraceTimelineNode> nodes = UnifiedHistoryTimeline.Build(rows, maxRows);
             _timeline.SetNodes(nodes, "Không có sự kiện nào cho bộ lọc này.");
             _status.Text = nodes.Count + " node timeline từ " + (rows == null ? 0 : rows.Rows.Count) + " bản ghi (HOT / WARM / COLD). " +
-                           "Bấm \"Timeline chi tiết (BOM / SX)\" để xem thêm sản xuất, công đoạn và cây BOM.";
+                           "Bấm \"Timeline chi tiết (BOM / SX)\" để xem thêm cây BOM linh kiện và bàn giao giữa các công đoạn.";
         }
 
         /// <summary>Cùng bộ dựng timeline với "Báo cáo - Lịch sử kho": sản xuất, công đoạn, BOM linh kiện, kho và phiếu giao.</summary>
@@ -263,7 +263,7 @@ namespace PCTP.Modules.DataLifecycle
     }
 
     /// <summary>
-    /// Chuyển kết quả MES.usp_FVN_History_Search (LEDGER / DELIVERY_SCAN / MATERIAL_EVENT / GENEALOGY) thành node timeline chuẩn
+    /// Chuyển kết quả MES.usp_FVN_History_Search (LEDGER / DELIVERY_SCAN / MATERIAL_EVENT / GENEALOGY / PRODUCTION / OPERATION) thành node timeline chuẩn
     /// (cùng TraceTimelineNode / màu / bố cục với màn Lịch sử kho). Giờ UTC của SQL được đổi sang giờ địa phương. Chỉ đọc.
     /// </summary>
     internal static class UnifiedHistoryTimeline
@@ -298,26 +298,6 @@ namespace PCTP.Modules.DataLifecycle
             return DateTime.SpecifyKind(Convert.ToDateTime(r["EventAtUtc"]), DateTimeKind.Utc).ToLocalTime();
         }
 
-        private static TraceNodeKind MovementKind(string movement)
-        {
-            string m = (movement ?? string.Empty).ToUpperInvariant();
-            if (m.StartsWith("PRODUC")) return TraceNodeKind.Production;
-            if (m.Contains("ISSUE") || m.Contains("SCRAP") || m.EndsWith("_OUT") || m.Contains("SHIP") || m.Contains("DELIVER")) return TraceNodeKind.StockOut;
-            if (m.Contains("RECEIPT") || m.Contains("RETURN") || m.EndsWith("_IN")) return TraceNodeKind.StockIn;
-            return TraceNodeKind.StockOther;
-        }
-
-        private static string MovementTitle(TraceNodeKind kind, string movement)
-        {
-            switch (kind)
-            {
-                case TraceNodeKind.Production: return "Sản xuất: " + movement;
-                case TraceNodeKind.StockOut: return "Xuất kho: " + movement;
-                case TraceNodeKind.StockIn: return "Nhập kho: " + movement;
-                default: return "Kho: " + movement;
-            }
-        }
-
         private static TraceTimelineNode FromRow(DataRow r)
         {
             string source = S(r, "SourceType") ?? string.Empty;
@@ -341,9 +321,10 @@ namespace PCTP.Modules.DataLifecycle
             switch (source)
             {
                 case "LEDGER":
-                    n.Kind = MovementKind(type); n.Title = MovementTitle(n.Kind, type);
+                    n.Kind = LedgerMovementClassifier.Kind(type); n.Title = LedgerMovementClassifier.Title(type);
                     n.SourceName = "MES.FVN_InventoryTransaction";
-                    n.Subtitle = "SL: " + (qty.HasValue ? qty.Value.ToString("N0") : "-") + " | LOT: " + (n.LotNo ?? "-");
+                    n.Subtitle = "SL: " + (qty.HasValue ? qty.Value.ToString("N0") : "-") + " | LOT: " + (n.LotNo ?? "-")
+                        + (string.IsNullOrEmpty(S(r, "Detail")) ? string.Empty : " | " + S(r, "Detail"));
                     n.Note = "Dòng sổ cái bất biến. Số lượng luôn dương; chiều nhập/xuất suy ra từ loại giao dịch.";
                     n.SortOrder = n.Kind == TraceNodeKind.Production ? 5 : 10;
                     break;
@@ -368,6 +349,27 @@ namespace PCTP.Modules.DataLifecycle
                     n.Note = "Sự kiện vật tư trong sản xuất; số lượng lấy từ dòng sổ cái của sự kiện.";
                     n.SortOrder = 4;
                     break;
+                case "PRODUCTION":
+                    n.Kind = TraceNodeKind.Production;
+                    n.Title = string.Equals(type, "FINISHED", StringComparison.OrdinalIgnoreCase) ? "Sản xuất: LOT thành phẩm" : "Sản xuất: LOT bán thành phẩm";
+                    n.SourceName = "MES.FVN_ProductionLot";
+                    n.Subtitle = "SL đạt: " + (qty.HasValue ? qty.Value.ToString("N0") : "-") + " | " + (S(r, "Detail") ?? "-");
+                    n.Note = "LOT sản xuất được ghi nhận (MES.FVN_ProductionLot); mốc thời gian là ProducedAtUtc.";
+                    n.SortOrder = 5;
+                    break;
+                case "OPERATION":
+                {
+                    string detail = S(r, "Detail") ?? string.Empty;
+                    int cut = detail.IndexOf(" | ", StringComparison.Ordinal);
+                    n.Kind = TraceNodeKind.Production;
+                    n.Title = "Công đoạn " + (cut > 0 ? detail.Substring(0, cut) : detail)
+                              + (string.Equals(type, "OP_FINAL", StringComparison.OrdinalIgnoreCase) ? " (công đoạn cuối)" : string.Empty);
+                    n.SourceName = "MES.FVN_ProductionOperationExecution";
+                    n.Subtitle = "SL đạt: " + (qty.HasValue ? qty.Value.ToString("N0") : "-") + (cut > 0 ? " | " + detail.Substring(cut + 3) : string.Empty);
+                    n.Note = "Công đoạn hoàn thành (MES.FVN_ProductionOperationExecution); mốc thời gian là CompletedAtUtc. Bàn giao giữa công đoạn xem ở \"Timeline chi tiết\".";
+                    n.SortOrder = 6;
+                    break;
+                }
                 case "GENEALOGY":
                     n.Kind = TraceNodeKind.Component; n.Title = "Genealogy: dùng LOT linh kiện " + (S(r, "RelatedLotNo") ?? "-");
                     n.SourceName = "MES.FVN_FinishedLotGenealogy"; n.Subtitle = S(r, "Detail");

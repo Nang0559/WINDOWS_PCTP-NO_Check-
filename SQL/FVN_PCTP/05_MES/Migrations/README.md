@@ -1583,3 +1583,6 @@ Apply after 285. `MES.usp_FVN_History_Search` (ALTER, thay thân 285) gộp thê
 ### Migration 287 - History search: delivery scan carries SiteCode
 
 Apply after 286. `MES.usp_FVN_History_Search` (ALTER, giữ nguyên schema kết quả): nguồn `DELIVERY_SCAN` lấy `SiteCode` từ `MES.FVN_DeliverySession` và lọc theo `@SiteCode`. Trước đây dòng quét giao có `SiteCode = NULL` nên tra cứu theo Site trộn dữ liệu Site khác và Data hold theo Site không bao giờ khớp (OnHold luôn 0). THROW 63743-63744. Rollback: `Rollback/287_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.
+
+### Migration 288 - History search: production lots and operation executions
+Apply after 287 (`Rollback/288_ROLLBACK.sql`). `MES.usp_FVN_History_Search` (ALTER, thay thân 287) gộp thêm `PRODUCTION` (`MES.FVN_ProductionLot`, mốc `ProducedAtUtc`) và `OPERATION` (`MES.FVN_ProductionOperationExecution`, mốc `CompletedAtUtc`), cùng bộ lọc Site / mã hàng / LOT / thời gian và Data hold như các nguồn khác; dòng `LEDGER` có `Detail` = `FromLocation → ToLocation`. Thêm hai lớp chính sách `PRODUCTION_LOT`, `PRODUCTION_OPERATION` (90/730 ngày, không archive/purge) và hai chỉ mục theo thời gian (tạo chỉ mục trên bảng sản xuất: chạy ngoài giờ). Schema kết quả không đổi. Loại giao dịch sổ cái được phân loại đúng 10 giá trị của `CK_MES_InvTxn_Type` (`PROD_RECEIPT` = Sản xuất). Chưa chạy trên SQL Server.

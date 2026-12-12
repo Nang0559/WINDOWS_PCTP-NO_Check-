@@ -411,6 +411,7 @@
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartSettings.cs" />
     <Compile Include="Modules\CustomerOrderPart\CustomerOrderPartRepository.cs" />
     <Compile Include="Modules\DataLifecycle\DataLifecycleRepository.cs" />
+    <Compile Include="Modules\DataLifecycle\LedgerMovementClassifier.cs" />
     <Compile Include="Modules\DataLifecycle\FormUnifiedHistory.cs">
       <SubType>Form</SubType>
     </Compile>

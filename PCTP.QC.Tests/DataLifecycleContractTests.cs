@@ -82,4 +82,61 @@ public sealed class DataLifecycleContractTests
         int value = form.IndexOf("_max.Value = 500", StringComparison.Ordinal);
         Assert.True(limits >= 0 && value > limits);
     }
+
+    [Fact]
+    public void HistorySearchAddsProductionAndOperationSourcesWithOwnZonesAndIndexes()
+    {
+        string sql = Read("288_MES_HistorySearchProductionAndOperations.sql");
+        Assert.Contains("'PRODUCTION',pl.ProductionLotId,pl.ProducedAtUtc,pl.SiteCode", sql, StringComparison.Ordinal);
+        Assert.Contains("'OPERATION',e.OperationExecutionId,e.CompletedAtUtc,pl.SiteCode", sql, StringComparison.Ordinal);
+        Assert.Contains("pl.ProducedAtUtc>=@FromUtc AND pl.ProducedAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("e.CompletedAtUtc>=@FromUtc AND e.CompletedAtUtc<@ToUtc", sql, StringComparison.Ordinal);
+        Assert.Contains("WHEN 'PRODUCTION' THEN @HotP WHEN 'OPERATION' THEN @HotO", sql, StringComparison.Ordinal);
+        Assert.Contains("WHEN 'PRODUCTION' THEN @WarmP WHEN 'OPERATION' THEN @WarmO", sql, StringComparison.Ordinal);
+        Assert.Contains("IX_FVN_ProductionLot_ProducedAt", sql, StringComparison.Ordinal);
+        Assert.Contains("IX_FVN_OperationExecution_Completed", sql, StringComparison.Ordinal);
+        Assert.Contains("@MaxRows>5000", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("PurgeAllowed=1", sql, StringComparison.Ordinal);
+        // Các nguồn cũ không bị mất khi thay thân thủ tục.
+        foreach (string source in new[] { "'LEDGER'", "'DELIVERY_SCAN'", "'MATERIAL_EVENT'", "'GENEALOGY'" })
+            Assert.Contains(source, sql, StringComparison.Ordinal);
+        string rollback = Read("288_ROLLBACK.sql");
+        Assert.Contains("DROP INDEX IX_FVN_ProductionLot_ProducedAt", rollback, StringComparison.Ordinal);
+        // Phần khôi phục thủ tục (trước khi bỏ chỉ mục) không còn nguồn mới.
+        string restored = rollback.Substring(0, rollback.IndexOf("DROP INDEX", StringComparison.Ordinal));
+        Assert.DoesNotContain("'PRODUCTION'", restored, StringComparison.Ordinal);
+        Assert.DoesNotContain("'OPERATION'", restored, StringComparison.Ordinal);
+        Assert.Contains("'MATERIAL_EVENT'", restored, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LedgerClassifierCoversEveryMovementTypeAllowedByTheLedgerConstraint()
+    {
+        string ddl = Read("002_MES_InventoryProductionGenealogy.sql");
+        int at = ddl.IndexOf("CK_MES_InvTxn_Type CHECK(MovementType IN(", StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        int open = ddl.IndexOf('(', at + "CK_MES_InvTxn_Type CHECK(MovementType IN".Length - 1);
+        string list = ddl.Substring(open + 1, ddl.IndexOf(')', open) - open - 1);
+        string[] values = list.Split(',');
+        Assert.Equal(10, values.Length);
+        string classifier = Read("LedgerMovementClassifier.source.cs");
+        foreach (string raw in values)
+        {
+            string value = raw.Trim().Trim('\'');
+            Assert.Contains("\"" + value + "\"", classifier, StringComparison.Ordinal);
+        }
+        Assert.Contains("\"PROD_RECEIPT\", new Entry(TraceNodeKind.Production", classifier, StringComparison.Ordinal);
+        Assert.Contains("\"ADJUST_OUT\",   new Entry(TraceNodeKind.StockOut", classifier, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnifiedHistoryFormRendersProductionOperationAndUsesClassifier()
+    {
+        string form = Read("FormUnifiedHistory.source.cs");
+        Assert.Contains("LedgerMovementClassifier.Kind(type)", form, StringComparison.Ordinal);
+        Assert.Contains("case \"PRODUCTION\":", form, StringComparison.Ordinal);
+        Assert.Contains("case \"OPERATION\":", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("StartsWith(\"PRODUC\")", form, StringComparison.Ordinal);
+    }
 }
