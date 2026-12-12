@@ -7,6 +7,8 @@
 
  Sửa: patch MES.usp_FVN_CustomerOrderPartRequest_Issue bằng thay thế văn bản chính xác một lần trên OBJECT_DEFINITION
  (cùng cách 270/273, không ghi đè các patch trước): thêm kiểm tra @Quantity phải là số nguyên, THROW 63400.
+ Tiêu đề CREATE/ALTER xử lý đúng như 270 (PATINDEX có khoảng trắng, giữ nguyên phần đứng trước; chạy bằng sp_executesql).
+ Ghi sổ MES.FVN_SchemaMigration CHỈ khi procedure đã có marker, nên batch lỗi rồi GO tiếp cũng không ghi sổ sai.
  Không đổi bảng / dữ liệu. Re-runnable (có marker). Cần 270. SQL Server 2016 RTM. THROW 63400-63406.
  Rollback: Rollback/275_ROLLBACK.sql. Chưa chạy trên SQL Server; viết từ đọc code.
 */
@@ -19,30 +21,48 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='270'
 IF OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_Issue',N'P') IS NULL
  THROW 63403,N'Thiếu MES.usp_FVN_CustomerOrderPartRequest_Issue.',1;
 GO
-DECLARE @Proc sysname=N'MES.usp_FVN_CustomerOrderPartRequest_Issue';
+DECLARE @Proc nvarchar(200)=N'MES.usp_FVN_CustomerOrderPartRequest_Issue';
 DECLARE @Anchor nvarchar(max)=N'IF @RequestId<=0 OR @MaterialLotId<=0 OR @FromSlotId<=0 OR @Quantity<=0';
 DECLARE @Marker nvarchar(100)=N'THROW 63400,';
 DECLARE @Add nvarchar(max)=N'IF @Quantity<>FLOOR(@Quantity) THROW 63400,N''Số lượng xuất CORQ phải là số nguyên (chiếu slot FVN_SlotLot.Quantity là int, migration 270).'',1; ';
-DECLARE @Def nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P')),@New nvarchar(max),@n int,@p int;
+DECLARE @Ws nvarchar(10)=N'[ '+NCHAR(9)+NCHAR(13)+NCHAR(10)+N']';
+DECLARE @Def nvarchar(max),@New nvarchar(max),@n int,@AtA int,@AtC int,@Msg nvarchar(2048);
+
+SET @Def=OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P'));
+IF @Def IS NULL THROW 63404,N'Migration 275: không đọc được định nghĩa procedure xuất.',1;
 
 IF CHARINDEX(@Marker COLLATE Latin1_General_100_BIN2,@Def COLLATE Latin1_General_100_BIN2)>0
  PRINT N'Migration 275: procedure đã ở trạng thái đích, bỏ qua patch.';
 ELSE
 BEGIN
- SET @n=(LEN(@Def)-LEN(REPLACE(@Def COLLATE Latin1_General_100_BIN2,@Anchor COLLATE Latin1_General_100_BIN2,N'')))/LEN(@Anchor);
- IF @n<>1 THROW 63404,N'Migration 275: đoạn kiểm tra số lượng của procedure xuất không còn đúng 1 lần; định nghĩa đã đổi, cần xem tay.',1;
+ /* Sổ ghi 275 nhưng procedure chưa có marker (lần chạy trước lỗi): bỏ dòng ghi sai. */
+ DELETE FROM MES.FVN_SchemaMigration WHERE MigrationVersion='275';
+
+ SET @n=(DATALENGTH(@Def)-DATALENGTH(REPLACE(@Def COLLATE Latin1_General_100_BIN2,@Anchor COLLATE Latin1_General_100_BIN2,N'')))/DATALENGTH(@Anchor);
+ IF @n<>1
+ BEGIN SET @Msg=CONCAT(N'Migration 275: đoạn kiểm tra số lượng xuất hiện ',@n,N' lần (cần đúng 1); định nghĩa procedure đã đổi, cần xem tay.'); THROW 63405,@Msg,1; END;
  SET @New=REPLACE(@Def COLLATE Latin1_General_100_BIN2,@Anchor COLLATE Latin1_General_100_BIN2,@Add+@Anchor);
- SET @p=CHARINDEX(N'PROCEDURE',@New);
- IF @p=0 THROW 63405,N'Migration 275: không tìm thấy từ khóa PROCEDURE.',1;
- SET @New=N'ALTER '+SUBSTRING(@New,@p,2147483647);
- EXEC(@New);
+
+ /* OBJECT_DEFINITION trả về văn bản CREATE hoặc ALTER cuối cùng; đổi tiêu đề thành ALTER (giống migration 270). */
+ SET @AtA=PATINDEX(N'%ALTER'+@Ws+N'%PROC%',@New);
+ SET @AtC=PATINDEX(N'%CREATE'+@Ws+N'%PROC%',@New);
+ IF @AtA>0 AND (@AtC=0 OR @AtA<@AtC) SET @AtC=0;
+ ELSE IF @AtC>0 SET @New=STUFF(@New,@AtC,6,N'ALTER');
+ ELSE THROW 63405,N'Migration 275: không nhận ra đầu CREATE/ALTER của procedure xuất.',1;
+
+ EXEC sys.sp_executesql @New;
  IF CHARINDEX(@Marker COLLATE Latin1_General_100_BIN2,OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P')) COLLATE Latin1_General_100_BIN2)=0
   THROW 63406,N'Migration 275: patch không có hiệu lực.',1;
 END
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='275')
+IF CHARINDEX(N'THROW 63400,' COLLATE Latin1_General_100_BIN2,
+   OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_Issue',N'P')) COLLATE Latin1_General_100_BIN2)>0
+ AND NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='275')
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('275',N'CORQ issue requires integer quantity (matches slot projection of 270)');
 GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='275';
+SELECT CASE WHEN CHARINDEX(N'THROW 63400,' COLLATE Latin1_General_100_BIN2,
+         OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_Issue',N'P')) COLLATE Latin1_General_100_BIN2)>0
+       THEN N'PATCHED' ELSE N'NOT PATCHED' END AS IssueProcState;
 GO
