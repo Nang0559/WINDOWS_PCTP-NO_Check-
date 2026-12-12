@@ -1,0 +1,159 @@
+<#
+.SYNOPSIS
+  Runs FVN_PCTP migrations (05_MES/Migrations + 08_Security) one file at a time, in numeric order,
+  against a COPY of the database, and stops at the first error.
+
+.DESCRIPTION
+  Default is a DRY RUN: it only prints the plan (order, duplicates, gaps). Nothing touches SQL Server.
+  To execute, add -Execute AND -ConfirmTarget "<Server>/<Database>" (exactly as typed in -Server/-Database).
+
+  Every migration guards on DB_NAME() = N'FVN_PCTP', so the test copy must be a database NAMED FVN_PCTP
+  on a TEST instance (restore the backup under that name on another server, or on a scratch instance).
+  Never point this at production.
+
+  sqlcmd flags used: -b (stop + errorlevel on error), -I (QUOTED_IDENTIFIER ON), -f 65001 (UTF-8 input;
+  the files contain Vietnamese text), -i file.
+
+  Order = migration number, then letter suffix (079b, 209A, 209B), then folder (05_MES before 08_Security).
+  This order is INFERRED from file names. Read the printed plan before executing; duplicates are flagged.
+
+.EXAMPLE
+  # 1. dry run (plan only)
+  .\Run-MigrationChain.ps1 -Server TESTSQL01 -FromVersion 000
+  # 2. execute on the test copy
+  .\Run-MigrationChain.ps1 -Server TESTSQL01 -FromVersion 254 -Execute -ConfirmTarget "TESTSQL01/FVN_PCTP" -RunDiagnostics
+  # SQL authentication (password goes through the SQLCMDPASSWORD env var, not the command line)
+  .\Run-MigrationChain.ps1 -Server TESTSQL01 -SqlUser sa -SqlPassword '...' -Execute -ConfirmTarget "TESTSQL01/FVN_PCTP"
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$Server,
+    [string]$Database = 'FVN_PCTP',
+    [string]$SqlUser,
+    [string]$SqlPassword,
+    [ValidatePattern('^\d{3}$')][string]$FromVersion = '000',
+    [ValidatePattern('^\d{3}$')][string]$ToVersion = '999',
+    [switch]$Execute,
+    [string]$ConfirmTarget,
+    [switch]$RunDiagnostics,
+    # Files that are manual worksheets, not migrations. 142_ProfileMapping_Worksheet.sql is an explicit
+    # initial-configuration worksheet (see its header) and must not run automatically.
+    [string[]]$Exclude = @('142_ProfileMapping_Worksheet.sql'),
+    [string]$LogDir = (Join-Path $PSScriptRoot 'logs')
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$folders = @('05_MES\Migrations', '08_Security')
+
+# ---------- collect and order ----------
+$items = @()
+foreach ($rank in 0..($folders.Count - 1)) {
+    $dir = Join-Path $root $folders[$rank]
+    if (-not (Test-Path $dir)) { continue }
+    Get-ChildItem -Path $dir -Filter '*.sql' -File | ForEach-Object {
+        if ($_.Name -match '^(\d{3})([A-Za-z]?)[_ ]') {
+            $items += [pscustomobject]@{
+                Number = [int]$Matches[1]
+                Key    = $Matches[1]
+                Suffix = $Matches[2].ToUpperInvariant()
+                Rank   = $rank
+                Folder = $folders[$rank]
+                Name   = $_.Name
+                Path   = $_.FullName
+            }
+        }
+    }
+}
+$from = [int]$FromVersion; $to = [int]$ToVersion
+$plan = @($items | Where-Object { $_.Number -ge $from -and $_.Number -le $to -and ($Exclude -notcontains $_.Name) } |
+          Sort-Object Number, Suffix, Rank, Name)
+if ($plan.Count -eq 0) { throw "No migration files found between $FromVersion and $ToVersion under $root." }
+
+Write-Host ("Plan: {0} files, {1} .. {2}" -f $plan.Count, $plan[0].Name, $plan[-1].Name)
+
+if ($Exclude.Count -gt 0) { Write-Host ("Excluded (manual worksheets): {0}" -f ($Exclude -join ', ')) }
+$dups = @($plan | Group-Object Key, Suffix | Where-Object { $_.Count -gt 1 })
+foreach ($g in $dups) {
+    Write-Warning ("Duplicate number {0}: {1}. If both register the same MigrationVersion, the second file may return early and be skipped; the run flags files that add no ledger row." -f ($g.Group[0].Key + $g.Group[0].Suffix), (($g.Group | ForEach-Object { "$($_.Folder)\$($_.Name)" }) -join ' | '))
+}
+$present = @{}; foreach ($p in $plan) { $present[$p.Number] = $true }
+$gaps = @(); for ($n = $plan[0].Number; $n -le $plan[-1].Number; $n++) { if (-not $present.ContainsKey($n)) { $gaps += ('{0:D3}' -f $n) } }
+if ($gaps.Count -gt 0) { Write-Host ("Missing numbers in range (not an error by itself): {0}" -f ($gaps -join ', ')) }
+
+if (-not $Execute) {
+    $plan | ForEach-Object { '{0,-4} {1,-22} {2}' -f ($_.Key + $_.Suffix), $_.Folder, $_.Name } | Out-Host
+    Write-Host "`nDRY RUN only. Nothing was executed. Re-run with -Execute -ConfirmTarget `"$Server/$Database`" on a TEST copy."
+    return
+}
+
+# ---------- safety gates ----------
+if ($ConfirmTarget -ne "$Server/$Database") {
+    throw "Refusing to run: -ConfirmTarget must equal exactly `"$Server/$Database`"."
+}
+if (-not (Get-Command sqlcmd -ErrorAction SilentlyContinue)) { throw 'sqlcmd not found in PATH (install SQL Server command line utilities).' }
+
+$auth = @()
+if ($SqlUser) { $auth = @('-U', $SqlUser); $env:SQLCMDPASSWORD = $SqlPassword } else { $auth = @('-E') }
+$base = @('-S', $Server, '-d', $Database) + $auth + @('-b', '-I', '-f', '65001')
+
+function Invoke-Sql([string]$Query) {
+    $out = & sqlcmd @base -h -1 -W -Q "SET NOCOUNT ON; $Query" 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "sqlcmd failed: $($out -join ' ')" }
+    return ($out | Out-String).Trim()
+}
+
+$dbName = Invoke-Sql 'SELECT DB_NAME();'
+if ($dbName -ne $Database) { throw "Connected to '$dbName', expected '$Database'." }
+Write-Host ("Connected: {0} / {1}" -f $Server, $dbName)
+
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+$log = Join-Path $LogDir ("migration-chain-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+Write-Host "Log: $log"
+
+# ---------- run ----------
+$notRecorded = @()
+$i = 0
+foreach ($m in $plan) {
+    $i++
+    Write-Host ("[{0}/{1}] {2}\{3}" -f $i, $plan.Count, $m.Folder, $m.Name) -NoNewline
+    $before = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration ELSE SELECT 0;")
+    $out = & sqlcmd @base -i $m.Path 2>&1
+    $code = $LASTEXITCODE
+    $text = ($out | Out-String)
+    Add-Content -Path $log -Value ("===== {0}\{1} (exit {2}) =====`r`n{3}" -f $m.Folder, $m.Name, $code, $text) -Encoding UTF8
+    $sqlError = [regex]::IsMatch($text, 'Msg \d+, Level (1[1-9]|2\d), State')
+    if ($code -ne 0 -or $sqlError) {
+        Write-Host '  FAILED' -ForegroundColor Red
+        Write-Host ($text.Trim().Split("`n") | Select-Object -Last 25 | Out-String)
+        Write-Host "Stopped at $($m.Name). Full output: $log" -ForegroundColor Red
+        Write-Host "Fix, then resume with -FromVersion $($m.Key) (migrations are guarded to be re-runnable by ledger version)."
+        exit 1
+    }
+    $after = [int](Invoke-Sql "IF OBJECT_ID(N'MES.FVN_SchemaMigration') IS NOT NULL SELECT COUNT(*) FROM MES.FVN_SchemaMigration ELSE SELECT 0;")
+    if ($after -gt $before) { Write-Host '  ok (+ledger row)' -ForegroundColor Green }
+    else { Write-Host '  ok, but added NO ledger row' -ForegroundColor Yellow; $notRecorded += $m.Name }
+}
+
+Write-Host "`nDone: $($plan.Count) files, no SQL error."
+if ($notRecorded.Count -gt 0) {
+    Write-Host "Files that added no ledger row (already applied, returned early on a version collision such as 037/038/039/089/218, or do not register themselves; check each):" -ForegroundColor Yellow
+    $notRecorded | ForEach-Object { "  $_" }
+}
+Write-Host "`nLast ledger rows:"
+Invoke-Sql "SELECT TOP 15 MigrationVersion, AppliedAtUtc FROM MES.FVN_SchemaMigration ORDER BY AppliedAtUtc DESC, MigrationVersion DESC;" | Out-Host
+
+if ($RunDiagnostics) {
+    $diag = Join-Path $root '05_MES\Diagnostics\CorqDeliveryReadiness.sql'
+    if (Test-Path $diag) {
+        Write-Host "`n--- CorqDeliveryReadiness.sql (read-only diagnostic) ---"
+        & sqlcmd @base -i $diag 2>&1 | Out-Host
+    } else { Write-Warning "Diagnostic not found: $diag" }
+}
+
+Write-Host @"
+
+Next (manual, on the same copy): upload an order -> issue from 20-PART -> FG receive -> delivery.
+Check explicitly: (1) same-slot MOVE BLOCKED -> AVAILABLE is accepted by the ledger (migration 268),
+(2) partial receive, (3) confirm twice, (4) two users at once, (5) delivery scan of a PART-origin LOT.
+"@
