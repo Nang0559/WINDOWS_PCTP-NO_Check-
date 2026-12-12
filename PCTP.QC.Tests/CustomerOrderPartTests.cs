@@ -262,3 +262,36 @@ public sealed class CustomerOrderPartMigration269ContractTests
         Assert.Contains("MES.vw_FVN_CustomerOrderPartReceiveWorklist", repo);
     }
 }
+
+public sealed class CustomerOrderPartImportHoldContractTests
+{
+    private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+    // The patch texts sit inside N'' literals, so quotes are doubled in the file.
+    private static string Sql => Read("273_MES_CustomerOrderPartImportHold.sql").Replace("''", "'");
+
+    [Fact] public void UnresolvableOrderLinesHoldTheOpenRequestInsteadOfCancellingIt()
+    {
+        Assert.Contains("w.ResultCode IN('NO_RULE','CODE_NOT_FOUND','MULTIPLE_STOCK_PART','QTY_CONVERSION','INVALID_ROW','FG_DIRECT')", Sql);
+        Assert.Contains("WHERE q.Status IN('REQUESTED','PARTIAL')", Sql);
+        Assert.DoesNotContain("SET Status='CANCELLED'", Sql);
+    }
+
+    [Fact] public void HoldIsReleasedWhenTheOrderLineIsValidAgain()
+    {
+        Assert.Contains("SET ImportHoldCode=NULL,ImportHoldMessage=NULL,ImportHoldAtUtc=NULL", Sql);
+        Assert.Contains("w.ResultCode IN('UNCHANGED','UPDATED','CHANGE_BLOCKED')", Sql);
+    }
+
+    [Fact] public void IssueIsRefusedWhileHeldButIdempotentReplayStillWorks()
+    {
+        Assert.Contains("THROW 62730,@HoldMsg,1", Sql);
+        Assert.Contains("SELECT @LotNo=LotNo,@FifoAt=FifoAtUtc", Sql);   // the check is inserted before the LOT lookup, after the replay branch
+    }
+
+    [Fact] public void ImportPatchIsAllOrNothingAndTheQueueShowsTheHold()
+    {
+        Assert.Contains("THROW 62732", Sql);
+        Assert.Contains("q.ImportHoldCode,q.ImportHoldMessage,", Sql);
+        Assert.Contains("ImportHoldCode", Read("FormCustomerOrderPartQueue.source.txt"));
+    }
+}

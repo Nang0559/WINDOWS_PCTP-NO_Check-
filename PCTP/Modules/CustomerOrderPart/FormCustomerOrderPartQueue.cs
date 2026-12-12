@@ -54,7 +54,9 @@ namespace PCTP.Modules.CustomerOrderPart
             {
                 if (e.RowHandle < 0) return;
                 object dead = _viewQueue.GetRowCellValue(e.RowHandle, "IfsDeadCount");
-                if (dead != null && dead != DBNull.Value && Convert.ToInt32(dead) > 0) e.Appearance.BackColor = Color.FromArgb(255, 220, 220);
+                if (dead != null && dead != DBNull.Value && Convert.ToInt32(dead) > 0) { e.Appearance.BackColor = Color.FromArgb(255, 220, 220); return; }
+                object hold = _viewQueue.GetRowCellValue(e.RowHandle, "ImportHoldCode");
+                if (hold != null && hold != DBNull.Value) e.Appearance.BackColor = Color.FromArgb(255, 232, 176);   // bị giữ: dòng đơn không còn hợp lệ
             };
 
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(6) };
@@ -94,6 +96,7 @@ namespace PCTP.Modules.CustomerOrderPart
                 Cap(_viewQueue, "IssuedQty", "Đã xuất"); Cap(_viewQueue, "RemainingQty", "Còn lại"); Cap(_viewQueue, "Status", "Trạng thái");
                 Cap(_viewQueue, "DestinationSlotId", "SlotId FG"); Cap(_viewQueue, "IfsOpenCount", "IFS chờ"); Cap(_viewQueue, "IfsDeadCount", "IFS lỗi (DEAD)");
                 Cap(_viewQueue, "IfsAckCount", "IFS đã nhận"); Cap(_viewQueue, "CreatedAtUtc", "Tạo lúc (UTC)"); Cap(_viewQueue, "LastIssuedAtUtc", "Xuất gần nhất");
+                Cap(_viewQueue, "ImportHoldCode", "BỊ GIỮ (mã lỗi)"); Cap(_viewQueue, "ImportHoldMessage", "Lý do giữ");
                 _viewQueue.BestFitColumns();
 
                 DataTable r = _svc.ListReconciliation(_site);

@@ -85,6 +85,8 @@
     <Compile Include="../PCTP/Modules/CustomerOrderPart/Ifs/IfsHttpMoveClient.cs" Link="IfsHttpMoveClient.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" Link="267_MES_CustomerOrderPartScreensAndDeliveryLink.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/268_MES_CustomerOrderPartFgReceiveConfirmation.sql" Link="268_MES_CustomerOrderPartFgReceiveConfirmation.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/273_MES_CustomerOrderPartImportHold.sql" Link="273_MES_CustomerOrderPartImportHold.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartQueue.cs" Link="FormCustomerOrderPartQueue.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/269_MES_CustomerOrderPartFgReturnAndReopen.sql" Link="269_MES_CustomerOrderPartFgReturnAndReopen.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/CustomerOrderPart/FormCustomerOrderPartReceive.cs" Link="FormCustomerOrderPartReceive.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartService.cs" Link="CustomerOrderPartService.source.txt" CopyToOutputDirectory="PreserveNewest" />
