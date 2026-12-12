@@ -558,8 +558,8 @@ CROSS APPLY
     SELECT N'SALES_PART', N'IFSAPP.SALES_PART', N'IFS.FVN_SalesPart',
            l.SalesPartRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPart)
     UNION ALL
-    SELECT N'SALES_PART_CROSS_REF', N'IFSAPP.SALES_PART_CROSS_REFERENCE', N'IFS.FVN_SalesPartCrossReference',
-           l.SalesPartCrossRefRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPartCrossReference)
+    SELECT N'SALES_PART_CROSS_REF', N'IFSAPP.SALES_PART_CROSS_REFERENCE', N'IFS.FVN_SalesPartCrossReferenceAlias',
+           l.SalesPartCrossRefRows, (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPartCrossReferenceAlias)
 ) v
 OUTER APPLY
 (
@@ -604,8 +604,8 @@ FROM
            (SELECT COUNT_BIG(*) FROM IFS.FVN_Customer)
     UNION ALL SELECT N'SALES_PART', N'IFSAPP.SALES_PART', N'IFS.FVN_SalesPart',
            (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPart)
-    UNION ALL SELECT N'SALES_PART_CROSS_REF', N'IFSAPP.SALES_PART_CROSS_REFERENCE', N'IFS.FVN_SalesPartCrossReference',
-           (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPartCrossReference)
+    UNION ALL SELECT N'SALES_PART_CROSS_REF', N'IFSAPP.SALES_PART_CROSS_REFERENCE', N'IFS.FVN_SalesPartCrossReferenceAlias',
+           (SELECT COUNT_BIG(*) FROM IFS.FVN_SalesPartCrossReferenceAlias)
 ) v
 WHERE NOT EXISTS (SELECT 1 FROM IFS.FVN_SyncBatch);";
                 using (var connection = new SqlConnection(TargetConnectionString))

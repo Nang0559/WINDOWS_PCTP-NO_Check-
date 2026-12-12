@@ -253,6 +253,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                     // chuyển APPLIED: nếu lỗi, batch được đánh dấu FAILED và các entity khác chưa được apply.
                     if (counts.ContainsKey("SITE") || counts.ContainsKey("WORK_CENTER"))
                     {
+                        currentEntity = counts.ContainsKey("SITE") ? "SITE" : "WORK_CENTER";
                         using (var command = new SqlCommand("IFS.usp_ApplySiteWorkCenterBatch", connection))
                         {
                             command.CommandType = CommandType.StoredProcedure;
@@ -265,6 +266,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                     // Customer có proc apply riêng (migration 089), độc lập IFS.usp_ApplySyncBatch.
                     if (counts.ContainsKey("CUSTOMER"))
                     {
+                        currentEntity = "CUSTOMER";
                         using (var command = new SqlCommand("IFS.usp_ApplyCustomerBatch", connection))
                         {
                             command.CommandType = CommandType.StoredProcedure;
@@ -274,6 +276,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         }
                     }
 
+                    currentEntity = "APPLY_SYNC_BATCH";
                     using (var command = new SqlCommand("IFS.usp_ApplySyncBatch", connection))
                     {
                         command.CommandType = CommandType.StoredProcedure;
@@ -281,6 +284,7 @@ WHERE SyncBatchId=@SyncBatchId AND Status='RUNNING';", connection))
                         command.Parameters.AddWithValue("@SyncBatchId", batchId);
                         command.ExecuteNonQuery();
                     }
+                    currentEntity = null;
 
                     // Production Line by Part (migration 173) có proc apply riêng, không phụ thuộc FK nào; chạy SAU usp_ApplySyncBatch
                     // (batch đã APPLIED) nên nếu lỗi phải đánh dấu lại FAILED (xem catch).

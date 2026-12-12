@@ -80,5 +80,16 @@ namespace PCTP.QC.Tests
             Assert.DoesNotContain("warnings.Add(", service);
             Assert.Contains("conflicts.Add(", service);
         }
+
+        [Fact]
+        public void Migration278_RetargetsCustomerCodeConsumersToAliasTable()
+        {
+            string sql = Read("278_IfsCrossRefAliasConsumers.sql");
+            foreach (string module in new[] { "usp_FVN_DeliveryLot_Resolve", "usp_FVN_ProductionOutput_CustomerCandidates",
+                "usp_FVN_ProductionOutputDistribution_Save", "vw_FVN_DeliveryPartKeyCheck", "vw_FVN_PartCodeTriple",
+                "vw_FVN_SalesPartCustomerCodes" })
+                Assert.Contains(module, sql);
+            Assert.Contains("VALUES ('278'", sql);
+        }
     }
 }

@@ -576,6 +576,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/277_MES_IFS_SalesPartCrossRefAliases.sql" Link="277_IfsSalesPartCrossRefAliases.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/278_MES_IFS_CrossRefAliasRemainingConsumers.sql" Link="278_IfsCrossRefAliasConsumers.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Infrastructure/Sql/QcSqlOverride.cs" Link="Sut/QcSqlOverride.cs" />
     <Compile Include="../PCTP/Shared/Helpers/QRCodeParser.cs" Link="Sut/QRCodeParser.cs" />
     <Compile Include="../PCTP/Shared/Helpers/DateText.cs" Link="Sut/DateText.cs" />
