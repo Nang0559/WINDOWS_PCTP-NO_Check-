@@ -280,7 +280,7 @@ FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='dbo' GROUP BY TABLE_NAME;", 
                 return;
             }
             using (var form = new FRM_QuanLyDonUpload(_sql, cfg.Delivery.OrderTable,
-                "Quản lý đơn hàng — " + cfg.DisplayName))
+                "Quản lý đơn hàng — " + cfg.DisplayName, cfg.CustomerNo))
                 form.ShowDialog(this);
         }
     }

@@ -1,4 +1,5 @@
 using PCTP.Modules.GiaoHangKhach.Configuration;
+using PCTP.Modules.NhapKho.ComponentReceiving;
 using System;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
@@ -31,7 +32,22 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
             ParsedLabel label;
             string error;
-            if (!spec.TryParse(text, out label, out error)) { result.Error = error; return result; }
+            if (!spec.TryParse(text, out label, out error))
+            {
+                // Tem linh kiện (FVN1|LOT|Tem) chỉ có LOT và số tem, không có mã hàng / số lượng nên không thể là tem FCC.
+                // Báo đúng nguyên nhân thay vì "không khớp định dạng nào" để người quét không đoán mò.
+                string componentLot; int componentTem; string ignored;
+                if (text.StartsWith(ComponentLabelQr.Prefix, StringComparison.OrdinalIgnoreCase)
+                    && ComponentLabelQr.TryParse(text, true, out componentLot, out componentTem, out ignored))
+                {
+                    result.Error = "Đây là tem linh kiện (LOT " + componentLot + (componentTem > 0 ? ", tem " + componentTem : "")
+                        + "), không phải tem FCC hoặc tem khách hàng nên không dùng để quét giao hàng.\n"
+                        + "Hãy quét tem FCC / tem khách theo định dạng khách hàng đã khai báo; hàng nhận từ 20-PART theo đơn có thể giao bằng \"Cập nhật kho\" theo LOT.";
+                    return result;
+                }
+                result.Error = error;
+                return result;
+            }
             result.FormatName = label.FormatName;
             if (label.IsRole(LabelRole.Fcc)) result.Kind = DeliveryScanKind.Fcc;
             else if (label.IsRole(LabelRole.Customer)) result.Kind = DeliveryScanKind.Customer;

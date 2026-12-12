@@ -114,4 +114,40 @@ public sealed class DeliveryScanRouterTests
         Assert.DoesNotContain("INSERT INTO TMPLOTGHEP", repo);
         Assert.DoesNotContain("\"Usp_gheplotPrint\"", repo);
     }
+
+    [Fact]
+    public void Classify_ComponentLabel_IsUnknown_WithSpecificMessage()
+    {
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(Spec(), "FVN1|261207A0021A02E3|2");
+
+        Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
+        Assert.Contains("tem linh kiện", r.Error);
+        Assert.Contains("261207A0021A02E3", r.Error);
+        Assert.Contains("tem 2", r.Error);
+    }
+
+    [Fact]
+    public void Classify_ComponentLabelWithoutTemNo_StillExplainsLot()
+    {
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(Spec(), "FVN1|261207A0021A02E3");
+
+        Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
+        Assert.Contains("261207A0021A02E3", r.Error);
+        Assert.DoesNotContain("tem 0", r.Error);
+    }
+
+    [Fact]
+    public void Classify_MalformedFvn1Label_KeepsGenericParseError()
+    {
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(Spec(), "FVN1|A|B|C");
+
+        Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
+        Assert.DoesNotContain("tem linh kiện", r.Error);
+    }
+
+    [Fact]
+    public void Classify_RealFccLabel_IsNotAffectedByComponentLabelHandling()
+    {
+        Assert.Equal(DeliveryScanKind.Fcc, DeliveryScanRouter.Classify(Spec(), FccLabel).Kind);
+    }
 }

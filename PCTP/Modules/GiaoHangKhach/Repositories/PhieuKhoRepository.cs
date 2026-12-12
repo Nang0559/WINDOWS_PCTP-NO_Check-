@@ -80,6 +80,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             // and would prevent valid QR rows from being exported when another row violates FIFO.
             DataTable stok;
             bool coAnhHuongA0 = false;
+            bool daDanhDauDon = false;   // có dòng đơn vừa chuyển IsDelivered → đối soát yêu cầu CORQ sau commit
             Uow.Begin();
             try
             {
@@ -151,8 +152,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         if (string.IsNullOrEmpty(maHang)) continue;
 
                         OrderLineKey key = BuildOrderLineKeyFromTmp(tmpRow, maHang);
-                        if (key != null)
-                            DanhDauDaGiao(key, _cfg);
+                        if (key != null && DanhDauDaGiao(key, _cfg) > 0)
+                            daDanhDauDon = true;
                     }
                 }
                 Uow.Commit();
@@ -163,6 +164,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 throw;
             }
 
+            if (daDanhDauDon) NotifyPartRequestsAfterDelivery();
             if (coAnhHuongA0) StockChangedNotifier.RaiseStockChanged();
             return stok.Rows.Count;
         }
@@ -399,6 +401,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             var bulkService = CreateBulkService();
             bool coAnhHuongA0 = false;
+            bool daDanhDauDon = false;
             var lotsDaXuatThanhCong = new List<string>();
 
             Uow.Begin();
@@ -529,8 +532,8 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                         $"SELECT ISNULL(PO_NO,'') AS PO_NO, NGAYGIAO, ISNULL(GIOGIAO,'') AS GIOGIAO FROM [{tmpTable}] WHERE STT = @stt",
                         new SqlParameter("@stt", SqlDbType.Int) { Value = stt });
                     OrderLineKey key = BuildOrderLineKeyFromTmp(tmpRow, maHang, gioGiao);
-                    if (key != null)
-                        DanhDauDaGiao(key, _cfg);
+                    if (key != null && DanhDauDaGiao(key, _cfg) > 0)
+                        daDanhDauDon = true;
                 }
 
                 Uow.Commit();
@@ -541,6 +544,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
                 throw;
             }
 
+            if (daDanhDauDon) NotifyPartRequestsAfterDelivery();
             if (coAnhHuongA0) StockChangedNotifier.RaiseStockChanged();
             return true;
         }
@@ -629,6 +633,21 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
             }
         }
         #endregion
+
+        /// <summary>
+        /// Sau khi giao hàng commit: dòng đơn vừa chuyển IsDelivered thì yêu cầu CORQ của dòng đó phải được đối soát
+        /// (import hủy request chưa xuất, không đụng request đã xuất). Chạy nền, gộp lần chạy, không ném lỗi.
+        /// </summary>
+        private void NotifyPartRequestsAfterDelivery()
+        {
+            try
+            {
+                if (_cfg == null || _cfg.Delivery == null || string.IsNullOrWhiteSpace(_cfg.Delivery.OrderTable)) return;
+                PCTP.Modules.GiaoHangKhach.Services.CustomerOrderPartReconciler.RequestBackground(
+                    _site.SiteCode, _cfg.CustomerNo, _cfg.Delivery.OrderTable);
+            }
+            catch { /* đối soát CORQ không được làm hỏng giao hàng đã commit */ }
+        }
 
         #region DanhDauDaGiao
         /// <summary>

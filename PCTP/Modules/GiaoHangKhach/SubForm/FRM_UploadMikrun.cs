@@ -458,7 +458,7 @@ VALUES(@o,@p,@pn,@d,@s,@q,@g,@c);", cn, tx))
             AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             try
             {
-                using (var frm = new FRM_QuanLyDonUpload(_sql, _targetTable, $"Đơn đã upload — {_targetTable}"))
+                using (var frm = new FRM_QuanLyDonUpload(_sql, _targetTable, $"Đơn đã upload — {_targetTable}", _cfg.CustomerNo))
                     frm.ShowDialog(this);
             }
             catch (Exception ex) { ShowErr($"Lỗi mở danh sách đơn: {ex.Message}"); }

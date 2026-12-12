@@ -458,6 +458,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryLabelPairComparer.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanGridEnricher.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanRouter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\CustomerOrderPartReconciler.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionLineResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRTableResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\HangThieuCaNgayService.cs" />
