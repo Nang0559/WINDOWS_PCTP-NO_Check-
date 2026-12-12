@@ -679,7 +679,7 @@ VALUES (@SyncMode, @SelectedEntities, 'RUNNING', SYSUTCDATETIME(), @InitiatedBy)
             string engChgLevel = ReadString(reader, "ENG_CHG_LEVEL");
             string bomTypeDb = ReadString(reader, "BOM_TYPE_DB");
             string alternativeNo = ReadString(reader, "ALTERNATIVE_NO");
-            // Cross Reference: khóa là (CONTRACT, CUSTOMER_NO, CATALOG_NO); CUSTOMER_NO được lưu ở cột AlternativeNo của staging.
+            // Cross Reference: CustomerNo lưu ở AlternativeNo; alias identity bổ sung CUSTOMER_PART_NO trong khóa staging.
             if (entityName == "SALES_PART_CROSS_REF")
             {
                 alternativeNo = ReadString(reader, "CUSTOMER_NO");

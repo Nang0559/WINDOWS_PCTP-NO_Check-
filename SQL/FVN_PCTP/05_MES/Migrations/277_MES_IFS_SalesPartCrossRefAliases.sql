@@ -44,7 +44,9 @@ BEGIN TRY
             SourcePayloadJson  nvarchar(max) NULL,
             LastSeenBatchId    bigint NULL,
             SyncedAtUtc        datetime2(3) NOT NULL CONSTRAINT DF_IFS_FVN_SPCRAlias_Synced DEFAULT (SYSUTCDATETIME()),
-            CONSTRAINT PK_IFS_FVN_SPCRAlias PRIMARY KEY (SiteCode, CustomerNo, CatalogNo, CustomerPartNo)
+            CONSTRAINT PK_IFS_FVN_SPCRAlias PRIMARY KEY (SiteCode, CustomerNo, CatalogNo, CustomerPartNo),
+            CONSTRAINT FK_IFS_SPCRAlias_Parent FOREIGN KEY (SiteCode, CustomerNo, CatalogNo)
+                REFERENCES IFS.FVN_SalesPartCrossReference (SiteCode, CustomerNo, CatalogNo)
         );
     END;
 
@@ -168,7 +170,7 @@ BEGIN TRY
                        CASE WHEN COUNT(*) = 1 THEN MAX(COALESCE(JSON_VALUE(s.PayloadJson, ''$.DESCRIPTION''), JSON_VALUE(s.PayloadJson, ''$.CATALOG_DESC''))) ELSE NULL END AS Description,
                        CASE WHEN COUNT(*) = 1 THEN MAX(s.SourceRowKey) ELSE NULL END AS SourceRowKey,
                        CASE WHEN COUNT(*) = 1 THEN MAX(s.SourceObjVersion) ELSE NULL END AS SourceObjVersion,
-                       CASE WHEN COUNT(*) = 1 THEN MAX(s.SourceHash) ELSE NULL END AS SourceHash,
+                       CASE WHEN COUNT(*) = 1 THEN CONVERT(varbinary(32), MAX(CONVERT(varchar(64), s.SourceHash, 2)), 2) ELSE NULL END AS SourceHash,
                        CASE WHEN COUNT(*) = 1 THEN MAX(s.PayloadJson) ELSE NULL END AS SourcePayloadJson
                 FROM IFS.FVN_SyncStageRow AS s
                 WHERE s.SyncBatchId = @SyncBatchId AND s.EntityName = ''SALES_PART_CROSS_REF''
