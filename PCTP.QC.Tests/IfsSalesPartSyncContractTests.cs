@@ -49,6 +49,8 @@ namespace PCTP.QC.Tests
             int end = sql.IndexOf("GO", start, StringComparison.Ordinal);
             Assert.True(start >= 0 && end > start);
             string fn = sql.Substring(start, end - start);
+            // Ignore explanatory comments; the migration documents "never TOP 1" in prose.
+            fn = Regex.Replace(fn, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline);
             Assert.DoesNotContain("TOP (1)", fn);
             Assert.DoesNotContain("TOP 1", fn);
             foreach (string status in new[] { "UNIQUE", "AMBIGUOUS", "NOT_FOUND" })
