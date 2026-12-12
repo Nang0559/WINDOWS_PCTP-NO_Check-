@@ -118,7 +118,6 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuChuyenHangNoiBo", "Chuyển nội bộ", "Sang vị trí nội bộ"),
                         new FlowStage("menuThuHoiHangNoiBo", "Thu hồi về kho", "Từ vị trí nội bộ")),
                     new FlowLane("Xử lý LOT & hàng lỗi",
-                        new FlowStage("menuTachLot", "Tách LOT", "In tem Ghép LOT"),
                         new FlowStage("menuGhepLotThuCong", "Ghép LOT", "Ghép thủ công"),
                         new FlowStage("trahangngPD", "Phiếu chờ xử lý", "Tiếp nhận hàng lỗi"),
                         new FlowStage("trahangndHVN", "Quản lý tiến trình", "QC → rework → nhập lại / loại bỏ")),

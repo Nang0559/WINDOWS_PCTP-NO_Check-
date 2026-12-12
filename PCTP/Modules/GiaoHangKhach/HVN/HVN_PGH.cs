@@ -280,7 +280,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
                 return form.ShowDialog(this);
         }
         public void ShowKiemTraMaNG(string maHang) => _phieuDialogControl.ShowKiemTraMaNG(maHang);
-        public void ShowTachLot() => _phieuDialogControl.ShowTachLot();
         public void ShowLoiCapNhapKho(DataTable errors) => _phieuDialogControl.ShowLoiCapNhapKho(errors, () => Enabled = false);
         public int? ShowSuaSoLuongTem(int sttBan, string lotFcc, int slFcc, int slHvn) { _sttSuaSl = sttBan; LOTFCCVN.Text = lotFcc; TXT_FCCTU.Text = slFcc.ToString(); TXT_HVNTU.Text = slHvn.ToString(); TXT_HVNTHANH.Text = ""; return null; }
         private int _sttSuaSl = 0;
@@ -294,7 +293,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         public event EventHandler CapNhapKhoClicked = delegate { };
         public event EventHandler InPhieuClicked = delegate { };
         public event EventHandler InGhepLotClicked = delegate { };
-        public event EventHandler InTachLotClicked = delegate { };
         public event EventHandler InPhieuClicked2 = delegate { };
         public event EventHandler DocQRCodeClicked = delegate { };
         public event EventHandler KiemTraGhepLotClicked = delegate { };

@@ -110,32 +110,6 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
-    public void YmvnDeliveryForm_NeverSearchesOrDeductsStockWithTheCustomerCode()
-    {
-        string form = Read("src/GIAOHANGYMN.cs");
-        Assert.DoesNotMatch(@"vFVN_STOCKTP[^;\n]*part = '"" \+ (PartNo|Mahang) \+ ""'", form);
-        Assert.Contains("StockPart = StockPartOf(PartNo);", form);
-        Assert.Contains("if (!KiemTraMaNhaMay(T_B)) return;", form);
-        Assert.Contains("private const string YmvnCustomerNo = \"100002\";", form);
-        // the customer code is still what the order grid shows (MH)
-        Assert.Contains("row[\"MH\"] = PartNo;", form);
-        // the stop happens before any stock write of the allocation
-        Assert.True(form.IndexOf("if (!KiemTraMaNhaMay(T_B)) return;", StringComparison.Ordinal)
-                    < form.IndexOf("CAPNHAPTMP(\"%\", 0, StockPartsOfOrder(T_B));", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void YmvnDeliveryForm_TempStockAndPackStandard_AreKeyedByFactoryPart_NotByTheLegacyBravoTable()
-    {
-        string form = Read("src/GIAOHANGYMN.cs");
-        Assert.DoesNotContain("B20ItemQuyCach", form);
-        Assert.DoesNotContain("vFVN_PCTP_ItemCatalog where Code= '\" + PartNo", form);
-        Assert.Contains("Code= '\" + StockPart + \"'", form);
-        Assert.Contains("private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)", form);
-        Assert.DoesNotContain("CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET);", form);
-    }
-
-    [Fact]
     public void FifoValidationAndShortageByDay_ResolveTheCustomerCodeBeforeReadingStockOrFifoConfig()
     {
         string fifo = Read("PhieuCurrentQrFifoValidationRepository.source.cs");
@@ -404,12 +378,6 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("new DeliveryStockResolverFifo().Load(site, allFactoryParts)", tableOrder);
         Assert.Contains("NGUYENNHAN", tableOrder);
         Assert.Contains("allCandidates.Where(x => !x.IsUsable)", tableOrder);
-
-        string ymvn = Read("src/GIAOHANGYMN.cs");
-        Assert.Contains("_stockParts.ResolveCandidates", ymvn);
-        Assert.Contains("mappingWarning", ymvn);
-        Assert.Contains("reason ?? string.Empty", ymvn);
-        Assert.Contains("NguyenNhanThieu", Read("GIAOHANGYMN.Designer.source.cs"));
     }
 
     [Fact]

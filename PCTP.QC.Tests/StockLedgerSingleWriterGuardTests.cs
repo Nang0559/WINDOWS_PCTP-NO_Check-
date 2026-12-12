@@ -63,17 +63,5 @@ namespace PCTP.QC.Tests
             Assert.Contains("\"HCG|\"", body);
             Assert.Contains("SlotIdNguon", body);
         }
-
-        [Fact]
-        public void Ymvn_temp_stock_update_is_parameterised_and_reads_ledger_backed_availability()
-        {
-            string form = Read("PCTP", "Modules", "GiaoHangKhach", "YMVN", "GIAOHANGYMN.cs");
-            string body = Method(form, "private void CAPNHAPTMP(", "#endregion");
-            Assert.DoesNotContain("lot like '\" + LOT", body);
-            Assert.DoesNotContain("\"update dbo.FVN_STOCKTP", body);
-            Assert.Contains("@lot", body);
-            Assert.Contains("ps.ToArray()", body);
-            Assert.Contains("MES.vw_FVN_FgLotRegister", body);   // còn hàng = sổ cái, không phải cột SLCONLAI của bảng
-        }
     }
 }

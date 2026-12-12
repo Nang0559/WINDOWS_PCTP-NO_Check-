@@ -36,24 +36,6 @@ public sealed class DeliveryRemainingPartsContractTests
     }
 
     [Fact]
-    public void YmvnForm_NoHardCodedCustomerParts_AndVariantsAreChosenByTheUser()
-    {
-        string form = Read("src/GIAOHANGYMN.cs");
-        Assert.DoesNotContain("\"2ND-E6300-00-00-80\"", form);
-        Assert.DoesNotContain("\"1FP-E6611-11-00-80\"", form);
-
-        Assert.Contains("_variantChoice.Clear();", form);                              // mỗi lần tải đơn chọn lại
-        Assert.Contains("_variantChoice.TryGetValue(customerPartNo.Trim()", form);     // StockPartOf dùng biến thể đã chọn
-        Assert.Contains("private string ChonBienThe(", form);
-        Assert.Contains("Where(c => c.IsUsable)", form);                                // chỉ biến thể hợp lệ (CROSS_REF, quy đổi NONE) được đưa ra chọn
-        Assert.Contains("if (picked == null) continue;", form);                         // không chọn = vẫn dừng, không đoán
-
-        // the user's choice is applied before any allocation
-        Assert.True(form.IndexOf("_variantChoice[p.CustomerPartNo] = picked;", StringComparison.Ordinal)
-                    < form.IndexOf("if (problems.Count == 0) return true;", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void DeadLegacyShortageLoader_IsGone()
     {
         string repo = Read("PhieuKhoRepository.source.cs");

@@ -152,8 +152,6 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Configuration/DeliveryPhysicalObjectNaming.cs" Link="DeliveryPhysicalObjectNaming.source.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/GiaoHangKhachFactory.cs" Link="GiaoHangKhachFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/TableOrderRepo.cs" Link="TableOrderRepo.dynamic-customer.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.cs" Link="LegacyGIAOHANGYMN.dynamic-customer.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/YMVNDOCQRCODE.cs" Link="LegacyYMVNDOCQRCODE.dynamic-customer.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Models/CustomerTableConfig.cs" Link="CustomerTableConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shell/Main_APP.cs" Link="Main_APP.customer-picker.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/FormDeliveryCustomerPicker.cs" Link="FormDeliveryCustomerPicker.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -207,8 +205,6 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/096_MES_OneAreaOneLocationPerWarehouse.sql" Link="096_MES_OneAreaOneLocationPerWarehouse.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/ComponentStockFilter.cs" Link="src-ComponentStockFilter.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentDemandRepository.cs" Link="src-ComponentDemandRepository.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.cs" Link="src/GIAOHANGYMN.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.Designer.cs" Link="GIAOHANGYMN.Designer.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/084_IFS_InventoryLocationSync.sql" Link="084_IFS_InventoryLocationSync.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/243_IFS_InventoryPartDefaultLocationSync.sql" Link="243_IFS_InventoryPartDefaultLocationSync.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/244_IFS_InventoryPartDefaultLocationType.sql" Link="244_IFS_InventoryPartDefaultLocationType.sql" CopyToOutputDirectory="PreserveNewest" />

@@ -9,6 +9,3 @@ PCTP/Modules/GiaoHangKhach/Repositories/PhieuTmpRepository.cs|1
 PCTP/Modules/GiaoHangKhach/Services/PhieuLoadService.cs|1
 PCTP/Modules/GiaoHangKhach/Services/PhieuService.cs|1
 PCTP/Modules/GiaoHangKhach/SubForm/FRM_SUALOTHVN.cs|1
-PCTP/Modules/GiaoHangKhach/SubForm/UF_TACHLOT.cs|2
-PCTP/Modules/GiaoHangKhach/YMVN/GIAOHANGYMN.cs|7
-PCTP/Modules/GiaoHangKhach/YMVN/YMVNDOCQRCODE.cs|1

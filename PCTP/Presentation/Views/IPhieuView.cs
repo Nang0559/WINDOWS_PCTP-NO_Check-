@@ -56,7 +56,6 @@ namespace PCTP.Presentation.Views
         DeliverySessionSelection PromptDeliverySession(DataTable sessions);
         DialogResult ShowDeliverySessionExecution(IPhieuService service, DeliverySessionContext session);
         void ShowKiemTraMaNG(string maHang);
-        void ShowTachLot();
         void ShowLoiCapNhapKho(DataTable loiData);
         int ShowChonHinhThucIn();
         ChonLotResult ShowChonLotTuKho(int stt, string maHang, int soLuong, DataTable danhSachLot);
@@ -71,7 +70,6 @@ namespace PCTP.Presentation.Views
         event EventHandler CapNhapKhoClicked;
         event EventHandler InPhieuClicked;
         event EventHandler InGhepLotClicked;
-        event EventHandler InTachLotClicked;
         event EventHandler DocQRCodeClicked;
         event EventHandler DeliverySessionViewRequested;
         event EventHandler KiemTraGhepLotClicked;

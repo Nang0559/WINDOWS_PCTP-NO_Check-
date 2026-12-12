@@ -179,7 +179,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_btnIssue, "XUẤT GIAO", 130, (s, e) => IssueDelivery(),
                 UserSession.Current.HasPermission("SHIPPING.DISPATCH", "CONFIRM"));
             _btnIssue.ToolTip = "Mở lại màn hình giao hàng hiện có (cần SHIPPING.DISPATCH / CONFIRM). Màn hình này không tự ghi.";
-            // IN TEM: tem giao hàng hiện in trong UF_TACHLOT (tách lot) chứ không có lệnh in độc lập -> chưa nối, tránh tạo đường in mới.
+            // IN TEM: chức năng tách LOT / in tem ghép (UF_TACHLOT) đã bị bỏ, hiện chưa có lệnh in độc lập -> chưa nối, tránh tạo đường in mới.
             FvnConsoleScreen.StyleButton(_btnPrint, "IN TEM", 110, null, false);
             _btnPrint.ToolTip = "Chưa nối: tem giao hàng đang in trong màn hình Tách lot của phiếu giao.";
             FvnConsoleScreen.StyleButton(_btnRefresh, "LÀM MỚI", 110, (s, e) => StartLoad());

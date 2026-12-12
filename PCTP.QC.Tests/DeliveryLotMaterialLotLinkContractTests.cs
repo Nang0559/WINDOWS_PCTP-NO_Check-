@@ -51,16 +51,4 @@ public sealed class DeliveryLotMaterialLotLinkContractTests
         Assert.Contains("WHEN LEN(t.LotNo) >= 20 THEN 20 ELSE 13 END", sql);
         Assert.Contains("p.PartNo = LTRIM(RTRIM(u.MAHANG))", sql);
     }
-
-    [Fact]
-    public void Saving_a_delivery_line_links_its_lots_without_blocking_the_save()
-    {
-        var cs = Read("src/GIAOHANGYMN.cs");
-        Assert.Contains("MES.usp_FVN_DeliveryLot_Resolve", cs);
-        Assert.Contains("ResolveDeliveredLots(STT);", cs);
-        Assert.Contains("ShowLotLinkWarnings();", cs);
-        // the resolver call sits after the INSERT succeeded
-        Assert.True(cs.IndexOf("INSERT INTO dbo.FVN_LUUPHIEUGIAOHANG", StringComparison.Ordinal)
-                    < cs.IndexOf("ResolveDeliveredLots(STT);", StringComparison.Ordinal));
-    }
 }

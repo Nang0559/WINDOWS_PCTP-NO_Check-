@@ -64,12 +64,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 form.ShowDialog();
         }
 
-        public void ShowTachLot()
-        {
-            var form = new UF_TACHLOT();
-            form.Show();
-        }
-
         public void ShowLoiCapNhapKho(DataTable errors, Action temporarilyDisableOwner)
         {
             if (errors == null) return;

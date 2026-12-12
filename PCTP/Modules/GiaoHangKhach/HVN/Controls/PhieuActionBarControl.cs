@@ -12,7 +12,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         KiemTraGhepLot,
         InPhieu,
         InGhepLot,
-        InTachLot,
         CapNhapKho,
         KiemTraMaNG,
         XemHangThieuCaNgay,
@@ -97,7 +96,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             Clear();
             Add("In Phiếu", "Print;Size16x16;Colored", PhieuActionBarAction.InPhieu);
             Add("In Ghép Lot", "Print;Size16x16;Colored", PhieuActionBarAction.InGhepLot);
-            Add("In Tách Lot", "Print;Size16x16;Colored", PhieuActionBarAction.InTachLot);
             if (showHangThieuCaNgay)
                 Add("Xem Hàng Thiếu Cả Ngày", "Find;Size16x16;Colored", PhieuActionBarAction.XemHangThieuCaNgay);
             _panel.Buttons.Insert(0, new WindowsUISeparator());
