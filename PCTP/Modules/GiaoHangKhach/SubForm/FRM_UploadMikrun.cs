@@ -356,6 +356,14 @@ private static void AddRowParams(SqlCommand cmd, DataRow row, object ngayGiao)
     cmd.Parameters.Add(new SqlParameter("@c", row["CUA"]));
 }
 
+        private void BtnUpload_Click(object sender, EventArgs e)
+        {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
+            if (_previewDt == null || _previewDt.Rows.Count == 0)
+            { ShowWarn("Chưa có dữ liệu. Bấm Xem Trước trước!"); return; }
+
+            try
+            {
 // ── Kiểm tra bảng có cột IsDelivered không ───────────────────────
         if (!SafeIdent.IsMatch(_targetTable ?? ""))
         { ShowErr("Tên bảng đơn hàng không hợp lệ."); return; }
@@ -456,14 +464,6 @@ private void BtnQuanLy_Click(object sender, EventArgs e)
     catch (Exception ex) { ShowErr($"Lỗi mở danh sách đơn: {ex.Message}"); }
 }
 
-        private void BtnUpload_Click(object sender, EventArgs e)
-        {
-            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
-            if (_previewDt == null || _previewDt.Rows.Count == 0)
-            { ShowWarn("Chưa có dữ liệu. Bấm Xem Trước trước!"); return; }
-
-            try
-            {
         // ── Kiểm tra bảng có cột IsDelivered không ───────────────────────────────
         private bool CoIsDelivered(string orderTable)
         {
