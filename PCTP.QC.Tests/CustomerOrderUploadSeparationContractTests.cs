@@ -78,4 +78,23 @@ public sealed class CustomerOrderUploadSeparationContractTests
         Assert.True(replay > 0 && status > 0);
         Assert.True(replay < status, "Idempotency lookup must run before the status check.");
     }
+
+    [Fact]
+    public void ReuploadUpsertsInPlaceInsideOneTransactionAndKeepsSourceRowId()
+    {
+        string upload = Read("FRM_UploadMikrun.source.cs");
+        string hub = Read("FormCustomerOrderUploadCenter.source.cs");
+
+        Assert.Contains("UpsertOrderRows(", upload, StringComparison.Ordinal);
+        Assert.Contains("BeginTransaction()", upload, StringComparison.Ordinal);
+        Assert.Contains("tx.Rollback()", upload, StringComparison.Ordinal);
+        Assert.Contains("DATEDIFF(minute,@d,NgayGiao)=0", upload, StringComparison.Ordinal);
+        Assert.DoesNotContain("XoaDuLieuCuChuaGiao(_previewDt", upload, StringComparison.Ordinal);
+        Assert.Contains("CoSourceRowId(", upload, StringComparison.Ordinal);
+
+        Assert.Contains("FormCustomerIfsMap", hub, StringComparison.Ordinal);
+        Assert.Contains("FormDeliveryCustomerProfile", hub, StringComparison.Ordinal);
+        Assert.Contains("FormCustomerOrderPartRules", hub, StringComparison.Ordinal);
+        Assert.Contains("LoadPartStats(", hub, StringComparison.Ordinal);
+    }
 }
