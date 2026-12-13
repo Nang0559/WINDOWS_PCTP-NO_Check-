@@ -25,6 +25,9 @@ FROM MES.FVN_ComponentReceiptLine r
 WHERE r.InventoryTransactionId IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload);
 
+SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,ComponentLotId,SiteCode,PartNo,IssuedQty,ReceivedQty,Status
+FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty;
+
 SELECT N'FG_RECEIPT_PARTIAL_CARTON' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
 FROM MES.FVN_ProductionOutputReceipt r
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
