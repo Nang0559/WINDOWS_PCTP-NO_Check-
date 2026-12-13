@@ -53,6 +53,10 @@ FROM MES.vw_FVN_HandlingUnitInventoryReconciliation
 WHERE VarianceQty<>0 OR UnclassifiedHandlingUnitCount>0
 ORDER BY SiteCode,PartNo,MaterialLotId;
 
+SELECT N'LEGACY_EVIDENCE' AS CheckName,HandlingUnitId,SiteCode,ContainerCode,HandlingUnitStatus,
+       ContentQty,SuggestedState,EvidenceSource,Confidence
+FROM MES.vw_FVN_HandlingUnitLegacyEvidence ORDER BY HandlingUnitId;
+
 SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,COUNT_BIG(*) AS PartialCount
 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty;
 SELECT N'COMPONENT_LOT_MULTIPLE_RECEIPT_LINES' AS CheckName,COUNT_BIG(*) AS LotCount
