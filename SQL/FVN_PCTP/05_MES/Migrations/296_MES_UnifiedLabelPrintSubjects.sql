@@ -25,6 +25,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='233'
     THROW 59623,N'Cần migration 233 để xác nhận tem ghép linh kiện.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290')
     THROW 59624,N'Cần migration 290 để xác nhận tem ghép FG.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='291')
+    THROW 59646,N'Cần migration 291 để xác nhận trạng thái in tem ghép FG.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
