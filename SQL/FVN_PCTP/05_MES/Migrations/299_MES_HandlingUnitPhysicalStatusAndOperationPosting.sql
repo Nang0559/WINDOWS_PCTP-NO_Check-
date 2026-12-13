@@ -109,12 +109,17 @@ BEGIN
     IF @OperationId IS NULL OR @OperationId<=0 OR @ActorCode IS NULL
         THROW 59920,N'OperationId và ActorCode hợp lệ là bắt buộc.',1;
 
-    DECLARE @started bit=0,@type varchar(12),@status varchar(12),@site nvarchar(30);
+    DECLARE @started bit=0,@savepoint bit=0,@type varchar(12),@status varchar(12),@site nvarchar(30);
     BEGIN TRY
         IF @@TRANCOUNT=0
         BEGIN
             BEGIN TRANSACTION;
             SET @started=1;
+        END
+        ELSE
+        BEGIN
+            SAVE TRANSACTION HUOperationPostSave;
+            SET @savepoint=1;
         END;
 
         SELECT @type=OperationType,@status=OperationStatus,@site=SiteCode
@@ -238,7 +243,11 @@ BEGIN
     BEGIN CATCH
         IF CURSOR_STATUS('local','hu_cursor')>=0 CLOSE hu_cursor;
         IF CURSOR_STATUS('local','hu_cursor')>-3 DEALLOCATE hu_cursor;
-        IF @started=1 AND XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        IF XACT_STATE()<>0
+        BEGIN
+            IF @started=1 ROLLBACK TRANSACTION;
+            ELSE IF @savepoint=1 AND XACT_STATE()=1 ROLLBACK TRANSACTION HUOperationPostSave;
+        END;
         THROW;
     END CATCH;
 END;
