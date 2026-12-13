@@ -54,6 +54,8 @@ ORDER BY SiteCode,PartNo,MaterialLotId;
 
 SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,COUNT_BIG(*) AS PartialCount
 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty;
+SELECT N'COMPONENT_LOT_MULTIPLE_RECEIPT_LINES' AS CheckName,COUNT_BIG(*) AS LotCount
+FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q;
 SELECT N'PHASE1_READINESS' AS CheckName,* FROM MES.vw_FVN_HandlingUnitPhase1Readiness;
 SELECT N'LEGACY_TRANSFORM_MODE' AS CheckName,FlagCode,FlagValue,UpdatedBy,UpdatedAtUtc
 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE';
