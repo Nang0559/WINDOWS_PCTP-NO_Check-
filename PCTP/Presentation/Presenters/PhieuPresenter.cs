@@ -531,24 +531,33 @@ namespace PCTP.Presentation.Presenters
             if (recordedIds.Count > 0)
             {
                 if (!reportData.Columns.Contains("QRCODE"))
-                    throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu cột QRCODE để gắn định danh chứng từ FVNF.");
-                foreach (DataRow combine in combineRecords.Rows)
+                    throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu cột QRCODE hiện tại.");
+                try
                 {
-                    if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
-                    string part = Convert.ToString(combine["Mh"]).Trim();
-                    string chain = Convert.ToString(combine["LotChain"]).Trim();
-                    DataRow[] matches = reportData.Select("ItemCode = '" + part.Replace("'", "''") + "' AND ItemLotCode = '" + chain.Replace("'", "''") + "'");
-                    if (matches.Length != 1)
-                        throw new InvalidOperationException("Không ánh xạ duy nhất được dòng tem ghép " + part + " / " + chain + " sang chứng từ ghép FG.");
-                    string qr = Convert.ToString(matches[0]["QRCODE"]).Trim();
-                    if (qr.Length == 0) throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu QR hiện tại.");
-                    long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
-                    PCTP.Modules.GiaoHangKhach.Services.FgCartonService.SetLotCombinePrintQr(id, qr);
-                    combinePrintQrs[id] = qr;
+                    foreach (DataRow combine in combineRecords.Rows)
+                    {
+                        if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
+                        string part = Convert.ToString(combine["Mh"]).Trim();
+                        string chain = Convert.ToString(combine["LotChain"]).Trim();
+                        DataRow[] matches = reportData.Select("ItemCode = '" + part.Replace("'", "''") + "' AND ItemLotCode = '" + chain.Replace("'", "''") + "'");
+                        if (matches.Length != 1)
+                            throw new InvalidOperationException("Không ánh xạ duy nhất được dòng tem ghép " + part + " / " + chain + " sang chứng từ ghép FG.");
+                        string qr = Convert.ToString(matches[0]["QRCODE"]).Trim();
+                        if (qr.Length == 0) throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu QR hiện tại.");
+                        long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
+                        PCTP.Modules.GiaoHangKhach.Services.FgCartonService.SetLotCombinePrintQr(id, qr);
+                        combinePrintQrs[id] = qr;
 
-                    DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
-                    long? replaces = LatestPrintedLabelId(history);
-                    if (replaces.HasValue) hasPriorPrint = true;
+                        DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
+                        long? replaces = LatestPrintedLabelId(history);
+                        if (replaces.HasValue) hasPriorPrint = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _v.ShowWarning("Chứng từ ghép FG đã được ghi nhận nhưng không thể xác định / bảo toàn QR tem hiện tại: " + ex.Message
+                        + "\nChưa gửi lệnh in; không tạo QR thay thế. Hãy kiểm tra dữ liệu tem trước khi in lại.");
+                    return;
                 }
             }
 
@@ -615,7 +624,7 @@ namespace PCTP.Presentation.Presenters
                     else
                     {
                         CompleteFgCombinePrints(printIds, "FAILED", null, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
-                        _v.ShowWarning("Đã ghi nhận in không đạt. Có thể in lại cùng QR FVNF sau khi xử lý tem cũ.");
+                        _v.ShowWarning("Đã ghi nhận in không đạt. Có thể in lại bằng đúng QR tem hiện tại sau khi xử lý tem cũ.");
                     }
                 }
             }
