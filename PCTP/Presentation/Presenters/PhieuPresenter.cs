@@ -434,6 +434,11 @@ namespace PCTP.Presentation.Presenters
             var selectedRows = _v.GetSelectedGhepLotRows().ToList();
             DeliverySessionContext session = _c.IsDeliverySessionBound
                 ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+            if (session == null)
+            {
+                _v.ShowWarning("In tem ghép LOT đã chuyển sang DeliverySession MES. Luồng TMPLOTGHEP cũ không được phép in vì không có định danh và lịch sử in dùng chung. Hãy mở hoặc khôi phục phiên giao hàng MES rồi thực hiện lại.");
+                return;
+            }
             string printKey = Environment.MachineName;
             string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
             DataTable combineRecords = null;
