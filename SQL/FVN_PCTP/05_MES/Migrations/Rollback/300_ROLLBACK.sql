@@ -33,6 +33,8 @@ BEGIN TRY
     IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NOT NULL
         DROP TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline;
 
+    IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NOT NULL
+        DROP PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit;
     IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P') IS NOT NULL
         DROP PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate;
     IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NOT NULL
