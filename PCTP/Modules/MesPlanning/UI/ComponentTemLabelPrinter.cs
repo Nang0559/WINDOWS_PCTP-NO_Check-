@@ -219,7 +219,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
             foreach (DataRow row in history.Rows)
-                if ((string.Equals(Txt(row, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase) || string.Equals(Txt(row, "PrintStatus"), "LEGACY_UNKNOWN", StringComparison.OrdinalIgnoreCase)))
+                if ((string.Equals(Txt(row, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase) || string.Equals(Txt(row, "PrintStatus"), "LEGACY_UNK", StringComparison.OrdinalIgnoreCase)))
                     return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
             return null;
         }
