@@ -12,6 +12,9 @@ END;
 
 SELECT RequiredMigration,IsApplied
 FROM (VALUES
+ ('222',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='222') THEN 1 ELSE 0 END),
+ ('224',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='224') THEN 1 ELSE 0 END),
+ ('292',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='292') THEN 1 ELSE 0 END),
  ('251',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='251') THEN 1 ELSE 0 END),
  ('063',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063') THEN 1 ELSE 0 END),
  ('065',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065') THEN 1 ELSE 0 END),
@@ -55,6 +58,11 @@ SELECT
        JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
        LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
       WHERE hu.HandlingUnitId IS NULL) AS ComponentHistoryWithoutHu,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
+       JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+       LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+      WHERE hu.HandlingUnitId IS NULL
+        AND (c.ReceivedQty>0 OR c.Status IN('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))) AS UnsafeComponentHistoryWithoutHu,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot c
       WHERE LEN(c.QrPayload)>120) AS ComponentQrOver120,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPallet p
