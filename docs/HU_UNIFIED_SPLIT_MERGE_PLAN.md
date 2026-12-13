@@ -41,3 +41,8 @@ một nghiệp vụ chung, khác nhau chỉ ở nội dung tem.
 
 Thứ tự đề xuất: 306 + audit (patch này) → WP1 → WP6 → WP2 → WP3 → WP4 → WP5 → WP7 → WP8.
 Mỗi WP phải có test SQL tích hợp: tách/ghép hai lần cùng idempotency key, quét lại tem cũ, hai người thao tác cùng lúc, giao khi HU đang bị giữ.
+
+## Cập nhật WP2 (migration 308 + `HandlingUnitOperationService`)
+- Đã làm: lõi HU nhiều LOT **sau cờ** `MULTILOT_HU_MODE` (mặc định BLOCK) và `DraftMerge` khác LOT / `DraftSplitByLot` ở C#. Post và trigger chứng từ (297) đã cân bằng theo từng LOT nên không sửa.
+- Chưa bật được ALLOW: `usp_FVN_HandlingUnit_SetMultiLotMode('ALLOW')` bị khóa cho tới khi Phase 1 ACTIVE **và** mọi reader trong `FVN_HandlingUnitMultiLotReader` là `MULTILOT_READY` / `NOT_USED` (kèm Evidence).
+- **WP2b (việc kế tiếp, cần định nghĩa thật trên DB):** nâng cấp 6 thủ tục nhóm A (xuất, tiêu thụ, WIP, NG return, thay thế, phiếu kho) ghi sổ **từng LOT theo FIFO**; rà nhóm B (tem / package / receipt) và nhóm C còn `REVIEW`. Mỗi reader xong: `usp_FVN_HandlingUnit_MultiLotReaderSet` với Evidence là kết quả test trên bản sao DB.

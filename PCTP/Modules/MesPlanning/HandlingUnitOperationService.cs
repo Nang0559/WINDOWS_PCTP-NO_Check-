@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -16,6 +16,7 @@ namespace PCTP.Modules.MesPlanning
         public long HandlingUnitId;
         public string QrPayload = string.Empty;
         public decimal Quantity;
+        public int LotCount = 1;
         public long? PendingPrintId;
         public bool AlreadyPrinted;
     }
@@ -33,7 +34,10 @@ namespace PCTP.Modules.MesPlanning
     /// Cổng C# duy nhất tới cơ chế tách/ghép HU chung (migration 293–303: usp_FVN_HandlingUnitOperation_*).
     /// Quy trình: DRAFT (chứng từ + dòng nguồn + HU đầu ra mới + yêu cầu in ORIGINAL) -> in tem mới -> POST.
     /// POST mới khóa (RETIRED) HU nguồn; QR nguồn không được dùng lại. Mọi HU đầu ra đều có QR FVN-HU mới.
-    /// Giai đoạn 1: một HU = một PartNo + một LOT, tách/ghép toàn bộ số lượng HU nguồn, nên MERGE chỉ ghép thùng cùng LOT.
+    /// Mặc định (MULTILOT_HU_MODE = BLOCK, migration 308): một HU = một PartNo + một LOT nên MERGE chỉ ghép thùng cùng LOT.
+    /// Khi MULTILOT_HU_MODE = ALLOW (chỉ bật được sau khi mọi reader được đánh dấu sẵn sàng): MERGE ghép khác LOT vào một HU nhiều LOT
+    /// (một dòng nội dung / một dòng chứng từ cho mỗi LOT) và SPLIT HU nhiều LOT chia theo từng LOT (DraftSplitByLot).
+    /// Tách/ghép luôn chuyển TOÀN BỘ số lượng thùng nguồn sang HU mới; tem nguồn RETIRED, không dùng lại QR.
     /// Không ghi tồn kho; tách/ghép chỉ đổi định danh thùng.
     /// </summary>
     public static class HandlingUnitOperationService
@@ -41,13 +45,28 @@ namespace PCTP.Modules.MesPlanning
         public const int MinSplitParts = 2;
         public const int MaxSplitParts = 10;
 
+        private sealed class LotLine
+        {
+            public long MaterialLotId;
+            public decimal Quantity;
+        }
+
         private sealed class Source
         {
             public long HandlingUnitId;
             public string Qr = string.Empty;
             public string PartNo = string.Empty;
-            public long MaterialLotId;
-            public decimal Quantity;
+            public readonly List<LotLine> Lines = new List<LotLine>();
+            public decimal Quantity { get { return Lines.Sum(l => l.Quantity); } }
+            public bool IsMultiLot { get { return Lines.Count > 1; } }
+        }
+
+        /// <summary>Cờ MULTILOT_HU_MODE (migration 308). Mặc định BLOCK: HU nhiều LOT chưa được phép.</summary>
+        public static bool IsMultiLotEnabled()
+        {
+            DataTable t = QueryText(
+                "SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE'", cmd => { });
+            return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW", StringComparison.Ordinal);
         }
 
         /// <summary>Lập chứng từ SPLIT DRAFT: nguồn 1 thùng nguyên số lượng -> N thùng mới (mọi phần đều có QR mới).</summary>
@@ -61,6 +80,8 @@ namespace PCTP.Modules.MesPlanning
             if (parts.Any(p => p <= 0m)) throw new InvalidOperationException("Mọi phần tách phải lớn hơn 0.");
 
             Source src = ResolveSource(site, sourceQr);
+            if (src.IsMultiLot)
+                throw new InvalidOperationException("Thùng nguồn có nhiều LOT: dùng DraftSplitByLot để chia số lượng theo từng LOT.");
             if (parts.Sum() != src.Quantity)
                 throw new InvalidOperationException("Tổng các phần (" + parts.Sum().ToString("#,##0.######", CultureInfo.CurrentCulture) +
                     ") phải bằng đúng số lượng thùng (" + src.Quantity.ToString("#,##0.######", CultureInfo.CurrentCulture) + ").");
@@ -69,9 +90,10 @@ namespace PCTP.Modules.MesPlanning
             draft.OperationId = CreateOperation(site, "SPLIT", reason, idempotencyKey);
             try
             {
-                AddLine(draft.OperationId, 1, "SOURCE", src);
+                int line = 1;
+                AddSourceLines(draft.OperationId, src, ref line);
                 for (int i = 0; i < parts.Count; i++)
-                    draft.Outputs.Add(CreateOutput(draft.OperationId, i + 2, src, parts[i], labelTemplateCode, labelTemplateVersion));
+                    draft.Outputs.Add(CreateOutput(draft.OperationId, line++, src.Lines[0].MaterialLotId, parts[i], labelTemplateCode, labelTemplateVersion));
                 AttachPendingPrintIds(draft);
             }
             catch (Exception ex)
@@ -82,7 +104,53 @@ namespace PCTP.Modules.MesPlanning
             return draft;
         }
 
-        /// <summary>Lập chứng từ MERGE DRAFT: nhiều thùng nguồn cùng mã hàng và cùng LOT -> 1 thùng mới.</summary>
+        /// <summary>
+        /// Lập chứng từ SPLIT DRAFT cho thùng NHIỀU LOT: mỗi phần là một từ điển {MaterialLotId -> SL}; tổng từng LOT của các phần phải bằng đúng
+        /// SL của LOT đó trong thùng nguồn. Mỗi phần là một HU mới (QR mới). Cần MULTILOT_HU_MODE = ALLOW khi một phần có nhiều LOT.
+        /// </summary>
+        public static HandlingUnitOperationDraft DraftSplitByLot(string site, string sourceQr, IList<IDictionary<long, decimal>> parts, string reason,
+            string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
+        {
+            RequireText(site, "Site"); RequireText(sourceQr, "QR thùng nguồn"); RequireText(reason, "Lý do");
+            RequireText(idempotencyKey, "Khóa chống gửi lặp"); RequireText(labelTemplateCode, "Mã mẫu tem"); RequireText(labelTemplateVersion, "Phiên bản mẫu tem");
+            if (parts == null || parts.Count < MinSplitParts || parts.Count > MaxSplitParts)
+                throw new InvalidOperationException("Tách cần từ " + MinSplitParts + " đến " + MaxSplitParts + " phần.");
+            if (parts.Any(p => p == null || p.Count == 0 || p.Values.Any(q => q <= 0m)))
+                throw new InvalidOperationException("Mỗi phần phải có ít nhất một LOT và mọi số lượng phải lớn hơn 0.");
+
+            Source src = ResolveSource(site, sourceQr);
+            foreach (LotLine l in src.Lines)
+            {
+                decimal total = parts.Sum(p => p.ContainsKey(l.MaterialLotId) ? p[l.MaterialLotId] : 0m);
+                if (total != l.Quantity)
+                    throw new InvalidOperationException("LOT " + l.MaterialLotId.ToString(CultureInfo.InvariantCulture) + ": tổng các phần (" +
+                        total.ToString("#,##0.######", CultureInfo.CurrentCulture) + ") phải bằng SL trong thùng (" +
+                        l.Quantity.ToString("#,##0.######", CultureInfo.CurrentCulture) + ").");
+            }
+            if (parts.SelectMany(p => p.Keys).Any(k => src.Lines.All(l => l.MaterialLotId != k)))
+                throw new InvalidOperationException("Có LOT trong các phần không thuộc thùng nguồn.");
+            if (parts.Any(p => p.Count > 1) && !IsMultiLotEnabled())
+                throw new InvalidOperationException("Một phần có nhiều LOT nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK).");
+
+            var draft = new HandlingUnitOperationDraft { OperationType = "SPLIT" };
+            draft.OperationId = CreateOperation(site, "SPLIT", reason, idempotencyKey);
+            try
+            {
+                int line = 1;
+                AddSourceLines(draft.OperationId, src, ref line);
+                foreach (IDictionary<long, decimal> part in parts)
+                    draft.Outputs.Add(CreateMultiLotOutput(draft.OperationId, ref line, part, labelTemplateCode, labelTemplateVersion));
+                AttachPendingPrintIds(draft);
+            }
+            catch (Exception ex)
+            {
+                TryCancel(draft.OperationId, "Tự hủy khi lập chứng từ tách theo LOT: " + ex.Message);
+                throw;
+            }
+            return draft;
+        }
+
+        /// <summary>Lập chứng từ MERGE DRAFT: nhiều thùng nguồn cùng mã hàng -> 1 thùng mới (cùng LOT; khác LOT chỉ khi MULTILOT_HU_MODE = ALLOW).</summary>
         public static HandlingUnitOperationDraft DraftMerge(string site, IList<string> sourceQrs, string reason,
             string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
         {
@@ -97,17 +165,22 @@ namespace PCTP.Modules.MesPlanning
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
-            if (sources.Select(s => s.MaterialLotId).Distinct().Count() != 1)
+            // Tổng số lượng theo từng LOT của mọi thùng nguồn: thùng đầu ra mang đúng các LOT này (cân bằng theo từng LOT ở SQL).
+            var perLot = new SortedDictionary<long, decimal>();
+            foreach (Source src in sources)
+                foreach (LotLine l in src.Lines)
+                    perLot[l.MaterialLotId] = (perLot.ContainsKey(l.MaterialLotId) ? perLot[l.MaterialLotId] : 0m) + l.Quantity;
+            if (perLot.Count > 1 && !IsMultiLotEnabled())
                 throw new InvalidOperationException(
-                    "Giai đoạn 1: một thùng chỉ chứa một LOT nên chỉ ghép được các thùng cùng LOT. Ghép khác LOT dùng chứng từ tem ghép LOT.");
+                    "Các thùng thuộc nhiều LOT khác nhau nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); chỉ ghép được các thùng cùng LOT.");
 
             var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
             draft.OperationId = CreateOperation(site, "MERGE", reason, idempotencyKey);
             try
             {
-                for (int i = 0; i < sources.Count; i++) AddLine(draft.OperationId, i + 1, "SOURCE", sources[i]);
-                draft.Outputs.Add(CreateOutput(draft.OperationId, sources.Count + 1, sources[0], sources.Sum(s => s.Quantity),
-                    labelTemplateCode, labelTemplateVersion));
+                int line = 1;
+                foreach (Source src in sources) AddSourceLines(draft.OperationId, src, ref line);
+                draft.Outputs.Add(CreateMultiLotOutput(draft.OperationId, ref line, perLot, labelTemplateCode, labelTemplateVersion));
                 AttachPendingPrintIds(draft);
             }
             catch (Exception ex)
@@ -159,23 +232,41 @@ namespace PCTP.Modules.MesPlanning
                     "; chỉ tách/ghép thùng IN_STOCK (đã nhập kho, chưa xuất, chưa giữ).");
 
             long huId = Convert.ToInt64(hu["HandlingUnitId"], CultureInfo.InvariantCulture);
-            // Đọc trực tiếp nội dung HU (một dòng LOT/HU ở Giai đoạn 1) để lấy MaterialLotId cho dòng chứng từ.
+            // Đọc trực tiếp nội dung HU: mỗi dòng nội dung = một LOT (nhiều dòng chỉ khi MULTILOT_HU_MODE = ALLOW).
             DataTable content = QueryText(
-                "SELECT c.MaterialLotId,c.PartNo,c.PackedQty FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=@HandlingUnitId",
+                "SELECT c.MaterialLotId,c.PartNo,c.PackedQty FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=@HandlingUnitId ORDER BY c.MaterialLotId",
                 cmd => cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = huId);
-            DataRow row = content.Rows.Count == 1 ? content.Rows[0] : null;
-            if (row == null || !content.Columns.Contains("MaterialLotId") || !content.Columns.Contains("PartNo"))
-                throw new InvalidOperationException("Không đọc được nội dung (LOT, mã hàng) của thùng " + qr.Trim() + ". Giai đoạn 1 yêu cầu đúng một LOT trên mỗi thùng.");
-            decimal qty = hu["EffectiveQty"] == DBNull.Value ? 0m : Convert.ToDecimal(hu["EffectiveQty"], CultureInfo.InvariantCulture);
-            if (qty <= 0m) throw new InvalidOperationException("Thùng " + qr.Trim() + " không còn số lượng hiệu lực.");
-            return new Source
+            if (content.Rows.Count == 0 || !content.Columns.Contains("MaterialLotId") || !content.Columns.Contains("PartNo") || !content.Columns.Contains("PackedQty"))
+                throw new InvalidOperationException("Không đọc được nội dung (LOT, mã hàng) của thùng " + qr.Trim() + ".");
+            if (content.Rows.Count > 1 && !IsMultiLotEnabled())
+                throw new InvalidOperationException("Thùng " + qr.Trim() + " có nhiều LOT nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK).");
+            decimal effective = hu["EffectiveQty"] == DBNull.Value ? 0m : Convert.ToDecimal(hu["EffectiveQty"], CultureInfo.InvariantCulture);
+            if (effective <= 0m) throw new InvalidOperationException("Thùng " + qr.Trim() + " không còn số lượng hiệu lực.");
+
+            var source = new Source
             {
                 HandlingUnitId = huId,
                 Qr = qr.Trim(),
-                PartNo = Text(hu, "PartNo").Length > 0 ? Text(hu, "PartNo") : Text(row, "PartNo"),
-                MaterialLotId = Convert.ToInt64(row["MaterialLotId"], CultureInfo.InvariantCulture),
-                Quantity = qty
+                PartNo = Text(hu, "PartNo").Length > 0 ? Text(hu, "PartNo") : Text(content.Rows[0], "PartNo")
             };
+            if (content.Rows.Count == 1)
+            {
+                // Một LOT: giữ nguyên hành vi cũ (SL hiệu lực của HU).
+                source.Lines.Add(new LotLine { MaterialLotId = Convert.ToInt64(content.Rows[0]["MaterialLotId"], CultureInfo.InvariantCulture), Quantity = effective });
+            }
+            else
+            {
+                foreach (DataRow r in content.Rows)
+                    source.Lines.Add(new LotLine
+                    {
+                        MaterialLotId = Convert.ToInt64(r["MaterialLotId"], CultureInfo.InvariantCulture),
+                        Quantity = Convert.ToDecimal(r["PackedQty"], CultureInfo.InvariantCulture)
+                    });
+                if (source.Quantity != effective)
+                    throw new InvalidOperationException("Thùng " + qr.Trim() + ": tổng SL các LOT (" + source.Quantity.ToString("#,##0.######", CultureInfo.CurrentCulture) +
+                        ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
+            }
+            return source;
         }
 
         private static long CreateOperation(string site, string type, string reason, string key)
@@ -193,29 +284,63 @@ namespace PCTP.Modules.MesPlanning
             return Convert.ToInt64(t.Rows[0]["OperationId"], CultureInfo.InvariantCulture);
         }
 
-        private static void AddLine(long operationId, int lineNo, string role, Source s)
+        private static void AddSourceLines(long operationId, Source s, ref int lineNo)
+        {
+            foreach (LotLine l in s.Lines) AddLine(operationId, lineNo++, "SOURCE", s.HandlingUnitId, l.MaterialLotId, s.PartNo, l.Quantity);
+        }
+
+        private static void AddLine(long operationId, int lineNo, string role, long handlingUnitId, long materialLotId, string partNo, decimal quantity)
         {
             Query("MES.usp_FVN_HandlingUnitOperation_AddLine", cmd =>
             {
                 cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
                 cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
                 cmd.Parameters.Add("@LineRole", SqlDbType.VarChar, 8).Value = role;
-                cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = s.HandlingUnitId;
-                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = s.MaterialLotId;
-                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = s.PartNo;
-                var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = s.Quantity;
+                cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = handlingUnitId;
+                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
+                cmd.Parameters.Add("@PartNo", SqlDbType.NVarChar, 100).Value = partNo;
+                var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = quantity;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
             });
         }
 
-        private static HandlingUnitOperationOutput CreateOutput(long operationId, int lineNo, Source like, decimal qty, string template, string version)
+        /// <summary>Một HU đầu ra mang các LOT trong {lot -> SL}: LOT đầu qua CreateOutput (tạo HU + QR + yêu cầu in), các LOT sau qua AddOutputLot.</summary>
+        private static HandlingUnitOperationOutput CreateMultiLotOutput(long operationId, ref int lineNo, IEnumerable<KeyValuePair<long, decimal>> lots,
+            string template, string version)
+        {
+            List<KeyValuePair<long, decimal>> list = lots.OrderBy(k => k.Key).ToList();
+            if (list.Count == 0) throw new InvalidOperationException("HU đầu ra phải có ít nhất một LOT.");
+            HandlingUnitOperationOutput output = CreateOutput(operationId, lineNo++, list[0].Key, list[0].Value, template, version);
+            for (int i = 1; i < list.Count; i++)
+            {
+                AddOutputLot(operationId, lineNo++, output.HandlingUnitId, list[i].Key, list[i].Value);
+                output.Quantity += list[i].Value;
+                output.LotCount++;
+            }
+            return output;
+        }
+
+        private static void AddOutputLot(long operationId, int lineNo, long handlingUnitId, long materialLotId, decimal quantity)
+        {
+            Query("MES.usp_FVN_HandlingUnitOperation_AddOutputLot", cmd =>
+            {
+                cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
+                cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
+                cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = handlingUnitId;
+                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
+                var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = quantity;
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
+            });
+        }
+
+        private static HandlingUnitOperationOutput CreateOutput(long operationId, int lineNo, long materialLotId, decimal qty, string template, string version)
         {
             long huId = 0; string qr = null;
             DataTable t = Query("MES.usp_FVN_HandlingUnitOperation_CreateOutput", cmd =>
             {
                 cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
                 cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
-                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = like.MaterialLotId;
+                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
                 var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = qty;
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
                 cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = template.Trim();

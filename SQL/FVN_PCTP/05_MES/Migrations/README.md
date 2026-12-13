@@ -1641,3 +1641,7 @@ Ghi chú sửa lỗi lần chạy đầu: commit `90974e61074509344550043ddd8c3b
 ### Migration 304 - FG combine plan from order demand and FIFO stock
 
 Apply after 291. Replaces `MES.usp_FVN_FgCombine_Targets` only: the LOT-combine plan is now built from the delivery session's order demand (`RequiredQty` minus quantity already allocated) split across free FG cartons in FIFO LOT order, so "KIỂM TRA GHÉP LOT" works at the preparation step, before any QR is scanned. Lines with an active combine document keep showing "Đã ghi nhận"; a combine line without enough free stock shows THIẾU (pseudo LOT `(THIẾU TỒN)`) and cannot be printed. `usp_FVN_Delivery_FgCombinePlan` and `usp_FVN_Delivery_RecordFgLotCombine` are unchanged. THROW 62300-62302. Rollback: `Rollback/304_ROLLBACK.sql`. Not executed on SQL Server.
+
+### Migration 308 - HU nhiều LOT: lõi (WP2), mặc định TẮT
+
+Apply after 307. Thêm cờ `MULTILOT_HU_MODE` (`BLOCK` mặc định | `ALLOW`); đổi `UQ_FVN_HandlingUnitContent_OneLot` thành `UQ_FVN_HandlingUnitContent_HuLot (HandlingUnitId, MaterialLotId)`; `tr_FVN_HUContent_Guard` chỉ cho >1 dòng nội dung khi `ALLOW`; `usp_FVN_HandlingUnitOperation_AddLine` đọc đúng dòng LOT; thêm `usp_FVN_HandlingUnitOperation_AddOutputLot`; sổ reader `FVN_HandlingUnitMultiLotReader` + `usp_FVN_HandlingUnit_MultiLotReaderSet` / `usp_FVN_HandlingUnit_SetMultiLotMode` (ALLOW chỉ khi Phase 1 ACTIVE và không còn reader GUARDED/REVIEW). Hành vi không đổi ở BLOCK. THROW 60800-60899. Rollback: `Rollback/308_ROLLBACK.sql` (từ chối nếu đã có HU nhiều LOT). Chưa chạy thử trên SQL Server.
