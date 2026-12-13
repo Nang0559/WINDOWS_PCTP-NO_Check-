@@ -71,7 +71,12 @@ SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel p
       WHERE LEN(p.QrPayload)>500) AS ProductionOrderQrOver500,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPallet p
-      WHERE LEN(p.QrPayload)>500) AS FgOutputPalletQrOver500,
+      WHERE p.QrPayload IS NULL OR LEN(p.QrPayload)>500) AS FgOutputPalletQrInvalid,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputCarton ct
+      JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+      JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+      LEFT JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+      WHERE v.PackageStatus='PRINTED' AND hu.HandlingUnitId IS NULL) AS PrintedFgCartonMissingHu,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputCarton ct
       JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
       WHERE LEN(hu.QrPayload)>120) AS FgOutputCartonQrOver120,
