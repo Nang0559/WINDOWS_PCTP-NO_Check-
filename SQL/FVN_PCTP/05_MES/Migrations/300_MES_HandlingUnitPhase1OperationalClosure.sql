@@ -1952,6 +1952,71 @@ BEGIN
 END;
 GO
 
+/* Dedicated, auditable backfill path for pre-224 component tems.
+   It deliberately does not fabricate a receipt-line/allocation row. New receipts must use
+   usp_FVN_ComponentLot_SyncTemHandlingUnit with the real ComponentReceiptLineId. */
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit
+    @ComponentLotId bigint,
+    @Actor nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @@TRANCOUNT=0 THROW 60071,N'Legacy tem backfill phải chạy trong transaction riêng.',1;
+    IF @ComponentLotId IS NULL OR NULLIF(LTRIM(RTRIM(@Actor)),N'') IS NULL
+        THROW 60072,N'ComponentLotId và Actor là bắt buộc.',1;
+
+    DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,
+            @Qr nvarchar(500),@MaterialLotId bigint,@InternalLot nvarchar(120),
+            @Qty decimal(19,6),@HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),
+            @ContentQty decimal(19,6),@ContentLot bigint,@ContentPart nvarchar(100),@Lock int;
+    SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,
+           @Qr=c.QrPayload,@MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo,
+           @Qty=c.ReceivedQty
+    FROM MES.FVN_ComponentLot c WITH(UPDLOCK,HOLDLOCK)
+    LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+    WHERE c.ComponentLotId=@ComponentLotId AND c.Status<>'CANCELLED';
+    IF @Site IS NULL THROW 60073,N'Không tìm thấy component tem hợp lệ để backfill.',1;
+    IF @Qty IS NULL OR @Qty<=0 OR @MaterialLotId IS NULL OR @InternalLot IS NULL OR @Part IS NULL
+        THROW 60074,N'Tem cũ thiếu LOT/Part/MaterialLot hoặc ReceivedQty hợp lệ.',1;
+    IF NULLIF(LTRIM(RTRIM(@Qr)),N'') IS NULL OR LEN(@Qr)>120
+        THROW 60075,N'QR tem cũ rỗng hoặc vượt giới hạn 120 ký tự.',1;
+
+    DECLARE @Resource nvarchar(255)=N'FVN_LegacyTemBackfill:'+@Qr;
+    EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+    IF @Lock<0 THROW 60076,N'Không khóa được QR tem cũ để backfill.',1;
+
+    SELECT @HuId=HandlingUnitId,@HuSite=SiteCode,@HuStatus=HandlingUnitStatus
+    FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;
+    IF @HuId IS NOT NULL
+    BEGIN
+        SELECT @ContentQty=PackedQty,@ContentLot=MaterialLotId,@ContentPart=PartNo
+        FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@HuId;
+        IF @HuSite<>@Site OR @ContentLot<>@MaterialLotId OR @ContentPart<>@Part OR @ContentQty<>@Qty
+            THROW 60077,N'QR tem đã gắn HU nhưng Site/Part/LOT/số lượng không khớp; cần đối soát thủ công.',1;
+        RETURN;
+    END;
+
+    INSERT MES.FVN_HandlingUnit
+        (SiteCode,ContainerCode,QrPayload,HandlingUnitType,HandlingUnitStatus,CreatedBy,SealedBy,SealedAtUtc)
+    VALUES(@Site,LEFT(N'TEM-'+@LotNo+N'-'+CONVERT(nvarchar(10),@TemNo),80),
+           @Qr,'BOX','SEALED',@Actor,@Actor,SYSUTCDATETIME());
+    SET @HuId=CONVERT(bigint,SCOPE_IDENTITY());
+
+    INSERT MES.FVN_HandlingUnitContent
+        (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
+    VALUES(@HuId,@MaterialLotId,@Part,@InternalLot,NULL,@Qty,@Actor);
+
+    EXEC MES.usp_FVN_HandlingUnit_Transition
+        @HandlingUnitId=@HuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
+        @IdempotencyKey=N'M300-LEGACY-TEM-'+CONVERT(nvarchar(20),@ComponentLotId),
+        @ActorCode=@Actor,@SourceDocumentType=N'LEGACY_COMPONENT_TEM',
+        @SourceDocumentId=@ComponentLotId,@ReturnResult=0;
+END;
+GO
+
 IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
@@ -1961,6 +2026,7 @@ IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
