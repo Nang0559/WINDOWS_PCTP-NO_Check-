@@ -42,7 +42,7 @@ BEGIN
     OPEN cur; FETCH NEXT FROM cur INTO @Id, @Q;
     WHILE @@FETCH_STATUS = 0
     BEGIN
-        EXEC MES.usp_FVN_ComponentLot_SyncTemHandlingUnit @ComponentLotId = @Id, @Quantity = @Q, @Actor = N'BACKFILL_224';
+        EXEC MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit @ComponentLotId = @Id, @Actor = N'BACKFILL_300';
         FETCH NEXT FROM cur INTO @Id, @Q;
     END;
     CLOSE cur; DEALLOCATE cur;
