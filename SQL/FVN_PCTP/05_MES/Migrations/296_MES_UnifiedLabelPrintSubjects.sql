@@ -13,6 +13,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063'
     THROW 59602,N'Cần migration 063.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065')
     THROW 59603,N'Cần migration 065.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='251')
+    THROW 59606,N'Cần migration 251 để xác nhận định danh pallet FG.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
@@ -53,7 +55,7 @@ IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_
     (
         (HandlingUnitId IS NOT NULL AND LabelSubjectType IS NULL AND LabelSubjectId IS NULL)
         OR
-        (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL')
+        (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
          AND LabelSubjectId IS NOT NULL)
     );
 GO
@@ -164,6 +166,12 @@ BEGIN
             SELECT @SourceQr=QrPayload,@SourceFound=1
               FROM MES.FVN_ComponentPallet WITH(UPDLOCK,HOLDLOCK)
              WHERE ComponentPalletId=@LabelSubjectId;
+        END
+        ELSE IF @LabelSubjectType='FG_OUTPUT_PALLET'
+        BEGIN
+            SELECT @SourceQr=QrPayload,@SourceFound=1
+              FROM MES.FVN_ProductionOutputPallet WITH(UPDLOCK,HOLDLOCK)
+             WHERE PalletId=@LabelSubjectId;
         END
         ELSE
         BEGIN
@@ -287,7 +295,6 @@ BEGIN
     SET NOCOUNT ON;
     SELECT p.*,
            h.SiteCode,h.ContainerCode,h.HandlingUnitStatus,
-           p.LabelSubjectType,p.LabelSubjectId
       FROM MES.FVN_HandlingUnitLabelPrint p
       LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=p.HandlingUnitId
      WHERE p.QrPayloadSnapshot=@QrPayload
