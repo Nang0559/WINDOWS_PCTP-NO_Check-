@@ -843,15 +843,18 @@ BEGIN
             FETCH NEXT FROM pc INTO @PrintId;
         END;
         CLOSE pc; DEALLOCATE pc;
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=1;
         UPDATE MES.FVN_HandlingUnitOperation
            SET OperationStatus='CANCELLED',CancelledBy=@ActorCode,CancelledAtUtc=SYSUTCDATETIME(),CancelReason=@CancelReason
         WHERE OperationId=@OperationId AND OperationStatus='DRAFT';
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=0;
         IF @@ROWCOUNT<>1 THROW 60044,N'Chứng từ đã thay đổi đồng thời; không thể hủy.',1;
         COMMIT;
         SELECT OperationId,OperationStatus,CancelledBy,CancelledAtUtc,CancelReason
         FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
     END TRY
     BEGIN CATCH
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_CANCEL',@value=0;
         IF CURSOR_STATUS('local','c')>=0 CLOSE c;
         IF CURSOR_STATUS('local','c')>-3 DEALLOCATE c;
         IF CURSOR_STATUS('local','pc')>=0 CLOSE pc;
@@ -860,6 +863,74 @@ BEGIN
         THROW;
     END CATCH;
 END;
+GO
+
+/* A HU operation header is append-only; POST/CANCEL transitions must pass through their transactional APIs. */
+IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_HUOperation_CommandGuard;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_HUOperation_CommandGuard
+ON MES.FVN_HandlingUnitOperation
+AFTER UPDATE,DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d
+        LEFT JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE i.OperationId IS NULL
+    )
+        THROW 60045,N''Không được xóa chứng từ HU; dùng API hủy để bảo toàn lịch sử và QR.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE d.OperationStatus=''DRAFT'' AND i.OperationStatus=''POSTED''
+          AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_OPERATION_POST'')),0)<>1
+    )
+        THROW 60046,N''Chỉ usp_FVN_HandlingUnitOperation_Post được ghi sổ chứng từ HU.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE d.OperationStatus=''DRAFT'' AND i.OperationStatus=''CANCELLED''
+          AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_OPERATION_CANCEL'')),0)<>1
+    )
+        THROW 60047,N''Chỉ usp_FVN_HandlingUnitOperation_Cancel được hủy chứng từ HU.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE d.OperationUid<>i.OperationUid OR d.SiteCode<>i.SiteCode
+           OR d.OperationType<>i.OperationType OR d.IdempotencyKey<>i.IdempotencyKey
+           OR d.CreatedBy<>i.CreatedBy OR d.CreatedAtUtc<>i.CreatedAtUtc
+           OR ISNULL(d.Reason,N'''')<>ISNULL(i.Reason,N'''')
+           OR ISNULL(d.SourceDocumentType,N'''')<>ISNULL(i.SourceDocumentType,N'''')
+           OR ISNULL(d.SourceDocumentId,-1)<>ISNULL(i.SourceDocumentId,-1)
+           OR ISNULL(d.SourceDocumentLineId,-1)<>ISNULL(i.SourceDocumentLineId,-1)
+    )
+        THROW 60048,N''Thông tin định danh chứng từ HU là bất biến sau khi tạo.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE
+          (ISNULL(d.PostedBy,N'''')<>ISNULL(i.PostedBy,N'''')
+           OR ISNULL(d.PostedAtUtc,CONVERT(datetime2(3),''19000101''))<>ISNULL(i.PostedAtUtc,CONVERT(datetime2(3),''19000101'')))
+          AND NOT (d.OperationStatus=''DRAFT'' AND i.OperationStatus=''POSTED''
+                   AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_OPERATION_POST'')),0)=1)
+    )
+        THROW 60049,N''Thông tin ghi sổ chỉ được cập nhật qua API POST.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.OperationId=d.OperationId
+        WHERE
+          (ISNULL(d.CancelledBy,N'''')<>ISNULL(i.CancelledBy,N'''')
+           OR ISNULL(d.CancelReason,N'''')<>ISNULL(i.CancelReason,N'''')
+           OR ISNULL(d.CancelledAtUtc,CONVERT(datetime2(3),''19000101''))<>ISNULL(i.CancelledAtUtc,CONVERT(datetime2(3),''19000101'')))
+          AND NOT (d.OperationStatus=''DRAFT'' AND i.OperationStatus=''CANCELLED''
+                   AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_OPERATION_CANCEL'')),0)=1)
+    )
+        THROW 60050,N''Thông tin hủy chỉ được cập nhật qua API CANCEL.'',1;
+END;');
 GO
 
 /* A posted component receipt is the stock-entry boundary for a component tem HU. */
@@ -968,7 +1039,7 @@ BEGIN
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
         WHERE i.EventType=''CONSUME_FROM_WIP''
         GROUP BY i.HandlingUnitId,c.PackedQty
-        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
+        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
                 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>0
             OR (SELECT ISNULL(SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END),0)
                 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>c.PackedQty
@@ -1050,15 +1121,34 @@ GO
 EXEC(N'
 CREATE TRIGGER MES.tr_FVN_DeliveryAllocation_HULifecycle
 ON MES.FVN_DeliveryAllocation
-AFTER UPDATE
+AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
+        WHERE i.AllocationStatus=''POSTED'' AND s.HandlingUnitId IS NOT NULL
+          AND s.ScanQty<>c.PackedQty
+    )
+        THROW 60071,N''Giai đoạn 1: giao hàng phải xuất toàn bộ HU; cần tách HU/QR trước khi giao một phần.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
+        WHERE i.AllocationStatus=''POSTED'' AND s.HandlingUnitId IS NOT NULL
+          AND ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
+                      WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''POSTED''),0)<>c.PackedQty
+    )
+        THROW 60072,N''Tổng phân bổ giao hàng POSTED phải bằng toàn bộ số lượng của HU.'',1;
     DECLARE @Scan bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT DISTINCT s.DeliveryScanId,s.HandlingUnitId,N''MES-DELIVERY''
         FROM inserted i
-        JOIN deleted d ON d.DeliveryScanId=i.DeliveryScanId
+        LEFT JOIN deleted d ON d.DeliveryScanId=i.DeliveryScanId
         JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
         WHERE i.AllocationStatus=''POSTED'' AND ISNULL(d.AllocationStatus,'''')<>''POSTED''
           AND s.HandlingUnitId IS NOT NULL;
@@ -1172,18 +1262,17 @@ GO
 EXEC(N'
 CREATE TRIGGER MES.tr_FVN_ProductionOutputReceipt_HULifecycle
 ON MES.FVN_ProductionOutputReceipt
-AFTER UPDATE
+AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
     IF EXISTS
     (
         SELECT 1 FROM inserted i
-        JOIN deleted d ON d.ReceiptId=i.ReceiptId
         JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=i.CartonId
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
         WHERE i.ReceiptStatus=''POSTED'' AND i.InventoryTransactionId IS NOT NULL
-          AND ISNULL(d.ReceiptStatus,'''')<>''POSTED'' AND i.Qty<>c.PackedQty
+          AND i.Qty<>c.PackedQty
     )
         THROW 60055,N''Giai đoạn 1: phải tách carton thành HU/QR riêng trước khi nhập một phần số lượng.'',1;
     DECLARE @Receipt bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
@@ -1191,10 +1280,10 @@ BEGIN
         SELECT i.ReceiptId,ct.HandlingUnitId,
                COALESCE(NULLIF(i.PostedBy,N''''),NULLIF(i.CreatedBy,N''''),N''MES-FG-RECEIPT'')
         FROM inserted i
-        JOIN deleted d ON d.ReceiptId=i.ReceiptId
+        LEFT JOIN deleted d ON d.ReceiptId=i.ReceiptId
         JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=i.CartonId
         WHERE i.ReceiptStatus=''POSTED'' AND i.InventoryTransactionId IS NOT NULL
-          AND (ISNULL(d.ReceiptStatus,'''')<>''POSTED'' OR d.InventoryTransactionId IS NULL);
+          AND (d.ReceiptId IS NULL OR ISNULL(d.ReceiptStatus,'''')<>''POSTED'' OR d.InventoryTransactionId IS NULL);
     OPEN c;
     FETCH NEXT FROM c INTO @Receipt,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
@@ -1426,7 +1515,16 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
             LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=s.HandlingUnitId
             WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
               AND ISNULL(l.LifecycleState,'')<>'SHIPPED'
-        ) q) AS PostedDeliveryNotShippedCount
+        ) q) AS PostedDeliveryNotShippedCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryScan s
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
+        WHERE s.HandlingUnitId IS NOT NULL
+          AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                     WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+          AND (s.ScanQty<>c.PackedQty
+               OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
+                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty)
+       ) AS PostedDeliveryPartialHuCount
 FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
 GO
 
@@ -1542,6 +1640,15 @@ BEGIN
                   WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
                     AND ISNULL(l.LifecycleState,'')<>'SHIPPED')
             THROW 60094,N'Còn giao dịch giao hàng POSTED nhưng lifecycle HU chưa SHIPPED.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryScan s
+                  JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
+                  WHERE s.HandlingUnitId IS NOT NULL
+                    AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                               WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+                    AND (s.ScanQty<>c.PackedQty
+                         OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
+                                    WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty))
+            THROW 60073,N'Còn giao dịch giao hàng POSTED không xuất đủ toàn bộ số lượng HU; cần tách HU và đối soát.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
             THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
@@ -1559,7 +1666,8 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
+IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',N'TR') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NULL
