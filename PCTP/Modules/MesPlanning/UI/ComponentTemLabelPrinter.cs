@@ -50,8 +50,10 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (pending == null ||
                     !string.Equals(Txt(pending, "PrintStatus"), "REQUESTED", StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(Txt(pending, "PrintPurpose"), "ORIGINAL", StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(Txt(pending, "QrPayloadSnapshot"), qr, StringComparison.Ordinal))
-                    throw new InvalidOperationException("Yêu cầu in ORIGINAL không còn ở trạng thái REQUESTED hoặc không khớp QR " + qr + ".");
+                    !string.Equals(Txt(pending, "QrPayloadSnapshot"), qr, StringComparison.Ordinal) ||
+                    !string.Equals(Txt(pending, "LabelTemplateCode"), ComponentLabelCatalog.CartonCode, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Txt(pending, "LabelTemplateVersion"), LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode), StringComparison.Ordinal))
+                    throw new InvalidOperationException("Yêu cầu in ORIGINAL không còn ở trạng thái REQUESTED, không khớp QR hoặc đã đổi phiên bản layout " + qr + ".");
             }
 
             try
