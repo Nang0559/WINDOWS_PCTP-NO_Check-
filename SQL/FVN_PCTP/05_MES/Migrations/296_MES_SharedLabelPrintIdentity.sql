@@ -582,9 +582,22 @@ BEGIN
        (@ReprintReason IS NOT NULL OR @ReprintNote IS NOT NULL OR @PreviousLabelDisposition IS NOT NULL OR @ReplacesLabelPrintId IS NOT NULL)
         THROW 59622,N'Tem ORIGINAL không được khai báo thông tin thay thế tem cũ.',1;
     IF @PrintPurpose='REPRINT' AND
-       (@ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
-        OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
+       (@ReprintReason IS NULL OR @ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
+        OR @PreviousLabelDisposition IS NULL
+        OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT','LEGACY_UNKNOWN'))
         THROW 59623,N'Tem REPRINT bắt buộc có lý do và cách xử lý tem cũ.',1;
+    IF @PreviousLabelDisposition='LEGACY_UNKNOWN' AND
+       (@ReplacesLabelPrintId IS NULL OR NOT EXISTS
+        (
+            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+            WHERE LabelPrintId=@ReplacesLabelPrintId
+              AND LabelSubjectType=@LabelSubjectType
+              AND LabelSubjectId=@LabelSubjectId
+              AND QrPayloadSnapshot=@QrPayload
+              AND PrintStatus='PRINTED'
+              AND LegacySourceType IS NOT NULL
+        ))
+        THROW 59657,N'LEGACY_UNKNOWN chỉ được dùng khi thay thế một bản in legacy đã xác định trong lịch sử.',1;
 
     DECLARE @HandlingUnitId bigint=NULL,@Valid bit=0,@Resource nvarchar(255);
     IF @LabelSubjectType='HU'
@@ -622,6 +635,13 @@ BEGIN
           AND LabelSubjectId=@LabelSubjectId AND QrPayloadSnapshot=@QrPayload AND PrintStatus='PRINTED'
     )
         THROW 59625,N'Tem được thay thế không phải tem đã in thành công của cùng định danh/QR.',1;
+    IF @PrintPurpose='REPRINT' AND EXISTS
+    (
+        SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+        WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
+          AND QrPayloadSnapshot=@QrPayload AND PrintStatus='PRINTED'
+    ) AND @ReplacesLabelPrintId IS NULL
+        THROW 59658,N'Phải chọn bản in thành công cần thay thế; không được in lại thiếu liên kết lịch sử.',1;
 
     DECLARE @LegacyPrinted bit=0;
     IF @LabelSubjectType='HU'
@@ -696,13 +716,15 @@ BEGIN
         (
             HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
             PreviousLabelDisposition,ReplacesLabelPrintId,QrPayloadSnapshot,LabelTemplateCode,
-            LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,IdempotencyKey
+            LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,IdempotencyKey,LegacySourceType,LegacySourceId
         )
         VALUES
         (
             @HandlingUnitId,@LabelSubjectType,@LabelSubjectId,@PrintPurpose,@ReprintReason,@ReprintNote,
             @PreviousLabelDisposition,@ReplacesLabelPrintId,@QrPayload,@LabelTemplateCode,
-            @LabelTemplateVersion,@CopyCount,'REQUESTED',@RequestedBy,@IdempotencyKey
+            @LabelTemplateVersion,@CopyCount,'REQUESTED',@RequestedBy,@IdempotencyKey,
+            CASE WHEN @PreviousLabelDisposition='LEGACY_UNKNOWN' THEN 'LEGACY_REPRINT_FROM' ELSE NULL END,
+            CASE WHEN @PreviousLabelDisposition='LEGACY_UNKNOWN' THEN @ReplacesLabelPrintId ELSE NULL END
         );
         DECLARE @Id bigint=SCOPE_IDENTITY();
         COMMIT TRANSACTION;
