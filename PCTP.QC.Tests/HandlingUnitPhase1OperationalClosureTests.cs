@@ -85,6 +85,10 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60071", sql, StringComparison.Ordinal); // whole HU delivery scan
         Assert.Contains("60072", sql, StringComparison.Ordinal); // whole HU delivery allocation
         Assert.Contains("60073", sql, StringComparison.Ordinal); // historical partial HU delivery blocks cutover
+        Assert.Contains("FVN_HU_DELIVERY_CONFIRM", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_Delivery_Confirm", sql, StringComparison.Ordinal);
+        Assert.Contains("60074", sql, StringComparison.Ordinal); // confirm verifies all allocation rows after cursor
+        Assert.Contains("NOT EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation pending", sql, StringComparison.Ordinal); // transition only after final row
     }
 
     [Fact]
@@ -106,6 +110,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60094", sql, StringComparison.Ordinal); // delivery lifecycle mismatch blocks cutover
         Assert.Contains("60095", sql, StringComparison.Ordinal); // legacy transform must really be BLOCK
         Assert.Contains("PostedDeliveryPartialHuCount", sql, StringComparison.Ordinal);
+        Assert.Contains("UnresolvedGeneratedHuPrintCount", sql, StringComparison.Ordinal);
+        Assert.Contains("60075", sql, StringComparison.Ordinal); // latest generated HU label must be printed
     }
 
     [Fact]
