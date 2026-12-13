@@ -334,7 +334,7 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Line bigint,@Hu bigint,@Life varchar(24),@Key nvarchar(180),@Actor nvarchar(128);
     DECLARE r CURSOR LOCAL FAST_FORWARD FOR
-        SELECT i.ComponentReceiptLineId,h.HandlingUnitId,COALESCE(NULLIF(i.ReceivedBy,N''''),N''MES-RECEIPT'')
+        SELECT i.ComponentReceiptLineId,h.HandlingUnitId,N''MES-RECEIPT''
         FROM inserted i
         JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
         JOIN MES.FVN_HandlingUnit h ON h.QrPayload=i.QrPayload AND h.SiteCode=i.SiteCode
@@ -471,7 +471,7 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Scan bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
-        SELECT DISTINCT s.DeliveryScanId,s.HandlingUnitId,COALESCE(NULLIF(i.AllocatedBy,N''''),N''MES-DELIVERY'')
+        SELECT DISTINCT s.DeliveryScanId,s.HandlingUnitId,N''MES-DELIVERY''
         FROM inserted i
         JOIN deleted d ON d.DeliveryScanId=i.DeliveryScanId
         JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
@@ -549,7 +549,7 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnit h
         WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId)) AS MissingLifecycleCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED') AS UnclassifiedHuCount,
-       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1) AS MultiLotHuGroups,
+       (SELECT COUNT_BIG(*) FROM (SELECT HandlingUnitId FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1) q) AS MultiLotHuGroups,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitOperation WHERE OperationStatus='DRAFT') AS DraftOperationCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint WHERE PrintStatus='REQUESTED') AS PendingLabelPrintCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN') AS LegacySplitMergeOpenCount,
