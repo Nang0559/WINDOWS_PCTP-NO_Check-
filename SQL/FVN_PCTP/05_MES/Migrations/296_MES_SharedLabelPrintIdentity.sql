@@ -714,7 +714,7 @@ BEGIN
                AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit hu
                                JOIN MES.FVN_HandlingUnitLabelPrint z ON z.LabelSubjectType='HU'
                                 AND z.LabelSubjectId=hu.HandlingUnitId
-                              WHERE hu.QrPayload=c.QrPayload AND z.PrintStatus='PRINTED')
+                              WHERE hu.QrPayload=c.QrPayload AND z.PrintStatus IN('REQUESTED','PRINTED'))
                AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentLabelClaim k
                                WHERE k.TargetKind='LOT' AND k.TargetId=i.TargetId);
         ELSE
