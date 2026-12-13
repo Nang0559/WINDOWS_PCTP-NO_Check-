@@ -152,7 +152,7 @@ BEGIN TRY
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
          RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
     SELECT hu.HandlingUnitId,'LEGACY',NULL,
-           N'Legacy component carton action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),
+           LEFT(N'Legacy component carton action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),
            NULL,c.QrPayload,N'LEGACY_COMPONENT_CARTON',N'LEGACY',
            CASE WHEN old.CopyCount>0 THEN old.CopyCount ELSE 1 END,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
@@ -203,7 +203,7 @@ BEGIN TRY
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
          RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
     SELECT 'COMPONENT_PALLET',p.ComponentPalletId,'LEGACY',NULL,
-           N'Legacy pallet action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),NULL,
+           LEFT(N'Legacy pallet action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),NULL,
            p.QrPayload,N'LEGACY_COMPONENT_PALLET',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
            N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
@@ -218,7 +218,7 @@ BEGIN TRY
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
          RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
     SELECT 'PRODUCTION_ORDER_LABEL',l.ProductionOrderLabelId,'LEGACY',NULL,
-           N'Legacy production label action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),NULL,
+           LEFT(N'Legacy production label action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),NULL,
            l.QrPayload,N'LEGACY_PRODUCTION_ORDER_LABEL',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
            N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
