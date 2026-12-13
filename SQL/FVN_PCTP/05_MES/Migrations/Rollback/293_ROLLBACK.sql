@@ -34,6 +34,11 @@ BEGIN TRY
     DELETE FROM MES.FVN_HandlingUnitLifecycle
     WHERE LifecycleState='LEGACY_UNCLASSIFIED';
 
+    IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
+        DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
+    IF OBJECT_ID(N'MES.tr_FVN_HULifecycleEvent_Immutable',N'TR') IS NOT NULL
+        DROP TRIGGER MES.tr_FVN_HULifecycleEvent_Immutable;
+
     DROP TABLE MES.FVN_HandlingUnitLabelPrint;
     DROP TABLE MES.FVN_HandlingUnitLifecycleEvent;
     DROP TABLE MES.FVN_HandlingUnitOperationLine;
