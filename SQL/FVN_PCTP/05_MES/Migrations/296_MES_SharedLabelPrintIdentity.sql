@@ -58,8 +58,9 @@ IF EXISTS
     JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
     LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
     WHERE hu.HandlingUnitId IS NULL
+      AND (ISNULL(c.ReceivedQty,0)>0 OR c.Status='CANCELLED' OR LEN(c.QrPayload)>120)
 )
-    THROW 59613,N'Còn lịch sử tem LOT linh kiện chưa có HU; cần đăng ký shell hoặc đối soát dữ liệu nhận kho trước khi import.',1;
+    THROW 59613,N'Còn lịch sử tem LOT linh kiện đã nhận/hủy hoặc QR không hợp lệ nhưng chưa có HU; cần đối soát trước khi import.',1;
 IF EXISTS
 (
     SELECT 1 FROM MES.FVN_ProductionOutputPallet p
@@ -330,6 +331,31 @@ BEGIN
     )
         THROW 59611,N''Tem thay thế phải thuộc cùng định danh và giữ nguyên QR.'',1;
 END');
+GO
+
+/* Safe identity-only backfill: unreceived, non-cancelled component labels may get a HU shell.
+   This creates no HU content, no MaterialLot link and no inventory transaction. Received lots are never fabricated. */
+DECLARE @MissingQr nvarchar(120),@EnsureResult TABLE(HandlingUnitId bigint,SiteCode nvarchar(30),QrPayload nvarchar(120));
+DECLARE component_shell CURSOR LOCAL FAST_FORWARD FOR
+    SELECT DISTINCT c.QrPayload
+    FROM MES.FVN_ComponentLotLabelHistory h
+    JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+    WHERE hu.HandlingUnitId IS NULL
+      AND ISNULL(c.ReceivedQty,0)=0 AND c.Status<>'CANCELLED'
+      AND LEN(c.QrPayload)<=120;
+OPEN component_shell;
+FETCH NEXT FROM component_shell INTO @MissingQr;
+WHILE @@FETCH_STATUS=0
+BEGIN
+    DELETE FROM @EnsureResult;
+    INSERT @EnsureResult(HandlingUnitId,SiteCode,QrPayload)
+        EXEC MES.usp_FVN_HandlingUnit_EnsureLabelIdentity
+            @QrPayload=@MissingQr,@ActorCode=N'MIGRATION-296';
+    FETCH NEXT FROM component_shell INTO @MissingQr;
+END;
+CLOSE component_shell;
+DEALLOCATE component_shell;
 GO
 
 /* Copy old successful/failed/cancelled print intent into the shared history without deleting source history.
