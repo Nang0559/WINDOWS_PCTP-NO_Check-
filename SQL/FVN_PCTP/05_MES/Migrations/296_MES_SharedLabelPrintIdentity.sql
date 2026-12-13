@@ -536,8 +536,8 @@ ALTER PROCEDURE MES.usp_FVN_ComponentLabel_Reserve
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    IF @PurchaseOrderId IS NULL OR @PurchaseOrderId<=0 OR @TargetKind NOT IN('LOT','PALLET')
-       OR NULLIF(LTRIM(RTRIM(@ClaimedBy)),N'') IS NULL OR @TtlMinutes NOT BETWEEN 1 AND 120
+    IF @PurchaseOrderId IS NULL OR @PurchaseOrderId<=0 OR @TargetKind IS NULL OR @TargetKind NOT IN('LOT','PALLET')
+       OR NULLIF(LTRIM(RTRIM(@ClaimedBy)),N'') IS NULL OR @TtlMinutes IS NULL OR @TtlMinutes NOT BETWEEN 1 AND 120
         THROW 59642,N'Thông tin giữ chỗ tem không hợp lệ.',1;
     DECLARE @Ids TABLE(TargetId bigint PRIMARY KEY);
     INSERT @Ids SELECT DISTINCT CONVERT(bigint,[value]) FROM OPENJSON(@TargetIdsJson);
