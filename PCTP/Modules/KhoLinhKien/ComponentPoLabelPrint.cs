@@ -420,6 +420,7 @@ namespace PCTP.Modules.KhoLinhKien
                 {
                     string qr = Convert.ToString(label["QrPayload"], CultureInfo.InvariantCulture);
                     long componentLotId = Convert.ToInt64(label["ComponentLotId"], CultureInfo.InvariantCulture);
+                    HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
                     long? replaces = LatestSuccessfulPrintId(qr);
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         qr, reprint ? "REPRINT" : "ORIGINAL", reasonCode, previousDisposition, replaces,
