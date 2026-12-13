@@ -76,8 +76,19 @@ BEGIN TRY
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'RemainingBeforeQty') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'RemainingAfterQty') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'SplitMode') IS NULL
+       OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'AllocationId') IS NULL
+       OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'CreatedAtUtc') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'CreatedBy') IS NULL
         THROW 60107,N'Bảng allocation đã tồn tại nhưng cấu trúc không đúng; không tự ý sửa bảng.',1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM sys.columns
+        WHERE object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine')
+          AND name IN(N'ReceivedHandlingUnitId',N'ReceivedLabelPrintId')
+          AND (TYPE_NAME(user_type_id)<>'bigint' OR is_nullable<>1)
+    )
+        THROW 60112,N'Receipt HU/LabelPrint columns exist but have incompatible type/nullability.',1;
 
     IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine') AND name=N'FK_FVN_ComponentReceiptLine_ReceivedHU')
         ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_ReceivedHU
@@ -773,7 +784,8 @@ IF NOT EXISTS(SELECT 1 FROM sys.parameters
 IF NOT EXISTS(SELECT 1 FROM sys.parameters
               WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') AND name=N'@ReceiptLineId')
  OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P')) NOT LIKE N'%INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation%'
-    THROW 60110,N'ComponentLot HU helper chưa khớp receipt-line allocation contract.',1;
+ OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P')) NOT LIKE N'%@ReceiptLineId=@ReceiptLineId%'
+    THROW 60110,N'ComponentLot HU helper/receipt-post chưa khớp receipt-line allocation contract.',1;
 
 IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Post',N'P')) NOT LIKE N'%59954%'
  OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Post',N'P')) NOT LIKE N'%FVN_HU_OPERATION_POST%'
