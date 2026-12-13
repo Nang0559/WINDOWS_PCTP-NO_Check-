@@ -126,6 +126,7 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("LabelLayoutStore.GetVersion(\"FG_OUTPUT_CARTON\")", form, StringComparison.Ordinal);
         Assert.Contains("RequestLabelPrint(", form, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint", form, StringComparison.Ordinal);
+        Assert.Contains("LabelReportService.CreateReport(\"FG_HU_CARTON\", table)", Read("FormHandlingUnitPacking.source.cs"), StringComparison.Ordinal);
         Assert.Contains("PreviewAndAuditPalletVouchers", form, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET", form, StringComparison.Ordinal);
     }
