@@ -28,6 +28,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ProductionOutputReceipt',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentNgReturnLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_HandlingUnitFeatureFlag',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition',N'P') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycleEvent',N'U') IS NULL
  THROW 60003,N'Thiếu bảng/procedure nền cho lifecycle receipt, issue, delivery hoặc inventory.',1;
@@ -922,8 +923,12 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN') AS LegacySplitMergeOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN') AS LegacyComponentCombineOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status='OPEN') AS LegacyFgCombineOpenCount,
-       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
-        + (SELECT COUNT_BIG(*) FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q) AS PartialComponentLotReceiptCount,
+       (SELECT COUNT_BIG(*) FROM
+        (
+            SELECT ComponentLotId FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty
+            UNION
+            SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1
+        ) q) AS PartialComponentLotReceiptCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptLine r
         WHERE r.InventoryTransactionId IS NOT NULL
           AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload)) AS ComponentReceiptWithoutHuCount,
@@ -1025,6 +1030,8 @@ BEGIN
                     AND ISNULL(l.LifecycleState,'')<>'SHIPPED')
             THROW 60094,N'Còn giao dịch giao hàng POSTED nhưng lifecycle HU chưa SHIPPED.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
+            THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
         UPDATE MES.FVN_HandlingUnitPhase1Control
            SET PhaseStatus='ACTIVE',CutoverAtUtc=SYSUTCDATETIME(),CutoverBy=@ActorCode,
                Notes=@Notes,UpdatedAtUtc=SYSUTCDATETIME()
