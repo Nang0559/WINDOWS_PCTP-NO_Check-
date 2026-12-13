@@ -66,4 +66,15 @@ public sealed class FgCartonSplitAndCombineContractTests
         Assert.Contains("row.SplitQrs == null", form, StringComparison.Ordinal);
         Assert.Contains("SplitKey", form, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CancellingASessionAlsoVoidsItsOpenCombineDocuments()
+    {
+        string sql = Read("292_MES_DeliverySessionCancelReleasesFgCombine.sql");
+        Assert.Contains("MES.usp_FVN_Delivery_CancelSession", sql, StringComparison.Ordinal);
+        Assert.Contains("EXEC MES.usp_FVN_FgLotCombine_ReleaseSession", sql, StringComparison.Ordinal);
+        // kết quả của thủ tục nhả phải được nuốt, không chen vào result set của CancelSession
+        Assert.Contains("INSERT @FgReleased EXEC", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", sql, StringComparison.Ordinal);
+    }
 }
