@@ -179,7 +179,68 @@ BEGIN CATCH
 END CATCH;
 GO
 
-/* Every HU created after 293 receives a lifecycle row immediately; no post-cutover HU is untracked. */
+/* Suppress nested resultsets when lifecycle transitions are invoked by triggers and receipt helpers. */
+ALTER PROCEDURE MES.usp_FVN_HandlingUnit_Transition
+    @HandlingUnitId bigint,@ToState varchar(24),@EventType varchar(32),@IdempotencyKey nvarchar(180),@ActorCode nvarchar(128),
+    @OperationId bigint=NULL,@OperationLineId bigint=NULL,@SourceDocumentType nvarchar(60)=NULL,
+    @SourceDocumentId bigint=NULL,@ReturnResult bit=1
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'') IS NULL OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
+        THROW 59740,N'IdempotencyKey và ActorCode là bắt buộc.',1;
+    DECLARE @own bit=CASE WHEN @@TRANCOUNT=0 THEN 1 ELSE 0 END;
+    IF @own=1 BEGIN TRAN;
+    BEGIN TRY
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE HandlingUnitId=@HandlingUnitId)
+            THROW 59741,N'Không tìm thấy HU.',1;
+        DECLARE @ev bigint,@evHu bigint,@evTo varchar(24),@evType varchar(32);
+        SELECT @ev=LifecycleEventId,@evHu=HandlingUnitId,@evTo=ToState,@evType=EventType
+        FROM MES.FVN_HandlingUnitLifecycleEvent WITH(UPDLOCK,HOLDLOCK)
+        WHERE IdempotencyKey=@IdempotencyKey;
+        IF @ev IS NOT NULL
+        BEGIN
+            IF @evHu<>@HandlingUnitId OR @evTo<>@ToState OR @evType<>@EventType
+                THROW 59742,N'IdempotencyKey đã dùng cho thao tác khác.',1;
+        END
+        ELSE
+        BEGIN
+            DECLARE @from varchar(24)=(SELECT LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+                                       WHERE HandlingUnitId=@HandlingUnitId);
+            IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
+                          WHERE FromState=ISNULL(@from,'NONE') AND ToState=@ToState AND EventType=@EventType)
+                THROW 59743,N'Chuyển trạng thái HU không hợp lệ theo ma trận vòng đời.',1;
+            DECLARE @before decimal(19,6)=(SELECT SUM(PackedQty) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HandlingUnitId);
+            DECLARE @after decimal(19,6)=CASE WHEN @ToState IN('RETIRED','CONSUMED','SHIPPED','VOID') THEN 0 ELSE @before END;
+            EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=1;
+            IF @from IS NULL
+                INSERT MES.FVN_HandlingUnitLifecycle(HandlingUnitId,LifecycleState,StateChangedAtUtc,StateChangedBy)
+                VALUES(@HandlingUnitId,@ToState,SYSUTCDATETIME(),@ActorCode);
+            ELSE
+                UPDATE MES.FVN_HandlingUnitLifecycle
+                   SET LifecycleState=@ToState,StateChangedAtUtc=SYSUTCDATETIME(),StateChangedBy=@ActorCode
+                WHERE HandlingUnitId=@HandlingUnitId;
+            EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=0;
+            INSERT MES.FVN_HandlingUnitLifecycleEvent
+                (HandlingUnitId,EventType,FromState,ToState,QuantityBefore,QuantityAfter,
+                 OperationId,OperationLineId,SourceDocumentType,SourceDocumentId,IdempotencyKey,ActorCode)
+            VALUES(@HandlingUnitId,@EventType,@from,@ToState,@before,@after,
+                   @OperationId,@OperationLineId,@SourceDocumentType,@SourceDocumentId,@IdempotencyKey,@ActorCode);
+        END;
+        IF @own=1 COMMIT;
+        IF @ReturnResult=1
+            SELECT HandlingUnitId,LifecycleState,StateChangedAtUtc
+            FROM MES.FVN_HandlingUnitLifecycle WHERE HandlingUnitId=@HandlingUnitId;
+    END TRY
+    BEGIN CATCH
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_TRANSITION',@value=0;
+        IF @own=1 AND XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+/* Every HU created after 293 receives a lifecycle row immediately; no post-cutover HU is untracked; no post-cutover HU is untracked. */
 IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NOT NULL
     DROP TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline;
 GO
@@ -277,7 +338,7 @@ BEGIN
         IF @RemainingAfter>0
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'AWAITING_RECEIPT','PRODUCTION_RELEASED',
                 N'M300-CR-SOURCE-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId;
+                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
         ELSE
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
                 N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
@@ -759,7 +820,7 @@ BEGIN
                 EXEC MES.usp_FVN_HandlingUnit_Transition
                     @HandlingUnitId=@Hu,@ToState='VOID',@EventType='VOIDED',
                     @IdempotencyKey=@Key,@ActorCode=@ActorCode,@OperationId=@OperationId,
-                    @SourceDocumentType=N'HU_OPERATION_CANCEL',@SourceDocumentId=@OperationId;
+                    @SourceDocumentType=N'HU_OPERATION_CANCEL',@SourceDocumentId=@OperationId,@ReturnResult=0;
             END
             ELSE IF ISNULL(@Life,'')<>'VOID'
                 THROW 60043,N'HU đầu ra của chứng từ DRAFT đã rời trạng thái CREATED; không thể hủy an toàn.',1;
@@ -931,7 +992,7 @@ BEGIN
             BEGIN
                 SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''RESERVED'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             BEGIN
@@ -1011,7 +1072,7 @@ BEGIN
         SET @Key=N''M300-SHIP-''+CONVERT(nvarchar(20),@Scan)+N''-''+CONVERT(nvarchar(20),@Hu);
         IF @Life IN(''IN_STOCK'',''RESERVED'')
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''SHIPPED'',@Key,@Actor,
-                NULL,NULL,N''DELIVERY_SCAN'',@Scan;
+                NULL,NULL,N''DELIVERY_SCAN'',@Scan,0;
         ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''STATUS_CORRECTED'',@Key,@Actor,
                 NULL,NULL,N''DELIVERY_SCAN'',@Scan;
@@ -1145,7 +1206,7 @@ BEGIN
         BEGIN
             SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-BASE'';
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''AWAITING_RECEIPT'',''HU_CREATED'',@Key,@Actor,
-                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
             SET @Life=''AWAITING_RECEIPT'';
         END
         IF @Life=''LEGACY_UNCLASSIFIED''
@@ -1196,7 +1257,7 @@ BEGIN
         SET @Key=N''M300-NG-DISP-''+CONVERT(nvarchar(20),@Line)+N''-''+@Disposition;
         IF @Disposition=''RELEASE'' AND @Life=''HOLD''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RELEASED_FROM_HOLD'',@Key,@Actor,
-                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line;
+                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line,0;
         ELSE IF @Disposition IN(''SCRAP'',''RETURN_SUPPLIER'') AND @Life=''HOLD''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''VOID'',''VOIDED'',@Key,@Actor,
                 NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line;
