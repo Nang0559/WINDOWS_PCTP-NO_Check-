@@ -346,7 +346,7 @@ BEGIN
         IF @PrintPurpose='ORIGINAL' AND EXISTS
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
-            WHERE HandlingUnitId=@HandlingUnitId AND PrintPurpose='ORIGINAL' AND PrintStatus='PRINTED'
+            WHERE HandlingUnitId=@HandlingUnitId AND PrintStatus='PRINTED'
         )
             THROW 59552,N'HU đã có tem ORIGINAL in thành công. Hãy dùng quy trình REPRINT.',1;
 
