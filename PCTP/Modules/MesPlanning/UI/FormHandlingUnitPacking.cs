@@ -75,6 +75,7 @@ namespace PCTP.Modules.MesPlanning.UI
             toolbar.Controls.Add(Button("THÊM LOT VÀO THÙNG", 170, (s, e) => AddLot()));
             toolbar.Controls.Add(Button("ĐÓNG / SEAL", 110, (s, e) => Seal()));
             toolbar.Controls.Add(Button("IN TEM QR THÙNG", 140, (s, e) => PrintLabel()));
+            toolbar.Controls.Add(Button("LỊCH SỬ TEM", 110, (s, e) => ShowLabelHistory()));
             toolbar.Controls.Add(new LabelControl { Text = "Site: " + _site, Padding = new Padding(12, 8, 0, 0) });
 
             var entry = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
@@ -199,6 +200,15 @@ namespace PCTP.Modules.MesPlanning.UI
                 Reload();
             }
             catch (Exception ex) { ShowError(ex); }
+        }
+
+        private void ShowLabelHistory()
+        {
+            string qr = string.Empty;
+            if (_view.FocusedRowHandle >= 0)
+                qr = Convert.ToString(_view.GetFocusedRowCellValue("QrPayload"), CultureInfo.InvariantCulture);
+            using (var form = new FormHandlingUnitLabelHistory(qr))
+                form.ShowDialog(this);
         }
 
         private void PrintLabel()
