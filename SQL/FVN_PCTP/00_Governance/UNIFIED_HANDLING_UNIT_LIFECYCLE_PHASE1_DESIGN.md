@@ -151,7 +151,7 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - [x] Add a shared C# `PCTP.Shared.Labels.HandlingUnitLabelService` gateway for migration 294; retain FG facade methods as delegates only.
 - [x] Add the shared service to the legacy non-SDK `PCTP.csproj` Compile list.
 - [x] Add read-only precheck for migration 294.
-- [x] Wire component LOT/carton labels to shared request → report print → completion; retain migration 215 claim only as an initial-print concurrency guard.
+- [x] Wire component PO LOT/carton labels and component split/residual HU carton labels to shared request → report print → completion; retain migration 215 claim only as an initial-print concurrency guard.
 - [x] Register a component HU identity shell before its first label print; do not create HU content or inventory until receipt.
 - [x] Make component receipt sync accept the pre-registered HU shell and add content only when receipt posts.
 - [x] Wire FG production-output carton labels, FG HU packing labels and FG split-carton labels to the shared request → report print → completion API.
@@ -197,7 +197,8 @@ A source audit and follow-on implementation now show:
 - FG production-output cartons use the CartonQrPayload / QrPayload HU identity. FormProductionOutputDistribution now requests and completes shared print records for each carton; the pallet voucher remains a separate document aggregate.
 - FG packing-screen HU labels (FormHandlingUnitPacking) and FG split/residual carton labels (FormTachLotGiaoHang) now call the same shared request/complete/history service. The split-carton dataset exposes the QR in QRCODE, not QrPayload; the implementation uses the actual column.
 - Component LOT/carton QR remains the existing FVN1|... payload. A critical timing issue was found: the old migration 224 created the HU only on receipt, although the supplier carton label is printed at PO release. Migration 295 adds MES.usp_FVN_HandlingUnit_EnsureLabelIdentity to register the HU header before first print, without HU content or inventory. The receipt helper now inserts content on first receipt or accumulates it for later partial receipts.
-- Component carton print requests now use the shared API. Migration 295 updates label-data filtering and the original-print claim so a stale client cannot claim a carton after the shared audit records a successful original print. Migration 215 claim remains only as a concurrency guard; new component prints no longer write a second component-specific history row.
+- Component PO carton print requests and component split/residual HU carton labels now use the shared API. Migration 295 updates label-data filtering and the original-print claim so a stale client cannot claim a carton after the shared audit records a successful original print. Migration 215 claim remains only as a concurrency guard; new component carton prints no longer write a second component-specific history row.
+- Component combine QR FVNG|<id> is an operation/combined-label identity, not a carton HU. It remains outside the HU API until its aggregate is modeled explicitly; do not map it to a made-up HU.
 - Component pallet QR FVN2|... is still a separate aggregate in MES.FVN_ComponentPallet. It is deliberately not passed to the HU API. A shared pallet-label lifecycle is still a separate follow-up decision.
 - The older MES.FVN_ProductionOrderLabel carton QR format (LabelNo:PartNo:Date:Qty) is also not a HU QR and is not wired to the HU service yet. It needs a reviewed mapping to the canonical MaterialLot/HU or a retirement plan; do not silently create an unrelated HU for it.
 
