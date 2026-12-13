@@ -57,7 +57,7 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("HandlingUnitStatus='SEALED'", sql, StringComparison.Ordinal);
         Assert.Contains("59910", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER",
-            Regex.Replace(sql, @"/\\*.*?\\*/|--[^\\r\\n]*", string.Empty, RegexOptions.Singleline),
+            Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline),
             StringComparison.OrdinalIgnoreCase);
     }
 
