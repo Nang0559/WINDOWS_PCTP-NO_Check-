@@ -244,8 +244,10 @@ BEGIN
              WHERE HandlingUnitId=@SourceHuId AND HandlingUnitStatus='OPEN';
             IF @@ROWCOUNT<>1 THROW 60070,N'Không thể niêm phong HU nguồn sau lần nhận cuối.',1;
             SET @TransitionKey=CONCAT(N'M303-CR-FINAL-',CONVERT(nvarchar(20),@ReceiptLineId));
-            EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-                @TransitionKey,@Actor,NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+            EXEC MES.usp_FVN_HandlingUnit_Transition
+                @HandlingUnitId=@SourceHuId,@ToState='IN_STOCK',@EventType='RECEIVED_INTO_STOCK',
+                @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
+                @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
         END;
     END;
 
