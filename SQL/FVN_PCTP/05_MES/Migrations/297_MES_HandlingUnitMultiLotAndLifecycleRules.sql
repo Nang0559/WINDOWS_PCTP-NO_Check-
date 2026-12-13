@@ -299,5 +299,5 @@ END;
 GO
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='297')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('297',N'HU multi-LOT content, lifecycle transition rules, RETIRED state, SPLIT/MERGE posting rules, QR resolver');
+    VALUES('297',N'HU Phase 1 single-LOT-per-HU content, lifecycle transition rules, RETIRED state, SPLIT/MERGE posting rules, QR resolver');
 GO
