@@ -1228,7 +1228,8 @@ GO
    inside this atomic command, then verify the complete scan before commit. */
 ALTER PROCEDURE MES.usp_FVN_Delivery_Confirm
     @DeliverySessionId uniqueidentifier,
-    @ConfirmedBy nvarchar(128)
+    @ConfirmedBy nvarchar(128),
+    @AllowPartial bit=1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -1265,7 +1266,10 @@ BEGIN
         END;
 
         EXEC MES.usp_FVN_Delivery_Preflight
-            @DeliverySessionId=@DeliverySessionId,@CanConfirm=@CanConfirm OUTPUT,@EmitDetails=0;
+            @DeliverySessionId=@DeliverySessionId,
+            @CanConfirm=@CanConfirm OUTPUT,
+            @EmitDetails=0,
+            @AllowPartial=@AllowPartial;
         IF ISNULL(@CanConfirm,0)=0
             THROW 58442,N'Delivery preflight failed. Read preflight issues before confirming.',1;
 
