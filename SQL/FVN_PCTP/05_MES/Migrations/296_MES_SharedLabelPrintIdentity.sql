@@ -119,6 +119,17 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_FVN_HULabelPrint_LegacyS
         ON MES.FVN_HandlingUnitLabelPrint(LegacySourceType,LegacySourceId)
         WHERE LegacySourceType IS NOT NULL AND LegacySourceId IS NOT NULL;
 GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD QrPayloadHash AS
+        CONVERT(binary(32),HASHBYTES('SHA2_256',CONVERT(varbinary(1000),QrPayloadSnapshot))) PERSISTED;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_FVN_HULabelPrint_Qr_Time'
+              AND object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint'))
+    CREATE INDEX IX_FVN_HULabelPrint_Qr_Time
+        ON MES.FVN_HandlingUnitLabelPrint(QrPayloadHash,RequestedAtUtc DESC,LabelPrintId DESC)
+        INCLUDE(QrPayloadSnapshot,LabelSubjectType,LabelSubjectId,PrintPurpose,PrintStatus,
+                ReprintReason,PreviousLabelDisposition,LabelTemplateCode,LabelTemplateVersion);
+GO
 
 /* FG combine keeps its original FVNF document QR. PrintQrPayload records the exact existing QRCODE column on the legacy GHEPLOT label; never rewrite it. */
 IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
@@ -606,8 +617,9 @@ BEGIN
     SET NOCOUNT ON;
     SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
     IF @QrPayload IS NULL THROW 59633,N'QR là bắt buộc.',1;
+    DECLARE @QrHash binary(32)=CONVERT(binary(32),HASHBYTES('SHA2_256',CONVERT(varbinary(1000),@QrPayload)));
     SELECT * FROM MES.FVN_HandlingUnitLabelPrint
-    WHERE QrPayloadSnapshot=@QrPayload
+    WHERE QrPayloadHash=@QrHash AND QrPayloadSnapshot=@QrPayload
     ORDER BY RequestedAtUtc DESC,LabelPrintId DESC;
 END;
 GO
