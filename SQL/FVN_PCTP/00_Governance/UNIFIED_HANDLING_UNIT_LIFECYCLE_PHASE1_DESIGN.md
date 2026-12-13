@@ -213,7 +213,7 @@ All subjects use the same request → report print → completion → history AP
 
 Migration 296 copies existing component LOT, component pallet and ProductionOrderLabel print history into the shared journal and retains the original tables unchanged. It also imports FG output pallet/carton print state where the old voucher says `PackageStatus='PRINTED'`. That old workflow did not store per-label printer events; those imported rows use `LEGACY-UNKNOWN` template versions and `LegacySourceType` to identify their provenance. For output packages, `CreatedAtUtc` is only an approximate historical timestamp, not a proven physical print time.
 
-Component LOT print history that has no HU at migration time is not fabricated into an HU. The precheck reports those rows; the reprint path explicitly registers a HU shell before querying history, without adding inventory or HU content. Received lots missing HU/content require separate data reconciliation before migration deployment.
+Component LOT print history that has no HU is handled conservatively. Migration 296 may register an identity-only HU shell for a valid-QR, non-cancelled lot with zero received quantity; it creates no HU content, MaterialLot link or inventory transaction. If a received/cancelled lot or malformed QR has no HU, migration 296 stops and requires separate data reconciliation. The precheck lists every such row before deployment.
 
 ### Deployment and validation gate
 
