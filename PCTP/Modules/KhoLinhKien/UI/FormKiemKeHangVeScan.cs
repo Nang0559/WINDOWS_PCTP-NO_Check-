@@ -696,9 +696,18 @@ namespace PCTP.Modules.KhoLinhKien.UI
             DataTable labels = _labelRepository.GetHandlingUnitLabels(_siteCode, result.ReceivedHandlingUnitQr);
             if (labels == null || labels.Rows.Count != 1)
                 throw new InvalidOperationException("Không lấy được đúng một bộ dữ liệu tem cho HU nhận " + result.ReceivedHandlingUnitQr + ".");
-            return ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
-                new System.Collections.Generic.List<long> { result.ReceivedLabelPrintId.Value },
-                "Tem HU nhận linh kiện — " + lotNo);
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(result.ReceivedHandlingUnitQr);
+            DataRow original = history.Rows.Cast<DataRow>().FirstOrDefault(row =>
+                Convert.ToInt64(row["LabelPrintId"]) == result.ReceivedLabelPrintId.Value);
+            string status = original == null ? string.Empty : Convert.ToString(original["PrintStatus"]);
+            if (string.Equals(status, "PRINTED", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (string.Equals(status, "REQUESTED", StringComparison.OrdinalIgnoreCase))
+                return ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
+                    new System.Collections.Generic.List<long> { result.ReceivedLabelPrintId.Value },
+                    "Tem HU nhận linh kiện — " + lotNo);
+            return ComponentTemLabelPrinter.PrintCartons(this, labels,
+                "In lại tem HU nhận linh kiện — " + lotNo);
         }
 
         private void ReprintLastReceivedHu()
@@ -716,7 +725,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bool printed;
                 if (string.Equals(status, "REQUESTED", StringComparison.OrdinalIgnoreCase))
                 {
-                    long printId = Convert.ToInt64(latest["LabelPrintId"]);
+                    long printId = _lastReceivedLabelPrintId.HasValue ? _lastReceivedLabelPrintId.Value : Convert.ToInt64(latest["LabelPrintId"]);
                     printed = ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
                         new System.Collections.Generic.List<long> { printId }, "In tem HU " + _lastReceivedHuQr);
                 }
