@@ -31,7 +31,7 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("59742", sql, StringComparison.Ordinal); // idempotency key reuse
         Assert.Contains("59743", sql, StringComparison.Ordinal); // invalid transition
         Assert.DoesNotContain("CREATE OR ALTER",
-            Regex.Replace(sql, @"/\\*.*?\\*/|--[^\\r\\n]*", string.Empty, RegexOptions.Singleline),
+            Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline),
             StringComparison.OrdinalIgnoreCase);
     }
 
