@@ -1312,7 +1312,9 @@ BEGIN
                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
               AND (s.ScanQty<>c.PackedQty
                    OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty)
+                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
+                   OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                             WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'))
         )
             THROW 60074,N'Xác nhận giao hàng chưa phân bổ đủ toàn bộ số lượng của HU.',1;
         EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
