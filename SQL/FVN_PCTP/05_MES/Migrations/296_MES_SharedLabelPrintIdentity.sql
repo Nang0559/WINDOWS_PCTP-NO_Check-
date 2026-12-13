@@ -71,6 +71,13 @@ IF EXISTS
     THROW 59614,N'Có pallet FG đã in nhưng QR thiếu hoặc vượt 500 ký tự.',1;
 IF EXISTS
 (
+    SELECT 1 FROM MES.FVN_FgLotCombine
+    WHERE ISNULL(PrintCount,0)>0 AND PrintedAtUtc IS NULL
+)
+    THROW 59616,N'Còn chứng từ ghép FG có PrintCount nhưng thiếu PrintedAtUtc; cần đối soát trước khi import.',1;
+GO
+IF EXISTS
+(
     SELECT 1 FROM MES.FVN_ProductionOutputCarton ct
     JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
     JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
@@ -162,6 +169,16 @@ GO
 IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
     ALTER TABLE MES.FVN_FgLotCombine ADD PrintQrPayload nvarchar(500) NULL;
 GO
+IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayloadHash') IS NULL
+    ALTER TABLE MES.FVN_FgLotCombine ADD PrintQrPayloadHash AS
+        CONVERT(binary(32),HASHBYTES('SHA2_256',CONVERT(varbinary(1000),PrintQrPayload))) PERSISTED;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_FVN_FgLotCombine_PrintQrPayloadHash'
+              AND object_id=OBJECT_ID(N'MES.FVN_FgLotCombine'))
+    CREATE UNIQUE INDEX UX_FVN_FgLotCombine_PrintQrPayloadHash
+        ON MES.FVN_FgLotCombine(PrintQrPayloadHash)
+        WHERE PrintQrPayload IS NOT NULL;
+GO
 IF OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr AS RETURN 0;');
 GO
@@ -185,6 +202,13 @@ BEGIN
         IF @@ROWCOUNT=0 THROW 59651,N'Không tìm thấy chứng từ ghép FG đang còn hiệu lực.',1;
         IF @Existing IS NOT NULL AND @Existing<>@QrPayload
             THROW 59652,N'QR tem ghép FG đã được đăng ký và không được thay đổi.',1;
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_FgLotCombine
+            WHERE PrintQrPayloadHash=CONVERT(binary(32),HASHBYTES('SHA2_256',CONVERT(varbinary(1000),@QrPayload)))
+              AND PrintQrPayload=@QrPayload AND FgLotCombineId<>@FgLotCombineId
+        )
+            THROW 59656,N'QR tem ghép FG đã thuộc chứng từ khác.',1;
         IF @Existing IS NULL
             UPDATE MES.FVN_FgLotCombine SET PrintQrPayload=@QrPayload WHERE FgLotCombineId=@FgLotCombineId;
 
