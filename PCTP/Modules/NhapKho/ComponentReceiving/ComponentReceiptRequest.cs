@@ -21,5 +21,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public long ComponentLotId { get; set; }
         public long MaterialLotId { get; set; }
         public decimal ReceivedQty { get; set; }
+        public long ReceivedHandlingUnitId { get; set; }
+        public string ReceivedHandlingUnitQr { get; set; }
     }
 }
