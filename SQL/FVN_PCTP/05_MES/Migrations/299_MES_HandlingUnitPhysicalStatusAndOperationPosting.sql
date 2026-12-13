@@ -202,6 +202,23 @@ BEGIN
         )
             THROW 59929,N'Tổng số lượng nguồn và đầu ra phải cân bằng theo từng LOT.',1;
 
+        /* Output QR must have a successful latest print before the source HU is retired. */
+        IF EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_HandlingUnitOperationLine l
+            OUTER APPLY
+            (
+                SELECT TOP(1) p.PrintStatus
+                FROM MES.FVN_HandlingUnitLabelPrint p
+                WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=l.HandlingUnitId
+                ORDER BY p.LabelPrintId DESC
+            ) latest
+            WHERE l.OperationId=@OperationId AND l.LineRole='OUTPUT'
+              AND ISNULL(latest.PrintStatus,'')<>'PRINTED'
+        )
+            THROW 59954,N'Tất cả HU đầu ra phải có lượt in tem mới nhất PRINTED trước khi ghi sổ SPLIT/MERGE.',1;
+
         /* The command guard in migration 300 allows this transition only from this posting API. */
         EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_POST',@value=1;
         UPDATE MES.FVN_HandlingUnitOperation
