@@ -19,6 +19,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("usp_FVN_HandlingUnitOperation_AddLine", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_CreateOutput", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_Cancel", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_HandlingUnit_LabelPrintRequest", sql, StringComparison.Ordinal);
         Assert.Contains("60012", sql, StringComparison.Ordinal); // operation create idempotency
         Assert.Contains("60023", sql, StringComparison.Ordinal); // line idempotency
         Assert.Contains("60040", sql, StringComparison.Ordinal); // audited cancellation
@@ -49,6 +50,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         })
             Assert.Contains(name, sql, StringComparison.Ordinal);
 
+        Assert.Contains("60051", sql, StringComparison.Ordinal); // partial component receipt is blocked until receipt split exists
         Assert.Contains("60060", sql, StringComparison.Ordinal); // issue whole HU only
         Assert.Contains("60061", sql, StringComparison.Ordinal); // consume whole HU only
         Assert.Contains("60064", sql, StringComparison.Ordinal); // return whole HU only
@@ -67,6 +69,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("LEGACY_HU_TRANSFORM_MODE", sql, StringComparison.Ordinal);
         Assert.Contains("60082", sql, StringComparison.Ordinal); // unclassified HU blocks cutover
         Assert.Contains("60086", sql, StringComparison.Ordinal); // legacy open transforms block cutover
+        Assert.Contains("60088", sql, StringComparison.Ordinal); // partial component receipts block cutover
     }
 
     [Fact]
