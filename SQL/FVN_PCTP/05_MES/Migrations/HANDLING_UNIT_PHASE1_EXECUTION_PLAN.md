@@ -40,6 +40,7 @@
   - `MES.usp_FVN_HandlingUnitOperation_Cancel`
 - `CreateOutput` phát hành QR `FVN-HU:` và yêu cầu `LabelTemplateCode` + `LabelTemplateVersion`; đồng thời tạo yêu cầu in `ORIGINAL`.
 - Cập nhật helper nhận tem linh kiện để ghi lifecycle sau khi content được đồng bộ.
+- `ComponentReceivingRepository` trả thêm `ReceivedHandlingUnitId` và `ReceivedHandlingUnitQr` sau khi ghi nhận phiếu nhận.
 - Gắn lifecycle với nhận linh kiện, nhận FG, issue/replacement issue, consume, NG return, disposition và delivery.
 - Bổ sung `vw_FVN_HandlingUnitInventoryReconciliation` theo `SiteCode + PartNo + MaterialLotId`.
 - Bổ sung `vw_FVN_HandlingUnitPhase1Readiness` và `usp_FVN_HandlingUnit_Phase1Activate`.
