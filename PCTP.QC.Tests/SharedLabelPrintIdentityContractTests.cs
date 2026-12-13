@@ -21,6 +21,8 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("PrintQrPayload", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_CARTON_STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET_STATUS", sql, StringComparison.Ordinal);
+        Assert.Contains("COMPONENT_LOT_COMBINE_ISSUED", sql, StringComparison.Ordinal);
+        Assert.Contains("FG_LOT_COMBINE_LEGACY", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("QrPayloadSnapshot=i.QrPayload", sql, StringComparison.Ordinal);
