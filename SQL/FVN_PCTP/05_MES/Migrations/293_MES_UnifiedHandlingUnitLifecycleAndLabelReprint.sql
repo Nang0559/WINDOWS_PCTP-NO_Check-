@@ -155,6 +155,17 @@ BEGIN TRY
         ON MES.FVN_HandlingUnitLifecycleEvent(HandlingUnitId,OccurredAtUtc DESC,LifecycleEventId DESC)
         INCLUDE(EventType,FromState,ToState,OperationId,SourceDocumentType,SourceDocumentId);
 
+    /* Lifecycle events are immutable evidence; corrections are new events. */
+    EXEC(N'CREATE TRIGGER MES.tr_FVN_HULifecycleEvent_Immutable
+        ON MES.FVN_HandlingUnitLifecycleEvent
+        AFTER UPDATE, DELETE
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS(SELECT 1 FROM inserted) OR EXISTS(SELECT 1 FROM deleted)
+                THROW 59306, N''Handling Unit lifecycle events are append-only. Record a correction as a new event.'', 1;
+        END;');
+
     /* Every original print and reprint is an auditable request; reprint retains the exact HU QR. */
     CREATE TABLE MES.FVN_HandlingUnitLabelPrint
     (
@@ -201,6 +212,23 @@ BEGIN TRY
     CREATE INDEX IX_FVN_HULabelPrint_HU_Time
         ON MES.FVN_HandlingUnitLabelPrint(HandlingUnitId,RequestedAtUtc DESC,LabelPrintId DESC)
         INCLUDE(PrintPurpose,ReprintReason,PrintStatus,CopyCount,LabelTemplateCode,LabelTemplateVersion);
+
+    /* A reprint must carry the same immutable QR identity as the HU it represents. */
+    EXEC(N'CREATE TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot
+        ON MES.FVN_HandlingUnitLabelPrint
+        AFTER INSERT, UPDATE
+        AS
+        BEGIN
+            SET NOCOUNT ON;
+            IF EXISTS
+            (
+                SELECT 1
+                FROM inserted i
+                JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=i.HandlingUnitId
+                WHERE i.QrPayloadSnapshot<>h.QrPayload
+            )
+                THROW 59307, N''Label QR snapshot must equal the existing Handling Unit QR. Reprint cannot create or replace HU identity.'', 1;
+        END;');
 
     /* Do not guess the operational state of pre-existing cartons. Baseline them as explicitly unclassified. */
     INSERT MES.FVN_HandlingUnitLifecycle
