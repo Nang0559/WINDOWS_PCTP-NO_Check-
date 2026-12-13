@@ -12,6 +12,7 @@ FROM (VALUES
  (N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P'),
+ (N'MES.usp_FVN_Delivery_Confirm',N'P'),
  (N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P'),
  (N'MES.tr_FVN_HUOperation_CommandGuard',N'TR'),
  (N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR'),
@@ -33,6 +34,25 @@ FROM MES.FVN_HandlingUnit h
 WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId);
 SELECT N'LIFECYCLE_STATE_COUNT' AS CheckName,LifecycleState,COUNT_BIG(*) AS HuCount
 FROM MES.FVN_HandlingUnitLifecycle GROUP BY LifecycleState;
+
+SELECT N'GENERATED_HU_LATEST_PRINT_NOT_PRINTED' AS CheckName,h.HandlingUnitId,h.QrPayload,
+       l.LifecycleState,latest.PrintStatus AS LatestPrintStatus
+FROM MES.FVN_HandlingUnit h
+JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+OUTER APPLY
+(
+    SELECT TOP(1) p.PrintStatus
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId
+    ORDER BY p.LabelPrintId DESC
+) latest
+WHERE h.QrPayload LIKE N'FVN-HU:%'
+  AND l.LifecycleState IN('CREATED','AWAITING_RECEIPT','IN_STOCK','RESERVED','HOLD')
+  AND ISNULL(latest.PrintStatus,'')<>'PRINTED';
+
+SELECT N'DELIVERY_CONFIRM_COMMAND_FLAG' AS CheckName,
+       CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) LIKE N'%FVN_HU_DELIVERY_CONFIRM%'
+            THEN N'OK' ELSE N'MISSING' END AS Result;
 
 SELECT N'POSTED_DELIVERY_PARTIAL_HU' AS CheckName,s.DeliveryScanId,s.HandlingUnitId,s.ScanQty,c.PackedQty,
        ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
