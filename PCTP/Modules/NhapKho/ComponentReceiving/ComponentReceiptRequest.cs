@@ -23,5 +23,6 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public decimal ReceivedQty { get; set; }
         public long ReceivedHandlingUnitId { get; set; }
         public string ReceivedHandlingUnitQr { get; set; }
+        public string ReceivedHandlingUnitLifecycleState { get; set; }
     }
 }
