@@ -52,6 +52,25 @@ FROM MES.FVN_HandlingUnitLabelPrint
 GROUP BY LabelSubjectType,PrintPurpose,PrintStatus
 ORDER BY LabelSubjectType,PrintPurpose,PrintStatus;
 
+SELECT i.name AS IndexName,i.is_unique,i.is_disabled
+FROM sys.indexes i
+WHERE i.object_id=OBJECT_ID(N'MES.FVN_FgLotCombine')
+  AND i.name=N'UX_FVN_FgLotCombine_PrintQrPayloadHash';
+
+SELECT
+    SUM(CASE WHEN PreviousLabelDisposition='LEGACY_UNKNOWN' AND LegacySourceType IS NULL THEN 1 ELSE 0 END) AS InvalidLegacyUnknownDispositionRows,
+    SUM(CASE WHEN PrintPurpose='REPRINT' AND ReplacesLabelPrintId IS NULL
+                  AND EXISTS
+                  (
+                      SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint prior
+                      WHERE prior.LabelSubjectType=MES.FVN_HandlingUnitLabelPrint.LabelSubjectType
+                        AND prior.LabelSubjectId=MES.FVN_HandlingUnitLabelPrint.LabelSubjectId
+                        AND prior.QrPayloadSnapshot=MES.FVN_HandlingUnitLabelPrint.QrPayloadSnapshot
+                        AND prior.PrintStatus='PRINTED'
+                  )
+             THEN 1 ELSE 0 END) AS ReprintsMissingPriorPrintLink
+FROM MES.FVN_HandlingUnitLabelPrint;
+
 SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
        JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
