@@ -30,7 +30,6 @@ namespace PCTP.Shared.Labels
             var qrLabel = new LabelControl { Text = "QR tem / Handling Unit" };
             qrLabel.SetBounds(12, 10, 180, 22);
             _qr.SetBounds(12, 34, 820, 28);
-            _qr.Properties.MaxLength = 120;
             _search.SetBounds(842, 32, 120, 32);
             searchBar.Controls.Add(qrLabel);
             searchBar.Controls.Add(_qr);
@@ -46,7 +45,6 @@ namespace PCTP.Shared.Labels
             _view.OptionsSelection.EnableAppearanceFocusedCell = false;
 
             _status.Dock = DockStyle.Bottom;
-            _status.AutoSizeMode = LabelAutoSizeMode.Vertical;
             _status.Padding = new Padding(8);
             _status.Text = "Nhập QR hiện có để xem lịch sử. Màn hình này chỉ đọc.";
 
