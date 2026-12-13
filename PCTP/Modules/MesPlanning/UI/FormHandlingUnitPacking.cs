@@ -14,6 +14,7 @@ using DevExpress.XtraReports.UI;
 using DevExpress.XtraPrinting;
 using DevExpress.XtraPrinting.BarCode;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.Labels;
 using PCTP.Security;
 using DevExpress.Utils;
 
@@ -202,6 +203,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private void PrintLabel()
         {
             if (!_activeHandlingUnitId.HasValue) { XtraMessageBox.Show("Chọn thùng cần in.", "Tem QR thùng"); return; }
+            long? printId = null;
             try
             {
                 var table = new DataTable();
@@ -213,13 +215,81 @@ namespace PCTP.Modules.MesPlanning.UI
                     new SqlDataAdapter(cmd).Fill(table);
                 }
                 if (table.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy dữ liệu tem thùng.");
+
+                string qr = Convert.ToString(table.Rows[0]["QrPayload"], CultureInfo.InvariantCulture);
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                long? replaces = null;
+                if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
+                {
+                    foreach (DataRow h in history.Rows)
+                    {
+                        if (string.Equals(Convert.ToString(h["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            break;
+                        }
+                    }
+                }
+
+                bool reprint = replaces.HasValue;
+                string reason = null;
+                string disposition = null;
+                if (reprint)
+                {
+                    reason = XtraInputBox.Show(
+                        "Mã lý do: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                        "In lại tem thùng", "DAMAGED");
+                    if (string.IsNullOrWhiteSpace(reason)) return;
+                    reason = reason.Trim().ToUpperInvariant();
+                    if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reason))
+                        throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+
+                    disposition = XtraInputBox.Show(
+                        "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                        "Xử lý tem cũ", "REMOVED");
+                    if (string.IsNullOrWhiteSpace(disposition)) return;
+                    disposition = disposition.Trim().ToUpperInvariant();
+                    if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }.Contains(disposition))
+                        throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+                }
+
+                DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                    qr, reprint ? "REPRINT" : "ORIGINAL", reason, disposition, replaces,
+                    "FG_HU_CARTON", LabelLayoutStore.GetVersion("FG_HU_CARTON"), 1,
+                    "FG-HU-" + _activeHandlingUnitId.Value.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được mã yêu cầu in tem.");
+                printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture);
+
+                bool printed = false;
                 using (var report = new HandlingUnitLabelReport())
                 {
                     report.DataSource = table;
-                    new ReportPrintTool(report).ShowPreviewDialog();
+                    var tool = new ReportPrintTool(report);
+                    tool.PrintingSystem.EndPrint += (s, e) => printed = true;
+                    tool.ShowPreviewDialog();
+                }
+
+                if (printed)
+                {
+                    string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                    HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "PRINTED", printer, Environment.MachineName, null);
+                    _status.Text = reprint ? "Đã in lại tem, giữ nguyên QR/HU." : "Đã ghi nhận in tem HU.";
+                }
+                else
+                {
+                    HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "CANCELLED", null, Environment.MachineName, null);
+                    _status.Text = "Đã đóng xem trước; yêu cầu in được hủy, chưa ghi nhận tem đã in.";
                 }
             }
-            catch (Exception ex) { ShowError(ex); }
+            catch (Exception ex)
+            {
+                if (printId.HasValue)
+                {
+                    try { HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "FAILED", null, Environment.MachineName, ex.Message); }
+                    catch { /* terminal result already recorded or database unavailable; preserve original error */ }
+                }
+                ShowError(ex);
+            }
         }
 
         private void Reload()
