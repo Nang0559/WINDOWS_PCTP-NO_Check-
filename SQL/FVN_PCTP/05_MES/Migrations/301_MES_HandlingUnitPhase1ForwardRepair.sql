@@ -36,6 +36,9 @@ IF OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
     THROW 60105,N'Thiếu API/bảng nền bắt buộc; dừng trước khi thay đổi.',1;
 IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
     THROW 60106,N'Thiếu trigger command guard đã được migration 300 tạo; cần đối soát thủ công.',1;
+IF NOT EXISTS(SELECT 1 FROM sys.parameters
+              WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Preflight',N'P') AND name=N'@AllowPartial')
+    THROW 60113,N'Delivery_Preflight không có @AllowPartial; cần sửa hợp đồng Preflight trước khi forward-repair.',1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -779,7 +782,9 @@ IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL
 IF NOT EXISTS(SELECT 1 FROM sys.parameters
               WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P') AND name=N'@AllowPartial')
  OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) NOT LIKE N'%@AllowPartial=@AllowPartial%'
-    THROW 60109,N'Delivery_Confirm chưa có hoặc chưa forward @AllowPartial.',1;
+ OR NOT EXISTS(SELECT 1 FROM sys.parameters
+               WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Preflight',N'P') AND name=N'@AllowPartial')
+    THROW 60109,N'Delivery_Confirm/Preflight chưa có hoặc chưa forward @AllowPartial.',1;
 
 IF NOT EXISTS(SELECT 1 FROM sys.parameters
               WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') AND name=N'@ReceiptLineId')
