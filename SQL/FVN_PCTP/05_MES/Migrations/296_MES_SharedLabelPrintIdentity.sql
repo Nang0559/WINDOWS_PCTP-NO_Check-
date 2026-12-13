@@ -843,6 +843,72 @@ BEGIN
 END;
 GO
 
+/* Fail closed: do not write the ledger if any required object or legacy audit import is incomplete. */
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
+   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectId') IS NULL
+   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'ReprintNote') IS NULL
+   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL
+   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceId') IS NULL
+   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL
+   OR COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
+   OR OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_History',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_HistoryByQr',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintRequest',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintHistory',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
+    THROW 59660,N'Postcondition migration 296 không đạt; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
+    JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+    JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload)
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='COMPONENT_LOT_HISTORY')
+    THROW 59661,N'Backfill lịch sử tem LOT linh kiện chưa đủ; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPalletLabelHistory)
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='COMPONENT_PALLET_HISTORY')
+    THROW 59662,N'Backfill lịch sử tem pallet linh kiện chưa đủ; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabelHistory)
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='PRODUCTION_ORDER_LABEL_HISTORY')
+    THROW 59663,N'Backfill lịch sử tem ProductionOrder chưa đủ; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='ISSUED')
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='COMPONENT_LOT_COMBINE_ISSUED')
+    THROW 59664,N'Backfill tem ghép linh kiện ISSUED chưa đủ; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPallet p
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    WHERE v.PackageStatus='PRINTED')
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='FG_OUTPUT_PALLET_STATUS')
+    THROW 59665,N'Backfill phiếu pallet FG chưa đủ; không ghi ledger.',1;
+
+IF (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputCarton ct
+    JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+    WHERE v.PackageStatus='PRINTED')
+   <>
+   (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE LegacySourceType='FG_OUTPUT_CARTON_STATUS')
+    THROW 59666,N'Backfill tem thùng FG chưa đủ; không ghi ledger.',1;
+GO
+
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
 VALUES('296',N'Shared print journal for HU, component/FG pallet, production-order and LOT-combine label identities');
 GO
