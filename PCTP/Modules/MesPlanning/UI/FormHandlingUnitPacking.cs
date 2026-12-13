@@ -256,7 +256,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                     qr, reprint ? "REPRINT" : "ORIGINAL", reason, disposition, replaces,
-                    "FG_HU_CARTON", LabelLayoutStore.GetVersion("FG_HU_CARTON"), 1,
+                    "FG_HU_CARTON", "CODE-1", 1,
                     "FG-HU-" + _activeHandlingUnitId.Value.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                 if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được mã yêu cầu in tem.");
                 printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture);
