@@ -120,4 +120,57 @@ ELSE
     SELECT N'COMPONENT_RECEIPT_WITHOUT_HU_DETAIL' AS CheckName,
            N'NOT_QUERYABLE' AS Result,
            N'Migration 300 has not added the receipt-HU mapping column/table yet.' AS Detail;
+
+/* Exact live definitions and complete receipt-line schema for forward-repair planning. */
+SELECT N'LIVE_PROCEDURE_DEFINITION' AS CheckName,
+       N'MES.usp_FVN_Delivery_Confirm' AS ObjectName,
+       OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) AS DefinitionText
+UNION ALL
+SELECT N'LIVE_PROCEDURE_DEFINITION',
+       N'MES.usp_FVN_HandlingUnitOperation_Post',
+       OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Post',N'P'))
+UNION ALL
+SELECT N'LIVE_PROCEDURE_DEFINITION',
+       N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',
+       OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P'))
+UNION ALL
+SELECT N'LIVE_PROCEDURE_DEFINITION',
+       N'MES.usp_FVN_ComponentReceipt_Post',
+       OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P'));
+
+SELECT N'RECEIPT_LINE_FULL_SCHEMA' AS CheckName,
+       c.column_id,c.name AS ColumnName,t.name AS DataType,
+       c.max_length,c.precision,c.scale,c.is_nullable,
+       dc.definition AS DefaultDefinition
+FROM sys.columns c
+JOIN sys.types t ON t.user_type_id=c.user_type_id
+LEFT JOIN sys.default_constraints dc
+  ON dc.parent_object_id=c.object_id AND dc.parent_column_id=c.column_id
+WHERE c.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U')
+ORDER BY c.column_id;
+
+SELECT N'RECEIPT_LINE_INDEXES' AS CheckName,i.name AS IndexName,
+       i.is_unique,i.is_primary_key,i.filter_definition,
+       c.name AS ColumnName,ic.key_ordinal,ic.is_included_column
+FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
+JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
+WHERE i.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U')
+ORDER BY i.index_id,ic.key_ordinal,ic.index_column_id;
+
+SELECT N'RECEIPT_LINE_FOREIGN_KEYS' AS CheckName,
+       fk.name AS ForeignKeyName,
+       COL_NAME(fkc.parent_object_id,fkc.parent_column_id) AS ColumnName,
+       OBJECT_SCHEMA_NAME(fkc.referenced_object_id)+N'.'+OBJECT_NAME(fkc.referenced_object_id) AS ReferencedObject,
+       COL_NAME(fkc.referenced_object_id,fkc.referenced_column_id) AS ReferencedColumn
+FROM sys.foreign_keys fk
+JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
+WHERE fk.parent_object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U')
+ORDER BY fk.name,fkc.constraint_column_id;
+
+SELECT N'RELATED_MIGRATION_LEDGER' AS CheckName,MigrationVersion,MigrationName
+FROM MES.FVN_SchemaMigration
+WHERE MigrationVersion IN('297','298','299','300')
+ORDER BY MigrationVersion;
+
 GO
