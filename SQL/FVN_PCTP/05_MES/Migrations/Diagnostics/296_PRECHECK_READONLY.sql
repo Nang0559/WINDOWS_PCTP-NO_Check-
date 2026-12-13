@@ -1,0 +1,102 @@
+/*
+ Read-only precheck for migration 296.
+ Run in FVN_PCTP after 293, 294, 295 and prerequisite business migrations.
+ No writes, no object creation, no ledger mutation.
+*/
+SET NOCOUNT ON;
+IF DB_NAME()<>N'FVN_PCTP'
+BEGIN
+    SELECT N'WRONG_DATABASE' AS CheckName,DB_NAME() AS ActualValue,N'FVN_PCTP' AS ExpectedValue;
+    RETURN;
+END;
+
+SELECT RequiredMigration,IsApplied
+FROM (VALUES
+ ('063',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063') THEN 1 ELSE 0 END),
+ ('065',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065') THEN 1 ELSE 0 END),
+ ('233',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='233') THEN 1 ELSE 0 END),
+ ('290',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290') THEN 1 ELSE 0 END),
+ ('293',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='293') THEN 1 ELSE 0 END),
+ ('294',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='294') THEN 1 ELSE 0 END),
+ ('295',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295') THEN 1 ELSE 0 END),
+ ('296',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296') THEN 1 ELSE 0 END)
+) x(RequiredMigration,IsApplied)
+ORDER BY RequiredMigration;
+
+SELECT ObjectName,ObjectExists
+FROM (VALUES
+ (N'MES.FVN_HandlingUnitLabelPrint',OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U')),
+ (N'MES.FVN_ComponentLotLabelHistory',OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U')),
+ (N'MES.FVN_ComponentPallet',OBJECT_ID(N'MES.FVN_ComponentPallet',N'U')),
+ (N'MES.FVN_ComponentPalletLabelHistory',OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U')),
+ (N'MES.FVN_ProductionOrderLabel',OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U')),
+ (N'MES.FVN_ProductionOrderLabelHistory',OBJECT_ID(N'MES.FVN_ProductionOrderLabelHistory',N'U')),
+ (N'MES.FVN_ComponentLotCombine',OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U')),
+ (N'MES.FVN_FgLotCombine',OBJECT_ID(N'MES.FVN_FgLotCombine',N'U'))
+) x(ObjectName,ObjectId)
+CROSS APPLY(SELECT CASE WHEN ObjectId IS NULL THEN 0 ELSE 1 END AS ObjectExists) y
+ORDER BY ObjectName;
+
+SELECT
+    (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint) AS ExistingSharedPrintRows,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory) AS LegacyComponentLotPrintRows,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPalletLabelHistory) AS LegacyComponentPalletPrintRows,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabelHistory) AS LegacyProductionOrderPrintRows,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
+       JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+       LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+      WHERE hu.HandlingUnitId IS NULL) AS ComponentHistoryWithoutHu,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot c
+      WHERE LEN(c.QrPayload)>500) AS ComponentQrOver500,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPallet p
+      WHERE LEN(p.QrPayload)>500) AS ComponentPalletQrOver500,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel p
+      WHERE LEN(p.QrPayload)>500) AS ProductionOrderQrOver500;
+
+SELECT SubjectType,SubjectRows
+FROM
+(
+    SELECT N'HU' AS SubjectType,COUNT_BIG(*) AS SubjectRows FROM MES.FVN_HandlingUnit
+    UNION ALL SELECT N'COMPONENT_PALLET',COUNT_BIG(*) FROM MES.FVN_ComponentPallet
+    UNION ALL SELECT N'PRODUCTION_ORDER_LABEL',COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel
+    UNION ALL SELECT N'COMPONENT_LOT_COMBINE',COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine
+    UNION ALL SELECT N'FG_LOT_COMBINE',COUNT_BIG(*) FROM MES.FVN_FgLotCombine
+) x;
+
+SELECT
+    SUM(CASE WHEN PrintStatus='REQUESTED' THEN 1 ELSE 0 END) AS PendingRequests,
+    SUM(CASE WHEN PrintStatus='PRINTED' THEN 1 ELSE 0 END) AS PrintedRows,
+    SUM(CASE WHEN PrintStatus='FAILED' THEN 1 ELSE 0 END) AS FailedRows,
+    SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows
+FROM MES.FVN_HandlingUnitLabelPrint;
+
+SELECT TOP (100)
+    c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.Status,c.QrPayload,
+    h.LabelHistoryId,h.ActionCode,h.RequestedAtUtc,hu.HandlingUnitId
+FROM MES.FVN_ComponentLotLabelHistory h
+JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+WHERE hu.HandlingUnitId IS NULL
+ORDER BY h.RequestedAtUtc DESC,h.LabelHistoryId DESC;
+
+SELECT TOP (100)
+    p.ComponentPalletId,p.SiteCode,p.PalletNo,p.QrPayload,
+    h.PalletLabelHistoryId,h.ActionCode,h.RequestedAtUtc
+FROM MES.FVN_ComponentPalletLabelHistory h
+JOIN MES.FVN_ComponentPallet p ON p.ComponentPalletId=h.ComponentPalletId
+ORDER BY h.RequestedAtUtc DESC,h.PalletLabelHistoryId DESC;
+
+SELECT TOP (100)
+    l.ProductionOrderLabelId,l.ProductionOrderId,l.LabelKind,l.LabelNo,l.QrPayload,
+    h.LabelHistoryId,h.ActionCode,h.RequestedAtUtc
+FROM MES.FVN_ProductionOrderLabelHistory h
+JOIN MES.FVN_ProductionOrderLabel l ON l.ProductionOrderLabelId=h.ProductionOrderLabelId
+ORDER BY h.RequestedAtUtc DESC,h.LabelHistoryId DESC;
+
+SELECT
+    LabelSubjectType,COUNT_BIG(*) AS PrintRows,
+    SUM(CASE WHEN PrintStatus='REQUESTED' THEN 1 ELSE 0 END) AS PendingRows,
+    SUM(CASE WHEN PrintStatus='PRINTED' THEN 1 ELSE 0 END) AS PrintedRows
+FROM MES.FVN_HandlingUnitLabelPrint
+GROUP BY LabelSubjectType
+ORDER BY LabelSubjectType;
