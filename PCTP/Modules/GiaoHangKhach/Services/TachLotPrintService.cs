@@ -122,7 +122,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// Báo cáo tem ghép LOT từ dataset của usp_FVN_Report_MergeLotLabel: khách thường dùng mẫu GHEPLOT; hàng YMVN dùng mẫu
         /// GHEPLOT_YMVN và cột Model = tên Gear (proc chỉ trả ModelCode của part nên không thay thì tem in sai Gear).
         /// </summary>
-        public static XtraReport BuildMergeLabelReport(string site, DataTable data)
+        public static string GetMergeLabelTemplateCode(string site, DataTable data)
         {
             if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem ghép LOT.");
             if (!data.Columns.Contains("ItemCode") || !data.Columns.Contains("ItemLotCode"))
@@ -137,11 +137,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 if (!cache.TryGetValue(part, out isYmvn)) { isYmvn = IsYmvnPart(site, part); cache[part] = isYmvn; }
                 if (isYmvn) ymvn++;
             }
-            if (ymvn == 0) return LabelReportService.CreateReport("GHEPLOT", data);
+            if (ymvn == 0) return "GHEPLOT";
             if (ymvn != data.Rows.Count)
                 throw new InvalidOperationException("Các tem đang lẫn hàng YMVN (có Gear) và hàng khách khác. Hãy in riêng từng loại.");
             if (!data.Columns.Contains("Model"))
                 throw new InvalidOperationException("Dữ liệu in thiếu cột Model nên không điền được Gear.");
+            return "GHEPLOT_YMVN";
+        }
+
+        public static XtraReport BuildMergeLabelReport(string site, DataTable data)
+        {
+            string templateCode = GetMergeLabelTemplateCode(site, data);
+            if (templateCode == "GHEPLOT")
+                return LabelReportService.CreateReport(templateCode, data);
 
             foreach (DataRow row in data.Rows)
             {
@@ -150,7 +158,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 int gear = MergeLotChainRules.CommonGear(part, tokens, LotNoGear);
                 row["Model"] = GearName(gear);
             }
-            return LabelReportService.CreateReport("GHEPLOT_YMVN", data);
+            return LabelReportService.CreateReport(templateCode, data);
         }
 
         private static string LotNoGear(string lot)
