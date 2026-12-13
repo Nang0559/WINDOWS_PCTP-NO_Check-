@@ -1140,6 +1140,7 @@ BEGIN
         JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
         WHERE i.AllocationStatus=''POSTED'' AND s.HandlingUnitId IS NOT NULL
+          AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_DELIVERY_CONFIRM'')),0)<>1
           AND ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                       WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''POSTED''),0)<>c.PackedQty
     )
@@ -1151,7 +1152,9 @@ BEGIN
         LEFT JOIN deleted d ON d.DeliveryScanId=i.DeliveryScanId
         JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
         WHERE i.AllocationStatus=''POSTED'' AND ISNULL(d.AllocationStatus,'''')<>''POSTED''
-          AND s.HandlingUnitId IS NOT NULL;
+          AND s.HandlingUnitId IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation pending
+                         WHERE pending.DeliveryScanId=s.DeliveryScanId AND pending.AllocationStatus<>''POSTED'');
     OPEN c;
     FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
@@ -1172,6 +1175,160 @@ BEGIN
     END;
     CLOSE c; DEALLOCATE c;
 END;');
+GO
+
+/* Delivery confirmation posts allocations one row at a time. Defer the whole-HU total check
+   inside this atomic command, then verify the complete scan before commit. */
+ALTER PROCEDURE MES.usp_FVN_Delivery_Confirm
+    @DeliverySessionId uniqueidentifier,
+    @ConfirmedBy nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    IF @DeliverySessionId IS NULL OR NULLIF(LTRIM(RTRIM(@ConfirmedBy)),N'') IS NULL
+        THROW 58440,N'DeliverySessionId and confirmer are required.',1;
+
+    DECLARE @Status varchar(20),@CanConfirm bit,
+            @AllocationId bigint,@LineId bigint,@SiteCode nvarchar(30),
+            @PartNo nvarchar(100),@LotId bigint,@LocationNo nvarchar(100),
+            @StockState varchar(16),@Qty decimal(19,6),@TxnId bigint,
+            @SessionReference nvarchar(100)=CONVERT(nvarchar(36),@DeliverySessionId),
+            @IdempotencyKey nvarchar(180),@RowsPosted int=0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        SELECT @Status=SessionStatus
+        FROM MES.FVN_DeliverySession WITH(UPDLOCK,HOLDLOCK)
+        WHERE DeliverySessionId=@DeliverySessionId;
+        IF @Status IS NULL THROW 58441,N'Delivery session was not found.',1;
+        IF @Status='CONFIRMED'
+        BEGIN
+            COMMIT TRANSACTION;
+            SELECT @DeliverySessionId AS DeliverySessionId,'CONFIRMED' AS SessionStatus,
+                   COUNT(*) AS PostedAllocationCount
+            FROM MES.FVN_DeliveryAllocation
+            WHERE DeliverySessionId=@DeliverySessionId AND AllocationStatus='POSTED';
+            SELECT DeliveryAllocationId,DeliverySessionLineId,MaterialLotId,LocationNo,
+                   AllocatedQty,InventoryTransactionId,PostedAtUtc
+            FROM MES.FVN_DeliveryAllocation
+            WHERE DeliverySessionId=@DeliverySessionId AND AllocationStatus='POSTED'
+            ORDER BY DeliveryAllocationId;
+            RETURN;
+        END;
+
+        EXEC MES.usp_FVN_Delivery_Preflight
+            @DeliverySessionId=@DeliverySessionId,@CanConfirm=@CanConfirm OUTPUT,@EmitDetails=0;
+        IF ISNULL(@CanConfirm,0)=0
+            THROW 58442,N'Delivery preflight failed. Read preflight issues before confirming.',1;
+
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=1;
+        DECLARE AllocationCursor CURSOR LOCAL FAST_FORWARD FOR
+            SELECT DeliveryAllocationId,DeliverySessionLineId,SiteCode,PartNo,
+                   MaterialLotId,LocationNo,StockState,AllocatedQty
+            FROM MES.FVN_DeliveryAllocation WITH(UPDLOCK,HOLDLOCK)
+            WHERE DeliverySessionId=@DeliverySessionId AND AllocationStatus='ALLOCATED'
+            ORDER BY DeliveryAllocationId;
+        OPEN AllocationCursor;
+        FETCH NEXT FROM AllocationCursor INTO
+            @AllocationId,@LineId,@SiteCode,@PartNo,@LotId,@LocationNo,@StockState,@Qty;
+        WHILE @@FETCH_STATUS=0
+        BEGIN
+            UPDATE MES.FVN_InventoryBalance WITH(UPDLOCK,HOLDLOCK)
+               SET ReservedQty=ReservedQty-@Qty,UpdatedAtUtc=SYSUTCDATETIME()
+            WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId
+              AND LocationNo=@LocationNo AND StockState=@StockState
+              AND ReservedQty>=@Qty AND OnHandQty>=@Qty;
+            IF @@ROWCOUNT<>1
+                THROW 58443,N'Allocation reservation is missing or insufficient at confirmation.',1;
+
+            SET @IdempotencyKey=N'DELIVERY:'+CONVERT(nvarchar(36),@DeliverySessionId)
+                                +N':ALLOC:'+CONVERT(nvarchar(20),@AllocationId);
+            SET @TxnId=NULL;
+            EXEC dbo.usp_FVN_PCTP_PostStockMovementByLocation
+                @SiteCode=@SiteCode,@PartNo=@PartNo,@MaterialLotId=@LotId,
+                @MovementType='ISSUE',@Quantity=@Qty,@ReferenceType='DELIVERY',
+                @IdempotencyKey=@IdempotencyKey,@ActorCode=@ConfirmedBy,
+                @InventoryTransactionId=@TxnId OUTPUT,@FromLocationNo=@LocationNo,
+                @FromStockState=@StockState,@ReferenceNo=@SessionReference,@ReferenceLineNo=NULL;
+            IF @TxnId IS NULL
+                THROW 58444,N'Canonical ISSUE did not return InventoryTransactionId.',1;
+
+            UPDATE MES.FVN_DeliveryAllocation
+               SET AllocationStatus='POSTED',InventoryTransactionId=@TxnId,PostedAtUtc=SYSUTCDATETIME()
+            WHERE DeliveryAllocationId=@AllocationId AND DeliverySessionId=@DeliverySessionId
+              AND AllocationStatus='ALLOCATED';
+            IF @@ROWCOUNT<>1
+                THROW 58445,N'Allocation status changed during confirmation.',1;
+            SET @RowsPosted=@RowsPosted+1;
+            FETCH NEXT FROM AllocationCursor INTO
+                @AllocationId,@LineId,@SiteCode,@PartNo,@LotId,@LocationNo,@StockState,@Qty;
+        END;
+        CLOSE AllocationCursor;
+        DEALLOCATE AllocationCursor;
+
+        /* All rows are now posted. A HU scan must be fully allocated before lifecycle becomes SHIPPED. */
+        IF EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_DeliveryScan s
+            JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
+            WHERE s.DeliverySessionId=@DeliverySessionId AND s.HandlingUnitId IS NOT NULL
+              AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+              AND (s.ScanQty<>c.PackedQty
+                   OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
+                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty)
+        )
+            THROW 60074,N'Xác nhận giao hàng chưa phân bổ đủ toàn bộ số lượng của HU.',1;
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
+
+        UPDATE s
+           SET ShippedQty=s.ShippedQty+x.PostedQty,
+               LineStatus=CASE WHEN s.ShippedQty+x.PostedQty>=s.RequiredQty THEN 'SHIPPED' ELSE 'PARTIAL' END
+        FROM MES.FVN_DeliverySessionLine s
+        INNER JOIN
+        (
+            SELECT DeliverySessionLineId,SUM(AllocatedQty) AS PostedQty
+            FROM MES.FVN_DeliveryAllocation
+            WHERE DeliverySessionId=@DeliverySessionId AND AllocationStatus='POSTED'
+            GROUP BY DeliverySessionLineId
+        ) x ON x.DeliverySessionLineId=s.DeliverySessionLineId
+        WHERE s.DeliverySessionId=@DeliverySessionId;
+
+        UPDATE MES.FVN_DeliveryScan
+           SET ScanStatus='POSTED'
+        WHERE DeliverySessionId=@DeliverySessionId AND ScanStatus='ALLOCATED'
+          AND NOT EXISTS
+          (
+              SELECT 1 FROM MES.FVN_DeliveryAllocation a
+              WHERE a.DeliverySessionId=@DeliverySessionId
+                AND a.DeliveryScanId=MES.FVN_DeliveryScan.DeliveryScanId
+                AND a.AllocationStatus<>'POSTED'
+          );
+        UPDATE MES.FVN_DeliverySession
+           SET SessionStatus='CONFIRMED',ClosedBy=@ConfirmedBy,ClosedAtUtc=SYSUTCDATETIME()
+        WHERE DeliverySessionId=@DeliverySessionId AND SessionStatus='PREPARING';
+        IF @@ROWCOUNT<>1
+            THROW 58446,N'Delivery session state changed before final confirmation.',1;
+
+        COMMIT TRANSACTION;
+        SELECT @DeliverySessionId AS DeliverySessionId,'CONFIRMED' AS SessionStatus,
+               @RowsPosted AS PostedAllocationCount;
+        SELECT DeliveryAllocationId,DeliverySessionLineId,MaterialLotId,LocationNo,
+               AllocatedQty,InventoryTransactionId,PostedAtUtc
+        FROM MES.FVN_DeliveryAllocation
+        WHERE DeliverySessionId=@DeliverySessionId AND AllocationStatus='POSTED'
+        ORDER BY DeliveryAllocationId;
+    END TRY
+    BEGIN CATCH
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
+        IF CURSOR_STATUS('local','AllocationCursor')>=0 CLOSE AllocationCursor;
+        IF CURSOR_STATUS('local','AllocationCursor')>-3 DEALLOCATE AllocationCursor;
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
 GO
 
 /* Extend objective legacy evidence with posted component receipts and HU WIP attribution. */
@@ -1675,6 +1832,7 @@ IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
