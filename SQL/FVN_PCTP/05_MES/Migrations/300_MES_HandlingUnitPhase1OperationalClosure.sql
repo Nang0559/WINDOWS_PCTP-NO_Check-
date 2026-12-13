@@ -1744,7 +1744,9 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
                      WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
           AND (s.ScanQty<>c.PackedQty
                OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty)
+                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
+               OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'))
        ) AS PostedDeliveryPartialHuCount
 FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
 GO
