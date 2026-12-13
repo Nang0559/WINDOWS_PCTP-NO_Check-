@@ -35,7 +35,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             if (request.IdempotencyKey.Length == 0) throw new ArgumentException("Thiếu khóa chống ghi nhận trùng.");
 
             ComponentReceiptResult result = _repository.Post(request);
-            if (result == null || result.ReceivedHandlingUnitId <= 0 || string.IsNullOrWhiteSpace(result.ReceivedHandlingUnitQr))
+            if (result == null || result.ReceivedHandlingUnitId <= 0 || string.IsNullOrWhiteSpace(result.ReceivedHandlingUnitQr) || !string.Equals(result.ReceivedHandlingUnitLifecycleState, "IN_STOCK", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Phiếu nhận đã ghi sổ nhưng thiếu định danh HU/QR nhận thực tế.");
             return result;
         }
