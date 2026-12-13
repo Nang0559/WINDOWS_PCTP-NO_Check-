@@ -1879,6 +1879,10 @@ IF OBJECT_ID(N'MES.tr_FVN_HUOperation_CommandGuard',N'TR') IS NULL
 IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL
  OR COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedLabelPrintId') IS NULL
  THROW 60097,N'Thiếu cột mapping HU nhận trên FVN_ComponentReceiptLine.',1;
+IF NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition') AND name=N'@ReturnResult')
+ OR NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateCode')
+ OR NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion')
+ THROW 60098,N'Thiếu tham số API cho lifecycle result suppression hoặc component receipt label template.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('300',N'Phase 1 HU APIs, single-lot safety, lifecycle integrations, reconciliation and cutover gate');
