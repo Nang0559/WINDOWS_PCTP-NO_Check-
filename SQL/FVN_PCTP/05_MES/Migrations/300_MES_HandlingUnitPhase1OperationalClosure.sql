@@ -24,6 +24,9 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NOT NULL
  THROW 60005,N'Migration 300 đã tạo một phần đối tượng; dừng để kiểm tra, không chạy lại mù.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
+  OR OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P') IS NULL
+  OR OBJECT_ID(N'MES.FVN_LotCodeRegistration',N'U') IS NULL
+  OR OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ProductionOutputReceipt',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentNgReturnLine',N'U') IS NULL
