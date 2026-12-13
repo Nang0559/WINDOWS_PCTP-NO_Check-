@@ -15,12 +15,18 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='224'
     THROW 59503,N'Cần migration 224.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='222')
     THROW 59504,N'Cần migration 222.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063')
+    THROW 59507,N'Cần migration 063 để giữ nguyên cơ chế tem pallet hiện hữu.',1;
 IF OBJECT_ID(N'MES.FVN_ComponentLot',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycle',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycleEvent',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ComponentLabelClaim',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
     THROW 59505,N'Thiếu bảng nền cho đăng ký tem linh kiện.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295')
     THROW 59506,N'Migration 295 đã được ghi nhận; không chạy lại.',1;
