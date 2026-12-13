@@ -12,6 +12,7 @@ END;
 
 SELECT RequiredMigration,IsApplied
 FROM (VALUES
+ ('251',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='251') THEN 1 ELSE 0 END),
  ('063',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063') THEN 1 ELSE 0 END),
  ('065',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065') THEN 1 ELSE 0 END),
  ('233',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='233') THEN 1 ELSE 0 END),
@@ -31,6 +32,7 @@ FROM (VALUES
  (N'MES.FVN_ComponentPalletLabelHistory',OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U')),
  (N'MES.FVN_ProductionOrderLabel',OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U')),
  (N'MES.FVN_ProductionOrderLabelHistory',OBJECT_ID(N'MES.FVN_ProductionOrderLabelHistory',N'U')),
+ (N'MES.FVN_ProductionOutputPallet',OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U')),
  (N'MES.FVN_ComponentLotCombine',OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U')),
  (N'MES.FVN_FgLotCombine',OBJECT_ID(N'MES.FVN_FgLotCombine',N'U'))
 ) x(ObjectName,ObjectId)
@@ -59,6 +61,7 @@ FROM
     SELECT N'HU' AS SubjectType,COUNT_BIG(*) AS SubjectRows FROM MES.FVN_HandlingUnit
     UNION ALL SELECT N'COMPONENT_PALLET',COUNT_BIG(*) FROM MES.FVN_ComponentPallet
     UNION ALL SELECT N'PRODUCTION_ORDER_LABEL',COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel
+    UNION ALL SELECT N'FG_OUTPUT_PALLET',COUNT_BIG(*) FROM MES.FVN_ProductionOutputPallet
     UNION ALL SELECT N'COMPONENT_LOT_COMBINE',COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine
     UNION ALL SELECT N'FG_LOT_COMBINE',COUNT_BIG(*) FROM MES.FVN_FgLotCombine
 ) x;
