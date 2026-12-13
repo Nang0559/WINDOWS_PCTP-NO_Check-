@@ -60,8 +60,8 @@ LEFT JOIN MES.FVN_HandlingUnit h ON h.SiteCode=cl.SiteCode AND h.QrPayload=cl.Qr
 LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId AND c.MaterialLotId=cl.MaterialLotId AND c.PartNo=cl.PartNo
 WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
-  AND (h.HandlingUnitId IS NULL OR l.LifecycleState<>'AWAITING_RECEIPT'
-       OR c.PackedQty<>cl.IssuedQty-cl.ReceivedQty);
+  AND (h.HandlingUnitId IS NULL OR ISNULL(l.LifecycleState,'MISSING')<>'AWAITING_RECEIPT'
+       OR ISNULL(c.PackedQty,-1)<>cl.IssuedQty-cl.ReceivedQty);
 
 SELECT N'COMPONENT_RECEIPT_PARTIAL_PRINT_UNRESOLVED' AS CheckName,a.ComponentReceiptLineId,a.ReceivedHandlingUnitId,
        a.LabelPrintId,latest.PrintStatus AS LatestSuccessfulPrintStatus
