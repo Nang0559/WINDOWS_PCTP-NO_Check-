@@ -220,12 +220,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 ? code : "OTHER";
         }
 
-        private static void Complete(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
-        {
-            foreach (long id in ids)
-                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
-        }
-
         private static bool Print(IWin32Window owner, DataTable labels, string title)
         {
             IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
