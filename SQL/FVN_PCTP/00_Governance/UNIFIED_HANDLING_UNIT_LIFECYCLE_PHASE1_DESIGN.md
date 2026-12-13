@@ -106,6 +106,8 @@ The lifecycle current-state row is a projection. The event table is the audit hi
 - Reprint must snapshot the current HU QR exactly. The reprint QR must equal the HU's existing QR; no new HU/QR is generated.
 - Each request records template code/version, copy count, actor, UTC request time, printer, workstation, result and optional failure reason.
 - A reprint references the prior print record when known. Existing labels printed before this feature may have no original print record; the first reprint can still be recorded with a reason and no predecessor.
+- The reprint record must state what happened to the previous physical label: `REMOVED`, `DESTROYED`, `LOST`, or `NOT_PRESENT`. The SQL constraint does not allow a reprint to omit this disposition.
+- A database trigger verifies that the QR snapshot equals the HU's existing QR and that any referenced prior print belongs to the same HU and QR.
 - Reprinting does not alter lifecycle state, HU physical state, inventory balance, material content, LOT lineage or delivery allocation.
 - The operator must remove/destroy the damaged label before applying the replacement. Multiple physical copies of one QR must not be left on different cartons.
 - A QR identity compromise/rotation is a separate controlled migration with an alias/revocation design; it is not ordinary reprinting.
