@@ -1009,6 +1009,20 @@ BEGIN
     SET NOCOUNT ON;
     IF EXISTS
     (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=i.HandlingUnitId
+        OUTER APPLY
+        (
+            SELECT TOP(1) p.PrintStatus FROM MES.FVN_HandlingUnitLabelPrint p
+            WHERE p.LabelSubjectType=''HU'' AND p.LabelSubjectId=h.HandlingUnitId
+            ORDER BY p.LabelPrintId DESC
+        ) latest
+        WHERE i.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'')
+          AND h.QrPayload LIKE N''FVN-HU:%'' AND ISNULL(latest.PrintStatus,'''')<>''PRINTED''
+    )
+        THROW 60077,N''Không được xuất HU FVN-HU vào WIP khi lượt in tem mới nhất chưa PRINTED; hãy in/in lại tem.'',1;
+    IF EXISTS
+    (
         SELECT 1
         FROM inserted i
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
@@ -1126,6 +1140,21 @@ AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
+        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=s.HandlingUnitId
+        OUTER APPLY
+        (
+            SELECT TOP(1) p.PrintStatus FROM MES.FVN_HandlingUnitLabelPrint p
+            WHERE p.LabelSubjectType=''HU'' AND p.LabelSubjectId=h.HandlingUnitId
+            ORDER BY p.LabelPrintId DESC
+        ) latest
+        WHERE i.AllocationStatus=''POSTED'' AND h.QrPayload LIKE N''FVN-HU:%''
+          AND ISNULL(latest.PrintStatus,'''')<>''PRINTED''
+    )
+        THROW 60078,N''Không được giao HU FVN-HU khi lượt in tem mới nhất chưa PRINTED; hãy in/in lại tem.'',1;
     IF EXISTS
     (
         SELECT 1 FROM inserted i
@@ -1428,6 +1457,21 @@ AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=i.CartonId
+        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=ct.HandlingUnitId
+        OUTER APPLY
+        (
+            SELECT TOP(1) p.PrintStatus FROM MES.FVN_HandlingUnitLabelPrint p
+            WHERE p.LabelSubjectType=''HU'' AND p.LabelSubjectId=h.HandlingUnitId
+            ORDER BY p.LabelPrintId DESC
+        ) latest
+        WHERE i.ReceiptStatus=''POSTED'' AND i.InventoryTransactionId IS NOT NULL
+          AND h.QrPayload LIKE N''FVN-HU:%'' AND ISNULL(latest.PrintStatus,'''')<>''PRINTED''
+    )
+        THROW 60079,N''Không được nhập FG HU FVN-HU khi lượt in tem mới nhất chưa PRINTED.'',1;
     IF EXISTS
     (
         SELECT 1 FROM inserted i
