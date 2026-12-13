@@ -786,7 +786,7 @@ BEGIN
                                  WHERE old.ComponentPalletId=p.ComponentPalletId AND old.ActionCode='INITIAL_PRINT')
                       OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint z
                                  WHERE z.LabelSubjectType='COMPONENT_PALLET' AND z.LabelSubjectId=p.ComponentPalletId
-                                   AND z.PrintStatus IN('REQUESTED','PRINTED')) THEN 1 ELSE 0 END AS IsPrinted
+                                   AND z.PrintStatus IN('REQUESTED','PRINTED','FAILED')) THEN 1 ELSE 0 END AS IsPrinted
           FROM MES.FVN_ComponentPallet p
           JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=p.PurchaseOrderLineId
           JOIN MES.FVN_ComponentPurchaseOrder h ON h.PurchaseOrderId=l.PurchaseOrderId
