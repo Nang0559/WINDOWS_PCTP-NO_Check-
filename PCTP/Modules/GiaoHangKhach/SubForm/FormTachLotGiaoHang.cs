@@ -364,6 +364,27 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             PrintCartonLabels(site, qrs, "tách thùng thật");
         }
 
+        /// <summary>Dựng và mở xem trước tem các thùng theo QR (tem thùng thật, QR = QR thùng). Dùng chung với luồng IN ghép LOT.</summary>
+        internal static int PreviewCartonLabels(IList<string> qrs)
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            DataTable data = FgCartonService.LabelData(site, qrs);
+            var lines = new List<TachLotLine>();
+            int stt = 0;
+            foreach (DataRow r in data.Rows)
+                lines.Add(new TachLotLine
+                {
+                    Stt = ++stt,
+                    PartNo = Convert.ToString(r["ItemCode"]),
+                    LotFull = Convert.ToString(r["ItemLotCode"]),
+                    Qty = Convert.ToInt32(Convert.ToDecimal(r["Quantity9"])),
+                    SourceLotNo = string.Empty,
+                    SourceQty = 0
+                });
+            new ReportPrintTool(BuildReport(site, lines, data)).ShowPreviewDialog();
+            return lines.Count;
+        }
+
         private void PrintCartonLabels(string site, IList<string> qrs, string what)
         {
             DataTable data = FgCartonService.LabelData(site, qrs);

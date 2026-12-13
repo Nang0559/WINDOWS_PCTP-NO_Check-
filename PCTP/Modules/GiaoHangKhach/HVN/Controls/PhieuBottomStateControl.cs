@@ -282,6 +282,41 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             gridCLECH.DataSource = data;
         }
 
+        private bool _ghepLotRowStyleHooked;
+
+        /// <summary>Cột kế hoạch ghép (migration 291) nối thêm sau 3 cột MH / GG / LG; GetSelectedGhepLotRows vẫn đọc theo vị trí 0..2.</summary>
+        private void EnsureGhepLotPlanColumns(DataTable data)
+        {
+            string[][] extra =
+            {
+                new[] { "NeedQty", "Cần" }, new[] { "ReadyQty", "Đủ" }, new[] { "ShortQty", "Thiếu" },
+                new[] { "SplitExpected", "Tách dự kiến (thùng)" }, new[] { "PlanStatus", "Tình trạng" }
+            };
+            foreach (string[] x in extra)
+            {
+                if (data == null || !data.Columns.Contains(x[0])) continue;
+                var col = GridVTTGL.Columns.ColumnByFieldName(x[0]) as DevExpress.XtraGrid.Views.BandedGrid.BandedGridColumn;
+                if (col == null)
+                {
+                    col = (DevExpress.XtraGrid.Views.BandedGrid.BandedGridColumn)GridVTTGL.Columns.AddField(x[0]);
+                    col.OwnerBand = gridBand1;
+                }
+                col.Caption = x[1];
+                col.Visible = true;
+                col.OptionsColumn.AllowEdit = false;
+            }
+            if (_ghepLotRowStyleHooked) return;
+            _ghepLotRowStyleHooked = true;
+            GridVTTGL.RowStyle += (s, e) =>
+            {
+                if (e.RowHandle < 0) return;
+                object shortQty = GridVTTGL.GetRowCellValue(e.RowHandle, "ShortQty");
+                if (shortQty == null || shortQty == DBNull.Value || Convert.ToDecimal(shortQty) <= 0) return;
+                e.Appearance.BackColor = System.Drawing.Color.FromArgb(255, 222, 214);
+                e.Appearance.Options.UseBackColor = true;
+            };
+        }
+
         public void BindGhepLot(DataTable data)
         {
             // LOT preview is a detail list, not a grouped summary. The designer's
@@ -296,6 +331,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 gridCTTGL.DataSource = null;
                 gridCTTGL.DataSource = data;
                 gridCTTGL.RefreshDataSource();
+                EnsureGhepLotPlanColumns(data);
                 GridVTTGL.RefreshData();
                 GridVTTGL.BestFitColumns();
             }

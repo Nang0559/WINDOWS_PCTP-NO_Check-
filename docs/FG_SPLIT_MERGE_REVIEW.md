@@ -53,3 +53,12 @@ Phần riêng của YMVN thật sự chỉ là: Gear ở ký tự thứ 13 của
 - Nhãn ghép vẫn dùng QR chuỗi LOT cũ (`LOT:ITEM:DD/MM/YY:SL`); QR `FVNF|<id>` của chứng từ chưa in ra tem và quét giao chưa nhận `FVNF|`.
 - Chưa có màn hình hủy chứng từ ghép (có `usp_FVN_FgLotCombine_Void`), chưa có tách thủ công cho thùng nhiều thùng/lần.
 - Ghép thủ công `FormGhepLotThuCong` vẫn là đường tem 171 cho đến khi chuyển sang chứng từ.
+
+## 6. Cập nhật migration 291 (đã chốt thêm)
+
+- Chứng từ ghép được xác nhận là mô hình ghép nhiều LOT (không có HU nhiều LOT).
+- Hàng tồn cũ chưa có thùng HU: **kho tạo thùng trước**; hệ thống không tự tạo HU, chỉ báo thiếu bao nhiêu.
+- Thiếu hàng để ghép: **in các dòng đủ**, dòng thiếu bị đánh dấu trên lưới (Cần / Đủ / Thiếu) và không in.
+- Sau khi tách thật khi bấm IN: tự mở in tem cho thùng mới và thùng gốc đã đổi SL; tem ghép được đánh dấu đã in sau khi người dùng xác nhận.
+
+Còn lại: quét thẳng QR `FVNF|` ở quét giao, hỏi tách thùng ngay lúc quét giao thiếu, màn hình hủy chứng từ / hủy theo phiên, chuyển ghép thủ công `FormGhepLotThuCong` sang chứng từ.

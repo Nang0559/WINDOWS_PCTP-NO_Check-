@@ -78,6 +78,38 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             });
         }
 
+        /// <summary>Kế hoạch ghép của phiên: mỗi dòng cần ghép kèm Cần / Đủ / Thiếu / số thùng dự kiến tách (migration 291).</summary>
+        public static DataTable GetCombinePlan(Guid deliverySessionId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("Thiếu phiên giao hàng.", "deliverySessionId");
+            return Query("MES.usp_FVN_Delivery_FgCombinePlan", cmd =>
+                cmd.Parameters.Add("@DeliverySessionId", SqlDbType.UniqueIdentifier).Value = deliverySessionId);
+        }
+
+        /// <summary>QR các thùng phải dán tem mới sau khi tách: thùng mới và thùng gốc đã đổi số lượng.</summary>
+        public static IList<string> CartonQrs(IEnumerable<long> combineIds)
+        {
+            var qrs = new List<string>();
+            DataTable t = Query("MES.usp_FVN_FgLotCombine_CartonQrs", cmd =>
+                cmd.Parameters.AddWithValue("@FgLotCombineIds", string.Join(";", combineIds)));
+            foreach (DataRow r in t.Rows)
+            {
+                string qr = Convert.ToString(r["QrPayload"]);
+                if (!qrs.Contains(qr)) qrs.Add(qr);
+            }
+            return qrs;
+        }
+
+        /// <summary>Ghi nhận tem ghép đã in ra giấy.</summary>
+        public static void MarkPrinted(IEnumerable<long> combineIds)
+        {
+            Query("MES.usp_FVN_FgLotCombine_MarkPrinted", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@FgLotCombineIds", string.Join(";", combineIds));
+                cmd.Parameters.AddWithValue("@ActorCode", Actor());
+            });
+        }
+
         private static DataTable Query(string procedure, Action<SqlCommand> bind)
         {
             var result = new DataTable();

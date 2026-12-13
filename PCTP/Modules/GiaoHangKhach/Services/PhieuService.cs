@@ -279,16 +279,30 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             result.Columns.Add("MH", typeof(string));
             result.Columns.Add("GG", typeof(string));
             result.Columns.Add("LG", typeof(string));
+            result.Columns.Add("NeedQty", typeof(decimal));
+            result.Columns.Add("ReadyQty", typeof(decimal));
+            result.Columns.Add("ShortQty", typeof(decimal));
+            result.Columns.Add("SplitExpected", typeof(int));
+            result.Columns.Add("PlanStatus", typeof(string));
             if (_deliverySessionRepository != null)
             {
-                // Nguồn chính: allocation theo LOT (kèm số lượng) => in tem ghép dùng được ngay.
-                DataTable lines = _deliverySessionRepository.LoadGhepLotLines(session.DeliverySessionId);
-                foreach (DataRow src in lines.Rows)
+                // Kế hoạch ghép (migration 291): allocation theo LOT + số thùng HU thực có => Cần / Đủ / Thiếu / số thùng dự kiến tách.
+                DataTable plan = FgCartonService.GetCombinePlan(session.DeliverySessionId);
+                foreach (DataRow src in plan.Rows)
                 {
                     DataRow t = result.NewRow();
                     t["MH"] = Convert.ToString(src["MH"]);
                     t["GG"] = Convert.ToString(src["GG"]).Replace("'", string.Empty).Replace("H", string.Empty).Replace("h", string.Empty).Trim();
                     t["LG"] = Convert.ToString(src["LG"]);
+                    t["NeedQty"] = Convert.ToDecimal(src["NeedQty"]);
+                    t["ReadyQty"] = Convert.ToDecimal(src["ReadyQty"]);
+                    t["ShortQty"] = Convert.ToDecimal(src["ShortQty"]);
+                    int splits = Convert.ToInt32(src["SplitExpected"]);
+                    t["SplitExpected"] = splits;
+                    string status = Convert.ToString(src["PlanStatus"]);
+                    t["PlanStatus"] = status == "RECORDED" ? "Đã ghi nhận " + Convert.ToString(src["CombineNo"])
+                        : status == "SHORT" ? "THIẾU " + Convert.ToDecimal(src["ShortQty"]).ToString("N0") + " – " + Convert.ToString(src["ShortDetail"])
+                        : "Đủ hàng" + (splits > 0 ? " – sẽ tách " + splits + " thùng" : string.Empty);
                     result.Rows.Add(t);
                 }
                 return result;

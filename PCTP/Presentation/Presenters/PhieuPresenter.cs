@@ -447,31 +447,69 @@ namespace PCTP.Presentation.Presenters
                 if (machine.Length > 15) machine = machine.Substring(0, 15);
                 printKey = machine + "#" + session.DeliverySessionId.ToString("N");
             }
+            var printRows = selectedRows;
+            var recordedIds = new List<long>();
+            var splitIds = new List<long>();
             if (session != null)
             {
                 // Bấm IN = ghi nhận thực tế: chứng từ ghép LOT FG + tách thùng thật khi một thùng không vừa số cần lấy.
-                // Danh sách "kiểm tra ghép LOT" chỉ là dự kiến; lỗi ở đây thì không in.
+                // Danh sách "kiểm tra ghép LOT" chỉ là dự kiến. Dòng thiếu thùng HU không chặn cả lần in: dòng đủ vẫn in, dòng thiếu được báo.
                 DataTable combine = null;
                 bool recorded = _c.RunWithLoadingSync(
                     () => combine = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RecordLotCombine(session.DeliverySessionId, selectedRows),
                     "Đang ghi nhận chứng từ ghép LOT / tách thùng...");
                 if (!recorded) return;
-                if (combine != null && combine.Rows.Count > 0)
-                {
-                    int splits = 0, exceed = 0;
+                var okKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var shortLines = new List<string>();
+                int splits = 0, exceed = 0;
+                if (combine != null)
                     foreach (DataRow r in combine.Rows)
                     {
-                        splits += Convert.ToInt32(r["SplitCount"]);
+                        if (Convert.ToString(r["ResultStatus"]) == "SHORT")
+                        {
+                            shortLines.Add(Convert.ToString(r["Mh"]) + ": thiếu " + Convert.ToDecimal(r["ShortQty"]).ToString("N0")
+                                + " – " + Convert.ToString(r["ShortDetail"]));
+                            continue;
+                        }
+                        okKeys.Add(Convert.ToString(r["Mh"]).Trim() + "|" + Convert.ToString(r["LotChain"]).Trim());
+                        long combineId = Convert.ToInt64(r["FgLotCombineId"]);
+                        recordedIds.Add(combineId);
+                        int splitCount = Convert.ToInt32(r["SplitCount"]);
+                        if (splitCount > 0) { splits += splitCount; splitIds.Add(combineId); }
                         if (Convert.ToInt32(r["ExceedsPackQty"]) == 1) exceed++;
                     }
-                    if (splits > 0 || exceed > 0)
-                        _v.ShowInfo("Đã ghi nhận " + combine.Rows.Count + " chứng từ ghép LOT"
-                            + (splits > 0 ? "; đã tách thật " + splits + " thùng (kho dán tem thùng mới)." : ".")
-                            + (exceed > 0 ? "\nCảnh báo: " + exceed + " dòng có tổng SL vượt quy cách đóng gói (MinCloseQty)." : string.Empty));
+                printRows = selectedRows
+                    .Where(x => okKeys.Contains((x.MaHang ?? string.Empty).Trim() + "|" + (x.Lot ?? string.Empty).Trim()))
+                    .ToList();
+                if (shortLines.Count > 0)
+                    _v.ShowWarning("Chưa đủ thùng thành phẩm (HU) để ghép " + shortLines.Count + " dòng; các dòng này KHÔNG được in.\n"
+                        + "Kho cần tạo thùng HU cho LOT còn thiếu, sau đó bấm KIỂM TRA GHÉP LOT rồi in lại.\n\n" + string.Join("\n", shortLines));
+                if (printRows.Count == 0) return;
+                if (splits > 0 || exceed > 0)
+                    _v.ShowInfo("Đã ghi nhận " + recordedIds.Count + " chứng từ ghép LOT"
+                        + (splits > 0 ? "; đã tách thật " + splits + " thùng." : ".")
+                        + (exceed > 0 ? "\nCảnh báo: " + exceed + " dòng có tổng SL vượt quy cách đóng gói (MinCloseQty)." : string.Empty));
+                if (splitIds.Count > 0)
+                {
+                    // Tách thật => thùng mới và thùng gốc (đã đổi SL) cần tem mới trước khi giao.
+                    try
+                    {
+                        IList<string> cartonQrs = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.CartonQrs(splitIds);
+                        if (cartonQrs.Count > 0)
+                        {
+                            _v.ShowInfo("In " + cartonQrs.Count + " tem thùng: thùng mới và thùng gốc đã đổi số lượng. Dán tem mới thay tem cũ.");
+                            PCTP.Modules.GiaoHangKhach.SubForm.FormTachLotGiaoHang.PreviewCartonLabels(cartonQrs);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _v.ShowWarning("Đã tách thùng nhưng in tem thùng bị lỗi: " + ex.Message
+                            + "\nVào \"Tách LOT / In tem Ghép LOT\", quét QR thùng rồi IN LẠI TEM THÙNG.");
+                    }
                 }
             }
             DataTable reportData = null;
-            bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Count > 0 ? selectedRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
+            bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(printRows.Count > 0 ? printRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
             if (!ok) return;
             if (reportData == null || reportData.Rows.Count == 0)
             {
@@ -479,6 +517,11 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
             new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog();
+            if (recordedIds.Count > 0 && _v.Confirm("Tem ghép LOT đã được in ra giấy chưa?"))
+            {
+                try { PCTP.Modules.GiaoHangKhach.Services.FgCartonService.MarkPrinted(recordedIds); }
+                catch (Exception ex) { _v.ShowWarning("Không ghi nhận được trạng thái đã in: " + ex.Message); }
+            }
         }
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
         private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
