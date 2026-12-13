@@ -287,6 +287,55 @@ WHERE NOT EXISTS
 );
 GO
 
+/* PackageStatus=PRINTED is the legacy evidence for output pallet vouchers and carton labels.
+   The old package workflow did not keep per-label printer history; CreatedAtUtc is only an approximate legacy timestamp.
+   LegacySourceType explicitly marks this limitation. */
+INSERT MES.FVN_HandlingUnitLabelPrint
+(
+    HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+    PreviousLabelDisposition,ReplacesLabelPrintId,QrPayloadSnapshot,LabelTemplateCode,
+    LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,RequestedAtUtc,PrintedAtUtc,
+    IdempotencyKey,LegacySourceType,LegacySourceId
+)
+SELECT NULL,'FG_OUTPUT_PALLET',p.PalletId,'ORIGINAL',NULL,NULL,NULL,NULL,p.QrPayload,
+       N'FG_OUTPUT_PALLET',N'LEGACY-UNKNOWN',1,'PRINTED',v.CreatedBy,v.CreatedAtUtc,v.CreatedAtUtc,
+       N'M296-FG-OUTPUT-PALLET-'+CONVERT(nvarchar(30),p.PalletId),
+       'FG_OUTPUT_PALLET_STATUS',p.PalletId
+FROM MES.FVN_ProductionOutputPallet p
+JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+WHERE v.PackageStatus='PRINTED'
+  AND NOT EXISTS
+  (
+      SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+      WHERE x.LabelSubjectType='FG_OUTPUT_PALLET' AND x.LabelSubjectId=p.PalletId
+        AND x.PrintStatus='PRINTED'
+  );
+GO
+
+INSERT MES.FVN_HandlingUnitLabelPrint
+(
+    HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+    PreviousLabelDisposition,ReplacesLabelPrintId,QrPayloadSnapshot,LabelTemplateCode,
+    LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,RequestedAtUtc,PrintedAtUtc,
+    IdempotencyKey,LegacySourceType,LegacySourceId
+)
+SELECT hu.HandlingUnitId,'HU',hu.HandlingUnitId,'ORIGINAL',NULL,NULL,NULL,NULL,hu.QrPayload,
+       N'FG_OUTPUT_CARTON',N'LEGACY-UNKNOWN',1,'PRINTED',v.CreatedBy,v.CreatedAtUtc,v.CreatedAtUtc,
+       N'M296-FG-OUTPUT-CARTON-'+CONVERT(nvarchar(30),ct.CartonId),
+       'FG_OUTPUT_CARTON_STATUS',ct.CartonId
+FROM MES.FVN_ProductionOutputCarton ct
+JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+WHERE v.PackageStatus='PRINTED'
+  AND NOT EXISTS
+  (
+      SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+      WHERE x.LabelSubjectType='HU' AND x.LabelSubjectId=hu.HandlingUnitId
+        AND x.PrintStatus='PRINTED'
+  );
+GO
+
 /* Generic request API. It validates the live source row and serializes by (subject type, subject id). */
 IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_Request AS RETURN 0;');
