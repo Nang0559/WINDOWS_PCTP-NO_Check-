@@ -35,7 +35,6 @@ FROM (VALUES
  (N'MES.FVN_ComponentLotLabelHistory',OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U')),
  (N'MES.FVN_ComponentLabelClaim',OBJECT_ID(N'MES.FVN_ComponentLabelClaim',N'U')),
  (N'MES.FVN_HandlingUnitLabelPrint',OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U')),
- (N'MES.FVN_ComponentLotLabelHistory',OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U')),
  (N'MES.FVN_ComponentPallet',OBJECT_ID(N'MES.FVN_ComponentPallet',N'U')),
  (N'MES.FVN_ComponentPalletLabelHistory',OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U')),
  (N'MES.FVN_ProductionOrderLabel',OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U')),
@@ -79,7 +78,9 @@ SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine c
       WHERE c.Status='ISSUED') AS LegacyIssuedComponentCombines,
     (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine c
-      WHERE c.PrintCount>0) AS LegacyPrintedFgCombines;
+      WHERE c.PrintCount>0) AS LegacyPrintedFgCombines,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine c
+      WHERE c.PrintCount>0 AND c.PrintedAtUtc IS NULL) AS FgCombinesWithPrintCountButNoTimestamp;
 
 SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status<>'VOID') AS ExistingComponentLotCombineLabels,
@@ -102,7 +103,7 @@ SELECT
     SUM(CASE WHEN PrintStatus='PRINTED' THEN 1 ELSE 0 END) AS PrintedRows,
     SUM(CASE WHEN PrintStatus='FAILED' THEN 1 ELSE 0 END) AS FailedRows,
     SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows,
-    SUM(CASE WHEN PrintStatus='LEGACY_UNK' THEN 1 ELSE 0 END) AS LegacyUnknownRows
+    SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows
 FROM MES.FVN_HandlingUnitLabelPrint;
 
 SELECT
