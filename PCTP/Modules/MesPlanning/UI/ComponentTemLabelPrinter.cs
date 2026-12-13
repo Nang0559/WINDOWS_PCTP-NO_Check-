@@ -6,6 +6,7 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.Labels;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -24,7 +25,86 @@ namespace PCTP.Modules.MesPlanning.UI
                 throw new InvalidOperationException("Không đọc được dữ liệu tem của các thùng cần in.");
             if (labels.Rows.Count != qrs.Count)
                 throw new InvalidOperationException("Chỉ đọc được " + labels.Rows.Count + "/" + qrs.Count + " tem; kiểm tra lại QR thùng.");
-            return Print(owner, labels, title);
+            return PrintHandlingUnitLabels(owner, labels, title);
+        }
+
+        private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title)
+        {
+            if (!labels.Columns.Contains("QrPayload"))
+                throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
+            var rows = new List<Tuple<string, long?>>();
+            bool hasPrior = false;
+            foreach (DataRow row in labels.Rows)
+            {
+                string qr = Txt(row, "QrPayload");
+                if (qr.Length == 0) throw new InvalidOperationException("Tem thùng linh kiện thiếu QR.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                long? replaces = null;
+                if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
+                    foreach (DataRow h in history.Rows)
+                        if (string.Equals(Txt(h, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            break;
+                        }
+                if (replaces.HasValue) hasPrior = true;
+                rows.Add(Tuple.Create(qr, replaces));
+            }
+
+            string reason = null;
+            string disposition = null;
+            if (hasPrior)
+            {
+                reason = XtraInputBox.Show(
+                    "Mã lý do cho tem đã in: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "In lại tem thùng linh kiện", "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reason)) return false;
+                reason = reason.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem cũ linh kiện", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return false;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+            }
+
+            var printIds = new List<long>();
+            try
+            {
+                foreach (Tuple<string, long?> item in rows)
+                {
+                    bool reprint = item.Item2.HasValue;
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                        item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
+                        reprint ? disposition : null, item.Item2, ComponentLabelCatalog.Carton,
+                        LabelLayoutStore.GetVersion(ComponentLabelCatalog.Carton), 1,
+                        "COMPONENT-HU-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool printed = Print(owner, labels, title);
+                if (printed)
+                    Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                return printed;
+            }
+            catch (Exception ex)
+            {
+                try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* preserve terminal audit state; pending rows require reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất in tem thùng linh kiện: " + ex.Message, ex);
+            }
+        }
+
+        private static void Complete(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
 
         /// <summary>
