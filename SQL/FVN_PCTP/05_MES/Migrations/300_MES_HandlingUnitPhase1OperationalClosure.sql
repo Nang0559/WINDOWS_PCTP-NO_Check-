@@ -1300,15 +1300,27 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN') AS LegacySplitMergeOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN') AS LegacyComponentCombineOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status='OPEN') AS LegacyFgCombineOpenCount,
-       (SELECT COUNT_BIG(*) FROM
-        (
-            SELECT ComponentLotId FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty
-            UNION
-            SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1
-        ) q) AS PartialComponentLotReceiptCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot cl
+        WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
+          AND NOT EXISTS
+          (
+              SELECT 1
+              FROM MES.FVN_HandlingUnit h
+              JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+              JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+              WHERE h.SiteCode=cl.SiteCode AND h.QrPayload=cl.QrPayload
+                AND l.LifecycleState='AWAITING_RECEIPT'
+                AND c.MaterialLotId=cl.MaterialLotId AND c.PartNo=cl.PartNo
+                AND c.PackedQty=cl.IssuedQty-cl.ReceivedQty
+          )) AS PartialComponentLotReceiptCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptLine r
         WHERE r.InventoryTransactionId IS NOT NULL
-          AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload)) AS ComponentReceiptWithoutHuCount,
+          AND (r.ReceivedHandlingUnitId IS NULL
+               OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                             WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId))) AS ComponentReceiptWithoutHuCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+        LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
+        WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED')) AS ComponentReceiptPartialPrintUnresolvedCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputReceipt r
         JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
@@ -1374,13 +1386,33 @@ BEGIN
                   WHERE l.LifecycleState IN('RETIRED','CONSUMED','SHIPPED','VOID','HOLD')
                     AND h.HandlingUnitStatus='SEALED')
             THROW 60087,N'Còn HU terminal/HOLD nhưng physical status vẫn SEALED.',1;
-        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
-           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1)
-            THROW 60088,N'Còn tem linh kiện nhận nhiều đợt/nhận một phần chưa được tách thành HU/QR riêng; phải đối soát trước cutover.',1;
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_ComponentLot cl
+            WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
+              AND NOT EXISTS
+              (
+                  SELECT 1
+                  FROM MES.FVN_HandlingUnit h
+                  JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+                  JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+                  WHERE h.SiteCode=cl.SiteCode AND h.QrPayload=cl.QrPayload
+                    AND l.LifecycleState='AWAITING_RECEIPT'
+                    AND c.MaterialLotId=cl.MaterialLotId AND c.PartNo=cl.PartNo
+                    AND c.PackedQty=cl.IssuedQty-cl.ReceivedQty
+              )
+        )
+            THROW 60088,N'Còn component LOT nhận một phần nhưng HU nguồn AWAITING_RECEIPT không khớp số lượng còn lại.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine r
                   WHERE r.InventoryTransactionId IS NOT NULL
-                    AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload))
-            THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng không ánh xạ được HU.',1;
+                    AND (r.ReceivedHandlingUnitId IS NULL
+                         OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                                       WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)))
+            THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng thiếu mapping/audit HU nhận thực tế.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                  LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
+                  WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED'))
+            THROW 60096,N'Còn tem HU sinh từ nhận một phần chưa in thành công; cần in lại/hoàn tất trước cutover.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt r
                   JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
                   JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
