@@ -135,9 +135,9 @@ Migration 293 is additive. It creates:
 
 It seeds existing HUs as `LEGACY_UNCLASSIFIED` and records a baseline event. It does **not** guess whether an existing HU is in stock, awaiting receipt, shipped, or consumed. It does not alter `FVN_HandlingUnit`, `FVN_HandlingUnitContent`, inventory balances, component receipt, production receipt, or existing QR payloads.
 
-The migration requires migration 292 to be present in the target schema ledger. The target DB audit snapshot dated 2026-12-12 showed only migration 280 as latest at that time; therefore reconcile the live ledger and migrations 281–292 before applying 293. Do not run 293 until that check is complete.
+Migration 293 requires migration 292 to be present in the target schema ledger. A prior DB57 precheck supplied on 2026-12-13 reported `296_APPLIED=OK`; that is not a substitute for a fresh ledger/precheck on the disposable DB57 copy. Reconcile migrations 281–296 and their dependencies before proceeding with 297–300. The current repository has no migration 301.
 
-Rollback is permitted only while all four new tables are empty of operational rows beyond the baseline state/event rows; the rollback script deliberately refuses to remove any populated operation, event, lifecycle, or print history. For a production deployment after application adoption, use a forward repair migration, not destructive rollback.
+Rollback must never infer or reconstruct prior procedure definitions or business data. Rollback entry points for 294, 295, 296, 299 and 300 now deliberately stop without DDL/DML because the migrations overwrite existing procedures and/or import history without storing complete trusted pre-migration snapshots. Use a verified database backup or a reviewed forward-fix.
 
 ## 8. Phase gates
 
@@ -178,10 +178,9 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - Enforce FIFO and conservation in SQL.
 
 ### Phase 4 — use, shipment and label printing
-- Integrate component issue/production consumption and FG delivery with lifecycle.
-- Wire every original/reprint print entry point to the migration 294 audit API; do not mark PRINTED until the print engine reports success.
-- Provide reprint action by scanning/searching the existing HU; same QR only.
-- Add duplicate, concurrency, audit and traceability tests.
+- Component issue/production consumption, FG delivery, lifecycle enforcement and shared label history are implemented in migrations 299–300; verify them on SQL Server before acceptance.
+- Preserve original/reprint identity; reprint uses the same HU QR and records REPRINT history.
+- Add/execute duplicate, concurrency, audit and traceability tests on the disposable database.
 
 ## 9. Explicit non-goals in Phase 1
 
