@@ -18,6 +18,9 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("COMPONENT_PALLET", sql, StringComparison.Ordinal);
         Assert.Contains("PRODUCTION_ORDER_LABEL", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET", sql, StringComparison.Ordinal);
+        Assert.Contains("PrintQrPayload", sql, StringComparison.Ordinal);
+        Assert.Contains("FG_OUTPUT_CARTON_STATUS", sql, StringComparison.Ordinal);
+        Assert.Contains("FG_OUTPUT_PALLET_STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("QrPayloadSnapshot=i.QrPayload", sql, StringComparison.Ordinal);
@@ -90,6 +93,20 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("LabelSubjectType", form, StringComparison.Ordinal);
         Assert.Contains("LabelSubjectId", form, StringComparison.Ordinal);
         Assert.DoesNotContain("RequestLabelPrint", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FgLotCombineUsesItsExistingPrintedQrAsAnImmutableAlias()
+    {
+        string presenter = Read("PhieuPresenter.labels.source.cs");
+        Assert.Contains("SetLotCombinePrintQr", presenter, StringComparison.Ordinal);
+        Assert.Contains("RequestLabelPrintForSubject", presenter, StringComparison.Ordinal);
+        Assert.Contains("FG_LOT_COMBINE", presenter, StringComparison.Ordinal);
+        Assert.DoesNotContain("matches[0][\"QRCODE\"] = qr", presenter, StringComparison.Ordinal);
+
+        string printService = Read("TachLotPrintService.source.cs");
+        Assert.Contains("GetMergeLabelTemplateCode", printService, StringComparison.Ordinal);
+        Assert.Contains("LabelReportService.CreateReport(templateCode, data)", printService, StringComparison.Ordinal);
     }
 
     [Fact]
