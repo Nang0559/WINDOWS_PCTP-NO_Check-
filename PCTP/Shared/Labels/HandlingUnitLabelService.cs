@@ -65,6 +65,56 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        /// <summary>Shared print API for existing non-HU label identities (pallets and operation labels).</summary>
+        public static DataTable RequestLabelPrintForSubject(
+            string subjectType, long subjectId, string qrPayload, string printPurpose,
+            string reprintReason, string reprintNote, string previousLabelDisposition,
+            long? replacesLabelPrintId, string labelTemplateCode, string labelTemplateVersion,
+            int copyCount, string idempotencyKey)
+        {
+            if (string.IsNullOrWhiteSpace(subjectType)) throw new ArgumentException("Thiếu loại định danh tem.", "subjectType");
+            if (subjectId <= 0) throw new ArgumentOutOfRangeException("subjectId");
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
+            if (qrPayload.Trim().Length > 500) throw new ArgumentException("QR tem vượt quá 500 ký tự.", "qrPayload");
+            if (string.IsNullOrWhiteSpace(printPurpose)) throw new ArgumentException("Thiếu loại in ORIGINAL/REPRINT.", "printPurpose");
+            if (string.IsNullOrWhiteSpace(labelTemplateCode) || string.IsNullOrWhiteSpace(labelTemplateVersion))
+                throw new ArgumentException("Thiếu mã mẫu tem hoặc phiên bản mẫu.");
+            if (copyCount <= 0) throw new ArgumentOutOfRangeException("copyCount");
+            if (string.IsNullOrWhiteSpace(idempotencyKey)) throw new ArgumentException("Thiếu khóa chống gửi lặp.", "idempotencyKey");
+
+            return Query("MES.usp_FVN_LabelPrint_Request", cmd =>
+            {
+                cmd.Parameters.Add("@LabelSubjectType", SqlDbType.VarChar, 32).Value = subjectType.Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@LabelSubjectId", SqlDbType.BigInt).Value = subjectId;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@PrintPurpose", SqlDbType.VarChar, 8).Value = printPurpose.Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@ReprintReason", SqlDbType.VarChar, 20).Value =
+                    string.IsNullOrWhiteSpace(reprintReason) ? (object)DBNull.Value : reprintReason.Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@ReprintNote", SqlDbType.NVarChar, 300).Value =
+                    string.IsNullOrWhiteSpace(reprintNote) ? (object)DBNull.Value : reprintNote.Trim();
+                cmd.Parameters.Add("@PreviousLabelDisposition", SqlDbType.VarChar, 16).Value =
+                    string.IsNullOrWhiteSpace(previousLabelDisposition) ? (object)DBNull.Value : previousLabelDisposition.Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@ReplacesLabelPrintId", SqlDbType.BigInt).Value =
+                    replacesLabelPrintId.HasValue ? (object)replacesLabelPrintId.Value : DBNull.Value;
+                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
+                cmd.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = labelTemplateVersion.Trim();
+                cmd.Parameters.Add("@CopyCount", SqlDbType.Int).Value = copyCount;
+                cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 128).Value = Actor();
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey.Trim();
+            });
+        }
+
+        public static DataTable LabelPrintHistoryForSubject(string subjectType, long subjectId)
+        {
+            if (string.IsNullOrWhiteSpace(subjectType)) throw new ArgumentException("Thiếu loại định danh tem.", "subjectType");
+            if (subjectId <= 0) throw new ArgumentOutOfRangeException("subjectId");
+            return Query("MES.usp_FVN_LabelPrint_History", cmd =>
+            {
+                cmd.Parameters.Add("@LabelSubjectType", SqlDbType.VarChar, 32).Value = subjectType.Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@LabelSubjectId", SqlDbType.BigInt).Value = subjectId;
+            });
+        }
+
         public static DataTable CompleteLabelPrint(
             long labelPrintId, string printStatus, string printerName, string workstationName, string failureReason)
         {
