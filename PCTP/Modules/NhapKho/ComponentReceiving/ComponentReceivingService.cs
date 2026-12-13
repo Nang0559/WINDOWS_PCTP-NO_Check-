@@ -34,7 +34,10 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             if (request.ReceivedBy.Length == 0) throw new ArgumentException("Chưa nhập người nhận.");
             if (request.IdempotencyKey.Length == 0) throw new ArgumentException("Thiếu khóa chống ghi nhận trùng.");
 
-            return _repository.Post(request);
+            ComponentReceiptResult result = _repository.Post(request);
+            if (result == null || result.ReceivedHandlingUnitId <= 0 || string.IsNullOrWhiteSpace(result.ReceivedHandlingUnitQr))
+                throw new InvalidOperationException("Phiếu nhận đã ghi sổ nhưng thiếu định danh HU/QR nhận thực tế.");
+            return result;
         }
     }
 }
