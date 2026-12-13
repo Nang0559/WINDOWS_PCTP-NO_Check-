@@ -648,7 +648,8 @@ namespace PCTP.Presentation.Presenters
         {
             if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
             foreach (DataRow row in history.Rows)
-                if (string.Equals(Convert.ToString(row["PrintStatus"]), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(Convert.ToString(row["PrintStatus"]), "PRINTED", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Convert.ToString(row["PrintStatus"]), "LEGACY_UNK", StringComparison.OrdinalIgnoreCase))
                     return Convert.ToInt64(row["LabelPrintId"], System.Globalization.CultureInfo.InvariantCulture);
             return null;
         }
