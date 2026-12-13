@@ -23,6 +23,7 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("FG_OUTPUT_PALLET_STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE_ISSUED", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE_LEGACY", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_LabelPrint_RegisterLegacyComponentCombine", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("QrPayloadSnapshot=i.QrPayload", sql, StringComparison.Ordinal);
@@ -85,6 +86,8 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("RequestLabelPrintForSubject", printer, StringComparison.Ordinal);
         Assert.Contains("RequestLabelPrint(", printer, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint", printer, StringComparison.Ordinal);
+        Assert.Contains("RegisterLegacyPrintedComponentCombine", printer, StringComparison.Ordinal);
+        Assert.Contains("forceReprint", printer, StringComparison.Ordinal);
     }
 
     [Fact]
