@@ -111,7 +111,7 @@ namespace PCTP.Modules.MesPlanning.UI
         /// In tem ghép LOT: mỗi tem ghép là MỘT tem, QR = FVNG|id (quét một lần ở màn hình xuất), dòng LOT = chuỗi LOT1-SL1,LOT2-SL2,
         /// số lượng = tổng SL ghép, ô Maker ghi số tem ghép.
         /// </summary>
-        public static bool PrintCombines(IWin32Window owner, IEnumerable<DataTable> combines, string title)
+        public static bool PrintCombines(IWin32Window owner, IEnumerable<DataTable> combines, string title, bool forceReprint = false)
         {
             DataTable labels = CartonTable();
             int seq = 0;
@@ -135,10 +135,10 @@ namespace PCTP.Modules.MesPlanning.UI
                     Convert.ToDecimal(h["TotalQty"], CultureInfo.InvariantCulture));
             }
             if (labels.Rows.Count == 0) return false;
-            return PrintCombineLabels(owner, labels, title);
+            return PrintCombineLabels(owner, labels, title, forceReprint);
         }
 
-        private static bool PrintCombineLabels(IWin32Window owner, DataTable labels, string title)
+        private static bool PrintCombineLabels(IWin32Window owner, DataTable labels, string title, bool forceReprint)
         {
             var subjects = new List<Tuple<long, string, long?>>();
             bool hasPrior = false;
@@ -149,7 +149,18 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Tem ghép linh kiện thiếu QR.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_LOT_COMBINE", id);
                 long? replaces = LatestPrinted(history);
-                if (replaces.HasValue) hasPrior = true;
+                if (forceReprint && history.Rows.Count == 0)
+                {
+                    if (XtraMessageBox.Show(owner,
+                        "Chưa có lịch sử in cũ cho tem ghép này. Bạn xác nhận tem vật lý đã từng được in trước khi chuyển sang lịch sử dùng chung và hiện cần thay thế?",
+                        "Xác nhận lịch sử tem cũ", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                        return false;
+                    HandlingUnitLabelService.RegisterLegacyPrintedComponentCombine(
+                        id, qr, ComponentLabelCatalog.CartonCode);
+                    history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_LOT_COMBINE", id);
+                    replaces = LatestPrinted(history);
+                }
+                if (replaces.HasValue || (forceReprint && history.Rows.Count > 0)) hasPrior = true;
                 subjects.Add(Tuple.Create(id, qr, replaces));
             }
 
@@ -178,7 +189,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 foreach (Tuple<long, string, long?> item in subjects)
                 {
-                    bool reprint = item.Item3.HasValue;
+                    bool reprint = forceReprint || item.Item3.HasValue;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
                         "COMPONENT_LOT_COMBINE", item.Item1, item.Item2,
                         reprint ? "REPRINT" : "ORIGINAL", reprint ? reasonCode : null,
