@@ -30,7 +30,7 @@ một nghiệp vụ chung, khác nhau chỉ ở nội dung tem.
 ## Chưa làm (cần từng patch riêng, có thử trên bản sao DB)
 | # | Việc | Điều kiện / rủi ro |
 |---|---|---|
-| WP1 | Chạy `MultiLotHuReaderAudit.sql`, nâng cấp từng reader (nhóm theo `MaterialLotId`, không cộng trùng số lượng) | Bắt buộc trước WP2. Một module join `FVN_HandlingUnitContent` mà không nhóm theo LOT sẽ đếm gấp số lượng trên HU nhiều LOT. |
+| WP1 | **Đã làm ở bản vá này (WP1a):** migration 307 chặn HU nhiều LOT ở 6 thủ tục gán vô hướng và sửa phép cộng WIP nhân dòng; danh mục đầy đủ ở `docs/HU_MULTILOT_READER_CATALOGUE.md`. **Còn lại:** nhóm B (hiển thị / tem) và nhóm C (lõi Phase 1) thuộc WP2. | Chạy `Diagnostics/307_POSTCHECK_READONLY.sql` sau khi áp 307; chạy `HandlingUnitContent_ReaderWriterInventory_READONLY.sql` trên DB thật để so với danh mục. |
 | WP2 | Migration gỡ `UQ_FVN_HandlingUnitContent_OneLot`, thay bằng `UNIQUE(HandlingUnitId, MaterialLotId)`; sửa kiểm tra ở 299/300 để MERGE cân bằng **theo từng LOT** với HU đích nhiều LOT | Quyết định kỹ thuật cần duyệt: xuất / tiêu thụ nguyên HU nhiều LOT phải ghi sổ **từng LOT** (FIFO, từng dòng nội dung). |
 | WP3 | Thành phẩm: chuyển `FgCartonService` (tách) sang SPLIT nguyên thùng của `HandlingUnitOperationService` | Tem gốc `RETIRED`, mọi phần là HU mới. In tem xong mới ghi sổ. |
 | WP4 | Thành phẩm: `FormGhepLotThuCong` và kế hoạch ghép 304/305 đổi thành **DRAFT** chứng từ MERGE (giữ logic chọn thùng của `usp_FVN_FgCombine_Targets/_Pick`) | Ghép khác LOT phụ thuộc WP2. |
