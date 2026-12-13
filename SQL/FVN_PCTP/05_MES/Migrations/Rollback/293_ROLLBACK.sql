@@ -27,17 +27,17 @@ IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperation)
 BEGIN TRY
     BEGIN TRANSACTION;
 
+    IF OBJECT_ID(N'MES.tr_FVN_HULifecycleEvent_Immutable',N'TR') IS NOT NULL
+        DROP TRIGGER MES.tr_FVN_HULifecycleEvent_Immutable;
+    IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
+        DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
+
     DELETE FROM MES.FVN_HandlingUnitLifecycleEvent
     WHERE EventType='BASELINE_IMPORTED'
       AND SourceDocumentType=N'MIGRATION_293_BASELINE';
 
     DELETE FROM MES.FVN_HandlingUnitLifecycle
     WHERE LifecycleState='LEGACY_UNCLASSIFIED';
-
-    IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
-        DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
-    IF OBJECT_ID(N'MES.tr_FVN_HULifecycleEvent_Immutable',N'TR') IS NOT NULL
-        DROP TRIGGER MES.tr_FVN_HULifecycleEvent_Immutable;
 
     DROP TABLE MES.FVN_HandlingUnitLabelPrint;
     DROP TABLE MES.FVN_HandlingUnitLifecycleEvent;
