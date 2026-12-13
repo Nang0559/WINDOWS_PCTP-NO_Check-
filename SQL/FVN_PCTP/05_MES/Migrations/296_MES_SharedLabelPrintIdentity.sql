@@ -1,15 +1,17 @@
 /*
  Migration 296: generalize the shared label-print journal beyond HU-only QR labels.
  Supports existing immutable identities without rewriting QR:
-   HU, component pallet (FVN2), production-order carton/pallet, component LOT-combine (FVNG),
-   and FG LOT-combine (FVNF).
+   HU, component pallet (FVN2), production-order carton/pallet, FG output pallet,
+   component LOT-combine (FVNG), and FG LOT-combine (FVNF).
  Legacy print events are copied into the shared journal with LEGACY-UNKNOWN template version;
  original source history tables are retained unchanged.
- SQL Server 2016 compatible. Depends on 293, 294, 295, 063, 065, 233 and 290.
+ SQL Server 2016 compatible. Depends on 251, 293, 294, 295, 063, 065, 233 and 290.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 59600,N'Migration 296 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='251')
+    THROW 59611,N'Cần migration 251.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='293')
     THROW 59601,N'Cần migration 293.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='294')
@@ -29,6 +31,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabelHistory',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_FgLotCombine',N'U') IS NULL
     THROW 59608,N'Thiếu bảng định danh tem cần dùng chung.',1;
@@ -71,7 +74,7 @@ GO
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_HULabelPrint_Subject')
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD CONSTRAINT CK_FVN_HULabelPrint_Subject CHECK
     (
-        LabelSubjectType IN('HU','COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
+        LabelSubjectType IN('HU','COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
         AND LabelSubjectId>0
         AND ((LabelSubjectType='HU' AND HandlingUnitId=LabelSubjectId)
              OR (LabelSubjectType<>'HU' AND HandlingUnitId IS NULL))
@@ -114,6 +117,9 @@ BEGIN
           OR (i.LabelSubjectType=''PRODUCTION_ORDER_LABEL'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_ProductionOrderLabel p
               WHERE p.ProductionOrderLabelId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
+          OR (i.LabelSubjectType=''FG_OUTPUT_PALLET'' AND NOT EXISTS
+             (SELECT 1 FROM MES.FVN_ProductionOutputPallet p
+              WHERE p.PalletId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''COMPONENT_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_ComponentLotCombine p
               WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
@@ -248,7 +254,7 @@ BEGIN
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
     SET @ReprintNote=NULLIF(LTRIM(RTRIM(@ReprintNote)),N'');
 
-    IF @LabelSubjectType NOT IN('HU','COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
+    IF @LabelSubjectType NOT IN('HU','COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
        OR @LabelSubjectId IS NULL OR @LabelSubjectId<=0 OR @QrPayload IS NULL
        OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL OR @RequestedBy IS NULL
        OR @IdempotencyKey IS NULL OR @CopyCount IS NULL OR @CopyCount<=0
@@ -277,6 +283,10 @@ BEGIN
     ELSE IF @LabelSubjectType='PRODUCTION_ORDER_LABEL'
     BEGIN
         IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOrderLabel WHERE ProductionOrderLabelId=@LabelSubjectId AND QrPayload=@QrPayload) SET @Valid=1;
+    END
+    ELSE IF @LabelSubjectType='FG_OUTPUT_PALLET'
+    BEGIN
+        IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputPallet WHERE PalletId=@LabelSubjectId AND QrPayload=@QrPayload) SET @Valid=1;
     END
     ELSE IF @LabelSubjectType='COMPONENT_LOT_COMBINE'
     BEGIN
@@ -593,7 +603,7 @@ END;
 GO
 
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-VALUES('296',N'Shared print journal for HU, pallet, production-order and LOT-combine label identities');
+VALUES('296',N'Shared print journal for HU, component/FG pallet, production-order and LOT-combine label identities');
 GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296';
 GO
