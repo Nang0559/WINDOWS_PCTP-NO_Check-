@@ -351,7 +351,7 @@ namespace PCTP.Modules.MesPlanning
         {
             if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
             foreach (DataRow row in history.Rows)
-                if ((string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase) || string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "LEGACY_UNKNOWN", StringComparison.OrdinalIgnoreCase)))
+                if ((string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase) || string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "LEGACY_UNK", StringComparison.OrdinalIgnoreCase)))
                     return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
             return null;
         }
