@@ -28,6 +28,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60023", sql, StringComparison.Ordinal); // line idempotency
         Assert.Contains("60040", sql, StringComparison.Ordinal); // audited cancellation
         Assert.Contains("usp_FVN_HandlingUnit_LabelPrintComplete", sql, StringComparison.Ordinal);
+        Assert.Contains("FVN_ComponentReceiptHandlingUnitAllocation", sql, StringComparison.Ordinal);
+        Assert.Contains("60065", sql, StringComparison.Ordinal); // partial receipt requires a label template
     }
 
     [Fact]
@@ -58,7 +60,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
             Assert.Contains(name, sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_ComponentLot_SyncTemHandlingUnit", sql, StringComparison.Ordinal);
 
-        Assert.Contains("60051", sql, StringComparison.Ordinal); // partial component receipt is blocked until receipt split exists
+        Assert.Contains("60051", sql, StringComparison.Ordinal); // posted receipt line cannot bypass HU mapping
         Assert.Contains("60060", sql, StringComparison.Ordinal); // issue whole HU only
         Assert.Contains("60061", sql, StringComparison.Ordinal); // consume whole HU only
         Assert.Contains("60064", sql, StringComparison.Ordinal); // return whole HU only
@@ -78,7 +80,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60082", sql, StringComparison.Ordinal); // unclassified HU blocks cutover
         Assert.Contains("60086", sql, StringComparison.Ordinal); // legacy open transforms block cutover
         Assert.Contains("60088", sql, StringComparison.Ordinal); // partial component receipts block cutover
-        Assert.Contains("60091", sql, StringComparison.Ordinal); // receipt without HU blocks cutover
+        Assert.Contains("60091", sql, StringComparison.Ordinal); // receipt without HU mapping/audit blocks cutover
+        Assert.Contains("60096", sql, StringComparison.Ordinal); // partial receipt label must be printed
         Assert.Contains("60092", sql, StringComparison.Ordinal); // FG quantity mismatch blocks cutover
         Assert.Contains("60093", sql, StringComparison.Ordinal); // partial WIP/NG history blocks cutover
         Assert.Contains("60094", sql, StringComparison.Ordinal); // delivery lifecycle mismatch blocks cutover
@@ -92,8 +95,11 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         string service = Read("ComponentReceivingService.source.cs");
         Assert.Contains("ReceivedHandlingUnitId", repository, StringComparison.Ordinal);
         Assert.Contains("ReceivedHandlingUnitQr", repository, StringComparison.Ordinal);
+        Assert.Contains("ReceivedLabelPrintId", repository, StringComparison.Ordinal);
+        Assert.Contains("@LabelTemplateCode", repository, StringComparison.Ordinal);
         Assert.Contains("result.ReceivedHandlingUnitId", service, StringComparison.Ordinal);
         Assert.Contains("result.ReceivedHandlingUnitQr", service, StringComparison.Ordinal);
+        Assert.Contains("LabelLayoutStore.GetVersion", service, StringComparison.Ordinal);
     }
 
     [Fact]
