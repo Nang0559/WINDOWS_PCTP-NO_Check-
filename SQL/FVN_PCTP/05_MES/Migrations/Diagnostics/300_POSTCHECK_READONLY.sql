@@ -89,6 +89,14 @@ WHERE s.HandlingUnitId IS NOT NULL
            AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
                       WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')));
 
+SELECT N'POSTED_DELIVERY_WITHOUT_TRANSACTION' AS CheckName,COUNT_BIG(*) AS AllocationCount
+FROM MES.FVN_DeliveryAllocation
+WHERE AllocationStatus='POSTED' AND InventoryTransactionId IS NULL;
+
+SELECT N'POSTED_FG_RECEIPT_WITHOUT_TRANSACTION' AS CheckName,COUNT_BIG(*) AS ReceiptCount
+FROM MES.FVN_ProductionOutputReceipt
+WHERE ReceiptStatus='POSTED' AND InventoryTransactionId IS NULL;
+
 SELECT N'PENDING_DELIVERY_HU_ALLOCATION' AS CheckName,COUNT_BIG(*) AS AllocationCount
 FROM MES.FVN_DeliveryAllocation a
 JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
@@ -145,10 +153,9 @@ OUTER APPLY
     SELECT TOP(1) p.PrintStatus
     FROM MES.FVN_HandlingUnitLabelPrint p
     WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=a.ReceivedHandlingUnitId
-      AND p.PrintStatus='PRINTED'
     ORDER BY p.LabelPrintId DESC
 ) latest
-WHERE a.SplitMode='PARTIAL' AND latest.PrintStatus IS NULL;
+WHERE a.SplitMode='PARTIAL' AND ISNULL(latest.PrintStatus,'')<>'PRINTED';
 SELECT N'FG_POSTED_RECEIPT_QTY_MISMATCH' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
 FROM MES.FVN_ProductionOutputReceipt r
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
