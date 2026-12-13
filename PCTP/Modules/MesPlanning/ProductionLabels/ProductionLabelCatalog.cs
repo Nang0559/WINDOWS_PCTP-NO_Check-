@@ -24,6 +24,18 @@ namespace PCTP.Modules.MesPlanning
                 () => new PCTP.Modules.MesPlanning.Reports.ProductionOutputCartonLabelReport(), OutputCartonSample));
             LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", "A4 ngang, 1 phiếu / trang",
                 () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample));
+            LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", "A5 dọc, 1 tem / trang",
+                () => new HandlingUnitLabelReport(), HuCartonSample));
+        }
+
+        private static DataTable HuCartonSample()
+        {
+            var t = new DataTable();
+            foreach (string c in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
+                t.Columns.Add(c, typeof(string));
+            t.Rows.Add("23010-K1Z-J510-M1", "1.261127.1.2.1", "2611270361510085170001",
+                "500", "TEM-2611270361510085170001-1", "FVN-HU:00000000-0000-0000-0000-000000000001");
+            return t;
         }
 
         private static DataTable OutputPalletVoucherSample()
