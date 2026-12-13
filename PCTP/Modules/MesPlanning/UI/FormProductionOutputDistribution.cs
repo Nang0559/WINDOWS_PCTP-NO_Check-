@@ -631,7 +631,7 @@ ORDER BY l.[LineNo];", cn))
             if (!labels.Columns.Contains("PalletId") || !labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu phiếu pallet FG thiếu PalletId hoặc QrPayload.");
 
-            var subjects = new List<Tuple<long, string, long?>>();
+            var subjects = new List<Tuple<long, string, long?, bool>>();
             bool hasPrior = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -640,8 +640,9 @@ ORDER BY l.[LineNo];", cn))
                 if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Phiếu pallet FG thiếu QR.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("FG_OUTPUT_PALLET", id);
                 long? replaces = LatestPrinted(history);
-                if (replaces.HasValue) hasPrior = true;
-                subjects.Add(Tuple.Create(id, qr, replaces));
+                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                if (needsReprint) hasPrior = true;
+                subjects.Add(Tuple.Create(id, qr, replaces, needsReprint));
             }
 
             string reason = null;
@@ -667,9 +668,9 @@ ORDER BY l.[LineNo];", cn))
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<long, string, long?> item in subjects)
+                foreach (Tuple<long, string, long?, bool> item in subjects)
                 {
-                    bool reprint = item.Item3.HasValue;
+                    bool reprint = item.Item4;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
                         "FG_OUTPUT_PALLET", item.Item1, item.Item2, reprint ? "REPRINT" : "ORIGINAL",
                         reprint ? reason : null, null, reprint ? disposition : null, item.Item3,
@@ -720,7 +721,7 @@ ORDER BY l.[LineNo];", cn))
             if (!labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu tem thùng FG thiếu QrPayload.");
             var requests = new List<long>();
-            var items = new List<Tuple<string, long?>>();
+            var items = new List<Tuple<string, long?, bool>>();
             bool hasPriorPrint = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -735,8 +736,9 @@ ORDER BY l.[LineNo];", cn))
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
                             break;
                         }
-                if (replaces.HasValue) hasPriorPrint = true;
-                items.Add(Tuple.Create(qr, replaces));
+                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                if (needsReprint) hasPriorPrint = true;
+                items.Add(Tuple.Create(qr, replaces, needsReprint));
             }
 
             string reason = null;
@@ -761,9 +763,9 @@ ORDER BY l.[LineNo];", cn))
 
             try
             {
-                foreach (Tuple<string, long?> item in items)
+                foreach (Tuple<string, long?, bool> item in items)
                 {
-                    bool reprint = item.Item2.HasValue;
+                    bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
                         reprint ? disposition : null, item.Item2, "FG_OUTPUT_CARTON", LabelLayoutStore.GetVersion("FG_OUTPUT_CARTON"), 1,
