@@ -59,7 +59,7 @@ IF EXISTS
     JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
     LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
     WHERE hu.HandlingUnitId IS NULL
-      AND (ISNULL(c.ReceivedQty,0)>0 OR c.Status='CANCELLED' OR LEN(c.QrPayload)>120)
+      AND (ISNULL(c.ReceivedQty,0)>0 OR c.Status IN('PARTIALLY_RECEIVED','RECEIVED','CANCELLED') OR c.QrPayload IS NULL OR LEN(c.QrPayload)>120)
 )
     THROW 59613,N'Còn lịch sử tem LOT linh kiện đã nhận/hủy hoặc QR không hợp lệ nhưng chưa có HU; cần đối soát trước khi import.',1;
 IF EXISTS
