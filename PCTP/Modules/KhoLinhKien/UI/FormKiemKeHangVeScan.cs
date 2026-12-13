@@ -69,7 +69,6 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private bool _busy;
         private bool _canReceive = true;
         private string _lastReceivedHuQr;
-        private long? _lastReceivedLabelPrintId;
         private readonly SimpleButton _reprintLastHu = new SimpleButton();
 
         public FormKiemKeHangVeScan(long purchaseOrderId, string siteCode, string purchaseOrderNo,
@@ -646,7 +645,6 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 if (result.ReceivedLabelPrintId.HasValue)
                 {
                     _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
-                    _lastReceivedLabelPrintId = result.ReceivedLabelPrintId;
                     _reprintLastHu.Enabled = true;
                     try
                     {
@@ -726,7 +724,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bool printed;
                 if (string.Equals(status, "REQUESTED", StringComparison.OrdinalIgnoreCase))
                 {
-                    long printId = _lastReceivedLabelPrintId.HasValue ? _lastReceivedLabelPrintId.Value : Convert.ToInt64(latest["LabelPrintId"]);
+                    long printId = Convert.ToInt64(latest["LabelPrintId"]);
                     printed = ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
                         new System.Collections.Generic.List<long> { printId }, "In tem HU " + _lastReceivedHuQr);
                 }
