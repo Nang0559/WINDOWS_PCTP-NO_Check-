@@ -688,7 +688,8 @@ namespace PCTP.Presentation.Presenters
                 {
                     _v.BindGhepLot(dt ?? new DataTable());
                     if (empty)   // trước đây im lặng: người dùng không biết đã kiểm tra xong hay chưa chạy
-                        _v.ShowInfo("Không có dòng nào cần ghép LOT trong session này (chưa quét tem, hoặc mỗi dòng chỉ dùng 1 LOT).");
+                        _v.ShowInfo("Không có dòng nào cần ghép LOT: theo tồn thành phẩm rảnh (FIFO), mỗi dòng giao chỉ cần 1 LOT. "
+                            + "Kiểm tra này lập từ đơn hàng và tồn FG, không cần quét tem trước.");
                 }, null);
             }, "Đang kiểm tra ghép LOT...");
         }

@@ -655,6 +655,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/289_MES_DeliverySplitLotLabelPrint.sql" Link="289_MES_DeliverySplitLotLabelPrint.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/290_MES_FgCartonSplitAndLotCombine.sql" Link="290_MES_FgCartonSplitAndLotCombine.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/290_ROLLBACK.sql" Link="290_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/304_MES_FgCombinePlanFromDemand.sql" Link="304_MES_FgCombinePlanFromDemand.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/291_MES_FgCombinePlanAndPartialPrint.sql" Link="291_MES_FgCombinePlanAndPartialPrint.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/292_MES_DeliverySessionCancelReleasesFgCombine.sql" Link="292_MES_DeliverySessionCancelReleasesFgCombine.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/291_ROLLBACK.sql" Link="291_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
