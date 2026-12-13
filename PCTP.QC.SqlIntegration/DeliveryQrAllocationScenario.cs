@@ -131,12 +131,12 @@ IF OBJECT_ID(N'dbo.Usp_Qrcode_Take_Lot2405', N'P') IS NULL
 
     private static async Task VerifyExactSubsetAsync(SqlConnection connection)
     {
-        await ResetAsync(connection, (101, 100), new[] { (1, "QR-60", 60), (2, "QR-50", 50), (3, "QR-40", 40) });
+        await ResetAsync(connection, (101, 100), new[] { (1, "LOT-01", 60), (2, "LOT-03", 50), (3, "LOT-02", 40) });
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         var result = await TakeLotAsync(connection, transaction, 101, 100);
         Require(result.Sum(x => x.Fcc) == 100, "Exact subset result did not total 100.");
-        Require(result.Select(x => x.Lot).OrderBy(x => x).SequenceEqual(new[] { "QR-40", "QR-60" }),
-            "For QR quantities 60,50,40 and target 100, procedure did not select 60+40.");
+        Require(result.Select(x => x.Lot).OrderBy(x => x).SequenceEqual(new[] { "LOT-01", "LOT-02" }),
+            "FIFO order LOT-01 (60) then LOT-02 (40) should exactly fill target 100 without skipping LOT-02.");
         await WriteLotAsync(connection, transaction, 101, 100, string.Join(",", result.Select(x => x.Lot + "-" + x.Fcc)));
         await transaction.CommitAsync();
 
@@ -150,13 +150,21 @@ IF OBJECT_ID(N'dbo.Usp_Qrcode_Take_Lot2405', N'P') IS NULL
 
     private static async Task VerifyNoExactSubsetLeavesQrUntouchedAsync(SqlConnection connection)
     {
-        await ResetAsync(connection, (102, 100), new[] { (11, "QR-60", 60), (12, "QR-50", 50) });
-        var result = await TakeLotAsync(connection, null, 102, 100);
-        Require(result.Count == 0, "Procedure returned LOT despite no exact QR subset.");
+        await ResetAsync(connection, (102, 100), new[] { (11, "LOT-01", 60), (12, "LOT-02", 50) });
+        var blockedByFifoSplitRule = false;
+        try
+        {
+            await TakeLotAsync(connection, null, 102, 100);
+        }
+        catch (SqlException ex) when (ex.Number == 51109)
+        {
+            blockedByFifoSplitRule = true;
+        }
+        Require(blockedByFifoSplitRule, "FIFO overshoot must require splitting the oldest QR before allocation.");
         Require(await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM dbo.DOCQRCODE WHERE ISNULL(KETQUA,N'')=N'DG' OR STTBAN IS NOT NULL;") == 0,
-            "No-exact-subset path changed QR DG/STTBAN state.");
+            "FIFO split-required path changed QR DG/STTBAN state.");
         Require(await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM dbo.TMPPHIEUGIAOHANG WHERE STT=102 AND ISNULL(STATUSDOC,N'')=N'' AND ISNULL(LOT,N'')=N'';") == 1,
-            "No-exact-subset path changed TMP status or LOT.");
+            "FIFO split-required path changed TMP status or LOT.");
     }
 
     private static async Task VerifyAlreadyAggregatedQrIsExcludedAsync(SqlConnection connection)
