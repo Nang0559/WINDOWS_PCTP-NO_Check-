@@ -151,8 +151,14 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - [x] Add a shared C# `PCTP.Shared.Labels.HandlingUnitLabelService` gateway for migration 294; retain FG facade methods as delegates only.
 - [x] Add the shared service to the legacy non-SDK `PCTP.csproj` Compile list.
 - [x] Add read-only precheck for migration 294.
-- [ ] Wire existing FG/component label-print entry points to request → physical print → completion, including failed-print handling and reprint UI.
-- [ ] Apply against target SQL Server after migration-ledger reconciliation and capture actual DDL/postcondition output.
+- [x] Wire component LOT/carton labels to shared request → report print → completion; retain migration 215 claim only as an initial-print concurrency guard.
+- [x] Register a component HU identity shell before its first label print; do not create HU content or inventory until receipt.
+- [x] Make component receipt sync accept the pre-registered HU shell and add content only when receipt posts.
+- [x] Wire FG production-output carton labels, FG HU packing labels and FG split-carton labels to the shared request → report print → completion API.
+- [x] Capture template code/version, printer/workstation, original/reprint reason, previous-label disposition and terminal print result.
+- [ ] Complete integration for the legacy ProductionOrderLabel QR format; its QR is not currently an HU QR and needs a reviewed LOT/HU mapping or retirement decision.
+- [ ] Provide a dedicated shared label-history/reprint screen with QR search and human-readable reason/disposition selection (current entry points use validated code prompts).
+- [ ] Apply migrations 293–295 against target SQL Server after ledger reconciliation and capture actual DDL/postcondition output.
 
 ### Phase 2 — production release and receipt
 - Add lifecycle creation when production packaging creates each HU.
@@ -175,7 +181,7 @@ Rollback is permitted only while all four new tables are empty of operational ro
 
 ## 9. Explicit non-goals in Phase 1
 
-No data movement or deletion; no change to legacy QR; no direct write to inventory balances; no dropping unique constraints; no production workflow rewiring in this schema-foundation phase; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
+No change to existing QR payloads; no direct write to inventory balances from label printing; no dropping unique constraints; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
 
 
 ## 10. Follow-on implementation notes (2026-12-13)
@@ -187,14 +193,16 @@ Migration 294 adds three stored procedures over the migration 293 print-audit ta
 
 The shared C# gateway is `PCTP.Shared.Labels.HandlingUnitLabelService`. The existing `FgCartonService` methods are backward-compatible delegates to that shared implementation; they no longer own the database-call logic. The service is explicitly included in the old-style `PCTP.csproj` Compile list.
 
-A source audit of the current print paths found:
-- FG carton data comes from `ProductionOutputPrintData.PrepareCartons` and carries `CartonQrPayload`, the HU QR. FG delivery combine/reprint also has the separate `FgCartonService` / `FormTachLotGiaoHang` path. Neither currently calls the shared request/complete/history API.
-- Component carton/tem QR is the existing `FVN1|...` payload. Migration 224 stores that exact payload in `MES.FVN_HandlingUnit.QrPayload` when the received component tem is synchronized to a HU. Thus it can be resolved by the current exact-QR HU lookup without rewriting the QR.
-- Component pallet QR is a different object: migration 063 defines `FVN2|<PalletNo>` in `MES.FVN_ComponentPallet`, with its own pallet label history. It is not currently a `MES.FVN_HandlingUnit` identity. Do not pass it to the HU label API or pretend it is an HU; either retain a separate pallet-label aggregate contract or explicitly model pallets as HUs in a later reviewed migration.
-- Component carton printing currently uses the `ComponentPoLabelService` claim/log workflow (migrations 062/215) and `ComponentPoLabelSheet.Print`; component pallet printing has a parallel claim/log flow. Their current report print API returns a user print/cancel result, not a confirmed physical printer completion callback.
+A source audit and follow-on implementation now show:
+- FG production-output cartons use the CartonQrPayload / QrPayload HU identity. FormProductionOutputDistribution now requests and completes shared print records for each carton; the pallet voucher remains a separate document aggregate.
+- FG packing-screen HU labels (FormHandlingUnitPacking) and FG split/residual carton labels (FormTachLotGiaoHang) now call the same shared request/complete/history service. The split-carton dataset exposes the QR in QRCODE, not QrPayload; the implementation uses the actual column.
+- Component LOT/carton QR remains the existing FVN1|... payload. A critical timing issue was found: the old migration 224 created the HU only on receipt, although the supplier carton label is printed at PO release. Migration 295 adds MES.usp_FVN_HandlingUnit_EnsureLabelIdentity to register the HU header before first print, without HU content or inventory. The receipt helper now inserts content on first receipt or accumulates it for later partial receipts.
+- Component carton print requests now use the shared API. Migration 295 updates label-data filtering and the original-print claim so a stale client cannot claim a carton after the shared audit records a successful original print. Migration 215 claim remains only as a concurrency guard; new component prints no longer write a second component-specific history row.
+- Component pallet QR FVN2|... is still a separate aggregate in MES.FVN_ComponentPallet. It is deliberately not passed to the HU API. A shared pallet-label lifecycle is still a separate follow-up decision.
+- The older MES.FVN_ProductionOrderLabel carton QR format (LabelNo:PartNo:Date:Qty) is also not a HU QR and is not wired to the HU service yet. It needs a reviewed mapping to the canonical MaterialLot/HU or a retirement plan; do not silently create an unrelated HU for it.
 
-Therefore the common gateway extraction is an architectural step, **not** end-to-end integration. The real print entry points remain unwired. Before wiring them, the report/print abstraction must expose an unambiguous outcome (printed, failed, cancelled), and the component ORIGINAL/REPRINT audit must be reconciled with migration 294 so the same print is not double-counted in two independent histories. Existing QR payloads must remain unchanged.
+The report print engine EndPrint event is used as the application-level signal that the print job was sent. It is not hardware-level proof that every physical label emerged correctly. The component PO flow additionally asks the operator to confirm that all labels were printed and readable. Failed/cancelled outcomes are recorded; a dedicated human-friendly history/reprint screen remains to be built.
 
-Neither migration 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
+Migration 295 is additive and depends on 293, 294, 224, 222 and 063. Its read-only gate is 05_MES/Migrations/Diagnostics/295_PRECHECK_READONLY.sql. Migrations 293, 294 and 295 have not been executed against the live SQL Server. Do not apply 295 until the prechecks and ledger reconciliation are reviewed.
 
 Migration 294 depends on migration 293. Neither 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
