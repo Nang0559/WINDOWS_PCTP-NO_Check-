@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -34,7 +35,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             var message = new MemoEdit
             {
                 Dock = DockStyle.Fill,
-                ReadOnly = true,
                 Text =
                     "Chức năng ghép LOT độc lập đã được ngừng sử dụng.\r\n\r\n" +
                     "Không quét LOT trực tiếp từ STOCKTP và không dựng tem ghép ngoài Delivery Session.\r\n\r\n" +
