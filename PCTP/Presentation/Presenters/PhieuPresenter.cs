@@ -610,7 +610,7 @@ namespace PCTP.Presentation.Presenters
 
                 XtraReport labelReport = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.BuildMergeLabelReport(site, reportData);
                 bool printSent = false;
-                labelReport.EndPrint += (s, args) => printSent = true;
+                labelReport.PrintingSystem.EndPrint += (s, args) => printSent = true;
                 new ReportPrintTool(labelReport).ShowPreviewDialog();
 
                 if (recordedIds.Count > 0)
