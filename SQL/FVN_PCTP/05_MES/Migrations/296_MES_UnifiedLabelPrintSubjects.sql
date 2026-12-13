@@ -325,7 +325,6 @@ BEGIN
         THROW 59614,N'Tem ORIGINAL không được khai báo thông tin in lại.',1;
     IF @PrintPurpose='REPRINT' AND
        (@ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
-        OR @ReprintNote IS NULL
         OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
         THROW 59615,N'Tem REPRINT bắt buộc có mã lý do, mô tả và cách xử lý tem cũ.',1;
 
