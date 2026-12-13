@@ -30,26 +30,41 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290'
     THROW 59607,N'Cần migration 290.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='291')
     THROW 59612,N'Cần migration 291 để đọc trạng thái in chứng từ ghép FG cũ.',1;
-IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentLot',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentLabelClaim',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOrderLabelHistory',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ProductionOutputCarton',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
-   OR OBJECT_ID(N'MES.FVN_FgLotCombine',N'U') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletBuild',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
-    THROW 59608,N'Thiếu bảng/thủ tục định danh tem cần dùng chung.',1;
+DECLARE @Missing296Prerequisite TABLE
+(
+    ObjectName sysname NOT NULL,
+    ObjectType char(2) NOT NULL
+);
+INSERT @Missing296Prerequisite(ObjectName,ObjectType)
+SELECT v.ObjectName,v.ObjectType
+FROM (VALUES
+    (N'MES.FVN_SchemaMigration','U'),
+    (N'MES.FVN_HandlingUnit','U'),
+    (N'MES.FVN_HandlingUnitLabelPrint','U'),
+    (N'MES.FVN_ComponentLot','U'),
+    (N'MES.FVN_ComponentLotLabelHistory','U'),
+    (N'MES.FVN_ComponentPallet','U'),
+    (N'MES.FVN_ComponentPalletLabelHistory','U'),
+    (N'MES.FVN_ComponentLabelClaim','U'),
+    (N'MES.FVN_ProductionOrderLabel','U'),
+    (N'MES.FVN_ProductionOrderLabelHistory','U'),
+    (N'MES.FVN_ProductionOutputPallet','U'),
+    (N'MES.FVN_ProductionOutputPalletVoucher','U'),
+    (N'MES.FVN_ProductionOutputCarton','U'),
+    (N'MES.FVN_ComponentLotCombine','U'),
+    (N'MES.FVN_FgLotCombine','U'),
+    (N'MES.usp_FVN_ComponentLabel_Reserve','P'),
+    (N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity','P'),
+    (N'MES.usp_FVN_ComponentPO_PalletBuild','P'),
+    (N'MES.usp_FVN_ProductionOrder_LabelData','P')
+) v(ObjectName,ObjectType)
+WHERE OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL;
+
+IF EXISTS(SELECT 1 FROM @Missing296Prerequisite)
+BEGIN
+    SELECT ObjectName,ObjectType FROM @Missing296Prerequisite ORDER BY ObjectType,ObjectName;
+    THROW 59608,N'Thiếu đối tượng tiền điều kiện migration 296; xem danh sách ObjectName/ObjectType phía trên. Không tiếp tục triển khai.',1;
+END;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
     THROW 59609,N'Migration 296 đã được ghi nhận; không chạy lại.',1;
 GO
