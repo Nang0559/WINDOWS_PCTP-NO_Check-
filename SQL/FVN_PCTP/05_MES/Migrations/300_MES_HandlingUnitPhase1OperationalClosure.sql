@@ -804,23 +804,59 @@ GO
 EXEC(N'
 CREATE TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle
 ON MES.FVN_ComponentReceiptLine
-AFTER UPDATE
+AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @Posting bit=ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_COMPONENT_RECEIPT_POST'')),0);
+
+    IF @Posting<>1 AND EXISTS
+    (
+        SELECT 1 FROM inserted i
+        WHERE i.InventoryTransactionId IS NOT NULL AND i.ReceivedHandlingUnitId IS NULL
+    )
+        THROW 60051,N''Receipt đã ghi sổ nhưng không gắn HU nhận thực tế; không được bỏ qua bước split/allocate HU.'',1;
+
     IF EXISTS
     (
         SELECT 1
         FROM inserted i
-        JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
-        JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=i.ComponentLotId
-        WHERE i.InventoryTransactionId IS NOT NULL
-          AND (d.InventoryTransactionId IS NULL OR d.InventoryTransactionId<>i.InventoryTransactionId)
-          AND i.ReceivedQty<cl.IssuedQty-cl.ReceivedQty
+        LEFT JOIN MES.FVN_ComponentReceiptHandlingUnitAllocation a
+          ON a.ComponentReceiptLineId=i.ComponentReceiptLineId
+        LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=i.ReceivedHandlingUnitId
+        LEFT JOIN MES.FVN_HandlingUnitContent c
+          ON c.HandlingUnitId=i.ReceivedHandlingUnitId AND c.MaterialLotId=i.MaterialLotId AND c.PartNo=i.PartNo
+        LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=i.ReceivedHandlingUnitId
+        LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=i.ReceivedLabelPrintId
+        WHERE i.ReceivedHandlingUnitId IS NOT NULL
+          AND
+          (
+              a.ComponentReceiptLineId IS NULL
+              OR h.HandlingUnitId IS NULL OR h.SiteCode<>i.SiteCode
+              OR c.HandlingUnitContentId IS NULL OR c.PackedQty<>i.ReceivedQty
+              OR ISNULL(l.LifecycleState,'''')<>''IN_STOCK''
+              OR ISNULL(a.ReceivedHandlingUnitId,0)<>i.ReceivedHandlingUnitId
+              OR ISNULL(a.LabelPrintId,0)<>ISNULL(i.ReceivedLabelPrintId,0)
+              OR (a.SplitMode=''PARTIAL'' AND
+                  (p.LabelPrintId IS NULL OR p.LabelSubjectType<>''HU'' OR p.LabelSubjectId<>i.ReceivedHandlingUnitId
+                   OR p.PrintPurpose<>''ORIGINAL''))
+          )
     )
-        THROW 60051,N''Giai đoạn 1 chưa cho phép nhận một phần tem linh kiện trên cùng QR; không ghi nhận số lượng lẻ cho đến khi luồng receipt-split phát hành HU/QR riêng được triển khai.'',1;
+        THROW 60052,N''Mapping receipt-HU không khớp audit, Site, LOT, số lượng, lifecycle hoặc yêu cầu in tem.'',1;
 END;');
 GO
+
+IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',N'TR') IS NULL
+    EXEC(N'CREATE TRIGGER MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly
+    ON MES.FVN_ComponentReceiptHandlingUnitAllocation
+    AFTER UPDATE,DELETE
+    AS
+    BEGIN
+        SET NOCOUNT ON;
+        THROW 60053,N''Lịch sử phân bổ receipt-HU là append-only; không được sửa/xóa.'',1;
+    END;');
+GO
+
 
 /* Full-HU issue/consumption is enforced after the stock procedure writes its ledger event.
    A trigger failure rolls back the enclosing inventory transaction, so partial use must SPLIT first. */
