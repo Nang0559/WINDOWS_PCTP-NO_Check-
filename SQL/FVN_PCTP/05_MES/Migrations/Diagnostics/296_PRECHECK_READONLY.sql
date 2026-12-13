@@ -56,7 +56,7 @@ SELECT
        LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
       WHERE hu.HandlingUnitId IS NULL) AS ComponentHistoryWithoutHu,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot c
-      WHERE LEN(c.QrPayload)>500) AS ComponentQrOver500,
+      WHERE LEN(c.QrPayload)>120) AS ComponentQrOver120,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPallet p
       WHERE LEN(p.QrPayload)>500) AS ComponentPalletQrOver500,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel p
@@ -90,6 +90,39 @@ SELECT
     SUM(CASE WHEN PrintStatus='FAILED' THEN 1 ELSE 0 END) AS FailedRows,
     SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows
 FROM MES.FVN_HandlingUnitLabelPrint;
+
+SELECT
+    x.SiteCode,x.ProposedContainerCode,COUNT_BIG(*) AS LotCount,
+    MIN(x.ComponentLotId) AS FirstComponentLotId,MAX(x.ComponentLotId) AS LastComponentLotId
+FROM
+(
+    SELECT DISTINCT c.ComponentLotId,c.SiteCode,
+           LEFT(N'TEM-'+c.LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(c.TemNo,0)),80) AS ProposedContainerCode
+    FROM MES.FVN_ComponentLot c
+    JOIN MES.FVN_ComponentLotLabelHistory h ON h.ComponentLotId=c.ComponentLotId
+    WHERE c.Status<>'CANCELLED'
+) x
+GROUP BY x.SiteCode,x.ProposedContainerCode
+HAVING COUNT_BIG(*)>1
+ORDER BY x.SiteCode,x.ProposedContainerCode;
+
+SELECT TOP (100)
+    c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.QrPayload,
+    LEFT(N'TEM-'+c.LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(c.TemNo,0)),80) AS ProposedContainerCode,
+    hu.HandlingUnitId,hu.SiteCode AS HuSite,hu.ContainerCode AS ExistingContainerCode
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentLotLabelHistory old ON old.ComponentLotId=c.ComponentLotId
+LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+WHERE c.Status<>'CANCELLED'
+  AND hu.HandlingUnitId IS NULL
+  AND EXISTS
+  (
+      SELECT 1 FROM MES.FVN_HandlingUnit h
+      WHERE h.SiteCode=c.SiteCode
+        AND h.ContainerCode=LEFT(N'TEM-'+c.LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(c.TemNo,0)),80)
+        AND h.QrPayload<>c.QrPayload
+  )
+ORDER BY c.ComponentLotId;
 
 SELECT TOP (100)
     c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.Status,c.QrPayload,
