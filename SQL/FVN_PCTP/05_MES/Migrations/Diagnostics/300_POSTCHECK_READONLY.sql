@@ -1,0 +1,58 @@
+/* Read-only postcheck for migration 300. No writes. */
+SET NOCOUNT ON;
+IF DB_NAME()<>N'FVN_PCTP' BEGIN SELECT N'WRONG_DATABASE' AS CheckName,DB_NAME() AS ActualValue; RETURN; END;
+
+SELECT N'300_APPLIED' AS CheckName,CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300') THEN N'OK' ELSE N'MISSING' END AS Result;
+SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
+       CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
+FROM (VALUES
+ (N'MES.usp_FVN_HandlingUnitOperation_Create',N'P'),
+ (N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P'),
+ (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P'),
+ (N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P'),
+ (N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P'),
+ (N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR'),
+ (N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR'),
+ (N'MES.tr_FVN_ProductionOutputReceipt_HULifecycle',N'TR'),
+ (N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR'),
+ (N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR'),
+ (N'MES.tr_FVN_ComponentNgReturnLine_HULifecycle',N'TR'),
+ (N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V'),
+ (N'MES.vw_FVN_HandlingUnitPhase1Readiness',N'V')
+) v(ObjectName,ObjectType);
+
+SELECT N'HU_WITH_MULTIPLE_CONTENT_ROWS' AS CheckName,HandlingUnitId,COUNT_BIG(*) AS ContentRows
+FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT_BIG(*)>1;
+SELECT N'HU_WITHOUT_LIFECYCLE' AS CheckName,COUNT_BIG(*) AS HuCount
+FROM MES.FVN_HandlingUnit h
+WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId);
+SELECT N'LIFECYCLE_STATE_COUNT' AS CheckName,LifecycleState,COUNT_BIG(*) AS HuCount
+FROM MES.FVN_HandlingUnitLifecycle GROUP BY LifecycleState;
+
+SELECT N'POSTED_DELIVERY_NOT_SHIPPED' AS CheckName,COUNT_BIG(*) AS HuCount
+FROM MES.FVN_DeliveryAllocation a
+JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=s.HandlingUnitId
+WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
+  AND ISNULL(l.LifecycleState,'')<>'SHIPPED';
+
+SELECT N'COMPONENT_RECEIPT_WITHOUT_HU' AS CheckName,COUNT_BIG(*) AS ReceiptLineCount
+FROM MES.FVN_ComponentReceiptLine r
+WHERE r.InventoryTransactionId IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload);
+SELECT N'FG_POSTED_RECEIPT_QTY_MISMATCH' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
+FROM MES.FVN_ProductionOutputReceipt r
+JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
+JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
+WHERE r.ReceiptStatus='POSTED' AND r.Qty<>c.PackedQty;
+
+SELECT N'RECONCILIATION' AS CheckName,SiteCode,PartNo,MaterialLotId,ActiveHandlingUnitCount,
+       HandlingUnitQty,CanonicalOnHandQty,VarianceQty,UnclassifiedHandlingUnitCount
+FROM MES.vw_FVN_HandlingUnitInventoryReconciliation
+WHERE VarianceQty<>0 OR UnclassifiedHandlingUnitCount>0
+ORDER BY SiteCode,PartNo,MaterialLotId;
+
+SELECT N'PHASE1_READINESS' AS CheckName,* FROM MES.vw_FVN_HandlingUnitPhase1Readiness;
+SELECT N'LEGACY_TRANSFORM_MODE' AS CheckName,FlagCode,FlagValue,UpdatedBy,UpdatedAtUtc
+FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE';
+GO
