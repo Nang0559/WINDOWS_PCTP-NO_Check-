@@ -1673,6 +1673,19 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
             WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
               AND ISNULL(l.LifecycleState,'')<>'SHIPPED'
         ) q) AS PostedDeliveryNotShippedCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnit h
+        JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+        OUTER APPLY
+        (
+            SELECT TOP(1) p.PrintStatus
+            FROM MES.FVN_HandlingUnitLabelPrint p
+            WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId
+            ORDER BY p.LabelPrintId DESC
+        ) latest
+        WHERE h.QrPayload LIKE N'FVN-HU:%'
+          AND l.LifecycleState IN('CREATED','AWAITING_RECEIPT','IN_STOCK','RESERVED','HOLD')
+          AND ISNULL(latest.PrintStatus,'')<>'PRINTED'
+       ) AS UnresolvedGeneratedHuPrintCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryScan s
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
         WHERE s.HandlingUnitId IS NOT NULL
@@ -1806,6 +1819,23 @@ BEGIN
                          OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                                     WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty))
             THROW 60073,N'Còn giao dịch giao hàng POSTED không xuất đủ toàn bộ số lượng HU; cần tách HU và đối soát.',1;
+        IF EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_HandlingUnit h
+            JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+            OUTER APPLY
+            (
+                SELECT TOP(1) p.PrintStatus
+                FROM MES.FVN_HandlingUnitLabelPrint p
+                WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId
+                ORDER BY p.LabelPrintId DESC
+            ) latest
+            WHERE h.QrPayload LIKE N'FVN-HU:%'
+              AND l.LifecycleState IN('CREATED','AWAITING_RECEIPT','IN_STOCK','RESERVED','HOLD')
+              AND ISNULL(latest.PrintStatus,'')<>'PRINTED'
+        )
+            THROW 60075,N'Còn HU FVN-HU đang hoạt động có yêu cầu in tem mới nhất chưa PRINTED; hoàn tất in hoặc in lại tem trước cutover.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
             THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
