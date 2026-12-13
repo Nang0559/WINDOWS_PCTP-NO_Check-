@@ -59,6 +59,9 @@ SELECT
       WHERE LEN(p.QrPayload)>500) AS ProductionOrderQrOver500,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPallet p
       WHERE LEN(p.QrPayload)>500) AS FgOutputPalletQrOver500,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputCarton ct
+      JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+      WHERE LEN(hu.QrPayload)>120) AS FgOutputCartonQrOver120,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPalletVoucher v
       WHERE v.PackageStatus='PRINTED') AS LegacyPrintedOutputPackages;
 
