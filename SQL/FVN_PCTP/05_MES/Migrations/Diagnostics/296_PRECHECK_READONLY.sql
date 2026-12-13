@@ -125,12 +125,13 @@ WHERE c.Status<>'CANCELLED'
 ORDER BY c.ComponentLotId;
 
 SELECT TOP (100)
-    c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.Status,c.QrPayload,
+    c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.Status,c.ReceivedQty,c.QrPayload,
     h.LabelHistoryId,h.ActionCode,h.RequestedAtUtc,hu.HandlingUnitId
 FROM MES.FVN_ComponentLotLabelHistory h
 JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
 LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
 WHERE hu.HandlingUnitId IS NULL
+   OR c.QrPayload IS NULL OR LEN(c.QrPayload)>120
 ORDER BY h.RequestedAtUtc DESC,h.LabelHistoryId DESC;
 
 SELECT TOP (100)
