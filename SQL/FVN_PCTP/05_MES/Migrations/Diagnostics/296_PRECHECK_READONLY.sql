@@ -61,9 +61,11 @@ SELECT
        JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
        LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
       WHERE hu.HandlingUnitId IS NULL
-        AND (c.ReceivedQty>0 OR c.Status IN('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))) AS UnsafeComponentHistoryWithoutHu,
+        AND (c.ReceivedQty>0 OR c.Status IN('PARTIALLY_RECEIVED','RECEIVED','CANCELLED') OR c.QrPayload IS NULL OR LEN(c.QrPayload)>120)) AS UnsafeComponentHistoryWithoutHu,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot c
       WHERE LEN(c.QrPayload)>120) AS ComponentQrOver120,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot c
+      WHERE c.QrPayload IS NULL) AS ComponentQrMissing,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPallet p
       WHERE LEN(p.QrPayload)>500) AS ComponentPalletQrOver500,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel p
