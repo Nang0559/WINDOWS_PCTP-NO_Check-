@@ -31,6 +31,51 @@ FROM MES.FVN_ComponentReceiptLine r
 WHERE r.InventoryTransactionId IS NOT NULL
 ORDER BY r.ComponentReceiptLineId;
 
+SELECT N'LEGACY_UNCLASSIFIED_HU_DETAIL' CheckName,h.HandlingUnitId,h.SiteCode,h.QrPayload,
+       h.HandlingUnitStatus,l.LifecycleState,c.PartNo,c.MaterialLotId,c.PackedQty
+FROM MES.FVN_HandlingUnit h
+JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+WHERE l.LifecycleState='LEGACY_UNCLASSIFIED'
+ORDER BY h.SiteCode,h.HandlingUnitId;
+
+IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NOT NULL
+    SELECT N'HU_LABEL_PRINT_HISTORY' CheckName,p.*
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=p.HandlingUnitId
+    JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+    WHERE l.LifecycleState='LEGACY_UNCLASSIFIED'
+    ORDER BY p.HandlingUnitId,p.LabelPrintId;
+
+IF OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NOT NULL
+    SELECT N'HU_OPERATION_DEPENDENCIES' CheckName,ol.*,o.OperationType,o.OperationStatus
+    FROM MES.FVN_HandlingUnitOperationLine ol
+    JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=ol.OperationId
+    WHERE ol.HandlingUnitId IN
+          (SELECT HandlingUnitId FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED')
+    ORDER BY ol.HandlingUnitId,ol.OperationId,ol.LineNo;
+
+IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NOT NULL
+    SELECT N'HU_MATERIAL_EVENT_DEPENDENCIES' CheckName,e.*
+    FROM MES.FVN_HandlingUnitMaterialEvent e
+    WHERE e.HandlingUnitId IN
+          (SELECT HandlingUnitId FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED')
+    ORDER BY e.HandlingUnitId;
+
+IF OBJECT_ID(N'MES.FVN_DeliveryScan',N'U') IS NOT NULL
+    SELECT N'HU_DELIVERY_SCAN_DEPENDENCIES' CheckName,s.*
+    FROM MES.FVN_DeliveryScan s
+    WHERE s.HandlingUnitId IN
+          (SELECT HandlingUnitId FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED')
+    ORDER BY s.DeliveryScanId;
+
+IF OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NOT NULL
+   AND COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'InventoryTransactionId') IS NOT NULL
+    SELECT N'RECEIPT_INVENTORY_TRANSACTION_DEPENDENCIES' CheckName,t.*
+    FROM MES.FVN_InventoryTransaction t
+    JOIN MES.FVN_ComponentReceiptLine r ON r.InventoryTransactionId=t.InventoryTransactionId
+    ORDER BY r.ComponentReceiptLineId;
+
 SELECT N'RECEIPT_LINE_COLUMNS' CheckName,c.column_id,c.name,t.name DataType,c.is_nullable
 FROM sys.columns c JOIN sys.types t ON t.user_type_id=c.user_type_id
 WHERE c.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine')
