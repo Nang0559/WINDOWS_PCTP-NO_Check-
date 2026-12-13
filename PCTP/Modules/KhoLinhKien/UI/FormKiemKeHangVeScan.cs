@@ -10,9 +10,12 @@ using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Modules.KhoLinhKien;
+using PCTP.Modules.MesPlanning;
+using PCTP.Modules.MesPlanning.UI;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Security;
 using PCTP.Shell.UI;
+using PCTP.Shared.Labels;
 using System;
 using System.Data;
 using System.Drawing;
@@ -41,6 +44,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly IComponentReceivingService _receiving;
         private readonly IComponentReceivingQueryService _query;
         private readonly IComponentSlotLookupService _slotLookup;
+        private readonly ComponentDemandRepository _labelRepository;
 
         private readonly long _purchaseOrderId;
         private readonly string _siteCode;
@@ -63,6 +67,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private string _pendingKey;
         private bool _busy;
         private bool _canReceive = true;
+        private string _lastReceivedHuQr;
+        private long? _lastReceivedLabelPrintId;
+        private readonly SimpleButton _reprintLastHu = new SimpleButton();
 
         public FormKiemKeHangVeScan(long purchaseOrderId, string siteCode, string purchaseOrderNo,
             DateTime orderDate, string createdBy)
@@ -82,6 +89,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _receiving = receiving ?? throw new ArgumentNullException(nameof(receiving));
             _query = query ?? throw new ArgumentNullException(nameof(query));
             _slotLookup = slotLookup ?? throw new ArgumentNullException(nameof(slotLookup));
+            _labelRepository = new ComponentDemandRepository();
             _purchaseOrderId = purchaseOrderId;
             _siteCode = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
             _purchaseOrderNo = purchaseOrderNo;
@@ -180,6 +188,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _mapSlot.Visible = false;
             _mapSlot.ToolTip = "Mở màn Map Slot kho MES ↔ Vùng PART / WIP (Location IFS chọn ở cấp Kho); đóng lại để tải lại danh sách Slot.";
             _mapSlot.Click += (s, e) => OpenSlotMapping();
+            _reprintLastHu.Text = "In lại tem HU gần nhất";
+            _reprintLastHu.Dock = DockStyle.Right;
+            _reprintLastHu.Width = 180;
+            _reprintLastHu.Enabled = false;
+            _reprintLastHu.ToolTip = "In lại tem HU vừa nhận nếu tem rách, mờ hoặc không đọc được.";
+            _reprintLastHu.Click += (s, e) => ReprintLastReceivedHu();
+            _bannerPanel.Controls.Add(_reprintLastHu);
             _bannerPanel.Controls.Add(_mapSlot);
 
             // 4) Lưới tem
@@ -625,12 +640,37 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 });
 
                 string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
-                _pendingPayload = null;
-                _pendingKey = null;
+                string labelMessage = string.Empty;
+                bool labelCompleted = true;
+                if (result.ReceivedLabelPrintId.HasValue)
+                {
+                    _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
+                    _lastReceivedLabelPrintId = result.ReceivedLabelPrintId;
+                    _reprintLastHu.Enabled = true;
+                    try
+                    {
+                        labelCompleted = PrintPendingReceiptLabel(result, lotNo);
+                        labelMessage = labelCompleted
+                            ? " Tem HU " + result.ReceivedHandlingUnitQr + " đã in."
+                            : " Chưa hoàn tất in tem HU " + result.ReceivedHandlingUnitQr + "; quét lại đúng QR tem nguồn để thử lại.";
+                    }
+                    catch (Exception printEx)
+                    {
+                        labelCompleted = false;
+                        labelMessage = " Đã ghi nhận receipt nhưng in tem HU chưa hoàn tất: " + printEx.Message
+                            + ". Quét lại đúng QR tem nguồn để thử lại hoặc dùng nút In lại tem HU.";
+                    }
+                }
+
+                if (labelCompleted)
+                {
+                    _pendingPayload = null;
+                    _pendingKey = null;
+                }
                 LoadLots(payload);
-                SetStatus(string.Format("✔ Đã nhận {0:N3} — lô {1}. Phiếu #{2}, giao dịch kho #{3}.",
-                    result.ReceivedQty, lotNo, result.ComponentReceiptId, result.InventoryTransactionId),
-                    Kind.Success);
+                SetStatus(string.Format("✔ Đã nhận {0:N3} — lô {1}. Phiếu #{2}, giao dịch kho #{3}.{4}",
+                    result.ReceivedQty, lotNo, result.ComponentReceiptId, result.InventoryTransactionId, labelMessage),
+                    labelCompleted ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
             }
             catch (Exception ex)
@@ -647,6 +687,52 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _busy = false;
                 _txtQr.Focus();
                 _txtQr.SelectAll();
+            }
+        }
+
+        private bool PrintPendingReceiptLabel(ComponentReceiptResult result, string lotNo)
+        {
+            if (!result.ReceivedLabelPrintId.HasValue) return true;
+            DataTable labels = _labelRepository.GetHandlingUnitLabels(_siteCode, result.ReceivedHandlingUnitQr);
+            if (labels == null || labels.Rows.Count != 1)
+                throw new InvalidOperationException("Không lấy được đúng một bộ dữ liệu tem cho HU nhận " + result.ReceivedHandlingUnitQr + ".");
+            return ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
+                new System.Collections.Generic.List<long> { result.ReceivedLabelPrintId.Value },
+                "Tem HU nhận linh kiện — " + lotNo);
+        }
+
+        private void ReprintLastReceivedHu()
+        {
+            if (!_canReceive || string.IsNullOrWhiteSpace(_lastReceivedHuQr))
+                return;
+            try
+            {
+                DataTable labels = _labelRepository.GetHandlingUnitLabels(_siteCode, _lastReceivedHuQr);
+                if (labels == null || labels.Rows.Count != 1)
+                    throw new InvalidOperationException("Không lấy được dữ liệu tem HU " + _lastReceivedHuQr + ".");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(_lastReceivedHuQr);
+                DataRow latest = history.Rows.Count > 0 ? history.Rows[0] : null;
+                string status = latest == null ? string.Empty : Convert.ToString(latest["PrintStatus"]);
+                bool printed;
+                if (string.Equals(status, "REQUESTED", StringComparison.OrdinalIgnoreCase))
+                {
+                    long printId = Convert.ToInt64(latest["LabelPrintId"]);
+                    printed = ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
+                        new System.Collections.Generic.List<long> { printId }, "In tem HU " + _lastReceivedHuQr);
+                }
+                else
+                {
+                    printed = ComponentTemLabelPrinter.PrintCartons(this, labels,
+                        "In lại tem HU " + _lastReceivedHuQr);
+                }
+                SetStatus(printed ? "✔ Đã in tem HU " + _lastReceivedHuQr + "."
+                                  : "Tem HU " + _lastReceivedHuQr + " chưa in thành công; có thể thử lại.",
+                    printed ? Kind.Success : Kind.Warning);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không hoàn tất in lại tem HU: " + ex.Message, Kind.Error);
+                XtraMessageBox.Show(this, ex.Message, "In lại tem HU", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
