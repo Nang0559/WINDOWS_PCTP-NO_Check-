@@ -43,14 +43,14 @@ IF NOT EXISTS(SELECT 1 FROM sys.parameters
               WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Preflight',N'P') AND name=N'@AllowPartial')
     THROW 60213,N'Delivery_Preflight không có @AllowPartial; cần sửa hợp đồng Preflight trước khi forward-repair.',1;
 
+/* Batch A: add columns and create allocation table. SQL Server compiles a
+   whole batch before ALTER ADD, so column references belong in the next batch. */
 BEGIN TRY
     BEGIN TRANSACTION;
-
     IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL
         ALTER TABLE MES.FVN_ComponentReceiptLine ADD ReceivedHandlingUnitId bigint NULL;
     IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedLabelPrintId') IS NULL
         ALTER TABLE MES.FVN_ComponentReceiptLine ADD ReceivedLabelPrintId bigint NULL;
-
     IF OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NULL
     BEGIN
         CREATE TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation
@@ -72,7 +72,17 @@ BEGIN TRY
             CONSTRAINT CK_FVN_ComponentReceiptHUAllocation_Qty CHECK(ReceivedQty>0 AND RemainingBeforeQty>=ReceivedQty AND RemainingAfterQty>=0)
         );
     END;
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
 
+/* Batch B: all references to the new receipt columns compile after Batch A. */
+BEGIN TRY
+    BEGIN TRANSACTION;
     IF COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'ComponentReceiptLineId') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'ComponentLotId') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'SourceHandlingUnitId') IS NULL
@@ -86,7 +96,6 @@ BEGIN TRY
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'CreatedAtUtc') IS NULL
        OR COL_LENGTH(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'CreatedBy') IS NULL
         THROW 60207,N'Bảng allocation đã tồn tại nhưng cấu trúc không đúng; không tự ý sửa bảng.',1;
-
     IF EXISTS
     (
         SELECT 1 FROM sys.columns
@@ -95,7 +104,6 @@ BEGIN TRY
           AND (TYPE_NAME(user_type_id)<>'bigint' OR is_nullable<>1)
     )
         THROW 60212,N'Receipt HU/LabelPrint columns exist but have incompatible type/nullability.',1;
-
     IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine') AND name=N'FK_FVN_ComponentReceiptLine_ReceivedHU')
         ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_ReceivedHU
             FOREIGN KEY(ReceivedHandlingUnitId) REFERENCES MES.FVN_HandlingUnit(HandlingUnitId);
@@ -114,21 +122,17 @@ BEGIN TRY
     IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation') AND name=N'FK_FVN_ComponentReceiptHUAllocation_Print')
         ALTER TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation ADD CONSTRAINT FK_FVN_ComponentReceiptHUAllocation_Print
             FOREIGN KEY(LabelPrintId) REFERENCES MES.FVN_HandlingUnitLabelPrint(LabelPrintId);
-
     IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine') AND name=N'UX_FVN_ComponentReceiptLine_ReceivedHU')
         CREATE UNIQUE INDEX UX_FVN_ComponentReceiptLine_ReceivedHU
             ON MES.FVN_ComponentReceiptLine(ReceivedHandlingUnitId)
             WHERE ReceivedHandlingUnitId IS NOT NULL;
-
     IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitContent') AND name=N'UX_FVN_HandlingUnitContent_OneLotPerHU')
         CREATE UNIQUE INDEX UX_FVN_HandlingUnitContent_OneLotPerHU
             ON MES.FVN_HandlingUnitContent(HandlingUnitId);
-
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
                   WHERE FromState='IN_STOCK' AND ToState='IN_STOCK' AND EventType='RECEIVED_INTO_STOCK')
         INSERT MES.FVN_HandlingUnitLifecycleTransition(FromState,ToState,EventType)
         VALUES('IN_STOCK','IN_STOCK','RECEIVED_INTO_STOCK');
-
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -159,7 +163,7 @@ BEGIN
             @SourceQty decimal(19,6),@SourceLife varchar(24),
             @ReceivedHuId bigint,@ReceivedQr nvarchar(120),@NewUid uniqueidentifier,
             @NewCode nvarchar(80),
-            @PrintKey nvarchar(180),@PrintId bigint,@SplitMode varchar(12),@Lock int;
+            @PrintKey nvarchar(180),@PrintId bigint,@SplitMode varchar(12),@Lock int,@TransitionKey nvarchar(180);
 
     SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,@Qr=c.QrPayload,
            @MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo,
@@ -202,13 +206,17 @@ BEGIN
                CASE WHEN @RemainingAfter>0 THEN @RemainingAfter ELSE @Quantity END,@Actor);
 
         IF @RemainingAfter>0
+        BEGIN
+            SET @TransitionKey=N'M300-CR-SOURCE-'+CONVERT(nvarchar(20),@ReceiptLineId);
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'AWAITING_RECEIPT','PRODUCTION_RELEASED',
-                N'M300-CR-SOURCE-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+                @TransitionKey,@Actor,NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+        END;
         ELSE
+        BEGIN
+            SET @TransitionKey=N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId);
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-                N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+                @TransitionKey,@Actor,NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+        END;
     END
     ELSE
     BEGIN
@@ -230,9 +238,11 @@ BEGIN
         WHERE HandlingUnitId=@SourceHuId AND MaterialLotId=@MaterialLotId AND PartNo=@Part;
         IF @@ROWCOUNT<>1 THROW 60064,N'Không cập nhật được số lượng còn lại trên HU nguồn.',1;
         IF @RemainingAfter=0
+        BEGIN
+            SET @TransitionKey=N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId);
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-                N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+                @TransitionKey,@Actor,NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+        END;
     END;
 
     IF @RemainingAfter>0
@@ -253,9 +263,9 @@ BEGIN
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
+        SET @TransitionKey=N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId);
         EXEC MES.usp_FVN_HandlingUnit_Transition @ReceivedHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
-            N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-            NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
+            @TransitionKey,@Actor,NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
 
         SET @PrintKey=N'M300-CR-PRINT-'+CONVERT(nvarchar(20),@ReceiptLineId);
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
