@@ -434,7 +434,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             bool ymvn = TachLotPrintService.IsYmvnPart(site, Convert.ToString(data.Rows[0]["ItemCode"]));
             string templateCode = ymvn ? "GHEPLOT_YMVN" : "GHEPLOT";
 
-            var rows = new List<Tuple<string, long?>>();
+            var rows = new List<Tuple<string, long?, bool>>();
             bool hasPriorPrint = false;
             foreach (DataRow row in data.Rows)
             {
@@ -449,8 +449,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                             prior = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
                             break;
                         }
-                if (prior.HasValue) hasPriorPrint = true;
-                rows.Add(Tuple.Create(qr, prior));
+                bool needsReprint = prior.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                if (needsReprint) hasPriorPrint = true;
+                rows.Add(Tuple.Create(qr, prior, needsReprint));
             }
 
             string reason = null;
@@ -476,9 +477,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<string, long?> item in rows)
+                foreach (Tuple<string, long?, bool> item in rows)
                 {
-                    bool reprint = item.Item2.HasValue;
+                    bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
                         reprint ? disposition : null, item.Item2, templateCode,
