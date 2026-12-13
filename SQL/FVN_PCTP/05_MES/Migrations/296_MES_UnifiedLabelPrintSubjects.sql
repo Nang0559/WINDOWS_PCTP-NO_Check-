@@ -22,6 +22,10 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290'
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_FgLotCombine',N'U') IS NULL
     THROW 59604,N'Thiếu bảng lịch sử in chung hoặc bảng định danh tem nguồn.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
     THROW 59605,N'Migration 296 đã được ghi nhận; không chạy lại.',1;
@@ -326,7 +330,7 @@ BEGIN
     IF @PrintPurpose='REPRINT' AND
        (@ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
         OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
-        THROW 59615,N'Tem REPRINT bắt buộc có mã lý do, mô tả và cách xử lý tem cũ.',1;
+        THROW 59615,N'Tem REPRINT bắt buộc có mã lý do và cách xử lý tem cũ.',1;
 
     DECLARE @SourceQr nvarchar(500),@SourceFound bit=0;
     BEGIN TRY
