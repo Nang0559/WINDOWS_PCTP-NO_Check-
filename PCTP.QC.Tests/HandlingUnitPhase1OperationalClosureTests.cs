@@ -49,6 +49,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
             "tr_FVN_ComponentNgReturnLine_HULifecycle"
         })
             Assert.Contains(name, sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_ComponentLot_SyncTemHandlingUnit", sql, StringComparison.Ordinal);
 
         Assert.Contains("60051", sql, StringComparison.Ordinal); // partial component receipt is blocked until receipt split exists
         Assert.Contains("60060", sql, StringComparison.Ordinal); // issue whole HU only
