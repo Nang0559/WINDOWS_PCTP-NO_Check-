@@ -73,6 +73,7 @@
     <None Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOrderLabelPrint.cs" Link="ProductionOrderLabelPrint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/ComponentTemLabelPrinter.cs" Link="ComponentTemLabelPrinter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelCatalog.cs" Link="ProductionLabelCatalog.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/Reports/HandlingUnitLabelReport.cs" Link="HandlingUnitLabelReport.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputDistribution.cs" Link="FormProductionOutputDistribution.labels.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormTachLotGiaoHang.cs" Link="FormTachLotGiaoHang.labels.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.labels.source.cs" CopyToOutputDirectory="PreserveNewest" />
