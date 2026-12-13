@@ -114,7 +114,7 @@ BEGIN
         DECLARE @Existing nvarchar(500);
         SELECT @Existing=PrintQrPayload
         FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
-        WHERE FgLotCombineId=@FgLotCombineId;
+        WHERE FgLotCombineId=@FgLotCombineId AND Status<>'VOID';
         IF @@ROWCOUNT=0 THROW 59651,N'Không tìm thấy chứng từ ghép FG.',1;
         IF @Existing IS NOT NULL AND @Existing<>@QrPayload
             THROW 59652,N'QR tem ghép FG đã được đăng ký và không được thay đổi.',1;
@@ -159,10 +159,10 @@ BEGIN
               WHERE p.PalletId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''COMPONENT_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_ComponentLotCombine p
-              WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
+              WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.Status<>'VOID' AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''FG_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_FgLotCombine p
-              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.PrintQrPayload=i.QrPayloadSnapshot))
+              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.Status<>'VOID' AND p.PrintQrPayload=i.QrPayloadSnapshot))
     )
         THROW 59610,N''QR snapshot không khớp định danh nguồn. Không được tạo QR mới khi in lại.'',1;
 
@@ -327,11 +327,11 @@ BEGIN
     END
     ELSE IF @LabelSubjectType='COMPONENT_LOT_COMBINE'
     BEGIN
-        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentLotCombine WHERE ComponentLotCombineId=@LabelSubjectId AND QrPayload=@QrPayload) SET @Valid=1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentLotCombine WHERE ComponentLotCombineId=@LabelSubjectId AND Status<>'VOID' AND QrPayload=@QrPayload) SET @Valid=1;
     END
     ELSE IF @LabelSubjectType='FG_LOT_COMBINE'
     BEGIN
-        IF EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@LabelSubjectId AND PrintQrPayload=@QrPayload) SET @Valid=1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@LabelSubjectId AND Status<>'VOID' AND PrintQrPayload=@QrPayload) SET @Valid=1;
     END;
     IF @Valid=0 THROW 59624,N'QR không khớp định danh tem đang tồn tại. Không tạo danh tính mới khi in.',1;
 
