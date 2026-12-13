@@ -37,11 +37,12 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                 command.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = request.IdempotencyKey;
 
                 connection.Open();
+                ComponentReceiptResult result;
                 using (var reader = command.ExecuteReader(CommandBehavior.SingleRow))
                 {
                     if (!reader.Read())
                         throw new InvalidOperationException("Thủ tục nhận linh kiện không trả về kết quả.");
-                    return new ComponentReceiptResult
+                    result = new ComponentReceiptResult
                     {
                         ComponentReceiptId = Convert.ToInt64(reader["ComponentReceiptId"]),
                         ComponentReceiptLineId = Convert.ToInt64(reader["ComponentReceiptLineId"]),
@@ -51,6 +52,24 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                         ReceivedQty = Convert.ToDecimal(reader["ReceivedQty"])
                     };
                 }
+
+                /* The MES receipt procedure creates/synchronizes the HU before it commits. */
+                using (var huCommand = new SqlCommand(
+                    "SELECT TOP (1) HandlingUnitId, QrPayload FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@QrPayload",
+                    connection))
+                {
+                    huCommand.CommandTimeout = 30;
+                    huCommand.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = request.SiteCode;
+                    huCommand.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = request.QrPayload;
+                    using (var huReader = huCommand.ExecuteReader(CommandBehavior.SingleRow))
+                    {
+                        if (!huReader.Read())
+                            throw new InvalidOperationException("Phiếu đã nhận nhưng không tìm thấy HU tương ứng với QR tem linh kiện.");
+                        result.ReceivedHandlingUnitId = Convert.ToInt64(huReader["HandlingUnitId"]);
+                        result.ReceivedHandlingUnitQr = Convert.ToString(huReader["QrPayload"]);
+                    }
+                }
+                return result;
             }
         }
     }
