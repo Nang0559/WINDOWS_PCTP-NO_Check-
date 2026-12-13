@@ -27,6 +27,10 @@ ORDER BY RequiredMigration;
 
 SELECT ObjectName,ObjectExists
 FROM (VALUES
+ (N'MES.FVN_HandlingUnit',OBJECT_ID(N'MES.FVN_HandlingUnit',N'U')),
+ (N'MES.FVN_ComponentLot',OBJECT_ID(N'MES.FVN_ComponentLot',N'U')),
+ (N'MES.FVN_ComponentLotLabelHistory',OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U')),
+ (N'MES.FVN_ComponentLabelClaim',OBJECT_ID(N'MES.FVN_ComponentLabelClaim',N'U')),
  (N'MES.FVN_HandlingUnitLabelPrint',OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U')),
  (N'MES.FVN_ComponentLotLabelHistory',OBJECT_ID(N'MES.FVN_ComponentLotLabelHistory',N'U')),
  (N'MES.FVN_ComponentPallet',OBJECT_ID(N'MES.FVN_ComponentPallet',N'U')),
