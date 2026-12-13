@@ -52,6 +52,31 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
     THROW 59609,N'Migration 296 đã được ghi nhận; không chạy lại.',1;
 GO
+IF EXISTS
+(
+    SELECT 1 FROM MES.FVN_ComponentLotLabelHistory h
+    JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+    WHERE hu.HandlingUnitId IS NULL
+)
+    THROW 59613,N'Còn lịch sử tem LOT linh kiện chưa có HU; cần đăng ký shell hoặc đối soát dữ liệu nhận kho trước khi import.',1;
+IF EXISTS
+(
+    SELECT 1 FROM MES.FVN_ProductionOutputPallet p
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    WHERE v.PackageStatus='PRINTED' AND (p.QrPayload IS NULL OR LEN(p.QrPayload)>500)
+)
+    THROW 59614,N'Có pallet FG đã in nhưng QR thiếu hoặc vượt 500 ký tự.',1;
+IF EXISTS
+(
+    SELECT 1 FROM MES.FVN_ProductionOutputCarton ct
+    JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+    WHERE v.PackageStatus='PRINTED' AND (hu.HandlingUnitId IS NULL OR LEN(hu.QrPayload)>120)
+)
+    THROW 59615,N'Có thùng FG đã in nhưng chưa có HU hợp lệ hoặc QR vượt 120 ký tự.',1;
+GO
 
 /* Extend the existing HU print journal; keep its table and LabelPrintId stable for callers. */
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
