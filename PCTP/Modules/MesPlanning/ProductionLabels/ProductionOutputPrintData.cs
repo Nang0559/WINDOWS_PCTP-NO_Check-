@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning
         {
             if (packageRows == null) throw new ArgumentNullException(nameof(packageRows));
             var table = new DataTable();
-            foreach (string c in new[] { "ShiftText", "SeqText", "ProductDescription", "ProductPartNo", "LabelNo",
+            foreach (string c in new[] { "PalletId", "ShiftText", "SeqText", "ProductDescription", "ProductPartNo", "LabelNo",
                 "QtyText", "CustomerText", "DestinationText", "VoucherNo", "QrPayload" })
                 table.Columns.Add(c, typeof(string));
 
@@ -26,7 +26,7 @@ namespace PCTP.Modules.MesPlanning
             foreach (DataRow r in packageRows.Rows)
             {
                 if (!seen.Add(Text(r, "PalletId"))) continue;
-                table.Rows.Add(Text(r, "ShiftCode"), Text(r, "PalletNo"), Text(r, "PartDescription"),
+                table.Rows.Add(Text(r, "PalletId"), Text(r, "ShiftCode"), Text(r, "PalletNo"), Text(r, "PartDescription"),
                     Text(r, "PartNo"), LotText(r), Quantity(r, "PalletQty"), CustomerText(r),
                     Text(r, "DestinationLocation"), Text(r, "VoucherNo"), Text(r, "PalletQrPayload"));
             }
