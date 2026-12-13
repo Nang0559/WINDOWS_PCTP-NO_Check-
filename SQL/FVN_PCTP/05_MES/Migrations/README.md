@@ -1590,5 +1590,26 @@ Apply after 287 (`Rollback/288_ROLLBACK.sql`). `MES.usp_FVN_History_Search` (ALT
 ### Migration 289 - Delivery split-lot label print (tách LOT / in lại tem gốc)
 Apply after 288. Adds `dbo.FVN_DeliveryTachLotPrintTmp` (staging per Site + machine + STT), `dbo.FVN_DeliveryTachLotLog` (append-only), table type `dbo.FVN_TachLotPrintLineType`, `dbo.usp_FVN_Delivery_StageTachLotPrint` (validates the whole batch, replaces the rows of the Site + machine in one transaction) and `dbo.usp_FVN_Report_SplitLotLabel` (read-only, same 11 columns as `usp_FVN_Report_MergeLotLabel`). Replaces `Usp_BarCodeView_ThongKe_Tmp5` / shared `TMPLOTTACH`. No stock is written: child labels keep the original LOT and differ only in the 4-digit quantity suffix. THROW 61900-61915, 61920. Rollback: `Rollback/289_ROLLBACK.sql`. Not executed on SQL Server.
 
+
+### Migration 292 - Hủy phiên giao hàng nhả chứng từ ghép FG
+
+Apply after 291. Patches `MES.usp_FVN_Delivery_CancelSession` so cancelling or releasing a stale DeliverySession also releases its OPEN FG LOT-combine documents in the same transaction. Existing split cartons remain unchanged. THROW 61990-61996. Rollback: `Rollback/292_ROLLBACK.sql`. SQL Server 2016 compatible; not executed on SQL Server.
+
+### Migration 293 - Nền tảng HU lifecycle và nhật ký in tem
+
+Apply after 292, after running `Diagnostics/293_PRECHECK_READONLY.sql`. Adds HU operation header/lines, lifecycle state/event and the initial HU label-print journal. Existing HU rows are marked `LEGACY_UNCLASSIFIED`; no stock, receipt, issue, delivery or content table is changed. Rollback: `Rollback/293_ROLLBACK.sql` (guarded; refuses if non-legacy lifecycle/operation history exists). THROW 59300-593xx. Not executed on the target SQL Server.
+
+### Migration 294 - API in lần đầu / in lại HU
+
+Apply after 293 and `Diagnostics/294_PRECHECK_READONLY.sql`. Adds HU print request, completion and QR history procedures over the shared journal. Reprint keeps the same HU/QR and requires a reason plus old-label disposition. No automatic HU creation, stock posting or QR change. Forward-only in this branch; no rollback script. THROW 59400-594xx. Not executed on the target SQL Server.
+
+### Migration 295 - Đăng ký định danh HU cho tem linh kiện trước khi in
+
+Apply after 293, 294, 222, 224 and 063; review `Diagnostics/295_PRECHECK_READONLY.sql`. Adds an identity-only HU shell for a component carton QR before first print; no HU content, MaterialLot link or inventory transaction is created. Component receipt synchronization accepts that shell and adds content only when receipt posts. Component print worklists/claims consult the shared print journal. Existing FVN1/FVN2 QR formats remain unchanged. Forward-only in this branch; no rollback script. THROW 59500-595xx. Not executed on the target SQL Server.
+
+### Migration 296 - Nhật ký in tem dùng chung cho mọi loại định danh
+
+Apply after 251, 293, 294, 295, 063, 065, 233, 290 and 291; 295 also requires 222 and 224. Run `Diagnostics/296_PRECHECK_READONLY.sql` first and resolve all received/cancelled component lots without HU, invalid QR, printed FG cartons without HU, and FG-combine print-count rows without a timestamp. It generalizes the one print journal to typed identities: HU, component pallet, ProductionOrder label, FG output pallet, component LOT-combine and FG LOT-combine. Existing QR payloads are preserved; FG combine stores its existing printed QR as an immutable alias. It imports existing component/ProductionOrder histories and printed FG output package state, marking legacy provenance and approximate timestamps. For unreceived, non-cancelled component labels with valid QR, it may register an identity-only HU shell; it never creates stock or HU content. It adds exact-QR history indexing, original/reprint guards, operator-attested legacy combine import, and shared QR history lookup. After migration, run `Diagnostics/296_POSTCHECK_READONLY.sql`. **Forward-only**: no destructive rollback, because copied audit history must not be deleted. THROW 59600-596xx. Not executed on the target SQL Server.
+
 ### Migration 291 - Kế hoạch ghép FG, in phần đủ khi thiếu hàng, tem thùng sau khi tách
 Apply after 290 (`Rollback/291_ROLLBACK.sql`). `usp_FVN_Delivery_FgCombinePlan` trả Cần / Đủ / Thiếu / số thùng dự kiến tách cho lưới KIỂM TRA GHÉP LOT; `usp_FVN_Delivery_RecordFgLotCombine` (thay 290) không ném lỗi khi thiếu thùng HU: dòng đủ được ghi nhận và in, dòng thiếu trả `ResultStatus='SHORT'`. Lấy thùng lẻ (< MinCloseQty) trước. Thêm `usp_FVN_FgLotCombine_CartonQrs` (thùng cần dán tem mới sau tách), `_MarkPrinted`, `_ReleaseSession`. Hàng tồn cũ chưa có thùng HU: kho tạo thùng trước (quyết định đã chốt). Chưa chạy trên SQL Server.
