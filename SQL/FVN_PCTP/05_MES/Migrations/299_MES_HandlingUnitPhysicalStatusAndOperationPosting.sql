@@ -202,10 +202,12 @@ BEGIN
         )
             THROW 59929,N'Tổng số lượng nguồn và đầu ra phải cân bằng theo từng LOT.',1;
 
-        /* The 297 trigger performs the remaining state, immutability and cross-operation checks. */
+        /* The command guard in migration 300 allows this transition only from this posting API. */
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_POST',@value=1;
         UPDATE MES.FVN_HandlingUnitOperation
            SET OperationStatus='POSTED',PostedBy=@ActorCode,PostedAtUtc=SYSUTCDATETIME()
         WHERE OperationId=@OperationId AND OperationStatus='DRAFT';
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_POST',@value=0;
         IF @@ROWCOUNT<>1 THROW 59930,N'Chứng từ đã được người khác ghi sổ hoặc thay đổi.',1;
 
         DECLARE @hu bigint,@role varchar(8),@key nvarchar(180),@to varchar(24),@event varchar(32);
@@ -246,6 +248,7 @@ BEGIN
         ORDER BY HandlingUnitId;
     END TRY
     BEGIN CATCH
+        EXEC sys.sp_set_session_context @key=N'FVN_HU_OPERATION_POST',@value=0;
         IF CURSOR_STATUS('local','hu_cursor')>=0 CLOSE hu_cursor;
         IF CURSOR_STATUS('local','hu_cursor')>-3 DEALLOCATE hu_cursor;
         IF XACT_STATE()<>0
