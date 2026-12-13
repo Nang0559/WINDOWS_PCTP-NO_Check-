@@ -400,9 +400,11 @@ BEGIN
         THROW 59640,N'Thiếu định danh tem ghép FG, QR in hoặc mã mẫu tem.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @ExistingQr nvarchar(500),@Status varchar(8),@LegacyUnknown bit,@CreatedAtUtc datetime2(3),@CreatedBy nvarchar(128);
+        DECLARE @ExistingQr nvarchar(500),@Status varchar(8),@LegacyUnknown bit,@CreatedAtUtc datetime2(3),@CreatedBy nvarchar(128),
+                @PrintCount int,@PrintedAtUtc datetime2(3),@PrintedBy nvarchar(128);
         SELECT @ExistingQr=PrintQrPayload,@Status=Status,@LegacyUnknown=PrintQrLegacyUnknown,
-               @CreatedAtUtc=CreatedAtUtc,@CreatedBy=CreatedBy
+               @CreatedAtUtc=CreatedAtUtc,@CreatedBy=CreatedBy,
+               @PrintCount=PrintCount,@PrintedAtUtc=PrintedAtUtc,@PrintedBy=PrintedBy
           FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
          WHERE FgLotCombineId=@FgLotCombineId;
         IF @Status IS NULL THROW 59641,N'Không tìm thấy chứng từ ghép LOT FG.',1;
@@ -430,11 +432,19 @@ BEGIN
                  PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
             VALUES
                 ('FG_LOT_COMBINE',@FgLotCombineId,'LEGACY',NULL,
-                 N'Legacy FG combine QR alias; prior physical print result is unknown.',
-                 NULL,@QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNK',
-                 N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
-                 COALESCE(NULLIF(@CreatedBy,N''),N'LEGACY-UNKNOWN'),@CreatedAtUtc,
-                 NULL,NULL,NULL,'FG_LOT_COMBINE',@FgLotCombineId,
+                 CASE WHEN ISNULL(@PrintCount,0)>0
+                      THEN N'Imported from legacy FG combine PrintCount='+CONVERT(nvarchar(20),@PrintCount)
+                      ELSE N'Legacy FG combine QR alias; prior physical print result is unknown.' END,
+                 NULL,@QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN @PrintCount ELSE 1 END,
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN 'PRINTED' ELSE 'LEGACY_UNK' END,
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN NULL
+                      ELSE N'Legacy print evidence was not retained; reconcile before issuing a replacement label.' END,
+                 COALESCE(NULLIF(@PrintedBy,N''),NULLIF(@CreatedBy,N''),N'LEGACY-UNKNOWN'),@CreatedAtUtc,
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN COALESCE(@PrintedAtUtc,@CreatedAtUtc) ELSE NULL END,
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN N'LEGACY-UNKNOWN' ELSE NULL END,
+                 CASE WHEN ISNULL(@PrintCount,0)>0 THEN N'LEGACY-UNKNOWN' ELSE NULL END,
+                 'FG_LOT_COMBINE',@FgLotCombineId,
                  N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),@FgLotCombineId));
         END;
         COMMIT TRANSACTION;
