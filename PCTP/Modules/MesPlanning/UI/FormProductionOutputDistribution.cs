@@ -695,7 +695,7 @@ ORDER BY l.[LineNo];", cn))
                 }
                 if (printed)
                 {
-                    string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                    string printer = HandlingUnitLabelService.GetDefaultPrinterName();
                     CompleteCartonPrintRequests(requests, "PRINTED", printer, Environment.MachineName, null);
                 }
                 else
