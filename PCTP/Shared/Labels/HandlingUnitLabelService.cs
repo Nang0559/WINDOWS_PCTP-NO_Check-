@@ -171,6 +171,20 @@ namespace PCTP.Shared.Labels
             return string.IsNullOrWhiteSpace(printer) ? "UNKNOWN" : printer.Trim();
         }
 
+        /// <summary>True when a prior print succeeded or failed after dispatch; a replacement must be audited as REPRINT.</summary>
+        public static bool NeedsReprint(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("PrintStatus")) return false;
+            foreach (DataRow row in history.Rows)
+            {
+                string status = Convert.ToString(row["PrintStatus"]);
+                if (string.Equals(status, "PRINTED", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(status, "FAILED", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public static DataTable LabelPrintHistory(string qrPayload)
         {
             if (string.IsNullOrWhiteSpace(qrPayload))
