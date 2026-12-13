@@ -347,16 +347,16 @@ BEGIN
         SET @SplitMode=CASE WHEN @RemainingBefore=@Quantity THEN 'FULL' ELSE 'FINAL' END;
     END;
 
-    UPDATE MES.FVN_ComponentReceiptLine
-       SET ReceivedHandlingUnitId=@ReceivedHuId,ReceivedLabelPrintId=@PrintId
-    WHERE ComponentReceiptLineId=@ReceiptLineId AND InventoryTransactionId IS NOT NULL;
-    IF @@ROWCOUNT<>1 THROW 60067,N'Không gắn được HU nhận thực tế vào dòng receipt.',1;
-
     INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation
         (ComponentReceiptLineId,ComponentLotId,SourceHandlingUnitId,ReceivedHandlingUnitId,LabelPrintId,
          ReceivedQty,RemainingBeforeQty,RemainingAfterQty,SplitMode,CreatedBy)
     VALUES(@ReceiptLineId,@ComponentLotId,@SourceHuId,@ReceivedHuId,@PrintId,
            @Quantity,@RemainingBefore,@RemainingAfter,@SplitMode,@Actor);
+
+    UPDATE MES.FVN_ComponentReceiptLine
+       SET ReceivedHandlingUnitId=@ReceivedHuId,ReceivedLabelPrintId=@PrintId
+    WHERE ComponentReceiptLineId=@ReceiptLineId AND InventoryTransactionId IS NOT NULL;
+    IF @@ROWCOUNT<>1 THROW 60067,N'Không gắn được HU nhận thực tế vào dòng receipt.',1;
 END;
 GO
 
