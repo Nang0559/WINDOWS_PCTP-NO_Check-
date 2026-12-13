@@ -2071,7 +2071,8 @@ IF NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_F
  OR NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateCode')
  OR NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion')
  OR NOT EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit') AND name=N'@ReceiptLineId')
- THROW 60098,N'Thiếu tham số API cho lifecycle result suppression, receipt label template hoặc receipt-line identity.',1;
+ OR OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P')) NOT LIKE N'%@ReceiptLineId=@ReceiptLineId%'
+ THROW 60098,N'Thiếu tham số API hoặc receipt-post chưa truyền ComponentReceiptLineId vào helper HU.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('300',N'Phase 1 HU APIs, single-lot safety, lifecycle integrations, reconciliation and cutover gate');
