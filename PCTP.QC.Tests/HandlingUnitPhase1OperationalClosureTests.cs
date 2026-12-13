@@ -132,6 +132,22 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
     }
 
     [Fact]
+    public void PartialReceiptPrintsImmediatelyAndCanBeReprintedAfterClosingTheReceivingForm()
+    {
+        string scan = Read("FormKiemKeHangVeScan.source.cs");
+        string reprint = Read("FormComponentHuLabelReprint.source.cs");
+        string printer = Read("ComponentTemLabelPrinter.source.cs");
+        Assert.Contains("PrintPendingReceiptLabel", scan, StringComparison.Ordinal);
+        Assert.Contains("PrintPendingCartons", scan, StringComparison.Ordinal);
+        Assert.Contains("quét lại đúng QR tem nguồn", scan, StringComparison.Ordinal);
+        Assert.Contains("DemandActionAndScope", reprint, StringComparison.Ordinal);
+        Assert.Contains("FormHandlingUnitLabelHistory", reprint, StringComparison.Ordinal);
+        Assert.Contains("PrintPendingCartons", printer, StringComparison.Ordinal);
+        Assert.Contains("PrintPurpose", printer, StringComparison.Ordinal);
+        Assert.Contains("REPRINT", printer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DiagnosticsAreReadOnlyAndMigrationHasNoAutomaticStockWrites()
     {
         string pre = Read("300_PRECHECK_READONLY.sql");
