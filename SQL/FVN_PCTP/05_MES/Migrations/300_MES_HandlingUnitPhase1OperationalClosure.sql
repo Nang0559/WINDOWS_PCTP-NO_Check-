@@ -1380,9 +1380,22 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
           )) AS PartialComponentLotReceiptCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptLine r
         WHERE r.InventoryTransactionId IS NOT NULL
-          AND (r.ReceivedHandlingUnitId IS NULL
-               OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-                             WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId))) AS ComponentReceiptWithoutHuCount,
+          AND
+          (
+              r.ReceivedHandlingUnitId IS NULL
+              OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                            WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)
+              OR NOT EXISTS
+              (
+                  SELECT 1
+                  FROM MES.FVN_HandlingUnit h
+                  JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+                       AND c.MaterialLotId=r.MaterialLotId AND c.PartNo=r.PartNo
+                  JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+                  WHERE h.HandlingUnitId=r.ReceivedHandlingUnitId AND h.SiteCode=r.SiteCode
+                    AND c.PackedQty=r.ReceivedQty AND l.LifecycleState='IN_STOCK'
+              )
+          )) AS ComponentReceiptWithoutHuCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
         WHERE a.SplitMode='PARTIAL'
           AND NOT EXISTS
@@ -1475,10 +1488,23 @@ BEGIN
             THROW 60088,N'Còn component LOT nhận một phần nhưng HU nguồn AWAITING_RECEIPT không khớp số lượng còn lại.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine r
                   WHERE r.InventoryTransactionId IS NOT NULL
-                    AND (r.ReceivedHandlingUnitId IS NULL
-                         OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-                                       WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)))
-            THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng thiếu mapping/audit HU nhận thực tế.',1;
+                    AND
+                    (
+                        r.ReceivedHandlingUnitId IS NULL
+                        OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                                      WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)
+                        OR NOT EXISTS
+                        (
+                            SELECT 1
+                            FROM MES.FVN_HandlingUnit h
+                            JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+                                 AND c.MaterialLotId=r.MaterialLotId AND c.PartNo=r.PartNo
+                            JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+                            WHERE h.HandlingUnitId=r.ReceivedHandlingUnitId AND h.SiteCode=r.SiteCode
+                              AND c.PackedQty=r.ReceivedQty AND l.LifecycleState='IN_STOCK'
+                        )
+                    ))
+            THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng mapping/audit HU nhận không khớp Site, LOT, số lượng hoặc lifecycle.',1;
         IF EXISTS
         (
             SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
