@@ -21,6 +21,9 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("usp_FVN_HandlingUnitOperation_CreateOutput", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_Cancel", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnit_LabelPrintRequest", sql, StringComparison.Ordinal);
+        Assert.Contains("@LotType=LotType", sql, StringComparison.Ordinal);
+        Assert.Contains("60034", sql, StringComparison.Ordinal); // FG production lot registration is mandatory
+        Assert.Contains("60036", sql, StringComparison.Ordinal); // source label must match registered FG code
         Assert.Contains("60012", sql, StringComparison.Ordinal); // operation create idempotency
         Assert.Contains("60023", sql, StringComparison.Ordinal); // line idempotency
         Assert.Contains("60040", sql, StringComparison.Ordinal); // audited cancellation
