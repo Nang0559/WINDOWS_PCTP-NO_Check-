@@ -768,6 +768,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 : "Quyền xác nhận nhận hàng: KHÔNG (chỉ xem danh sách)."));
             panel.Controls.Add(MakeButton("Mở Kiểm kê hàng về (QR)…", 240, (s, e) =>
                 OpenGuarded(() => FormWindowManager.ShowSingle(this, () => new FormKiemKeHangVeList()), "Kiểm kê hàng về")));
+            if (Can(FnReceipt, "CONFIRM"))
+                panel.Controls.Add(MakeButton("In lại tem HU theo QR…", 220, (s, e) =>
+                    OpenGuarded(() => new FormComponentHuLabelReprint(_siteCodes).ShowDialog(this), "In lại tem HU linh kiện")));
             page.Controls.Add(panel);
         }
 
