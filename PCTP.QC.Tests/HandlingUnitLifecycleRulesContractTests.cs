@@ -92,4 +92,18 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("59782", sql, StringComparison.Ordinal);
         Assert.Contains("UQ_FVN_HandlingUnitContent_OneLot UNIQUE(HandlingUnitId)", sql, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void SharedLabelMigration296EscapesDynamicVoidAndReportsMissingPrerequisites()
+    {
+        string sql = Read("296_MES_SharedLabelPrintIdentity.sql");
+        string precheck = Read("296_PRECHECK_READONLY.sql");
+        Assert.Contains("p.Status<>''VOID''", sql, StringComparison.Ordinal);
+        Assert.Contains("DECLARE @Missing296Prerequisite TABLE", sql, StringComparison.Ordinal);
+        Assert.Contains("SELECT ObjectName,ObjectType FROM @Missing296Prerequisite", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 59608", sql, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_HandlingUnit_EnsureLabelIdentity", precheck, StringComparison.Ordinal);
+        Assert.Contains("ObjectType", precheck, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+    }
 }
