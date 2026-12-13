@@ -228,6 +228,15 @@ BEGIN TRY
                 WHERE i.QrPayloadSnapshot<>h.QrPayload
             )
                 THROW 59307, N''Label QR snapshot must equal the existing Handling Unit QR. Reprint cannot create or replace HU identity.'', 1;
+            IF EXISTS
+            (
+                SELECT 1
+                FROM inserted i
+                JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=i.ReplacesLabelPrintId
+                WHERE p.HandlingUnitId<>i.HandlingUnitId
+                   OR p.QrPayloadSnapshot<>i.QrPayloadSnapshot
+            )
+                THROW 59308, N''A replacement print must reference a prior label print for the same Handling Unit and QR.'', 1;
         END;');
 
     /* Do not guess the operational state of pre-existing cartons. Baseline them as explicitly unclassified. */
