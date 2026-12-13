@@ -214,13 +214,13 @@ BEGIN
                (
                    SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
                    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=p.HandlingUnitId
-                    WHERE hu.QrPayload=c.QrPayload AND p.PrintPurpose='ORIGINAL' AND p.PrintStatus IN('REQUESTED','PRINTED')
+                    WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus IN('REQUESTED','PRINTED')
                ) THEN 1 ELSE 0 END AS IsPrinted,
                (SELECT MIN(z.PrintedAtUtc) FROM
                     (SELECT p.PrintedAtUtc
                        FROM MES.FVN_HandlingUnitLabelPrint p
                        JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=p.HandlingUnitId
-                      WHERE hu.QrPayload=c.QrPayload AND p.PrintPurpose='ORIGINAL' AND p.PrintStatus='PRINTED'
+                      WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus='PRINTED'
                      UNION ALL
                      SELECT old.RequestedAtUtc
                        FROM MES.FVN_ComponentLotLabelHistory old
@@ -418,7 +418,7 @@ BEGIN
                AND NOT EXISTS
                    (SELECT 1 FROM MES.FVN_HandlingUnit hu
                      JOIN MES.FVN_HandlingUnitLabelPrint p ON p.HandlingUnitId=hu.HandlingUnitId
-                    WHERE hu.QrPayload=c.QrPayload AND p.PrintPurpose='ORIGINAL' AND p.PrintStatus='PRINTED')
+                    WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus='PRINTED')
                AND NOT EXISTS
                    (SELECT 1 FROM MES.FVN_ComponentLabelClaim k
                      WHERE k.TargetKind='LOT' AND k.TargetId=i.TargetId);
