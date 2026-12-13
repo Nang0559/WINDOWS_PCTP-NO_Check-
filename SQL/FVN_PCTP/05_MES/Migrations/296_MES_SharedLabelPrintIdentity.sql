@@ -215,10 +215,10 @@ BEGIN
         THROW 59653,N'Thiếu định danh tem ghép, QR, mẫu tem hoặc người xác nhận.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @Lock int,@CreatedAt datetime2(3);
+        DECLARE @Lock int,@CreatedAt datetime2(3),@Resource nvarchar(255);
+        SET @Resource=N'FVN_LABEL_PRINT:COMPONENT_LOT_COMBINE:'+CONVERT(nvarchar(30),@ComponentLotCombineId);
         EXEC @Lock=sys.sp_getapplock
-            @Resource=N'FVN_LABEL_PRINT:COMPONENT_LOT_COMBINE:'+CONVERT(nvarchar(30),@ComponentLotCombineId),
-            @LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+            @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
         IF @Lock<0 THROW 59654,N'Không khóa được định danh tem ghép để nhập lịch sử cũ.',1;
         SELECT @CreatedAt=CreatedAtUtc
         FROM MES.FVN_ComponentLotCombine WITH(UPDLOCK,HOLDLOCK)
