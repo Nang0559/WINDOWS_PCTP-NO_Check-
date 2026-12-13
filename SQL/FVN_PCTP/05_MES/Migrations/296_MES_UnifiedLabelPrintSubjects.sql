@@ -61,12 +61,20 @@ IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintLabelTemplateCode') IS NULL
     ALTER TABLE MES.FVN_FgLotCombine ADD PrintLabelTemplateCode nvarchar(80) NULL;
 GO
 IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrLegacyUnknown') IS NULL
-BEGIN
     ALTER TABLE MES.FVN_FgLotCombine
         ADD PrintQrLegacyUnknown bit NOT NULL
             CONSTRAINT DF_FVN_FgLotCombine_PrintQrLegacyUnknown DEFAULT(0) WITH VALUES;
-    UPDATE MES.FVN_FgLotCombine SET PrintQrLegacyUnknown=1;
-END;
+GO
+/* The script is forward-only and the app must remain closed until ledger 296 is written.
+   Re-running after a partial DDL failure therefore still classifies all pre-cutover records. */
+UPDATE MES.FVN_FgLotCombine
+   SET PrintQrLegacyUnknown=1
+ WHERE PrintQrLegacyUnknown=0
+   AND PrintQrPayload IS NULL
+   AND NOT EXISTS
+       (SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
+        WHERE p.LabelSubjectType='FG_LOT_COMBINE'
+          AND p.LabelSubjectId=MES.FVN_FgLotCombine.FgLotCombineId);
 GO
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_FgLotCombine') AND name=N'UX_FVN_FgLotCombine_PrintQrPayload')
     CREATE UNIQUE INDEX UX_FVN_FgLotCombine_PrintQrPayload
@@ -571,7 +579,7 @@ BEGIN
              WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
                AND PrintStatus IN('PRINTED','LEGACY_UNK')
         )
-            THROW 59619,N'Tem đã được in thành công. Hãy dùng chức năng in lại.',1;
+            THROW 59619,N'Tem đã có bản in hoặc trạng thái in cũ chưa xác định. Hãy dùng chức năng in lại.',1;
 
         IF @PrintPurpose='REPRINT' AND EXISTS
         (
