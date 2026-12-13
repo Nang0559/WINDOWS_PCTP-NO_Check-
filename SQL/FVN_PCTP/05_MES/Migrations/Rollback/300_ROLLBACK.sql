@@ -54,6 +54,9 @@ BEGIN TRY
     DELETE MES.FVN_HandlingUnitLifecycleTransition
     WHERE FromState='IN_STOCK' AND ToState='IN_STOCK' AND EventType='RECEIVED_INTO_STOCK';
 
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperationLine',N'AddedBy') IS NOT NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperationLine DROP COLUMN AddedBy;
+
     IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelledBy') IS NOT NULL
         ALTER TABLE MES.FVN_HandlingUnitOperation DROP COLUMN CancelledBy;
     IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelledAtUtc') IS NOT NULL
