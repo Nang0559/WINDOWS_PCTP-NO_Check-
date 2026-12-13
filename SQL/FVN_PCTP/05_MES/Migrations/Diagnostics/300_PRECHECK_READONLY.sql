@@ -28,6 +28,9 @@ WHERE r.InventoryTransactionId IS NOT NULL
 SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,ComponentLotId,SiteCode,PartNo,IssuedQty,ReceivedQty,Status
 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty;
 
+SELECT N'COMPONENT_LOT_MULTIPLE_RECEIPT_LINES' AS CheckName,ComponentLotId,COUNT_BIG(*) AS ReceiptLineCount
+FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1;
+
 SELECT N'FG_RECEIPT_PARTIAL_CARTON' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
 FROM MES.FVN_ProductionOutputReceipt r
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
