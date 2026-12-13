@@ -93,6 +93,43 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_FVN_HULabelPrint_LegacyS
         WHERE LegacySourceType IS NOT NULL AND LegacySourceId IS NOT NULL;
 GO
 
+/* FG combine keeps its original FVNF document QR. PrintQrPayload records the exact existing QRCODE column on the legacy GHEPLOT label; never rewrite it. */
+IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
+    ALTER TABLE MES.FVN_FgLotCombine ADD PrintQrPayload nvarchar(500) NULL;
+GO
+IF OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr
+    @FgLotCombineId bigint,
+    @QrPayload nvarchar(500)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
+    IF @FgLotCombineId IS NULL OR @FgLotCombineId<=0 OR @QrPayload IS NULL
+        THROW 59650,N'Thiếu mã chứng từ ghép FG hoặc QR tem hiện tại.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @Existing nvarchar(500);
+        SELECT @Existing=PrintQrPayload
+        FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
+        WHERE FgLotCombineId=@FgLotCombineId;
+        IF @@ROWCOUNT=0 THROW 59651,N'Không tìm thấy chứng từ ghép FG.',1;
+        IF @Existing IS NOT NULL AND @Existing<>@QrPayload
+            THROW 59652,N'QR tem ghép FG đã được đăng ký và không được thay đổi.',1;
+        IF @Existing IS NULL
+            UPDATE MES.FVN_FgLotCombine SET PrintQrPayload=@QrPayload WHERE FgLotCombineId=@FgLotCombineId;
+        COMMIT TRANSACTION;
+        SELECT FgLotCombineId,PrintQrPayload FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@FgLotCombineId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 /* Replace the HU-only trigger with subject-aware QR and replacement validation. */
 IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
     DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
@@ -125,7 +162,7 @@ BEGIN
               WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''FG_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_FgLotCombine p
-              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
+              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.PrintQrPayload=i.QrPayloadSnapshot))
     )
         THROW 59610,N''QR snapshot không khớp định danh nguồn. Không được tạo QR mới khi in lại.'',1;
 
@@ -294,7 +331,7 @@ BEGIN
     END
     ELSE IF @LabelSubjectType='FG_LOT_COMBINE'
     BEGIN
-        IF EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@LabelSubjectId AND QrPayload=@QrPayload) SET @Valid=1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@LabelSubjectId AND PrintQrPayload=@QrPayload) SET @Valid=1;
     END;
     IF @Valid=0 THROW 59624,N'QR không khớp định danh tem đang tồn tại. Không tạo danh tính mới khi in.',1;
 
