@@ -230,6 +230,76 @@ BEGIN
 END;
 GO
 
+/* Prevent a stale client from claiming an ORIGINAL component label after the shared HU history has printed it. */
+ALTER PROCEDURE MES.usp_FVN_ComponentLabel_Reserve
+    @PurchaseOrderId bigint,
+    @TargetKind varchar(10),
+    @TargetIdsJson nvarchar(max),
+    @ClaimedBy nvarchar(100),
+    @TtlMinutes int=15
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @PurchaseOrderId IS NULL OR @PurchaseOrderId<=0 THROW 59540,N'PurchaseOrderId không hợp lệ.',1;
+    IF @TargetKind NOT IN('LOT','PALLET') THROW 59541,N'TargetKind không hợp lệ.',1;
+    IF NULLIF(LTRIM(RTRIM(@ClaimedBy)),N'') IS NULL THROW 59542,N'Thiếu người giữ chỗ.',1;
+    IF @TtlMinutes IS NULL OR @TtlMinutes<1 OR @TtlMinutes>120 THROW 59543,N'TTL giữ chỗ không hợp lệ.',1;
+    DECLARE @Ids TABLE(TargetId bigint PRIMARY KEY);
+    INSERT @Ids SELECT DISTINCT CONVERT(bigint,[value]) FROM OPENJSON(@TargetIdsJson);
+    IF NOT EXISTS(SELECT 1 FROM @Ids) THROW 59544,N'Không có tem cần giữ chỗ.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrder WITH(UPDLOCK,HOLDLOCK)
+                      WHERE PurchaseOrderId=@PurchaseOrderId)
+            THROW 59545,N'Không tìm thấy PO linh kiện.',1;
+        DELETE MES.FVN_ComponentLabelClaim
+         WHERE PurchaseOrderId=@PurchaseOrderId AND ExpiresAtUtc<=SYSUTCDATETIME();
+        DECLARE @Token uniqueidentifier=NEWID(),@Now datetime2(3)=SYSUTCDATETIME();
+
+        IF @TargetKind='LOT'
+            INSERT MES.FVN_ComponentLabelClaim
+                (TargetKind,TargetId,PurchaseOrderId,ClaimToken,ClaimedBy,ClaimedAtUtc,ExpiresAtUtc)
+            SELECT 'LOT',i.TargetId,@PurchaseOrderId,@Token,@ClaimedBy,@Now,DATEADD(MINUTE,@TtlMinutes,@Now)
+              FROM @Ids i
+              JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=i.TargetId AND c.Status<>'CANCELLED'
+              JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+                                                       AND l.PurchaseOrderId=@PurchaseOrderId
+             WHERE NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_ComponentLotLabelHistory old
+                     WHERE old.ComponentLotId=i.TargetId AND old.ActionCode='INITIAL_PRINT')
+               AND NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_HandlingUnit hu
+                     JOIN MES.FVN_HandlingUnitLabelPrint p ON p.HandlingUnitId=hu.HandlingUnitId
+                    WHERE hu.QrPayload=c.QrPayload AND p.PrintPurpose='ORIGINAL' AND p.PrintStatus='PRINTED')
+               AND NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_ComponentLabelClaim k
+                     WHERE k.TargetKind='LOT' AND k.TargetId=i.TargetId);
+        ELSE
+            INSERT MES.FVN_ComponentLabelClaim
+                (TargetKind,TargetId,PurchaseOrderId,ClaimToken,ClaimedBy,ClaimedAtUtc,ExpiresAtUtc)
+            SELECT 'PALLET',i.TargetId,@PurchaseOrderId,@Token,@ClaimedBy,@Now,DATEADD(MINUTE,@TtlMinutes,@Now)
+              FROM @Ids i
+              JOIN MES.FVN_ComponentPallet p ON p.ComponentPalletId=i.TargetId
+              JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=p.PurchaseOrderLineId
+                                                       AND l.PurchaseOrderId=@PurchaseOrderId
+             WHERE NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_ComponentPalletLabelHistory old
+                     WHERE old.ComponentPalletId=i.TargetId AND old.ActionCode='INITIAL_PRINT')
+               AND NOT EXISTS
+                   (SELECT 1 FROM MES.FVN_ComponentLabelClaim k
+                     WHERE k.TargetKind='PALLET' AND k.TargetId=i.TargetId);
+
+        SELECT @Token ClaimToken,k.TargetId
+          FROM MES.FVN_ComponentLabelClaim k WHERE k.ClaimToken=@Token ORDER BY k.TargetId;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('295',N'Pre-register component label HU identity and unify component carton print audit');
