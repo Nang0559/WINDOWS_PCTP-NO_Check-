@@ -376,7 +376,7 @@ BEGIN
         OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
         THROW 59615,N'Tem REPRINT bắt buộc có mã lý do và cách xử lý tem cũ.',1;
 
-    DECLARE @SourceQr nvarchar(500),@SourceFound bit=0;
+    DECLARE @SourceQr nvarchar(500),@SourceFound bit=0,@SourceStatus varchar(8)=NULL;
     BEGIN TRY
         BEGIN TRANSACTION;
 
@@ -394,13 +394,13 @@ BEGIN
         END
         ELSE IF @LabelSubjectType='COMPONENT_LOT_COMBINE'
         BEGIN
-            SELECT @SourceQr=QrPayload,@SourceFound=1
+            SELECT @SourceQr=QrPayload,@SourceStatus=Status,@SourceFound=1
               FROM MES.FVN_ComponentLotCombine WITH(UPDLOCK,HOLDLOCK)
              WHERE ComponentLotCombineId=@LabelSubjectId;
         END
         ELSE IF @LabelSubjectType='FG_LOT_COMBINE'
         BEGIN
-            SELECT @SourceQr=QrPayload,@SourceFound=1
+            SELECT @SourceQr=QrPayload,@SourceStatus=Status,@SourceFound=1
               FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
              WHERE FgLotCombineId=@LabelSubjectId;
         END
@@ -412,6 +412,8 @@ BEGIN
         END;
         IF @SourceFound=0 OR @SourceQr<>@QrPayload
             THROW 59616,N'QR không khớp định danh tem nguồn. Không được tự tạo hoặc thay QR.',1;
+        IF @SourceStatus='VOID'
+            THROW 59626,N'Định danh tem ghép đã VOID; không được in hoặc in lại.',1;
 
         DECLARE @ExistingId bigint;
         SELECT @ExistingId=LabelPrintId
@@ -456,7 +458,7 @@ BEGIN
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
              WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-               AND PrintStatus='PRINTED'
+               AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
         )
             THROW 59619,N'Tem đã được in thành công. Hãy dùng chức năng in lại.',1;
 
@@ -464,7 +466,7 @@ BEGIN
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
              WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-               AND PrintStatus='PRINTED'
+               AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
         )
         BEGIN
             IF @ReplacesLabelPrintId IS NULL OR NOT EXISTS
@@ -472,7 +474,7 @@ BEGIN
                 SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
                  WHERE LabelPrintId=@ReplacesLabelPrintId
                    AND LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-                   AND QrPayloadSnapshot=@QrPayload AND PrintStatus='PRINTED'
+                   AND QrPayloadSnapshot=@QrPayload AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
             )
                 THROW 59620,N'Phải chỉ rõ bản in thành công của cùng định danh tem cần thay thế.',1;
         END;
