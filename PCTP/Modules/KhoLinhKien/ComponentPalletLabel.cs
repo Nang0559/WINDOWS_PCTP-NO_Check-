@@ -325,4 +325,4 @@ namespace PCTP.Modules.KhoLinhKien
                 HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
     }
-}}
+}
