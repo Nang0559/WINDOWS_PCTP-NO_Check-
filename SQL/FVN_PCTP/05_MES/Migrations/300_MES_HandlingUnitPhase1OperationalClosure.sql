@@ -990,7 +990,7 @@ IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',N'TR') IS NUL
     AS
     BEGIN
         SET NOCOUNT ON;
-        THROW 60053,N''Lịch sử phân bổ receipt-HU là append-only; không được sửa/xóa.'',1;
+        THROW 60068,N''Lịch sử phân bổ receipt-HU là append-only; không được sửa/xóa.'',1;
     END;');
 GO
 
