@@ -58,6 +58,17 @@ WHERE LEN(c.QrPayload)>120
    OR (hu.HandlingUnitId IS NULL AND c.Status<>'CANCELLED')
 ORDER BY c.ComponentLotId;
 
+/* A received tem must already have its HU/content from migration 224; migration 295 must not fabricate received stock. */
+SELECT TOP (100)
+    c.ComponentLotId,c.SiteCode,c.LotNo,c.Status,c.IssuedQty,c.ReceivedQty,
+    hu.HandlingUnitId,hu.HandlingUnitStatus,content.MaterialLotId,content.PartNo,content.PackedQty
+FROM MES.FVN_ComponentLot c
+LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+LEFT JOIN MES.FVN_HandlingUnitContent content ON content.HandlingUnitId=hu.HandlingUnitId
+WHERE c.ReceivedQty>0
+  AND (hu.HandlingUnitId IS NULL OR content.HandlingUnitContentId IS NULL)
+ORDER BY c.ComponentLotId;
+
 SELECT
     COUNT_BIG(*) AS LegacyInitialPrintRows,
     COUNT_BIG(DISTINCT h.ComponentLotId) AS LotsWithLegacyInitialPrint
