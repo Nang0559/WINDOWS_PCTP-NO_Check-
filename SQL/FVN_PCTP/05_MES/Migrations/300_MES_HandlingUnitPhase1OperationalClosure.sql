@@ -1144,6 +1144,8 @@ AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS(SELECT 1 FROM inserted WHERE AllocationStatus=''POSTED'' AND InventoryTransactionId IS NULL)
+        THROW 60099,N''Delivery allocation POSTED phải có InventoryTransactionId; không được bỏ qua bút toán ISSUE canonical.'',1;
     IF EXISTS
     (
         SELECT 1 FROM inserted i
@@ -1474,6 +1476,8 @@ AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS(SELECT 1 FROM inserted WHERE ReceiptStatus=''POSTED'' AND InventoryTransactionId IS NULL)
+        THROW 60099,N''FG receipt POSTED phải có InventoryTransactionId; không được bỏ qua bút toán nhập kho canonical.'',1;
     IF EXISTS
     (
         SELECT 1 FROM inserted i
@@ -1919,9 +1923,14 @@ BEGIN
         )
             THROW 60075,N'Còn HU FVN-HU đang hoạt động có yêu cầu in tem mới nhất chưa PRINTED; hoàn tất in hoặc in lại tem trước cutover.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                  WHERE a.AllocationStatus='POSTED' AND a.InventoryTransactionId IS NULL)
+           OR EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt r
+                     WHERE r.ReceiptStatus='POSTED' AND r.InventoryTransactionId IS NULL)
+            THROW 60099,N'Còn giao dịch giao hàng/nhập FG POSTED nhưng thiếu InventoryTransactionId canonical.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
                   JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
                   WHERE s.HandlingUnitId IS NOT NULL AND a.AllocationStatus='ALLOCATED')
-            THROW 60080,N'Còn dòng phân bổ giao hàng HU ở trạng thái ALLOCATED; hoàn tất hoặc hủy phiên giao trước cutover.',1;
+            THROW 60089,N'Còn dòng phân bổ giao hàng HU ở trạng thái ALLOCATED; hoàn tất hoặc hủy phiên giao trước cutover.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
             THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
