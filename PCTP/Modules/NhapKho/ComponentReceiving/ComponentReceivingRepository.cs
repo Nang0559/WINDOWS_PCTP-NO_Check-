@@ -55,7 +55,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
 
                 /* The MES receipt procedure creates/synchronizes the HU before it commits. */
                 using (var huCommand = new SqlCommand(
-                    "SELECT TOP (1) HandlingUnitId, QrPayload FROM MES.FVN_HandlingUnit WHERE SiteCode=@SiteCode AND QrPayload=@QrPayload",
+                    "SELECT TOP (1) h.HandlingUnitId,h.QrPayload,l.LifecycleState FROM MES.FVN_HandlingUnit h LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId WHERE h.SiteCode=@SiteCode AND h.QrPayload=@QrPayload",
                     connection))
                 {
                     huCommand.CommandTimeout = 30;
@@ -67,6 +67,9 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                             throw new InvalidOperationException("Phiếu đã nhận nhưng không tìm thấy HU tương ứng với QR tem linh kiện.");
                         result.ReceivedHandlingUnitId = Convert.ToInt64(huReader["HandlingUnitId"]);
                         result.ReceivedHandlingUnitQr = Convert.ToString(huReader["QrPayload"]);
+                        result.ReceivedHandlingUnitLifecycleState = Convert.ToString(huReader["LifecycleState"]);
+                        if (!string.Equals(result.ReceivedHandlingUnitLifecycleState, "IN_STOCK", StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException("HU nhận linh kiện chưa ở lifecycle IN_STOCK; cần đối soát trước khi tiếp tục.");
                     }
                 }
                 return result;
