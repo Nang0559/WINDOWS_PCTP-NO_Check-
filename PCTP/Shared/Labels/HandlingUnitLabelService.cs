@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Drawing.Printing;
 using PCTP.ClassSQL;
 using PCTP.Infrastructure.Security;
 
@@ -80,6 +81,12 @@ namespace PCTP.Shared.Labels
                 cmd.Parameters.Add("@FailureReason", SqlDbType.NVarChar, 400).Value =
                     string.IsNullOrWhiteSpace(failureReason) ? (object)DBNull.Value : failureReason.Trim();
             });
+        }
+
+        public static string GetDefaultPrinterName()
+        {
+            string printer = new PrinterSettings().PrinterName;
+            return string.IsNullOrWhiteSpace(printer) ? "UNKNOWN" : printer.Trim();
         }
 
         public static DataTable LabelPrintHistory(string qrPayload)
