@@ -352,6 +352,20 @@ BEGIN
         IF @LotSite<>@Site OR @Part IS NULL THROW 60033,N'MaterialLot không thuộc Site của chứng từ.',1;
         SELECT @BusinessCode=ProductionLotCode
         FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
+        IF EXISTS
+        (
+            SELECT 1
+            FROM MES.FVN_HandlingUnitOperationLine l
+            JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
+            WHERE l.OperationId=@OperationId AND l.LineRole='SOURCE' AND l.MaterialLotId=@MaterialLotId
+            GROUP BY l.MaterialLotId
+            HAVING COUNT(DISTINCT ISNULL(c.ProductionLotCode,N''))>1
+        )
+            THROW 60034,N'Các HU nguồn cùng LOT có ProductionLotCode không thống nhất.',1;
+        SELECT @BusinessCode=COALESCE(MAX(c.ProductionLotCode),@BusinessCode)
+        FROM MES.FVN_HandlingUnitOperationLine l
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
+        WHERE l.OperationId=@OperationId AND l.LineRole='SOURCE' AND l.MaterialLotId=@MaterialLotId;
         SELECT @HandlingUnitId=l.HandlingUnitId,@QrPayload=h.QrPayload
         FROM MES.FVN_HandlingUnitOperationLine l
         JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
