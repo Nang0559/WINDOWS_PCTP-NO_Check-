@@ -14,6 +14,10 @@ SELECT N'POST_API_COMMAND_FLAG' AS CheckName,
        CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Post',N'P')) LIKE N'%FVN_HU_OPERATION_POST%'
             THEN N'OK' ELSE N'MISSING - refresh migration 299 before 300' END AS Result;
 
+SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_WIRING' AS CheckName,
+       CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) LIKE N'%@AllowPartial=@AllowPartial%'
+            THEN N'OK' ELSE N'FAIL - @AllowPartial is not forwarded to preflight' END AS Result;
+
 SELECT N'ONE_LOT_UNIQUE_CONSTRAINT' AS CheckName,
        CASE WHEN EXISTS(SELECT 1 FROM sys.key_constraints
                         WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitContent')
