@@ -71,6 +71,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/297_ROLLBACK.sql" Link="297_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/298_MES_HandlingUnitLegacyClassificationAndTransformGuard.sql" Link="298_MES_HandlingUnitLegacyClassificationAndTransformGuard.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql" Link="299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/299_PRECHECK_READONLY.sql" Link="299_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/298_ROLLBACK.sql" Link="298_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/295_MES_ComponentLabelIdentityBeforePrint.sql" Link="295_MES_ComponentLabelIdentityBeforePrint.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Labels/HandlingUnitLabelService.cs" Link="HandlingUnitLabelService.source.cs" CopyToOutputDirectory="PreserveNewest" />
