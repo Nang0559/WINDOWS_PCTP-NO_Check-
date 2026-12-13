@@ -524,6 +524,7 @@ namespace PCTP.Presentation.Presenters
             }
 
             var printIds = new List<long>();
+            var combinePrintQrs = new Dictionary<long, string>();
             bool hasPriorPrint = false;
             string templateCode = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.GetMergeLabelTemplateCode(site, reportData);
 
@@ -536,14 +537,15 @@ namespace PCTP.Presentation.Presenters
                     if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
                     string part = Convert.ToString(combine["Mh"]).Trim();
                     string chain = Convert.ToString(combine["LotChain"]).Trim();
-                    string qr = Convert.ToString(combine["QrPayload"]).Trim();
-                    if (qr.Length == 0) throw new InvalidOperationException("Chứng từ ghép FG thiếu QR FVNF.");
                     DataRow[] matches = reportData.Select("ItemCode = '" + part.Replace("'", "''") + "' AND ItemLotCode = '" + chain.Replace("'", "''") + "'");
                     if (matches.Length != 1)
-                        throw new InvalidOperationException("Không ánh xạ duy nhất được dòng tem ghép " + part + " / " + chain + " sang chứng từ FVNF.");
-                    matches[0]["QRCODE"] = qr;
-
+                        throw new InvalidOperationException("Không ánh xạ duy nhất được dòng tem ghép " + part + " / " + chain + " sang chứng từ ghép FG.");
+                    string qr = Convert.ToString(matches[0]["QRCODE"]).Trim();
+                    if (qr.Length == 0) throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu QR hiện tại.");
                     long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
+                    PCTP.Modules.GiaoHangKhach.Services.FgCartonService.SetLotCombinePrintQr(id, qr);
+                    combinePrintQrs[id] = qr;
+
                     DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
                     long? replaces = LatestPrintedLabelId(history);
                     if (replaces.HasValue) hasPriorPrint = true;
@@ -578,7 +580,7 @@ namespace PCTP.Presentation.Presenters
                     {
                         if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
                         long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
-                        string qr = Convert.ToString(combine["QrPayload"]).Trim();
+                        string qr = combinePrintQrs[id];
                         DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
                         long? replaces = LatestPrintedLabelId(history);
                         bool reprint = replaces.HasValue;
