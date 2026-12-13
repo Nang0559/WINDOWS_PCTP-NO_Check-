@@ -45,6 +45,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60047", migration300, StringComparison.Ordinal); // direct CANCEL forbidden
         Assert.Contains("60048", migration300, StringComparison.Ordinal); // operation identity immutable
         Assert.Contains("60076", migration300, StringComparison.Ordinal); // delivery confirmation prerequisite
+        Assert.Contains("59954", migration299, StringComparison.Ordinal); // output QR print must complete before posting
     }
 
     [Fact]
@@ -113,6 +114,9 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("PostedDeliveryPartialHuCount", sql, StringComparison.Ordinal);
         Assert.Contains("UnresolvedGeneratedHuPrintCount", sql, StringComparison.Ordinal);
         Assert.Contains("60075", sql, StringComparison.Ordinal); // latest generated HU label must be printed
+        Assert.Contains("60077", sql, StringComparison.Ordinal); // WIP issue requires a printed generated HU QR
+        Assert.Contains("60078", sql, StringComparison.Ordinal); // delivery requires a printed generated HU QR
+        Assert.Contains("60079", sql, StringComparison.Ordinal); // FG receipt requires a printed generated HU QR
         Assert.Contains("60074", sql, StringComparison.Ordinal); // full HU allocation is checked at delivery confirmation
     }
 
