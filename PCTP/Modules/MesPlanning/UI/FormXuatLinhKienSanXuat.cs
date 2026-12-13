@@ -810,12 +810,18 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     string splitKey = BuildSplitIdempotencyKey(_info.SiteCode, _issueNo.Text, lineId, raw, planned, remaining);
                     string reason = "Tách tem để cấp đúng số lượng còn thiếu theo phiếu " + _issueNo.Text + ", dòng " + lineId + ".";
-                    DataTable split = _service.SplitHandlingUnit(_info.SiteCode, raw, planned, reason, Environment.UserName, splitKey);
-                    if (split == null || split.Rows.Count == 0)
-                        throw new InvalidOperationException("Thao tác tách thùng không trả về tem con.");
-                    string childQr = Txt(split.Rows[0], "QrPayload");
+                    // Giai đoạn 4: tách qua chứng từ HU chung. Thùng gốc bị khóa (RETIRED) khi ghi sổ; cả phần xuất lẫn phần
+                    // còn lại đều là thùng mới, có tem mới in trước khi ghi sổ. Không còn dùng usp_FVN_ComponentHU_Split (233).
+                    string tplCode = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                    HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
+                        _info.SiteCode, raw, new List<decimal> { planned, partRemaining - planned }, reason, splitKey, tplCode,
+                        PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));
+                    if (!ComponentTemLabelPrinter.PrintAndPostDraft(this, _service, _info.SiteCode, draft, "Tem tách khi xuất linh kiện",
+                            "Tem mới chưa in xong khi tách để xuất; hủy chứng từ, thùng gốc giữ nguyên."))
+                        throw new InvalidOperationException("Chưa in xong tem mới: đã hủy việc tách, thùng gốc giữ nguyên. Quét lại để thử lại.");
+                    string childQr = draft.Outputs[0].QrPayload;
                     if (childQr.Length == 0)
-                        throw new InvalidOperationException("Thao tác tách thùng không trả về QR tem con.");
+                        throw new InvalidOperationException("Chứng từ tách không trả về QR thùng xuất.");
                     int childQueued = QueuedSeqOfHandlingUnit(childQr);
                     if (childQueued > 0)
                         throw new InvalidOperationException("Tem con " + childQr + " đã nằm trong hàng chờ tại dòng #" + childQueued + ".");
@@ -1423,19 +1429,21 @@ namespace PCTP.Modules.MesPlanning.UI
             if (string.IsNullOrWhiteSpace(reason)) return;
 
             if (XtraMessageBox.Show(this,
-                "Ghép " + qrs.Count + " thùng thành một thùng mới? Thùng nguồn sẽ chuyển VOID; tồn kho và MaterialLot không thay đổi.",
+                "Ghép " + qrs.Count + " thùng cùng LOT thành một thùng mới? Tem mới được in trước; thùng nguồn bị khóa (RETIRED) sau khi in xong; tồn kho và MaterialLot không thay đổi.",
                 "Xác nhận ghép thùng", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try
             {
                 SetPosting(true);
-                DataTable merged = _service.MergeHandlingUnits(_info.SiteCode, qrs, reason.Trim(),
-                    Environment.UserName, BuildMergeIdempotencyKey(_info.SiteCode, qrs));
-                if (merged == null || merged.Rows.Count == 0)
-                    throw new InvalidOperationException("Thao tác ghép thùng không trả về thùng đích.");
-                string qr = Txt(merged.Rows[0], "QrPayload");
-                string code = Txt(merged.Rows[0], "ContainerCode");
-                SetStatus("Đã ghép thành " + code + " | QR " + qr +
-                    ". Thùng nguồn đã VOID; hãy in lại tem thùng đích trong màn hình quản lý HandlingUnit.", false);
+                string tplCode = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMerge(
+                    _info.SiteCode, qrs, reason.Trim(), BuildMergeIdempotencyKey(_info.SiteCode, qrs), tplCode,
+                    PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));
+                if (!ComponentTemLabelPrinter.PrintAndPostDraft(this, _service, _info.SiteCode, draft, "Tem ghép thùng linh kiện",
+                        "Tem thùng ghép chưa in xong; hủy chứng từ, các thùng nguồn giữ nguyên."))
+                    throw new InvalidOperationException("Chưa in xong tem thùng ghép: đã hủy chứng từ, các thùng nguồn giữ nguyên.");
+                string qr = draft.Outputs[0].QrPayload;
+                string code = qr;
+                SetStatus("Đã ghép thành thùng mới | QR " + qr + ". Các thùng nguồn đã khóa (RETIRED); tem thùng mới đã in.", false);
                 ShowScan("✔ Đã ghép " + qrs.Count + " thùng cùng LOT thành " + code, false);
                 LoadLines();
             }

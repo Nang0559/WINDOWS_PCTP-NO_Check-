@@ -45,4 +45,19 @@ public sealed class HandlingUnitPhase4ComponentSplitContractTests
             "Order must be draft -> print -> (cancel when not printed) -> post.");
         Assert.DoesNotContain("SplitHandlingUnitMulti", f, StringComparison.Ordinal);   // legacy 233 path is no longer used here
     }
+
+    [Fact]
+    public void IssueScreenSplitAndMergeGoThroughSharedOperationsAndPostOnlyAfterPrinting()
+    {
+        string issue = Read("FormXuatLinhKienSanXuat.phase4.source.cs");
+        Assert.Contains("HandlingUnitOperationService.DraftSplit", issue, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge", issue, StringComparison.Ordinal);
+        Assert.DoesNotContain("_service.SplitHandlingUnit(", issue, StringComparison.Ordinal);
+        Assert.DoesNotContain("_service.MergeHandlingUnits(", issue, StringComparison.Ordinal);
+        string printer = Read("ComponentTemLabelPrinter.phase4.source.cs");
+        int print = printer.IndexOf("PrintPendingCartons(owner, labels", StringComparison.Ordinal);
+        int cancel = printer.IndexOf("HandlingUnitOperationService.Cancel", StringComparison.Ordinal);
+        int post = printer.IndexOf("HandlingUnitOperationService.Post", StringComparison.Ordinal);
+        Assert.True(print > 0 && print < cancel && cancel < post);
+    }
 }

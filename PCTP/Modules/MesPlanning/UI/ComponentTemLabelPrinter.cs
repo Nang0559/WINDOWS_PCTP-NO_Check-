@@ -101,6 +101,31 @@ namespace PCTP.Modules.MesPlanning.UI
             return PrintHandlingUnitLabels(owner, labels, title);
         }
 
+        /// <summary>
+        /// Giai đoạn 4: in các tem ORIGINAL đang chờ của chứng từ HU DRAFT rồi ghi sổ. Không in xong (hoặc người dùng hủy)
+        /// thì hủy chứng từ (HU đầu ra VOID, thùng nguồn giữ nguyên) và trả false. Tem đã PRINTED ở lần thử trước không in lại.
+        /// </summary>
+        public static bool PrintAndPostDraft(IWin32Window owner, IComponentDemandService service, string site,
+            HandlingUnitOperationDraft draft, string title, string cancelReason)
+        {
+            if (draft == null || draft.OperationId <= 0) throw new ArgumentException("Thiếu chứng từ HU.", "draft");
+            List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
+            bool printed = true;
+            if (toPrint.Count > 0)
+            {
+                DataTable labels = service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList());
+                printed = labels != null && labels.Rows.Count == toPrint.Count &&
+                    PrintPendingCartons(owner, labels, toPrint.Select(o => o.PendingPrintId.Value).ToList(), title);
+            }
+            if (!printed)
+            {
+                HandlingUnitOperationService.Cancel(draft.OperationId, cancelReason);
+                return false;
+            }
+            HandlingUnitOperationService.Post(draft.OperationId);
+            return true;
+        }
+
         private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title)
         {
             if (!labels.Columns.Contains("QrPayload"))
