@@ -121,6 +121,17 @@ GO
 
 /* Import old component-carton print history into the shared HU history without inventing printer data.
    Only LOTs that actually have legacy print-history rows get a shell; no stock/content is created. */
+IF EXISTS
+(
+    SELECT 1
+    FROM MES.FVN_ComponentLot c
+    JOIN MES.FVN_ComponentLotLabelHistory old ON old.ComponentLotId=c.ComponentLotId
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+    WHERE hu.HandlingUnitId IS NULL
+      AND (c.ReceivedQty>0 OR c.Status IN('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))
+)
+    THROW 59627,N'Có LOT đã nhận hoặc đã hủy nhưng chưa có HU identity; dừng để đối soát, không tạo HU giả.',1;
+
 IF OBJECT_ID('tempdb..#M296LegacyLots') IS NOT NULL DROP TABLE #M296LegacyLots;
 SELECT DISTINCT c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.QrPayload,
        LEFT(N'TEM-'+c.LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(c.TemNo,0)),80) AS ContainerCode
@@ -179,13 +190,13 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (HandlingUnitId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT hu.HandlingUnitId,'LEGACY',NULL,
            LEFT(N'Legacy component carton action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),
            NULL,c.QrPayload,N'LEGACY_COMPONENT_CARTON',N'LEGACY',
            CASE WHEN old.CopyCount>0 THEN old.CopyCount ELSE 1 END,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
-           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',N'COMPONENT_LOT_LABEL_HISTORY',old.LabelHistoryId,
            N'M296-COMP-LOT-'+CONVERT(nvarchar(30),old.LabelHistoryId)
     FROM MES.FVN_ComponentLotLabelHistory old
     JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=old.ComponentLotId
@@ -198,11 +209,11 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (HandlingUnitId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT hu.HandlingUnitId,'LEGACY',NULL,N'Legacy FG output package status=PRINTED',NULL,
            hu.QrPayload,N'LEGACY_FG_OUTPUT_CARTON',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(v.CreatedBy,N''),N'LEGACY-UNKNOWN'),v.CreatedAtUtc,v.CreatedAtUtc,
-           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',N'FG_OUTPUT_PACKAGE_CARTON',ct.CartonId,
            N'M296-FG-CARTON-'+CONVERT(nvarchar(30),ct.CartonId)
     FROM MES.FVN_ProductionOutputPalletVoucher v
     JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
@@ -215,11 +226,11 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT 'FG_OUTPUT_PALLET',p.PalletId,'LEGACY',NULL,N'Legacy FG output package status=PRINTED',NULL,
            p.QrPayload,N'LEGACY_FG_OUTPUT_PALLET',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(v.CreatedBy,N''),N'LEGACY-UNKNOWN'),v.CreatedAtUtc,v.CreatedAtUtc,
-           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',N'FG_OUTPUT_PACKAGE_PALLET',p.PalletId,
            N'M296-FG-PALLET-'+CONVERT(nvarchar(30),p.PalletId)
     FROM MES.FVN_ProductionOutputPalletVoucher v
     JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
@@ -232,12 +243,12 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,FailureReason,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT 'COMPONENT_LOT_COMBINE',g.ComponentLotCombineId,'LEGACY',NULL,
            N'Legacy combine QR; historical physical print result is unknown.',NULL,
            g.QrPayload,N'LEGACY_COMPONENT_COMBINE',N'LEGACY',1,'LEGACY_UNK',
            N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
-           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
+           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,N'COMPONENT_LOT_COMBINE',g.ComponentLotCombineId,
            N'M296-COMP-COMBINE-'+CONVERT(nvarchar(30),g.ComponentLotCombineId)
     FROM MES.FVN_ComponentLotCombine g
     WHERE g.Status<>'VOID'
@@ -247,12 +258,12 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,FailureReason,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT 'FG_LOT_COMBINE',g.FgLotCombineId,'LEGACY',NULL,
            N'Legacy combine QR; historical physical print result is unknown.',NULL,
-           g.QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNK',
+           g.PrintQrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNK',
            N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
-           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
+           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,N'FG_LOT_COMBINE',g.FgLotCombineId,
            N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId)
     FROM MES.FVN_FgLotCombine g
     WHERE g.Status<>'VOID' AND g.PrintQrPayload IS NOT NULL
@@ -262,12 +273,12 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT 'COMPONENT_PALLET',p.ComponentPalletId,'LEGACY',NULL,
            LEFT(N'Legacy pallet action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),NULL,
            p.QrPayload,N'LEGACY_COMPONENT_PALLET',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
-           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',N'COMPONENT_PALLET_LABEL_HISTORY',old.PalletLabelHistoryId,
            N'M296-COMP-PALLET-'+CONVERT(nvarchar(30),old.PalletLabelHistoryId)
     FROM MES.FVN_ComponentPalletLabelHistory old
     JOIN MES.FVN_ComponentPallet p ON p.ComponentPalletId=old.ComponentPalletId
@@ -277,12 +288,12 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
-         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,LegacySourceType,LegacySourceId,IdempotencyKey)
     SELECT 'PRODUCTION_ORDER_LABEL',l.ProductionOrderLabelId,'LEGACY',NULL,
            LEFT(N'Legacy production label action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),300),NULL,
            l.QrPayload,N'LEGACY_PRODUCTION_ORDER_LABEL',N'LEGACY',1,'PRINTED',
            COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
-           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',N'PRODUCTION_ORDER_LABEL_HISTORY',old.LabelHistoryId,
            N'M296-PROD-LABEL-'+CONVERT(nvarchar(30),old.LabelHistoryId)
     FROM MES.FVN_ProductionOrderLabelHistory old
     JOIN MES.FVN_ProductionOrderLabel l ON l.ProductionOrderLabelId=old.ProductionOrderLabelId
