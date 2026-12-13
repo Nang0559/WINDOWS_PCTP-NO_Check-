@@ -430,7 +430,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private static void PrintHandlingUnitLabels(string site, IList<string> qrs, DataTable data, string purposeText)
         {
             if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem HU để in.");
-            if (!data.Columns.Contains("QrPayload")) throw new InvalidOperationException("Dataset tem HU thiếu cột QrPayload.");
+            if (!data.Columns.Contains("QRCODE")) throw new InvalidOperationException("Dataset tem HU thiếu cột QRCODE.");
             bool ymvn = TachLotPrintService.IsYmvnPart(site, Convert.ToString(data.Rows[0]["ItemCode"]));
             string templateCode = ymvn ? "GHEPLOT_YMVN" : "GHEPLOT";
 
@@ -438,7 +438,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             bool hasPriorPrint = false;
             foreach (DataRow row in data.Rows)
             {
-                string qr = Convert.ToString(row["QrPayload"]);
+                string qr = Convert.ToString(row["QRCODE"]);
                 if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Dataset có dòng thiếu QR HU.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
                 long? prior = null;
