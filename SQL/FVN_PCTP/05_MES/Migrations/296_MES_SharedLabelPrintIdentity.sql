@@ -335,7 +335,8 @@ GO
 
 /* Safe identity-only backfill: unreceived, non-cancelled component labels may get a HU shell.
    This creates no HU content, no MaterialLot link and no inventory transaction. Received lots are never fabricated. */
-DECLARE @MissingQr nvarchar(120),@EnsureResult TABLE(HandlingUnitId bigint,SiteCode nvarchar(30),QrPayload nvarchar(120));
+DECLARE @MissingQr nvarchar(120);
+DECLARE @EnsureResult TABLE(HandlingUnitId bigint,SiteCode nvarchar(30),QrPayload nvarchar(120));
 DECLARE component_shell CURSOR LOCAL FAST_FORWARD FOR
     SELECT DISTINCT c.QrPayload
     FROM MES.FVN_ComponentLotLabelHistory h
