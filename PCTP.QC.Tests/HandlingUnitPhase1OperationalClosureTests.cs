@@ -23,6 +23,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60012", sql, StringComparison.Ordinal); // operation create idempotency
         Assert.Contains("60023", sql, StringComparison.Ordinal); // line idempotency
         Assert.Contains("60040", sql, StringComparison.Ordinal); // audited cancellation
+        Assert.Contains("usp_FVN_HandlingUnit_LabelPrintComplete", sql, StringComparison.Ordinal);
     }
 
     [Fact]
