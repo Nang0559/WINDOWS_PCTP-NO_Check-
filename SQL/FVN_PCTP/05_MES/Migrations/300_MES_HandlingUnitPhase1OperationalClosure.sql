@@ -154,7 +154,7 @@ BEGIN TRY
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
              AND c.MaterialLotId=r.MaterialLotId AND c.PartNo=r.PartNo
         WHERE r.InventoryTransactionId IS NOT NULL AND r.ReceivedHandlingUnitId IS NULL
-          AND cl.ReceivedQty>=cl.IssuedQty AND c.PackedQty=cl.IssuedQty
+          AND cl.ReceivedQty>=cl.IssuedQty AND r.ReceivedQty=cl.IssuedQty AND c.PackedQty=cl.IssuedQty
     )
     UPDATE r SET ReceivedHandlingUnitId=f.HandlingUnitId
     FROM MES.FVN_ComponentReceiptLine r
