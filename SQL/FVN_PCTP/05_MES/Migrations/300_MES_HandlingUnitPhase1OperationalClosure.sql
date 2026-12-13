@@ -27,6 +27,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentNgReturnLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition',N'P') IS NULL
+ OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycleEvent',N'U') IS NULL
  THROW 60003,N'Thiếu bảng/procedure nền cho lifecycle receipt, issue, delivery hoặc inventory.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1)
  THROW 60004,N'Có HU nhiều LOT; phải xử lý dữ liệu trước khi khóa quy tắc một LOT/HU Giai đoạn 1.',1;
@@ -69,6 +70,35 @@ BEGIN CATCH
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
+GO
+
+/* Every HU created after 293 receives a lifecycle row immediately; no post-cutover HU is untracked. */
+IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline
+ON MES.FVN_HandlingUnit
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT MES.FVN_HandlingUnitLifecycle(HandlingUnitId,LifecycleState,StateChangedAtUtc,StateChangedBy)
+    SELECT i.HandlingUnitId,''CREATED'',i.CreatedAtUtc,
+           COALESCE(NULLIF(LTRIM(RTRIM(i.CreatedBy)),N''''),N''M300-HU-CREATE'')
+    FROM inserted i
+    WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=i.HandlingUnitId);
+    INSERT MES.FVN_HandlingUnitLifecycleEvent
+        (HandlingUnitId,EventType,FromState,ToState,SourceDocumentType,SourceDocumentId,
+         IdempotencyKey,ActorCode,OccurredAtUtc)
+    SELECT i.HandlingUnitId,''HU_CREATED'',NULL,''CREATED'',N''HU_CREATE'',i.HandlingUnitId,
+           N''M300-HU-CREATED-''+CONVERT(nvarchar(20),i.HandlingUnitId),
+           COALESCE(NULLIF(LTRIM(RTRIM(i.CreatedBy)),N''''),N''M300-HU-CREATE''),i.CreatedAtUtc
+    FROM inserted i
+    WHERE NOT EXISTS
+        (SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent e
+         WHERE e.IdempotencyKey=N''M300-HU-CREATED-''+CONVERT(nvarchar(20),i.HandlingUnitId));
+END;');
 GO
 
 IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
@@ -203,7 +233,7 @@ BEGIN
         BEGIN TRANSACTION;
         DECLARE @Site nvarchar(30),@OpStatus varchar(12),@Part nvarchar(100),@LotSite nvarchar(30),
                 @LotNo nvarchar(120),@LotType varchar(12),@BusinessCode nvarchar(120),
-                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24),@TransitionKey nvarchar(180);
+                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24);
         SELECT @Site=SiteCode,@OpStatus=OperationStatus
         FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
         IF @Site IS NULL THROW 60031,N'Không tìm thấy chứng từ HU.',1;
@@ -240,12 +270,9 @@ BEGIN
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@HandlingUnitId,@MaterialLotId,@Part,@LotNo,@BusinessCode,@Quantity,@ActorCode);
-        SET @TransitionKey=N'M300-HU-CREATED-'+CONVERT(nvarchar(20),@HandlingUnitId);
-        EXEC MES.usp_FVN_HandlingUnit_Transition
-            @HandlingUnitId=@HandlingUnitId,@ToState='CREATED',@EventType='HU_CREATED',
-            @IdempotencyKey=@TransitionKey,
-            @ActorCode=@ActorCode,@OperationId=@OperationId,
-            @SourceDocumentType=N'HU_OPERATION',@SourceDocumentId=@OperationId;
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WHERE HandlingUnitId=@HandlingUnitId;
+        IF ISNULL(@Life,'')<>'CREATED'
+            THROW 60036,N'HU mới phải được trigger baseline ghi nhận ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
             (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
         VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity);
@@ -872,7 +899,8 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
+IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
