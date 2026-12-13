@@ -28,6 +28,8 @@ namespace PCTP.Shared.Labels
             if (string.IsNullOrWhiteSpace(idempotencyKey))
                 throw new ArgumentException("Thiếu khóa chống gửi lặp.", "idempotencyKey");
 
+            EnsureLabelIdentity(qrPayload);
+
             return Query("MES.usp_FVN_HandlingUnit_LabelPrintRequest", cmd =>
             {
                 cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim();
@@ -43,6 +45,20 @@ namespace PCTP.Shared.Labels
                 cmd.Parameters.Add("@CopyCount", SqlDbType.Int).Value = copyCount;
                 cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 128).Value = Actor();
                 cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey.Trim();
+            });
+        }
+
+        /// <summary>
+        /// Resolve the existing QR to a HU. For component carton QR this creates only the HU identity shell
+        /// before the first print; inventory and HU content are still created/posted by the receipt workflow.
+        /// FG QR must already identify an existing HU.
+        /// </summary>
+        private static void EnsureLabelIdentity(string qrPayload)
+        {
+            Query("MES.usp_FVN_HandlingUnit_EnsureLabelIdentity", cmd =>
+            {
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
             });
         }
 
