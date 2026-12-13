@@ -33,6 +33,20 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
     }
 
     [Fact]
+    public void OperationPostingAndCancellationCannotBypassTransactionalApis()
+    {
+        string migration299 = Read("299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql");
+        string migration300 = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        Assert.Contains("FVN_HU_OPERATION_POST", migration299, StringComparison.Ordinal);
+        Assert.Contains("FVN_HU_OPERATION_CANCEL", migration300, StringComparison.Ordinal);
+        Assert.Contains("tr_FVN_HUOperation_CommandGuard", migration300, StringComparison.Ordinal);
+        Assert.Contains("60045", migration300, StringComparison.Ordinal); // operation delete forbidden
+        Assert.Contains("60046", migration300, StringComparison.Ordinal); // direct POST forbidden
+        Assert.Contains("60047", migration300, StringComparison.Ordinal); // direct CANCEL forbidden
+        Assert.Contains("60048", migration300, StringComparison.Ordinal); // operation identity immutable
+    }
+
+    [Fact]
     public void NewHuGetsLifecycleAndImmutableQrIdentity()
     {
         string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
@@ -66,6 +80,11 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60064", sql, StringComparison.Ordinal); // return whole HU only
         Assert.Contains("RELEASED_FROM_HOLD", sql, StringComparison.Ordinal); // same HU restored
         Assert.Contains("REPLACEMENT_ISSUE", sql, StringComparison.Ordinal);
+        Assert.Contains("IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity", sql, StringComparison.Ordinal);
+        Assert.Contains("AFTER INSERT,UPDATE", sql, StringComparison.Ordinal); // direct posted receipt/delivery writes are guarded
+        Assert.Contains("60071", sql, StringComparison.Ordinal); // whole HU delivery scan
+        Assert.Contains("60072", sql, StringComparison.Ordinal); // whole HU delivery allocation
+        Assert.Contains("60073", sql, StringComparison.Ordinal); // historical partial HU delivery blocks cutover
     }
 
     [Fact]
@@ -86,6 +105,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60093", sql, StringComparison.Ordinal); // partial WIP/NG history blocks cutover
         Assert.Contains("60094", sql, StringComparison.Ordinal); // delivery lifecycle mismatch blocks cutover
         Assert.Contains("60095", sql, StringComparison.Ordinal); // legacy transform must really be BLOCK
+        Assert.Contains("PostedDeliveryPartialHuCount", sql, StringComparison.Ordinal);
     }
 
     [Fact]
