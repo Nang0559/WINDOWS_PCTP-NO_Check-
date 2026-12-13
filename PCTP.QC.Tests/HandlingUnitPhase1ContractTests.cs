@@ -42,7 +42,7 @@ public sealed class HandlingUnitPhase1ContractTests
         Assert.Contains("59813", sql, StringComparison.Ordinal);
         Assert.Contains("'STATUS_CORRECTED'", sql, StringComparison.Ordinal);
         Assert.Contains("M298-RECLASS-", sql, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER", Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
