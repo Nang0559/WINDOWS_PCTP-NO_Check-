@@ -125,6 +125,23 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 labelTemplateCode, labelTemplateVersion, copyCount, idempotencyKey);
         }
 
+        public static DataTable RequestLabelPrintForSubject(
+            string subjectType, long subjectId, string qrPayload, string printPurpose,
+            string reprintReason, string reprintNote, string previousLabelDisposition,
+            long? replacesLabelPrintId, string labelTemplateCode, string labelTemplateVersion,
+            int copyCount, string idempotencyKey)
+        {
+            return PCTP.Shared.Labels.HandlingUnitLabelService.RequestLabelPrintForSubject(
+                subjectType, subjectId, qrPayload, printPurpose, reprintReason, reprintNote,
+                previousLabelDisposition, replacesLabelPrintId, labelTemplateCode,
+                labelTemplateVersion, copyCount, idempotencyKey);
+        }
+
+        public static DataTable LabelPrintHistoryForSubject(string subjectType, long subjectId)
+        {
+            return PCTP.Shared.Labels.HandlingUnitLabelService.LabelPrintHistoryForSubject(subjectType, subjectId);
+        }
+
         public static DataTable CompleteLabelPrint(
             long labelPrintId, string printStatus, string printerName, string workstationName, string failureReason)
         {
