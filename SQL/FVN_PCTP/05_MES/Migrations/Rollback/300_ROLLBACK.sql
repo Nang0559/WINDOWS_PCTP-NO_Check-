@@ -11,6 +11,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NULL
 IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitPhase1Control WHERE PhaseStatus='ACTIVE')
     THROW 60098,N'Phase 1 đã ACTIVE; không rollback, chỉ được migration tiến về phía trước.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent WHERE IdempotencyKey LIKE N'M300-%')
+ OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE AddedBy IS NOT NULL)
  OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperation o
             CROSS JOIN MES.FVN_HandlingUnitPhase1Control c
             WHERE o.CreatedAtUtc>=c.UpdatedAtUtc)
