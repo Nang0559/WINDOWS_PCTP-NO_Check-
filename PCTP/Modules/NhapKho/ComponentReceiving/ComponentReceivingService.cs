@@ -1,4 +1,5 @@
 using System;
+using PCTP.Shared.Labels;
 using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.NhapKho.ComponentReceiving
@@ -33,6 +34,11 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             if (request.TargetSlotId <= 0) throw new ArgumentException("Slot đích không hợp lệ.");
             if (request.ReceivedBy.Length == 0) throw new ArgumentException("Chưa nhập người nhận.");
             if (request.IdempotencyKey.Length == 0) throw new ArgumentException("Thiếu khóa chống ghi nhận trùng.");
+
+            if (string.IsNullOrWhiteSpace(request.LabelTemplateCode))
+                request.LabelTemplateCode = "COMPONENT_CARTON";
+            if (string.IsNullOrWhiteSpace(request.LabelTemplateVersion))
+                request.LabelTemplateVersion = LabelLayoutStore.GetVersion(request.LabelTemplateCode);
 
             ComponentReceiptResult result = _repository.Post(request);
             if (result == null || result.ReceivedHandlingUnitId <= 0 || string.IsNullOrWhiteSpace(result.ReceivedHandlingUnitQr) || !string.Equals(result.ReceivedHandlingUnitLifecycleState, "IN_STOCK", StringComparison.OrdinalIgnoreCase))
