@@ -381,7 +381,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     SourceLotNo = string.Empty,
                     SourceQty = 0
                 });
-            new ReportPrintTool(BuildReport(site, lines, data)).ShowPreviewDialog();
+            PrintHandlingUnitLabels(site, qrs, data, "tách thùng thật");
             return lines.Count;
         }
 
@@ -400,8 +400,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     SourceLotNo = string.Empty,
                     SourceQty = 0
                 });
-            new ReportPrintTool(BuildReport(site, lines, data)).ShowPreviewDialog();
-            SetStatus("Đã dựng " + lines.Count + " tem thùng (" + what + ").", false);
+            PrintHandlingUnitLabels(site, qrs, data, what);
+            SetStatus("Đã xử lý " + lines.Count + " tem thùng (" + what + ").", false);
         }
 
         private void PrintReprint()
@@ -424,6 +424,113 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             XtraReport report = BuildReport(site, lines, data);
             new ReportPrintTool(report).ShowPreviewDialog();
             SetStatus("Đã dựng " + lines.Count + " tem (" + what + ").", false);
+        }
+
+        private static void PrintHandlingUnitLabels(string site, IList<string> qrs, DataTable data, string purposeText)
+        {
+            if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không có dữ liệu tem HU để in.");
+            if (!data.Columns.Contains("QrPayload")) throw new InvalidOperationException("Dataset tem HU thiếu cột QrPayload.");
+            bool ymvn = TachLotPrintService.IsYmvnPart(site, Convert.ToString(data.Rows[0]["ItemCode"]));
+            string templateCode = ymvn ? "GHEPLOT_YMVN" : "GHEPLOT";
+
+            var rows = new List<Tuple<string, long?>>();
+            bool hasPriorPrint = false;
+            foreach (DataRow row in data.Rows)
+            {
+                string qr = Convert.ToString(row["QrPayload"]);
+                if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Dataset có dòng thiếu QR HU.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                long? prior = null;
+                if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
+                    foreach (DataRow h in history.Rows)
+                        if (string.Equals(Convert.ToString(h["PrintStatus"]), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            prior = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            break;
+                        }
+                if (prior.HasValue) hasPriorPrint = true;
+                rows.Add(Tuple.Create(qr, prior));
+            }
+
+            string reason = null;
+            string disposition = null;
+            if (hasPriorPrint)
+            {
+                reason = XtraInputBox.Show(
+                    "Mã lý do cho các tem đã in: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "In lại tem thùng", "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reason)) return;
+                reason = reason.Trim().ToUpperInvariant();
+                if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reason))
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }.Contains(disposition))
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+            }
+
+            var printIds = new List<long>();
+            try
+            {
+                foreach (Tuple<string, long?> item in rows)
+                {
+                    bool reprint = item.Item2.HasValue;
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                        item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
+                        reprint ? disposition : null, item.Item2, templateCode,
+                        LabelLayoutStore.GetVersion(templateCode), 1,
+                        "FG-HU-LABEL-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được yêu cầu in cho QR " + item.Item1 + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                using (XtraReport report = BuildReport(site, BuildLines(data), data))
+                {
+                    bool printed = false;
+                    var tool = new ReportPrintTool(report);
+                    tool.PrintingSystem.EndPrint += (s, e) => printed = true;
+                    tool.ShowPreviewDialog();
+                    if (printed)
+                    {
+                        string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                        CompleteHuPrints(printIds, "PRINTED", printer, Environment.MachineName, null);
+                    }
+                    else
+                        CompleteHuPrints(printIds, "CANCELLED", null, Environment.MachineName, null);
+                }
+            }
+            catch (Exception ex)
+            {
+                try { CompleteHuPrints(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* giữ nguyên kết quả đã terminal hoặc yêu cầu REQUESTED để quản trị đối soát */ }
+                throw new InvalidOperationException("Không hoàn tất in tem HU (" + purposeText + "): " + ex.Message, ex);
+            }
+        }
+
+        private static List<TachLotLine> BuildLines(DataTable data)
+        {
+            var lines = new List<TachLotLine>();
+            int stt = 0;
+            foreach (DataRow row in data.Rows)
+                lines.Add(new TachLotLine
+                {
+                    Stt = ++stt,
+                    PartNo = Convert.ToString(row["ItemCode"]),
+                    LotFull = Convert.ToString(row["ItemLotCode"]),
+                    Qty = Convert.ToInt32(Convert.ToDecimal(row["Quantity9"])),
+                    SourceLotNo = string.Empty,
+                    SourceQty = 0
+                });
+            return lines;
+        }
+
+        private static void CompleteHuPrints(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
 
         /// <summary>Khách YMVN: mẫu GHEPLOT_YMVN, Gear điền vào cột Model (giống FormGhepLotThuCong); khách khác: mẫu GHEPLOT.</summary>
