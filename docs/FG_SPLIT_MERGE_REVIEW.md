@@ -1,6 +1,6 @@
 # Tách / ghép LOT thành phẩm khi giao hàng — rà soát kiến trúc
 
-Trạng thái: **đề xuất, chưa triển khai** (cần chốt 3 quyết định ở mục 5). Rà soát từ code ở commit `ea91b41`; không chạy SQL Server, không build.
+Trạng thái: **đã chốt 3 quyết định (mục 5), triển khai ở migration 290; chưa chạy SQL Server, chưa build**. Rà soát từ code ở commit `ea91b41`; không chạy SQL Server, không build.
 
 ## 1. Kết luận
 
@@ -38,8 +38,18 @@ Phần riêng của YMVN thật sự chỉ là: Gear ở ký tự thứ 13 của
 5. **Biến thể theo khách** chỉ nằm ở profile: mẫu tem, quy tắc Gear (chiều phân bổ), quy cách đóng gói riêng nếu có.
 6. **Migration 171 / 289** giữ vai trò đường in tem tương thích cho đến khi 2–3 xong; không mở rộng thêm.
 
-## 5. Cần chốt trước khi viết migration
+## 5. Quyết định đã chốt (triển khai ở migration 290)
 
-1. Khi giao thiếu một thùng, kho có **tách thùng thật** (tạo HU + QR mới, dán tem mới) hay chỉ in tem con tạm (như hiện nay)? Đề xuất: tách thật, vì quét giao đã dùng QR thùng.
-2. Thùng ghép nhiều LOT: một HU chứa nhiều LOT (`FVN_HandlingUnitContent` hỗ trợ) hay chỉ chứng từ ghép như linh kiện? Đề xuất: chứng từ ghép (không đổi HU nguồn).
-3. Pallet có tách / ghép không, hay chỉ ở mức thùng?
+1. **Giao thiếu một thùng => tách thùng thật** (tạo HU BOX mới + QR `FVN-HU:<uid>`, dán tem mới). Thùng gốc giữ phần 1; SL hiệu lực = `PackedQty - SPLIT_OUT - MERGE_OUT` (giống linh kiện, không sửa `PackedQty`). Sổ cái tồn không đổi.
+2. **Thùng ghép nhiều LOT => chứng từ ghép** `MES.FVN_FgLotCombine` / `FVN_FgLotCombineLine` (mẫu `FVN_ComponentLotCombine`, migration 233). Không có HU nhiều LOT vì `FVN_HandlingUnitContent` có `UQ ... OneLot` (một LOT / HU, cả linh kiện lẫn thành phẩm).
+3. **Chỉ mức thùng.** Pallet không tách / ghép.
+
+### Luồng tự động (phiên MES)
+- **KIỂM TRA GHÉP LOT** vẫn chỉ là danh sách dự kiến (dòng giao có > 1 LOT trong allocation).
+- **IN** gọi `usp_FVN_Delivery_RecordFgLotCombine`: thùng đã quét QR trong phiên vào chứng từ; phần quét QR kiểu cũ theo LOT lấy thùng FG tự do theo FIFO, thùng cuối không vừa thì tách thật. In lại cùng chuỗi LOT không tạo trùng; đổi chuỗi LOT thì chứng từ OPEN cũ tự VOID (SUPERSEDED).
+- Thùng nằm trong chứng từ OPEN bị giữ (không tách, không quét giao ở phiên khác). Khi allocation của dòng giao POSTED: chứng từ ISSUED, thùng SHIPPED.
+
+### Chưa làm
+- Nhãn ghép vẫn dùng QR chuỗi LOT cũ (`LOT:ITEM:DD/MM/YY:SL`); QR `FVNF|<id>` của chứng từ chưa in ra tem và quét giao chưa nhận `FVNF|`.
+- Chưa có màn hình hủy chứng từ ghép (có `usp_FVN_FgLotCombine_Void`), chưa có tách thủ công cho thùng nhiều thùng/lần.
+- Ghép thủ công `FormGhepLotThuCong` vẫn là đường tem 171 cho đến khi chuyển sang chứng từ.

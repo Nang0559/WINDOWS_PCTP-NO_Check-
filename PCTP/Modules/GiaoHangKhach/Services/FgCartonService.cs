@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.SqlClient;
+using System.Linq;
+using PCTP.ClassSQL;
+using PCTP.Domain.Entities;
+using PCTP.Infrastructure.Security;
+
+namespace PCTP.Modules.GiaoHangKhach.Services
+{
+    /// <summary>
+    /// Tách thùng thành phẩm THẬT (tạo HU + QR mới) và chứng từ ghép LOT khi giao hàng (migration 290).
+    /// Chỉ mức thùng; không tách / ghép pallet.
+    /// </summary>
+    public static class FgCartonService
+    {
+        public const string HandlingUnitQrPrefix = "FVN-HU:";
+
+        public static bool IsCartonQr(string raw)
+        {
+            return !string.IsNullOrWhiteSpace(raw) && raw.Trim().StartsWith(HandlingUnitQrPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Thông tin thùng (SL hiệu lực sau các lần tách, có tách được không). null nếu QR không phải thùng của Site.</summary>
+        public static DataRow GetCarton(string site, string qr)
+        {
+            DataTable t = Query("MES.usp_FVN_FgHU_Get", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@SiteCode", site);
+                cmd.Parameters.AddWithValue("@QrPayload", qr.Trim());
+            });
+            return t.Rows.Count == 0 ? null : t.Rows[0];
+        }
+
+        /// <summary>Phần 1 ở lại thùng gốc, các phần sau là HU mới. Trả về các thùng sau tách (Seq, QrPayload, Quantity...).</summary>
+        public static DataTable SplitCarton(string site, string sourceQr, IList<int> parts, string reason, string idempotencyKey)
+        {
+            if (parts == null || parts.Count < 2 || parts.Any(p => p <= 0))
+                throw new InvalidOperationException("Cần 2-3 phần có số lượng nguyên dương.");
+            return Query("MES.usp_FVN_FgHU_SplitMulti", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@SiteCode", site);
+                cmd.Parameters.AddWithValue("@SourceQrPayload", sourceQr.Trim());
+                cmd.Parameters.AddWithValue("@QuantityList", string.Join(";", parts.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                cmd.Parameters.AddWithValue("@Reason", reason);
+                cmd.Parameters.AddWithValue("@ActorCode", Actor());
+                cmd.Parameters.AddWithValue("@IdempotencyKey", idempotencyKey);
+            });
+        }
+
+        /// <summary>Dữ liệu in 11 cột (như GHEPLOT), QRCODE = QR thùng để quét giao theo thùng.</summary>
+        public static DataTable LabelData(string site, IEnumerable<string> qrs)
+        {
+            return Query("MES.usp_FVN_FgHU_LabelData", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@SiteCode", site);
+                cmd.Parameters.AddWithValue("@QrList", string.Join(";", qrs));
+            });
+        }
+
+        /// <summary>
+        /// Gọi khi bấm IN tem ghép ở phiếu giao (phiên MES): ghi chứng từ ghép và tách thùng thật nếu cần.
+        /// In lại không tạo trùng (cùng chuỗi LOT => trả chứng từ cũ).
+        /// </summary>
+        public static DataTable RecordLotCombine(Guid deliverySessionId, IEnumerable<GhepLotItem> selected)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("Thiếu phiên giao hàng.", "deliverySessionId");
+            string pairs = string.Join(";", (selected ?? Enumerable.Empty<GhepLotItem>())
+                .Where(r => r != null && !string.IsNullOrWhiteSpace(r.MaHang) && !string.IsNullOrWhiteSpace(r.Lot))
+                .Select(r => r.MaHang.Trim() + "|" + r.Lot.Trim()));
+            if (pairs.Length == 0) throw new InvalidOperationException("Chưa chọn dòng ghép LOT.");
+            return Query("MES.usp_FVN_Delivery_RecordFgLotCombine", cmd =>
+            {
+                cmd.Parameters.Add("@DeliverySessionId", SqlDbType.UniqueIdentifier).Value = deliverySessionId;
+                cmd.Parameters.AddWithValue("@Pairs", pairs);
+                cmd.Parameters.AddWithValue("@ActorCode", Actor());
+            });
+        }
+
+        private static DataTable Query(string procedure, Action<SqlCommand> bind)
+        {
+            var result = new DataTable();
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(procedure, cn) { CommandType = CommandType.StoredProcedure })
+            {
+                bind(cmd);
+                new SqlDataAdapter(cmd).Fill(result);
+            }
+            return result;
+        }
+
+        private static string Actor()
+        {
+            try
+            {
+                string actor = AuthorizationGuard.ActorCode;
+                return string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor;
+            }
+            catch { return Environment.UserName; }
+        }
+    }
+}

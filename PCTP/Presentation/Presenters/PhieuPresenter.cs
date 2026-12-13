@@ -447,6 +447,29 @@ namespace PCTP.Presentation.Presenters
                 if (machine.Length > 15) machine = machine.Substring(0, 15);
                 printKey = machine + "#" + session.DeliverySessionId.ToString("N");
             }
+            if (session != null)
+            {
+                // Bấm IN = ghi nhận thực tế: chứng từ ghép LOT FG + tách thùng thật khi một thùng không vừa số cần lấy.
+                // Danh sách "kiểm tra ghép LOT" chỉ là dự kiến; lỗi ở đây thì không in.
+                DataTable combine = null;
+                bool recorded = _c.RunWithLoadingSync(
+                    () => combine = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RecordLotCombine(session.DeliverySessionId, selectedRows),
+                    "Đang ghi nhận chứng từ ghép LOT / tách thùng...");
+                if (!recorded) return;
+                if (combine != null && combine.Rows.Count > 0)
+                {
+                    int splits = 0, exceed = 0;
+                    foreach (DataRow r in combine.Rows)
+                    {
+                        splits += Convert.ToInt32(r["SplitCount"]);
+                        if (Convert.ToInt32(r["ExceedsPackQty"]) == 1) exceed++;
+                    }
+                    if (splits > 0 || exceed > 0)
+                        _v.ShowInfo("Đã ghi nhận " + combine.Rows.Count + " chứng từ ghép LOT"
+                            + (splits > 0 ? "; đã tách thật " + splits + " thùng (kho dán tem thùng mới)." : ".")
+                            + (exceed > 0 ? "\nCảnh báo: " + exceed + " dòng có tổng SL vượt quy cách đóng gói (MinCloseQty)." : string.Empty));
+                }
+            }
             DataTable reportData = null;
             bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(selectedRows.Count > 0 ? selectedRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
             if (!ok) return;

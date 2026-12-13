@@ -27,6 +27,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             public TachLotSource Source;
             public int Part1, Part2, Part3;
+            /// <summary>QR thùng thành phẩm (FVN-HU:...). Khác null => TÁCH THÙNG THẬT (tạo HU + QR mới), không in tem con tạm.</summary>
+            public string HuQr;
+            public string SplitKey = Guid.NewGuid().ToString("N");
+            /// <summary>Các QR sau khi đã tách thật (thùng gốc + thùng mới); có giá trị thì chỉ in lại, không tách lần nữa.</summary>
+            public List<string> SplitQrs;
         }
 
         private readonly TextBox _scan = new TextBox { Dock = DockStyle.Fill, Font = new Font("Tahoma", 12F, FontStyle.Bold) };
@@ -136,6 +141,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (raw.Length == 0) return;
             try
             {
+                if (FgCartonService.IsCartonQr(raw)) { AddCartonSource(raw); return; }
                 TachLotQrInfo info = QRCodeParser.ParseTachLotQr(raw);
                 int qty;
                 if (!int.TryParse(info.SlTemFccRaw, NumberStyles.None, CultureInfo.InvariantCulture, out qty) || qty < 1 || qty > TachLotRules.MaxQty)
@@ -162,6 +168,42 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 MessageBox.Show(ex.Message, "QR tách LOT không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _scan.SelectAll();
             }
+            _scan.Focus();
+        }
+
+        /// <summary>Quét QR thùng FG: SL hiệu lực lấy từ DB (đã trừ các lần tách trước). Chỉ thùng tự do mới tách được.</summary>
+        private void AddCartonSource(string raw)
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            DataRow carton = FgCartonService.GetCarton(site, raw);
+            if (carton == null) throw new FormatException("QR thùng không có trong Site này.");
+            if (!Convert.ToBoolean(carton["IsFree"]))
+                throw new FormatException("Thùng không tách được: chưa SEALED, đã giao / bị claim, đang trong tem ghép chưa dùng hoặc chưa được kho nhận đủ.");
+            int qty = Convert.ToInt32(Convert.ToDecimal(carton["EffectiveQty"]));
+            if (qty < 2 || qty > TachLotRules.MaxQty)
+                throw new FormatException("SL thùng phải từ 2 đến " + TachLotRules.MaxQty + " mới tách được.");
+            foreach (ListViewItem existing in _list.Items)
+                if (string.Equals(((SourceRow)existing.Tag).HuQr, raw.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new FormatException("Thùng này đã có trong danh sách.");
+            string lot = Convert.ToString(carton["InternalLotNo"]);
+            var row = new SourceRow
+            {
+                HuQr = raw.Trim(),
+                Source = new TachLotSource
+                {
+                    LotBase = lot,
+                    ItemCode = Convert.ToString(carton["PartNo"]),
+                    NgaySx = lot.Length >= 6 ? lot.Substring(4, 2) + "/" + lot.Substring(2, 2) + "/" + lot.Substring(0, 2) : string.Empty,
+                    Qty = qty
+                }
+            };
+            var item = new ListViewItem((_list.Items.Count + 1).ToString(CultureInfo.InvariantCulture)) { Tag = row };
+            for (int i = 0; i < 7; i++) item.SubItems.Add(string.Empty);
+            _list.Items.Add(item);
+            RefreshRow(item);
+            item.Selected = true;
+            _scan.Clear();
+            SetStatus("Thùng " + lot + " — SL " + qty + ". Bấm IN TEM sẽ TÁCH THÙNG THẬT (tạo QR thùng mới) rồi in tem.", false);
             _scan.Focus();
         }
 
@@ -278,6 +320,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             foreach (ListViewItem item in _list.Items)
             {
                 SourceRow row = (SourceRow)item.Tag;
+                if (row.HuQr != null) continue;   // thùng thật xử lý ở PrintCartons
                 var parts = new List<int> { row.Part1, row.Part2 };
                 if (_three.Checked) parts.Add(row.Part3);
                 string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
@@ -286,13 +329,70 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                         + " Nhập SL tem con và bấm CẬP NHẬT SỐ LƯỢNG.");
                 foreach (TachLotLine l in TachLotRules.BuildSplit(lines.Count + 1, row.Source, parts)) lines.Add(l);
             }
-            Print(lines, "tách LOT");
+            PrintCartons();
+            if (lines.Count > 0) Print(lines, "tách LOT");
+        }
+
+        /// <summary>
+        /// Tách thùng thật: thùng gốc giữ phần 1, mỗi phần còn lại là HU mới có QR riêng; sau đó in tem của mọi thùng liên quan
+        /// với QR = QR thùng. Lỗi in sau khi đã tách: bấm IN TEM lần nữa chỉ in lại, không tách lần hai.
+        /// </summary>
+        private void PrintCartons()
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            var qrs = new List<string>();
+            foreach (ListViewItem item in _list.Items)
+            {
+                SourceRow row = (SourceRow)item.Tag;
+                if (row.HuQr == null) continue;
+                if (row.SplitQrs == null)
+                {
+                    var parts = new List<int> { row.Part1, row.Part2 };
+                    if (_three.Checked) parts.Add(row.Part3);
+                    string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
+                    if (error != null)
+                        throw new InvalidOperationException("Thùng dòng " + item.SubItems[0].Text + " (" + row.Source.LotBase + "): " + error
+                            + " Nhập SL tem con và bấm CẬP NHẬT SỐ LƯỢNG.");
+                    DataTable result = FgCartonService.SplitCarton(site, row.HuQr, parts,
+                        "Giao thiếu thùng: tách thùng khi giao hàng", row.SplitKey);
+                    row.SplitQrs = new List<string>();
+                    foreach (DataRow r in result.Rows) row.SplitQrs.Add(Convert.ToString(r["QrPayload"]));
+                }
+                qrs.AddRange(row.SplitQrs);
+            }
+            if (qrs.Count == 0) return;
+            PrintCartonLabels(site, qrs, "tách thùng thật");
+        }
+
+        private void PrintCartonLabels(string site, IList<string> qrs, string what)
+        {
+            DataTable data = FgCartonService.LabelData(site, qrs);
+            var lines = new List<TachLotLine>();
+            int stt = 0;
+            foreach (DataRow r in data.Rows)
+                lines.Add(new TachLotLine
+                {
+                    Stt = ++stt,
+                    PartNo = Convert.ToString(r["ItemCode"]),
+                    LotFull = Convert.ToString(r["ItemLotCode"]),
+                    Qty = Convert.ToInt32(Convert.ToDecimal(r["Quantity9"])),
+                    SourceLotNo = string.Empty,
+                    SourceQty = 0
+                });
+            new ReportPrintTool(BuildReport(site, lines, data)).ShowPreviewDialog();
+            SetStatus("Đã dựng " + lines.Count + " tem thùng (" + what + ").", false);
         }
 
         private void PrintReprint()
         {
             ListViewItem item = _list.SelectedItems.Count > 0 ? _list.SelectedItems[0] : (_list.Items.Count == 1 ? _list.Items[0] : null);
             if (item == null) throw new InvalidOperationException("Vui lòng quét và chọn một tem gốc trong danh sách để in lại.");
+            SourceRow picked = (SourceRow)item.Tag;
+            if (picked.HuQr != null)   // thùng thật: in lại tem với SL hiệu lực hiện tại, không đổi dữ liệu
+            {
+                PrintCartonLabels(AppSettingsSiteContext.Default.SiteCode, new List<string> { picked.HuQr }, "in lại tem thùng");
+                return;
+            }
             Print(TachLotRules.BuildReprint(1, ((SourceRow)item.Tag).Source), "in lại tem gốc");
         }
 
