@@ -63,9 +63,13 @@ SELECT N'OPERATION_POST_CONTRACT' AS CheckName,
 SELECT N'LEGACY_UNCLASSIFIED_COUNT' AS CheckName,COUNT_BIG(*) AS HuCount
 FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED';
 
-SELECT N'RECEIPT_LINES_WITHOUT_HU' AS CheckName,COUNT_BIG(*) AS ReceiptLineCount
-FROM MES.FVN_ComponentReceiptLine
-WHERE InventoryTransactionId IS NOT NULL AND ReceivedHandlingUnitId IS NULL;
+IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NOT NULL
+    EXEC sys.sp_executesql N'
+        SELECT N''RECEIPT_LINES_WITHOUT_HU'' AS CheckName,COUNT_BIG(*) AS ReceiptLineCount
+        FROM MES.FVN_ComponentReceiptLine
+        WHERE InventoryTransactionId IS NOT NULL AND ReceivedHandlingUnitId IS NULL;';
+ELSE
+    SELECT N'RECEIPT_LINES_WITHOUT_HU' AS CheckName,N'NOT_QUERYABLE' AS Result;
 
 SELECT N'ONE_LOT_PER_HU_VIOLATION' AS CheckName,COUNT_BIG(*) AS HuCount
 FROM
@@ -76,11 +80,16 @@ FROM
     HAVING COUNT(DISTINCT MaterialLotId)>1 OR COUNT(DISTINCT PartNo)>1
 ) x;
 
-SELECT N'RECEIPT_ALLOCATION_MISMATCH' AS CheckName,COUNT_BIG(*) AS MismatchCount
-FROM MES.FVN_ComponentReceiptLine r
-LEFT JOIN MES.FVN_ComponentReceiptHandlingUnitAllocation a
-  ON a.ComponentReceiptLineId=r.ComponentReceiptLineId
-WHERE r.ReceivedHandlingUnitId IS NOT NULL
-  AND (a.ComponentReceiptLineId IS NULL OR a.ReceivedHandlingUnitId<>r.ReceivedHandlingUnitId
-       OR ISNULL(a.LabelPrintId,0)<>ISNULL(r.ReceivedLabelPrintId,0));
+IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NOT NULL
+   AND OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NOT NULL
+    EXEC sys.sp_executesql N'
+        SELECT N''RECEIPT_ALLOCATION_MISMATCH'' AS CheckName,COUNT_BIG(*) AS MismatchCount
+        FROM MES.FVN_ComponentReceiptLine r
+        LEFT JOIN MES.FVN_ComponentReceiptHandlingUnitAllocation a
+          ON a.ComponentReceiptLineId=r.ComponentReceiptLineId
+        WHERE r.ReceivedHandlingUnitId IS NOT NULL
+          AND (a.ComponentReceiptLineId IS NULL OR a.ReceivedHandlingUnitId<>r.ReceivedHandlingUnitId
+               OR ISNULL(a.LabelPrintId,0)<>ISNULL(r.ReceivedLabelPrintId,0));';
+ELSE
+    SELECT N'RECEIPT_ALLOCATION_MISMATCH' AS CheckName,N'NOT_QUERYABLE' AS Result;
 GO
