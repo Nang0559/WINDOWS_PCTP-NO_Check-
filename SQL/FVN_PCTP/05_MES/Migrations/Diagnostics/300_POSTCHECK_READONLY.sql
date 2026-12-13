@@ -58,7 +58,7 @@ SELECT N'COMPONENT_LOT_PENDING_SOURCE_HU_MISMATCH' AS CheckName,cl.ComponentLotI
 FROM MES.FVN_ComponentLot cl
 LEFT JOIN MES.FVN_HandlingUnit h ON h.SiteCode=cl.SiteCode AND h.QrPayload=cl.QrPayload
 LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
-LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId AND c.MaterialLotId=cl.MaterialLotId
+LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId AND c.MaterialLotId=cl.MaterialLotId AND c.PartNo=cl.PartNo
 WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
   AND (h.HandlingUnitId IS NULL OR l.LifecycleState<>'AWAITING_RECEIPT'
        OR c.PackedQty<>cl.IssuedQty-cl.ReceivedQty);
@@ -91,8 +91,16 @@ SELECT N'LEGACY_EVIDENCE' AS CheckName,HandlingUnitId,SiteCode,ContainerCode,Han
        ContentQty,SuggestedState,EvidenceSource,Confidence
 FROM MES.vw_FVN_HandlingUnitLegacyEvidence ORDER BY HandlingUnitId;
 
-SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,COUNT_BIG(*) AS PartialCount
-FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty;
+SELECT N'COMPONENT_LOT_PARTIAL_RECEIPT' AS CheckName,cl.ComponentLotId,cl.SiteCode,cl.QrPayload,
+       cl.IssuedQty,cl.ReceivedQty,cl.IssuedQty-cl.ReceivedQty AS RemainingQty,
+       h.HandlingUnitId,l.LifecycleState,c.PackedQty AS SourceHuQty
+FROM MES.FVN_ComponentLot cl
+LEFT JOIN MES.FVN_HandlingUnit h ON h.SiteCode=cl.SiteCode AND h.QrPayload=cl.QrPayload
+LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+     AND c.MaterialLotId=cl.MaterialLotId AND c.PartNo=cl.PartNo
+WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
+ORDER BY cl.SiteCode,cl.ComponentLotId;
 SELECT N'COMPONENT_LOT_MULTIPLE_RECEIPT_LINES' AS CheckName,COUNT_BIG(*) AS LotCount
 FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q;
 SELECT N'PHASE1_READINESS' AS CheckName,* FROM MES.vw_FVN_HandlingUnitPhase1Readiness;
