@@ -266,15 +266,14 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                     qr, reprint ? "REPRINT" : "ORIGINAL", reason, disposition, replaces,
-                    "FG_HU_CARTON", "CODE-1", 1,
+                    "FG_HU_CARTON", LabelLayoutStore.GetVersion("FG_HU_CARTON"), 1,
                     "FG-HU-" + _activeHandlingUnitId.Value.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                 if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được mã yêu cầu in tem.");
                 printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture);
 
                 bool printed = false;
-                using (var report = new HandlingUnitLabelReport())
+                using (var report = LabelReportService.CreateReport("FG_HU_CARTON", table))
                 {
-                    report.DataSource = table;
                     var tool = new ReportPrintTool(report);
                     tool.PrintingSystem.EndPrint += (s, e) => printed = true;
                     tool.ShowPreviewDialog();
@@ -282,9 +281,21 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 if (printed)
                 {
-                    string printer = HandlingUnitLabelService.GetDefaultPrinterName();
-                    HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "PRINTED", printer, Environment.MachineName, null);
-                    _status.Text = reprint ? "Đã in lại tem, giữ nguyên QR/HU." : "Đã ghi nhận in tem HU.";
+                    bool confirmed = XtraMessageBox.Show(this,
+                        "Máy in đã in đủ tem và QR đọc được chưa? Chỉ chọn Có sau khi kiểm tra tem thực tế.",
+                        "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                    if (confirmed)
+                    {
+                        string printer = HandlingUnitLabelService.GetDefaultPrinterName();
+                        HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "PRINTED", printer, Environment.MachineName, null);
+                        _status.Text = reprint ? "Đã xác nhận in lại tem, giữ nguyên QR/HU." : "Đã xác nhận in tem HU.";
+                    }
+                    else
+                    {
+                        HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "FAILED", null, Environment.MachineName,
+                            "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                        _status.Text = "Đã ghi nhận in chưa đạt; có thể in lại cùng QR.";
+                    }
                 }
                 else
                 {
@@ -327,42 +338,5 @@ namespace PCTP.Modules.MesPlanning.UI
             XtraMessageBox.Show(ex.Message, "Đóng gói / QR thùng", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        /// <summary>Box label layout; internal so the LOT code rule screen previews the exact label that is printed.
-        /// DataSource columns: PartNo, ProductionLotCode, InternalLotNo, PackedQty, ContainerCode, QrPayload.</summary>
-        internal sealed class HandlingUnitLabelReport : XtraReport
-        {
-            public HandlingUnitLabelReport()
-            {
-                var detail = new DetailBand { HeightF = 430F };
-                Bands.Add(new TopMarginBand { HeightF = 10F });
-                Bands.Add(detail);
-                Bands.Add(new BottomMarginBand { HeightF = 10F });
-                PaperKind = DXPaperKind.A5;
-                Landscape = false;
-                Margins = new DXMargins(20F, 20F, 10F, 10F);
-                var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new DXFont("Arial", 16F, DXFontStyle.Bold), LocationFloat = new PointFloat(20, 10), SizeF = new SizeF(500, 35) };
-                detail.Controls.Add(title);
-                AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20, 55, 500, 35, 13, true);
-                AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20, 95, 500, 35, 13, true);
-                AddFieldLabel(detail, "LotNo nội bộ: ", "InternalLotNo", 20, 135, 500, 35, 11, true);
-                AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20, 175, 500, 35, 13, true);
-                AddFieldLabel(detail, "Container: ", "ContainerCode", 20, 215, 500, 30, 10, false);
-                var qr = new XRBarCode
-                {
-                    LocationFloat = new PointFloat(150, 260), SizeF = new SizeF(220, 150),
-                    AutoModule = true, ShowText = false,
-                    Symbology = new QRCodeGenerator { CompactionMode = QRCodeCompactionMode.Byte, ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M }
-                };
-                qr.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "[QrPayload]"));
-                detail.Controls.Add(qr);
-            }
-
-            private static void AddFieldLabel(DetailBand band, string prefix, string column, float x, float y, float w, float h, float size, bool bold)
-            {
-                var label = new XRLabel { LocationFloat = new PointFloat(x, y), SizeF = new SizeF(w, h), Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular), Multiline = true };
-                label.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
-                band.Controls.Add(label);
-            }
-        }
     }
 }
