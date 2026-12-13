@@ -107,6 +107,10 @@ BEGIN TRY
         SET NOCOUNT ON;
         IF EXISTS(SELECT 1 FROM deleted WHERE OperationStatus IN(''POSTED'',''CANCELLED''))
             THROW 59721,N''Chứng từ đã POSTED/CANCELLED là bất biến.'',1;
+        IF EXISTS(SELECT 1 FROM inserted i JOIN deleted d ON d.OperationId=i.OperationId
+                  WHERE d.OperationStatus=''DRAFT'' AND i.OperationStatus=''POSTED''
+                    AND i.OperationType NOT IN(''SPLIT'',''MERGE''))
+            THROW 59752,N''Loại chứng từ này chưa có nghiệp vụ ghi sổ; không được POSTED.'',1;
         DECLARE @p TABLE(OperationId bigint PRIMARY KEY,OperationType varchar(12));
         INSERT @p SELECT i.OperationId,i.OperationType FROM inserted i JOIN deleted d ON d.OperationId=i.OperationId
                   WHERE d.OperationStatus=''DRAFT'' AND i.OperationStatus=''POSTED'' AND i.OperationType IN(''SPLIT'',''MERGE'');
@@ -238,6 +242,10 @@ BEGIN
     IF @type IS NULL THROW 59750,N'Không tìm thấy chứng từ HU.',1;
     IF @status='POSTED' BEGIN COMMIT; RETURN; END;
     IF @status<>'DRAFT' THROW 59751,N'Chỉ ghi sổ chứng từ DRAFT.',1;
+    IF @type NOT IN('SPLIT','MERGE')
+        THROW 59752,N'Loại chứng từ này chưa có nghiệp vụ ghi sổ; không được POSTED.',1;
+    IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
+        THROW 59753,N'ActorCode là bắt buộc khi ghi sổ chứng từ HU.',1;
     UPDATE MES.FVN_HandlingUnitOperation SET OperationStatus='POSTED',PostedBy=@ActorCode,PostedAtUtc=SYSUTCDATETIME() WHERE OperationId=@OperationId;
     IF @type IN('SPLIT','MERGE')
     BEGIN
