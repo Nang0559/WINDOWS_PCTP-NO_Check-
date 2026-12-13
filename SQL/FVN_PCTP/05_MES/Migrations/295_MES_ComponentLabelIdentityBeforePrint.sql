@@ -45,20 +45,22 @@ BEGIN
 
     DECLARE @HuId bigint,@Site nvarchar(30),@LotId bigint,@LotNo nvarchar(120),@TemNo int,
             @LotSite nvarchar(30),@LotStatus varchar(20),@Code nvarchar(80),@Lock int;
+    SELECT @LotId=c.ComponentLotId,@LotNo=c.LotNo,@TemNo=c.TemNo,
+           @LotSite=c.SiteCode,@LotStatus=c.Status
+      FROM MES.FVN_ComponentLot c
+     WHERE c.QrPayload=@QrPayload;
+
     SELECT @HuId=HandlingUnitId,@Site=SiteCode
       FROM MES.FVN_HandlingUnit
      WHERE QrPayload=@QrPayload;
 
     IF @HuId IS NOT NULL
     BEGIN
+        IF @LotId IS NOT NULL AND @Site<>@LotSite
+            THROW 59515,N'QR đã ánh xạ sang HU ở Site khác với ComponentLot.',1;
         SELECT @HuId HandlingUnitId,@Site SiteCode,@QrPayload QrPayload;
         RETURN;
     END;
-
-    SELECT @LotId=c.ComponentLotId,@LotNo=c.LotNo,@TemNo=c.TemNo,
-           @LotSite=c.SiteCode,@LotStatus=c.Status
-      FROM MES.FVN_ComponentLot c
-     WHERE c.QrPayload=@QrPayload;
 
     IF @LotId IS NULL
         THROW 59511,N'QR chưa được đăng ký thành HU. Không tự tạo danh tính mới khi in tem.',1;
