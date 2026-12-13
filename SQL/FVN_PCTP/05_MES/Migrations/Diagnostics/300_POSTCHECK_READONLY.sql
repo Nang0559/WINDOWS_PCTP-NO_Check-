@@ -64,10 +64,17 @@ WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
        OR c.PackedQty<>cl.IssuedQty-cl.ReceivedQty);
 
 SELECT N'COMPONENT_RECEIPT_PARTIAL_PRINT_UNRESOLVED' AS CheckName,a.ComponentReceiptLineId,a.ReceivedHandlingUnitId,
-       a.LabelPrintId,p.PrintStatus
+       a.LabelPrintId,latest.PrintStatus AS LatestSuccessfulPrintStatus
 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
-WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED');
+OUTER APPLY
+(
+    SELECT TOP(1) p.PrintStatus
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=a.ReceivedHandlingUnitId
+      AND p.PrintStatus='PRINTED'
+    ORDER BY p.LabelPrintId DESC
+) latest
+WHERE a.SplitMode='PARTIAL' AND latest.PrintStatus IS NULL;
 SELECT N'FG_POSTED_RECEIPT_QTY_MISMATCH' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
 FROM MES.FVN_ProductionOutputReceipt r
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
