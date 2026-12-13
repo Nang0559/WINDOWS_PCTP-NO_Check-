@@ -158,6 +158,55 @@ END;
   THROW;
  END CATCH;
 END;');
+    EXEC(N'ALTER PROCEDURE MES.usp_FVN_HandlingUnit_Transition
+    @HandlingUnitId bigint,@ToState varchar(24),@EventType varchar(32),@IdempotencyKey nvarchar(180),@ActorCode nvarchar(128),
+    @OperationId bigint=NULL,@OperationLineId bigint=NULL,@SourceDocumentType nvarchar(60)=NULL,@SourceDocumentId bigint=NULL
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'''') IS NULL OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
+        THROW 59740,N''IdempotencyKey và ActorCode là bắt buộc.'',1;
+    DECLARE @own bit=CASE WHEN @@TRANCOUNT=0 THEN 1 ELSE 0 END;
+    IF @own=1 BEGIN TRAN;
+    BEGIN TRY
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE HandlingUnitId=@HandlingUnitId) THROW 59741,N''Không tìm thấy HU.'',1;
+        DECLARE @ev bigint,@evHu bigint,@evTo varchar(24),@evType varchar(32);
+        SELECT @ev=LifecycleEventId,@evHu=HandlingUnitId,@evTo=ToState,@evType=EventType
+        FROM MES.FVN_HandlingUnitLifecycleEvent WITH(UPDLOCK,HOLDLOCK) WHERE IdempotencyKey=@IdempotencyKey;
+        IF @ev IS NOT NULL
+        BEGIN
+            IF @evHu<>@HandlingUnitId OR @evTo<>@ToState OR @evType<>@EventType
+                THROW 59742,N''IdempotencyKey đã dùng cho thao tác khác.'',1;
+        END
+        ELSE
+        BEGIN
+            DECLARE @from varchar(24)=(SELECT LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@HandlingUnitId);
+            IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
+                          WHERE FromState=ISNULL(@from,''NONE'') AND ToState=@ToState AND EventType=@EventType)
+                THROW 59743,N''Chuyển trạng thái HU không hợp lệ theo ma trận vòng đời.'',1;
+            DECLARE @before decimal(19,6)=(SELECT SUM(PackedQty) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HandlingUnitId);
+            DECLARE @after decimal(19,6)=CASE WHEN @ToState IN(''RETIRED'',''CONSUMED'',''SHIPPED'',''VOID'') THEN 0 ELSE @before END;
+            EXEC sys.sp_set_session_context @key=N''FVN_HU_TRANSITION'',@value=1;
+            IF @from IS NULL
+                INSERT MES.FVN_HandlingUnitLifecycle(HandlingUnitId,LifecycleState,StateChangedAtUtc,StateChangedBy)
+                VALUES(@HandlingUnitId,@ToState,SYSUTCDATETIME(),@ActorCode);
+            ELSE
+                UPDATE MES.FVN_HandlingUnitLifecycle SET LifecycleState=@ToState,StateChangedAtUtc=SYSUTCDATETIME(),StateChangedBy=@ActorCode
+                WHERE HandlingUnitId=@HandlingUnitId;
+            EXEC sys.sp_set_session_context @key=N''FVN_HU_TRANSITION'',@value=0;
+            INSERT MES.FVN_HandlingUnitLifecycleEvent(HandlingUnitId,EventType,FromState,ToState,QuantityBefore,QuantityAfter,
+                OperationId,OperationLineId,SourceDocumentType,SourceDocumentId,IdempotencyKey,ActorCode)
+            VALUES(@HandlingUnitId,@EventType,@from,@ToState,@before,@after,@OperationId,@OperationLineId,@SourceDocumentType,@SourceDocumentId,@IdempotencyKey,@ActorCode);
+        END;
+        IF @own=1 COMMIT;
+        SELECT HandlingUnitId,LifecycleState,StateChangedAtUtc FROM MES.FVN_HandlingUnitLifecycle WHERE HandlingUnitId=@HandlingUnitId;
+    END TRY
+    BEGIN CATCH
+        EXEC sys.sp_set_session_context @key=N''FVN_HU_TRANSITION'',@value=0;
+        IF @own=1 AND XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;');
     EXEC(N'ALTER PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit
     @ComponentLotId bigint,@Quantity decimal(19,6),@Actor nvarchar(100)
 AS
