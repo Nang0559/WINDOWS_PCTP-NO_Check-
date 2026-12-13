@@ -21,7 +21,7 @@ namespace PCTP.Shared.Labels
 
         public FormHandlingUnitLabelHistory()
         {
-            Text = "Lịch sử in / in lại tem HU";
+            Text = "Lịch sử in / in lại tem";
             StartPosition = FormStartPosition.CenterParent;
             Width = 1120;
             Height = 640;
@@ -46,7 +46,7 @@ namespace PCTP.Shared.Labels
 
             _status.Dock = DockStyle.Bottom;
             _status.Padding = new Padding(8);
-            _status.Text = "Nhập QR hiện có để xem lịch sử. Màn hình này chỉ đọc.";
+            _status.Text = "Nhập QR hiện có để xem lịch sử in chung. Màn hình này chỉ đọc.";
 
             Controls.Add(_grid);
             Controls.Add(searchBar);
@@ -69,10 +69,13 @@ namespace PCTP.Shared.Labels
             {
                 string qr = (_qr.Text ?? string.Empty).Trim();
                 if (qr.Length == 0) throw new InvalidOperationException("Hãy quét hoặc nhập QR tem HU.");
-                if (qr.Length > 120) throw new InvalidOperationException("QR vượt quá 120 ký tự.");
-                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                if (qr.Length > 500) throw new InvalidOperationException("QR vượt quá 500 ký tự.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistoryByQr(qr);
                 _grid.DataSource = history;
                 Caption("LabelPrintId", "Mã lượt in");
+                Caption("LabelSubjectType", "Loại định danh");
+                Caption("LabelSubjectId", "Mã định danh");
+                Caption("ReprintNote", "Ghi chú lý do");
                 Caption("PrintPurpose", "Loại in");
                 Caption("ReprintReason", "Lý do in lại");
                 Caption("PreviousLabelDisposition", "Xử lý tem cũ");
@@ -86,12 +89,12 @@ namespace PCTP.Shared.Labels
                 Caption("PrinterName", "Máy in");
                 Caption("WorkstationName", "Máy trạm");
                 Caption("FailureReason", "Nguyên nhân lỗi");
-                foreach (string hidden in new[] { "PrintBatchUid", "HandlingUnitId", "QrPayloadSnapshot", "ReplacesLabelPrintId", "IdempotencyKey" })
+                foreach (string hidden in new[] { "PrintBatchUid", "HandlingUnitId", "QrPayloadSnapshot", "ReplacesLabelPrintId", "IdempotencyKey", "LegacySourceType", "LegacySourceId" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _view.BestFitColumns();
                 _status.Text = history.Rows.Count == 0
-                    ? "QR chưa có lịch sử in trong hệ thống. Kiểm tra QR hoặc luồng nghiệp vụ đã đăng ký HU."
-                    : "Tìm thấy " + history.Rows.Count + " lượt in. Nếu cần in lại, mở đúng luồng nghiệp vụ của HU để giữ nguyên mẫu và dữ liệu nguồn.";
+                    ? "QR chưa có lịch sử in trong hệ thống. Kiểm tra QR hoặc loại tem."
+                    : "Tìm thấy " + history.Rows.Count + " lượt in. Nếu cần in lại, mở đúng luồng nghiệp vụ sở hữu tem để giữ nguyên mẫu và dữ liệu nguồn.";
             }
             catch (Exception ex)
             {
