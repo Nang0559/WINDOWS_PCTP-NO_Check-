@@ -77,6 +77,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60092", sql, StringComparison.Ordinal); // FG quantity mismatch blocks cutover
         Assert.Contains("60093", sql, StringComparison.Ordinal); // partial WIP/NG history blocks cutover
         Assert.Contains("60094", sql, StringComparison.Ordinal); // delivery lifecycle mismatch blocks cutover
+        Assert.Contains("60095", sql, StringComparison.Ordinal); // legacy transform must really be BLOCK
     }
 
     [Fact]
