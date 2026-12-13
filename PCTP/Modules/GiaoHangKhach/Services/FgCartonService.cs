@@ -125,6 +125,17 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 labelTemplateCode, labelTemplateVersion, copyCount, idempotencyKey);
         }
 
+        public static void SetLotCombinePrintQr(long combineId, string existingQrPayload)
+        {
+            if (combineId <= 0) throw new ArgumentOutOfRangeException("combineId");
+            if (string.IsNullOrWhiteSpace(existingQrPayload)) throw new ArgumentException("Thiếu QR tem ghép FG.", "existingQrPayload");
+            Query("MES.usp_FVN_FgLotCombine_SetPrintQr", cmd =>
+            {
+                cmd.Parameters.Add("@FgLotCombineId", SqlDbType.BigInt).Value = combineId;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = existingQrPayload.Trim();
+            });
+        }
+
         public static DataTable RequestLabelPrintForSubject(
             string subjectType, long subjectId, string qrPayload, string printPurpose,
             string reprintReason, string reprintNote, string previousLabelDisposition,
