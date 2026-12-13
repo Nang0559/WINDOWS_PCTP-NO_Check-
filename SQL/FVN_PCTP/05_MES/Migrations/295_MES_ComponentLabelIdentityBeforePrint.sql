@@ -214,7 +214,7 @@ BEGIN
                (
                    SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
                    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=p.HandlingUnitId
-                    WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus IN('REQUESTED','PRINTED')
+                    WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus IN('REQUESTED','PRINTED','FAILED')
                ) THEN 1 ELSE 0 END AS IsPrinted,
                (SELECT MIN(z.PrintedAtUtc) FROM
                     (SELECT p.PrintedAtUtc
