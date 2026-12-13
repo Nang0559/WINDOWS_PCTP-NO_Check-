@@ -161,6 +161,39 @@ BEGIN TRY
       AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
                      WHERE p.IdempotencyKey=N'M296-COMP-LOT-'+CONVERT(nvarchar(30),old.LabelHistoryId));
 
+    /* PackageStatus=PRINTED is the pre-296 operator-confirmed print evidence for FG output cartons and pallet vouchers. */
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (HandlingUnitId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT hu.HandlingUnitId,'LEGACY',NULL,N'Legacy FG output package status=PRINTED',NULL,
+           hu.QrPayload,N'LEGACY_FG_OUTPUT_CARTON',N'LEGACY',1,'PRINTED',
+           COALESCE(NULLIF(v.CreatedBy,N''),N'LEGACY-UNKNOWN'),v.CreatedAtUtc,v.CreatedAtUtc,
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'M296-FG-CARTON-'+CONVERT(nvarchar(30),ct.CartonId)
+    FROM MES.FVN_ProductionOutputPalletVoucher v
+    JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
+    JOIN MES.FVN_ProductionOutputCarton ct ON ct.PalletId=p.PalletId
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
+    WHERE v.PackageStatus='PRINTED'
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-FG-CARTON-'+CONVERT(nvarchar(30),ct.CartonId));
+
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT 'FG_OUTPUT_PALLET',p.PalletId,'LEGACY',NULL,N'Legacy FG output package status=PRINTED',NULL,
+           p.QrPayload,N'LEGACY_FG_OUTPUT_PALLET',N'LEGACY',1,'PRINTED',
+           COALESCE(NULLIF(v.CreatedBy,N''),N'LEGACY-UNKNOWN'),v.CreatedAtUtc,v.CreatedAtUtc,
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'M296-FG-PALLET-'+CONVERT(nvarchar(30),p.PalletId)
+    FROM MES.FVN_ProductionOutputPalletVoucher v
+    JOIN MES.FVN_ProductionOutputPallet p ON p.VoucherId=v.VoucherId
+    WHERE v.PackageStatus='PRINTED'
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-FG-PALLET-'+CONVERT(nvarchar(30),p.PalletId));
+
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
          QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
