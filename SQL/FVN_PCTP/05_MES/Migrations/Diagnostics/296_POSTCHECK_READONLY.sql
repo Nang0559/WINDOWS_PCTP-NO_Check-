@@ -58,18 +58,32 @@ WHERE i.object_id=OBJECT_ID(N'MES.FVN_FgLotCombine')
   AND i.name=N'UX_FVN_FgLotCombine_PrintQrPayloadHash';
 
 SELECT
-    SUM(CASE WHEN PreviousLabelDisposition='LEGACY_UNKNOWN' AND LegacySourceType IS NULL THEN 1 ELSE 0 END) AS InvalidLegacyUnknownDispositionRows,
-    SUM(CASE WHEN PrintPurpose='REPRINT' AND ReplacesLabelPrintId IS NULL
-                  AND EXISTS
-                  (
-                      SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint prior
-                      WHERE prior.LabelSubjectType=MES.FVN_HandlingUnitLabelPrint.LabelSubjectType
-                        AND prior.LabelSubjectId=MES.FVN_HandlingUnitLabelPrint.LabelSubjectId
-                        AND prior.QrPayloadSnapshot=MES.FVN_HandlingUnitLabelPrint.QrPayloadSnapshot
-                        AND prior.PrintStatus='PRINTED'
-                  )
-             THEN 1 ELSE 0 END) AS ReprintsMissingPriorPrintLink
-FROM MES.FVN_HandlingUnitLabelPrint;
+    SUM(x.InvalidLegacyUnknownDisposition) AS InvalidLegacyUnknownDispositionRows,
+    SUM(x.ReprintMissingPriorPrintLink) AS ReprintsMissingPriorPrintLink
+FROM
+(
+    SELECT
+        CASE
+            WHEN p.PreviousLabelDisposition='LEGACY_UNKNOWN'
+             AND p.LegacySourceType IS NULL THEN CONVERT(bigint,1)
+            ELSE CONVERT(bigint,0)
+        END AS InvalidLegacyUnknownDisposition,
+        CASE
+            WHEN p.PrintPurpose='REPRINT'
+             AND p.ReplacesLabelPrintId IS NULL
+             AND EXISTS
+             (
+                 SELECT 1
+                 FROM MES.FVN_HandlingUnitLabelPrint prior
+                 WHERE prior.LabelSubjectType=p.LabelSubjectType
+                   AND prior.LabelSubjectId=p.LabelSubjectId
+                   AND prior.QrPayloadSnapshot=p.QrPayloadSnapshot
+                   AND prior.PrintStatus='PRINTED'
+             ) THEN CONVERT(bigint,1)
+            ELSE CONVERT(bigint,0)
+        END AS ReprintMissingPriorPrintLink
+    FROM MES.FVN_HandlingUnitLabelPrint p
+) x;
 
 SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
