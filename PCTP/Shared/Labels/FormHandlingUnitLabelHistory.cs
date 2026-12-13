@@ -89,7 +89,8 @@ namespace PCTP.Shared.Labels
                 Caption("PrinterName", "Máy in");
                 Caption("WorkstationName", "Máy trạm");
                 Caption("FailureReason", "Nguyên nhân lỗi");
-                foreach (string hidden in new[] { "PrintBatchUid", "HandlingUnitId", "QrPayloadSnapshot", "ReplacesLabelPrintId", "IdempotencyKey", "LegacySourceType", "LegacySourceId" })
+                Caption("LegacySourceType", "Nguồn lịch sử cũ (nếu có)");
+                foreach (string hidden in new[] { "PrintBatchUid", "HandlingUnitId", "QrPayloadSnapshot", "ReplacesLabelPrintId", "IdempotencyKey", "LegacySourceId" })
                     if (_view.Columns[hidden] != null) _view.Columns[hidden].Visible = false;
                 _view.BestFitColumns();
                 _status.Text = history.Rows.Count == 0
