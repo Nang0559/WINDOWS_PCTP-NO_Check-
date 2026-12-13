@@ -73,6 +73,11 @@ SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine c
       WHERE c.PrintCount>0) AS LegacyPrintedFgCombines;
 
+SELECT
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status<>'VOID') AS ExistingComponentLotCombineLabels,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status<>'VOID') AS ExistingFgLotCombineLabels,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPalletVoucher WHERE PackageStatus='PRINTED') AS PrintedFgOutputPackages;
+
 SELECT SubjectType,SubjectRows
 FROM
 (
@@ -88,7 +93,8 @@ SELECT
     SUM(CASE WHEN PrintStatus='REQUESTED' THEN 1 ELSE 0 END) AS PendingRequests,
     SUM(CASE WHEN PrintStatus='PRINTED' THEN 1 ELSE 0 END) AS PrintedRows,
     SUM(CASE WHEN PrintStatus='FAILED' THEN 1 ELSE 0 END) AS FailedRows,
-    SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows
+    SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows,
+    SUM(CASE WHEN PrintStatus='LEGACY_UNK' THEN 1 ELSE 0 END) AS LegacyUnknownRows
 FROM MES.FVN_HandlingUnitLabelPrint;
 
 SELECT
