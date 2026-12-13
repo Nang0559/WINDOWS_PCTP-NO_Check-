@@ -1,0 +1,629 @@
+/*
+ Migration 300: Phase 1 operational closure for Handling Units.
+ - Preserve one PartNo + one MaterialLot per HU until every legacy reader is upgraded.
+ - Add idempotent SPLIT/MERGE draft, line, output-HU issuance and cancel APIs.
+ - Keep generated HU QR immutable; cancelled draft outputs become VOID and QR is never reused.
+ - Bind posted component receipt / issue / consumption / delivery events to HU lifecycle.
+ - Enforce whole-HU issue and whole-HU consumption: split first for partial quantities.
+ - Add Site+PartNo+MaterialLot reconciliation and an explicit Phase 1 activation gate.
+ SQL Server 2016 compatible. No CREATE OR ALTER.
+ Apply after 297, 298 and 299. No inventory balance is written by this migration.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+IF DB_NAME()<>N'FVN_PCTP' THROW 60000,N'Migration 300 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='297')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='298')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='299')
+ THROW 60001,N'Cần áp dụng 297, 298 và 299 trước migration 300.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
+ THROW 60002,N'Migration 300 đã được ghi nhận; không chạy lại.',1;
+IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition',N'P') IS NULL
+ THROW 60003,N'Thiếu bảng/procedure nền cho lifecycle receipt, issue, delivery hoặc inventory.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1)
+ THROW 60004,N'Có HU nhiều LOT; phải xử lý dữ liệu trước khi khóa quy tắc một LOT/HU Giai đoạn 1.',1;
+GO
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    /* Explicit cancellation audit fields; existing rows remain valid. */
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelledBy') IS NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelledBy nvarchar(128) NULL;
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelledAtUtc') IS NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelledAtUtc datetime2(3) NULL;
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelReason') IS NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelReason nvarchar(400) NULL;
+
+    /* Receipt may add quantity to the same component tem/HU; retain a same-state audit event. */
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
+                  WHERE FromState='IN_STOCK' AND ToState='IN_STOCK' AND EventType='RECEIVED_INTO_STOCK')
+        INSERT MES.FVN_HandlingUnitLifecycleTransition(FromState,ToState,EventType)
+        VALUES('IN_STOCK','IN_STOCK','RECEIVED_INTO_STOCK');
+
+    CREATE TABLE MES.FVN_HandlingUnitPhase1Control
+    (
+        ControlId tinyint NOT NULL CONSTRAINT PK_FVN_HUPhase1Control PRIMARY KEY,
+        PhaseStatus varchar(16) NOT NULL,
+        CutoverAtUtc datetime2(3) NULL,
+        CutoverBy nvarchar(128) NULL,
+        Notes nvarchar(400) NULL,
+        UpdatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_HUPhase1Control_At DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT CK_FVN_HUPhase1Control_Singleton CHECK(ControlId=1),
+        CONSTRAINT CK_FVN_HUPhase1Control_Status CHECK(PhaseStatus IN('PREPARING','ACTIVE'))
+    );
+    INSERT MES.FVN_HandlingUnitPhase1Control(ControlId,PhaseStatus,Notes)
+    VALUES(1,'PREPARING',N'Chưa kích hoạt cutover; chỉ kích hoạt sau khi diagnostics và nghiệp vụ được xác nhận.');
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_Create AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_Create
+    @SiteCode nvarchar(30),
+    @OperationType varchar(12),
+    @Reason nvarchar(400),
+    @IdempotencyKey nvarchar(180),
+    @ActorCode nvarchar(128),
+    @OperationId bigint OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
+    SET @OperationType=UPPER(NULLIF(LTRIM(RTRIM(@OperationType)),N''));
+    SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    IF @SiteCode IS NULL OR @OperationType NOT IN('SPLIT','MERGE') OR @IdempotencyKey IS NULL OR @ActorCode IS NULL
+        THROW 60010,N'Site, SPLIT/MERGE, IdempotencyKey và ActorCode là bắt buộc.',1;
+    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
+        THROW 60011,N'Site không tồn tại hoặc đã ngừng hoạt động.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        SELECT @OperationId=OperationId
+        FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK)
+        WHERE IdempotencyKey=@IdempotencyKey;
+        IF @OperationId IS NOT NULL
+        BEGIN
+            IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperation
+                          WHERE OperationId=@OperationId AND SiteCode=@SiteCode AND OperationType=@OperationType
+                            AND ISNULL(Reason,N'')=ISNULL(@Reason,N'') AND CreatedBy=@ActorCode)
+                THROW 60012,N'IdempotencyKey đã được dùng cho chứng từ HU khác.',1;
+            COMMIT;
+            SELECT OperationId,OperationUid,SiteCode,OperationType,OperationStatus,Reason,CreatedBy,CreatedAtUtc
+            FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
+            RETURN;
+        END;
+        INSERT MES.FVN_HandlingUnitOperation
+            (SiteCode,OperationType,OperationStatus,Reason,IdempotencyKey,CreatedBy)
+        VALUES(@SiteCode,@OperationType,'DRAFT',@Reason,@IdempotencyKey,@ActorCode);
+        SET @OperationId=CONVERT(bigint,SCOPE_IDENTITY());
+        COMMIT;
+        SELECT OperationId,OperationUid,SiteCode,OperationType,OperationStatus,Reason,CreatedBy,CreatedAtUtc
+        FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_AddLine AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_AddLine
+    @OperationId bigint,@LineNo int,@LineRole varchar(8),@HandlingUnitId bigint,
+    @MaterialLotId bigint,@PartNo nvarchar(100),@Quantity decimal(19,6),@ActorCode nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @LineRole=UPPER(NULLIF(LTRIM(RTRIM(@LineRole)),N''));
+    SET @PartNo=NULLIF(LTRIM(RTRIM(@PartNo)),N'');
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    IF @OperationId<=0 OR @LineNo<=0 OR @LineRole NOT IN('SOURCE','OUTPUT')
+       OR @HandlingUnitId<=0 OR @MaterialLotId<=0 OR @PartNo IS NULL OR @Quantity<=0 OR @ActorCode IS NULL
+        THROW 60020,N'Thông tin dòng chứng từ HU không hợp lệ.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @Site nvarchar(30),@Status varchar(12),@HuSite nvarchar(30),@HuStatus varchar(16),
+                @HuPart nvarchar(100),@HuLot bigint,@HuQty decimal(19,6),@Life varchar(24),@LotSite nvarchar(30),@LotPart nvarchar(100);
+        SELECT @Site=SiteCode,@Status=OperationStatus
+        FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
+        IF @Site IS NULL THROW 60021,N'Không tìm thấy chứng từ HU.',1;
+        IF @Status<>'DRAFT' THROW 60022,N'Chỉ được thêm dòng khi chứng từ còn DRAFT.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
+                  WHERE OperationId=@OperationId AND LineNo=@LineNo)
+        BEGIN
+            IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
+                          WHERE OperationId=@OperationId AND LineNo=@LineNo AND LineRole=@LineRole
+                            AND HandlingUnitId=@HandlingUnitId AND MaterialLotId=@MaterialLotId
+                            AND PartNo=@PartNo AND Quantity=@Quantity)
+                THROW 60023,N'LineNo đã được dùng cho dữ liệu khác.',1;
+            COMMIT;
+            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+            RETURN;
+        END;
+        SELECT @HuSite=h.SiteCode,@HuStatus=h.HandlingUnitStatus,@HuPart=c.PartNo,
+               @HuLot=c.MaterialLotId,@HuQty=c.PackedQty,@Life=l.LifecycleState
+        FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+        LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+        WHERE h.HandlingUnitId=@HandlingUnitId;
+        SELECT @LotSite=SiteCode,@LotPart=PartNo FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId;
+        IF @HuSite<>@Site OR @LotSite<>@Site OR @HuPart<>@PartNo OR @LotPart<>@PartNo OR @HuLot<>@MaterialLotId OR @HuQty<>@Quantity
+            THROW 60024,N'Dòng phải khớp Site, PartNo, MaterialLot và toàn bộ số lượng của đúng một HU.',1;
+        IF @HuStatus<>'SEALED'
+            THROW 60025,N'HU nguồn/đầu ra phải SEALED trước khi đưa vào chứng từ.',1;
+        IF @LineRole='SOURCE' AND ISNULL(@Life,'')<>'IN_STOCK'
+            THROW 60026,N'HU nguồn phải ở lifecycle IN_STOCK; phải nhập kho trước khi tách/gộp.',1;
+        IF @LineRole='OUTPUT' AND ISNULL(@Life,'')<>'CREATED'
+            THROW 60027,N'HU đầu ra phải là HU mới ở lifecycle CREATED.',1;
+        INSERT MES.FVN_HandlingUnitOperationLine
+            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
+        VALUES(@OperationId,@LineNo,@LineRole,@HandlingUnitId,@MaterialLotId,@PartNo,@Quantity);
+        COMMIT;
+        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput
+    @OperationId bigint,@LineNo int,@MaterialLotId bigint,@Quantity decimal(19,6),
+    @ActorCode nvarchar(128),@HandlingUnitId bigint OUTPUT,@QrPayload nvarchar(120) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    IF @OperationId<=0 OR @LineNo<=0 OR @MaterialLotId<=0 OR @Quantity<=0 OR @ActorCode IS NULL
+        THROW 60030,N'Thông tin tạo HU đầu ra không hợp lệ.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @Site nvarchar(30),@OpStatus varchar(12),@Part nvarchar(100),@LotSite nvarchar(30),
+                @LotNo nvarchar(120),@LotType varchar(12),@BusinessCode nvarchar(120),
+                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24);
+        SELECT @Site=SiteCode,@OpStatus=OperationStatus
+        FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
+        IF @Site IS NULL THROW 60031,N'Không tìm thấy chứng từ HU.',1;
+        IF @OpStatus<>'DRAFT' THROW 60032,N'Chỉ tạo HU đầu ra cho chứng từ DRAFT.',1;
+        SELECT @LotSite=SiteCode,@Part=PartNo,@LotNo=LotNo,@LotType=LotType
+        FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK) WHERE MaterialLotId=@MaterialLotId;
+        IF @LotSite<>@Site OR @Part IS NULL THROW 60033,N'MaterialLot không thuộc Site của chứng từ.',1;
+        IF @LotType='FG'
+        BEGIN
+            SELECT @BusinessCode=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
+            IF @BusinessCode IS NULL THROW 60034,N'FG LOT chưa đăng ký ProductionLotCode; không thể phát hành tem HU.',1;
+        END;
+        SELECT @HandlingUnitId=l.HandlingUnitId,@QrPayload=h.QrPayload
+        FROM MES.FVN_HandlingUnitOperationLine l
+        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
+        WHERE l.OperationId=@OperationId AND l.LineNo=@LineNo AND l.LineRole='OUTPUT'
+          AND l.MaterialLotId=@MaterialLotId AND l.PartNo=@Part AND l.Quantity=@Quantity;
+        IF @HandlingUnitId IS NOT NULL
+        BEGIN
+            COMMIT;
+            SELECT @HandlingUnitId AS HandlingUnitId,@QrPayload AS QrPayload;
+            RETURN;
+        END;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo)
+            THROW 60035,N'LineNo đã tồn tại nhưng không khớp HU đầu ra yêu cầu.',1;
+        SET @Uid=NEWID();
+        SET @ContainerCode=N'HU-'+REPLACE(CONVERT(nvarchar(36),@Uid),N'-',N'');
+        SET @QrPayload=N'FVN-HU:'+CONVERT(nvarchar(36),@Uid);
+        INSERT MES.FVN_HandlingUnit
+            (HandlingUnitUid,SiteCode,ContainerCode,QrPayload,HandlingUnitType,HandlingUnitStatus,
+             CreatedBy,SealedBy,SealedAtUtc)
+        VALUES(@Uid,@Site,@ContainerCode,@QrPayload,'BOX','SEALED',@ActorCode,@ActorCode,SYSUTCDATETIME());
+        SET @HandlingUnitId=CONVERT(bigint,SCOPE_IDENTITY());
+        INSERT MES.FVN_HandlingUnitContent
+            (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
+        VALUES(@HandlingUnitId,@MaterialLotId,@Part,@LotNo,@BusinessCode,@Quantity,@ActorCode);
+        EXEC MES.usp_FVN_HandlingUnit_Transition
+            @HandlingUnitId=@HandlingUnitId,@ToState='CREATED',@EventType='HU_CREATED',
+            @IdempotencyKey=N'M300-HU-CREATED-'+CONVERT(nvarchar(20),@HandlingUnitId),
+            @ActorCode=@ActorCode,@OperationId=@OperationId,
+            @SourceDocumentType=N'HU_OPERATION',@SourceDocumentId=@OperationId;
+        INSERT MES.FVN_HandlingUnitOperationLine
+            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
+        VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity);
+        COMMIT;
+        SELECT @HandlingUnitId AS HandlingUnitId,@ContainerCode AS ContainerCode,@QrPayload AS QrPayload,
+               @Part AS PartNo,@LotNo AS InternalLotNo,@Quantity AS PackedQty,'SEALED' AS HandlingUnitStatus;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnitOperation_Cancel AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_Cancel
+    @OperationId bigint,@ActorCode nvarchar(128),@CancelReason nvarchar(400)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    SET @CancelReason=NULLIF(LTRIM(RTRIM(@CancelReason)),N'');
+    IF @OperationId<=0 OR @ActorCode IS NULL OR @CancelReason IS NULL
+        THROW 60040,N'OperationId, ActorCode và lý do hủy là bắt buộc.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @Status varchar(12),@Hu bigint,@Life varchar(24),@Key nvarchar(180);
+        SELECT @Status=OperationStatus FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK)
+        WHERE OperationId=@OperationId;
+        IF @Status IS NULL THROW 60041,N'Không tìm thấy chứng từ HU.',1;
+        IF @Status='CANCELLED'
+        BEGIN
+            COMMIT;
+            SELECT OperationId,OperationStatus,CancelledBy,CancelledAtUtc,CancelReason
+            FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
+            RETURN;
+        END;
+        IF @Status<>'DRAFT' THROW 60042,N'Chỉ được hủy chứng từ DRAFT; chứng từ POSTED là bất biến.',1;
+        DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+            SELECT DISTINCT l.HandlingUnitId,ISNULL(s.LifecycleState,'')
+            FROM MES.FVN_HandlingUnitOperationLine l
+            LEFT JOIN MES.FVN_HandlingUnitLifecycle s ON s.HandlingUnitId=l.HandlingUnitId
+            WHERE l.OperationId=@OperationId AND l.LineRole='OUTPUT';
+        OPEN c;
+        FETCH NEXT FROM c INTO @Hu,@Life;
+        WHILE @@FETCH_STATUS=0
+        BEGIN
+            IF @Life='CREATED'
+            BEGIN
+                SET @Key=N'M300-HU-CANCEL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(20),@Hu);
+                EXEC MES.usp_FVN_HandlingUnit_Transition
+                    @HandlingUnitId=@Hu,@ToState='VOID',@EventType='VOIDED',
+                    @IdempotencyKey=@Key,@ActorCode=@ActorCode,@OperationId=@OperationId,
+                    @SourceDocumentType=N'HU_OPERATION_CANCEL',@SourceDocumentId=@OperationId;
+            END
+            ELSE IF @Life<>'VOID'
+                THROW 60043,N'HU đầu ra của chứng từ DRAFT đã rời trạng thái CREATED; không thể hủy an toàn.',1;
+            FETCH NEXT FROM c INTO @Hu,@Life;
+        END;
+        CLOSE c; DEALLOCATE c;
+        UPDATE MES.FVN_HandlingUnitOperation
+           SET OperationStatus='CANCELLED',CancelledBy=@ActorCode,CancelledAtUtc=SYSUTCDATETIME(),CancelReason=@CancelReason
+        WHERE OperationId=@OperationId AND OperationStatus='DRAFT';
+        IF @@ROWCOUNT<>1 THROW 60044,N'Chứng từ đã thay đổi đồng thời; không thể hủy.',1;
+        COMMIT;
+        SELECT OperationId,OperationStatus,CancelledBy,CancelledAtUtc,CancelReason
+        FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId;
+    END TRY
+    BEGIN CATCH
+        IF CURSOR_STATUS('local','c')>=0 CLOSE c;
+        IF CURSOR_STATUS('local','c')>-3 DEALLOCATE c;
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+/* A posted component receipt is the stock-entry boundary for a component tem HU. */
+IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle
+ON MES.FVN_ComponentReceiptLine
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Line bigint,@Hu bigint,@Life varchar(24),@Key nvarchar(180),@Actor nvarchar(128);
+    DECLARE r CURSOR LOCAL FAST_FORWARD FOR
+        SELECT i.ComponentReceiptLineId,h.HandlingUnitId,COALESCE(NULLIF(i.ReceivedBy,N''''),N''MES-RECEIPT'')
+        FROM inserted i
+        JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
+        JOIN MES.FVN_HandlingUnit h ON h.QrPayload=i.QrPayload AND h.SiteCode=i.SiteCode
+        WHERE i.InventoryTransactionId IS NOT NULL
+          AND (d.InventoryTransactionId IS NULL OR d.InventoryTransactionId<>i.InventoryTransactionId);
+    OPEN r;
+    FETCH NEXT FROM r INTO @Line,@Hu,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        IF @Life IS NULL
+        BEGIN
+            SET @Key=N''M300-CR-''+CONVERT(nvarchar(20),@Line)+N''-BASE'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''AWAITING_RECEIPT'',''HU_CREATED'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_RECEIPT'',@Line;
+            SET @Life=''AWAITING_RECEIPT'';
+        END
+        IF @Life=''LEGACY_UNCLASSIFIED''
+        BEGIN
+            SET @Key=N''M300-CR-''+CONVERT(nvarchar(20),@Line)+N''-CLASSIFY'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''STATUS_CORRECTED'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_RECEIPT'',@Line;
+        END
+        ELSE IF @Life IN(''AWAITING_RECEIPT'',''CREATED'',''IN_STOCK'')
+        BEGIN
+            SET @Key=N''M300-CR-''+CONVERT(nvarchar(20),@Line)+N''-POSTED'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_RECEIPT'',@Line;
+        END
+        ELSE IF @Life NOT IN(''LEGACY_UNCLASSIFIED'')
+            THROW 60050,N''Không thể nhập thêm vào HU đã RESERVED/CONSUMED/SHIPPED/VOID/RETIRED/HOLD.'',1;
+        FETCH NEXT FROM r INTO @Line,@Hu,@Actor;
+    END;
+    CLOSE r; DEALLOCATE r;
+END;');
+GO
+
+/* Full-HU issue/consumption is enforced after the stock procedure writes its ledger event.
+   A trigger failure rolls back the enclosing inventory transaction, so partial use must SPLIT first. */
+IF OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle
+ON MES.FVN_HandlingUnitMaterialEvent
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
+        WHERE i.EventType=''ISSUE_TO_WIP''
+        GROUP BY i.HandlingUnitId,c.PackedQty
+        HAVING (SELECT SUM(e.Quantity) FROM MES.FVN_HandlingUnitMaterialEvent e
+                WHERE e.HandlingUnitId=i.HandlingUnitId AND e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP''))<>c.PackedQty
+    )
+        THROW 60060,N''Giai đoạn 1: phải tách HU trước; chỉ được xuất toàn bộ số lượng còn lại của HU sang WIP.'',1;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
+        WHERE i.EventType=''CONSUME_FROM_WIP''
+        GROUP BY i.HandlingUnitId,c.PackedQty
+        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
+                FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>0
+    )
+        THROW 60061,N''Giai đoạn 1: phải tách HU trước; chỉ được tiêu hao toàn bộ số lượng WIP còn lại của HU.'',1;
+
+    DECLARE @Hu bigint,@Event bigint,@Type varchar(24),@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
+    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT i.HandlingUnitId,i.HandlingUnitMaterialEventId,i.EventType,i.ActorCode
+        FROM inserted i WHERE i.EventType IN(''ISSUE_TO_WIP'',''CONSUME_FROM_WIP'');
+    OPEN c;
+    FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        IF @Type=''ISSUE_TO_WIP''
+        BEGIN
+            IF @Life=''IN_STOCK''
+            BEGIN
+                SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''RESERVED'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+            BEGIN
+                SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''STATUS_CORRECTED'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF @Life<>''RESERVED''
+                THROW 60062,N''Chỉ HU IN_STOCK hoặc RESERVED mới được xuất vào WIP.'',1;
+        END
+        ELSE
+        BEGIN
+            IF @Life=''RESERVED''
+            BEGIN
+                SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''ISSUED_TO_PRODUCTION'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+            BEGIN
+                SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''STATUS_CORRECTED'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF @Life<>''CONSUMED''
+                THROW 60063,N''HU phải RESERVED trước khi tiêu hao; cần phân loại WIP lịch sử trước.'',1;
+        END;
+        FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
+    END;
+    CLOSE c; DEALLOCATE c;
+END;');
+GO
+
+/* Delivery allocation is the authoritative shipment boundary; lifecycle and physical status stay in one transaction. */
+IF OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_DeliveryAllocation_HULifecycle;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_DeliveryAllocation_HULifecycle
+ON MES.FVN_DeliveryAllocation
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Scan bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
+    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT s.DeliveryScanId,s.HandlingUnitId,COALESCE(NULLIF(i.AllocatedBy,N''''),N''MES-DELIVERY'')
+        FROM inserted i
+        JOIN deleted d ON d.DeliveryScanId=i.DeliveryScanId
+        JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=i.DeliveryScanId
+        WHERE i.AllocationStatus=''POSTED'' AND ISNULL(d.AllocationStatus,'''')<>''POSTED''
+          AND s.HandlingUnitId IS NOT NULL;
+    OPEN c;
+    FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        SET @Key=N''M300-SHIP-''+CONVERT(nvarchar(20),@Scan)+N''-''+CONVERT(nvarchar(20),@Hu);
+        IF @Life IN(''IN_STOCK'',''RESERVED'')
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''SHIPPED'',@Key,@Actor,
+                NULL,NULL,N''DELIVERY_SCAN'',@Scan;
+        ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''STATUS_CORRECTED'',@Key,@Actor,
+                NULL,NULL,N''DELIVERY_SCAN'',@Scan;
+        ELSE IF @Life<>''SHIPPED''
+            THROW 60070,N''Chỉ HU IN_STOCK/RESERVED mới được xuất hàng; HU chưa phân loại phải được đối soát.'',1;
+        FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
+    END;
+    CLOSE c; DEALLOCATE c;
+END;');
+GO
+
+/* Common reconciliation: component and FG cartons are both grouped by canonical Site+Part+MaterialLot. */
+IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V') IS NULL
+    EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitInventoryReconciliation AS SELECT 1 AS X;');
+GO
+ALTER VIEW MES.vw_FVN_HandlingUnitInventoryReconciliation
+AS
+WITH hu AS
+(
+    SELECT h.SiteCode,c.PartNo,c.MaterialLotId,
+           COUNT(DISTINCT h.HandlingUnitId) AS ActiveHandlingUnitCount,
+           SUM(CASE WHEN l.LifecycleState IN('IN_STOCK','RESERVED','HOLD')
+                    THEN c.PackedQty ELSE CONVERT(decimal(19,6),0) END) AS HandlingUnitQty,
+           SUM(CASE WHEN ISNULL(l.LifecycleState,'LEGACY_UNCLASSIFIED')='LEGACY_UNCLASSIFIED'
+                    THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END) AS UnclassifiedHandlingUnitCount
+    FROM MES.FVN_HandlingUnit h
+    JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+    LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+    GROUP BY h.SiteCode,c.PartNo,c.MaterialLotId
+),
+inv AS
+(
+    SELECT SiteCode,PartNo,MaterialLotId,
+           SUM(OnHandQty) AS CanonicalOnHandQty,
+           SUM(ReservedQty) AS CanonicalReservedQty,
+           SUM(OnHandQty-ReservedQty) AS CanonicalAvailableQty
+    FROM MES.FVN_InventoryBalance
+    GROUP BY SiteCode,PartNo,MaterialLotId
+)
+SELECT COALESCE(h.SiteCode,i.SiteCode) AS SiteCode,
+       COALESCE(h.PartNo,i.PartNo) AS PartNo,
+       COALESCE(h.MaterialLotId,i.MaterialLotId) AS MaterialLotId,
+       ISNULL(h.ActiveHandlingUnitCount,0) AS ActiveHandlingUnitCount,
+       CONVERT(decimal(19,6),ISNULL(h.HandlingUnitQty,0)) AS HandlingUnitQty,
+       CONVERT(decimal(19,6),ISNULL(i.CanonicalOnHandQty,0)) AS CanonicalOnHandQty,
+       CONVERT(decimal(19,6),ISNULL(i.CanonicalReservedQty,0)) AS CanonicalReservedQty,
+       CONVERT(decimal(19,6),ISNULL(i.CanonicalAvailableQty,0)) AS CanonicalAvailableQty,
+       CONVERT(decimal(19,6),ISNULL(h.HandlingUnitQty,0)-ISNULL(i.CanonicalOnHandQty,0)) AS VarianceQty,
+       ISNULL(h.UnclassifiedHandlingUnitCount,0) AS UnclassifiedHandlingUnitCount
+FROM hu h
+FULL OUTER JOIN inv i ON i.SiteCode=h.SiteCode AND i.PartNo=h.PartNo AND i.MaterialLotId=h.MaterialLotId;
+GO
+
+IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitPhase1Readiness',N'V') IS NULL
+    EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitPhase1Readiness AS SELECT 1 AS X;');
+GO
+ALTER VIEW MES.vw_FVN_HandlingUnitPhase1Readiness
+AS
+SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnit h
+        WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId)) AS MissingLifecycleCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED') AS UnclassifiedHuCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1) AS MultiLotHuGroups,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitOperation WHERE OperationStatus='DRAFT') AS DraftOperationCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitLabelPrint WHERE PrintStatus='REQUESTED') AS PendingLabelPrintCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN') AS LegacySplitMergeOpenCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN') AS LegacyComponentCombineOpenCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status='OPEN') AS LegacyFgCombineOpenCount
+FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate
+    @ActorCode nvarchar(128),@Notes nvarchar(400)=NULL
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    IF @ActorCode IS NULL THROW 60080,N'ActorCode là bắt buộc để kích hoạt cutover.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitPhase1Control WITH(UPDLOCK,HOLDLOCK)
+                  WHERE ControlId=1 AND PhaseStatus='ACTIVE')
+        BEGIN
+            COMMIT;
+            SELECT * FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1;
+            RETURN;
+        END;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h
+                  WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId))
+            THROW 60081,N'Còn HU chưa có lifecycle row.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED')
+            THROW 60082,N'Còn HU LEGACY_UNCLASSIFIED; phải đối soát và phân loại trước cutover.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1)
+            THROW 60083,N'Còn HU nhiều LOT; Phase 1 yêu cầu một LOT trên mỗi HU.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperation WHERE OperationStatus='DRAFT')
+            THROW 60084,N'Còn chứng từ HU DRAFT chưa POST/CANCEL.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint WHERE PrintStatus='REQUESTED')
+            THROW 60085,N'Còn yêu cầu in tem chưa hoàn tất.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN')
+           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN')
+           OR EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE Status='OPEN')
+            THROW 60086,N'Còn chứng từ tách/gộp kiểu cũ đang OPEN.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h
+                  JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+                  WHERE l.LifecycleState IN('RETIRED','CONSUMED','SHIPPED','VOID','HOLD')
+                    AND h.HandlingUnitStatus='SEALED')
+            THROW 60087,N'Còn HU terminal/HOLD nhưng physical status vẫn SEALED.',1;
+        EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
+        UPDATE MES.FVN_HandlingUnitPhase1Control
+           SET PhaseStatus='ACTIVE',CutoverAtUtc=SYSUTCDATETIME(),CutoverBy=@ActorCode,
+               Notes=@Notes,UpdatedAtUtc=SYSUTCDATETIME()
+        WHERE ControlId=1 AND PhaseStatus='PREPARING';
+        COMMIT;
+        SELECT * FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH;
+END;
+GO
+
+IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NULL
+ OR OBJECT_ID(N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V') IS NULL
+ THROW 60090,N'Thiếu đối tượng sau khi cài migration 300.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('300',N'Phase 1 HU APIs, single-lot safety, lifecycle integrations, reconciliation and cutover gate');
+GO
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300';
+GO
