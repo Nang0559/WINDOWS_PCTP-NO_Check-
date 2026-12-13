@@ -51,8 +51,8 @@ Các luồng legacy (bao gồm 226/233/290) phải bị chặn sau khi cổng Gi
 4. In ORIGINAL và REPRINT bảo toàn QR, ghi lịch sử; backfill tem cũ đối chiếu được và chạy lặp an toàn.
 5. Xác nhận giao hàng có cả chế độ cho phép partial và chế độ chặt; chế độ chặt không được bỏ qua preflight.
 6. Cổng kích hoạt Phase 1 thực sự được các đường ghi legacy tôn trọng; ACTIVE và BLOCK được cập nhật nguyên tử.
-7. Rollback 294/295/296/299 phải có điều kiện và chỉ phục hồi từ snapshot/audit đáng tin cậy. Nếu không có dữ liệu phục hồi thì dừng rõ ràng, không đoán trạng thái cũ.
-8. Chuỗi 293–301 được chạy trên bản sao DB57 theo PRECHECK → APPLY → POSTCHECK; kết quả SQL Server thực tế và danh sách HU cần duyệt được lưu làm bằng chứng.
+7. Rollback 294/295/296/299/300 hiện là fail-closed: không thực hiện DDL/DML vì repo không lưu snapshot đầy đủ các procedure trước migration. Chỉ restore từ backup đã xác minh hoặc dùng forward-fix; không đoán trạng thái cũ.
+8. Chuỗi migration hiện có 293–300 (repo chưa có migration 301) phải được chạy trên bản sao DB57 theo PRECHECK → APPLY → POSTCHECK; kết quả SQL Server thực tế và danh sách HU cần duyệt được lưu làm bằng chứng.
 
 ## Nội dung hoãn sau Giai đoạn 1
 
