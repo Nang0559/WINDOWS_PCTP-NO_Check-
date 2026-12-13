@@ -26,10 +26,11 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("usp_FVN_LabelPrint_RegisterLegacyComponentCombine", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE", sql, StringComparison.Ordinal);
-        Assert.Contains("QrPayloadSnapshot=i.QrPayload", sql, StringComparison.Ordinal);
+        Assert.Contains("h.QrPayload=i.QrPayloadSnapshot", sql, StringComparison.Ordinal);
         Assert.Contains("sp_getapplock", sql, StringComparison.Ordinal);
         Assert.Contains("59629", sql, StringComparison.Ordinal);
         Assert.Contains("59628", sql, StringComparison.Ordinal);
+        Assert.Contains("PrintStatus IN('PRINTED','FAILED')", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE FROM MES.FVN_ComponentLotLabelHistory", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE FROM MES.FVN_ComponentPalletLabelHistory", sql, StringComparison.OrdinalIgnoreCase);
@@ -57,6 +58,8 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("RequestLabelPrintForSubject(", service, StringComparison.Ordinal);
         Assert.Contains("LabelPrintHistoryForSubject(", service, StringComparison.Ordinal);
         Assert.Contains("LabelPrintHistoryByQr(", service, StringComparison.Ordinal);
+        Assert.Contains("NeedsReprint", service, StringComparison.Ordinal);
+        Assert.Contains("RegisterLegacyPrintedComponentCombine", service, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint(", service, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_LabelPrint_Request", service, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_LabelPrint_History", service, StringComparison.Ordinal);
@@ -119,6 +122,8 @@ public sealed class SharedLabelPrintIdentityContractTests
     {
         string catalog = Read("ProductionLabelCatalog.source.cs");
         Assert.Contains("FG_OUTPUT_CARTON", catalog, StringComparison.Ordinal);
+        Assert.Contains("FG_HU_CARTON", catalog, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelReport", Read("HandlingUnitLabelReport.source.cs"), StringComparison.Ordinal);
         Assert.Contains("ProductionOutputCartonLabelReport", catalog, StringComparison.Ordinal);
 
         string form = Read("FormProductionOutputDistribution.labels.source.cs");
