@@ -17,6 +17,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.DoesNotContain("CREATE OR ALTER", executableSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("usp_FVN_HandlingUnitOperation_Create", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_AddLine", sql, StringComparison.Ordinal);
+        Assert.Contains("AddedBy", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_CreateOutput", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnitOperation_Cancel", sql, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_HandlingUnit_LabelPrintRequest", sql, StringComparison.Ordinal);
