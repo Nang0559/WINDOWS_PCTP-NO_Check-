@@ -51,6 +51,14 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        /// <summary>Explicitly register the existing component carton QR as an HU identity before looking up its print history.</summary>
+        public static void EnsureLabelIdentityForPrint(string qrPayload)
+        {
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
+            if (qrPayload.Trim().Length > 120) throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
+            EnsureLabelIdentity(qrPayload.Trim());
+        }
+
         /// <summary>
         /// Resolve the existing QR to a HU. For component carton QR this creates only the HU identity shell
         /// before the first print; inventory and HU content are still created/posted by the receipt workflow.
