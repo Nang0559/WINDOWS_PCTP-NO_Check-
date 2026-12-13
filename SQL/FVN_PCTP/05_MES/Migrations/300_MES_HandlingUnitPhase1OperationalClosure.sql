@@ -283,6 +283,8 @@ BEGIN
     IF @ComponentLotId IS NULL OR @Quantity IS NULL OR @Quantity<=0 OR @ReceiptLineId IS NULL
        OR NULLIF(LTRIM(RTRIM(@Actor)),N'') IS NULL
         THROW 60054,N'ComponentLot, số lượng, ReceiptLineId và Actor là bắt buộc.',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE ComponentReceiptLineId=@ReceiptLineId AND ReceivedHandlingUnitId IS NOT NULL)
+        THROW 60069,N'Dòng receipt đã được phân bổ HU; không được chạy helper lần hai.',1;
 
     DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,
             @Qr nvarchar(500),@MaterialLotId bigint,@InternalLot nvarchar(120),
