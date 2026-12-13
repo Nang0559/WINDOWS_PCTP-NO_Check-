@@ -1,6 +1,6 @@
 /*
  Migration 296: extend the single shared label-print ledger to existing non-HU label identities.
- Depends on 293-295, component pallet migration 063 and production-order label migration 065.
+ Depends on 293-295, component pallet migration 063, production-order label migration 065, FG package migration 251, component combine 233 and FG combine 290.
  SQL Server 2016 RTM / compatibility 130. Additive; no QR rewriting, stock posting or legacy-history deletion.
 */
 SET NOCOUNT ON;
@@ -90,6 +90,14 @@ CHECK
     OR
     (PrintPurpose='LEGACY' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
 );
+GO
+IF EXISTS
+(
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint')
+      AND name=N'PrintStatus' AND max_length<16
+)
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ALTER COLUMN PrintStatus varchar(16) NOT NULL;
 GO
 IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Status')
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Status;
