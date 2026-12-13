@@ -241,10 +241,14 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_Hand
       INCLUDE(PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,PrintStatus,CopyCount,LabelTemplateCode,LabelTemplateVersion)
       WHERE LabelSubjectType IS NOT NULL;
 GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint
+        ADD QrPayloadHash AS CONVERT(binary(32),HASHBYTES('SHA2_256',QrPayloadSnapshot)) PERSISTED;
+GO
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'IX_FVN_HULabelPrint_Qr_Time')
     CREATE INDEX IX_FVN_HULabelPrint_Qr_Time
-      ON MES.FVN_HandlingUnitLabelPrint(QrPayloadSnapshot,RequestedAtUtc DESC,LabelPrintId DESC)
-      INCLUDE(HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,PrintStatus);
+      ON MES.FVN_HandlingUnitLabelPrint(QrPayloadHash,RequestedAtUtc DESC,LabelPrintId DESC)
+      INCLUDE(QrPayloadSnapshot,HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,PrintStatus);
 GO
 
 /* Keep the QR/replace invariant for both HU and non-HU subjects. */
@@ -484,7 +488,8 @@ BEGIN
            h.SiteCode,h.ContainerCode,h.HandlingUnitStatus
       FROM MES.FVN_HandlingUnitLabelPrint p
       LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=p.HandlingUnitId
-     WHERE p.QrPayloadSnapshot=@QrPayload
+     WHERE p.QrPayloadHash=CONVERT(binary(32),HASHBYTES('SHA2_256',@QrPayload))
+       AND p.QrPayloadSnapshot=@QrPayload
      ORDER BY p.RequestedAtUtc DESC,p.LabelPrintId DESC;
 END;
 GO
