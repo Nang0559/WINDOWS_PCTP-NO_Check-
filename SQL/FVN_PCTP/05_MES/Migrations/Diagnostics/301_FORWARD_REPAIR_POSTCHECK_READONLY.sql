@@ -44,6 +44,7 @@ SELECT N'RECEIPT_GUARD',N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',
 SELECT N'DELIVERY_CONFIRM_CONTRACT' AS CheckName,
        CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm') AND name=N'@AllowPartial')
               AND OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm')) LIKE N'%@AllowPartial=@AllowPartial%'
+              AND EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Preflight') AND name=N'@AllowPartial')
             THEN N'OK' ELSE N'FAIL' END AS Result;
 
 SELECT N'COMPONENT_RECEIPT_HELPER_CONTRACT' AS CheckName,
