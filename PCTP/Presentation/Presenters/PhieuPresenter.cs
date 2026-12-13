@@ -1,4 +1,5 @@
 using DevExpress.XtraReports.UI;
+using DevExpress.XtraEditors;
 using PCTP.Applications.Services;
 using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
@@ -430,13 +431,16 @@ namespace PCTP.Presentation.Presenters
         }
         private void OnInGhepLot(object sender, EventArgs e)
         {
-            var selectedRows = _v.GetSelectedGhepLotRows().ToList();   // generator: đọc lưới đúng một lần
+            var selectedRows = _v.GetSelectedGhepLotRows().ToList();
             DeliverySessionContext session = _c.IsDeliverySessionBound
                 ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
-            // Session mode: bảng staging in khóa theo (máy + session) để 2 session cùng máy không đè dữ liệu của nhau
-            // và không in lại dữ liệu cũ của session khác. MachineName của bảng staging là nvarchar(50): 15 + 1 + 32 = 48.
             string printKey = Environment.MachineName;
             string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            DataTable combineRecords = null;
+            var recordedIds = new List<long>();
+            var splitIds = new List<long>();
+            var printRows = selectedRows;
+
             if (session != null)
             {
                 if (selectedRows.Count == 0)
@@ -448,31 +452,22 @@ namespace PCTP.Presentation.Presenters
                 if (machine.Length > 15) machine = machine.Substring(0, 15);
                 printKey = machine + "#" + session.DeliverySessionId.ToString("N");
 
-                // Kiểm TRƯỚC khi ghi chứng từ / tách thùng thật: chuỗi LOT-SL, LOT trùng, độ dài QR, YMVN lẫn khách khác / khác Gear.
-                // Nếu để proc in tem báo lỗi sau RecordLotCombine thì chứng từ và thùng đã tách nhưng không có tem.
                 bool printable = _c.RunWithLoadingSync(
                     () => PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.CheckMergeSelection(site,
                         selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty))),
                     "Đang kiểm tra dữ liệu tem ghép LOT...");
                 if (!printable) return;
-            }
-            var printRows = selectedRows;
-            var recordedIds = new List<long>();
-            var splitIds = new List<long>();
-            if (session != null)
-            {
-                // Bấm IN = ghi nhận thực tế: chứng từ ghép LOT FG + tách thùng thật khi một thùng không vừa số cần lấy.
-                // Danh sách "kiểm tra ghép LOT" chỉ là dự kiến. Dòng thiếu thùng HU không chặn cả lần in: dòng đủ vẫn in, dòng thiếu được báo.
-                DataTable combine = null;
+
                 bool recorded = _c.RunWithLoadingSync(
-                    () => combine = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RecordLotCombine(session.DeliverySessionId, selectedRows),
+                    () => combineRecords = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RecordLotCombine(session.DeliverySessionId, selectedRows),
                     "Đang ghi nhận chứng từ ghép LOT / tách thùng...");
                 if (!recorded) return;
+
                 var okKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var shortLines = new List<string>();
                 int splits = 0, exceed = 0;
-                if (combine != null)
-                    foreach (DataRow r in combine.Rows)
+                if (combineRecords != null)
+                    foreach (DataRow r in combineRecords.Rows)
                     {
                         if (Convert.ToString(r["ResultStatus"]) == "SHORT")
                         {
@@ -500,7 +495,6 @@ namespace PCTP.Presentation.Presenters
                         + (exceed > 0 ? "\nCảnh báo: " + exceed + " dòng có tổng SL vượt quy cách đóng gói (MinCloseQty)." : string.Empty));
                 if (splitIds.Count > 0)
                 {
-                    // Tách thật => thùng mới và thùng gốc (đã đổi SL) cần tem mới trước khi giao.
                     try
                     {
                         IList<string> cartonQrs = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.CartonQrs(splitIds);
@@ -517,25 +511,139 @@ namespace PCTP.Presentation.Presenters
                     }
                 }
             }
+
             DataTable reportData = null;
-            bool ok = _c.RunWithLoadingSync(() => reportData = _c.InPhieuSvc.InGhepLot(printRows.Count > 0 ? printRows : null, printKey), "Đang tổng hợp dữ liệu ghép LOT...");
-            if (!ok) return;
+            bool loaded = _c.RunWithLoadingSync(
+                () => reportData = _c.InPhieuSvc.InGhepLot(printRows.Count > 0 ? printRows : null, printKey),
+                "Đang tổng hợp dữ liệu ghép LOT...");
+            if (!loaded) return;
             if (reportData == null || reportData.Rows.Count == 0)
             {
                 _v.ShowInfo("Không có dữ liệu ghép LOT để in.");
                 return;
             }
-            // Khách thường: mẫu GHEPLOT. Hàng YMVN: mẫu GHEPLOT_YMVN, Gear lấy từ LOT điền vào cột Model (như form ghép thủ công đã ngừng).
-            DevExpress.XtraReports.UI.XtraReport labelReport = null;
-            if (!_c.RunWithLoadingSync(() => labelReport = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.BuildMergeLabelReport(site, reportData),
-                    "Đang dựng tem ghép LOT...")) return;
-            new ReportPrintTool(labelReport).ShowPreviewDialog();
-            if (recordedIds.Count > 0 && _v.Confirm("Tem ghép LOT đã được in ra giấy chưa?"))
+
+            var printIds = new List<long>();
+            bool hasPriorPrint = false;
+            string templateCode = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.GetMergeLabelTemplateCode(site, reportData);
+
+            if (recordedIds.Count > 0)
             {
-                try { PCTP.Modules.GiaoHangKhach.Services.FgCartonService.MarkPrinted(recordedIds); }
-                catch (Exception ex) { _v.ShowWarning("Không ghi nhận được trạng thái đã in: " + ex.Message); }
+                if (!reportData.Columns.Contains("QRCODE"))
+                    throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu cột QRCODE để gắn định danh chứng từ FVNF.");
+                foreach (DataRow combine in combineRecords.Rows)
+                {
+                    if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
+                    string part = Convert.ToString(combine["Mh"]).Trim();
+                    string chain = Convert.ToString(combine["LotChain"]).Trim();
+                    string qr = Convert.ToString(combine["QrPayload"]).Trim();
+                    if (qr.Length == 0) throw new InvalidOperationException("Chứng từ ghép FG thiếu QR FVNF.");
+                    DataRow[] matches = reportData.Select("ItemCode = '" + part.Replace("'", "''") + "' AND ItemLotCode = '" + chain.Replace("'", "''") + "'");
+                    if (matches.Length != 1)
+                        throw new InvalidOperationException("Không ánh xạ duy nhất được dòng tem ghép " + part + " / " + chain + " sang chứng từ FVNF.");
+                    matches[0]["QRCODE"] = qr;
+
+                    long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
+                    DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
+                    long? replaces = LatestPrintedLabelId(history);
+                    if (replaces.HasValue) hasPriorPrint = true;
+                }
+            }
+
+            string reason = null;
+            string disposition = null;
+            if (hasPriorPrint)
+            {
+                reason = XtraInputBox.Show(
+                    "Lý do in lại tem ghép FG: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "In lại tem ghép FG", "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reason)) return;
+                reason = reason.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem ghép FG cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+            }
+
+            try
+            {
+                if (recordedIds.Count > 0)
+                {
+                    foreach (DataRow combine in combineRecords.Rows)
+                    {
+                        if (Convert.ToString(combine["ResultStatus"]) == "SHORT") continue;
+                        long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
+                        string qr = Convert.ToString(combine["QrPayload"]).Trim();
+                        DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
+                        long? replaces = LatestPrintedLabelId(history);
+                        bool reprint = replaces.HasValue;
+                        DataTable request = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RequestLabelPrintForSubject(
+                            "FG_LOT_COMBINE", id, qr, reprint ? "REPRINT" : "ORIGINAL",
+                            reprint ? reason : null, null, reprint ? disposition : null, replaces,
+                            templateCode, PCTP.Shared.Labels.LabelLayoutStore.GetVersion(templateCode), 1,
+                            "FG-LOT-COMBINE-" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                        if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in tem ghép " + qr + ".");
+                        printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                }
+
+                XtraReport labelReport = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.BuildMergeLabelReport(site, reportData);
+                bool printSent = false;
+                labelReport.EndPrint += (s, args) => printSent = true;
+                new ReportPrintTool(labelReport).ShowPreviewDialog();
+
+                if (recordedIds.Count > 0)
+                {
+                    if (!printSent)
+                    {
+                        CompleteFgCombinePrints(printIds, "CANCELLED", null, null);
+                        return;
+                    }
+                    if (_v.Confirm("Tem ghép LOT đã được in đủ ra giấy và QR đọc được chưa?"))
+                    {
+                        CompleteFgCombinePrints(printIds, "PRINTED",
+                            PCTP.Shared.Labels.HandlingUnitLabelService.GetDefaultPrinterName(), null);
+                        PCTP.Modules.GiaoHangKhach.Services.FgCartonService.MarkPrinted(recordedIds);
+                    }
+                    else
+                    {
+                        CompleteFgCombinePrints(printIds, "FAILED", null, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                        _v.ShowWarning("Đã ghi nhận in không đạt. Có thể in lại cùng QR FVNF sau khi xử lý tem cũ.");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (printIds.Count > 0)
+                {
+                    try { CompleteFgCombinePrints(printIds, "FAILED", null, ex.Message); }
+                    catch { /* yêu cầu chưa kết thúc vẫn được hiển thị trong lịch sử để đối soát */ }
+                }
+                _v.ShowWarning("Không hoàn tất in tem ghép LOT: " + ex.Message);
             }
         }
+
+        private static long? LatestPrintedLabelId(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if (string.Equals(Convert.ToString(row["PrintStatus"]), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    return Convert.ToInt64(row["LabelPrintId"], System.Globalization.CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        private static void CompleteFgCombinePrints(IEnumerable<long> ids, string status, string printer, string failure)
+        {
+            foreach (long id in ids)
+                PCTP.Modules.GiaoHangKhach.Services.FgCartonService.CompleteLabelPrint(
+                    id, status, printer, Environment.MachineName, failure);
+        }
+
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
         private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
         {
