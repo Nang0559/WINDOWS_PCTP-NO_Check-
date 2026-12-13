@@ -12,6 +12,7 @@ END;
 SELECT RequiredMigration,IsApplied
 FROM (VALUES
     ('222',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='222') THEN 1 ELSE 0 END),
+    ('063',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063') THEN 1 ELSE 0 END),
     ('224',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='224') THEN 1 ELSE 0 END),
     ('293',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='293') THEN 1 ELSE 0 END),
     ('294',CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='294') THEN 1 ELSE 0 END),
