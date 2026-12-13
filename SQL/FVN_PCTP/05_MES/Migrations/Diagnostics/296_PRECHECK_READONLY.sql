@@ -67,7 +67,11 @@ SELECT
       JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ct.HandlingUnitId
       WHERE LEN(hu.QrPayload)>120) AS FgOutputCartonQrOver120,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPalletVoucher v
-      WHERE v.PackageStatus='PRINTED') AS LegacyPrintedOutputPackages;
+      WHERE v.PackageStatus='PRINTED') AS LegacyPrintedOutputPackages,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine c
+      WHERE c.Status='ISSUED') AS LegacyIssuedComponentCombines,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine c
+      WHERE c.PrintCount>0) AS LegacyPrintedFgCombines;
 
 SELECT SubjectType,SubjectRows
 FROM
