@@ -75,6 +75,19 @@ GO
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceId') IS NULL
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD LegacySourceId bigint NULL;
 GO
+IF EXISTS(SELECT 1 FROM sys.check_constraints
+          WHERE name=N'CK_FVN_HULabelPrint_Reason'
+            AND parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint'))
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Reason;
+GO
+ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD CONSTRAINT CK_FVN_HULabelPrint_Reason CHECK
+(
+    (PrintPurpose='ORIGINAL' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
+ OR (PrintPurpose='REPRINT' AND ReprintReason IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
+     AND (PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT')
+          OR (PreviousLabelDisposition='LEGACY_UNKNOWN' AND LegacySourceType IS NOT NULL)))
+);
+GO
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_HULabelPrint_Subject')
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD CONSTRAINT CK_FVN_HULabelPrint_Subject CHECK
     (
@@ -224,7 +237,7 @@ SELECT hu.HandlingUnitId,'HU',hu.HandlingUnitId,
        CASE WHEN h.ActionCode='REPRINT' THEN 'REPRINT' ELSE 'ORIGINAL' END,
        CASE WHEN h.ActionCode='REPRINT' THEN 'OTHER' ELSE NULL END,
        h.Reason,
-       CASE WHEN h.ActionCode='REPRINT' THEN 'NOT_PRESENT' ELSE NULL END,
+       CASE WHEN h.ActionCode='REPRINT' THEN 'LEGACY_UNKNOWN' ELSE NULL END,
        c.QrPayload,N'COMPONENT_CARTON',N'LEGACY-UNKNOWN',
        CASE WHEN ISNULL(h.CopyCount,0)>0 THEN h.CopyCount ELSE 1 END,
        'PRINTED',h.RequestedBy,h.RequestedAtUtc,h.RequestedAtUtc,
