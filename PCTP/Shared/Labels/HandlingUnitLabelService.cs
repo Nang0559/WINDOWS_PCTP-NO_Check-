@@ -112,6 +112,20 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        public static DataTable RegisterLegacyPrintedComponentCombine(long combineId, string qrPayload, string labelTemplateCode)
+        {
+            if (combineId <= 0) throw new ArgumentOutOfRangeException("combineId");
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem ghép.", "qrPayload");
+            if (string.IsNullOrWhiteSpace(labelTemplateCode)) throw new ArgumentException("Thiếu mẫu tem.", "labelTemplateCode");
+            return Query("MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine", cmd =>
+            {
+                cmd.Parameters.Add("@ComponentLotCombineId", SqlDbType.BigInt).Value = combineId;
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
+            });
+        }
+
         public static DataTable LabelPrintHistoryByQr(string qrPayload)
         {
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
