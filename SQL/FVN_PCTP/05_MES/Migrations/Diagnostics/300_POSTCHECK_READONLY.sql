@@ -188,3 +188,13 @@ SELECT N'PHASE1_READINESS' AS CheckName,* FROM MES.vw_FVN_HandlingUnitPhase1Read
 SELECT N'LEGACY_TRANSFORM_MODE' AS CheckName,FlagCode,FlagValue,UpdatedBy,UpdatedAtUtc
 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE';
 GO
+
+SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_PARAMETER' AS CheckName,
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters
+                        WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm')
+                          AND name=N'@AllowPartial')
+            THEN N'OK' ELSE N'FAIL' END AS Result;
+SELECT N'LEGACY_TEM_BACKFILL_API' AS CheckName,
+       CASE WHEN OBJECT_ID(N'MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit',N'P') IS NOT NULL
+            THEN N'OK' ELSE N'FAIL' END AS Result;
+GO
