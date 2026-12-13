@@ -22,6 +22,7 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("PrintQrPayloadHash", sql, StringComparison.Ordinal);
         Assert.Contains("UX_FVN_FgLotCombine_PrintQrPayloadHash", sql, StringComparison.Ordinal);
         Assert.Contains("LEGACY_REPRINT_FROM", sql, StringComparison.Ordinal);
+        Assert.Contains("LegacySourceType<>'LEGACY_REPRINT_FROM'", sql, StringComparison.Ordinal);
         Assert.Contains("59657", sql, StringComparison.Ordinal);
         Assert.Contains("59658", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_CARTON_STATUS", sql, StringComparison.Ordinal);
