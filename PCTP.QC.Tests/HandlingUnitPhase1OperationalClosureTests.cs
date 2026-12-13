@@ -32,6 +32,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
     {
         string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
         Assert.Contains("tr_FVN_HandlingUnit_LifecycleBaseline", sql, StringComparison.Ordinal);
+        Assert.Contains("M300-BACKFILL-", sql, StringComparison.Ordinal);
+        Assert.Contains("VALUES('NONE','LEGACY_UNCLASSIFIED','STATUS_CORRECTED')", sql, StringComparison.Ordinal);
         Assert.Contains("M300-HU-CREATED-", sql, StringComparison.Ordinal);
         Assert.Contains("FVN-HU:", sql, StringComparison.Ordinal);
         Assert.Contains("60036", sql, StringComparison.Ordinal);
