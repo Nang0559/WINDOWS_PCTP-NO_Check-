@@ -502,6 +502,185 @@ BEGIN
 END;');
 GO
 
+/* Extend objective legacy evidence with posted component receipts and HU WIP attribution. */
+ALTER VIEW MES.vw_FVN_HandlingUnitLegacyEvidence
+AS
+WITH cq AS
+(
+    SELECT HandlingUnitId,SUM(PackedQty) AS ContentQty
+    FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId
+),
+cr AS
+(
+    SELECT SiteCode,QrPayload,SUM(ReceivedQty) AS ReceiptQty
+    FROM MES.FVN_ComponentReceiptLine
+    WHERE InventoryTransactionId IS NOT NULL
+    GROUP BY SiteCode,QrPayload
+),
+we AS
+(
+    SELECT HandlingUnitId,
+           SUM(CASE WHEN EventType IN('ISSUE_TO_WIP','OPENING_WIP') THEN Quantity ELSE 0 END) AS WipIssuedQty,
+           SUM(CASE WHEN EventType='CONSUME_FROM_WIP' THEN Quantity ELSE 0 END) AS WipConsumedQty
+    FROM MES.FVN_HandlingUnitMaterialEvent
+    GROUP BY HandlingUnitId
+),
+fg AS
+(
+    SELECT ct.HandlingUnitId,ct.CartonId,v.PackageStatus,d.Status AS DistributionStatus,
+           ISNULL((SELECT SUM(r.Qty) FROM MES.FVN_ProductionOutputReceipt r
+                   WHERE r.CartonId=ct.CartonId AND r.ReceiptStatus='POSTED'),0) AS PostedQty,
+           (SELECT COUNT(*) FROM MES.FVN_ProductionOutputReceipt r
+            WHERE r.CartonId=ct.CartonId AND r.ReceiptStatus='PENDING') AS PendingCount
+    FROM MES.FVN_ProductionOutputCarton ct
+    JOIN MES.FVN_ProductionOutputPallet p ON p.PalletId=ct.PalletId
+    JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
+    JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId
+),
+x AS
+(
+    SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
+           ISNULL(cq.ContentQty,0) AS ContentQty,cr.ReceiptQty,
+           ISNULL(we.WipIssuedQty,0) AS WipIssuedQty,ISNULL(we.WipConsumedQty,0) AS WipConsumedQty,
+           CASE
+             WHEN h.HandlingUnitStatus='VOID' THEN 'VOID'
+             WHEN h.HandlingUnitStatus='SHIPPED' THEN 'SHIPPED'
+             WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
+                  AND ISNULL(we.WipIssuedQty,0)=0 THEN 'IN_STOCK'
+             WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
+                  AND we.WipIssuedQty=ISNULL(cq.ContentQty,0)
+                  AND we.WipConsumedQty=ISNULL(cq.ContentQty,0) THEN 'CONSUMED'
+             WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
+                  AND we.WipIssuedQty=ISNULL(cq.ContentQty,0)
+                  AND we.WipConsumedQty<we.WipIssuedQty THEN 'RESERVED'
+             WHEN fg.CartonId IS NOT NULL
+                  AND fg.PostedQty>=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
+                  AND h.HandlingUnitStatus='SEALED' THEN 'IN_STOCK'
+             WHEN fg.CartonId IS NOT NULL AND fg.PostedQty=0 AND fg.PendingCount=0
+                  AND fg.PackageStatus<>'CANCELLED' AND fg.DistributionStatus='RECORDED'
+                  AND h.HandlingUnitStatus='SEALED' THEN 'AWAITING_RECEIPT'
+             ELSE NULL
+           END AS SuggestedState,
+           CASE WHEN h.HandlingUnitStatus IN('VOID','SHIPPED') THEN 'HU_STATUS'
+                WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0 THEN 'COMPONENT_RECEIPT_AND_WIP_LEDGER'
+                WHEN fg.CartonId IS NOT NULL THEN 'FG_RECEIPT_LEDGER' ELSE 'NONE' END AS EvidenceSource
+    FROM MES.FVN_HandlingUnit h
+    JOIN MES.FVN_HandlingUnitLifecycle lc
+      ON lc.HandlingUnitId=h.HandlingUnitId AND lc.LifecycleState='LEGACY_UNCLASSIFIED'
+    LEFT JOIN cq ON cq.HandlingUnitId=h.HandlingUnitId
+    LEFT JOIN cr ON cr.SiteCode=h.SiteCode AND cr.QrPayload=h.QrPayload
+    LEFT JOIN we ON we.HandlingUnitId=h.HandlingUnitId
+    LEFT JOIN fg ON fg.HandlingUnitId=h.HandlingUnitId
+)
+SELECT HandlingUnitId,SiteCode,ContainerCode,QrPayload,HandlingUnitStatus,ContentQty,
+       SuggestedState,EvidenceSource,
+       CASE WHEN SuggestedState IS NULL THEN 'NEEDS_REVIEW' ELSE 'CERTAIN' END AS Confidence
+FROM x;
+GO
+
+/* A posted FG receipt activates the same HU QR; partial carton receipt must be split to a new HU first. */
+IF OBJECT_ID(N'MES.tr_FVN_ProductionOutputReceipt_HULifecycle',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_ProductionOutputReceipt_HULifecycle;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_ProductionOutputReceipt_HULifecycle
+ON MES.FVN_ProductionOutputReceipt
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN deleted d ON d.ReceiptId=i.ReceiptId
+        JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=i.CartonId
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
+        WHERE i.ReceiptStatus=''POSTED'' AND i.InventoryTransactionId IS NOT NULL
+          AND ISNULL(d.ReceiptStatus,'''')<>''POSTED'' AND i.Qty<>c.PackedQty
+    )
+        THROW 60055,N''Giai đoạn 1: phải tách carton thành HU/QR riêng trước khi nhập một phần số lượng.'',1;
+    DECLARE @Receipt bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
+    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT i.ReceiptId,ct.HandlingUnitId,
+               COALESCE(NULLIF(i.PostedBy,N''''),NULLIF(i.CreatedBy,N''''),N''MES-FG-RECEIPT'')
+        FROM inserted i
+        JOIN deleted d ON d.ReceiptId=i.ReceiptId
+        JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=i.CartonId
+        WHERE i.ReceiptStatus=''POSTED'' AND i.InventoryTransactionId IS NOT NULL
+          AND (ISNULL(d.ReceiptStatus,'''')<>''POSTED'' OR d.InventoryTransactionId IS NULL);
+    OPEN c;
+    FETCH NEXT FROM c INTO @Receipt,@Hu,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        IF @Life IS NULL
+        BEGIN
+            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-BASE'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''AWAITING_RECEIPT'',''HU_CREATED'',@Key,@Actor,
+                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+            SET @Life=''AWAITING_RECEIPT'';
+        END
+        IF @Life=''LEGACY_UNCLASSIFIED''
+        BEGIN
+            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-CLASSIFY'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''STATUS_CORRECTED'',@Key,@Actor,
+                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+        END
+        ELSE IF @Life IN(''AWAITING_RECEIPT'',''CREATED'',''IN_STOCK'')
+        BEGIN
+            SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-POSTED'';
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK'',@Key,@Actor,
+                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+        END
+        ELSE IF ISNULL(@Life,'''')<>''LEGACY_UNCLASSIFIED''
+            THROW 60056,N''Không thể nhập FG vào HU đã RESERVED/CONSUMED/SHIPPED/VOID/RETIRED/HOLD.'',1;
+        FETCH NEXT FROM c INTO @Receipt,@Hu,@Actor;
+    END;
+    CLOSE c; DEALLOCATE c;
+END;');
+GO
+
+/* NG return moves the same HU into HOLD; RELEASE restores the same HU/QR, other dispositions retire it as VOID. */
+IF OBJECT_ID(N'MES.tr_FVN_ComponentNgReturnLine_HULifecycle',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_ComponentNgReturnLine_HULifecycle;
+GO
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_ComponentNgReturnLine_HULifecycle
+ON MES.FVN_ComponentNgReturnLine
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Line bigint,@Hu bigint,@Disposition varchar(16),@Actor nvarchar(128),@Life varchar(24),@Key nvarchar(180);
+    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT i.NgReturnLineId,i.HandlingUnitId,i.Disposition,
+               COALESCE(NULLIF(i.DispositionBy,N''''),N''MES-NG-DISPOSITION'')
+        FROM inserted i
+        JOIN deleted d ON d.NgReturnLineId=i.NgReturnLineId
+        WHERE i.Disposition IS NOT NULL AND ISNULL(d.Disposition,'''')<>i.Disposition;
+    OPEN c;
+    FETCH NEXT FROM c INTO @Line,@Hu,@Disposition,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        SET @Key=N''M300-NG-DISP-''+CONVERT(nvarchar(20),@Line)+N''-''+@Disposition;
+        IF @Disposition=''RELEASE'' AND @Life=''HOLD''
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RELEASED_FROM_HOLD'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line;
+        ELSE IF @Disposition IN(''SCRAP'',''RETURN_SUPPLIER'') AND @Life=''HOLD''
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''VOID'',''VOIDED'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line;
+        ELSE IF ISNULL(@Life,'''') NOT IN(''IN_STOCK'',''VOID'')
+            THROW 60065,N''HU NG phải ở HOLD trước khi xử lý disposition; cần đối soát lifecycle.'',1;
+        FETCH NEXT FROM c INTO @Line,@Hu,@Disposition,@Actor;
+    END;
+    CLOSE c; DEALLOCATE c;
+END;');
+GO
+
 /* Common reconciliation: component and FG cartons are both grouped by canonical Site+Part+MaterialLot. */
 IF OBJECT_ID(N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V') IS NULL
     EXEC(N'CREATE VIEW MES.vw_FVN_HandlingUnitInventoryReconciliation AS SELECT 1 AS X;');
