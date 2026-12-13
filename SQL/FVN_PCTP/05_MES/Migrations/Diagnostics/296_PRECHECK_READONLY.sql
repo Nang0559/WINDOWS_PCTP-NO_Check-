@@ -28,6 +28,32 @@ FROM (VALUES
 ) x(RequiredMigration,IsApplied)
 ORDER BY RequiredMigration;
 
+/* Verify every table/procedure that migration 296 requires before any DDL or backfill. */
+SELECT v.ObjectName,v.ObjectType,
+       CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN 0 ELSE 1 END AS IsPresent
+FROM (VALUES
+    (N'MES.FVN_SchemaMigration',N'U'),
+    (N'MES.FVN_HandlingUnit',N'U'),
+    (N'MES.FVN_HandlingUnitLabelPrint',N'U'),
+    (N'MES.FVN_ComponentLot',N'U'),
+    (N'MES.FVN_ComponentLotLabelHistory',N'U'),
+    (N'MES.FVN_ComponentPallet',N'U'),
+    (N'MES.FVN_ComponentPalletLabelHistory',N'U'),
+    (N'MES.FVN_ComponentLabelClaim',N'U'),
+    (N'MES.FVN_ProductionOrderLabel',N'U'),
+    (N'MES.FVN_ProductionOrderLabelHistory',N'U'),
+    (N'MES.FVN_ProductionOutputPallet',N'U'),
+    (N'MES.FVN_ProductionOutputPalletVoucher',N'U'),
+    (N'MES.FVN_ProductionOutputCarton',N'U'),
+    (N'MES.FVN_ComponentLotCombine',N'U'),
+    (N'MES.FVN_FgLotCombine',N'U'),
+    (N'MES.usp_FVN_ComponentLabel_Reserve',N'P'),
+    (N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P'),
+    (N'MES.usp_FVN_ComponentPO_PalletBuild',N'P'),
+    (N'MES.usp_FVN_ProductionOrder_LabelData',N'P')
+) v(ObjectName,ObjectType)
+ORDER BY v.ObjectType,v.ObjectName;
+
 SELECT ObjectName,ObjectExists
 FROM (VALUES
  (N'MES.FVN_HandlingUnit',OBJECT_ID(N'MES.FVN_HandlingUnit',N'U')),
