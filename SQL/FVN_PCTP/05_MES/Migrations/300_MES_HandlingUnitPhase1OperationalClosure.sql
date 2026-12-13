@@ -623,8 +623,10 @@ BEGIN
     SET @LineRole=UPPER(NULLIF(LTRIM(RTRIM(@LineRole)),N''));
     SET @PartNo=NULLIF(LTRIM(RTRIM(@PartNo)),N'');
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
-    IF @OperationId<=0 OR @LineNo<=0 OR @LineRole NOT IN('SOURCE','OUTPUT')
-       OR @HandlingUnitId<=0 OR @MaterialLotId<=0 OR @PartNo IS NULL OR @Quantity<=0 OR @ActorCode IS NULL
+    IF @OperationId IS NULL OR @OperationId<=0 OR @LineNo IS NULL OR @LineNo<=0
+       OR @LineRole IS NULL OR @LineRole NOT IN('SOURCE','OUTPUT')
+       OR @HandlingUnitId IS NULL OR @HandlingUnitId<=0 OR @MaterialLotId IS NULL OR @MaterialLotId<=0
+       OR @PartNo IS NULL OR @Quantity IS NULL OR @Quantity<=0 OR @ActorCode IS NULL
         THROW 60020,N'Thông tin dòng chứng từ HU không hợp lệ.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -688,7 +690,9 @@ BEGIN
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
     SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
     SET @LabelTemplateVersion=NULLIF(LTRIM(RTRIM(@LabelTemplateVersion)),N'');
-    IF @OperationId<=0 OR @LineNo<=0 OR @MaterialLotId<=0 OR @Quantity<=0 OR @ActorCode IS NULL OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
+    IF @OperationId IS NULL OR @OperationId<=0 OR @LineNo IS NULL OR @LineNo<=0
+       OR @MaterialLotId IS NULL OR @MaterialLotId<=0 OR @Quantity IS NULL OR @Quantity<=0
+       OR @ActorCode IS NULL OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
         THROW 60030,N'Thông tin tạo HU đầu ra không hợp lệ.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -1172,6 +1176,10 @@ BEGIN
     END;
     CLOSE c; DEALLOCATE c;
 END;');
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P') IS NULL
+    THROW 60076,N'Thiếu MES.usp_FVN_Delivery_Confirm từ migration 141; không thể gia cố xác nhận giao hàng.',1;
 GO
 
 /* Delivery confirmation posts allocations one row at a time. Defer the whole-HU total check
