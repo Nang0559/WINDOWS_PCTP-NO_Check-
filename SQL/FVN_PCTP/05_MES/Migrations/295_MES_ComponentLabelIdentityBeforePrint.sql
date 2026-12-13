@@ -56,6 +56,9 @@ BEGIN
       FROM MES.FVN_ComponentLot c
      WHERE c.QrPayload=@QrPayload;
 
+    IF @LotId IS NOT NULL AND @LotStatus='CANCELLED'
+        THROW 59512,N'Tem LOT đã hủy, không được in hoặc in lại.',1;
+
     SELECT @HuId=HandlingUnitId,@Site=SiteCode
       FROM MES.FVN_HandlingUnit
      WHERE QrPayload=@QrPayload;
@@ -70,9 +73,6 @@ BEGIN
 
     IF @LotId IS NULL
         THROW 59511,N'QR chưa được đăng ký thành HU. Không tự tạo danh tính mới khi in tem.',1;
-    IF @LotStatus='CANCELLED'
-        THROW 59512,N'Tem LOT đã hủy, không được in hoặc in lại.',1;
-
     BEGIN TRY
         BEGIN TRANSACTION;
         SET @Lock=0;
@@ -331,6 +331,7 @@ BEGIN
         END;
 
         /* Serialize every request for one HU. A pending request must be reconciled before another copy is sent. */
+        SET @HandlingUnitId=NULL;
         SELECT @HandlingUnitId=HandlingUnitId
           FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK)
          WHERE QrPayload=@QrPayload;
