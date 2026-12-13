@@ -42,6 +42,27 @@ GO
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'ReprintNote') IS NULL
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD ReprintNote nvarchar(300) NULL;
 GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD LegacySourceType varchar(32) NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceId') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD LegacySourceId bigint NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
+    ALTER TABLE MES.FVN_FgLotCombine ADD PrintQrPayload nvarchar(500) NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintLabelTemplateCode') IS NULL
+    ALTER TABLE MES.FVN_FgLotCombine ADD PrintLabelTemplateCode nvarchar(80) NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_FgLotCombine') AND name=N'UX_FVN_FgLotCombine_PrintQrPayload')
+    CREATE UNIQUE INDEX UX_FVN_FgLotCombine_PrintQrPayload
+      ON MES.FVN_FgLotCombine(PrintQrPayload) WHERE PrintQrPayload IS NOT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'UX_FVN_HULabelPrint_LegacySource')
+    CREATE UNIQUE INDEX UX_FVN_HULabelPrint_LegacySource
+      ON MES.FVN_HandlingUnitLabelPrint(LegacySourceType,LegacySourceId)
+      WHERE LegacySourceType IS NOT NULL AND LegacySourceId IS NOT NULL;
+GO
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'HandlingUnitId') IS NOT NULL
    AND EXISTS
    (
@@ -234,7 +255,7 @@ BEGIN TRY
            COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
            N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId)
     FROM MES.FVN_FgLotCombine g
-    WHERE g.Status<>'VOID'
+    WHERE g.Status<>'VOID' AND g.PrintQrPayload IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
                      WHERE x.IdempotencyKey=N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId));
 
@@ -329,6 +350,48 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr
+    @FgLotCombineId bigint,
+    @QrPayload nvarchar(500),
+    @LabelTemplateCode nvarchar(80)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
+    SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
+    IF @FgLotCombineId IS NULL OR @FgLotCombineId<=0 OR @QrPayload IS NULL OR @LabelTemplateCode IS NULL
+        THROW 59640,N'Thiếu định danh tem ghép FG, QR in hoặc mã mẫu tem.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @ExistingQr nvarchar(500),@Status varchar(8);
+        SELECT @ExistingQr=PrintQrPayload,@Status=Status
+          FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
+         WHERE FgLotCombineId=@FgLotCombineId;
+        IF @Status IS NULL THROW 59641,N'Không tìm thấy chứng từ ghép LOT FG.',1;
+        IF @Status='VOID' THROW 59642,N'Chứng từ ghép LOT FG đã VOID.',1;
+        IF @ExistingQr IS NOT NULL AND @ExistingQr<>@QrPayload
+            THROW 59643,N'QR in đã được gắn với chứng từ ghép FG; không được thay đổi alias.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_FgLotCombine WHERE PrintQrPayload=@QrPayload AND FgLotCombineId<>@FgLotCombineId)
+            THROW 59644,N'QR in đã thuộc chứng từ ghép FG khác.',1;
+        UPDATE MES.FVN_FgLotCombine
+           SET PrintQrPayload=@QrPayload,
+               PrintLabelTemplateCode=CASE WHEN PrintLabelTemplateCode IS NULL THEN @LabelTemplateCode ELSE PrintLabelTemplateCode END
+         WHERE FgLotCombineId=@FgLotCombineId;
+        COMMIT TRANSACTION;
+        SELECT FgLotCombineId,QrPayload,PrintQrPayload,PrintLabelTemplateCode
+          FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@FgLotCombineId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
 IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_Request AS RETURN 0;');
 GO
@@ -400,7 +463,7 @@ BEGIN
         END
         ELSE IF @LabelSubjectType='FG_LOT_COMBINE'
         BEGIN
-            SELECT @SourceQr=QrPayload,@SourceStatus=Status,@SourceFound=1
+            SELECT @SourceQr=PrintQrPayload,@SourceStatus=Status,@SourceFound=CASE WHEN PrintQrPayload IS NULL THEN 0 ELSE 1 END
               FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
              WHERE FgLotCombineId=@LabelSubjectId;
         END
