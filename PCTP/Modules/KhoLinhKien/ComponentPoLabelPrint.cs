@@ -371,11 +371,11 @@ namespace PCTP.Modules.KhoLinhKien
                 if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reasonCode))
                     throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
                 previousDisposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
                     "Xử lý tem cũ " + poNo, "REMOVED");
                 if (string.IsNullOrWhiteSpace(previousDisposition)) return null;
                 previousDisposition = previousDisposition.Trim().ToUpperInvariant();
-                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }.Contains(previousDisposition))
+                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }.Contains(previousDisposition))
                     throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
