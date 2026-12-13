@@ -6,6 +6,7 @@ SELECT N'300_APPLIED' AS CheckName,CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_Schema
 SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
        CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
 FROM (VALUES
+ (N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_Create',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P'),
