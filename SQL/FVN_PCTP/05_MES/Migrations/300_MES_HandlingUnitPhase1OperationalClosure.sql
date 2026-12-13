@@ -4,6 +4,8 @@
  - Add idempotent SPLIT/MERGE draft, line, output-HU issuance and cancel APIs.
  - Keep generated HU QR immutable; cancelled draft outputs become VOID and QR is never reused.
  - Bind posted component receipt / issue / consumption / delivery events to HU lifecycle.
+ - Split partial component receipts into a pending supplier-QR source HU and a newly labelled FVN-HU output; persist receipt-line mapping and append-only allocation audit.
+ - Print the new HU label immediately and keep a persistent QR-based reprint workflow.
  - Enforce whole-HU issue and whole-HU consumption: split first for partial quantities.
  - Add Site+PartNo+MaterialLot reconciliation and an explicit Phase 1 activation gate.
  SQL Server 2016 compatible. No CREATE OR ALTER.
