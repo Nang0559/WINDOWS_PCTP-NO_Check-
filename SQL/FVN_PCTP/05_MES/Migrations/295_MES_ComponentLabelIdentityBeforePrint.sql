@@ -50,7 +50,7 @@ BEGIN
         THROW 59510,N'QR và người thao tác là bắt buộc.',1;
 
     DECLARE @HuId bigint,@Site nvarchar(30),@LotId bigint,@LotNo nvarchar(120),@TemNo int,
-            @LotSite nvarchar(30),@LotStatus varchar(20),@Code nvarchar(80),@Lock int;
+            @LotSite nvarchar(30),@LotStatus varchar(20),@Code nvarchar(80),@Lock int,@Resource nvarchar(255);
     SELECT @LotId=c.ComponentLotId,@LotNo=c.LotNo,@TemNo=c.TemNo,
            @LotSite=c.SiteCode,@LotStatus=c.Status
       FROM MES.FVN_ComponentLot c
@@ -76,9 +76,9 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         SET @Lock=0;
+        SET @Resource=N'FVN_HU_LabelIdentity:'+@QrPayload;
         EXEC @Lock=sys.sp_getapplock
-             @Resource=N'FVN_HU_LabelIdentity:'+@QrPayload,
-             @LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+             @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
         IF @Lock<0 THROW 59513,N'Không khóa được danh tính tem để đăng ký HU.',1;
 
         SELECT @HuId=HandlingUnitId,@Site=SiteCode
