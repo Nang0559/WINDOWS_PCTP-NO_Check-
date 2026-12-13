@@ -49,15 +49,150 @@ IF EXISTS
 )
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ALTER COLUMN QrPayloadSnapshot nvarchar(500) NOT NULL;
 GO
-IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Subject')
-    ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Subject
-    CHECK
-    (
-        (HandlingUnitId IS NOT NULL AND LabelSubjectType IS NULL AND LabelSubjectId IS NULL)
-        OR
-        (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
-         AND LabelSubjectId IS NOT NULL)
-    );
+IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Subject')
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Subject;
+GO
+ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Subject
+CHECK
+(
+    (HandlingUnitId IS NOT NULL AND LabelSubjectType IS NULL AND LabelSubjectId IS NULL)
+    OR
+    (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
+     AND LabelSubjectId IS NOT NULL)
+);
+GO
+IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Purpose')
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Purpose;
+GO
+ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Purpose
+CHECK(PrintPurpose IN('ORIGINAL','REPRINT','LEGACY'));
+GO
+IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Reason')
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Reason;
+GO
+ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Reason
+CHECK
+(
+    (PrintPurpose='ORIGINAL' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
+    OR
+    (PrintPurpose='REPRINT' AND ReprintReason IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
+     AND PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
+    OR
+    (PrintPurpose='LEGACY' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
+);
+GO
+
+/* Import old component-carton print history into the shared HU history without inventing printer data.
+   Only LOTs that actually have legacy print-history rows get a shell; no stock/content is created. */
+IF OBJECT_ID('tempdb..#M296LegacyLots') IS NOT NULL DROP TABLE #M296LegacyLots;
+SELECT DISTINCT c.ComponentLotId,c.SiteCode,c.LotNo,c.TemNo,c.QrPayload,
+       LEFT(N'TEM-'+c.LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(c.TemNo,0)),80) AS ContainerCode
+INTO #M296LegacyLots
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentLotLabelHistory old ON old.ComponentLotId=c.ComponentLotId
+WHERE c.Status<>'CANCELLED';
+
+IF EXISTS(SELECT 1 FROM #M296LegacyLots WHERE QrPayload IS NULL OR LEN(QrPayload)=0 OR LEN(QrPayload)>120)
+    THROW 59607,N'Có QR LOT cũ rỗng hoặc vượt 120 ký tự; dừng để đối soát trước khi tạo HU.',1;
+IF EXISTS(SELECT QrPayload FROM #M296LegacyLots GROUP BY QrPayload HAVING COUNT(*)>1)
+    THROW 59608,N'Một QR component đang thuộc nhiều LOT; dừng để đối soát.',1;
+IF EXISTS
+(
+    SELECT 1 FROM #M296LegacyLots x
+    JOIN MES.FVN_HandlingUnit h ON h.QrPayload=x.QrPayload
+    WHERE h.SiteCode<>x.SiteCode
+)
+    THROW 59609,N'QR component đã ánh xạ sang HU khác Site; dừng để đối soát.',1;
+IF EXISTS
+(
+    SELECT 1 FROM #M296LegacyLots x
+    JOIN MES.FVN_HandlingUnit h ON h.SiteCode=x.SiteCode AND h.ContainerCode=x.ContainerCode
+    WHERE h.QrPayload<>x.QrPayload
+)
+    THROW 59621,N'ContainerCode component bị trùng với HU khác; dừng để đối soát.',1;
+IF EXISTS
+(
+    SELECT SiteCode,ContainerCode FROM #M296LegacyLots
+    GROUP BY SiteCode,ContainerCode HAVING COUNT(*)>1
+)
+    THROW 59622,N'ContainerCode component bị trùng giữa các LOT cũ; dừng để đối soát.',1;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+    DECLARE @CreatedHu TABLE(HandlingUnitId bigint NOT NULL,QrPayload nvarchar(120) NOT NULL);
+    INSERT MES.FVN_HandlingUnit
+        (SiteCode,ContainerCode,QrPayload,HandlingUnitType,HandlingUnitStatus,CreatedBy,SealedBy,SealedAtUtc)
+    OUTPUT inserted.HandlingUnitId,inserted.QrPayload INTO @CreatedHu(HandlingUnitId,QrPayload)
+    SELECT x.SiteCode,x.ContainerCode,x.QrPayload,'BOX','SEALED',N'MIGRATION-296',N'MIGRATION-296',SYSUTCDATETIME()
+    FROM #M296LegacyLots x
+    WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload=x.QrPayload);
+
+    INSERT MES.FVN_HandlingUnitLifecycle
+        (HandlingUnitId,LifecycleState,StateChangedAtUtc,StateChangedBy)
+    SELECT c.HandlingUnitId,'AWAITING_RECEIPT',SYSUTCDATETIME(),N'MIGRATION-296'
+    FROM @CreatedHu c;
+
+    INSERT MES.FVN_HandlingUnitLifecycleEvent
+        (HandlingUnitId,EventType,FromState,ToState,SourceDocumentType,SourceDocumentId,IdempotencyKey,ActorCode)
+    SELECT c.HandlingUnitId,'HU_CREATED',NULL,'AWAITING_RECEIPT',N'COMPONENT_PO_LOT',
+           x.ComponentLotId,N'M296-COMP-HU-'+CONVERT(nvarchar(30),c.HandlingUnitId),N'MIGRATION-296'
+    FROM @CreatedHu c
+    JOIN #M296LegacyLots x ON x.QrPayload=c.QrPayload;
+
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (HandlingUnitId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT hu.HandlingUnitId,'LEGACY',NULL,
+           N'Legacy component carton action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),
+           NULL,c.QrPayload,N'LEGACY_COMPONENT_CARTON',N'LEGACY',
+           CASE WHEN old.CopyCount>0 THEN old.CopyCount ELSE 1 END,'PRINTED',
+           COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'M296-COMP-LOT-'+CONVERT(nvarchar(30),old.LabelHistoryId)
+    FROM MES.FVN_ComponentLotLabelHistory old
+    JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=old.ComponentLotId
+    JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=c.QrPayload
+    WHERE c.Status<>'CANCELLED'
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
+                     WHERE p.IdempotencyKey=N'M296-COMP-LOT-'+CONVERT(nvarchar(30),old.LabelHistoryId));
+
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT 'COMPONENT_PALLET',p.ComponentPalletId,'LEGACY',NULL,
+           N'Legacy pallet action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),NULL,
+           p.QrPayload,N'LEGACY_COMPONENT_PALLET',N'LEGACY',1,'PRINTED',
+           COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'M296-COMP-PALLET-'+CONVERT(nvarchar(30),old.PalletLabelHistoryId)
+    FROM MES.FVN_ComponentPalletLabelHistory old
+    JOIN MES.FVN_ComponentPallet p ON p.ComponentPalletId=old.ComponentPalletId
+    WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-COMP-PALLET-'+CONVERT(nvarchar(30),old.PalletLabelHistoryId));
+
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT 'PRODUCTION_ORDER_LABEL',l.ProductionOrderLabelId,'LEGACY',NULL,
+           N'Legacy production label action='+old.ActionCode+N'; '+ISNULL(old.Reason,N''),NULL,
+           l.QrPayload,N'LEGACY_PRODUCTION_ORDER_LABEL',N'LEGACY',1,'PRINTED',
+           COALESCE(NULLIF(old.RequestedBy,N''),N'LEGACY-UNKNOWN'),old.RequestedAtUtc,old.RequestedAtUtc,
+           N'LEGACY-UNKNOWN',N'LEGACY-UNKNOWN',
+           N'M296-PROD-LABEL-'+CONVERT(nvarchar(30),old.LabelHistoryId)
+    FROM MES.FVN_ProductionOrderLabelHistory old
+    JOIN MES.FVN_ProductionOrderLabel l ON l.ProductionOrderLabelId=old.ProductionOrderLabelId
+    WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-PROD-LABEL-'+CONVERT(nvarchar(30),old.LabelHistoryId));
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'IX_FVN_HULabelPrint_Subject_Time')
     CREATE INDEX IX_FVN_HULabelPrint_Subject_Time
