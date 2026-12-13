@@ -3,6 +3,8 @@
    with migration 192/298 and preserve NG_RETURN / REPLACEMENT_ISSUE visibility. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 60095,N'Chỉ rollback trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
    AND OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NULL
