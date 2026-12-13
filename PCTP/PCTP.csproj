@@ -468,6 +468,11 @@
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryLabelPairComparer.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanGridEnricher.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanRouter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\TachLotRules.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\TachLotPrintService.cs" />
+    <Compile Include="Modules\GiaoHangKhach\SubForm\FormTachLotGiaoHang.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\GiaoHangKhach\Services\CustomerOrderPartReconciler.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliverySessionLineResolver.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DocQRTableResolver.cs" />

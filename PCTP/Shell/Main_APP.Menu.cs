@@ -165,6 +165,7 @@ namespace PCTP
                 Text = "Tách / Ghép LOT",
                 Expanded = true
             };
+            _menuXuLyLot.Elements.Add(CreateMenuItem("menuTachLot", "Tách LOT / In tem Ghép LOT", OpenTachLot));
             _menuXuLyLot.Elements.Add(CreateMenuItem("menuGhepLotThuCong", "Ghép LOT thủ công", OpenGhepLotThuCong));
 
             // 3e. Tra cứu & báo cáo thành phẩm. Designer còn mục cũ E_Tracuulotno / E_TKTK: xoá trước khi thêm màn hình
@@ -496,6 +497,7 @@ namespace PCTP
                 ["menuMaBoPhan4"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuMaChuyen5Va3"] = "MES.SITE_DEPARTMENT_LINE",
                 ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
+                ["menuTachLot"] = "LOT.SPLIT",
                 ["menuGhepLotThuCong"] = "LOT.MERGE",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuatLinhKien"] = "REPORT.COMPONENT_TRACEABILITY",
@@ -940,6 +942,7 @@ namespace PCTP
             if (title.IndexOf("Phiếu đặt hàng", StringComparison.OrdinalIgnoreCase) >= 0) return PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoFunctionCode;
             if (title.IndexOf("Quy cách đóng gói", StringComparison.OrdinalIgnoreCase) >= 0) return PCTP.Framework.UiLayout.UiLayoutModule.ComponentPoFunctionCode;
             if (title.IndexOf("linh kiện", StringComparison.OrdinalIgnoreCase) >= 0 && title.IndexOf("Truy xuất", StringComparison.OrdinalIgnoreCase) < 0) return "MES.COMPONENT_ISSUE";
+            if (title.IndexOf("Tách LOT", StringComparison.OrdinalIgnoreCase) >= 0) return "LOT.SPLIT";
             if (title.IndexOf("Ghép LOT", StringComparison.OrdinalIgnoreCase) >= 0) return "LOT.MERGE";
             if (title.IndexOf("Truy xuất", StringComparison.OrdinalIgnoreCase) >= 0 || title.IndexOf("Tra cứu LOT", StringComparison.OrdinalIgnoreCase) >= 0) return "REPORT.TRACEABILITY";
             if (title.IndexOf("Lịch sử kho", StringComparison.OrdinalIgnoreCase) >= 0) return "REPORT.STOCK_HISTORY";
@@ -958,6 +961,11 @@ namespace PCTP
         private void OpenNhapThanhPhamQr()
         {
             OpenFromMenu(OpenNhapKhoFromDashboard, "Nhập kho");
+        }
+
+        private void OpenTachLot(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this, () => new FormTachLotGiaoHang()), "Tách LOT / In tem Ghép LOT");
         }
 
         private void OpenGhepLotThuCong(object sender, EventArgs e)
