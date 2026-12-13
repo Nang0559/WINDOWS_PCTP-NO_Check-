@@ -761,7 +761,6 @@ SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
        ISNULL(x.OpeningWipQty,0) AS OpeningWipQty,
        ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
        ISNULL(x.ConsumedQty,0) AS ConsumedQty,
-       ISNULL(x.NgReturnedQty,0) AS NgReturnedQty,
        CASE WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)
                        -ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)>0
             THEN x.OpeningWipQty+x.IssuedToWipQty-x.ConsumedQty-x.NgReturnedQty ELSE 0 END AS WipRemainingQty,
@@ -777,14 +776,15 @@ SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
            THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN 'WIP_IN_USE' ELSE 'WIP_AVAILABLE' END
          WHEN ISNULL(x.ConsumedQty,0)>0 THEN 'CONSUMED'
          ELSE 'NOT_ISSUED' END AS CartonMaterialState,
-       h.HandlingUnitStatus
+       h.HandlingUnitStatus,
+       ISNULL(x.NgReturnedQty,0) AS NgReturnedQty
 FROM MES.FVN_HandlingUnit h
 JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
 JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
 OUTER APPLY
 (
     SELECT SUM(CASE WHEN e.EventType='OPENING_WIP' THEN e.Quantity ELSE 0 END) AS OpeningWipQty,
-           SUM(CASE WHEN e.EventType='ISSUE_TO_WIP' THEN e.Quantity ELSE 0 END) AS IssuedToWipQty,
+           SUM(CASE WHEN e.EventType IN('ISSUE_TO_WIP','REPLACEMENT_ISSUE') THEN e.Quantity ELSE 0 END) AS IssuedToWipQty,
            SUM(CASE WHEN e.EventType='CONSUME_FROM_WIP' THEN e.Quantity ELSE 0 END) AS ConsumedQty,
            SUM(CASE WHEN e.EventType='NG_RETURN' THEN e.Quantity ELSE 0 END) AS NgReturnedQty
     FROM MES.FVN_HandlingUnitMaterialEvent e
