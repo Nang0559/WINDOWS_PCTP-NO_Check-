@@ -239,9 +239,12 @@ namespace PCTP.Modules.MesPlanning
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
             string orderNo = row.GetText("OrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
             string kindText = kind == ProductionLabelKind.Carton ? "tem thùng" : "tem palet";
+            string templateCode = kind == ProductionLabelKind.Carton ? ProductionLabelCatalog.CartonCode : ProductionLabelCatalog.PalletCode;
 
             var service = new ProductionOrderLabelService(new ProductionOrderLabelRepository());
-            string reason = null;
+            string reasonNote = null;
+            string reasonCode = null;
+            string disposition = null;
             DataTable labels;
 
             if (reprint)
@@ -256,9 +259,17 @@ namespace PCTP.Modules.MesPlanning
                     new KeyValuePair<string, string>("PalletCode", "Mã palet")
                 });
                 if (labels == null || labels.Rows.Count == 0) return null;
-                reason = XtraInputBox.Show("Nhập lý do in lại " + kindText + " (rách / không đọc được mã...):", "In lại " + kindText + " " + orderNo, string.Empty);
-                if (string.IsNullOrWhiteSpace(reason)) return null;
-                reason = reason.Trim();
+                reasonNote = XtraInputBox.Show("Lý do in lại (rách / mờ / mất / lỗi in...):", "In lại " + kindText + " " + orderNo, string.Empty);
+                if (string.IsNullOrWhiteSpace(reasonNote)) return null;
+                reasonNote = reasonNote.Trim();
+                reasonCode = NormalizeReason(reasonNote);
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return null;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
             {
@@ -290,20 +301,72 @@ namespace PCTP.Modules.MesPlanning
                     return "Lệnh " + orderNo + ": mọi " + kindText + " đã được in lần đầu. Dùng \"In lại\" nếu cần in lại.";
             }
 
-            if (!ProductionLabelSheet.Print(owner, kind, labels, (kind == ProductionLabelKind.Carton ? "Tem thùng " : "Tem palet ") + orderNo)) return null;
-
-            var ids = labels.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ProductionOrderLabelId"], CultureInfo.InvariantCulture)).ToList();
+            var printIds = new List<long>();
             try
             {
-                service.LogPrinted(id, reprint, reason, ids);
+                foreach (DataRow label in labels.Rows)
+                {
+                    long labelId = Convert.ToInt64(label["ProductionOrderLabelId"], CultureInfo.InvariantCulture);
+                    string qr = Convert.ToString(label["QrPayload"], CultureInfo.InvariantCulture);
+                    if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Tem lệnh sản xuất thiếu QR.");
+                    DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("PRODUCTION_ORDER_LABEL", labelId);
+                    long? replaces = LatestPrinted(history);
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
+                        "PRODUCTION_ORDER_LABEL", labelId, qr, reprint ? "REPRINT" : "ORIGINAL",
+                        reprint ? reasonCode : null, reprint ? reasonNote : null, reprint ? disposition : null,
+                        replaces, templateCode, LabelLayoutStore.GetVersion(templateCode), 1,
+                        "PRODUCTION-ORDER-LABEL-" + labelId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + qr + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool sent = ProductionLabelSheet.Print(owner, kind, labels,
+                    (kind == ProductionLabelKind.Carton ? "Tem thùng " : "Tem palet ") + orderNo);
+                if (!sent)
+                {
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return null;
+                }
+
+                bool confirmed = XtraMessageBox.Show(owner,
+                    "Máy in đã in đủ " + labels.Rows.Count + " tem và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc không đọc được.");
+                return confirmed
+                    ? "Đã ghi nhận " + labels.Rows.Count + " " + kindText + " của lệnh " + orderNo + " trong lịch sử in dùng chung."
+                    : "Đã ghi nhận in không đạt. Có thể in lại cùng QR sau khi xử lý tem cũ.";
             }
             catch (Exception ex)
             {
-                // Tem đã ra máy in nhưng chưa ghi lịch sử: im lặng thì lần sau "In" sẽ in trùng.
-                throw new InvalidOperationException("Đã gửi " + labels.Rows.Count + " " + kindText + " tới máy in nhưng KHÔNG ghi được lịch sử in: " +
-                    ex.Message + "\r\nKhông bấm In lần nữa (tem sẽ in trùng). Báo quản trị để ghi nhận hoặc dùng \"In lại\" khi cần.", ex);
+                try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* terminal audit rows are immutable; pending rows remain visible for reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất quy trình in " + kindText + " của lệnh " + orderNo + ": " + ex.Message, ex);
             }
-            return "Đã gửi " + labels.Rows.Count + " " + kindText + " của lệnh " + orderNo + " tới máy in (" + (reprint ? "in lại" : "in lần đầu") + ").";
+        }
+
+        private static long? LatestPrinted(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if (string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        private static string NormalizeReason(string reason)
+        {
+            string code = (reason ?? string.Empty).Trim().ToUpperInvariant();
+            return Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, code) >= 0
+                ? code : "OTHER";
+        }
+
+        private static void Complete(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
     }
 
