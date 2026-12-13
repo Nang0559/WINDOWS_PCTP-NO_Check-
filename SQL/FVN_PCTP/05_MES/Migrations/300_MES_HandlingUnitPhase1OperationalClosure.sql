@@ -140,6 +140,34 @@ BEGIN TRY
     END;
     CLOSE b; DEALLOCATE b;
 
+    /* Safe legacy mapping: only one fully received receipt line with an exact one-HU quantity match. */
+    ;WITH FullReceipt AS
+    (
+        SELECT r.ComponentReceiptLineId,r.ComponentLotId,r.ReceivedQty,h.HandlingUnitId,
+               COUNT_BIG(*) OVER(PARTITION BY r.ComponentLotId) AS ReceiptLineCount
+        FROM MES.FVN_ComponentReceiptLine r
+        JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=r.ComponentLotId
+        JOIN MES.FVN_HandlingUnit h ON h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+             AND c.MaterialLotId=r.MaterialLotId AND c.PartNo=r.PartNo
+        WHERE r.InventoryTransactionId IS NOT NULL AND r.ReceivedHandlingUnitId IS NULL
+          AND cl.ReceivedQty>=cl.IssuedQty AND c.PackedQty=cl.IssuedQty
+    )
+    UPDATE r SET ReceivedHandlingUnitId=f.HandlingUnitId
+    FROM MES.FVN_ComponentReceiptLine r
+    JOIN FullReceipt f ON f.ComponentReceiptLineId=r.ComponentReceiptLineId
+    WHERE f.ReceiptLineCount=1;
+
+    INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation
+        (ComponentReceiptLineId,ComponentLotId,SourceHandlingUnitId,ReceivedHandlingUnitId,
+         ReceivedQty,RemainingBeforeQty,RemainingAfterQty,SplitMode,CreatedBy)
+    SELECT r.ComponentReceiptLineId,r.ComponentLotId,r.ReceivedHandlingUnitId,r.ReceivedHandlingUnitId,
+           r.ReceivedQty,r.ReceivedQty,0,'FULL',N'M300-LEGACY-MAP'
+    FROM MES.FVN_ComponentReceiptLine r
+    WHERE r.ReceivedHandlingUnitId IS NOT NULL
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                     WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId);
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
