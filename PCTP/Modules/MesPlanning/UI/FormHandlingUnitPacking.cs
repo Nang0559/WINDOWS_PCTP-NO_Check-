@@ -242,7 +242,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     }
                 }
 
-                bool reprint = replaces.HasValue;
+                bool reprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
                 string reason = null;
                 string disposition = null;
                 if (reprint)
