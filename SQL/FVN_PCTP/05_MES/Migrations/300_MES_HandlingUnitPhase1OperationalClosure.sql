@@ -1971,7 +1971,9 @@ BEGIN
     DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,
             @Qr nvarchar(500),@MaterialLotId bigint,@InternalLot nvarchar(120),
             @Qty decimal(19,6),@HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),
-            @ContentQty decimal(19,6),@ContentLot bigint,@ContentPart nvarchar(100),@Lock int;
+            @ContentQty decimal(19,6),@ContentLot bigint,@ContentPart nvarchar(100),
+            @ContentRows bigint,@HuLifecycle varchar(24),
+            @LotReceivedTotal decimal(19,6),@LotOnHandTotal decimal(19,6),@Lock int;
     SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,
            @Qr=c.QrPayload,@MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo,
            @Qty=c.ReceivedQty
@@ -1984,6 +1986,23 @@ BEGIN
     IF NULLIF(LTRIM(RTRIM(@Qr)),N'') IS NULL OR LEN(@Qr)>120
         THROW 60075,N'QR tem cũ rỗng hoặc vượt giới hạn 120 ký tự.',1;
 
+    /* The old tem-level flow cannot prove each tem's remaining PART/WIP quantity
+       after any issue. Backfill only when the complete LOT is still physically
+       intact and no issue history exists; mirror the diagnostic's conservative rule. */
+    IF EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine WHERE MaterialLotId=@MaterialLotId)
+        THROW 60078,N'LOT đã có lịch sử xuất linh kiện; không thể suy ra tồn riêng từng tem để backfill.',1;
+
+    SELECT @LotReceivedTotal=SUM(c.ReceivedQty)
+    FROM MES.FVN_ComponentLot c
+    WHERE c.MaterialLotId=@MaterialLotId AND c.Status<>'CANCELLED';
+
+    SELECT @LotOnHandTotal=SUM(b.OnHandQty)
+    FROM MES.FVN_InventoryBalance b
+    WHERE b.SiteCode=@Site AND b.PartNo=@Part AND b.MaterialLotId=@MaterialLotId;
+
+    IF ISNULL(@LotOnHandTotal,0)<ISNULL(@LotReceivedTotal,0)
+        THROW 60079,N'Tồn LOT hiện tại thấp hơn tổng số lượng tem đã nhận; cần đối soát thủ công trước backfill.',1;
+
     DECLARE @Resource nvarchar(255)=N'FVN_LegacyTemBackfill:'+@Qr;
     EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
     IF @Lock<0 THROW 60076,N'Không khóa được QR tem cũ để backfill.',1;
@@ -1992,10 +2011,19 @@ BEGIN
     FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;
     IF @HuId IS NOT NULL
     BEGIN
-        SELECT @ContentQty=PackedQty,@ContentLot=MaterialLotId,@ContentPart=PartNo
-        FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK) WHERE HandlingUnitId=@HuId;
-        IF @HuSite<>@Site OR @ContentLot<>@MaterialLotId OR @ContentPart<>@Part OR @ContentQty<>@Qty
-            THROW 60077,N'QR tem đã gắn HU nhưng Site/Part/LOT/số lượng không khớp; cần đối soát thủ công.',1;
+        SELECT @ContentRows=COUNT_BIG(*),
+               @ContentQty=MAX(PackedQty),@ContentLot=MAX(MaterialLotId),@ContentPart=MAX(PartNo)
+        FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@HuId;
+
+        SELECT @HuLifecycle=LifecycleState
+        FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@HuId;
+
+        IF @HuSite<>@Site OR @HuStatus<>'SEALED' OR @ContentRows<>1
+           OR @ContentLot<>@MaterialLotId OR @ContentPart<>@Part OR @ContentQty<>@Qty
+           OR ISNULL(@HuLifecycle,'')<>'IN_STOCK'
+            THROW 60077,N'QR tem đã gắn HU nhưng Site/physical status/content/lifecycle không khớp; cần đối soát thủ công.',1;
         RETURN;
     END;
 
