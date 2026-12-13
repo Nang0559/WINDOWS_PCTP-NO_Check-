@@ -468,6 +468,7 @@
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryLabelPairComparer.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanGridEnricher.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\DeliveryScanRouter.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\MergeLotChainRules.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\TachLotRules.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\TachLotPrintService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\FgCartonService.cs" />

@@ -436,6 +436,7 @@ namespace PCTP.Presentation.Presenters
             // Session mode: bảng staging in khóa theo (máy + session) để 2 session cùng máy không đè dữ liệu của nhau
             // và không in lại dữ liệu cũ của session khác. MachineName của bảng staging là nvarchar(50): 15 + 1 + 32 = 48.
             string printKey = Environment.MachineName;
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
             if (session != null)
             {
                 if (selectedRows.Count == 0)
@@ -446,6 +447,14 @@ namespace PCTP.Presentation.Presenters
                 string machine = Environment.MachineName ?? string.Empty;
                 if (machine.Length > 15) machine = machine.Substring(0, 15);
                 printKey = machine + "#" + session.DeliverySessionId.ToString("N");
+
+                // Kiểm TRƯỚC khi ghi chứng từ / tách thùng thật: chuỗi LOT-SL, LOT trùng, độ dài QR, YMVN lẫn khách khác / khác Gear.
+                // Nếu để proc in tem báo lỗi sau RecordLotCombine thì chứng từ và thùng đã tách nhưng không có tem.
+                bool printable = _c.RunWithLoadingSync(
+                    () => PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.CheckMergeSelection(site,
+                        selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty))),
+                    "Đang kiểm tra dữ liệu tem ghép LOT...");
+                if (!printable) return;
             }
             var printRows = selectedRows;
             var recordedIds = new List<long>();
@@ -516,7 +525,11 @@ namespace PCTP.Presentation.Presenters
                 _v.ShowInfo("Không có dữ liệu ghép LOT để in.");
                 return;
             }
-            new ReportPrintTool(PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData)).ShowPreviewDialog();
+            // Khách thường: mẫu GHEPLOT. Hàng YMVN: mẫu GHEPLOT_YMVN, Gear lấy từ LOT điền vào cột Model (như form ghép thủ công đã ngừng).
+            DevExpress.XtraReports.UI.XtraReport labelReport = null;
+            if (!_c.RunWithLoadingSync(() => labelReport = PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.BuildMergeLabelReport(site, reportData),
+                    "Đang dựng tem ghép LOT...")) return;
+            new ReportPrintTool(labelReport).ShowPreviewDialog();
             if (recordedIds.Count > 0 && _v.Confirm("Tem ghép LOT đã được in ra giấy chưa?"))
             {
                 try { PCTP.Modules.GiaoHangKhach.Services.FgCartonService.MarkPrinted(recordedIds); }
