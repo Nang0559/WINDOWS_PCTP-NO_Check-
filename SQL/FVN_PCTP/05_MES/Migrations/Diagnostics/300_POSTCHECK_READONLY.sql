@@ -7,6 +7,7 @@ SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
        CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
 FROM (VALUES
  (N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P'),
+ (N'MES.usp_FVN_ComponentReceipt_Post',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_Create',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P'),
  (N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P'),
@@ -14,6 +15,8 @@ FROM (VALUES
  (N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P'),
  (N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR'),
  (N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR'),
+ (N'MES.tr_FVN_ComponentReceiptHUAllocation_AppendOnly',N'TR'),
+ (N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U'),
  (N'MES.tr_FVN_ProductionOutputReceipt_HULifecycle',N'TR'),
  (N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR'),
  (N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR'),
@@ -40,7 +43,31 @@ WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
 SELECT N'COMPONENT_RECEIPT_WITHOUT_HU' AS CheckName,COUNT_BIG(*) AS ReceiptLineCount
 FROM MES.FVN_ComponentReceiptLine r
 WHERE r.InventoryTransactionId IS NOT NULL
-  AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload);
+  AND (r.ReceivedHandlingUnitId IS NULL
+       OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                     WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId));
+
+SELECT N'COMPONENT_RECEIPT_HU_ALLOCATION' AS CheckName,a.ComponentReceiptLineId,a.ComponentLotId,
+       a.SourceHandlingUnitId,a.ReceivedHandlingUnitId,a.LabelPrintId,a.ReceivedQty,
+       a.RemainingBeforeQty,a.RemainingAfterQty,a.SplitMode
+FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+ORDER BY a.ComponentReceiptLineId;
+
+SELECT N'COMPONENT_LOT_PENDING_SOURCE_HU_MISMATCH' AS CheckName,cl.ComponentLotId,cl.SiteCode,cl.QrPayload,
+       cl.IssuedQty,cl.ReceivedQty,ISNULL(c.PackedQty,0) AS SourceHuQty,ISNULL(l.LifecycleState,'MISSING') AS SourceHuState
+FROM MES.FVN_ComponentLot cl
+LEFT JOIN MES.FVN_HandlingUnit h ON h.SiteCode=cl.SiteCode AND h.QrPayload=cl.QrPayload
+LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId AND c.MaterialLotId=cl.MaterialLotId
+WHERE cl.ReceivedQty>0 AND cl.ReceivedQty<cl.IssuedQty
+  AND (h.HandlingUnitId IS NULL OR l.LifecycleState<>'AWAITING_RECEIPT'
+       OR c.PackedQty<>cl.IssuedQty-cl.ReceivedQty);
+
+SELECT N'COMPONENT_RECEIPT_PARTIAL_PRINT_UNRESOLVED' AS CheckName,a.ComponentReceiptLineId,a.ReceivedHandlingUnitId,
+       a.LabelPrintId,p.PrintStatus
+FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
+WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED');
 SELECT N'FG_POSTED_RECEIPT_QTY_MISMATCH' AS CheckName,r.ReceiptId,r.CartonId,r.Qty,c.PackedQty
 FROM MES.FVN_ProductionOutputReceipt r
 JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
