@@ -83,6 +83,17 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
     }
 
     [Fact]
+    public void ComponentReceiptReturnsTheActualHuIdentityToTheServiceLayer()
+    {
+        string repository = Read("ComponentReceivingRepository.source.cs");
+        string service = Read("ComponentReceivingService.source.cs");
+        Assert.Contains("ReceivedHandlingUnitId", repository, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHandlingUnitQr", repository, StringComparison.Ordinal);
+        Assert.Contains("result.ReceivedHandlingUnitId", service, StringComparison.Ordinal);
+        Assert.Contains("result.ReceivedHandlingUnitQr", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DiagnosticsAreReadOnlyAndMigrationHasNoAutomaticStockWrites()
     {
         string pre = Read("300_PRECHECK_READONLY.sql");
