@@ -354,7 +354,7 @@ BEGIN
            OR p.LabelSubjectId<>i.LabelSubjectId
            OR p.QrPayloadSnapshot<>i.QrPayloadSnapshot
     )
-        THROW 59611,N''Tem thay thế phải thuộc cùng định danh và giữ nguyên QR.'',1;
+        THROW 59671,N''Tem thay thế phải thuộc cùng định danh và giữ nguyên QR.'',1;
 END');
 GO
 
