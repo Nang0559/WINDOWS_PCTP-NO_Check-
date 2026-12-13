@@ -610,11 +610,7 @@ ORDER BY l.[LineNo];", cn))
 
             bool voucherPrinted = palletRows.Rows.Count == 0;
             if (!voucherPrinted)
-            using (var report = Reports.ProductionPalletLabelReport.ForOutputVoucher())
-            {
-                report.DataSource = ProductionOutputPrintData.PreparePalletVouchers(palletRows);
-                voucherPrinted = Preview(report);
-            }
+                voucherPrinted = PreviewAndAuditPalletVouchers(palletRows);
             bool cartonPrinted = cartonRows.Rows.Count == 0;
             if (!cartonPrinted)
                 cartonPrinted = PreviewAndAuditCartonLabels(cartonRows);
@@ -627,6 +623,95 @@ ORDER BY l.[LineNo];", cn))
                 XtraMessageBox.Show(this,
                     "Chưa xác nhận in đủ phiếu và tem thùng. Trạng thái package vẫn chưa chuyển PRINTED; có thể mở lại và in tiếp.",
                     "Chưa hoàn tất in", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private bool PreviewAndAuditPalletVouchers(DataTable palletRows)
+        {
+            DataTable labels = ProductionOutputPrintData.PreparePalletVouchers(palletRows);
+            if (!labels.Columns.Contains("PalletId") || !labels.Columns.Contains("QrPayload"))
+                throw new InvalidOperationException("Dữ liệu phiếu pallet FG thiếu PalletId hoặc QrPayload.");
+
+            var subjects = new List<Tuple<long, string, long?>>();
+            bool hasPrior = false;
+            foreach (DataRow row in labels.Rows)
+            {
+                long id = Convert.ToInt64(row["PalletId"], CultureInfo.InvariantCulture);
+                string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Phiếu pallet FG thiếu QR.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("FG_OUTPUT_PALLET", id);
+                long? replaces = LatestPrinted(history);
+                if (replaces.HasValue) hasPrior = true;
+                subjects.Add(Tuple.Create(id, qr, replaces));
+            }
+
+            string reason = null;
+            string disposition = null;
+            if (hasPrior)
+            {
+                reason = XtraInputBox.Show(
+                    "Lý do in lại phiếu pallet: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "In lại phiếu pallet FG", "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reason)) return false;
+                reason = reason.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý phiếu cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý phiếu pallet cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return false;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý phiếu cũ không hợp lệ.");
+            }
+
+            var printIds = new List<long>();
+            try
+            {
+                foreach (Tuple<long, string, long?> item in subjects)
+                {
+                    bool reprint = item.Item3.HasValue;
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
+                        "FG_OUTPUT_PALLET", item.Item1, item.Item2, reprint ? "REPRINT" : "ORIGINAL",
+                        reprint ? reason : null, null, reprint ? disposition : null, item.Item3,
+                        "FG_OUTPUT_PALLET", LabelLayoutStore.GetVersion("FG_OUTPUT_PALLET"), 1,
+                        "FG-OUTPUT-PALLET-" + item.Item1.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in phiếu pallet " + item.Item2 + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool sent;
+                using (var report = LabelReportService.CreateReport("FG_OUTPUT_PALLET", labels))
+                    sent = Preview(report);
+                if (!sent)
+                {
+                    CompleteCartonPrintRequests(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+
+                bool confirmed = XtraMessageBox.Show(this,
+                    "Máy in đã in đủ " + labels.Rows.Count + " phiếu pallet và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    CompleteCartonPrintRequests(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    CompleteCartonPrintRequests(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận phiếu in thiếu hoặc QR không đọc được.");
+                return confirmed;
+            }
+            catch (Exception ex)
+            {
+                try { CompleteCartonPrintRequests(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* pending rows remain visible for reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất in phiếu pallet FG: " + ex.Message, ex);
+            }
+        }
+
+        private static long? LatestPrinted(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if (string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
+            return null;
         }
 
         private bool PreviewAndAuditCartonLabels(DataTable cartonRows)
