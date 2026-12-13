@@ -271,7 +271,7 @@ BEGIN
         SELECT @HuSite=h.SiteCode,@HuStatus=h.HandlingUnitStatus,@HuPart=c.PartNo,
                @HuLot=c.MaterialLotId,@HuQty=c.PackedQty,@Life=l.LifecycleState
         FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
-        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+        JOIN MES.FVN_HandlingUnitContent c WITH(UPDLOCK,HOLDLOCK) ON c.HandlingUnitId=h.HandlingUnitId
         LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
         WHERE h.HandlingUnitId=@HandlingUnitId;
         SELECT @LotSite=SiteCode,@LotPart=PartNo FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId;
