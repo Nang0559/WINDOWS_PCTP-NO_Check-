@@ -423,7 +423,7 @@ namespace PCTP.Modules.KhoLinhKien
                     long? replaces = LatestSuccessfulPrintId(qr);
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         qr, reprint ? "REPRINT" : "ORIGINAL", reasonCode, previousDisposition, replaces,
-                        ComponentLabelCatalog.Carton, LabelLayoutStore.GetVersion(ComponentLabelCatalog.Carton),
+                        ComponentLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode),
                         1, "COMPONENT-LOT-" + componentLotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1)
                         throw new InvalidOperationException("Không nhận được mã yêu cầu in cho tem " + qr + ".");
