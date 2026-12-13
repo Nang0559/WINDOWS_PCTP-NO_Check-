@@ -657,11 +657,11 @@ ORDER BY l.[LineNo];", cn))
                 if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
                     throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
                 disposition = XtraInputBox.Show(
-                    "Cách xử lý phiếu cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Cách xử lý phiếu cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
                     "Xử lý phiếu pallet cũ", "REMOVED");
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
                 disposition = disposition.Trim().ToUpperInvariant();
-                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
                     throw new InvalidOperationException("Cách xử lý phiếu cũ không hợp lệ.");
             }
 
@@ -753,11 +753,11 @@ ORDER BY l.[LineNo];", cn))
                 if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
                     throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
                 disposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
                     "Xử lý tem cũ FG", "REMOVED");
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
                 disposition = disposition.Trim().ToUpperInvariant();
-                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
                     throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
 
