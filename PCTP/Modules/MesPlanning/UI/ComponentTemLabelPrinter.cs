@@ -87,11 +87,19 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
 
                 bool printed = Print(owner, labels, title);
-                if (printed)
+                if (!printed)
+                {
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+                bool confirmed = XtraMessageBox.Show(owner,
+                    "Máy in đã in đủ " + labels.Rows.Count + " tem thùng linh kiện và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
                     Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
                 else
-                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
-                return printed;
+                    Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                return confirmed;
             }
             catch (Exception ex)
             {
@@ -201,11 +209,19 @@ namespace PCTP.Modules.MesPlanning.UI
                 }
 
                 bool sent = Print(owner, labels, title);
-                if (sent)
+                if (!sent)
+                {
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+                bool confirmed = XtraMessageBox.Show(owner,
+                    "Máy in đã in đủ " + labels.Rows.Count + " tem ghép linh kiện và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
                     Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
                 else
-                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
-                return sent;
+                    Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem ghép in thiếu hoặc QR không đọc được.");
+                return confirmed;
             }
             catch (Exception ex)
             {
