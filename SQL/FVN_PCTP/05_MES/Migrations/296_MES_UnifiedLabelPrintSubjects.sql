@@ -536,6 +536,150 @@ BEGIN
 END;
 GO
 
+/* Keep the legacy pickers in sync with the unified ledger; do not rely on old per-module history tables for new prints. */
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPO_PalletData AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletData
+    @PurchaseOrderId bigint,
+    @OnlyUnprinted bit=0,
+    @ActorCode nvarchar(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC MES.usp_FVN_ComponentPO_PalletBuild @PurchaseOrderId=@PurchaseOrderId,@ActorCode=@ActorCode;
+    ;WITH x AS
+    (
+        SELECT p.ComponentPalletId,p.PalletNo,p.QrPayload,p.PalletSeq,p.TotalQty,p.LotCount,p.PartNo,
+               l.PartDescription,l.[LineNo],h.PurchaseOrderNo,h.SiteCode,h.SupplierCode,
+               h.SupplierNameSnapshot AS SupplierName,
+               COUNT(*) OVER(PARTITION BY p.PurchaseOrderLineId) AS PalletCount,
+               (SELECT MIN(c.LotIssueDate) FROM MES.FVN_ComponentLot c WHERE c.ComponentPalletId=p.ComponentPalletId) AS LotIssueDate,
+               CASE WHEN EXISTS
+                    (SELECT 1 FROM MES.FVN_ComponentPalletLabelHistory y
+                     WHERE y.ComponentPalletId=p.ComponentPalletId AND y.ActionCode='INITIAL_PRINT')
+                     OR EXISTS
+                    (SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint q
+                     WHERE q.LabelSubjectType='COMPONENT_PALLET' AND q.LabelSubjectId=p.ComponentPalletId
+                       AND q.PrintStatus IN('REQUESTED','PRINTED','LEGACY_UNK'))
+                    THEN 1 ELSE 0 END AS IsPrinted
+          FROM MES.FVN_ComponentPallet p
+          JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=p.PurchaseOrderLineId
+          JOIN MES.FVN_ComponentPurchaseOrder h ON h.PurchaseOrderId=l.PurchaseOrderId
+         WHERE l.PurchaseOrderId=@PurchaseOrderId
+    )
+    SELECT * FROM x WHERE @OnlyUnprinted=0 OR IsPrinted=0 ORDER BY [LineNo],PalletSeq;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOrder_LabelData AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOrder_LabelData
+    @ProductionOrderId bigint,
+    @LabelKind varchar(10),
+    @OnlyUnprinted bit=0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF @LabelKind NOT IN('CARTON','PALLET') THROW 59630,N'LabelKind không hợp lệ.',1;
+    ;WITH x AS
+    (
+        SELECT l.ProductionOrderLabelId,l.ProductionOrderId,l.LabelKind,l.Seq,l.LabelNo,l.QrPayload,l.Qty,l.PalletCode,
+               o.SiteCode,o.OrderNo,o.ProductPartNo,ip.Description AS ProductDescription,o.ProductionDate,
+               o.ShiftCode,ISNULL(sh.ShiftName,o.ShiftCode) AS ShiftName,o.DepartmentCode,o.ProductionLineCode,
+               ISNULL(p.FactoryName,N'FCC VIET NAM CO.L.T.D') AS FactoryName,
+               ISNULL(p.DepartmentText,o.DepartmentCode) AS DepartmentText,
+               ISNULL(p.FactoryAddress,N'ĐC: LÔ A5 , KCN THĂNG LONG , THIÊN LỘC ,HÀ NỘI') AS FactoryAddress,
+               ISNULL(p.OriginText,N'Việt Nam') AS OriginText,
+               COUNT(*) OVER(PARTITION BY l.ProductionOrderId,l.LabelKind) AS LabelCount,
+               CASE WHEN EXISTS
+                    (SELECT 1 FROM MES.FVN_ProductionOrderLabelHistory h
+                     WHERE h.ProductionOrderLabelId=l.ProductionOrderLabelId AND h.ActionCode='INITIAL_PRINT')
+                     OR EXISTS
+                    (SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint q
+                     WHERE q.LabelSubjectType='PRODUCTION_ORDER_LABEL' AND q.LabelSubjectId=l.ProductionOrderLabelId
+                       AND q.PrintStatus IN('REQUESTED','PRINTED','LEGACY_UNK'))
+                    THEN 1 ELSE 0 END AS IsPrinted
+          FROM MES.FVN_ProductionOrderLabel l
+          JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
+          LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=o.SiteCode AND ip.PartNo=o.ProductPartNo
+          LEFT JOIN MES.FVN_ProductionShift sh ON sh.SiteCode=o.SiteCode AND sh.ShiftCode=o.ShiftCode
+          LEFT JOIN MES.FVN_ProductionLabelProfile p ON p.SiteCode=o.SiteCode
+         WHERE l.ProductionOrderId=@ProductionOrderId AND l.LabelKind=@LabelKind
+    )
+    SELECT * FROM x WHERE @OnlyUnprinted=0 OR IsPrinted=0 ORDER BY Seq;
+END;
+GO
+
+/* Keep the component first-print claim in step with the unified pallet history. */
+ALTER PROCEDURE MES.usp_FVN_ComponentLabel_Reserve
+    @PurchaseOrderId bigint,
+    @TargetKind varchar(10),
+    @TargetIdsJson nvarchar(max),
+    @ClaimedBy nvarchar(100),
+    @TtlMinutes int=15
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @PurchaseOrderId IS NULL OR @PurchaseOrderId<=0 THROW 59631,N'PurchaseOrderId không hợp lệ.',1;
+    IF @TargetKind NOT IN('LOT','PALLET') THROW 59632,N'TargetKind không hợp lệ.',1;
+    IF NULLIF(LTRIM(RTRIM(@ClaimedBy)),N'') IS NULL THROW 59633,N'Thiếu người giữ chỗ.',1;
+    IF @TtlMinutes IS NULL OR @TtlMinutes<1 OR @TtlMinutes>120 THROW 59634,N'TTL giữ chỗ không hợp lệ.',1;
+    DECLARE @Ids TABLE(TargetId bigint PRIMARY KEY);
+    INSERT @Ids SELECT DISTINCT CONVERT(bigint,[value]) FROM OPENJSON(@TargetIdsJson);
+    IF NOT EXISTS(SELECT 1 FROM @Ids) THROW 59635,N'Không có tem cần giữ chỗ.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrder WITH(UPDLOCK,HOLDLOCK)
+                      WHERE PurchaseOrderId=@PurchaseOrderId)
+            THROW 59636,N'Không tìm thấy PO linh kiện.',1;
+        DELETE MES.FVN_ComponentLabelClaim
+         WHERE PurchaseOrderId=@PurchaseOrderId AND ExpiresAtUtc<=SYSUTCDATETIME();
+        DECLARE @Token uniqueidentifier=NEWID(),@Now datetime2(3)=SYSUTCDATETIME();
+
+        IF @TargetKind='LOT'
+            INSERT MES.FVN_ComponentLabelClaim
+                (TargetKind,TargetId,PurchaseOrderId,ClaimToken,ClaimedBy,ClaimedAtUtc,ExpiresAtUtc)
+            SELECT 'LOT',i.TargetId,@PurchaseOrderId,@Token,@ClaimedBy,@Now,DATEADD(MINUTE,@TtlMinutes,@Now)
+              FROM @Ids i
+              JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=i.TargetId AND c.Status<>'CANCELLED'
+              JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+                                                       AND l.PurchaseOrderId=@PurchaseOrderId
+             WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentLotLabelHistory old
+                              WHERE old.ComponentLotId=i.TargetId AND old.ActionCode='INITIAL_PRINT')
+               AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit hu
+                              JOIN MES.FVN_HandlingUnitLabelPrint p ON p.HandlingUnitId=hu.HandlingUnitId
+                              WHERE hu.QrPayload=c.QrPayload AND p.PrintStatus IN('REQUESTED','PRINTED'))
+               AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentLabelClaim k
+                              WHERE k.TargetKind='LOT' AND k.TargetId=i.TargetId);
+        ELSE
+            INSERT MES.FVN_ComponentLabelClaim
+                (TargetKind,TargetId,PurchaseOrderId,ClaimToken,ClaimedBy,ClaimedAtUtc,ExpiresAtUtc)
+            SELECT 'PALLET',i.TargetId,@PurchaseOrderId,@Token,@ClaimedBy,@Now,DATEADD(MINUTE,@TtlMinutes,@Now)
+              FROM @Ids i
+              JOIN MES.FVN_ComponentPallet p ON p.ComponentPalletId=i.TargetId
+              JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=p.PurchaseOrderLineId
+                                                       AND l.PurchaseOrderId=@PurchaseOrderId
+             WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentPalletLabelHistory old
+                              WHERE old.ComponentPalletId=i.TargetId AND old.ActionCode='INITIAL_PRINT')
+               AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                              WHERE x.LabelSubjectType='COMPONENT_PALLET' AND x.LabelSubjectId=p.ComponentPalletId
+                                AND x.PrintStatus IN('REQUESTED','PRINTED','LEGACY_UNK'))
+               AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentLabelClaim k
+                              WHERE k.TargetKind='PALLET' AND k.TargetId=i.TargetId);
+
+        SELECT @Token ClaimToken,k.TargetId FROM MES.FVN_ComponentLabelClaim k
+         WHERE k.ClaimToken=@Token ORDER BY k.TargetId;
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('296',N'Unify HU, component pallet and production-order label print history');
