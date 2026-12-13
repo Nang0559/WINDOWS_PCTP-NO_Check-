@@ -22,7 +22,7 @@ GO
 DECLARE @Proc nvarchar(200)=N'MES.usp_FVN_Delivery_CancelSession';
 DECLARE @Anchor nvarchar(max)=N'THROW 58454,N''Delivery session state changed before cancellation.'',1;';
 DECLARE @Marker nvarchar(100)=N'usp_FVN_FgLotCombine_ReleaseSession';
-DECLARE @Add nvarchar(max)=N' IF OBJECT_ID(N''MES.usp_FVN_FgLotCombine_ReleaseSession'',N''P'') IS NOT NULL BEGIN DECLARE @FgReleased TABLE(ReleasedCount int NOT NULL); INSERT @FgReleased EXEC MES.usp_FVN_FgLotCombine_ReleaseSession @DeliverySessionId=@DeliverySessionId,@Reason=LEFT(@Note,400),@ActorCode=@CancelledBy; END;';
+DECLARE @Add nvarchar(max)=N' IF OBJECT_ID(N''MES.usp_FVN_FgLotCombine_ReleaseSession'',N''P'') IS NOT NULL BEGIN DECLARE @FgReason nvarchar(400)=LEFT(@Note,400); DECLARE @FgReleased TABLE(ReleasedCount int NOT NULL); INSERT @FgReleased EXEC MES.usp_FVN_FgLotCombine_ReleaseSession @DeliverySessionId=@DeliverySessionId,@Reason=@FgReason,@ActorCode=@CancelledBy; END;';
 DECLARE @Ws nvarchar(10)=N'[ '+NCHAR(9)+NCHAR(13)+NCHAR(10)+N']';
 DECLARE @Def nvarchar(max),@New nvarchar(max),@n int,@AtA int,@AtC int,@Msg nvarchar(2048);
 
