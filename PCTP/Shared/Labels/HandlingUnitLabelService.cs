@@ -21,6 +21,8 @@ namespace PCTP.Shared.Labels
         {
             if (string.IsNullOrWhiteSpace(qrPayload))
                 throw new ArgumentException("Thiếu QR tem.", "qrPayload");
+            if (qrPayload.Trim().Length > 120)
+                throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
             if (string.IsNullOrWhiteSpace(printPurpose))
                 throw new ArgumentException("Thiếu loại in ORIGINAL/REPRINT.", "printPurpose");
             if (string.IsNullOrWhiteSpace(labelTemplateCode) || string.IsNullOrWhiteSpace(labelTemplateVersion))
@@ -93,6 +95,8 @@ namespace PCTP.Shared.Labels
         {
             if (string.IsNullOrWhiteSpace(qrPayload))
                 throw new ArgumentException("Thiếu QR tem.", "qrPayload");
+            if (qrPayload.Trim().Length > 120)
+                throw new ArgumentException("QR tem vượt quá giới hạn 120 ký tự của HU.", "qrPayload");
             return Query("MES.usp_FVN_HandlingUnit_LabelPrintHistory", cmd =>
                 cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim());
         }
