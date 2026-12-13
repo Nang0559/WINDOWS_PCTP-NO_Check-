@@ -148,7 +148,8 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - [x] Add additive SQL Server 2016 schema foundation and baseline legacy HUs as unclassified.
 - [x] Add guarded rollback script.
 - [x] Add migration 294 procedures for original/reprint request, print-result completion and HU QR print history.
-- [x] Add C# `FgCartonService` methods to call the migration 294 print-audit procedures.
+- [x] Add a shared C# `PCTP.Shared.Labels.HandlingUnitLabelService` gateway for migration 294; retain FG facade methods as delegates only.
+- [x] Add the shared service to the legacy non-SDK `PCTP.csproj` Compile list.
 - [x] Add read-only precheck for migration 294.
 - [ ] Wire existing FG/component label-print entry points to request → physical print → completion, including failed-print handling and reprint UI.
 - [ ] Apply against target SQL Server after migration-ledger reconciliation and capture actual DDL/postcondition output.
@@ -174,7 +175,7 @@ Rollback is permitted only while all four new tables are empty of operational ro
 
 ## 9. Explicit non-goals in Phase 1
 
-No data movement or deletion; no change to legacy QR; no direct write to inventory balances; no dropping unique constraints; no C# workflow changes; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
+No data movement or deletion; no change to legacy QR; no direct write to inventory balances; no dropping unique constraints; no production workflow rewiring in this schema-foundation phase; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
 
 
 ## 10. Follow-on implementation notes (2026-12-13)
@@ -184,6 +185,16 @@ Migration 294 adds three stored procedures over the migration 293 print-audit ta
 - `MES.usp_FVN_HandlingUnit_LabelPrintComplete`: changes REQUESTED to PRINTED/FAILED/CANCELLED exactly once. PRINTED requires a printer name; FAILED requires a failure reason. A terminal result cannot be overwritten with a different result.
 - `MES.usp_FVN_HandlingUnit_LabelPrintHistory`: reads print history for the supplied existing QR.
 
-The existing `FgCartonService` now exposes C# methods `RequestLabelPrint`, `CompleteLabelPrint`, and `LabelPrintHistory`. These are a service facade only. The current FG/component print UI and report pipelines have **not** yet been wired to call them, so this commit must not be described as end-to-end reprint completion.
+The shared C# gateway is `PCTP.Shared.Labels.HandlingUnitLabelService`. The existing `FgCartonService` methods are backward-compatible delegates to that shared implementation; they no longer own the database-call logic. The service is explicitly included in the old-style `PCTP.csproj` Compile list.
+
+A source audit of the current print paths found:
+- FG carton data comes from `ProductionOutputPrintData.PrepareCartons` and carries `CartonQrPayload`, the HU QR. FG delivery combine/reprint also has the separate `FgCartonService` / `FormTachLotGiaoHang` path. Neither currently calls the shared request/complete/history API.
+- Component carton/tem QR is the existing `FVN1|...` payload. Migration 224 stores that exact payload in `MES.FVN_HandlingUnit.QrPayload` when the received component tem is synchronized to a HU. Thus it can be resolved by the current exact-QR HU lookup without rewriting the QR.
+- Component pallet QR is a different object: migration 063 defines `FVN2|<PalletNo>` in `MES.FVN_ComponentPallet`, with its own pallet label history. It is not currently a `MES.FVN_HandlingUnit` identity. Do not pass it to the HU label API or pretend it is an HU; either retain a separate pallet-label aggregate contract or explicitly model pallets as HUs in a later reviewed migration.
+- Component carton printing currently uses the `ComponentPoLabelService` claim/log workflow (migrations 062/215) and `ComponentPoLabelSheet.Print`; component pallet printing has a parallel claim/log flow. Their current report print API returns a user print/cancel result, not a confirmed physical printer completion callback.
+
+Therefore the common gateway extraction is an architectural step, **not** end-to-end integration. The real print entry points remain unwired. Before wiring them, the report/print abstraction must expose an unambiguous outcome (printed, failed, cancelled), and the component ORIGINAL/REPRINT audit must be reconciled with migration 294 so the same print is not double-counted in two independent histories. Existing QR payloads must remain unchanged.
+
+Neither migration 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
 
 Migration 294 depends on migration 293. Neither 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
