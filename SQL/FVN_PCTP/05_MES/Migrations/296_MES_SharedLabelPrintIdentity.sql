@@ -445,6 +445,22 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_HistoryByQr',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_HistoryByQr AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_LabelPrint_HistoryByQr
+    @QrPayload nvarchar(500)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
+    IF @QrPayload IS NULL THROW 59633,N'QR là bắt buộc.',1;
+    SELECT * FROM MES.FVN_HandlingUnitLabelPrint
+    WHERE QrPayloadSnapshot=@QrPayload
+    ORDER BY RequestedAtUtc DESC,LabelPrintId DESC;
+END;
+GO
+
 /* Make old list filters respect the shared print journal for pallet and production-order identities. */
 ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletData
     @PurchaseOrderId bigint,
