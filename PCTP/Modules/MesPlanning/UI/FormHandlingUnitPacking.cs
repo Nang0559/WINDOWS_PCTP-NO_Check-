@@ -272,7 +272,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 if (printed)
                 {
-                    string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                    string printer = HandlingUnitLabelService.GetDefaultPrinterName();
                     HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "PRINTED", printer, Environment.MachineName, null);
                     _status.Text = reprint ? "Đã in lại tem, giữ nguyên QR/HU." : "Đã ghi nhận in tem HU.";
                 }
