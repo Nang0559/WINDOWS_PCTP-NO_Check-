@@ -151,7 +151,8 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_FVN_HULabelPrint_LegacyS
               AND object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint'))
     CREATE UNIQUE INDEX UX_FVN_HULabelPrint_LegacySource
         ON MES.FVN_HandlingUnitLabelPrint(LegacySourceType,LegacySourceId)
-        WHERE LegacySourceType IS NOT NULL AND LegacySourceId IS NOT NULL;
+        WHERE LegacySourceType IS NOT NULL AND LegacySourceId IS NOT NULL
+          AND LegacySourceType<>'LEGACY_REPRINT_FROM';
 GO
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD QrPayloadHash AS
