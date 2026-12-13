@@ -1,6 +1,6 @@
 ﻿/*
  Migration 297: Phase 1 data rules for the shared Handling Unit.
-   1. One HU may hold several MaterialLots (one PartNo); multi-LOT only as output of SPLIT/MERGE.
+   1. Phase 1 keeps one HU = one PartNo + one MaterialLot; multi-LOT/HU is deferred until all legacy readers are upgraded.
    2. Lifecycle changes go only through usp_FVN_HandlingUnit_Transition (transition matrix, idempotent, evented).
    3. New state RETIRED = source tem replaced by a split/merge; its QR is never reused; content frozen.
    4. SPLIT/MERGE operations are validated when POSTED; posted operations and their lines are immutable.
@@ -22,9 +22,9 @@ GO
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    /* 1. Multi-LOT content. */
-    ALTER TABLE MES.FVN_HandlingUnitContent DROP CONSTRAINT UQ_FVN_HandlingUnitContent_OneLot;
-    ALTER TABLE MES.FVN_HandlingUnitContent ADD CONSTRAINT UQ_FVN_HUContent_HuLot UNIQUE(HandlingUnitId,MaterialLotId);
+    /* 1. Preserve the original one-LOT-per-HU unique constraint for Phase 1. */
+    IF NOT EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitContent') AND name=N'UQ_FVN_HandlingUnitContent_OneLot')
+        THROW 59706,N'Phase 1 yêu cầu unique một LOT trên mỗi HU; không tự ý gỡ ràng buộc.',1;
 
     /* 3. RETIRED state. */
     ALTER TABLE MES.FVN_HandlingUnitLifecycle DROP CONSTRAINT CK_FVN_HULifecycle_State;
@@ -71,7 +71,7 @@ BEGIN TRY
             THROW 59711,N''Trạng thái khởi tạo chỉ được là LEGACY_UNCLASSIFIED, CREATED hoặc AWAITING_RECEIPT.'',1;
     END;');
 
-    /* Content rules: one PartNo per HU, RETIRED frozen, several LOTs only for SPLIT/MERGE output. */
+    /* Content rules: exactly one LOT and one PartNo per HU in Phase 1; RETIRED is frozen. */
     EXEC(N'CREATE TRIGGER MES.tr_FVN_HUContent_Guard ON MES.FVN_HandlingUnitContent AFTER INSERT,UPDATE,DELETE AS
     BEGIN
         SET NOCOUNT ON;
@@ -84,12 +84,8 @@ BEGIN TRY
                   GROUP BY c.HandlingUnitId HAVING COUNT(DISTINCT c.PartNo)>1)
             THROW 59713,N''Một HU chỉ được chứa một PartNo.'',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent c JOIN @hu h ON h.HandlingUnitId=c.HandlingUnitId
-                  GROUP BY c.HandlingUnitId HAVING COUNT(*)>1
-                     AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine ol
-                         JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=ol.OperationId
-                         WHERE ol.HandlingUnitId=c.HandlingUnitId AND ol.LineRole=''OUTPUT''
-                           AND o.OperationType IN(''SPLIT'',''MERGE'') AND o.OperationStatus IN(''DRAFT'',''POSTED'')))
-            THROW 59714,N''HU nhiều LOT chỉ được là đầu ra của chứng từ SPLIT/MERGE.'',1;
+                  GROUP BY c.HandlingUnitId HAVING COUNT(*)>1)
+            THROW 59714,N''Giai đoạn 1: mỗi HU chỉ chứa đúng một MaterialLot; tách/gộp LOT phải tạo HU riêng.'',1;
     END;');
 
     /* 4. Operation lines are editable only while the operation is DRAFT. */
