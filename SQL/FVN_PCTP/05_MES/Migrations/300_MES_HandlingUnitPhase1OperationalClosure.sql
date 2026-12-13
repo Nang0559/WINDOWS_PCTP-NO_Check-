@@ -1173,8 +1173,14 @@ BEGIN
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
         WHERE i.AllocationStatus=''POSTED'' AND s.HandlingUnitId IS NOT NULL
           AND ISNULL(TRY_CONVERT(int,SESSION_CONTEXT(N''FVN_HU_DELIVERY_CONFIRM'')),0)<>1
-          AND ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-                      WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''POSTED''),0)<>c.PackedQty
+          AND (ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
+                       WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''POSTED''),0)<>c.PackedQty
+               OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''ALLOCATED'')
+               OR (EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''POSTED'')
+                   AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus=''CANCELLED'')))
     )
         THROW 60072,N''Tổng phân bổ giao hàng POSTED phải bằng toàn bộ số lượng của HU.'',1;
     DECLARE @Scan bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
@@ -1186,7 +1192,8 @@ BEGIN
         WHERE i.AllocationStatus=''POSTED'' AND ISNULL(d.AllocationStatus,'''')<>''POSTED''
           AND s.HandlingUnitId IS NOT NULL
           AND NOT EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation pending
-                         WHERE pending.DeliveryScanId=s.DeliveryScanId AND pending.AllocationStatus<>''POSTED'');
+                         WHERE pending.DeliveryScanId=s.DeliveryScanId
+                           AND pending.AllocationStatus IN(''ALLOCATED'',''CANCELLED''));
     OPEN c;
     FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
@@ -1311,12 +1318,16 @@ BEGIN
             JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
             WHERE s.DeliverySessionId=@DeliverySessionId AND s.HandlingUnitId IS NOT NULL
               AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
-                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+                         WHERE a.DeliveryScanId=s.DeliveryScanId)
               AND (s.ScanQty<>c.PackedQty
                    OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                               WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
                    OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
-                             WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'))
+                             WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='ALLOCATED')
+                   OR (EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+                       AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                                  WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')))
         )
             THROW 60074,N'Xác nhận giao hàng chưa phân bổ đủ toàn bộ số lượng của HU.',1;
         EXEC sys.sp_set_session_context @key=N'FVN_HU_DELIVERY_CONFIRM',@value=0;
@@ -1726,6 +1737,10 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
             WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
               AND ISNULL(l.LifecycleState,'')<>'SHIPPED'
         ) q) AS PostedDeliveryNotShippedCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryAllocation a
+        JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+        WHERE s.HandlingUnitId IS NOT NULL AND a.AllocationStatus='ALLOCATED'
+       ) AS PendingDeliveryHuAllocationCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnit h
         JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
         OUTER APPLY
@@ -1748,7 +1763,11 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
                OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                           WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
                OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
-                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'))
+                         WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='ALLOCATED')
+               OR (EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                          WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+                   AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')))
        ) AS PostedDeliveryPartialHuCount
 FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
 GO
@@ -1872,7 +1891,13 @@ BEGIN
                                WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
                     AND (s.ScanQty<>c.PackedQty
                          OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-                                    WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty))
+                                    WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
+                         OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                                   WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='ALLOCATED')
+                         OR (EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                                    WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+                             AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                                        WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')))
             THROW 60073,N'Còn giao dịch giao hàng POSTED không xuất đủ toàn bộ số lượng HU; cần tách HU và đối soát.',1;
         IF EXISTS
         (
@@ -1891,6 +1916,10 @@ BEGIN
               AND ISNULL(latest.PrintStatus,'')<>'PRINTED'
         )
             THROW 60075,N'Còn HU FVN-HU đang hoạt động có yêu cầu in tem mới nhất chưa PRINTED; hoàn tất in hoặc in lại tem trước cutover.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                  JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+                  WHERE s.HandlingUnitId IS NOT NULL AND a.AllocationStatus='ALLOCATED')
+            THROW 60080,N'Còn dòng phân bổ giao hàng HU ở trạng thái ALLOCATED; hoàn tất hoặc hủy phiên giao trước cutover.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue='BLOCK')
             THROW 60095,N'Không khóa được legacy transform mode ở BLOCK; không kích hoạt Phase 1.',1;
