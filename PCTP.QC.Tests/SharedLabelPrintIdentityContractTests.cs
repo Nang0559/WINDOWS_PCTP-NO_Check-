@@ -17,6 +17,7 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("LabelSubjectType", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_PALLET", sql, StringComparison.Ordinal);
         Assert.Contains("PRODUCTION_ORDER_LABEL", sql, StringComparison.Ordinal);
+        Assert.Contains("FG_OUTPUT_PALLET", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("FG_LOT_COMBINE", sql, StringComparison.Ordinal);
         Assert.Contains("QrPayloadSnapshot=i.QrPayload", sql, StringComparison.Ordinal);
@@ -103,5 +104,7 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("LabelLayoutStore.GetVersion(\"FG_OUTPUT_CARTON\")", form, StringComparison.Ordinal);
         Assert.Contains("RequestLabelPrint(", form, StringComparison.Ordinal);
         Assert.Contains("CompleteLabelPrint", form, StringComparison.Ordinal);
+        Assert.Contains("PreviewAndAuditPalletVouchers", form, StringComparison.Ordinal);
+        Assert.Contains("FG_OUTPUT_PALLET", form, StringComparison.Ordinal);
     }
 }
