@@ -10,13 +10,14 @@ public sealed class HandlingUnitLifecycleRulesContractTests
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
 
     [Fact]
-    public void MultiLotContentReplacesOneLotConstraintAndGuardsLegacyReaders()
+    public void Phase1PreservesOneLotPerHuUntilLegacyReadersAreUpgraded()
     {
         string sql = Read("297_MES_HandlingUnitMultiLotAndLifecycleRules.sql");
-        Assert.Contains("DROP CONSTRAINT UQ_FVN_HandlingUnitContent_OneLot", sql, StringComparison.Ordinal);
-        Assert.Contains("UQ_FVN_HUContent_HuLot UNIQUE(HandlingUnitId,MaterialLotId)", sql, StringComparison.Ordinal);
+        Assert.Contains("Preserve the original one-LOT-per-HU unique constraint", sql, StringComparison.Ordinal);
+        Assert.Contains("UQ_FVN_HandlingUnitContent_OneLot", sql, StringComparison.Ordinal);
+        Assert.Contains("mỗi HU chỉ chứa đúng một MaterialLot", sql, StringComparison.Ordinal);
         Assert.Contains("59713", sql, StringComparison.Ordinal); // one PartNo per HU
-        Assert.Contains("59714", sql, StringComparison.Ordinal); // multi-LOT only from SPLIT/MERGE output
+        Assert.Contains("59714", sql, StringComparison.Ordinal); // one LOT per HU in Phase 1
         Assert.Contains("59712", sql, StringComparison.Ordinal); // RETIRED content frozen
     }
 
@@ -90,7 +91,7 @@ public sealed class HandlingUnitLifecycleRulesContractTests
     {
         string sql = Read("297_ROLLBACK.sql");
         Assert.Contains("59782", sql, StringComparison.Ordinal);
-        Assert.Contains("UQ_FVN_HandlingUnitContent_OneLot UNIQUE(HandlingUnitId)", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("UQ_FVN_HUContent_HuLot", sql, StringComparison.Ordinal);
     }
 
     [Fact]
