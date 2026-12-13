@@ -79,8 +79,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     bool reprint = item.Item2.HasValue;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
-                        reprint ? disposition : null, item.Item2, ComponentLabelCatalog.Carton,
-                        LabelLayoutStore.GetVersion(ComponentLabelCatalog.Carton), 1,
+                        reprint ? disposition : null, item.Item2, ComponentLabelCatalog.CartonCode,
+                        LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode), 1,
                         "COMPONENT-HU-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
                     printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
