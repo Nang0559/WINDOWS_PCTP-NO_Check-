@@ -8,6 +8,17 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
     /// <summary>Persistence adapter for the MES-owned component receipt procedure.</summary>
     public sealed class ComponentReceivingRepository : IComponentReceivingRepository
     {
+    private static bool HasColumn(IDataRecord record, string columnName)
+    {
+        for (int i = 0; i < record.FieldCount; i++)
+        {
+            if (string.Equals(record.GetName(i), columnName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+
         private readonly string _connectionString;
 
         public ComponentReceivingRepository(string connectionString = null)
@@ -39,21 +50,38 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                 command.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(request.LabelTemplateVersion) ? (object)DBNull.Value : request.LabelTemplateVersion.Trim();
 
                 connection.Open();
-                ComponentReceiptResult result;
+                ComponentReceiptResult result = null;
                 using (var reader = command.ExecuteReader(CommandBehavior.SingleRow))
                 {
-                    if (!reader.Read())
-                        throw new InvalidOperationException("Thủ tục nhận linh kiện không trả về kết quả.");
-                    result = new ComponentReceiptResult
+                    do
                     {
-                        ComponentReceiptId = Convert.ToInt64(reader["ComponentReceiptId"]),
-                        ComponentReceiptLineId = Convert.ToInt64(reader["ComponentReceiptLineId"]),
-                        InventoryTransactionId = Convert.ToInt64(reader["InventoryTransactionId"]),
-                        ComponentLotId = Convert.ToInt64(reader["ComponentLotId"]),
-                        MaterialLotId = Convert.ToInt64(reader["MaterialLotId"]),
-                        ReceivedQty = Convert.ToDecimal(reader["ReceivedQty"])
-                    };
+                        if (HasColumn(reader, "ComponentReceiptLineId") &&
+                            HasColumn(reader, "InventoryTransactionId") &&
+                            HasColumn(reader, "ComponentReceiptId"))
+                        {
+                            if (reader.Read())
+                            {
+                                result = new ComponentReceiptResult
+                                {
+                                    ComponentReceiptId = Convert.ToInt64(reader["ComponentReceiptId"]),
+                                    ComponentReceiptLineId = Convert.ToInt64(reader["ComponentReceiptLineId"]),
+                                    InventoryTransactionId = Convert.ToInt64(reader["InventoryTransactionId"]),
+                                    ComponentLotId = Convert.ToInt64(reader["ComponentLotId"]),
+                                    MaterialLotId = Convert.ToInt64(reader["MaterialLotId"]),
+                                    ReceivedQty = Convert.ToDecimal(reader["ReceivedQty"])
+                                };
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            while (reader.Read()) { }
+                        }
+                    }
+                    while (reader.NextResult());
                 }
+                if (result == null)
+                    throw new InvalidOperationException("Thủ tục nhận linh kiện không trả về kết quả chứng từ.");
 
                 /* The MES receipt procedure creates/synchronizes the HU before it commits. */
                 using (var huCommand = new SqlCommand(
