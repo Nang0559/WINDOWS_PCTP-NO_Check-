@@ -296,6 +296,23 @@ BEGIN
     )
         THROW 59625,N'Tem được thay thế không phải tem đã in thành công của cùng định danh/QR.',1;
 
+    DECLARE @LegacyPrinted bit=0;
+    IF @LabelSubjectType='HU'
+        AND EXISTS
+        (
+            SELECT 1 FROM MES.FVN_ComponentLot c
+            JOIN MES.FVN_ComponentLotLabelHistory h ON h.ComponentLotId=c.ComponentLotId
+            WHERE c.QrPayload=@QrPayload AND h.ActionCode='INITIAL_PRINT'
+        ) SET @LegacyPrinted=1;
+    IF @LabelSubjectType='COMPONENT_PALLET'
+        AND EXISTS(SELECT 1 FROM MES.FVN_ComponentPalletLabelHistory
+                   WHERE ComponentPalletId=@LabelSubjectId AND ActionCode='INITIAL_PRINT')
+            SET @LegacyPrinted=1;
+    IF @LabelSubjectType='PRODUCTION_ORDER_LABEL'
+        AND EXISTS(SELECT 1 FROM MES.FVN_ProductionOrderLabelHistory
+                   WHERE ProductionOrderLabelId=@LabelSubjectId AND ActionCode='INITIAL_PRINT')
+            SET @LegacyPrinted=1;
+
     SET @Resource=N'FVN_LABEL_PRINT:'+@LabelSubjectType+N':'+CONVERT(nvarchar(30),@LabelSubjectId);
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -334,18 +351,19 @@ BEGIN
             WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId AND PrintStatus='REQUESTED'
         )
             THROW 59628,N'Định danh tem đang có yêu cầu in chưa kết thúc; cần đối soát trước khi in tiếp.',1;
-        IF @PrintPurpose='ORIGINAL' AND EXISTS
-        (
-            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
-            WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId AND PrintStatus='PRINTED'
-        )
+        IF @PrintPurpose='ORIGINAL' AND
+           (@LegacyPrinted=1 OR EXISTS
+            (
+                SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+                WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId AND PrintStatus='PRINTED'
+            ))
             THROW 59629,N'Tem đã có bản in thành công. Hãy dùng quy trình REPRINT.',1;
-        IF @PrintPurpose='REPRINT' AND NOT EXISTS
+        IF @PrintPurpose='REPRINT' AND @LegacyPrinted=0 AND NOT EXISTS
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
             WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
         )
-            THROW 59630,N'Chưa có lần in gốc trong lịch sử dùng chung; hãy kiểm tra lịch sử cũ trước khi in lại.',1;
+            THROW 59630,N'Chưa có lần in gốc trong lịch sử dùng chung hoặc lịch sử cũ; không thể in lại.',1;
 
         INSERT MES.FVN_HandlingUnitLabelPrint
         (
