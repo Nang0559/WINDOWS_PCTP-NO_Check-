@@ -45,6 +45,31 @@ public sealed class HandlingUnitLifecycleRulesContractTests
     }
 
     [Fact]
+    public void TerminalLifecycleStatesCannotRemainReusableThroughLegacySealedReaders()
+    {
+        string sql = Read("299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql");
+        Assert.Contains("tr_FVN_HULifecycle_SyncPhysicalStatus", sql, StringComparison.Ordinal);
+        Assert.Contains("tr_FVN_HUPhysicalStatus_Guard", sql, StringComparison.Ordinal);
+        Assert.Contains("'RETIRED','CONSUMED','VOID','HOLD'", sql, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitStatus='SEALED'", sql, StringComparison.Ordinal);
+        Assert.Contains("59910", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SplitMergePostingIsAtomicAndHasExactMergeCardinality()
+    {
+        string sql = Read("299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql");
+        Assert.Contains("59924", sql, StringComparison.Ordinal);
+        Assert.Contains("59925", sql, StringComparison.Ordinal);
+        Assert.Contains("59927", sql, StringComparison.Ordinal);
+        Assert.Contains("59929", sql, StringComparison.Ordinal);
+        Assert.Contains("BEGIN CATCH", sql, StringComparison.Ordinal);
+        Assert.Contains("ROLLBACK TRANSACTION", sql, StringComparison.Ordinal);
+        Assert.Contains("SPLIT/MERGE được phép POST", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ResolverCoversHuFgPalletAndSharedLabelIdentities()
     {
         string sql = Read("297_MES_HandlingUnitMultiLotAndLifecycleRules.sql");
