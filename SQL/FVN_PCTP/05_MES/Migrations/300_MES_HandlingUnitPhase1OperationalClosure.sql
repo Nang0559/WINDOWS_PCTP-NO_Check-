@@ -23,6 +23,8 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ProductionOutputReceipt',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentNgReturnLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition',N'P') IS NULL
  THROW 60003,N'Thiếu bảng/procedure nền cho lifecycle receipt, issue, delivery hoặc inventory.',1;
@@ -392,7 +394,7 @@ BEGIN
         SELECT 1
         FROM inserted i
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
-        WHERE i.EventType=''ISSUE_TO_WIP''
+        WHERE i.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'')
         GROUP BY i.HandlingUnitId,c.PackedQty
         HAVING (SELECT SUM(e.Quantity) FROM MES.FVN_HandlingUnitMaterialEvent e
                 WHERE e.HandlingUnitId=i.HandlingUnitId AND e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP''))<>c.PackedQty
@@ -430,14 +432,14 @@ BEGIN
     DECLARE @Hu bigint,@Event bigint,@Type varchar(24),@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT DISTINCT i.HandlingUnitId,i.HandlingUnitMaterialEventId,i.EventType,i.ActorCode
-        FROM inserted i WHERE i.EventType IN(''ISSUE_TO_WIP'',''CONSUME_FROM_WIP'',''NG_RETURN'');
+        FROM inserted i WHERE i.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''CONSUME_FROM_WIP'',''NG_RETURN'');
     OPEN c;
     FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
-        IF @Type=''ISSUE_TO_WIP''
+        IF @Type IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'')
         BEGIN
             IF @Life=''IN_STOCK''
             BEGIN
@@ -552,8 +554,9 @@ cr AS
 we AS
 (
     SELECT HandlingUnitId,
-           SUM(CASE WHEN EventType IN('ISSUE_TO_WIP','OPENING_WIP') THEN Quantity ELSE 0 END) AS WipIssuedQty,
-           SUM(CASE WHEN EventType='CONSUME_FROM_WIP' THEN Quantity ELSE 0 END) AS WipConsumedQty
+           SUM(CASE WHEN EventType IN('ISSUE_TO_WIP','REPLACEMENT_ISSUE','OPENING_WIP') THEN Quantity ELSE 0 END) AS WipIssuedQty,
+           SUM(CASE WHEN EventType='CONSUME_FROM_WIP' THEN Quantity ELSE 0 END) AS WipConsumedQty,
+           SUM(CASE WHEN EventType='NG_RETURN' THEN Quantity ELSE 0 END) AS WipReturnedQty
     FROM MES.FVN_HandlingUnitMaterialEvent
     GROUP BY HandlingUnitId
 ),
@@ -574,12 +577,15 @@ x AS
 (
     SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,h.HandlingUnitStatus,
            ISNULL(cq.ContentQty,0) AS ContentQty,cr.ReceiptQty,
-           ISNULL(we.WipIssuedQty,0) AS WipIssuedQty,ISNULL(we.WipConsumedQty,0) AS WipConsumedQty,
+           ISNULL(we.WipIssuedQty,0) AS WipIssuedQty,ISNULL(we.WipConsumedQty,0) AS WipConsumedQty,ISNULL(we.WipReturnedQty,0) AS WipReturnedQty,
            CASE
              WHEN h.HandlingUnitStatus='VOID' THEN 'VOID'
              WHEN h.HandlingUnitStatus='SHIPPED' THEN 'SHIPPED'
              WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
                   AND ISNULL(we.WipIssuedQty,0)=0 THEN 'IN_STOCK'
+             WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
+                  AND we.WipIssuedQty=ISNULL(cq.ContentQty,0)
+                  AND we.WipReturnedQty=ISNULL(cq.ContentQty,0) THEN 'HOLD'
              WHEN cr.ReceiptQty=ISNULL(cq.ContentQty,0) AND ISNULL(cq.ContentQty,0)>0
                   AND we.WipIssuedQty=ISNULL(cq.ContentQty,0)
                   AND we.WipConsumedQty=ISNULL(cq.ContentQty,0) THEN 'CONSUMED'
@@ -874,6 +880,8 @@ IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NULL
  OR OBJECT_ID(N'MES.vw_FVN_HandlingUnitInventoryReconciliation',N'V') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_ProductionOutputReceipt_HULifecycle',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.tr_FVN_ComponentNgReturnLine_HULifecycle',N'TR') IS NULL
  THROW 60090,N'Thiếu đối tượng sau khi cài migration 300.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
