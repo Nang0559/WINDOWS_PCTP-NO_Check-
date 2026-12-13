@@ -225,19 +225,22 @@ IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
 GO
 ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput
     @OperationId bigint,@LineNo int,@MaterialLotId bigint,@Quantity decimal(19,6),
-    @ActorCode nvarchar(128),@HandlingUnitId bigint OUTPUT,@QrPayload nvarchar(120) OUTPUT
+    @ActorCode nvarchar(128),@LabelTemplateCode nvarchar(80),@LabelTemplateVersion nvarchar(40),
+    @HandlingUnitId bigint OUTPUT,@QrPayload nvarchar(120) OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @HandlingUnitId=NULL; SET @QrPayload=NULL;
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
-    IF @OperationId<=0 OR @LineNo<=0 OR @MaterialLotId<=0 OR @Quantity<=0 OR @ActorCode IS NULL
+    SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
+    SET @LabelTemplateVersion=NULLIF(LTRIM(RTRIM(@LabelTemplateVersion)),N'');
+    IF @OperationId<=0 OR @LineNo<=0 OR @MaterialLotId<=0 OR @Quantity<=0 OR @ActorCode IS NULL OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
         THROW 60030,N'Thông tin tạo HU đầu ra không hợp lệ.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
         DECLARE @Site nvarchar(30),@OpStatus varchar(12),@Part nvarchar(100),@LotSite nvarchar(30),
                 @LotNo nvarchar(120),@LotType varchar(12),@BusinessCode nvarchar(120),
-                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24);
+                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24),@PrintKey nvarchar(180);
         SELECT @Site=SiteCode,@OpStatus=OperationStatus
         FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
         IF @Site IS NULL THROW 60031,N'Không tìm thấy chứng từ HU.',1;
@@ -280,6 +283,11 @@ BEGIN
         INSERT MES.FVN_HandlingUnitOperationLine
             (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
         VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity);
+        SET @PrintKey=N'M300-HU-ORIGINAL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(12),@LineNo);
+        EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
+            @QrPayload=@QrPayload,@PrintPurpose='ORIGINAL',
+            @LabelTemplateCode=@LabelTemplateCode,@LabelTemplateVersion=@LabelTemplateVersion,
+            @CopyCount=1,@RequestedBy=@ActorCode,@IdempotencyKey=@PrintKey;
         COMMIT;
         SELECT @HandlingUnitId AS HandlingUnitId,@ContainerCode AS ContainerCode,@QrPayload AS QrPayload,
                @Part AS PartNo,@LotNo AS InternalLotNo,@Quantity AS PackedQty,'SEALED' AS HandlingUnitStatus;
