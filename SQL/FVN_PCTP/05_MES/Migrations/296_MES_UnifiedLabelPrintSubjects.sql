@@ -429,7 +429,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT p.*,
-           h.SiteCode,h.ContainerCode,h.HandlingUnitStatus,
+           h.SiteCode,h.ContainerCode,h.HandlingUnitStatus
       FROM MES.FVN_HandlingUnitLabelPrint p
       LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=p.HandlingUnitId
      WHERE p.QrPayloadSnapshot=@QrPayload
