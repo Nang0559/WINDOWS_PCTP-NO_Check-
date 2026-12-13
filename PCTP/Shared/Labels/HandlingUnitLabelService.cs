@@ -104,6 +104,14 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        public static DataTable LabelPrintHistoryByQr(string qrPayload)
+        {
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
+            if (qrPayload.Trim().Length > 500) throw new ArgumentException("QR tem vượt quá 500 ký tự.", "qrPayload");
+            return Query("MES.usp_FVN_LabelPrint_HistoryByQr", cmd =>
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim());
+        }
+
         public static DataTable LabelPrintHistoryForSubject(string subjectType, long subjectId)
         {
             if (string.IsNullOrWhiteSpace(subjectType)) throw new ArgumentException("Thiếu loại định danh tem.", "subjectType");
