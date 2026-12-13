@@ -45,6 +45,8 @@ BEGIN TRY
         ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelledAtUtc datetime2(3) NULL;
     IF COL_LENGTH(N'MES.FVN_HandlingUnitOperation',N'CancelReason') IS NULL
         ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelReason nvarchar(400) NULL;
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperationLine',N'AddedBy') IS NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperationLine ADD AddedBy nvarchar(128) NULL;
 
     /* Receipt may add quantity to the same component tem/HU; retain a same-state audit event. */
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
@@ -282,8 +284,8 @@ BEGIN
         IF @LineRole='OUTPUT' AND ISNULL(@Life,'')<>'CREATED'
             THROW 60027,N'HU đầu ra phải là HU mới ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
-            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
-        VALUES(@OperationId,@LineNo,@LineRole,@HandlingUnitId,@MaterialLotId,@PartNo,@Quantity);
+            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+        VALUES(@OperationId,@LineNo,@LineRole,@HandlingUnitId,@MaterialLotId,@PartNo,@Quantity,@ActorCode);
         COMMIT;
         SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
     END TRY
@@ -352,8 +354,8 @@ BEGIN
         IF ISNULL(@Life,'')<>'CREATED'
             THROW 60036,N'HU mới phải được trigger baseline ghi nhận ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
-            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity)
-        VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity);
+            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+        VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity,@ActorCode);
         SET @PrintKey=N'M300-HU-ORIGINAL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(12),@LineNo);
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
             @QrPayload=@QrPayload,@PrintPurpose='ORIGINAL',
