@@ -114,78 +114,27 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// Tạo yêu cầu in tem gốc/in lại cho HU hiện có. REPRINT giữ nguyên QR và bắt buộc ghi
         /// lý do + cách xử lý tem cũ. Cần migration 294; chưa tự động gọi từ form in hiện hữu.
         /// </summary>
+        // Backward-compatible FG facade. Shared label lifecycle implementation lives in PCTP.Shared.Labels.
         public static DataTable RequestLabelPrint(
-            string qrPayload,
-            string printPurpose,
-            string reprintReason,
-            string previousLabelDisposition,
-            long? replacesLabelPrintId,
-            string labelTemplateCode,
-            string labelTemplateVersion,
-            int copyCount,
-            string idempotencyKey)
+            string qrPayload, string printPurpose, string reprintReason, string previousLabelDisposition,
+            long? replacesLabelPrintId, string labelTemplateCode, string labelTemplateVersion,
+            int copyCount, string idempotencyKey)
         {
-            if (string.IsNullOrWhiteSpace(qrPayload))
-                throw new ArgumentException("Thiếu QR thùng.", "qrPayload");
-            if (string.IsNullOrWhiteSpace(printPurpose))
-                throw new ArgumentException("Thiếu loại in ORIGINAL/REPRINT.", "printPurpose");
-            if (string.IsNullOrWhiteSpace(labelTemplateCode) || string.IsNullOrWhiteSpace(labelTemplateVersion))
-                throw new ArgumentException("Thiếu mã mẫu tem hoặc phiên bản mẫu.");
-            if (copyCount <= 0)
-                throw new ArgumentOutOfRangeException("copyCount", "Số bản in phải lớn hơn 0.");
-            if (string.IsNullOrWhiteSpace(idempotencyKey))
-                throw new ArgumentException("Thiếu khóa chống gửi lặp.", "idempotencyKey");
-
-            return Query("MES.usp_FVN_HandlingUnit_LabelPrintRequest", cmd =>
-            {
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim();
-                cmd.Parameters.Add("@PrintPurpose", SqlDbType.VarChar, 8).Value = printPurpose.Trim().ToUpperInvariant();
-                cmd.Parameters.Add("@ReprintReason", SqlDbType.VarChar, 20).Value =
-                    string.IsNullOrWhiteSpace(reprintReason) ? (object)DBNull.Value : reprintReason.Trim().ToUpperInvariant();
-                cmd.Parameters.Add("@PreviousLabelDisposition", SqlDbType.VarChar, 16).Value =
-                    string.IsNullOrWhiteSpace(previousLabelDisposition) ? (object)DBNull.Value : previousLabelDisposition.Trim().ToUpperInvariant();
-                cmd.Parameters.Add("@ReplacesLabelPrintId", SqlDbType.BigInt).Value =
-                    replacesLabelPrintId.HasValue ? (object)replacesLabelPrintId.Value : DBNull.Value;
-                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = labelTemplateCode.Trim();
-                cmd.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = labelTemplateVersion.Trim();
-                cmd.Parameters.Add("@CopyCount", SqlDbType.Int).Value = copyCount;
-                cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 128).Value = Actor();
-                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = idempotencyKey.Trim();
-            });
+            return PCTP.Shared.Labels.HandlingUnitLabelService.RequestLabelPrint(
+                qrPayload, printPurpose, reprintReason, previousLabelDisposition, replacesLabelPrintId,
+                labelTemplateCode, labelTemplateVersion, copyCount, idempotencyKey);
         }
 
-        /// <summary>Ghi nhận kết quả thực tế do máy in trả về cho một yêu cầu tem.</summary>
         public static DataTable CompleteLabelPrint(
-            long labelPrintId,
-            string printStatus,
-            string printerName,
-            string workstationName,
-            string failureReason)
+            long labelPrintId, string printStatus, string printerName, string workstationName, string failureReason)
         {
-            if (labelPrintId <= 0) throw new ArgumentOutOfRangeException("labelPrintId");
-            if (string.IsNullOrWhiteSpace(printStatus))
-                throw new ArgumentException("Thiếu trạng thái PRINTED/FAILED/CANCELLED.", "printStatus");
-
-            return Query("MES.usp_FVN_HandlingUnit_LabelPrintComplete", cmd =>
-            {
-                cmd.Parameters.Add("@LabelPrintId", SqlDbType.BigInt).Value = labelPrintId;
-                cmd.Parameters.Add("@PrintStatus", SqlDbType.VarChar, 12).Value = printStatus.Trim().ToUpperInvariant();
-                cmd.Parameters.Add("@PrinterName", SqlDbType.NVarChar, 128).Value =
-                    string.IsNullOrWhiteSpace(printerName) ? (object)DBNull.Value : printerName.Trim();
-                cmd.Parameters.Add("@WorkstationName", SqlDbType.NVarChar, 128).Value =
-                    string.IsNullOrWhiteSpace(workstationName) ? (object)DBNull.Value : workstationName.Trim();
-                cmd.Parameters.Add("@FailureReason", SqlDbType.NVarChar, 400).Value =
-                    string.IsNullOrWhiteSpace(failureReason) ? (object)DBNull.Value : failureReason.Trim();
-            });
+            return PCTP.Shared.Labels.HandlingUnitLabelService.CompleteLabelPrint(
+                labelPrintId, printStatus, printerName, workstationName, failureReason);
         }
 
-        /// <summary>Lịch sử in tem của đúng QR HU; không sinh QR hoặc HU mới.</summary>
         public static DataTable LabelPrintHistory(string qrPayload)
         {
-            if (string.IsNullOrWhiteSpace(qrPayload))
-                throw new ArgumentException("Thiếu QR thùng.", "qrPayload");
-            return Query("MES.usp_FVN_HandlingUnit_LabelPrintHistory", cmd =>
-                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = qrPayload.Trim());
+            return PCTP.Shared.Labels.HandlingUnitLabelService.LabelPrintHistory(qrPayload);
         }
 
         private static DataTable Query(string procedure, Action<SqlCommand> bind)
