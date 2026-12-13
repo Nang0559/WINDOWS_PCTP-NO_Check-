@@ -24,7 +24,7 @@ namespace PCTP.Modules.MesPlanning.Reports
             {
                 Text = "FCC – TEM THÙNG MES",
                 Font = new DXFont("Arial", 16F, DXFontStyle.Bold),
-                LocationFloat = new PointF(20F, 10F),
+                LocationFloat = new DevExpress.Utils.PointFloat(20F, 10F),
                 SizeF = new SizeF(500F, 35F)
             };
             detail.Controls.Add(title);
@@ -37,7 +37,7 @@ namespace PCTP.Modules.MesPlanning.Reports
 
             var qr = new XRBarCode
             {
-                LocationFloat = new PointF(150F, 260F),
+                LocationFloat = new DevExpress.Utils.PointFloat(150F, 260F),
                 SizeF = new SizeF(220F, 150F),
                 AutoModule = true,
                 ShowText = false,
@@ -56,7 +56,7 @@ namespace PCTP.Modules.MesPlanning.Reports
         {
             var label = new XRLabel
             {
-                LocationFloat = new PointF(x, y),
+                LocationFloat = new DevExpress.Utils.PointFloat(x, y),
                 SizeF = new SizeF(w, h),
                 Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular),
                 Multiline = true
