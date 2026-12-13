@@ -74,6 +74,7 @@ namespace PCTP
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Quản lý linh kiện MES (PO / Tem / Nhập / Xuất / Tồn LotNo)", OpenKhoLinhKien));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuHandlingUnitLabelHistoryComponent", "Lịch sử in / in lại tem HU", OpenHandlingUnitLabelHistory));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqRule", "Rule PART → FG theo khách (đơn hàng)", OpenCorqRules));
@@ -184,6 +185,7 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
             _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitPacking", "Đóng gói LOT / phát hành QR thùng", OpenHandlingUnitPacking));
+            _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitLabelHistoryFg", "Lịch sử in / in lại tem HU", OpenHandlingUnitLabelHistory));
             _menuThanhPham.Elements.Add(CreateMenuItem("menuCorqReceive", "Nhận hàng PART → FG theo đơn khách", OpenCorqReceive));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
             _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
@@ -679,6 +681,14 @@ namespace PCTP
                     PCTP.Modules.MesPlanning.Documents.MesDocumentModule.CreateDesigner(),
                     PCTP.Modules.MesPlanning.Documents.MesDocumentModule.CreateMenuDesigner())),
                 "Thiết kế giao diện");
+        }
+
+        /// <summary>Tra cứu chỉ đọc lịch sử in tem theo QR HU; in lại vẫn thực hiện từ luồng nghiệp vụ sở hữu tem.</summary>
+        private void OpenHandlingUnitLabelHistory(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(this,
+                () => new PCTP.Shared.Labels.FormHandlingUnitLabelHistory()),
+                "Lịch sử in tem HU");
         }
 
         /// <summary>Trung tâm layout tem dùng chung (Report Designer + xem trước / in thử). VIEW kiểm theo menu; EDIT kiểm lại khi thiết kế / khôi phục.</summary>
