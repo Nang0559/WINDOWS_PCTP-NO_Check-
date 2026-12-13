@@ -1,6 +1,6 @@
 # Unified Handling Unit Lifecycle — Phase 1 Design
 
-**Status:** Phase 1 implementation is complete in the repository: shared print journal, SQL procedures, C# service, current MES print paths, legacy-history import, and QR history lookup are committed. Database deployment and live SQL validation remain pending.
+**Status:** Phase 1 code and migrations 293–300 are under static closure review. The operational phase is **not accepted yet**: target SQL Server deployment, PRECHECK/APPLY/POSTCHECK evidence, DB57 reconciliation, and operator approval are still pending. The repository currently contains migrations 293–300; migration 301 is not present and must not be assumed.
 **Target:** SQL Server 2016 RTM-GDR, compatibility level 130.
 **Scope:** Finished goods and components use one HU identity/lifecycle model for cartons. Non-HU physical label identities (pallets, production-order labels and LOT-combine labels) use the same print journal through typed subject identities; they are not fabricated as HUs. Existing QR payloads and stock balances are preserved.
 
@@ -10,9 +10,9 @@
 2. A QR label is a replaceable physical representation of that identity. Reprinting a torn, faded, unreadable, or lost label reuses the same `QrPayload`; it must not create a new HU, change stock, or change LOT lineage.
 3. Every print request is auditable: original/reprint purpose, reason, user, UTC time, printer/workstation, template/version, copy count, result, and the HU QR snapshot.
 4. Business lifecycle is separate from the existing physical carton state `OPEN/SEALED/SHIPPED/VOID`. `SEALED` means physically packed; it does not mean received into stock.
-5. One HU may contain multiple LOT lines, but only one Site and one PartNo. Each content line identifies one `MaterialLotId` and quantity.
+5. Phase 1 invariant: one HU contains exactly one Site + one PartNo + one MaterialLotId. One LOT may be split across multiple HUs; one HU must never combine multiple LOTs.
 6. `MES.FVN_InventoryBalance` remains the sole current stock-quantity authority. HU content/operation lines provide carton allocation and genealogy; they are not a second inventory balance.
-7. Every split/merge is a persisted operation with source and output HU/LOT/quantity lines. The sum of source quantities must equal the sum of output quantities, adjusted only by an explicitly documented disposition. Posting logic will enforce this in the later transformation phase.
+7. Every permitted split/merge is a persisted operation with source and output HU/LOT/quantity lines. Phase 1 split/merge is same-Site, same-PartNo, same-MaterialLotId only. The sum of source quantities must equal the sum of output quantities, adjusted only by an explicitly documented disposition.
 8. FIFO is selected and enforced against eligible canonical stock in SQL. UI selection cannot override FIFO.
 9. Legacy QR formats are aliases that resolve to the same HU. A migration must not force all existing component labels to be reprinted as `FVN-HU:` labels.
 
@@ -68,12 +68,12 @@
 
 ### Content model transition
 
-The final target is a multi-row-per-HU content model keyed by HU + MaterialLot (and PartNo validation), allowing multiple LOTs in one physical carton. Phase 1 intentionally does not replace or dual-write the legacy content table. Before cutover, Phase 2/3 must:
+The Phase 1 and currently approved operating model keeps one content row per HU, backed by `UQ_FVN_HandlingUnitContent_OneLot` and trigger protection. A multi-row/multi-LOT HU model is deferred and is not an automatic Phase 3 deliverable. Any future proposal requires a new business decision, schema design, complete reader/writer audit, and separate approval. Phase 1 must not dual-write or relax the one-LOT constraint. Before any future content-model change, the team must:
 - inventory every SQL object and C# caller that reads/writes `FVN_HandlingUnitContent`;
-- add and backfill the normalized content lines with a reconciliation report;
-- update views/procedures/repositories to aggregate or return content lines;
-- verify one PartNo per HU, one row per HU+MaterialLot, positive quantities and exact reconciliation to source rows;
-- only then retire the one-LOT unique constraint in a separate reviewed migration.
+- design any proposed change without weakening the currently approved one-LOT-per-HU rule;
+- update and test every reader/writer before considering a separate migration;
+- verify exact reconciliation to canonical inventory and source documents;
+- obtain explicit approval before changing the invariant.
 
 ## 4. Lifecycle contract
 
@@ -159,8 +159,10 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - [x] Add a shared QR-search history screen across subject types; keep reprint action in the owning workflow so the exact original data/template is used.
 - [x] Add contract tests for the shared SQL journal, subject identity validation, QR preservation and C# print entry points.
 - [x] Retire the non-session TMPLOTGHEP print fallback; FG LOT-combine printing now requires a DeliverySession identity and shared audit.
-- [ ] Run migrations 293–296 on the target SQL Server after reviewing every read-only precheck and reconciling the live migration ledger.
-- [ ] Run end-to-end tests on the target database and verify physical printer selection/completion behavior.
+- [ ] Reconcile the live migration ledger and dependencies before applying the currently present migration chain 293–300.
+- [ ] Run PRECHECK → APPLY → POSTCHECK for each migration on a disposable DB57 copy; do not apply the package to production before all blockers are resolved.
+- [ ] Review `LEGACY_UNCLASSIFIED` HU evidence and obtain named owner approval for each manual classification.
+- [ ] Run end-to-end tests on the target SQL Server and verify physical printer selection/completion behavior.
 
 ### Phase 2 — production release and receipt
 - Add lifecycle creation when production packaging creates each HU.
@@ -170,8 +172,8 @@ Rollback is permitted only while all four new tables are empty of operational ro
 - Support partial receipt without marking unreceived cartons/quantities as received.
 
 ### Phase 3 — shared content and split/merge
-- Add normalized multi-LOT HU content and backfill/reconcile.
-- Replace same-LOT-only component combine and old FG combine plan with common operation posting.
+- Keep the one-LOT-per-HU invariant. Do not add normalized multi-LOT content in Phase 3 by default.
+- Replace legacy split/merge paths with common operation posting while preserving same-Site/PartNo/MaterialLotId validation.
 - Create new HU/QR for every output and residual physical carton.
 - Enforce FIFO and conservation in SQL.
 
@@ -217,8 +219,8 @@ Component LOT print history that has no HU is handled conservatively. Migration 
 
 ### Deployment and validation gate
 
-Migrations 293, 294, 295 and 296 have **not** been executed against the user's SQL Server. Do not run 296 until its precheck and dependencies are reviewed:
-- 293, 294, 295;
+Database execution status must be read from the current target ledger and fresh prechecks; repository contents alone do not prove which migrations have run. The user previously supplied a 297 precheck showing `296_APPLIED=OK`; that is historical evidence only and must be reconfirmed on the disposable DB57 copy before continuing. Do not apply 297–300 until each predecessor and precheck is verified:
+- 293, 294, 295, 296, 297, 298, 299 in sequence;
 - 063, 065, 224, 222;
 - 251, 233, 290 and 291.
 
@@ -229,7 +231,7 @@ Read-only scripts:
 - `05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql`
 - `05_MES/Migrations/Diagnostics/296_POSTCHECK_READONLY.sql`
 
-Migration 296 intentionally has no destructive rollback: it imports legacy audit events into the shared journal and is designed for forward repair. Original history tables remain intact.
+Rollback policy: repository rollback entry points for 294, 295, 296, 299 and 300 deliberately fail closed and perform no DDL/DML. These migrations overwrite pre-existing procedures and/or import history without preserving complete trusted pre-migration module/schema snapshots. Restore only from a verified pre-migration backup or apply a reviewed forward-fix. Do not run an incomplete destructive rollback.
 
 ### Print-result limitation
 
