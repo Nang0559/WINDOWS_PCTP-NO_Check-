@@ -99,15 +99,23 @@ LEFT JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
 WHERE l.LifecycleState='LEGACY_UNCLASSIFIED'
 ORDER BY h.SiteCode,h.HandlingUnitId;
 
-SELECT N'COMPONENT_RECEIPT_WITHOUT_HU_DETAIL' AS CheckName,
-       r.ComponentReceiptLineId,r.ComponentLotId,r.SiteCode,r.PartNo,r.MaterialLotId,
-       r.ReceivedQty,r.InventoryTransactionId,r.ReceivedHandlingUnitId,
-       cl.QrPayload,cl.IssuedQty,cl.ReceivedQty AS TemReceivedQty,cl.Status AS TemStatus
-FROM MES.FVN_ComponentReceiptLine r
-LEFT JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=r.ComponentLotId
-WHERE r.InventoryTransactionId IS NOT NULL
-  AND (r.ReceivedHandlingUnitId IS NULL
-       OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-                     WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId))
-ORDER BY r.ComponentReceiptLineId;
+IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NOT NULL
+   AND OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NOT NULL
+BEGIN
+    SELECT N'COMPONENT_RECEIPT_WITHOUT_HU_DETAIL' AS CheckName,
+           r.ComponentReceiptLineId,r.ComponentLotId,r.SiteCode,r.PartNo,r.MaterialLotId,
+           r.ReceivedQty,r.InventoryTransactionId,r.ReceivedHandlingUnitId,
+           cl.QrPayload,cl.IssuedQty,cl.ReceivedQty AS TemReceivedQty,cl.Status AS TemStatus
+    FROM MES.FVN_ComponentReceiptLine r
+    LEFT JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=r.ComponentLotId
+    WHERE r.InventoryTransactionId IS NOT NULL
+      AND (r.ReceivedHandlingUnitId IS NULL
+           OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                         WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId))
+    ORDER BY r.ComponentReceiptLineId;
+END
+ELSE
+    SELECT N'COMPONENT_RECEIPT_WITHOUT_HU_DETAIL' AS CheckName,
+           N'NOT_QUERYABLE' AS Result,
+           N'Migration 300 has not added the receipt-HU mapping column/table yet.' AS Detail;
 GO
