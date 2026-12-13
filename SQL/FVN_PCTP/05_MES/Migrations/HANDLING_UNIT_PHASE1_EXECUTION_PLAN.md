@@ -55,7 +55,7 @@
 
 **Dữ liệu lịch sử nhận nhiều đợt cần đối soát.** Migration 300 chỉ tự ánh xạ các receipt lịch sử có đúng một dòng, đã nhận đủ và số lượng HU khớp chính xác. Các receipt lịch sử nhiều dòng/nhận một phần không được tự ghép vào cùng một HU; chúng vẫn hiện trong postcheck và chặn activation cho đến khi được tách, gắn mapping và audit bằng quy trình có kiểm soát.
 
-Luồng mới đã hỗ trợ receipt một phần: HU nguồn giữ QR tem gốc và phần chưa nhận; mỗi lượng nhận tạo HU/QR riêng và yêu cầu in tem ORIGINAL. Ứng dụng phải hoàn tất in thành công (PrintStatus=PRINTED) trước khi activation. Các form WinForms vẫn cần nối thao tác in/hoàn tất yêu cầu in và end-to-end test trên SQL Server 2016; contract tests không thay thế kiểm thử tại nhà máy.
+Luồng mới đã hỗ trợ receipt một phần: HU nguồn giữ QR tem gốc và phần chưa nhận; mỗi lượng nhận tạo HU/QR riêng và yêu cầu in tem ORIGINAL. Form kiểm kê hàng về in tem ngay sau receipt; nếu in lỗi/hủy, thao tác quét lại cùng QR dùng lại idempotency key để xử lý đúng receipt cũ. Có màn hình In lại tem HU theo QR trong tab Kho linh kiện để reprint sau khi đóng form; lịch sử ORIGINAL/REPRINT vẫn được giữ. Activation chỉ cho phép khi có ít nhất một lần in thành công (PrintStatus=PRINTED) cho HU. Vẫn cần end-to-end test trên SQL Server 2016 và máy in thực tế; contract tests không thay thế kiểm thử tại nhà máy.
 
 ## Trình tự triển khai và kiểm tra
 
