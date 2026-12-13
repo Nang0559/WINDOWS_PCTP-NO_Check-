@@ -8,9 +8,9 @@ using PCTP.Infrastructure.Security;
 namespace PCTP.Shared.Labels
 {
     /// <summary>
-    /// Shared database gateway for original/reprint label lifecycle of every Handling Unit.
-    /// FG and component callers must resolve their existing QR format to the same HU before calling.
-    /// This class does not generate QR, create HU, or change inventory.
+    /// Single database gateway for original/reprint print history across HU and typed non-HU label identities.
+    /// HU entry points preserve existing QR aliases; typed subject entry points preserve pallet and operation identities.
+    /// This class does not generate replacement QR or alter inventory.
     /// </summary>
     public static class HandlingUnitLabelService
     {
