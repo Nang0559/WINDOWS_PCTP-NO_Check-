@@ -870,7 +870,8 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
        (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitSplitMerge WHERE Status='OPEN') AS LegacySplitMergeOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN') AS LegacyComponentCombineOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status='OPEN') AS LegacyFgCombineOpenCount,
-       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty) AS PartialComponentLotReceiptCount
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
+        + (SELECT COUNT_BIG(*) FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q) AS PartialComponentLotReceiptCount
 FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
 GO
 
@@ -914,7 +915,8 @@ BEGIN
                     AND h.HandlingUnitStatus='SEALED')
             THROW 60087,N'Còn HU terminal/HOLD nhưng physical status vẫn SEALED.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
-            THROW 60088,N'Còn tem linh kiện nhận một phần; cần hoàn tất hoặc xử lý tách receipt-HU trước cutover.',1;
+           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1)
+            THROW 60088,N'Còn tem linh kiện nhận nhiều đợt/nhận một phần chưa được tách thành HU/QR riêng; phải đối soát trước cutover.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         UPDATE MES.FVN_HandlingUnitPhase1Control
            SET PhaseStatus='ACTIVE',CutoverAtUtc=SYSUTCDATETIME(),CutoverBy=@ActorCode,
