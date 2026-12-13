@@ -20,6 +20,8 @@
 - Xuất vào WIP, tiêu hao và NG return phải xử lý trọn HU; trường hợp một phần phải tách trước.
 - NG return đưa cùng HU vào `HOLD`; disposition `RELEASE` phục hồi chính HU/QR đó về `IN_STOCK`; `SCRAP` hoặc `RETURN_SUPPLIER` chuyển HU sang `VOID`.
 - Giao hàng POSTED chuyển lifecycle sang `SHIPPED`.
+- Xác nhận giao hàng có thể ghi nhiều dòng phân bổ theo từng vị trí; lifecycle chỉ chuyển `SHIPPED` khi dòng cuối cùng của scan đã POSTED và tổng phân bổ bằng đủ số lượng HU.
+- Không cho cập nhật/xóa trực tiếp chứng từ SPLIT/MERGE để đi vòng API POST/CANCEL; header chứng từ bất biến và chỉ API giao dịch mới được đổi trạng thái.
 - In tem đầu ra được tạo cùng API phát hành HU; hủy chứng từ DRAFT sẽ VOID HU đầu ra và hủy yêu cầu in còn `REQUESTED`.
 - Hỗ trợ nhiều LOT trong một HU được hoãn sang giai đoạn sau, sau khi toàn bộ reader được nâng cấp.
 
@@ -43,9 +45,11 @@
 - Mỗi ComponentReceiptLine được gắn ReceivedHandlingUnitId và audit append-only; receipt một phần tạo yêu cầu in COMPONENT_CARTON ORIGINAL.
 - ComponentReceivingRepository trả ReceivedHandlingUnitId, QR, lifecycle và ReceivedLabelPrintId; ComponentReceivingService lấy version từ LabelLayoutStore.
 - Gắn lifecycle với nhận linh kiện, nhận FG, issue/replacement issue, consume, NG return, disposition và delivery.
+- Migration 300 thay thế `MES.usp_FVN_Delivery_Confirm` để cho phép xác nhận các dòng phân bổ theo từng vị trí trong một transaction; trigger không chuyển HU sang `SHIPPED` trước khi dòng cuối của scan được POSTED.
 - Bổ sung `vw_FVN_HandlingUnitInventoryReconciliation` theo `SiteCode + PartNo + MaterialLotId`.
 - Bổ sung `vw_FVN_HandlingUnitPhase1Readiness` và `usp_FVN_HandlingUnit_Phase1Activate`.
-- Activation gate kiểm tra lifecycle chưa phân loại, chứng từ DRAFT, yêu cầu in đang chờ/thất bại, chứng từ cũ OPEN, receipt thiếu mapping/audit HU, HU nguồn chờ nhận không khớp số lượng còn lại, receipt một phần chưa in tem, receipt FG lệch số lượng, WIP/NG một phần và delivery chưa SHIPPED.
+- Activation kiểm tra HU `FVN-HU:` đang hoạt động phải có bản in mới nhất `PRINTED`; nếu lần in/reprint mới nhất `FAILED`/`CANCELLED` hoặc còn `REQUESTED`, phải xử lý trước cutover.
+- Activation gate kiểm tra lifecycle chưa phân loại, chứng từ DRAFT, yêu cầu in đang chờ, tem `FVN-HU:` mới nhất chưa `PRINTED`, chứng từ cũ OPEN, receipt thiếu mapping/audit HU, HU nguồn chờ nhận không khớp số lượng còn lại, receipt một phần chưa in tem, receipt FG lệch số lượng, WIP/NG một phần, delivery chưa SHIPPED và giao hàng POSTED thiếu số lượng HU.
 
 ## Giới hạn còn phải hoàn thiện trước khi tuyên bố Giai đoạn 1 hoàn tất
 
