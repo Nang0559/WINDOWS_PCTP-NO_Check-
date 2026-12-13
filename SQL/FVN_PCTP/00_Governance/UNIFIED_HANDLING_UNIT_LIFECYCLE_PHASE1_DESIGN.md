@@ -1,8 +1,8 @@
 # Unified Handling Unit Lifecycle — Phase 1 Design
 
-**Status:** Phase 1 schema foundation committed; first label-print workflow procedures and C# service facade added as Phase 1 follow-on. Existing print screens are not yet wired to the audit API.
+**Status:** Phase 1 implementation is complete in the repository: shared print journal, SQL procedures, C# service, current MES print paths, legacy-history import, and QR history lookup are committed. Database deployment and live SQL validation remain pending.
 **Target:** SQL Server 2016 RTM-GDR, compatibility level 130.
-**Scope:** Finished goods and components use one Handling Unit identity/lifecycle model. This phase does not change stock balances, existing QR payloads, receiving, issuing, delivery, or printing code.
+**Scope:** Finished goods and components use one HU identity/lifecycle model for cartons. Non-HU physical label identities (pallets, production-order labels and LOT-combine labels) use the same print journal through typed subject identities; they are not fabricated as HUs. Existing QR payloads and stock balances are preserved.
 
 ## 1. Decisions
 
@@ -64,7 +64,7 @@
 | `MES.FVN_HandlingUnitOperationLine` | Source/output HU + MaterialLot + Part + quantity lineage |
 | `MES.FVN_HandlingUnitLifecycle` | Current business lifecycle state, separate from physical HU status |
 | `MES.FVN_HandlingUnitLifecycleEvent` | Append-only lifecycle transitions and audit evidence |
-| `MES.FVN_HandlingUnitLabelPrint` | Original/reprint request and print-result history for a HU label |
+| `MES.FVN_HandlingUnitLabelPrint` | Shared original/reprint journal for typed label identities (HU, pallet, production-order label and LOT-combine) |
 
 ### Content model transition
 
@@ -143,22 +143,24 @@ Rollback is permitted only while all four new tables are empty of operational ro
 
 ### Phase 1 — schema foundation
 
-- [x] Inspect existing FG/component HU schemas and current constraints.
-- [x] Define common operation, lifecycle, multi-LOT lineage and label reprint contracts.
-- [x] Add additive SQL Server 2016 schema foundation and baseline legacy HUs as unclassified.
-- [x] Add guarded rollback script.
-- [x] Add migration 294 procedures for original/reprint request, print-result completion and HU QR print history.
-- [x] Add a shared C# `PCTP.Shared.Labels.HandlingUnitLabelService` gateway for migration 294; retain FG facade methods as delegates only.
-- [x] Add the shared service to the legacy non-SDK `PCTP.csproj` Compile list.
-- [x] Add read-only precheck for migration 294.
-- [x] Wire component PO LOT/carton labels and component split/residual HU carton labels to shared request → report print → completion; retain migration 215 claim only as an initial-print concurrency guard.
-- [x] Register a component HU identity shell before its first label print; do not create HU content or inventory until receipt.
-- [x] Make component receipt sync accept the pre-registered HU shell and add content only when receipt posts.
-- [x] Wire FG production-output carton labels, FG HU packing labels and FG split-carton labels to the shared request → report print → completion API.
-- [x] Capture template code/version, printer/workstation, original/reprint reason, previous-label disposition and terminal print result.
-- [ ] Complete integration for the legacy ProductionOrderLabel QR format; its QR is not currently an HU QR and needs a reviewed LOT/HU mapping or retirement decision.
-- [ ] Provide a dedicated shared label-history/reprint screen with QR search and human-readable reason/disposition selection (current entry points use validated code prompts).
-- [ ] Apply migrations 293–295 against target SQL Server after ledger reconciliation and capture actual DDL/postcondition output.
+- [x] Inspect existing FG/component HU schemas, QR formats, label histories and current constraints.
+- [x] Define common HU identity, lifecycle, original/reprint, reason/disposition and print-result contracts.
+- [x] Add additive SQL Server 2016 migrations 293–296 and read-only prechecks; keep source history tables and existing QR payloads.
+- [x] Add guarded rollback for the initial 293 schema foundation. Migration 296 is forward-only after legacy audit import; do not delete copied or new print history.
+- [x] Add HU request/complete/history procedures and generic typed-subject request/history procedures over the same print journal.
+- [x] Add one shared C# `PCTP.Shared.Labels.HandlingUnitLabelService` gateway; FG facade methods delegate to it.
+- [x] Add the shared service and history screen to the legacy non-SDK `PCTP.csproj` Compile list.
+- [x] Register pre-printed component HU identity shells before the first print; do not create HU content or inventory until receipt.
+- [x] Make component receipt sync accept a pre-registered HU shell and add/accumulate content only when receipt posts.
+- [x] Wire component PO carton, component pallet, component split/residual carton and component LOT-combine labels to the shared journal.
+- [x] Wire FG production-output carton, FG output pallet voucher, FG HU packing, FG split/residual carton, FG LOT-combine and ProductionOrderLabel carton/pallet print paths to the shared journal.
+- [x] Preserve the existing FG LOT-combine printed QR as an immutable alias; do not replace it with the separate FVNF document QR.
+- [x] Backfill legacy component/pallet/ProductionOrderLabel print history and legacy FG output package print status into the shared journal, marking unknown template versions and approximate timestamps explicitly.
+- [x] Add a shared QR-search history screen across subject types; keep reprint action in the owning workflow so the exact original data/template is used.
+- [x] Add contract tests for the shared SQL journal, subject identity validation, QR preservation and C# print entry points.
+- [x] Retire the non-session TMPLOTGHEP print fallback; FG LOT-combine printing now requires a DeliverySession identity and shared audit.
+- [ ] Run migrations 293–296 on the target SQL Server after reviewing every read-only precheck and reconciling the live migration ledger.
+- [ ] Run end-to-end tests on the target database and verify physical printer selection/completion behavior.
 
 ### Phase 2 — production release and receipt
 - Add lifecycle creation when production packaging creates each HU.
@@ -184,26 +186,54 @@ Rollback is permitted only while all four new tables are empty of operational ro
 No change to existing QR payloads; no direct write to inventory balances from label printing; no dropping unique constraints; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
 
 
-## 10. Follow-on implementation notes (2026-12-13)
+## 10. Phase 1 implementation notes (2026-12-13)
 
-Migration 294 adds three stored procedures over the migration 293 print-audit table:
-- `MES.usp_FVN_HandlingUnit_LabelPrintRequest`: resolves the existing HU by its current QR, validates ORIGINAL/REPRINT metadata, records an idempotent REQUESTED row, and returns the same HU QR snapshot. A referenced prior print must be a successful print for the same HU/QR.
-- `MES.usp_FVN_HandlingUnit_LabelPrintComplete`: changes REQUESTED to PRINTED/FAILED/CANCELLED exactly once. PRINTED requires a printer name; FAILED requires a failure reason. A terminal result cannot be overwritten with a different result.
-- `MES.usp_FVN_HandlingUnit_LabelPrintHistory`: reads print history for the supplied existing QR.
+### Shared label identity and print journal
 
-The shared C# gateway is `PCTP.Shared.Labels.HandlingUnitLabelService`. The existing `FgCartonService` methods are backward-compatible delegates to that shared implementation; they no longer own the database-call logic. The service is explicitly included in the old-style `PCTP.csproj` Compile list.
+Migration 296 extends the existing `MES.FVN_HandlingUnitLabelPrint` table rather than creating independent component/FG histories. It adds `LabelSubjectType` + `LabelSubjectId` and supports:
+- `HU`: component `FVN1|...` and FG `FVN-HU:...` carton QR identities.
+- `COMPONENT_PALLET`: existing `FVN2|...` pallet identity.
+- `PRODUCTION_ORDER_LABEL`: existing `LabelNo:PartNo:Date:Qty` carton/pallet identity.
+- `FG_OUTPUT_PALLET`: existing output pallet QR.
+- `COMPONENT_LOT_COMBINE`: existing `FVNG|...` operation label.
+- `FG_LOT_COMBINE`: existing printed GHEPLOT QR, stored as immutable `PrintQrPayload` alias on the combine record. The separate `FVNF|...` document QR is not substituted for the printed label QR.
 
-A source audit and follow-on implementation now show:
-- FG production-output cartons use the CartonQrPayload / QrPayload HU identity. FormProductionOutputDistribution now requests and completes shared print records for each carton; the pallet voucher remains a separate document aggregate.
-- FG packing-screen HU labels (FormHandlingUnitPacking) and FG split/residual carton labels (FormTachLotGiaoHang) now call the same shared request/complete/history service. The split-carton dataset exposes the QR in QRCODE, not QrPayload; the implementation uses the actual column.
-- Component LOT/carton QR remains the existing FVN1|... payload. A critical timing issue was found: the old migration 224 created the HU only on receipt, although the supplier carton label is printed at PO release. Migration 295 adds MES.usp_FVN_HandlingUnit_EnsureLabelIdentity to register the HU header before first print, without HU content or inventory. The receipt helper now inserts content on first receipt or accumulates it for later partial receipts.
-- Component PO carton print requests and component split/residual HU carton labels now use the shared API. Migration 295 updates label-data filtering and the original-print claim so a stale client cannot claim a carton after the shared audit records a successful original print. Migration 215 claim remains only as a concurrency guard; new component carton prints no longer write a second component-specific history row.
-- Component combine QR FVNG|<id> is an operation/combined-label identity, not a carton HU. It remains outside the HU API until its aggregate is modeled explicitly; do not map it to a made-up HU.
-- Component pallet QR FVN2|... is still a separate aggregate in MES.FVN_ComponentPallet. It is deliberately not passed to the HU API. A shared pallet-label lifecycle is still a separate follow-up decision.
-- The older MES.FVN_ProductionOrderLabel carton QR format (LabelNo:PartNo:Date:Qty) is also not a HU QR and is not wired to the HU service yet. It needs a reviewed mapping to the canonical MaterialLot/HU or a retirement plan; do not silently create an unrelated HU for it.
+All subjects use the same request → report print → completion → history API. Requests are serialized by subject, idempotent, and block duplicate ORIGINAL prints or a second request while one is still REQUESTED. Reprints require a reason and previous-label disposition, and reference the same source identity/QR.
 
-The report print engine EndPrint event is used as the application-level signal that the print job was sent. It is not hardware-level proof that every physical label emerged correctly. The component PO flow additionally asks the operator to confirm that all labels were printed and readable. The recorded printer name is the workstation's configured default printer; a user-selected different printer in the preview may not be reflected until the DevExpress print API exposes that selection. Failed/cancelled outcomes are recorded; a dedicated human-friendly history/reprint screen remains to be built.
+### Actual print paths now connected
 
-Migration 295 is additive and depends on 293, 294, 224, 222 and 063. Its read-only gate is 05_MES/Migrations/Diagnostics/295_PRECHECK_READONLY.sql. Migrations 293, 294 and 295 have not been executed against the live SQL Server. Do not apply 295 until the prechecks and ledger reconciliation are reviewed.
+- Component PO carton, component pallet, component split/residual carton and component LOT-combine labels.
+- FG production-output carton and pallet voucher, FG HU packing, FG split/residual carton and FG LOT-combine labels.
+- ProductionOrderLabel carton and pallet labels.
+- FG output reports are registered in the shared layout catalog; their template versions are recorded.
+- Shared history form searches by the exact QR across all subject types. It is read-only; the operator starts reprint from the owning business workflow to preserve the right source data and report template.
+- The old non-session TMPLOTGHEP print fallback is disabled. A DeliverySession is required for the new FG LOT-combine operation so the label has a durable source identity.
 
-Migration 294 depends on migration 293. Neither 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
+### Legacy audit import
+
+Migration 296 copies existing component LOT, component pallet and ProductionOrderLabel print history into the shared journal and retains the original tables unchanged. It also imports FG output pallet/carton print state where the old voucher says `PackageStatus='PRINTED'`. That old workflow did not store per-label printer events; those imported rows use `LEGACY-UNKNOWN` template versions and `LegacySourceType` to identify their provenance. For output packages, `CreatedAtUtc` is only an approximate historical timestamp, not a proven physical print time.
+
+Component LOT print history that has no HU at migration time is not fabricated into an HU. The precheck reports those rows; the reprint path explicitly registers a HU shell before querying history, without adding inventory or HU content. Received lots missing HU/content require separate data reconciliation before migration deployment.
+
+### Deployment and validation gate
+
+Migrations 293, 294, 295 and 296 have **not** been executed against the user's SQL Server. Do not run 296 until its precheck and dependencies are reviewed:
+- 293, 294, 295;
+- 063, 065, 224, 222;
+- 251, 233, 290 and 291.
+
+Read-only scripts:
+- `05_MES/Migrations/Diagnostics/293_PRECHECK_READONLY.sql`
+- `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`
+- `05_MES/Migrations/Diagnostics/295_PRECHECK_READONLY.sql`
+- `05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql`
+
+Migration 296 intentionally has no destructive rollback: it imports legacy audit events into the shared journal and is designed for forward repair. Original history tables remain intact.
+
+### Print-result limitation
+
+DevExpress `EndPrint` records that the application print job was sent; it is not hardware-level proof that a physical label emerged correctly. Workflows requiring it ask the operator to confirm that all labels printed and the QR is readable. The stored printer name is the workstation's configured default printer; if the operator selects a different printer in the preview dialog, the exact selected printer is not yet exposed by the current report wrapper. This is a known limitation, not a claim of confirmed printer hardware output.
+
+### Automated validation
+
+The latest observed CI run before the final follow-up commits showed the desktop-runner build succeeded. The isolated SQL engine integration failed in the existing FIFO scenario because the oldest remaining label had quantity 60 while the test requested 10; the procedure correctly refused to skip that oldest label. The canonical stock legacy-reference guard also failed because the branch diff added 91 references to `FVN_SlotLot` while removing only one; this is outside the label-print files and needs separate cleanup. Re-run the workflows on the final commit before treating Phase 1 as validated.
