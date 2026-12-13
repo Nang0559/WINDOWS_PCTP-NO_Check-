@@ -924,7 +924,33 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotCombine WHERE Status='OPEN') AS LegacyComponentCombineOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_FgLotCombine WHERE Status='OPEN') AS LegacyFgCombineOpenCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
-        + (SELECT COUNT_BIG(*) FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q) AS PartialComponentLotReceiptCount
+        + (SELECT COUNT_BIG(*) FROM (SELECT ComponentLotId FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1) q) AS PartialComponentLotReceiptCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptLine r
+        WHERE r.InventoryTransactionId IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload)) AS ComponentReceiptWithoutHuCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputReceipt r
+        JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
+        WHERE r.ReceiptStatus='POSTED' AND r.Qty<>c.PackedQty) AS FgReceiptQtyMismatchCount,
+       (SELECT COUNT_BIG(*) FROM
+        (
+            SELECT e.HandlingUnitId,c.PackedQty
+            FROM MES.FVN_HandlingUnitMaterialEvent e
+            JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=e.HandlingUnitId
+            GROUP BY e.HandlingUnitId,c.PackedQty
+            HAVING SUM(CASE WHEN e.EventType IN('ISSUE_TO_WIP','REPLACEMENT_ISSUE','OPENING_WIP') THEN e.Quantity ELSE 0 END)<>c.PackedQty
+                OR SUM(CASE WHEN e.EventType='CONSUME_FROM_WIP' THEN e.Quantity ELSE 0 END) NOT IN(0,c.PackedQty)
+                OR SUM(CASE WHEN e.EventType='NG_RETURN' THEN e.Quantity ELSE 0 END) NOT IN(0,c.PackedQty)
+        ) q) AS PartialWipOrNgHuCount,
+       (SELECT COUNT_BIG(*) FROM
+        (
+            SELECT DISTINCT s.HandlingUnitId
+            FROM MES.FVN_DeliveryAllocation a
+            JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+            LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=s.HandlingUnitId
+            WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
+              AND ISNULL(l.LifecycleState,'')<>'SHIPPED'
+        ) q) AS PostedDeliveryNotShippedCount
 FROM MES.FVN_HandlingUnitPhase1Control c WHERE c.ControlId=1;
 GO
 
@@ -970,6 +996,35 @@ BEGIN
         IF EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE ReceivedQty>0 AND ReceivedQty<IssuedQty)
            OR EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine GROUP BY ComponentLotId HAVING COUNT_BIG(*)>1)
             THROW 60088,N'Còn tem linh kiện nhận nhiều đợt/nhận một phần chưa được tách thành HU/QR riêng; phải đối soát trước cutover.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine r
+                  WHERE r.InventoryTransactionId IS NOT NULL
+                    AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.SiteCode=r.SiteCode AND h.QrPayload=r.QrPayload))
+            THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng không ánh xạ được HU.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt r
+                  JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
+                  JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
+                  WHERE r.ReceiptStatus='POSTED' AND r.Qty<>c.PackedQty)
+            THROW 60092,N'Còn phiếu nhập FG nhận lệch số lượng carton; cần tách HU và đối soát.',1;
+        IF EXISTS
+        (
+            SELECT 1 FROM
+            (
+                SELECT e.HandlingUnitId,c.PackedQty
+                FROM MES.FVN_HandlingUnitMaterialEvent e
+                JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=e.HandlingUnitId
+                GROUP BY e.HandlingUnitId,c.PackedQty
+                HAVING SUM(CASE WHEN e.EventType IN('ISSUE_TO_WIP','REPLACEMENT_ISSUE','OPENING_WIP') THEN e.Quantity ELSE 0 END)<>c.PackedQty
+                    OR SUM(CASE WHEN e.EventType='CONSUME_FROM_WIP' THEN e.Quantity ELSE 0 END) NOT IN(0,c.PackedQty)
+                    OR SUM(CASE WHEN e.EventType='NG_RETURN' THEN e.Quantity ELSE 0 END) NOT IN(0,c.PackedQty)
+            ) q
+        )
+            THROW 60093,N'Còn HU có lịch sử WIP/NG dùng một phần; phải tách hoặc đối soát trước cutover.',1;
+        IF EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                  JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+                  LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=s.HandlingUnitId
+                  WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
+                    AND ISNULL(l.LifecycleState,'')<>'SHIPPED')
+            THROW 60094,N'Còn giao dịch giao hàng POSTED nhưng lifecycle HU chưa SHIPPED.',1;
         EXEC MES.usp_FVN_HandlingUnit_SetLegacyTransformMode @Mode='BLOCK',@ActorCode=@ActorCode;
         UPDATE MES.FVN_HandlingUnitPhase1Control
            SET PhaseStatus='ACTIVE',CutoverAtUtc=SYSUTCDATETIME(),CutoverBy=@ActorCode,
