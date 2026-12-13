@@ -48,6 +48,52 @@ BEGIN TRY
         ALTER TABLE MES.FVN_HandlingUnitOperation ADD CancelReason nvarchar(400) NULL;
     IF COL_LENGTH(N'MES.FVN_HandlingUnitOperationLine',N'AddedBy') IS NULL
         ALTER TABLE MES.FVN_HandlingUnitOperationLine ADD AddedBy nvarchar(128) NULL;
+    IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL
+        ALTER TABLE MES.FVN_ComponentReceiptLine ADD ReceivedHandlingUnitId bigint NULL;
+    IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedLabelPrintId') IS NULL
+        ALTER TABLE MES.FVN_ComponentReceiptLine ADD ReceivedLabelPrintId bigint NULL;
+
+    IF OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NULL
+    BEGIN
+        CREATE TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation
+        (
+            AllocationId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ComponentReceiptHandlingUnitAllocation PRIMARY KEY,
+            ComponentReceiptLineId bigint NOT NULL,
+            ComponentLotId bigint NOT NULL,
+            SourceHandlingUnitId bigint NOT NULL,
+            ReceivedHandlingUnitId bigint NOT NULL,
+            LabelPrintId bigint NULL,
+            ReceivedQty decimal(19,6) NOT NULL,
+            RemainingBeforeQty decimal(19,6) NOT NULL,
+            RemainingAfterQty decimal(19,6) NOT NULL,
+            SplitMode varchar(12) NOT NULL,
+            CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_ComponentReceiptHUAllocation_CreatedAt DEFAULT SYSUTCDATETIME(),
+            CreatedBy nvarchar(128) NOT NULL,
+            CONSTRAINT UQ_FVN_ComponentReceiptHUAllocation_Line UNIQUE(ComponentReceiptLineId),
+            CONSTRAINT CK_FVN_ComponentReceiptHUAllocation_Mode CHECK(SplitMode IN('FULL','PARTIAL','FINAL')),
+            CONSTRAINT CK_FVN_ComponentReceiptHUAllocation_Qty CHECK(ReceivedQty>0 AND RemainingBeforeQty>=ReceivedQty AND RemainingAfterQty>=0)
+        );
+    END;
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptLine_ReceivedHU')
+        ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_ReceivedHU
+            FOREIGN KEY(ReceivedHandlingUnitId) REFERENCES MES.FVN_HandlingUnit(HandlingUnitId);
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptLine_ReceivedLabelPrint')
+        ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_ReceivedLabelPrint
+            FOREIGN KEY(ReceivedLabelPrintId) REFERENCES MES.FVN_HandlingUnitLabelPrint(LabelPrintId);
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptHUAllocation_Line')
+        ALTER TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation ADD CONSTRAINT FK_FVN_ComponentReceiptHUAllocation_Line
+            FOREIGN KEY(ComponentReceiptLineId) REFERENCES MES.FVN_ComponentReceiptLine(ComponentReceiptLineId);
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptHUAllocation_SourceHU')
+        ALTER TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation ADD CONSTRAINT FK_FVN_ComponentReceiptHUAllocation_SourceHU
+            FOREIGN KEY(SourceHandlingUnitId) REFERENCES MES.FVN_HandlingUnit(HandlingUnitId);
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptHUAllocation_ReceivedHU')
+        ALTER TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation ADD CONSTRAINT FK_FVN_ComponentReceiptHUAllocation_ReceivedHU
+            FOREIGN KEY(ReceivedHandlingUnitId) REFERENCES MES.FVN_HandlingUnit(HandlingUnitId);
+    IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ComponentReceiptHUAllocation_Print')
+        ALTER TABLE MES.FVN_ComponentReceiptHandlingUnitAllocation ADD CONSTRAINT FK_FVN_ComponentReceiptHUAllocation_Print
+            FOREIGN KEY(LabelPrintId) REFERENCES MES.FVN_HandlingUnitLabelPrint(LabelPrintId);
+    IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine') AND name=N'UX_FVN_ComponentReceiptLine_ReceivedHU')
+        CREATE UNIQUE INDEX UX_FVN_ComponentReceiptLine_ReceivedHU ON MES.FVN_ComponentReceiptLine(ReceivedHandlingUnitId) WHERE ReceivedHandlingUnitId IS NOT NULL;
 
     /* Receipt may add quantity to the same component tem/HU; retain a same-state audit event. */
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
