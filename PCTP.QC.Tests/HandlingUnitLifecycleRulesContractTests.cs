@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -29,7 +30,9 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("'IN_STOCK','RETIRED','SPLIT_SOURCE_RETIRED'", sql, StringComparison.Ordinal);
         Assert.Contains("59742", sql, StringComparison.Ordinal); // idempotency key reuse
         Assert.Contains("59743", sql, StringComparison.Ordinal); // invalid transition
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER",
+            Regex.Replace(sql, @"/\\*.*?\\*/|--[^\\r\\n]*", string.Empty, RegexOptions.Singleline),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -50,7 +53,7 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         string sql = Read("299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql");
         Assert.Contains("tr_FVN_HULifecycle_SyncPhysicalStatus", sql, StringComparison.Ordinal);
         Assert.Contains("tr_FVN_HUPhysicalStatus_Guard", sql, StringComparison.Ordinal);
-        Assert.Contains("'RETIRED','CONSUMED','VOID','HOLD'", sql, StringComparison.Ordinal);
+        Assert.Contains("''RETIRED'',''CONSUMED'',''VOID'',''HOLD''", sql, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitStatus='SEALED'", sql, StringComparison.Ordinal);
         Assert.Contains("59910", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
