@@ -496,7 +496,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     tool.ShowPreviewDialog();
                     if (printed)
                     {
-                        string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                        string printer = HandlingUnitLabelService.GetDefaultPrinterName();
                         CompleteHuPrints(printIds, "PRINTED", printer, Environment.MachineName, null);
                     }
                     else
