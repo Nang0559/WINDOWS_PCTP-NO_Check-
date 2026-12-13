@@ -69,6 +69,31 @@ BEGIN TRY
     INSERT MES.FVN_HandlingUnitPhase1Control(ControlId,PhaseStatus,Notes)
     VALUES(1,'PREPARING',N'Chưa kích hoạt cutover; chỉ kích hoạt sau khi diagnostics và nghiệp vụ được xác nhận.');
 
+    /* Backfill any HU created between 297 and 300; never leave a HU without lifecycle history. */
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycleTransition
+                  WHERE FromState='NONE' AND ToState='LEGACY_UNCLASSIFIED' AND EventType='STATUS_CORRECTED')
+        INSERT MES.FVN_HandlingUnitLifecycleTransition(FromState,ToState,EventType)
+        VALUES('NONE','LEGACY_UNCLASSIFIED','STATUS_CORRECTED');
+
+    DECLARE @BackfillHu bigint,@BackfillKey nvarchar(180);
+    DECLARE b CURSOR LOCAL FAST_FORWARD FOR
+        SELECT h.HandlingUnitId
+        FROM MES.FVN_HandlingUnit h
+        WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLifecycle l WHERE l.HandlingUnitId=h.HandlingUnitId)
+        ORDER BY h.HandlingUnitId;
+    OPEN b;
+    FETCH NEXT FROM b INTO @BackfillHu;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @BackfillKey=N'M300-BACKFILL-'+CONVERT(nvarchar(20),@BackfillHu);
+        EXEC MES.usp_FVN_HandlingUnit_Transition
+            @HandlingUnitId=@BackfillHu,@ToState='LEGACY_UNCLASSIFIED',@EventType='STATUS_CORRECTED',
+            @IdempotencyKey=@BackfillKey,@ActorCode=N'M300-BACKFILL',
+            @SourceDocumentType=N'M300_BACKFILL',@SourceDocumentId=@BackfillHu;
+        FETCH NEXT FROM b INTO @BackfillHu;
+    END;
+    CLOSE b; DEALLOCATE b;
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
