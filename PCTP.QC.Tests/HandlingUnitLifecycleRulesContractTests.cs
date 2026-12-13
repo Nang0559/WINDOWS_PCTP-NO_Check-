@@ -64,6 +64,7 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("59925", sql, StringComparison.Ordinal);
         Assert.Contains("59927", sql, StringComparison.Ordinal);
         Assert.Contains("59929", sql, StringComparison.Ordinal);
+        Assert.Contains("59931", sql, StringComparison.Ordinal);
         Assert.Contains("BEGIN CATCH", sql, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION", sql, StringComparison.Ordinal);
         Assert.Contains("SPLIT/MERGE được phép POST", sql, StringComparison.Ordinal);
