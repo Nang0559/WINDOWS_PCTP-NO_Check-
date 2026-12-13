@@ -466,11 +466,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reason))
                     throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
                 disposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
                     "Xử lý tem cũ", "REMOVED");
                 if (string.IsNullOrWhiteSpace(disposition)) return;
                 disposition = disposition.Trim().ToUpperInvariant();
-                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }.Contains(disposition))
+                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }.Contains(disposition))
                     throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
 
