@@ -437,7 +437,7 @@ BEGIN
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
         WHERE i.EventType=''NG_RETURN''
         GROUP BY i.HandlingUnitId,c.PackedQty
-        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE 0 END),0)
+        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''OPENING_WIP'') THEN e.Quantity ELSE 0 END),0)
                 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>c.PackedQty
             OR (SELECT ISNULL(SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END),0)
                 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>0
