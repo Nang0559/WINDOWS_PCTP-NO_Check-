@@ -101,6 +101,33 @@ FROM (VALUES
  (N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P')
 ) v(ObjectName,ObjectType);
 
+IF OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NOT NULL
+    SELECT N'ALLOCATION_TABLE_COLUMNS' CheckName,c.column_id,c.name,t.name DataType,c.is_nullable
+    FROM sys.columns c
+    JOIN sys.types t ON t.user_type_id=c.user_type_id
+    WHERE c.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation')
+    ORDER BY c.column_id;
+
+SELECT N'RECEIPT_HU_INDEXES' CheckName,i.name IndexName,i.is_unique,i.has_filter,i.filter_definition
+FROM sys.indexes i
+WHERE i.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine')
+  AND i.name IN(N'UX_FVN_ComponentReceiptLine_ReceivedHU');
+
+SELECT N'RECEIPT_HU_FOREIGN_KEYS' CheckName,fk.name ForeignKeyName,
+       OBJECT_SCHEMA_NAME(fk.parent_object_id)+N'.'+OBJECT_NAME(fk.parent_object_id) ParentObject,
+       fk.is_disabled,fk.is_not_trusted
+FROM sys.foreign_keys fk
+WHERE fk.name IN
+(
+ N'FK_FVN_ComponentReceiptLine_ReceivedHU',
+ N'FK_FVN_ComponentReceiptLine_ReceivedLabelPrint',
+ N'FK_FVN_ComponentReceiptHUAllocation_Line',
+ N'FK_FVN_ComponentReceiptHUAllocation_SourceHU',
+ N'FK_FVN_ComponentReceiptHUAllocation_ReceivedHU',
+ N'FK_FVN_ComponentReceiptHUAllocation_Print'
+)
+ORDER BY fk.name;
+
 SELECT N'FK_DEPENDENCIES_HU_RECEIPT_DELIVERY_INVENTORY' CheckName,
        OBJECT_SCHEMA_NAME(fk.parent_object_id)+N'.'+OBJECT_NAME(fk.parent_object_id) ParentObject,
        fk.name ForeignKeyName,
