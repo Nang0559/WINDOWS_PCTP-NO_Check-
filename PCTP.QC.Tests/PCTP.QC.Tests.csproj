@@ -73,6 +73,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql" Link="299_MES_HandlingUnitPhysicalStatusAndOperationPosting.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/300_MES_HandlingUnitPhase1OperationalClosure.sql" Link="300_MES_HandlingUnitPhase1OperationalClosure.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/299_PRECHECK_READONLY.sql" Link="299_MIGRATION_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingRepository.cs" Link="ComponentReceivingRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingService.cs" Link="ComponentReceivingService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/300_PRECHECK_READONLY.sql" Link="300_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/300_POSTCHECK_READONLY.sql" Link="300_POSTCHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/300_ROLLBACK.sql" Link="300_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
