@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
-using DevExpress.XtraEditors.Controls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -48,7 +47,6 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     "Nếu báo thiếu thùng HU, kho tạo/nhận thùng cho LOT còn thiếu rồi kiểm tra và in lại."
             };
             message.Properties.ReadOnly = true;
-            message.Properties.ScrollBars = MemoScrollBars.Vertical;
             message.Properties.Appearance.Font = new Font("Tahoma", 9F);
             Controls.Add(message);
 
