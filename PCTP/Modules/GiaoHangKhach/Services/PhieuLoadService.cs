@@ -85,7 +85,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     if (context.MachineRole != MachineRole.DuocBanQR || result.LegacyStagingSkipped)
                     {
                         result.Orders = _sessionCoordinator.LoadReadModel(session);
-                        result.Caption = "MES Session | " + session.DeliverySessionId.ToString("D");
+                        // Giữ nguyên caption phiếu do BuildOrderCaption dựng (khách / nhà máy / giờ giao).
+                        // Mã phiên MES không phải thông tin nghiệp vụ của phiếu: hiển thị ở tiêu đề form (SetDeliverySessionInfo).
                     }
                 }
                 catch (Exception ex)

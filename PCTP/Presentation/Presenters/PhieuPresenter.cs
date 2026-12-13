@@ -939,6 +939,15 @@ namespace PCTP.Presentation.Presenters
             }
         }
 
+        /// <summary>Mô tả ngắn phiên MES cho tiêu đề form: người dùng chỉ cần nhận ra phiên, không cần GUID đầy đủ.</summary>
+        private static string DescribeSession(PCTP.Modules.GiaoHangKhach.Models.DeliverySessionContext session)
+        {
+            if (session == null) return null;
+            string id = session.DeliverySessionId.ToString("N").Substring(0, 8).ToUpperInvariant();
+            return "Phiên MES " + id + " (" + (string.IsNullOrWhiteSpace(session.DeliveryMode) ? "-" : session.DeliveryMode)
+                   + ", " + session.SessionDate.ToString("dd/MM/yyyy") + ")";
+        }
+
         private void OnPhieuLoaded(PhieuLoadedEvent e)
         {
             if (e == null)
@@ -986,6 +995,7 @@ namespace PCTP.Presentation.Presenters
                     data = PCTP.Modules.GiaoHangKhach.Services.SessionViewGridMapper.Map(data);
                     _v.SetDeliverySessionViewReadOnly(true);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.SetDeliverySessionInfo(DescribeSession(_c.ActiveDeliverySessionView));
                     _v.BindDonHang(data);
                     _c.SetupDeliverySessionViewButtons();
                 }
@@ -996,6 +1006,7 @@ namespace PCTP.Presentation.Presenters
                     // read-only and the warning; never fall back to a hostname TMP.
                     _v.SetDeliverySessionViewReadOnly(true);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.SetDeliverySessionInfo(null);
                     _v.BindDonHang(data);
                 }
                 else
@@ -1004,6 +1015,7 @@ namespace PCTP.Presentation.Presenters
                     // its durable MES execution session is explicitly opened.
                     _v.SetDeliverySessionViewReadOnly(false);
                     _v.SetGridCaption(e.Caption ?? string.Empty);
+                    _v.SetDeliverySessionInfo(null);
                     _v.BindDonHang(data);
                     _c.SetupPhieuButtonsDefault(true, e.CoMaNG, _c.PhieuSvc.CheckCoLotChuaCNK(data));
                 }

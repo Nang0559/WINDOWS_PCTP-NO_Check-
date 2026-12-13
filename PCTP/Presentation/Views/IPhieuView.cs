@@ -24,6 +24,8 @@ namespace PCTP.Presentation.Views
         void BindHangThieu(DataTable dt);
         void BindGhepLot(DataTable dt);
         void SetGridCaption(string caption);
+        /// <summary>Thông tin phiên MES hiển thị ở tiêu đề form (null/rỗng = không có phiên).</summary>
+        void SetDeliverySessionInfo(string info);
         void RefreshLotRow(int stt, string lot);
         void ShowHangThieuCaNgay(DataTable dt);
         void BindLechIFS(DataTable dt);

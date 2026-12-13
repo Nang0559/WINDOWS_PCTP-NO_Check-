@@ -140,6 +140,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
         }
         public void BindGhepLot(DataTable dt) => _phieuBottomStateControl.BindGhepLot(dt);
         public void SetGridCaption(string caption) => _phieuGridControl.SetCaption(caption);
+
+        public void SetDeliverySessionInfo(string info)
+        {
+            string title = $"Phiếu Giao Hàng — {_cfg.DisplayName}";
+            Text = string.IsNullOrWhiteSpace(info) ? title : title + "  |  " + info;
+        }
         public void RefreshLotRow(int stt, string lot) => _phieuGridControl.RefreshLotRow(stt, lot);
 
         private System.Threading.Timer _loadingTimeout;
