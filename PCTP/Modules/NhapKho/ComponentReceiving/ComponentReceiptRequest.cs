@@ -7,6 +7,8 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public string SiteCode { get; set; }
         public string ReceiptNo { get; set; }
         public string QrPayload { get; set; }
+        public string LabelTemplateCode { get; set; }
+        public string LabelTemplateVersion { get; set; }
         public decimal Quantity { get; set; }
         public int TargetSlotId { get; set; }
         public string ReceivedBy { get; set; }
@@ -24,5 +26,6 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public long ReceivedHandlingUnitId { get; set; }
         public string ReceivedHandlingUnitQr { get; set; }
         public string ReceivedHandlingUnitLifecycleState { get; set; }
+        public long? ReceivedLabelPrintId { get; set; }
     }
 }
