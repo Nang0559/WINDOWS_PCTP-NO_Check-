@@ -342,7 +342,7 @@ BEGIN
         ELSE
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
                 N'M300-CR-FULL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId;
+                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
     END
     ELSE
     BEGIN
@@ -366,7 +366,7 @@ BEGIN
         IF @RemainingAfter=0
             EXEC MES.usp_FVN_HandlingUnit_Transition @SourceHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
                 N'M300-CR-FINAL-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId;
+                NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
     END;
 
     IF @RemainingAfter>0
@@ -391,7 +391,7 @@ BEGIN
         VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,@BusinessCode,@Quantity,@Actor);
         EXEC MES.usp_FVN_HandlingUnit_Transition @ReceivedHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
             N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
-            NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId;
+            NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
 
         SET @PrintKey=N'M300-CR-PRINT-'+CONVERT(nvarchar(20),@ReceiptLineId);
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
@@ -998,7 +998,7 @@ BEGIN
             BEGIN
                 SET @Key=N''M300-ISSUE-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''STATUS_CORRECTED'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF ISNULL(@Life,'''')<>''RESERVED''
                 THROW 60062,N''Chỉ HU IN_STOCK hoặc RESERVED mới được xuất vào WIP.'',1;
@@ -1009,13 +1009,13 @@ BEGIN
             BEGIN
                 SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''HOLD'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             BEGIN
                 SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''STATUS_CORRECTED'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF ISNULL(@Life,'''')<>''HOLD''
                 THROW 60066,N''HU phải RESERVED trước khi chuyển trả NG vào HOLD.'',1;
@@ -1026,13 +1026,13 @@ BEGIN
             BEGIN
                 SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''ISSUED_TO_PRODUCTION'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             BEGIN
                 SET @Key=N''M300-CONSUME-''+CONVERT(nvarchar(20),@Event);
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''STATUS_CORRECTED'',@Key,@Actor,
-                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event,0;
             END
             ELSE IF ISNULL(@Life,'''')<>''CONSUMED''
                 THROW 60063,N''HU phải RESERVED trước khi tiêu hao; cần phân loại WIP lịch sử trước.'',1;
@@ -1075,7 +1075,7 @@ BEGIN
                 NULL,NULL,N''DELIVERY_SCAN'',@Scan,0;
         ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''STATUS_CORRECTED'',@Key,@Actor,
-                NULL,NULL,N''DELIVERY_SCAN'',@Scan;
+                NULL,NULL,N''DELIVERY_SCAN'',@Scan,0;
         ELSE IF ISNULL(@Life,'''')<>''SHIPPED''
             THROW 60070,N''Chỉ HU IN_STOCK/RESERVED mới được xuất hàng; HU chưa phân loại phải được đối soát.'',1;
         FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
@@ -1213,13 +1213,13 @@ BEGIN
         BEGIN
             SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-CLASSIFY'';
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''STATUS_CORRECTED'',@Key,@Actor,
-                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
         END
         ELSE IF @Life IN(''AWAITING_RECEIPT'',''CREATED'',''IN_STOCK'')
         BEGIN
             SET @Key=N''M300-FG-''+CONVERT(nvarchar(20),@Receipt)+N''-POSTED'';
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK'',@Key,@Actor,
-                NULL,NULL,N''FG_RECEIPT'',@Receipt;
+                NULL,NULL,N''FG_RECEIPT'',@Receipt,0;
         END
         ELSE IF ISNULL(@Life,'''')<>''LEGACY_UNCLASSIFIED''
             THROW 60056,N''Không thể nhập FG vào HU đã RESERVED/CONSUMED/SHIPPED/VOID/RETIRED/HOLD.'',1;
@@ -1260,7 +1260,7 @@ BEGIN
                 NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line,0;
         ELSE IF @Disposition IN(''SCRAP'',''RETURN_SUPPLIER'') AND @Life=''HOLD''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''VOID'',''VOIDED'',@Key,@Actor,
-                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line;
+                NULL,NULL,N''COMPONENT_NG_RETURN_LINE'',@Line,0;
         ELSE IF ISNULL(@Life,'''') NOT IN(''IN_STOCK'',''VOID'')
             THROW 60065,N''HU NG phải ở HOLD trước khi xử lý disposition; cần đối soát lifecycle.'',1;
         FETCH NEXT FROM c INTO @Line,@Hu,@Disposition,@Actor;
