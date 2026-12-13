@@ -1,4 +1,4 @@
-/*
+﻿/*
  Migration 297: Phase 1 data rules for the shared Handling Unit.
    1. One HU may hold several MaterialLots (one PartNo); multi-LOT only as output of SPLIT/MERGE.
    2. Lifecycle changes go only through usp_FVN_HandlingUnit_Transition (transition matrix, idempotent, evented).
@@ -241,20 +241,17 @@ BEGIN
     UPDATE MES.FVN_HandlingUnitOperation SET OperationStatus='POSTED',PostedBy=@ActorCode,PostedAtUtc=SYSUTCDATETIME() WHERE OperationId=@OperationId;
     IF @type IN('SPLIT','MERGE')
     BEGIN
-        DECLARE @hu bigint,@k nvarchar(180);
+        DECLARE @hu bigint,@k nvarchar(180),@role varchar(8),@to varchar(24),@ev varchar(32);
         DECLARE c CURSOR LOCAL FAST_FORWARD FOR
             SELECT DISTINCT HandlingUnitId,LineRole FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId;
-        DECLARE @role varchar(8);
         OPEN c; FETCH NEXT FROM c INTO @hu,@role;
         WHILE @@FETCH_STATUS=0
         BEGIN
             SET @k=N'OP'+CONVERT(nvarchar(20),@OperationId)+N'-'+@role+N'-'+CONVERT(nvarchar(20),@hu);
-            IF @role='SOURCE'
-                EXEC MES.usp_FVN_HandlingUnit_Transition @hu,'RETIRED',CASE WHEN @type='SPLIT' THEN 'SPLIT_SOURCE_RETIRED' ELSE 'MERGE_SOURCE_RETIRED' END,
-                     @k,@ActorCode,@OperationId,NULL,N'HU_OPERATION',@OperationId;
-            ELSE
-                EXEC MES.usp_FVN_HandlingUnit_Transition @hu,'IN_STOCK',CASE WHEN @type='SPLIT' THEN 'SPLIT_OUTPUT_CREATED' ELSE 'MERGE_OUTPUT_CREATED' END,
-                     @k,@ActorCode,@OperationId,NULL,N'HU_OPERATION',@OperationId;
+            SET @to=CASE WHEN @role='SOURCE' THEN 'RETIRED' ELSE 'IN_STOCK' END;
+            SET @ev=CASE WHEN @role='SOURCE' THEN CASE WHEN @type='SPLIT' THEN 'SPLIT_SOURCE_RETIRED' ELSE 'MERGE_SOURCE_RETIRED' END
+                         ELSE CASE WHEN @type='SPLIT' THEN 'SPLIT_OUTPUT_CREATED' ELSE 'MERGE_OUTPUT_CREATED' END END;
+            EXEC MES.usp_FVN_HandlingUnit_Transition @hu,@to,@ev,@k,@ActorCode,@OperationId,NULL,N'HU_OPERATION',@OperationId;
             FETCH NEXT FROM c INTO @hu,@role;
         END;
         CLOSE c; DEALLOCATE c;
