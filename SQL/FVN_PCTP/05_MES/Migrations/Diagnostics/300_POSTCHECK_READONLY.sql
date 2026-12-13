@@ -69,7 +69,9 @@ SELECT N'DELIVERY_CONFIRM_COMMAND_FLAG' AS CheckName,
 
 SELECT N'POSTED_DELIVERY_PARTIAL_HU' AS CheckName,s.DeliveryScanId,s.HandlingUnitId,s.ScanQty,c.PackedQty,
        ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-               WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0) AS PostedAllocatedQty
+               WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0) AS PostedAllocatedQty,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryAllocation a
+        WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED') AS PendingAllocationCount
 FROM MES.FVN_DeliveryScan s
 JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
 WHERE s.HandlingUnitId IS NOT NULL
@@ -77,7 +79,9 @@ WHERE s.HandlingUnitId IS NOT NULL
              WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
   AND (s.ScanQty<>c.PackedQty
        OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
-                  WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty);
+                  WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
+       OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                 WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'));
 
 SELECT N'POSTED_DELIVERY_NOT_SHIPPED' AS CheckName,COUNT_BIG(*) AS HuCount
 FROM MES.FVN_DeliveryAllocation a
