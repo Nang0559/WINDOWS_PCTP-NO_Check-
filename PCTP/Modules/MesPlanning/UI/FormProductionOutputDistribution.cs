@@ -681,18 +681,15 @@ ORDER BY l.[LineNo];", cn))
                     bool reprint = item.Item2.HasValue;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
-                        reprint ? disposition : null, item.Item2, "FG_OUTPUT_CARTON", "CODE-1", 1,
+                        reprint ? disposition : null, item.Item2, "FG_OUTPUT_CARTON", LabelLayoutStore.GetVersion("FG_OUTPUT_CARTON"), 1,
                         "FG-OUTPUT-CARTON-" + Guid.NewGuid().ToString("N"));
                     if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
                     requests.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
                 bool printed;
-                using (var report = new Reports.ProductionOutputCartonLabelReport())
-                {
-                    report.DataSource = labels;
+                using (var report = LabelReportService.CreateReport("FG_OUTPUT_CARTON", labels))
                     printed = Preview(report);
-                }
                 if (printed)
                 {
                     string printer = HandlingUnitLabelService.GetDefaultPrinterName();
