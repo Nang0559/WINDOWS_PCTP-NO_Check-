@@ -67,6 +67,8 @@
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOutputPrintData.cs" Link="Sut/ProductionOutputPrintData.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/296_MES_SharedLabelPrintIdentity.sql" Link="296_MES_SharedLabelPrintIdentity.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql" Link="296_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/297_MES_HandlingUnitMultiLotAndLifecycleRules.sql" Link="297_MES_HandlingUnitMultiLotAndLifecycleRules.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/297_ROLLBACK.sql" Link="297_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Labels/HandlingUnitLabelService.cs" Link="HandlingUnitLabelService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Shared/Labels/FormHandlingUnitLabelHistory.cs" Link="FormHandlingUnitLabelHistory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/ComponentPalletLabel.cs" Link="ComponentPalletLabel.source.cs" CopyToOutputDirectory="PreserveNewest" />
