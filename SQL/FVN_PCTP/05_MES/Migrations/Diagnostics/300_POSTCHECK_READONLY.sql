@@ -12,6 +12,10 @@ UNION ALL
 SELECT N'API_PARAMETERS',N'usp_FVN_ComponentReceipt_Post.@LabelTemplateVersion',
        CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion') THEN N'OK' ELSE N'MISSING' END;
 
+SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_WIRING' AS CheckName,
+       CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) LIKE N'%@AllowPartial=@AllowPartial%'
+            THEN N'OK' ELSE N'FAIL - @AllowPartial is not forwarded to preflight' END AS Result;
+
 SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
        CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
 FROM (VALUES
