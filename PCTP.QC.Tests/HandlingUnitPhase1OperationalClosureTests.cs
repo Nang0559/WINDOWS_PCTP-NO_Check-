@@ -31,6 +31,9 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("FVN_ComponentReceiptHandlingUnitAllocation", sql, StringComparison.Ordinal);
         Assert.Contains("60065", sql, StringComparison.Ordinal); // partial receipt requires a label template
         Assert.Contains("60069", sql, StringComparison.Ordinal); // receipt HU allocation helper is single-use
+        Assert.Contains("60078", sql, StringComparison.Ordinal); // legacy tem backfill refuses any issued LOT
+        Assert.Contains("60079", sql, StringComparison.Ordinal); // legacy tem backfill requires whole-LOT on-hand evidence
+        Assert.Contains("LifecycleState", sql, StringComparison.Ordinal); // idempotent backfill verifies lifecycle state
     }
 
     [Fact]
@@ -172,7 +175,9 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.DoesNotContain("UPDATE ", post, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE ", post, StringComparison.OrdinalIgnoreCase);
         string rollback = Read("300_ROLLBACK.sql");
-        Assert.Contains("60098", rollback, StringComparison.Ordinal); // active cutover cannot roll back
-        Assert.Contains("60099", rollback, StringComparison.Ordinal); // lifecycle/API data cannot be erased
+        Assert.Contains("60102", rollback, StringComparison.Ordinal); // overwritten pre-migration APIs have no trusted snapshot
+        Assert.Contains("ROLLBACK BLOCKED", rollback, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP TRIGGER", rollback, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP TABLE", rollback, StringComparison.OrdinalIgnoreCase);
     }
 }
