@@ -619,6 +619,7 @@
     <Compile Include="Shared\Labels\LabelLayoutGuard.cs" />
     <Compile Include="Shared\Labels\LabelLayoutStore.cs" />
     <Compile Include="Shared\Labels\LabelReportService.cs" />
+    <Compile Include="Shared\Labels\HandlingUnitLabelService.cs" />
     <Compile Include="Shared\Labels\GhepLotLabelCatalog.cs" />
     <Compile Include="Shared\Labels\FormLabelCenter.cs">
       <SubType>Form</SubType>
