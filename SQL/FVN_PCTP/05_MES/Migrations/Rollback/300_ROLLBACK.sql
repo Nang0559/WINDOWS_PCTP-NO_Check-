@@ -35,8 +35,51 @@ BEGIN TRY
     IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NOT NULL
         DROP TRIGGER MES.tr_FVN_HandlingUnit_LifecycleBaseline;
 
-    IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NOT NULL
-        DROP PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit;
+    EXEC(N'ALTER PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit
+    @ComponentLotId bigint,@Quantity decimal(19,6),@Actor nvarchar(100)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @@TRANCOUNT=0 THROW 59890,N''Helper phải chạy trong transaction nhận linh kiện.'',1;
+    IF @ComponentLotId IS NULL OR @Quantity IS NULL OR @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@Actor)),N'''') IS NULL
+        THROW 59891,N''ComponentLot, số lượng dương và Actor là bắt buộc.'',1;
+    DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,
+            @Qr nvarchar(500),@MaterialLotId bigint,@InternalLot nvarchar(120),
+            @HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),@Lock int;
+    SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,@Qr=c.QrPayload,
+           @MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo
+    FROM MES.FVN_ComponentLot c
+    LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+    WHERE c.ComponentLotId=@ComponentLotId;
+    IF @Site IS NULL THROW 59892,N''Không tìm thấy component tem.'',1;
+    IF @MaterialLotId IS NULL OR @InternalLot IS NULL THROW 59893,N''Component tem chưa liên kết MaterialLot.'',1;
+    IF LEN(@Qr)>120 THROW 59894,N''QR tem vượt giới hạn QR của HU.'',1;
+    DECLARE @Resource nvarchar(255)=N''FVN_TemHandlingUnit:''+@Qr;
+    EXEC @Lock=sys.sp_getapplock @Resource=@Resource,@LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
+    IF @Lock<0 THROW 59895,N''Không khóa được component tem.'',1;
+    SELECT @HuId=HandlingUnitId,@HuSite=SiteCode,@HuStatus=HandlingUnitStatus
+    FROM MES.FVN_HandlingUnit WITH(UPDLOCK,HOLDLOCK) WHERE QrPayload=@Qr;
+    IF @HuId IS NULL
+    BEGIN
+        DECLARE @Code nvarchar(80)=LEFT(N''TEM-''+@LotNo+N''-''+CONVERT(nvarchar(10),@TemNo),80);
+        INSERT MES.FVN_HandlingUnit
+            (SiteCode,ContainerCode,QrPayload,HandlingUnitType,HandlingUnitStatus,CreatedBy,SealedBy,SealedAtUtc)
+        VALUES(@Site,@Code,@Qr,''BOX'',''SEALED'',@Actor,@Actor,SYSUTCDATETIME());
+        SET @HuId=CONVERT(bigint,SCOPE_IDENTITY());
+        INSERT MES.FVN_HandlingUnitContent
+            (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
+        VALUES(@HuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
+    END
+    ELSE
+    BEGIN
+        IF @HuSite<>@Site OR @HuStatus<>''SEALED''
+            THROW 59896,N''HU tem hiện hữu không thuộc Site hoặc không ở trạng thái SEALED.'',1;
+        UPDATE MES.FVN_HandlingUnitContent
+           SET PackedQty=PackedQty+@Quantity,AddedBy=@Actor,AddedAtUtc=SYSUTCDATETIME()
+        WHERE HandlingUnitId=@HuId AND MaterialLotId=@MaterialLotId AND PartNo=@Part;
+        IF @@ROWCOUNT<>1 THROW 59897,N''HU tem hiện hữu chứa PartNo/LOT khác với component tem.'',1;
+    END;
+END;');
     IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Phase1Activate',N'P') IS NOT NULL
         DROP PROCEDURE MES.usp_FVN_HandlingUnit_Phase1Activate;
     IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Cancel',N'P') IS NOT NULL
