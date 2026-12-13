@@ -313,20 +313,17 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         DECLARE @Site nvarchar(30),@OpStatus varchar(12),@Part nvarchar(100),@LotSite nvarchar(30),
-                @LotNo nvarchar(120),@LotType varchar(12),@BusinessCode nvarchar(120),
+                @LotNo nvarchar(120),@BusinessCode nvarchar(120),
                 @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24),@PrintKey nvarchar(180);
         SELECT @Site=SiteCode,@OpStatus=OperationStatus
         FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
         IF @Site IS NULL THROW 60031,N'Không tìm thấy chứng từ HU.',1;
         IF @OpStatus<>'DRAFT' THROW 60032,N'Chỉ tạo HU đầu ra cho chứng từ DRAFT.',1;
-        SELECT @LotSite=SiteCode,@Part=PartNo,@LotNo=LotNo,@LotType=LotType
+        SELECT @LotSite=SiteCode,@Part=PartNo,@LotNo=LotNo
         FROM MES.FVN_MaterialLot WITH(UPDLOCK,HOLDLOCK) WHERE MaterialLotId=@MaterialLotId;
         IF @LotSite<>@Site OR @Part IS NULL THROW 60033,N'MaterialLot không thuộc Site của chứng từ.',1;
-        IF @LotType='FG'
-        BEGIN
-            SELECT @BusinessCode=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
-            IF @BusinessCode IS NULL THROW 60034,N'FG LOT chưa đăng ký ProductionLotCode; không thể phát hành tem HU.',1;
-        END;
+        SELECT @BusinessCode=ProductionLotCode
+        FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
         SELECT @HandlingUnitId=l.HandlingUnitId,@QrPayload=h.QrPayload
         FROM MES.FVN_HandlingUnitOperationLine l
         JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
