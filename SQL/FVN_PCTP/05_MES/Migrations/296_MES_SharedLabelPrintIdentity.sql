@@ -5,7 +5,7 @@
    component LOT-combine (FVNG), and FG LOT-combine (FVNF).
  Legacy print events are copied into the shared journal with LEGACY-UNKNOWN template version;
  original source history tables are retained unchanged.
- SQL Server 2016 compatible. Depends on 251, 293, 294, 295, 063, 065, 233 and 290.
+ SQL Server 2016 compatible. Depends on 251, 293, 294, 295, 063, 065, 233, 290 and 291.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -26,6 +26,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='233'
     THROW 59606,N'Cần migration 233.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290')
     THROW 59607,N'Cần migration 290.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='291')
+    THROW 59612,N'Cần migration 291 để đọc trạng thái in chứng từ ghép FG cũ.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPalletLabelHistory',N'U') IS NULL
