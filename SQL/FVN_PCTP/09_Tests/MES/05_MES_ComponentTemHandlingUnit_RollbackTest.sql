@@ -19,6 +19,11 @@ FROM MES.FVN_ComponentLot c
 WHERE c.ReceivedQty>0 AND c.Status<>'CANCELLED'
   AND c.MaterialLotId IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload=c.QrPayload)
+  AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il WHERE il.MaterialLotId=c.MaterialLotId)
+  AND ISNULL((SELECT SUM(b.OnHandQty) FROM MES.FVN_InventoryBalance b
+              WHERE b.SiteCode=c.SiteCode AND b.PartNo=c.PartNo AND b.MaterialLotId=c.MaterialLotId),0)
+      >= ISNULL((SELECT SUM(x.ReceivedQty) FROM MES.FVN_ComponentLot x
+                 WHERE x.MaterialLotId=c.MaterialLotId AND x.Status<>'CANCELLED'),0)
 ORDER BY c.ComponentLotId;
 IF @ComponentLotId IS NULL
     THROW 59903,N'No unbackfilled received legacy tem is available; use a disposable fixture.',1;
@@ -49,14 +54,16 @@ BEGIN TRY
         THROW 59907,N'Backfill replay created a duplicate HU.',1;
 
     ROLLBACK TRANSACTION;
+    DECLARE @GuardError int=NULL;
     BEGIN TRY
         EXEC MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit
             @ComponentLotId=@ComponentLotId,@Actor=N'TEST-M300-BACKFILL';
-        THROW 59908,N'Backfill must reject calls outside a transaction.',1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER()=59908 THROW;
+        SET @GuardError=ERROR_NUMBER();
     END CATCH;
+    IF ISNULL(@GuardError,0)<>60071
+        THROW 59908,N'Backfill must reject calls outside a transaction with error 60071.',1;
     PRINT 'PASS: legacy tem backfill, lifecycle, QR preservation, idempotent replay and transaction guard.';
 END TRY
 BEGIN CATCH
