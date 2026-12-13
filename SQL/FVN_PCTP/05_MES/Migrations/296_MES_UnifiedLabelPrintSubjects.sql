@@ -15,6 +15,10 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065'
     THROW 59603,N'Cần migration 065.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='251')
     THROW 59606,N'Cần migration 251 để xác nhận định danh pallet FG.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='233')
+    THROW 59623,N'Cần migration 233 để xác nhận tem ghép linh kiện.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='290')
+    THROW 59624,N'Cần migration 290 để xác nhận tem ghép FG.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
@@ -57,7 +61,7 @@ CHECK
 (
     (HandlingUnitId IS NOT NULL AND LabelSubjectType IS NULL AND LabelSubjectId IS NULL)
     OR
-    (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
+    (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
      AND LabelSubjectId IS NOT NULL)
 );
 GO
@@ -276,7 +280,7 @@ BEGIN
     SET @RequestedBy=NULLIF(LTRIM(RTRIM(@RequestedBy)),N'');
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
 
-    IF @LabelSubjectType NOT IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
+    IF @LabelSubjectType NOT IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET','COMPONENT_LOT_COMBINE','FG_LOT_COMBINE')
        OR @LabelSubjectId IS NULL OR @LabelSubjectId<=0 OR @QrPayload IS NULL
        OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
        OR @RequestedBy IS NULL OR @IdempotencyKey IS NULL OR @CopyCount IS NULL OR @CopyCount<=0
@@ -307,6 +311,18 @@ BEGIN
             SELECT @SourceQr=QrPayload,@SourceFound=1
               FROM MES.FVN_ProductionOutputPallet WITH(UPDLOCK,HOLDLOCK)
              WHERE PalletId=@LabelSubjectId;
+        END
+        ELSE IF @LabelSubjectType='COMPONENT_LOT_COMBINE'
+        BEGIN
+            SELECT @SourceQr=QrPayload,@SourceFound=1
+              FROM MES.FVN_ComponentLotCombine WITH(UPDLOCK,HOLDLOCK)
+             WHERE ComponentLotCombineId=@LabelSubjectId;
+        END
+        ELSE IF @LabelSubjectType='FG_LOT_COMBINE'
+        BEGIN
+            SELECT @SourceQr=QrPayload,@SourceFound=1
+              FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
+             WHERE FgLotCombineId=@LabelSubjectId;
         END
         ELSE
         BEGIN
