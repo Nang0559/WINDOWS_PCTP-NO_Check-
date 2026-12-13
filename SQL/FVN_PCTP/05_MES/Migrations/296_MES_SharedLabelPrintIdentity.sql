@@ -46,6 +46,7 @@ IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_FgLotCombine',N'U') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletBuild',N'P') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
     THROW 59608,N'Thiếu bảng/thủ tục định danh tem cần dùng chung.',1;
@@ -914,6 +915,7 @@ IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
    OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL
     THROW 59660,N'Postcondition migration 296 không đạt; không ghi ledger.',1;
 
 IF (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
