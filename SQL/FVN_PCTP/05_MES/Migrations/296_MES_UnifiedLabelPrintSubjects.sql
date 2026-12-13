@@ -29,6 +29,8 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
     THROW 59604,N'Thiếu bảng lịch sử in chung hoặc bảng định danh tem nguồn.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
     THROW 59605,N'Migration 296 đã được ghi nhận; không chạy lại.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint WHERE PrintStatus='REQUESTED')
+    THROW 59625,N'Có yêu cầu in đang REQUESTED; cần đối soát kết quả trước khi nâng cấp lịch sử tem.',1;
 GO
 
 IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
