@@ -1384,8 +1384,13 @@ SELECT c.PhaseStatus,c.CutoverAtUtc,c.CutoverBy,c.Notes,
                OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
                              WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId))) AS ComponentReceiptWithoutHuCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-        LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
-        WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED')) AS ComponentReceiptPartialPrintUnresolvedCount,
+        WHERE a.SplitMode='PARTIAL'
+          AND NOT EXISTS
+          (
+              SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
+              WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=a.ReceivedHandlingUnitId
+                AND p.PrintStatus='PRINTED'
+          )) AS ComponentReceiptPartialPrintUnresolvedCount,
        (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputReceipt r
         JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
@@ -1474,10 +1479,18 @@ BEGIN
                          OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
                                        WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)))
             THROW 60091,N'Còn dòng nhận linh kiện đã ghi sổ nhưng thiếu mapping/audit HU nhận thực tế.',1;
-        IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-                  LEFT JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=a.LabelPrintId
-                  WHERE a.SplitMode='PARTIAL' AND (p.LabelPrintId IS NULL OR p.PrintStatus<>'PRINTED'))
-            THROW 60096,N'Còn tem HU sinh từ nhận một phần chưa in thành công; cần in lại/hoàn tất trước cutover.',1;
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+            WHERE a.SplitMode='PARTIAL'
+              AND NOT EXISTS
+              (
+                  SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p
+                  WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=a.ReceivedHandlingUnitId
+                    AND p.PrintStatus='PRINTED'
+              )
+        )
+            THROW 60096,N'Còn HU sinh từ nhận một phần chưa có tem ORIGINAL/REPRINT in thành công; cần in lại/hoàn tất trước cutover.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt r
                   JOIN MES.FVN_ProductionOutputCarton ct ON ct.CartonId=r.CartonId
                   JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=ct.HandlingUnitId
