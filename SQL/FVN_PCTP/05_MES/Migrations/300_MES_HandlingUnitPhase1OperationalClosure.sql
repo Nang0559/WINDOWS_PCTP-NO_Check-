@@ -25,7 +25,6 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NOT NULL
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
   OR OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P') IS NULL
-  OR OBJECT_ID(N'MES.FVN_LotCodeRegistration',N'U') IS NULL
   OR OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ProductionOutputReceipt',N'U') IS NULL
@@ -292,7 +291,7 @@ BEGIN
             @SourceHuId bigint,@SourceSite nvarchar(30),@SourceStatus varchar(16),
             @SourceQty decimal(19,6),@SourceLife varchar(24),
             @ReceivedHuId bigint,@ReceivedQr nvarchar(120),@NewUid uniqueidentifier,
-            @NewCode nvarchar(80),@BusinessCode nvarchar(120),
+            @NewCode nvarchar(80),
             @PrintKey nvarchar(180),@PrintId bigint,@SplitMode varchar(12),@Lock int;
 
     SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,@Qr=c.QrPayload,
@@ -384,11 +383,9 @@ BEGIN
         VALUES(@NewUid,@Site,@NewCode,@ReceivedQr,'BOX','SEALED',@Actor,@Actor,SYSUTCDATETIME());
         SET @ReceivedHuId=CONVERT(bigint,SCOPE_IDENTITY());
 
-        SELECT @BusinessCode=ProductionLotCode
-        FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
-        VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,@BusinessCode,@Quantity,@Actor);
+        VALUES(@ReceivedHuId,@MaterialLotId,@Part,@InternalLot,NULL,@Quantity,@Actor);
         EXEC MES.usp_FVN_HandlingUnit_Transition @ReceivedHuId,'IN_STOCK','RECEIVED_INTO_STOCK',
             N'M300-CR-OUTPUT-'+CONVERT(nvarchar(20),@ReceiptLineId),@Actor,
             NULL,NULL,N'COMPONENT_RECEIPT',@ReceiptLineId,0;
