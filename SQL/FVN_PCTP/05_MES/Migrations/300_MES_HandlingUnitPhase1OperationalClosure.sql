@@ -192,7 +192,6 @@ AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @OperationId=NULL;
-    SET @OperationId=NULL;
     SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
     SET @OperationType=UPPER(NULLIF(LTRIM(RTRIM(@OperationType)),N''));
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
@@ -464,7 +463,7 @@ BEGIN
 END;');
 GO
 
-tion is enforced after the stock procedure writes its ledger event.
+/* Full-HU issue/consumption is enforced after the stock procedure writes its ledger event.
    A trigger failure rolls back the enclosing inventory transaction, so partial use must SPLIT first. */
 IF OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NOT NULL
     DROP TRIGGER MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle;
@@ -972,6 +971,7 @@ IF OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_HandlingUnitMaterialEvent_Lifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_Create',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P') IS NULL
