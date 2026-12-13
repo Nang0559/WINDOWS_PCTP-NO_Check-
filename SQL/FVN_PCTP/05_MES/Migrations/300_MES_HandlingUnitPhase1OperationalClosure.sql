@@ -1970,18 +1970,18 @@ BEGIN
 
     DECLARE @Site nvarchar(30),@Part nvarchar(100),@LotNo nvarchar(120),@TemNo int,
             @Qr nvarchar(500),@MaterialLotId bigint,@InternalLot nvarchar(120),
-            @Qty decimal(19,6),@HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),
+            @Qty decimal(19,6),@IssuedQty decimal(19,6),@HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),
             @ContentQty decimal(19,6),@ContentLot bigint,@ContentPart nvarchar(100),
             @ContentRows bigint,@HuLifecycle varchar(24),
             @LotReceivedTotal decimal(19,6),@LotOnHandTotal decimal(19,6),@Lock int;
     SELECT @Site=c.SiteCode,@Part=c.PartNo,@LotNo=c.LotNo,@TemNo=c.TemNo,
            @Qr=c.QrPayload,@MaterialLotId=c.MaterialLotId,@InternalLot=ml.LotNo,
-           @Qty=c.ReceivedQty
+           @Qty=c.ReceivedQty,@IssuedQty=c.IssuedQty
     FROM MES.FVN_ComponentLot c WITH(UPDLOCK,HOLDLOCK)
     LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-    WHERE c.ComponentLotId=@ComponentLotId AND c.Status<>'CANCELLED';
+    WHERE c.ComponentLotId=@ComponentLotId AND c.Status IN('RECEIVED','PARTIALLY_RECEIVED');
     IF @Site IS NULL THROW 60073,N'Không tìm thấy component tem hợp lệ để backfill.',1;
-    IF @Qty IS NULL OR @Qty<=0 OR @MaterialLotId IS NULL OR @InternalLot IS NULL OR @Part IS NULL
+    IF @Qty IS NULL OR @Qty<=0 OR @Qty>@IssuedQty OR @MaterialLotId IS NULL OR @InternalLot IS NULL OR @Part IS NULL
         THROW 60074,N'Tem cũ thiếu LOT/Part/MaterialLot hoặc ReceivedQty hợp lệ.',1;
     IF NULLIF(LTRIM(RTRIM(@Qr)),N'') IS NULL OR LEN(@Qr)>120
         THROW 60075,N'QR tem cũ rỗng hoặc vượt giới hạn 120 ký tự.',1;
