@@ -10,7 +10,10 @@ SELECT N'API_PARAMETERS',N'usp_FVN_ComponentReceipt_Post.@LabelTemplateCode',
        CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateCode') THEN N'OK' ELSE N'MISSING' END
 UNION ALL
 SELECT N'API_PARAMETERS',N'usp_FVN_ComponentReceipt_Post.@LabelTemplateVersion',
-       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion') THEN N'OK' ELSE N'MISSING' END;
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion') THEN N'OK' ELSE N'MISSING' END
+UNION ALL
+SELECT N'API_PARAMETERS',N'usp_FVN_ComponentLot_SyncTemHandlingUnit.@ReceiptLineId',
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit') AND name=N'@ReceiptLineId') THEN N'OK' ELSE N'MISSING' END;
 
 SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_WIRING' AS CheckName,
        CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) LIKE N'%@AllowPartial=@AllowPartial%'
