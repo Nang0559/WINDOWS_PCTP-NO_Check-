@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class HandlingUnitPhase1OperationalClosureTests
+{
+    private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+
+    [Fact]
+    public void Phase1MigrationIsSql2016CompatibleAndAddsTheMissingOperationApi()
+    {
+        string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        string executableSql = Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline);
+        Assert.DoesNotContain("CREATE OR ALTER", executableSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("usp_FVN_HandlingUnitOperation_Create", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_HandlingUnitOperation_AddLine", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_HandlingUnitOperation_CreateOutput", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_HandlingUnitOperation_Cancel", sql, StringComparison.Ordinal);
+        Assert.Contains("60012", sql, StringComparison.Ordinal); // operation create idempotency
+        Assert.Contains("60023", sql, StringComparison.Ordinal); // line idempotency
+        Assert.Contains("60040", sql, StringComparison.Ordinal); // audited cancellation
+    }
+
+    [Fact]
+    public void NewHuGetsLifecycleAndImmutableQrIdentity()
+    {
+        string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        Assert.Contains("tr_FVN_HandlingUnit_LifecycleBaseline", sql, StringComparison.Ordinal);
+        Assert.Contains("M300-HU-CREATED-", sql, StringComparison.Ordinal);
+        Assert.Contains("FVN-HU:", sql, StringComparison.Ordinal);
+        Assert.Contains("60036", sql, StringComparison.Ordinal);
+        Assert.Contains("VOID", sql, StringComparison.Ordinal); // cancelled draft outputs never recycle QR
+    }
+
+    [Fact]
+    public void ReceiptIssueConsumptionDeliveryAndNgReturnAreLifecycleBound()
+    {
+        string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        foreach (string name in new[]
+        {
+            "tr_FVN_ComponentReceiptLine_HULifecycle",
+            "tr_FVN_ProductionOutputReceipt_HULifecycle",
+            "tr_FVN_HandlingUnitMaterialEvent_Lifecycle",
+            "tr_FVN_DeliveryAllocation_HULifecycle",
+            "tr_FVN_ComponentNgReturnLine_HULifecycle"
+        })
+            Assert.Contains(name, sql, StringComparison.Ordinal);
+
+        Assert.Contains("60060", sql, StringComparison.Ordinal); // issue whole HU only
+        Assert.Contains("60061", sql, StringComparison.Ordinal); // consume whole HU only
+        Assert.Contains("60064", sql, StringComparison.Ordinal); // return whole HU only
+        Assert.Contains("RELEASED_FROM_HOLD", sql, StringComparison.Ordinal); // same HU restored
+        Assert.Contains("REPLACEMENT_ISSUE", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReconciliationAndActivationGateCoverPhase1Cutover()
+    {
+        string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        Assert.Contains("vw_FVN_HandlingUnitInventoryReconciliation", sql, StringComparison.Ordinal);
+        Assert.Contains("CanonicalOnHandQty", sql, StringComparison.Ordinal);
+        Assert.Contains("VarianceQty", sql, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_HandlingUnit_Phase1Activate", sql, StringComparison.Ordinal);
+        Assert.Contains("LEGACY_HU_TRANSFORM_MODE", sql, StringComparison.Ordinal);
+        Assert.Contains("60082", sql, StringComparison.Ordinal); // unclassified HU blocks cutover
+        Assert.Contains("60086", sql, StringComparison.Ordinal); // legacy open transforms block cutover
+    }
+
+    [Fact]
+    public void DiagnosticsAreReadOnlyAndMigrationHasNoAutomaticStockWrites()
+    {
+        string pre = Read("300_PRECHECK_READONLY.sql");
+        string post = Read("300_POSTCHECK_READONLY.sql");
+        string sql = Read("300_MES_HandlingUnitPhase1OperationalClosure.sql");
+        Assert.DoesNotContain("INSERT MES.FVN_InventoryBalance", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("300_APPLIED", post, StringComparison.Ordinal);
+        Assert.Contains("300_PARTIAL_OBJECTS", pre, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT ", pre, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", pre, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DELETE ", pre, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("INSERT ", post, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE ", post, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DELETE ", post, StringComparison.OrdinalIgnoreCase);
+    }
+}
