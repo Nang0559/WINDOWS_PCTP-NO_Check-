@@ -91,6 +91,12 @@ CHECK
     (PrintPurpose='LEGACY' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
 );
 GO
+IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Status')
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Status;
+GO
+ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Status
+CHECK(PrintStatus IN('REQUESTED','PRINTED','FAILED','CANCELLED','LEGACY_UNKNOWN'));
+GO
 
 /* Import old component-carton print history into the shared HU history without inventing printer data.
    Only LOTs that actually have legacy print-history rows get a shell; no stock/content is created. */
@@ -199,6 +205,38 @@ BEGIN TRY
     WHERE v.PackageStatus='PRINTED'
       AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
                      WHERE x.IdempotencyKey=N'M296-FG-PALLET-'+CONVERT(nvarchar(30),p.PalletId));
+
+    /* Existing combine records have no reliable print log. Preserve that uncertainty explicitly:
+       force the first post-migration physical copy through REPRINT/reconciliation rather than duplicate ORIGINAL. */
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,FailureReason,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT 'COMPONENT_LOT_COMBINE',g.ComponentLotCombineId,'LEGACY',NULL,
+           N'Legacy combine QR; historical physical print result is unknown.',NULL,
+           g.QrPayload,N'LEGACY_COMPONENT_COMBINE',N'LEGACY',1,'LEGACY_UNKNOWN',
+           N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
+           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
+           N'M296-COMP-COMBINE-'+CONVERT(nvarchar(30),g.ComponentLotCombineId)
+    FROM MES.FVN_ComponentLotCombine g
+    WHERE g.Status<>'VOID'
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-COMP-COMBINE-'+CONVERT(nvarchar(30),g.ComponentLotCombineId));
+
+    INSERT MES.FVN_HandlingUnitLabelPrint
+        (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
+         QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,CopyCount,PrintStatus,FailureReason,
+         RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
+    SELECT 'FG_LOT_COMBINE',g.FgLotCombineId,'LEGACY',NULL,
+           N'Legacy combine QR; historical physical print result is unknown.',NULL,
+           g.QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNKNOWN',
+           N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
+           COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
+           N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId)
+    FROM MES.FVN_FgLotCombine g
+    WHERE g.Status<>'VOID'
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+                     WHERE x.IdempotencyKey=N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId));
 
     INSERT MES.FVN_HandlingUnitLabelPrint
         (LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,
