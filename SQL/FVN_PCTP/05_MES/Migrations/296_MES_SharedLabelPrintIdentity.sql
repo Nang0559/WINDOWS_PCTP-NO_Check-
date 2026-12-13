@@ -325,6 +325,31 @@ WHERE NOT EXISTS
 );
 GO
 
+/* ISSUED component LOT-combine records were consumed through their printed FVNG QR.
+   Preserve that evidence as a legacy print event; CreatedAtUtc is approximate, not a proven print timestamp. */
+INSERT MES.FVN_HandlingUnitLabelPrint
+(
+    HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+    PreviousLabelDisposition,QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,
+    CopyCount,PrintStatus,RequestedBy,RequestedAtUtc,PrintedAtUtc,IdempotencyKey,
+    LegacySourceType,LegacySourceId
+)
+SELECT NULL,'COMPONENT_LOT_COMBINE',c.ComponentLotCombineId,'ORIGINAL',NULL,
+       N'Imported from ISSUED status; exact physical print time unavailable.',
+       NULL,c.QrPayload,N'COMPONENT_CARTON',N'LEGACY-UNKNOWN',1,'PRINTED',
+       c.CreatedBy,c.CreatedAtUtc,c.CreatedAtUtc,
+       N'M296-COMP-COMBINE-ISSUED-'+CONVERT(nvarchar(30),c.ComponentLotCombineId),
+       'COMPONENT_LOT_COMBINE_ISSUED',c.ComponentLotCombineId
+FROM MES.FVN_ComponentLotCombine c
+WHERE c.Status='ISSUED'
+  AND NOT EXISTS
+  (
+      SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint x
+      WHERE x.LabelSubjectType='COMPONENT_LOT_COMBINE' AND x.LabelSubjectId=c.ComponentLotCombineId
+        AND x.PrintStatus='PRINTED'
+  );
+GO
+
 /* PackageStatus=PRINTED is the legacy evidence for output pallet vouchers and carton labels.
    The old package workflow did not keep per-label printer history; CreatedAtUtc is only an approximate legacy timestamp.
    LegacySourceType explicitly marks this limitation. */
