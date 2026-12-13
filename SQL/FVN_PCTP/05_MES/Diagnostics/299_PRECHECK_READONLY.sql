@@ -9,6 +9,15 @@ BEGIN
     SELECT N'DATABASE' AS CheckName,N'FAIL' AS Result,DB_NAME() AS Detail;
     RETURN;
 END;
+IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycle',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_HandlingUnitOperation',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NULL
+BEGIN
+    SELECT N'REQUIRED_BASE_SCHEMA' AS CheckName,N'MISSING' AS Result,
+           N'Ledger hoặc bảng nền chưa có; không chạy tiếp precheck 299.' AS Detail;
+    RETURN;
+END;
 
 SELECT CheckName,Result,Detail
 FROM
@@ -58,8 +67,10 @@ FROM
     UNION ALL
     SELECT N'OPERATION_MULTI_PART',
            CASE WHEN EXISTS
-                (SELECT OperationId FROM MES.FVN_HandlingUnitOperationLine
-                 GROUP BY OperationId HAVING COUNT(DISTINCT PartNo)>1)
+                (SELECT l.OperationId FROM MES.FVN_HandlingUnitOperationLine l
+                 JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=l.OperationId
+                 WHERE o.OperationType IN('SPLIT','MERGE')
+                 GROUP BY l.OperationId HAVING COUNT(DISTINCT l.PartNo)>1)
                 THEN 'FAIL' ELSE 'OK' END,
            N'Mỗi chứng từ SPLIT/MERGE chỉ được có một PartNo.'
 ) q
