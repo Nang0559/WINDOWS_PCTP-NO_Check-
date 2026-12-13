@@ -19,6 +19,11 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("PRODUCTION_ORDER_LABEL", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET", sql, StringComparison.Ordinal);
         Assert.Contains("PrintQrPayload", sql, StringComparison.Ordinal);
+        Assert.Contains("PrintQrPayloadHash", sql, StringComparison.Ordinal);
+        Assert.Contains("UX_FVN_FgLotCombine_PrintQrPayloadHash", sql, StringComparison.Ordinal);
+        Assert.Contains("LEGACY_REPRINT_FROM", sql, StringComparison.Ordinal);
+        Assert.Contains("59657", sql, StringComparison.Ordinal);
+        Assert.Contains("59658", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_CARTON_STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("FG_OUTPUT_PALLET_STATUS", sql, StringComparison.Ordinal);
         Assert.Contains("COMPONENT_LOT_COMBINE_ISSUED", sql, StringComparison.Ordinal);
@@ -82,6 +87,16 @@ public sealed class SharedLabelPrintIdentityContractTests
     }
 
     [Fact]
+    public void ReprintRequiresAReplacementWhenAConfirmedPriorPrintExists()
+    {
+        string sql = Read("296_MES_SharedLabelPrintIdentity.sql");
+        Assert.Contains("@ReplacesLabelPrintId IS NULL", sql, StringComparison.Ordinal);
+        Assert.Contains("PrintStatus='PRINTED'", sql, StringComparison.Ordinal);
+        Assert.Contains("LEGACY_UNKNOWN", sql, StringComparison.Ordinal);
+        Assert.Contains("LegacySourceType", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ComponentCombineAndHuCartonPrintsUseTheSameJournal()
     {
         string printer = Read("ComponentTemLabelPrinter.source.cs");
@@ -91,6 +106,14 @@ public sealed class SharedLabelPrintIdentityContractTests
         Assert.Contains("CompleteLabelPrint", printer, StringComparison.Ordinal);
         Assert.Contains("RegisterLegacyPrintedComponentCombine", printer, StringComparison.Ordinal);
         Assert.Contains("forceReprint", printer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SharedHistoryCanBeOpenedFromTheFgHuPackingScreen()
+    {
+        string form = Read("FormHandlingUnitPacking.source.cs");
+        Assert.Contains("FormHandlingUnitLabelHistory", form, StringComparison.Ordinal);
+        Assert.Contains("ShowLabelHistory", form, StringComparison.Ordinal);
     }
 
     [Fact]
