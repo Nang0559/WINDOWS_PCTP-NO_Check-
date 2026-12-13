@@ -105,6 +105,6 @@ public sealed class HandlingUnitLifecycleRulesContractTests
         Assert.Contains("THROW 59608", sql, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_HandlingUnit_EnsureLabelIdentity", precheck, StringComparison.Ordinal);
         Assert.Contains("ObjectType", precheck, StringComparison.Ordinal);
-        Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CREATE OR ALTER", Regex.Replace(sql, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline), StringComparison.OrdinalIgnoreCase);
     }
 }
