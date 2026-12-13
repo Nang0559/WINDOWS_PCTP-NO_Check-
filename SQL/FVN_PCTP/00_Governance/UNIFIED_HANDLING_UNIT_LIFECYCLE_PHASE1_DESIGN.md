@@ -171,7 +171,7 @@ Rollback must never infer or reconstruct prior procedure definitions or business
 - On receipt, atomically post stock movement, receipt line and HU lifecycle transition.
 - Support partial receipt without marking unreceived cartons/quantities as received.
 
-### Phase 3 — shared content and split/merge
+### Phase 3 — controlled same-LOT split/merge
 - Keep the one-LOT-per-HU invariant. Do not add normalized multi-LOT content in Phase 3 by default.
 - Replace legacy split/merge paths with common operation posting while preserving same-Site/PartNo/MaterialLotId validation.
 - Create new HU/QR for every output and residual physical carton.
