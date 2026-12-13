@@ -91,19 +91,11 @@ CHECK
     (PrintPurpose='LEGACY' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
 );
 GO
-IF EXISTS
-(
-    SELECT 1 FROM sys.columns
-    WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint')
-      AND name=N'PrintStatus' AND max_length<16
-)
-    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ALTER COLUMN PrintStatus varchar(16) NOT NULL;
-GO
 IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Status')
     ALTER TABLE MES.FVN_HandlingUnitLabelPrint DROP CONSTRAINT CK_FVN_HULabelPrint_Status;
 GO
 ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Status
-CHECK(PrintStatus IN('REQUESTED','PRINTED','FAILED','CANCELLED','LEGACY_UNKNOWN'));
+CHECK(PrintStatus IN('REQUESTED','PRINTED','FAILED','CANCELLED','LEGACY_UNK'));
 GO
 
 /* Import old component-carton print history into the shared HU history without inventing printer data.
@@ -222,7 +214,7 @@ BEGIN TRY
          RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
     SELECT 'COMPONENT_LOT_COMBINE',g.ComponentLotCombineId,'LEGACY',NULL,
            N'Legacy combine QR; historical physical print result is unknown.',NULL,
-           g.QrPayload,N'LEGACY_COMPONENT_COMBINE',N'LEGACY',1,'LEGACY_UNKNOWN',
+           g.QrPayload,N'LEGACY_COMPONENT_COMBINE',N'LEGACY',1,'LEGACY_UNK',
            N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
            COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
            N'M296-COMP-COMBINE-'+CONVERT(nvarchar(30),g.ComponentLotCombineId)
@@ -237,7 +229,7 @@ BEGIN TRY
          RequestedBy,RequestedAtUtc,PrintedAtUtc,PrinterName,WorkstationName,IdempotencyKey)
     SELECT 'FG_LOT_COMBINE',g.FgLotCombineId,'LEGACY',NULL,
            N'Legacy combine QR; historical physical print result is unknown.',NULL,
-           g.QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNKNOWN',
+           g.QrPayload,N'LEGACY_FG_COMBINE',N'LEGACY',1,'LEGACY_UNK',
            N'Legacy print evidence was not retained; reconcile before issuing a replacement label.',
            COALESCE(NULLIF(g.CreatedBy,N''),N'LEGACY-UNKNOWN'),g.CreatedAtUtc,NULL,NULL,NULL,
            N'M296-FG-COMBINE-'+CONVERT(nvarchar(30),g.FgLotCombineId)
@@ -466,7 +458,7 @@ BEGIN
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
              WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-               AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
+               AND PrintStatus IN('PRINTED','LEGACY_UNK')
         )
             THROW 59619,N'Tem đã được in thành công. Hãy dùng chức năng in lại.',1;
 
@@ -474,7 +466,7 @@ BEGIN
         (
             SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
              WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-               AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
+               AND PrintStatus IN('PRINTED','LEGACY_UNK')
         )
         BEGIN
             IF @ReplacesLabelPrintId IS NULL OR NOT EXISTS
@@ -482,7 +474,7 @@ BEGIN
                 SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
                  WHERE LabelPrintId=@ReplacesLabelPrintId
                    AND LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
-                   AND QrPayloadSnapshot=@QrPayload AND PrintStatus IN('PRINTED','LEGACY_UNKNOWN')
+                   AND QrPayloadSnapshot=@QrPayload AND PrintStatus IN('PRINTED','LEGACY_UNK')
             )
                 THROW 59620,N'Phải chỉ rõ bản in thành công của cùng định danh tem cần thay thế.',1;
         END;
