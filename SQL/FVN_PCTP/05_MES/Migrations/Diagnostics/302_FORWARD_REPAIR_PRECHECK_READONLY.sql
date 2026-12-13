@@ -25,8 +25,8 @@ ORDER BY h.SiteCode,h.HandlingUnitId;
 
 SELECT N'RECEIPT_MAPPING_GAPS' CheckName,r.ComponentReceiptLineId,r.ComponentLotId,
        r.SiteCode,r.PartNo,r.MaterialLotId,r.ReceivedQty,r.InventoryTransactionId,
-       CASE WHEN COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL THEN NULL
-            ELSE NULL END AS MappingColumnRequiresPostRepair
+       CASE WHEN COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'ReceivedHandlingUnitId') IS NULL THEN N'NOT_ADDED_YET'
+            ELSE N'PRESENT' END AS MappingColumnStatus
 FROM MES.FVN_ComponentReceiptLine r
 WHERE r.InventoryTransactionId IS NOT NULL
 ORDER BY r.ComponentReceiptLineId;
