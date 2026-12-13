@@ -14,6 +14,7 @@ public sealed class HandlingUnitPhase1ContractTests
     [InlineData("296_MES_SharedLabelPrintIdentity.sql")]
     [InlineData("297_MES_HandlingUnitMultiLotAndLifecycleRules.sql")]
     [InlineData("298_MES_HandlingUnitLegacyClassificationAndTransformGuard.sql")]
+    [InlineData("300_MES_HandlingUnitPhase1OperationalClosure.sql")]
     public void ExecArgumentsAreNeverExpressions(string file)
     {
         // T-SQL rejects '+', CASE and function calls as EXEC parameter values (Msg 102).
