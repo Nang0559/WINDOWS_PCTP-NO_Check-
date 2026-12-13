@@ -9,6 +9,12 @@ SET XACT_ABORT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 59600,N'Migration 296 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295')
     THROW 59601,N'Cần migration 295.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='222')
+    THROW 59628,N'Cần migration 222.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='224')
+    THROW 59629,N'Cần migration 224.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='292')
+    THROW 59645,N'Cần migration 292.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063')
     THROW 59602,N'Cần migration 063.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065')
