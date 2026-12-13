@@ -53,7 +53,7 @@ IF OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NOT NULL
     JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=ol.OperationId
     WHERE ol.HandlingUnitId IN
           (SELECT HandlingUnitId FROM MES.FVN_HandlingUnitLifecycle WHERE LifecycleState='LEGACY_UNCLASSIFIED')
-    ORDER BY ol.HandlingUnitId,ol.OperationId,ol.LineNo;
+    ORDER BY ol.HandlingUnitId,ol.OperationId,ol.[LineNo];
 
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NOT NULL
     SELECT N'HU_MATERIAL_EVENT_DEPENDENCIES' CheckName,e.*
