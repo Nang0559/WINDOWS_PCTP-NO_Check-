@@ -1,0 +1,303 @@
+/*
+ Migration 296: extend the single shared label-print ledger to existing non-HU label identities.
+ Depends on 293-295, component pallet migration 063 and production-order label migration 065.
+ SQL Server 2016 RTM / compatibility 130. Additive; no QR rewriting, stock posting or legacy-history deletion.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+IF DB_NAME()<>N'FVN_PCTP' THROW 59600,N'Migration 296 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295')
+    THROW 59601,N'Cần migration 295.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063')
+    THROW 59602,N'Cần migration 063.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='065')
+    THROW 59603,N'Cần migration 065.',1;
+IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ComponentPallet',N'U') IS NULL
+   OR OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U') IS NULL
+    THROW 59604,N'Thiếu bảng lịch sử in chung hoặc bảng định danh tem nguồn.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
+    THROW 59605,N'Migration 296 đã được ghi nhận; không chạy lại.',1;
+GO
+
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD LabelSubjectType varchar(32) NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectId') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD LabelSubjectId bigint NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'ReprintNote') IS NULL
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ADD ReprintNote nvarchar(300) NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'HandlingUnitId') IS NOT NULL
+   AND EXISTS
+   (
+       SELECT 1 FROM sys.columns
+       WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint')
+         AND name=N'HandlingUnitId' AND is_nullable=0
+   )
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ALTER COLUMN HandlingUnitId bigint NULL;
+GO
+IF EXISTS
+(
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint')
+      AND name=N'QrPayloadSnapshot' AND max_length=240
+)
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint ALTER COLUMN QrPayloadSnapshot nvarchar(500) NOT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'CK_FVN_HULabelPrint_Subject')
+    ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK ADD CONSTRAINT CK_FVN_HULabelPrint_Subject
+    CHECK
+    (
+        (HandlingUnitId IS NOT NULL AND LabelSubjectType IS NULL AND LabelSubjectId IS NULL)
+        OR
+        (HandlingUnitId IS NULL AND LabelSubjectType IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL')
+         AND LabelSubjectId IS NOT NULL)
+    );
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'IX_FVN_HULabelPrint_Subject_Time')
+    CREATE INDEX IX_FVN_HULabelPrint_Subject_Time
+      ON MES.FVN_HandlingUnitLabelPrint(LabelSubjectType,LabelSubjectId,RequestedAtUtc DESC,LabelPrintId DESC)
+      INCLUDE(PrintPurpose,ReprintReason,ReprintNote,PreviousLabelDisposition,PrintStatus,CopyCount,LabelTemplateCode,LabelTemplateVersion)
+      WHERE LabelSubjectType IS NOT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint') AND name=N'IX_FVN_HULabelPrint_Qr_Time')
+    CREATE INDEX IX_FVN_HULabelPrint_Qr_Time
+      ON MES.FVN_HandlingUnitLabelPrint(QrPayloadSnapshot,RequestedAtUtc DESC,LabelPrintId DESC)
+      INCLUDE(HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,PrintStatus);
+GO
+
+/* Keep the QR/replace invariant for both HU and non-HU subjects. */
+ALTER TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot
+ON MES.FVN_HandlingUnitLabelPrint
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=i.HandlingUnitId
+        WHERE i.QrPayloadSnapshot<>h.QrPayload
+    )
+        THROW 59610,N'QR snapshot phải khớp QR HU hiện hữu.',1;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitLabelPrint p ON p.LabelPrintId=i.ReplacesLabelPrintId
+        WHERE p.QrPayloadSnapshot<>i.QrPayloadSnapshot
+           OR
+           (
+               i.HandlingUnitId IS NOT NULL
+               AND (p.HandlingUnitId IS NULL OR p.HandlingUnitId<>i.HandlingUnitId)
+           )
+           OR
+           (
+               i.HandlingUnitId IS NULL
+               AND (p.HandlingUnitId IS NOT NULL
+                    OR p.LabelSubjectType<>i.LabelSubjectType
+                    OR p.LabelSubjectId<>i.LabelSubjectId)
+           )
+    )
+        THROW 59611,N'Tem thay thế phải thuộc cùng định danh và cùng QR.',1;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_Request AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_LabelPrint_Request
+    @LabelSubjectType varchar(32),
+    @LabelSubjectId bigint,
+    @QrPayload nvarchar(500),
+    @PrintPurpose varchar(8),
+    @ReprintReason varchar(20)=NULL,
+    @ReprintNote nvarchar(300)=NULL,
+    @PreviousLabelDisposition varchar(16)=NULL,
+    @ReplacesLabelPrintId bigint=NULL,
+    @LabelTemplateCode nvarchar(80),
+    @LabelTemplateVersion nvarchar(40),
+    @CopyCount int=1,
+    @RequestedBy nvarchar(128),
+    @IdempotencyKey nvarchar(180)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET @LabelSubjectType=UPPER(LTRIM(RTRIM(ISNULL(@LabelSubjectType,''))));
+    SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
+    SET @PrintPurpose=UPPER(LTRIM(RTRIM(ISNULL(@PrintPurpose,''))));
+    SET @ReprintReason=UPPER(NULLIF(LTRIM(RTRIM(ISNULL(@ReprintReason,''))),''));
+    SET @PreviousLabelDisposition=UPPER(NULLIF(LTRIM(RTRIM(ISNULL(@PreviousLabelDisposition,''))),''));
+    SET @ReprintNote=NULLIF(LTRIM(RTRIM(@ReprintNote)),N'');
+    SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
+    SET @LabelTemplateVersion=NULLIF(LTRIM(RTRIM(@LabelTemplateVersion)),N'');
+    SET @RequestedBy=NULLIF(LTRIM(RTRIM(@RequestedBy)),N'');
+    SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
+
+    IF @LabelSubjectType NOT IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL')
+       OR @LabelSubjectId IS NULL OR @LabelSubjectId<=0 OR @QrPayload IS NULL
+       OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
+       OR @RequestedBy IS NULL OR @IdempotencyKey IS NULL OR @CopyCount IS NULL OR @CopyCount<=0
+        THROW 59612,N'Thiếu định danh tem, QR, mẫu, người yêu cầu hoặc số bản in không hợp lệ.',1;
+    IF @PrintPurpose NOT IN('ORIGINAL','REPRINT')
+        THROW 59613,N'PrintPurpose chỉ nhận ORIGINAL hoặc REPRINT.',1;
+    IF @PrintPurpose='ORIGINAL' AND
+       (@ReprintReason IS NOT NULL OR @ReprintNote IS NOT NULL OR @PreviousLabelDisposition IS NOT NULL OR @ReplacesLabelPrintId IS NOT NULL)
+        THROW 59614,N'Tem ORIGINAL không được khai báo thông tin in lại.',1;
+    IF @PrintPurpose='REPRINT' AND
+       (@ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
+        OR @ReprintNote IS NULL
+        OR @PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))
+        THROW 59615,N'Tem REPRINT bắt buộc có mã lý do, mô tả và cách xử lý tem cũ.',1;
+
+    DECLARE @SourceQr nvarchar(500),@SourceFound bit=0;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @LabelSubjectType='COMPONENT_PALLET'
+        BEGIN
+            SELECT @SourceQr=QrPayload,@SourceFound=1
+              FROM MES.FVN_ComponentPallet WITH(UPDLOCK,HOLDLOCK)
+             WHERE ComponentPalletId=@LabelSubjectId;
+        END
+        ELSE
+        BEGIN
+            SELECT @SourceQr=QrPayload,@SourceFound=1
+              FROM MES.FVN_ProductionOrderLabel WITH(UPDLOCK,HOLDLOCK)
+             WHERE ProductionOrderLabelId=@LabelSubjectId;
+        END;
+        IF @SourceFound=0 OR @SourceQr<>@QrPayload
+            THROW 59616,N'QR không khớp định danh tem nguồn. Không được tự tạo hoặc thay QR.',1;
+
+        DECLARE @ExistingId bigint;
+        SELECT @ExistingId=LabelPrintId
+          FROM MES.FVN_HandlingUnitLabelPrint WITH(UPDLOCK,HOLDLOCK)
+         WHERE IdempotencyKey=@IdempotencyKey;
+
+        IF @ExistingId IS NOT NULL
+        BEGIN
+            IF NOT EXISTS
+            (
+                SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+                 WHERE LabelPrintId=@ExistingId
+                   AND HandlingUnitId IS NULL
+                   AND LabelSubjectType=@LabelSubjectType
+                   AND LabelSubjectId=@LabelSubjectId
+                   AND QrPayloadSnapshot=@QrPayload
+                   AND PrintPurpose=@PrintPurpose
+                   AND ISNULL(ReprintReason,'')=ISNULL(@ReprintReason,'')
+                   AND ISNULL(ReprintNote,N'')=ISNULL(@ReprintNote,N'')
+                   AND ISNULL(PreviousLabelDisposition,'')=ISNULL(@PreviousLabelDisposition,'')
+                   AND ISNULL(ReplacesLabelPrintId,0)=ISNULL(@ReplacesLabelPrintId,0)
+                   AND LabelTemplateCode=@LabelTemplateCode
+                   AND LabelTemplateVersion=@LabelTemplateVersion
+                   AND CopyCount=@CopyCount
+                   AND RequestedBy=@RequestedBy
+            )
+                THROW 59617,N'IdempotencyKey đã được dùng cho yêu cầu in khác.',1;
+            COMMIT TRANSACTION;
+            SELECT * FROM MES.FVN_HandlingUnitLabelPrint WHERE LabelPrintId=@ExistingId;
+            RETURN;
+        END;
+
+        IF EXISTS
+        (
+            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint WITH(UPDLOCK,HOLDLOCK)
+             WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
+               AND PrintStatus='REQUESTED'
+        )
+            THROW 59618,N'Định danh tem đang có yêu cầu in chưa kết thúc; cần đối soát trước.',1;
+
+        IF @PrintPurpose='ORIGINAL' AND EXISTS
+        (
+            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+             WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
+               AND PrintStatus='PRINTED'
+        )
+            THROW 59619,N'Tem đã được in thành công. Hãy dùng chức năng in lại.',1;
+
+        IF @PrintPurpose='REPRINT' AND EXISTS
+        (
+            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+             WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
+               AND PrintStatus='PRINTED'
+        )
+        BEGIN
+            IF @ReplacesLabelPrintId IS NULL OR NOT EXISTS
+            (
+                SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+                 WHERE LabelPrintId=@ReplacesLabelPrintId
+                   AND LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId
+                   AND QrPayloadSnapshot=@QrPayload AND PrintStatus='PRINTED'
+            )
+                THROW 59620,N'Phải chỉ rõ bản in thành công của cùng định danh tem cần thay thế.',1;
+        END;
+
+        INSERT MES.FVN_HandlingUnitLabelPrint
+        (
+            HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+            PreviousLabelDisposition,ReplacesLabelPrintId,QrPayloadSnapshot,LabelTemplateCode,
+            LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,IdempotencyKey
+        )
+        VALUES
+        (
+            NULL,@LabelSubjectType,@LabelSubjectId,@PrintPurpose,@ReprintReason,@ReprintNote,
+            @PreviousLabelDisposition,@ReplacesLabelPrintId,@QrPayload,@LabelTemplateCode,
+            @LabelTemplateVersion,@CopyCount,'REQUESTED',@RequestedBy,@IdempotencyKey
+        );
+        DECLARE @LabelPrintId bigint=SCOPE_IDENTITY();
+        COMMIT TRANSACTION;
+        SELECT * FROM MES.FVN_HandlingUnitLabelPrint WHERE LabelPrintId=@LabelPrintId;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_History',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_History AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_LabelPrint_History
+    @LabelSubjectType varchar(32),
+    @LabelSubjectId bigint
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM MES.FVN_HandlingUnitLabelPrint
+     WHERE LabelSubjectType=UPPER(LTRIM(RTRIM(@LabelSubjectType)))
+       AND LabelSubjectId=@LabelSubjectId
+     ORDER BY RequestedAtUtc DESC,LabelPrintId DESC;
+END;
+GO
+
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_HistoryByQr',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_HistoryByQr AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_LabelPrint_HistoryByQr
+    @QrPayload nvarchar(500)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.*,
+           h.SiteCode,h.ContainerCode,h.HandlingUnitStatus,
+           p.LabelSubjectType,p.LabelSubjectId
+      FROM MES.FVN_HandlingUnitLabelPrint p
+      LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=p.HandlingUnitId
+     WHERE p.QrPayloadSnapshot=@QrPayload
+     ORDER BY p.RequestedAtUtc DESC,p.LabelPrintId DESC;
+END;
+GO
+
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('296',N'Unify HU, component pallet and production-order label print history');
+GO
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296';
+GO
