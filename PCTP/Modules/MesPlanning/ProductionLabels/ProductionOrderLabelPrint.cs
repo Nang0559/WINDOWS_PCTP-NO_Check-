@@ -264,11 +264,11 @@ namespace PCTP.Modules.MesPlanning
                 reasonNote = reasonNote.Trim();
                 reasonCode = NormalizeReason(reasonNote);
                 disposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
                     "Xử lý tem cũ", "REMOVED");
                 if (string.IsNullOrWhiteSpace(disposition)) return null;
                 disposition = disposition.Trim().ToUpperInvariant();
-                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
                     throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
