@@ -71,7 +71,9 @@ SELECT N'POSTED_DELIVERY_PARTIAL_HU' AS CheckName,s.DeliveryScanId,s.HandlingUni
        ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0) AS PostedAllocatedQty,
        (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryAllocation a
-        WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED') AS PendingAllocationCount
+        WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='ALLOCATED') AS PendingAllocationCount,
+       (SELECT COUNT_BIG(*) FROM MES.FVN_DeliveryAllocation a
+        WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED') AS CancelledAllocationCount
 FROM MES.FVN_DeliveryScan s
 JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=s.HandlingUnitId
 WHERE s.HandlingUnitId IS NOT NULL
@@ -81,7 +83,16 @@ WHERE s.HandlingUnitId IS NOT NULL
        OR ISNULL((SELECT SUM(a.AllocatedQty) FROM MES.FVN_DeliveryAllocation a
                   WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED'),0)<>c.PackedQty
        OR EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
-                 WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus<>'POSTED'));
+                 WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='ALLOCATED')
+       OR (EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                  WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='POSTED')
+           AND EXISTS(SELECT 1 FROM MES.FVN_DeliveryAllocation a
+                      WHERE a.DeliveryScanId=s.DeliveryScanId AND a.AllocationStatus='CANCELLED')));
+
+SELECT N'PENDING_DELIVERY_HU_ALLOCATION' AS CheckName,COUNT_BIG(*) AS AllocationCount
+FROM MES.FVN_DeliveryAllocation a
+JOIN MES.FVN_DeliveryScan s ON s.DeliveryScanId=a.DeliveryScanId
+WHERE s.HandlingUnitId IS NOT NULL AND a.AllocationStatus='ALLOCATED';
 
 SELECT N'POSTED_DELIVERY_NOT_SHIPPED' AS CheckName,COUNT_BIG(*) AS HuCount
 FROM MES.FVN_DeliveryAllocation a
