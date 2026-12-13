@@ -31,6 +31,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("FVN_ComponentReceiptHandlingUnitAllocation", sql, StringComparison.Ordinal);
         Assert.Contains("60065", sql, StringComparison.Ordinal); // partial receipt requires a label template
         Assert.Contains("60069", sql, StringComparison.Ordinal); // receipt HU allocation helper is single-use
+        Assert.Contains("@ReceiptLineId bigint", sql, StringComparison.Ordinal); // receipt HU helper binds a real posted receipt line
+        Assert.Contains("@AllowPartial=@AllowPartial", sql, StringComparison.Ordinal); // delivery strict/partial contract reaches preflight
         Assert.Contains("60078", sql, StringComparison.Ordinal); // legacy tem backfill refuses any issued LOT
         Assert.Contains("60079", sql, StringComparison.Ordinal); // legacy tem backfill requires whole-LOT on-hand evidence
         Assert.Contains("LifecycleState", sql, StringComparison.Ordinal); // idempotent backfill verifies lifecycle state
