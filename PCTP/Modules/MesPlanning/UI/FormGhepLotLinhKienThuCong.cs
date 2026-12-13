@@ -637,7 +637,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataTable data = _service.GetLotCombine(_site, qr);
                 if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy tem ghép.");
                 if (Txt(data.Rows[0], "Status") == "VOID") throw new InvalidOperationException("Tem ghép đã bị hủy, không in lại.");
-                PrintSafe(new List<DataTable> { data });
+                PrintSafe(new List<DataTable> { data }, true);
             }
             catch (Exception ex) { XtraMessageBox.Show(this, ex.Message, "In lại tem ghép", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
@@ -661,9 +661,9 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { XtraMessageBox.Show(this, ex.Message, "Hủy tem ghép", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
-        private void PrintSafe(IList<DataTable> combines)
+        private void PrintSafe(IList<DataTable> combines, bool forceReprint = false)
         {
-            try { ComponentTemLabelPrinter.PrintCombines(this, combines, "Tem ghép LOT linh kiện"); }
+            try { ComponentTemLabelPrinter.PrintCombines(this, combines, "Tem ghép LOT linh kiện", forceReprint); }
             catch (Exception ex)
             {
                 XtraMessageBox.Show(this, "Tem ghép đã lưu nhưng chưa in được: " + ex.Message + "\r\nDùng IN LẠI TEM GHÉP để in lại.",
