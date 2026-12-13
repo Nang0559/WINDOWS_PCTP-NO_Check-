@@ -375,6 +375,17 @@ AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
+        JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=i.ComponentLotId
+        WHERE i.InventoryTransactionId IS NOT NULL
+          AND (d.InventoryTransactionId IS NULL OR d.InventoryTransactionId<>i.InventoryTransactionId)
+          AND i.ReceivedQty<cl.IssuedQty-cl.ReceivedQty
+    )
+        THROW 60051,N'Giai đoạn 1 chưa cho phép nhận một phần tem linh kiện trên cùng QR; không ghi nhận số lượng lẻ cho đến khi luồng receipt-split phát hành HU/QR riêng được triển khai.',1;
     DECLARE @Line bigint,@Hu bigint,@Life varchar(24),@Key nvarchar(180),@Actor nvarchar(128);
     DECLARE r CURSOR LOCAL FAST_FORWARD FOR
         SELECT i.ComponentReceiptLineId,h.HandlingUnitId,N''MES-RECEIPT''
