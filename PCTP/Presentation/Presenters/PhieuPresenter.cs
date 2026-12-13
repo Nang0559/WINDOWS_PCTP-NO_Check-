@@ -555,7 +555,7 @@ namespace PCTP.Presentation.Presenters
 
                         DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
                         long? replaces = LatestPrintedLabelId(history);
-                        if (replaces.HasValue) hasPriorPrint = true;
+                        if (replaces.HasValue || PCTP.Shared.Labels.HandlingUnitLabelService.NeedsReprint(history)) hasPriorPrint = true;
                     }
                 }
                 catch (Exception ex)
@@ -597,7 +597,7 @@ namespace PCTP.Presentation.Presenters
                         string qr = combinePrintQrs[id];
                         DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
                         long? replaces = LatestPrintedLabelId(history);
-                        bool reprint = replaces.HasValue;
+                        bool reprint = replaces.HasValue || PCTP.Shared.Labels.HandlingUnitLabelService.NeedsReprint(history);
                         DataTable request = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.RequestLabelPrintForSubject(
                             "FG_LOT_COMBINE", id, qr, reprint ? "REPRINT" : "ORIGINAL",
                             reprint ? reason : null, null, reprint ? disposition : null, replaces,
