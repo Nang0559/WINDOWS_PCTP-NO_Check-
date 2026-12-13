@@ -80,6 +80,13 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        /// <summary>In/reprint trực tiếp từ dữ liệu tem đã được lấy theo quyền của workflow gọi.</summary>
+        public static bool PrintCartons(IWin32Window owner, DataTable labels, string title)
+        {
+            if (labels == null || labels.Rows.Count == 0) return false;
+            return PrintHandlingUnitLabels(owner, labels, title);
+        }
+
         private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title)
         {
             if (!labels.Columns.Contains("QrPayload"))
