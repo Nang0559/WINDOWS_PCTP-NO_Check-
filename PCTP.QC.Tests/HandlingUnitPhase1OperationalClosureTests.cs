@@ -88,5 +88,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.DoesNotContain("INSERT ", post, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("UPDATE ", post, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE ", post, StringComparison.OrdinalIgnoreCase);
+        string rollback = Read("300_ROLLBACK.sql");
+        Assert.Contains("60098", rollback, StringComparison.Ordinal); // active cutover cannot roll back
+        Assert.Contains("60099", rollback, StringComparison.Ordinal); // lifecycle/API data cannot be erased
     }
 }
