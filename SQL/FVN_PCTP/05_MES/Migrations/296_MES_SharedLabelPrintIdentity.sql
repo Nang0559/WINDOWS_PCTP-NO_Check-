@@ -346,10 +346,10 @@ BEGIN
               WHERE p.PalletId=i.LabelSubjectId AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''COMPONENT_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_ComponentLotCombine p
-              WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.Status<>'VOID' AND p.QrPayload=i.QrPayloadSnapshot))
+              WHERE p.ComponentLotCombineId=i.LabelSubjectId AND p.Status<>''VOID'' AND p.QrPayload=i.QrPayloadSnapshot))
           OR (i.LabelSubjectType=''FG_LOT_COMBINE'' AND NOT EXISTS
              (SELECT 1 FROM MES.FVN_FgLotCombine p
-              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.Status<>'VOID' AND p.PrintQrPayload=i.QrPayloadSnapshot))
+              WHERE p.FgLotCombineId=i.LabelSubjectId AND p.Status<>''VOID'' AND p.PrintQrPayload=i.QrPayloadSnapshot))
     )
         THROW 59610,N''QR snapshot không khớp định danh nguồn. Không được tạo QR mới khi in lại.'',1;
 
@@ -950,26 +950,31 @@ END;
 GO
 
 /* Fail closed: do not write the ledger if any required object or legacy audit import is incomplete. */
-IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL
-   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectId') IS NULL
-   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'ReprintNote') IS NULL
-   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL
-   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceId') IS NULL
-   OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL
-   OR COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL
-   OR OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_History',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_HistoryByQr',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintRequest',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintHistory',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL
-   OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL
-    THROW 59660,N'Postcondition migration 296 không đạt; không ghi ledger.',1;
+DECLARE @Missing296 TABLE(ObjectName sysname NOT NULL);
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectType') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.LabelSubjectType');
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LabelSubjectId') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.LabelSubjectId');
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'ReprintNote') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.ReprintNote');
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.LegacySourceType');
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceId') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.LegacySourceId');
+IF COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'QrPayloadHash') IS NULL INSERT @Missing296 VALUES(N'FVN_HandlingUnitLabelPrint.QrPayloadHash');
+IF COL_LENGTH(N'MES.FVN_FgLotCombine',N'PrintQrPayload') IS NULL INSERT @Missing296 VALUES(N'FVN_FgLotCombine.PrintQrPayload');
+IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NULL INSERT @Missing296 VALUES(N'tr_FVN_HULabelPrint_QrSnapshot');
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_Request',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_LabelPrint_Request');
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_History',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_LabelPrint_History');
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_HistoryByQr',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_LabelPrint_HistoryByQr');
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_LabelPrint_RegisterLegacyComponentCombine');
+IF OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_FgLotCombine_SetPrintQr');
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintRequest',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_HandlingUnit_LabelPrintRequest');
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintHistory',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_HandlingUnit_LabelPrintHistory');
+IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletData',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_ComponentPO_PalletData');
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOrder_LabelData',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_ProductionOrder_LabelData');
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLabel_Reserve',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_ComponentLabel_Reserve');
+IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL INSERT @Missing296 VALUES(N'usp_FVN_HandlingUnit_EnsureLabelIdentity');
+IF EXISTS(SELECT 1 FROM @Missing296)
+BEGIN
+    SELECT ObjectName AS MissingObject FROM @Missing296 ORDER BY ObjectName;
+    THROW 59660,N'Postcondition migration 296 không đạt; xem danh sách MissingObject phía trên, không ghi ledger.',1;
+END;
 
 IF (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentLotLabelHistory h
     JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=h.ComponentLotId
