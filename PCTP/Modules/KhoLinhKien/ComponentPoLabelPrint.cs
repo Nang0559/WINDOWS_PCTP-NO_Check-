@@ -342,17 +342,17 @@ namespace PCTP.Modules.KhoLinhKien
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
             string poNo = row.GetText("PurchaseOrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
 
-            var service = new ComponentPoLabelService(new ComponentPoLabelRepository());
-            DataTable labels = service.GetLabels(id, reprint);
+            var legacyService = new ComponentPoLabelService(new ComponentPoLabelRepository());
+            DataTable labels = legacyService.GetLabels(id, reprint);
             if (labels.Rows.Count == 0)
                 return reprint
                     ? "PO " + poNo + " chưa có tem (LOT) nào để in."
                     : "PO " + poNo + ": mọi tem đã được in lần đầu. Dùng \"In lại tem\" nếu cần in lại.";
 
-            string reason = null;
+            string reasonCode = null;
+            string previousDisposition = null;
             if (reprint)
             {
-                // Chỉ in lại các tem được chọn (rách / không đọc được), không bắt in lại cả PO.
                 labels = ComponentLabelPicker.Pick(owner, labels, "Chọn tem cần in lại - PO " + poNo, new[]
                 {
                     new KeyValuePair<string, string>("LineNo", "Dòng"),
@@ -363,9 +363,20 @@ namespace PCTP.Modules.KhoLinhKien
                     new KeyValuePair<string, string>("IssuedQty", "Số lượng")
                 });
                 if (labels == null || labels.Rows.Count == 0) return null;
-                reason = XtraInputBox.Show("Nhập lý do in lại tem (bắt buộc):", "In lại tem " + poNo, string.Empty);
-                if (string.IsNullOrWhiteSpace(reason)) return null;
-                reason = reason.Trim();
+                reasonCode = XtraInputBox.Show(
+                    "Mã lý do: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "Lý do in lại tem " + poNo, "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reasonCode)) return null;
+                reasonCode = reasonCode.Trim().ToUpperInvariant();
+                if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reasonCode))
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                previousDisposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem cũ " + poNo, "REMOVED");
+                if (string.IsNullOrWhiteSpace(previousDisposition)) return null;
+                previousDisposition = previousDisposition.Trim().ToUpperInvariant();
+                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }.Contains(previousDisposition))
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
             {
@@ -374,27 +385,27 @@ namespace PCTP.Modules.KhoLinhKien
                 if (XtraMessageBox.Show(owner, ask, "In tem PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
             }
 
-            // In lần đầu: giữ chỗ tem trước khi mở bản xem trước. Hai người bấm In tem cùng lúc sẽ không nhận cùng một tem (migration 215).
+            // Claim cũ vẫn dùng để khóa cạnh tranh INITIAL_PRINT; lịch sử mới được ghi duy nhất ở HU label print.
             Guid? claimToken = null;
             if (!reprint)
             {
                 var wanted = labels.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ComponentLotId"], CultureInfo.InvariantCulture)).ToList();
-                ComponentLabelClaim claim = service.Reserve(id, wanted);
+                ComponentLabelClaim claim = legacyService.Reserve(id, wanted, AuthorizationGuard.ActorCode);
                 if (claim.Ids.Count == 0)
-                    return "PO " + poNo + ": các tem này đang được người khác in (hoặc vừa được in xong). Đợi họ in xong rồi bấm lại, hoặc dùng \"In lại tem\" nếu cần.";
+                    return "PO " + poNo + ": các tem này đang được người khác in (hoặc vừa được in xong). Hãy tải lại trước khi in.";
                 claimToken = claim.Token;
                 if (claim.Ids.Count < wanted.Count)
                 {
                     labels = ComponentLabelClaimSql.Filter(labels, "ComponentLotId", claim.Ids);
-                    XtraMessageBox.Show(owner, (wanted.Count - claim.Ids.Count) + " tem đang được người khác in nên bị bỏ ra khỏi lần in này. Chỉ in " +
+                    XtraMessageBox.Show(owner, (wanted.Count - claim.Ids.Count) + " tem đang được người khác in nên bị bỏ khỏi lần này. Chỉ in " +
                                         claim.Ids.Count + " tem còn lại.", "In tem PO", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
 
-            bool keepClaim = false;   // true từ lúc tem đã ra máy in: không nhả giữ chỗ, để người khác không in trùng trước khi ghi lịch sử.
+            var printIds = new List<long>();
+            bool keepClaimUntilExpiry = false;
             try
             {
-                // Chữ dài bị co / cắt trong ô tem cố định: báo trước để người in quyết định, không in tem thiếu chữ âm thầm.
                 IList<string> overflow = ComponentPoLabelData.FindOverflow(ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
                 if (overflow.Count > 0)
                 {
@@ -405,48 +416,72 @@ namespace PCTP.Modules.KhoLinhKien
                         return null;
                 }
 
-                if (!ComponentPoLabelSheet.Print(owner, labels, "Tem PO " + poNo)) return null;
-                keepClaim = true;
-
-                // Sự kiện in của bản xem trước không biết máy in có in đủ hay người dùng chỉ in một dải trang: hỏi lại trước khi ghi "đã in".
-                string sent = "Máy in đã in đủ " + labels.Rows.Count + " tem chưa?\r\n" +
-                              "Chọn Có để ghi nhận đã in. Chọn Không để các tem này vẫn ở trạng thái chưa in (in lại bằng nút In tem).";
-                if (XtraMessageBox.Show(owner, sent, "Xác nhận đã in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                foreach (DataRow label in labels.Rows)
                 {
-                    keepClaim = false;
-                    return "PO " + poNo + ": chưa ghi nhận in " + labels.Rows.Count + " tem (người dùng xác nhận in chưa đủ).";
+                    string qr = Convert.ToString(label["QrPayload"], CultureInfo.InvariantCulture);
+                    long componentLotId = Convert.ToInt64(label["ComponentLotId"], CultureInfo.InvariantCulture);
+                    long? replaces = LatestSuccessfulPrintId(qr);
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                        qr, reprint ? "REPRINT" : "ORIGINAL", reasonCode, previousDisposition, replaces,
+                        ComponentLabelCatalog.Carton, LabelLayoutStore.GetVersion(ComponentLabelCatalog.Carton),
+                        1, "COMPONENT-LOT-" + componentLotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1)
+                        throw new InvalidOperationException("Không nhận được mã yêu cầu in cho tem " + qr + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
                 }
 
-                var ids = labels.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ComponentLotId"], CultureInfo.InvariantCulture)).ToList();
-                int logged;
-                try
+                bool sentToPrinter = ComponentPoLabelSheet.Print(owner, labels, "Tem PO " + poNo);
+                if (!sentToPrinter)
                 {
-                    logged = service.LogPrinted(id, reprint, reason, ids, claimToken);
-                    keepClaim = false;   // LogPrinted đã xoá giữ chỗ cùng giao dịch với dòng lịch sử.
+                    CompleteRequests(printIds, "CANCELLED", null, null, null);
+                    return null;
                 }
-                catch (Exception ex)
+
+                string confirm = "Máy in đã in đủ " + labels.Rows.Count + " tem chưa?\r\n" +
+                                 "Chọn Có chỉ khi đã kiểm tra tem ra đủ và đọc được QR. Chọn Không để ghi nhận in chưa hoàn tất.";
+                bool confirmed = XtraMessageBox.Show(owner, confirm, "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (!confirmed)
                 {
-                    // Tem đã ra máy in nhưng chưa ghi lịch sử: giữ chỗ còn hiệu lực (15 phút) để người khác không in trùng.
-                    throw new InvalidOperationException("Đã gửi " + labels.Rows.Count + " tem tới máy in nhưng KHÔNG ghi được lịch sử in: " +
-                        ex.Message + "\r\nKhông bấm In tem lần nữa (tem sẽ in trùng). Báo quản trị để ghi nhận hoặc dùng \"In lại tem\" khi cần.", ex);
+                    CompleteRequests(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận bản in chưa đủ hoặc không đạt.");
+                    return "PO " + poNo + ": đã ghi nhận bản in chưa hoàn tất; tem vẫn có thể được in lại.";
                 }
-                string done = "Đã gửi " + labels.Rows.Count + " tem của PO " + poNo + " tới máy in (" + (reprint ? "in lại" : "in lần đầu") + ").";
-                // Còn có thể xảy ra khi giữ chỗ hết hạn (in quá 15 phút): báo để thu hồi tem thừa.
-                if (!reprint && logged < ids.Count)
-                    done += "\r\nCẢNH BÁO: " + (ids.Count - logged) + " tem đã được ghi nhận in lần đầu trước đó (người khác in cùng lúc). " +
-                            "Kiểm tra và thu hồi tem in trùng.";
-                return done;
+
+                string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                CompleteRequests(printIds, "PRINTED", printer, Environment.MachineName, null);
+                return "Đã ghi nhận " + labels.Rows.Count + " tem của PO " + poNo + " (" + (reprint ? "in lại" : "in lần đầu") + ") trong lịch sử HU dùng chung.";
+            }
+            catch (Exception ex)
+            {
+                try { CompleteRequests(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { keepClaimUntilExpiry = claimToken.HasValue; }
+                throw new InvalidOperationException("Không hoàn tất được quy trình in tem PO " + poNo + ": " + ex.Message, ex);
             }
             finally
             {
-                if (claimToken.HasValue && !keepClaim)
+                if (claimToken.HasValue && !keepClaimUntilExpiry)
                 {
-                    try { service.Release(id, claimToken.Value); }
-                    catch { /* giữ chỗ tự hết hạn sau 15 phút */ }
+                    try { ComponentLabelClaimSql.Release(
+                        ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString, claimToken.Value); }
+                    catch { /* claim tự hết hạn sau 15 phút */ }
                 }
             }
         }
-    }
+
+        private static long? LatestSuccessfulPrintId(string qrPayload)
+        {
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
+            if (!history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if (string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        private static void CompleteRequests(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long printId in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(printId, status, printer, workstation, failure);
+        }
 
     /// <summary>Nút "In tem" / "In lại tem" trên màn hình Phiếu đặt hàng linh kiện.</summary>
     public static class ComponentPoLabelActions
