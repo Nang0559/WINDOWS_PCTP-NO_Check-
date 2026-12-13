@@ -1534,6 +1534,9 @@
     <Compile Include="Modules\KhoLinhKien\UI\FormKiemKeHangVeScan.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentHuLabelReprint.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoLinhKien\UI\FormSlotMesLocation.cs">
       <SubType>Form</SubType>
     </Compile>
