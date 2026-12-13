@@ -141,7 +141,7 @@ BEGIN
     SET @RequestedBy=NULLIF(LTRIM(RTRIM(@RequestedBy)),N'');
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
 
-    IF @LabelSubjectType NOT IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL')
+    IF @LabelSubjectType NOT IN('COMPONENT_PALLET','PRODUCTION_ORDER_LABEL','FG_OUTPUT_PALLET')
        OR @LabelSubjectId IS NULL OR @LabelSubjectId<=0 OR @QrPayload IS NULL
        OR @LabelTemplateCode IS NULL OR @LabelTemplateVersion IS NULL
        OR @RequestedBy IS NULL OR @IdempotencyKey IS NULL OR @CopyCount IS NULL OR @CopyCount<=0
