@@ -44,6 +44,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60046", migration300, StringComparison.Ordinal); // direct POST forbidden
         Assert.Contains("60047", migration300, StringComparison.Ordinal); // direct CANCEL forbidden
         Assert.Contains("60048", migration300, StringComparison.Ordinal); // operation identity immutable
+        Assert.Contains("60076", migration300, StringComparison.Ordinal); // delivery confirmation prerequisite
     }
 
     [Fact]
@@ -112,6 +113,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("PostedDeliveryPartialHuCount", sql, StringComparison.Ordinal);
         Assert.Contains("UnresolvedGeneratedHuPrintCount", sql, StringComparison.Ordinal);
         Assert.Contains("60075", sql, StringComparison.Ordinal); // latest generated HU label must be printed
+        Assert.Contains("60074", sql, StringComparison.Ordinal); // full HU allocation is checked at delivery confirmation
     }
 
     [Fact]
