@@ -86,6 +86,16 @@ namespace PCTP.Modules.MesPlanning.UI
         public static bool PrintCartons(IWin32Window owner, DataTable labels, string title)
         {
             if (labels == null || labels.Rows.Count == 0) return false;
+            if (labels.Rows.Count == 1 && labels.Columns.Contains("QrPayload"))
+            {
+                string qr = Txt(labels.Rows[0], "QrPayload");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                DataRow pending = history.Rows.Cast<DataRow>().FirstOrDefault(row =>
+                    string.Equals(Txt(row, "PrintStatus"), "REQUESTED", StringComparison.OrdinalIgnoreCase));
+                if (pending != null)
+                    return PrintPendingCartons(owner, labels,
+                        new List<long> { Convert.ToInt64(pending["LabelPrintId"], CultureInfo.InvariantCulture) }, title);
+            }
             return PrintHandlingUnitLabels(owner, labels, title);
         }
 
