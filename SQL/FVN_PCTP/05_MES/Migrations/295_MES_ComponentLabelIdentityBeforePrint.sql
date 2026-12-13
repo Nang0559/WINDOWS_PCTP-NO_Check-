@@ -87,7 +87,7 @@ BEGIN
 
         IF @HuId IS NULL
         BEGIN
-            SET @Code=LEFT(N'TEM-'+@LotNo+N'-'+CONVERT(nvarchar(10),@TemNo),80);
+            SET @Code=LEFT(N'TEM-'+@LotNo+N'-'+CONVERT(nvarchar(10),ISNULL(@TemNo,0)),80);
             IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit
                       WHERE SiteCode=@LotSite AND ContainerCode=@Code AND QrPayload<>@QrPayload)
                 THROW 59514,N'Mã ContainerCode đã thuộc QR khác; dừng để đối soát, không tự đổi QR.',1;
