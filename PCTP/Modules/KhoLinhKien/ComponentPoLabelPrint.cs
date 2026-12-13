@@ -460,8 +460,7 @@ namespace PCTP.Modules.KhoLinhKien
             {
                 if (claimToken.HasValue && !keepClaimUntilExpiry)
                 {
-                    try { ComponentLabelClaimSql.Release(
-                        ConfigurationManager.ConnectionStrings["FVN_PCTP"].ConnectionString, claimToken.Value); }
+                    try { legacyService.Release(id, claimToken.Value); }
                     catch { /* claim tự hết hạn sau 15 phút */ }
                 }
             }
