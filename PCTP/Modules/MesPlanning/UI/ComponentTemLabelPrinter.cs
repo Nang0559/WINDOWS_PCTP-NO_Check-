@@ -135,7 +135,95 @@ namespace PCTP.Modules.MesPlanning.UI
                     Convert.ToDecimal(h["TotalQty"], CultureInfo.InvariantCulture));
             }
             if (labels.Rows.Count == 0) return false;
-            return Print(owner, labels, title);
+            return PrintCombineLabels(owner, labels, title);
+        }
+
+        private static bool PrintCombineLabels(IWin32Window owner, DataTable labels, string title)
+        {
+            var subjects = new List<Tuple<long, string, long?>>();
+            bool hasPrior = false;
+            foreach (DataRow row in labels.Rows)
+            {
+                long id = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
+                string qr = Txt(row, "QrPayload");
+                if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Tem ghép linh kiện thiếu QR.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_LOT_COMBINE", id);
+                long? replaces = LatestPrinted(history);
+                if (replaces.HasValue) hasPrior = true;
+                subjects.Add(Tuple.Create(id, qr, replaces));
+            }
+
+            string reasonNote = null;
+            string reasonCode = null;
+            string disposition = null;
+            if (hasPrior)
+            {
+                reasonNote = XtraInputBox.Show(
+                    "Lý do in lại tem ghép (rách / mờ / mất / lỗi in...):",
+                    "In lại tem ghép LOT", string.Empty);
+                if (string.IsNullOrWhiteSpace(reasonNote)) return false;
+                reasonNote = reasonNote.Trim();
+                reasonCode = NormalizeReason(reasonNote);
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem ghép cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return false;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+            }
+
+            var printIds = new List<long>();
+            try
+            {
+                foreach (Tuple<long, string, long?> item in subjects)
+                {
+                    bool reprint = item.Item3.HasValue;
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
+                        "COMPONENT_LOT_COMBINE", item.Item1, item.Item2,
+                        reprint ? "REPRINT" : "ORIGINAL", reprint ? reasonCode : null,
+                        reprint ? reasonNote : null, reprint ? disposition : null, item.Item3,
+                        ComponentLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode),
+                        1, "COMPONENT-COMBINE-" + item.Item1.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in tem ghép " + item.Item2 + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool sent = Print(owner, labels, title);
+                if (sent)
+                    Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                return sent;
+            }
+            catch (Exception ex)
+            {
+                try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* pending requests remain visible for reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất in tem ghép linh kiện: " + ex.Message, ex);
+            }
+        }
+
+        private static long? LatestPrinted(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if (string.Equals(Txt(row, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        private static string NormalizeReason(string reason)
+        {
+            string code = (reason ?? string.Empty).Trim().ToUpperInvariant();
+            return Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, code) >= 0
+                ? code : "OTHER";
+        }
+
+        private static void Complete(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
 
         private static bool Print(IWin32Window owner, DataTable labels, string title)
