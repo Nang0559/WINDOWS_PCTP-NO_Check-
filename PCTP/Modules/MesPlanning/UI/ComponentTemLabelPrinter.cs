@@ -47,13 +47,15 @@ namespace PCTP.Modules.MesPlanning.UI
                 DataRow pending = history.Rows.Cast<DataRow>().FirstOrDefault(row =>
                     history.Columns.Contains("LabelPrintId") &&
                     Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture) == printIds[i]);
+                string purpose = pending == null ? string.Empty : Txt(pending, "PrintPurpose");
                 if (pending == null ||
                     !string.Equals(Txt(pending, "PrintStatus"), "REQUESTED", StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(Txt(pending, "PrintPurpose"), "ORIGINAL", StringComparison.OrdinalIgnoreCase) ||
+                    (!string.Equals(purpose, "ORIGINAL", StringComparison.OrdinalIgnoreCase) &&
+                     !string.Equals(purpose, "REPRINT", StringComparison.OrdinalIgnoreCase)) ||
                     !string.Equals(Txt(pending, "QrPayloadSnapshot"), qr, StringComparison.Ordinal) ||
                     !string.Equals(Txt(pending, "LabelTemplateCode"), ComponentLabelCatalog.CartonCode, StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(Txt(pending, "LabelTemplateVersion"), LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode), StringComparison.Ordinal))
-                    throw new InvalidOperationException("Yêu cầu in ORIGINAL không còn ở trạng thái REQUESTED, không khớp QR hoặc đã đổi phiên bản layout " + qr + ".");
+                    throw new InvalidOperationException("Yêu cầu in ORIGINAL/REPRINT không còn ở trạng thái REQUESTED, không khớp QR hoặc đã đổi phiên bản layout " + qr + ".");
             }
 
             try
