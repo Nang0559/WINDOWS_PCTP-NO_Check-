@@ -4,6 +4,8 @@ using System.Configuration;
 using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
+using System.Collections.Generic;
+using PCTP.Shared.Labels;
 using System.Text;
 using System.Windows.Forms;
 using PCTP.Modules.MesPlanning;
@@ -615,16 +617,103 @@ ORDER BY l.[LineNo];", cn))
             }
             bool cartonPrinted = cartonRows.Rows.Count == 0;
             if (!cartonPrinted)
-            using (var report = new Reports.ProductionOutputCartonLabelReport())
-            {
-                report.DataSource = ProductionOutputPrintData.PrepareCartons(cartonRows);
-                cartonPrinted = Preview(report);
-            }
-            bool printed = (voucherPrinted && cartonPrinted)
-                || XtraMessageBox.Show(this, "Đã in ra giấy đủ các phiếu / tem vừa xem chưa?", "Xác nhận in",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-            if (printed)
+                cartonPrinted = PreviewAndAuditCartonLabels(cartonRows);
+
+            // HU carton labels are marked PRINTED only from the report EndPrint result.
+            // A manual confirmation must not override a cancelled/failed carton print.
+            if (voucherPrinted && cartonPrinted)
                 ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
+            else
+                XtraMessageBox.Show(this,
+                    "Chưa xác nhận in đủ phiếu và tem thùng. Trạng thái package vẫn chưa chuyển PRINTED; có thể mở lại và in tiếp.",
+                    "Chưa hoàn tất in", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private bool PreviewAndAuditCartonLabels(DataTable cartonRows)
+        {
+            DataTable labels = ProductionOutputPrintData.PrepareCartons(cartonRows);
+            if (!labels.Columns.Contains("QrPayload"))
+                throw new InvalidOperationException("Dữ liệu tem thùng FG thiếu QrPayload.");
+            var requests = new List<long>();
+            var items = new List<Tuple<string, long?>>();
+            bool hasPriorPrint = false;
+            foreach (DataRow row in labels.Rows)
+            {
+                string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Một thùng FG chưa có QR HU.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                long? replaces = null;
+                if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
+                    foreach (DataRow h in history.Rows)
+                        if (string.Equals(Convert.ToString(h["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            break;
+                        }
+                if (replaces.HasValue) hasPriorPrint = true;
+                items.Add(Tuple.Create(qr, replaces));
+            }
+
+            string reason = null;
+            string disposition = null;
+            if (hasPriorPrint)
+            {
+                reason = XtraInputBox.Show(
+                    "Mã lý do cho tem đã in: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                    "In lại tem thùng FG", "DAMAGED");
+                if (string.IsNullOrWhiteSpace(reason)) return false;
+                reason = reason.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
+                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT",
+                    "Xử lý tem cũ FG", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return false;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+            }
+
+            try
+            {
+                foreach (Tuple<string, long?> item in items)
+                {
+                    bool reprint = item.Item2.HasValue;
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                        item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
+                        reprint ? disposition : null, item.Item2, "FG_OUTPUT_CARTON", "CODE-1", 1,
+                        "FG-OUTPUT-CARTON-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho QR " + item.Item1 + ".");
+                    requests.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool printed;
+                using (var report = new Reports.ProductionOutputCartonLabelReport())
+                {
+                    report.DataSource = labels;
+                    printed = Preview(report);
+                }
+                if (printed)
+                {
+                    string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                    CompleteCartonPrintRequests(requests, "PRINTED", printer, Environment.MachineName, null);
+                }
+                else
+                    CompleteCartonPrintRequests(requests, "CANCELLED", null, Environment.MachineName, null);
+                return printed;
+            }
+            catch (Exception ex)
+            {
+                try { CompleteCartonPrintRequests(requests, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* terminal records are immutable; pending requests remain visible for reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất in tem thùng FG: " + ex.Message, ex);
+            }
+        }
+
+        private static void CompleteCartonPrintRequests(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
 
         private static bool Preview(XtraReport report)
