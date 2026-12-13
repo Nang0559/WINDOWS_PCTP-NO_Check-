@@ -100,6 +100,36 @@ BEGIN
     WHERE NOT EXISTS
         (SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent e
          WHERE e.IdempotencyKey=N''M300-HU-CREATED-''+CONVERT(nvarchar(20),i.HandlingUnitId));
+
+    /* Component receipt posts its inventory transaction before the HU helper creates the carton.
+       Bind the newly created tem HU here; the receipt-line trigger alone cannot see it yet. */
+    DECLARE @Line bigint,@Hu bigint,@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
+    DECLARE rc CURSOR LOCAL FAST_FORWARD FOR
+        SELECT r.ComponentReceiptLineId,i.HandlingUnitId,
+               COALESCE(NULLIF(rh.ReceivedBy,N''''),N''M300-RECEIPT'')
+        FROM inserted i
+        JOIN MES.FVN_ComponentReceiptLine r ON r.SiteCode=i.SiteCode AND r.QrPayload=i.QrPayload
+        JOIN MES.FVN_ComponentReceipt rh ON rh.ComponentReceiptId=r.ComponentReceiptId
+        WHERE r.InventoryTransactionId IS NOT NULL;
+    OPEN rc;
+    FETCH NEXT FROM rc INTO @Line,@Hu,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @Life=NULL;
+        SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
+        WHERE HandlingUnitId=@Hu;
+        SET @Key=N''M300-CR-''+CONVERT(nvarchar(20),@Line)+N''-POST'';
+        IF @Life IN(''CREATED'',''AWAITING_RECEIPT'',''IN_STOCK'')
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_RECEIPT'',@Line;
+        ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+            EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''IN_STOCK'',''STATUS_CORRECTED'',@Key,@Actor,
+                NULL,NULL,N''COMPONENT_RECEIPT'',@Line;
+        ELSE
+            THROW 60052,N''HU tem mới tạo không ở trạng thái CREATED/AWAITING_RECEIPT/IN_STOCK.'',1;
+        FETCH NEXT FROM rc INTO @Line,@Hu,@Actor;
+    END;
+    CLOSE rc; DEALLOCATE rc;
 END;');
 GO
 
