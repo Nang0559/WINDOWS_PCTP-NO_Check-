@@ -32,7 +32,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (!labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
-            var rows = new List<Tuple<string, long?>>();
+            var rows = new List<Tuple<string, long?, bool>>();
             bool hasPrior = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -47,8 +47,9 @@ namespace PCTP.Modules.MesPlanning.UI
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
                             break;
                         }
-                if (replaces.HasValue) hasPrior = true;
-                rows.Add(Tuple.Create(qr, replaces));
+                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                if (needsReprint) hasPrior = true;
+                rows.Add(Tuple.Create(qr, replaces, needsReprint));
             }
 
             string reason = null;
@@ -74,9 +75,9 @@ namespace PCTP.Modules.MesPlanning.UI
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<string, long?> item in rows)
+                foreach (Tuple<string, long?, bool> item in rows)
                 {
-                    bool reprint = item.Item2.HasValue;
+                    bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
                         item.Item1, reprint ? "REPRINT" : "ORIGINAL", reprint ? reason : null,
                         reprint ? disposition : null, item.Item2, ComponentLabelCatalog.CartonCode,
@@ -148,7 +149,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private static bool PrintCombineLabels(IWin32Window owner, DataTable labels, string title, bool forceReprint)
         {
-            var subjects = new List<Tuple<long, string, long?>>();
+            var subjects = new List<Tuple<long, string, long?, bool>>();
             bool hasPrior = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -168,8 +169,9 @@ namespace PCTP.Modules.MesPlanning.UI
                     history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_LOT_COMBINE", id);
                     replaces = LatestPrinted(history);
                 }
-                if (replaces.HasValue || (forceReprint && history.Rows.Count > 0)) hasPrior = true;
-                subjects.Add(Tuple.Create(id, qr, replaces));
+                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history) || forceReprint;
+                if (needsReprint) hasPrior = true;
+                subjects.Add(Tuple.Create(id, qr, replaces, needsReprint));
             }
 
             string reasonNote = null;
@@ -195,9 +197,9 @@ namespace PCTP.Modules.MesPlanning.UI
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<long, string, long?> item in subjects)
+                foreach (Tuple<long, string, long?, bool> item in subjects)
                 {
-                    bool reprint = forceReprint || item.Item3.HasValue;
+                    bool reprint = item.Item4;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
                         "COMPONENT_LOT_COMBINE", item.Item1, item.Item2,
                         reprint ? "REPRINT" : "ORIGINAL", reprint ? reasonCode : null,
