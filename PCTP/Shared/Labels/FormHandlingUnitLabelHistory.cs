@@ -8,7 +8,7 @@ using DevExpress.XtraGrid.Views.Grid;
 namespace PCTP.Shared.Labels
 {
     /// <summary>
-    /// Tra cứu lịch sử in theo QR HU hiện có. Không tạo HU, không phát sinh yêu cầu in và không thay đổi dữ liệu.
+    /// Tra cứu lịch sử in theo QR đã đăng ký. Không tạo danh tính, không phát sinh yêu cầu in và không thay đổi dữ liệu.
     /// Việc in lại được thực hiện từ luồng nghiệp vụ sở hữu HU để giữ đúng mẫu và dữ liệu nguồn.
     /// </summary>
     public sealed class FormHandlingUnitLabelHistory : XtraForm
