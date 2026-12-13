@@ -118,6 +118,8 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60077", sql, StringComparison.Ordinal); // WIP issue requires a printed generated HU QR
         Assert.Contains("60078", sql, StringComparison.Ordinal); // delivery requires a printed generated HU QR
         Assert.Contains("60079", sql, StringComparison.Ordinal); // FG receipt requires a printed generated HU QR
+        Assert.Contains("60080", sql, StringComparison.Ordinal); // cutover blocks pending HU delivery allocations
+        Assert.Contains("PendingDeliveryHuAllocationCount", sql, StringComparison.Ordinal);
         Assert.Contains("60074", sql, StringComparison.Ordinal); // full HU allocation is checked at delivery confirmation
     }
 
