@@ -1,5 +1,8 @@
+using System.Drawing;
 using DevExpress.Drawing;
+using DevExpress.Drawing.Printing;
 using DevExpress.XtraPrinting;
+using DevExpress.XtraPrinting.BarCode;
 using DevExpress.XtraReports.UI;
 
 namespace PCTP.Modules.MesPlanning.Reports
@@ -16,27 +19,50 @@ namespace PCTP.Modules.MesPlanning.Reports
             PaperKind = DXPaperKind.A5;
             Landscape = false;
             Margins = new DXMargins(20F, 20F, 10F, 10F);
-            var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new DXFont("Arial", 16F, DXFontStyle.Bold), LocationFloat = new PointFloat(20, 10), SizeF = new SizeF(500, 35) };
+
+            var title = new XRLabel
+            {
+                Text = "FCC – TEM THÙNG MES",
+                Font = new DXFont("Arial", 16F, DXFontStyle.Bold),
+                LocationFloat = new PointF(20F, 10F),
+                SizeF = new SizeF(500F, 35F)
+            };
             detail.Controls.Add(title);
-            AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20, 55, 500, 35, 13, true);
-            AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20, 95, 500, 35, 13, true);
-            AddFieldLabel(detail, "LotNo nội bộ: ", "InternalLotNo", 20, 135, 500, 35, 11, true);
-            AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20, 175, 500, 35, 13, true);
-            AddFieldLabel(detail, "Container: ", "ContainerCode", 20, 215, 500, 30, 10, false);
+
+            AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20F, 55F, 500F, 35F, 13F, true);
+            AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20F, 95F, 500F, 35F, 13F, true);
+            AddFieldLabel(detail, "LotNo nội bộ: ", "InternalLotNo", 20F, 135F, 500F, 35F, 11F, true);
+            AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20F, 175F, 500F, 35F, 13F, true);
+            AddFieldLabel(detail, "Container: ", "ContainerCode", 20F, 215F, 500F, 30F, 10F, false);
+
             var qr = new XRBarCode
             {
-                LocationFloat = new PointFloat(150, 260), SizeF = new SizeF(220, 150),
-                AutoModule = true, ShowText = false,
-                Symbology = new QRCodeGenerator { CompactionMode = QRCodeCompactionMode.Byte, ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M }
+                LocationFloat = new PointF(150F, 260F),
+                SizeF = new SizeF(220F, 150F),
+                AutoModule = true,
+                ShowText = false,
+                Symbology = new QRCodeGenerator
+                {
+                    CompactionMode = QRCodeCompactionMode.Byte,
+                    ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M
+                }
             };
             qr.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "[QrPayload]"));
             detail.Controls.Add(qr);
         }
 
-        private static void AddFieldLabel(DetailBand band, string prefix, string column, float x, float y, float w, float h, float size, bool bold)
+        private static void AddFieldLabel(DetailBand band, string prefix, string column,
+            float x, float y, float w, float h, float size, bool bold)
         {
-            var label = new XRLabel { LocationFloat = new PointFloat(x, y), SizeF = new SizeF(w, h), Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular), Multiline = true };
-            label.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
+            var label = new XRLabel
+            {
+                LocationFloat = new PointF(x, y),
+                SizeF = new SizeF(w, h),
+                Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular),
+                Multiline = true
+            };
+            label.ExpressionBindings.Add(new ExpressionBinding(
+                "BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
             band.Controls.Add(label);
         }
     }
