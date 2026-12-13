@@ -3,6 +3,15 @@ SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP' BEGIN SELECT N'WRONG_DATABASE' AS CheckName,DB_NAME() AS ActualValue; RETURN; END;
 
 SELECT N'300_APPLIED' AS CheckName,CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300') THEN N'OK' ELSE N'MISSING' END AS Result;
+SELECT N'API_PARAMETERS' AS CheckName,N'usp_FVN_HandlingUnit_Transition.@ReturnResult' AS ParameterName,
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition') AND name=N'@ReturnResult') THEN N'OK' ELSE N'MISSING' END AS Result
+UNION ALL
+SELECT N'API_PARAMETERS',N'usp_FVN_ComponentReceipt_Post.@LabelTemplateCode',
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateCode') THEN N'OK' ELSE N'MISSING' END
+UNION ALL
+SELECT N'API_PARAMETERS',N'usp_FVN_ComponentReceipt_Post.@LabelTemplateVersion',
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters WHERE object_id=OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post') AND name=N'@LabelTemplateVersion') THEN N'OK' ELSE N'MISSING' END;
+
 SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
        CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
 FROM (VALUES
