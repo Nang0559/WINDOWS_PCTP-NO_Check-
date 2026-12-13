@@ -43,9 +43,22 @@ WHERE a.AllocationStatus='POSTED' AND s.HandlingUnitId IS NOT NULL
 SELECT N'COMPONENT_RECEIPT_WITHOUT_HU' AS CheckName,COUNT_BIG(*) AS ReceiptLineCount
 FROM MES.FVN_ComponentReceiptLine r
 WHERE r.InventoryTransactionId IS NOT NULL
-  AND (r.ReceivedHandlingUnitId IS NULL
-       OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
-                     WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId));
+  AND
+  (
+      r.ReceivedHandlingUnitId IS NULL
+      OR NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                    WHERE a.ComponentReceiptLineId=r.ComponentReceiptLineId)
+      OR NOT EXISTS
+      (
+          SELECT 1
+          FROM MES.FVN_HandlingUnit h
+          JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+               AND c.MaterialLotId=r.MaterialLotId AND c.PartNo=r.PartNo
+          JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId
+          WHERE h.HandlingUnitId=r.ReceivedHandlingUnitId AND h.SiteCode=r.SiteCode
+            AND c.PackedQty=r.ReceivedQty AND l.LifecycleState='IN_STOCK'
+      )
+  );
 
 SELECT N'COMPONENT_RECEIPT_HU_ALLOCATION' AS CheckName,a.ComponentReceiptLineId,a.ComponentLotId,
        a.SourceHandlingUnitId,a.ReceivedHandlingUnitId,a.LabelPrintId,a.ReceivedQty,
