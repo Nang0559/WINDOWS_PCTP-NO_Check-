@@ -483,40 +483,41 @@ namespace PCTP.Modules.KhoLinhKien
                 HandlingUnitLabelService.CompleteLabelPrint(printId, status, printer, workstation, failure);
         }
 
-    /// <summary>Nút "In tem" / "In lại tem" trên màn hình Phiếu đặt hàng linh kiện.</summary>
-    public static class ComponentPoLabelActions
-    {
-        public static IList<UiScreenAction> Create()
+        /// <summary>Nút "In tem" / "In lại tem" trên màn hình Phiếu đặt hàng linh kiện.</summary>
+        public static class ComponentPoLabelActions
         {
-            return new List<UiScreenAction>
+            public static IList<UiScreenAction> Create()
+            {
+                return new List<UiScreenAction>
             {
                 Step("In tem", 90, false), Step("In lại tem", 100, true),
                 PalletStep("In tem palet", 115, false), PalletStep("In lại tem palet", 135, true)
             };
-        }
+            }
 
-        private static UiScreenAction Step(string caption, int width, bool reprint)
-        {
-            return new UiScreenAction(caption, width, "PurchaseOrderId",
-                () =>
-                {
-                    var session = UserSession.Current;
-                    return session != null && session.HasPermission(ComponentPoStatus.Function, "CONFIRM");
-                },
-                row => ComponentPoLabelFlow.CanPrint(row, reprint),
-                (owner, site, row) => ComponentPoLabelFlow.Run(owner, row, reprint));
-        }
+            private static UiScreenAction Step(string caption, int width, bool reprint)
+            {
+                return new UiScreenAction(caption, width, "PurchaseOrderId",
+                    () =>
+                    {
+                        var session = UserSession.Current;
+                        return session != null && session.HasPermission(ComponentPoStatus.Function, "CONFIRM");
+                    },
+                    row => ComponentPoLabelFlow.CanPrint(row, reprint),
+                    (owner, site, row) => ComponentPoLabelFlow.Run(owner, row, reprint));
+            }
 
-        private static UiScreenAction PalletStep(string caption, int width, bool reprint)
-        {
-            return new UiScreenAction(caption, width, "PurchaseOrderId",
-                () =>
-                {
-                    var session = UserSession.Current;
-                    return session != null && session.HasPermission(ComponentPoStatus.Function, "CONFIRM");
-                },
-                row => ComponentPoLabelFlow.CanPrint(row, reprint),
-                (owner, site, row) => ComponentPalletLabelFlow.Run(owner, row, reprint));
+            private static UiScreenAction PalletStep(string caption, int width, bool reprint)
+            {
+                return new UiScreenAction(caption, width, "PurchaseOrderId",
+                    () =>
+                    {
+                        var session = UserSession.Current;
+                        return session != null && session.HasPermission(ComponentPoStatus.Function, "CONFIRM");
+                    },
+                    row => ComponentPoLabelFlow.CanPrint(row, reprint),
+                    (owner, site, row) => ComponentPalletLabelFlow.Run(owner, row, reprint));
+            }
         }
     }
 }
