@@ -545,7 +545,7 @@ namespace PCTP.Presentation.Presenters
                         string qr = Convert.ToString(matches[0]["QRCODE"]).Trim();
                         if (qr.Length == 0) throw new InvalidOperationException("Dữ liệu tem ghép FG thiếu QR hiện tại.");
                         long id = Convert.ToInt64(combine["FgLotCombineId"], System.Globalization.CultureInfo.InvariantCulture);
-                        PCTP.Modules.GiaoHangKhach.Services.FgCartonService.SetLotCombinePrintQr(id, qr);
+                        PCTP.Modules.GiaoHangKhach.Services.FgCartonService.SetLotCombinePrintQr(id, qr, templateCode);
                         combinePrintQrs[id] = qr;
 
                         DataTable history = PCTP.Modules.GiaoHangKhach.Services.FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
