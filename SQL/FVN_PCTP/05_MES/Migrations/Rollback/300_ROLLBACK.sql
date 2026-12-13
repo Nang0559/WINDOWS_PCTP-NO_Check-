@@ -5,7 +5,8 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 60095,N'Chỉ rollback trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
-    THROW 60096,N'Migration 300 chưa được ghi nhận.',1;
+   AND OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NULL
+    THROW 60096,N'Migration 300 chưa được ghi nhận và cũng không có đối tượng để rollback.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NULL
     THROW 60097,N'Thiếu bảng Phase1Control; cần kiểm tra migration 300 đã chạy một phần.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitPhase1Control WHERE PhaseStatus='ACTIVE')
