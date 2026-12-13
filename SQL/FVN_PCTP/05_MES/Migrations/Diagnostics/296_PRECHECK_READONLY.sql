@@ -102,7 +102,6 @@ SELECT
     SUM(CASE WHEN PrintStatus='REQUESTED' THEN 1 ELSE 0 END) AS PendingRequests,
     SUM(CASE WHEN PrintStatus='PRINTED' THEN 1 ELSE 0 END) AS PrintedRows,
     SUM(CASE WHEN PrintStatus='FAILED' THEN 1 ELSE 0 END) AS FailedRows,
-    SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows,
     SUM(CASE WHEN PrintStatus='CANCELLED' THEN 1 ELSE 0 END) AS CancelledRows
 FROM MES.FVN_HandlingUnitLabelPrint;
 
