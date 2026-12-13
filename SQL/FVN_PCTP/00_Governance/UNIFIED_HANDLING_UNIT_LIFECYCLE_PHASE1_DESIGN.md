@@ -1,6 +1,6 @@
 # Unified Handling Unit Lifecycle — Phase 1 Design
 
-**Status:** Phase 1 schema foundation committed; runtime adoption is deliberately deferred to Phase 2.
+**Status:** Phase 1 schema foundation committed; first label-print workflow procedures and C# service facade added as Phase 1 follow-on. Existing print screens are not yet wired to the audit API.
 **Target:** SQL Server 2016 RTM-GDR, compatibility level 130.
 **Scope:** Finished goods and components use one Handling Unit identity/lifecycle model. This phase does not change stock balances, existing QR payloads, receiving, issuing, delivery, or printing code.
 
@@ -141,11 +141,16 @@ Rollback is permitted only while all four new tables are empty of operational ro
 
 ## 8. Phase gates
 
-### Phase 1 — schema foundation (this change)
+### Phase 1 — schema foundation
+
 - [x] Inspect existing FG/component HU schemas and current constraints.
 - [x] Define common operation, lifecycle, multi-LOT lineage and label reprint contracts.
 - [x] Add additive SQL Server 2016 schema foundation and baseline legacy HUs as unclassified.
 - [x] Add guarded rollback script.
+- [x] Add migration 294 procedures for original/reprint request, print-result completion and HU QR print history.
+- [x] Add C# `FgCartonService` methods to call the migration 294 print-audit procedures.
+- [x] Add read-only precheck for migration 294.
+- [ ] Wire existing FG/component label-print entry points to request → physical print → completion, including failed-print handling and reprint UI.
 - [ ] Apply against target SQL Server after migration-ledger reconciliation and capture actual DDL/postcondition output.
 
 ### Phase 2 — production release and receipt
@@ -163,10 +168,22 @@ Rollback is permitted only while all four new tables are empty of operational ro
 
 ### Phase 4 — use, shipment and label printing
 - Integrate component issue/production consumption and FG delivery with lifecycle.
-- Integrate original/reprint label logging into all HU print paths.
+- Wire every original/reprint print entry point to the migration 294 audit API; do not mark PRINTED until the print engine reports success.
 - Provide reprint action by scanning/searching the existing HU; same QR only.
 - Add duplicate, concurrency, audit and traceability tests.
 
 ## 9. Explicit non-goals in Phase 1
 
 No data movement or deletion; no change to legacy QR; no direct write to inventory balances; no dropping unique constraints; no C# workflow changes; no automatic DDL on form open; no archive/partition work; no assumption that the target database has applied migrations 281–292.
+
+
+## 10. Follow-on implementation notes (2026-12-13)
+
+Migration 294 adds three stored procedures over the migration 293 print-audit table:
+- `MES.usp_FVN_HandlingUnit_LabelPrintRequest`: resolves the existing HU by its current QR, validates ORIGINAL/REPRINT metadata, records an idempotent REQUESTED row, and returns the same HU QR snapshot. A referenced prior print must be a successful print for the same HU/QR.
+- `MES.usp_FVN_HandlingUnit_LabelPrintComplete`: changes REQUESTED to PRINTED/FAILED/CANCELLED exactly once. PRINTED requires a printer name; FAILED requires a failure reason. A terminal result cannot be overwritten with a different result.
+- `MES.usp_FVN_HandlingUnit_LabelPrintHistory`: reads print history for the supplied existing QR.
+
+The existing `FgCartonService` now exposes C# methods `RequestLabelPrint`, `CompleteLabelPrint`, and `LabelPrintHistory`. These are a service facade only. The current FG/component print UI and report pipelines have **not** yet been wired to call them, so this commit must not be described as end-to-end reprint completion.
+
+Migration 294 depends on migration 293. Neither 293 nor 294 has been executed against the live SQL Server. The read-only gate is `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`. Do not run migration 294 until the 293 precheck and deployment gate have been reviewed.
