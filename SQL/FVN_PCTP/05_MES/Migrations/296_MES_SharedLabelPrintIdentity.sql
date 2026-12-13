@@ -658,7 +658,7 @@ BEGIN
            (@LegacyPrinted=1 OR EXISTS
             (
                 SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
-                WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId AND PrintStatus='PRINTED'
+                WHERE LabelSubjectType=@LabelSubjectType AND LabelSubjectId=@LabelSubjectId AND PrintStatus IN('PRINTED','FAILED')
             ))
             THROW 59629,N'Tem đã có bản in thành công. Hãy dùng quy trình REPRINT.',1;
         IF @PrintPurpose='REPRINT' AND @LegacyPrinted=0 AND NOT EXISTS
