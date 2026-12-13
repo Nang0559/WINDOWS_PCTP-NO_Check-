@@ -20,6 +20,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='297'
  THROW 60001,N'Cần áp dụng 297, 298 và 299 trước migration 300.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='300')
  THROW 60002,N'Migration 300 đã được ghi nhận; không chạy lại.',1;
+IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NOT NULL
+ THROW 60005,N'Migration 300 đã tạo một phần đối tượng; dừng để kiểm tra, không chạy lại mù.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMaterialEvent',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
@@ -375,6 +377,7 @@ BEGIN
     FETCH NEXT FROM r INTO @Line,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
+        SET @Life=NULL;
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
         IF @Life IS NULL
@@ -464,6 +467,7 @@ BEGIN
     FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
+        SET @Life=NULL;
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
         IF @Type IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'')
@@ -546,6 +550,7 @@ BEGIN
     FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
+        SET @Life=NULL;
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
         SET @Key=N''M300-SHIP-''+CONVERT(nvarchar(20),@Scan)+N''-''+CONVERT(nvarchar(20),@Hu);
@@ -678,6 +683,7 @@ BEGIN
     FETCH NEXT FROM c INTO @Receipt,@Hu,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
+        SET @Life=NULL;
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
         IF @Life IS NULL
@@ -729,6 +735,7 @@ BEGIN
     FETCH NEXT FROM c INTO @Line,@Hu,@Disposition,@Actor;
     WHILE @@FETCH_STATUS=0
     BEGIN
+        SET @Life=NULL;
         SELECT @Life=LifecycleState FROM MES.FVN_HandlingUnitLifecycle WITH(UPDLOCK,HOLDLOCK)
         WHERE HandlingUnitId=@Hu;
         SET @Key=N''M300-NG-DISP-''+CONVERT(nvarchar(20),@Line)+N''-''+@Disposition;
