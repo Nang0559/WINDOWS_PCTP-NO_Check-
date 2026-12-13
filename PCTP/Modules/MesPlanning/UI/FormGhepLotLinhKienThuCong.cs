@@ -4,6 +4,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Security;
+using PCTP.Shared.Labels;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -222,6 +223,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 6, 0, 6) };
             _btnSave = new SimpleButton { Text = "LƯU & IN TEM GHÉP", Width = 170, Height = 36 };
             var btnReprint = new SimpleButton { Text = "IN LẠI TEM GHÉP", Width = 140, Height = 36 };
+            var btnHistory = new SimpleButton { Text = "LỊCH SỬ TEM", Width = 110, Height = 36 };
             var btnVoid = new SimpleButton { Text = "HỦY TEM GHÉP", Width = 120, Height = 36 };
             var btnRemoveTem = new SimpleButton { Text = "XÓA TEM", Width = 90, Height = 36 };
             var btnRemoveLot = new SimpleButton { Text = "XÓA LOT", Width = 90, Height = 36 };
@@ -231,6 +233,10 @@ namespace PCTP.Modules.MesPlanning.UI
             btnVoid.Enabled = canConfirm;
             _btnSave.Click += (s, e) => SaveAndPrint();
             btnReprint.Click += (s, e) => ReprintCombine();
+            btnHistory.Click += (s, e) =>
+            {
+                using (var history = new FormHandlingUnitLabelHistory()) history.ShowDialog(this);
+            };
             btnVoid.Click += (s, e) => VoidCombine();
             btnRemoveTem.Click += (s, e) => RemoveFocusedTem();
             btnRemoveLot.Click += (s, e) => RemoveFocusedLine();
@@ -238,6 +244,7 @@ namespace PCTP.Modules.MesPlanning.UI
             actions.Controls.Add(btnExit);
             actions.Controls.Add(_btnSave);
             actions.Controls.Add(btnReprint);
+            actions.Controls.Add(btnHistory);
             actions.Controls.Add(btnVoid);
             actions.Controls.Add(btnRemoveTem);
             actions.Controls.Add(btnRemoveLot);
