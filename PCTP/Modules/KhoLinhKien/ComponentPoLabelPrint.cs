@@ -446,7 +446,7 @@ namespace PCTP.Modules.KhoLinhKien
                     return "PO " + poNo + ": đã ghi nhận bản in chưa hoàn tất; tem vẫn có thể được in lại.";
                 }
 
-                string printer = new System.Drawing.Printing.PrinterSettings().PrinterName;
+                string printer = HandlingUnitLabelService.GetDefaultPrinterName();
                 CompleteRequests(printIds, "PRINTED", printer, Environment.MachineName, null);
                 return "Đã ghi nhận " + labels.Rows.Count + " tem của PO " + poNo + " (" + (reprint ? "in lại" : "in lần đầu") + ") trong lịch sử HU dùng chung.";
             }
