@@ -33,6 +33,8 @@ FROM (VALUES
  (N'MES.FVN_ProductionOrderLabel',OBJECT_ID(N'MES.FVN_ProductionOrderLabel',N'U')),
  (N'MES.FVN_ProductionOrderLabelHistory',OBJECT_ID(N'MES.FVN_ProductionOrderLabelHistory',N'U')),
  (N'MES.FVN_ProductionOutputPallet',OBJECT_ID(N'MES.FVN_ProductionOutputPallet',N'U')),
+ (N'MES.FVN_ProductionOutputCarton',OBJECT_ID(N'MES.FVN_ProductionOutputCarton',N'U')),
+ (N'MES.FVN_ProductionOutputPalletVoucher',OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher',N'U')),
  (N'MES.FVN_ComponentLotCombine',OBJECT_ID(N'MES.FVN_ComponentLotCombine',N'U')),
  (N'MES.FVN_FgLotCombine',OBJECT_ID(N'MES.FVN_FgLotCombine',N'U'))
 ) x(ObjectName,ObjectId)
@@ -53,7 +55,11 @@ SELECT
     (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentPallet p
       WHERE LEN(p.QrPayload)>500) AS ComponentPalletQrOver500,
     (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOrderLabel p
-      WHERE LEN(p.QrPayload)>500) AS ProductionOrderQrOver500;
+      WHERE LEN(p.QrPayload)>500) AS ProductionOrderQrOver500,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPallet p
+      WHERE LEN(p.QrPayload)>500) AS FgOutputPalletQrOver500,
+    (SELECT COUNT_BIG(*) FROM MES.FVN_ProductionOutputPalletVoucher v
+      WHERE v.PackageStatus='PRINTED') AS LegacyPrintedOutputPackages;
 
 SELECT SubjectType,SubjectRows
 FROM
