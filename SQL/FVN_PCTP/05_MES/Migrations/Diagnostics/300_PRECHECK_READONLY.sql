@@ -79,3 +79,13 @@ SELECT N'300_PARTIAL_OBJECTS' AS CheckName,
               AND OBJECT_ID(N'MES.tr_FVN_HandlingUnit_LifecycleBaseline',N'TR') IS NULL
             THEN N'NONE' ELSE N'FOUND - inspect before applying' END AS Result;
 GO
+
+SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_PARAMETER' AS CheckName,
+       CASE WHEN EXISTS(SELECT 1 FROM sys.parameters
+                        WHERE object_id=OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm')
+                          AND name=N'@AllowPartial')
+            THEN N'PRESENT' ELSE N'MISSING' END AS Result;
+SELECT N'LEGACY_TEM_BACKFILL_API' AS CheckName,
+       CASE WHEN OBJECT_ID(N'MES.usp_FVN_ComponentLot_BackfillLegacyTemHandlingUnit',N'P') IS NOT NULL
+            THEN N'PRESENT' ELSE N'MISSING' END AS Result;
+GO
