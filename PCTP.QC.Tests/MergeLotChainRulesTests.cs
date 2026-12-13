@@ -71,11 +71,12 @@ public sealed class MergeLotChainRulesTests
     }
 
     [Fact]
-    public void RetiredStandaloneForm_IsOnlyAGuideToTheSessionFlow()
+    public void ManualCombineForm_GoesThroughMesDocumentAndNeverTheLegacyScanPath()
     {
         string form = Read("FormGhepLotThuCong.source.cs");
-        Assert.Contains("[Obsolete(", form, StringComparison.Ordinal);
-        foreach (string legacy in new[] { "SQLPROVIDER", "XoaVaInsertTmpLotGhep", "usp_FVN_Report_MergeLotLabel", "CreateReport(", "SqlRepository" })
+        Assert.Contains("FgManualCombineService.Run", form, StringComparison.Ordinal);
+        Assert.Contains("TachLotPrintService.CheckMergeSelection", form, StringComparison.Ordinal);
+        foreach (string legacy in new[] { "SQLPROVIDER", "XoaVaInsertTmpLotGhep", "STOCKTP", "SqlRepository" })
             Assert.DoesNotContain(legacy, form, StringComparison.Ordinal);
     }
 

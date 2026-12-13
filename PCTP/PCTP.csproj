@@ -512,6 +512,7 @@
       <DependentUpon>TONKHOTP.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\GiaoHangKhach\Services\FgManualCombineService.cs" />
     <Compile Include="Modules\GiaoHangKhach\SubForm\FormGhepLotThuCong.cs">
       <SubType>Form</SubType>
     </Compile>
