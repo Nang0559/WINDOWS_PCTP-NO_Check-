@@ -59,3 +59,10 @@ Các luồng legacy (bao gồm 226/233/290) phải bị chặn sau khi cổng Gi
 - HU chứa nhiều LOT: không nằm trong Giai đoạn 1 và không tự động mở ở Giai đoạn 3. Chỉ xem xét lại nếu có yêu cầu nghiệp vụ mới, thiết kế dữ liệu riêng, rà soát toàn bộ reader/writer và bộ kiểm thử tích hợp.
 - Màn hình điều hành tách/ghép thủ công cần sử dụng tồn HU/FIFO MES và chứng từ chuẩn; không khôi phục đường ghép legacy.
 - Hoàn tất chuyển đổi mọi reader/writer legacy và báo cáo trạng thái vật lý sang lifecycle là công việc tiếp theo, không phải lý do để nới invariant một LOT/HU.
+
+## Giai đoạn 4 – phần 1: tách tem linh kiện qua chứng từ HU chung
+
+- `HandlingUnitOperationService` (C#) là cổng duy nhất tới `usp_FVN_HandlingUnitOperation_Create/AddLine/CreateOutput/Post/Cancel`.
+- Màn "Tách tem linh kiện" (`FormTachTemLinhKien`) không còn gọi `usp_FVN_ComponentHU_SplitMulti` (233, bị khóa khi Giai đoạn 1 ACTIVE). Luồng: lập DRAFT (nguồn + N thùng mới, mỗi thùng có QR `FVN-HU:` mới và yêu cầu in ORIGINAL) → in tem mới → ghi sổ. Không in xong thì hủy DRAFT, thùng gốc giữ nguyên. Ghi sổ mới đưa tem gốc sang RETIRED.
+- Chỉ tách thùng `IN_STOCK`, tách toàn bộ số lượng thùng (tổng các phần = SL thùng). Thử lại cùng khóa idempotency không tạo thùng thứ hai và không in lại tem đã PRINTED.
+- `DraftMerge` đã có sẵn trong service (chỉ ghép thùng cùng mã hàng, cùng LOT theo quy tắc Giai đoạn 1) nhưng chưa nối vào màn hình; còn lại của Giai đoạn 4: xuất linh kiện (`FormXuatLinhKienSanXuat` tách/ghép khi xuất), tem ghép LOT linh kiện `FVNG|`, kiểm tra vòng đời ở giao hàng.

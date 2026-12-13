@@ -313,13 +313,12 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             string summary = string.Join("\r\n", todo.Select(r => Txt(r, "ContainerCode") + ": " +
                 string.Join(" + ", Parts(r).Select(x => x.ToString("#,##0.###", CultureInfo.CurrentCulture)))));
-            if (XtraMessageBox.Show(this, "Tách " + todo.Count + " thùng (thùng gốc giữ phần 1, mỗi phần còn lại thành tem mới):\r\n" + summary +
+            if (XtraMessageBox.Show(this, "Tách " + todo.Count + " thùng (mọi phần là tem MỚI; tem thùng gốc bị khóa sau khi in xong, không dùng lại QR gốc):\r\n" + summary +
                     "\r\n\r\nTồn kho và LOT không thay đổi. Tiếp tục?", "Xác nhận tách tem", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
             string reason = Convert.ToString(XtraInputBox.Show("Lý do tách tem", "Lý do lưu vào lịch sử tách / ghép thùng:", "Tách tem theo yêu cầu kho linh kiện"));
             if (string.IsNullOrWhiteSpace(reason)) return;
 
-            var printed = new List<string>();
             int ok = 0, failed = 0;
             UseWaitCursor = true;
             _btnSplit.Enabled = false;
@@ -329,15 +328,39 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     try
                     {
-                        DataTable result = _service.SplitHandlingUnitMulti(_site, Txt(row, "QrPayload"), Parts(row), reason.Trim(),
-                            Environment.UserName, Txt(row, "Key"));
-                        if (result == null || result.Rows.Count != Parts(row).Count)
-                            throw new InvalidOperationException("Kết quả tách không đủ " + Parts(row).Count + " tem.");
-                        List<string> qrs = result.Rows.Cast<DataRow>().OrderBy(r => Convert.ToInt32(r["Seq"])).Select(r => Txt(r, "QrPayload")).ToList();
+                        // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI (QR FVN-HU mới); thùng gốc chỉ bị
+                        // khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong (PRINTED).
+                        List<decimal> parts = Parts(row);
+                        string template = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
+                        HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
+                            _site, Txt(row, "QrPayload"), parts, reason.Trim(), Txt(row, "Key"), template,
+                            PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
+                        if (draft.Outputs.Count != parts.Count)
+                            throw new InvalidOperationException("Chứng từ tách không đủ " + parts.Count + " thùng mới.");
+                        List<string> qrs = draft.OutputQrs.ToList();
                         row["NewQrs"] = string.Join(";", qrs);
+
+                        // Thử lại cùng khóa: tem đã PRINTED ở lần trước không in lại; chỉ in các tem còn REQUESTED.
+                        List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
+                        bool printedOk = true;
+                        if (toPrint.Count > 0)
+                        {
+                            DataTable labels = _service.GetHandlingUnitLabels(_site, toPrint.Select(o => o.QrPayload).ToList());
+                            printedOk = labels != null && labels.Rows.Count == toPrint.Count &&
+                                ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
+                                    toPrint.Select(o => o.PendingPrintId.Value).ToList(), "Tem tách linh kiện");
+                        }
+                        if (!printedOk)
+                        {
+                            HandlingUnitOperationService.Cancel(draft.OperationId, "Tem mới chưa in xong; hủy chứng từ tách, thùng gốc giữ nguyên.");
+                            row["State"] = "ERR";
+                            row["Message"] = "Chưa in xong tem mới: đã hủy chứng từ, thùng gốc giữ nguyên.";
+                            failed++;
+                            continue;
+                        }
+                        HandlingUnitOperationService.Post(draft.OperationId);
                         row["State"] = "DONE";
-                        row["Message"] = "Đã tách " + qrs.Count + " tem.";
-                        printed.AddRange(qrs);
+                        row["Message"] = "Đã tách " + qrs.Count + " tem mới; tem gốc đã khóa.";
                         ok++;
                         Changed = true;
                     }
@@ -355,7 +378,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 _btnSplit.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
             }
             _lblStatus.Text = "Đã tách " + ok + "/" + todo.Count + " thùng" + (failed > 0 ? "; " + failed + " thùng lỗi (xem cột Trạng thái)." : ".");
-            if (printed.Count > 0) PrintSafe(printed, "Tem tách linh kiện");
         }
 
         private void ReprintSplit()

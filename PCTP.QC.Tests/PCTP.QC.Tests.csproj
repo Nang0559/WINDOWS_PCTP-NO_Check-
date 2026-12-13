@@ -58,6 +58,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/236_ROLLBACK.sql" Link="236_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ComponentDemandService.cs" Link="ComponentDemandService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/HandlingUnitOperationService.cs" Link="HandlingUnitOperationService.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormTachTemLinhKien.cs" Link="FormTachTemLinhKien.phase4.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionExecutionService.cs" Link="ProductionExecutionService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputDistribution.cs" Link="FormProductionOutputDistribution.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionOutputReceivingService.cs" Link="ProductionOutputReceivingService.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -593,6 +595,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/DataLifecycle_GateA_Checks.sql" Link="DataLifecycle_GateA_Checks.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/DataLifecycle_DependencyAudit.sql" Link="DataLifecycle_DependencyAudit.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/DataLifecycle_LedgerReconcile.sql" Link="DataLifecycle_LedgerReconcile.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/HandlingUnitContent_ReaderWriterInventory_READONLY.sql" Link="HandlingUnitContent_ReaderWriterInventory_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/PhieuRepository.cs" Link="PhieuRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/GiaoHangKhachFactory.cs" Link="GiaoHangKhachFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Services/QTChungService.cs" Link="QTChungService.source.cs" CopyToOutputDirectory="PreserveNewest" />

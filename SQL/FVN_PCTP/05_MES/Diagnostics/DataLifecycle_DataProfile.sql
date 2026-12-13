@@ -4,10 +4,12 @@
  or changes to application data.
  SQL Server 2016 / compatibility level 130.
  Run after DataLifecycle_SchemaAudit.sql. Capture ALL result sets.
+ Gợi ý sqlcmd: dùng -W (bỏ đệm khoảng trắng) để kết quả không quá rộng khi dán/gửi lại.
  Large-table scans are limited to the explicit candidate tables below; review during
  a low-traffic window if the database has grown materially since the last audit.
 */
 SET NOCOUNT ON;
+SET ANSI_WARNINGS OFF;   -- bỏ cảnh báo "Null value is eliminated by an aggregate" của MIN/MAX trên bảng rỗng
 SET DEADLOCK_PRIORITY LOW;
 SET LOCK_TIMEOUT 5000;
 
@@ -37,7 +39,7 @@ CREATE TABLE #Candidates
     SchemaName sysname NOT NULL,
     TableName sysname NOT NULL,
     DateColumn sysname NOT NULL,
-    DateMeaning nvarchar(200) NOT NULL,
+    DateMeaning nvarchar(80) NOT NULL,
     ProfileYear bit NOT NULL
 );
 
@@ -59,7 +61,14 @@ VALUES
 (N'dbo',N'FVN_InspectionLog',N'CheckedAt',N'Inspection time',1),
 (N'IFS',N'FVN_SyncStageRow',N'StagedAtUtc',N'IFS extraction/staging time',1),
 (N'IFS',N'FVN_SyncBatch',N'StartedAtUtc',N'IFS sync batch start time',1),
-(N'IFS',N'FVN_SyncBatch',N'CompletedAtUtc',N'IFS sync batch completion time',1);
+(N'IFS',N'FVN_SyncBatch',N'CompletedAtUtc',N'IFS sync batch completion time',1),
+(N'MES',N'FVN_MaterialLot',N'CreatedAtUtc',N'LOT identity creation time',1),
+(N'MES',N'FVN_ProductionLot',N'ProducedAtUtc',N'Production LOT recorded time',1),
+(N'MES',N'FVN_ProductionOperationExecution',N'CompletedAtUtc',N'Operation completion time',1),
+(N'MES',N'FVN_HandlingUnit',N'CreatedAtUtc',N'Handling unit (carton/pallet) creation time',1),
+(N'MES',N'FVN_HandlingUnitSplitMerge',N'CreatedAtUtc',N'Handling unit split/merge time',1),
+(N'MES',N'FVN_ProductionOutputPalletVoucher',N'CreatedAtUtc',N'Pallet voucher creation time',1),
+(N'MES',N'FVN_CustomerOrderPartRequest',N'CreatedAtUtc',N'Customer-order PART request creation time',1);
 
 IF OBJECT_ID(N'tempdb..#DateProfile', N'U') IS NOT NULL
     DROP TABLE #DateProfile;
@@ -69,7 +78,7 @@ CREATE TABLE #DateProfile
     SchemaName sysname,
     TableName sysname,
     DateColumn sysname,
-    DateMeaning nvarchar(200),
+    DateMeaning nvarchar(80),
     TotalRows bigint,
     NullDateRows bigint,
     MinDateUtc datetime2(7),
@@ -90,6 +99,37 @@ CREATE TABLE #YearProfile
     RowsInYear bigint
 );
 
+IF OBJECT_ID(N'tempdb..#AgeProfile', N'U') IS NOT NULL
+    DROP TABLE #AgeProfile;
+
+CREATE TABLE #AgeProfile
+(
+    SchemaName sysname,
+    TableName sysname,
+    DateColumn sysname,
+    TotalRows bigint,
+    Age0to7Days bigint,
+    Age8to30Days bigint,
+    Age31to90Days bigint,
+    Age91to365Days bigint,
+    AgeOver365Days bigint,
+    NullDateRows bigint,
+    FutureMoreThanOneDayRows bigint
+);
+
+IF OBJECT_ID(N'tempdb..#MonthProfile', N'U') IS NOT NULL
+    DROP TABLE #MonthProfile;
+
+CREATE TABLE #MonthProfile
+(
+    SchemaName sysname,
+    TableName sysname,
+    DateColumn sysname,
+    YearNumber int,
+    MonthNumber int,
+    RowsInMonth bigint
+);
+
 IF OBJECT_ID(N'tempdb..#MissingCandidates', N'U') IS NOT NULL
     DROP TABLE #MissingCandidates;
 
@@ -105,7 +145,7 @@ DECLARE
     @SchemaName sysname,
     @TableName sysname,
     @DateColumn sysname,
-    @DateMeaning nvarchar(200),
+    @DateMeaning nvarchar(80),
     @ObjectId int,
     @Sql nvarchar(max);
 
@@ -144,7 +184,7 @@ BEGIN
         FROM ' + QUOTENAME(@SchemaName) + N'.' + QUOTENAME(@TableName) + N';';
 
         EXEC sys.sp_executesql @Sql,
-          N'@pSchema sysname,@pTable sysname,@pColumn sysname,@pMeaning nvarchar(200),@pAsOf datetime2(7)',
+          N'@pSchema sysname,@pTable sysname,@pColumn sysname,@pMeaning nvarchar(80),@pAsOf datetime2(7)',
           @pSchema=@SchemaName,@pTable=@TableName,@pColumn=@DateColumn,@pMeaning=@DateMeaning,@pAsOf=@AsOfUtc;
 
         SET @Sql = N'
@@ -158,6 +198,38 @@ BEGIN
         EXEC sys.sp_executesql @Sql,
           N'@pSchema sysname,@pTable sysname,@pColumn sysname',
           @pSchema=@SchemaName,@pTable=@TableName,@pColumn=@DateColumn;
+
+        -- Age buckets relative to the profile time (rows are never changed).
+        SET @Sql = N'
+        INSERT #AgeProfile(SchemaName,TableName,DateColumn,TotalRows,Age0to7Days,Age8to30Days,
+                           Age31to90Days,Age91to365Days,AgeOver365Days,NullDateRows,FutureMoreThanOneDayRows)
+        SELECT @pSchema,@pTable,@pColumn,COUNT_BIG(*),
+               SUM(CASE WHEN D IS NOT NULL AND D<=DATEADD(day,1,@pAsOf) AND D>=DATEADD(day,-7,@pAsOf)   THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D<DATEADD(day,-7,@pAsOf)   AND D>=DATEADD(day,-30,@pAsOf)  THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D<DATEADD(day,-30,@pAsOf)  AND D>=DATEADD(day,-90,@pAsOf)  THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D<DATEADD(day,-90,@pAsOf)  AND D>=DATEADD(day,-365,@pAsOf) THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D<DATEADD(day,-365,@pAsOf) THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D IS NULL THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END),
+               SUM(CASE WHEN D>DATEADD(day,1,@pAsOf) THEN CONVERT(bigint,1) ELSE CONVERT(bigint,0) END)
+        FROM (SELECT TRY_CONVERT(datetime2(7),' + QUOTENAME(@DateColumn) + N') AS D
+              FROM ' + QUOTENAME(@SchemaName) + N'.' + QUOTENAME(@TableName) + N') AS x;';
+
+        EXEC sys.sp_executesql @Sql,
+          N'@pSchema sysname,@pTable sysname,@pColumn sysname,@pAsOf datetime2(7)',
+          @pSchema=@SchemaName,@pTable=@TableName,@pColumn=@DateColumn,@pAsOf=@AsOfUtc;
+
+        -- Month distribution of the last 24 months: a year bucket is meaningless while all data is in one year.
+        SET @Sql = N'
+        INSERT #MonthProfile(SchemaName,TableName,DateColumn,YearNumber,MonthNumber,RowsInMonth)
+        SELECT @pSchema,@pTable,@pColumn,DATEPART(year,' + QUOTENAME(@DateColumn) + N'),
+               DATEPART(month,' + QUOTENAME(@DateColumn) + N'),COUNT_BIG(*)
+        FROM ' + QUOTENAME(@SchemaName) + N'.' + QUOTENAME(@TableName) + N'
+        WHERE ' + QUOTENAME(@DateColumn) + N' >= DATEADD(month,-24,@pAsOf)
+        GROUP BY DATEPART(year,' + QUOTENAME(@DateColumn) + N'),DATEPART(month,' + QUOTENAME(@DateColumn) + N');';
+
+        EXEC sys.sp_executesql @Sql,
+          N'@pSchema sysname,@pTable sysname,@pColumn sysname,@pAsOf datetime2(7)',
+          @pSchema=@SchemaName,@pTable=@TableName,@pColumn=@DateColumn,@pAsOf=@AsOfUtc;
     END;
 
     FETCH NEXT FROM CandidateCursor INTO @SchemaName,@TableName,@DateColumn,@DateMeaning;
@@ -168,6 +240,10 @@ DEALLOCATE CandidateCursor;
 
 SELECT * FROM #DateProfile ORDER BY SchemaName,TableName,DateColumn;
 SELECT * FROM #YearProfile ORDER BY SchemaName,TableName,DateColumn,YearNumber;
+SELECT * FROM #AgeProfile WHERE TotalRows>0 ORDER BY SchemaName,TableName,DateColumn;
+SELECT * FROM #MonthProfile ORDER BY SchemaName,TableName,DateColumn,YearNumber,MonthNumber;
+-- Bảng/cột có 0 dòng (không có gì để đo): liệt kê một lần thay vì lặp ở từng result set.
+SELECT SchemaName,TableName,DateColumn FROM #AgeProfile WHERE TotalRows=0 ORDER BY SchemaName,TableName,DateColumn;
 SELECT * FROM #MissingCandidates ORDER BY SchemaName,TableName,DateColumn;
 
 -------------------------------------------------------------------------------

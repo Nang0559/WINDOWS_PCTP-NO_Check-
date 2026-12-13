@@ -21,6 +21,7 @@ public sealed class DataLifecyclePhase1DiagnosticsContractTests
     [Theory]
     [InlineData("DataLifecycle_DependencyAudit.sql")]
     [InlineData("DataLifecycle_LedgerReconcile.sql")]
+    [InlineData("HandlingUnitContent_ReaderWriterInventory_READONLY.sql")]
     public void DiagnosticsDoNotChangeSchemaOrBusinessData(string file)
     {
         string sql = StripComments(Read(file));
