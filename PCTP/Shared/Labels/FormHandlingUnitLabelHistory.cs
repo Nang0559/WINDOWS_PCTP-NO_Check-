@@ -19,6 +19,13 @@ namespace PCTP.Shared.Labels
         private readonly GridView _view = new GridView();
         private readonly LabelControl _status = new LabelControl();
 
+        public FormHandlingUnitLabelHistory(string initialQrPayload) : this()
+        {
+            _qr.Text = initialQrPayload ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(initialQrPayload))
+                Shown += (s, e) => Search();
+        }
+
         public FormHandlingUnitLabelHistory()
         {
             Text = "Lịch sử in / in lại tem";
