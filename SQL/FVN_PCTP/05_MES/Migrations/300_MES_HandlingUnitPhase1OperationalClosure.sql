@@ -117,11 +117,12 @@ AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @OperationId=NULL;
+    SET @OperationId=NULL;
     SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
     SET @OperationType=UPPER(NULLIF(LTRIM(RTRIM(@OperationType)),N''));
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
-    IF @SiteCode IS NULL OR @OperationType NOT IN('SPLIT','MERGE') OR @IdempotencyKey IS NULL OR @ActorCode IS NULL
+    IF @SiteCode IS NULL OR @OperationType IS NULL OR @OperationType NOT IN('SPLIT','MERGE') OR @IdempotencyKey IS NULL OR @ActorCode IS NULL
         THROW 60010,N'Site, SPLIT/MERGE, IdempotencyKey và ActorCode là bắt buộc.',1;
     IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
         THROW 60011,N'Site không tồn tại hoặc đã ngừng hoạt động.',1;
@@ -228,6 +229,7 @@ ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_CreateOutput
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @HandlingUnitId=NULL; SET @QrPayload=NULL;
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
     IF @OperationId<=0 OR @LineNo<=0 OR @MaterialLotId<=0 OR @Quantity<=0 OR @ActorCode IS NULL
         THROW 60030,N'Thông tin tạo HU đầu ra không hợp lệ.',1;
@@ -332,7 +334,7 @@ BEGIN
                     @IdempotencyKey=@Key,@ActorCode=@ActorCode,@OperationId=@OperationId,
                     @SourceDocumentType=N'HU_OPERATION_CANCEL',@SourceDocumentId=@OperationId;
             END
-            ELSE IF @Life<>'VOID'
+            ELSE IF ISNULL(@Life,'')<>'VOID'
                 THROW 60043,N'HU đầu ra của chứng từ DRAFT đã rời trạng thái CREATED; không thể hủy an toàn.',1;
             FETCH NEXT FROM c INTO @Hu,@Life;
         END;
