@@ -35,6 +35,8 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                 command.Parameters.Add("@TargetSlotId", SqlDbType.Int).Value = request.TargetSlotId;
                 command.Parameters.Add("@ReceivedBy", SqlDbType.NVarChar, 100).Value = request.ReceivedBy;
                 command.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = request.IdempotencyKey;
+                command.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = string.IsNullOrWhiteSpace(request.LabelTemplateCode) ? (object)DBNull.Value : request.LabelTemplateCode.Trim();
+                command.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(request.LabelTemplateVersion) ? (object)DBNull.Value : request.LabelTemplateVersion.Trim();
 
                 connection.Open();
                 ComponentReceiptResult result;
@@ -55,17 +57,17 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
 
                 /* The MES receipt procedure creates/synchronizes the HU before it commits. */
                 using (var huCommand = new SqlCommand(
-                    "SELECT TOP (1) h.HandlingUnitId,h.QrPayload,l.LifecycleState FROM MES.FVN_HandlingUnit h LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId WHERE h.SiteCode=@SiteCode AND h.QrPayload=@QrPayload",
+                    "SELECT r.ReceivedHandlingUnitId,r.ReceivedLabelPrintId,h.QrPayload,l.LifecycleState FROM MES.FVN_ComponentReceiptLine r JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=r.ReceivedHandlingUnitId LEFT JOIN MES.FVN_HandlingUnitLifecycle l ON l.HandlingUnitId=h.HandlingUnitId WHERE r.ComponentReceiptLineId=@ComponentReceiptLineId",
                     connection))
                 {
                     huCommand.CommandTimeout = 30;
-                    huCommand.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = request.SiteCode;
-                    huCommand.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120).Value = request.QrPayload;
+                    huCommand.Parameters.Add("@ComponentReceiptLineId", SqlDbType.BigInt).Value = result.ComponentReceiptLineId;
                     using (var huReader = huCommand.ExecuteReader(CommandBehavior.SingleRow))
                     {
                         if (!huReader.Read())
                             throw new InvalidOperationException("Phiếu đã nhận nhưng không tìm thấy HU tương ứng với QR tem linh kiện.");
-                        result.ReceivedHandlingUnitId = Convert.ToInt64(huReader["HandlingUnitId"]);
+                        result.ReceivedHandlingUnitId = Convert.ToInt64(huReader["ReceivedHandlingUnitId"]);
+                        result.ReceivedLabelPrintId = huReader["ReceivedLabelPrintId"] == DBNull.Value ? (long?)null : Convert.ToInt64(huReader["ReceivedLabelPrintId"]);
                         result.ReceivedHandlingUnitQr = Convert.ToString(huReader["QrPayload"]);
                         result.ReceivedHandlingUnitLifecycleState = Convert.ToString(huReader["LifecycleState"]);
                         if (!string.Equals(result.ReceivedHandlingUnitLifecycleState, "IN_STOCK", StringComparison.OrdinalIgnoreCase))
