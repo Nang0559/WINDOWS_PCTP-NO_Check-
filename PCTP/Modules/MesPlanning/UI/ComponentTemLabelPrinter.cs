@@ -28,6 +28,58 @@ namespace PCTP.Modules.MesPlanning.UI
             return PrintHandlingUnitLabels(owner, labels, title);
         }
 
+        /// <summary>
+        /// In một yêu cầu ORIGINAL đã được tạo cùng giao dịch receipt; không tạo request thứ hai.
+        /// Dùng cho HU mới sinh ra khi nhận linh kiện một phần.
+        /// </summary>
+        public static bool PrintPendingCartons(IWin32Window owner, DataTable labels, IList<long> printIds, string title)
+        {
+            if (labels == null || labels.Rows.Count == 0 || printIds == null || printIds.Count != labels.Rows.Count)
+                throw new ArgumentException("Danh sách tem và LabelPrintId không khớp.");
+            if (!labels.Columns.Contains("QrPayload"))
+                throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
+
+            for (int i = 0; i < labels.Rows.Count; i++)
+            {
+                string qr = Txt(labels.Rows[i], "QrPayload");
+                if (qr.Length == 0) throw new InvalidOperationException("Tem thùng linh kiện thiếu QR.");
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                DataRow pending = history.Rows.Cast<DataRow>().FirstOrDefault(row =>
+                    history.Columns.Contains("LabelPrintId") &&
+                    Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture) == printIds[i]);
+                if (pending == null ||
+                    !string.Equals(Txt(pending, "PrintStatus"), "REQUESTED", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Txt(pending, "PrintPurpose"), "ORIGINAL", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Txt(pending, "QrPayloadSnapshot"), qr, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Yêu cầu in ORIGINAL không còn ở trạng thái REQUESTED hoặc không khớp QR " + qr + ".");
+            }
+
+            try
+            {
+                bool sent = Print(owner, labels, title);
+                if (!sent)
+                {
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+
+                bool confirmed = XtraMessageBox.Show(owner,
+                    "Máy in đã in đủ " + labels.Rows.Count + " tem thùng linh kiện và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                return confirmed;
+            }
+            catch (Exception ex)
+            {
+                try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* pending rows remain visible for reconciliation */ }
+                throw new InvalidOperationException("Không hoàn tất in tem HU nhận linh kiện: " + ex.Message, ex);
+            }
+        }
+
         private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title)
         {
             if (!labels.Columns.Contains("QrPayload"))
