@@ -39,18 +39,19 @@
   - `MES.usp_FVN_HandlingUnitOperation_CreateOutput`
   - `MES.usp_FVN_HandlingUnitOperation_Cancel`
 - `CreateOutput` phát hành QR `FVN-HU:` và yêu cầu `LabelTemplateCode` + `LabelTemplateVersion`; đồng thời tạo yêu cầu in `ORIGINAL`.
-- Cập nhật helper nhận tem linh kiện để ghi lifecycle sau khi content được đồng bộ.
-- `ComponentReceivingRepository` trả thêm `ReceivedHandlingUnitId` và `ReceivedHandlingUnitQr` sau khi ghi nhận phiếu nhận.
+- Hoàn thiện receipt split: khi nhận một phần, HU nguồn giữ QR tem nhà cung cấp và số lượng chưa nhận ở AWAITING_RECEIPT; lượng đã nhận được cấp HU/QR FVN-HU mới, vào IN_STOCK.
+- Mỗi ComponentReceiptLine được gắn ReceivedHandlingUnitId và audit append-only; receipt một phần tạo yêu cầu in COMPONENT_CARTON ORIGINAL.
+- ComponentReceivingRepository trả ReceivedHandlingUnitId, QR, lifecycle và ReceivedLabelPrintId; ComponentReceivingService lấy version từ LabelLayoutStore.
 - Gắn lifecycle với nhận linh kiện, nhận FG, issue/replacement issue, consume, NG return, disposition và delivery.
 - Bổ sung `vw_FVN_HandlingUnitInventoryReconciliation` theo `SiteCode + PartNo + MaterialLotId`.
 - Bổ sung `vw_FVN_HandlingUnitPhase1Readiness` và `usp_FVN_HandlingUnit_Phase1Activate`.
-- Activation gate kiểm tra lifecycle chưa phân loại, chứng từ DRAFT, yêu cầu in đang chờ, chứng từ cũ OPEN, receipt không ánh xạ HU, receipt FG lệch số lượng, WIP/NG một phần, delivery chưa SHIPPED và receipt linh kiện nhiều đợt.
+- Activation gate kiểm tra lifecycle chưa phân loại, chứng từ DRAFT, yêu cầu in đang chờ/thất bại, chứng từ cũ OPEN, receipt thiếu mapping/audit HU, HU nguồn chờ nhận không khớp số lượng còn lại, receipt một phần chưa in tem, receipt FG lệch số lượng, WIP/NG một phần và delivery chưa SHIPPED.
 
 ## Giới hạn còn phải hoàn thiện trước khi tuyên bố Giai đoạn 1 hoàn tất
 
-**Luồng nhận linh kiện một phần chưa có API split receipt-HU hoàn chỉnh.** Migration 300 hiện chặn receipt một phần mới (`60051`) và chặn activation nếu còn LOT nhận nhiều đợt hoặc nhận một phần (`60088`). Đây là chốt an toàn, không phải giải pháp nghiệp vụ cuối cùng. Cần hoàn thiện luồng tạo HU/QR riêng cho lượng đã nhận, giữ HU nguồn cho phần chưa nhận, gắn từng `ComponentReceiptLine` với HU nhận thực tế và đưa yêu cầu in tem mới vào workflow.
+**Dữ liệu lịch sử nhận nhiều đợt cần đối soát.** Migration 300 chỉ tự ánh xạ các receipt lịch sử có đúng một dòng, đã nhận đủ và số lượng HU khớp chính xác. Các receipt lịch sử nhiều dòng/nhận một phần không được tự ghép vào cùng một HU; chúng vẫn hiện trong postcheck và chặn activation cho đến khi được tách, gắn mapping và audit bằng quy trình có kiểm soát.
 
-Ngoài ra, các form WinForms cần được nối với API Create/AddLine/CreateOutput/Cancel và luồng in tem; contract tests chưa thay thế được kiểm thử end-to-end trên SQL Server 2016.
+Luồng mới đã hỗ trợ receipt một phần: HU nguồn giữ QR tem gốc và phần chưa nhận; mỗi lượng nhận tạo HU/QR riêng và yêu cầu in tem ORIGINAL. Ứng dụng phải hoàn tất in thành công (PrintStatus=PRINTED) trước khi activation. Các form WinForms vẫn cần nối thao tác in/hoàn tất yêu cầu in và end-to-end test trên SQL Server 2016; contract tests không thay thế kiểm thử tại nhà máy.
 
 ## Trình tự triển khai và kiểm tra
 
@@ -63,8 +64,9 @@ Ngoài ra, các form WinForms cần được nối với API Create/AddLine/Crea
 7. Chạy `300_PRECHECK_READONLY.sql`; rà soát các receipt thiếu HU, receipt nhiều đợt, FG receipt lệch số lượng, WIP/NG một phần và delivery chưa SHIPPED.
 8. Chỉ sau khi precheck đạt yêu cầu mới chạy migration 300.
 9. Chạy `300_POSTCHECK_READONLY.sql`; xử lý mọi dòng sai lệch.
-10. Sau khi migration 300 đã mở rộng `vw_FVN_HandlingUnitLegacyEvidence`, chạy `MES.usp_FVN_HandlingUnit_ReclassifyLegacy` với `@ApplyCertain=1`; các dòng `NEEDS_REVIEW` phải được đối soát thủ công.
-11. Chỉ gọi `MES.usp_FVN_HandlingUnit_Phase1Activate` khi readiness view không còn blocker và luồng receipt-split đã hoàn tất.
+10. Kiểm tra mapping/audit receipt, HU nguồn AWAITING_RECEIPT và yêu cầu in tem partial; mọi dòng lịch sử nhiều đợt chưa được ánh xạ phải xử lý thủ công.
+11. Sau khi migration 300 đã mở rộng vw_FVN_HandlingUnitLegacyEvidence, chạy MES.usp_FVN_HandlingUnit_ReclassifyLegacy với @ApplyCertain=1; các dòng NEEDS_REVIEW phải được đối soát thủ công.
+12. Chỉ gọi MES.usp_FVN_HandlingUnit_Phase1Activate khi readiness view không còn blocker và mọi tem partial đã in thành công.
 
 Ví dụ chạy phân loại tự động sau khi đã xem `300_POSTCHECK_READONLY.sql`:
 
