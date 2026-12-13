@@ -196,9 +196,9 @@ Migration 296 extends the existing `MES.FVN_HandlingUnitLabelPrint` table rather
 - `PRODUCTION_ORDER_LABEL`: existing `LabelNo:PartNo:Date:Qty` carton/pallet identity.
 - `FG_OUTPUT_PALLET`: existing output pallet QR.
 - `COMPONENT_LOT_COMBINE`: existing `FVNG|...` operation label.
-- `FG_LOT_COMBINE`: existing printed GHEPLOT QR, stored as immutable `PrintQrPayload` alias on the combine record. The separate `FVNF|...` document QR is not substituted for the printed label QR.
+- `FG_LOT_COMBINE`: existing printed GHEPLOT QR, stored as immutable `PrintQrPayload` alias on the combine record. A persisted SHA-256 key prevents the same print QR from being assigned to two combine documents. The separate `FVNF|...` document QR is not substituted for the printed label QR.
 
-All subjects use the same request → report print → completion → history API. Requests are serialized by subject, idempotent, and block duplicate ORIGINAL prints or a second request while one is still REQUESTED. Reprints require a reason and previous-label disposition, and reference the same source identity/QR.
+All subjects use the same request → report print → completion → history API. Requests are serialized by subject, idempotent, and block duplicate ORIGINAL prints or a second request while one is still REQUESTED. Reprints require a reason and previous-label disposition, require a link to the prior successful print, and reference the same source identity/QR. `LEGACY_UNKNOWN` is accepted only when the replaced print row has legacy provenance.
 
 ### Actual print paths now connected
 
@@ -211,7 +211,7 @@ All subjects use the same request → report print → completion → history AP
 
 ### Legacy audit import
 
-Migration 296 copies existing component LOT, component pallet and ProductionOrderLabel print history into the shared journal and retains the original tables unchanged. It also imports FG output pallet/carton print state where the old voucher says `PackageStatus='PRINTED'`. That old workflow did not store per-label printer events; those imported rows use `LEGACY-UNKNOWN` template versions and `LegacySourceType` to identify their provenance. For output packages, `CreatedAtUtc` is only an approximate historical timestamp, not a proven physical print time.
+Migration 296 copies existing component LOT, component pallet and ProductionOrderLabel print history into the shared journal and retains the original tables unchanged. It also imports FG output pallet/carton print state where the old voucher says `PackageStatus='PRINTED'`. That old workflow did not store per-label printer events; those imported rows use `LEGACY-UNKNOWN` template versions and `LegacySourceType` to identify their provenance. For output packages, `CreatedAtUtc` is only an approximate historical timestamp, not a proven physical print time. It imports issued component LOT-combine identities and FG LOT-combine print counts when a prior confirmed print timestamp exists. A non-issued component combine with no retained print history requires operator attestation before the first shared-journal reprint; the system does not invent an old print event.
 
 Component LOT print history that has no HU is handled conservatively. Migration 296 may register an identity-only HU shell for a valid-QR, non-cancelled lot with zero received quantity; it creates no HU content, MaterialLot link or inventory transaction. If a received/cancelled lot or malformed QR has no HU, migration 296 stops and requires separate data reconciliation. The precheck lists every such row before deployment.
 
@@ -227,6 +227,7 @@ Read-only scripts:
 - `05_MES/Migrations/Diagnostics/294_PRECHECK_READONLY.sql`
 - `05_MES/Migrations/Diagnostics/295_PRECHECK_READONLY.sql`
 - `05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql`
+- `05_MES/Migrations/Diagnostics/296_POSTCHECK_READONLY.sql`
 
 Migration 296 intentionally has no destructive rollback: it imports legacy audit events into the shared journal and is designed for forward repair. Original history tables remain intact.
 
