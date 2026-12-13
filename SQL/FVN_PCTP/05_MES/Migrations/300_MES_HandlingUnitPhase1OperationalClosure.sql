@@ -397,7 +397,7 @@ BEGIN
         WHERE i.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'')
         GROUP BY i.HandlingUnitId,c.PackedQty
         HAVING (SELECT SUM(e.Quantity) FROM MES.FVN_HandlingUnitMaterialEvent e
-                WHERE e.HandlingUnitId=i.HandlingUnitId AND e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP''))<>c.PackedQty
+                WHERE e.HandlingUnitId=i.HandlingUnitId AND e.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''OPENING_WIP''))<>c.PackedQty
     )
         THROW 60060,N''Giai đoạn 1: phải tách HU trước; chỉ được xuất toàn bộ số lượng còn lại của HU sang WIP.'',1;
     IF EXISTS
