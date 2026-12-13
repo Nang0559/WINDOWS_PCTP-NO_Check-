@@ -72,6 +72,10 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("60082", sql, StringComparison.Ordinal); // unclassified HU blocks cutover
         Assert.Contains("60086", sql, StringComparison.Ordinal); // legacy open transforms block cutover
         Assert.Contains("60088", sql, StringComparison.Ordinal); // partial component receipts block cutover
+        Assert.Contains("60091", sql, StringComparison.Ordinal); // receipt without HU blocks cutover
+        Assert.Contains("60092", sql, StringComparison.Ordinal); // FG quantity mismatch blocks cutover
+        Assert.Contains("60093", sql, StringComparison.Ordinal); // partial WIP/NG history blocks cutover
+        Assert.Contains("60094", sql, StringComparison.Ordinal); // delivery lifecycle mismatch blocks cutover
     }
 
     [Fact]
