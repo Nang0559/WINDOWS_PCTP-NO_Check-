@@ -196,6 +196,69 @@ BEGIN
 END;
 GO
 
+IF OBJECT_ID(N'MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_LabelPrint_RegisterLegacyComponentCombine
+    @ComponentLotCombineId bigint,
+    @QrPayload nvarchar(500),
+    @LabelTemplateCode nvarchar(80),
+    @ActorCode nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
+    SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
+    SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+    IF @ComponentLotCombineId IS NULL OR @ComponentLotCombineId<=0 OR @QrPayload IS NULL
+       OR @LabelTemplateCode IS NULL OR @ActorCode IS NULL
+        THROW 59653,N'Thiếu định danh tem ghép, QR, mẫu tem hoặc người xác nhận.',1;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        DECLARE @Lock int,@CreatedAt datetime2(3);
+        EXEC @Lock=sys.sp_getapplock
+            @Resource=N'FVN_LABEL_PRINT:COMPONENT_LOT_COMBINE:'+CONVERT(nvarchar(30),@ComponentLotCombineId),
+            @LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+        IF @Lock<0 THROW 59654,N'Không khóa được định danh tem ghép để nhập lịch sử cũ.',1;
+        SELECT @CreatedAt=CreatedAtUtc
+        FROM MES.FVN_ComponentLotCombine WITH(UPDLOCK,HOLDLOCK)
+        WHERE ComponentLotCombineId=@ComponentLotCombineId AND QrPayload=@QrPayload AND Status<>'VOID';
+        IF @@ROWCOUNT=0 THROW 59655,N'QR không khớp tem ghép linh kiện đang còn hiệu lực.',1;
+        IF NOT EXISTS
+        (
+            SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+            WHERE LabelSubjectType='COMPONENT_LOT_COMBINE' AND LabelSubjectId=@ComponentLotCombineId
+        )
+        BEGIN
+            INSERT MES.FVN_HandlingUnitLabelPrint
+            (
+                HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+                PreviousLabelDisposition,QrPayloadSnapshot,LabelTemplateCode,LabelTemplateVersion,
+                CopyCount,PrintStatus,RequestedBy,RequestedAtUtc,PrintedAtUtc,IdempotencyKey,
+                LegacySourceType,LegacySourceId
+            )
+            VALUES
+            (
+                NULL,'COMPONENT_LOT_COMBINE',@ComponentLotCombineId,'ORIGINAL',NULL,
+                N'Operator attested that an earlier physical label existed; exact print timestamp unavailable.',
+                NULL,@QrPayload,@LabelTemplateCode,N'LEGACY-UNKNOWN',1,'PRINTED',
+                @ActorCode,@CreatedAt,@CreatedAt,
+                N'M296-OPERATOR-COMP-COMBINE-'+CONVERT(nvarchar(30),@ComponentLotCombineId),
+                'OPERATOR_ATTESTED_COMPONENT_COMBINE',@ComponentLotCombineId
+            );
+        END;
+        COMMIT TRANSACTION;
+        SELECT * FROM MES.FVN_HandlingUnitLabelPrint
+        WHERE LabelSubjectType='COMPONENT_LOT_COMBINE' AND LabelSubjectId=@ComponentLotCombineId
+        ORDER BY RequestedAtUtc DESC,LabelPrintId DESC;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+
 /* Replace the HU-only trigger with subject-aware QR and replacement validation. */
 IF OBJECT_ID(N'MES.tr_FVN_HULabelPrint_QrSnapshot',N'TR') IS NOT NULL
     DROP TRIGGER MES.tr_FVN_HULabelPrint_QrSnapshot;
