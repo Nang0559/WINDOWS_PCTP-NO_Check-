@@ -79,7 +79,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("LEGACY_HU_TRANSFORM_MODE", sql, StringComparison.Ordinal);
         Assert.Contains("60082", sql, StringComparison.Ordinal); // unclassified HU blocks cutover
         Assert.Contains("60086", sql, StringComparison.Ordinal); // legacy open transforms block cutover
-        Assert.Contains("60088", sql, StringComparison.Ordinal); // partial component receipts block cutover
+        Assert.Contains("60088", sql, StringComparison.Ordinal); // pending receipt source HU mismatch blocks cutover
         Assert.Contains("60091", sql, StringComparison.Ordinal); // receipt without HU mapping/audit blocks cutover
         Assert.Contains("60096", sql, StringComparison.Ordinal); // partial receipt label must be printed
         Assert.Contains("60092", sql, StringComparison.Ordinal); // FG quantity mismatch blocks cutover
@@ -99,6 +99,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("@LabelTemplateCode", repository, StringComparison.Ordinal);
         Assert.Contains("result.ReceivedHandlingUnitId", service, StringComparison.Ordinal);
         Assert.Contains("result.ReceivedHandlingUnitQr", service, StringComparison.Ordinal);
+        Assert.Contains("result.ReceivedHandlingUnitLifecycleState", service, StringComparison.Ordinal);
         Assert.Contains("LabelLayoutStore.GetVersion", service, StringComparison.Ordinal);
     }
 
