@@ -1,4 +1,4 @@
-/* Rollback 297: only before multi-LOT HUs, RETIRED HUs or HU operations exist. */
+/* Rollback 297: only before RETIRED HUs or HU operations exist. The one-LOT-per-HU constraint is preserved. */
 SET NOCOUNT ON; SET XACT_ABORT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 59780,N'Chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='297') THROW 59781,N'Migration 297 chưa được ghi nhận.',1;
