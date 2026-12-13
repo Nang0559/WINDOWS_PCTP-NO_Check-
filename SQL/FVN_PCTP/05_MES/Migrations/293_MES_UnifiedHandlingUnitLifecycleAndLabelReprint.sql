@@ -175,6 +175,7 @@ BEGIN TRY
         HandlingUnitId bigint NOT NULL,
         PrintPurpose varchar(8) NOT NULL,
         ReprintReason varchar(20) NULL,
+        PreviousLabelDisposition varchar(16) NULL,
         ReplacesLabelPrintId bigint NULL,
         QrPayloadSnapshot nvarchar(120) NOT NULL,
         LabelTemplateCode nvarchar(80) NOT NULL,
@@ -200,9 +201,10 @@ BEGIN TRY
             REFERENCES MES.FVN_HandlingUnitLabelPrint(LabelPrintId),
         CONSTRAINT CK_FVN_HULabelPrint_Purpose CHECK(PrintPurpose IN('ORIGINAL','REPRINT')),
         CONSTRAINT CK_FVN_HULabelPrint_Reason CHECK
-            ((PrintPurpose='ORIGINAL' AND ReprintReason IS NULL)
+            ((PrintPurpose='ORIGINAL' AND ReprintReason IS NULL AND PreviousLabelDisposition IS NULL)
              OR (PrintPurpose='REPRINT' AND ReprintReason IN
-                 ('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER'))),
+                 ('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
+              AND PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT'))),
         CONSTRAINT CK_FVN_HULabelPrint_Status CHECK(PrintStatus IN
             ('REQUESTED','PRINTED','FAILED','CANCELLED')),
         CONSTRAINT CK_FVN_HULabelPrint_Copies CHECK(CopyCount>0),
