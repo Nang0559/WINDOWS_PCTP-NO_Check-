@@ -64,6 +64,12 @@ IF EXISTS
     THROW 59613,N'Còn lịch sử tem LOT linh kiện đã nhận/hủy hoặc QR không hợp lệ nhưng chưa có HU; cần đối soát trước khi import.',1;
 IF EXISTS
 (
+    SELECT 1 FROM MES.FVN_FgLotCombine
+    WHERE PrintCount>0 AND PrintedAtUtc IS NULL
+)
+    THROW 59616,N'Có chứng từ ghép FG báo đã in nhưng thiếu thời điểm in cũ; cần đối soát trước khi nhập lịch sử.',1;
+IF EXISTS
+(
     SELECT 1 FROM MES.FVN_ProductionOutputPallet p
     JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
     WHERE v.PackageStatus='PRINTED' AND (p.QrPayload IS NULL OR LEN(p.QrPayload)>500)
