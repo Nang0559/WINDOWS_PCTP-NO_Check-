@@ -22,7 +22,8 @@ BEGIN
     RETURN;
 END;
 
-IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitPhase1Control WHERE PhaseStatus='ACTIVE')
+IF OBJECT_ID(N'MES.FVN_HandlingUnitPhase1Control',N'U') IS NOT NULL
+   AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitPhase1Control WHERE PhaseStatus='ACTIVE')
     THROW 60101,N'ROLLBACK BLOCKED: Phase 1 đã ACTIVE. Chỉ được tiến về phía trước.',1;
 
 THROW 60102,N'ROLLBACK BLOCKED: migration 300 đã ghi đè các procedure hiện hữu nhưng không lưu snapshot định nghĩa trước migration. Rollback cũ không phục hồi Delivery_Confirm và có thể tạo database trộn phiên bản. Restore backup đã xác minh hoặc thực hiện forward-fix có kiểm soát.',1;
