@@ -30,6 +30,7 @@ public sealed class HandlingUnitPhase1OperationalClosureTests
         Assert.Contains("usp_FVN_HandlingUnit_LabelPrintComplete", sql, StringComparison.Ordinal);
         Assert.Contains("FVN_ComponentReceiptHandlingUnitAllocation", sql, StringComparison.Ordinal);
         Assert.Contains("60065", sql, StringComparison.Ordinal); // partial receipt requires a label template
+        Assert.Contains("60069", sql, StringComparison.Ordinal); // receipt HU allocation helper is single-use
     }
 
     [Fact]
