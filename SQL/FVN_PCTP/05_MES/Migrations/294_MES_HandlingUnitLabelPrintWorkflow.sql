@@ -77,8 +77,9 @@ BEGIN
         WHERE p.LabelPrintId=@ReplacesLabelPrintId
           AND p.HandlingUnitId=@HandlingUnitId
           AND p.QrPayloadSnapshot=@QrPayload
+          AND p.PrintStatus='PRINTED'
     )
-        THROW 59410,N'Tem được thay thế không thuộc cùng HU/QR.',1;
+        THROW 59410,N'Tem được thay thế không phải tem đã in thành công của cùng HU/QR.',1;
 
     BEGIN TRY
         BEGIN TRANSACTION;
