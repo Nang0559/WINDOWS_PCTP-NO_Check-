@@ -159,6 +159,11 @@ BEGIN
         )
             THROW 59926,N'Tất cả HU trong chứng từ phải thuộc cùng Site của chứng từ.',1;
 
+        IF (SELECT COUNT(DISTINCT PartNo)
+            FROM MES.FVN_HandlingUnitOperationLine
+            WHERE OperationId=@OperationId)<>1
+            THROW 59931,N'SPLIT/MERGE chỉ được thực hiện giữa các HU cùng một PartNo.',1;
+
         IF EXISTS
         (
             SELECT 1
