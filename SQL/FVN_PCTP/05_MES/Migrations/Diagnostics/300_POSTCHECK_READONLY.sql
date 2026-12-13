@@ -19,6 +19,20 @@ SELECT N'DELIVERY_CONFIRM_ALLOW_PARTIAL_WIRING' AS CheckName,
        CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_Confirm',N'P')) LIKE N'%@AllowPartial=@AllowPartial%'
             THEN N'OK' ELSE N'FAIL - @AllowPartial is not forwarded to preflight' END AS Result;
 
+SELECT N'RECEIPT_HELPER_CALLER_WIRING' AS CheckName,
+       CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentReceipt_Post',N'P')) LIKE N'%@ReceiptLineId=@ReceiptLineId%'
+            THEN N'OK' ELSE N'FAIL - receipt line identity is not forwarded to HU helper' END AS Result;
+
+SELECT N'RECEIPT_HELPER_CALLERS' AS CheckName,
+       OBJECT_SCHEMA_NAME(m.object_id)+N'.'+OBJECT_NAME(m.object_id) AS CallerName,
+       CASE WHEN m.definition LIKE N'%@ReceiptLineId%' THEN N'RECEIPT_LINE_ARGUMENT_PRESENT'
+            ELSE N'MISSING_RECEIPT_LINE_ARGUMENT' END AS ContractStatus
+FROM sys.sql_modules m
+JOIN sys.objects o ON o.object_id=m.object_id
+WHERE m.definition LIKE N'%usp_FVN_ComponentLot_SyncTemHandlingUnit%'
+  AND m.object_id<>OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit')
+ORDER BY CallerName;
+
 SELECT N'OBJECTS' AS CheckName,v.ObjectName,v.ObjectType,
        CASE WHEN OBJECT_ID(v.ObjectName,v.ObjectType) IS NULL THEN N'MISSING' ELSE N'OK' END AS Result
 FROM (VALUES
