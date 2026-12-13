@@ -16,7 +16,7 @@ DECLARE @ComponentLotId bigint,@Site nvarchar(30),@Qr nvarchar(500),@Part nvarch
 SELECT TOP(1) @ComponentLotId=c.ComponentLotId,@Site=c.SiteCode,@Qr=c.QrPayload,
        @Part=c.PartNo,@MaterialLotId=c.MaterialLotId,@Qty=c.ReceivedQty
 FROM MES.FVN_ComponentLot c
-WHERE c.ReceivedQty>0 AND c.Status<>'CANCELLED'
+WHERE c.ReceivedQty>0 AND c.Status IN('RECEIVED','PARTIALLY_RECEIVED')
   AND c.MaterialLotId IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload=c.QrPayload)
   AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il WHERE il.MaterialLotId=c.MaterialLotId)
