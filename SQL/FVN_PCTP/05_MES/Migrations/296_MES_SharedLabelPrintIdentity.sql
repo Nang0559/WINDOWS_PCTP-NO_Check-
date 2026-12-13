@@ -102,26 +102,54 @@ IF OBJECT_ID(N'MES.usp_FVN_FgLotCombine_SetPrintQr',N'P') IS NULL
 GO
 ALTER PROCEDURE MES.usp_FVN_FgLotCombine_SetPrintQr
     @FgLotCombineId bigint,
-    @QrPayload nvarchar(500)
+    @QrPayload nvarchar(500),
+    @LabelTemplateCode nvarchar(80)
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     SET @QrPayload=NULLIF(LTRIM(RTRIM(@QrPayload)),N'');
-    IF @FgLotCombineId IS NULL OR @FgLotCombineId<=0 OR @QrPayload IS NULL
-        THROW 59650,N'Thiếu mã chứng từ ghép FG hoặc QR tem hiện tại.',1;
+    SET @LabelTemplateCode=NULLIF(LTRIM(RTRIM(@LabelTemplateCode)),N'');
+    IF @FgLotCombineId IS NULL OR @FgLotCombineId<=0 OR @QrPayload IS NULL OR @LabelTemplateCode IS NULL
+        THROW 59650,N'Thiếu mã chứng từ ghép FG, QR tem hiện tại hoặc mã mẫu tem.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @Existing nvarchar(500);
-        SELECT @Existing=PrintQrPayload
+        DECLARE @Existing nvarchar(500),@PrintedAt datetime2(3),@PrintedBy nvarchar(128),@PrintCount int;
+        SELECT @Existing=PrintQrPayload,@PrintedAt=PrintedAtUtc,@PrintedBy=PrintedBy,@PrintCount=PrintCount
         FROM MES.FVN_FgLotCombine WITH(UPDLOCK,HOLDLOCK)
         WHERE FgLotCombineId=@FgLotCombineId AND Status<>'VOID';
-        IF @@ROWCOUNT=0 THROW 59651,N'Không tìm thấy chứng từ ghép FG.',1;
+        IF @@ROWCOUNT=0 THROW 59651,N'Không tìm thấy chứng từ ghép FG đang còn hiệu lực.',1;
         IF @Existing IS NOT NULL AND @Existing<>@QrPayload
             THROW 59652,N'QR tem ghép FG đã được đăng ký và không được thay đổi.',1;
         IF @Existing IS NULL
             UPDATE MES.FVN_FgLotCombine SET PrintQrPayload=@QrPayload WHERE FgLotCombineId=@FgLotCombineId;
+
+        /* First touch after migration: preserve the old printed flag as a clearly marked shared-history event. */
+        IF ISNULL(@PrintCount,0)>0 AND @PrintedAt IS NOT NULL
+           AND NOT EXISTS
+           (
+               SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
+               WHERE LegacySourceType='FG_LOT_COMBINE_LEGACY' AND LegacySourceId=@FgLotCombineId
+           )
+        BEGIN
+            INSERT MES.FVN_HandlingUnitLabelPrint
+            (
+                HandlingUnitId,LabelSubjectType,LabelSubjectId,PrintPurpose,ReprintReason,ReprintNote,
+                PreviousLabelDisposition,ReplacesLabelPrintId,QrPayloadSnapshot,LabelTemplateCode,
+                LabelTemplateVersion,CopyCount,PrintStatus,RequestedBy,RequestedAtUtc,PrintedAtUtc,
+                IdempotencyKey,LegacySourceType,LegacySourceId
+            )
+            VALUES
+            (
+                NULL,'FG_LOT_COMBINE',@FgLotCombineId,'ORIGINAL',NULL,NULL,NULL,NULL,@QrPayload,
+                @LabelTemplateCode,N'LEGACY-UNKNOWN',1,'PRINTED',
+                ISNULL(NULLIF(@PrintedBy,N''),N'LEGACY-UNKNOWN'),@PrintedAt,@PrintedAt,
+                N'M296-FG-COMBINE-LEGACY-'+CONVERT(nvarchar(30),@FgLotCombineId),
+                'FG_LOT_COMBINE_LEGACY',@FgLotCombineId
+            );
+        END;
         COMMIT TRANSACTION;
-        SELECT FgLotCombineId,PrintQrPayload FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@FgLotCombineId;
+        SELECT FgLotCombineId,PrintQrPayload,PrintCount,PrintedAtUtc,PrintedBy
+        FROM MES.FVN_FgLotCombine WHERE FgLotCombineId=@FgLotCombineId;
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
