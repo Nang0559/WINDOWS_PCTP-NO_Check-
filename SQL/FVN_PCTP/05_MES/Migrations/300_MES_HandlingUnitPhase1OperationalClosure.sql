@@ -82,6 +82,7 @@ ALTER PROCEDURE MES.usp_FVN_HandlingUnitOperation_Create
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
+    SET @OperationId=NULL;
     SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
     SET @OperationType=UPPER(NULLIF(LTRIM(RTRIM(@OperationType)),N''));
     SET @IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'');
@@ -200,7 +201,7 @@ BEGIN
         BEGIN TRANSACTION;
         DECLARE @Site nvarchar(30),@OpStatus varchar(12),@Part nvarchar(100),@LotSite nvarchar(30),
                 @LotNo nvarchar(120),@LotType varchar(12),@BusinessCode nvarchar(120),
-                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24);
+                @Uid uniqueidentifier,@ContainerCode nvarchar(80),@Life varchar(24),@TransitionKey nvarchar(180);
         SELECT @Site=SiteCode,@OpStatus=OperationStatus
         FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK) WHERE OperationId=@OperationId;
         IF @Site IS NULL THROW 60031,N'Không tìm thấy chứng từ HU.',1;
@@ -237,9 +238,10 @@ BEGIN
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@HandlingUnitId,@MaterialLotId,@Part,@LotNo,@BusinessCode,@Quantity,@ActorCode);
+        SET @TransitionKey=N'M300-HU-CREATED-'+CONVERT(nvarchar(20),@HandlingUnitId);
         EXEC MES.usp_FVN_HandlingUnit_Transition
             @HandlingUnitId=@HandlingUnitId,@ToState='CREATED',@EventType='HU_CREATED',
-            @IdempotencyKey=N'M300-HU-CREATED-'+CONVERT(nvarchar(20),@HandlingUnitId),
+            @IdempotencyKey=@TransitionKey,
             @ActorCode=@ActorCode,@OperationId=@OperationId,
             @SourceDocumentType=N'HU_OPERATION',@SourceDocumentId=@OperationId;
         INSERT MES.FVN_HandlingUnitOperationLine
@@ -405,6 +407,8 @@ BEGIN
         GROUP BY i.HandlingUnitId,c.PackedQty
         HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
                 FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>0
+            OR (SELECT ISNULL(SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END),0)
+                FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>c.PackedQty
     )
         THROW 60061,N''Giai đoạn 1: phải tách HU trước; chỉ được tiêu hao toàn bộ số lượng WIP còn lại của HU.'',1;
 
@@ -432,7 +436,7 @@ BEGIN
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''RESERVED'',''STATUS_CORRECTED'',@Key,@Actor,
                     NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
             END
-            ELSE IF @Life<>''RESERVED''
+            ELSE IF ISNULL(@Life,'''')<>''RESERVED''
                 THROW 60062,N''Chỉ HU IN_STOCK hoặc RESERVED mới được xuất vào WIP.'',1;
         END
         ELSE
@@ -449,7 +453,7 @@ BEGIN
                 EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''CONSUMED'',''STATUS_CORRECTED'',@Key,@Actor,
                     NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
             END
-            ELSE IF @Life<>''CONSUMED''
+            ELSE IF ISNULL(@Life,'''')<>''CONSUMED''
                 THROW 60063,N''HU phải RESERVED trước khi tiêu hao; cần phân loại WIP lịch sử trước.'',1;
         END;
         FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
@@ -490,7 +494,7 @@ BEGIN
         ELSE IF @Life=''LEGACY_UNCLASSIFIED''
             EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''SHIPPED'',''STATUS_CORRECTED'',@Key,@Actor,
                 NULL,NULL,N''DELIVERY_SCAN'',@Scan;
-        ELSE IF @Life<>''SHIPPED''
+        ELSE IF ISNULL(@Life,'''')<>''SHIPPED''
             THROW 60070,N''Chỉ HU IN_STOCK/RESERVED mới được xuất hàng; HU chưa phân loại phải được đối soát.'',1;
         FETCH NEXT FROM c INTO @Scan,@Hu,@Actor;
     END;
@@ -507,7 +511,7 @@ AS
 WITH hu AS
 (
     SELECT h.SiteCode,c.PartNo,c.MaterialLotId,
-           COUNT(DISTINCT h.HandlingUnitId) AS ActiveHandlingUnitCount,
+           COUNT(DISTINCT CASE WHEN l.LifecycleState IN('IN_STOCK','RESERVED','HOLD') THEN h.HandlingUnitId END) AS ActiveHandlingUnitCount,
            SUM(CASE WHEN l.LifecycleState IN('IN_STOCK','RESERVED','HOLD')
                     THEN c.PackedQty ELSE CONVERT(decimal(19,6),0) END) AS HandlingUnitQty,
            SUM(CASE WHEN ISNULL(l.LifecycleState,'LEGACY_UNCLASSIFIED')='LEGACY_UNCLASSIFIED'
