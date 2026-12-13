@@ -387,7 +387,7 @@ BEGIN
         THROW 60040,N'OperationId, ActorCode và lý do hủy là bắt buộc.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @Status varchar(12),@Hu bigint,@Life varchar(24),@Key nvarchar(180);
+        DECLARE @Status varchar(12),@Hu bigint,@Life varchar(24),@Key nvarchar(180),@PrintId bigint;
         SELECT @Status=OperationStatus FROM MES.FVN_HandlingUnitOperation WITH(UPDLOCK,HOLDLOCK)
         WHERE OperationId=@OperationId;
         IF @Status IS NULL THROW 60041,N'Không tìm thấy chứng từ HU.',1;
@@ -421,6 +421,22 @@ BEGIN
             FETCH NEXT FROM c INTO @Hu,@Life;
         END;
         CLOSE c; DEALLOCATE c;
+        /* A voided output QR must not retain a pending print request. */
+        DECLARE pc CURSOR LOCAL FAST_FORWARD FOR
+            SELECT p.LabelPrintId
+            FROM MES.FVN_HandlingUnitOperationLine l
+            JOIN MES.FVN_HandlingUnitLabelPrint p
+              ON p.LabelSubjectType='HU' AND p.LabelSubjectId=l.HandlingUnitId
+            WHERE l.OperationId=@OperationId AND l.LineRole='OUTPUT' AND p.PrintStatus='REQUESTED';
+        OPEN pc;
+        FETCH NEXT FROM pc INTO @PrintId;
+        WHILE @@FETCH_STATUS=0
+        BEGIN
+            EXEC MES.usp_FVN_HandlingUnit_LabelPrintComplete
+                @LabelPrintId=@PrintId,@PrintStatus='CANCELLED';
+            FETCH NEXT FROM pc INTO @PrintId;
+        END;
+        CLOSE pc; DEALLOCATE pc;
         UPDATE MES.FVN_HandlingUnitOperation
            SET OperationStatus='CANCELLED',CancelledBy=@ActorCode,CancelledAtUtc=SYSUTCDATETIME(),CancelReason=@CancelReason
         WHERE OperationId=@OperationId AND OperationStatus='DRAFT';
@@ -432,6 +448,8 @@ BEGIN
     BEGIN CATCH
         IF CURSOR_STATUS('local','c')>=0 CLOSE c;
         IF CURSOR_STATUS('local','c')>-3 DEALLOCATE c;
+        IF CURSOR_STATUS('local','pc')>=0 CLOSE pc;
+        IF CURSOR_STATUS('local','pc')>-3 DEALLOCATE pc;
         IF XACT_STATE()<>0 ROLLBACK;
         THROW;
     END CATCH;
