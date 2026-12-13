@@ -30,8 +30,9 @@ BEGIN
     WHERE c.object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation')
     ORDER BY c.column_id;
 
-    SELECT N'RECEIPT_ALLOCATION_ROW_COUNT' AS CheckName,COUNT_BIG(*) AS AllocationRows
-    FROM MES.FVN_ComponentReceiptHandlingUnitAllocation;
+    EXEC sys.sp_executesql N'
+        SELECT N''RECEIPT_ALLOCATION_ROW_COUNT'' AS CheckName,COUNT_BIG(*) AS AllocationRows
+        FROM MES.FVN_ComponentReceiptHandlingUnitAllocation;';
 END;
 
 SELECT N'RECEIPT_GUARD' AS CheckName,
