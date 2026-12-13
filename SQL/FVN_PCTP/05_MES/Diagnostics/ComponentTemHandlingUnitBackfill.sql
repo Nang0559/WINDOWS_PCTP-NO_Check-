@@ -27,7 +27,7 @@ SELECT c.ComponentLotId, c.SiteCode, c.PartNo, c.LotNo, c.TemNo, c.QrPayload, c.
                 WHERE x.MaterialLotId = c.MaterialLotId AND x.Status <> 'CANCELLED') r
   OUTER APPLY (SELECT SUM(ib.OnHandQty) AS OnHand FROM MES.FVN_InventoryBalance ib
                 WHERE ib.SiteCode = c.SiteCode AND ib.PartNo = c.PartNo AND ib.MaterialLotId = c.MaterialLotId) b
- WHERE c.ReceivedQty > 0 AND c.MaterialLotId IS NOT NULL AND c.Status <> 'CANCELLED'
+ WHERE c.ReceivedQty > 0 AND c.ReceivedQty <= c.IssuedQty AND c.MaterialLotId IS NOT NULL AND c.Status IN ('RECEIVED','PARTIALLY_RECEIVED')
    AND (@SiteCode IS NULL OR c.SiteCode = @SiteCode)
    AND NOT EXISTS (SELECT 1 FROM MES.FVN_HandlingUnit h WHERE h.QrPayload = c.QrPayload);
 
