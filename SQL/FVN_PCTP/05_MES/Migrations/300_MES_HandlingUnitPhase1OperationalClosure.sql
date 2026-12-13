@@ -403,6 +403,21 @@ BEGIN
         SELECT 1
         FROM inserted i
         JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
+        WHERE i.EventType=''NG_RETURN''
+        GROUP BY i.HandlingUnitId,c.PackedQty
+        HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE 0 END),0)
+                FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>c.PackedQty
+            OR (SELECT ISNULL(SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END),0)
+                FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>0
+            OR (SELECT ISNULL(SUM(CASE WHEN e.EventType=''NG_RETURN'' THEN e.Quantity ELSE 0 END),0)
+                FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=i.HandlingUnitId)<>c.PackedQty
+    )
+        THROW 60064,N''Giai đoạn 1: NG return phải trả toàn bộ HU đang ở WIP; nếu trả một phần phải tách HU trước.'',1;
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=i.HandlingUnitId
         WHERE i.EventType=''CONSUME_FROM_WIP''
         GROUP BY i.HandlingUnitId,c.PackedQty
         HAVING (SELECT ISNULL(SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'') THEN e.Quantity ELSE -e.Quantity END),0)
@@ -415,7 +430,7 @@ BEGIN
     DECLARE @Hu bigint,@Event bigint,@Type varchar(24),@Life varchar(24),@Actor nvarchar(128),@Key nvarchar(180);
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
         SELECT DISTINCT i.HandlingUnitId,i.HandlingUnitMaterialEventId,i.EventType,i.ActorCode
-        FROM inserted i WHERE i.EventType IN(''ISSUE_TO_WIP'',''CONSUME_FROM_WIP'');
+        FROM inserted i WHERE i.EventType IN(''ISSUE_TO_WIP'',''CONSUME_FROM_WIP'',''NG_RETURN'');
     OPEN c;
     FETCH NEXT FROM c INTO @Hu,@Event,@Type,@Actor;
     WHILE @@FETCH_STATUS=0
@@ -438,6 +453,23 @@ BEGIN
             END
             ELSE IF ISNULL(@Life,'''')<>''RESERVED''
                 THROW 60062,N''Chỉ HU IN_STOCK hoặc RESERVED mới được xuất vào WIP.'',1;
+        END
+        ELSE IF @Type=''NG_RETURN''
+        BEGIN
+            IF @Life=''RESERVED''
+            BEGIN
+                SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''HOLD'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF @Life=''LEGACY_UNCLASSIFIED''
+            BEGIN
+                SET @Key=N''M300-NG-''+CONVERT(nvarchar(20),@Event);
+                EXEC MES.usp_FVN_HandlingUnit_Transition @Hu,''HOLD'',''STATUS_CORRECTED'',@Key,@Actor,
+                    NULL,NULL,N''HU_MATERIAL_EVENT'',@Event;
+            END
+            ELSE IF ISNULL(@Life,'''')<>''HOLD''
+                THROW 60066,N''HU phải RESERVED trước khi chuyển trả NG vào HOLD.'',1;
         END
         ELSE
         BEGIN
@@ -679,6 +711,45 @@ BEGIN
     END;
     CLOSE c; DEALLOCATE c;
 END;');
+GO
+
+/* NG_RETURN is a separate WIP reversal, not production consumption. Keep it visible in the HU balance. */
+ALTER VIEW MES.vw_FVN_HandlingUnitWipBalance
+AS
+SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
+       c.PartNo,c.MaterialLotId,ml.LotNo AS LotNo,c.PackedQty,
+       ISNULL(x.OpeningWipQty,0) AS OpeningWipQty,
+       ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
+       ISNULL(x.ConsumedQty,0) AS ConsumedQty,
+       ISNULL(x.NgReturnedQty,0) AS NgReturnedQty,
+       CASE WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)
+                       -ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)>0
+            THEN x.OpeningWipQty+x.IssuedToWipQty-x.ConsumedQty-x.NgReturnedQty ELSE 0 END AS WipRemainingQty,
+       CASE WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0
+            THEN c.PackedQty-x.OpeningWipQty-x.IssuedToWipQty ELSE 0 END AS PartNotIssuedQty,
+       CASE
+         WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0
+          AND ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)>0
+           THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN 'SPLIT_IN_USE' ELSE 'SPLIT_PART_WIP' END
+         WHEN c.PackedQty-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)>0 THEN 'PART_AVAILABLE'
+         WHEN ISNULL(x.NgReturnedQty,0)>0 THEN 'NG_RETURNED'
+         WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)>0
+           THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN 'WIP_IN_USE' ELSE 'WIP_AVAILABLE' END
+         WHEN ISNULL(x.ConsumedQty,0)>0 THEN 'CONSUMED'
+         ELSE 'NOT_ISSUED' END AS CartonMaterialState,
+       h.HandlingUnitStatus
+FROM MES.FVN_HandlingUnit h
+JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+OUTER APPLY
+(
+    SELECT SUM(CASE WHEN e.EventType='OPENING_WIP' THEN e.Quantity ELSE 0 END) AS OpeningWipQty,
+           SUM(CASE WHEN e.EventType='ISSUE_TO_WIP' THEN e.Quantity ELSE 0 END) AS IssuedToWipQty,
+           SUM(CASE WHEN e.EventType='CONSUME_FROM_WIP' THEN e.Quantity ELSE 0 END) AS ConsumedQty,
+           SUM(CASE WHEN e.EventType='NG_RETURN' THEN e.Quantity ELSE 0 END) AS NgReturnedQty
+    FROM MES.FVN_HandlingUnitMaterialEvent e
+    WHERE e.HandlingUnitId=h.HandlingUnitId
+) x;
 GO
 
 /* Common reconciliation: component and FG cartons are both grouped by canonical Site+Part+MaterialLot. */
