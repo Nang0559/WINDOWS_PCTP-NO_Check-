@@ -66,6 +66,31 @@ Ngoài ra, các form WinForms cần được nối với API Create/AddLine/Crea
 10. Sau khi migration 300 đã mở rộng `vw_FVN_HandlingUnitLegacyEvidence`, chạy `MES.usp_FVN_HandlingUnit_ReclassifyLegacy` với `@ApplyCertain=1`; các dòng `NEEDS_REVIEW` phải được đối soát thủ công.
 11. Chỉ gọi `MES.usp_FVN_HandlingUnit_Phase1Activate` khi readiness view không còn blocker và luồng receipt-split đã hoàn tất.
 
+Ví dụ chạy phân loại tự động sau khi đã xem `300_POSTCHECK_READONLY.sql`:
+
+```sql
+DECLARE @Assignments MES.FVN_HandlingUnitStateAssignment;
+EXEC MES.usp_FVN_HandlingUnit_ReclassifyLegacy
+    @ActorCode=N'<ma_nguoi_thao_tac>',
+    @ApplyCertain=1,
+    @Assignments=@Assignments;
+
+SELECT *
+FROM MES.vw_FVN_HandlingUnitLegacyEvidence
+ORDER BY Confidence,HandlingUnitId;
+```
+
+Các dòng `NEEDS_REVIEW` không được tự gán. Người có thẩm quyền phải thêm từng HU vào `@Assignments` với `ToState`, `ApprovedBy` và `EvidenceNote` dựa trên chứng từ thực tế.
+
+Khi mọi blocker đã bằng 0:
+
+```sql
+EXEC MES.usp_FVN_HandlingUnit_Phase1Activate
+    @ActorCode=N'<ma_nguoi_thao_tac>',
+    @Notes=N'Giai đoạn 1 đã được đối soát và nghiệm thu';
+```
+
+
 ## Kiểm thử
 
 - QC contract tests kiểm tra SQL API, lifecycle triggers, guards, reconciliation, activation gate và rollback guard.
