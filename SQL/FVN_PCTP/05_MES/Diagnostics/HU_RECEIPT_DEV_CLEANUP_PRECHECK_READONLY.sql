@@ -115,6 +115,7 @@ DECLARE @ParentName nvarchar(300),
         @ForeignKeyName sysname,
         @ColumnCount int,
         @stmt nvarchar(max),
+        @ChildFullName nvarchar(300),
         @RowNo int=1,
         @MaxRowNo int;
 
@@ -158,6 +159,8 @@ BEGIN
            @ForeignKeyName=ForeignKeyName,@ColumnCount=ColumnCount
     FROM #FKMeta WHERE RowNo=@RowNo;
 
+    SET @ChildFullName=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable);
+
     IF @ColumnCount=1
     BEGIN
         SET @stmt=N'INSERT #FKResults(Section,ParentTable,ChildTable,ForeignKeyName,ReferencingRows)
@@ -166,13 +169,13 @@ BEGIN
                     JOIN '+@TempName+N' t ON c.'+QUOTENAME(@ChildColumn)+N'=t.'+QUOTENAME(@TempColumn)+N';';
         EXEC sys.sp_executesql @stmt,
              N'@p nvarchar(300),@c nvarchar(300),@f nvarchar(300)',
-             @p=@ParentName,@c=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),@f=@ForeignKeyName;
+             @p=@ParentName,@c=@ChildFullName,@f=@ForeignKeyName;
     END
     ELSE
     BEGIN
         INSERT #FKResults(Section,ParentTable,ChildTable,ForeignKeyName,CompositeColumnCount)
         VALUES(N'COMPOSITE_FK_REVIEW',@ParentName,
-               QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),@ForeignKeyName,@ColumnCount);
+               @ChildFullName,@ForeignKeyName,@ColumnCount);
     END;
     SET @RowNo=@RowNo+1;
 END;
