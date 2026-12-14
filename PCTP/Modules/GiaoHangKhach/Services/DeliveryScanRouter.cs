@@ -25,6 +25,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string text = (raw ?? string.Empty).Trim();
             var result = new DeliveryScanClassification { Kind = DeliveryScanKind.Unknown, Raw = text };
             if (text.Length == 0) { result.Error = "Mã QR rỗng."; return result; }
+            // HU nhiều LOT dùng QR định danh MES, không phải chuỗi tem động FCC.
+            // SQL sẽ xác minh QR, Site, PartNo, trạng thái và tổng số lượng trong HU.
+            if (text.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+            {
+                Guid huUid;
+                if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid))
+                {
+                    result.Error = "QR Handling Unit FVN-HU không đúng định dạng."; return result;
+                }
+                result.Kind = DeliveryScanKind.Fcc;
+                result.FormatName = "MES-HU";
+                return result;
+            }
             if (spec == null || !spec.HasFormats)
             {
                 result.Error = "Khách hàng chưa khai báo định dạng tem (Delivery.Labels).";
