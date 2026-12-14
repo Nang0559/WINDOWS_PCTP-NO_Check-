@@ -21,6 +21,13 @@ DECLARE @ActorCode nvarchar(100) = N'DEV_DATA_CLEANUP_20261214';
 DECLARE @ExpectedHU int = 16;
 DECLARE @ExpectedReceiptLines int = 48;
 
+-- Make reruns safe in the same SSMS session after an earlier error.
+IF OBJECT_ID(N'tempdb..#IssueWork') IS NOT NULL DROP TABLE #IssueWork;
+IF OBJECT_ID(N'tempdb..#ReceiptWork') IS NOT NULL DROP TABLE #ReceiptWork;
+IF OBJECT_ID(N'tempdb..#TargetReceiptLine') IS NOT NULL DROP TABLE #TargetReceiptLine;
+IF OBJECT_ID(N'tempdb..#TargetHU') IS NOT NULL DROP TABLE #TargetHU;
+IF OBJECT_ID(N'tempdb..#UnknownHuFk') IS NOT NULL DROP TABLE #UnknownHuFk;
+
 IF DB_NAME() <> N'FVN_PCTP'
     THROW 61500, N'Chỉ được chạy trong database FVN_PCTP.', 1;
 IF OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P') IS NULL
