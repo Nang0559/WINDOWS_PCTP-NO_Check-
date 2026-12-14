@@ -7,7 +7,7 @@
    - Adds a fail-closed SQL guard: multi-LOT HU scans require Pairing=PO_PART with ParsedPartNo and ParsedOrderNo.
    - Changes the deterministic order in which the existing HU LOT quantities are reserved.
    - Each LOT keeps its own exact PackedQty; no quantity is moved between LOTs.
-   - The exact original procedure definition is backed up for rollback.
+   - Exact original and applied definitions of both procedures are backed up; rollback refuses to overwrite later edits.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
