@@ -31,6 +31,8 @@ BEGIN TRY
 
  DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P')),
          @PickDefinition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_FgCombinePicks',N'P'));
+ DECLARE @OriginalDefinition nvarchar(max)=@Definition,
+         @OriginalPickDefinition nvarchar(max)=@PickDefinition;
  DECLARE @PairGuardAnchor nvarchar(200)=N'SET NOCOUNT ON; SET XACT_ABORT ON;',
          @PairGuardReplacement nvarchar(1000)=N'SET NOCOUNT ON; SET XACT_ABORT ON;
     IF UPPER(LTRIM(RTRIM(ISNULL(@Pairing,''''))))<>''PO_PART''
@@ -52,7 +54,8 @@ BEGIN TRY
         WHERE l.FreeQty>0 AND l.MaterialLotId>0
         ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId;';
  IF @Definition IS NULL OR @PickDefinition IS NULL THROW 63105,N'Không đọc được định nghĩa thủ tục quét HU nhiều LOT hoặc kế hoạch chọn thùng.',1;
- IF CHARINDEX(N'/* 314 */',@Definition)>0 THROW 63106,N'Thủ tục quét HU nhiều LOT đã được vá 314.',1;
+ IF CHARINDEX(N'/* 314 */',@Definition)>0 OR CHARINDEX(N'/* 314 */',@PickDefinition)>0
+    THROW 63106,N'Một trong hai thủ tục WP5 đã được vá 314.',1;
  IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@PairGuardAnchor,N'')))/DATALENGTH(@PairGuardAnchor)<>1
     THROW 63107,N'Không tìm thấy đúng một điểm neo Pairing guard trong thủ tục quét HU nhiều LOT.',1;
  IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@Anchor,N'')))/DATALENGTH(@Anchor)<>1
@@ -72,8 +75,8 @@ BEGIN TRY
    CapturedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_DeliveryMultiLotFifoBackup_At DEFAULT SYSUTCDATETIME()
  );
  INSERT MES.FVN_DeliveryMultiLotFifoBackup(ObjectName,Definition)
- VALUES(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',@Definition),
-       (N'MES.usp_FVN_Delivery_FgCombinePicks',@PickDefinition);
+ VALUES(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',@OriginalDefinition),
+       (N'MES.usp_FVN_Delivery_FgCombinePicks',@OriginalPickDefinition);
 
  SET @Definition=REPLACE(@Definition,@Anchor,@Replacement+N' /* 314 */');
  IF CHARINDEX(N'/* 314 */',@Definition)=0 THROW 63108,N'Không chèn được thứ tự FIFO vào thủ tục quét HU nhiều LOT.',1;
