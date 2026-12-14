@@ -32,6 +32,7 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
         Assert.Contains("COUNT(DISTINCT l.HandlingUnitId)>1", sql, StringComparison.Ordinal);
         Assert.Contains("sys.sp_getapplock", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 63168", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63169", sql, StringComparison.Ordinal);
         Assert.Contains("OperationType=''MERGE''", sql, StringComparison.Ordinal);
         Assert.Contains("LineRole=''SOURCE''", sql, StringComparison.Ordinal);
     }
