@@ -193,8 +193,10 @@ BEGIN
       IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId GROUP BY PartNo HAVING COUNT(*)>0 AND PartNo<>@PartNo)
           THROW 61017,N''HU chứa nhiều PartNo; không thể cấp linh kiện theo một dòng yêu cầu.'',1;
       SELECT @Mode=FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE'';
-      IF @LotCount>1 AND ISNULL(@Mode,''BLOCK'')<>''ALLOW''
-          THROW 60710,N''HU nhiều LOT chưa được mở; MULTILOT_HU_MODE vẫn BLOCK.'',1;
+       IF @LotCount>1 AND ISNULL(@Mode,''BLOCK'')<>''ALLOW''
+          AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMultiLotPosting
+                         WHERE OperationCode=''COMPONENT_ISSUE'' AND IdempotencyKey=@IdempotencyKey)
+           THROW 60710,N''HU nhiều LOT chưa được mở; MULTILOT_HU_MODE vẫn BLOCK.'',1;
 
       SELECT @DemandPlanLineId=dh.ProductionPlanLineId
       FROM MES.FVN_ComponentDemandLine dl
