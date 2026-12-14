@@ -662,24 +662,37 @@ namespace PCTP.Presentation.Presenters
         }
 
         private void OnInTachLot(object sender, EventArgs e) => _v.ShowTachLot();
-        private void OnKiemTraGhepLot(object sender, EventArgs e) => _c.RunWithLoading(() =>
+        internal const string NoSessionGhepLotMessage =
+            "Chưa có DeliverySession MES cho màn hình này nên không thể kiểm tra ghép LOT.\n\n"
+            + "Hãy chọn Ngày xuất hàng, nhà máy và khung giờ, tải đơn hàng (hệ thống tạo DeliverySession khi tải đơn), "
+            + "rồi bấm KIỂM TRA GHÉP LOT.\n"
+            + "Luồng TMP/IFS cũ (Usp_Qrcode_gheplot) đã ngừng sử dụng.";
+
+        private void OnKiemTraGhepLot(object sender, EventArgs e)
         {
-            // Session mode: the legacy TMP/IFS tables are not populated, so derive ghép LOT from the session itself.
-            DeliverySessionContext session = _c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView;
-            bool sessionMode = _c.IsDeliverySessionBound && session != null;
-            DataTable dt = sessionMode
-                ? _c.PhieuSvc.LoadDeliverySessionGhepLot(session)
-                : _c.PhieuSvc.LoadGhepLot();
-            bool empty = dt == null || dt.Rows.Count == 0;
-            _c.UiContext.Post(_ =>
+            // Ghép LOT chỉ lấy từ DeliverySession MES (phân bổ LOT + số thùng HU thực có). Không còn fallback sang
+            // hàm LoadGhepLot cũ của PhieuService: đường TMP/IFS đó gọi Usp_Qrcode_gheplot, đã nằm trong danh sách thủ tục cũ bị gỡ (118 / 209).
+            // Cùng nguyên tắc với OnInGhepLot.
+            DeliverySessionContext session = _c.IsDeliverySessionBound
+                ? (_c.ActiveDeliveryExecutionSession ?? _c.ActiveDeliverySessionView) : null;
+            if (session == null)
             {
-                _v.BindGhepLot(dt ?? new DataTable());
-                if (empty)   // trước đây im lặng: người dùng không biết đã kiểm tra xong hay chưa chạy
-                    _v.ShowInfo(sessionMode
-                        ? "Không có dòng nào cần ghép LOT trong session này (chưa quét tem, hoặc mỗi dòng chỉ dùng 1 LOT)."
-                        : "Không có LOT cần ghép.");
-            }, null);
-        }, "Đang kiểm tra ghép LOT...");
+                _v.ShowWarning(NoSessionGhepLotMessage);
+                return;
+            }
+            _c.RunWithLoading(() =>
+            {
+                DataTable dt = _c.PhieuSvc.LoadDeliverySessionGhepLot(session);
+                bool empty = dt == null || dt.Rows.Count == 0;
+                _c.UiContext.Post(_ =>
+                {
+                    _v.BindGhepLot(dt ?? new DataTable());
+                    if (empty)   // trước đây im lặng: người dùng không biết đã kiểm tra xong hay chưa chạy
+                        _v.ShowInfo("Không có dòng nào cần ghép LOT: theo tồn thành phẩm rảnh (FIFO), mỗi dòng giao chỉ cần 1 LOT. "
+                            + "Kiểm tra này lập từ đơn hàng và tồn FG, không cần quét tem trước.");
+                }, null);
+            }, "Đang kiểm tra ghép LOT...");
+        }
         private void OnKiemTraMaNG(object sender, EventArgs e) { string ma = _v.GetFocusedDonHangMaHang(); if (!string.IsNullOrWhiteSpace(ma)) _v.ShowKiemTraMaNG(ma); }
         private void OnHoanThanh(object sender, EventArgs e)
         {

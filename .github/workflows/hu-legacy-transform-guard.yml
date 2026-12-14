@@ -1,0 +1,17 @@
+name: HU legacy split/combine guard
+
+on:
+  pull_request:
+  push:
+    branches:
+      - fix/customer-label-scan-routing
+
+jobs:
+  hu-legacy-transform-growth:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No new use of the old FG split/combine path
+        shell: pwsh
+        run: |
+          ./.github/scripts/check-hu-legacy-transform-calls.ps1
