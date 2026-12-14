@@ -49,6 +49,7 @@ CREATE TABLE #ReceiptWork
     ComponentReceiptLineId bigint NOT NULL PRIMARY KEY,
     SiteCode nvarchar(30) NOT NULL,
     PartNo nvarchar(100) NOT NULL,
+    ComponentLotId bigint NOT NULL,
     MaterialLotId bigint NOT NULL,
     ReceivedQty decimal(19,6) NOT NULL,
     InventoryTransactionId bigint NOT NULL,
@@ -126,9 +127,9 @@ BEGIN TRY
         THROW 61509, N'Phát hiện receipt ngoài VN2W trong danh sách mục tiêu.', 1;
 
     INSERT #ReceiptWork
-        (ComponentReceiptLineId,SiteCode,PartNo,MaterialLotId,ReceivedQty,
+        (ComponentReceiptLineId,SiteCode,PartNo,ComponentLotId,MaterialLotId,ReceivedQty,
          InventoryTransactionId,ReferenceNo,IdempotencyKey)
-    SELECT r.ComponentReceiptLineId,r.SiteCode,r.PartNo,r.MaterialLotId,r.ReceivedQty,
+    SELECT r.ComponentReceiptLineId,r.SiteCode,r.PartNo,r.ComponentLotId,r.MaterialLotId,r.ReceivedQty,
            r.InventoryTransactionId,it.ReferenceNo,it.IdempotencyKey
     FROM MES.FVN_ComponentReceiptLine r
     JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
@@ -186,38 +187,55 @@ BEGIN TRY
         THROW 61516, N'Số HU material event rows vượt phạm vi đã kiểm tra; dừng.', 1;
 
     /* Refuse unreviewed FK children of target HU/receipt rows (excluding known child tables). */
-    IF EXISTS
+    CREATE TABLE #UnknownHuFk(ForeignKeyName sysname NOT NULL,ChildTable nvarchar(300) NOT NULL,ChildRows bigint NOT NULL);
+    DECLARE @FkNo int=1,@FkMax int,@FkName sysname,@ChildSchema sysname,@ChildTable sysname,
+            @ChildColumn sysname,@FkCount int,@FkSql nvarchar(max);
+    CREATE TABLE #HuFkMeta
     (
-        SELECT 1
-        FROM sys.foreign_keys fk
-        JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
-        JOIN sys.tables pt ON pt.object_id=fk.referenced_object_id
-        JOIN sys.schemas ps ON ps.schema_id=pt.schema_id
-        JOIN sys.tables ct ON ct.object_id=fk.parent_object_id
-        JOIN sys.schemas cs ON cs.schema_id=ct.schema_id
-        WHERE ps.name='MES' AND pt.name='FVN_HandlingUnit'
-          AND cs.name='MES'
-          AND ct.name NOT IN
-          (
-            'FVN_HandlingUnitContent','FVN_HandlingUnitLifecycle',
-            'FVN_HandlingUnitLifecycleEvent','FVN_HandlingUnitMaterialEvent',
-            'FVN_HandlingUnitLabelPrint'
-          )
-          AND EXISTS
-          (
-            SELECT 1
-            FROM #TargetHU t
-            JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=t.HandlingUnitId
-            WHERE EXISTS
-            (
-                SELECT 1 FROM sys.columns pc
-                WHERE pc.object_id=ct.object_id
-                  AND pc.column_id=fkc.parent_column_id
-                  AND pc.name='HandlingUnitId'
-            )
-          )
-    )
-        THROW 61517, N'Có FK child của HU ngoài danh sách cleanup đã rà soát; dừng để tránh orphan.', 1;
+        RowNo int IDENTITY(1,1) PRIMARY KEY,
+        ForeignKeyName sysname NOT NULL,ChildSchema sysname NOT NULL,
+        ChildTable sysname NOT NULL,ChildColumn sysname NOT NULL,ColumnCount int NOT NULL
+    );
+    INSERT #HuFkMeta(ForeignKeyName,ChildSchema,ChildTable,ChildColumn,ColumnCount)
+    SELECT fk.name,OBJECT_SCHEMA_NAME(fk.parent_object_id),OBJECT_NAME(fk.parent_object_id),
+           pc.name,(SELECT COUNT(*) FROM sys.foreign_key_columns z WHERE z.constraint_object_id=fk.object_id)
+    FROM sys.foreign_keys fk
+    JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
+    JOIN sys.columns rc ON rc.object_id=fk.referenced_object_id AND rc.column_id=fkc.referenced_column_id
+    JOIN sys.columns pc ON pc.object_id=fk.parent_object_id AND pc.column_id=fkc.parent_column_id
+    WHERE fk.referenced_object_id=OBJECT_ID(N'MES.FVN_HandlingUnit')
+      AND rc.name=N'HandlingUnitId'
+      AND NOT (OBJECT_SCHEMA_NAME(fk.parent_object_id)=N'MES'
+               AND OBJECT_NAME(fk.parent_object_id) IN
+               (N'FVN_HandlingUnitContent',N'FVN_HandlingUnitLifecycle',
+                N'FVN_HandlingUnitLifecycleEvent',N'FVN_HandlingUnitMaterialEvent',
+                N'FVN_HandlingUnitLabelPrint'));
+    SELECT @FkMax=COUNT(*) FROM #HuFkMeta;
+    WHILE @FkNo<=ISNULL(@FkMax,0)
+    BEGIN
+        SELECT @FkName=ForeignKeyName,@ChildSchema=ChildSchema,@ChildTable=ChildTable,
+               @ChildColumn=ChildColumn,@FkCount=ColumnCount
+        FROM #HuFkMeta WHERE RowNo=@FkNo;
+        IF @FkCount<>1
+            INSERT #UnknownHuFk VALUES(@FkName,QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),-1);
+        ELSE
+        BEGIN
+            SET @FkSql=N'INSERT #UnknownHuFk(ForeignKeyName,ChildTable,ChildRows)
+                         SELECT @n,@t,COUNT_BIG(*) FROM '+QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable)+N' c
+                         JOIN #TargetHU h ON c.'+QUOTENAME(@ChildColumn)+N'=h.HandlingUnitId
+                         HAVING COUNT_BIG(*)>0;';
+            EXEC sys.sp_executesql @FkSql,N'@n sysname,@t nvarchar(300)',@n=@FkName,
+                 @t=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable);
+        END;
+        SET @FkNo=@FkNo+1;
+    END;
+    IF EXISTS(SELECT 1 FROM #UnknownHuFk)
+    BEGIN
+        SELECT * FROM #UnknownHuFk;
+        THROW 61517, N'Có FK child HU ngoài danh sách cleanup đã rà soát; dừng để tránh orphan.', 1;
+    END;
+    DROP TABLE #HuFkMeta;
+    DROP TABLE #UnknownHuFk;
 
     SELECT N'PREVIEW' AS Section,
            (SELECT COUNT(*) FROM #TargetHU) AS HUToDelete,
@@ -243,7 +261,7 @@ BEGIN TRY
     /* Reverse each exact receipt through the canonical posting adapter.
        The adapter enforces available balance and creates immutable ledger rows. */
     DECLARE @LineId bigint,@Site nvarchar(30),@Part nvarchar(100),@LotId bigint,
-            @Qty decimal(19,6),@SlotId int,@ReverseTxnId bigint,@ReverseKey nvarchar(180);
+            @Qty decimal(19,6),@SlotId int,@ReverseTxnId bigint,@ReverseKey nvarchar(180),@RefLineNo int;
     DECLARE receipt_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT ComponentReceiptLineId,SiteCode,PartNo,MaterialLotId,ReceivedQty,SlotId
         FROM #ReceiptWork ORDER BY ComponentReceiptLineId;
@@ -252,6 +270,7 @@ BEGIN TRY
     WHILE @@FETCH_STATUS=0
     BEGIN
         SET @ReverseTxnId=NULL;
+        SET @RefLineNo=CONVERT(int,@LineId);
         SET @ReverseKey=CONCAT(N'DEV-CLEANUP-RECEIPT-',CONVERT(nvarchar(20),@LineId));
         EXEC dbo.usp_FVN_PCTP_PostStockMovement
             @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@LotId,
@@ -261,7 +280,7 @@ BEGIN TRY
             @InventoryTransactionId=@ReverseTxnId OUTPUT,
             @FromSlotId=@SlotId,@FromStockState='AVAILABLE',
             @ReferenceNo=N'DEV-CLEANUP-20261214',
-            @ReferenceLineNo=CONVERT(int,@LineId);
+            @ReferenceLineNo=@RefLineNo;
         IF @ReverseTxnId IS NULL
             THROW 61518, N'Adapter không trả InventoryTransactionId cho giao dịch đảo.', 1;
         UPDATE #ReceiptWork
@@ -286,16 +305,8 @@ BEGIN TRY
                        WHEN ISNULL(x.ReceivedQty,0)>=c.IssuedQty THEN 'RECEIVED'
                        ELSE 'PARTIALLY_RECEIVED' END
     FROM MES.FVN_ComponentLot c
-    JOIN
-    (
-        SELECT DISTINCT r.ComponentLotId
-        FROM MES.FVN_ComponentReceiptLine r
-        JOIN #ReceiptWork w ON w.MaterialLotId=r.MaterialLotId AND w.PartNo=r.PartNo AND w.SiteCode=r.SiteCode
-        UNION
-        SELECT DISTINCT cl.ComponentLotId
-        FROM MES.FVN_ComponentLot cl
-        JOIN #ReceiptWork w ON w.MaterialLotId=cl.MaterialLotId AND w.PartNo=cl.PartNo AND w.SiteCode=cl.SiteCode
-    ) affected ON affected.ComponentLotId=c.ComponentLotId
+    JOIN (SELECT DISTINCT ComponentLotId FROM #ReceiptWork) affected
+      ON affected.ComponentLotId=c.ComponentLotId
     OUTER APPLY
     (
         SELECT SUM(r2.ReceivedQty) AS ReceivedQty
@@ -303,6 +314,40 @@ BEGIN TRY
         WHERE r2.ComponentLotId=c.ComponentLotId
           AND r2.InventoryTransactionId IS NOT NULL
     ) x;
+
+    /* Recompute PO-line received counters and header status from surviving ComponentLot facts. */
+    UPDATE pol
+       SET ReceivedQty=ISNULL(x.ReceivedQty,0)
+    FROM MES.FVN_ComponentPurchaseOrderLine pol
+    JOIN (SELECT DISTINCT c.PurchaseOrderLineId
+          FROM MES.FVN_ComponentLot c
+          JOIN #ReceiptWork w ON w.ComponentLotId=c.ComponentLotId) affected
+      ON affected.PurchaseOrderLineId=pol.PurchaseOrderLineId
+    OUTER APPLY
+    (
+        SELECT SUM(c2.ReceivedQty) AS ReceivedQty
+        FROM MES.FVN_ComponentLot c2
+        WHERE c2.PurchaseOrderLineId=pol.PurchaseOrderLineId
+    ) x;
+
+    UPDATE poh
+       SET Status=CASE
+           WHEN NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine x
+                           WHERE x.PurchaseOrderId=poh.PurchaseOrderId AND x.ReceivedQty<x.OrderQty)
+             THEN 'RECEIVED'
+           WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine x
+                       WHERE x.PurchaseOrderId=poh.PurchaseOrderId AND x.ReceivedQty>0)
+             THEN 'PARTIALLY_RECEIVED'
+           ELSE 'OPEN' END,
+           UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
+    FROM MES.FVN_ComponentPurchaseOrder poh
+    WHERE EXISTS
+    (
+        SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine pol
+        JOIN MES.FVN_ComponentLot c ON c.PurchaseOrderLineId=pol.PurchaseOrderLineId
+        JOIN #ReceiptWork w ON w.ComponentLotId=c.ComponentLotId
+        WHERE pol.PurchaseOrderId=poh.PurchaseOrderId
+    );
 
     /* Remove the 16 invalid HU rows and their known dependent test rows. */
     DELETE p
