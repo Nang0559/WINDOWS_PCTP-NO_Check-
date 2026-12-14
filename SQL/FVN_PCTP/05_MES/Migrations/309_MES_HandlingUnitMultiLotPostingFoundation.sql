@@ -73,7 +73,7 @@ BEGIN TRY
             MultiLotPostLineId    bigint IDENTITY(1,1) NOT NULL
                 CONSTRAINT PK_FVN_HUMultiLotPostingLine PRIMARY KEY,
             MultiLotPostId        bigint NOT NULL,
-            LineNo                int NOT NULL,
+            [LineNo]                int NOT NULL,
             MaterialLotId         bigint NOT NULL,
             AllocatedQty          decimal(19,6) NOT NULL,
             ChildIdempotencyKey   nvarchar(180) NOT NULL,
@@ -81,7 +81,7 @@ BEGIN TRY
                 CONSTRAINT DF_FVN_HUMultiLotPostingLine_At DEFAULT(SYSUTCDATETIME()),
             CONSTRAINT UQ_FVN_HUMultiLotPostingLine_Lot UNIQUE(MultiLotPostId,MaterialLotId),
             CONSTRAINT UQ_FVN_HUMultiLotPostingLine_ChildKey UNIQUE(ChildIdempotencyKey),
-            CONSTRAINT CK_FVN_HUMultiLotPostingLine_No CHECK(LineNo>0),
+            CONSTRAINT CK_FVN_HUMultiLotPostingLine_No CHECK([LineNo]>0),
             CONSTRAINT CK_FVN_HUMultiLotPostingLine_Qty CHECK(AllocatedQty>0),
             CONSTRAINT FK_FVN_HUMultiLotPostingLine_Parent FOREIGN KEY(MultiLotPostId)
                 REFERENCES MES.FVN_HandlingUnitMultiLotPosting(MultiLotPostId),
@@ -94,7 +94,7 @@ BEGIN TRY
                   WHERE object_id=OBJECT_ID(N'MES.FVN_HandlingUnitMultiLotPostingLine')
                     AND name=N'IX_FVN_HUMultiLotPostingLine_Parent')
         CREATE NONCLUSTERED INDEX IX_FVN_HUMultiLotPostingLine_Parent
-            ON MES.FVN_HandlingUnitMultiLotPostingLine(MultiLotPostId,LineNo)
+            ON MES.FVN_HandlingUnitMultiLotPostingLine(MultiLotPostId,[LineNo])
             INCLUDE(MaterialLotId,AllocatedQty,ChildIdempotencyKey);
 
     /* The balance view must be per HU + LOT. Keep the public column contract/order. */
