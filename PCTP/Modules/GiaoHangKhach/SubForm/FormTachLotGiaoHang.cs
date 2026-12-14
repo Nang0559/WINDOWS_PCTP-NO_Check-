@@ -214,7 +214,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             item.Selected = true;
             _scan.Clear();
             SetStatus(multiLot
-                ? "Thùng ghép nhiều LOT " + lot + " — SL " + qty + ". Chỉ dùng IN LẠI TEM; tách thùng nhiều LOT chưa hỗ trợ ở màn này."
+                ? "Thùng ghép nhiều LOT " + lot + " — SL " + qty + ". Bấm IN TEM để chọn số lượng lấy theo từng LOT; hệ thống tạo HU mới cho phần giao và phần còn lại."
                 : "Thùng " + lot + " — SL " + qty + ". Bấm IN TEM: tạo chứng từ tách, in tem MỚI cho mọi phần rồi mới khóa thùng gốc.", false);
             _scan.Focus();
         }
@@ -361,7 +361,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (row.SplitQrs == null)
                 {
                     if (row.MultiLot)
-                        throw new InvalidOperationException("Thùng dòng " + item.SubItems[0].Text + " là thùng ghép nhiều LOT: chỉ in lại tem (IN LẠI TEM), chưa tách được ở màn này.");
+                    {
+                        row.SplitQrs = SplitMultiLotThroughHuOperation(site, row);
+                        splitNow += row.SplitQrs.Count;
+                        continue;
+                    }
                     var parts = new List<int> { row.Part1, row.Part2 };
                     if (_three.Checked) parts.Add(row.Part3);
                     string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
@@ -380,6 +384,83 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 return;
             }
             PrintCartonLabels(site, qrs, "in lại tem thùng đã tách");
+        }
+
+        /// <summary>
+        /// Tách HU nhiều LOT theo số lượng giao của từng LOT: phần giao và phần còn lại đều là HU mới.
+        /// Tem mới phải in/xác nhận trước khi ghi sổ; nếu ghi sổ lỗi thì lần bấm sau chỉ POST lại, không in hoặc lập chứng từ mới.
+        /// </summary>
+        private List<string> SplitMultiLotThroughHuOperation(string site, SourceRow row)
+        {
+            if (row.PendingOperationId > 0)
+            {
+                HandlingUnitOperationService.Post(row.PendingOperationId);
+                List<string> pending = row.PendingQrs ?? new List<string>();
+                row.PendingOperationId = 0; row.PendingQrs = null;
+                return pending;
+            }
+
+            DataTable lots = HandlingUnitOperationService.LoadLotContents(site, row.HuQr);
+            if (lots == null || lots.Rows.Count < 2)
+                throw new InvalidOperationException("Không đọc được ít nhất hai LOT của HU ghép " + row.HuQr + ".");
+
+            var deliver = new Dictionary<long, decimal>();
+            var remainder = new Dictionary<long, decimal>();
+            foreach (DataRow lot in lots.Rows)
+            {
+                long lotId = Convert.ToInt64(lot["MaterialLotId"], CultureInfo.InvariantCulture);
+                string lotNo = Convert.ToString(lot["LotNo"], CultureInfo.InvariantCulture);
+                decimal packed = Convert.ToDecimal(lot["PackedQty"], CultureInfo.InvariantCulture);
+                string input = XtraInputBox.Show(
+                    "LOT " + lotNo + " có " + packed.ToString("#,##0.######", CultureInfo.CurrentCulture)
+                    + ". Nhập số lượng lấy để giao (0 đến " + packed.ToString("#,##0.######", CultureInfo.CurrentCulture) + "):",
+                    "Tách HU nhiều LOT theo LOT", "0");
+                if (input == null) throw new OperationCanceledException("Đã hủy thao tác tách HU nhiều LOT.");
+                decimal take;
+                if (!decimal.TryParse(input.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out take)
+                    && !decimal.TryParse(input.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out take))
+                    throw new InvalidOperationException("Số lượng lấy của LOT " + lotNo + " không hợp lệ.");
+                if (take < 0m || take > packed)
+                    throw new InvalidOperationException("Số lượng lấy của LOT " + lotNo + " phải từ 0 đến " + packed.ToString(CultureInfo.InvariantCulture) + ".");
+                if (take > 0m) deliver.Add(lotId, take);
+                decimal rest = packed - take;
+                if (rest > 0m) remainder.Add(lotId, rest);
+            }
+
+            if (deliver.Count == 0)
+                throw new InvalidOperationException("Không có LOT nào được chọn để giao; HU nguồn được giữ nguyên.");
+            if (remainder.Count == 0)
+                throw new InvalidOperationException("Bạn đã chọn toàn bộ số lượng HU. Không cần tách; hãy quét nguyên HU để giao.");
+            var parts = new List<IDictionary<long, decimal>> { deliver, remainder };
+            string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
+            HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplitByLot(
+                site, row.HuQr, parts, "Giao hàng một phần HU nhiều LOT: tách theo từng LOT",
+                row.SplitKey, template, LabelLayoutStore.GetVersion(template));
+            if (draft.Outputs.Count != 2)
+            {
+                AbandonDraft(row, draft.OperationId, "Chứng từ tách HU nhiều LOT không có đúng 2 HU đầu ra.");
+                throw new InvalidOperationException("Chứng từ tách HU nhiều LOT không có đúng 2 HU đầu ra.");
+            }
+
+            List<string> qrs = draft.OutputQrs.ToList();
+            bool printed;
+            try { printed = PrintPendingHuLabels(site, draft, template); }
+            catch
+            {
+                AbandonDraft(row, draft.OperationId, "Lỗi in tem HU nhiều LOT; hủy chứng từ, HU nguồn giữ nguyên.");
+                throw;
+            }
+            if (!printed)
+            {
+                AbandonDraft(row, draft.OperationId, "Tem HU nhiều LOT chưa in xong; hủy chứng từ, HU nguồn giữ nguyên.");
+                throw new InvalidOperationException("Chưa in xong tem HU nhiều LOT; chứng từ đã hủy và HU nguồn giữ nguyên.");
+            }
+
+            row.PendingOperationId = draft.OperationId;
+            row.PendingQrs = qrs;
+            HandlingUnitOperationService.Post(draft.OperationId);
+            row.PendingOperationId = 0; row.PendingQrs = null;
+            return qrs;
         }
 
         /// <summary>
