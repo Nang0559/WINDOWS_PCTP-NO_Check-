@@ -1,7 +1,8 @@
 /*
  Rollback 310 only.
  Refuses rollback after any COMPONENT_ISSUE parent ledger rows exist.
- Keeps migration 309 tables/view and MULTILOT_HU_MODE unchanged.
+ Keeps migration 309 ledger tables and MULTILOT_HU_MODE unchanged.
+ Retains the repaired full-contract, per-LOT WIP view installed by migration 310; do not restore 309's truncated view.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -53,4 +54,6 @@ GO
 SELECT MigrationVersion FROM MES.FVN_SchemaMigration WHERE MigrationVersion='310';
 SELECT OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',N'P') AS SingleLotWorkerAfterRollback;
 SELECT FlagValue AS MultiLotMode FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE';
+SELECT COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'EffectivePackedQty') AS EffectivePackedQtyColumnLength,
+       COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'SplitOutQty') AS SplitOutQtyColumnLength;
 GO
