@@ -118,7 +118,10 @@ BEGIN TRY
             /* 313 */
             THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;');
  IF CHARINDEX(N'/* 313 */',@Trg)=0 THROW 61309,N'Không chèn được điều kiện FG vào trigger HU.',1;
- SET @Trg=STUFF(@Trg,CHARINDEX(N'ALTER TRIGGER',@Trg),5,N'ALTER');
+ IF CHARINDEX(N'CREATE TRIGGER',@Trg)>0
+   SET @Trg=STUFF(@Trg,CHARINDEX(N'CREATE TRIGGER',@Trg),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER TRIGGER',@Trg)=0
+   THROW 61326,N'Không xác định được CREATE/ALTER TRIGGER để vá.',1;
  EXEC sys.sp_executesql @Trg;
 
  /* AddLine: a MERGE operation under ALLOW_FG may use FG LOTs only.
@@ -135,7 +138,10 @@ BEGIN TRY
            AND NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId AND LotType=''FG'')
             THROW 61312,N''ALLOW_FG: chứng từ MERGE chỉ nhận LOT thành phẩm (LotType=FG).'',1;
         /* 313 */');
- SET @AddLine=STUFF(@AddLine,CHARINDEX(N'ALTER PROCEDURE',@AddLine),5,N'ALTER');
+ IF CHARINDEX(N'CREATE PROCEDURE',@AddLine)>0
+   SET @AddLine=STUFF(@AddLine,CHARINDEX(N'CREATE PROCEDURE',@AddLine),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@AddLine)=0
+   THROW 61327,N'Không xác định được CREATE/ALTER AddLine để vá.',1;
  EXEC sys.sp_executesql @AddLine;
 
  /* AddOutputLot: accept ALLOW_FG, but reject every non-FG LOT in SQL. */
@@ -154,7 +160,10 @@ BEGIN TRY
         IF @LotType=''FG'' AND @Registered IS NULL THROW 60823,N''FG LOT chưa đăng ký ProductionLotCode; không thể phát hành tem HU.'',1;
         /* 313 */');
  IF CHARINDEX(N'/* 313 */',@AddOutput)=0 THROW 61316,N'Không chèn được kiểm tra LotType trong AddOutputLot.',1;
- SET @AddOutput=STUFF(@AddOutput,CHARINDEX(N'ALTER PROCEDURE',@AddOutput),5,N'ALTER');
+ IF CHARINDEX(N'CREATE PROCEDURE',@AddOutput)>0
+   SET @AddOutput=STUFF(@AddOutput,CHARINDEX(N'CREATE PROCEDURE',@AddOutput),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@AddOutput)=0
+   THROW 61328,N'Không xác định được CREATE/ALTER AddOutputLot để vá.',1;
  EXEC sys.sp_executesql @AddOutput;
 
  /* ReaderSet gains an optional scope argument. Existing C# callers remain compatible. */
@@ -172,7 +181,10 @@ BEGIN TRY
  N'UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status=@Status,Evidence=@Evidence,ReaderScope=COALESCE(@ReaderScope,ReaderScope),UpdatedBy=@ActorCode,UpdatedAtUtc=SYSUTCDATETIME()');
  IF CHARINDEX(N'@ReaderScope varchar(8)=NULL',@ReaderSet)=0 OR CHARINDEX(N'COALESCE(@ReaderScope,ReaderScope)',@ReaderSet)=0
     THROW 61318,N'Không vá được ReaderSet với ReaderScope.',1;
- SET @ReaderSet=STUFF(@ReaderSet,CHARINDEX(N'ALTER PROCEDURE',@ReaderSet),5,N'ALTER');
+ IF CHARINDEX(N'CREATE PROCEDURE',@ReaderSet)>0
+   SET @ReaderSet=STUFF(@ReaderSet,CHARINDEX(N'CREATE PROCEDURE',@ReaderSet),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@ReaderSet)=0
+   THROW 61329,N'Không xác định được CREATE/ALTER ReaderSet để vá.',1;
  EXEC sys.sp_executesql @ReaderSet;
 
  /* Mode gate: ALLOW_FG checks FG scope only; ALLOW still checks every reader. */
