@@ -507,7 +507,7 @@ BEGIN TRY
     SELECT N'CLEANUP_COMMITTED' AS Result,
            @ExpectedHU AS DeletedHandlingUnits,
            @ExpectedReceiptLines AS DeletedReceiptLines,
-           (SELECT COUNT(*) FROM #ReceiptWork WHERE ReversalTransactionId IS NOT NULL) AS InventoryReversalTransactions,
+           (SELECT COUNT(*) FROM #IssueWork WHERE ReversalTransactionId IS NOT NULL) AS ReversedComponentIssueMovements,\n           (SELECT COUNT(*) FROM #ReceiptWork WHERE ReversalTransactionId IS NOT NULL) AS ReversedReceiptMovements,
            N'Original inventory ledger retained; reversal ledger posted through canonical adapter.' AS InventoryLedgerPolicy;
 END TRY
 BEGIN CATCH
