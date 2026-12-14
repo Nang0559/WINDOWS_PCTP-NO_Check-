@@ -81,16 +81,13 @@ BEGIN TRY
     SET @Worker=REPLACE(@Worker,
         N'WHERE HandlingUnitId=@HuId AND EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'',''DIRECT_ISSUE'',''DIRECT_RETURN'');',
         N'WHERE HandlingUnitId=@HuId AND MaterialLotId=@LotId AND EventType IN(''ISSUE_TO_WIP'',''OPENING_WIP'',''DIRECT_ISSUE'',''DIRECT_RETURN'');');
+    /* Match only the SELECT prefix so CRLF/LF formatting in OBJECT_DEFINITION is irrelevant. */
     SET @Worker=REPLACE(@Worker,
-        N'SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity
-      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;',
-        N'IF @SuppressResult=0 SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity
-      FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey;');
+        N'SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity',
+        N'IF @SuppressResult=0 SELECT HandlingUnitMaterialEventId,ComponentIssueLineId,InventoryTransactionId,Quantity');
     SET @Worker=REPLACE(@Worker,
-        N'SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,
-            @HuId HandlingUnitId,@LotId MaterialLotId;',
-        N'IF @SuppressResult=0 SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,
-            @HuId HandlingUnitId,@LotId MaterialLotId;');
+        N'SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,',
+        N'IF @SuppressResult=0 SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,');
     IF CHARINDEX(N'@SuppressResult=0 SELECT',@Worker)=0
        OR CHARINDEX(N'MaterialLotId=@LotId AND EventType IN',@Worker)=0
        OR CHARINDEX(N'@PackedQty=b.PackedQty',@Worker)=0
