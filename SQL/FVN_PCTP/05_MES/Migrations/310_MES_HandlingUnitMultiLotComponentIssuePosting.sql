@@ -130,8 +130,12 @@ OUTER APPLY
     SET @Worker=REPLACE(@Worker,
         N'AND h.HandlingUnitStatus=''SEALED'';',
         N'AND h.HandlingUnitStatus=''SEALED'' AND c.MaterialLotId=@MaterialLotId;');
+    SET @Worker=REPLACE(@Worker,
+        N'JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId',
+        N'JOIN MES.vw_FVN_HandlingUnitWipBalance b ON b.HandlingUnitId=h.HandlingUnitId AND b.MaterialLotId=c.MaterialLotId');
     IF CHARINDEX(N'c.MaterialLotId=@MaterialLotId',@Worker)=0
-        THROW 61011,N'Không gắn được bộ lọc MaterialLotId vào worker.',1;
+       OR CHARINDEX(N'b.MaterialLotId=c.MaterialLotId',@Worker)=0
+        THROW 61011,N'Không gắn được bộ lọc MaterialLotId vào worker và balance view.',1;
 
     SET @p=CHARINDEX(N'IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId)>1 THROW 60710',@Worker);
     IF @p=0 THROW 61012,N'Không tìm thấy guard 60710 để chuyển sang worker theo LOT.',1;
