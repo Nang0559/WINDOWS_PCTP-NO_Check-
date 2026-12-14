@@ -291,8 +291,11 @@ BEGIN
           BEGIN
             SET @Take=CASE WHEN @Available<@Remaining THEN @Available ELSE @Remaining END;
             SET @LineNo=@LineNo+1;
-            SET @ChildKey=N''ML:''+CONVERT(nvarchar(64),HASHBYTES(''SHA2_256'',
-                CONVERT(varbinary(8000),N''COMPONENT_ISSUE|''+@IdempotencyKey+N''|''+CONVERT(nvarchar(20),@LotId))),2);
+            /* Preserve the legacy key for one-LOT HU: NO_TRACK_ISSUE voucher and existing
+               callers resolve ComponentIssueLine by the public idempotency key. */
+            SET @ChildKey=CASE WHEN @LotCount=1 THEN @IdempotencyKey
+                ELSE N''ML:''+CONVERT(nvarchar(64),HASHBYTES(''SHA2_256'',
+                    CONVERT(varbinary(8000),N''COMPONENT_ISSUE|''+@IdempotencyKey+N''|''+CONVERT(nvarchar(20),@LotId))),2) END;
             INSERT MES.FVN_HandlingUnitMultiLotPostingLine
                 (MultiLotPostId,LineNo,MaterialLotId,AllocatedQty,ChildIdempotencyKey)
             VALUES(@PostId,@LineNo,@LotId,@Take,@ChildKey);
