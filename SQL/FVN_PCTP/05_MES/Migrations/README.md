@@ -1652,3 +1652,8 @@ Apply after 307. Thêm cờ `MULTILOT_HU_MODE` (`BLOCK` mặc định | `ALLOW`)
 ### Migration 311 - Thùng thành phẩm nhiều LOT: tra cứu và dữ liệu in lại tem
 
 Apply after 308. `usp_FVN_FgHU_Get` và `usp_FVN_FgHU_LabelData` trả MỘT dòng mỗi thùng (trước đây một dòng mỗi LOT theo `vw_FVN_FgCartonBalance`, làm màn hình đọc sai SL và in lại sai tem thùng ghép). Thùng một LOT giữ nguyên; thùng nhiều LOT có chuỗi `LOT-SL,LOT-SL` (FIFO) và cột `LotCount`, `LotChain`. Không đổi view / dữ liệu / sổ reader. THROW 61100-61104. Rollback: `Rollback/311_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.
+
+### Migration 312 - WP5: giao thành phẩm qua chứng từ HU chung (chưa chạy trên SQL Server)
+
+Apply after 311. Thêm `usp_FVN_Delivery_FgCombinePicks` (chi tiết thùng WHOLE / SPLIT / SHORT của kế hoạch ghép, chỉ đọc), bảng `FVN_DeliveryLineHuMerge` + `usp_FVN_Delivery_RecordHuMerge` (dòng giao nào đã ghép bằng chứng từ MERGE nào), `usp_FVN_Delivery_ScanMultiLotHandlingUnit` (quét giao HU nhiều LOT: SL = tổng các LOT, giữ chỗ từng LOT) và ba vá tại chỗ có điểm neo bắt buộc, thiếu điểm neo thì migration dừng: `usp_FVN_FgCombine_Targets` (bỏ dòng đã ghép khỏi nhu cầu), `usp_FVN_Delivery_ScanAndAllocate` (chuyển HU nhiều LOT sang thủ tục mới) và trigger `tr_FVN_DeliveryAllocation_HULifecycle` (60071 / 60072 so với TỔNG nội dung HU). `vw_FVN_FgCartonBalance.IsFree` thêm điều kiện thùng một LOT. Cổng FIFO của 240 không áp cho HU nhiều LOT. THROW 62500-62519. Rollback: `Rollback/312_ROLLBACK.sql` (từ chối nếu đã có liên kết ghép hoặc lượt quét giao HU nhiều LOT).
+

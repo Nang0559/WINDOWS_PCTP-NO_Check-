@@ -472,6 +472,10 @@
     <Compile Include="Modules\GiaoHangKhach\Services\TachLotRules.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\TachLotPrintService.cs" />
     <Compile Include="Modules\GiaoHangKhach\Services\FgCartonService.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\FgDeliveryHuPlan.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\FgDeliveryHuMergeService.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\HuLabelData.cs" />
+    <Compile Include="Modules\GiaoHangKhach\Services\HuOperationPrintFlow.cs" />
     <Compile Include="Modules\GiaoHangKhach\SubForm\FormTachLotGiaoHang.cs">
       <SubType>Form</SubType>
     </Compile>

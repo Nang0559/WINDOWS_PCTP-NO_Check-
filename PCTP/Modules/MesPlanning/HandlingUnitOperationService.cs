@@ -69,6 +69,13 @@ namespace PCTP.Modules.MesPlanning
             return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW", StringComparison.Ordinal);
         }
 
+        /// <summary>Giai đoạn 1 đã ACTIVE (MES.FVN_HandlingUnitPhase1Control): đường tách/ghép FG cũ bị DB chặn, chỉ còn chứng từ HU chung.</summary>
+        public static bool IsPhase1Active()
+        {
+            DataTable t = QueryText("SELECT PhaseStatus FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1", cmd => { });
+            return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "PhaseStatus"), "ACTIVE", StringComparison.Ordinal);
+        }
+
         /// <summary>Lập chứng từ SPLIT DRAFT: nguồn 1 thùng nguyên số lượng -> N thùng mới (mọi phần đều có QR mới).</summary>
         public static HandlingUnitOperationDraft DraftSplit(string site, string sourceQr, IList<decimal> parts, string reason,
             string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)

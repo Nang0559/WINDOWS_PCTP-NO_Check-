@@ -439,6 +439,12 @@ namespace PCTP.Presentation.Presenters
                 _v.ShowWarning("In tem ghép LOT đã chuyển sang DeliverySession MES. Luồng TMPLOTGHEP cũ không được phép in vì không có định danh và lịch sử in dùng chung. Hãy mở hoặc khôi phục phiên giao hàng MES rồi thực hiện lại.");
                 return;
             }
+            if (PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsPhase1Active())
+            {
+                // Giai đoạn 1 ACTIVE: đường chứng từ giữ chỗ FVN_FgLotCombine bị DB chặn; ghép đi qua chứng từ HU chung.
+                InGhepLotThroughHuOperations(session, selectedRows);
+                return;
+            }
             string printKey = Environment.MachineName;
             string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
             DataTable combineRecords = null;
@@ -642,6 +648,69 @@ namespace PCTP.Presentation.Presenters
                 }
                 _v.ShowWarning("Không hoàn tất in tem ghép LOT: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// WP5: IN tem ghép ở phiếu giao qua chứng từ HU chung. Mỗi thùng chỉ lấy một phần được TÁCH THẬT (HU mới, thùng gốc khóa), rồi các thùng
+        /// nguyên được GHÉP thành một HU nhiều LOT mới có tem riêng. Kiểm toàn bộ điều kiện TRƯỚC khi tách / ghép bất kỳ thùng nào.
+        /// </summary>
+        private void InGhepLotThroughHuOperations(DeliverySessionContext session, List<GhepLotItem> selectedRows)
+        {
+            if (selectedRows.Count == 0)
+            {
+                _v.ShowInfo("Chọn (tích) các dòng LOT ghép cần in trong bảng THÔNG TIN LOT CẦN GHÉP trước.");
+                return;
+            }
+            string site = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            bool printable = _c.RunWithLoadingSync(
+                () => PCTP.Modules.GiaoHangKhach.Services.TachLotPrintService.CheckMergeSelection(site,
+                    selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty))),
+                "Đang kiểm tra dữ liệu tem ghép LOT...");
+            if (!printable) return;
+
+            DataTable picks = null;
+            bool loaded = _c.RunWithLoadingSync(
+                () => picks = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.LoadPicks(session.DeliverySessionId),
+                "Đang lập kế hoạch thùng ghép...");
+            if (!loaded) return;
+
+            IList<PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan> plans = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Build(
+                picks, selectedRows.Select(x => new KeyValuePair<string, string>(x.MaHang ?? string.Empty, x.Lot ?? string.Empty)));
+            if (plans.Count == 0)
+            {
+                _v.ShowWarning("Các dòng đã chọn không còn khớp kế hoạch ghép của phiên (LOT / tồn đã đổi). Bấm KIỂM TRA GHÉP LOT rồi chọn lại.");
+                return;
+            }
+
+            bool multiLot = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled();
+            var runnable = new List<PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan>();
+            var problems = new List<string>();
+            foreach (PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan plan in plans)
+            {
+                string problem = PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(plan, multiLot);
+                if (problem == null) runnable.Add(plan); else problems.Add(problem);
+            }
+            if (problems.Count > 0)
+                _v.ShowWarning("Các dòng sau KHÔNG ghép được (chưa tách / ghép gì):\n\n" + string.Join("\n", problems));
+            if (runnable.Count == 0) return;
+
+            string summary = string.Join("\n", runnable.Select(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Describe));
+            if (!_v.Confirm("Ghép bằng chứng từ HU chung: thùng cũ bị khóa (RETIRED), chỉ dùng tem mới.\n\n" + summary + "\n\nTiếp tục?")) return;
+
+            var merged = new List<string>();
+            try
+            {
+                foreach (PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan plan in runnable)
+                    merged.Add(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.ExecuteLine(site, session.DeliverySessionId, plan));
+            }
+            catch (Exception ex)
+            {
+                _v.ShowWarning("Không hoàn tất ghép LOT: " + ex.Message
+                    + (merged.Count > 0 ? "\nĐã ghép xong " + merged.Count + " dòng trước đó." : string.Empty)
+                    + "\nBấm KIỂM TRA GHÉP LOT rồi làm lại; thùng đã tách thành thùng nguyên sẽ được dùng tiếp.");
+                return;
+            }
+            _v.ShowInfo("Đã ghép " + merged.Count + " dòng thành HU nhiều LOT mới. Dán tem mới và quét giao theo QR tem mới:\n" + string.Join("\n", merged));
         }
 
         private static long? LatestPrintedLabelId(DataTable history)

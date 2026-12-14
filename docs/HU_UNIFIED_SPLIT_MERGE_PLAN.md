@@ -46,3 +46,10 @@ Mỗi WP phải có test SQL tích hợp: tách/ghép hai lần cùng idempotenc
 - Đã làm: lõi HU nhiều LOT **sau cờ** `MULTILOT_HU_MODE` (mặc định BLOCK) và `DraftMerge` khác LOT / `DraftSplitByLot` ở C#. Post và trigger chứng từ (297) đã cân bằng theo từng LOT nên không sửa.
 - Chưa bật được ALLOW: `usp_FVN_HandlingUnit_SetMultiLotMode('ALLOW')` bị khóa cho tới khi Phase 1 ACTIVE **và** mọi reader trong `FVN_HandlingUnitMultiLotReader` là `MULTILOT_READY` / `NOT_USED` (kèm Evidence).
 - **WP2b (việc kế tiếp, cần định nghĩa thật trên DB):** nâng cấp 6 thủ tục nhóm A (xuất, tiêu thụ, WIP, NG return, thay thế, phiếu kho) ghi sổ **từng LOT theo FIFO**; rà nhóm B (tem / package / receipt) và nhóm C còn `REVIEW`. Mỗi reader xong: `usp_FVN_HandlingUnit_MultiLotReaderSet` với Evidence là kết quả test trên bản sao DB.
+
+## Cập nhật WP5 (migration 312 + `FgDeliveryHuMergeService`)
+- IN tem ghép ở phiếu giao: khi Giai đoạn 1 ACTIVE đi qua chứng từ HU chung (`PhieuPresenter.InGhepLotThroughHuOperations`); chưa ACTIVE vẫn dùng đường cũ. Tách thật từng thùng chỉ lấy một phần (2 HU mới), rồi ghép các thùng nguyên thành một HU nhiều LOT mới. Mọi điều kiện (thiếu thùng, dòng đã quét, MULTILOT_HU_MODE=BLOCK) được kiểm TRƯỚC khi tách bất kỳ thùng nào.
+- Giao HU nhiều LOT: quét FVN-HU của thùng ghép giữ chỗ từng LOT (`usp_FVN_Delivery_ScanMultiLotHandlingUnit`); trigger giao so SL với tổng nội dung HU.
+- Chưa làm / cần thử trên bản sao DB: cổng FIFO (240) chưa áp cho HU nhiều LOT; `DeliveryLabelPairComparer` (ghép cặp tem FCC - tem khách) chưa thử với HU nhiều LOT; dòng đã ghép biến mất khỏi lưới KIỂM TRA GHÉP LOT cho tới khi quét; chưa đánh dấu `MULTILOT_READY` cho các reader giao (cần Evidence); `FormTachLotGiaoHang` (WP3) vẫn là màn tách tay.
+- Lưu ý baseline: `FormGhepLotThuCong.cs` hiện 14 tham chiếu, baseline ghi 13 (lệch từ commit 70fe2486, không do WP5) nên guard `check-hu-legacy-transform-calls.ps1` sẽ báo tăng.
+
