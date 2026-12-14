@@ -104,7 +104,7 @@ DECLARE @sql nvarchar(max)=N'';
 ),
 Refs AS
 (
-    SELECT t.ParentName,t.ParentColumn,t.TempName,t.TempColumn,
+    SELECT DISTINCT t.ParentName,t.ParentColumn,t.TempName,t.TempColumn,
            QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id))+N'.'+QUOTENAME(OBJECT_NAME(fk.parent_object_id)) AS ChildName,
            pc.name AS ChildColumn,fk.name AS ForeignKeyName,
            (SELECT COUNT(*) FROM sys.foreign_key_columns fkc WHERE fkc.constraint_object_id=fk.object_id) AS ColumnCount
@@ -120,7 +120,7 @@ SELECT @sql=@sql+
       N'SELECT N''FK_DEPENDANT'' AS Section,N'''+REPLACE(ParentName,'''','''''')+N''' AS ParentTable,'+
       N'N'''+REPLACE(ChildName,'''','''''')+N''' AS ChildTable,N'''+REPLACE(ForeignKeyName,'''','''''')+
       N''' AS ForeignKeyName,COUNT_BIG(*) AS ReferencingRows FROM '+ChildName+
-      N' c JOIN '+TempName+N' t ON c.'+QUOTENAME(ChildColumn)+N'=t.'+QUOTENAME(TempColumn)+N' HAVING COUNT_BIG(*)>0 UNION ALL '
+      N' c JOIN '+TempName+N' t ON c.'+QUOTENAME(ChildColumn)+N'=t.'+QUOTENAME(TempColumn)+N' UNION ALL '
     ELSE
       N'SELECT N''COMPOSITE_FK_REVIEW'' AS Section,N'''+REPLACE(ParentName,'''','''''')+
       N''' AS ParentTable,N'''+REPLACE(ChildName,'''','''''')+N''' AS ChildTable,N'''+
