@@ -30,6 +30,8 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
         Assert.Contains("CREATE TRIGGER MES.tr_FVN_HUOperation_MergeSourceGuard", sql, StringComparison.Ordinal);
         Assert.Contains("CREATE TRIGGER MES.tr_FVN_HUOperation_MergePostGuard", sql, StringComparison.Ordinal);
         Assert.Contains("COUNT(DISTINCT l.HandlingUnitId)>1", sql, StringComparison.Ordinal);
+        Assert.Contains("sys.sp_getapplock", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63168", sql, StringComparison.Ordinal);
         Assert.Contains("OperationType=''MERGE''", sql, StringComparison.Ordinal);
         Assert.Contains("LineRole=''SOURCE''", sql, StringComparison.Ordinal);
     }
