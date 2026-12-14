@@ -28,5 +28,5 @@ Chưa kiểm chứng: `DraftSplit` lập lại với cùng khóa sau lỗi giữ
 | WP | Việc | Phụ thuộc |
 |---|---|---|
 | WP4 | `FormGhepLotThuCong` và kế hoạch 304/305 đổi thành DRAFT chứng từ MERGE; tem nguồn RETIRED. Ghép cùng LOT làm được ngay sau WP3. Ghép khác LOT cần `MULTILOT_HU_MODE = ALLOW`. | `SetMultiLotMode('ALLOW')` đang khóa tới khi Phase 1 ACTIVE và mọi reader trong `FVN_HandlingUnitMultiLotReader` là `MULTILOT_READY` / `NOT_USED` (WP2b). |
-| WP5 | Đã bổ sung code: HU nhiều LOT scan qua QR `FVN-HU:` + Pairing=PO_PART; tách HU theo từng LOT thành 2 HU mới; FIFO cursor migration 314; vị trí đọc đủ các LocationNo. | Còn áp migration 314 và chạy build/QC + SQL integration trên bản sao DB; chưa được coi là runtime PASS. |
+| WP5 | Đã bổ sung code: HU nhiều LOT scan qua QR `FVN-HU:` + Pairing=PO_PART; tách HU theo từng LOT thành một HU giao riêng cho mỗi LOT và HU phần dư nếu có; FIFO cursor migration 314; vị trí đọc đủ các LocationNo. | Còn áp migration 314 và chạy build/QC + SQL integration trên bản sao DB; chưa được coi là runtime PASS. |
 | WP7 | `usp_FVN_HandlingUnit_Phase1Activate` rồi `MULTILOT_HU_MODE = ALLOW`. | Chạy `Diagnostics/HandlingUnitPhase1ActivationReadiness.sql` trên bản sao DB có dữ liệu thật; WP3-WP5 đã triển khai. |
