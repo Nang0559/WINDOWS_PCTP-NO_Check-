@@ -293,10 +293,27 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 string huParseError = null;
                 if (huSpec == null || !huSpec.HasFormats || !huSpec.TryParse(customerPayload, out huCustomer, out huParseError))
                     throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (huSpec == null ? "chưa khai báo định dạng tem." : huParseError));
-                if (!huCustomer.IsRole(LabelRole.Customer)
-                    || huCustomer.EffectivePairing != LabelPairing.PoPart
-                    || !huCustomer.Has(LabelKey.OrderNo))
-                    throw new InvalidOperationException("HU nhiều LOT chỉ nhận tem CUSTOMER Pairing=PO_PART có OrderNo.");
+                if (!huCustomer.IsRole(LabelRole.Customer))
+                    throw new InvalidOperationException("QR FVN-HU phải ghép với tem có Role=CUSTOMER.");
+                if (huCustomer.EffectivePairing == LabelPairing.PoPart)
+                {
+                    if (!huCustomer.Has(LabelKey.OrderNo))
+                        throw new InvalidOperationException("Pairing=PO_PART nhưng tem khách thiếu OrderNo.");
+                }
+                else if (huCustomer.EffectivePairing == LabelPairing.Lot)
+                {
+                    if (!huCustomer.Has(LabelKey.LotNo))
+                        throw new InvalidOperationException("Pairing=LOT nhưng tem khách thiếu LotNo.");
+                    string huLot = PCTP.Modules.MesPlanning.HandlingUnitOperationService.ResolveSingleLotNo(session.SiteCode, fccPayload);
+                    if (string.IsNullOrWhiteSpace(huLot))
+                        throw new InvalidOperationException("HU đang chứa nhiều LOT. Với Pairing=LOT, hãy tách thành HU riêng cho từng LOT trước khi giao.");
+                    string customerLot = LotCodeHelper.GetSearchKey(huCustomer.Get(LabelKey.LotNo));
+                    if (LotCodeHelper.ClassifyLotKey(customerLot) == LotKeyKind.Unknown
+                        || !string.Equals(customerLot, LotCodeHelper.GetSearchKey(huLot), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("LOT trên tem khách không khớp LOT duy nhất của HU.");
+                }
+                else
+                    throw new InvalidOperationException("HU chỉ hỗ trợ tem CUSTOMER Pairing=PO_PART hoặc Pairing=LOT.");
                 string huPartNo = PCTP.Modules.MesPlanning.HandlingUnitOperationService.ResolvePartNo(session.SiteCode, fccPayload);
                 string huCustomerPart = huCustomer.Get(LabelKey.PartNo);
                 long huLineId;
