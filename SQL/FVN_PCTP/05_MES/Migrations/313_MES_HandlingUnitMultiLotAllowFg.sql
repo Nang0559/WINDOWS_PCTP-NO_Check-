@@ -5,7 +5,7 @@
  Safety:
    - BLOCK remains the default and still blocks all multi-LOT HUs.
    - ALLOW_FG permits multi-LOT only when every LOT in the HU is LotType='FG'.
-   - ALLOW_FG gate checks only readers explicitly scoped FG; ALL readers remain fail-closed
+   - ALLOW_FG gate checks only readers explicitly scoped FG; NON_FG readers remain fail-closed
      for non-FG flows and are not silently promoted.
    - ALLOW retains the original full-system gate (every reader must be READY/NOT_USED).
    - No data rows, reader statuses, Phase 1 state, or feature-flag value are changed to ALLOW.
@@ -60,12 +60,12 @@ BEGIN TRY
  IF COL_LENGTH(N'MES.FVN_HandlingUnitMultiLotReader',N'ReaderScope') IS NULL
  BEGIN
    ALTER TABLE MES.FVN_HandlingUnitMultiLotReader
-     ADD ReaderScope varchar(8) NOT NULL CONSTRAINT DF_FVN_HUMultiLotReader_Scope DEFAULT('ALL') WITH VALUES;
+     ADD ReaderScope varchar(8) NOT NULL CONSTRAINT DF_FVN_HUMultiLotReader_Scope DEFAULT('NON_FG') WITH VALUES;
  END;
  IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitMultiLotReader') AND name=N'CK_FVN_HUMultiLotReader_Scope')
-   ALTER TABLE MES.FVN_HandlingUnitMultiLotReader ADD CONSTRAINT CK_FVN_HUMultiLotReader_Scope CHECK(ReaderScope IN('FG','ALL'));
+   ALTER TABLE MES.FVN_HandlingUnitMultiLotReader ADD CONSTRAINT CK_FVN_HUMultiLotReader_Scope CHECK(ReaderScope IN('FG','NON_FG'));
 
- /* Conservative classification: component issue/receipt readers are ALL; FG label, carton,
+ /* Conservative classification: component issue/receipt readers are NON_FG; FG label, carton,
     delivery and generic HU operation readers are FG-scoped because the SQL guards below
     constrain the multi-LOT path to FG LOTs. WIP and legacy component sync remain ALL. */
  UPDATE MES.FVN_HandlingUnitMultiLotReader
@@ -88,7 +88,7 @@ BEGIN TRY
      N'MES.usp_FVN_HandlingUnit_Transition',
      N'MES.vw_FVN_HandlingUnitInventoryReconciliation',
      N'MES.vw_FVN_HandlingUnitLegacyEvidence')
-   THEN 'FG' ELSE 'ALL' END;
+   THEN 'FG' ELSE 'NON_FG' END;
 
  /* Expand only the feature-flag constraint; preserve legacy transform values. */
  IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitFeatureFlag') AND name=N'CK_FVN_HUFeatureFlag_Value')
@@ -175,7 +175,7 @@ BEGIN TRY
  N'@ReaderName nvarchar(200),@Status varchar(14),@Evidence nvarchar(400),@ActorCode nvarchar(128),@ReaderScope varchar(8)=NULL');
  SET @ReaderSet=REPLACE(@ReaderSet,
  N'IF @ReaderName IS NULL OR @ActorCode IS NULL OR @Status NOT IN(''GUARDED'',''REVIEW'',''MULTILOT_READY'',''NOT_USED'')',
- N'IF @ReaderName IS NULL OR @ActorCode IS NULL OR @Status NOT IN(''GUARDED'',''REVIEW'',''MULTILOT_READY'',''NOT_USED'') OR (@ReaderScope IS NOT NULL AND @ReaderScope NOT IN(''FG'',''ALL''))');
+ N'IF @ReaderName IS NULL OR @ActorCode IS NULL OR @Status NOT IN(''GUARDED'',''REVIEW'',''MULTILOT_READY'',''NOT_USED'') OR (@ReaderScope IS NOT NULL AND @ReaderScope NOT IN(''FG'',''NON_FG''))');
  SET @ReaderSet=REPLACE(@ReaderSet,
  N'UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status=@Status,Evidence=@Evidence,UpdatedBy=@ActorCode,UpdatedAtUtc=SYSUTCDATETIME()',
  N'UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status=@Status,Evidence=@Evidence,ReaderScope=COALESCE(@ReaderScope,ReaderScope),UpdatedBy=@ActorCode,UpdatedAtUtc=SYSUTCDATETIME()');
