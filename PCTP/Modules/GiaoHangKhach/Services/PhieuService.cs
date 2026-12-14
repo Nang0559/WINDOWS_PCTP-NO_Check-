@@ -183,7 +183,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             {
                 CustomerLabelSpec spec = ResolveLabelSpec();
                 ParsedLabel customerLabel;
-                string parseError;
+                string parseError = null;
                 if (spec == null || !spec.HasFormats || !spec.TryParse(customerPayload, out customerLabel, out parseError))
                     throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (spec == null ? "chưa khai báo định dạng tem." : parseError));
                 if (!customerLabel.IsRole(LabelRole.Customer))
