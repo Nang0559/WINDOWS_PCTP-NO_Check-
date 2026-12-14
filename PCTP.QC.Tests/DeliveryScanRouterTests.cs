@@ -167,4 +167,12 @@ public sealed class DeliveryScanRouterTests
         Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
         Assert.Contains("không đúng định dạng", r.Error);
     }
+
+    [Fact]
+    public void Classify_EmptyGuid_MesHandlingUnitQr_IsRejected()
+    {
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(null, "FVN-HU:00000000-0000-0000-0000-000000000000");
+        Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
+        Assert.Contains("không đúng định dạng", r.Error);
+    }
 }
