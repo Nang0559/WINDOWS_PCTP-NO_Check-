@@ -1,0 +1,355 @@
+/*
+  DEVELOPMENT DATA CLEANUP: invalid VN2W Handling Units + Component Receipts.
+  SQL Server 2016 compatible. Destructive when @Commit=1.
+  Scope is intentionally pinned to the exact IDs observed in the read-only
+  precheck dated 2026-12-14. It does not delete master data or valid receipts.
+
+  IMPORTANT:
+    1) Backup FVN_PCTP before execution.
+    2) First run with @Commit=0 (default) and inspect every result set.
+    3) Set @Commit=1 only after the dry-run reports READY.
+    4) Inventory receipt postings are reversed through the canonical posting
+       adapter; original inventory transactions remain in the immutable ledger.
+    5) If any lot has other inventory movements, insufficient available stock,
+       unexpected FK dependants, or changed candidate counts, the script aborts.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+DECLARE @Commit bit = 0; -- CHANGE TO 1 ONLY TO COMMIT THE CLEANUP
+DECLARE @ActorCode nvarchar(100) = N'DEV_DATA_CLEANUP_20261214';
+DECLARE @ExpectedHU int = 16;
+DECLARE @ExpectedReceiptLines int = 48;
+
+IF DB_NAME() <> N'FVN_PCTP'
+    THROW 61500, N'Chỉ được chạy trong database FVN_PCTP.', 1;
+IF OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P') IS NULL
+    THROW 61501, N'Thiếu canonical inventory posting adapter dbo.usp_FVN_PCTP_PostStockMovement.', 1;
+IF OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycle',N'U') IS NULL
+    THROW 61502, N'Thiếu bảng canonical cần thiết; không thể tiếp tục.', 1;
+
+CREATE TABLE #TargetHU(HandlingUnitId bigint NOT NULL PRIMARY KEY);
+INSERT #TargetHU(HandlingUnitId)
+VALUES (1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(17);
+
+CREATE TABLE #TargetReceiptLine(ComponentReceiptLineId bigint NOT NULL PRIMARY KEY);
+INSERT #TargetReceiptLine(ComponentReceiptLineId)
+VALUES
+ (1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),
+ (18),(19),(20),(21),(22),(23),(24),(25),(26),(27),(28),(29),(30),(31),(32),(33),(34),
+ (38),(39),(40),(41),(42),(43),(44),(45),(46),
+ (56),(57),(58),(59),(62);
+
+CREATE TABLE #ReceiptWork
+(
+    ComponentReceiptLineId bigint NOT NULL PRIMARY KEY,
+    SiteCode nvarchar(30) NOT NULL,
+    PartNo nvarchar(100) NOT NULL,
+    MaterialLotId bigint NOT NULL,
+    ReceivedQty decimal(19,6) NOT NULL,
+    InventoryTransactionId bigint NOT NULL,
+    ReferenceNo nvarchar(100) NULL,
+    IdempotencyKey nvarchar(180) NULL,
+    SlotId int NULL,
+    ReversalTransactionId bigint NULL
+);
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    /* Exact-set guard: no broad lifecycle/status predicate is used to select deletes. */
+    IF (SELECT COUNT(*) FROM #TargetHU) <> @ExpectedHU
+       OR (SELECT COUNT(*) FROM #TargetReceiptLine) <> @ExpectedReceiptLines
+        THROW 61503, N'Danh sách ID nội bộ không đúng số lượng mong đợi.', 1;
+
+    IF (SELECT COUNT(*)
+        FROM MES.FVN_HandlingUnit h WITH(UPDLOCK,HOLDLOCK)
+        JOIN MES.FVN_HandlingUnitLifecycle l WITH(UPDLOCK,HOLDLOCK)
+          ON l.HandlingUnitId=h.HandlingUnitId
+        JOIN #TargetHU t ON t.HandlingUnitId=h.HandlingUnitId
+        WHERE h.SiteCode=N'VN2W' AND l.LifecycleState='LEGACY_UNCLASSIFIED') <> @ExpectedHU
+        THROW 61504, N'Tập 16 HU không còn khớp chính xác với precheck (Site VN2W / LEGACY_UNCLASSIFIED).', 1;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM #TargetHU t
+        LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=t.HandlingUnitId
+        WHERE h.HandlingUnitId IS NULL
+    )
+        THROW 61505, N'Thiếu một hoặc nhiều HU mục tiêu.', 1;
+
+    IF (SELECT COUNT(*)
+        FROM MES.FVN_ComponentReceiptLine r WITH(UPDLOCK,HOLDLOCK)
+        JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
+        JOIN MES.FVN_InventoryTransaction it ON it.InventoryTransactionId=r.InventoryTransactionId
+        WHERE r.SiteCode=N'VN2W'
+          AND r.ReceivedHandlingUnitId IS NULL
+          AND r.ReceivedLabelPrintId IS NULL
+          AND it.MovementType='RECEIPT'
+          AND it.ReferenceType='COMPONENT_PO_RECEIPT'
+          AND it.ReversalOfTransactionId IS NULL
+          AND it.ToLocationNo=N'A0-PART'
+          AND it.ToStockState='AVAILABLE'
+          AND it.Quantity=r.ReceivedQty
+          AND it.SiteCode=r.SiteCode
+          AND it.PartNo=r.PartNo
+          AND it.MaterialLotId=r.MaterialLotId) <> @ExpectedReceiptLines
+        THROW 61506, N'48 receipt line/transaction không còn khớp đầy đủ điều kiện precheck.', 1;
+
+    /* Protect the two valid HU-linked receipts and all allocation audit rows. */
+    IF EXISTS
+    (
+        SELECT 1 FROM MES.FVN_ComponentReceiptLine r
+        JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
+        WHERE r.ReceivedHandlingUnitId IS NOT NULL OR r.ReceivedLabelPrintId IS NOT NULL
+    )
+        THROW 61507, N'Có receipt mục tiêu đã được gắn HU/LabelPrint; dừng để bảo vệ dữ liệu hợp lệ.', 1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+        JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=a.ComponentReceiptLineId
+    )
+        THROW 61508, N'Có allocation audit thuộc receipt mục tiêu; không tự động xóa audit.', 1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM MES.FVN_ComponentReceiptLine r
+        JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
+        WHERE r.SiteCode<>N'VN2W'
+    )
+        THROW 61509, N'Phát hiện receipt ngoài VN2W trong danh sách mục tiêu.', 1;
+
+    INSERT #ReceiptWork
+        (ComponentReceiptLineId,SiteCode,PartNo,MaterialLotId,ReceivedQty,
+         InventoryTransactionId,ReferenceNo,IdempotencyKey)
+    SELECT r.ComponentReceiptLineId,r.SiteCode,r.PartNo,r.MaterialLotId,r.ReceivedQty,
+           r.InventoryTransactionId,it.ReferenceNo,it.IdempotencyKey
+    FROM MES.FVN_ComponentReceiptLine r
+    JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
+    JOIN MES.FVN_InventoryTransaction it ON it.InventoryTransactionId=r.InventoryTransactionId;
+
+    /*
+      Block if the affected LOT has any non-target inventory transaction.
+      This prevents the reversal from consuming stock belonging to later test
+      activity or unrelated receipts on the same canonical LOT.
+    */
+    IF EXISTS
+    (
+        SELECT 1
+        FROM #ReceiptWork w
+        JOIN MES.FVN_InventoryTransaction x
+          ON x.SiteCode=w.SiteCode AND x.PartNo=w.PartNo AND x.MaterialLotId=w.MaterialLotId
+        LEFT JOIN #ReceiptWork tw ON tw.InventoryTransactionId=x.InventoryTransactionId
+        WHERE tw.InventoryTransactionId IS NULL
+    )
+        THROW 61510, N'Có inventory movement khác trên LOT mục tiêu; cần dọn toàn bộ chuỗi LOT trước, không đảo riêng receipt.', 1;
+
+    /* The 48 posted receipt rows must be uniquely mapped to A0-PART slot. */
+    UPDATE w
+       SET SlotId=sml.SlotId
+    FROM #ReceiptWork w
+    JOIN dbo.FVN_SlotMesLocation sml
+      ON sml.SiteCode=w.SiteCode
+     AND sml.LocationNo=N'A0-PART'
+     AND sml.IsPrimary=1 AND sml.IsActive=1;
+
+    IF EXISTS(SELECT 1 FROM #ReceiptWork WHERE SlotId IS NULL)
+        THROW 61511, N'Không tìm thấy SlotId primary/active cho A0-PART; không thể gọi adapter đảo kho.', 1;
+
+    IF EXISTS
+    (
+        SELECT SiteCode,PartNo,MaterialLotId
+        FROM #ReceiptWork
+        GROUP BY SiteCode,PartNo,MaterialLotId
+        HAVING COUNT(DISTINCT SlotId)<>1
+    )
+        THROW 61512, N'Mapping A0-PART không nhất quán theo LOT.', 1;
+
+    /* Known HU child rows from the successful precheck. Refuse unknown direct FK dependants. */
+    IF EXISTS
+    (
+        SELECT 1
+        FROM MES.FVN_HandlingUnitContent c JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId
+    ) AND (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent c JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId)<>16
+        THROW 61513, N'Số HU content rows đã thay đổi; dừng.', 1;
+    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycle l JOIN #TargetHU t ON t.HandlingUnitId=l.HandlingUnitId)<>16
+        THROW 61514, N'Số HU lifecycle rows đã thay đổi; dừng.', 1;
+    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycleEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId)<>16
+        THROW 61515, N'Số HU lifecycle event rows đã thay đổi; dừng.', 1;
+    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitMaterialEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId) NOT IN (0,1)
+        THROW 61516, N'Số HU material event rows vượt phạm vi đã kiểm tra; dừng.', 1;
+
+    /* Refuse unreviewed FK children of target HU/receipt rows (excluding known child tables). */
+    IF EXISTS
+    (
+        SELECT 1
+        FROM sys.foreign_keys fk
+        JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
+        JOIN sys.tables pt ON pt.object_id=fk.referenced_object_id
+        JOIN sys.schemas ps ON ps.schema_id=pt.schema_id
+        JOIN sys.tables ct ON ct.object_id=fk.parent_object_id
+        JOIN sys.schemas cs ON cs.schema_id=ct.schema_id
+        WHERE ps.name='MES' AND pt.name='FVN_HandlingUnit'
+          AND cs.name='MES'
+          AND ct.name NOT IN
+          (
+            'FVN_HandlingUnitContent','FVN_HandlingUnitLifecycle',
+            'FVN_HandlingUnitLifecycleEvent','FVN_HandlingUnitMaterialEvent',
+            'FVN_HandlingUnitLabelPrint'
+          )
+          AND EXISTS
+          (
+            SELECT 1
+            FROM #TargetHU t
+            JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=t.HandlingUnitId
+            WHERE EXISTS
+            (
+                SELECT 1 FROM sys.columns pc
+                WHERE pc.object_id=ct.object_id
+                  AND pc.column_id=fkc.parent_column_id
+                  AND pc.name='HandlingUnitId'
+            )
+          )
+    )
+        THROW 61517, N'Có FK child của HU ngoài danh sách cleanup đã rà soát; dừng để tránh orphan.', 1;
+
+    SELECT N'PREVIEW' AS Section,
+           (SELECT COUNT(*) FROM #TargetHU) AS HUToDelete,
+           (SELECT COUNT(*) FROM #TargetReceiptLine) AS ReceiptLinesToDelete,
+           (SELECT COUNT(*) FROM #ReceiptWork) AS ReceiptMovementsToReverse,
+           (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLabelPrint p JOIN #TargetHU h ON p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId) AS HULabelPrintRows,
+           @Commit AS CommitRequested;
+
+    SELECT N'RECEIPT_REVERSAL_PREVIEW' AS Section,
+           w.ComponentReceiptLineId,w.InventoryTransactionId,w.SiteCode,w.PartNo,
+           w.MaterialLotId,w.ReceivedQty,w.ReferenceNo,w.SlotId
+    FROM #ReceiptWork w
+    ORDER BY w.ComponentReceiptLineId;
+
+    IF @Commit=0
+    BEGIN
+        ROLLBACK TRANSACTION;
+        SELECT N'DRY_RUN_OK_NO_DATA_CHANGED' AS Result,
+               N'Không có dữ liệu nào bị thay đổi. Đổi @Commit=1 sau khi kiểm tra preview.' AS Detail;
+        RETURN;
+    END;
+
+    /* Reverse each exact receipt through the canonical posting adapter.
+       The adapter enforces available balance and creates immutable ledger rows. */
+    DECLARE @LineId bigint,@Site nvarchar(30),@Part nvarchar(100),@LotId bigint,
+            @Qty decimal(19,6),@SlotId int,@ReverseTxnId bigint,@ReverseKey nvarchar(180);
+    DECLARE receipt_cursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT ComponentReceiptLineId,SiteCode,PartNo,MaterialLotId,ReceivedQty,SlotId
+        FROM #ReceiptWork ORDER BY ComponentReceiptLineId;
+    OPEN receipt_cursor;
+    FETCH NEXT FROM receipt_cursor INTO @LineId,@Site,@Part,@LotId,@Qty,@SlotId;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @ReverseTxnId=NULL;
+        SET @ReverseKey=CONCAT(N'DEV-CLEANUP-RECEIPT-',CONVERT(nvarchar(20),@LineId));
+        EXEC dbo.usp_FVN_PCTP_PostStockMovement
+            @SiteCode=@Site,@PartNo=@Part,@MaterialLotId=@LotId,
+            @MovementType='ISSUE',@Quantity=@Qty,
+            @ReferenceType='DEV_CLEANUP_REVERSAL',
+            @IdempotencyKey=@ReverseKey,@ActorCode=@ActorCode,
+            @InventoryTransactionId=@ReverseTxnId OUTPUT,
+            @FromSlotId=@SlotId,@FromStockState='AVAILABLE',
+            @ReferenceNo=N'DEV-CLEANUP-20261214',
+            @ReferenceLineNo=CONVERT(int,@LineId);
+        IF @ReverseTxnId IS NULL
+            THROW 61518, N'Adapter không trả InventoryTransactionId cho giao dịch đảo.', 1;
+        UPDATE #ReceiptWork
+           SET ReversalTransactionId=@ReverseTxnId
+        WHERE ComponentReceiptLineId=@LineId;
+        FETCH NEXT FROM receipt_cursor INTO @LineId,@Site,@Part,@LotId,@Qty,@SlotId;
+    END;
+    CLOSE receipt_cursor;
+    DEALLOCATE receipt_cursor;
+
+    /* Remove invalid receipt business lines only; original + reversal ledger rows remain. */
+    DELETE r
+    FROM MES.FVN_ComponentReceiptLine r
+    JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId;
+    IF @@ROWCOUNT<>@ExpectedReceiptLines
+        THROW 61519, N'Không xóa đủ 48 receipt lines; rollback toàn bộ.', 1;
+
+    /* Recompute derived receipt counters from surviving receipt lines. */
+    UPDATE c
+       SET ReceivedQty=ISNULL(x.ReceivedQty,0),
+           Status=CASE WHEN ISNULL(x.ReceivedQty,0)<=0 THEN 'ISSUED'
+                       WHEN ISNULL(x.ReceivedQty,0)>=c.IssuedQty THEN 'RECEIVED'
+                       ELSE 'PARTIALLY_RECEIVED' END
+    FROM MES.FVN_ComponentLot c
+    JOIN
+    (
+        SELECT DISTINCT r.ComponentLotId
+        FROM MES.FVN_ComponentReceiptLine r
+        JOIN #ReceiptWork w ON w.MaterialLotId=r.MaterialLotId AND w.PartNo=r.PartNo AND w.SiteCode=r.SiteCode
+        UNION
+        SELECT DISTINCT cl.ComponentLotId
+        FROM MES.FVN_ComponentLot cl
+        JOIN #ReceiptWork w ON w.MaterialLotId=cl.MaterialLotId AND w.PartNo=cl.PartNo AND w.SiteCode=cl.SiteCode
+    ) affected ON affected.ComponentLotId=c.ComponentLotId
+    OUTER APPLY
+    (
+        SELECT SUM(r2.ReceivedQty) AS ReceivedQty
+        FROM MES.FVN_ComponentReceiptLine r2
+        WHERE r2.ComponentLotId=c.ComponentLotId
+          AND r2.InventoryTransactionId IS NOT NULL
+    ) x;
+
+    /* Remove the 16 invalid HU rows and their known dependent test rows. */
+    DELETE p
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    JOIN #TargetHU t ON p.LabelSubjectType='HU' AND p.LabelSubjectId=t.HandlingUnitId;
+
+    DELETE e
+    FROM MES.FVN_HandlingUnitMaterialEvent e
+    JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId;
+
+    DELETE e
+    FROM MES.FVN_HandlingUnitLifecycleEvent e
+    JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId;
+
+    DELETE l
+    FROM MES.FVN_HandlingUnitLifecycle l
+    JOIN #TargetHU t ON t.HandlingUnitId=l.HandlingUnitId;
+
+    DELETE c
+    FROM MES.FVN_HandlingUnitContent c
+    JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId;
+
+    DELETE h
+    FROM MES.FVN_HandlingUnit h
+    JOIN #TargetHU t ON t.HandlingUnitId=h.HandlingUnitId;
+    IF @@ROWCOUNT<>@ExpectedHU
+        THROW 61520, N'Không xóa đủ 16 HU; rollback toàn bộ.', 1;
+
+    IF EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine r JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId)
+       OR EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit h JOIN #TargetHU t ON t.HandlingUnitId=h.HandlingUnitId)
+        THROW 61521, N'Postcheck còn sót receipt/HU mục tiêu.', 1;
+
+    COMMIT TRANSACTION;
+
+    SELECT N'CLEANUP_COMMITTED' AS Result,
+           @ExpectedHU AS DeletedHandlingUnits,
+           @ExpectedReceiptLines AS DeletedReceiptLines,
+           (SELECT COUNT(*) FROM #ReceiptWork WHERE ReversalTransactionId IS NOT NULL) AS InventoryReversalTransactions,
+           N'Original inventory ledger retained; reversal ledger posted through canonical adapter.' AS InventoryLedgerPolicy;
+END TRY
+BEGIN CATCH
+    IF CURSOR_STATUS('local','receipt_cursor')>=0 CLOSE receipt_cursor;
+    IF CURSOR_STATUS('local','receipt_cursor')>-3 DEALLOCATE receipt_cursor;
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+
+DROP TABLE #ReceiptWork;
+DROP TABLE #TargetReceiptLine;
+DROP TABLE #TargetHU;
