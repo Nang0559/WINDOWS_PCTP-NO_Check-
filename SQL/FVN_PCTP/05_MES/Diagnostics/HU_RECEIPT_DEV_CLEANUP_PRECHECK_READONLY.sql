@@ -114,14 +114,29 @@ DECLARE @ParentName nvarchar(300),
         @ChildColumn sysname,
         @ForeignKeyName sysname,
         @ColumnCount int,
-        @stmt nvarchar(max);
+        @stmt nvarchar(max),
+        @RowNo int=1,
+        @MaxRowNo int;
 
-DECLARE fk_cursor CURSOR LOCAL FAST_FORWARD FOR
+CREATE TABLE #FKMeta
+(
+    RowNo int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    ParentName nvarchar(300) NOT NULL,
+    TempName nvarchar(128) NOT NULL,
+    TempColumn sysname NOT NULL,
+    ChildSchema sysname NOT NULL,
+    ChildTable sysname NOT NULL,
+    ChildColumn sysname NOT NULL,
+    ForeignKeyName sysname NOT NULL,
+    ColumnCount int NOT NULL
+);
+
+INSERT #FKMeta(ParentName,TempName,TempColumn,ChildSchema,ChildTable,ChildColumn,ForeignKeyName,ColumnCount)
 SELECT p.ParentName,p.TempName,p.TempColumn,
        OBJECT_SCHEMA_NAME(fk.parent_object_id),OBJECT_NAME(fk.parent_object_id),
        MAX(pc.name),fk.name,
        (SELECT COUNT(*) FROM sys.foreign_key_columns fkc2
-        WHERE fkc2.constraint_object_id=fk.object_id) AS ColumnCount
+        WHERE fkc2.constraint_object_id=fk.object_id)
 FROM
 (
     SELECT N'MES.FVN_HandlingUnit' AS ParentName,N'#TargetHU' AS TempName,N'HandlingUnitId' AS TempColumn
@@ -135,10 +150,14 @@ JOIN sys.columns pc ON pc.object_id=fk.parent_object_id AND pc.column_id=fkc.par
 WHERE rc.name=p.TempColumn
 GROUP BY p.ParentName,p.TempName,p.TempColumn,fk.parent_object_id,fk.name,fk.object_id;
 
-OPEN fk_cursor;
-FETCH NEXT FROM fk_cursor INTO @ParentName,@TempName,@TempColumn,@ChildSchema,@ChildTable,@ChildColumn,@ForeignKeyName,@ColumnCount;
-WHILE @@FETCH_STATUS=0
+SELECT @MaxRowNo=COUNT(*) FROM #FKMeta;
+WHILE @RowNo<=ISNULL(@MaxRowNo,0)
 BEGIN
+    SELECT @ParentName=ParentName,@TempName=TempName,@TempColumn=TempColumn,
+           @ChildSchema=ChildSchema,@ChildTable=ChildTable,@ChildColumn=ChildColumn,
+           @ForeignKeyName=ForeignKeyName,@ColumnCount=ColumnCount
+    FROM #FKMeta WHERE RowNo=@RowNo;
+
     IF @ColumnCount=1
     BEGIN
         SET @stmt=N'INSERT #FKResults(Section,ParentTable,ChildTable,ForeignKeyName,ReferencingRows)
@@ -155,10 +174,9 @@ BEGIN
         VALUES(N'COMPOSITE_FK_REVIEW',@ParentName,
                QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),@ForeignKeyName,@ColumnCount);
     END;
-    FETCH NEXT FROM fk_cursor INTO @ParentName,@TempName,@TempColumn,@ChildSchema,@ChildTable,@ChildColumn,@ForeignKeyName,@ColumnCount;
+    SET @RowNo=@RowNo+1;
 END;
-CLOSE fk_cursor;
-DEALLOCATE fk_cursor;
+DROP TABLE #FKMeta;
 
 IF EXISTS(SELECT 1 FROM #FKResults)
     SELECT Section,ParentTable,ChildTable,ForeignKeyName,ReferencingRows,CompositeColumnCount
