@@ -144,6 +144,25 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
+    public void ScopedAllowFg_IsRecognizedByCommonHuOperationService()
+    {
+        string service = Read("HandlingUnitOperationService.source.cs");
+        Assert.Contains("ALLOW_FG", service, StringComparison.Ordinal);
+        Assert.Contains("string.Equals(Text(t.Rows[0], \"FlagValue\"), \"ALLOW_FG\"", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NativeHuDeliveryPair_RequiresPoPartAndExplicitQuantity_ThenDelegatesValidationToSql()
+    {
+        string service = Read("PhieuService.session-view.source.cs");
+        Assert.Contains("isHandlingUnitQr", service, StringComparison.Ordinal);
+        Assert.Contains("Pairing=PO_PART", service, StringComparison.Ordinal);
+        Assert.Contains("quantity.HasValue", service, StringComparison.Ordinal);
+        Assert.Contains("ResolvePartNo(session.SiteCode, fccPayload)", service, StringComparison.Ordinal);
+        Assert.Contains("ScanAndAllocate(session, lineId, fccPayload", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MultiLotDeliveryFifoMigration_OrdersHuLotReservationsByCanonicalFgFifoKey()
     {
         string sql = Read("314_MES_DeliveryMultiLotFifoOrder.sql");
