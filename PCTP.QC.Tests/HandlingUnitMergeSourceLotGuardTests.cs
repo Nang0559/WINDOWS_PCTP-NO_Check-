@@ -35,6 +35,25 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
+    public void ManualMergeScreenChecksOneSourceCartonPerLotAndWholeCartons()
+    {
+        string form = Read("FormGhepLotThuCong.source.cs");
+        Assert.Contains("mỗi LOT chỉ có một thùng đem ghép", form, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Ghép chỉ dùng NGUYÊN thùng", form, StringComparison.Ordinal);
+        Assert.Contains("DraftMerge", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MultiLotHuSplitScreenUsesPerLotDraftAndPrintsBeforePosting()
+    {
+        string form = Read("FormTachLotGiaoHang.source.cs");
+        Assert.Contains("SplitMultiLotThroughHuOperation", form, StringComparison.Ordinal);
+        Assert.Contains("DraftSplitByLot", form, StringComparison.Ordinal);
+        Assert.Contains("PrintPendingHuLabels", form, StringComparison.Ordinal);
+        Assert.Contains("Post(draft.OperationId)", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RollbackRestoresOnlyTheExactDefinitionInstalledByMigration315()
     {
         string sql = Read("315_ROLLBACK.sql");
