@@ -159,6 +159,9 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Contains("Pairing=PO_PART", service, StringComparison.Ordinal);
         Assert.Contains("quantity.HasValue", service, StringComparison.Ordinal);
         Assert.Contains("ResolvePartNo(session.SiteCode, fccPayload)", service, StringComparison.Ordinal);
+        Assert.Contains("ResolveSingleLotNo(session.SiteCode, fccPayload)", service, StringComparison.Ordinal);
+        Assert.Contains("Pairing=LOT", service, StringComparison.Ordinal);
+        Assert.Contains("HU đang chứa nhiều LOT", service, StringComparison.Ordinal);
         Assert.Contains("ScanAndAllocate(session, lineId, fccPayload", service, StringComparison.Ordinal);
     }
 
