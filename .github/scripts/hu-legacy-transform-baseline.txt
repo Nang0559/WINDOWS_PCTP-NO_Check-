@@ -2,7 +2,7 @@ PCTP/Modules/GiaoHangKhach/HVN/Controls/PhieuDialogControl.cs|1
 PCTP/Modules/GiaoHangKhach/Services/FgCartonService.cs|5
 PCTP/Modules/GiaoHangKhach/Services/FgManualCombineService.cs|4
 PCTP/Modules/GiaoHangKhach/Services/PhieuService.cs|1
-PCTP/Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs|15
+PCTP/Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs|13
 PCTP/Modules/GiaoHangKhach/SubForm/FormTachLotGiaoHang.cs|7
 PCTP/Presentation/Presenters/PhieuPresenter.cs|9
 PCTP/Shell/Main_APP.Menu.cs|1
