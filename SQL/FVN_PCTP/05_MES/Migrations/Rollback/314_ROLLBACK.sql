@@ -11,6 +11,7 @@ IF OBJECT_ID(N'MES.FVN_DeliveryMultiLotFifoBackup',N'U') IS NULL
  OR COL_LENGTH(N'MES.FVN_DeliveryMultiLotFifoBackup',N'AppliedDefinition') IS NULL
  OR (SELECT COUNT(*) FROM MES.FVN_DeliveryMultiLotFifoBackup
      WHERE ObjectName IN(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'MES.usp_FVN_Delivery_FgCombinePicks'))<>2
+ OR (SELECT COUNT(*) FROM MES.FVN_DeliveryMultiLotFifoBackup)<>2
  THROW 63122,N'Thiếu backup gốc của hai thủ tục WP5; từ chối rollback.',1;
 BEGIN TRY
  BEGIN TRANSACTION;
