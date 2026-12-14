@@ -404,7 +404,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (lots == null || lots.Rows.Count < 2)
                 throw new InvalidOperationException("Không đọc được ít nhất hai LOT của HU ghép " + row.HuQr + ".");
 
-            var deliver = new Dictionary<long, decimal>();
+            // Mỗi LOT lấy đi thành một HU giao riêng (hỗ trợ cả khách Pairing=LOT);
+            // phần còn lại là một HU mới, có thể vẫn mang nhiều LOT.
+            var parts = new List<IDictionary<long, decimal>>();
             var remainder = new Dictionary<long, decimal>();
             foreach (DataRow lot in lots.Rows)
             {
@@ -422,16 +424,19 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     throw new InvalidOperationException("Số lượng lấy của LOT " + lotNo + " không hợp lệ.");
                 if (take < 0m || take > packed)
                     throw new InvalidOperationException("Số lượng lấy của LOT " + lotNo + " phải từ 0 đến " + packed.ToString(CultureInfo.InvariantCulture) + ".");
-                if (take > 0m) deliver.Add(lotId, take);
+                if (take > 0m) parts.Add(new Dictionary<long, decimal> { { lotId, take } });
                 decimal rest = packed - take;
                 if (rest > 0m) remainder.Add(lotId, rest);
             }
 
-            if (deliver.Count == 0)
+            if (parts.Count == 0)
                 throw new InvalidOperationException("Không có LOT nào được chọn để giao; HU nguồn được giữ nguyên.");
             if (remainder.Count == 0)
                 throw new InvalidOperationException("Bạn đã chọn toàn bộ số lượng HU. Không cần tách; hãy quét nguyên HU để giao.");
-            var parts = new List<IDictionary<long, decimal>> { deliver, remainder };
+            parts.Add(remainder);
+            if (parts.Count > HandlingUnitOperationService.MaxSplitParts)
+                throw new InvalidOperationException("Số HU đầu ra vượt giới hạn " + HandlingUnitOperationService.MaxSplitParts
+                    + ". Hãy giảm số LOT lấy trong một lần tách hoặc chia thành nhiều đợt.");
             string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
             HandlingUnitOperationDraft draft;
             try
