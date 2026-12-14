@@ -50,14 +50,17 @@ IF EXISTS
     SELECT 1
     FROM MES.FVN_HandlingUnitOperationLine l
     JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=l.OperationId
-    JOIN
-    (
-        SELECT HandlingUnitId
-        FROM MES.FVN_HandlingUnitContent
-        GROUP BY HandlingUnitId
-        HAVING COUNT_BIG(*)<>1
-    ) c ON c.HandlingUnitId=l.HandlingUnitId
     WHERE o.OperationType='MERGE' AND o.OperationStatus='DRAFT' AND l.LineRole='SOURCE'
+      AND
+      (
+          (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=l.HandlingUnitId)<>1
+          OR NOT EXISTS
+          (
+              SELECT 1 FROM MES.FVN_HandlingUnitContent c
+              WHERE c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
+                AND c.PartNo=l.PartNo AND c.PackedQty=l.Quantity
+          )
+      )
 )
  THROW 63156,N'Còn MERGE DRAFT dùng HU nguồn nhiều LOT; xử lý/hủy DRAFT trước migration 315.',1;
 GO
@@ -79,7 +82,13 @@ BEGIN TRY
         (SELECT 1 FROM MES.FVN_HandlingUnitOperation WHERE OperationId=@OperationId AND OperationType=''MERGE'')
         BEGIN
             IF (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HandlingUnitId)<>1
-                THROW 63157,N''MERGE chỉ nhận thùng nguồn có đúng một LOT; phải tách thùng nhiều LOT trước.'',1;
+               OR NOT EXISTS
+               (
+                   SELECT 1 FROM MES.FVN_HandlingUnitContent
+                   WHERE HandlingUnitId=@HandlingUnitId AND MaterialLotId=@MaterialLotId
+                     AND PartNo=@PartNo AND PackedQty=@Quantity
+               )
+                THROW 63157,N''MERGE chỉ nhận thùng nguồn có đúng một LOT và dòng chứng từ phải khớp chính xác nội dung HU.'',1;
             IF EXISTS
             (
                 SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
@@ -114,6 +123,12 @@ AFTER INSERT, UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    DECLARE @OperationLockCount int;
+    /* Serialize direct line writes per operation. AddLine already locks this header;
+       this also closes the concurrent direct-DML race at the trigger boundary. */
+    SELECT @OperationLockCount=COUNT(*)
+    FROM MES.FVN_HandlingUnitOperation o WITH(UPDLOCK,HOLDLOCK)
+    JOIN (SELECT DISTINCT OperationId FROM inserted) a ON a.OperationId=o.OperationId;
 
     IF EXISTS
     (
@@ -121,9 +136,18 @@ BEGIN
         FROM inserted i
         JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=i.OperationId
         WHERE o.OperationType=''MERGE'' AND i.LineRole=''SOURCE''
-          AND (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=i.HandlingUnitId)<>1
+          AND
+          (
+              (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=i.HandlingUnitId)<>1
+              OR NOT EXISTS
+              (
+                  SELECT 1 FROM MES.FVN_HandlingUnitContent c
+                  WHERE c.HandlingUnitId=i.HandlingUnitId AND c.MaterialLotId=i.MaterialLotId
+                    AND c.PartNo=i.PartNo AND c.PackedQty=i.Quantity
+              )
+          )
     )
-        THROW 63163,N''MERGE chỉ nhận thùng nguồn có đúng một LOT; DB từ chối HU nguồn nhiều LOT.'',1;
+        THROW 63163,N''MERGE chỉ nhận thùng nguồn có đúng một LOT và dòng chứng từ phải khớp chính xác nội dung HU.'',1;
 
     IF EXISTS
     (
@@ -158,9 +182,18 @@ BEGIN
         JOIN deleted d ON d.OperationId=i.OperationId
         JOIN MES.FVN_HandlingUnitOperationLine l ON l.OperationId=i.OperationId AND l.LineRole=''SOURCE''
         WHERE i.OperationType=''MERGE'' AND d.OperationStatus=''DRAFT'' AND i.OperationStatus=''POSTED''
-          AND (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=l.HandlingUnitId)<>1
+          AND
+          (
+              (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=l.HandlingUnitId)<>1
+              OR NOT EXISTS
+              (
+                  SELECT 1 FROM MES.FVN_HandlingUnitContent c
+                  WHERE c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
+                    AND c.PartNo=l.PartNo AND c.PackedQty=l.Quantity
+              )
+          )
     )
-        THROW 63165,N'Không thể POST MERGE: có thùng nguồn chứa nhiều LOT.',1;
+        THROW 63165,N'Không thể POST MERGE: thùng nguồn không phải một LOT hoặc dòng chứng từ không khớp nội dung HU.',1;
 
     IF EXISTS
     (
