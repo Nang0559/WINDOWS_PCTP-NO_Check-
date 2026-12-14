@@ -2,6 +2,8 @@
    No business data is changed by migration 314; it only changes cursor ordering. */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 63120,N'Rollback 314 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='314')
