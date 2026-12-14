@@ -1,6 +1,6 @@
 /*
  Migration 310 - WP2b posting step 1: component issue from HU, allocated per LOT.
- SQL Server 2016 compatible. No CREATE OR ALTER.
+ SQL Server 2016 compatible. Uses separate CREATE/ALTER batches.
 
  - Keeps the public procedure name, parameters and result column contract.
  - Adds a private single-LOT worker copied from the live, post-300 definition.
@@ -353,8 +353,8 @@ BEGIN
 END;';
     EXEC sys.sp_executesql @Wrapper;
 
-    IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P')) LIKE N'%THROW 60710%'
-        THROW 61021,N'Public ComponentIssue vẫn còn guard 60710.',1;
+    IF OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P')) LIKE N'%HU nhiều LOT: thủ tục này chưa ghi sổ theo từng LOT%'
+        THROW 61021,N'Public ComponentIssue vẫn còn guard 60710 cũ.',1;
     IF OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',N'P') IS NULL
         THROW 61022,N'Thiếu worker SingleLot sau khi tạo.',1;
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='310')
@@ -374,7 +374,7 @@ SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE Migrati
 SELECT
     OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P') AS PublicProcedureObjectId,
     OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',N'P') AS SingleLotWorkerObjectId,
-    CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P')) NOT LIKE N'%THROW 60710%' THEN 1 ELSE 0 END AS PublicIssuePerLotWrapperInstalled,
+    CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P')) NOT LIKE N'%HU nhiều LOT: thủ tục này chưa ghi sổ theo từng LOT%' THEN 1 ELSE 0 END AS PublicIssuePerLotWrapperInstalled,
     CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance',N'V')) LIKE N'%e.MaterialLotId=c.MaterialLotId%' THEN 1 ELSE 0 END AS WipBalancePerLot,
     COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'EffectivePackedQty') AS EffectivePackedQtyColumnLength,
     (SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE') AS MultiLotMode,
