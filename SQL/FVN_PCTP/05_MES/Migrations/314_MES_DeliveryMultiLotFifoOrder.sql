@@ -44,6 +44,7 @@ BEGIN TRY
  (
    ObjectName sysname NOT NULL CONSTRAINT PK_FVN_DeliveryMultiLotFifoBackup PRIMARY KEY,
    Definition nvarchar(max) NOT NULL,
+   AppliedDefinition nvarchar(max) NULL,
    CapturedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_DeliveryMultiLotFifoBackup_At DEFAULT SYSUTCDATETIME()
  );
  INSERT MES.FVN_DeliveryMultiLotFifoBackup(ObjectName,Definition)
@@ -56,6 +57,11 @@ BEGIN TRY
  ELSE IF CHARINDEX(N'ALTER PROCEDURE',@Definition)=0
     THROW 63109,N'Không xác định được CREATE/ALTER PROCEDURE để vá.',1;
  EXEC sys.sp_executesql @Definition;
+ UPDATE MES.FVN_DeliveryMultiLotFifoBackup
+    SET AppliedDefinition=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P'))
+  WHERE ObjectName=N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit';
+ IF NOT EXISTS(SELECT 1 FROM MES.FVN_DeliveryMultiLotFifoBackup WHERE ObjectName=N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit' AND AppliedDefinition IS NOT NULL)
+    THROW 63110,N'Không lưu được định nghĩa đã áp dụng của thủ tục quét HU nhiều LOT.',1;
 
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('314',N'WP5 delivery: reserve multi-LOT HU contents in canonical FG FIFO order');
