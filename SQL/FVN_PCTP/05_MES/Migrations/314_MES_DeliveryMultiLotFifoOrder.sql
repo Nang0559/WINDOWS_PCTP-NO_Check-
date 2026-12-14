@@ -104,6 +104,6 @@ GO
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='314';
-SELECT ObjectName,LEN(Definition) AS BackupDefinitionLength
-FROM MES.FVN_DeliveryMultiLotFifoBackup;
+SELECT ObjectName,LEN(Definition) AS BackupDefinitionLength,LEN(AppliedDefinition) AS AppliedDefinitionLength
+FROM MES.FVN_DeliveryMultiLotFifoBackup ORDER BY ObjectName;
 GO
