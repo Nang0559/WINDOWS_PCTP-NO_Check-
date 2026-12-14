@@ -112,8 +112,8 @@ BEGIN TRY
  SET @Trg=REPLACE(@Trg,@OldGate,@NewGate);
  SET @Trg=REPLACE(@Trg,N'THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;',
  N'IF ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'')=''ALLOW_FG''
-              AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent c JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-                         JOIN @hu h ON h.HandlingUnitId=c.HandlingUnitId WHERE ml.LotType<>''FG'')
+              AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent c LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+                         JOIN @hu h ON h.HandlingUnitId=c.HandlingUnitId WHERE ISNULL(ml.LotType,'''')<>''FG'')
                 THROW 61308,N''ALLOW_FG chỉ cho phép HU nhiều LOT có toàn bộ LOTType=FG.'',1;
             /* 313 */
             THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;');
