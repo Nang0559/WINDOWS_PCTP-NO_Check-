@@ -375,7 +375,8 @@ BEGIN TRY
             @ReferenceType='DEV_CLEANUP_REVERSAL',
             @IdempotencyKey=@ReverseKey,@ActorCode=@ActorCode,
             @InventoryTransactionId=@ReverseTxnId OUTPUT,
-            @FromSlotId=@SlotId,@FromStockState='AVAILABLE',
+            @FromSlotId=@SlotId,@ToSlotId=NULL,
+            @FromStockState='AVAILABLE',@ToStockState=NULL,
             @ReferenceNo=N'DEV-CLEANUP-20261214',
             @ReferenceLineNo=@RefLineNo,
             @TransactionAtUtc=SYSUTCDATETIME();
