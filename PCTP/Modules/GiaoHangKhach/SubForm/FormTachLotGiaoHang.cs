@@ -31,7 +31,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             public int Part1, Part2, Part3;
             /// <summary>QR thùng thành phẩm (FVN-HU:...). Khác null => TÁCH THÙNG THẬT (tạo HU + QR mới), không in tem con tạm.</summary>
             public string HuQr;
-            /// <summary>Thùng ghép nhiều LOT (migration 311): chỉ in lại tem, chưa tách ở màn này.</summary>
+            /// <summary>Thùng ghép nhiều LOT (migration 311): tách theo LOT qua chứng từ HU chung, mỗi LOT giao thành một HU mới.</summary>
             public bool MultiLot;
             public string SplitKey = Guid.NewGuid().ToString("N");
             /// <summary>Các QR sau khi đã tách thật (thùng gốc + thùng mới); có giá trị thì chỉ in lại, không tách lần nữa.</summary>
@@ -214,7 +214,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             item.Selected = true;
             _scan.Clear();
             SetStatus(multiLot
-                ? "Thùng ghép nhiều LOT " + lot + " — SL " + qty + ". Bấm IN TEM để chọn số lượng lấy theo từng LOT; hệ thống tạo HU mới cho phần giao và phần còn lại."
+                ? "Thùng ghép nhiều LOT " + lot + " — SL " + qty + ". Bấm IN TEM để chọn số lượng lấy theo từng LOT; mỗi LOT giao tạo một HU mới riêng, phần còn lại thành HU mới."
                 : "Thùng " + lot + " — SL " + qty + ". Bấm IN TEM: tạo chứng từ tách, in tem MỚI cho mọi phần rồi mới khóa thùng gốc.", false);
             _scan.Focus();
         }
