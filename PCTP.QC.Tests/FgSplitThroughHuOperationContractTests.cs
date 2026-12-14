@@ -50,7 +50,9 @@ public sealed class FgSplitThroughHuOperationContractTests
         Assert.Contains("SplitMultiLotThroughHuOperation", f);
         Assert.Contains("HandlingUnitOperationService.LoadLotContents", f);
         Assert.Contains("HandlingUnitOperationService.DraftSplitByLot", f);
-        Assert.Contains("var parts = new List<IDictionary<long, decimal>> { deliver, remainder };", f);
+        Assert.Contains("parts.Add(new Dictionary<long, decimal> { { lotId, take } });", f);
+        Assert.Contains("parts.Add(remainder);", f);
+        Assert.Contains("HandlingUnitOperationService.MaxSplitParts", f);
         Assert.Contains("row.PendingOperationId = draft.OperationId", f);
         Assert.Contains("HandlingUnitOperationService.Post(draft.OperationId)", f);
         Assert.DoesNotContain("chỉ in lại tem (IN LẠI TEM), chưa tách được", f);
