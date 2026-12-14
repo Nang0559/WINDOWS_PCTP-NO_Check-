@@ -189,7 +189,7 @@ BEGIN TRY
     /* Refuse unreviewed FK children of target HU/receipt rows (excluding known child tables). */
     CREATE TABLE #UnknownHuFk(ForeignKeyName sysname NOT NULL,ChildTable nvarchar(300) NOT NULL,ChildRows bigint NOT NULL);
     DECLARE @FkNo int=1,@FkMax int,@FkName sysname,@ChildSchema sysname,@ChildTable sysname,
-            @ChildColumn sysname,@FkCount int,@FkSql nvarchar(max);
+            @ChildColumn sysname,@FkCount int,@FkSql nvarchar(max),@ChildFullName nvarchar(300);
     CREATE TABLE #HuFkMeta
     (
         RowNo int IDENTITY(1,1) PRIMARY KEY,
@@ -224,8 +224,9 @@ BEGIN TRY
                          SELECT @n,@t,COUNT_BIG(*) FROM '+QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable)+N' c
                          JOIN #TargetHU h ON c.'+QUOTENAME(@ChildColumn)+N'=h.HandlingUnitId
                          HAVING COUNT_BIG(*)>0;';
-            EXEC sys.sp_executesql @FkSql,N'@n sysname,@t nvarchar(300)',@n=@FkName,
-                 @t=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable);
+            SET @ChildFullName=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable);
+            EXEC sys.sp_executesql @FkSql,N'@n sysname,@t nvarchar(300)',
+                 @n=@FkName,@t=@ChildFullName;
         END;
         SET @FkNo=@FkNo+1;
     END;
