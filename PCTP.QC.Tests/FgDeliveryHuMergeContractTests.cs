@@ -172,6 +172,8 @@ public sealed class FgDeliveryHuMergeContractTests
         string rollback = Read("314_ROLLBACK.sql");
         Assert.Contains("usp_FVN_Delivery_ScanMultiLotHandlingUnit", sql, StringComparison.Ordinal);
         Assert.Contains("ufn_FVN_FgLotFifoKey(ml.LotNo)", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 62524", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 62525", sql, StringComparison.Ordinal);
         Assert.Contains("ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId", sql, StringComparison.Ordinal);
         Assert.Contains("FVN_DeliveryMultiLotFifoBackup", sql, StringComparison.Ordinal);
         Assert.Contains("OBJECT_DEFINITION", sql, StringComparison.Ordinal);
