@@ -169,21 +169,18 @@ BEGIN TRY
    THROW 61328,N'Không xác định được CREATE/ALTER AddOutputLot để vá.',1;
  EXEC sys.sp_executesql @AddOutput;
 
- /* ReaderSet gains an optional scope argument. Existing C# callers remain compatible. */
- DECLARE @ReaderSet nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_MultiLotReaderSet',N'P'));
+ /* ReaderSet remains unable to alter scope: scope is controlled by migration/DBA only.
+    Return the scope with the status so reviewers can see which gate their Evidence affects. */
+ DECLARE @ReaderSet nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_MultiLotReaderSet',N'P')),
+         @ReaderSetSelect nvarchar(300)=N'SELECT ReaderName,ReaderGroup,Status,Evidence,UpdatedBy,UpdatedAtUtc FROM MES.FVN_HandlingUnitMultiLotReader WHERE ReaderName=@ReaderName;';
  IF @ReaderSet IS NULL OR CHARINDEX(N'/* 313 */',@ReaderSet)>0
     THROW 61317,N'ReaderSet không đúng phiên bản nền hoặc đã được vá 313.',1;
- SET @ReaderSet=REPLACE(@ReaderSet,
- N'@ReaderName nvarchar(200),@Status varchar(14),@Evidence nvarchar(400),@ActorCode nvarchar(128)',
- N'@ReaderName nvarchar(200),@Status varchar(14),@Evidence nvarchar(400),@ActorCode nvarchar(128),@ReaderScope varchar(8)=NULL');
- SET @ReaderSet=REPLACE(@ReaderSet,
- N'IF @ReaderName IS NULL OR @ActorCode IS NULL OR @Status NOT IN(''GUARDED'',''REVIEW'',''MULTILOT_READY'',''NOT_USED'')',
- N'IF @ReaderName IS NULL OR @ActorCode IS NULL OR @Status NOT IN(''GUARDED'',''REVIEW'',''MULTILOT_READY'',''NOT_USED'') OR (@ReaderScope IS NOT NULL AND @ReaderScope NOT IN(''FG'',''NON_FG''))');
- SET @ReaderSet=REPLACE(@ReaderSet,
- N'UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status=@Status,Evidence=@Evidence,UpdatedBy=@ActorCode,UpdatedAtUtc=SYSUTCDATETIME()',
- N'UPDATE MES.FVN_HandlingUnitMultiLotReader SET Status=@Status,Evidence=@Evidence,ReaderScope=COALESCE(@ReaderScope,ReaderScope),UpdatedBy=@ActorCode,UpdatedAtUtc=SYSUTCDATETIME()');
- IF CHARINDEX(N'@ReaderScope varchar(8)=NULL',@ReaderSet)=0 OR CHARINDEX(N'COALESCE(@ReaderScope,ReaderScope)',@ReaderSet)=0
-    THROW 61318,N'Không vá được ReaderSet với ReaderScope.',1;
+ IF (DATALENGTH(@ReaderSet)-DATALENGTH(REPLACE(@ReaderSet,@ReaderSetSelect,N'')))/DATALENGTH(@ReaderSetSelect)<>1
+    THROW 61318,N'Không tìm thấy đúng một SELECT trả kết quả ReaderSet.',1;
+ SET @ReaderSet=REPLACE(@ReaderSet,@ReaderSetSelect,
+ N'SELECT ReaderName,ReaderScope,ReaderGroup,Status,Evidence,UpdatedBy,UpdatedAtUtc FROM MES.FVN_HandlingUnitMultiLotReader WHERE ReaderName=@ReaderName; /* 313 */');
+ IF CHARINDEX(N'ReaderScope',@ReaderSet)=0
+    THROW 61319,N'Không vá được ReaderSet để trả ReaderScope.',1;
  IF CHARINDEX(N'CREATE PROCEDURE',@ReaderSet)>0
    SET @ReaderSet=STUFF(@ReaderSet,CHARINDEX(N'CREATE PROCEDURE',@ReaderSet),6,N'ALTER');
  ELSE IF CHARINDEX(N'ALTER PROCEDURE',@ReaderSet)=0
