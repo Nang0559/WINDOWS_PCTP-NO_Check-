@@ -18,6 +18,7 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='312'
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='313')
  THROW 63101,N'Cần migration 312 và 313 trước 314.',1;
 IF OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_Delivery_FgCombinePicks',N'P') IS NULL
  OR OBJECT_ID(N'MES.ufn_FVN_FgLotFifoKey',N'FN') IS NULL
  THROW 63102,N'Thiếu thủ tục quét HU nhiều LOT hoặc hàm khóa FIFO FG.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='314')
@@ -28,7 +29,8 @@ BEGIN TRY
  IF OBJECT_ID(N'MES.FVN_DeliveryMultiLotFifoBackup',N'U') IS NOT NULL
     THROW 63104,N'Bảng backup 314 đã tồn tại; cần rà soát thủ công.',1;
 
- DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P'));
+ DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P')),
+         @PickDefinition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_FgCombinePicks',N'P'));
  DECLARE @PairGuardAnchor nvarchar(200)=N'SET NOCOUNT ON; SET XACT_ABORT ON;',
          @PairGuardReplacement nvarchar(1000)=N'SET NOCOUNT ON; SET XACT_ABORT ON;
     IF UPPER(LTRIM(RTRIM(ISNULL(@Pairing,''''))))<>''PO_PART''
@@ -41,14 +43,26 @@ BEGIN TRY
                 FROM MES.FVN_HandlingUnitContent c
                 INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
                 WHERE c.HandlingUnitId=@Hu
-                ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;';
- IF @Definition IS NULL THROW 63105,N'Không đọc được định nghĩa thủ tục quét HU nhiều LOT.',1;
+                ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;',
+         @PickAnchor nvarchar(500)=N'DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT l.LineId,l.MaterialLotId,l.FreeQty FROM #Lot l JOIN #Target t ON t.LineId=l.LineId
+        WHERE l.FreeQty>0 AND l.MaterialLotId>0 ORDER BY l.LineId,l.LotNo;',
+         @PickReplacement nvarchar(1000)=N'DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT l.LineId,l.MaterialLotId,l.FreeQty FROM #Lot l JOIN #Target t ON t.LineId=l.LineId
+        WHERE l.FreeQty>0 AND l.MaterialLotId>0
+        ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId;';
+ IF @Definition IS NULL OR @PickDefinition IS NULL THROW 63105,N'Không đọc được định nghĩa thủ tục quét HU nhiều LOT hoặc kế hoạch chọn thùng.',1;
  IF CHARINDEX(N'/* 314 */',@Definition)>0 THROW 63106,N'Thủ tục quét HU nhiều LOT đã được vá 314.',1;
  IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@PairGuardAnchor,N'')))/DATALENGTH(@PairGuardAnchor)<>1
     THROW 63107,N'Không tìm thấy đúng một điểm neo Pairing guard trong thủ tục quét HU nhiều LOT.',1;
  IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@Anchor,N'')))/DATALENGTH(@Anchor)<>1
     THROW 63111,N'Không tìm thấy đúng một điểm neo LOT cursor trong thủ tục quét HU nhiều LOT.',1;
+ IF (DATALENGTH(@PickDefinition)-DATALENGTH(REPLACE(@PickDefinition,@PickAnchor,N'')))/DATALENGTH(@PickAnchor)<>1
+    THROW 63112,N'Không tìm thấy đúng một điểm neo FIFO cursor trong kế hoạch chọn thùng.',1;
  SET @Definition=REPLACE(@Definition,@PairGuardAnchor,@PairGuardReplacement);
+
+ SET @PickDefinition=REPLACE(@PickDefinition,@PickAnchor,@PickReplacement+N' /* 314 */');
+ IF CHARINDEX(N'/* 314 */',@PickDefinition)=0 THROW 63113,N'Không chèn được thứ tự FIFO vào kế hoạch chọn thùng.',1;
 
  CREATE TABLE MES.FVN_DeliveryMultiLotFifoBackup
  (
@@ -58,7 +72,8 @@ BEGIN TRY
    CapturedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_DeliveryMultiLotFifoBackup_At DEFAULT SYSUTCDATETIME()
  );
  INSERT MES.FVN_DeliveryMultiLotFifoBackup(ObjectName,Definition)
- VALUES(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',@Definition);
+ VALUES(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',@Definition),
+       (N'MES.usp_FVN_Delivery_FgCombinePicks',@PickDefinition);
 
  SET @Definition=REPLACE(@Definition,@Anchor,@Replacement+N' /* 314 */');
  IF CHARINDEX(N'/* 314 */',@Definition)=0 THROW 63108,N'Không chèn được thứ tự FIFO vào thủ tục quét HU nhiều LOT.',1;
@@ -67,11 +82,17 @@ BEGIN TRY
  ELSE IF CHARINDEX(N'ALTER PROCEDURE',@Definition)=0
     THROW 63109,N'Không xác định được CREATE/ALTER PROCEDURE để vá.',1;
  EXEC sys.sp_executesql @Definition;
+ IF CHARINDEX(N'CREATE PROCEDURE',@PickDefinition)>0
+    SET @PickDefinition=STUFF(@PickDefinition,CHARINDEX(N'CREATE PROCEDURE',@PickDefinition),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@PickDefinition)=0
+    THROW 63114,N'Không xác định được CREATE/ALTER PROCEDURE của kế hoạch chọn thùng.',1;
+ EXEC sys.sp_executesql @PickDefinition;
  UPDATE MES.FVN_DeliveryMultiLotFifoBackup
-    SET AppliedDefinition=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P'))
-  WHERE ObjectName=N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit';
- IF NOT EXISTS(SELECT 1 FROM MES.FVN_DeliveryMultiLotFifoBackup WHERE ObjectName=N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit' AND AppliedDefinition IS NOT NULL)
-    THROW 63110,N'Không lưu được định nghĩa đã áp dụng của thủ tục quét HU nhiều LOT.',1;
+    SET AppliedDefinition=CASE ObjectName
+        WHEN N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit' THEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P'))
+        WHEN N'MES.usp_FVN_Delivery_FgCombinePicks' THEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_FgCombinePicks',N'P')) END;
+ IF (SELECT COUNT(*) FROM MES.FVN_DeliveryMultiLotFifoBackup WHERE AppliedDefinition IS NOT NULL)<>2
+    THROW 63110,N'Không lưu được định nghĩa đã áp dụng của cả hai thủ tục WP5.',1;
 
  INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
  VALUES('314',N'WP5 delivery: reserve multi-LOT HU contents in canonical FG FIFO order');
