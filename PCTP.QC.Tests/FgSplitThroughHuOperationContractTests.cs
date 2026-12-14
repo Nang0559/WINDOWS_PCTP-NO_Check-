@@ -42,4 +42,17 @@ public sealed class FgSplitThroughHuOperationContractTests
     {
         Assert.Contains("splitNow += row.SplitQrs.Count;", Form);
     }
+
+    [Fact]
+    public void MultiLotHuPartialDelivery_SplitsEachLotIntoNewDeliveryAndRemainderHus()
+    {
+        string f = Form;
+        Assert.Contains("SplitMultiLotThroughHuOperation", f);
+        Assert.Contains("HandlingUnitOperationService.LoadLotContents", f);
+        Assert.Contains("HandlingUnitOperationService.DraftSplitByLot", f);
+        Assert.Contains("var parts = new List<IDictionary<long, decimal>> { deliver, remainder };", f);
+        Assert.Contains("row.PendingOperationId = draft.OperationId", f);
+        Assert.Contains("HandlingUnitOperationService.Post(draft.OperationId)", f);
+        Assert.DoesNotContain("chỉ in lại tem (IN LẠI TEM), chưa tách được", f);
+    }
 }
