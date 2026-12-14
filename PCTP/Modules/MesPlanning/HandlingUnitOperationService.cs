@@ -157,7 +157,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
 
         /// <summary>
         /// Lập chứng từ SPLIT DRAFT cho thùng NHIỀU LOT: mỗi phần là một từ điển {MaterialLotId -> SL}; tổng từng LOT của các phần phải bằng đúng
-        /// SL của LOT đó trong thùng nguồn. Mỗi phần là một HU mới (QR mới). Cần MULTILOT_HU_MODE = ALLOW khi một phần có nhiều LOT.
+        /// SL của LOT đó trong thùng nguồn. Mỗi phần là một HU mới (QR mới). Cần MULTILOT_HU_MODE = ALLOW_FG (chỉ LOT FG) hoặc ALLOW khi một phần có nhiều LOT.
         /// </summary>
         public static HandlingUnitOperationDraft DraftSplitByLot(string site, string sourceQr, IList<IDictionary<long, decimal>> parts, string reason,
             string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
@@ -201,7 +201,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             return draft;
         }
 
-        /// <summary>Lập chứng từ MERGE DRAFT: nhiều thùng nguồn cùng mã hàng -> 1 thùng mới (cùng LOT; khác LOT chỉ khi MULTILOT_HU_MODE = ALLOW).</summary>
+        /// <summary>Lập chứng từ MERGE DRAFT: nhiều thùng nguồn cùng mã hàng -> 1 thùng mới (cùng LOT; khác LOT chỉ khi MULTILOT_HU_MODE = ALLOW_FG hoặc ALLOW).</summary>
         public static HandlingUnitOperationDraft DraftMerge(string site, IList<string> sourceQrs, string reason,
             string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
         {
@@ -283,7 +283,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                     "; chỉ tách/ghép thùng IN_STOCK (đã nhập kho, chưa xuất, chưa giữ).");
 
             long huId = Convert.ToInt64(hu["HandlingUnitId"], CultureInfo.InvariantCulture);
-            // Đọc trực tiếp nội dung HU: mỗi dòng nội dung = một LOT (nhiều dòng chỉ khi MULTILOT_HU_MODE = ALLOW).
+            // Đọc trực tiếp nội dung HU: mỗi dòng nội dung = một LOT (nhiều dòng chỉ khi MULTILOT_HU_MODE = ALLOW_FG hoặc ALLOW).
             DataTable content = QueryText(
                 "SELECT c.MaterialLotId,c.PartNo,c.PackedQty FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=@HandlingUnitId ORDER BY c.MaterialLotId",
                 cmd => cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = huId);
