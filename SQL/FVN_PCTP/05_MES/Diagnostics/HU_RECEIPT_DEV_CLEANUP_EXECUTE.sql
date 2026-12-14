@@ -10,7 +10,11 @@
     3) Set @Commit=1 only after the dry-run reports READY.
     4) Inventory receipt postings are reversed through the canonical posting
        adapter; original inventory transactions remain in the immutable ledger.
-    5) If any lot has other inventory movements, insufficient available stock,
+    5) HU 1 is retained as sealed historical evidence: its append-only material
+       event references ComponentIssueLine 1 and InventoryTransaction 34.
+    6) The linked issue movement is reversed, but its issue line/header are
+       retained; the issue header is marked CANCELLED.
+    7) If any lot has other inventory movements, insufficient available stock,
        unexpected FK dependants, or changed candidate counts, the script aborts.
 */
 SET NOCOUNT ON;
@@ -18,7 +22,7 @@ SET XACT_ABORT ON;
 
 DECLARE @Commit bit = 0; -- CHANGE TO 1 ONLY TO COMMIT THE CLEANUP
 DECLARE @ActorCode nvarchar(100) = N'DEV_DATA_CLEANUP_20261214';
-DECLARE @ExpectedHU int = 16;
+DECLARE @ExpectedHU int = 15;
 DECLARE @ExpectedReceiptLines int = 48;
 
 -- Make reruns safe in the same SSMS session after an earlier error.
@@ -42,7 +46,7 @@ IF OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NULL
 
 CREATE TABLE #TargetHU(HandlingUnitId bigint NOT NULL PRIMARY KEY);
 INSERT #TargetHU(HandlingUnitId)
-VALUES (1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(17);
+VALUES (2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(17);
 
 CREATE TABLE #TargetReceiptLine(ComponentReceiptLineId bigint NOT NULL PRIMARY KEY);
 INSERT #TargetReceiptLine(ComponentReceiptLineId)
@@ -101,7 +105,7 @@ BEGIN TRY
           ON l.HandlingUnitId=h.HandlingUnitId
         JOIN #TargetHU t ON t.HandlingUnitId=h.HandlingUnitId
         WHERE h.SiteCode=N'VN2W' AND l.LifecycleState='LEGACY_UNCLASSIFIED') <> @ExpectedHU
-        THROW 61504, N'Tập 16 HU không còn khớp chính xác với precheck (Site VN2W / LEGACY_UNCLASSIFIED).', 1;
+        THROW 61504, N'Tập 15 HU rác không còn khớp chính xác với precheck (Site VN2W / LEGACY_UNCLASSIFIED); HU1 được giữ làm lịch sử.', 1;
 
     IF EXISTS
     (
@@ -247,14 +251,14 @@ BEGIN TRY
     (
         SELECT 1
         FROM MES.FVN_HandlingUnitContent c JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId
-    ) AND (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent c JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId)<>16
-        THROW 61513, N'Số HU content rows đã thay đổi; dừng.', 1;
-    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycle l JOIN #TargetHU t ON t.HandlingUnitId=l.HandlingUnitId)<>16
-        THROW 61514, N'Số HU lifecycle rows đã thay đổi; dừng.', 1;
-    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycleEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId)<>16
-        THROW 61515, N'Số HU lifecycle event rows đã thay đổi; dừng.', 1;
-    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitMaterialEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId) NOT IN (0,1)
-        THROW 61516, N'Số HU material event rows vượt phạm vi đã kiểm tra; dừng.', 1;
+    ) AND (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent c JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId)<>15
+        THROW 61513, N'Số HU content rows của 15 HU mục tiêu đã thay đổi; dừng.', 1;
+    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycle l JOIN #TargetHU t ON t.HandlingUnitId=l.HandlingUnitId)<>15
+        THROW 61514, N'Số HU lifecycle rows của 15 HU mục tiêu đã thay đổi; dừng.', 1;
+    IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLifecycleEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId)<>15
+        THROW 61515, N'Số HU lifecycle event rows của 15 HU mục tiêu đã thay đổi; dừng.', 1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent e JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId)
+        THROW 61516, N'15 HU cần xóa có material event append-only; dừng để bảo vệ lịch sử.', 1;
 
     /* Refuse unreviewed FK children of target HU/receipt rows (excluding known child tables). */
     CREATE TABLE #UnknownHuFk(ForeignKeyName sysname NOT NULL,ChildTable nvarchar(300) NOT NULL,ChildRows bigint NOT NULL);
@@ -463,14 +467,10 @@ BEGIN TRY
     FROM MES.FVN_ComponentPurchaseOrder poh
     JOIN #POWork pw ON pw.PurchaseOrderId=poh.PurchaseOrderId;
 
-    /* Remove the 16 invalid HU rows and their known dependent test rows. */
+    /* Remove 15 invalid HU rows only. HU1 and all its history remain untouched. */
     DELETE p
     FROM MES.FVN_HandlingUnitLabelPrint p
     JOIN #TargetHU t ON p.LabelSubjectType='HU' AND p.LabelSubjectId=t.HandlingUnitId;
-
-    DELETE e
-    FROM MES.FVN_HandlingUnitMaterialEvent e
-    JOIN #TargetHU t ON t.HandlingUnitId=e.HandlingUnitId;
 
     DELETE e
     FROM MES.FVN_HandlingUnitLifecycleEvent e
@@ -484,7 +484,7 @@ BEGIN TRY
     FROM MES.FVN_HandlingUnitContent c
     JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId;
 
-    /* Remove only the now-reversed issue business rows and restore demand counters. */
+    /* Mark the reversed issue cancelled, but retain its line as HU1's immutable-event FK target. */
     UPDATE dl
        SET IssuedQty=CASE WHEN dl.IssuedQty>=x.Qty THEN dl.IssuedQty-x.Qty ELSE 0 END
     FROM MES.FVN_ComponentDemandLine dl
@@ -494,14 +494,10 @@ BEGIN TRY
         FROM #IssueWork GROUP BY ComponentDemandLineId
     ) x ON x.ComponentDemandLineId=dl.ComponentDemandLineId;
 
-    DELETE il
-    FROM MES.FVN_ComponentIssueLine il
-    JOIN #IssueWork iw ON iw.ComponentIssueLineId=il.ComponentIssueLineId;
-
-    DELETE i
+    UPDATE i
+       SET Status='CANCELLED'
     FROM MES.FVN_ComponentIssue i
-    WHERE EXISTS(SELECT 1 FROM #IssueWork iw WHERE iw.ComponentIssueId=i.ComponentIssueId)
-      AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il WHERE il.ComponentIssueId=i.ComponentIssueId);
+    WHERE EXISTS(SELECT 1 FROM #IssueWork iw WHERE iw.ComponentIssueId=i.ComponentIssueId);
 
     UPDATE dh
        SET Status=CASE
@@ -531,6 +527,7 @@ BEGIN TRY
 
     SELECT N'CLEANUP_COMMITTED' AS Result,
            @ExpectedHU AS DeletedHandlingUnits,
+           CAST(1 AS int) AS RetainedHistoricalHandlingUnitId1,
            @ExpectedReceiptLines AS DeletedReceiptLines,
            (SELECT COUNT(*) FROM #IssueWork WHERE ReversalTransactionId IS NOT NULL) AS ReversedComponentIssueMovements,
            (SELECT COUNT(*) FROM #ReceiptWork WHERE ReversalTransactionId IS NOT NULL) AS ReversedReceiptMovements,
