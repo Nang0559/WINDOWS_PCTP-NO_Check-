@@ -123,12 +123,28 @@ AFTER INSERT, UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @OperationLockCount int;
-    /* Serialize direct line writes per operation. AddLine already locks this header;
-       this also closes the concurrent direct-DML race at the trigger boundary. */
-    SELECT @OperationLockCount=COUNT(*)
-    FROM MES.FVN_HandlingUnitOperation o WITH(UPDLOCK,HOLDLOCK)
-    JOIN (SELECT DISTINCT OperationId FROM inserted) a ON a.OperationId=o.OperationId;
+    DECLARE @MergeOperationId bigint,@LockResult int,@LockResource nvarchar(255);
+    /* Transaction-owned application locks serialize both AddLine and direct DML
+       without relying on lock conversion of the FK parent row. */
+    DECLARE merge_lock_cursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT DISTINCT i.OperationId
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=i.OperationId
+        WHERE o.OperationType=''MERGE'' AND i.LineRole=''SOURCE''
+        ORDER BY i.OperationId;
+    OPEN merge_lock_cursor;
+    FETCH NEXT FROM merge_lock_cursor INTO @MergeOperationId;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @LockResource=N''FVN_HU_MERGE_SOURCE:''+CONVERT(nvarchar(20),@MergeOperationId);
+        EXEC @LockResult=sys.sp_getapplock
+            @Resource=@LockResource,@LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
+        IF @LockResult<0
+            THROW 63168,N''Không khóa được chứng từ MERGE để kiểm tra duy nhất LOT nguồn.'',1;
+        FETCH NEXT FROM merge_lock_cursor INTO @MergeOperationId;
+    END;
+    CLOSE merge_lock_cursor;
+    DEALLOCATE merge_lock_cursor;
 
     IF EXISTS
     (
