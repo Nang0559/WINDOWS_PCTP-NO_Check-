@@ -222,13 +222,13 @@ BEGIN
       BEGIN
         IF NOT EXISTS
         (
-          SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
-          WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId
-            AND SiteCode=@SiteCode
-            AND EventType=''ISSUE_TO_WIP'' AND Quantity=@Quantity
-            AND FromSlotId=@FromSlotId AND ToSlotId=@ToSlotId AND ReferenceNo=@IssueNo
+          SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent e
+          WHERE e.IdempotencyKey=@IdempotencyKey AND e.HandlingUnitId=@HuId
+            AND e.SiteCode=@SiteCode
+            AND e.EventType=''ISSUE_TO_WIP'' AND e.Quantity=@Quantity
+            AND e.FromSlotId=@FromSlotId AND e.ToSlotId=@ToSlotId AND e.ReferenceNo=@IssueNo
             AND EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il
-                       WHERE il.ComponentIssueLineId=MES.FVN_HandlingUnitMaterialEvent.ComponentIssueLineId
+                       WHERE il.ComponentIssueLineId=e.ComponentIssueLineId
                          AND il.ComponentDemandLineId=@ComponentDemandLineId)
         )
             THROW 58616,N''IdempotencyKey đã được dùng cho dữ liệu xuất thùng khác.'',1;
