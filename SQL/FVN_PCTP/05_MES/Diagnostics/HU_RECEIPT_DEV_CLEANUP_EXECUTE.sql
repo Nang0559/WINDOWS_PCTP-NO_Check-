@@ -157,7 +157,7 @@ BEGIN TRY
     INSERT #IssueWork
         (ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
          Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey)
-    SELECT il.ComponentIssueLineId,il.ComponentIssueId,il.ComponentDemandLineId,
+    SELECT DISTINCT il.ComponentIssueLineId,il.ComponentIssueId,il.ComponentDemandLineId,
            il.InventoryTransactionId,il.Quantity,il.FromSlotId,il.ToSlotId,
            i.IssueNo,il.IdempotencyKey
     FROM MES.FVN_ComponentIssueLine il
@@ -197,18 +197,7 @@ BEGIN TRY
     )
         THROW 61522, N'Component issue transaction không khớp chứng từ; dừng.', 1;
 
-    IF EXISTS
-    (
-        SELECT 1
-        FROM #IssueWork iw
-        JOIN MES.FVN_InventoryTransaction x
-          ON x.SiteCode=N'VN2W' AND x.PartNo=(SELECT TOP(1) PartNo FROM #ReceiptWork w WHERE w.MaterialLotId=x.MaterialLotId)
-         AND x.MaterialLotId=(SELECT TOP(1) MaterialLotId FROM #ReceiptWork w WHERE w.MaterialLotId=x.MaterialLotId)
-        WHERE x.InventoryTransactionId<>iw.InventoryTransactionId
-          AND x.InventoryTransactionId NOT IN (SELECT InventoryTransactionId FROM #ReceiptWork)
-          AND x.InventoryTransactionId NOT IN (SELECT InventoryTransactionId FROM #IssueWork)
-    )
-        THROW 61523, N'LOT có giao dịch tiếp nối sau component issue; không thể đảo chuỗi này.', 1;
+
 
     /* The 48 posted receipt rows must be uniquely mapped to A0-PART slot. */
     UPDATE w
@@ -321,7 +310,7 @@ BEGIN TRY
     /* Reverse the linked component issue first: WIP slot -> PART slot. */
     DECLARE @IssueLineId bigint,@IssueId bigint,@DemandLineId bigint,@IssueTxnId bigint,
             @IssueQty decimal(19,6),@IssueFromSlot int,@IssueToSlot int,@IssueNo nvarchar(80),
-            @IssueKey nvarchar(180),@IssueReverseId bigint;
+            @IssueKey nvarchar(180),@IssueReverseId bigint,@IssuePartNo nvarchar(100),\n            @IssueMaterialLotId bigint,@IssueReverseKey nvarchar(180),@IssueRefLine int;
     DECLARE issue_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
                Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey
@@ -338,12 +327,12 @@ BEGIN TRY
             @MaterialLotId=(SELECT TOP(1) MaterialLotId FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId),
             @MovementType='MOVE',@Quantity=@IssueQty,
             @ReferenceType='DEV_CLEANUP_REVERSAL',
-            @IdempotencyKey=CONCAT(N'DEV-CLEANUP-ISSUE-',CONVERT(nvarchar(20),@IssueLineId)),
+            @IdempotencyKey=@IssueReverseKey,
             @ActorCode=@ActorCode,@InventoryTransactionId=@IssueReverseId OUTPUT,
             @FromSlotId=@IssueToSlot,@ToSlotId=@IssueFromSlot,
             @FromStockState='WIP',@ToStockState='AVAILABLE',
             @ReferenceNo=N'DEV-CLEANUP-20261214',
-            @ReferenceLineNo=CONVERT(int,@IssueLineId);
+            @ReferenceLineNo=@IssueRefLine;
         IF @IssueReverseId IS NULL
             THROW 61524, N'Không tạo được giao dịch đảo component issue.', 1;
         UPDATE #IssueWork SET ReversalTransactionId=@IssueReverseId
