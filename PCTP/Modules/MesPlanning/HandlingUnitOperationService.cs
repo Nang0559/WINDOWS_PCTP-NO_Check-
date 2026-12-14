@@ -77,6 +77,14 @@ namespace PCTP.Modules.MesPlanning
             return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "PhaseStatus"), "ACTIVE", StringComparison.Ordinal);
         }
 
+        /// <summary>Đọc mã hàng duy nhất của HU theo QR MES; SQL vẫn xác minh lại ở lệnh scan.</summary>
+        public static string ResolvePartNo(string site, string sourceQr)
+        {
+            RequireText(site, "Site");
+            RequireText(sourceQr, "QR thùng nguồn");
+            return ResolveSource(site, sourceQr).PartNo;
+        }
+
         /// <summary>
         /// Đọc chi tiết LOT của HU để lập màn tách theo LOT. Không trả dữ liệu nếu HU chưa đủ điều kiện vận hành.
         /// Kết quả sắp theo khóa FIFO FG; thao tác chỉ đọc.
