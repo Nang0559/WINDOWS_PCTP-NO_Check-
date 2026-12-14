@@ -36,6 +36,10 @@ BEGIN TRY
             ((FlagCode='LEGACY_HU_TRANSFORM_MODE' AND FlagValue IN('OFF','WARN','BLOCK'))
           OR (FlagCode='MULTILOT_HU_MODE' AND FlagValue IN('BLOCK','ALLOW'))
           OR FlagCode NOT IN('LEGACY_HU_TRANSFORM_MODE','MULTILOT_HU_MODE'));
+    /* Các thủ tục AddLine/AddOutputLot ghi AddedBy; cột này do 300 thêm, đảm bảo có trước khi tạo thủ tục. */
+    IF COL_LENGTH(N'MES.FVN_HandlingUnitOperationLine',N'AddedBy') IS NULL
+        ALTER TABLE MES.FVN_HandlingUnitOperationLine ADD AddedBy nvarchar(128) NULL;
+
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE')
         INSERT MES.FVN_HandlingUnitFeatureFlag(FlagCode,FlagValue,UpdatedBy) VALUES('MULTILOT_HU_MODE','BLOCK',N'MIGRATION-308');
 
@@ -301,6 +305,10 @@ BEGIN
     SELECT FlagCode,FlagValue,UpdatedBy,UpdatedAtUtc FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE';
 END;
 GO
+IF ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddOutputLot')),N'') NOT LIKE N'%MULTILOT_HU_MODE%'
+   OR ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine')),N'') NOT LIKE N'%60028%'
+   OR ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_SetMultiLotMode')),N'')=N''
+    THROW 60806,N'Các thủ tục 308 chưa tạo đủ; không ghi nhận migration. Sửa lỗi ở các batch trên rồi chạy lại cả file.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='308')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
     VALUES('308',N'HU multi-LOT core (gated BLOCK): unique per HU+LOT, guarded content trigger, AddLine per-LOT read, AddOutputLot, reader registry');
