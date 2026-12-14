@@ -99,15 +99,15 @@ BEGIN
         IF @Site IS NULL THROW 60021,N'Không tìm thấy chứng từ HU.',1;
         IF @Status<>'DRAFT' THROW 60022,N'Chỉ được thêm dòng khi chứng từ còn DRAFT.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
-                  WHERE OperationId=@OperationId AND LineNo=@LineNo)
+                  WHERE OperationId=@OperationId AND [LineNo]=@LineNo)
         BEGIN
             IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
-                          WHERE OperationId=@OperationId AND LineNo=@LineNo AND LineRole=@LineRole
+                          WHERE OperationId=@OperationId AND [LineNo]=@LineNo AND LineRole=@LineRole
                             AND HandlingUnitId=@HandlingUnitId AND MaterialLotId=@MaterialLotId
                             AND PartNo=@PartNo AND Quantity=@Quantity)
                 THROW 60023,N'LineNo đã được dùng cho dữ liệu khác.',1;
             COMMIT;
-            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
             RETURN;
         END;
         SELECT @HuSite=h.SiteCode,@HuStatus=h.HandlingUnitStatus,@HuPart=c.PartNo,
@@ -127,10 +127,10 @@ BEGIN
         IF @LineRole='OUTPUT' AND ISNULL(@Life,'')<>'CREATED'
             THROW 60027,N'HU đầu ra phải là HU mới ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
-            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+            (OperationId,[LineNo],LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
         VALUES(@OperationId,@LineNo,@LineRole,@HandlingUnitId,@MaterialLotId,@PartNo,@Quantity,@ActorCode);
         COMMIT;
-        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK;
@@ -163,14 +163,14 @@ BEGIN
         IF @Status<>'DRAFT' THROW 60813,N'Chỉ thêm LOT cho chứng từ DRAFT.',1;
         IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineRole='OUTPUT' AND HandlingUnitId=@HandlingUnitId)
             THROW 60814,N'HU không phải HU đầu ra của chứng từ này.',1;
-        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo)
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo)
         BEGIN
             IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
-                          WHERE OperationId=@OperationId AND LineNo=@LineNo AND LineRole='OUTPUT' AND HandlingUnitId=@HandlingUnitId
+                          WHERE OperationId=@OperationId AND [LineNo]=@LineNo AND LineRole='OUTPUT' AND HandlingUnitId=@HandlingUnitId
                             AND MaterialLotId=@MaterialLotId AND Quantity=@Quantity)
                 THROW 60815,N'LineNo đã được dùng cho dữ liệu khác.',1;
             COMMIT;
-            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
             RETURN;
         END;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
@@ -191,16 +191,17 @@ BEGIN
             THROW 60822,N'LOT không có trong các HU nguồn của chứng từ; tổng nguồn/đầu ra sẽ không cân.',1;
         SELECT @Registered=ProductionLotCode FROM MES.FVN_LotCodeRegistration WHERE MaterialLotId=@MaterialLotId;
         IF @LotType='FG' AND @Registered IS NULL THROW 60823,N'FG LOT chưa đăng ký ProductionLotCode; không thể phát hành tem HU.',1;
-        SELECT @Business=CASE WHEN @LotType='FG' THEN @Registered ELSE COALESCE(MAX(c.ProductionLotCode),@Registered) END
-        FROM MES.FVN_HandlingUnitOperationLine l
-        JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
-        WHERE l.OperationId=@OperationId AND l.LineRole='SOURCE' AND l.MaterialLotId=@MaterialLotId;
+        SET @Business=(SELECT MAX(c.ProductionLotCode)
+                       FROM MES.FVN_HandlingUnitOperationLine l
+                       JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=l.HandlingUnitId AND c.MaterialLotId=l.MaterialLotId
+                       WHERE l.OperationId=@OperationId AND l.LineRole='SOURCE' AND l.MaterialLotId=@MaterialLotId);
+        SET @Business=CASE WHEN @LotType='FG' THEN @Registered ELSE COALESCE(@Business,@Registered) END;
         INSERT MES.FVN_HandlingUnitContent(HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@HandlingUnitId,@MaterialLotId,@HuPart,@LotNo,@Business,@Quantity,@ActorCode);
-        INSERT MES.FVN_HandlingUnitOperationLine(OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+        INSERT MES.FVN_HandlingUnitOperationLine(OperationId,[LineNo],LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
         VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@HuPart,@Quantity,@ActorCode);
         COMMIT;
-        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK;
