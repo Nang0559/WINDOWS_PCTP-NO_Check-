@@ -85,6 +85,22 @@ namespace PCTP.Modules.MesPlanning
             return ResolveSource(site, sourceQr).PartNo;
         }
 
+        /// <summary>Trả LOT khi HU chỉ chứa đúng một LOT; HU nhiều LOT trả null để không gán nhầm một LOT cho cả thùng.</summary>
+        public static string ResolveSingleLotNo(string site, string sourceQr)
+        {
+            RequireText(site, "Site");
+            RequireText(sourceQr, "QR thùng nguồn");
+            Source source = ResolveSource(site, sourceQr);
+            if (source.Lines.Count != 1) return null;
+            DataTable t = QueryText(
+                "SELECT LotNo FROM MES.FVN_MaterialLot WHERE MaterialLotId=@MaterialLotId",
+                cmd => cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = source.Lines[0].MaterialLotId);
+            if (t.Rows.Count != 1) throw new InvalidOperationException("Không xác định duy nhất LOT của HU " + sourceQr + ".");
+            string lotNo = Text(t.Rows[0], "LotNo");
+            if (lotNo.Length == 0) throw new InvalidOperationException("HU " + sourceQr + " có LOT nhưng thiếu LotNo.");
+            return lotNo;
+        }
+
         /// <summary>
         /// Đọc chi tiết LOT của HU để lập màn tách theo LOT. Không trả dữ liệu nếu HU chưa đủ điều kiện vận hành.
         /// Kết quả sắp theo khóa FIFO FG; thao tác chỉ đọc.
