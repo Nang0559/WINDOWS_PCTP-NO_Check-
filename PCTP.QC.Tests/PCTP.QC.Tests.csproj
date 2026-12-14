@@ -67,6 +67,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/311_MES_FgMultiLotCartonLookupAndLabel.sql" Link="311_MES_FgMultiLotCartonLookupAndLabel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/312_MES_FgDeliveryHuMergePlan.sql" Link="312_MES_FgDeliveryHuMergePlan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/313_MES_HandlingUnitMultiLotAllowFg.sql" Link="313_MES_HandlingUnitMultiLotAllowFg.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/314_MES_DeliveryMultiLotFifoOrder.sql" Link="314_MES_DeliveryMultiLotFifoOrder.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/314_ROLLBACK.sql" Link="314_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/313_PRECHECK_READONLY.sql" Link="313_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/313_ROLLBACK.sql" Link="313_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/312_ROLLBACK.sql" Link="312_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
