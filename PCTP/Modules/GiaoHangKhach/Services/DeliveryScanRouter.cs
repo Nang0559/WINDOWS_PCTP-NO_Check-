@@ -30,7 +30,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (text.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
             {
                 Guid huUid;
-                if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid))
+                if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid) || huUid == Guid.Empty)
                 {
                     result.Error = "QR Handling Unit FVN-HU không đúng định dạng."; return result;
                 }
