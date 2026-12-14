@@ -1,10 +1,11 @@
 /*
- Migration 314 - WP5: reserve the LOT rows of a sealed multi-LOT HU in canonical FG FIFO order.
+ Migration 314 - WP5: enforce PO_PART fields and reserve sealed multi-LOT HU contents in canonical FG FIFO order.
  Prerequisites: 312 (multi-LOT HU delivery scan), 313 (FG-only ALLOW_FG guards), 311 (FG LOT FIFO key).
  SQL Server 2016 RTM compatible; no CREATE OR ALTER.
  Safety:
    - Does not change quantities, stock, allocations, claims, feature flags, or Phase 1 state.
-   - Only changes the deterministic order in which the existing HU LOT quantities are reserved.
+   - Adds a fail-closed SQL guard: multi-LOT HU scans require Pairing=PO_PART with ParsedPartNo and ParsedOrderNo.
+   - Changes the deterministic order in which the existing HU LOT quantities are reserved.
    - Each LOT keeps its own exact PackedQty; no quantity is moved between LOTs.
    - The exact original procedure definition is backed up for rollback.
 */
