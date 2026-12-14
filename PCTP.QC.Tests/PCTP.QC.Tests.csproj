@@ -64,6 +64,7 @@
     <None Include="../PCTP/Modules/MesPlanning/HandlingUnitOperationService.cs" Link="HandlingUnitOperationService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/308_MES_HandlingUnitMultiLotCore.sql" Link="308_MES_HandlingUnitMultiLotCore.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/310_MES_HandlingUnitMultiLotComponentIssuePosting.sql" Link="310_MES_HandlingUnitMultiLotComponentIssuePosting.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/311_MES_FgMultiLotCartonLookupAndLabel.sql" Link="311_MES_FgMultiLotCartonLookupAndLabel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/310_ROLLBACK.sql" Link="310_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormTachTemLinhKien.cs" Link="FormTachTemLinhKien.phase4.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormXuatLinhKienSanXuat.cs" Link="FormXuatLinhKienSanXuat.phase4.source.cs" CopyToOutputDirectory="PreserveNewest" />

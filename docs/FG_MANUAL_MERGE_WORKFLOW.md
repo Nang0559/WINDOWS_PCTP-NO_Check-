@@ -22,3 +22,8 @@ Menu: Thành phẩm → Tách / Ghép LOT → Ghép LOT thủ công. Kết quả
 Lỗi giữa chừng: chưa in xong thì hủy chứng từ, thùng nguồn giữ nguyên; in xong nhưng ghi sổ lỗi thì bấm GHÉP & IN TEM lần nữa chỉ ghi sổ tiếp; LÀM MỚI hủy chứng từ chưa ghi sổ.
 
 Chưa làm (xem `HU_UNIFIED_SPLIT_MERGE_PLAN.md`): WP2b nâng 6 thủ tục xuất / tiêu thụ / WIP / NG / thay thế / phiếu kho ghi sổ từng LOT; WP5 giao thùng thiếu; WP7 kích hoạt Giai đoạn 1 trên bản sao DB có dữ liệu thật.
+
+## Thùng ghép nhiều LOT sau khi ghép (migration 311)
+- Tra cứu thùng (`usp_FVN_FgHU_Get`) và dữ liệu tem (`usp_FVN_FgHU_LabelData`) trả MỘT dòng cho thùng nhiều LOT: SL là tổng, chuỗi `LOT-SL,...` theo FIFO, kèm `LotCount`, `LotChain`.
+- Ghép LOT thủ công từ chối quét lại thùng đã là thùng nhiều LOT. Màn Tách LOT chỉ cho IN LẠI TEM thùng nhiều LOT; tách theo từng LOT dùng `HandlingUnitOperationService.DraftSplitByLot` nhưng chưa có màn hình.
+- Chưa nâng cho thùng nhiều LOT (vẫn REVIEW trong `FVN_HandlingUnitMultiLotReader`): `usp_FVN_Delivery_Confirm`, `usp_FVN_ProductionOutput_ReceiptClaim`, `vw_FVN_ProductionOutputPackagePrint`, `vw_FVN_ProductionOutputReceiptStatus`, `vw_FVN_HandlingUnitLabel`, `usp_FVN_FgCombine_Pick`, `usp_FVN_FgCombine_Targets`. Phải xong trước khi giao thùng ghép (WP5).

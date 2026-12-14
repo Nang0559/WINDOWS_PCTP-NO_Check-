@@ -1648,3 +1648,7 @@ Chạy **trước 307** (tên file nằm giữa 306 và 307 trong `Run-Migration
 ### Migration 308 - HU nhiều LOT: lõi (WP2), mặc định TẮT
 
 Apply after 307. Thêm cờ `MULTILOT_HU_MODE` (`BLOCK` mặc định | `ALLOW`); đổi `UQ_FVN_HandlingUnitContent_OneLot` thành `UQ_FVN_HandlingUnitContent_HuLot (HandlingUnitId, MaterialLotId)`; `tr_FVN_HUContent_Guard` chỉ cho >1 dòng nội dung khi `ALLOW`; `usp_FVN_HandlingUnitOperation_AddLine` đọc đúng dòng LOT; thêm `usp_FVN_HandlingUnitOperation_AddOutputLot`; sổ reader `FVN_HandlingUnitMultiLotReader` + `usp_FVN_HandlingUnit_MultiLotReaderSet` / `usp_FVN_HandlingUnit_SetMultiLotMode` (ALLOW chỉ khi Phase 1 ACTIVE và không còn reader GUARDED/REVIEW). Hành vi không đổi ở BLOCK. THROW 60800-60899. Rollback: `Rollback/308_ROLLBACK.sql` (từ chối nếu đã có HU nhiều LOT). Chưa chạy thử trên SQL Server.
+
+### Migration 311 - Thùng thành phẩm nhiều LOT: tra cứu và dữ liệu in lại tem
+
+Apply after 308. `usp_FVN_FgHU_Get` và `usp_FVN_FgHU_LabelData` trả MỘT dòng mỗi thùng (trước đây một dòng mỗi LOT theo `vw_FVN_FgCartonBalance`, làm màn hình đọc sai SL và in lại sai tem thùng ghép). Thùng một LOT giữ nguyên; thùng nhiều LOT có chuỗi `LOT-SL,LOT-SL` (FIFO) và cột `LotCount`, `LotChain`. Không đổi view / dữ liệu / sổ reader. THROW 61100-61104. Rollback: `Rollback/311_ROLLBACK.sql`. Chưa chạy thử trên SQL Server.

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -196,6 +196,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             if (carton == null) throw new InvalidOperationException("QR thùng không có trong Site này.");
             if (!Convert.ToBoolean(carton["IsFree"]))
                 throw new InvalidOperationException("Thùng không dùng được: đã giao / bị giữ, đang trong tem ghép khác, chưa SEALED hoặc chưa được kho nhận đủ.");
+            if (carton.Table.Columns.Contains("LotCount") && carton["LotCount"] != DBNull.Value && Convert.ToInt32(carton["LotCount"], CultureInfo.InvariantCulture) > 1)
+                throw new InvalidOperationException("Thùng này đã là thùng ghép nhiều LOT (" + Convert.ToString(carton["LotChain"]) + "): không ghép lại. Quét các thùng một LOT.");
             string part = Convert.ToString(carton["PartNo"]);
             if (Rows().Any(r => !string.Equals(CellText(r, ColPart), part, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Khác mã hàng với các thùng đã quét.");

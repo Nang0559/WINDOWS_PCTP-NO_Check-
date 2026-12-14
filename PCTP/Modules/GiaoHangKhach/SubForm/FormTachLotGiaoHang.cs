@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -31,6 +31,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             public int Part1, Part2, Part3;
             /// <summary>QR thùng thành phẩm (FVN-HU:...). Khác null => TÁCH THÙNG THẬT (tạo HU + QR mới), không in tem con tạm.</summary>
             public string HuQr;
+            /// <summary>Thùng ghép nhiều LOT (migration 311): chỉ in lại tem, chưa tách ở màn này.</summary>
+            public bool MultiLot;
             public string SplitKey = Guid.NewGuid().ToString("N");
             /// <summary>Các QR sau khi đã tách thật (thùng gốc + thùng mới); có giá trị thì chỉ in lại, không tách lần nữa.</summary>
             public List<string> SplitQrs;
@@ -191,8 +193,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (string.Equals(((SourceRow)existing.Tag).HuQr, raw.Trim(), StringComparison.OrdinalIgnoreCase))
                     throw new FormatException("Thùng này đã có trong danh sách.");
             string lot = Convert.ToString(carton["InternalLotNo"]);
+            bool multiLot = carton.Table.Columns.Contains("LotCount") && carton["LotCount"] != DBNull.Value
+                            && Convert.ToInt32(carton["LotCount"], CultureInfo.InvariantCulture) > 1;
             var row = new SourceRow
             {
+                MultiLot = multiLot,
                 HuQr = raw.Trim(),
                 Source = new TachLotSource
                 {
@@ -208,7 +213,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             RefreshRow(item);
             item.Selected = true;
             _scan.Clear();
-            SetStatus("Thùng " + lot + " — SL " + qty + ". Bấm IN TEM: tạo chứng từ tách, in tem MỚI cho mọi phần rồi mới khóa thùng gốc.", false);
+            SetStatus(multiLot
+                ? "Thùng ghép nhiều LOT " + lot + " — SL " + qty + ". Chỉ dùng IN LẠI TEM; tách thùng nhiều LOT chưa hỗ trợ ở màn này."
+                : "Thùng " + lot + " — SL " + qty + ". Bấm IN TEM: tạo chứng từ tách, in tem MỚI cho mọi phần rồi mới khóa thùng gốc.", false);
             _scan.Focus();
         }
 
@@ -353,6 +360,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (row.HuQr == null) continue;
                 if (row.SplitQrs == null)
                 {
+                    if (row.MultiLot)
+                        throw new InvalidOperationException("Thùng dòng " + item.SubItems[0].Text + " là thùng ghép nhiều LOT: chỉ in lại tem (IN LẠI TEM), chưa tách được ở màn này.");
                     var parts = new List<int> { row.Part1, row.Part2 };
                     if (_three.Checked) parts.Add(row.Part3);
                     string error = TachLotRules.ValidateSplit(row.Source.Qty, parts);
@@ -656,6 +665,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         /// <summary>Khách YMVN: mẫu GHEPLOT_YMVN, Gear điền vào cột Model (giống FormGhepLotThuCong); khách khác: mẫu GHEPLOT.</summary>
         private static XtraReport BuildReport(string site, IList<TachLotLine> lines, DataTable data)
         {
+            // Thùng ghép nhiều LOT: ItemLotCode là chuỗi "LOT-SL,LOT-SL" (migration 311) -> dùng bộ dựng tem ghép (đọc Gear từ chuỗi).
+            int chained = data.Rows.Cast<DataRow>().Count(r => Convert.ToString(r["ItemLotCode"]).IndexOf(',') >= 0);
+            if (chained > 0)
+            {
+                if (chained != data.Rows.Count)
+                    throw new InvalidOperationException("Không in chung tem thùng nhiều LOT với tem thùng một LOT. Hãy in riêng.");
+                return TachLotPrintService.BuildMergeLabelReport(site, data);
+            }
             var ymvn = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             int ymvnCount = 0;
             foreach (TachLotLine l in lines)
