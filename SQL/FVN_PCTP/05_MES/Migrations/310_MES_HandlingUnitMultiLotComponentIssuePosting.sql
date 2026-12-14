@@ -217,6 +217,8 @@ BEGIN
 
       /* Replay a completed pre-310 single-LOT request with its original key. */
       IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent WHERE IdempotencyKey=@IdempotencyKey)
+         AND NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMultiLotPosting
+                        WHERE OperationCode=''COMPONENT_ISSUE'' AND IdempotencyKey=@IdempotencyKey)
       BEGIN
         IF NOT EXISTS
         (
