@@ -12,7 +12,6 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 63100,N'Migration 314 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='312')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='313')
@@ -22,7 +21,6 @@ IF OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P') IS NULL
  THROW 63102,N'Thiếu thủ tục quét HU nhiều LOT hoặc hàm khóa FIFO FG.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='314')
  THROW 63103,N'Migration 314 đã được ghi nhận; không chạy lại.',1;
-GO
 BEGIN TRY
  BEGIN TRANSACTION;
 
