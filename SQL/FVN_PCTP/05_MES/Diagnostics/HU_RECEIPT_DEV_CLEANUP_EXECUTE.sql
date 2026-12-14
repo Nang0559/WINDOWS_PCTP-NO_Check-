@@ -510,12 +510,12 @@ BEGIN TRY
            N'Original inventory ledger retained; reversal ledger posted through canonical adapter.' AS InventoryLedgerPolicy;
 END TRY
 BEGIN CATCH
-    IF CURSOR_STATUS('local','receipt_cursor')>=0 CLOSE receipt_cursor;
+    IF CURSOR_STATUS('local','issue_cursor')>=0 CLOSE issue_cursor;\n    IF CURSOR_STATUS('local','issue_cursor')>-3 DEALLOCATE issue_cursor;\n    IF CURSOR_STATUS('local','receipt_cursor')>=0 CLOSE receipt_cursor;
     IF CURSOR_STATUS('local','receipt_cursor')>-3 DEALLOCATE receipt_cursor;
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
 
-DROP TABLE #ReceiptWork;
+DROP TABLE #IssueWork;\nDROP TABLE #ReceiptWork;
 DROP TABLE #TargetReceiptLine;
 DROP TABLE #TargetHU;
