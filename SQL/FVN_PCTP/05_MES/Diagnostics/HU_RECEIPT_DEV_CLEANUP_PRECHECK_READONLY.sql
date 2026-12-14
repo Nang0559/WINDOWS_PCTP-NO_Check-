@@ -146,7 +146,7 @@ ORDER BY r.ComponentReceiptLineId;
 
 SELECT N'POSTURE' AS Section,
        (SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE') AS MultiLotMode,
-       (SELECT Status FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1) AS Phase1Status,
+       (SELECT PhaseStatus FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1) AS Phase1Status,
        N'PRECHECK_ONLY_NO_DATA_CHANGED' AS Result;
 DROP TABLE #TargetHU;
 DROP TABLE #TargetReceiptLine;
