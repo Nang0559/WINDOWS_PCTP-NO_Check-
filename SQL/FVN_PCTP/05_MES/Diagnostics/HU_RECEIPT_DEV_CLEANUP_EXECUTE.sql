@@ -44,6 +44,20 @@ VALUES
  (38),(39),(40),(41),(42),(43),(44),(45),(46),
  (56),(57),(58),(59),(62);
 
+CREATE TABLE #IssueWork
+(
+    ComponentIssueLineId bigint NOT NULL PRIMARY KEY,
+    ComponentIssueId bigint NOT NULL,
+    ComponentDemandLineId bigint NOT NULL,
+    InventoryTransactionId bigint NOT NULL,
+    Quantity decimal(19,6) NOT NULL,
+    FromSlotId int NOT NULL,
+    ToSlotId int NOT NULL,
+    IssueNo nvarchar(80) NOT NULL,
+    IdempotencyKey nvarchar(180) NOT NULL,
+    ReversalTransactionId bigint NULL
+);
+
 CREATE TABLE #ReceiptWork
 (
     ComponentReceiptLineId bigint NOT NULL PRIMARY KEY,
@@ -136,20 +150,65 @@ BEGIN TRY
     JOIN MES.FVN_InventoryTransaction it ON it.InventoryTransactionId=r.InventoryTransactionId;
 
     /*
-      Block if the affected LOT has any non-target inventory transaction.
-      This prevents the reversal from consuming stock belonging to later test
-      activity or unrelated receipts on the same canonical LOT.
+      The only permitted non-receipt movements are posted component issues
+      whose business lines point to those exact transactions. Their stock
+      movement is reversed WIP -> PART before reversing the receipts.
     */
+    INSERT #IssueWork
+        (ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
+         Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey)
+    SELECT il.ComponentIssueLineId,il.ComponentIssueId,il.ComponentDemandLineId,
+           il.InventoryTransactionId,il.Quantity,il.FromSlotId,il.ToSlotId,
+           i.IssueNo,il.IdempotencyKey
+    FROM MES.FVN_ComponentIssueLine il
+    JOIN MES.FVN_ComponentIssue i ON i.ComponentIssueId=il.ComponentIssueId
+    JOIN MES.FVN_InventoryTransaction x ON x.InventoryTransactionId=il.InventoryTransactionId
+    JOIN #ReceiptWork w ON w.SiteCode=x.SiteCode AND w.PartNo=x.PartNo
+                       AND w.MaterialLotId=x.MaterialLotId
+    WHERE x.MovementType='MOVE'
+      AND x.ReferenceType='COMPONENT_TO_WIP'
+      AND i.Status='POSTED'
+      AND x.Quantity=il.Quantity
+      AND x.FromLocationNo=N'A0-PART'
+      AND x.ToLocationNo=N'A0-WIP'
+      AND x.FromStockState='AVAILABLE'
+      AND x.ToStockState='WIP'
+      AND x.ReversalOfTransactionId IS NULL;
+
     IF EXISTS
     (
         SELECT 1
         FROM #ReceiptWork w
         JOIN MES.FVN_InventoryTransaction x
           ON x.SiteCode=w.SiteCode AND x.PartNo=w.PartNo AND x.MaterialLotId=w.MaterialLotId
-        LEFT JOIN #ReceiptWork tw ON tw.InventoryTransactionId=x.InventoryTransactionId
-        WHERE tw.InventoryTransactionId IS NULL
+        LEFT JOIN #ReceiptWork rw ON rw.InventoryTransactionId=x.InventoryTransactionId
+        LEFT JOIN #IssueWork iw ON iw.InventoryTransactionId=x.InventoryTransactionId
+        WHERE rw.InventoryTransactionId IS NULL AND iw.InventoryTransactionId IS NULL
     )
-        THROW 61510, N'Có inventory movement khác trên LOT mục tiêu; cần dọn toàn bộ chuỗi LOT trước, không đảo riêng receipt.', 1;
+        THROW 61510, N'LOT mục tiêu có giao dịch ngoài receipt/component issue đã xác minh; dừng để bảo vệ tồn kho.', 1;
+
+    IF EXISTS
+    (
+        SELECT 1 FROM #IssueWork iw
+        JOIN MES.FVN_InventoryTransaction x ON x.InventoryTransactionId=iw.InventoryTransactionId
+        WHERE x.SiteCode<>N'VN2W'
+           OR x.ReferenceNo<>iw.IssueNo
+           OR x.ReferenceLineNo<>iw.ComponentDemandLineId
+    )
+        THROW 61522, N'Component issue transaction không khớp chứng từ; dừng.', 1;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM #IssueWork iw
+        JOIN MES.FVN_InventoryTransaction x
+          ON x.SiteCode=N'VN2W' AND x.PartNo=(SELECT TOP(1) PartNo FROM #ReceiptWork w WHERE w.MaterialLotId=x.MaterialLotId)
+         AND x.MaterialLotId=(SELECT TOP(1) MaterialLotId FROM #ReceiptWork w WHERE w.MaterialLotId=x.MaterialLotId)
+        WHERE x.InventoryTransactionId<>iw.InventoryTransactionId
+          AND x.InventoryTransactionId NOT IN (SELECT InventoryTransactionId FROM #ReceiptWork)
+          AND x.InventoryTransactionId NOT IN (SELECT InventoryTransactionId FROM #IssueWork)
+    )
+        THROW 61523, N'LOT có giao dịch tiếp nối sau component issue; không thể đảo chuỗi này.', 1;
 
     /* The 48 posted receipt rows must be uniquely mapped to A0-PART slot. */
     UPDATE w
@@ -241,7 +300,7 @@ BEGIN TRY
     SELECT N'PREVIEW' AS Section,
            (SELECT COUNT(*) FROM #TargetHU) AS HUToDelete,
            (SELECT COUNT(*) FROM #TargetReceiptLine) AS ReceiptLinesToDelete,
-           (SELECT COUNT(*) FROM #ReceiptWork) AS ReceiptMovementsToReverse,
+           (SELECT COUNT(*) FROM #ReceiptWork) AS ReceiptMovementsToReverse,\n           (SELECT COUNT(*) FROM #IssueWork) AS ComponentIssueMovementsToReverse,
            (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLabelPrint p JOIN #TargetHU h ON p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId) AS HULabelPrintRows,
            @Commit AS CommitRequested;
 
@@ -258,6 +317,42 @@ BEGIN TRY
                N'Không có dữ liệu nào bị thay đổi. Đổi @Commit=1 sau khi kiểm tra preview.' AS Detail;
         RETURN;
     END;
+
+    /* Reverse the linked component issue first: WIP slot -> PART slot. */
+    DECLARE @IssueLineId bigint,@IssueId bigint,@DemandLineId bigint,@IssueTxnId bigint,
+            @IssueQty decimal(19,6),@IssueFromSlot int,@IssueToSlot int,@IssueNo nvarchar(80),
+            @IssueKey nvarchar(180),@IssueReverseId bigint;
+    DECLARE issue_cursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
+               Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey
+        FROM #IssueWork ORDER BY ComponentIssueLineId;
+    OPEN issue_cursor;
+    FETCH NEXT FROM issue_cursor INTO @IssueLineId,@IssueId,@DemandLineId,@IssueTxnId,
+        @IssueQty,@IssueFromSlot,@IssueToSlot,@IssueNo,@IssueKey;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @IssueReverseId=NULL;
+        EXEC dbo.usp_FVN_PCTP_PostStockMovement
+            @SiteCode=N'VN2W',
+            @PartNo=(SELECT TOP(1) PartNo FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId),
+            @MaterialLotId=(SELECT TOP(1) MaterialLotId FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId),
+            @MovementType='MOVE',@Quantity=@IssueQty,
+            @ReferenceType='DEV_CLEANUP_REVERSAL',
+            @IdempotencyKey=CONCAT(N'DEV-CLEANUP-ISSUE-',CONVERT(nvarchar(20),@IssueLineId)),
+            @ActorCode=@ActorCode,@InventoryTransactionId=@IssueReverseId OUTPUT,
+            @FromSlotId=@IssueToSlot,@ToSlotId=@IssueFromSlot,
+            @FromStockState='WIP',@ToStockState='AVAILABLE',
+            @ReferenceNo=N'DEV-CLEANUP-20261214',
+            @ReferenceLineNo=CONVERT(int,@IssueLineId);
+        IF @IssueReverseId IS NULL
+            THROW 61524, N'Không tạo được giao dịch đảo component issue.', 1;
+        UPDATE #IssueWork SET ReversalTransactionId=@IssueReverseId
+        WHERE ComponentIssueLineId=@IssueLineId;
+        FETCH NEXT FROM issue_cursor INTO @IssueLineId,@IssueId,@DemandLineId,@IssueTxnId,
+            @IssueQty,@IssueFromSlot,@IssueToSlot,@IssueNo,@IssueKey;
+    END;
+    CLOSE issue_cursor;
+    DEALLOCATE issue_cursor;
 
     /* Reverse each exact receipt through the canonical posting adapter.
        The adapter enforces available balance and creates immutable ledger rows. */
@@ -370,6 +465,39 @@ BEGIN TRY
     DELETE c
     FROM MES.FVN_HandlingUnitContent c
     JOIN #TargetHU t ON t.HandlingUnitId=c.HandlingUnitId;
+
+    /* Remove only the now-reversed issue business rows and restore demand counters. */
+    UPDATE dl
+       SET IssuedQty=CASE WHEN dl.IssuedQty>=x.Qty THEN dl.IssuedQty-x.Qty ELSE 0 END
+    FROM MES.FVN_ComponentDemandLine dl
+    JOIN
+    (
+        SELECT ComponentDemandLineId,SUM(Quantity) AS Qty
+        FROM #IssueWork GROUP BY ComponentDemandLineId
+    ) x ON x.ComponentDemandLineId=dl.ComponentDemandLineId;
+
+    DELETE il
+    FROM MES.FVN_ComponentIssueLine il
+    JOIN #IssueWork iw ON iw.ComponentIssueLineId=il.ComponentIssueLineId;
+
+    DELETE i
+    FROM MES.FVN_ComponentIssue i
+    WHERE EXISTS(SELECT 1 FROM #IssueWork iw WHERE iw.ComponentIssueId=i.ComponentIssueId)
+      AND NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il WHERE il.ComponentIssueId=i.ComponentIssueId);
+
+    UPDATE dh
+       SET Status=CASE
+          WHEN NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandLine dl
+                          WHERE dl.ComponentDemandId=dh.ComponentDemandId AND dl.IssuedQty<dl.NetRequiredQty)
+            THEN 'FULFILLED'
+          WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandLine dl
+                      WHERE dl.ComponentDemandId=dh.ComponentDemandId AND dl.IssuedQty>0)
+            THEN 'PARTIAL'
+          ELSE 'OPEN' END
+    FROM MES.FVN_ComponentDemandHeader dh
+    WHERE EXISTS(SELECT 1 FROM #IssueWork iw
+                 JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=iw.ComponentDemandLineId
+                 WHERE dl.ComponentDemandId=dh.ComponentDemandId);
 
     DELETE h
     FROM MES.FVN_HandlingUnit h
