@@ -56,39 +56,38 @@ BEGIN TRY
  IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitMultiLotFgModeBackup WHERE Definition IS NULL)
     THROW 61305,N'Không đọc được đầy đủ định nghĩa module; dừng trước khi sửa.',1;
 
- /* Scope defaults to ALL: existing records are never implicitly treated as FG-safe. */
+ /* Existing readers default to NON_FG. Use dynamic batches because SQL Server 2016
+    compiles the complete outer batch before the newly-added column is available to bind. */
  IF COL_LENGTH(N'MES.FVN_HandlingUnitMultiLotReader',N'ReaderScope') IS NULL
- BEGIN
-   ALTER TABLE MES.FVN_HandlingUnitMultiLotReader
-     ADD ReaderScope varchar(8) NOT NULL CONSTRAINT DF_FVN_HUMultiLotReader_Scope DEFAULT('NON_FG') WITH VALUES;
- END;
+   EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_HandlingUnitMultiLotReader
+     ADD ReaderScope varchar(8) NOT NULL CONSTRAINT DF_FVN_HUMultiLotReader_Scope DEFAULT(''NON_FG'') WITH VALUES';
  IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitMultiLotReader') AND name=N'CK_FVN_HUMultiLotReader_Scope')
-   ALTER TABLE MES.FVN_HandlingUnitMultiLotReader ADD CONSTRAINT CK_FVN_HUMultiLotReader_Scope CHECK(ReaderScope IN('FG','NON_FG'));
+   EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_HandlingUnitMultiLotReader ADD CONSTRAINT CK_FVN_HUMultiLotReader_Scope CHECK(ReaderScope IN(''FG'',''NON_FG''))';
 
  /* Conservative classification: component issue/receipt readers are NON_FG; FG label, carton,
     delivery and generic HU operation readers are FG-scoped because the SQL guards below
-    constrain the multi-LOT path to FG LOTs. WIP and legacy component sync remain ALL. */
- UPDATE MES.FVN_HandlingUnitMultiLotReader
+    constrain the multi-LOT path to FG LOTs. WIP and legacy component sync remain NON_FG. */
+ EXEC sys.sp_executesql N'UPDATE MES.FVN_HandlingUnitMultiLotReader
  SET ReaderScope=CASE
    WHEN ReaderName IN
-    (N'MES.vw_FVN_HandlingUnitLabel',
-     N'MES.vw_FVN_ProductionOutputPackagePrint',
-     N'MES.vw_FVN_FgCartonBalance',
-     N'MES.vw_FVN_ProductionOutputReceiptStatus',
-     N'MES.usp_FVN_ProductionOutput_ReceiptClaim',
-     N'MES.usp_FVN_Delivery_Confirm',
-     N'PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)',
-     N'MES.tr_FVN_HUContent_Guard',
-     N'MES.usp_FVN_HandlingUnitOperation_AddLine',
-     N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',
-     N'MES.usp_FVN_HandlingUnitOperation_AddOutputLot',
-     N'MES.usp_FVN_HandlingUnitOperation_Post',
-     N'MES.usp_FVN_HandlingUnitOperation_Cancel',
-     N'MES.usp_FVN_HandlingUnit_Phase1Activate',
-     N'MES.usp_FVN_HandlingUnit_Transition',
-     N'MES.vw_FVN_HandlingUnitInventoryReconciliation',
-     N'MES.vw_FVN_HandlingUnitLegacyEvidence')
-   THEN 'FG' ELSE 'NON_FG' END;
+    (N''MES.vw_FVN_HandlingUnitLabel'',
+     N''MES.vw_FVN_ProductionOutputPackagePrint'',
+     N''MES.vw_FVN_FgCartonBalance'',
+     N''MES.vw_FVN_ProductionOutputReceiptStatus'',
+     N''MES.usp_FVN_ProductionOutput_ReceiptClaim'',
+     N''MES.usp_FVN_Delivery_Confirm'',
+     N''PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking (C#)'',
+     N''MES.tr_FVN_HUContent_Guard'',
+     N''MES.usp_FVN_HandlingUnitOperation_AddLine'',
+     N''MES.usp_FVN_HandlingUnitOperation_CreateOutput'',
+     N''MES.usp_FVN_HandlingUnitOperation_AddOutputLot'',
+     N''MES.usp_FVN_HandlingUnitOperation_Post'',
+     N''MES.usp_FVN_HandlingUnitOperation_Cancel'',
+     N''MES.usp_FVN_HandlingUnit_Phase1Activate'',
+     N''MES.usp_FVN_HandlingUnit_Transition'',
+     N''MES.vw_FVN_HandlingUnitInventoryReconciliation'',
+     N''MES.vw_FVN_HandlingUnitLegacyEvidence'')
+   THEN ''FG'' ELSE ''NON_FG'' END';
 
  /* Expand only the feature-flag constraint; preserve legacy transform values. */
  IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_HandlingUnitFeatureFlag') AND name=N'CK_FVN_HUFeatureFlag_Value')
