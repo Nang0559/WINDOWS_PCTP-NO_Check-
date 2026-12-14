@@ -77,6 +77,24 @@ namespace PCTP.Modules.MesPlanning
             return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "PhaseStatus"), "ACTIVE", StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Đọc chi tiết LOT của HU để lập màn tách theo LOT. Không trả dữ liệu nếu HU chưa đủ điều kiện vận hành.
+        /// Kết quả sắp theo khóa FIFO FG; thao tác chỉ đọc.
+        /// </summary>
+        public static DataTable LoadLotContents(string site, string sourceQr)
+        {
+            RequireText(site, "Site");
+            RequireText(sourceQr, "QR thùng nguồn");
+            Source source = ResolveSource(site, sourceQr);
+            return QueryText(@"
+SELECT c.MaterialLotId,ml.LotNo,c.PackedQty
+FROM MES.FVN_HandlingUnitContent c
+INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+WHERE c.HandlingUnitId=@HandlingUnitId
+ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
+                cmd => cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = source.HandlingUnitId);
+        }
+
         /// <summary>Lập chứng từ SPLIT DRAFT: nguồn 1 thùng nguyên số lượng -> N thùng mới (mọi phần đều có QR mới).</summary>
         public static HandlingUnitOperationDraft DraftSplit(string site, string sourceQr, IList<decimal> parts, string reason,
             string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
