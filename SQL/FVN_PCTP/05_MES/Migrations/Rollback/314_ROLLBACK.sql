@@ -4,14 +4,12 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 63120,N'Rollback 314 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='314')
  THROW 63121,N'Migration 314 chưa được ghi nhận.',1;
 IF OBJECT_ID(N'MES.FVN_DeliveryMultiLotFifoBackup',N'U') IS NULL
  OR (SELECT COUNT(*) FROM MES.FVN_DeliveryMultiLotFifoBackup WHERE ObjectName=N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit')<>1
  THROW 63122,N'Thiếu backup gốc của thủ tục quét HU nhiều LOT; từ chối rollback.',1;
-GO
 BEGIN TRY
  BEGIN TRANSACTION;
  DECLARE @Current nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P')),
