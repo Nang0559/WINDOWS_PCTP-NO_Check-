@@ -102,7 +102,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (plan.Picks.Count == 0 || plan.LotCount < 2)
                 return plan.Mh + ": dòng chỉ dùng một LOT, không cần ghép.";
             if (!multiLotEnabled)
-                return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW), hiện đang BLOCK. Chưa tách / ghép gì.";
+                return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW_FG), hiện chưa được bật. Chưa tách / ghép gì.";
             if (plan.Splits.Count() > MaxSplitsPerLine)
                 return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
             foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT"))
