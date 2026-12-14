@@ -104,19 +104,22 @@ BEGIN TRY
     Preserve RETIRED, one-PartNo, and existing ALLOW semantics. */
  DECLARE @Trg nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.tr_FVN_HUContent_Guard',N'TR')),
          @OldGate nvarchar(500)=N'AND ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'')<>''ALLOW''',
-         @NewGate nvarchar(max)=N'AND ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'') NOT IN(''ALLOW'',''ALLOW_FG'')';
+         @NewGate nvarchar(max)=N'';
  IF @Trg IS NULL OR CHARINDEX(N'/* 313 */',@Trg)>0
     THROW 61306,N'Trigger HU không đúng phiên bản nền hoặc đã được vá 313.',1;
  IF (DATALENGTH(@Trg)-DATALENGTH(REPLACE(@Trg,@OldGate,N'')))/DATALENGTH(@OldGate)<>1
     THROW 61307,N'Không tìm thấy đúng một điều kiện ALLOW trong trigger HU.',1;
  SET @Trg=REPLACE(@Trg,@OldGate,@NewGate);
  SET @Trg=REPLACE(@Trg,N'THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;',
- N'IF ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'')=''ALLOW_FG''
-              AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent c LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
-                         JOIN @hu h ON h.HandlingUnitId=c.HandlingUnitId WHERE ISNULL(ml.LotType,'''')<>''FG'')
-                THROW 61308,N''ALLOW_FG chỉ cho phép HU nhiều LOT có toàn bộ LOTType=FG.'',1;
-            /* 313 */
-            THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;');
+ N'BEGIN
+              IF ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'')=''ALLOW_FG''
+                 AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent c LEFT JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+                            JOIN @hu h ON h.HandlingUnitId=c.HandlingUnitId WHERE ISNULL(ml.LotType,'''')<>''FG'')
+                 THROW 61308,N''ALLOW_FG chỉ cho phép HU nhiều LOT có toàn bộ LOTType=FG.'',1;
+              IF ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode=''MULTILOT_HU_MODE''),''BLOCK'') NOT IN(''ALLOW'',''ALLOW_FG'')
+                 THROW 59714,N''HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); tách/gộp LOT phải tạo HU riêng.'',1;
+            END;
+            /* 313 */');
  IF CHARINDEX(N'/* 313 */',@Trg)=0 THROW 61309,N'Không chèn được điều kiện FG vào trigger HU.',1;
  IF CHARINDEX(N'CREATE TRIGGER',@Trg)>0
    SET @Trg=STUFF(@Trg,CHARINDEX(N'CREATE TRIGGER',@Trg),6,N'ALTER');
