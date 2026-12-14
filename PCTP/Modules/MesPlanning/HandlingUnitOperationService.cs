@@ -61,12 +61,13 @@ namespace PCTP.Modules.MesPlanning
             public bool IsMultiLot { get { return Lines.Count > 1; } }
         }
 
-        /// <summary>Cờ MULTILOT_HU_MODE (migration 308). Mặc định BLOCK: HU nhiều LOT chưa được phép.</summary>
+        /// <summary>Cờ MULTILOT_HU_MODE (migration 308/313). ALLOW_FG mở đường HU nhiều LOT cho FG; SQL guard vẫn khóa LOT không phải FG.</summary>
         public static bool IsMultiLotEnabled()
         {
             DataTable t = QueryText(
                 "SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE'", cmd => { });
-            return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW", StringComparison.Ordinal);
+            return t.Rows.Count == 1 && (string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW", StringComparison.Ordinal)
+                || string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW_FG", StringComparison.Ordinal));
         }
 
         /// <summary>Giai đoạn 1 đã ACTIVE (MES.FVN_HandlingUnitPhase1Control): đường tách/ghép FG cũ bị DB chặn, chỉ còn chứng từ HU chung.</summary>
