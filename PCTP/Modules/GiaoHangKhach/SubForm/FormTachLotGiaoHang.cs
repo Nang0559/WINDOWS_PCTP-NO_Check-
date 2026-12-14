@@ -433,9 +433,19 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 throw new InvalidOperationException("Bạn đã chọn toàn bộ số lượng HU. Không cần tách; hãy quét nguyên HU để giao.");
             var parts = new List<IDictionary<long, decimal>> { deliver, remainder };
             string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
-            HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplitByLot(
-                site, row.HuQr, parts, "Giao hàng một phần HU nhiều LOT: tách theo từng LOT",
-                row.SplitKey, template, LabelLayoutStore.GetVersion(template));
+            HandlingUnitOperationDraft draft;
+            try
+            {
+                draft = HandlingUnitOperationService.DraftSplitByLot(
+                    site, row.HuQr, parts, "Giao hàng một phần HU nhiều LOT: tách theo từng LOT",
+                    row.SplitKey, template, LabelLayoutStore.GetVersion(template));
+            }
+            catch
+            {
+                // DraftSplitByLot tự hủy DRAFT nếu lỗi sau khi tạo; retry phải dùng khóa mới.
+                row.SplitKey = Guid.NewGuid().ToString("N");
+                throw;
+            }
             if (draft.Outputs.Count != 2)
             {
                 AbandonDraft(row, draft.OperationId, "Chứng từ tách HU nhiều LOT không có đúng 2 HU đầu ra.");
