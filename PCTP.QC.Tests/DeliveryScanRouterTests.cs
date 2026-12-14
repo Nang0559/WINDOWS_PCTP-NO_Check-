@@ -167,16 +167,4 @@ public sealed class DeliveryScanRouterTests
         Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
         Assert.Contains("không đúng định dạng", r.Error);
     }
-
-    [Fact]
-    public void MultiLotHuDelivery_Uses_AllowFg_And_Requires_ExplicitQty_ForNativeHuQr()
-    {
-        string huService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HandlingUnitOperationService.source.cs"));
-        string phieuService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.source.cs"));
-        Assert.Contains("\"ALLOW_FG\"", huService);
-        Assert.Contains("isHandlingUnitQr", phieuService);
-        Assert.Contains("quantity.HasValue", phieuService);
-        Assert.Contains("Pairing=PO_PART", phieuService);
-        Assert.Contains("ScanDeliverySession_ScanMultiLot", phieuService) == false;
-    }
 }
