@@ -27,7 +27,7 @@ public sealed class HandlingUnitAllowFgMigration313Tests
     public void DatabaseGuardsRequireFgLotsForMultiLotHu()
     {
         string sql = Read("313_MES_HandlingUnitMultiLotAllowFg.sql");
-        Assert.Contains("LotType<>''FG''", sql, StringComparison.Ordinal);
+        Assert.Contains("ISNULL(ml.LotType,'''')<>''FG''", sql, StringComparison.Ordinal);
         Assert.Contains("LotType=''FG''", sql, StringComparison.Ordinal);
         Assert.Contains("ALLOW_FG chỉ cho phép thêm LOT thành phẩm", sql, StringComparison.Ordinal);
         Assert.Contains("ALLOW_FG: chứng từ MERGE chỉ nhận LOT thành phẩm", sql, StringComparison.Ordinal);
