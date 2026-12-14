@@ -179,6 +179,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             DeliveryLabelPairResult pair = null;
             ParsedLabel customer;
             decimal scanQty;
+            string huLotNo = null;
             if (isHandlingUnitQr)
             {
                 CustomerLabelSpec spec = ResolveLabelSpec();
@@ -188,8 +189,27 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (spec == null ? "chưa khai báo định dạng tem." : parseError));
                 if (!customerLabel.IsRole(LabelRole.Customer))
                     throw new InvalidOperationException("QR FVN-HU phải ghép với tem có Role=CUSTOMER.");
-                if (customerLabel.EffectivePairing != LabelPairing.PoPart || !customerLabel.Has(LabelKey.OrderNo))
-                    throw new InvalidOperationException("HU nhiều LOT chỉ ghép với tem khách Pairing=PO_PART có OrderNo; Pairing=LOT không thể đại diện cho nhiều LOT.");
+                if (customerLabel.EffectivePairing == LabelPairing.PoPart)
+                {
+                    if (!customerLabel.Has(LabelKey.OrderNo))
+                        throw new InvalidOperationException("Pairing=PO_PART nhưng tem khách thiếu OrderNo.");
+                }
+                else if (customerLabel.EffectivePairing == LabelPairing.Lot)
+                {
+                    if (!customerLabel.Has(LabelKey.LotNo))
+                        throw new InvalidOperationException("Pairing=LOT nhưng tem khách thiếu LotNo.");
+                    huLotNo = PCTP.Modules.MesPlanning.HandlingUnitOperationService.ResolveSingleLotNo(session.SiteCode, fccPayload);
+                    if (string.IsNullOrWhiteSpace(huLotNo))
+                        throw new InvalidOperationException("HU đang chứa nhiều LOT. Với Pairing=LOT, hãy tách thành HU riêng cho từng LOT trước khi giao.");
+                    string customerLot = LotCodeHelper.GetSearchKey(customerLabel.Get(LabelKey.LotNo));
+                    string resolvedHuLot = LotCodeHelper.GetSearchKey(huLotNo);
+                    if (LotCodeHelper.ClassifyLotKey(customerLot) == LotKeyKind.Unknown
+                        || !string.Equals(customerLot, resolvedHuLot, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("LOT trên tem khách không khớp LOT duy nhất của HU.");
+                }
+                else
+                    throw new InvalidOperationException("HU chỉ hỗ trợ tem CUSTOMER Pairing=PO_PART hoặc Pairing=LOT.");
+
                 if (!quantity.HasValue || quantity.Value <= 0m)
                     throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác; SQL sẽ đối chiếu với tổng số lượng niêm phong của HU.");
                 scanQty = quantity.Value;
@@ -239,11 +259,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
             else
             {
-                if (isHandlingUnitQr)
-                    throw new InvalidOperationException("Không thể dùng Pairing=LOT cho HU chứa nhiều LOT.");
-                lotNo = pair.LotNo;
+                lotNo = isHandlingUnitQr ? LotCodeHelper.GetSearchKey(huLotNo) : pair.LotNo;
                 if (LotCodeHelper.ClassifyLotKey(lotNo) == LotKeyKind.Unknown)
-                    throw new InvalidOperationException("LOT trên tem FCC không có khóa 13/20 ký tự hợp lệ để allocation MES so khớp.");
+                    throw new InvalidOperationException("LOT trên tem FCC / HU không có khóa 13/20 ký tự hợp lệ để allocation MES so khớp.");
             }
 
             // QR dùng để chống quét trùng là tem FCC (định danh thùng vật lý), không phải tem khách.
