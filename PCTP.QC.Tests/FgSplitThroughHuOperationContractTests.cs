@@ -44,7 +44,7 @@ public sealed class FgSplitThroughHuOperationContractTests
     }
 
     [Fact]
-    public void MultiLotHuPartialDelivery_SplitsEachLotIntoNewDeliveryAndRemainderHus()
+    public void MultiLotHuPartialDelivery_CreatesOneDeliveryHuPerLotAndOptionalRemainderHu()
     {
         string f = Form;
         Assert.Contains("SplitMultiLotThroughHuOperation", f);
