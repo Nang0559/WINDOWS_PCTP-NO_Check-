@@ -41,6 +41,18 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly Label _message = new Label { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8, 4, 8, 0) };
 
         private DataRow _plan;
+        private Button _commitButton, _openButton;
+        private readonly Label _banner = new Label
+        {
+            Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 4, 8, 0), ForeColor = Color.Firebrick,
+            Font = new Font("Tahoma", 9F, FontStyle.Bold), Visible = false
+        };
+        private readonly Label _hint = new Label
+        {
+            Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 4, 8, 0), ForeColor = SystemColors.GrayText,
+            Text = "Quy trình: quét QR từ 2 thùng NGUYÊN khác LOT (mỗi LOT một thùng) → chọn SL ghép → GHÉP & IN TEM. "
+                 + "Cần lấy một phần của thùng: tách ở màn Tách LOT trước, rồi quét tem mới vào đây."
+        };
         /// <summary>Chứng từ MERGE đã in tem xong nhưng ghi sổ lỗi: lần bấm sau chỉ ghi sổ tiếp, không in lại, không lập chứng từ mới.</summary>
         private long _pendingOperationId;
         private string _pendingQr = string.Empty;
@@ -82,17 +94,54 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _target.Leave += (s, e) => Replan();
 
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
-            actions.Controls.Add(MakeButton("GHÉP & IN TEM", 170, (s, e) => Run(Commit)));
+            _commitButton = MakeButton("GHÉP & IN TEM", 170, (s, e) => Run(Commit));
+            actions.Controls.Add(_commitButton);
             actions.Controls.Add(MakeButton("XÓA THÙNG", 120, (s, e) => Run(RemoveSelected)));
             actions.Controls.Add(MakeButton("LÀM MỚI", 100, (s, e) => Reset()));
-            actions.Controls.Add(MakeButton("PHIẾU ĐANG MỞ", 150, (s, e) => Run(ShowOpenDocuments)));
+            _openButton = MakeButton("PHIẾU KIỂU CŨ CÒN MỞ", 210, (s, e) => Run(ShowOpenDocuments));
+            _openButton.Visible = false;   // chỉ hiện khi còn phiếu 305 chưa xử lý
+            actions.Controls.Add(_openButton);
 
             Controls.Add(_grid);
             Controls.Add(qtyRow);
             Controls.Add(scanRow);
+            Controls.Add(_hint);
+            Controls.Add(_banner);
             Controls.Add(_message);
             Controls.Add(actions);
-            Shown += (s, e) => _scan.Focus();
+            Shown += (s, e) => { RefreshState(); _scan.Focus(); };
+        }
+
+        /// <summary>
+        /// Báo ngay điều kiện bật HU nhiều LOT thay vì để người vận hành quét, xác nhận rồi mới bị DB từ chối;
+        /// chỉ hiện nút phiếu kiểu cũ khi thật sự còn phiếu 305 cần xử lý.
+        /// </summary>
+        private void RefreshState()
+        {
+            bool enabled = false;
+            string problem = null;
+            try { enabled = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled(); }
+            catch (Exception ex) { problem = "Không kiểm tra được cờ HU nhiều LOT: " + ex.GetBaseException().Message; }
+            _commitButton.Enabled = enabled;
+            _banner.Text = enabled ? string.Empty : problem
+                ?? "HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): màn này chỉ xem trước kế hoạch ghép, chưa thể GHÉP & IN TEM. "
+                 + "Liên hệ quản trị để bật (cần Giai đoạn 1 ACTIVE và các reader nhiều LOT sẵn sàng).";
+            _banner.Visible = _banner.Text.Length > 0;
+            try { _openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0; }
+            catch { _openButton.Visible = false; }
+        }
+
+        private static readonly string[][] OpenColumns =
+        {
+            new[] { "FgLotCombineId", "ID" }, new[] { "CombineNo", "Số phiếu" }, new[] { "PartNo", "Mã hàng" },
+            new[] { "TotalQty", "Tổng SL" }, new[] { "LotChain", "Chuỗi LOT" }, new[] { "CreatedBy", "Người lập" },
+            new[] { "CreatedAtVn", "Ngày lập" }, new[] { "PrintCount", "Số lần in" }, new[] { "IssueWarning", "Cảnh báo FIFO" }
+        };
+
+        private static void LocalizeOpenGrid(DataGridView grid)
+        {
+            foreach (string[] c in OpenColumns)
+                if (grid.Columns.Contains(c[0])) grid.Columns[c[0]].HeaderText = c[1];
         }
 
         private void AddColumn(string name, string header, bool readOnly, bool visible)
@@ -180,6 +229,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _target.Clear();
             _summary.Text = string.Empty;
             Say(string.Empty, false);
+            RefreshState();
             _scan.Focus();
         }
 
@@ -263,6 +313,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 Say("Đã ghi sổ chứng từ ghép. Thùng mới: " + doneQr + ". Tem thùng cũ đã khóa, chỉ dùng tem mới.", false);
                 return;
             }
+
+            if (!PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
+                throw new InvalidOperationException("HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): chưa thể ghép. Liên hệ quản trị.");
 
             _grid.EndEdit();
             Replan();
@@ -456,14 +509,22 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void ShowOpenDocuments()
         {
-            using (var dialog = new XtraForm { Text = "Phiếu ghép thủ công đang mở", Size = new Size(960, 420), StartPosition = FormStartPosition.CenterParent })
+            DataTable open = FgManualCombineService.ListOpen(Site);
+            if (open.Rows.Count == 0)
+            {
+                XtraMessageBox.Show("Không có phiếu ghép kiểu cũ nào còn mở.", "Phiếu kiểu cũ", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                RefreshState();
+                return;
+            }
+            using (var dialog = new XtraForm { Text = "Phiếu ghép kiểu cũ còn mở (chỉ để hủy hoặc in lại tem)", Size = new Size(960, 420), StartPosition = FormStartPosition.CenterParent })
             {
                 var grid = new DataGridView
                 {
                     Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, MultiSelect = false,
                     SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells,
-                    DataSource = FgManualCombineService.ListOpen(Site)
+                    DataSource = open
                 };
+                LocalizeOpenGrid(grid);
                 var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
                 bar.Controls.Add(MakeButton("IN LẠI TEM", 130, (s, e) => Run(() =>
                 {
@@ -479,11 +540,20 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     if (string.IsNullOrWhiteSpace(reason)) return;
                     FgManualCombineService.Void(Convert.ToInt64(row["FgLotCombineId"]), reason.Trim());
                     grid.DataSource = FgManualCombineService.ListOpen(Site);
+                    LocalizeOpenGrid(grid);
                 })));
+                var note = new Label
+                {
+                    Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 0),
+                    Text = "Đây là phiếu giữ chỗ kiểu cũ (migration 305); ghép mới không tạo phiếu này nữa. "
+                         + "HỦY PHIẾU để giải phóng thùng, IN LẠI TEM để in lại tem QR kiểu cũ."
+                };
                 dialog.Controls.Add(grid);
+                dialog.Controls.Add(note);
                 dialog.Controls.Add(bar);
                 dialog.ShowDialog(this);
             }
+            RefreshState();
         }
     }
 }
