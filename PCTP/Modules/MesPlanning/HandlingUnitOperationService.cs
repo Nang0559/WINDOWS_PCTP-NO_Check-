@@ -35,7 +35,8 @@ namespace PCTP.Modules.MesPlanning
     /// Quy trình: DRAFT (chứng từ + dòng nguồn + HU đầu ra mới + yêu cầu in ORIGINAL) -> in tem mới -> POST.
     /// POST mới khóa (RETIRED) HU nguồn; QR nguồn không được dùng lại. Mọi HU đầu ra đều có QR FVN-HU mới.
     /// Mặc định (MULTILOT_HU_MODE = BLOCK, migration 308): một HU = một PartNo + một LOT nên MERGE chỉ ghép thùng cùng LOT.
-    /// Khi MULTILOT_HU_MODE = ALLOW (chỉ bật được sau khi mọi reader được đánh dấu sẵn sàng): MERGE ghép khác LOT vào một HU nhiều LOT
+    /// Khi MULTILOT_HU_MODE = ALLOW: mọi loại LOT theo policy; khi = ALLOW_FG: chỉ LOT FG (SQL guard migration 313 bắt buộc LotType=FG).
+    /// Cả hai mode chỉ bật sau khi đạt reader gate tương ứng. MERGE ghép khác LOT vào một HU nhiều LOT
     /// (một dòng nội dung / một dòng chứng từ cho mỗi LOT) và SPLIT HU nhiều LOT chia theo từng LOT (DraftSplitByLot).
     /// Tách/ghép luôn chuyển TOÀN BỘ số lượng thùng nguồn sang HU mới; tem nguồn RETIRED, không dùng lại QR.
     /// Không ghi tồn kho; tách/ghép chỉ đổi định danh thùng.
