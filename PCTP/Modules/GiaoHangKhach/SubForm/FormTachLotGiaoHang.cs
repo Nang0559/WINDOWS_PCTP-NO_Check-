@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraReports.UI;
 using PCTP.Modules.GiaoHangKhach.Services;
+using PCTP.Modules.MesPlanning;
 using PCTP.Shared.Common;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Labels;
@@ -33,6 +34,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             public string SplitKey = Guid.NewGuid().ToString("N");
             /// <summary>Các QR sau khi đã tách thật (thùng gốc + thùng mới); có giá trị thì chỉ in lại, không tách lần nữa.</summary>
             public List<string> SplitQrs;
+            /// <summary>Chứng từ tách đã in tem xong nhưng ghi sổ lỗi: lần bấm sau chỉ ghi sổ lại, không in lại, không lập chứng từ mới.</summary>
+            public long PendingOperationId;
+            public List<string> PendingQrs;
         }
 
         private readonly TextBox _scan = new TextBox { Dock = DockStyle.Fill, Font = new Font("Tahoma", 12F, FontStyle.Bold) };
@@ -204,7 +208,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             RefreshRow(item);
             item.Selected = true;
             _scan.Clear();
-            SetStatus("Thùng " + lot + " — SL " + qty + ". Bấm IN TEM sẽ TÁCH THÙNG THẬT (tạo QR thùng mới) rồi in tem.", false);
+            SetStatus("Thùng " + lot + " — SL " + qty + ". Bấm IN TEM: tạo chứng từ tách, in tem MỚI cho mọi phần rồi mới khóa thùng gốc.", false);
             _scan.Focus();
         }
 
@@ -335,13 +339,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         }
 
         /// <summary>
-        /// Tách thùng thật: thùng gốc giữ phần 1, mỗi phần còn lại là HU mới có QR riêng; sau đó in tem của mọi thùng liên quan
-        /// với QR = QR thùng. Lỗi in sau khi đã tách: bấm IN TEM lần nữa chỉ in lại, không tách lần hai.
+        /// Tách thùng thật qua chứng từ HU chung (MES.FVN_HandlingUnitOperation): MỌI phần là HU mới có QR mới, thùng gốc bị khóa (RETIRED)
+        /// khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong. Đã tách xong thì bấm IN TEM lần nữa chỉ in lại (REPRINT).
         /// </summary>
         private void PrintCartons()
         {
             string site = AppSettingsSiteContext.Default.SiteCode;
             var qrs = new List<string>();
+            int splitNow = 0;
             foreach (ListViewItem item in _list.Items)
             {
                 SourceRow row = (SourceRow)item.Tag;
@@ -354,15 +359,128 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                     if (error != null)
                         throw new InvalidOperationException("Thùng dòng " + item.SubItems[0].Text + " (" + row.Source.LotBase + "): " + error
                             + " Nhập SL tem con và bấm CẬP NHẬT SỐ LƯỢNG.");
-                    DataTable result = FgCartonService.SplitCarton(site, row.HuQr, parts,
-                        "Giao thiếu thùng: tách thùng khi giao hàng", row.SplitKey);
-                    row.SplitQrs = new List<string>();
-                    foreach (DataRow r in result.Rows) row.SplitQrs.Add(Convert.ToString(r["QrPayload"]));
+                    row.SplitQrs = SplitThroughHuOperation(site, row, parts);
+                    splitNow += row.SplitQrs.Count;   // tem mới đã in trong chứng từ: không in lại
+                    continue;
                 }
                 qrs.AddRange(row.SplitQrs);
             }
-            if (qrs.Count == 0) return;
-            PrintCartonLabels(site, qrs, "tách thùng thật");
+            if (qrs.Count == 0)
+            {
+                if (splitNow > 0) SetStatus("Đã tách thùng: " + splitNow + " thùng mới đã in tem; thùng gốc đã khóa.", false);
+                return;
+            }
+            PrintCartonLabels(site, qrs, "in lại tem thùng đã tách");
+        }
+
+        /// <summary>
+        /// Lập chứng từ SPLIT DRAFT (tem mới ở trạng thái chờ in) → in tem → xác nhận in xong → ghi sổ. Không in được thì hủy chứng từ,
+        /// thùng gốc giữ nguyên. Trả về QR các thùng mới.
+        /// </summary>
+        private List<string> SplitThroughHuOperation(string site, SourceRow row, IList<int> parts)
+        {
+            if (row.PendingOperationId > 0)
+            {
+                HandlingUnitOperationService.Post(row.PendingOperationId);
+                List<string> done = row.PendingQrs ?? new List<string>();
+                row.PendingOperationId = 0; row.PendingQrs = null;
+                return done;
+            }
+
+            string template = TachLotPrintService.IsYmvnPart(site, row.Source.ItemCode) ? "GHEPLOT_YMVN" : "GHEPLOT";
+            HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
+                site, row.HuQr, parts.Select(p => (decimal)p).ToList(), "Giao thiếu thùng: tách thùng khi giao hàng",
+                row.SplitKey, template, LabelLayoutStore.GetVersion(template));
+            if (draft.Outputs.Count != parts.Count)
+            {
+                AbandonDraft(row, draft.OperationId, "Chứng từ tách không đủ số thùng mới.");
+                throw new InvalidOperationException("Chứng từ tách không đủ " + parts.Count + " thùng mới.");
+            }
+            List<string> qrs = draft.OutputQrs.ToList();
+
+            bool printed;
+            try { printed = PrintPendingHuLabels(site, draft, template); }
+            catch
+            {
+                AbandonDraft(row, draft.OperationId, "Lỗi khi in tem mới; hủy chứng từ tách, thùng gốc giữ nguyên.");
+                throw;
+            }
+            if (!printed)
+            {
+                AbandonDraft(row, draft.OperationId, "Tem mới chưa in xong; hủy chứng từ tách, thùng gốc giữ nguyên.");
+                throw new InvalidOperationException("Chưa in xong tem mới: đã hủy chứng từ, thùng gốc giữ nguyên.");
+            }
+
+            row.PendingOperationId = draft.OperationId; row.PendingQrs = qrs;
+            HandlingUnitOperationService.Post(draft.OperationId);
+            row.PendingOperationId = 0; row.PendingQrs = null;
+            return qrs;
+        }
+
+        /// <summary>Hủy chứng từ DRAFT và đổi khóa chống gửi lặp để lần sau lập chứng từ mới.</summary>
+        private static void AbandonDraft(SourceRow row, long operationId, string reason)
+        {
+            try { HandlingUnitOperationService.Cancel(operationId, reason); }
+            catch { /* chứng từ có thể đã terminal; quản trị đối soát */ }
+            row.SplitKey = Guid.NewGuid().ToString("N");
+        }
+
+        /// <summary>
+        /// In các tem đang chờ (ORIGINAL, REQUESTED) do chứng từ tách tạo sẵn, không tạo yêu cầu in thứ hai. true khi người vận hành xác nhận
+        /// đã in đủ. Tem đã PRINTED ở lần thử trước (cùng khóa) không in lại.
+        /// </summary>
+        private static bool PrintPendingHuLabels(string site, HandlingUnitOperationDraft draft, string template)
+        {
+            List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
+            if (toPrint.Count == 0) return true;
+
+            IList<string> qrs = toPrint.Select(o => o.QrPayload).ToList();
+            DataTable data = FgCartonService.LabelData(site, qrs);
+            if (data == null || data.Rows.Count != toPrint.Count)
+                throw new InvalidOperationException("Chỉ đọc được " + (data == null ? 0 : data.Rows.Count) + "/" + toPrint.Count + " tem thùng mới; kiểm tra QR thùng.");
+            string version = LabelLayoutStore.GetVersion(template);
+            for (int i = 0; i < toPrint.Count; i++)
+            {
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(toPrint[i].QrPayload);
+                DataRow pending = history.Rows.Cast<DataRow>().FirstOrDefault(r => history.Columns.Contains("LabelPrintId")
+                    && Convert.ToInt64(r["LabelPrintId"], CultureInfo.InvariantCulture) == toPrint[i].PendingPrintId.Value);
+                if (pending == null
+                    || !string.Equals(Convert.ToString(pending["PrintStatus"]), "REQUESTED", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(Convert.ToString(pending["LabelTemplateCode"]), template, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(Convert.ToString(pending["LabelTemplateVersion"]), version, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Yêu cầu in tem của thùng " + toPrint[i].QrPayload
+                        + " không còn REQUESTED hoặc đã đổi mẫu / phiên bản mẫu tem.");
+            }
+
+            var printIds = toPrint.Select(o => o.PendingPrintId.Value).ToList();
+            try
+            {
+                bool previewed = false;
+                using (XtraReport report = BuildReport(site, BuildLines(data), data))
+                {
+                    var tool = new ReportPrintTool(report);
+                    tool.PrintingSystem.EndPrint += (s, e) => previewed = true;
+                    tool.ShowPreviewDialog();
+                }
+                if (!previewed)
+                {
+                    CompleteHuPrints(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+                bool confirmed = XtraMessageBox.Show("Máy in đã in đủ " + toPrint.Count + " tem thùng mới và QR đọc được chưa?",
+                    "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    CompleteHuPrints(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    CompleteHuPrints(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                return confirmed;
+            }
+            catch (Exception ex)
+            {
+                try { CompleteHuPrints(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* giữ nguyên trạng thái để quản trị đối soát */ }
+                throw new InvalidOperationException("Không hoàn tất in tem thùng mới: " + ex.Message, ex);
+            }
         }
 
         /// <summary>Dựng và mở xem trước tem các thùng theo QR (tem thùng thật, QR = QR thùng). Dùng chung với luồng IN ghép LOT.</summary>

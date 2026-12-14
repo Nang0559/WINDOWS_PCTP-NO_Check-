@@ -33,7 +33,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return t.Rows.Count == 0 ? null : t.Rows[0];
         }
 
-        /// <summary>Phần 1 ở lại thùng gốc, các phần sau là HU mới. Trả về các thùng sau tách (Seq, QrPayload, Quantity...).</summary>
+        /// <summary>
+        /// ĐƯỜNG CŨ (giữ QR gốc cho phần 1) - không dùng cho nghiệp vụ mới. Tách thùng thành phẩm đi qua
+        /// HandlingUnitOperationService.DraftSplit / Post (chứng từ HU chung, mọi phần là HU mới). DB chặn đường này khi Phase 1 ACTIVE.
+        /// </summary>
         public static DataTable SplitCarton(string site, string sourceQr, IList<int> parts, string reason, string idempotencyKey)
         {
             if (parts == null || parts.Count < 2 || parts.Any(p => p <= 0))
