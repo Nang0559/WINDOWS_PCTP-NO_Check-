@@ -79,57 +79,102 @@ GROUP BY h.SiteCode,
     h.HandlingUnitStatus
 ORDER BY h.SiteCode, QrKind, h.HandlingUnitStatus;
 
-PRINT N'3. Receipt đã POSTED nhưng thiếu ReceivedHandlingUnitId: từng dòng và ComponentLot liên quan';
+PRINT N'3. Receipt đã POSTED: kiểm tra cột receipt-HU trước khi truy nguyên từng dòng';
 
-SELECT
-    r.ComponentReceiptLineId,
-    r.SiteCode,
-    r.PartNo,
-    r.MaterialLotId,
-    r.ReceivedQty,
-    r.InventoryTransactionId,
-    r.ReceivedHandlingUnitId,
-    r.ReceivedLabelPrintId,
-    cl.ComponentLotId,
-    cl.QrPayload AS ComponentLotQrPayload,
-    cl.IssuedQty AS ComponentLotIssuedQty,
-    cl.ReceivedQty AS ComponentLotReceivedQty,
-    sourceHu.HandlingUnitId AS QrMatchedHandlingUnitId,
-    sourceHu.HandlingUnitStatus AS QrMatchedPhysicalStatus,
-    sourceLife.LifecycleState AS QrMatchedLifecycleState,
-    sourceContent.PackedQty AS QrMatchedContentQty,
-    CASE
-      WHEN cl.ComponentLotId IS NULL THEN N'NO_COMPONENT_LOT_LINK'
-      WHEN sourceHu.HandlingUnitId IS NULL THEN N'NO_HU_WITH_COMPONENT_QR'
-      WHEN sourceContent.HandlingUnitId IS NULL THEN N'HU_QR_EXISTS_BUT_NO_MATCHING_PART_LOT_CONTENT'
-      WHEN sourceContent.PackedQty <> r.ReceivedQty THEN N'HU_CONTENT_QTY_DIFFERS_FROM_RECEIPT_QTY'
-      WHEN ISNULL(sourceLife.LifecycleState, N'') <> N'IN_STOCK' THEN N'HU_LIFECYCLE_NOT_IN_STOCK'
-      ELSE N'QR_PART_LOT_QTY_LIFECYCLE_CANDIDATE_ONLY'
-    END AS TraceAssessment
-FROM MES.FVN_ComponentReceiptLine r
-LEFT JOIN MES.FVN_ComponentLot cl
-    ON cl.ComponentLotId = r.ComponentLotId
-LEFT JOIN MES.FVN_HandlingUnit sourceHu
-    ON sourceHu.QrPayload = cl.QrPayload
-LEFT JOIN MES.FVN_HandlingUnitContent sourceContent
-    ON sourceContent.HandlingUnitId = sourceHu.HandlingUnitId
-   AND sourceContent.MaterialLotId = r.MaterialLotId
-   AND sourceContent.PartNo = r.PartNo
-LEFT JOIN MES.FVN_HandlingUnitLifecycle sourceLife
-    ON sourceLife.HandlingUnitId = sourceHu.HandlingUnitId
-WHERE r.InventoryTransactionId IS NOT NULL
-  AND r.ReceivedHandlingUnitId IS NULL
-ORDER BY r.SiteCode, r.ComponentReceiptLineId;
+IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine', N'ReceivedHandlingUnitId') IS NULL
+BEGIN
+    SELECT N'RECEIVED_HU_COLUMN_MISSING' AS DiagnosticStatus,
+           N'Migration 303 chưa cung cấp ReceivedHandlingUnitId; không thể đánh giá mapping bằng cột chưa tồn tại.' AS Note;
+    SELECT c.name AS ColumnName, TYPE_NAME(c.user_type_id) AS DataType, c.is_nullable
+    FROM sys.columns c
+    WHERE c.object_id = OBJECT_ID(N'MES.FVN_ComponentReceiptLine')
+    ORDER BY c.column_id;
+    SELECT *
+    FROM MES.FVN_ComponentReceiptLine
+    WHERE InventoryTransactionId IS NOT NULL
+    ORDER BY ComponentReceiptLineId;
+END
+ELSE IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine', N'ComponentLotId') IS NULL
+BEGIN
+    SELECT N'COMPONENT_LOT_LINK_COLUMN_MISSING' AS DiagnosticStatus,
+           N'Receipt-HU column exists, but ComponentReceiptLine has no ComponentLotId; inspect the full receipt row and source document before mapping.' AS Note;
+    SELECT *
+    FROM MES.FVN_ComponentReceiptLine
+    WHERE InventoryTransactionId IS NOT NULL
+      AND ReceivedHandlingUnitId IS NULL
+    ORDER BY ComponentReceiptLineId;
+END
+ELSE
+BEGIN
+    EXEC sys.sp_executesql N'
+    SELECT
+        r.ComponentReceiptLineId,
+        r.SiteCode,
+        r.PartNo,
+        r.MaterialLotId,
+        r.ReceivedQty,
+        r.InventoryTransactionId,
+        r.ReceivedHandlingUnitId,
+        r.ReceivedLabelPrintId,
+        cl.ComponentLotId,
+        cl.QrPayload AS ComponentLotQrPayload,
+        cl.IssuedQty AS ComponentLotIssuedQty,
+        cl.ReceivedQty AS ComponentLotReceivedQty,
+        sourceHu.HandlingUnitId AS QrMatchedHandlingUnitId,
+        sourceHu.HandlingUnitStatus AS QrMatchedPhysicalStatus,
+        sourceLife.LifecycleState AS QrMatchedLifecycleState,
+        sourceContent.PackedQty AS QrMatchedContentQty,
+        CASE
+          WHEN cl.ComponentLotId IS NULL THEN N''NO_COMPONENT_LOT_LINK''
+          WHEN sourceHu.HandlingUnitId IS NULL THEN N''NO_HU_WITH_COMPONENT_QR''
+          WHEN sourceContent.HandlingUnitId IS NULL THEN N''HU_QR_EXISTS_BUT_NO_MATCHING_PART_LOT_CONTENT''
+          WHEN sourceContent.PackedQty <> r.ReceivedQty THEN N''HU_CONTENT_QTY_DIFFERS_FROM_RECEIPT_QTY''
+          WHEN ISNULL(sourceLife.LifecycleState, N'''') <> N''IN_STOCK'' THEN N''HU_LIFECYCLE_NOT_IN_STOCK''
+          ELSE N''QR_PART_LOT_QTY_LIFECYCLE_CANDIDATE_ONLY''
+        END AS TraceAssessment
+    FROM MES.FVN_ComponentReceiptLine r
+    LEFT JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId = r.ComponentLotId
+    LEFT JOIN MES.FVN_HandlingUnit sourceHu ON sourceHu.QrPayload = cl.QrPayload
+    LEFT JOIN MES.FVN_HandlingUnitContent sourceContent
+      ON sourceContent.HandlingUnitId = sourceHu.HandlingUnitId
+     AND sourceContent.MaterialLotId = r.MaterialLotId
+     AND sourceContent.PartNo = r.PartNo
+    LEFT JOIN MES.FVN_HandlingUnitLifecycle sourceLife
+      ON sourceLife.HandlingUnitId = sourceHu.HandlingUnitId
+    WHERE r.InventoryTransactionId IS NOT NULL
+      AND r.ReceivedHandlingUnitId IS NULL
+    ORDER BY r.SiteCode, r.ComponentReceiptLineId;';
+END;
 
-PRINT N'4. Receipt allocation audit: số dòng allocation, mapping và receipt posted chưa có mapping';
+PRINT N'4. Receipt allocation audit: báo cáo có điều kiện theo schema';
 
-SELECT
-    COUNT_BIG(*) AS PostedReceiptLineCount,
-    SUM(CASE WHEN r.ReceivedHandlingUnitId IS NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MissingReceivedHuCount,
-    SUM(CASE WHEN r.ReceivedHandlingUnitId IS NOT NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MappedReceiptCount,
-    (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation) AS AllocationAuditCount
-FROM MES.FVN_ComponentReceiptLine r
-WHERE r.InventoryTransactionId IS NOT NULL;
+IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine', N'ReceivedHandlingUnitId') IS NULL
+BEGIN
+    SELECT N'NOT_EVALUABLE' AS DiagnosticStatus,
+           N'ReceivedHandlingUnitId chưa tồn tại; cần precheck và migration 303 trước khi đánh giá mapping.' AS Note;
+END
+ELSE IF OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation', N'U') IS NULL
+BEGIN
+    SELECT
+        COUNT_BIG(*) AS PostedReceiptLineCount,
+        SUM(CASE WHEN r.ReceivedHandlingUnitId IS NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MissingReceivedHuCount,
+        SUM(CASE WHEN r.ReceivedHandlingUnitId IS NOT NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MappedReceiptCount,
+        CAST(NULL AS bigint) AS AllocationAuditCount
+    FROM MES.FVN_ComponentReceiptLine r
+    WHERE r.InventoryTransactionId IS NOT NULL;
+    SELECT N'ALLOCATION_TABLE_MISSING' AS DiagnosticStatus,
+           N'Không có bảng audit allocation; không được tự tạo mapping để vượt gate.' AS Note;
+END
+ELSE
+BEGIN
+    SELECT
+        COUNT_BIG(*) AS PostedReceiptLineCount,
+        SUM(CASE WHEN r.ReceivedHandlingUnitId IS NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MissingReceivedHuCount,
+        SUM(CASE WHEN r.ReceivedHandlingUnitId IS NOT NULL THEN CONVERT(bigint, 1) ELSE CONVERT(bigint, 0) END) AS MappedReceiptCount,
+        (SELECT COUNT_BIG(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation) AS AllocationAuditCount
+    FROM MES.FVN_ComponentReceiptLine r
+    WHERE r.InventoryTransactionId IS NOT NULL;
+END;
 
 PRINT N'5. Kiểm tra schema hiện có và migration ledger 303/310; không suy diễn migration thiếu';
 
