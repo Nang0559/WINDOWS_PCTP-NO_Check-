@@ -93,48 +93,80 @@ LEFT JOIN MES.FVN_ComponentReceiptLine r
   ON r.ComponentLotId=cl.ComponentLotId OR r.ReceivedHandlingUnitId=h.HandlingUnitId
 ORDER BY h.HandlingUnitId,r.ComponentReceiptLineId;
 
-/* Direct FK references to the exact candidate HU and receipt-line keys.
-   Composite FKs are reported separately and must be reviewed manually. */
-DECLARE @sql nvarchar(max)=N'';
-;WITH Targets AS
+/* Direct FK references to exact candidate keys.
+   Single-column FKs are counted exactly. Composite FKs are flagged for manual
+   review because joining on only one column would overstate dependencies. */
+CREATE TABLE #FKResults
 (
-    SELECT N'MES.FVN_HandlingUnit' AS ParentName,N'HandlingUnitId' AS ParentColumn,N'#TargetHU' AS TempName,N'HandlingUnitId' AS TempColumn
+    Section nvarchar(40) NOT NULL,
+    ParentTable nvarchar(300) NOT NULL,
+    ChildTable nvarchar(300) NOT NULL,
+    ForeignKeyName nvarchar(300) NOT NULL,
+    ReferencingRows bigint NULL,
+    CompositeColumnCount int NULL
+);
+
+DECLARE @ParentName nvarchar(300),
+        @TempName nvarchar(128),
+        @TempColumn sysname,
+        @ChildSchema sysname,
+        @ChildTable sysname,
+        @ChildColumn sysname,
+        @ForeignKeyName sysname,
+        @ColumnCount int,
+        @stmt nvarchar(max);
+
+DECLARE fk_cursor CURSOR LOCAL FAST_FORWARD FOR
+SELECT p.ParentName,p.TempName,p.TempColumn,
+       OBJECT_SCHEMA_NAME(fk.parent_object_id),OBJECT_NAME(fk.parent_object_id),
+       MAX(pc.name),fk.name,
+       (SELECT COUNT(*) FROM sys.foreign_key_columns fkc2
+        WHERE fkc2.constraint_object_id=fk.object_id) AS ColumnCount
+FROM
+(
+    SELECT N'MES.FVN_HandlingUnit' AS ParentName,N'#TargetHU' AS TempName,N'HandlingUnitId' AS TempColumn
     UNION ALL
-    SELECT N'MES.FVN_ComponentReceiptLine',N'ComponentReceiptLineId',N'#TargetReceiptLine',N'ComponentReceiptLineId'
-),
-Refs AS
-(
-    SELECT DISTINCT t.ParentName,t.ParentColumn,t.TempName,t.TempColumn,
-           QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id))+N'.'+QUOTENAME(OBJECT_NAME(fk.parent_object_id)) AS ChildName,
-           pc.name AS ChildColumn,fk.name AS ForeignKeyName,
-           (SELECT COUNT(*) FROM sys.foreign_key_columns fkc WHERE fkc.constraint_object_id=fk.object_id) AS ColumnCount
-    FROM Targets t
-    JOIN sys.foreign_keys fk ON fk.referenced_object_id=OBJECT_ID(t.ParentName)
-    JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
-    JOIN sys.columns pc ON pc.object_id=fk.parent_object_id AND pc.column_id=fkc.parent_column_id
-    JOIN sys.columns rc ON rc.object_id=fk.referenced_object_id AND rc.column_id=fkc.referenced_column_id
-    WHERE rc.name=t.ParentColumn
-)
-SELECT @sql=@sql+
-    CASE WHEN ColumnCount=1 THEN
-      N'SELECT N''FK_DEPENDANT'' AS Section,N'''+REPLACE(ParentName,'''','''''')+N''' AS ParentTable,'+
-      N'N'''+REPLACE(ChildName,'''','''''')+N''' AS ChildTable,N'''+REPLACE(ForeignKeyName,'''','''''')+
-      N''' AS ForeignKeyName,COUNT_BIG(*) AS ReferencingRows FROM '+ChildName+
-      N' c JOIN '+TempName+N' t ON c.'+QUOTENAME(ChildColumn)+N'=t.'+QUOTENAME(TempColumn)+N' UNION ALL '
-    ELSE
-      N'SELECT N''COMPOSITE_FK_REVIEW'' AS Section,N'''+REPLACE(ParentName,'''','''''')+
-      N''' AS ParentTable,N'''+REPLACE(ChildName,'''','''''')+N''' AS ChildTable,N'''+
-      REPLACE(ForeignKeyName,'''','''''')+N''' AS ForeignKeyName,CONVERT(bigint,'+CONVERT(nvarchar(10),ColumnCount)+
-      N') AS CompositeColumnCount UNION ALL '
-    END
-FROM Refs;
-IF LEN(@sql)>0
+    SELECT N'MES.FVN_ComponentReceiptLine',N'#TargetReceiptLine',N'ComponentReceiptLineId'
+) p
+JOIN sys.foreign_keys fk ON fk.referenced_object_id=OBJECT_ID(p.ParentName)
+JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id=fk.object_id
+JOIN sys.columns rc ON rc.object_id=fk.referenced_object_id AND rc.column_id=fkc.referenced_column_id
+JOIN sys.columns pc ON pc.object_id=fk.parent_object_id AND pc.column_id=fkc.parent_column_id
+WHERE rc.name=p.TempColumn
+GROUP BY p.ParentName,p.TempName,p.TempColumn,fk.parent_object_id,fk.name,fk.object_id;
+
+OPEN fk_cursor;
+FETCH NEXT FROM fk_cursor INTO @ParentName,@TempName,@TempColumn,@ChildSchema,@ChildTable,@ChildColumn,@ForeignKeyName,@ColumnCount;
+WHILE @@FETCH_STATUS=0
 BEGIN
-    SET @sql=LEFT(@sql,LEN(@sql)-11);
-    EXEC sys.sp_executesql @sql;
-END
+    IF @ColumnCount=1
+    BEGIN
+        SET @stmt=N'INSERT #FKResults(Section,ParentTable,ChildTable,ForeignKeyName,ReferencingRows)
+                    SELECT N''FK_DEPENDANT'',@p,@c,@f,COUNT_BIG(*)
+                    FROM '+QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable)+N' c
+                    JOIN '+@TempName+N' t ON c.'+QUOTENAME(@ChildColumn)+N'=t.'+QUOTENAME(@TempColumn)+N';';
+        EXEC sys.sp_executesql @stmt,
+             N'@p nvarchar(300),@c nvarchar(300),@f nvarchar(300)',
+             @p=@ParentName,@c=QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),@f=@ForeignKeyName;
+    END
+    ELSE
+    BEGIN
+        INSERT #FKResults(Section,ParentTable,ChildTable,ForeignKeyName,CompositeColumnCount)
+        VALUES(N'COMPOSITE_FK_REVIEW',@ParentName,
+               QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable),@ForeignKeyName,@ColumnCount);
+    END;
+    FETCH NEXT FROM fk_cursor INTO @ParentName,@TempName,@TempColumn,@ChildSchema,@ChildTable,@ChildColumn,@ForeignKeyName,@ColumnCount;
+END;
+CLOSE fk_cursor;
+DEALLOCATE fk_cursor;
+
+IF EXISTS(SELECT 1 FROM #FKResults)
+    SELECT Section,ParentTable,ChildTable,ForeignKeyName,ReferencingRows,CompositeColumnCount
+    FROM #FKResults
+    ORDER BY Section,ParentTable,ChildTable,ForeignKeyName;
 ELSE
     SELECT N'FK_DEPENDANT' AS Section,N'No direct FK references found for candidate parent keys.' AS Detail;
+DROP TABLE #FKResults;
 
 /* Business-ledger references not necessarily enforced by FK: expose known transaction IDs. */
 SELECT N'INVENTORY_TXN_FOR_TARGET_RECEIPTS' AS Section,
