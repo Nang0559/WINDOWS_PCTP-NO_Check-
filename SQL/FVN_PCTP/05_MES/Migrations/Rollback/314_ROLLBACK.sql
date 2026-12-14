@@ -18,6 +18,10 @@ BEGIN TRY
  IF @Current IS NULL OR CHARINDEX(N'/* 314 */',@Current)=0
     THROW 63123,N'Thủ tục hiện tại không còn đúng bản vá 314; từ chối ghi đè.',1;
  IF @Original IS NULL THROW 63124,N'Không đọc được định nghĩa gốc từ backup 314.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@Original)>0
+    SET @Original=STUFF(@Original,CHARINDEX(N'CREATE PROCEDURE',@Original),6,N'ALTER');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@Original)=0
+    THROW 63125,N'Backup 314 không chứa CREATE/ALTER PROCEDURE hợp lệ.',1;
  EXEC sys.sp_executesql @Original;
  DROP TABLE MES.FVN_DeliveryMultiLotFifoBackup;
  DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='314';
