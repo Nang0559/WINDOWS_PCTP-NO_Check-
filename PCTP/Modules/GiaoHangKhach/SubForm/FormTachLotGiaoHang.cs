@@ -431,9 +431,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
             if (parts.Count == 0)
                 throw new InvalidOperationException("Không có LOT nào được chọn để giao; HU nguồn được giữ nguyên.");
-            if (remainder.Count == 0)
-                throw new InvalidOperationException("Bạn đã chọn toàn bộ số lượng HU. Không cần tách; hãy quét nguyên HU để giao.");
-            parts.Add(remainder);
+            if (remainder.Count > 0) parts.Add(remainder);
+            if (parts.Count < 2)
+                throw new InvalidOperationException("Không tạo được ít nhất hai HU đầu ra; HU nguồn được giữ nguyên.");
             if (parts.Count > HandlingUnitOperationService.MaxSplitParts)
                 throw new InvalidOperationException("Số HU đầu ra vượt giới hạn " + HandlingUnitOperationService.MaxSplitParts
                     + ". Hãy giảm số LOT lấy trong một lần tách hoặc chia thành nhiều đợt.");
