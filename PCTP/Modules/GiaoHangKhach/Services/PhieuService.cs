@@ -173,47 +173,74 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             fccPayload = fccPayload.Trim();
             customerPayload = customerPayload.Trim();
 
-            // 1) Đối chiếu hai tem với nhau, chỉ theo định nghĩa tem của khách (Delivery.Labels).
-            DeliveryLabelPairResult pair;
-            string pairError;
-            if (!DeliveryLabelPairComparer.TryCompare(ResolveLabelSpec(),
-                    fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
-                throw new InvalidOperationException(pairError);
+            // QR HU là định danh MES, không phải payload tem FCC động. Với HU nhiều LOT,
+            // chỉ cho Pairing=PO_PART; SQL xác minh PartNo, tổng Qty và phân bổ từng LOT.
+            bool isHandlingUnitQr = fccPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase);
+            DeliveryLabelPairResult pair = null;
+            ParsedLabel customer;
+            decimal scanQty;
+            if (isHandlingUnitQr)
+            {
+                CustomerLabelSpec spec = ResolveLabelSpec();
+                ParsedLabel customerLabel;
+                string parseError;
+                if (spec == null || !spec.HasFormats || !spec.TryParse(customerPayload, out customerLabel, out parseError))
+                    throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (spec == null ? "chưa khai báo định dạng tem." : parseError));
+                if (!customerLabel.IsRole(LabelRole.Customer))
+                    throw new InvalidOperationException("QR FVN-HU phải ghép với tem có Role=CUSTOMER.");
+                if (customerLabel.EffectivePairing != LabelPairing.PoPart || !customerLabel.Has(LabelKey.OrderNo))
+                    throw new InvalidOperationException("HU nhiều LOT chỉ ghép với tem khách Pairing=PO_PART có OrderNo; Pairing=LOT không thể đại diện cho nhiều LOT.");
+                if (!quantity.HasValue || quantity.Value <= 0m)
+                    throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác; SQL sẽ đối chiếu với tổng số lượng niêm phong của HU.");
+                scanQty = quantity.Value;
+                customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty, true);
+            }
+            else
+            {
+                // Tem FCC thông thường được đối chiếu theo Delivery.Labels của khách.
+                string pairError;
+                if (!DeliveryLabelPairComparer.TryCompare(ResolveLabelSpec(),
+                        fccPayload, customerPayload, LotCodeHelper.GetSearchKey, out pair, out pairError))
+                    throw new InvalidOperationException(pairError);
+                scanQty = quantity ?? (pair.Qty.HasValue ? pair.Qty.Value : 0m);
+                if (scanQty <= 0) throw new InvalidOperationException("Không xác định được số lượng: nhập Scan Qty hoặc dùng tem có Qty.");
+                customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty, true);
+            }
 
-            decimal scanQty = quantity ?? (pair.Qty.HasValue ? pair.Qty.Value : 0m);
-            if (scanQty <= 0) throw new InvalidOperationException("Không xác định được số lượng: nhập Scan Qty hoặc dùng tem có Qty.");
-
-            // 2) Tem khách phải khớp dòng đơn đã chọn (mã khách, số lượng còn lại, Qty trên tem).
-            ParsedLabel customer = ValidateConfiguredSessionLabel(session, lineId, customerPayload, scanQty, true);
-
-            // 3) Mã nhà máy trên tem FCC phải thuộc dòng đơn đã chọn (FactoryPartNo/PartNo do IFS cross-reference nạp vào session).
+            // Dòng đơn luôn được kiểm tra. Với QR HU, PartNo thực tế được SQL đối chiếu trực tiếp
+            // từ FVN_HandlingUnitContent; không suy diễn PartNo từ chuỗi QR.
             DataTable lines = _deliverySessionRepository.LoadLine(session.DeliverySessionId, lineId);
             if (lines == null || lines.Rows.Count == 0)
                 throw new InvalidOperationException("Không tìm thấy dòng đơn đang hoạt động đã chọn trong Delivery Session.");
-            string fccPart = NormalizePartNo(pair.Fcc.Get(LabelKey.PartNo));
-            bool fccPartMatches = false;
-            foreach (string column in new[] { "FactoryPartNo", "PartNo" })
+            if (!isHandlingUnitQr)
             {
-                if (!lines.Columns.Contains(column) || lines.Rows[0][column] == DBNull.Value) continue;
-                if (string.Equals(NormalizePartNo(Convert.ToString(lines.Rows[0][column], CultureInfo.InvariantCulture)), fccPart, StringComparison.OrdinalIgnoreCase))
+                string fccPart = NormalizePartNo(pair.Fcc.Get(LabelKey.PartNo));
+                bool fccPartMatches = false;
+                foreach (string column in new[] { "FactoryPartNo", "PartNo" })
                 {
-                    fccPartMatches = true;
-                    break;
+                    if (!lines.Columns.Contains(column) || lines.Rows[0][column] == DBNull.Value) continue;
+                    if (string.Equals(NormalizePartNo(Convert.ToString(lines.Rows[0][column], CultureInfo.InvariantCulture)), fccPart, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fccPartMatches = true;
+                        break;
+                    }
                 }
+                if (!fccPartMatches)
+                    throw new InvalidOperationException("Mã FCC trên tem [" + fccPart + "] không thuộc dòng đơn đã chọn.");
             }
-            if (!fccPartMatches)
-                throw new InvalidOperationException("Mã FCC trên tem [" + fccPart + "] không thuộc dòng đơn đã chọn.");
 
             string pairing = customer.EffectivePairing;
             string lotNo = null;
             string orderNo = null;
             if (pairing == LabelPairing.PoPart)
             {
-                // PO_PART: tem khách định danh theo PO, SQL phân bổ LOT theo FIFO; LOT trên tem FCC đã được kiểm hợp lệ ở bước 1.
+                // PO_PART: SQL xác minh HU PartNo/Qty rồi phân bổ từng LOT theo FIFO.
                 orderNo = customer.Get(LabelKey.OrderNo);
             }
             else
             {
+                if (isHandlingUnitQr)
+                    throw new InvalidOperationException("Không thể dùng Pairing=LOT cho HU chứa nhiều LOT.");
                 lotNo = pair.LotNo;
                 if (LotCodeHelper.ClassifyLotKey(lotNo) == LotKeyKind.Unknown)
                     throw new InvalidOperationException("LOT trên tem FCC không có khóa 13/20 ký tự hợp lệ để allocation MES so khớp.");
