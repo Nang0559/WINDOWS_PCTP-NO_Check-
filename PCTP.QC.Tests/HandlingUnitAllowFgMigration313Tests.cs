@@ -15,7 +15,7 @@ public sealed class HandlingUnitAllowFgMigration313Tests
         string sql = Read("313_MES_HandlingUnitMultiLotAllowFg.sql");
         Assert.Contains("ReaderScope varchar(8)", sql, StringComparison.Ordinal);
         Assert.Contains("ReaderScope=''FG''", sql, StringComparison.Ordinal);
-        Assert.Contains("MULTILOT_HU_MODE''=''ALLOW_FG''", sql, StringComparison.Ordinal);
+        Assert.Contains("@Mode=''ALLOW_FG''", sql, StringComparison.Ordinal);
         Assert.Contains("WHERE (@Mode=''ALLOW'' OR ReaderScope=''FG'')", sql, StringComparison.Ordinal);
         Assert.Contains("IF ISNULL((SELECT FlagValue", sql, StringComparison.Ordinal);
         Assert.Contains("THROW 61325", sql, StringComparison.Ordinal);
