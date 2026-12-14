@@ -46,13 +46,8 @@ BEGIN TRY
                 INNER JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
                 WHERE c.HandlingUnitId=@Hu
                 ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;',
-         @PickAnchor nvarchar(500)=N'DECLARE c CURSOR LOCAL FAST_FORWARD FOR
-        SELECT l.LineId,l.MaterialLotId,l.FreeQty FROM #Lot l JOIN #Target t ON t.LineId=l.LineId
-        WHERE l.FreeQty>0 AND l.MaterialLotId>0 ORDER BY l.LineId,l.LotNo;',
-         @PickReplacement nvarchar(1000)=N'DECLARE c CURSOR LOCAL FAST_FORWARD FOR
-        SELECT l.LineId,l.MaterialLotId,l.FreeQty FROM #Lot l JOIN #Target t ON t.LineId=l.LineId
-        WHERE l.FreeQty>0 AND l.MaterialLotId>0
-        ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId;';
+         @PickAnchor nvarchar(500)=N'WHERE l.FreeQty>0 AND l.MaterialLotId>0 ORDER BY l.LineId,l.LotNo;',
+         @PickReplacement nvarchar(1000)=N'WHERE l.FreeQty>0 AND l.MaterialLotId>0 ORDER BY l.LineId,MES.ufn_FVN_FgLotFifoKey(l.LotNo),l.LotNo,l.MaterialLotId;';
  IF @Definition IS NULL OR @PickDefinition IS NULL THROW 63105,N'Không đọc được định nghĩa thủ tục quét HU nhiều LOT hoặc kế hoạch chọn thùng.',1;
  IF CHARINDEX(N'/* 314 */',@Definition)>0 OR CHARINDEX(N'/* 314 */',@PickDefinition)>0
     THROW 63106,N'Một trong hai thủ tục WP5 đã được vá 314.',1;
