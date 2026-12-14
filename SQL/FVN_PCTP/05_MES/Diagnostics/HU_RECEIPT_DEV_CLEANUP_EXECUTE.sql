@@ -310,7 +310,8 @@ BEGIN TRY
     /* Reverse the linked component issue first: WIP slot -> PART slot. */
     DECLARE @IssueLineId bigint,@IssueId bigint,@DemandLineId bigint,@IssueTxnId bigint,
             @IssueQty decimal(19,6),@IssueFromSlot int,@IssueToSlot int,@IssueNo nvarchar(80),
-            @IssueKey nvarchar(180),@IssueReverseId bigint,@IssuePartNo nvarchar(100),\n            @IssueMaterialLotId bigint,@IssueReverseKey nvarchar(180),@IssueRefLine int;
+            @IssueKey nvarchar(180),@IssueReverseId bigint,@IssuePartNo nvarchar(100),
+            @IssueMaterialLotId bigint,@IssueReverseKey nvarchar(180),@IssueRefLine int;
     DECLARE issue_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
                Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey
@@ -321,10 +322,12 @@ BEGIN TRY
     WHILE @@FETCH_STATUS=0
     BEGIN
         SET @IssueReverseId=NULL;
+        SELECT @IssuePartNo=PartNo,@IssueMaterialLotId=MaterialLotId
+        FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId;
+        SET @IssueReverseKey=N'DEV-CLEANUP-ISSUE-'+CONVERT(nvarchar(20),@IssueLineId);
+        SET @IssueRefLine=CONVERT(int,@IssueLineId);
         EXEC dbo.usp_FVN_PCTP_PostStockMovement
-            @SiteCode=N'VN2W',
-            @PartNo=(SELECT TOP(1) PartNo FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId),
-            @MaterialLotId=(SELECT TOP(1) MaterialLotId FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId),
+            @SiteCode=N'VN2W',@PartNo=@IssuePartNo,@MaterialLotId=@IssueMaterialLotId,
             @MovementType='MOVE',@Quantity=@IssueQty,
             @ReferenceType='DEV_CLEANUP_REVERSAL',
             @IdempotencyKey=@IssueReverseKey,
