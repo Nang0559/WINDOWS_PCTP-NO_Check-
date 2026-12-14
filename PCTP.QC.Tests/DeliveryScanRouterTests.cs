@@ -150,4 +150,33 @@ public sealed class DeliveryScanRouterTests
     {
         Assert.Equal(DeliveryScanKind.Fcc, DeliveryScanRouter.Classify(Spec(), FccLabel).Kind);
     }
+
+    [Fact]
+    public void Classify_MesHandlingUnitQr_As_Fcc_WithoutCustomerFormatParsing()
+    {
+        const string huQr = "FVN-HU:12345678-1234-1234-1234-123456789012";
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(null, huQr);
+        Assert.Equal(DeliveryScanKind.Fcc, r.Kind);
+        Assert.Equal("MES-HU", r.FormatName);
+    }
+
+    [Fact]
+    public void Classify_Malformed_MesHandlingUnitQr_IsRejected()
+    {
+        DeliveryScanClassification r = DeliveryScanRouter.Classify(Spec(), "FVN-HU:not-a-guid");
+        Assert.Equal(DeliveryScanKind.Unknown, r.Kind);
+        Assert.Contains("không đúng định dạng", r.Error);
+    }
+
+    [Fact]
+    public void MultiLotHuDelivery_Uses_AllowFg_And_Requires_ExplicitQty_ForNativeHuQr()
+    {
+        string huService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HandlingUnitOperationService.source.cs"));
+        string phieuService = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PhieuService.source.cs"));
+        Assert.Contains("\"ALLOW_FG\"", huService);
+        Assert.Contains("isHandlingUnitQr", phieuService);
+        Assert.Contains("quantity.HasValue", phieuService);
+        Assert.Contains("Pairing=PO_PART", phieuService);
+        Assert.Contains("ScanDeliverySession_ScanMultiLot", phieuService) == false;
+    }
 }
