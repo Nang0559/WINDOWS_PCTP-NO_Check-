@@ -58,7 +58,7 @@ SELECT N'SUMMARY' AS Section,
        (SELECT COUNT(*) FROM MES.FVN_ComponentReceiptHandlingUnitAllocation) AS ReceiptHUAllocationRows;
 
 SELECT N'TARGET_HU' AS Section,h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
-       h.HandlingUnitStatus,l.LifecycleState,l.UpdatedAtUtc,
+       h.HandlingUnitStatus,l.LifecycleState,l.StateChangedAtUtc,
        (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=h.HandlingUnitId) AS ContentRows,
        (SELECT COUNT(*) FROM MES.FVN_HandlingUnitMaterialEvent e WHERE e.HandlingUnitId=h.HandlingUnitId) AS MaterialEventRows,
        (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLabelPrint p WHERE p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId) AS LabelPrintRows
@@ -125,12 +125,12 @@ SELECT @sql=@sql+
       N'SELECT N''COMPOSITE_FK_REVIEW'' AS Section,N'''+REPLACE(ParentName,'''','''''')+
       N''' AS ParentTable,N'''+REPLACE(ChildName,'''','''''')+N''' AS ChildTable,N'''+
       REPLACE(ForeignKeyName,'''','''''')+N''' AS ForeignKeyName,CONVERT(bigint,'+CONVERT(nvarchar(10),ColumnCount)+
-      N') AS ReferencingRows UNION ALL '
+      N') AS CompositeColumnCount UNION ALL '
     END
 FROM Refs;
 IF LEN(@sql)>0
 BEGIN
-    SET @sql=LEFT(@sql,LEN(@sql)-10);
+    SET @sql=LEFT(@sql,LEN(@sql)-11);
     EXEC sys.sp_executesql @sql;
 END
 ELSE
@@ -138,8 +138,7 @@ ELSE
 
 /* Business-ledger references not necessarily enforced by FK: expose known transaction IDs. */
 SELECT N'INVENTORY_TXN_FOR_TARGET_RECEIPTS' AS Section,
-       r.ComponentReceiptLineId,r.InventoryTransactionId,it.SiteCode,it.PartNo,it.MaterialLotId,
-       it.TransactionType,it.Quantity,it.ReferenceType,it.ReferenceId
+       r.ComponentReceiptLineId,r.InventoryTransactionId,it.*
 FROM #TargetReceiptLine t
 JOIN MES.FVN_ComponentReceiptLine r ON r.ComponentReceiptLineId=t.ComponentReceiptLineId
 LEFT JOIN MES.FVN_InventoryTransaction it ON it.InventoryTransactionId=r.InventoryTransactionId
@@ -147,7 +146,7 @@ ORDER BY r.ComponentReceiptLineId;
 
 SELECT N'POSTURE' AS Section,
        (SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE') AS MultiLotMode,
-       (SELECT Status FROM MES.FVN_HandlingUnitPhase1Status WHERE ControlId=1) AS Phase1Status,
+       (SELECT Status FROM MES.FVN_HandlingUnitPhase1Control WHERE ControlId=1) AS Phase1Status,
        N'PRECHECK_ONLY_NO_DATA_CHANGED' AS Result;
 DROP TABLE #TargetHU;
 DROP TABLE #TargetReceiptLine;
