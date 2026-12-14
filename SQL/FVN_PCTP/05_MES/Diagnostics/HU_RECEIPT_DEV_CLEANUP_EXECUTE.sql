@@ -289,7 +289,8 @@ BEGIN TRY
     SELECT N'PREVIEW' AS Section,
            (SELECT COUNT(*) FROM #TargetHU) AS HUToDelete,
            (SELECT COUNT(*) FROM #TargetReceiptLine) AS ReceiptLinesToDelete,
-           (SELECT COUNT(*) FROM #ReceiptWork) AS ReceiptMovementsToReverse,\n           (SELECT COUNT(*) FROM #IssueWork) AS ComponentIssueMovementsToReverse,
+           (SELECT COUNT(*) FROM #ReceiptWork) AS ReceiptMovementsToReverse,
+           (SELECT COUNT(*) FROM #IssueWork) AS ComponentIssueMovementsToReverse,
            (SELECT COUNT(*) FROM MES.FVN_HandlingUnitLabelPrint p JOIN #TargetHU h ON p.LabelSubjectType='HU' AND p.LabelSubjectId=h.HandlingUnitId) AS HULabelPrintRows,
            @Commit AS CommitRequested;
 
@@ -510,12 +511,15 @@ BEGIN TRY
            N'Original inventory ledger retained; reversal ledger posted through canonical adapter.' AS InventoryLedgerPolicy;
 END TRY
 BEGIN CATCH
-    IF CURSOR_STATUS('local','issue_cursor')>=0 CLOSE issue_cursor;\n    IF CURSOR_STATUS('local','issue_cursor')>-3 DEALLOCATE issue_cursor;\n    IF CURSOR_STATUS('local','receipt_cursor')>=0 CLOSE receipt_cursor;
+    IF CURSOR_STATUS('local','issue_cursor')>=0 CLOSE issue_cursor;
+    IF CURSOR_STATUS('local','issue_cursor')>-3 DEALLOCATE issue_cursor;
+    IF CURSOR_STATUS('local','receipt_cursor')>=0 CLOSE receipt_cursor;
     IF CURSOR_STATUS('local','receipt_cursor')>-3 DEALLOCATE receipt_cursor;
     IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
 
-DROP TABLE #IssueWork;\nDROP TABLE #ReceiptWork;
+DROP TABLE #IssueWork;
+DROP TABLE #ReceiptWork;
 DROP TABLE #TargetReceiptLine;
 DROP TABLE #TargetHU;
