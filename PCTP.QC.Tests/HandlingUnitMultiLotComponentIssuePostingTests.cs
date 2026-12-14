@@ -32,6 +32,7 @@ public sealed class HandlingUnitMultiLotComponentIssuePostingTests
         Assert.Contains("FVN_HandlingUnitMultiLotPostingLine", sql, StringComparison.Ordinal);
         Assert.Contains("RequestFingerprint", sql, StringComparison.Ordinal);
         Assert.Contains("ChildIdempotencyKey", sql, StringComparison.Ordinal);
+        Assert.Contains("CASE WHEN @LotCount=1 THEN @IdempotencyKey", sql, StringComparison.Ordinal);
         Assert.Contains("@SuppressResult=1", sql, StringComparison.Ordinal);
         Assert.Contains("b.MaterialLotId=c.MaterialLotId", sql, StringComparison.Ordinal);
     }
