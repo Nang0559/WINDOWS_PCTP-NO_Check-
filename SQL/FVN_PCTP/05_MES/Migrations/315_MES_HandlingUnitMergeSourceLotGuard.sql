@@ -152,6 +152,16 @@ BEGIN
         FROM inserted i
         JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=i.OperationId
         WHERE o.OperationType=''MERGE'' AND i.LineRole=''SOURCE''
+          AND o.OperationStatus<>''DRAFT''
+    )
+        THROW 63169,N''Không được thêm/sửa thùng nguồn của MERGE sau khi chứng từ rời DRAFT.'',1;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=i.OperationId
+        WHERE o.OperationType=''MERGE'' AND i.LineRole=''SOURCE''
           AND
           (
               (SELECT COUNT_BIG(*) FROM MES.FVN_HandlingUnitContent c WHERE c.HandlingUnitId=i.HandlingUnitId)<>1
