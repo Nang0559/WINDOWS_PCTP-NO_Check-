@@ -224,7 +224,7 @@ BEGIN
         (
           SELECT 1 FROM MES.FVN_HandlingUnitMaterialEvent
           WHERE IdempotencyKey=@IdempotencyKey AND HandlingUnitId=@HuId
-            AND SiteCode=@SiteCode AND ActorCode=@IssuedBy
+            AND SiteCode=@SiteCode
             AND EventType=''ISSUE_TO_WIP'' AND Quantity=@Quantity
             AND FromSlotId=@FromSlotId AND ToSlotId=@ToSlotId AND ReferenceNo=@IssueNo
             AND EXISTS(SELECT 1 FROM MES.FVN_ComponentIssueLine il
@@ -241,7 +241,7 @@ BEGIN
       SET @Fingerprint=HASHBYTES(''SHA2_256'',CONVERT(varbinary(8000),
           CONCAT(N''SITE='',@SiteCode,N''|ISSUE='',@IssueNo,N''|DEMAND='',@ComponentDemandLineId,
                  N''|QR='',@HandlingUnitQrPayload,N''|FROM='',@FromSlotId,N''|TO='',@ToSlotId,
-                 N''|QTY='',CONVERT(nvarchar(50),@Quantity),N''|ACTOR='',@IssuedBy)));
+                 N''|QTY='',CONVERT(nvarchar(50),@Quantity)));
       SELECT @PostId=MultiLotPostId
       FROM MES.FVN_HandlingUnitMultiLotPosting WITH(UPDLOCK,HOLDLOCK)
       WHERE OperationCode=''COMPONENT_ISSUE'' AND IdempotencyKey=@IdempotencyKey;
