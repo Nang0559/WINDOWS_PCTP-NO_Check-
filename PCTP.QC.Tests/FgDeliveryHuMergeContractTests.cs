@@ -175,6 +175,8 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Contains("ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId", sql, StringComparison.Ordinal);
         Assert.Contains("FVN_DeliveryMultiLotFifoBackup", sql, StringComparison.Ordinal);
         Assert.Contains("OBJECT_DEFINITION", sql, StringComparison.Ordinal);
+        Assert.Contains("AppliedDefinition", sql, StringComparison.Ordinal);
+        Assert.Contains("@Current<>@Applied", rollback, StringComparison.Ordinal);
         Assert.Contains("FVN_DeliveryMultiLotFifoBackup", rollback, StringComparison.Ordinal);
         Assert.Contains("/* 314 */", rollback, StringComparison.Ordinal);
     }
