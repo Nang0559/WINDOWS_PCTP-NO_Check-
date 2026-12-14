@@ -192,7 +192,7 @@ ALTER PROCEDURE MES.usp_FVN_HandlingUnit_SetMultiLotMode @Mode varchar(12),@Acto
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
- SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
+ SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'''');
  IF @Mode NOT IN(''BLOCK'',''ALLOW_FG'',''ALLOW'') THROW 61320,N''Mode chỉ nhận BLOCK, ALLOW_FG hoặc ALLOW.'',1;
  IF @ActorCode IS NULL THROW 60841,N''ActorCode là bắt buộc.'',1;
  IF @Mode IN(''ALLOW_FG'',''ALLOW'')
