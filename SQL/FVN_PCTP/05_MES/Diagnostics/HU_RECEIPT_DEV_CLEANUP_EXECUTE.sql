@@ -343,7 +343,8 @@ BEGIN TRY
             @FromSlotId=@IssueToSlot,@ToSlotId=@IssueFromSlot,
             @FromStockState='WIP',@ToStockState='AVAILABLE',
             @ReferenceNo=N'DEV-CLEANUP-20261214',
-            @ReferenceLineNo=@IssueRefLine;
+            @ReferenceLineNo=@IssueRefLine,
+            @TransactionAtUtc=SYSUTCDATETIME();
         IF @IssueReverseId IS NULL
             THROW 61524, N'Không tạo được giao dịch đảo component issue.', 1;
         UPDATE #IssueWork SET ReversalTransactionId=@IssueReverseId
@@ -376,7 +377,8 @@ BEGIN TRY
             @InventoryTransactionId=@ReverseTxnId OUTPUT,
             @FromSlotId=@SlotId,@FromStockState='AVAILABLE',
             @ReferenceNo=N'DEV-CLEANUP-20261214',
-            @ReferenceLineNo=@RefLineNo;
+            @ReferenceLineNo=@RefLineNo,
+            @TransactionAtUtc=SYSUTCDATETIME();
         IF @ReverseTxnId IS NULL
             THROW 61518, N'Adapter không trả InventoryTransactionId cho giao dịch đảo.', 1;
         UPDATE #ReceiptWork
