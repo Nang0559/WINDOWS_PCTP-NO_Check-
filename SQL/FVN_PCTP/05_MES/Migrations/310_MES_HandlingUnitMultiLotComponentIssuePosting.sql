@@ -31,6 +31,70 @@ GO
 BEGIN TRY
     BEGIN TRANSACTION;
 
+    /* Migration 309's first view rewrite accidentally dropped the 306a public columns
+       (EffectivePackedQty, split/merge quantities and state handling). Restore the full
+       contract and add only the required (HU,LOT) event correlation. */
+    EXEC sys.sp_executesql N'
+ALTER VIEW MES.vw_FVN_HandlingUnitWipBalance
+AS
+SELECT h.HandlingUnitId,h.SiteCode,h.ContainerCode,h.QrPayload,
+       c.PartNo,c.MaterialLotId,ml.LotNo AS LotNo,c.PackedQty,
+       ISNULL(x.OpeningWipQty,0) AS OpeningWipQty,
+       ISNULL(x.IssuedToWipQty,0) AS IssuedToWipQty,
+       ISNULL(x.ConsumedQty,0) AS ConsumedQty,
+       CASE WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)-ISNULL(x.DirectReturnedQty,0)>0
+            THEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)-ISNULL(x.DirectReturnedQty,0)
+            ELSE 0 END AS WipRemainingQty,
+       CASE WHEN c.PackedQty-ISNULL(x.SplitOutQty,0)-ISNULL(x.MergeOutQty,0)-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)+ISNULL(x.DirectReturnedQty,0)>0
+            THEN c.PackedQty-ISNULL(x.SplitOutQty,0)-ISNULL(x.MergeOutQty,0)-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)+ISNULL(x.DirectReturnedQty,0)
+            ELSE 0 END AS PartNotIssuedQty,
+       CASE
+         WHEN h.HandlingUnitStatus=''VOID'' THEN ''VOID''
+         WHEN c.PackedQty-ISNULL(x.SplitOutQty,0)-ISNULL(x.MergeOutQty,0)-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)+ISNULL(x.DirectReturnedQty,0)>0
+          AND ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)-ISNULL(x.DirectReturnedQty,0)>0
+          THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''SPLIT_IN_USE'' ELSE ''SPLIT_PART_WIP'' END
+         WHEN c.PackedQty-ISNULL(x.SplitOutQty,0)-ISNULL(x.MergeOutQty,0)-ISNULL(x.OpeningWipQty,0)-ISNULL(x.IssuedToWipQty,0)+ISNULL(x.DirectReturnedQty,0)>0 THEN ''PART_AVAILABLE''
+         WHEN ISNULL(x.OpeningWipQty,0)+ISNULL(x.IssuedToWipQty,0)-ISNULL(x.ConsumedQty,0)-ISNULL(x.NgReturnedQty,0)-ISNULL(x.DirectReturnedQty,0)>0
+          THEN CASE WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''WIP_IN_USE'' ELSE ''WIP_AVAILABLE'' END
+         WHEN ISNULL(x.NgReturnedQty,0)>0 THEN ''NG_RETURNED''
+         WHEN ISNULL(x.ConsumedQty,0)>0 THEN ''CONSUMED''
+         ELSE ''NOT_ISSUED'' END AS CartonMaterialState,
+       h.HandlingUnitStatus,
+       ISNULL(x.NgReturnedQty,0) AS NgReturnedQty,
+       ISNULL(x.DirectReturnedQty,0) AS DirectReturnedQty,
+       c.PackedQty-ISNULL(x.SplitOutQty,0)-ISNULL(x.MergeOutQty,0) AS EffectivePackedQty,
+       ISNULL(x.SplitOutQty,0) AS SplitOutQty,
+       ISNULL(x.SplitInQty,0) AS SplitInQty,
+       ISNULL(x.MergeOutQty,0) AS MergeOutQty,
+       ISNULL(x.MergeInQty,0) AS MergeInQty
+FROM MES.FVN_HandlingUnit h
+JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+OUTER APPLY
+(
+    SELECT
+        SUM(CASE WHEN e.EventType=''OPENING_WIP'' THEN e.Quantity ELSE 0 END) AS OpeningWipQty,
+        SUM(CASE WHEN e.EventType IN(''ISSUE_TO_WIP'',''REPLACEMENT_ISSUE'',''DIRECT_ISSUE'') THEN e.Quantity ELSE 0 END) AS IssuedToWipQty,
+        SUM(CASE WHEN e.EventType=''CONSUME_FROM_WIP'' THEN e.Quantity ELSE 0 END) AS ConsumedQty,
+        SUM(CASE WHEN e.EventType=''NG_RETURN'' THEN e.Quantity ELSE 0 END) AS NgReturnedQty,
+        SUM(CASE WHEN e.EventType=''DIRECT_RETURN'' THEN e.Quantity ELSE 0 END) AS DirectReturnedQty,
+        SUM(CASE WHEN e.EventType=''SPLIT_OUT'' THEN e.Quantity ELSE 0 END) AS SplitOutQty,
+        SUM(CASE WHEN e.EventType=''SPLIT_IN'' THEN e.Quantity ELSE 0 END) AS SplitInQty,
+        SUM(CASE WHEN e.EventType=''MERGE_OUT'' THEN e.Quantity ELSE 0 END) AS MergeOutQty,
+        SUM(CASE WHEN e.EventType=''MERGE_IN'' THEN e.Quantity ELSE 0 END) AS MergeInQty
+    FROM MES.FVN_HandlingUnitMaterialEvent e
+    WHERE e.HandlingUnitId=h.HandlingUnitId
+      AND e.MaterialLotId=c.MaterialLotId
+) x;';
+    IF OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance',N'V')) NOT LIKE N'%e.MaterialLotId=c.MaterialLotId%'
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'EffectivePackedQty') IS NULL
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'SplitOutQty') IS NULL
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'SplitInQty') IS NULL
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'MergeOutQty') IS NULL
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'MergeInQty') IS NULL
+       OR COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'DirectReturnedQty') IS NULL
+        THROW 61023,N'View WIP per-LOT chưa giữ đủ public columns của 306a.',1;
+
     DECLARE @Original nvarchar(max),@Worker nvarchar(max),@p int,@e int;
     SELECT @Original=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P'));
     IF @Original IS NULL THROW 61006,N'Không đọc được định nghĩa thủ tục ComponentIssue hiện tại.',1;
@@ -63,7 +127,6 @@ BEGIN TRY
     SET @Worker=REPLACE(@Worker,
         N'@IdempotencyKey nvarchar(180)',
         N'@IdempotencyKey nvarchar(180),@MaterialLotId bigint,@SuppressResult bit=0');
-    SET @Worker=REPLACE(@Worker,N'@PackedQty=b.EffectivePackedQty',N'@PackedQty=b.PackedQty');
     SET @Worker=REPLACE(@Worker,
         N'AND h.HandlingUnitStatus=''SEALED'';',
         N'AND h.HandlingUnitStatus=''SEALED'' AND c.MaterialLotId=@MaterialLotId;');
@@ -90,7 +153,7 @@ BEGIN TRY
         N'IF @SuppressResult=0 SELECT @LineId ComponentIssueLineId,@TxnId InventoryTransactionId,@Quantity IssuedQty,');
     IF CHARINDEX(N'@SuppressResult=0 SELECT',@Worker)=0
        OR CHARINDEX(N'MaterialLotId=@LotId AND EventType IN',@Worker)=0
-       OR CHARINDEX(N'@PackedQty=b.PackedQty',@Worker)=0
+       OR CHARINDEX(N'@PackedQty=b.EffectivePackedQty',@Worker)=0
         THROW 61015,N'Worker chưa được vá đầy đủ bộ lọc LOT/suppress result/PackedQty.',1;
 
     EXEC sys.sp_executesql @Worker;
@@ -200,9 +263,11 @@ BEGIN
         SET @Remaining=@Quantity; SET @LineNo=0;
         DECLARE lot_cursor CURSOR LOCAL FAST_FORWARD FOR
           SELECT c.MaterialLotId,
-                 c.PackedQty-ISNULL(x.AttributedQty,0) AS RemainingHuQty
+                 b.EffectivePackedQty-ISNULL(x.AttributedQty,0) AS RemainingHuQty
           FROM MES.FVN_HandlingUnitContent c
           JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=c.MaterialLotId
+          JOIN MES.vw_FVN_HandlingUnitWipBalance b
+            ON b.HandlingUnitId=c.HandlingUnitId AND b.MaterialLotId=c.MaterialLotId
           JOIN MES.vw_FVN_InventoryLotBalance f
             ON f.SiteCode=@SiteCode AND f.PartNo=c.PartNo AND f.MaterialLotId=c.MaterialLotId
           OUTER APPLY
@@ -306,6 +371,8 @@ SELECT
     OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P') AS PublicProcedureObjectId,
     OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',N'P') AS SingleLotWorkerObjectId,
     CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P')) NOT LIKE N'%THROW 60710%' THEN 1 ELSE 0 END AS PublicIssuePerLotWrapperInstalled,
+    CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_HandlingUnitWipBalance',N'V')) LIKE N'%e.MaterialLotId=c.MaterialLotId%' THEN 1 ELSE 0 END AS WipBalancePerLot,
+    COL_LENGTH(N'MES.vw_FVN_HandlingUnitWipBalance',N'EffectivePackedQty') AS EffectivePackedQtyColumnLength,
     (SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE') AS MultiLotMode,
     (SELECT Status FROM MES.FVN_HandlingUnitMultiLotReader WHERE ReaderName=N'MES.usp_FVN_ComponentIssue_PostHandlingUnit') AS ReaderRegistryStatus;
 GO
