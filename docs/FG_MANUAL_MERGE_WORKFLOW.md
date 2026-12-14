@@ -24,7 +24,7 @@ Lỗi giữa chừng: chưa in xong thì hủy chứng từ, thùng nguồn gi�
 ## Phạm vi mở nhiều LOT - migration 313
 
 - Có ba chế độ: `BLOCK` (mặc định), `ALLOW_FG` và `ALLOW`.
-- `ALLOW_FG` chỉ xét các reader có `ReaderScope='FG'`; mọi reader nhóm linh kiện / kho được phân `ALL` vẫn giữ trạng thái và cơ chế fail-closed riêng.
+- `ALLOW_FG` chỉ xét các reader có `ReaderScope='FG'`; mọi reader nhóm linh kiện / kho được phân `NON_FG` vẫn giữ trạng thái và cơ chế fail-closed riêng.
 - Trigger `tr_FVN_HUContent_Guard` cho phép nhiều dòng nội dung trong `ALLOW_FG` khi và chỉ khi mọi LOT trong HU có `LotType='FG'`. Một HU vẫn chỉ được có một PartNo.
 - SQL `AddLine` chặn LOT không phải FG đối với chứng từ MERGE; `AddOutputLot` chặn LOT không phải FG trong `ALLOW_FG`. Đây là chốt DB, không phụ thuộc C#.
 - `ALLOW` vẫn yêu cầu mọi reader trong registry là `MULTILOT_READY` hoặc `NOT_USED`. Không dùng `ALLOW` để bỏ qua WP2b.
