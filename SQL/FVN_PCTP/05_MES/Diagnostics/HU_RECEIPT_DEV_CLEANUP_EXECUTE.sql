@@ -23,6 +23,7 @@ DECLARE @ExpectedReceiptLines int = 48;
 
 -- Make reruns safe in the same SSMS session after an earlier error.
 IF OBJECT_ID(N'tempdb..#IssueWork') IS NOT NULL DROP TABLE #IssueWork;
+IF OBJECT_ID(N'tempdb..#POWork') IS NOT NULL DROP TABLE #POWork;
 IF OBJECT_ID(N'tempdb..#ReceiptWork') IS NOT NULL DROP TABLE #ReceiptWork;
 IF OBJECT_ID(N'tempdb..#TargetReceiptLine') IS NOT NULL DROP TABLE #TargetReceiptLine;
 IF OBJECT_ID(N'tempdb..#TargetHU') IS NOT NULL DROP TABLE #TargetHU;
@@ -50,6 +51,12 @@ VALUES
  (18),(19),(20),(21),(22),(23),(24),(25),(26),(27),(28),(29),(30),(31),(32),(33),(34),
  (38),(39),(40),(41),(42),(43),(44),(45),(46),
  (56),(57),(58),(59),(62);
+
+CREATE TABLE #POWork
+(
+    PurchaseOrderId bigint NOT NULL PRIMARY KEY,
+    OriginalStatus varchar(30) NOT NULL
+);
 
 CREATE TABLE #IssueWork
 (
@@ -155,6 +162,14 @@ BEGIN TRY
     FROM MES.FVN_ComponentReceiptLine r
     JOIN #TargetReceiptLine t ON t.ComponentReceiptLineId=r.ComponentReceiptLineId
     JOIN MES.FVN_InventoryTransaction it ON it.InventoryTransactionId=r.InventoryTransactionId;
+
+    /* Snapshot original PO workflow state before recomputing receipt-derived status. */
+    INSERT #POWork(PurchaseOrderId,OriginalStatus)
+    SELECT DISTINCT poh.PurchaseOrderId,CONVERT(varchar(30),poh.Status)
+    FROM MES.FVN_ComponentPurchaseOrder poh
+    JOIN MES.FVN_ComponentPurchaseOrderLine pol ON pol.PurchaseOrderId=poh.PurchaseOrderId
+    JOIN MES.FVN_ComponentLot c ON c.PurchaseOrderLineId=pol.PurchaseOrderLineId
+    JOIN #ReceiptWork w ON w.ComponentLotId=c.ComponentLotId;
 
     /*
       The only permitted non-receipt movements are posted component issues
@@ -434,22 +449,19 @@ BEGIN TRY
 
     UPDATE poh
        SET Status=CASE
+           WHEN poh.Status IN ('CANCELLED','CLOSED') THEN poh.Status
            WHEN NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine x
                            WHERE x.PurchaseOrderId=poh.PurchaseOrderId AND x.ReceivedQty<x.OrderQty)
              THEN 'RECEIVED'
            WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine x
                        WHERE x.PurchaseOrderId=poh.PurchaseOrderId AND x.ReceivedQty>0)
              THEN 'PARTIALLY_RECEIVED'
-           ELSE 'OPEN' END,
+           WHEN pw.OriginalStatus IN ('RECEIVED','PARTIALLY_RECEIVED')
+             THEN 'RELEASED'
+           ELSE pw.OriginalStatus END,
            UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
     FROM MES.FVN_ComponentPurchaseOrder poh
-    WHERE EXISTS
-    (
-        SELECT 1 FROM MES.FVN_ComponentPurchaseOrderLine pol
-        JOIN MES.FVN_ComponentLot c ON c.PurchaseOrderLineId=pol.PurchaseOrderLineId
-        JOIN #ReceiptWork w ON w.ComponentLotId=c.ComponentLotId
-        WHERE pol.PurchaseOrderId=poh.PurchaseOrderId
-    );
+    JOIN #POWork pw ON pw.PurchaseOrderId=poh.PurchaseOrderId;
 
     /* Remove the 16 invalid HU rows and their known dependent test rows. */
     DELETE p
