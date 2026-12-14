@@ -266,6 +266,29 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             fccPayload = fccPayload.Trim();
             customerPayload = customerPayload.Trim();
 
+            if (fccPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!quantity.HasValue || quantity.Value <= 0m)
+                    throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác trước khi tự chọn dòng đơn.");
+                CustomerLabelSpec huSpec = ResolveLabelSpec();
+                ParsedLabel huCustomer;
+                string huParseError = null;
+                if (huSpec == null || !huSpec.HasFormats || !huSpec.TryParse(customerPayload, out huCustomer, out huParseError))
+                    throw new InvalidOperationException("Tem khách không khớp Delivery.Labels: " + (huSpec == null ? "chưa khai báo định dạng tem." : huParseError));
+                if (!huCustomer.IsRole(LabelRole.Customer)
+                    || huCustomer.EffectivePairing != LabelPairing.PoPart
+                    || !huCustomer.Has(LabelKey.OrderNo))
+                    throw new InvalidOperationException("HU nhiều LOT chỉ nhận tem CUSTOMER Pairing=PO_PART có OrderNo.");
+                string huPartNo = PCTP.Modules.MesPlanning.HandlingUnitOperationService.ResolvePartNo(session.SiteCode, fccPayload);
+                string huCustomerPart = huCustomer.Get(LabelKey.PartNo);
+                long huLineId;
+                string huPickError;
+                if (!DeliverySessionLineResolver.TryPick(LoadDeliverySessionView(session), huPartNo, huCustomerPart,
+                        quantity.Value, out huLineId, out huPickError, CustomerPartMapper(session)))
+                    throw new InvalidOperationException(huPickError);
+                return ScanDeliverySessionPair(session, huLineId, fccPayload, customerPayload, quantity, actor, stationCode);
+            }
+
             CustomerLabelSpec spec = ResolveLabelSpec();
             DeliveryLabelPairResult pair;
             string pairError;
