@@ -28,7 +28,13 @@ BEGIN TRY
     THROW 63104,N'Bảng backup 314 đã tồn tại; cần rà soát thủ công.',1;
 
  DECLARE @Definition nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit',N'P'));
- DECLARE @Anchor nvarchar(500)=N'DECLARE lotc CURSOR LOCAL FAST_FORWARD FOR SELECT MaterialLotId,PackedQty FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@Hu ORDER BY MaterialLotId;',
+ DECLARE @PairGuardAnchor nvarchar(200)=N'SET NOCOUNT ON; SET XACT_ABORT ON;',
+         @PairGuardReplacement nvarchar(1000)=N'SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF UPPER(LTRIM(RTRIM(ISNULL(@Pairing,''''))))<>''PO_PART''
+        THROW 62524,N''HU nhiều LOT chỉ hỗ trợ Pairing=PO_PART; Pairing=LOT phải tách HU riêng từng LOT.'',1;
+    IF NULLIF(LTRIM(RTRIM(@ParsedPartNo)),N'''') IS NULL OR NULLIF(LTRIM(RTRIM(@ParsedOrderNo)),N'''') IS NULL
+        THROW 62525,N''Tem khách PO_PART phải cung cấp PartNo và OrderNo.'',1;',
+         @Anchor nvarchar(500)=N'DECLARE lotc CURSOR LOCAL FAST_FORWARD FOR SELECT MaterialLotId,PackedQty FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@Hu ORDER BY MaterialLotId;',
          @Replacement nvarchar(1000)=N'DECLARE lotc CURSOR LOCAL FAST_FORWARD FOR
                 SELECT c.MaterialLotId,c.PackedQty
                 FROM MES.FVN_HandlingUnitContent c
@@ -37,8 +43,11 @@ BEGIN TRY
                 ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;';
  IF @Definition IS NULL THROW 63105,N'Không đọc được định nghĩa thủ tục quét HU nhiều LOT.',1;
  IF CHARINDEX(N'/* 314 */',@Definition)>0 THROW 63106,N'Thủ tục quét HU nhiều LOT đã được vá 314.',1;
+ IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@PairGuardAnchor,N'')))/DATALENGTH(@PairGuardAnchor)<>1
+    THROW 63107,N'Không tìm thấy đúng một điểm neo Pairing guard trong thủ tục quét HU nhiều LOT.',1;
  IF (DATALENGTH(@Definition)-DATALENGTH(REPLACE(@Definition,@Anchor,N'')))/DATALENGTH(@Anchor)<>1
-    THROW 63107,N'Không tìm thấy đúng một điểm neo LOT cursor trong thủ tục quét HU nhiều LOT.',1;
+    THROW 63111,N'Không tìm thấy đúng một điểm neo LOT cursor trong thủ tục quét HU nhiều LOT.',1;
+ SET @Definition=REPLACE(@Definition,@PairGuardAnchor,@PairGuardReplacement);
 
  CREATE TABLE MES.FVN_DeliveryMultiLotFifoBackup
  (
