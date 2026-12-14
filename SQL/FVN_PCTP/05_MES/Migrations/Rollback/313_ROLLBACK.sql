@@ -14,6 +14,8 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='313'
  THROW 61351,N'Migration 313 chưa được ghi nhận.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitMultiLotFgModeBackup',N'U') IS NULL
  THROW 61352,N'Thiếu backup module của migration 313; không thể rollback an toàn.',1;
+IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitMultiLotFgModeBackup)<>5
+ THROW 61357,N'Bảng backup 313 không đủ 5 module; không rollback tự động.',1;
 IF ISNULL((SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE'),'BLOCK')<>'BLOCK'
  THROW 61353,N'Đưa MULTILOT_HU_MODE về BLOCK trước khi rollback 313.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent GROUP BY HandlingUnitId HAVING COUNT(*)>1)
