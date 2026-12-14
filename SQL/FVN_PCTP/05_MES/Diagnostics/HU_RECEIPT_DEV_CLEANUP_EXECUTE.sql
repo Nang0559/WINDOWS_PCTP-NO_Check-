@@ -319,7 +319,8 @@ BEGIN TRY
     DECLARE @IssueLineId bigint,@IssueId bigint,@DemandLineId bigint,@IssueTxnId bigint,
             @IssueQty decimal(19,6),@IssueFromSlot int,@IssueToSlot int,@IssueNo nvarchar(80),
             @IssueKey nvarchar(180),@IssueReverseId bigint,@IssuePartNo nvarchar(100),
-            @IssueMaterialLotId bigint,@IssueReverseKey nvarchar(180),@IssueRefLine int;
+            @IssueMaterialLotId bigint,@IssueReverseKey nvarchar(180),@IssueRefLine int,
+            @CleanupTransactionAtUtc datetime2(7);
     DECLARE issue_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT ComponentIssueLineId,ComponentIssueId,ComponentDemandLineId,InventoryTransactionId,
                Quantity,FromSlotId,ToSlotId,IssueNo,IdempotencyKey
@@ -330,6 +331,7 @@ BEGIN TRY
     WHILE @@FETCH_STATUS=0
     BEGIN
         SET @IssueReverseId=NULL;
+        SET @CleanupTransactionAtUtc=SYSUTCDATETIME();
         SELECT @IssuePartNo=PartNo,@IssueMaterialLotId=MaterialLotId
         FROM MES.FVN_InventoryTransaction WHERE InventoryTransactionId=@IssueTxnId;
         SET @IssueReverseKey=N'DEV-CLEANUP-ISSUE-'+CONVERT(nvarchar(20),@IssueLineId);
@@ -344,7 +346,7 @@ BEGIN TRY
             @FromStockState='WIP',@ToStockState='AVAILABLE',
             @ReferenceNo=N'DEV-CLEANUP-20261214',
             @ReferenceLineNo=@IssueRefLine,
-            @TransactionAtUtc=SYSUTCDATETIME();
+            @TransactionAtUtc=@CleanupTransactionAtUtc;
         IF @IssueReverseId IS NULL
             THROW 61524, N'Không tạo được giao dịch đảo component issue.', 1;
         UPDATE #IssueWork SET ReversalTransactionId=@IssueReverseId
@@ -367,6 +369,7 @@ BEGIN TRY
     WHILE @@FETCH_STATUS=0
     BEGIN
         SET @ReverseTxnId=NULL;
+        SET @CleanupTransactionAtUtc=SYSUTCDATETIME();
         SET @RefLineNo=CONVERT(int,@LineId);
         SET @ReverseKey=CONCAT(N'DEV-CLEANUP-RECEIPT-',CONVERT(nvarchar(20),@LineId));
         EXEC dbo.usp_FVN_PCTP_PostStockMovement
@@ -379,7 +382,7 @@ BEGIN TRY
             @FromStockState='AVAILABLE',@ToStockState=NULL,
             @ReferenceNo=N'DEV-CLEANUP-20261214',
             @ReferenceLineNo=@RefLineNo,
-            @TransactionAtUtc=SYSUTCDATETIME();
+            @TransactionAtUtc=@CleanupTransactionAtUtc;
         IF @ReverseTxnId IS NULL
             THROW 61518, N'Adapter không trả InventoryTransactionId cho giao dịch đảo.', 1;
         UPDATE #ReceiptWork
