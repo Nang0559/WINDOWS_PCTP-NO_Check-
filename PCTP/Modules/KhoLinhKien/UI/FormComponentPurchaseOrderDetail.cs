@@ -220,10 +220,35 @@ namespace PCTP.Modules.KhoLinhKien.UI
             refresh.Click += (s,e) => Reload();
             var clear = new SimpleButton { Text="XÓA BỘ LỌC", Width=120, Height=30 };
             clear.Click += (s,e) => { _historyView.ClearColumnsFilter(); _historyView.FindFilterText=string.Empty; };
-            bar.Controls.Add(refresh); bar.Controls.Add(clear);
+            var lifecycle = new SimpleButton { Text="VÒNG ĐỜI TỪNG TEM HU", Width=210, Height=30 };
+            lifecycle.Click += (s,e) => OpenHuLifecycle();
+            bar.Controls.Add(refresh); bar.Controls.Add(clear); bar.Controls.Add(lifecycle);
             panel.Controls.Add(bar,0,0);
             panel.Controls.Add(_historyGrid,0,1);
             return panel;
+        }
+
+        private void OpenHuLifecycle()
+        {
+            try
+            {
+                AuthorizationGuard.DemandScope(ComponentPoStatus.Function,"SITE",_site,_site);
+                DataSet lifecycle = _po.ListHuLifecycle(_id);
+                if (lifecycle == null || lifecycle.Tables.Count != 2 || lifecycle.Tables[0].Rows.Count == 0)
+                {
+                    XtraMessageBox.Show(this,
+                        "PO chưa có HU được cấp hoặc read model vòng đời chưa có dữ liệu. Kiểm tra migration 327 và trạng thái phát hành PO.",
+                        "Vòng đời tem HU",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    return;
+                }
+                using(var form=new FormComponentHuLifecycle(_poNo,lifecycle))
+                    form.ShowDialog(this);
+            }
+            catch(Exception ex)
+            {
+                XtraMessageBox.Show(this,"Không tải được vòng đời từng tem HU: "+ex.Message,
+                    "Vòng đời tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
         }
 
         private void OpenSlotMapping()
