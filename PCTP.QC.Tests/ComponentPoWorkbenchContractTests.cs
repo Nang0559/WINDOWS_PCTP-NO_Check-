@@ -157,6 +157,10 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("AFTER UPDATE", poTrigger, StringComparison.Ordinal);
         Assert.Contains("IF NOT UPDATE(Status) RETURN", poTrigger, StringComparison.Ordinal);
         Assert.Contains("i.Status IN('ISSUED','PARTIALLY_RECEIVED')", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("i.Status='RELEASED'", poTrigger, StringComparison.Ordinal);
+        Assert.DoesNotContain("i.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("NOT EXISTS", lotTrigger, StringComparison.Ordinal);
+        Assert.Contains("rl.InventoryTransactionId IS NOT NULL", lotTrigger, StringComparison.Ordinal);
         Assert.Contains("usp_FVN_ComponentLot_EnsurePreIssueHU", poTrigger, StringComparison.Ordinal);
     }
 
