@@ -504,11 +504,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             foreach(DataRow row in source.Rows)
             {
                 if(row.IsNull("ReceiptNo") || string.IsNullOrWhiteSpace(Convert.ToString(row["ReceiptNo"]))) continue;
-                DataRow copy=result.NewRow();
-                copy.ItemArray=(object[])row.ItemArray.Clone();
+                result.ImportRow(row);
+                DataRow copy=result.Rows[result.Rows.Count-1];
                 long transactionId=copy.IsNull("InventoryTransactionId")?0:Convert.ToInt64(copy["InventoryTransactionId"]);
                 copy["StockPostingStatus"]=transactionId>0?"ĐÃ GHI SỔ":"CHƯA GHI SỔ - CẦN ĐỐI SOÁT";
-                result.Rows.Add(copy);
             }
             return result;
         }
