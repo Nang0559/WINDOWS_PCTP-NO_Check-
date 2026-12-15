@@ -234,6 +234,10 @@ namespace PCTP.Modules.MesPlanning
                             foreach (DataRow row in part.Rows) result.ImportRow(row);
                         }
                     }
+                    // ResolveScopeValues may be unrestricted through a Site/wildcard grant
+                    // while a more specific Location DENY still exists. Apply the final
+                    // per-row policy before returning any queue rows to the UI.
+                    result = FilterRowsWarehouseScope(result);
                     _uow.Commit();
                     return result;
                 }
@@ -243,6 +247,24 @@ namespace PCTP.Modules.MesPlanning
                     throw;
                 }
             }
+        }
+
+        private DataTable FilterRowsWarehouseScope(DataTable rows)
+        {
+            if (rows == null) throw new InvalidOperationException("Không có dữ liệu phiếu nhận kho.");
+            if (!rows.Columns.Contains("Kho nhận"))
+                throw new InvalidOperationException("Kết quả truy vấn thiếu Location nhận; từ chối hiển thị để bảo đảm phân quyền.");
+
+            var filtered = rows.Clone();
+            var session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+            foreach (DataRow row in rows.Rows)
+            {
+                string location = Convert.ToString(row["Kho nhận"]);
+                if (!string.IsNullOrWhiteSpace(location)
+                    && session.HasDataScope("WAREHOUSE.RECEIPT", "WAREHOUSE", location.Trim(), _siteCode))
+                    filtered.ImportRow(row);
+            }
+            return filtered;
         }
 
         private void DemandRowsWarehouseScope(DataTable rows, string actionCode)
