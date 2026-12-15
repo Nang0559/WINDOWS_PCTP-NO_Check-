@@ -24,11 +24,15 @@ IF OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
  OR OBJECT_ID(N'dbo.usp_FVN_Slot_SaveLots',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptClaim',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P') IS NULL
- THROW 59402,N'Thiếu đối tượng nền MES Ledger / Slot projection / Pallet receiving.',1;
+ OR OBJECT_ID(N'MES.FVN_StocktakeHeader',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_StocktakeLine',N'U') IS NULL
+ THROW 59402,N'Thiếu đối tượng nền MES Ledger / Slot projection / Pallet receiving / Stocktake.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
  THROW 59442,N'Migration 334 đã được áp dụng; không chạy lại.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt WHERE ReceiptStatus='PENDING')
  THROW 59428,N'Có Receipt Pallet đang PENDING; cần đối soát/hoàn tất trước khi mở rộng SlotId.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader WHERE Status IN('COUNTING','SUBMITTED','APPROVED','REJECTED'))
+ THROW 59461,N'Có đợt kiểm kê đang mở; hoàn tất/huỷ trước khi nâng cấp Slot ledger.',1;
 IF EXISTS
 (
  SELECT 1
@@ -458,8 +462,6 @@ END;
 GO
 
 /* Stocktake snapshots and uniqueness are now per physical Slot. */
-IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader WHERE Status IN('COUNTING','SUBMITTED','APPROVED','REJECTED'))
- THROW 59461,N'Có đợt kiểm kê đang mở; hoàn tất/huỷ trước khi nâng cấp Slot ledger.',1;
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_StocktakeLine') AND name=N'UQ_FVN_StocktakeLine_Identity')
  ALTER TABLE MES.FVN_StocktakeLine DROP CONSTRAINT UQ_FVN_StocktakeLine_Identity;
 ALTER TABLE MES.FVN_StocktakeLine ADD CONSTRAINT UQ_FVN_StocktakeLine_Identity
