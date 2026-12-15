@@ -229,11 +229,10 @@ BEGIN
  SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
    N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
  SET @ClaimDef=REPLACE(@ClaimDef,
-   N'SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,',
-   N'SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,');
- SET @ClaimDef=REPLACE(@ClaimDef,
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,',
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS TargetSlotId,');
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
+               ct.PlannedQty-ct.ReceivedQty AS CartonRemainingQty',
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS TargetSlotId,
+               ct.PlannedQty-ct.ReceivedQty AS CartonRemainingQty');
 
  SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
    N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
@@ -243,9 +242,9 @@ BEGIN
    N'INSERT MES.FVN_ProductionOutputReceipt
         (DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
     VALUES(@LineId,@CartonId,@TargetSlotId,@ReceiveQty,@IdempotencyKey,''PENDING'',@ActorCode);');
- SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,
+ SET @ClaimDef=REPLACE(@ClaimDef,N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
            @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty',
-   N'v.DestinationSlotId,@TargetSlotId AS TargetSlotId,
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,@TargetSlotId AS TargetSlotId,
            @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty');
 
  IF CHARINDEX(N'@AssignedTargetSlotId',@ClaimDef)=0
