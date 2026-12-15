@@ -561,7 +561,7 @@ ORDER BY l.PartNo;";
             if (ComponentPoStatus.NeedsReason(fromStatus, toStatus) && string.IsNullOrWhiteSpace(reason))
                 throw new ArgumentException("Bắt buộc nhập lý do.");
 
-            // Phát hành chỉ tạo LOT nội bộ/QR nhận hàng. Mã thùng HU và tem vật lý chỉ được tạo sau khi xác nhận receipt.
+            // Validation bắt buộc có PackSpec; khi release, migration 325 cấp HU/QR trước khi transaction phát hành hoàn tất.
             if (toStatus == ComponentPoStatus.Validated)
             {
                 IReadOnlyList<string> noSpec = _repository.FindPartsWithoutPackSpec(purchaseOrderId);
