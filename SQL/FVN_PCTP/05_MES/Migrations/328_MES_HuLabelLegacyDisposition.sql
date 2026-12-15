@@ -15,6 +15,7 @@ IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='293'
     THROW 62801,N'Cần migration 293 và 294 trước migration 328.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
  OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'PreviousLabelDisposition') IS NULL
+ OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL
     THROW 62802,N'Thiếu bảng hoặc cột disposition của lịch sử in HU.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='328')
     THROW 62803,N'Migration 328 đã được ghi nhận; không chạy lại.',1;
@@ -25,7 +26,8 @@ IF EXISTS
     SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint
     WHERE PrintPurpose='REPRINT'
       AND (ReprintReason NOT IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
-           OR PreviousLabelDisposition NOT IN('REMOVED','DESTROYED','LOST','NOT_PRESENT','LEGACY_UNKNOWN'))
+           OR NOT (PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT')
+                   OR (PreviousLabelDisposition='LEGACY_UNKNOWN' AND LegacySourceType IS NOT NULL)))
 )
     THROW 62804,N'Có mã lý do hoặc disposition hiện hữu ngoài danh mục chuẩn; cần đối soát trước khi thay constraint.',1;
 GO
@@ -40,7 +42,8 @@ ALTER TABLE MES.FVN_HandlingUnitLabelPrint WITH CHECK
         OR
         (PrintPurpose='REPRINT'
          AND ReprintReason IN('DAMAGED','FADED','UNREADABLE','LOST','PRINT_ERROR','OTHER')
-         AND PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT','LEGACY_UNKNOWN'))
+         AND (PreviousLabelDisposition IN('REMOVED','DESTROYED','LOST','NOT_PRESENT')
+              OR (PreviousLabelDisposition='LEGACY_UNKNOWN' AND LegacySourceType IS NOT NULL)))
     );
 GO
 ALTER TABLE MES.FVN_HandlingUnitLabelPrint
