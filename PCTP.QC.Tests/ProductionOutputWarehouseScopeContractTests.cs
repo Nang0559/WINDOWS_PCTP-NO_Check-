@@ -54,6 +54,8 @@ namespace PCTP.QC.Tests
             string form = Source("FormNhapKhoTienTrinh.source.cs");
             Assert.Contains("Nhận FG theo kho", form);
             Assert.Contains("FormProductionOutputWarehouseReceiving", form);
+            Assert.Contains("BuildWarehouseScopedUi()", form);
+            Assert.Contains("_warehouseScopedMode = !warehouseScope.Unrestricted || hasSpecificWarehousePolicy", form);
         }
     }
 }
