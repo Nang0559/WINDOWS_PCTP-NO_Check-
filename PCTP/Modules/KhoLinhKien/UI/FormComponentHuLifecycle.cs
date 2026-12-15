@@ -50,6 +50,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 "ReprintReason|Mã lý do in lại","PreviousLabelDisposition|Xử lý tem cũ",
                 "LastPrintRequestedAtUtc|Thời điểm yêu cầu in",
                 "ReceiptNo|Phiếu nhận gần nhất","ReceivedAtUtc|Thời điểm nhận",
+                "LastReceiptSplitMode|Kiểu nhận","LastReceiptQty|SL nhận gần nhất",
+                "LastReceiptRemainingAfterQty|SL còn lại trên HU nguồn",
                 "InventoryTransactionId|Giao dịch kho","TargetSlotId|Slot ID",
                 "LocationDisplay|Vị trí kho / Location IFS","CreatedBy|Người tạo HU","CreatedAtUtc|Ngày tạo HU"
             });
