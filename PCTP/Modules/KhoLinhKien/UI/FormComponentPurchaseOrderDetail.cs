@@ -2,6 +2,9 @@ using System;
 using System.Data;
 using System.Configuration;
 using System.Data.SqlClient;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
@@ -212,6 +215,20 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Reload();
         }
 
+        private static string MergeIdempotencyKey(string site, string qrList)
+        {
+            string canonical = (site ?? string.Empty).Trim().ToUpperInvariant() + "|" +
+                string.Join(";", (qrList ?? string.Empty).Split(';')
+                    .Select(x => x.Trim()).Where(x => x.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(canonical));
+                return "POHU-MERGE-" + BitConverter.ToString(hash).Replace("-", string.Empty);
+            }
+        }
+
         private void MergeSelectedHu(GridView view)
         {
             string firstQr = SelectedQr(view);
@@ -233,7 +250,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 cmd.Parameters.Add("@SourceQrList", SqlDbType.NVarChar, -1).Value = qrList.Trim();
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim();
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = AuthorizationGuard.ActorCode;
-                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = "POHU-MERGE-" + Guid.NewGuid().ToString("N");
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = MergeIdempotencyKey(_site, qrList);
                 cn.Open();
                 using (var reader = cmd.ExecuteReader())
                     if (reader.Read() && reader["QrPayload"] != DBNull.Value)
