@@ -278,12 +278,15 @@ BEGIN
             @LabelTemplateVersion=@LabelTemplateVersion;
 
         DECLARE @ReceiptLineId bigint,@ComponentLotId bigint,@PurchaseOrderLineId bigint,
-                @ExistingScheduleId bigint,@ScheduleStatus varchar(16);
+                @ExistingScheduleId bigint,@ScheduleStatus varchar(16),
+                @WasExisting bit=CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE IdempotencyKey=@IdempotencyKey) THEN 1 ELSE 0 END;
         SELECT @ReceiptLineId=ComponentReceiptLineId,@ComponentLotId=ComponentLotId,
                @ExistingScheduleId=DeliveryScheduleId
         FROM MES.FVN_ComponentReceiptLine
         WHERE IdempotencyKey=@IdempotencyKey;
         IF @ReceiptLineId IS NULL THROW 62630,N'Không tìm thấy dòng receipt sau khi ghi nhận.',1;
+        IF @WasExisting=1 AND ISNULL(@ExistingScheduleId,0)<>ISNULL(@DeliveryScheduleId,0)
+            THROW 62635,N'Quét lại cùng khóa idempotency phải giữ nguyên lựa chọn lịch giao ban đầu.',1;
 
         IF @DeliveryScheduleId IS NOT NULL
         BEGIN
