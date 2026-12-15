@@ -205,42 +205,74 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
-                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines); _receiptGrid.DataSource=ReceiptRows(_lots); _huGrid.DataSource=BuildHuRows(_lots); _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
+                try { _schedules=_scheduleRepository.ListForPurchaseOrder(_id); }
+                catch(Exception scheduleEx) { _schedules=new DataTable(); _summary.Text="Chưa tải được lịch giao (kiểm tra migration 326): "+scheduleEx.Message; }
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines,_schedules); _receiptGrid.DataSource=ReceiptRows(_lots); _huGrid.DataSource=BuildHuRows(_lots); _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
-                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Hạn giao theo PO|130","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","VarianceQty|Chênh lệch giao|110","DelayDays|Trễ (ngày)|85","DeliveryStatus|Tình trạng giao|140","LotCount|Số HU đã cấp|110","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
+                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|150","PartDescription|Tên hàng|190","NeedByDate|Hạn giao PO|110","NextDeliveryDate|Đợt giao kế tiếp|120","OrderQty|SL đặt|85","ScheduledQty|SL theo lịch|100","ScheduledReceivedQty|SL đã giao theo lịch|125","ReceivedQty|SL đã nhận|95","RemainingQty|SL còn lại|95","UnscheduledReceiptQty|SL ngoài lịch|105","VarianceQty|Chênh lệch|95","DelayDays|Trễ (ngày)|85","DeliveryStatus|Cảnh báo giao|130","LotCount|Số HU đã cấp|95","UnprintedHuCount|Tem chưa in|95" });
+                Format(_scheduleView,new[]{ "ScheduleNo|Đợt|55","PartNo|Mã hàng|130","ExpectedDeliveryDate|Ngày giao dự kiến|130","PlannedQty|SL kế hoạch|100","ActualQty|SL thực nhận|100","RemainingQty|SL còn phải giao|115","DeliveryStatus|Tình trạng|120","Remarks|Ghi chú|220" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","TargetSlotDisplay|Kho / Khu vực / Vị trí|280","ReceivedHuQr|QR HU nhận thực tế|300","PrintStatus|Trạng thái tem|110","InventoryTransactionId|Giao dịch kho|130" });
                 Format(_huView,new[]{ "PlannedContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL cấp cho NCC|110","PlannedHuQr|QR HU gốc|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời|130","PlannedPrintStatus|Trạng thái tem|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedHuQr|QR HU nhận thực tế|300","HandlingUnitStatus|Trạng thái nhận|130" });
                 Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách hiện hành|110","PackFillStatus|Đóng gói|130","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
                 Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng nhận|100","ReceivedHuQr|QR HU nhận thực tế|320","LifecycleState|Vòng đời HU|120","TargetSlotDisplay|Vị trí kho|260" });
                 Format(_stockView,new[]{ "ReceiptNo|Phiếu nhận|140","PartNo|Mã hàng|140","InternalLotNo|LOT|160","ReceiptQty|SL nhập kho|100","TargetSlotDisplay|Kho / Khu vực / Vị trí|300","TargetLocationNo|Location IFS|120","InventoryTransactionId|Mã giao dịch kho|140","ReceivedHuQr|QR HU đã nhận|280","LifecycleState|Trạng thái HU|120" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
-                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. HU đã cấp: "+CountPlannedHu(_lots)+", HU đã nhận: "+CountHu(_lots)+", giao dịch nhập kho đã ghi sổ: "+PostedStockRows(_lots).Rows.Count+". Tab 2 dùng hạn giao PO hiện tại; tab 4 dùng quy cách đã chốt khi phát hành.";
+                LoadSchedulesForSelectedLine();
+                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng, "+(_schedules==null?0:_schedules.Rows.Count)+" đợt giao. HU đã cấp: "+CountPlannedHu(_lots)+", HU đã nhận: "+CountHu(_lots)+", giao dịch nhập kho đã ghi sổ: "+PostedStockRows(_lots).Rows.Count+". Lịch giao được đối chiếu với receipt theo từng QR HU.";
             }
             catch(Exception ex) { _summary.Text="Không tải được hồ sơ PO: "+ex.Message; }
         }
 
-        private static DataTable BuildPlanRows(DataTable source)
+        private static DataTable BuildPlanRows(DataTable source, DataTable schedules)
         {
             DataTable result=source==null?new DataTable():source.Copy();
             if(result.Columns.Count==0) return result;
             if(!result.Columns.Contains("VarianceQty")) result.Columns.Add("VarianceQty",typeof(decimal));
             if(!result.Columns.Contains("DelayDays")) result.Columns.Add("DelayDays",typeof(int));
             if(!result.Columns.Contains("DeliveryStatus")) result.Columns.Add("DeliveryStatus",typeof(string));
+            if(!result.Columns.Contains("ScheduledQty")) result.Columns.Add("ScheduledQty",typeof(decimal));
+            if(!result.Columns.Contains("ScheduledReceivedQty")) result.Columns.Add("ScheduledReceivedQty",typeof(decimal));
+            if(!result.Columns.Contains("UnscheduledReceiptQty")) result.Columns.Add("UnscheduledReceiptQty",typeof(decimal));
+            if(!result.Columns.Contains("NextDeliveryDate"),typeof(DateTime));
             DateTime today=DateTime.Today;
             foreach(DataRow row in result.Rows)
             {
                 decimal ordered=Value(row,"OrderQty"),received=Value(row,"ReceivedQty"),remaining=Value(row,"RemainingQty"),closed=Value(row,"ShortClosedQty");
                 row["VarianceQty"]=received-ordered;
-                DateTime due; bool hasDue=DateTime.TryParse(Convert.ToString(row["NeedByDate"]),out due);
-                int delay=hasDue && remaining>0 && due.Date<today?(today-due.Date).Days:0;
+                long lineId=Convert.ToInt64(row["PurchaseOrderLineId"]);
+                DataRow[] lineSchedules=schedules==null || !schedules.Columns.Contains("PurchaseOrderLineId")
+                    ? new DataRow[0] : schedules.Select("PurchaseOrderLineId="+lineId.ToString(CultureInfo.InvariantCulture));
+                decimal scheduled=0m,scheduledReceived=0m;
+                DateTime? nextDue=null;
+                foreach(DataRow schedule in lineSchedules)
+                {
+                    if(string.Equals(Convert.ToString(schedule["Status"]),"CANCELLED",StringComparison.OrdinalIgnoreCase)) continue;
+                    scheduled+=Value(schedule,"PlannedQty");
+                    scheduledReceived+=Value(schedule,"ActualQty");
+                    if(Value(schedule,"RemainingQty")>0m && !schedule.IsNull("ExpectedDeliveryDate"))
+                    {
+                        DateTime d=Convert.ToDateTime(schedule["ExpectedDeliveryDate"]).Date;
+                        if(!nextDue.HasValue || d<nextDue.Value) nextDue=d;
+                    }
+                }
+                row["ScheduledQty"]=scheduled;
+                row["ScheduledReceivedQty"]=scheduledReceived;
+                row["UnscheduledReceiptQty"]=Math.Max(0m,received-scheduledReceived);
+                row["NextDeliveryDate"]=nextDue.HasValue?(object)nextDue.Value:DBNull.Value;
+                DateTime fallback;
+                DateTime due=nextDue ?? (DateTime.TryParse(Convert.ToString(row["NeedByDate"]),out fallback)?fallback:DateTime.MinValue);
+                int delay=due!=DateTime.MinValue && remaining>0 && due.Date<today?(today-due.Date).Days:0;
                 row["DelayDays"]=delay;
                 string status;
                 if(received>ordered) status="GIAO DƯ";
                 else if(closed>0 && remaining<=0) status="ĐÓNG THIẾU";
+                else if(scheduled>0m && scheduledReceived>scheduled) status="GIAO DƯ LỊCH";
                 else if(remaining<=0) status="ĐÃ ĐỦ";
                 else if(delay>0) status="QUÁ HẠN";
+                else if(scheduled>0m && scheduledReceived>=scheduled) status="ĐỦ LỊCH / CÒN PO";
                 else if(received>0) status="ĐANG NHẬN";
-                else status="CHỜ NHẬN";
+                else if(scheduled>0m) status="ĐÃ LẬP LỊCH";
+                else status="CHƯA LẬP LỊCH";
                 row["DeliveryStatus"]=status;
             }
             return result;
