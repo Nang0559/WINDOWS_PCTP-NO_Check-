@@ -150,6 +150,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("Giải thích tiếng Việt", printer, StringComparison.Ordinal);
         Assert.Contains("Tem bị rách, hỏng hoặc bong tróc", printer, StringComparison.Ordinal);
         Assert.Contains("Mã QR không thể quét hoặc đọc được", printer, StringComparison.Ordinal);
+        Assert.Contains("lookup.EditValue = null;", printer, StringComparison.Ordinal);
         Assert.Contains("Đã bóc tem cũ khỏi thùng", printer, StringComparison.Ordinal);
         Assert.Contains("SelectReprintReason(owner", printer, StringComparison.Ordinal);
         Assert.DoesNotContain("Mã lý do cho tem đã in: DAMAGED", printer, StringComparison.Ordinal);

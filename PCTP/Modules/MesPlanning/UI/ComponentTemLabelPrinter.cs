@@ -218,12 +218,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 new[] { "UNREADABLE", "Mã QR không thể quét hoặc đọc được" },
                 new[] { "LOST", "Tem bị thất lạc" },
                 new[] { "PRINT_ERROR", "Máy in lỗi, tem in sai hoặc thiếu nội dung" },
-                new[] { "OTHER", "Lý do khác (ghi rõ trong ghi chú nếu có)" }
+                new[] { "OTHER", "Lý do khác theo xác nhận của người phụ trách" }
             });
         }
 
         /// <summary>Lookup cách xử lý tem cũ để tránh nhập mã disposition tự do.</summary>
-        public static string SelectPreviousLabelDisposition(IWin32Window owner, string ignoredDefaultCode)
+        public static string SelectPreviousLabelDisposition(IWin32Window owner)
         {
             return SelectCode(owner, "Xử lý tem cũ trước khi in lại", new[]
             {
