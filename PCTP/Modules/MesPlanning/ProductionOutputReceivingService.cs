@@ -53,7 +53,8 @@ namespace PCTP.Modules.MesPlanning
 
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM", "SITE", _siteCode, _siteCode);
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "CONFIRM");
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                 _uow.Begin();
                 try
                 {
@@ -70,6 +71,17 @@ namespace PCTP.Modules.MesPlanning
                         throw new InvalidOperationException("SQL không trả về kết quả xác nhận nhận kho.");
 
                     DataRow claimRow = claim.Rows[0];
+                    long receiptId = Convert.ToInt64(claimRow["ReceiptId"]);
+                    int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
+                    int targetSlotId = Convert.ToInt32(claimRow["TargetSlotId"]);
+
+                    // The destination is immutable on the production handover. Authorize the
+                    // receiving user against that exact FG location before returning an
+                    // idempotent result or posting the inventory MOVE.
+                    string destinationLocation = GetLocationNo(targetSlotId);
+                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
+                        "WAREHOUSE", destinationLocation, _siteCode);
+
                     bool alreadyPosted = claim.Columns.Contains("AlreadyPosted")
                         && claimRow["AlreadyPosted"] != DBNull.Value
                         && Convert.ToBoolean(claimRow["AlreadyPosted"]);
@@ -78,10 +90,6 @@ namespace PCTP.Modules.MesPlanning
                         _uow.Commit();
                         return claim;
                     }
-
-                    long receiptId = Convert.ToInt64(claimRow["ReceiptId"]);
-                    int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
-                    int targetSlotId = Convert.ToInt32(claimRow["TargetSlotId"]);
                     string partNo = Convert.ToString(claimRow["PartNo"]);
                     string lotNo = Convert.ToString(claimRow["LotNo"]);
                     long materialLotId = Convert.ToInt64(claimRow["MaterialLotId"]);
@@ -142,10 +150,12 @@ namespace PCTP.Modules.MesPlanning
                 _uow.Begin();
                 try
                 {
+                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                     DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_VoucherCartons",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
                         new SqlParameter("@QrPayload", SqlDbType.NVarChar, 120) { Value = voucherOrPalletQr.Trim() });
+                    DemandRowsWarehouseScope(table, "VIEW");
                     _uow.Commit();
                     return table;
                 }
@@ -166,14 +176,103 @@ namespace PCTP.Modules.MesPlanning
                 _uow.Begin();
                 try
                 {
+                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                     DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ResolveScan",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
                         new SqlParameter("@Qr", SqlDbType.NVarChar, 120) { Value = qr.Trim() });
                     _uow.Commit();
+
+                    // ResolveScan returns the voucher/carton pair only after validating that
+                    // the resolved voucher belongs to a location visible to this user.
+                    if (table.Rows.Count > 0 && table.Columns.Contains("VoucherQr"))
+                        GetCartons(Convert.ToString(table.Rows[0]["VoucherQr"]));
                     return table;
                 }
                 catch { _uow.Rollback(); throw; }
+            }
+        }
+
+        /// <summary>
+        /// Pending production-output vouchers visible to the current user's FG warehouse scope.
+        /// A Site-wide grant is unrestricted; an explicit WAREHOUSE policy is queried one
+        /// location at a time so rows from other FG locations never reach the client.
+        /// </summary>
+        public DataTable GetPendingVouchers()
+        {
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
+                var session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+                var scope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _siteCode);
+                var result = new DataTable();
+
+                _uow.Begin();
+                try
+                {
+                    if (scope.Unrestricted)
+                    {
+                        result = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                            "MES.usp_FVN_ProductionOutput_WarehouseWorklist",
+                            new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                            new SqlParameter("@LocationNo", SqlDbType.NVarChar, 100) { Value = DBNull.Value });
+                    }
+                    else
+                    {
+                        foreach (string location in scope.Values)
+                        {
+                            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW",
+                                "WAREHOUSE", location, _siteCode);
+                            DataTable part = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                                "MES.usp_FVN_ProductionOutput_WarehouseWorklist",
+                                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                                new SqlParameter("@LocationNo", SqlDbType.NVarChar, 100) { Value = location });
+                            if (result.Columns.Count == 0) result = part.Clone();
+                            foreach (DataRow row in part.Rows) result.ImportRow(row);
+                        }
+                    }
+                    _uow.Commit();
+                    return result;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
+        private void DemandRowsWarehouseScope(DataTable rows, string actionCode)
+        {
+            if (rows == null || !rows.Columns.Contains("Kho nhận")) return;
+            foreach (DataRow row in rows.Rows)
+            {
+                string location = Convert.ToString(row["Kho nhận"]);
+                if (string.IsNullOrWhiteSpace(location))
+                    throw new UnauthorizedAccessException("Phiếu nhận kho chưa có Location FG đích hợp lệ.");
+                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", actionCode,
+                    "WAREHOUSE", location.Trim(), _siteCode);
+            }
+        }
+
+        private string GetLocationNo(int slotId)
+        {
+            using (var command = new SqlCommand(@"
+SELECT sm.LocationNo
+FROM dbo.FVN_SlotMesLocation sm
+JOIN dbo.FVN_InventoryAreaSlot a
+  ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@SlotId
+  AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG';",
+                _uow.Connection, _uow.Transaction))
+            {
+                command.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _siteCode;
+                command.Parameters.Add("@SlotId", SqlDbType.Int).Value = slotId;
+                object value = command.ExecuteScalar();
+                string location = value == null || value == DBNull.Value ? null : Convert.ToString(value);
+                if (string.IsNullOrWhiteSpace(location))
+                    throw new InvalidOperationException("Không xác định được Location FG của Slot đích " + slotId + ".");
+                return location.Trim();
             }
         }
 
