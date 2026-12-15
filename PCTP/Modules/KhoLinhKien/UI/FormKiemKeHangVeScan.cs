@@ -662,7 +662,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     }
                     else
                     {
-                        Reject("Dòng PO có nhiều đợt giao. Hãy chọn đúng đợt giao trước khi quét QR HU.");
+                        Reject("Chọn đúng đợt giao trước khi quét QR HU; dòng PO này có nhiều đợt giao.");
                         _deliverySchedule.Focus();
                         return;
                     }
