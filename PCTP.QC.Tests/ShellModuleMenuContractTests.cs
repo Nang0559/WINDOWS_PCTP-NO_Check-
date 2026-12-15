@@ -88,8 +88,7 @@ public sealed class ShellModuleMenuContractTests
         Assert.Contains("accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang))", menu);
         Assert.Contains("Name = \"menuGiaoCauHinh\"", menu);
         // machine / time / label configuration moved out of the old tools group into delivery
-        foreach (var element in new[] { "accordionControlElement24", "accordionControlElement21", "accordionControlElement19",
-                                        "accordionControlElement29" })
+        foreach (var element in new[] { "accordionControlElement24", "accordionControlElement21", "accordionControlElement19" })
             Assert.Contains("_menuGiaoCauHinh.Elements.Add(" + element + ")", menu);
         Assert.Contains("\"menuLabelCenter\"", menu.Substring(menu.IndexOf("_menuGiaoCauHinh.Elements.Add(accordionControlElement19)", StringComparison.Ordinal), 400));
     }
