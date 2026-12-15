@@ -207,6 +207,27 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void FullAndFinalReceiptReuseThePrintedSupplierHuLabelWithoutAnotherOriginalPrint()
+    {
+        string migration = Read("331_MES_ComponentReceiptReuseSupplierHuPrint.sql");
+        int partial = migration.IndexOf("IF @RemainingAfter>0", StringComparison.Ordinal);
+        int fullFinal = migration.IndexOf("ELSE\n    BEGIN\n        /* FULL / FINAL receipt", partial, StringComparison.Ordinal);
+        int allocation = migration.IndexOf("INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation", fullFinal, StringComparison.Ordinal);
+        Assert.True(partial >= 0 && fullFinal > partial && allocation > fullFinal);
+        string partialBlock = migration.Substring(partial, fullFinal - partial);
+        string fullFinalBlock = migration.Substring(fullFinal, allocation - fullFinal);
+        Assert.Contains("usp_FVN_HandlingUnit_LabelPrintRequest", partialBlock, StringComparison.Ordinal);
+        Assert.Contains("@PrintPurpose='ORIGINAL'", partialBlock, StringComparison.Ordinal);
+        Assert.Contains("LabelSubjectType='HU'", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("LabelSubjectId=@SourceHuId", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("QrPayloadSnapshot=@Qr", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("PrintStatus='PRINTED'", fullFinalBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain("usp_FVN_HandlingUnit_LabelPrintRequest", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("Không tìm thấy bản in tem nhà cung cấp đã xác nhận PRINTED", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("LabelPrintId", migration.Substring(allocation), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TerminalHuCannotBeReprintedOrReceiveANewQrLabel()
     {
         string migration = Read("330_MES_HuTerminalLabelPrintGuard.sql");
