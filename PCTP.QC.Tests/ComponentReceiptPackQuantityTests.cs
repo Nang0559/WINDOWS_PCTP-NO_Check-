@@ -27,9 +27,9 @@ public sealed class ComponentReceiptPackQuantityTests
         string form = Read("FormKiemKeHangVeScan.source.cs");
         Assert.Contains("SuggestPackQty(lot)", form, StringComparison.Ordinal);
         Assert.Contains("Math.Min(packQty, remaining)", form, StringComparison.Ordinal);
-        Assert.Contains("SL / thùng", form, StringComparison.Ordinal);
+        Assert.Contains("Tổng SL nhận", form, StringComparison.Ordinal);
         Assert.Contains("Quantity = boxQty", form, StringComparison.Ordinal);
-        Assert.Contains("while (leftToReceive > 0m)", form, StringComparison.Ordinal);
+        Assert.Contains("while (_pendingQtyRemaining > 0m)", form, StringComparison.Ordinal);
         Assert.Contains("Math.Min(packQty, _pendingQtyRemaining)", form, StringComparison.Ordinal);
         Assert.Contains("IdempotencyKey = boxKey", form, StringComparison.Ordinal);
         Assert.Contains("_pendingReceiptNo = \"KK-\"", form, StringComparison.Ordinal);
