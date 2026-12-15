@@ -1,7 +1,11 @@
 ﻿using PCTP.Modules.GiaoHangKhach;
 using PCTP.Shared.Common;
 using PCTP.Shared.Models;
-
+using PCTP.Infrastructure.Security;
+using PCTP.Security;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Data;
 using System.Data.SqlClient;
 
@@ -148,6 +152,163 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
   AND sl.SiteCode = @site AND w.AreaCode = @FgArea",
                 FgAreaParameter());
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
+        }
+
+        /// <summary>
+        /// Dashboard receipt rows for the current user's FG warehouse grants.
+        /// LocationNo is retained in the result and rechecked in memory so explicit DENY
+        /// rules override broad Site/wildcard grants.
+        /// </summary>
+        public DataTable GetGridDaNhapHomNayTheoPhamViKho()
+        {
+            UserSession session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+            ScopeValueSet scope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _site.SiteCode);
+            var parameters = new List<SqlParameter> { FgAreaParameter() };
+            string locationFilter = BuildWarehouseLocationFilter(scope, "sm.LocationNo", parameters);
+            DataTable rows = LoadData($@"
+            SELECT sm.LocationNo AS LocationNo,
+                   sl.LotNo,
+                   COALESCE(NULLIF(RTRIM(it.Model), ''), NULLIF(RTRIM(st.MODEL), ''), '') AS Model,
+                   sl.ItemCode,
+                   COALESCE(NULLIF(RTRIM(it.Name), ''), RTRIM(st.NAME), '') AS TenSP,
+                   st.CASX AS CaSX,
+                   st.NGAYSX AS NgaySX,
+                   sl.Quantity, sl.TemCode, sl.CreatedDate,
+                   s.SlotNumber, r.RackName, w.Name AS WarehouseName
+            FROM dbo.FVN_SlotLot sl
+            JOIN dbo.FVN_Slot s ON s.SiteCode = sl.SiteCode AND s.SlotId = sl.SlotId
+            JOIN dbo.FVN_Rack r ON r.SiteCode = s.SiteCode AND r.RackId = s.RackId
+            JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
+            JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode = s.SiteCode AND sm.SlotId = s.SlotId
+                AND sm.IsPrimary = 1 AND sm.IsActive = 1
+            JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode = s.SiteCode AND ar.SlotId = s.SlotId
+                AND ar.IsActive = 1 AND ar.AreaCode = @FgArea
+            OUTER APPLY (SELECT TOP (1) t.MODEL, t.NAME, t.CASX, t.NGAYSX
+                         FROM MES.vw_FVN_FgLotRegister t
+                         WHERE t.SiteCode = sl.SiteCode AND {LotKeyStockTpT} = {LotKeySlotLot}
+                         ORDER BY CASE WHEN t.LOT = sl.LotNo THEN 0 ELSE 1 END) st
+            OUTER APPLY (SELECT TOP (1) i.Model, i.Name
+                         FROM dbo.vFVN_PCTP_ItemCatalog i
+                         WHERE i.Code = sl.ItemCode
+                         ORDER BY ISNULL(i.IsActive, 0) DESC, i.Id DESC) it
+            WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DATE)
+              AND sl.SiteCode = @site AND w.AreaCode = @FgArea
+              AND sm.LocationNo IS NOT NULL" + locationFilter + @"
+            ORDER BY sl.CreatedDate DESC", parameters.ToArray());
+            return FilterRowsByWarehouseScope(rows, session);
+        }
+
+        public int DemDaNhapHomNayTheoPhamViKho()
+            => GetGridDaNhapHomNayTheoPhamViKho().Rows.Count;
+
+        /// <summary>
+        /// Reconcile canonical FG ledger quantity against A0 + physical Slot projections
+        /// independently for each MES LocationNo. Reserved ledger quantity is shown as
+        /// pending handover so the old A0/Slot comparison does not create false gaps.
+        /// </summary>
+        public DataTable GetGridLechDoiChieuTheoPhamViKho()
+        {
+            UserSession session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+            ScopeValueSet scope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _site.SiteCode);
+            var parameters = new List<SqlParameter>();
+            string locationFilter = BuildWarehouseLocationFilter(scope, "k.LocationNo", parameters);
+            string sql = @"
+WITH Ledger AS
+(
+    SELECT b.LocationNo,
+           CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END AS LotKey,
+           MAX(ml.LotNo) AS LotNo,
+           MAX(b.PartNo) AS ItemCode,
+           SUM(ISNULL(b.OnHandQty,0)) AS LedgerQty,
+           SUM(ISNULL(b.ReservedQty,0)) AS ReservedQty
+    FROM MES.FVN_InventoryBalance b
+    JOIN MES.FVN_MaterialLot ml
+      ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
+    WHERE b.SiteCode=@site AND ml.LotType='FG'
+      AND NULLIF(LTRIM(RTRIM(b.LocationNo)),N'') IS NOT NULL
+    GROUP BY b.LocationNo,
+             CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END
+),
+SlotBalance AS
+(
+    SELECT sm.LocationNo,
+           CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END AS LotKey,
+           MAX(sl.LotNo) AS LotNo,
+           MAX(sl.ItemCode) AS ItemCode,
+           SUM(CASE WHEN r.RackName IN (N'A0',N'RACK_AO') THEN ISNULL(sl.Quantity,0) ELSE 0 END) AS A0Qty,
+           SUM(CASE WHEN r.RackName NOT IN (N'A0',N'RACK_AO') THEN ISNULL(sl.Quantity,0) ELSE 0 END) AS SlotQty
+    FROM dbo.FVN_SlotLot sl
+    JOIN dbo.FVN_Slot s ON s.SiteCode=sl.SiteCode AND s.SlotId=sl.SlotId
+    JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+    JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+    JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
+      AND sm.IsPrimary=1 AND sm.IsActive=1
+    JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode=s.SiteCode AND ar.SlotId=s.SlotId
+      AND ar.IsActive=1 AND ar.AreaCode='FG'
+    WHERE sl.SiteCode=@site AND sl.PhieuStatus=0 AND w.AreaCode='FG'
+    GROUP BY sm.LocationNo,
+             CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END
+),
+LotKeys AS
+(
+    SELECT LocationNo,LotKey FROM Ledger
+    UNION
+    SELECT LocationNo,LotKey FROM SlotBalance
+)
+SELECT k.LocationNo,
+       COALESCE(l.LotNo,s.LotNo) AS LOT,
+       COALESCE(l.ItemCode,s.ItemCode) AS PART,
+       ISNULL(l.LedgerQty,0) AS SL_LEDGER,
+       ISNULL(s.A0Qty,0) AS SL_A0,
+       ISNULL(s.SlotQty,0) AS SL_SLOT,
+       ISNULL(l.ReservedQty,0) AS SL_CHO_GIAO,
+       ISNULL(l.LedgerQty,0) -
+         (ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)) AS ChenhLech
+FROM LotKeys k
+LEFT JOIN Ledger l ON l.LocationNo=k.LocationNo AND l.LotKey=k.LotKey
+LEFT JOIN SlotBalance s ON s.LocationNo=k.LocationNo AND s.LotKey=k.LotKey
+WHERE ISNULL(l.LedgerQty,0) <>
+      ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)" + locationFilter + @"
+ORDER BY k.LocationNo,COALESCE(l.LotNo,s.LotNo);";
+            DataTable rows = LoadData(sql, parameters.ToArray());
+            return FilterRowsByWarehouseScope(rows, session);
+        }
+
+        public int DemLechDoiChieuTheoPhamViKho()
+            => GetGridLechDoiChieuTheoPhamViKho().Rows.Count;
+
+        private static string BuildWarehouseLocationFilter(ScopeValueSet scope, string column,
+            IList<SqlParameter> parameters)
+        {
+            if (scope == null || scope.Unrestricted) return string.Empty;
+            var values = (scope.Values ?? Array.Empty<string>())
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (values.Count == 0) return " AND 1=0";
+            var names = new List<string>();
+            for (int i = 0; i < values.Count; i++)
+            {
+                string name = "@WarehouseLocation" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                names.Add(name);
+                parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, 100) { Value = values[i] });
+            }
+            return " AND " + column + " IN (" + string.Join(",", names) + ")";
+        }
+
+        private static DataTable FilterRowsByWarehouseScope(DataTable rows, UserSession session)
+        {
+            if (rows == null) throw new InvalidOperationException("Không có dữ liệu thống kê kho FG.");
+            if (!rows.Columns.Contains("LocationNo"))
+                throw new InvalidOperationException("Thiếu LocationNo trong kết quả; từ chối hiển thị dữ liệu không xác định phạm vi kho.");
+            var filtered = rows.Clone();
+            foreach (DataRow row in rows.Rows)
+            {
+                string location = Convert.ToString(row["LocationNo"]);
+                if (!string.IsNullOrWhiteSpace(location) &&
+                    session.HasDataScope("WAREHOUSE.RECEIPT", "WAREHOUSE", location.Trim(), AppSettingsSiteContext.Default.SiteCode))
+                    filtered.ImportRow(row);
+            }
+            return filtered;
         }
 
         public DataTable GetGridDaNhapHomNay() => LoadData($@"
