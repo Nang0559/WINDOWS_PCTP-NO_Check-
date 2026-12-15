@@ -152,7 +152,8 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.True(lotTriggerStart >= 0 && poTriggerStart > lotTriggerStart && readModelStart > poTriggerStart);
         string lotTrigger = migration.Substring(lotTriggerStart, poTriggerStart - lotTriggerStart);
         string poTrigger = migration.Substring(poTriggerStart, readModelStart - poTriggerStart);
-        Assert.Contains("po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')", lotTrigger, StringComparison.Ordinal);
+        Assert.Contains("po.Status IN('RELEASED','PARTIALLY_RECEIVED')", lotTrigger, StringComparison.Ordinal);
+        Assert.DoesNotContain("po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')", lotTrigger, StringComparison.Ordinal);
         Assert.DoesNotContain("po.Status IN('VALIDATED','RELEASED'", lotTrigger, StringComparison.Ordinal);
         Assert.Contains("AFTER UPDATE", poTrigger, StringComparison.Ordinal);
         Assert.Contains("IF NOT UPDATE(Status) RETURN", poTrigger, StringComparison.Ordinal);
