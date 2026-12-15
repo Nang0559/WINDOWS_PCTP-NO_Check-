@@ -211,7 +211,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             string qr=SelectedQr();
             var service=new ComponentDemandService(new ComponentDemandRepository());
-            using(var form=new FormTachTemLinhKien(service,_site))
+            using(var form=new FormTachTemLinhKien(service,_site,qr))
             {
                 form.ShowDialog(this);
             }
