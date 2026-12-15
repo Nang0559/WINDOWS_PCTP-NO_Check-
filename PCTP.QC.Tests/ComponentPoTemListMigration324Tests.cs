@@ -41,6 +41,7 @@ public sealed class ComponentPoTemListMigration324Tests
         string source = Read("ComponentPoLabelPrint.source.cs");
         Assert.Contains("In bộ tem HU gửi nhà cung cấp (16 tem/A4)", source, StringComparison.Ordinal);
         Assert.Contains("public static string PrintSupplierSet", source, StringComparison.Ordinal);
+        Assert.Contains("service.GetLabels(purchaseOrderId, true)", source, StringComparison.Ordinal);
         Assert.Contains("ComponentPoLabelSheet.Print(owner, labels", source, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr)", source, StringComparison.Ordinal);
         Assert.Contains("In lại tem thùng HU (sau nhận hàng)", source, StringComparison.Ordinal);
