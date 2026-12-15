@@ -105,6 +105,13 @@ namespace PCTP.Modules.MesPlanning
             return _repository.GetLatestFinalOutputExecution(productionLotId);
         }
 
+        public DataTable ListFinalOutputExecutions(long productionLotId)
+        {
+            if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
+            DemandProductionScope("VIEW", _repository.GetLotSiteCode(productionLotId), null);
+            return _repository.ListFinalOutputExecutions(productionLotId);
+        }
+
         public DataTable GetOutputCustomerCandidates(long productionLotId)
         {
             if (productionLotId <= 0) throw new ArgumentException("ProductionLotId không hợp lệ.");
