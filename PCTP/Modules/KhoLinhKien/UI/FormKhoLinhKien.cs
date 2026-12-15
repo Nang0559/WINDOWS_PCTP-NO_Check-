@@ -1068,6 +1068,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 string need = ComponentPoStatus.RequiredAction(target);
                 button.Enabled = row != null && actions.Any(a => a.ToStatus == target) && Can(FnPo, need);
             }
+            _btnOpenPoDetail.Enabled = row != null;
             _btnReceiveSelected.Enabled = row != null && Can(FnReceipt, "CONFIRM")
                 && (status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived);
             // Đóng PO khi chưa nhận đủ là "đóng sớm" → đổi nhãn cho rõ.
