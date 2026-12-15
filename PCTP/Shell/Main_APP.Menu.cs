@@ -47,6 +47,7 @@ namespace PCTP
         private AccordionControlElement _menuThanhPham;
         private AccordionControlElement _menuGiaoCauHinh;
         private AccordionControlElement _menuDonHangKhachHang;
+        private AccordionControlElement _menuNhapKhoQc;
 
         private void BuildStandardMenus()
         {
@@ -63,7 +64,7 @@ namespace PCTP
             _menuLinhKien = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuLinhKien",
-                Text = "Linh kiện",
+                Text = "Linh kiện PART",
                 Expanded = true
             };
             _menuLinhKien.Elements.Add(CreateFlowItem(ModuleFlowCatalog.LinhKien));
@@ -103,7 +104,7 @@ namespace PCTP
             _menuSanXuat = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuSanXuat",
-                Text = "Sản xuất",
+                Text = "Sản xuất MES",
                 Expanded = true
             };
             _menuSanXuat.Elements.Add(CreateFlowItem(ModuleFlowCatalog.SanXuat));
@@ -117,7 +118,7 @@ namespace PCTP
             _menuThanhPham = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuThanhPham",
-                Text = "Thành phẩm",
+                Text = "Kho thành phẩm",
                 Expanded = true
             };
 
@@ -181,12 +182,12 @@ namespace PCTP
             // Control Tower kho thành phẩm được thêm vào nhóm này ở AddMesBomNavigation.
 
             _menuThanhPham.Elements.Add(CreateFlowItem(ModuleFlowCatalog.ThanhPham));
-            _menuThanhPham.Elements.Add(NHAccordionControlElement);   // Nhập thành phẩm
+            // Nhập thành phẩm được gom với các luồng nhập kho/QC ở nhóm riêng bên dưới.
             _menuThanhPham.Elements.Add(_menuKho);                    // Kho & Slot thành phẩm
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
             _menuThanhPham.Elements.Add(CreateMenuItem("menuCorqReceive", "Nhận hàng PART → FG theo đơn khách", OpenCorqReceive));
-            _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
+            // Xử lý hàng lỗi được gom với Nhập kho & QC ở nhóm riêng.
 
             // ══ 4. GIAO HÀNG: giao theo khách → hàng chờ giao → truy xuất; cấu hình máy / giờ / tem ═
             accordionControlElement22.Text = "Giao hàng";
@@ -228,6 +229,7 @@ namespace PCTP
                 OpenLabelCenter));
 
             accordionControlElement22.Elements.Add(CreateFlowItem(ModuleFlowCatalog.GiaoHang));
+            accordionControlElement22.Elements.Add(_menuDonHangKhachHang); // Upload / quản lý đơn hàng khách hàng
             accordionControlElement22.Elements.Add(menuGiaoKhach);
             // Hàng đã pick chờ giao (+ huỷ để hàng quay về kho khi giao lỗi / huỷ giao) thuộc luồng Giao hàng.
             accordionControlElement22.Elements.Add(CreateMenuItem(
@@ -246,17 +248,28 @@ namespace PCTP
             _menuKiemKe = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuKiemKe",
-                Text = "Kiểm kê kho (toàn nhà máy)",
+                Text = "Kiểm kê kho",
                 Expanded = true
             };
             _menuKiemKe.Elements.Add(CreateFlowItem(ModuleFlowCatalog.KiemKe));
+            // Báo cáo kho / QC / lịch sử thùng là tra cứu dùng chung; giữ quyền riêng của từng màn hình.
+            _menuKiemKe.Elements.Add(accordionControlElement28);
+            _menuNhapKhoQc = new AccordionControlElement(ElementStyle.Group)
+            {
+                Name = "menuNhapKhoQc",
+                Text = "Nhập kho & QC / Xử lý hàng lỗi",
+                Expanded = true
+            };
+            _menuNhapKhoQc.Elements.Add(NHAccordionControlElement);
+            _menuNhapKhoQc.Elements.Add(E_Trahang);
+
 
             // ══ 5. THIẾT LẬP MASTER (IFS & MAP): đồng bộ IFS + đăng ký danh mục dùng chung toàn hệ thống ═
             // Thứ tự theo chuỗi IFS → Site → Work Center → Chuyền → Kho → Location → Slot.
             _menuIfsMap = new AccordionControlElement(ElementStyle.Group)
             {
                 Name = "menuIfsMap",
-                Text = "Thiết lập master (IFS & Map)",
+                Text = "Thiết lập Master (IFS & Map)",
                 Expanded = true
             };
             _menuIfsMap.Elements.Add(CreateFlowItem(ModuleFlowCatalog.Master));
@@ -311,13 +324,14 @@ namespace PCTP
             // ── Thứ tự nhóm cấp 1 ───────────────────────────────────────
             // "Công Cụ" cũ không còn: toàn bộ mục của nó đã chuyển về module sử dụng. "Màn hình UI" (RefreshUiScreenMenu)
             // được chèn trước "Thiết lập master".
-            mainAccordionGroup.Elements.Add(_menuDonHangKhachHang);       // Đơn hàng khách hàng (upload độc lập)
+            // Đơn hàng khách hàng đã được đưa vào nhóm Giao hàng.
             mainAccordionGroup.Elements.Add(_menuLinhKien);               // Linh kiện
             mainAccordionGroup.Elements.Add(_menuSanXuat);                // Sản xuất
             mainAccordionGroup.Elements.Add(_menuThanhPham);              // Thành phẩm
             mainAccordionGroup.Elements.Add(accordionControlElement22);   // Giao hàng
-            mainAccordionGroup.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo (toàn nhà máy)
-            mainAccordionGroup.Elements.Add(_menuKiemKe);                 // Kiểm kê kho (toàn nhà máy)
+            // Tra cứu & Báo cáo được đưa vào nhóm Kiểm kê kho.
+            mainAccordionGroup.Elements.Add(_menuKiemKe);                 // Kiểm kê kho
+            mainAccordionGroup.Elements.Add(_menuNhapKhoQc);               // Nhập kho & QC / Xử lý hàng lỗi
             mainAccordionGroup.Elements.Add(_menuIfsMap);                 // Thiết lập master (IFS & Map)
             mainAccordionGroup.Elements.Add(_menuQuanTri);                // Cấu hình hệ thống
         }
