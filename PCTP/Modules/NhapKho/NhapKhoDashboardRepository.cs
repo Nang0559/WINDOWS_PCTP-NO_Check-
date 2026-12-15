@@ -214,7 +214,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
             JOIN MES.FVN_InventoryTransaction tx ON tx.InventoryTransactionId=rr.InventoryTransactionId
             JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=v.SiteCode AND ml.PartNo=v.PartNo AND ml.MaterialLotId=v.MaterialLotId
-            JOIN dbo.FVN_Slot s ON s.SiteCode=v.SiteCode AND s.SlotId=v.DestinationSlotId
+            JOIN dbo.FVN_Slot s ON s.SiteCode=v.SiteCode AND s.SlotId=COALESCE(rr.DestinationSlotId,tx.ToSlotId,v.DestinationSlotId)
             JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
             JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
             JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
@@ -233,6 +233,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
               AND tx.MovementType='MOVE' AND tx.ReferenceType='PROD_OUT_RECEIPT'
               AND tx.ReferenceNo=CONVERT(nvarchar(100),rr.ReceiptId)
               AND tx.ToLocationNo=sm.LocationNo
+              AND (rr.DestinationSlotId IS NULL OR tx.ToSlotId=rr.DestinationSlotId)
               AND CONVERT(date,DATEADD(HOUR,7,rr.PostedAtUtc))=
                   CONVERT(date,DATEADD(HOUR,7,SYSUTCDATETIME()))
               AND v.SiteCode=@site AND w.AreaCode=@FgArea
