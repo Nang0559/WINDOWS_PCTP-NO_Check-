@@ -53,6 +53,7 @@ namespace PCTP.Modules.MesPlanning.UI
             MinimumSize = new Size(820, 560);
 
             BuildUi();
+            _receive.Enabled = false;
             Load += (s, e) => _palletQr.Focus();
             FormClosed += (s, e) => _service.Dispose();
         }
@@ -155,6 +156,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 _cartonView.PopulateColumns();
                 ConfigureCartonColumns();
 
+                if (cartons.Rows.Count == 0)
+                    throw new InvalidOperationException("Pallet chưa có tem HU hợp lệ để nhập kho.");
+
                 int done = 0;
                 int waiting = 0;
                 decimal remainingQty = 0m;
@@ -190,7 +194,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             string[] preferred =
             {
-                "Pallet", "Thùng", "Mã HU", "CartonQrPayload",
+                "Pallet", "Thùng", "Mã HU",
                 "SL tem HU", "SL đã nhập", "RemainingQty", "Trạng thái HU", "Vòng đời HU"
             };
             foreach (DevExpress.XtraGrid.Columns.GridColumn column in _cartonView.Columns)
@@ -202,7 +206,6 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (column == null) continue;
                 column.Visible = true;
                 column.VisibleIndex = index++;
-                if (field == "CartonQrPayload") column.Caption = "QR HU";
                 if (field == "RemainingQty") column.Caption = "SL còn phải nhập";
             }
             _cartonView.BestFitColumns();
