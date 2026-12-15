@@ -1440,7 +1440,9 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormProductionOutputDistribution.cs">
-    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputExecutionPicker.cs" />
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputExecutionPicker.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormComponentSupplierReplacement.cs">
