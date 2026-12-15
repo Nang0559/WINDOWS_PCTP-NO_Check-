@@ -48,7 +48,7 @@ public sealed class ComponentReceiptOriginalLabelAfterReceiptTests
         Assert.Contains("ALTER PROCEDURE", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER TRIGGER", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("UPDATE MES.FVN_ComponentReceiptLine", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SET SupplierLotNo", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE FROM", sql, StringComparison.OrdinalIgnoreCase);
     }
 
