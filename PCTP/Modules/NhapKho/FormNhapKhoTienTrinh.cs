@@ -73,7 +73,7 @@ namespace PCTP.Modules.NhapKho
 
         private void BuildWarehouseScopedUi()
         {
-            Text = "QUẢN LÝ TIẾN TRÌNH NHẬP FG – THEO KHO ĐƯỢC PHÂN QUYỀN";
+            Text = "QUẢN LÝ TIẾN TRÌNH NHẬP FG – QUÉT TEM PALLET";
             Size = new Size(1250, 720);
             MinimumSize = new Size(900, 520);
             StartPosition = FormStartPosition.CenterParent;
