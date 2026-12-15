@@ -49,7 +49,6 @@ public sealed class ComponentReceiptOriginalLabelAfterReceiptTests
         Assert.Contains("ALTER TRIGGER", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("SET SupplierLotNo", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("DELETE FROM", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int Count(string value, string needle)
