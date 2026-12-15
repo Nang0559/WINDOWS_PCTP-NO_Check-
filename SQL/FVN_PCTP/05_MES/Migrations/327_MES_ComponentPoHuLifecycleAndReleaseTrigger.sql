@@ -335,6 +335,7 @@ BEGIN
                received.QrPayload,source.QrPayload,NULL,N'IN_STOCK',
                a.RemainingBeforeQty,a.RemainingAfterQty,r.ReceiptNo,a.CreatedBy,
                CONCAT(N'SL nhận=',CONVERT(nvarchar(40),a.ReceivedQty),N'; chế độ=',a.SplitMode,
+                      N'; LabelPrintId=',COALESCE(CONVERT(nvarchar(30),a.LabelPrintId),N'∅'),
                       N'; lịch giao=',COALESCE(CONVERT(nvarchar(20),ds.ScheduleNo),N'NGOÀI LỊCH')),
                CAST(NULL AS varchar(12)),CAST(NULL AS nvarchar(128)),CAST(NULL AS nvarchar(128)),
                rl.InventoryTransactionId,
