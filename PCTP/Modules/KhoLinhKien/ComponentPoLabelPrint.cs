@@ -369,7 +369,9 @@ namespace PCTP.Modules.KhoLinhKien
                 if (labels == null || labels.Rows.Count == 0) return null;
                 reasonCode = ComponentTemLabelPrinter.SelectReprintReason(owner, "Lý do in lại tem " + poNo);
                 if (string.IsNullOrWhiteSpace(reasonCode)) return null;
-                previousDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner);
+                bool allowLegacyUnknown = labels.Rows.Cast<DataRow>().All(label =>
+                    LatestSuccessfulPrintIsLegacy(Convert.ToString(label["QrPayload"], CultureInfo.InvariantCulture)));
+                previousDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, allowLegacyUnknown);
                 if (string.IsNullOrWhiteSpace(previousDisposition)) return null;
             }
             else
@@ -562,6 +564,20 @@ namespace PCTP.Modules.KhoLinhKien
                     catch { /* claim tự hết hạn nếu không thể giải phóng */ }
                 }
             }
+        }
+
+        private static bool LatestSuccessfulPrintIsLegacy(string qrPayload)
+        {
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
+            if (!history.Columns.Contains("PrintStatus") || !history.Columns.Contains("LegacySourceType")) return false;
+            foreach (DataRow row in history.Rows)
+            {
+                if (!string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return !row.IsNull("LegacySourceType")
+                    && !string.IsNullOrWhiteSpace(Convert.ToString(row["LegacySourceType"], CultureInfo.InvariantCulture));
+            }
+            return false;
         }
 
         private static long? LatestSuccessfulPrintId(string qrPayload)
