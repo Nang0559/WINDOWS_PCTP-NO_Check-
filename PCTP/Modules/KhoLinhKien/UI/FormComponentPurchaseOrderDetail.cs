@@ -74,7 +74,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", () => PrintSelectedHu(_huView)));
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
-            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ LUỒNG XÁC NHẬN NHẬN HÀNG / VỊ TRÍ KHO", OpenReceipt));
+            AddPage("7. Nhập kho linh kiện", _stockGrid);
             AddPage("8. Lịch sử PO", _historyGrid);
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
             _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
@@ -173,12 +173,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
                 _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=_lots; _stockGrid.DataSource=_lots; _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
-                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số lần/LOT nhận|120" });
+                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số HU đã cấp|110","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
                 Format(_huView,new[]{ "PlannedContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL cấp cho NCC|110","PlannedHuQr|QR HU gốc|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời|130","PlannedPrintStatus|Trạng thái tem|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedHuQr|QR HU nhận thực tế|300","HandlingUnitStatus|Trạng thái nhận|130" });
                 Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách|90","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
                 Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
-                Format(_stockView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng đã nhận|120","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
+                Format(_stockView,new[]{ "ReceiptNo|Phiếu nhận|140","PartNo|Mã hàng|140","InternalLotNo|LOT|160","ReceiptQty|SL nhập kho|100","TargetSlotDisplay|Kho / Khu vực / Vị trí|300","TargetLocationNo|Location IFS|120","InventoryTransactionId|Mã giao dịch kho|140","ReceivedHuQr|QR HU đã nhận|280","LifecycleState|Trạng thái HU|120" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
                 _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. HU đã cấp theo PO: "+CountPlannedHu(_lots)+", HU đã nhận thực tế: "+CountHu(_lots)+".";
             }
