@@ -69,6 +69,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private decimal _pendingBatchTotalQty;
         private decimal _pendingQtyRemaining;
         private decimal _pendingCurrentBoxQty;
+        private decimal _pendingPackQty;
         private int _pendingNextSequence = 1;
         private bool _pendingCurrentBoxPosted;
         private bool _busy;
@@ -652,8 +653,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _pendingBatchTotalQty = requestedTotal;
                 _pendingQtyRemaining = requestedTotal;
                 _pendingCurrentBoxQty = 0m;
+                _pendingPackQty = packQty;
                 _pendingNextSequence = 1;
                 _pendingCurrentBoxPosted = false;
+            }
+            else if (_pendingPackQty > 0m)
+            {
+                packQty = _pendingPackQty;
             }
 
             decimal batchTotalForMessage = _pendingBatchTotalQty;
@@ -750,6 +756,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     _pendingBatchTotalQty = 0m;
                     _pendingQtyRemaining = 0m;
                     _pendingCurrentBoxQty = 0m;
+                    _pendingPackQty = 0m;
                     _pendingNextSequence = 1;
                     _pendingCurrentBoxPosted = false;
                     if (!labelMissing)
