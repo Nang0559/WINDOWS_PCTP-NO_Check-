@@ -70,15 +70,54 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        /// <summary>Danh sách A0 và Rack-Slot FG hợp lệ thuộc đúng kho của Pallet.</summary>
+        public DataTable GetPalletReceivingSlots(string palletQr)
+        {
+            if (string.IsNullOrWhiteSpace(palletQr))
+                throw new ArgumentException("Quét tem Pallet trước khi tải vị trí nhận.", nameof(palletQr));
+
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+                _uow.Begin();
+                try
+                {
+                    DataTable slots = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_ReceivingSlots",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                    if (!slots.Columns.Contains("LocationNo"))
+                        throw new InvalidOperationException("Danh sách Slot thiếu LocationNo; từ chối hiển thị để bảo đảm phân quyền.");
+                    foreach (DataRow row in slots.Rows)
+                    {
+                        string location = Convert.ToString(row["LocationNo"]);
+                        if (string.IsNullOrWhiteSpace(location))
+                            throw new UnauthorizedAccessException("Slot FG chưa có Location hợp lệ.");
+                        AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW",
+                            "WAREHOUSE", location.Trim(), _siteCode);
+                    }
+                    _uow.Commit();
+                    return slots;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
         /// <summary>
         /// Receive every not-yet-received carton HU belonging to one Pallet QR.
         /// All carton MOVE entries, receipt completion records and HU lifecycle transitions
         /// execute under one UnitOfWork transaction; one failure rolls back the whole Pallet.
         /// </summary>
-        public DataTable ReceivePallet(string palletQr, string actorCode, string idempotencyKey)
+        public DataTable ReceivePallet(string palletQr, int targetSlotId, string actorCode, string idempotencyKey)
         {
             if (string.IsNullOrWhiteSpace(palletQr))
                 throw new ArgumentException("QR Pallet là bắt buộc.", nameof(palletQr));
+            if (targetSlotId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(targetSlotId), "Phải chọn A0 hoặc Rack-Slot FG hợp lệ.");
             if (string.IsNullOrWhiteSpace(actorCode))
                 throw new ArgumentException("ActorCode là bắt buộc.", nameof(actorCode));
             if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 140)
@@ -95,6 +134,9 @@ namespace PCTP.Modules.MesPlanning
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
                         new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
                     DemandRowsWarehouseScope(cartons, "CONFIRM");
+                    string selectedLocation = GetLocationNo(targetSlotId);
+                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
+                        "WAREHOUSE", selectedLocation, _siteCode);
                     if (cartons.Rows.Count == 0)
                         throw new InvalidOperationException("Pallet chưa có tem HU nào được sinh.");
 
@@ -129,7 +171,8 @@ namespace PCTP.Modules.MesPlanning
                             new SqlParameter("@CartonQr", SqlDbType.NVarChar, 120) { Value = cartonQr },
                             new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
                             new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
-                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey });
+                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },
+                            new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId });
 
                         if (claim.Rows.Count == 0)
                             throw new InvalidOperationException("Không claim được HU " + Convert.ToString(carton["Mã HU"]) + ".");
@@ -146,11 +189,10 @@ namespace PCTP.Modules.MesPlanning
                             continue;
                         }
 
-                        int targetSlotId = Convert.ToInt32(claimRow[
+                        int postedTargetSlotId = Convert.ToInt32(claimRow[
                             claim.Columns.Contains("TargetSlotId") ? "TargetSlotId" : "DestinationSlotId"]);
-                        string destinationLocation = GetLocationNo(targetSlotId);
-                        AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
-                            "WAREHOUSE", destinationLocation, _siteCode);
+                        if (postedTargetSlotId != targetSlotId)
+                            throw new InvalidOperationException("Receipt idempotency không khớp Slot đích đã chọn.");
 
                         int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
                         string partNo = Convert.ToString(claimRow["PartNo"]);
