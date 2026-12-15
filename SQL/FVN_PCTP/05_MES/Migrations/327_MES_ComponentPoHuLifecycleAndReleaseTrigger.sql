@@ -231,7 +231,7 @@ BEGIN
                 WHEN EXISTS(SELECT 1 FROM #Edge e WHERE e.ToHandlingUnitId=h.HandlingUnitId AND e.EdgeType='HU_MERGE')
                      THEN N'HU ĐẦU RA GHÉP'
                 ELSE N'HU LIÊN QUAN' END AS HuRole,
-           r.RootQr AS SupplierOriginalQr,
+           r.RootQr AS SupplierOriginalQr,rootCount.RootCount AS SupplierOriginalQrCount,
            parent.QrPayload AS ParentQr,
            c.PartNo,c.InternalLotNo,
            qty.PackedQty,
@@ -251,6 +251,11 @@ BEGIN
                 WHERE o.HandlingUnitId=h.HandlingUnitId
                 ORDER BY CASE WHEN o.HandlingUnitId=h.HandlingUnitId AND o.RootQr=h.QrPayload THEN 0 ELSE 1 END,
                          o.ComponentLotId) r
+    OUTER APPLY
+    (
+        SELECT COUNT(*) AS RootCount FROM #HuOrigin o
+        WHERE o.HandlingUnitId=h.HandlingUnitId
+    ) rootCount
     OUTER APPLY
     (
         SELECT TOP(1) ph.QrPayload
@@ -404,6 +409,13 @@ BEGIN
         JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=hc.HandlingUnitId
     ) e
     ORDER BY e.EventAtUtc DESC,e.EventType,e.QrPayload;
+
+    /* Result set 3: many-to-many mapping for merge outputs with more than one supplier-label root. */
+    SELECT o.HandlingUnitId,hu.QrPayload AS CurrentQrPayload,
+           o.ComponentLotId,o.RootQr AS SupplierOriginalQr
+    FROM #HuOrigin o
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=o.HandlingUnitId
+    ORDER BY o.RootQr,o.HandlingUnitId,o.ComponentLotId;
 END;
 GO
 
