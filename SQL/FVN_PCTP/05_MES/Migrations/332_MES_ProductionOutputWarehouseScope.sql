@@ -16,6 +16,8 @@ IF OBJECT_ID(N'MES.FVN_ProductionOutputPalletVoucher',N'U') IS NULL
    OR OBJECT_ID(N'MES.FVN_ProductionOutputDistributionLine',N'U') IS NULL
    OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
     THROW 59202,N'Thiếu nền phân chia sản lượng, phiếu bàn giao hoặc ánh xạ Slot/Location.',1;
+IF COL_LENGTH(N'MES.FVN_ProductionOutputPalletVoucher',N'HandedOverAtUtc') IS NULL
+    THROW 59203,N'Cần chạy migration 254/319 để có trạng thái bàn giao trên phiếu.',1;
 GO
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_WarehouseWorklist',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_WarehouseWorklist AS BEGIN SET NOCOUNT ON; END;');
