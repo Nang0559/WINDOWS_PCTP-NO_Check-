@@ -831,7 +831,7 @@ namespace PCTP.Modules.MesPlanning.UI
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
             _cmdDistribution = NewCmd(null, bComplete, "LỊCH SỬ / BÀN GIAO / TẠO THÙNG", "images/print/print_16x16.png",
-                (s, e) => OpenLatestOutputDistribution(), Can("VIEW"), null,
+                (s, e) => OpenOutputDistributionHistory(), Can("VIEW"), null,
                 "Mở lịch sử các lần hoàn thành cuối của LOT; chọn một lần để xem/phân chia, xác nhận bàn giao và tạo thùng HU. Mỗi lần hoàn thành có phân chia và mã thùng riêng.");
             // Nút tắt thì tooltip khó thấy: ghi lý do ngay cạnh nút.
             _distributionBlocked.Margin = new Padding(6, 9, 0, 0);
