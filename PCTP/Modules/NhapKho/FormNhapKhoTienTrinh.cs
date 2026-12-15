@@ -11,6 +11,7 @@ using PCTP.Shared.Models;
 using PCTP.UserControls;
 
 using System;
+using System.Linq;
 
 using System.Drawing;
 
@@ -35,6 +36,7 @@ namespace PCTP.Modules.NhapKho
         private SimpleButton _btnAction;
         private SimpleButton _btnScanAction; // Nút mở màn hình quét nhập riêng biệt
         private SimpleButton _btnFgHandover; // Luồng nhận FG theo phiếu bàn giao và quyền Location
+        private bool _warehouseScopedMode;
 
         // ★ Danh sách chờ nhập: nạp 1 LẦN ở đây, truyền nguyên instance sang FormEnterItemSV.
         private readonly ReceivingWorklist _worklist;
@@ -51,6 +53,27 @@ namespace PCTP.Modules.NhapKho
 
             _dashboardService = dashboardService
        ?? throw new ArgumentNullException(nameof(dashboardService));
+
+            string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+            var session = PCTP.Security.UserSession.Current;
+            var warehouseScope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", siteCode);
+            bool hasSpecificWarehousePolicy = session.DataScopes.Any(s =>
+                (string.IsNullOrWhiteSpace(s.FunctionCode) ||
+                 string.Equals(s.FunctionCode, "WAREHOUSE.RECEIPT", StringComparison.OrdinalIgnoreCase)) &&
+                string.Equals(s.ScopeType, "WAREHOUSE", StringComparison.OrdinalIgnoreCase) &&
+                (!s.IsAllowed || (!string.IsNullOrWhiteSpace(s.ScopeValue) && s.ScopeValue != "*")) &&
+                (string.IsNullOrWhiteSpace(s.SiteCode) ||
+                 string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase)));
+            _warehouseScopedMode = !warehouseScope.Unrestricted || hasSpecificWarehousePolicy;
+
+            // Users with a warehouse allow-list/deny-list must never see the legacy Site-wide
+            // worklist or reconciliation grids. They use the routed FG queue, which is filtered
+            // by the same WAREHOUSE scope at service and SQL boundaries.
+            if (_warehouseScopedMode)
+            {
+                BuildWarehouseScopedUi();
+                return;
+            }
 
             // Service nhập TP dùng riêng để nạp worklist (cùng điều kiện lọc với badge/grid bước 1).
             var nhapTpService = NhapTpModuleFactory.Build().NhapTpService;
@@ -86,6 +109,52 @@ namespace PCTP.Modules.NhapKho
             {
                 _waitDepth--;
             }
+        }
+
+        private void BuildWarehouseScopedUi()
+        {
+            Text = "NHẬP KHO THÀNH PHẨM – THEO PHẠM VI KHO ĐƯỢC CẤP";
+            Size = new Size(900, 360);
+            MinimumSize = new Size(760, 300);
+            StartPosition = FormStartPosition.CenterParent;
+
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(24),
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
+
+            var message = new LabelControl
+            {
+                Dock = DockStyle.Fill,
+                Text = "Tài khoản này được giới hạn theo kho FG đã phân quyền. Danh sách LOT chờ nhập, số lượng và QR sẽ chỉ lấy từ các phiếu bàn giao có Location nằm trong phạm vi được cấp.",
+                Appearance = { TextOptions = { WordWrap = DevExpress.Utils.WordWrap.Wrap, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+            };
+            var open = new SimpleButton
+            {
+                Name = "receive_btnOpenScopedFgQueue",
+                Text = "MỞ DANH SÁCH PHIẾU FG CHỜ NHẬP",
+                Dock = DockStyle.Fill,
+                Height = 48
+            };
+            open.Appearance.Font = new Font("Tahoma", 11F, FontStyle.Bold);
+            open.Click += (s, e) => OpenFgHandoverReceiving();
+
+            var note = new LabelControl
+            {
+                Dock = DockStyle.Fill,
+                Text = "Không sử dụng luồng nhập kho cũ ở màn hình tổng hợp cho tài khoản bị giới hạn theo Location.",
+                Appearance = { ForeColor = Color.DarkSlateGray, TextOptions = { WordWrap = DevExpress.Utils.WordWrap.Wrap, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+            };
+            root.Controls.Add(message, 0, 0);
+            root.Controls.Add(open, 0, 1);
+            root.Controls.Add(note, 0, 2);
+            Controls.Add(root);
         }
 
         private void BuildUI()
@@ -335,8 +404,11 @@ namespace PCTP.Modules.NhapKho
                 using (var form = new PCTP.Modules.MesPlanning.UI.FormProductionOutputWarehouseReceiving(siteCode))
                     form.ShowDialog(this);
 
-                RefreshBadges();
-                RefreshDataByActiveStep(true);
+                if (!_warehouseScopedMode)
+                {
+                    RefreshBadges();
+                    RefreshDataByActiveStep(true);
+                }
             }
             catch (Exception ex)
             {
