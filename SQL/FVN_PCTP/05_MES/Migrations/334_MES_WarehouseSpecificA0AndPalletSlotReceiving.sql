@@ -162,7 +162,7 @@ JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
 
     DECLARE @VoucherId bigint,@LineId bigint,@CartonId bigint,@Site nvarchar(30),
             @Part nvarchar(100),@LotNo nvarchar(120),@MaterialLotId bigint,
-            @SourceSlotId int,@TargetSlotId int,@LineQty decimal(19,6),
+            @SourceSlotId int,@LineQty decimal(19,6),
             @LineReceived decimal(19,6),@CartonQty decimal(19,6),@CartonReceived decimal(19,6),
             @HuStatus varchar(16),@PalletQr nvarchar(120);
 
