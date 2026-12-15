@@ -471,15 +471,26 @@ namespace PCTP.Modules.KhoLinhKien
         }
 
         /// <summary>In bộ tem HU ORIGINAL 16 tem/A4 ngay sau khi phát hành PO để gửi nhà cung cấp.</summary>
-        public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo)
+        public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo, long? selectedComponentLotId = null)
         {
             if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
             var service = new ComponentPoLabelService(new ComponentPoLabelRepository());
             DataTable labels = service.GetLabels(purchaseOrderId, false);
+            if (selectedComponentLotId.HasValue)
+            {
+                DataTable selected = labels.Clone();
+                foreach (DataRow row in labels.Rows)
+                    if (Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture) == selectedComponentLotId.Value)
+                        selected.ImportRow(row);
+                labels = selected;
+            }
             if (labels.Rows.Count == 0)
-                return "PO " + poNo + ": không còn HU nào chưa in tem ORIGINAL.";
+                return selectedComponentLotId.HasValue
+                    ? "HU được chọn không còn tem ORIGINAL chưa in hoặc không thuộc PO này. Nếu tem đã in, dùng chức năng in lại và khai báo lý do."
+                    : "PO " + poNo + ": không còn HU nào chưa in tem ORIGINAL.";
 
-            string ask = "In " + labels.Rows.Count + " tem HU của PO " + poNo + " (" +
+            string ask = "In " + labels.Rows.Count + " tem HU" +
+                (selectedComponentLotId.HasValue ? " đang chọn" : " của PO " + poNo) + " (" +
                 ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A4, 16 tem/trang) để gửi nhà cung cấp?";
             if (XtraMessageBox.Show(owner, ask, "In tem HU gửi nhà cung cấp",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
