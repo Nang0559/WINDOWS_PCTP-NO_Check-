@@ -109,7 +109,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
-            var print = new SimpleButton { Text="IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", Width=360, Height=32 };
+            var print = new SimpleButton { Text="IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", Width=360, Height=32, Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
             print.Click += (s,e) =>
             {
                 try
@@ -121,7 +121,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 }
                 catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
             };
-            var reprint = new SimpleButton { Text="IN LẠI HU ĐANG CHỌN", Width=220, Height=32 };
+            var reprint = new SimpleButton { Text="IN LẠI HU ĐANG CHỌN", Width=220, Height=32, Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
             reprint.Click += (s,e) =>
             {
                 try { PrintSelectedPlannedHu(_packView); }
@@ -177,18 +177,38 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
-                _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=_lots; _splitGrid.DataSource=_lots; _stockGrid.DataSource=_lots; _historyGrid.DataSource=_events;
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=_lots; _stockGrid.DataSource=_lots; _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
                 Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số lần/LOT nhận|120" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
-                Format(_huView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130","LifecycleState|Vòng đời|130","PrintStatus|Trạng thái tem|110","PrintedAtUtc|In lúc (UTC)|140" });
+                Format(_huView,new[]{ "PlannedContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL cấp cho NCC|110","PlannedHuQr|QR HU gốc|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời|130","PlannedPrintStatus|Trạng thái tem|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedHuQr|QR HU nhận thực tế|300","HandlingUnitStatus|Trạng thái nhận|130" });
                 Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách|90","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
                 Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
                 Format(_stockView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng đã nhận|120","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
-                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. Số HU thực tế: "+CountHu(_lots)+".";
+                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. HU đã cấp theo PO: "+CountPlannedHu(_lots)+", HU đã nhận thực tế: "+CountHu(_lots)+".";
             }
             catch(Exception ex) { _summary.Text="Không tải được hồ sơ PO: "+ex.Message; }
+        }
+
+        private static DataTable UniqueLotRows(DataTable source)
+        {
+            DataTable result=source.Clone();
+            if(source==null || !source.Columns.Contains("ComponentLotId")) return result;
+            foreach(DataRow row in source.Rows.Cast<DataRow>()
+                .GroupBy(r=>Convert.ToInt64(r["ComponentLotId"]),StringComparer.Ordinal)
+                .Select(g=>g.First()))
+                result.ImportRow(row);
+            return result;
+        }
+
+        private static int CountPlannedHu(DataTable table)
+        {
+            if(table==null || !table.Columns.Contains("PlannedHuQr")) return 0;
+            return table.Rows.Cast<DataRow>()
+                .Where(r=>!r.IsNull("PlannedHuQr") && Convert.ToString(r["PlannedHuQr"]).Length>0)
+                .Select(r=>Convert.ToString(r["PlannedHuQr"]))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count();
         }
 
         private static int CountHu(DataTable table)
