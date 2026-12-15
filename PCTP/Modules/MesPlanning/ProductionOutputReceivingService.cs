@@ -54,7 +54,6 @@ namespace PCTP.Modules.MesPlanning
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
                 AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "CONFIRM");
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                 _uow.Begin();
                 try
                 {
