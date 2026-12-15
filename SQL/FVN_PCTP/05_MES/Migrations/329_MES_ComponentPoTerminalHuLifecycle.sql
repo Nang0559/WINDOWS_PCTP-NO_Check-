@@ -47,17 +47,39 @@ BEGIN
         JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
         JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
         LEFT JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
-        WHERE i.InventoryTransactionId IS NOT NULL
-          AND po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED')
-          AND
+        WHERE
           (
-              d.ComponentReceiptLineId IS NULL
-              OR ISNULL(d.InventoryTransactionId,0)<>ISNULL(i.InventoryTransactionId,0)
-              OR ISNULL(d.ComponentLotId,0)<>ISNULL(i.ComponentLotId,0)
-              OR ISNULL(d.ReceivedQty,-1)<>ISNULL(i.ReceivedQty,-1)
-              OR ISNULL(d.TargetSlotId,0)<>ISNULL(i.TargetSlotId,0)
-              OR ISNULL(d.QrPayload,N'')<>ISNULL(i.QrPayload,N'')
-              OR ISNULL(d.ReceivedHandlingUnitId,0)<>ISNULL(i.ReceivedHandlingUnitId,0)
+              po.Status IN('CLOSED','CANCELLED')
+              OR po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED','CLOSED','CANCELLED')
+              OR
+              (
+                  po.Status='RECEIVED'
+                  AND
+                  (
+                      d.ComponentReceiptLineId IS NULL
+                      OR ISNULL(d.InventoryTransactionId,0)<>ISNULL(i.InventoryTransactionId,0)
+                      OR ISNULL(d.ComponentLotId,0)<>ISNULL(i.ComponentLotId,0)
+                      OR ISNULL(d.ReceivedQty,-1)<>ISNULL(i.ReceivedQty,-1)
+                      OR ISNULL(d.TargetSlotId,0)<>ISNULL(i.TargetSlotId,0)
+                      OR ISNULL(d.QrPayload,N'')<>ISNULL(i.QrPayload,N'')
+                      OR ISNULL(d.ReceiptNo,N'')<>ISNULL(i.ReceiptNo,N'')
+                      OR ISNULL(d.ReceivedHandlingUnitId,0)<>0
+                         AND ISNULL(d.ReceivedHandlingUnitId,0)<>ISNULL(i.ReceivedHandlingUnitId,0)
+                      OR ISNULL(d.ReceivedLabelPrintId,0)<>0
+                         AND ISNULL(d.ReceivedLabelPrintId,0)<>ISNULL(i.ReceivedLabelPrintId,0)
+                      OR
+                      (
+                          i.ReceivedHandlingUnitId IS NOT NULL
+                          AND NOT EXISTS
+                          (
+                              SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                              WHERE a.ComponentReceiptLineId=i.ComponentReceiptLineId
+                                AND a.ReceivedHandlingUnitId=i.ReceivedHandlingUnitId
+                                AND ISNULL(a.LabelPrintId,0)=ISNULL(i.ReceivedLabelPrintId,0)
+                          )
+                      )
+                  )
+              )
           )
     )
         THROW 62910,N'PO chưa phát hành, đã đóng hoặc đã hủy; không được ghi nhận thêm receipt mới.',1;
