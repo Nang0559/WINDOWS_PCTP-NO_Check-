@@ -457,7 +457,7 @@ namespace PCTP
         private static readonly HashSet<string> AutoHiddenGroups =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "menuDonHangKhachHang", "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe",
+                "menuDonHangKhachHang", "menuLinhKien", "menuSanXuat", "menuThanhPham", "menuQuanTri", "menuIfsMap", "menuKiemKe", "menuNhapKhoQc",
                 "menuKho", "menuDieuChuyenNoiBo", "menuXuLyLot", "menuGiaoKhach", "menuGiaoCauHinh",
                 "NHAccordionControlElement", "E_Trahang", "accordionControlElement22", "accordionControlElement28"
             };
