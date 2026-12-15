@@ -470,6 +470,93 @@ namespace PCTP.Modules.KhoLinhKien
             }
         }
 
+        /// <summary>In bộ tem HU ORIGINAL 16 tem/A4 ngay sau khi phát hành PO để gửi nhà cung cấp.</summary>
+        public static string PrintSupplierSet(IWin32Window owner, long purchaseOrderId, string poNo)
+        {
+            if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
+            var service = new ComponentPoLabelService(new ComponentPoLabelRepository());
+            DataTable labels = service.GetLabels(purchaseOrderId, false);
+            if (labels.Rows.Count == 0)
+                return "PO " + poNo + ": không còn HU nào chưa in tem ORIGINAL.";
+
+            string ask = "In " + labels.Rows.Count + " tem HU của PO " + poNo + " (" +
+                ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A4, 16 tem/trang) để gửi nhà cung cấp?";
+            if (XtraMessageBox.Show(owner, ask, "In tem HU gửi nhà cung cấp",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
+
+            var wanted = labels.Rows.Cast<DataRow>()
+                .Select(r => Convert.ToInt64(r["ComponentLotId"], CultureInfo.InvariantCulture)).ToList();
+            ComponentLabelClaim claim = service.Reserve(purchaseOrderId, wanted);
+            if (claim.Ids.Count == 0)
+                return "Các HU đang được người khác in hoặc đã in xong. Hãy tải lại danh sách.";
+            labels = ComponentLabelClaimSql.Filter(labels, "ComponentLotId", claim.Ids);
+            var printIds = new List<long>();
+            bool keepClaim = false;
+            try
+            {
+                IList<string> overflow = ComponentPoLabelData.FindOverflow(
+                    ComponentPoLabelData.PrepareCarton(labels, DateTime.Now));
+                if (overflow.Count > 0)
+                {
+                    string warning = overflow.Count + " tem có nội dung dài, có thể bị co chữ/cắt:\r\n" +
+                        string.Join("\r\n", overflow.Take(8)) + (overflow.Count > 8 ? "\r\n..." : string.Empty) +
+                        "\r\n\r\nBạn vẫn muốn tiếp tục?";
+                    if (XtraMessageBox.Show(owner, warning, "Kiểm tra bố cục tem",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return null;
+                }
+
+                foreach (DataRow row in labels.Rows)
+                {
+                    string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                    long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
+                    HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                        qr, "ORIGINAL", null, null, null,
+                        ComponentLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode),
+                        1, "COMPONENT-PO-" + purchaseOrderId.ToString(CultureInfo.InvariantCulture) +
+                           "-LOT-" + lotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1)
+                        throw new InvalidOperationException("Không tạo được yêu cầu in ORIGINAL cho QR " + qr + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                if (!ComponentPoLabelSheet.Print(owner, labels, "Tem HU gửi NCC - PO " + poNo))
+                {
+                    CompleteRequests(printIds, "CANCELLED", null, null, null);
+                    return null;
+                }
+
+                bool confirmed = XtraMessageBox.Show(owner,
+                    "Máy in đã in đủ " + labels.Rows.Count + " tem HU và tất cả QR đọc được chưa?",
+                    "Xác nhận in tem gửi nhà cung cấp", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (!confirmed)
+                {
+                    CompleteRequests(printIds, "FAILED", null, Environment.MachineName,
+                        "Người vận hành xác nhận bản in chưa đủ hoặc QR không đọc được.");
+                    return "PO " + poNo + ": đã ghi nhận in chưa hoàn tất; các HU chưa được xác nhận PRINTED.";
+                }
+
+                CompleteRequests(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(),
+                    Environment.MachineName, null);
+                return "Đã in và ghi nhận " + labels.Rows.Count + " tem HU (" +
+                    ComponentPoLabelSheet.PageCount(labels.Rows.Count) + " trang A4) cho nhà cung cấp PO " + poNo + ".";
+            }
+            catch (Exception ex)
+            {
+                try { CompleteRequests(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { keepClaim = true; }
+                throw new InvalidOperationException("Không hoàn tất in bộ tem HU PO " + poNo + ": " + ex.Message, ex);
+            }
+            finally
+            {
+                if (!keepClaim)
+                {
+                    try { service.Release(purchaseOrderId, claim.Token); }
+                    catch { /* claim tự hết hạn nếu không thể giải phóng */ }
+                }
+            }
+        }
+
         private static long? LatestSuccessfulPrintId(string qrPayload)
         {
             DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
