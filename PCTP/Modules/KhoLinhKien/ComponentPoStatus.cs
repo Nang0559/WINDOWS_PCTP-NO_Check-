@@ -137,13 +137,25 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode,
-       c.IssuedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
+       c.IssuedQty,c.IssuedQty AS PlannedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
+       planned.ContainerCode AS PlannedContainerCode,planned.QrPayload AS PlannedHuQr,
+       planned.HandlingUnitStatus AS PlannedHuStatus,plannedLife.LifecycleState AS PlannedLifecycleState,
+       plannedPrint.PrintStatus AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
        life.LifecycleState,COALESCE(lp.PrintStatus,CASE WHEN lh.LabelHistoryId IS NOT NULL THEN 'LEGACY_PRINTED' END) AS PrintStatus,lp.PrintedAtUtc
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
+LEFT JOIN MES.FVN_HandlingUnit planned ON planned.QrPayload=c.QrPayload
+LEFT JOIN MES.FVN_HandlingUnitLifecycle plannedLife ON plannedLife.HandlingUnitId=planned.HandlingUnitId
+OUTER APPLY
+(
+    SELECT TOP (1) p.PrintStatus,p.PrintedAtUtc
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    WHERE p.HandlingUnitId=planned.HandlingUnitId
+    ORDER BY p.LabelPrintId DESC
+) plannedPrint
 LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
 LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
 LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
