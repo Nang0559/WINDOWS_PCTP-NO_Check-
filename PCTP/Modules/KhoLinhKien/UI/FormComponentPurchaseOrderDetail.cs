@@ -13,6 +13,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
+using PCTP.Modules.KhoLinhKien;
 using PCTP.Modules.MesPlanning;
 using PCTP.Modules.MesPlanning.UI;
 using PCTP.Infrastructure.Security;
