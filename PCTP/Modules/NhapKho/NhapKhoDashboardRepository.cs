@@ -258,7 +258,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             string sql = @"
 WITH Ledger AS
 (
-    SELECT b.LocationNo,
+    SELECT b.LocationNo,b.SlotId,
            CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END AS LotKey,
            MAX(ml.LotNo) AS LotNo,
            b.PartNo AS ItemCode,
@@ -269,12 +269,12 @@ WITH Ledger AS
       ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
     WHERE b.SiteCode=@site AND ml.LotType='FG'
       AND NULLIF(LTRIM(RTRIM(b.LocationNo)),N'') IS NOT NULL
-    GROUP BY b.LocationNo,b.PartNo,
+    GROUP BY b.LocationNo,b.SlotId,b.PartNo,
              CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END
 ),
 SlotBalance AS
 (
-    SELECT sm.LocationNo,
+    SELECT sm.LocationNo,sl.SlotId,
            CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END AS LotKey,
            MAX(sl.LotNo) AS LotNo,
            sl.ItemCode AS ItemCode,
@@ -290,30 +290,37 @@ SlotBalance AS
       AND ar.IsActive=1 AND ar.AreaCode='FG'
     WHERE sl.SiteCode=@site AND sl.PhieuStatus=0 AND w.AreaCode='FG'
       AND sm.LocationNo IS NOT NULL
-    GROUP BY sm.LocationNo,sl.ItemCode,
+    GROUP BY sm.LocationNo,sl.SlotId,sl.ItemCode,
              CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END
 ),
 LotKeys AS
 (
-    SELECT LocationNo,ItemCode,LotKey FROM Ledger
+    SELECT LocationNo,SlotId,ItemCode,LotKey FROM Ledger
     UNION
-    SELECT LocationNo,ItemCode,LotKey FROM SlotBalance
+    SELECT LocationNo,SlotId,ItemCode,LotKey FROM SlotBalance
 )
 SELECT k.LocationNo,
-       COALESCE(l.LotNo,s.LotNo) AS LOT,
-       COALESCE(l.ItemCode,s.ItemCode) AS PART,
+       k.SlotId,
+       w.Name AS WarehouseName,
+       r.RackName,
+       s.SlotNumber,
+       COALESCE(l.LotNo,sb.LotNo) AS LOT,
+       COALESCE(l.ItemCode,sb.ItemCode) AS PART,
        ISNULL(l.LedgerQty,0) AS SL_LEDGER,
-       ISNULL(s.A0Qty,0) AS SL_A0,
-       ISNULL(s.SlotQty,0) AS SL_SLOT,
+       ISNULL(sb.A0Qty,0) AS SL_A0,
+       ISNULL(sb.SlotQty,0) AS SL_SLOT,
        ISNULL(l.ReservedQty,0) AS SL_DA_GIU,
        ISNULL(l.LedgerQty,0) -
-         (ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)) AS ChenhLech
+         (ISNULL(sb.A0Qty,0)+ISNULL(sb.SlotQty,0)+ISNULL(l.ReservedQty,0)) AS ChenhLech
 FROM LotKeys k
-LEFT JOIN Ledger l ON l.LocationNo=k.LocationNo AND l.ItemCode=k.ItemCode AND l.LotKey=k.LotKey
-LEFT JOIN SlotBalance s ON s.LocationNo=k.LocationNo AND s.ItemCode=k.ItemCode AND s.LotKey=k.LotKey
+LEFT JOIN Ledger l ON l.LocationNo=k.LocationNo AND l.SlotId=k.SlotId AND l.ItemCode=k.ItemCode AND l.LotKey=k.LotKey
+LEFT JOIN SlotBalance sb ON sb.LocationNo=k.LocationNo AND sb.SlotId=k.SlotId AND sb.ItemCode=k.ItemCode AND sb.LotKey=k.LotKey
+LEFT JOIN dbo.FVN_Slot s ON s.SiteCode=@site AND s.SlotId=k.SlotId
+LEFT JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
 WHERE ISNULL(l.LedgerQty,0) <>
-      ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)" + locationFilter + @"
-ORDER BY k.LocationNo,COALESCE(l.LotNo,s.LotNo);";
+      ISNULL(sb.A0Qty,0)+ISNULL(sb.SlotQty,0)+ISNULL(l.ReservedQty,0)" + locationFilter + @"
+ORDER BY k.LocationNo,k.SlotId,COALESCE(l.LotNo,sb.LotNo);";
             DataTable rows = LoadData(sql, parameters.ToArray());
             return FilterRowsByWarehouseScope(rows, session);
         }
