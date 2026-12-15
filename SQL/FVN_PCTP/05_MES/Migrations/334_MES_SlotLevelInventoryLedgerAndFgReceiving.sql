@@ -125,6 +125,30 @@ BEGIN
   THROW 59412,N'Không tìm thấy điểm gọi MES posting trong adapter PCTP.',1;
  SET @AdapterDef=REPLACE(@AdapterDef,N'@ReferenceLineNo=@ReferenceLineNo;',
    N'@ReferenceLineNo=@ReferenceLineNo, @FromSlotId=@FromSlotId, @ToSlotId=@ToSlotId;');
+ SET @AdapterDef=REPLACE(@AdapterDef,
+   N'IF @FromLocationNo IS NULL
+                THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1;',
+   N'IF @FromLocationNo IS NULL
+                THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1;
+            IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+                JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+                JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
+                WHERE s.SiteCode=@SiteCode AND s.SlotId=@FromSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1
+                  AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@FromLocationNo)
+                THROW 52516, ''Source Slot or its warehouse is inactive.'', 1;');
+ SET @AdapterDef=REPLACE(@AdapterDef,
+   N'IF @ToLocationNo IS NULL
+                THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1;',
+   N'IF @ToLocationNo IS NULL
+                THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1;
+            IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
+                JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
+                JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
+                WHERE s.SiteCode=@SiteCode AND s.SlotId=@ToSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1
+                  AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@ToLocationNo)
+                THROW 52517, ''Destination Slot or its warehouse is inactive.'', 1;');
+ IF CHARINDEX(N'52516',@AdapterDef)=0 OR CHARINDEX(N'52517',@AdapterDef)=0
+  THROW 59429,N'Không thể gắn kiểm tra trạng thái Slot/Rack/Kho vào adapter.',1;
  SET @AdapterDef=STUFF(@AdapterDef,CHARINDEX(N'CREATE PROCEDURE',@AdapterDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @AdapterDef;
 END;
