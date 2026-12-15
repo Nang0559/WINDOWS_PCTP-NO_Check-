@@ -421,9 +421,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Col("LotNo", "Số lô", 160, 9);
                 Col("TemNo", "Tem", 50, 10, "#,##0");
                 Col("ArrivalDateUtc", "Ngày về", 95, 11, "dd/MM/yyyy");
-                GridColumn issued = Col("IssuedQty", "SL theo tem", 85, 12, "#,##0.###");
-                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 13, "#,##0.###");
-                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 14, "#,##0.###");
+                GridColumn issued = Col("IssuedQty", "SL theo LOT", 85, 13, "#,##0.###");
+                GridColumn received = Col("ReceivedQty", "SL thực tế", 85, 14, "#,##0.###");
+                GridColumn diff = Col("DiffQty", "Chênh lệch", 85, 15, "#,##0.###");
                 Sum(issued); Sum(received); Sum(diff);
 
                 // Cột tiến độ nhận (unbound, tính bằng expression nên không cần code cập nhật).
@@ -437,9 +437,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bar.DisplayFormat.FormatString = "{0:0}%";
                 _grid.RepositoryItems.Add(bar);
                 pct.ColumnEdit = bar;
-                pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 15;
-                GridColumn pack = Col("PackQty", "SL / thùng theo quy cách", 110, 12, "#,##0.###");
-                pack.ToolTip = "Số lượng mặc định của một thùng theo quy cách Site + Nhà cung cấp + PartNo.";
+                pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 16;
+                Col("PackQty", "SL / thùng theo quy cách", 110, 12, "#,##0.###");
 
                 _view.FocusedRowChanged += (s, e) => SuggestPackQty();
                 ApplyFormatRules();
