@@ -334,6 +334,105 @@ JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND
 WHERE b.SlotId=0 AND b.OnHandQty<>0;
 GO
 
+/* 10. Controlled opening-balance allocation after a physical Slot count.
+   This moves quantity from the legacy/unassigned SlotId=0 bucket to one verified physical Slot
+   without changing the IFS Location total. It is intentionally not an automatic backfill. */
+IF OBJECT_ID(N'MES.usp_FVN_InventorySlot_AllocateUnassigned',N'P') IS NULL
+ EXEC(N'CREATE PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned
+ @SiteCode nvarchar(30),
+ @PartNo nvarchar(100),
+ @MaterialLotId bigint,
+ @LocationNo nvarchar(100),
+ @StockState varchar(16),
+ @SlotId int,
+ @Quantity decimal(19,6),
+ @IdempotencyKey nvarchar(180),
+ @ActorCode nvarchar(100)
+AS
+BEGIN
+ SET NOCOUNT ON; SET XACT_ABORT ON;
+ IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'') IS NULL OR NULLIF(LTRIM(RTRIM(@PartNo)),N'') IS NULL
+    OR @MaterialLotId<=0 OR NULLIF(LTRIM(RTRIM(@LocationNo)),N'') IS NULL
+    OR @SlotId<=0 OR @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'') IS NULL
+    OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
+    OR @StockState NOT IN('AVAILABLE','QUARANTINE','WIP','FG','BLOCKED')
+  THROW 59430,N'Thiếu thông tin hoặc trạng thái tồn không hợp lệ khi phân bổ Slot.',1;
+
+ DECLARE @ExistingTxn bigint,@UomCode nvarchar(30);
+ BEGIN TRY
+  BEGIN TRANSACTION;
+  SELECT @ExistingTxn=InventoryTransactionId
+  FROM MES.FVN_InventoryTransaction WITH(UPDLOCK,HOLDLOCK)
+  WHERE IdempotencyKey=@IdempotencyKey;
+  IF @ExistingTxn IS NOT NULL
+  BEGIN
+   IF NOT EXISTS(SELECT 1 FROM MES.FVN_InventoryTransaction
+     WHERE InventoryTransactionId=@ExistingTxn AND SiteCode=@SiteCode AND PartNo=@PartNo
+       AND MaterialLotId=@MaterialLotId AND MovementType='MOVE' AND Quantity=@Quantity
+       AND FromLocationNo=@LocationNo AND ToLocationNo=@LocationNo
+       AND FromSlotId=0 AND ToSlotId=@SlotId
+       AND FromStockState=@StockState AND ToStockState=@StockState
+       AND ReferenceType='SLOT_ALLOCATE')
+    THROW 59431,N'IdempotencyKey đã được dùng cho một lần phân bổ Slot khác.',1;
+   COMMIT TRANSACTION;
+   SELECT @ExistingTxn AS InventoryTransactionId;
+   RETURN;
+  END;
+
+  IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot
+      WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId)
+    THROW 59432,N'MaterialLotId không thuộc Site/PartNo.',1;
+  IF NOT EXISTS
+  (
+   SELECT 1 FROM dbo.FVN_Slot s
+   JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
+   JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1
+   JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
+      AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@LocationNo
+   WHERE s.SiteCode=@SiteCode AND s.SlotId=@SlotId AND s.IsActive=1
+  )
+    THROW 59433,N'Slot không hoạt động hoặc không thuộc Location đã chọn.',1;
+
+  SELECT @UomCode=UnitMeas FROM IFS.FVN_InventoryPart
+  WHERE SiteCode=@SiteCode AND PartNo=@PartNo;
+  IF @UomCode IS NULL THROW 59434,N'Không tìm thấy UOM của PartNo trong IFS.',1;
+
+  UPDATE MES.FVN_InventoryBalance WITH(UPDLOCK,HOLDLOCK)
+     SET OnHandQty=OnHandQty-@Quantity,UpdatedAtUtc=SYSUTCDATETIME()
+   WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId
+     AND LocationNo=@LocationNo AND StockState=@StockState AND SlotId=0
+     AND OnHandQty-ReservedQty>=@Quantity;
+  IF @@ROWCOUNT<>1 THROW 59435,N'Tồn chưa phân bổ không đủ số lượng khả dụng để chuyển vào Slot.',1;
+
+  UPDATE MES.FVN_InventoryBalance WITH(UPDLOCK,HOLDLOCK)
+     SET OnHandQty=OnHandQty+@Quantity,UpdatedAtUtc=SYSUTCDATETIME()
+   WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId
+     AND LocationNo=@LocationNo AND StockState=@StockState AND SlotId=@SlotId;
+  IF @@ROWCOUNT=0
+   INSERT MES.FVN_InventoryBalance(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId,OnHandQty,ReservedQty)
+   VALUES(@SiteCode,@PartNo,@MaterialLotId,@LocationNo,@StockState,@SlotId,@Quantity,0);
+
+  INSERT MES.FVN_InventoryTransaction
+   (SiteCode,PartNo,MaterialLotId,MovementType,Quantity,UomCode,FromLocationNo,ToLocationNo,
+    FromStockState,ToStockState,FromSlotId,ToSlotId,ReferenceType,ReferenceNo,IdempotencyKey,
+    TransactionAtUtc,ActorCode)
+  VALUES
+   (@SiteCode,@PartNo,@MaterialLotId,'MOVE',@Quantity,@UomCode,@LocationNo,@LocationNo,
+    @StockState,@StockState,0,@SlotId,'SLOT_ALLOCATE',@IdempotencyKey,@IdempotencyKey,
+    SYSUTCDATETIME(),@ActorCode);
+  SET @ExistingTxn=SCOPE_IDENTITY();
+  COMMIT TRANSACTION;
+  SELECT @ExistingTxn AS InventoryTransactionId;
+ END TRY
+ BEGIN CATCH
+  IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  THROW;
+ END CATCH
+END;
+GO
+
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
 VALUES('334',N'Slot-level MES inventory ledger and per-warehouse A0/Rack-Slot Pallet receiving');
 GO
