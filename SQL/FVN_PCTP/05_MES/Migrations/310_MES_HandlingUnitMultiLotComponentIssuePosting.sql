@@ -305,7 +305,7 @@ BEGIN
                 ELSE N''ML:''+CONVERT(nvarchar(64),HASHBYTES(''SHA2_256'',
                     CONVERT(varbinary(8000),N''COMPONENT_ISSUE|''+@IdempotencyKey+N''|''+CONVERT(nvarchar(20),@LotId))),2) END;
             INSERT MES.FVN_HandlingUnitMultiLotPostingLine
-                (MultiLotPostId,LineNo,MaterialLotId,AllocatedQty,ChildIdempotencyKey)
+                (MultiLotPostId,[LineNo],MaterialLotId,AllocatedQty,ChildIdempotencyKey)
             VALUES(@PostId,@LineNo,@LotId,@Take,@ChildKey);
             SET @Remaining=@Remaining-@Take;
           END;
@@ -319,7 +319,7 @@ BEGIN
       DECLARE child_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT MaterialLotId,AllocatedQty,ChildIdempotencyKey
         FROM MES.FVN_HandlingUnitMultiLotPostingLine
-        WHERE MultiLotPostId=@PostId ORDER BY LineNo;
+        WHERE MultiLotPostId=@PostId ORDER BY [LineNo];
       OPEN child_cursor;
       FETCH NEXT FROM child_cursor INTO @LotId,@Take,@ChildKey;
       WHILE @@FETCH_STATUS=0
@@ -335,15 +335,15 @@ BEGIN
 
       DECLARE @Result TABLE
       (
-        LineNo int NOT NULL,
+        [LineNo] int NOT NULL,
         ComponentIssueLineId bigint NOT NULL,
         InventoryTransactionId bigint NOT NULL,
         IssuedQty decimal(19,6) NOT NULL,
         HandlingUnitId bigint NOT NULL,
         MaterialLotId bigint NOT NULL
       );
-      INSERT @Result(LineNo,ComponentIssueLineId,InventoryTransactionId,IssuedQty,HandlingUnitId,MaterialLotId)
-      SELECT l.LineNo,e.ComponentIssueLineId,e.InventoryTransactionId,e.Quantity,e.HandlingUnitId,e.MaterialLotId
+      INSERT @Result([LineNo],ComponentIssueLineId,InventoryTransactionId,IssuedQty,HandlingUnitId,MaterialLotId)
+      SELECT l.[LineNo],e.ComponentIssueLineId,e.InventoryTransactionId,e.Quantity,e.HandlingUnitId,e.MaterialLotId
       FROM MES.FVN_HandlingUnitMultiLotPostingLine l
       JOIN MES.FVN_HandlingUnitMaterialEvent e ON e.IdempotencyKey=l.ChildIdempotencyKey
         AND e.HandlingUnitId=@HuId AND e.EventType=''ISSUE_TO_WIP''
@@ -355,7 +355,7 @@ BEGIN
 
       COMMIT;
       SELECT ComponentIssueLineId,InventoryTransactionId,IssuedQty,HandlingUnitId,MaterialLotId
-      FROM @Result ORDER BY LineNo;
+      FROM @Result ORDER BY [LineNo];
     END TRY
     BEGIN CATCH
       IF XACT_STATE()<>0 ROLLBACK;

@@ -45,3 +45,18 @@ Chưa hoàn tất: WP2b nâng 5 thủ tục còn lại ngoài Component Issue; W
 - Tra cứu thùng (`usp_FVN_FgHU_Get`) và dữ liệu tem (`usp_FVN_FgHU_LabelData`) trả MỘT dòng cho thùng nhiều LOT: SL là tổng, chuỗi `LOT-SL,...` theo FIFO, kèm `LotCount`, `LotChain`.
 - Ghép LOT thủ công từ chối quét lại thùng đã là thùng nhiều LOT. Màn Tách LOT chỉ cho IN LẠI TEM thùng nhiều LOT; tách theo từng LOT dùng `HandlingUnitOperationService.DraftSplitByLot` nhưng chưa có màn hình.
 - Chưa nâng cho thùng nhiều LOT (vẫn REVIEW trong `FVN_HandlingUnitMultiLotReader`): `usp_FVN_Delivery_Confirm`, `usp_FVN_ProductionOutput_ReceiptClaim`, `vw_FVN_ProductionOutputPackagePrint`, `vw_FVN_ProductionOutputReceiptStatus`, `vw_FVN_HandlingUnitLabel`, `usp_FVN_FgCombine_Pick`, `usp_FVN_FgCombine_Targets`. Phải xong trước khi giao thùng ghép (WP5).
+
+## Cập nhật migration 316: sổ reader và thứ tự chạy
+
+- 316 đăng ký thêm 6 thủ tục thành phẩm vào sổ reader (phạm vi FG, REVIEW): `usp_FVN_FgHU_Get`, `usp_FVN_FgHU_LabelData`, `usp_FVN_FgCombine_Pick`, `usp_FVN_FgCombine_Targets`, `usp_FVN_Delivery_ScanAndAllocate`, `usp_FVN_Delivery_ScanMultiLotHandlingUnit`. Trước 316 cổng `ALLOW_FG` không chặn vì chúng.
+- `usp_FVN_HandlingUnitOperation_Post` hạ từ READY về REVIEW (bằng chứng cũ chỉ là đọc code 302). Chấm lại READY chỉ sau kiểm thử tích hợp trên DB: ghi sổ SPLIT/MERGE nhiều LOT, gọi lại cùng khóa, hai người cùng ghi sổ.
+- Ba reader nhập kho sản xuất (`vw_FVN_ProductionOutputPackagePrint`, `vw_FVN_ProductionOutputReceiptStatus`, `usp_FVN_ProductionOutput_ReceiptClaim`) và `usp_FVN_HandlingUnit_Phase1Activate` chuyển NOT_USED có chứng cứ cấu trúc: hai trigger của 316 không cho thùng sản xuất (`FVN_ProductionOutputCarton`) có nhiều LOT.
+- Còn REVIEW phạm vi FG sau 316 (14 dòng, cần Evidence bằng kiểm thử): `usp_FVN_HandlingUnitOperation_Post`, `usp_FVN_HandlingUnit_Transition`, `vw_FVN_HandlingUnitInventoryReconciliation`, `vw_FVN_HandlingUnitLegacyEvidence`, `vw_FVN_HandlingUnitLabel`, `vw_FVN_FgCartonBalance`, `usp_FVN_Delivery_Confirm`, `FormHandlingUnitPacking (C#)` và 6 thủ tục vừa đăng ký. Xem `Diagnostics/316_GATE_STATUS_READONLY.sql`.
+
+### Thứ tự theo môi trường (đề xuất, chờ chốt)
+- **DB dev (bản sao, được bỏ dữ liệu):** kích hoạt Giai đoạn 1 sớm để thử luồng giao hàng mới (Phase 1 ACTIVE đồng thời đặt `LEGACY_HU_TRANSFORM_MODE` = BLOCK, đường ghép kiểu cũ tắt). Dọn dữ liệu cho `Phase1Activate` bằng `vw_FVN_HandlingUnitPhase1Readiness` và `usp_FVN_HandlingUnit_ReclassifyLegacy`.
+- **DB thật:** giữ thứ tự ở mục "Thứ tự cutover" phía trên: chỉ kích hoạt sau khi WP5/WP6/WP7 đạt trên bản sao.
+
+### Áp dụng migration
+Chạy trên bản sao DB, mỗi lần một migration, dừng ở lỗi đầu tiên: `SQL/FVN_PCTP/05_MES/Migrations/Tools/Apply-MesMigrations.ps1 -Server <srv> -Database <db> -From 309 -To 316 -ConfirmBackup`. Chưa có migration nào trong 309-316 được chạy trên SQL Server trước khi có kết quả từ bước này.
+

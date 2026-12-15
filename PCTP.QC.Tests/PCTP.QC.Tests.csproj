@@ -73,6 +73,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/314_ROLLBACK.sql" Link="314_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/313_PRECHECK_READONLY.sql" Link="313_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/313_ROLLBACK.sql" Link="313_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/316_MES_MultiLotReaderRegistryCompletion.sql" Link="316_MES_MultiLotReaderRegistryCompletion.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/316_ROLLBACK.sql" Link="316_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/312_ROLLBACK.sql" Link="312_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuPlan.cs" Link="Sut/FgDeliveryHuPlan.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/FgDeliveryHuMergeService.cs" Link="FgDeliveryHuMergeService.source.cs" CopyToOutputDirectory="PreserveNewest" />

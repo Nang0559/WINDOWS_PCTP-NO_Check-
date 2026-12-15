@@ -641,15 +641,15 @@ BEGIN
         IF @Site IS NULL THROW 60021,N'Không tìm thấy chứng từ HU.',1;
         IF @Status<>'DRAFT' THROW 60022,N'Chỉ được thêm dòng khi chứng từ còn DRAFT.',1;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
-                  WHERE OperationId=@OperationId AND LineNo=@LineNo)
+                  WHERE OperationId=@OperationId AND [LineNo]=@LineNo)
         BEGIN
             IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine
-                          WHERE OperationId=@OperationId AND LineNo=@LineNo AND LineRole=@LineRole
+                          WHERE OperationId=@OperationId AND [LineNo]=@LineNo AND LineRole=@LineRole
                             AND HandlingUnitId=@HandlingUnitId AND MaterialLotId=@MaterialLotId
                             AND PartNo=@PartNo AND Quantity=@Quantity)
                 THROW 60023,N'LineNo đã được dùng cho dữ liệu khác.',1;
             COMMIT;
-            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+            SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
             RETURN;
         END;
         SELECT @HuSite=h.SiteCode,@HuStatus=h.HandlingUnitStatus,@HuPart=c.PartNo,
@@ -668,10 +668,10 @@ BEGIN
         IF @LineRole='OUTPUT' AND ISNULL(@Life,'')<>'CREATED'
             THROW 60027,N'HU đầu ra phải là HU mới ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
-            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+            (OperationId,[LineNo],LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
         VALUES(@OperationId,@LineNo,@LineRole,@HandlingUnitId,@MaterialLotId,@PartNo,@Quantity,@ActorCode);
         COMMIT;
-        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo;
+        SELECT * FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo;
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK;
@@ -741,7 +741,7 @@ BEGIN
         SELECT @HandlingUnitId=l.HandlingUnitId,@QrPayload=h.QrPayload
         FROM MES.FVN_HandlingUnitOperationLine l
         JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=l.HandlingUnitId
-        WHERE l.OperationId=@OperationId AND l.LineNo=@LineNo AND l.LineRole='OUTPUT'
+        WHERE l.OperationId=@OperationId AND l.[LineNo]=@LineNo AND l.LineRole='OUTPUT'
           AND l.MaterialLotId=@MaterialLotId AND l.PartNo=@Part AND l.Quantity=@Quantity;
         IF @HandlingUnitId IS NOT NULL
         BEGIN
@@ -749,7 +749,7 @@ BEGIN
             SELECT @HandlingUnitId AS HandlingUnitId,@QrPayload AS QrPayload;
             RETURN;
         END;
-        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND LineNo=@LineNo)
+        IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitOperationLine WHERE OperationId=@OperationId AND [LineNo]=@LineNo)
             THROW 60035,N'LineNo đã tồn tại nhưng không khớp HU đầu ra yêu cầu.',1;
         SET @Uid=NEWID();
         SET @ContainerCode=N'HU-'+REPLACE(CONVERT(nvarchar(36),@Uid),N'-',N'');
@@ -766,7 +766,7 @@ BEGIN
         IF ISNULL(@Life,'')<>'CREATED'
             THROW 60036,N'HU mới phải được trigger baseline ghi nhận ở lifecycle CREATED.',1;
         INSERT MES.FVN_HandlingUnitOperationLine
-            (OperationId,LineNo,LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
+            (OperationId,[LineNo],LineRole,HandlingUnitId,MaterialLotId,PartNo,Quantity,AddedBy)
         VALUES(@OperationId,@LineNo,'OUTPUT',@HandlingUnitId,@MaterialLotId,@Part,@Quantity,@ActorCode);
         SET @PrintKey=N'M300-HU-ORIGINAL-'+CONVERT(nvarchar(20),@OperationId)+N'-'+CONVERT(nvarchar(12),@LineNo);
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
