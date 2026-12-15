@@ -830,9 +830,9 @@ namespace PCTP.Modules.MesPlanning.UI
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
-            _cmdDistribution = NewCmd(null, bComplete, "IN TEM THÙNG / PALET && BÀN GIAO KHO", "images/print/print_16x16.png",
+            _cmdDistribution = NewCmd(null, bComplete, "PHÂN CHIA / BÀN GIAO / TẠO THÙNG", "images/print/print_16x16.png",
                 (s, e) => OpenLatestOutputDistribution(), Can("VIEW"), null,
-                "In tem thùng / palet theo SL OK của lần hoàn thành công đoạn cuối, chọn khách / kho nhận và bàn giao kho. Mở lại để in lại mà không sinh trùng.");
+                "Lưu phân chia sản lượng OK; xác nhận bàn giao thực tế cho kho trước khi hệ thống tạo thùng HU và in tem. Mở lại để tiếp tục hoặc in lại mà không sinh trùng.");
             // Nút tắt thì tooltip khó thấy: ghi lý do ngay cạnh nút.
             _distributionBlocked.Margin = new Padding(6, 9, 0, 0);
             _distributionBlocked.Appearance.ForeColor = Color.Firebrick;
