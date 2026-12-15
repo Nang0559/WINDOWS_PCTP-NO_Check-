@@ -71,14 +71,49 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
+        /// Active A0 and Rack-Slot candidates inside the exact FG warehouse assigned at production handover.
+        /// A different warehouse can never be selected during receipt.
+        /// </summary>
+        public DataTable GetPalletReceivingSlots(string palletQr)
+        {
+            if (string.IsNullOrWhiteSpace(palletQr))
+                throw new ArgumentException("Quét tem Pallet trước khi tải vị trí nhận.", nameof(palletQr));
+
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+                _uow.Begin();
+                try
+                {
+                    DataTable slots = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_ReceivingSlots",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                    DemandRowsWarehouseScope(slots, "VIEW");
+                    if (!slots.Columns.Contains("IsA0") || !slots.Columns.Contains("SlotId"))
+                        throw new InvalidOperationException("Danh sách vị trí nhận thiếu SlotId/IsA0; từ chối hiển thị.");
+                    _uow.Commit();
+                    return slots;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
         /// Receive every not-yet-received carton HU belonging to one Pallet QR.
         /// All carton MOVE entries, receipt completion records and HU lifecycle transitions
         /// execute under one UnitOfWork transaction; one failure rolls back the whole Pallet.
         /// </summary>
-        public DataTable ReceivePallet(string palletQr, string actorCode, string idempotencyKey)
+        public DataTable ReceivePallet(string palletQr, int targetSlotId, string actorCode, string idempotencyKey)
         {
             if (string.IsNullOrWhiteSpace(palletQr))
                 throw new ArgumentException("QR Pallet là bắt buộc.", nameof(palletQr));
+            if (targetSlotId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(targetSlotId), "Phải chọn A0 hoặc Rack-Slot FG.");
             if (string.IsNullOrWhiteSpace(actorCode))
                 throw new ArgumentException("ActorCode là bắt buộc.", nameof(actorCode));
             if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 140)
@@ -129,7 +164,8 @@ namespace PCTP.Modules.MesPlanning
                             new SqlParameter("@CartonQr", SqlDbType.NVarChar, 120) { Value = cartonQr },
                             new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
                             new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
-                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey });
+                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey },
+                            new SqlParameter("@TargetSlotId", SqlDbType.Int) { Value = targetSlotId });
 
                         if (claim.Rows.Count == 0)
                             throw new InvalidOperationException("Không claim được HU " + Convert.ToString(carton["Mã HU"]) + ".");
@@ -146,9 +182,11 @@ namespace PCTP.Modules.MesPlanning
                             continue;
                         }
 
-                        int targetSlotId = Convert.ToInt32(claimRow[
-                            claim.Columns.Contains("TargetSlotId") ? "TargetSlotId" : "DestinationSlotId"]);
-                        string destinationLocation = GetLocationNo(targetSlotId);
+                        int postedTargetSlotId = Convert.ToInt32(claimRow["TargetSlotId"]);
+                        if (postedTargetSlotId != targetSlotId)
+                            throw new InvalidOperationException("Receipt idempotency không khớp Rack-Slot đã chọn.");
+                        int destinationSlotId = postedTargetSlotId;
+                        string destinationLocation = GetLocationNo(destinationSlotId);
                         AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
                             "WAREHOUSE", destinationLocation, _siteCode);
 
@@ -172,7 +210,7 @@ namespace PCTP.Modules.MesPlanning
                             Quantity = remaining,
                             FromSlotId = sourceSlotId,
                             FromStockState = "WIP",
-                            ToSlotId = targetSlotId,
+                            ToSlotId = destinationSlotId,
                             ToStockState = "AVAILABLE",
                             ReferenceType = "PROD_OUT_RECEIPT",
                             ReferenceNo = receiptId.ToString(),
@@ -180,6 +218,15 @@ namespace PCTP.Modules.MesPlanning
                             ActorCode = actorCode.Trim(),
                             OccurredAtUtc = DateTime.UtcNow
                         });
+
+                        _db.ExecuteStoredProcedureNonQuery(_uow.Connection, _uow.Transaction,
+                            "MES.usp_FVN_CustomerOrderPart_MoveSlotProjection",
+                            new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                            new SqlParameter("@PartNo", SqlDbType.NVarChar, 100) { Value = partNo },
+                            new SqlParameter("@MaterialLotId", SqlDbType.BigInt) { Value = materialLotId },
+                            new SqlParameter("@FromSlotId", SqlDbType.Int) { Value = sourceSlotId },
+                            new SqlParameter("@ToSlotId", SqlDbType.Int) { Value = destinationSlotId },
+                            new SqlParameter("@Quantity", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining });
 
                         _db.ExecuteStoredProcedureNonQuery(_uow.Connection, _uow.Transaction,
                             "MES.usp_FVN_ProductionOutput_ReceiptComplete",
