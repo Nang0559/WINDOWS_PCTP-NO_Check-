@@ -66,6 +66,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private DataTable _lots;               // một DataTable duy nhất, nạp lại bằng Merge để giữ cột / bộ lọc / vị trí cuộn
         private string _pendingPayload;        // QR vừa lỗi — giữ khóa chống trùng để quét lại không ghi 2 lần
         private string _pendingKey;
+        private string _pendingReceiptNo;
         private decimal _pendingBatchTotalQty;
         private decimal _pendingQtyRemaining;
         private decimal _pendingCurrentBoxQty;
@@ -650,6 +651,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
                 _pendingPayload = payload;
                 _pendingKey = Guid.NewGuid().ToString("N");
+                _pendingReceiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMddHHmm")
+                    + "-" + Guid.NewGuid().ToString("N").Substring(0, 4).ToUpperInvariant();
                 _pendingBatchTotalQty = requestedTotal;
                 _pendingQtyRemaining = requestedTotal;
                 _pendingCurrentBoxQty = 0m;
@@ -676,7 +679,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             bool labelMissing = false;
             try
             {
-                string receiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMdd");
+                string receiptNo = _pendingReceiptNo;
                 string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
 
                 while (_pendingQtyRemaining > 0m)
@@ -753,6 +756,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
+                    _pendingReceiptNo = null;
                     _pendingBatchTotalQty = 0m;
                     _pendingQtyRemaining = 0m;
                     _pendingCurrentBoxQty = 0m;
