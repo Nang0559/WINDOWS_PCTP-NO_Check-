@@ -121,10 +121,24 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
         private const string LineSql = @"
 SELECT l.PurchaseOrderLineId, l.[LineNo], l.PartNo, l.PartDescription, l.UnitCode, l.NeedByDate,
        l.OrderQty, l.ReceivedQty, l.ShortClosedQty, l.OrderQty - l.ReceivedQty - l.ShortClosedQty AS RemainingQty,
-       ISNULL(c.LotCount, 0) AS LotCount
+       ISNULL(c.LotCount, 0) AS LotCount,ISNULL(c.PlannedHuQty,0) AS PlannedHuQty,
+       ISNULL(c.UnprintedHuCount,0) AS UnprintedHuCount
 FROM MES.FVN_ComponentPurchaseOrderLine l
-OUTER APPLY (SELECT COUNT(*) AS LotCount FROM MES.FVN_ComponentLot x
-             WHERE x.PurchaseOrderLineId = l.PurchaseOrderLineId) c
+OUTER APPLY
+(
+    SELECT COUNT(*) AS LotCount,SUM(x.IssuedQty) AS PlannedHuQty,
+           SUM(CASE WHEN p.PrintStatus='PRINTED' THEN 0 ELSE 1 END) AS UnprintedHuCount
+    FROM MES.FVN_ComponentLot x
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=x.QrPayload
+    OUTER APPLY
+    (
+        SELECT TOP (1) hp.PrintStatus
+        FROM MES.FVN_HandlingUnitLabelPrint hp
+        WHERE hp.HandlingUnitId=hu.HandlingUnitId
+        ORDER BY hp.LabelPrintId DESC
+    ) p
+    WHERE x.PurchaseOrderLineId=l.PurchaseOrderLineId AND x.Status<>'CANCELLED'
+) c
 WHERE l.PurchaseOrderId = @PurchaseOrderId
 ORDER BY l.[LineNo];";
 
@@ -142,6 +156,10 @@ SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        planned.HandlingUnitStatus AS PlannedHuStatus,plannedLife.LifecycleState AS PlannedLifecycleState,
        plannedPrint.PrintStatus AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
+       rl.TargetSlotId,rl.InventoryTransactionId,
+       CASE WHEN rs.SlotId IS NULL THEN NULL ELSE CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber,
+            CASE WHEN rsm.LocationNo IS NULL THEN N'' ELSE N' / '+rsm.LocationNo END) END AS TargetSlotDisplay,
+       rsm.LocationNo AS TargetLocationNo,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
        life.LifecycleState,COALESCE(lp.PrintStatus,CASE WHEN lh.LabelHistoryId IS NOT NULL THEN 'LEGACY_PRINTED' END) AS PrintStatus,lp.PrintedAtUtc
 FROM MES.FVN_ComponentLot c
@@ -158,6 +176,11 @@ OUTER APPLY
 ) plannedPrint
 LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
 LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=c.SiteCode AND rs.SlotId=rl.TargetSlotId
+LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
+LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
+LEFT JOIN dbo.FVN_SlotMesLocation rsm ON rsm.SiteCode=rs.SiteCode AND rsm.SlotId=rs.SlotId
+ AND rsm.IsPrimary=1 AND rsm.IsActive=1
 LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
