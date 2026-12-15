@@ -140,6 +140,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("b.SlotId=@SlotId", sql);
             Assert.Contains("b.SlotId=s.SlotId", sql);
             Assert.Contains("WHERE b.SlotId=0", sql);
+            Assert.Contains("MES.usp_FVN_InventorySlot_AllocateUnassigned", sql);
+            Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
             Assert.Contains("AND b.SlotId = @slotId", repository);
             Assert.Contains("m.SlotId=b.SlotId", repository);
         }
