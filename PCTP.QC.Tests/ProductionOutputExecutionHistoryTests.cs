@@ -16,7 +16,10 @@ public sealed class ProductionOutputExecutionHistoryTests
         Assert.Contains("ListFinalOutputExecutions(long productionLotId)", repository, StringComparison.Ordinal);
         Assert.Contains("d.HandedOverAtUtc,d.HandedOverBy", repository, StringComparison.Ordinal);
         Assert.Contains("ORDER BY e.OperationExecutionId DESC", repository, StringComparison.Ordinal);
-        Assert.DoesNotContain("SELECT TOP (1) e.OperationExecutionId", repository, StringComparison.Ordinal);
+        int start = repository.IndexOf("ListFinalOutputExecutions(long productionLotId)", StringComparison.Ordinal);
+        int end = repository.IndexOf("GetOutputCustomerCandidates", start, StringComparison.Ordinal);
+        string method = repository.Substring(start, end - start);
+        Assert.DoesNotContain("TOP (1)", method, StringComparison.Ordinal);
     }
 
     [Fact]
