@@ -13,9 +13,10 @@ SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
     THROW 62700,N'Migration 327 chỉ chạy trong FVN_PCTP.',1;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='325')
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='228')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='325')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='326')
-    THROW 62701,N'Cần migration 325 và 326 trước migration 327.',1;
+    THROW 62701,N'Cần migrations 228, 325 và 326 trước migration 327.',1;
 IF OBJECT_ID(N'MES.FVN_ComponentPurchaseOrder',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentLot',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL
@@ -24,6 +25,7 @@ IF OBJECT_ID(N'MES.FVN_ComponentPurchaseOrder',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_ComponentReceiptHandlingUnitAllocation',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitOperation',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NULL
+ OR OBJECT_ID(N'MES.vw_FVN_ComponentSupplierReplacementLink',N'V') IS NULL
     THROW 62702,N'Thiếu bảng nền HU/PO/receipt/operation; không thể cài migration 327.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='327')
     THROW 62703,N'Migration 327 đã được ghi nhận; không chạy lại.',1;
@@ -369,6 +371,31 @@ BEGIN
             ORDER BY otherLine.LineNo
         ) peer
         WHERE op.OperationStatus IN('POSTED','CANCELLED')
+
+        UNION ALL
+
+        /* Supplier return/replacement is linked at MaterialLot level, not directly to a physical HU.
+           Keep that distinction explicit in the event text; never present the lot quantity as an HU transaction. */
+        SELECT v.EventAtUtc,
+               CASE v.LinkRole WHEN 'ORIGINAL' THEN N'LOT-LEVEL - TRẢ LOT CHO NHÀ CUNG CẤP'
+                    WHEN 'REPLACEMENT' THEN N'LOT-LEVEL - LOT GIAO BÙ'
+                    ELSE N'LOT-LEVEL - LOT GIAO BÙ CHƯA PHÂN BỔ' END,
+               hu.QrPayload,NULL,NULL,NULL,v.Quantity,v.Quantity,
+               CONCAT(N'NG_RETURN#',COALESCE(CONVERT(nvarchar(30),v.NgReturnId),N'∅'),
+                      N'/LINE#',COALESCE(CONVERT(nvarchar(30),v.NgReturnLineId),N'∅'),
+                      N'/ALLOC#',COALESCE(CONVERT(nvarchar(30),v.AllocationId),N'∅')),
+               NULL,
+               CONCAT(N'Thông tin cấp LOT, chưa có phân bổ vật lý theo HU; vai trò=',v.LinkRole,
+                      N'; độ tin cậy liên kết LOT=',v.LinkConfidence,
+                      N'; LOT=',v.LotNo,N'; NCC=',COALESCE(v.SupplierCode,N''),
+                      N'; phiếu giao bù=',COALESCE(v.DeliveryNoteNo,N'')),
+               CAST(NULL AS varchar(12)),CAST(NULL AS nvarchar(128)),CAST(NULL AS nvarchar(128)),
+               CAST(NULL AS bigint),CAST(NULL AS nvarchar(500))
+        FROM MES.vw_FVN_ComponentSupplierReplacementLink v
+        JOIN MES.FVN_HandlingUnitContent hc
+          ON hc.MaterialLotId=v.MaterialLotId AND hc.PartNo=v.PartNo
+        JOIN #Hu x ON x.HandlingUnitId=hc.HandlingUnitId
+        JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=hc.HandlingUnitId
     ) e
     ORDER BY e.EventAtUtc DESC,e.EventType,e.QrPayload;
 END;
