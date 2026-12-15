@@ -257,8 +257,11 @@ BEGIN
  SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId',N'@SourceSlotId=d.SourceSlotId,@AssignedTargetSlotId=v.DestinationSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
    N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
- SET @ClaimDef=REPLACE(@ClaimDef,N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,',
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,@TargetSlotId AS TargetSlotId,');
+ DECLARE @ClaimSelect nvarchar(200)=N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,';
+ DECLARE @ClaimSelectPos int=CHARINDEX(@ClaimSelect,@ClaimDef);
+ IF @ClaimSelectPos=0 THROW 59443,N'Không tìm thấy SELECT ReceiptClaim đã POSTED.',1;
+ SET @ClaimDef=STUFF(@ClaimDef,@ClaimSelectPos,LEN(@ClaimSelect),
+   @ClaimSelect+N'@TargetSlotId AS TargetSlotId,');
  SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
    N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'DistributionLineId,CartonId,Qty,IdempotencyKey',N'DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey');
