@@ -301,6 +301,8 @@ LotKeys AS
 )
 SELECT k.LocationNo,
        k.SlotId,
+       CASE WHEN k.SlotId=0 THEN N'CHƯA PHÂN SLOT'
+            ELSE ISNULL(r.RackName,N'')+N' / '+CONVERT(nvarchar(12),s.SlotNumber) END AS SlotDisplay,
        w.Name AS WarehouseName,
        r.RackName,
        s.SlotNumber,
@@ -420,6 +422,7 @@ WHERE b.SiteCode = @site AND ml.LotType = 'FG';");
         public DataTable GetGridMesInventory() => LoadData(@"
 SELECT TOP (500)
        b.LocationNo AS [Vị trí MES],
+       b.SlotId AS [SlotId],
        b.StockState AS [Trạng thái],
        b.PartNo AS [Mã hàng],
        ml.LotNo AS [LOT],
