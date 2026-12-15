@@ -72,6 +72,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/323_MES_ComponentDemandReviewExcludeNoTrack.sql" Link="323_MES_ComponentDemandReviewExcludeNoTrack.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/324_MES_ComponentPoTemListShowsHuQr.sql" Link="324_MES_ComponentPoTemListShowsHuQr.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/325_MES_ComponentHU_PreIssueAtPoRelease.sql" Link="325_MES_ComponentHU_PreIssueAtPoRelease.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/326_MES_ComponentPoDeliverySchedules.sql" Link="326_MES_ComponentPoDeliverySchedules.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/323_ROLLBACK.sql" Link="323_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/317_ROLLBACK.sql" Link="317_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/313_MES_HandlingUnitMultiLotAllowFg.sql" Link="313_MES_HandlingUnitMultiLotAllowFg.sql" CopyToOutputDirectory="PreserveNewest" />
