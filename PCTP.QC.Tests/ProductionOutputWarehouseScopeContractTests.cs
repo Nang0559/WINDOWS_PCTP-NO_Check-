@@ -142,6 +142,12 @@ namespace PCTP.QC.Tests
             Assert.Contains("WHERE b.SlotId=0", sql);
             Assert.Contains("MES.usp_FVN_InventorySlot_AllocateUnassigned", sql);
             Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
+            Assert.Contains("sm.SlotId=b.SlotId", sql);
+            Assert.Contains("b.SlotId=@FromSlotId", sql);
+            Assert.Contains("ib.SlotId=sm.SlotId", sql);
+            Assert.Contains("b.SlotId=@WipSlotId", sql);
+            Assert.Contains("ls.SlotId=b.SlotId", sql);
+            Assert.Contains("PostingSlotId,PartNo,MaterialLotId,StockState", sql);
             Assert.Contains("AND b.SlotId = @slotId", repository);
             Assert.Contains("m.SlotId=b.SlotId", repository);
         }
