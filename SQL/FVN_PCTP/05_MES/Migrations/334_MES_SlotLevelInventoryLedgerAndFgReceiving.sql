@@ -15,6 +15,7 @@ IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; kh�
 IF DB_NAME()<>N'FVN_PCTP' THROW 59400,N'Migration 334 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='333')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='270')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='310')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='264')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='204')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='186')
@@ -446,13 +447,17 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-DECLARE @HuIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P'));
-IF @HuIssueDef IS NULL THROW 59455,N'Không đọc được ComponentIssue_PostHandlingUnit.',1;
+DECLARE @HuIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',N'P'));
+IF @HuIssueDef IS NULL THROW 59455,N'Không đọc được ComponentIssue_PostHandlingUnit_SingleLot.',1;
 IF CHARINDEX(N'b.SlotId>0',@HuIssueDef)=0
 BEGIN
  SET @HuIssueDef=REPLACE(@HuIssueDef,N'AND b.OnHandQty>b.ReservedQty',
   N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
- SET @HuIssueDef=STUFF(@HuIssueDef,CHARINDEX(N'CREATE PROCEDURE',@HuIssueDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ IF CHARINDEX(N'CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit',@HuIssueDef)>0
+  SET @HuIssueDef=REPLACE(@HuIssueDef,N'CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit',
+   N'ALTER PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',@HuIssueDef)=0
+  THROW 59465,N'Không nhận diện được định nghĩa SingleLot worker để cập nhật SlotId.',1;
  EXEC sys.sp_executesql @HuIssueDef;
 END;
 GO
