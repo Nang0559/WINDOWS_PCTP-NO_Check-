@@ -184,9 +184,11 @@ namespace PCTP.Modules.KhoLinhKien
 
     public static class ComponentPalletLabelFlow
     {
+        /// <summary>Legacy PO pallet labels are retired; pallet/HU labels belong to confirmed physical receipt.</summary>
         public static string Run(IWin32Window owner, UiScreenRowContext row, bool reprint)
         {
-            if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn phiếu đặt hàng nào.");
+            throw new InvalidOperationException(
+                "Đã khóa tạo/in tem pallet từ PO trước khi nhận hàng. Hãy xác nhận nhận hàng và sử dụng mã thùng HU thực nhận.");
             object idValue = row.GetValue("PurchaseOrderId");
             if (idValue == null) throw new InvalidOperationException("Không đọc được Id của phiếu đặt hàng.");
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
