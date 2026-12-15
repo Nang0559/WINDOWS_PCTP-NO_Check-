@@ -755,6 +755,7 @@ SELECT s.DeliveryScheduleId,s.PurchaseOrderLineId,l.[LineNo],l.PartNo,l.PartDesc
        CASE WHEN s.Status='CANCELLED' THEN N'ĐÃ HỦY'
             WHEN ISNULL(a.ActualQty,0)>s.PlannedQty THEN N'GIAO DƯ'
             WHEN ISNULL(a.ActualQty,0)>=s.PlannedQty THEN N'ĐÃ GIAO ĐỦ'
+            WHEN s.ExpectedDeliveryDate<CONVERT(date,GETDATE()) AND ISNULL(a.ActualQty,0)>0 THEN N'GIAO THIẾU / QUÁ HẠN'
             WHEN s.ExpectedDeliveryDate<CONVERT(date,GETDATE()) THEN N'QUÁ HẠN'
             WHEN ISNULL(a.ActualQty,0)>0 THEN N'ĐANG GIAO'
             ELSE N'CHỜ GIAO' END AS DeliveryStatus,
