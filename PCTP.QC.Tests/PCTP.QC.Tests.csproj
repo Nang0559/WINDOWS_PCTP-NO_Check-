@@ -547,7 +547,6 @@
     <None Include="../PCTP/Security/FormSecurityAdministration.cs" Link="FormSecurityAdministration.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoVatLy/MainStockModuleFactory.cs" Link="MainStockModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/XuLyHangLoi/Application/XuLyHangLoiModuleFactory.cs" Link="XuLyHangLoiModuleFactory.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Infrastructure/Stock/MesStockBalanceRepository.cs" Link="MesStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/TableOrderRepo.cs" Link="TableOrderRepo.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/DeliveryStockResolverFifo.cs" Link="DeliveryStockResolverFifo.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionWorkflowTimeline.cs" Link="FormProductionWorkflowTimeline.source.cs" CopyToOutputDirectory="PreserveNewest" />
