@@ -28,10 +28,9 @@ ORDER BY s.IsVirtualA0 DESC, s.WarehouseName, s.RackName, s.SlotNumber;", new Sq
 SELECT o.SiteCode,o.ProductPartNo,o.PlannedQty,ml.LotNo,g.ProductionLotCode,e.GoodQty,
        ng.Qty AS LotNgQty,
        o.PlannedQty-ISNULL(done.GoodQty,0)-ISNULL(done.NgQty,0) AS PlanDifferenceQty,
-       (SELECT COUNT(*) FROM MES.FVN_ProductionOutputPalletVoucher v
-        JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
-        JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId
-        WHERE d.OperationExecutionId=e.OperationExecutionId AND d.Status='RECORDED' AND v.HandedOverAtUtc IS NOT NULL) AS HandedOverCount,
+       (SELECT CASE WHEN d.HandedOverAtUtc IS NULL THEN 0 ELSE 1 END
+        FROM MES.FVN_ProductionOutputDistribution d
+        WHERE d.OperationExecutionId=e.OperationExecutionId AND d.Status='RECORDED') AS HandedOverCount,
        (SELECT COUNT(*) FROM MES.FVN_ProductionOutputDistribution c
         WHERE c.OperationExecutionId=e.OperationExecutionId AND c.Status='CANCELLED') AS CancelledCount
 FROM MES.FVN_ProductionOperationExecution e
@@ -65,6 +64,22 @@ WHERE e.OperationExecutionId=@Id;", P("@Id", operationExecutionId));
             Procedure("MES.usp_FVN_ProductionOutput_PackageState",
                 P("@OperationExecutionId", operationExecutionId), P("@Action", action),
                 P("@ActorCode", AuthorizationGuard.ActorCode));
+        }
+
+        /// <summary>True while any output line still needs a pallet/carton package or its first successful print.</summary>
+        public static bool HasUnprintedPackages(long operationExecutionId)
+        {
+            DataTable t = Query(@"
+SELECT CASE WHEN EXISTS
+(
+    SELECT 1
+    FROM MES.FVN_ProductionOutputDistribution d
+    JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
+    LEFT JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
+    WHERE d.OperationExecutionId=@Id AND d.Status='RECORDED'
+      AND (v.VoucherId IS NULL OR v.PackageStatus<>'PRINTED')
+) THEN 1 ELSE 0 END AS HasUnprinted;", P("@Id", operationExecutionId));
+            return t.Rows.Count > 0 && Convert.ToBoolean(t.Rows[0]["HasUnprinted"]);
         }
 
         public static void CancelDistribution(long operationExecutionId, string siteCode, string reason)
