@@ -52,4 +52,28 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("s.SupplierCode IN (po.SupplierCode,N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DedicatedPoDetailExposesAllEightBusinessAreasAndHuQrPrintActions()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        foreach (string tab in new[]
+        {
+            "1. Thông tin PO", "2. Kế hoạch nhận hàng", "3. Nhận hàng thực tế",
+            "4. Chia thùng và tạo mã thùng", "5. Danh sách thùng của PO",
+            "6. Tách / ghép thùng", "7. Nhập kho linh kiện", "8. Lịch sử PO"
+        })
+            Assert.Contains(tab, form, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHuQr|Mã định danh tem / QR HU|320", form, StringComparison.Ordinal);
+        Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr)", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ComponentConsoleOpensDedicatedPoDetailOnButtonOrDoubleClick()
+    {
+        string form = Read("FormKhoLinhKien.source.cs");
+        Assert.Contains("Mở hồ sơ PO (8 khu vực)", form, StringComparison.Ordinal);
+        Assert.Contains("_poView.DoubleClick += (s, e) => OpenSelectedPoDetail", form, StringComparison.Ordinal);
+        Assert.Contains("new FormComponentPurchaseOrderDetail(_po", form, StringComparison.Ordinal);
+    }
 }
