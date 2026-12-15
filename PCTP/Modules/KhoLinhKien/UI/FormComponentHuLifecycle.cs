@@ -21,6 +21,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _huView;
         private readonly GridView _eventView;
         private readonly LabelControl _summary = new LabelControl();
+        private DataTable _huRows;
+        private DataTable _events;
 
         public FormComponentHuLifecycle(string poNo, DataSet data)
         {
@@ -37,8 +39,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             Configure(_huGrid, _huView);
             Configure(_eventGrid, _eventView);
-            _huGrid.DataSource = data.Tables[0];
-            _eventGrid.DataSource = data.Tables[1];
+            _huRows = data.Tables[0];
+            _events = data.Tables[1];
+            _huGrid.DataSource = _huRows;
+            _eventGrid.DataSource = _events;
             SetCaptions(_huView, new[]
             {
                 "HandlingUnitId|Mã HU","ContainerCode|Mã thùng","QrPayload|QR hiện tại",
@@ -68,9 +72,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(4) };
             var history = new SimpleButton { Text = "LỊCH SỬ IN TEM HU ĐANG CHỌN", Width = 240, Height = 30 };
             history.Click += (s, e) => OpenSelectedPrintHistory();
+            var allEvents = new SimpleButton { Text = "HIỆN TẤT CẢ SỰ KIỆN", Width = 175, Height = 30 };
+            allEvents.Click += (s, e) => { if (_events != null) _events.DefaultView.RowFilter = string.Empty; };
             var close = new SimpleButton { Text = "ĐÓNG", Width = 100, Height = 30 };
             close.Click += (s, e) => Close();
             bar.Controls.Add(history);
+            bar.Controls.Add(allEvents);
             bar.Controls.Add(close);
 
             var split = new SplitContainer
@@ -93,7 +100,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Controls.Add(split);
             Controls.Add(_summary);
             Controls.Add(bar);
+            _huView.FocusedRowChanged += (s, e) => FilterEventsForSelectedSupplierLabel();
             _huView.DoubleClick += (s, e) => OpenSelectedPrintHistory();
+            if (_huView.RowCount > 0)
+            {
+                _huView.FocusedRowHandle = 0;
+                FilterEventsForSelectedSupplierLabel();
+            }
         }
 
         private static void Configure(GridControl grid, GridView view)
@@ -121,6 +134,45 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 view.Columns[parts[0]].Visible = true;
             }
             view.BestFitColumns();
+        }
+
+        private void FilterEventsForSelectedSupplierLabel()
+        {
+            if (_events == null || !_events.Columns.Contains("QrPayload")) return;
+            int row = _huView.FocusedRowHandle;
+            if (row < 0)
+            {
+                _events.DefaultView.RowFilter = string.Empty;
+                return;
+            }
+            string rootQr = Convert.ToString(_huView.GetRowCellValue(row, "SupplierOriginalQr"));
+            if (string.IsNullOrWhiteSpace(rootQr))
+                rootQr = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
+            var qrs = new System.Collections.Generic.List<string>();
+            foreach (DataRow hu in _huRows.Rows)
+            {
+                string huRoot = _huRows.Columns.Contains("SupplierOriginalQr") && !hu.IsNull("SupplierOriginalQr")
+                    ? Convert.ToString(hu["SupplierOriginalQr"]) : Convert.ToString(hu["QrPayload"]);
+                if (string.Equals(huRoot, rootQr, StringComparison.OrdinalIgnoreCase)
+                    && !hu.IsNull("QrPayload"))
+                    qrs.Add(Convert.ToString(hu["QrPayload"]));
+            }
+            if (qrs.Count == 0 && !string.IsNullOrWhiteSpace(rootQr)) qrs.Add(rootQr);
+            var values = new System.Collections.Generic.List<string>();
+            foreach (string qr in qrs)
+                values.Add("'" + qr.Replace("'", "''") + "'");
+            if (values.Count == 0)
+            {
+                _events.DefaultView.RowFilter = string.Empty;
+                return;
+            }
+            string inList = string.Join(",", values);
+            string filter = "[QrPayload] IN (" + inList + ")";
+            if (_events.Columns.Contains("RelatedQrPayload"))
+                filter += " OR [RelatedQrPayload] IN (" + inList + ")";
+            _events.DefaultView.RowFilter = filter;
+            _summary.Text = "Đang xem vòng đời tem gốc " + rootQr + ": " + qrs.Count +
+                " HU trong cùng lineage, " + _events.DefaultView.Count + " sự kiện. Chọn HU khác để đổi lineage.";
         }
 
         private void OpenSelectedPrintHistory()
