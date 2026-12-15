@@ -218,7 +218,7 @@ WITH Ledger AS
     SELECT b.LocationNo,
            CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END AS LotKey,
            MAX(ml.LotNo) AS LotNo,
-           MAX(b.PartNo) AS ItemCode,
+           b.PartNo AS ItemCode,
            SUM(ISNULL(b.OnHandQty,0)) AS LedgerQty,
            SUM(ISNULL(b.ReservedQty,0)) AS ReservedQty
     FROM MES.FVN_InventoryBalance b
@@ -226,7 +226,7 @@ WITH Ledger AS
       ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
     WHERE b.SiteCode=@site AND ml.LotType='FG'
       AND NULLIF(LTRIM(RTRIM(b.LocationNo)),N'') IS NOT NULL
-    GROUP BY b.LocationNo,
+    GROUP BY b.LocationNo,b.PartNo,
              CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END
 ),
 SlotBalance AS
@@ -234,7 +234,7 @@ SlotBalance AS
     SELECT sm.LocationNo,
            CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END AS LotKey,
            MAX(sl.LotNo) AS LotNo,
-           MAX(sl.ItemCode) AS ItemCode,
+           sl.ItemCode AS ItemCode,
            SUM(CASE WHEN r.RackName IN (N'A0',N'RACK_AO') THEN ISNULL(sl.Quantity,0) ELSE 0 END) AS A0Qty,
            SUM(CASE WHEN r.RackName NOT IN (N'A0',N'RACK_AO') THEN ISNULL(sl.Quantity,0) ELSE 0 END) AS SlotQty
     FROM dbo.FVN_SlotLot sl
@@ -246,14 +246,14 @@ SlotBalance AS
     JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode=s.SiteCode AND ar.SlotId=s.SlotId
       AND ar.IsActive=1 AND ar.AreaCode='FG'
     WHERE sl.SiteCode=@site AND sl.PhieuStatus=0 AND w.AreaCode='FG'
-    GROUP BY sm.LocationNo,
+    GROUP BY sm.LocationNo,sl.ItemCode,
              CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END
 ),
 LotKeys AS
 (
-    SELECT LocationNo,LotKey FROM Ledger
+    SELECT LocationNo,ItemCode,LotKey FROM Ledger
     UNION
-    SELECT LocationNo,LotKey FROM SlotBalance
+    SELECT LocationNo,ItemCode,LotKey FROM SlotBalance
 )
 SELECT k.LocationNo,
        COALESCE(l.LotNo,s.LotNo) AS LOT,
@@ -261,12 +261,12 @@ SELECT k.LocationNo,
        ISNULL(l.LedgerQty,0) AS SL_LEDGER,
        ISNULL(s.A0Qty,0) AS SL_A0,
        ISNULL(s.SlotQty,0) AS SL_SLOT,
-       ISNULL(l.ReservedQty,0) AS SL_CHO_GIAO,
+       ISNULL(l.ReservedQty,0) AS SL_DA_GIU,
        ISNULL(l.LedgerQty,0) -
          (ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)) AS ChenhLech
 FROM LotKeys k
-LEFT JOIN Ledger l ON l.LocationNo=k.LocationNo AND l.LotKey=k.LotKey
-LEFT JOIN SlotBalance s ON s.LocationNo=k.LocationNo AND s.LotKey=k.LotKey
+LEFT JOIN Ledger l ON l.LocationNo=k.LocationNo AND l.ItemCode=k.ItemCode AND l.LotKey=k.LotKey
+LEFT JOIN SlotBalance s ON s.LocationNo=k.LocationNo AND s.ItemCode=k.ItemCode AND s.LotKey=k.LotKey
 WHERE ISNULL(l.LedgerQty,0) <>
       ISNULL(s.A0Qty,0)+ISNULL(s.SlotQty,0)+ISNULL(l.ReservedQty,0)" + locationFilter + @"
 ORDER BY k.LocationNo,COALESCE(l.LotNo,s.LotNo);";
