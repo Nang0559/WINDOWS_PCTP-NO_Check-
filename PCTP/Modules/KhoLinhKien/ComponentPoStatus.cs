@@ -186,6 +186,31 @@ FROM
     JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
     JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
     WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT ev.OccurredAtUtc,
+           CONCAT(N'HU ',ev.EventType),
+           CAST(NULL AS int),CAST(NULL AS int),ev.ActorCode,
+           CONCAT(N'QR=',hu.QrPayload,N'; vòng đời=',COALESCE(ev.FromState,N'∅'),N' → ',ev.ToState,
+                  N'; SL=',COALESCE(CONVERT(nvarchar(40),ev.QuantityBefore),N'?'),N' → ',
+                  COALESCE(CONVERT(nvarchar(40),ev.QuantityAfter),N'?'),
+                  CASE WHEN ev.SourceDocumentType IS NULL THEN N'' ELSE N'; nguồn='+ev.SourceDocumentType END),
+           ev.LifecycleEventId
+    FROM MES.FVN_HandlingUnitLifecycleEvent ev
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ev.HandlingUnitId
+    OUTER APPLY
+    (
+        SELECT TOP (1) cl.PurchaseOrderLineId
+        FROM MES.FVN_ComponentLot cl
+        WHERE cl.QrPayload=hu.QrPayload
+           OR EXISTS
+              (SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+               WHERE a.ReceivedHandlingUnitId=ev.HandlingUnitId AND a.ComponentLotId=cl.ComponentLotId)
+        ORDER BY CASE WHEN cl.QrPayload=hu.QrPayload THEN 0 ELSE 1 END
+    ) lot
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=lot.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
 ) e
 ORDER BY e.OccurredAtUtc DESC,e.SortId DESC;";
 
