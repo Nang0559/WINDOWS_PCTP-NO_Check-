@@ -534,7 +534,9 @@ GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 /* 10. Controlled opening-balance allocation after a physical Slot count.
    This moves quantity from the legacy/unassigned SlotId=0 bucket to one verified physical Slot
-   without changing the IFS Location total. It is intentionally not an automatic backfill. */
+   without changing the IFS Location total. It is intentionally not an automatic backfill.
+   It does not rewrite dbo.FVN_SlotLot: the operator must reconcile that projection from the same
+   approved physical count (using the existing Slot_SaveLots workflow) before reopening operations. */
 IF OBJECT_ID(N'MES.usp_FVN_InventorySlot_AllocateUnassigned',N'P') IS NULL
  EXEC(N'CREATE PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned AS BEGIN SET NOCOUNT ON; END;');
 GO
