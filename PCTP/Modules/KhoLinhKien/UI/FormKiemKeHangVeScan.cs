@@ -133,7 +133,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Auto(), Rel(46), Auto(), Rel(30), Auto(), Rel(24)
             });
 
-            _txtQr.Properties.NullValuePrompt = "Quét QR tem linh kiện (FVN1|LOT) rồi nhấn Enter";
+            _txtQr.Properties.NullValuePrompt = "Quét/nhập mã LOT nhận hàng nội bộ (FVN1|LOT) rồi nhấn Enter";
             _txtQr.Properties.NullValuePromptShowForEmptyValue = true;
             _txtQr.Properties.Appearance.FontSizeDelta = 4;
             _txtQr.Properties.Appearance.Options.UseFont = true;
@@ -255,7 +255,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             else
             {
-                SetStatus("Sẵn sàng — quét QR tem để nhận hàng. F2: về ô quét · F5: làm mới.", Kind.Info);
+                SetStatus("Sẵn sàng — chọn/nhập mã LOT nhận hàng. Tem thùng HU thực nhận được tạo sau khi xác nhận. F2: về ô quét · F5: làm mới.", Kind.Info);
             }
         }
 
