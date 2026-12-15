@@ -16,6 +16,7 @@ on:
       - feature/wms-live-data-test-harness
       - feature/pctp-mp-fixture-phase2
       - fix/customer-label-scan-routing
+      - work/fg-receiving-warehouse-scope
   workflow_dispatch:
     inputs:
       run_sql_integration:
