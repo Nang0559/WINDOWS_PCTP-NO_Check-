@@ -60,6 +60,8 @@ Nút VÒNG ĐỜI TỪNG TEM HU mở hai vùng:
 
 Chọn một HU sẽ lọc timeline theo toàn bộ lineage của QR nhà cung cấp. Bối cảnh trả/giao bù từ vw_FVN_ComponentSupplierReplacementLink là MaterialLot-level: view hiện có không phân bổ trực tiếp số lượng trả/giao bù cho từng HU. UI và timeline phải giữ rõ giới hạn này, không gán nhầm số lượng LOT thành số lượng HU.
 
+Vị trí hiển thị trong sổ HU là **Slot nhận hàng ban đầu** lấy từ receipt line, không được coi là vị trí hiện tại sau các lần di chuyển tồn kho. Bảng HU lõi và operation line hiện chưa lưu SlotId đích theo từng HU cho mọi lần move; vì vậy không suy luận vị trí hiện tại từ số dư LOT chung. Muốn có current location chính xác cần một ledger chuyển vị trí gắn trực tiếp HandlingUnitId và InventoryTransactionId trong một phần triển khai riêng.
+
 ## 7. Migration
 
 Theo thứ tự số migration sau các prerequisite hiện có:
