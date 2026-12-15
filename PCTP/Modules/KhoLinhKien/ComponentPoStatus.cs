@@ -136,7 +136,7 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
 
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
-       c.IssuedQty,c.ReceivedQty,c.Status AS LotStatus,
+       c.IssuedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
        life.LifecycleState,lp.PrintStatus,lp.PrintedAtUtc
@@ -147,6 +147,14 @@ LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceipt
 LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
+OUTER APPLY
+(
+    SELECT TOP (1) s.PackQty
+    FROM MES.FVN_ComponentPackSpec s
+    WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo AND s.IsActive=1
+      AND s.SupplierCode IN (h.SupplierCode,N'')
+    ORDER BY CASE WHEN s.SupplierCode=h.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
+) ps
 WHERE l.PurchaseOrderId=@PurchaseOrderId
 ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
 
