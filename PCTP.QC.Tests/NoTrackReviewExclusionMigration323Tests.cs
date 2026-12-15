@@ -4,16 +4,16 @@ using Xunit;
 
 namespace PCTP.QC.Tests;
 
-/// <summary>Migration 325: phiên rà soát nhu cầu không đưa linh kiện NO_TRACK vào phiếu gửi kho.</summary>
-public sealed class NoTrackReviewExclusionMigration325Tests
+/// <summary>Migration 323: phiên rà soát nhu cầu không đưa linh kiện NO_TRACK vào phiếu gửi kho.</summary>
+public sealed class NoTrackReviewExclusionMigration323Tests
 {
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
-    private const string File325 = "325_MES_ComponentDemandReviewExcludeNoTrack.sql";
+    private const string File323 = "323_MES_ComponentDemandReviewExcludeNoTrack.sql";
 
     [Fact]
     public void OpenAppliesPolicyAndExcludesNoTrackFromSnapshotAndResult()
     {
-        string sql = Read(File325);
+        string sql = Read(File323);
         int open = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open", StringComparison.Ordinal);
         int submit = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit", StringComparison.Ordinal);
         Assert.True(open > 0 && submit > open);
@@ -29,7 +29,7 @@ public sealed class NoTrackReviewExclusionMigration325Tests
     [Fact]
     public void SubmitSkipsNoTrackAndOnlyMarksSubmittedLines()
     {
-        string sql = Read(File325);
+        string sql = Read(File323);
         string s = sql.Substring(sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit", StringComparison.Ordinal));
         Assert.Contains("PolicyState='BLOCKS_REQUEST'", s, StringComparison.Ordinal);
         Assert.Contains("rl.ComponentDemandLineId IN(SELECT ComponentDemandLineId FROM @Approved)", s, StringComparison.Ordinal);
@@ -39,9 +39,9 @@ public sealed class NoTrackReviewExclusionMigration325Tests
     [Fact]
     public void TriggerRuleIsUntouchedAndRollbackRestoresOriginals()
     {
-        string sql = Read(File325);
+        string sql = Read(File323);
         Assert.DoesNotContain("tr_FVN_ComponentRequestLine_BlockNoTrack", sql.Substring(sql.IndexOf("GO", StringComparison.Ordinal)), StringComparison.Ordinal);
-        string rb = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "325_ROLLBACK.sql"));
+        string rb = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "323_ROLLBACK.sql"));
         Assert.Contains("ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open", rb, StringComparison.Ordinal);
         Assert.Contains("ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit", rb, StringComparison.Ordinal);
         Assert.DoesNotContain("vw_FVN_ComponentDemandLineTrackingPolicy", rb, StringComparison.Ordinal);

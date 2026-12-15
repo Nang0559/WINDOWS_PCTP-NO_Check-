@@ -12,12 +12,12 @@ public sealed class ComponentReceiptOriginalLabelAfterReceiptTests
     [Fact]
     public void ReceiptHelperRequestsOriginalHuLabelForPartialAndFullFinalReceipt()
     {
-        string sql = Read("323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
+        string sql = Read("321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
         int start = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit", StringComparison.Ordinal);
         int end = sql.IndexOf("\nGO", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         string helper = sql.Substring(start, end - start);
-        Assert.Contains("M323-CR-PRINT-", helper, StringComparison.Ordinal);
+        Assert.Contains("M321-CR-PRINT-", helper, StringComparison.Ordinal);
         Assert.Equal(2, Count(helper, "MES.usp_FVN_HandlingUnit_LabelPrintRequest"));
         Assert.DoesNotContain("SET @PrintId=NULL", helper, StringComparison.Ordinal);
         Assert.Contains("SET @SplitMode='PARTIAL'", helper, StringComparison.Ordinal);
@@ -27,7 +27,7 @@ public sealed class ComponentReceiptOriginalLabelAfterReceiptTests
     [Fact]
     public void ReceiptLineGuardRequiresTheOriginalLabelRequestForEveryReceivedHu()
     {
-        string sql = Read("323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
+        string sql = Read("321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
         int start = sql.IndexOf("ALTER TRIGGER MES.tr_FVN_ComponentReceiptLine_HULifecycle", StringComparison.Ordinal);
         int end = sql.IndexOf("\nGO", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
@@ -42,9 +42,9 @@ public sealed class ComponentReceiptOriginalLabelAfterReceiptTests
     [Fact]
     public void MigrationIsForwardOnlyAndDoesNotRewriteExistingReceiptRows()
     {
-        string sql = Read("323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
+        string sql = Read("321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql");
         Assert.Contains("MigrationVersion='303'", sql, StringComparison.Ordinal);
-        Assert.Contains("MigrationVersion='322'", sql, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='320'", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER PROCEDURE", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER TRIGGER", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);

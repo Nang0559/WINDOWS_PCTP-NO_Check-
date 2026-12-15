@@ -103,7 +103,7 @@ The current implementation has a structural conflict with the confirmed rule and
 
 - `MES.FVN_ComponentLot` is currently generated at PO release and has one `MaterialLotId`. Its QR is also used as the source identity for the receipt/HU workflow.
 - `MES.FVN_ComponentReceiptLine` copies that same `MaterialLotId` from `FVN_ComponentLot`; the current stock posting therefore posts every receipt event for that component LOT against one MaterialLot.
-- The receipt-to-HU helper in migrations 303/323 also reads `MaterialLotId` from `FVN_ComponentLot` and uses it for the received HU content. Changing only the posting procedure would make the inventory transaction and physical box content disagree.
+- The receipt-to-HU helper in migrations 303/321 also reads `MaterialLotId` from `FVN_ComponentLot` and uses it for the received HU content. Changing only the posting procedure would make the inventory transaction and physical box content disagree.
 - Migration 032 historically populated `FVN_MaterialLot.SupplierLotNo` with the generated internal `ComponentLot.LotNo`. Those values are not evidence of the supplier's printed LOT.
 
 Required redesign boundary:

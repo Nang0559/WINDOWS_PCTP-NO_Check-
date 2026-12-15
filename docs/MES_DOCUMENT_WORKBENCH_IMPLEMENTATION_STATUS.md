@@ -52,13 +52,14 @@ The repository already had migration 318 for NO_TRACK policy visibility. The com
 Current files:
 
 1. `319_MES_ProductionHandoverBeforePackageBuild.sql` — requires 251 and 254.
-2. `322_MES_ComponentLabelsOnlyAfterReceipt.sql` — requires 063, 295 and 303.
-3. `323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql` — requires 303 and 322.
-4. `324_MES_DeliverySessionTimelineReadOnly.sql` — requires 143.
+2. `320_MES_ComponentLabelsOnlyAfterReceipt.sql` — requires 063, 295 and 303.
+3. `321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql` — requires 303 and 320.
+4. `322_MES_DeliverySessionTimelineReadOnly.sql` — requires 143.
+5. `323_MES_ComponentDemandReviewExcludeNoTrack.sql` — requires 187, 191, 198 and 318.
 
 Existing `318_MES_NoTrackPolicyVisibilityAndVietnameseBlock.sql` remains unchanged and retains `Rollback/318_ROLLBACK.sql`.
 
-The superseded component-guard file numbered 318 and the superseded 320/321 files were removed. Use the matching 322/323/324 diagnostics and rollback notes. Migration 322, 323 and 324 are forward-only safety/read-model changes; their rollback notes intentionally do not restore unsafe pre-receipt label behavior or drop a procedure that may be in use.
+Numbering was made contiguous before anything beyond 319 was applied: the former 322/323/324/325 are now 320/321/322/323 (component labels only after receipt, original HU label after receipt, delivery session timeline, review excludes NO_TRACK). The superseded component-guard file numbered 318 and the earlier 320/321 files were removed. Use the matching 320/321/322 diagnostics and rollback notes. Migration 320, 321 and 322 are forward-only safety/read-model changes; their rollback notes intentionally do not restore unsafe pre-receipt label behavior or drop a procedure that may be in use.
 
 No migration has been applied to the user's live database by this work.
 
@@ -103,7 +104,7 @@ The current source has now been checked against the approved supplier-LOT rule:
 
 - `032_MES_ComponentLotCanonicalReceiptPosting.sql` creates one canonical MaterialLot link per released ComponentLot/PO line. Its backfill and release procedure populate `SupplierLotNo` from the generated internal `LotNo`; this is legacy/unverified data, not supplier evidence.
 - The same migration's `usp_FVN_ComponentReceipt_Post` selects `MaterialLotId` from `MES.FVN_ComponentLot` using the scanned PO-release QR. It does not accept a supplier LOT value and posts the receipt against that single MaterialLot.
-- `303_MES_HandlingUnitReceiptForwardRepair.sql` and `323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql` derive the HU content MaterialLot from `FVN_ComponentLot`. Therefore a procedure-only change would cause receipt inventory and received-box identity to diverge.
+- `303_MES_HandlingUnitReceiptForwardRepair.sql` and `321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql` derive the HU content MaterialLot from `FVN_ComponentLot`. Therefore a procedure-only change would cause receipt inventory and received-box identity to diverge.
 - `ComponentReceiptRequest` currently has no supplier-LOT property. `ComponentReceivingRepository` sends no supplier LOT parameter, and `ComponentReceivingQuery.LotSql` presents ComponentLot rows with receipt aggregates rather than a receipt-event supplier-LOT view.
 - Consequently, the supplier-LOT workflow is not safe to activate until the authorization QR is separated from physical received-box identity and the receipt line becomes the source of truth for MaterialLot/HU/label/inventory posting.
 

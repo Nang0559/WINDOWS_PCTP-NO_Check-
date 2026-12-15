@@ -1,5 +1,5 @@
 /*
- Migration 324: read-only event timeline for one canonical DeliverySession.
+ Migration 322: read-only event timeline for one canonical DeliverySession.
  Prerequisite: migration 143 (session line link on scans and canonical allocation model).
  SQL Server 2016 compatible. No DDL on form open and no data rewrite.
 */
@@ -9,11 +9,11 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
-    THROW 62100,N'Migration 324 chỉ chạy trong FVN_PCTP.',1;
+    THROW 62100,N'Migration 322 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 62101,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='143')
-    THROW 62102,N'Cần migration 143 trước migration 324.',1;
+    THROW 62102,N'Cần migration 143 trước migration 322.',1;
 IF OBJECT_ID(N'MES.FVN_DeliverySession',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliverySessionLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryScan',N'U') IS NULL
@@ -155,12 +155,12 @@ BEGIN
 END');
 GO
 
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='324')
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='322')
 BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-        VALUES('324',N'Read-only canonical delivery session event timeline');
+        VALUES('322',N'Read-only canonical delivery session event timeline');
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
@@ -171,5 +171,5 @@ END;
 GO
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion='324';
+WHERE MigrationVersion='322';
 GO

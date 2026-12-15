@@ -1,5 +1,5 @@
 /*
- Migration 322: prevent component PO labels from creating physical handling units before receipt.
+ Migration 320: prevent component PO labels from creating physical handling units before receipt.
  Prerequisites: 063 (component pallet workflow), 295 (component HU label identity),
                 303 (receipt-time HU allocation and label request).
  SQL Server 2016 compatible. Forward-only safety guard; no data is deleted or rewritten.
@@ -17,20 +17,20 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 
 IF DB_NAME()<>N'FVN_PCTP'
-    THROW 61800,N'Migration 322 chỉ chạy trong FVN_PCTP.',1;
+    THROW 61800,N'Migration 320 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 61801,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='063')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='295')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='303')
-    THROW 61802,N'Cần migrations 063, 295 và 303 trước migration 322.',1;
+    THROW 61802,N'Cần migrations 063, 295 và 303 trước migration 320.',1;
 IF OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ComponentPO_PalletBuild',N'P') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnit',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycle',N'U') IS NULL
     THROW 61803,N'Thiếu đối tượng nền cho guard tem thùng linh kiện.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='322')
-    THROW 61804,N'Migration 322 đã được ghi nhận; không chạy lại.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='320')
+    THROW 61804,N'Migration 320 đã được ghi nhận; không chạy lại.',1;
 GO
 
 /* Keep the existing signature for callers, but never create a HU from a PO LOT at print time. */
@@ -104,7 +104,7 @@ GO
 BEGIN TRY
     BEGIN TRANSACTION;
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('322',N'Block pre-receipt component PO carton/pallet label identity; receipt-owned HU labels');
+    VALUES('320',N'Block pre-receipt component PO carton/pallet label identity; receipt-owned HU labels');
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -115,5 +115,5 @@ GO
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion='322';
+WHERE MigrationVersion='320';
 GO

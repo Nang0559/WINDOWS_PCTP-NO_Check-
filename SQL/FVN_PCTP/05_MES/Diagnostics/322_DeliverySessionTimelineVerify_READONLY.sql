@@ -1,10 +1,10 @@
 /*
- Read-only verification for migration 324.
+ Read-only verification for migration 322.
 */
 SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 62192,N'Chỉ chạy trong FVN_PCTP.',1;
 SELECT MigrationVersion,MigrationName
-FROM MES.FVN_SchemaMigration WHERE MigrationVersion='324';
+FROM MES.FVN_SchemaMigration WHERE MigrationVersion='322';
 SELECT
     OBJECT_ID(N'MES.usp_FVN_DeliverySession_Timeline',N'P') AS TimelineProcedureObjectId,
     CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_DeliverySession_Timeline',N'P'))

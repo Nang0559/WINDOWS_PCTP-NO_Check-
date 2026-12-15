@@ -1,6 +1,6 @@
 /*
- Migration 323: request the original HU label after every confirmed component receipt.
- Prerequisites: 303 (receipt-HU allocation) and 322 (block PO-level pre-receipt labels).
+ Migration 321: request the original HU label after every confirmed component receipt.
+ Prerequisites: 303 (receipt-HU allocation) and 320 (block PO-level pre-receipt labels).
  SQL Server 2016 compatible; separate ALTER batches. Existing receipt/HU/print history is preserved.
 
  FULL and FINAL receipts reuse the now-IN_STOCK source HU QR and create an ORIGINAL label request.
@@ -13,19 +13,19 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
-    THROW 62000,N'Migration 323 chỉ chạy trong FVN_PCTP.',1;
+    THROW 62000,N'Migration 321 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL
     THROW 62001,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='303')
- OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='322')
-    THROW 62002,N'Cần migrations 303 và 322 trước migration 323.',1;
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='320')
+    THROW 62002,N'Cần migrations 303 và 320 trước migration 321.',1;
 IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P') IS NULL
  OR OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_LabelPrintRequest',N'P') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
     THROW 62003,N'Thiếu helper nhận HU hoặc nền in tem HU.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='323')
-    THROW 62004,N'Migration 323 đã được ghi nhận; không chạy lại.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')
+    THROW 62004,N'Migration 321 đã được ghi nhận; không chạy lại.',1;
 GO
 
 ALTER PROCEDURE MES.usp_FVN_ComponentLot_SyncTemHandlingUnit
@@ -166,7 +166,7 @@ BEGIN
             @IdempotencyKey=@TransitionKey,@ActorCode=@Actor,@OperationId=NULL,@OperationLineId=NULL,
             @SourceDocumentType=N'COMPONENT_RECEIPT',@SourceDocumentId=@ReceiptLineId,@ReturnResult=0;
 
-        SET @PrintKey=CONCAT(N'M323-CR-PRINT-',CONVERT(nvarchar(20),@ReceiptLineId));
+        SET @PrintKey=CONCAT(N'M321-CR-PRINT-',CONVERT(nvarchar(20),@ReceiptLineId));
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
             @QrPayload=@ReceivedQr,@PrintPurpose='ORIGINAL',@ReprintReason=NULL,
             @PreviousLabelDisposition=NULL,@ReplacesLabelPrintId=NULL,
@@ -184,7 +184,7 @@ BEGIN
 
         SET @ReceivedHuId=@SourceHuId;
         SET @ReceivedQr=@Qr;
-        SET @PrintKey=CONCAT(N'M323-CR-PRINT-',CONVERT(nvarchar(20),@ReceiptLineId));
+        SET @PrintKey=CONCAT(N'M321-CR-PRINT-',CONVERT(nvarchar(20),@ReceiptLineId));
         EXEC MES.usp_FVN_HandlingUnit_LabelPrintRequest
             @QrPayload=@ReceivedQr,@PrintPurpose='ORIGINAL',@ReprintReason=NULL,
             @PreviousLabelDisposition=NULL,@ReplacesLabelPrintId=NULL,
@@ -259,7 +259,7 @@ GO
 BEGIN TRY
     BEGIN TRANSACTION;
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('323',N'Create ORIGINAL HU label request after FULL, PARTIAL and FINAL component receipt');
+    VALUES('321',N'Create ORIGINAL HU label request after FULL, PARTIAL and FINAL component receipt');
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -270,5 +270,5 @@ GO
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion='323';
+WHERE MigrationVersion='321';
 GO

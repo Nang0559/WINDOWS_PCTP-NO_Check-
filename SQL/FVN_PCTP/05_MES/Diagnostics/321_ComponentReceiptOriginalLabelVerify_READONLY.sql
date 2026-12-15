@@ -1,16 +1,16 @@
 /*
- Read-only verification for migration 323. No data changes.
+ Read-only verification for migration 321. No data changes.
 */
 SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 62092,N'Chỉ chạy trong FVN_PCTP.',1;
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion='323';
+WHERE MigrationVersion='321';
 
 SELECT
     CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P'))
-                   LIKE N'%M323-CR-PRINT-%' THEN 1 ELSE 0 END AS ReceiptHelperRequestsOriginalLabelForAllSplits,
+                   LIKE N'%M321-CR-PRINT-%' THEN 1 ELSE 0 END AS ReceiptHelperRequestsOriginalLabelForAllSplits,
     CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_HULifecycle',N'TR'))
                    LIKE N'%p.LabelPrintId IS NULL%' THEN 1 ELSE 0 END AS ReceiptTriggerRequiresLabelRequest;
 

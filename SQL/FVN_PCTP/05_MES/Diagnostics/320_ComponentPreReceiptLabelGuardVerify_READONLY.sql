@@ -1,13 +1,13 @@
 /*
- Read-only verification for migration 322.
- Run after applying 322 in FVN_PCTP. Does not mutate data.
+ Read-only verification for migration 320.
+ Run after applying 320 in FVN_PCTP. Does not mutate data.
 */
 SET NOCOUNT ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 61890,N'Chỉ chạy trong FVN_PCTP.',1;
 
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
-WHERE MigrationVersion='322';
+WHERE MigrationVersion='320';
 
 SELECT
     OBJECT_ID(N'MES.usp_FVN_HandlingUnit_EnsureLabelIdentity',N'P') AS EnsureLabelIdentityObjectId,

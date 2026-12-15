@@ -1,6 +1,25 @@
-/* Rollback 325: trả hai thủ tục rà soát về bản 191 (Open) và 187 (Submit). Dòng rà soát đã đưa về 0 vì NO_TRACK KHÔNG được khôi phục. */
+/*
+ Migration 323: linh kiện NO_TRACK không còn làm hỏng bước "Xác nhận và gửi kho".
+
+ Lỗi gốc (ảnh chụp): linh kiện 22110-K1Y-J100-SEAL đã khai báo NO_TRACK nhưng nhu cầu / phiên rà soát được sinh TRƯỚC khi khai báo. Dòng nhu cầu vẫn
+ SupplyMode=BUY, chưa có dòng khai triển NO_TRACK_LEAF, và dòng rà soát (snapshot) vẫn nằm trong phiên REVIEWING. Bước gửi tạo ComponentRequestLine cho
+ cả dòng đó, trigger 58820 (188/318) chặn cả phiếu. Migration 198 (ApplyNoTrackPolicy) chỉ chạy tay; không có chỗ nào gọi nó và hai thủ tục rà soát
+ không biết NO_TRACK, nên khai báo xong vẫn "không cập nhật".
+ Sửa (không đổi trigger, không xóa dữ liệu):
+  1. usp_FVN_ComponentDemandReview_Open: gọi usp_FVN_ComponentDemand_ApplyNoTrackPolicy @Apply=1 trước khi tạo / làm mới snapshot (dòng đã cấp hoặc đã có yêu cầu
+     mở vẫn được bỏ qua như 198) để dòng chuyển sang NO_TRACK_LEAF và hiện ở màn Lập chứng từ kho linh kiện; không đưa dòng NO_TRACK (chính sách hiệu lực hôm nay,
+     cùng điều kiện trigger) vào snapshot mới; với phiên đang mở, dòng NO_TRACK được đưa về ApprovedQty=0 / Outstanding=0 và ghi audit ADJUST_QTY; kết quả
+     không liệt kê dòng NO_TRACK.
+  2. usp_FVN_ComponentDemandReview_Submit: bỏ dòng NO_TRACK khỏi phiếu gửi (kể cả phiên mở trước khi sửa); SubmittedQty chỉ ghi cho dòng thật sự gửi.
+ Cần 187, 191, 198, 318. THROW 63250-63259. SQL Server 2016, không CREATE OR ALTER. Chưa chạy trên SQL Server. Rollback: Rollback/323_ROLLBACK.sql.
+*/
 SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='325') THROW 63255,N'Migration 325 chưa được ghi nhận.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 63250,N'Migration 323 chỉ chạy trong FVN_PCTP.',1;
+IF (SELECT COUNT(*) FROM MES.FVN_SchemaMigration WHERE MigrationVersion IN('187','191','198','318'))<>4 THROW 63251,N'Cần migration 187, 191, 198 và 318 trước 323.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='323') THROW 63252,N'Migration 323 đã được ghi nhận.',1;
+IF OBJECT_ID(N'MES.vw_FVN_ComponentDemandLineTrackingPolicy',N'V') IS NULL OR OBJECT_ID(N'MES.usp_FVN_ComponentDemand_ApplyNoTrackPolicy',N'P') IS NULL
+   OR OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Open',N'P') IS NULL OR OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Submit',N'P') IS NULL
+    THROW 63253,N'Thiếu đối tượng nền (view chính sách 318, ApplyNoTrackPolicy 198, thủ tục rà soát 187).',1;
 GO
 ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
   @SiteCode nvarchar(30),@ProductionPlanLineId bigint,@ActorCode nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
@@ -15,6 +34,10 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
    SELECT @DemandId=ComponentDemandId FROM MES.FVN_ComponentDemandHeader WITH(UPDLOCK,HOLDLOCK)
     WHERE SiteCode=@SiteCode AND ProductionPlanLineId=@ProductionPlanLineId AND Status<>'CANCELLED';
    IF @DemandId IS NULL THROW 58721,'Plan line has no FIRM component demand.',1;
+   /* 323: nhu cầu sinh TRƯỚC khi khai báo NO_TRACK được chuyển sang cấp trực tiếp từ kho (NO_TRACK_LEAF). Bỏ qua dòng đã cấp / đã có yêu cầu mở. */
+   DECLARE @NtApplied TABLE(ProductionPlanLineId bigint,ComponentDemandId bigint,ComponentDemandLineId bigint,ComponentPartNo nvarchar(100),
+                            OldSupplyMode varchar(4),Action varchar(40),Applied bit);
+   INSERT @NtApplied EXEC MES.usp_FVN_ComponentDemand_ApplyNoTrackPolicy @ProductionPlanLineId=@ProductionPlanLineId,@ActorCode=@ActorCode,@Apply=1;
    EXEC MES.usp_FVN_ComponentDemand_RefreshNet @ComponentDemandId=@DemandId;
 
    SELECT TOP(1) @ReviewId=ComponentDemandReviewId
@@ -43,6 +66,7 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
        ON r.ComponentRequestId=rl.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
       WHERE rl.ComponentDemandLineId=l.ComponentDemandLineId) rq
     WHERE l.ComponentDemandId=@DemandId AND l.SupplyMode='BUY'
+      AND NOT EXISTS(SELECT 1 FROM MES.vw_FVN_ComponentDemandLineTrackingPolicy nt WHERE nt.ComponentDemandLineId=l.ComponentDemandLineId AND nt.PolicyState='BLOCKS_REQUEST')
       AND l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0)>0;
     INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ActionCode,Reason,ActorCode)
      VALUES(@ReviewId,'OPEN',N'Tạo phiên rà soát nhu cầu từ tồn WIP và request đang mở.',@ActorCode);
@@ -64,12 +88,25 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
        ON r.ComponentRequestId=x.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
       WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
     WHERE rl.ComponentDemandReviewId=@ReviewId;
+    /* 323: dòng đã có trong phiên rà soát nhưng nay là NO_TRACK -> đưa về 0 (không gửi kho), ghi vết. */
+    DECLARE @NtDrop TABLE(ComponentDemandReviewLineId bigint PRIMARY KEY,OldQty decimal(19,6));
+    UPDATE rl SET ApprovedQty=0,OutstandingQtyAtReview=0,UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
+    OUTPUT inserted.ComponentDemandReviewLineId,deleted.ApprovedQty INTO @NtDrop(ComponentDemandReviewLineId,OldQty)
+    FROM MES.FVN_ComponentDemandReviewLine rl
+    WHERE rl.ComponentDemandReviewId=@ReviewId AND rl.SubmittedQty=0
+      AND EXISTS(SELECT 1 FROM MES.vw_FVN_ComponentDemandLineTrackingPolicy nt WHERE nt.ComponentDemandLineId=rl.ComponentDemandLineId AND nt.PolicyState='BLOCKS_REQUEST')
+      AND (rl.ApprovedQty>0 OR rl.OutstandingQtyAtReview>0);
+    INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ComponentDemandReviewLineId,ActionCode,OldQty,NewQty,Reason,ActorCode)
+    SELECT @ReviewId,d.ComponentDemandReviewLineId,'ADJUST_QTY',d.OldQty,0,
+           N'Linh kiện đang khai báo NO_TRACK: loại khỏi yêu cầu linh kiện sản xuất, kho cấp trực tiếp bằng chứng từ kho linh kiện.',@ActorCode
+    FROM @NtDrop d WHERE d.OldQty>0;
    END
    UPDATE MES.FVN_ComponentDemandReview SET Status='REVIEWING',
     NeededAtUtc=COALESCE(@NeededAtUtc,NeededAtUtc),Note=COALESCE(@Note,Note)
    WHERE ComponentDemandReviewId=@ReviewId AND Status='PENDING_REVIEW';
-   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandReviewLine WHERE ComponentDemandReviewId=@ReviewId)
-    THROW 58722,'Không có linh kiện BUY còn thiếu để gửi yêu cầu kho.',1;
+   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandReviewLine x WHERE x.ComponentDemandReviewId=@ReviewId
+        AND NOT EXISTS(SELECT 1 FROM MES.vw_FVN_ComponentDemandLineTrackingPolicy nt WHERE nt.ComponentDemandLineId=x.ComponentDemandLineId AND nt.PolicyState='BLOCKS_REQUEST'))
+    THROW 58722,N'Không có linh kiện BUY còn thiếu để gửi yêu cầu kho (linh kiện NO_TRACK do kho cấp trực tiếp bằng chứng từ kho linh kiện, không đưa vào yêu cầu).',1;
    COMMIT;
    SELECT dh.SiteCode,h.ComponentDemandReviewId,h.ReviewNo,h.Status,h.NeededAtUtc,h.Note,
     l.ComponentDemandReviewLineId,l.ComponentDemandLineId,l.ComponentPartNo,ip.Description ComponentDescription,
@@ -90,6 +127,7 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
      FOR XML PATH(N''),TYPE).value(N'.',N'nvarchar(max)'),1,2,N'') VirtualParentPartNos
    ) vp
    WHERE h.ComponentDemandReviewId=@ReviewId
+     AND NOT EXISTS(SELECT 1 FROM MES.vw_FVN_ComponentDemandLineTrackingPolicy nt WHERE nt.ComponentDemandLineId=l.ComponentDemandLineId AND nt.PolicyState='BLOCKS_REQUEST')
    ORDER BY l.ComponentPartNo;
   END TRY
   BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
@@ -124,6 +162,7 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
     WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
    WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId AND rl.ApprovedQty>0
     AND dl.SupplyMode='BUY'
+    AND NOT EXISTS(SELECT 1 FROM MES.vw_FVN_ComponentDemandLineTrackingPolicy nt WHERE nt.ComponentDemandLineId=dl.ComponentDemandLineId AND nt.PolicyState='BLOCKS_REQUEST')
     AND rl.ApprovedQty<=CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
       THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END;
    IF EXISTS(
@@ -137,7 +176,8 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
      CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
       THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END)
     THROW 58742,'Tồn WIP hoặc request đang mở đã thay đổi; số lượng duyệt vượt phần thiếu hiện tại. Hãy tải lại và rà soát.',1;
-   IF NOT EXISTS(SELECT 1 FROM @Approved) THROW 58743,'Không có số lượng nào được duyệt để gửi kho.',1;
+   IF NOT EXISTS(SELECT 1 FROM @Approved)
+    THROW 58743,N'Không có số lượng nào được duyệt để gửi kho (linh kiện NO_TRACK được loại khỏi yêu cầu; kho cấp trực tiếp bằng chứng từ kho linh kiện).',1;
 
    INSERT MES.FVN_ComponentRequest(RequestNo,SiteCode,ComponentDemandId,ProductionPlanLineId,NeededAtUtc,Note,RequestedBy)
    VALUES(N'TMP-'+CONVERT(nvarchar(36),NEWID()),@Site,@DemandId,@PlanLineId,
@@ -151,7 +191,8 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
 
    UPDATE rl SET SubmittedQty=ApprovedQty
    FROM MES.FVN_ComponentDemandReviewLine rl
-   WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId;
+   WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId
+     AND rl.ComponentDemandLineId IN(SELECT ComponentDemandLineId FROM @Approved);
    UPDATE MES.FVN_ComponentDemandReview SET Status='SUBMITTED',ComponentRequestId=@RequestId,
     SubmittedBy=@SubmittedBy,SubmittedAtUtc=SYSUTCDATETIME(),
     NeededAtUtc=COALESCE(@NeededAtUtc,NeededAtUtc),Note=COALESCE(@Note,Note)
@@ -165,5 +206,10 @@ ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
   BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
  END
 GO
-DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='325';
+IF CHARINDEX(N'vw_FVN_ComponentDemandLineTrackingPolicy',OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Open',N'P')))=0
+   OR CHARINDEX(N'vw_FVN_ComponentDemandLineTrackingPolicy',OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentDemandReview_Submit',N'P')))=0
+    THROW 63254,N'Hậu kiểm 323 thất bại; không ghi sổ migration.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='323')
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('323',N'Component demand review: exclude NO_TRACK lines, apply NO_TRACK policy to already-generated demand when reviewing');
 GO

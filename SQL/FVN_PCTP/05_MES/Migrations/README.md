@@ -1661,6 +1661,13 @@ Apply after 311. Thêm `usp_FVN_Delivery_FgCombinePicks` (chi tiết thùng WHOL
 
 Apply after 312, 314, 316. Vá tại chỗ `usp_FVN_Delivery_ScanMultiLotHandlingUnit` (điểm neo bắt buộc, thiếu thì dừng): trước khi đánh dấu lượt quét ALLOCATED, nếu mã có `dbo.FVN_ItemFifoConfig.EnforceFifo=1` và còn LOT cũ hơn LOT lớn nhất trong HU chưa lấy hết thì `THROW 61710` (cùng điều kiện và mã lỗi với cổng 240). Không đổi tồn / giữ chỗ / cờ. THROW 63200-63219. Rollback: `Rollback/317_ROLLBACK.sql`.
 
-### Migration 325 - Rà soát nhu cầu bỏ linh kiện NO_TRACK (chưa chạy trên SQL Server)
+### Migrations 318-322 - thứ tự áp dụng và đánh số lại
 
-Apply after 187, 191, 198, 318. Sửa `usp_FVN_ComponentDemandReview_Open` (tự gọi `usp_FVN_ComponentDemand_ApplyNoTrackPolicy @Apply=1`, không đưa dòng NO_TRACK vào snapshot, đưa dòng NO_TRACK của phiên đang mở về 0 kèm audit `ADJUST_QTY`, kết quả không liệt kê dòng NO_TRACK) và `usp_FVN_ComponentDemandReview_Submit` (bỏ dòng NO_TRACK khỏi phiếu gửi). Trigger 58820 không đổi. THROW 63250-63259. Rollback: `Rollback/325_ROLLBACK.sql`.
+Thứ tự áp dụng: **318 → 319 → 320 → 321 → 322 → 323** (liền mạch). Số cũ → số mới, áp dụng trước khi có DB nào chạy quá 319: tem linh kiện chỉ sau nhận hàng 322→**320**; tem gốc HU sau mỗi lần nhận 323→**321**; timeline phiên giao hàng (chỉ đọc) 324→**322**; rà soát bỏ NO_TRACK 325→**323**. Hai file 320/321 đời đầu đã bị thay thế và xóa. Khóa in `M323-CR-PRINT-` của migration 321 nay là `M321-CR-PRINT-`.
+- 318: chính sách NO_TRACK hiển thị + chặn tiếng Việt. 319: bàn giao sản xuất trước khi sinh thùng/tem (cần 251, 254).
+- 320 (cần 063, 295, 303), 321 (cần 303, 320), 322 (cần 143): forward-only, xem `Rollback/32x_ROLLBACK.sql` và `Diagnostics/32x_*_READONLY.sql`.
+- Nếu một DB đã ghi nhận phiên bản cũ 320-325 trong `MES.FVN_SchemaMigration`, đối chiếu tên trước khi chạy tiếp: cùng số nhưng khác nội dung với bảng trên.
+
+### Migration 323 - Rà soát nhu cầu bỏ linh kiện NO_TRACK (chưa chạy trên SQL Server)
+
+Apply after 187, 191, 198, 318. Sửa `usp_FVN_ComponentDemandReview_Open` (tự gọi `usp_FVN_ComponentDemand_ApplyNoTrackPolicy @Apply=1`, không đưa dòng NO_TRACK vào snapshot, đưa dòng NO_TRACK của phiên đang mở về 0 kèm audit `ADJUST_QTY`, kết quả không liệt kê dòng NO_TRACK) và `usp_FVN_ComponentDemandReview_Submit` (bỏ dòng NO_TRACK khỏi phiếu gửi). Trigger 58820 không đổi. THROW 63250-63259. Rollback: `Rollback/323_ROLLBACK.sql`.

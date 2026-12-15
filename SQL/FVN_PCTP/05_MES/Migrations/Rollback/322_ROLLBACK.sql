@@ -1,9 +1,7 @@
 /*
- Migration 322 is a forward-only safety guard.
- It blocks PO-level HU identity creation and legacy PO pallet build before receipt.
- Automatic rollback is intentionally not provided: restoring the old procedures
- would re-enable pre-receipt physical labels. Apply a reviewed forward correction instead.
+ Migration 322 is forward-only. The procedure is read-only and can be left in place.
+ No automatic rollback is provided to avoid dropping a procedure that may be in use.
 */
 SET NOCOUNT ON;
-IF DB_NAME()<>N'FVN_PCTP' THROW 62290,N'Chỉ chạy trong FVN_PCTP.',1;
-THROW 62291,N'Không hỗ trợ rollback tự động migration 322; guard bảo vệ quy tắc chỉ phát hành tem sau nhận hàng.',1;
+IF DB_NAME()<>N'FVN_PCTP' THROW 62190,N'Chỉ chạy trong FVN_PCTP.',1;
+THROW 62191,N'Không hỗ trợ rollback tự động migration 322; procedure timeline chỉ đọc và không thay đổi dữ liệu.',1;

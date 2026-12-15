@@ -68,8 +68,8 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/312_MES_FgDeliveryHuMergePlan.sql" Link="312_MES_FgDeliveryHuMergePlan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/317_MES_DeliveryMultiLotFifoGate.sql" Link="317_MES_DeliveryMultiLotFifoGate.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/318_MES_NoTrackPolicyVisibilityAndVietnameseBlock.sql" Link="318_MES_NoTrackPolicyVisibilityAndVietnameseBlock.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/325_MES_ComponentDemandReviewExcludeNoTrack.sql" Link="325_MES_ComponentDemandReviewExcludeNoTrack.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/325_ROLLBACK.sql" Link="325_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/323_MES_ComponentDemandReviewExcludeNoTrack.sql" Link="323_MES_ComponentDemandReviewExcludeNoTrack.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/323_ROLLBACK.sql" Link="323_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/317_ROLLBACK.sql" Link="317_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/313_MES_HandlingUnitMultiLotAllowFg.sql" Link="313_MES_HandlingUnitMultiLotAllowFg.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/314_MES_DeliveryMultiLotFifoOrder.sql" Link="314_MES_DeliveryMultiLotFifoOrder.sql" CopyToOutputDirectory="PreserveNewest" />
@@ -113,7 +113,7 @@
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormComponentHuLabelReprint.cs" Link="FormComponentHuLabelReprint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/319_MES_ProductionHandoverBeforePackageBuild.sql" Link="319_MES_ProductionHandoverBeforePackageBuild.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" Link="323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" Link="321_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionOutputRepository.cs" Link="ProductionOutputRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/ComponentTemLabelPrinter.cs" Link="ComponentTemLabelPrinter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/HANDLING_UNIT_PHASE1_EXECUTION_PLAN.md" Link="HANDLING_UNIT_PHASE1_EXECUTION_PLAN.md" CopyToOutputDirectory="PreserveNewest" />
@@ -245,7 +245,7 @@
     <None Include="../.github/scripts/lot-layout-offset-patterns.ps1" Link="lot-layout-offset-patterns.ps1" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/DeliverySessionReadModelRepository.cs" Link="DeliverySessionReadModelRepository.lifecycle.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Services/PhieuService.cs" Link="PhieuService.timeline.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/324_MES_DeliverySessionTimelineReadOnly.sql" Link="324_MES_DeliverySessionTimelineReadOnly.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/322_MES_DeliverySessionTimelineReadOnly.sql" Link="322_MES_DeliverySessionTimelineReadOnly.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionPickerForm.cs" Link="DeliverySessionPickerForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/DocQrPresenter.cs" Link="DocQrPresenter.session-execution.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/PhieuActionBarControl.cs" Link="PhieuActionBarControl.session-execution.source.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -728,7 +728,7 @@
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Enums/NguonXuLyBatThuong.cs" Link="Sut/NguonXuLyBatThuong.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Enums/QTChungStatus.cs" Link="Sut/QTChungStatus.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ReworkQuantityPolicy.cs" Link="Sut/ReworkQuantityPolicy.cs" />
-    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/322_MES_ComponentLabelsOnlyAfterReceipt.sql" Link="322_MES_ComponentLabelsOnlyAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/320_MES_ComponentLabelsOnlyAfterReceipt.sql" Link="320_MES_ComponentLabelsOnlyAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/ComponentPoLabelPrint.cs" Link="ComponentPoLabelPrint.source.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
