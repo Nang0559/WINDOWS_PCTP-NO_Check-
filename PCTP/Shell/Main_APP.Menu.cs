@@ -69,15 +69,11 @@ namespace PCTP
             _menuLinhKien.Elements.Add(CreateFlowItem(ModuleFlowCatalog.LinhKien));
             // Màn hình dựng từ layout đã duyệt (Bravo style); có nút Upload Excel PO. Chuột phải để khai báo dữ liệu / layout.
             _menuLinhKien.Elements.Add(CreateMenuItem("menuPhieuDatHangLinhKienUi", "Đặt hàng linh kiện (Upload PO)", OpenPhieuDatHangLinhKienUi));
-            // Khai báo SL / thùng (Quantity) và SL / palet (MaxCloseQty): phát hành PO chia tem thùng / tem palet theo quy cách này.
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuQuyCachDongGoi", "Quy cách đóng gói (thùng / palet)", OpenQuyCachDongGoi));
             // "Map Slot kho ↔ MES Location (IFS)" thuộc nhóm "Thiết lập master (IFS & Map)".
             _menuLinhKien.Elements.Add(CreateMenuItem("menuNhanLinhKien", "Kiểm kê hàng về (QR)", OpenNhanLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Quản lý linh kiện MES (PO / Tem / Nhập / Xuất / Tồn LotNo)", OpenKhoLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuHandlingUnitLabelHistoryComponent", "Lịch sử in tem theo QR", OpenHandlingUnitLabelHistory));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
-            _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqRule", "Rule PART → FG theo khách (đơn hàng)", OpenCorqRules));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqQueue", "Yêu cầu xuất PART theo đơn khách (CORQ)", OpenCorqQueue));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqIssue", "Quét xuất PART → FG theo đơn khách", OpenCorqIssue));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
@@ -177,6 +173,11 @@ namespace PCTP
             _menuBcLichSuQC = CreateMenuItem("menuBcLichSuQC", "Lịch sử QC / Inspection", OpenBaoCaoLichSuQC);
             accordionControlElement28.Elements.Add(_menuBcLichSuKho);
             accordionControlElement28.Elements.Add(_menuBcLichSuQC);
+            // Tra cứu chỉ đọc tập trung; không tạo thùng/tem tại menu này.
+            accordionControlElement28.Elements.Add(CreateMenuItem(
+                "menuHandlingUnitLabelHistoryComponent",
+                "Tra cứu thùng & lịch sử in tem HU",
+                OpenHandlingUnitLabelHistory));
             // Control Tower kho thành phẩm được thêm vào nhóm này ở AddMesBomNavigation.
 
             _menuThanhPham.Elements.Add(CreateFlowItem(ModuleFlowCatalog.ThanhPham));
@@ -184,8 +185,6 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuKho);                    // Kho & Slot thành phẩm
             _menuThanhPham.Elements.Add(_menuDieuChuyenNoiBo);        // Điều chuyển nội bộ
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
-            _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitPacking", "Đóng gói LOT / phát hành QR thùng", OpenHandlingUnitPacking));
-            _menuThanhPham.Elements.Add(CreateMenuItem("menuHandlingUnitLabelHistoryFg", "Lịch sử in / in lại tem HU", OpenHandlingUnitLabelHistory));
             _menuThanhPham.Elements.Add(CreateMenuItem("menuCorqReceive", "Nhận hàng PART → FG theo đơn khách", OpenCorqReceive));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
             _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
@@ -240,10 +239,6 @@ namespace PCTP
                 "menuBcTruyXuat",
                 "Truy xuất giao hàng (QR / LOT)",
                 (s, e) => OpenFromMenu(() => BaoCaoNavigator.OpenTraceability(this, null), "Truy xuất giao hàng")));
-            AddMesMenuItem(accordionControlElement22, "menuDeliveryPartGenealogyTimeline",
-                "Timeline truy vết giao hàng theo PartNo thực tế",
-                "REPORT.COMPONENT_TRACEABILITY",
-                () => new FormProductionWorkflowTimeline(new ProductionWorkflowService(new ProductionWorkflowRepository())));
             accordionControlElement22.Elements.Add(_menuGiaoCauHinh);
 
             // ══ 4b. KIỂM KÊ KHO (TOÀN NHÀ MÁY): nghiệp vụ dùng chung cho PART / WIP / FG, không thuộc riêng Linh kiện ═════
@@ -268,6 +263,8 @@ namespace PCTP
             _menuIfsMap.Elements.Add(CreateFlowItem(ModuleFlowCatalog.Master));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMapCenter", "Trung tâm đồng bộ & Map IFS", OpenIfsMapCenter));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuCustomerDeliveryProfiles", "Khách hàng & Delivery Profile theo Site", OpenCustomerDeliveryProfiles));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuQuyCachDongGoi", "Quy cách đóng gói linh kiện (thùng / palet)", OpenQuyCachDongGoi));
+            _menuIfsMap.Elements.Add(CreateMenuItem("menuCorqRule", "Rule PART → FG theo khách (đơn hàng)", OpenCorqRules));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartInventoryVariant", "⑦ Quản lý biến thể Inventory Part theo Sales Part", OpenSalesPartInventoryVariant));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuSalesPartManagement", "⑧ Mã bán / Mã khách IFS (Sales Part, Cross Reference)", OpenSalesPartManagement));
             _menuIfsMap.Elements.Add(CreateMenuItem("menuIfsMasterDataSync", "Đồng bộ dữ liệu IFS → FVN_PCTP", OpenIfsMasterDataSync));
