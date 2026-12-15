@@ -365,6 +365,7 @@
     <None Include="../PCTP/Modules/MesPlanning/ProductionPlanService.cs" Link="ProductionPlanService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionPlanRepository.cs" Link="ProductionPlanRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKhoLinhKien.cs" Link="FormKhoLinhKien.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoLinhKien/UI/FormComponentPurchaseOrderDetail.cs" Link="FormComponentPurchaseOrderDetail.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormSlotMesLocation.cs" Link="FormSlotMesLocation.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/SlotMesLocationRepository.cs" Link="SlotMesLocationRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/WarehouseRackAreaRepository.cs" Link="WarehouseRackAreaRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
