@@ -264,7 +264,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void SplitSelectedHu(GridView view)
         {
-            string qr=SelectedQr();
+            string qr=SelectedQr(view);
             var service=new ComponentDemandService(new ComponentDemandRepository());
             using(var form=new FormTachTemLinhKien(service,_site,qr))
             {

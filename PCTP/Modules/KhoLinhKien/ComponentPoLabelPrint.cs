@@ -490,9 +490,51 @@ namespace PCTP.Modules.KhoLinhKien
     {
         public static IList<UiScreenAction> Create()
         {
-            // Không hiển thị action in từ PO. Tem vật lý được phát hành từ receipt HU;
-            // in lại đi qua FormComponentHuLabelReprint theo QR HU.
-            return new List<UiScreenAction>();
+            // Không in tem từ PO trước khi nhận hàng (migration 320): tem vật lý được phát hành từ receipt HU.
+            // Nút duy nhất ở đây là IN LẠI tem của thùng HU đã nhận, đi qua FormComponentHuLabelReprint theo QR HU.
+            return new List<UiScreenAction> { ReprintAfterReceiptStep() };
+        }
+
+        private static UiScreenAction ReprintAfterReceiptStep()
+        {
+            return new UiScreenAction("In lại tem thùng HU (sau nhận hàng)", 250, "PurchaseOrderId",
+                () =>
+                {
+                    var session = UserSession.Current;
+                    return session != null && session.HasPermission("WAREHOUSE.COMPONENT_RECEIPT", "CONFIRM");
+                },
+                row => row != null && row.HasRow,
+                (owner, site, row) => OpenReprintForPo(owner, site, row));
+        }
+
+        private static string OpenReprintForPo(IWin32Window owner, string site, UiScreenRowContext row)
+        {
+            if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn PO.");
+            long id = Convert.ToInt64(row.GetValue("PurchaseOrderId"), CultureInfo.InvariantCulture);
+            string poNo = row.GetText("PurchaseOrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT", "CONFIRM", "SITE", site, site);
+            var service = new ComponentPurchaseOrderService(
+                new ComponentPurchaseOrderRepository(),
+                new WorkflowTransitionService(new ComponentPoWorkflowRepository()));
+            DataTable lots = service.ListLotReceipts(id);
+            var qrs = new List<string>();
+            if (lots != null && lots.Columns.Contains("ReceivedHuQr"))
+                foreach (DataRow r in lots.Rows)
+                {
+                    string qr = r.IsNull("ReceivedHuQr") ? string.Empty : Convert.ToString(r["ReceivedHuQr"], CultureInfo.InvariantCulture).Trim();
+                    if (qr.Length > 0 && !qrs.Contains(qr, StringComparer.OrdinalIgnoreCase)) qrs.Add(qr);
+                }
+            if (qrs.Count == 0)
+                throw new InvalidOperationException("PO " + poNo + " chưa có thùng HU thực nhận. Tem thùng chỉ được phát hành sau khi xác nhận nhận hàng / chia thùng " +
+                    "(Mở hồ sơ PO → tab 3 và 4).");
+            string initialQr = qrs.Count == 1 ? qrs[0] : null;
+            using (var form = initialQr == null
+                ? new PCTP.Modules.KhoLinhKien.UI.FormComponentHuLabelReprint(new[] { site })
+                : new PCTP.Modules.KhoLinhKien.UI.FormComponentHuLabelReprint(new[] { site }, initialQr))
+                form.ShowDialog(owner);
+            return initialQr == null
+                ? "PO " + poNo + " có " + qrs.Count + " thùng HU; đã mở màn in lại tem, hãy quét / nhập QR thùng cần in."
+                : "Đã mở in lại tem thùng " + initialQr + ".";
         }
 
         private static UiScreenAction Step(string caption, int width, bool reprint)
