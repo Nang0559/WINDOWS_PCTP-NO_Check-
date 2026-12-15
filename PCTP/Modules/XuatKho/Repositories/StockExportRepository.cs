@@ -27,7 +27,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         public int GetSlConLai(string lotNo)
         {
             DataTable rows = LoadData(
-                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM dbo.vFVN_STOCKTP WHERE SiteCode = @site AND LOT = @lot",
+                "SELECT ISNULL(SLCONLAI,0) AS SLCONLAI FROM MES.vw_FVN_FgLotRegister WHERE SiteCode = @site AND LOT = @lot",
                 new SqlParameter("@lot", lotNo));
             if (rows == null || rows.Rows.Count == 0) return 0;
             if (rows.Rows.Count != 1)
@@ -36,58 +36,8 @@ namespace PCTP.Modules.XuatKho.Repositories
             return Convert.ToInt32(rows.Rows[0]["SLCONLAI"]);
         }
 
-        public void DecreaseStockTp(string lotNo, int soLuong)
-        {
-            if (!HasTransaction)
-                throw new InvalidOperationException(
-                    "DecreaseStockTp phải chạy trong transaction (Uow.Begin() trước).");
-
-            int rows = ExecuteNonQuery(
-                @"UPDATE dbo.FVN_STOCKTP SET
-                      SLXUAT   = ISNULL(SLXUAT,0)   + @sl,
-                      SLCONLAI = ISNULL(SLCONLAI,0) - @sl,
-                      NGAYXUAT = CAST(GETDATE() AS smalldatetime)
-                  WHERE SiteCode = @site AND LOT = @lot",
-                new SqlParameter("@sl", soLuong),
-                new SqlParameter("@lot", lotNo));
-
-            if (rows != 1)
-                throw new InvalidOperationException(
-                    $"STOCKTP yêu cầu đúng một dòng LOT [{lotNo}] khi trừ xuất, nhưng UPDATE tác động {rows} dòng. Transaction phải rollback.");
-        }
-        public void AdjustSlConLai(string lotNo, int delta)
-        {
-            if (!HasTransaction)
-                throw new InvalidOperationException("AdjustSlConLai phải chạy trong transaction.");
-
-            int rows = ExecuteNonQuery(
-                "UPDATE dbo.FVN_STOCKTP SET SLCONLAI = ISNULL(SLCONLAI,0) + @delta WHERE SiteCode = @site AND LOT = @lot",
-                new SqlParameter("@delta", delta),
-                new SqlParameter("@lot", lotNo));
-
-            if (rows != 1)
-                throw new InvalidOperationException($"STOCKTP yêu cầu đúng một dòng LOT [{lotNo}], nhưng UPDATE tác động {rows} dòng. Transaction phải rollback.");
-        }
-        // Thêm vào IStockExportRepository / StockExportRepository
-        /// <summary>
-        /// Trừ SLCONLAI có điều kiện — atomic, không cần SELECT...WITH(UPDLOCK) riêng.
-        /// Trả về false nếu không đủ tồn (không trừ gì cả) — an toàn tuyệt đối với
-        /// concurrent access vì SQL Server tự khoá dòng trong lúc UPDATE.
-        /// </summary>
-        public bool TryDecreaseSlConLai(string lotNo, int soLuong)
-        {
-            if (!HasTransaction)
-                throw new InvalidOperationException("TryDecreaseSlConLai phải chạy trong transaction.");
-
-            int rows = ExecuteNonQuery(
-                "UPDATE dbo.FVN_STOCKTP SET SLCONLAI = SLCONLAI - @sl " +
-                "WHERE SiteCode = @site AND LOT = @lot AND SLCONLAI >= @sl",
-                new SqlParameter("@sl", soLuong),
-                new SqlParameter("@lot", lotNo));
-            if (rows > 1)
-                throw new InvalidOperationException($"STOCKTP vi phạm khóa LOT duy nhất: UPDATE tác động {rows} dòng cho LOT [{lotNo}].");
-            return rows == 1;
-        }
+        // DecreaseStockTp / AdjustSlConLai / TryDecreaseSlConLai đã bị gỡ: SLCONLAI không còn là dữ liệu ghi được trên
+        // dbo.FVN_STOCKTP. Tồn chỉ thay đổi qua MES.FVN_InventoryBalance (dbo.usp_FVN_PCTP_PostStockMovement / StockMovementService).
         // Thêm vào IStockExportRepository / StockExportRepository
         public List<StockTpLotInfo> FindLotsWithStock(string maHang, string lotNo)
         {
@@ -96,12 +46,12 @@ namespace PCTP.Modules.XuatKho.Repositories
             // đúng mã hàng và đúng LOT, không nới điều kiện sang mặt hàng khác.
             string sql = string.IsNullOrWhiteSpace(lotNo)
                 ? @"SELECT LOT, PART, SLCONLAI
-                    FROM dbo.vFVN_STOCKTP
+                    FROM MES.vw_FVN_FgLotRegister
                     WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND ISNULL(SLCONLAI, 0) > 0
                     ORDER BY LOT"
                 : @"SELECT LOT, PART, SLCONLAI
-                    FROM dbo.vFVN_STOCKTP
+                    FROM MES.vw_FVN_FgLotRegister
                     WHERE SiteCode = @site AND UPPER(LTRIM(RTRIM(PART))) = UPPER(LTRIM(RTRIM(@ma)))
                       AND " + LotCodeHelper.BuildLotMatchSql("LTRIM(RTRIM(LOT))", "@lot") + @"
                       AND ISNULL(SLCONLAI, 0) > 0";
@@ -136,7 +86,7 @@ namespace PCTP.Modules.XuatKho.Repositories
 SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        MAX(LTRIM(RTRIM(st.NAME))) AS ItemName,
        SUM(ISNULL(st.SLCONLAI,0)) AS StockQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 WHERE st.SiteCode = @site AND ISNULL(st.SLCONLAI,0) > 0
   AND EXISTS
   (
@@ -158,7 +108,7 @@ SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        LTRIM(RTRIM(st.LOT)) AS LotNo,
        ISNULL(st.SLCONLAI,0) AS StockQuantity,
        ISNULL(sl.SlotQuantity,0) AS SlotQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity
@@ -190,7 +140,7 @@ SELECT UPPER(LTRIM(RTRIM(st.PART))) AS ItemCode,
        LTRIM(RTRIM(st.LOT)) AS LotNo,
        ISNULL(st.SLCONLAI,0) AS StockQuantity,
        ISNULL(sl.SlotQuantity,0) AS SlotQuantity
-FROM dbo.vFVN_STOCKTP st
+FROM MES.vw_FVN_FgLotRegister st
 CROSS APPLY
 (
     SELECT SUM(s.Quantity) AS SlotQuantity

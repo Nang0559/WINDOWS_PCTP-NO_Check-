@@ -52,7 +52,7 @@ namespace PCTP.Modules.NhapKho
                        MAX(s.PART) AS ItemCode,
                        MAX(s.NAME) AS ItemName,
                        SUM(ISNULL(s.SLCONLAI,0)) AS Qty
-                FROM dbo.vFVN_STOCKTP s
+                FROM MES.vw_FVN_FgLotRegister s
                 WHERE s.SiteCode = @site
                 GROUP BY {LotKeyStockTp}
             ),
@@ -165,7 +165,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             JOIN dbo.FVN_Warehouse w ON w.SiteCode = r.SiteCode AND w.WarehouseId = r.WarehouseId
             -- OUTER APPLY TOP 1: mỗi SlotLot đúng 1 dòng (không nhân dòng khi STOCKTP/dbo.vFVN_PCTP_ItemCatalog có bản ghi trùng khoá).
             OUTER APPLY (SELECT TOP (1) t.MODEL, t.NAME, t.CASX, t.NGAYSX
-                         FROM dbo.vFVN_STOCKTP t
+                         FROM MES.vw_FVN_FgLotRegister t
                          WHERE t.SiteCode = sl.SiteCode AND {LotKeyStockTpT} = {LotKeySlotLot}
                          ORDER BY CASE WHEN t.LOT = sl.LotNo THEN 0 ELSE 1 END) st
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
@@ -176,13 +176,70 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
               AND sl.SiteCode = @site AND w.AreaCode = @FgArea
             ORDER BY sl.CreatedDate DESC", FgAreaParameter());
 
+        /// <summary>
+        /// FG available quantity from the canonical MES ledger. This is the only quantity source
+        /// used by the MES home dashboard; legacy STOCKTP / SlotLot snapshots are not consulted.
+        /// </summary>
+        public decimal GetMesAvailableQuantity()
+        {
+            object value = ExecuteScalar(@"
+SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)
+FROM MES.FVN_InventoryBalance b
+INNER JOIN MES.FVN_MaterialLot ml
+    ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
+WHERE b.SiteCode = @site AND ml.LotType = 'FG'
+  AND b.StockState IN ('AVAILABLE','FG');");
+            return value == null || value == System.DBNull.Value ? 0m : System.Convert.ToDecimal(value);
+        }
+
+        /// <summary>Reserved quantity for FG lots from the canonical MES ledger.</summary>
+        public decimal GetMesReservedQuantity()
+        {
+            object value = ExecuteScalar(@"
+SELECT ISNULL(SUM(b.ReservedQty), 0)
+FROM MES.FVN_InventoryBalance b
+INNER JOIN MES.FVN_MaterialLot ml
+    ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
+WHERE b.SiteCode = @site AND ml.LotType = 'FG';");
+            return value == null || value == System.DBNull.Value ? 0m : System.Convert.ToDecimal(value);
+        }
+
+        /// <summary>FG balance by LOT / MES location / stock state, read-only from InventoryBalance.</summary>
+        public DataTable GetGridMesInventory() => LoadData(@"
+SELECT TOP (500)
+       b.LocationNo AS [Vị trí MES],
+       b.StockState AS [Trạng thái],
+       b.PartNo AS [Mã hàng],
+       ml.LotNo AS [LOT],
+       b.OnHandQty AS [Tồn],
+       b.ReservedQty AS [Đã giữ],
+       b.OnHandQty - b.ReservedQty AS [Khả dụng]
+FROM MES.FVN_InventoryBalance b
+INNER JOIN MES.FVN_MaterialLot ml
+    ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
+WHERE b.SiteCode = @site AND ml.LotType = 'FG' AND b.OnHandQty > 0
+ORDER BY b.LocationNo, b.StockState, b.PartNo, ml.LotNo");
+
+        /// <summary>FG available quantity grouped by MES location for the home chart.</summary>
+        public DataTable GetMesInventoryByLocation() => LoadData(@"
+SELECT TOP (30)
+       b.LocationNo AS LocationNo,
+       SUM(b.OnHandQty - b.ReservedQty) AS AvailableQty
+FROM MES.FVN_InventoryBalance b
+INNER JOIN MES.FVN_MaterialLot ml
+    ON ml.SiteCode = b.SiteCode AND ml.PartNo = b.PartNo AND ml.MaterialLotId = b.MaterialLotId
+WHERE b.SiteCode = @site AND ml.LotType = 'FG'
+  AND b.StockState IN ('AVAILABLE','FG') AND b.OnHandQty > 0
+GROUP BY b.LocationNo
+ORDER BY SUM(b.OnHandQty - b.ReservedQty) DESC, b.LocationNo");
+
         private static SqlParameter FgAreaParameter()
             => new SqlParameter("@FgArea", SqlDbType.VarChar, 8) { Value = WarehouseAreaCodes.Fg };
 
         public int GetTongTonStockTp()
         {
             object kq = ExecuteScalar(
-                "SELECT ISNULL(SUM(SLCONLAI),0) FROM dbo.vFVN_STOCKTP WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site");
+                "SELECT ISNULL(SUM(SLCONLAI),0) FROM MES.vw_FVN_FgLotRegister WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site");
             return int.TryParse(kq?.ToString(), out int v) ? v : 0;
         }
 

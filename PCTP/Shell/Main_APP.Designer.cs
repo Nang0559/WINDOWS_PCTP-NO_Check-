@@ -44,11 +44,6 @@ namespace PCTP
         private DevExpress.XtraBars.Navigation.AccordionControlElement E_TKTK;
 
         private System.Windows.Forms.Panel panel2;
-        private DevExpress.XtraBars.Navigation.TabPane tabPane1;
-        private DevExpress.XtraBars.Navigation.TabNavigationPage TabHVN;
-        private DevExpress.XtraCharts.ChartControl CharHVN;
-        private DevExpress.XtraBars.Navigation.TabNavigationPage TabYMVN;
-        private DevExpress.XtraCharts.ChartControl CharYMVN;
         private System.Windows.Forms.Label tgxem;
         private System.Windows.Forms.Label lblHostName;
         private System.Windows.Forms.Label lblMayBan;
@@ -106,11 +101,6 @@ namespace PCTP
             this.E_In_Le = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.InGhepLot = new DevExpress.XtraBars.Navigation.AccordionControlElement();
             this.panel2 = new System.Windows.Forms.Panel();
-            this.tabPane1 = new DevExpress.XtraBars.Navigation.TabPane();
-            this.TabHVN = new DevExpress.XtraBars.Navigation.TabNavigationPage();
-            this.CharHVN = new DevExpress.XtraCharts.ChartControl();
-            this.TabYMVN = new DevExpress.XtraBars.Navigation.TabNavigationPage();
-            this.CharYMVN = new DevExpress.XtraCharts.ChartControl();
             this.tgxem = new System.Windows.Forms.Label();
             this.lblHostName = new System.Windows.Forms.Label();
             this.lblMayBan = new System.Windows.Forms.Label();
@@ -119,12 +109,6 @@ namespace PCTP
             ((System.ComponentModel.ISupportInitialize)(this.ribbonControl)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.accordionControl)).BeginInit();
             this.panel2.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.tabPane1)).BeginInit();
-            this.tabPane1.SuspendLayout();
-            this.TabHVN.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.CharHVN)).BeginInit();
-            this.TabYMVN.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.CharYMVN)).BeginInit();
             this.SuspendLayout();
             // 
             // ribbonControl
@@ -182,13 +166,13 @@ namespace PCTP
             this.ribbonPage.Groups.AddRange(new DevExpress.XtraBars.Ribbon.RibbonPageGroup[] {
             this.ribbonPageGroupNavigation});
             this.ribbonPage.Name = "ribbonPage";
-            this.ribbonPage.Text = "WMS";
+            this.ribbonPage.Text = "MES";
             // 
             // ribbonPageGroupNavigation
             // 
             this.ribbonPageGroupNavigation.ItemLinks.Add(this.barSubItemNavigation);
             this.ribbonPageGroupNavigation.Name = "ribbonPageGroupNavigation";
-            this.ribbonPageGroupNavigation.Text = "Module";
+            this.ribbonPageGroupNavigation.Text = "Điều hướng";
             // 
             // ribbonStatusBar
             // 
@@ -447,7 +431,6 @@ namespace PCTP
             // 
             // panel2
             // 
-            this.panel2.Controls.Add(this.tabPane1);
             this.panel2.Controls.Add(this.tgxem);
             this.panel2.Controls.Add(this.lblHostName);
             this.panel2.Controls.Add(this.lblMayBan);
@@ -456,53 +439,6 @@ namespace PCTP
             this.panel2.Name = "panel2";
             this.panel2.Size = new System.Drawing.Size(942, 339);
             this.panel2.TabIndex = 0;
-            // 
-            // tabPane1
-            // 
-            this.tabPane1.Controls.Add(this.TabHVN);
-            this.tabPane1.Controls.Add(this.TabYMVN);
-            this.tabPane1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.tabPane1.Location = new System.Drawing.Point(0, 0);
-            this.tabPane1.Name = "tabPane1";
-            this.tabPane1.Pages.AddRange(new DevExpress.XtraBars.Navigation.NavigationPageBase[] {
-            this.TabHVN,
-            this.TabYMVN});
-            this.tabPane1.RegularSize = new System.Drawing.Size(942, 339);
-            this.tabPane1.SelectedPage = this.TabHVN;
-            this.tabPane1.Size = new System.Drawing.Size(942, 339);
-            this.tabPane1.TabIndex = 0;
-            // 
-            // TabHVN
-            // 
-            this.TabHVN.Caption = "Giao hàng MP";
-            this.TabHVN.Controls.Add(this.CharHVN);
-            this.TabHVN.Name = "TabHVN";
-            this.TabHVN.Size = new System.Drawing.Size(942, 293);
-            // 
-            // CharHVN
-            // 
-            this.CharHVN.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.CharHVN.Location = new System.Drawing.Point(0, 0);
-            this.CharHVN.Name = "CharHVN";
-            this.CharHVN.SeriesSerializable = new DevExpress.XtraCharts.Series[0];
-            this.CharHVN.Size = new System.Drawing.Size(942, 293);
-            this.CharHVN.TabIndex = 0;
-            // 
-            // TabYMVN
-            // 
-            this.TabYMVN.Caption = "Giao hàng SP";
-            this.TabYMVN.Controls.Add(this.CharYMVN);
-            this.TabYMVN.Name = "TabYMVN";
-            this.TabYMVN.Size = new System.Drawing.Size(200, 100);
-            // 
-            // CharYMVN
-            // 
-            this.CharYMVN.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.CharYMVN.Location = new System.Drawing.Point(0, 0);
-            this.CharYMVN.Name = "CharYMVN";
-            this.CharYMVN.SeriesSerializable = new DevExpress.XtraCharts.Series[0];
-            this.CharYMVN.Size = new System.Drawing.Size(200, 100);
-            this.CharYMVN.TabIndex = 0;
             // 
             // tgxem
             // 
@@ -519,6 +455,7 @@ namespace PCTP
             this.lblHostName.AutoSize = true;
             this.lblHostName.Location = new System.Drawing.Point(0, 0);
             this.lblHostName.Name = "lblHostName";
+            this.lblHostName.Visible = false;
             this.lblHostName.Size = new System.Drawing.Size(0, 16);
             this.lblHostName.TabIndex = 2;
             // 
@@ -545,19 +482,13 @@ namespace PCTP
             this.Name = "Main_APP";
             this.Ribbon = this.ribbonControl;
             this.StatusBar = this.ribbonStatusBar;
-            this.Text = "PCTP - WMS";
+            this.Text = "MES - Kho thành phẩm & Giao hàng";
             this.WindowState = System.Windows.Forms.FormWindowState.Maximized;
             this.Load += new System.EventHandler(this.Main_APP_Load);
             ((System.ComponentModel.ISupportInitialize)(this.ribbonControl)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.accordionControl)).EndInit();
             this.panel2.ResumeLayout(false);
             this.panel2.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.tabPane1)).EndInit();
-            this.tabPane1.ResumeLayout(false);
-            this.TabHVN.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.CharHVN)).EndInit();
-            this.TabYMVN.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.CharYMVN)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();
 

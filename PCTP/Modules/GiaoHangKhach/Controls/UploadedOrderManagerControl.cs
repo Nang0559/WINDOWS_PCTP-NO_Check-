@@ -5,6 +5,8 @@ using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Modules.GiaoHangKhach.Repositories;
+using PCTP.Infrastructure.Security;
+using PCTP.Security;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -62,6 +64,7 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
         // ══════════════════════════════════════════════════════════════════
         public void Configure(string connectionString, string orderTable)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "VIEW");
             _repo = new UploadedOrderRepository(connectionString, orderTable);
             try
             {
@@ -75,6 +78,11 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
                 lblThongTin.Appearance.ForeColor = Color.Firebrick;
                 return;
             }
+
+            btnThem.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD", "CREATE");
+            btnXoa.Enabled = UserSession.Current != null && UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD", "DELETE");
+            btnLuu.Enabled = btnThem.Enabled || btnXoa.Enabled ||
+                (UserSession.Current != null && UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD", "EDIT"));
 
             if (!_info.HasIsDelivered)
             {
@@ -336,7 +344,11 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
         private void View_ShowingEditor(object sender, CancelEventArgs e)
         {
             var v = (GridView)sender;
-            if (DaGiao(v.GetDataRow(v.FocusedRowHandle))) e.Cancel = true;
+            DataRow row = v.GetDataRow(v.FocusedRowHandle);
+            bool canEdit = UserSession.Current != null &&
+                UserSession.Current.HasPermission("SHIPPING.ORDER_UPLOAD",
+                    row != null && row.RowState == DataRowState.Added ? "CREATE" : "EDIT");
+            if (DaGiao(row) || !canEdit) e.Cancel = true;
         }
 
         private void View_RowStyle(object sender, RowStyleEventArgs e)
@@ -378,6 +390,7 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
         // ══════════════════════════════════════════════════════════════════
         private void BtnThem_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
             if (_dt == null) return;
             // Dòng mới là Chưa giao → bỏ lọc "Đã giao" để người dùng thấy dòng vừa thêm.
             if (cboTrangThai.SelectedIndex == 2) cboTrangThai.SelectedIndex = 0;
@@ -388,6 +401,7 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
 
         private void BtnXoa_Click(object sender, EventArgs e)
         {
+            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
             if (_dt == null) return;
             view.CloseEditor();
 
@@ -425,6 +439,22 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
 
         private void BtnLuu_Click(object sender, EventArgs e)
         {
+            if (_dt != null)
+            {
+                DataTable pending = _dt.GetChanges();
+                if (pending != null)
+                {
+                    foreach (DataRow row in pending.Rows)
+                    {
+                        if (row.RowState == DataRowState.Added)
+                            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
+                        else if (row.RowState == DataRowState.Modified)
+                            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "EDIT");
+                        else if (row.RowState == DataRowState.Deleted)
+                            AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
+                    }
+                }
+            }
             if (_dt == null || _repo == null || _info == null) return;
 
             if (!view.PostEditor()) return;

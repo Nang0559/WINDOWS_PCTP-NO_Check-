@@ -8,6 +8,8 @@ namespace PCTP.Modules.MesPlanning
         IReadOnlyList<string> GetUploadSites();
         /// <summary>Chuyền hợp lệ của Site để chọn trên màn hình upload: LineCode, LotLineCode, DepartmentCode, LineName.</summary>
         System.Data.DataTable GetProductionLines(string siteCode);
+        /// <summary>Kiểm tra các mã hàng có thuộc chuyền đã chọn không (IFS Production Line by Part). Dùng cho xem trước; ImportRows kiểm lại.</summary>
+        ProductionLinePartCheck CheckPartsForLine(string siteCode, string productionLineCode, IEnumerable<string> partNos);
         void ImportRows(IList<ProductionPlanImportRow> rows, string sourceFileName, string createdBy);
     }
 }

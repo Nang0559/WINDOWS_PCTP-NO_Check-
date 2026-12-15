@@ -178,7 +178,7 @@ public sealed class InternalStockTransferContractTests
         Assert.Contains("WHERE s.SiteCode = @site", source, StringComparison.Ordinal);                       // STOCKTP side of the reconciliation
         Assert.Contains("sl.SiteCode = @site AND slw.AreaCode = @FgArea", source, StringComparison.Ordinal);  // slot side
         Assert.Contains("h.SiteCode = @site", source, StringComparison.Ordinal);                             // waiting-delivery side
-        Assert.Contains("vFVN_STOCKTP WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site", source, StringComparison.Ordinal);
+        Assert.Contains("vw_FVN_FgLotRegister WHERE ISNULL(SLCONLAI,0) > 0 AND SiteCode = @site", source, StringComparison.Ordinal);
         Assert.Contains("sl.SiteCode = @site AND w.AreaCode = @FgArea", source, StringComparison.Ordinal);  // received-today count and grid
         Assert.DoesNotContain("JOIN dbo.FVN_Rack r ON r.RackId = s.RackId", source, StringComparison.Ordinal);
     }

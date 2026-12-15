@@ -20,7 +20,9 @@ namespace PCTP.Modules.MesPlanning.UI
     {
         private readonly IProductionPlanService _plans;
         private readonly IProductionWorkflowService _workflow;
-        private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit();
+        // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
+        // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
+        private readonly FvnSiteLookupEdit _site = new FvnSiteLookupEdit { SyncActiveSite = false };
         private readonly TextEdit _reason = new TextEdit();
         private readonly GridControl _grid = new GridControl();
         private readonly GridView _view;

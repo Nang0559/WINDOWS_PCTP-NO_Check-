@@ -61,13 +61,14 @@ public sealed class ShellMenuContractTests
     public void Pack_spec_screen_has_its_own_menu_item_gated_by_the_component_po_function()
     {
         string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
-        int group = menu.IndexOf("Name = \"menuLinhKien\"", StringComparison.Ordinal);
-        int end = menu.IndexOf("_menuSanXuat = new", group, StringComparison.Ordinal);
+        int group = menu.IndexOf("Name = \"menuIfsMap\"", StringComparison.Ordinal);
+        int end = menu.IndexOf("_menuQuanTri = new", group, StringComparison.Ordinal);
         string block = menu.Substring(group, end - group);
-        int po = block.IndexOf("\"menuPhieuDatHangLinhKienUi\"", StringComparison.Ordinal);
+        int customer = block.IndexOf("\"menuCustomerDeliveryProfiles\"", StringComparison.Ordinal);
         int spec = block.IndexOf("\"menuQuyCachDongGoi\"", StringComparison.Ordinal);
-        int receipt = block.IndexOf("\"menuNhanLinhKien\"", StringComparison.Ordinal);
-        Assert.True(po >= 0 && spec > po && receipt > spec, "Quy cách đóng gói nằm giữa Đặt hàng và Kiểm kê hàng về.");
+        int salesPart = block.IndexOf("\"menuSalesPartManagement\"", StringComparison.Ordinal);
+        Assert.True(customer >= 0 && spec > customer && salesPart > spec,
+            "Quy cách đóng gói thuộc nhóm master, sau cấu hình khách hàng và trước quản lý Sales Part.");
 
         Assert.Matches("\\[\"menuQuyCachDongGoi\"\\]\\s*=\\s*PCTP\\.Framework\\.UiLayout\\.UiLayoutModule\\.ComponentPoFunctionCode", menu);
 
@@ -109,4 +110,31 @@ public sealed class ShellMenuContractTests
         foreach (var n in new[] { "menuSecurityAdmin", "menuDocumentDesigner", "menuUiDataSourceDesigner", "menuUiMenuDesigner" })
             Assert.Contains("\"" + n + "\"", block);
     }
+    [Fact]
+    public void Menu_groups_follow_document_ownership_without_standalone_upload_or_report_roots()
+    {
+        string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
+        int delivery = menu.IndexOf("accordionControlElement22.Elements.Add(_menuDonHangKhachHang)", StringComparison.Ordinal);
+        int reports = menu.IndexOf("_menuKiemKe.Elements.Add(accordionControlElement28)", StringComparison.Ordinal);
+        int receiving = menu.IndexOf("_menuNhapKhoQc.Elements.Add(NHAccordionControlElement)", StringComparison.Ordinal);
+        int defects = menu.IndexOf("_menuNhapKhoQc.Elements.Add(E_Trahang)", StringComparison.Ordinal);
+        Assert.True(delivery >= 0 && reports >= 0 && receiving >= 0 && defects > receiving);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(_menuDonHangKhachHang)", menu);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(accordionControlElement28)", menu);
+        Assert.Contains("Text = \"Linh kiện PART\"", menu);
+        Assert.Contains("Text = \"Sản xuất MES\"", menu);
+        Assert.Contains("Text = \"Kho thành phẩm\"", menu);
+        Assert.Contains("Text = \"Nhập kho & QC / Xử lý hàng lỗi\"", menu);
+    }
+
+    [Fact]
+    public void Standalone_handling_unit_creation_is_not_exposed_and_history_is_scoped()
+    {
+        string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
+        Assert.DoesNotContain("CreateMenuItem(\"menuHandlingUnitPacking\"", menu);
+        Assert.DoesNotContain("OpenHandlingUnitPacking", menu);
+        Assert.Contains("menuHandlingUnitLabelHistoryComponent", menu);
+        Assert.Contains("[\"menuHandlingUnitLabelHistoryComponent\"] = \"REPORT.TRACEABILITY\"", menu);
+    }
+
 }

@@ -11,6 +11,8 @@ namespace PCTP.Modules.KhoCore.Application.Contracts.Stock
         public static class Types
         {
             public const string Receive = "RECEIVE";
+            /// <summary>Nhập kho thành phẩm = MOVE từ Slot WIP (30-WIP) sang Slot FG; trừ tồn WIP khớp IFS.</summary>
+            public const string ReceiveFromWip = "RECEIVE_FROM_WIP";
             public const string Reserve = "RESERVE";
             public const string Pick = "PICK";
             public const string Export = "EXPORT";

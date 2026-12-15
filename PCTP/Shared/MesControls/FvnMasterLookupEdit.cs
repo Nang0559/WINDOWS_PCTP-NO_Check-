@@ -172,6 +172,29 @@ namespace PCTP.Shared.MesControls
         protected override DataTable Fetch(string siteCode) { return FvnMasterDataDirectory.ProductionLines(siteCode); }
     }
 
+    /// <summary>Ô chọn Chuyền IFS (<c>IFS.FVN_ProductionLine</c>, mã như FACE_ASSY) của một Site: mã khớp với chuyền của kế hoạch sản xuất. Khác <see cref="FvnProductionLineLookupEdit"/> (mã LOT 3 ký tự).</summary>
+    public sealed class FvnIfsProductionLineLookupEdit : FvnMasterLookupEdit
+    {
+        public FvnIfsProductionLineLookupEdit()
+            : base("LineCode", "LineDisplay", "(Tất cả chuyền)",
+                new LookUpColumnInfo("LineCode", "Chuyền IFS", 90),
+                new LookUpColumnInfo("LineName", "Mô tả", 240))
+        { }
+
+        protected override DataTable Fetch(string siteCode) { return FvnMasterDataDirectory.IfsProductionLines(siteCode); }
+    }
+
+    /// <summary>Ô chọn Công đoạn (OperationNo trên dòng BOM IFS) của một Site.</summary>
+    public sealed class FvnBomOperationLookupEdit : FvnMasterLookupEdit
+    {
+        public FvnBomOperationLookupEdit()
+            : base("OperationNo", "OperationNo", "(Tất cả công đoạn)",
+                new LookUpColumnInfo("OperationNo", "Công đoạn", 120))
+        { }
+
+        protected override DataTable Fetch(string siteCode) { return FvnMasterDataDirectory.BomOperations(siteCode); }
+    }
+
     /// <summary>
     /// Ô chọn Bộ phận (<c>dbo.FVN_ProductionDepartment</c>, mã 4 ký tự) của một Site. Mỗi bộ phận thuộc đúng một chuyền,
     /// nên đặt <see cref="LineFilter"/> để chỉ hiện bộ phận của chuyền đang chọn.

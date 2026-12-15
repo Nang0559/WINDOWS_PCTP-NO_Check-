@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Globalization;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using PCTP.Framework.UiLayout;
@@ -27,10 +28,44 @@ namespace PCTP.Modules.KhoLinhKien
             return new List<UiScreenAction>
             {
                 Step("Kiểm tra", 90, ComponentPoStatus.Validated, transitions),
-                Step("Phát hành", 100, ComponentPoStatus.Released, transitions),
+                Step("Phát hành PO", 115, ComponentPoStatus.Released, transitions),
                 Step("Đóng PO", 90, ComponentPoStatus.Closed, transitions),
-                Step("Hủy PO", 90, ComponentPoStatus.Cancelled, transitions)
+                Step("Hủy PO", 90, ComponentPoStatus.Cancelled, transitions),
+                OpenDetailStep()
             };
+        }
+
+        private static UiScreenAction OpenDetailStep()
+        {
+            return new UiScreenAction("Mở hồ sơ PO (8 khu vực)", 190, KeyColumn,
+                () =>
+                {
+                    var session = UserSession.Current;
+                    return session != null && session.HasPermission(ComponentPoStatus.Function, "VIEW");
+                },
+                row => row != null && row.HasRow,
+                (owner, site, row) =>
+                {
+                    if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn PO.");
+                    long id = Convert.ToInt64(row.GetValue(KeyColumn), CultureInfo.InvariantCulture);
+                    string poNo = row.GetText("PurchaseOrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
+                    string supplierCode = row.GetText("SupplierCode") ?? string.Empty;
+                    string supplierName = row.GetText("SupplierName") ?? string.Empty;
+                    string createdBy = row.GetText("CreatedBy") ?? string.Empty;
+                    DateTime orderDate;
+                    if (!DateTime.TryParse(row.GetText("OrderDate"), CultureInfo.CurrentCulture, DateTimeStyles.None, out orderDate))
+                        orderDate = DateTime.Today;
+                    int status;
+                    if (!ComponentPoStatus.TryFromName(row.GetText("Status"), out status))
+                        status = ComponentPoStatus.Draft;
+                    var service = new ComponentPurchaseOrderService(
+                        new ComponentPurchaseOrderRepository(),
+                        new WorkflowTransitionService(new ComponentPoWorkflowRepository()));
+                    using (var form = new PCTP.Modules.KhoLinhKien.UI.FormComponentPurchaseOrderDetail(
+                        service, id, site, poNo, supplierCode, supplierName, orderDate, status, createdBy))
+                        form.ShowDialog(owner);
+                    return "Đã đóng hồ sơ PO " + poNo + ".";
+                });
         }
 
         private static UiScreenAction Step(string caption, int width, int toStatus, TransitionCache transitions)
@@ -76,7 +111,7 @@ namespace PCTP.Modules.KhoLinhKien
             else
             {
                 string ask = toStatus == ComponentPoStatus.Released
-                    ? "Phát hành PO " + poNo + " và sinh LOT/QR cho từng dòng hàng?"
+                    ? "Phát hành PO " + poNo + " và tạo mã LOT nội bộ để theo dõi nhận hàng? Tem thùng HU chỉ được tạo khi xác nhận nhận hàng."
                     : caption + " cho PO " + poNo + "?";
                 if (XtraMessageBox.Show(owner, ask, "Workflow PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                     return null;
@@ -89,7 +124,7 @@ namespace PCTP.Modules.KhoLinhKien
 
             string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
             if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                text += " Đã có " + result.Rows[0]["LotsIssued"] + " LOT/tem QR.";
+                text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " mã LOT nội bộ; tem thùng HU phát hành tại bước nhận hàng.";
             return text;
         }
 

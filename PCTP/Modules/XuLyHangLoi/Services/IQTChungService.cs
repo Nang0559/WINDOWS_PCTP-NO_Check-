@@ -45,6 +45,10 @@ namespace PCTP.Modules.XuLyHangLoi.Services
         ScanResult DanhDauChoGiaoBu(int phieuXuLyId, string nguoiThucHien);
         /// <summary>Thực hiện cập nhật liên quan trong cùng UnitOfWork với chuyển trạng thái chờ giao bù.</summary>
         ScanResult DanhDauChoGiaoBu(int phieuXuLyId, string nguoiThucHien, Action beforeStatusUpdate);
+        /// <summary>Linh kiện NG (Nguon=LinhKienNG): DaDinhHuong → ChoGiaoBu; bắt buộc đã có yêu cầu giao bù (ComponentRequest REPLACEMENT).</summary>
+        ScanResult DanhDauChoGiaoBuLinhKien(int phieuXuLyId, string nguoiThucHien);
+        /// <summary>Linh kiện NG: ChoGiaoBu → DaGiaoBu → HoanTat, chỉ khi yêu cầu giao bù liên kết đã được kho cấp đủ (ISSUED).</summary>
+        ScanResult XacNhanGiaoBuLinhKien(int phieuXuLyId, string nguoiThucHien);
         ScanResult GiaoLaiBoPhanPhatHien(int phieuXuLyId, string boPhanNhan, int soLuongGiaoLai, string nguoiThucHien);
         ScanResult HuyQTChung(int phieuXuLyId, string lyDoHuy, string nguoiThucHien);
         PhieuXuLyBatThuong GetById(int phieuXuLyId);

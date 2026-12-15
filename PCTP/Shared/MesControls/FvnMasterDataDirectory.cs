@@ -38,6 +38,17 @@ FROM IFS.FVN_InventoryPart WHERE SiteCode = @SiteCode ORDER BY PartNo;";
         public const string MachinesSql = @"SELECT LotLineCode, DepartmentCode, RTRIM(MachineCode4) AS MachineCode
 FROM MES.FVN_ProductionLotMachineCodeMap WHERE SiteCode = @SiteCode AND IsActive = 1 ORDER BY DepartmentCode, LotLineCode;";
 
+        /// <summary>Chuyền IFS (IFS.FVN_ProductionLine, mã như FACE_ASSY): mã dùng trong kế hoạch sản xuất và chính sách theo dõi BTP. Khác với <see cref="LinesSql"/> (mã LOT 3 ký tự).</summary>
+        public const string IfsLinesSql = @"SELECT ProductionLineCode AS LineCode, Description AS LineName,
+       ProductionLineCode + N' - ' + ISNULL(Description, N'') AS LineDisplay
+FROM IFS.FVN_ProductionLine WHERE SiteCode = @SiteCode AND IsActive = 1 ORDER BY ProductionLineCode;";
+
+        /// <summary>Công đoạn xuất hiện trên dòng BOM IFS của Site (IFS.FVN_BomComponent.OperationNo, bỏ dòng trống).</summary>
+        public const string BomOperationsSql = @"SELECT DISTINCT CONVERT(nvarchar(40), OperationNo) AS OperationNo
+FROM IFS.FVN_BomComponent WHERE SiteCode = @SiteCode AND OperationNo IS NOT NULL ORDER BY 1;";
+
+        public static DataTable IfsProductionLines(string siteCode) { return Load(IfsLinesSql, "IfsProductionLine", siteCode); }
+        public static DataTable BomOperations(string siteCode) { return Load(BomOperationsSql, "BomOperation", siteCode); }
         public static DataTable ProductionLines(string siteCode) { return Load(LinesSql, "ProductionLine", siteCode); }
         public static DataTable Departments(string siteCode) { return Load(DepartmentsSql, "Department", siteCode); }
         public static DataTable Shifts(string siteCode) { return Load(ShiftsSql, "Shift", siteCode); }

@@ -34,6 +34,7 @@ namespace PCTP.Shared.MesControls
         private readonly List<FvnFlowStageCard> _cards = new List<FvnFlowStageCard>();
         private int _selected = -1;
         private int _hot = -1;
+        private readonly ToolTip _toolTip = new ToolTip();
 
         public event EventHandler<FvnStageCardClickEventArgs> CardClicked;
 
@@ -146,31 +147,59 @@ namespace PCTP.Shared.MesControls
             using (var gfmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                 g.DrawString(card.Glyph, gf, gb, icon, gfmt);
 
+            // Badge thích nghi: nếu dòng phụ + badge không vừa một hàng thì đưa badge lên hàng số lớn (bên phải số + đơn vị),
+            // nhờ đó dòng phụ hiện đủ chữ. Nếu hàng số lớn cũng không đủ chỗ thì giữ ở hàng dưới (dòng phụ cắt bằng "…", rê chuột xem đủ).
+            float subWidth;
+            using (var mf = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point))
+                subWidth = string.IsNullOrEmpty(card.SubText) ? 0f : g.MeasureString(card.SubText, mf, 1000, StringFormat.GenericTypographic).Width;
+            float w1 = string.IsNullOrEmpty(card.BadgeText) ? 0f : BadgeWidth(g, card.BadgeText, card.BadgeKind);
+            float w2 = string.IsNullOrEmpty(card.BadgeText2) ? 0f : BadgeWidth(g, card.BadgeText2, card.BadgeKind2);
+            float badgesWidth = w1 + w2 + (w1 > 0f && w2 > 0f ? 4f : 0f);
+            float innerWidth = r.Width - 26f;
+            bool fitsBelow = subWidth + (badgesWidth > 0f ? 8f + badgesWidth : 0f) <= innerWidth;
+
             // số lớn + đơn vị
             float valueTop = r.Y + 44;
+            float valueEnd;
             using (var vf = new Font("Segoe UI", 22F, FontStyle.Bold, GraphicsUnit.Point))
             using (var vb = new SolidBrush(Color.FromArgb(24, 30, 42)))
             {
                 SizeF vs = g.MeasureString(card.Value, vf, 400, StringFormat.GenericTypographic);
                 g.DrawString(card.Value, vf, vb, r.X + 14, valueTop, StringFormat.GenericTypographic);
+                valueEnd = r.X + 14 + vs.Width;
                 if (!string.IsNullOrEmpty(card.Unit))
                     using (var uf = new Font("Segoe UI", 11F, FontStyle.Regular, GraphicsUnit.Point))
                     using (var ub = new SolidBrush(Color.FromArgb(70, 80, 96)))
-                        g.DrawString(card.Unit, uf, ub, r.X + 14 + vs.Width + 6, valueTop + 12, StringFormat.GenericTypographic);
+                    {
+                        SizeF us = g.MeasureString(card.Unit, uf, 400, StringFormat.GenericTypographic);
+                        g.DrawString(card.Unit, uf, ub, valueEnd + 6, valueTop + 12, StringFormat.GenericTypographic);
+                        valueEnd += 6 + us.Width;
+                    }
             }
+
+            bool badgesOnValueRow = badgesWidth > 0f && !fitsBelow && valueEnd + 10f + badgesWidth <= r.Right - 12f;
 
             // dòng phụ + badge
             float subY = r.Bottom - 30;
             float badgeRight = r.Right - 12;
+            float badgeY = badgesOnValueRow ? valueTop + 6f : subY - 2f;
             if (!string.IsNullOrEmpty(card.BadgeText))
-                badgeRight = DrawBadge(g, card.BadgeText, card.BadgeKind, badgeRight, subY - 2);
+                badgeRight = DrawBadge(g, card.BadgeText, card.BadgeKind, badgeRight, badgeY);
             if (!string.IsNullOrEmpty(card.BadgeText2))
-                badgeRight = DrawBadge(g, card.BadgeText2, card.BadgeKind2, badgeRight - 4, subY - 2);
+                badgeRight = DrawBadge(g, card.BadgeText2, card.BadgeKind2, badgeRight - 4, badgeY);
+            if (badgesOnValueRow) badgeRight = r.Right - 12;   // dòng phụ được dùng toàn bộ bề rộng
             using (var sf = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point))
             using (var sb = new SolidBrush(Color.FromArgb(90, 100, 116)))
             using (var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap, LineAlignment = StringAlignment.Center })
                 g.DrawString(card.SubText, sf, sb,
                     new RectangleF(r.X + 14, subY - 2, Math.Max(10, badgeRight - r.X - 20), 22), fmt);
+        }
+
+        private static float BadgeWidth(Graphics g, string text, FvnCardBadgeKind kind)
+        {
+            string mark = kind == FvnCardBadgeKind.Danger ? "● " : kind == FvnCardBadgeKind.Warning ? "▲ " : string.Empty;
+            using (var f = new Font("Segoe UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point))
+                return g.MeasureString(mark + text, f, 400, StringFormat.GenericTypographic).Width + 14;
         }
 
         /// <summary>Vẽ badge căn phải tại right; trả về mép trái của badge để vẽ tiếp bên trái.</summary>
@@ -227,7 +256,28 @@ namespace PCTP.Shared.MesControls
             if (hit == _hot) return;
             _hot = hit;
             Cursor = hit >= 0 ? Cursors.Hand : Cursors.Default;
+            _toolTip.SetToolTip(this, hit >= 0 ? FullText(_cards[hit]) : string.Empty);
             Invalidate();
+        }
+
+        /// <summary>Nội dung đầy đủ của thẻ (không bị cắt) cho tooltip.</summary>
+        private static string FullText(FvnFlowStageCard card)
+        {
+            var parts = new List<string>();
+            string caption = System.Text.RegularExpressions.Regex.Replace(card.Caption ?? string.Empty, "\\s+", " ").Trim();
+            string value = ((card.Value ?? string.Empty) + " " + (card.Unit ?? string.Empty)).Trim();
+            if (caption.Length > 0) parts.Add(caption);
+            if (value.Length > 0) parts.Add(value);
+            if (!string.IsNullOrEmpty(card.SubText)) parts.Add(card.SubText);
+            if (!string.IsNullOrEmpty(card.BadgeText)) parts.Add(card.BadgeText);
+            if (!string.IsNullOrEmpty(card.BadgeText2)) parts.Add(card.BadgeText2);
+            return string.Join(Environment.NewLine, parts.ToArray());
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _toolTip.Dispose();
+            base.Dispose(disposing);
         }
 
         protected override void OnMouseLeave(EventArgs e)

@@ -24,12 +24,14 @@ namespace PCTP.Presentation.Views
         void BindHangThieu(DataTable dt);
         void BindGhepLot(DataTable dt);
         void SetGridCaption(string caption);
+        /// <summary>Thông tin phiên MES hiển thị ở tiêu đề form (null/rỗng = không có phiên).</summary>
+        void SetDeliverySessionInfo(string info);
         void RefreshLotRow(int stt, string lot);
         void ShowHangThieuCaNgay(DataTable dt);
         void BindLechIFS(DataTable dt);
         void SwitchToPhieuView();
         void SwitchToPhieuDBView();
-        void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop = false, bool showHangThieuCaNgay = true);
+        void SetupPhieuButtons(bool showCapNhapKho, bool showKiemTraMaNG, bool showGhepLot, bool showDocQRCode, bool showLayLaiLot, bool showStop = false, bool showHangThieuCaNgay = true, bool showOpenSession = true);
         void SetDate(DateTime date);
         void SetTab(int addNM);
         bool SelectGioXuatByConcreteHour(string gioGiao);

@@ -20,6 +20,45 @@ namespace PCTP.Modules.MesPlanning
                 () => new ProductionCartonLabelReport(), () => Sample("CARTON"), ProductionLabelData.PrepareCarton));
             LabelCatalog.Register(new LabelDefinition(PalletCode, "Phiếu quản lý nhập hàng thành phẩm ca (palet)", "A4 ngang, 1 phiếu / trang",
                 () => new ProductionPalletLabelReport(), () => Sample("PALLET"), ProductionLabelData.PreparePallet));
+            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_CARTON", "Tem thùng thành phẩm (phân chia sản lượng)", "A5 dọc, 1 tem / trang",
+                () => new PCTP.Modules.MesPlanning.Reports.ProductionOutputCartonLabelReport(), OutputCartonSample));
+            LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", "A4 ngang, 1 phiếu / trang",
+                () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample));
+            LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", "A5 dọc, 1 tem / trang",
+                () => new HandlingUnitLabelReport(), HuCartonSample));
+        }
+
+        private static DataTable HuCartonSample()
+        {
+            var t = new DataTable();
+            foreach (string c in new[] { "PartNo", "ProductionLotCode", "InternalLotNo", "PackedQty", "ContainerCode", "QrPayload" })
+                t.Columns.Add(c, typeof(string));
+            t.Rows.Add("23010-K1Z-J510-M1", "1.261127.1.2.1", "2611270361510085170001",
+                "500", "TEM-2611270361510085170001-1", "FVN-HU:00000000-0000-0000-0000-000000000001");
+            return t;
+        }
+
+        private static DataTable OutputPalletVoucherSample()
+        {
+            var t = new DataTable();
+            foreach (string c in new[] { "PalletId", "ShiftText", "SeqText", "ProductDescription", "ProductPartNo",
+                "LabelNo", "QtyText", "CustomerText", "DestinationText", "VoucherNo", "QrPayload" })
+                t.Columns.Add(c, typeof(string));
+            t.Rows.Add("1", "Ca 1", "Pallet 1", "PULLEY ASSY DRIVEN", "23010-K1Z-J510-M1",
+                "1.261127.1.2.1", "2000", "100001 - HVN", "40-FG", "FG-OUT-0001", "FVN-OUT-PALLET:00000001");
+            return t;
+        }
+
+        private static DataTable OutputCartonSample()
+        {
+            var t = new DataTable();
+            foreach (string c in new[] { "PartNo", "PartDescription", "QtyText", "LotText", "InternalLotNo",
+                "ContainerCode", "CustomerText", "SalesPartText", "DestinationText", "SequenceText", "QrPayload" })
+                t.Columns.Add(c, typeof(string));
+            t.Rows.Add("23010-K1Z-J510-M1", "PULLEY ASSY DRIVEN", "500", "1.261127.1.2.1",
+                "2611270361510085170001", "HU-000001", "100001 - HVN", "HVN-23010", "40-FG",
+                "VOUCHER-001 - Pallet 1 - Thùng 1", "FVN-HU:00000000-0000-0000-0000-000000000001");
+            return t;
         }
 
         /// <summary>Các cột MES.usp_FVN_ProductionOrder_LabelData (migration 065) với dữ liệu lấy từ hai mẫu tem thực tế.</summary>

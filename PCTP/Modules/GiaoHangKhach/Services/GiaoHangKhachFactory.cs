@@ -86,7 +86,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             var bulkStockSlotRepo = new BulkStockSlotRepository(phieuDb, phieuUow);
             var historyRepo = new StockHistoryRepository(phieuDb, phieuUow);
             var hangChoGiaoRepo = new HangChoGiaoRepository(phieuDb, phieuUow);
-            var phieugiaDBRepo = new PhieuGiaoDBRepository(phieuDb, phieuUow);
+            var phieugiaDBRepo = new PhieuGiaoDBRepository(phieuDb, phieuUow, cfg.CustomerNo);
             var stockBalanceRepo = new MesStockBalanceRepository(phieuDb, phieuUow);
             var stockMovement = new StockMovementService(stockBalanceRepo, bulkStockSlotRepo);
             var siteContext = AppSettingsSiteContext.Default;

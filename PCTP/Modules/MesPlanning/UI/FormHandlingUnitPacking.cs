@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 using DevExpress.Drawing;
 using DevExpress.Drawing.Printing;
@@ -14,6 +15,7 @@ using DevExpress.XtraReports.UI;
 using DevExpress.XtraPrinting;
 using DevExpress.XtraPrinting.BarCode;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.Labels;
 using PCTP.Security;
 using DevExpress.Utils;
 
@@ -73,6 +75,7 @@ namespace PCTP.Modules.MesPlanning.UI
             toolbar.Controls.Add(Button("THÊM LOT VÀO THÙNG", 170, (s, e) => AddLot()));
             toolbar.Controls.Add(Button("ĐÓNG / SEAL", 110, (s, e) => Seal()));
             toolbar.Controls.Add(Button("IN TEM QR THÙNG", 140, (s, e) => PrintLabel()));
+            toolbar.Controls.Add(Button("LỊCH SỬ TEM", 110, (s, e) => ShowLabelHistory()));
             toolbar.Controls.Add(new LabelControl { Text = "Site: " + _site, Padding = new Padding(12, 8, 0, 0) });
 
             var entry = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
@@ -199,9 +202,19 @@ namespace PCTP.Modules.MesPlanning.UI
             catch (Exception ex) { ShowError(ex); }
         }
 
+        private void ShowLabelHistory()
+        {
+            string qr = string.Empty;
+            if (_view.FocusedRowHandle >= 0)
+                qr = Convert.ToString(_view.GetFocusedRowCellValue("QrPayload"), CultureInfo.InvariantCulture);
+            using (var form = new FormHandlingUnitLabelHistory(qr))
+                form.ShowDialog(this);
+        }
+
         private void PrintLabel()
         {
             if (!_activeHandlingUnitId.HasValue) { XtraMessageBox.Show("Chọn thùng cần in.", "Tem QR thùng"); return; }
+            long? printId = null;
             try
             {
                 var table = new DataTable();
@@ -213,13 +226,92 @@ namespace PCTP.Modules.MesPlanning.UI
                     new SqlDataAdapter(cmd).Fill(table);
                 }
                 if (table.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy dữ liệu tem thùng.");
-                using (var report = new HandlingUnitLabelReport())
+
+                string qr = Convert.ToString(table.Rows[0]["QrPayload"], CultureInfo.InvariantCulture);
+                DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
+                long? replaces = null;
+                if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
                 {
-                    report.DataSource = table;
-                    new ReportPrintTool(report).ShowPreviewDialog();
+                    foreach (DataRow h in history.Rows)
+                    {
+                        if (string.Equals(Convert.ToString(h["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase))
+                        {
+                            replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            break;
+                        }
+                    }
+                }
+
+                bool reprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                string reason = null;
+                string disposition = null;
+                if (reprint)
+                {
+                    reason = XtraInputBox.Show(
+                        "Mã lý do: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
+                        "In lại tem thùng", "DAMAGED");
+                    if (string.IsNullOrWhiteSpace(reason)) return;
+                    reason = reason.Trim().ToUpperInvariant();
+                    if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reason))
+                        throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
+
+                    disposition = XtraInputBox.Show(
+                        "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
+                        "Xử lý tem cũ", "REMOVED");
+                    if (string.IsNullOrWhiteSpace(disposition)) return;
+                    disposition = disposition.Trim().ToUpperInvariant();
+                    if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }.Contains(disposition))
+                        throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
+                }
+
+                DataTable request = HandlingUnitLabelService.RequestLabelPrint(
+                    qr, reprint ? "REPRINT" : "ORIGINAL", reason, disposition, replaces,
+                    "FG_HU_CARTON", LabelLayoutStore.GetVersion("FG_HU_CARTON"), 1,
+                    "FG-HU-" + _activeHandlingUnitId.Value.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                if (request.Rows.Count != 1) throw new InvalidOperationException("Không nhận được mã yêu cầu in tem.");
+                printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture);
+
+                bool printed = false;
+                using (var report = LabelReportService.CreateReport("FG_HU_CARTON", table))
+                {
+                    var tool = new ReportPrintTool(report);
+                    tool.PrintingSystem.EndPrint += (s, e) => printed = true;
+                    tool.ShowPreviewDialog();
+                }
+
+                if (printed)
+                {
+                    bool confirmed = XtraMessageBox.Show(this,
+                        "Máy in đã in đủ tem và QR đọc được chưa? Chỉ chọn Có sau khi kiểm tra tem thực tế.",
+                        "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                    if (confirmed)
+                    {
+                        string printer = HandlingUnitLabelService.GetDefaultPrinterName();
+                        HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "PRINTED", printer, Environment.MachineName, null);
+                        _status.Text = reprint ? "Đã xác nhận in lại tem, giữ nguyên QR/HU." : "Đã xác nhận in tem HU.";
+                    }
+                    else
+                    {
+                        HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "FAILED", null, Environment.MachineName,
+                            "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                        _status.Text = "Đã ghi nhận in chưa đạt; có thể in lại cùng QR.";
+                    }
+                }
+                else
+                {
+                    HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "CANCELLED", null, Environment.MachineName, null);
+                    _status.Text = "Đã đóng xem trước; yêu cầu in được hủy, chưa ghi nhận tem đã in.";
                 }
             }
-            catch (Exception ex) { ShowError(ex); }
+            catch (Exception ex)
+            {
+                if (printId.HasValue)
+                {
+                    try { HandlingUnitLabelService.CompleteLabelPrint(printId.Value, "FAILED", null, Environment.MachineName, ex.Message); }
+                    catch { /* terminal result already recorded or database unavailable; preserve original error */ }
+                }
+                ShowError(ex);
+            }
         }
 
         private void Reload()
@@ -246,42 +338,5 @@ namespace PCTP.Modules.MesPlanning.UI
             XtraMessageBox.Show(ex.Message, "Đóng gói / QR thùng", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        /// <summary>Box label layout; internal so the LOT code rule screen previews the exact label that is printed.
-        /// DataSource columns: PartNo, ProductionLotCode, InternalLotNo, PackedQty, ContainerCode, QrPayload.</summary>
-        internal sealed class HandlingUnitLabelReport : XtraReport
-        {
-            public HandlingUnitLabelReport()
-            {
-                var detail = new DetailBand { HeightF = 430F };
-                Bands.Add(new TopMarginBand { HeightF = 10F });
-                Bands.Add(detail);
-                Bands.Add(new BottomMarginBand { HeightF = 10F });
-                PaperKind = DXPaperKind.A5;
-                Landscape = false;
-                Margins = new DXMargins(20F, 20F, 10F, 10F);
-                var title = new XRLabel { Text = "FCC – TEM THÙNG MES", Font = new DXFont("Arial", 16F, DXFontStyle.Bold), LocationFloat = new PointFloat(20, 10), SizeF = new SizeF(500, 35) };
-                detail.Controls.Add(title);
-                AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20, 55, 500, 35, 13, true);
-                AddFieldLabel(detail, "Mã lô sản xuất: ", "ProductionLotCode", 20, 95, 500, 35, 13, true);
-                AddFieldLabel(detail, "LotNo nội bộ: ", "InternalLotNo", 20, 135, 500, 35, 11, true);
-                AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20, 175, 500, 35, 13, true);
-                AddFieldLabel(detail, "Container: ", "ContainerCode", 20, 215, 500, 30, 10, false);
-                var qr = new XRBarCode
-                {
-                    LocationFloat = new PointFloat(150, 260), SizeF = new SizeF(220, 150),
-                    AutoModule = true, ShowText = false,
-                    Symbology = new QRCodeGenerator { CompactionMode = QRCodeCompactionMode.Byte, ErrorCorrectionLevel = QRCodeErrorCorrectionLevel.M }
-                };
-                qr.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "[QrPayload]"));
-                detail.Controls.Add(qr);
-            }
-
-            private static void AddFieldLabel(DetailBand band, string prefix, string column, float x, float y, float w, float h, float size, bool bold)
-            {
-                var label = new XRLabel { LocationFloat = new PointFloat(x, y), SizeF = new SizeF(w, h), Font = new DXFont("Arial", size, bold ? DXFontStyle.Bold : DXFontStyle.Regular), Multiline = true };
-                label.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
-                band.Controls.Add(label);
-            }
-        }
     }
 }

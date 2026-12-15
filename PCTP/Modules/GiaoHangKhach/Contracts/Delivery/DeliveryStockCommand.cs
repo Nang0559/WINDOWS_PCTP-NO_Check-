@@ -71,7 +71,7 @@ namespace PCTP.Modules.GiaoHangKhach.Contracts.Delivery
     public sealed class DeliveryPartAllocation
     {
         /// <summary>
-        /// Mã NHÀ MÁY (Inventory Part) - cùng mã với vFVN_STOCKTP.PART / Slot / LOT. KHÔNG phải mã khách (CUSTOMER_PART_NO) hay mã bán (CatalogNo).
+        /// Mã NHÀ MÁY (Inventory Part) - cùng mã với vw_FVN_FgLotRegister.PART / Slot / LOT. KHÔNG phải mã khách (CUSTOMER_PART_NO) hay mã bán (CatalogNo).
         /// Khi nối lệnh này vào luồng thật, người dựng lệnh phải lấy giá trị từ <c>StockPartResolution.StockPartNo</c>
         /// (<see cref="PCTP.Modules.GiaoHangKhach.DeliveryStockPartResolver"/>), và chỉ dựng lệnh khi <c>IsUsable</c>; số lượng phải ở đơn vị kho.
         /// </summary>

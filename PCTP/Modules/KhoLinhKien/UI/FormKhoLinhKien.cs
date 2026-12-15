@@ -65,6 +65,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _poLinesView = new GridView();
         private readonly GridControl _poEventsGrid = new GridControl();
         private readonly GridView _poEventsView = new GridView();
+        private readonly GridControl _poLotsGrid = new GridControl();
+        private readonly GridView _poLotsView = new GridView();
+        private readonly SimpleButton _btnReceiveSelected = new SimpleButton();
+        private readonly SimpleButton _btnOpenPoDetail = new SimpleButton();
         private readonly SimpleButton _btnUpload = new SimpleButton();
         private readonly SimpleButton _btnTemplate = new SimpleButton();
         private readonly SimpleButton _btnValidate = new SimpleButton();
@@ -84,6 +88,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _stockView = new GridView();
         private readonly SimpleButton _btnToTransfer = new SimpleButton();
         private readonly SimpleButton _btnToTrace = new SimpleButton();
+        private readonly SimpleButton _btnShowTems = new SimpleButton();
 
         // Tab 3 - Transfer
         private readonly LabelControl _xferSource = new LabelControl();
@@ -131,7 +136,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Size = new Size(1380, 820);
             MinimumSize = new Size(1100, 650);
             BuildUi();
+            ConfigureBadgeWorker();
             Load += (s, e) => InitialLoad();
+            // Quay lại từ màn Yêu cầu / Xuất linh kiện thì đếm lại (giãn cách để không truy vấn liên tục).
+            Activated += (s, e) =>
+            {
+                if (_tabs.SelectedTabPage == _tabFlow && (DateTime.UtcNow - _badgeLoadedAtUtc).TotalSeconds >= 15)
+                    RequestBadgeReload();
+            };
         }
 
         // ───────────────────────── Quyền ─────────────────────────
@@ -162,7 +174,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _tabs.TabPages.Insert(1, _tabOps);   // sau tab Component Flow Console, trước tab Truy vết
 
             _tabs.SelectedTabPage = _tabFlow;
-            _tabs.SelectedPageChanged += (s, e) => { if (_tabs.SelectedTabPage == _tabFlow) UpdateFlowMap(); };
+            _tabs.SelectedPageChanged += (s, e) => { if (_tabs.SelectedTabPage == _tabFlow) { UpdateFlowMap(); RequestBadgeReload(); } };
             UpdateFlowMap();
 
             _statusBar.UserName = UserSession.Current.DisplayName ?? UserSession.Current.UserName;
@@ -335,9 +347,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _ctxIssue.Appearance.Options.UseForeColor = true;
             _ctxIssue.ToolTip = "Mở tab Xuất theo nhu cầu SX để xuất / chuyển WIP; số lượng và LOT nhập tại đó.";
             _ctxIssue.Click += (s, e) => GoTab(_tabIssue);
-            _ctxPrint.Text = "IN TEM LOT"; _ctxPrint.Width = 120; _ctxPrint.Height = 30;
-            _ctxPrint.ToolTip = "Mở tab PO để in tem thùng / pallet (QR / Barcode).";
-            _ctxPrint.Click += (s, e) => GoTab(_tabPo);
+            _ctxPrint.Text = "TEM HU SAU NHẬN"; _ctxPrint.Width = 150; _ctxPrint.Height = 30;
+            _ctxPrint.ToolTip = "Mở bước nhận hàng để in lại tem của mã thùng HU đã nhận; không in tem từ PO trước khi nhận.";
+            _ctxPrint.Click += (s, e) => GoTab(_tabReceipt);
             _ctxRefresh.Text = "LÀM MỚI"; _ctxRefresh.Width = 110; _ctxRefresh.Height = 30;
             _ctxRefresh.Click += (s, e) => RefreshContextData();
 
@@ -360,6 +372,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             catch (Exception ex) { SetStatus(ex.Message); }
             UpdateContextPanel();
+            RequestBadgeReload();
         }
 
         /// <summary>Ngữ cảnh đang làm việc: ưu tiên dòng tồn LOT đang chọn, nếu không thì PO đang chọn. Chỉ hiển thị, không ghi dữ liệu.</summary>
@@ -388,7 +401,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _ctxState.Text = state.Length > 0 ? state : text(po, "StatusText");
             _ctxTime.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             _ctxIssue.Enabled = _tabIssue != null;
-            _ctxPrint.Enabled = _tabPo != null;
+            _ctxPrint.Enabled = _tabReceipt != null && Can(FnReceipt, "CONFIRM");
 
             string site = ComboText(_site);
             _header.RuntimeText = "RUNTIME ACTIVE | Kho linh kiện" + (site == null ? string.Empty : " " + site) + " | " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
@@ -412,33 +425,36 @@ namespace PCTP.Modules.KhoLinhKien.UI
             // Ô thuộc quy trình PO: luôn bấm được nếu có tab PO (bấm khi chưa đủ điều kiện sẽ chuyển sang tab PO để chọn PO).
             bool hasPo = _tabPo != null;
             _flowMap.SetNode("upload", _btnUpload.Enabled && hasPo ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                hasPo ? "Upload file Excel PO (Bravo) để tạo PO nháp." : "Bạn không có quyền xem tab Yêu cầu mua hàng.");
+                Tip("upload", hasPo ? "Upload file Excel PO (Bravo) để tạo PO nháp." : "Bạn không có quyền xem tab Yêu cầu mua hàng."));
             _flowMap.SetNode("validate", live && status >= ComponentPoStatus.Validated ? FlowNodeVisual.Done
                 : _btnValidate.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước.");
+                Tip("validate", "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước."));
             _flowMap.SetNode("release", live && status >= ComponentPoStatus.Released ? FlowNodeVisual.Done
                 : _btnRelease.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                "Phát hành PO đã kiểm tra và sinh LOT/QR. Chọn PO ở tab 0 trước.");
+                Tip("release", "Phát hành PO và tạo mã LOT nội bộ để theo dõi nhận hàng; không phát hành tem thùng vật lý. Chọn PO ở tab 0 trước."));
 
             bool hasReceipt = _tabReceipt != null;
             _flowMap.SetNode("receive", !hasReceipt ? FlowNodeVisual.Disabled
                 : live && status >= ComponentPoStatus.Received ? FlowNodeVisual.Done
                 : status == ComponentPoStatus.PartiallyReceived ? FlowNodeVisual.Current
                 : FlowNodeVisual.Ready, hasReceipt,
-                hasReceipt ? "Mở tab Nhận linh kiện (quét QR)." : "Bạn không có quyền xem tab Nhận linh kiện.");
-            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, "Mở tab Tồn kho PART.");
+                Tip("receive", hasReceipt ? "Mở tab Nhận linh kiện (quét QR)." : "Bạn không có quyền xem tab Nhận linh kiện."));
+            _flowMap.SetNode("stock", FlowNodeVisual.Ready, true, Tip("stock", "Mở tab Tồn kho PART."));
             _flowMap.SetNode("transfer", _tabTransfer != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabTransfer != null,
                 "Mở tab Điều chuyển LOT.");
             _flowMap.SetNode("issue", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Mở tab Xuất theo nhu cầu sản xuất (PART → WIP).");
+                Tip("issue", "Mở tab Xuất theo nhu cầu sản xuất (PART → WIP)."));
             _flowMap.SetNode("trace", _tabTrace != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabTrace != null,
                 "Mở tab Truy xuất LOT → thành phẩm.");
-            _flowMap.SetNode("print", hasPo ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                hasPo ? "In / in lại tem thùng, tem pallet ở tab Yêu cầu mua hàng (chọn PO đã phát hành)." : "Bạn không có quyền xem tab Yêu cầu mua hàng.");
+            _flowMap.SetNode("print", _tabReceipt != null && Can(FnReceipt, "CONFIRM") ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled,
+                _tabReceipt != null && Can(FnReceipt, "CONFIRM"),
+                Tip("print", _tabReceipt != null && Can(FnReceipt, "CONFIRM")
+                    ? "In lại tem của mã thùng HU đã nhận tại bước Nhận linh kiện; giữ nguyên QR và danh tính thùng."
+                    : "Cần quyền xác nhận nhận linh kiện để in lại tem HU đã nhận."));
             _flowMap.SetNode("request", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Yêu cầu linh kiện của sản xuất theo BOM (mở tab Xuất theo nhu cầu SX).");
+                Tip("request", "Yêu cầu linh kiện của sản xuất theo BOM (mở tab Xuất theo nhu cầu SX)."));
             _flowMap.SetNode("wipmove", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
-                "Xuất kho / chuyển WIP: mở tab Xuất theo nhu cầu SX.");
+                Tip("wipmove", "Xuất kho / chuyển WIP: mở tab Xuất theo nhu cầu SX."));
             const string noData = "Chưa có dữ liệu: yêu cầu này chưa được mô hình hoá trong MES.";
             _flowMap.SetNode("qc", FlowNodeVisual.Disabled, false, noData);
             _flowMap.SetNode("pack", FlowNodeVisual.Disabled, false, noData);
@@ -447,6 +463,137 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _mapHint.Text = status < 0
                 ? "Bấm một ô trên sơ đồ để mở bước tương ứng. Chọn PO ở tab 0 để sơ đồ hiển thị trạng thái PO."
                 : "PO đang chọn: " + ComponentPoStatus.Text(status) + ".";
+        }
+
+        // ── Số đếm việc cần làm trên từng ô (cùng cách hiển thị với sơ đồ Kho thành phẩm) ──
+
+        private static readonly Color BadgeBlue = Color.FromArgb(46, 110, 190);
+        private static readonly Color BadgeRed = Color.FromArgb(190, 50, 50);
+        private static readonly Color BadgeGreen = Color.FromArgb(34, 139, 84);
+        private static readonly Color BadgeOrange = Color.FromArgb(214, 122, 0);
+        private static readonly Color BadgeGray = Color.FromArgb(130, 140, 155);
+        private static readonly string[] BadgeKeys = { "upload", "validate", "release", "print", "receive", "request", "issue", "wipmove", "stock" };
+
+        private readonly System.ComponentModel.BackgroundWorker _badgeWorker = new System.ComponentModel.BackgroundWorker();
+        private readonly Dictionary<string, string> _badgeInfo = new Dictionary<string, string>();
+        private readonly List<string> _siteCodes = new List<string>();
+        private bool _badgeReloadPending;
+        private DateTime _badgeLoadedAtUtc = DateTime.MinValue;
+
+        private sealed class BadgeRequest
+        {
+            public string Site;              // null = tất cả Site được cấp
+            public List<string> Sites;
+            public bool ReadOrders, ReadRequests;
+        }
+
+        private sealed class BadgeResult
+        {
+            public string Site;
+            public readonly ComponentFlowBadgeSource Source = new ComponentFlowBadgeSource();
+            public readonly List<string> Errors = new List<string>();
+        }
+
+        private void ConfigureBadgeWorker()
+        {
+            _site.SiteChanged += (s, e) => { UpdateContextPanel(); RequestBadgeReload(); };
+            _badgeWorker.DoWork += (s, e) => e.Result = LoadBadgeSource((BadgeRequest)e.Argument);
+            _badgeWorker.RunWorkerCompleted += (s, e) =>
+            {
+                if (IsDisposed || Disposing) return;
+                // Có yêu cầu mới trong lúc đang nạp (đổi Site, vừa chuyển trạng thái PO...): bỏ kết quả cũ, đếm lại.
+                if (_badgeReloadPending) { _badgeReloadPending = false; RequestBadgeReload(); return; }
+                if (e.Error != null) { SetStatus("Không đếm được việc trên sơ đồ: " + e.Error.GetBaseException().Message); return; }
+                ApplyBadges((BadgeResult)e.Result);
+            };
+        }
+
+        /// <summary>Đếm lại trên luồng nền; chỉ đọc, không đụng tới lưới và bộ lọc đang xem.</summary>
+        private void RequestBadgeReload()
+        {
+            if (_siteCodes.Count == 0 || IsDisposed) return;
+            if (_badgeWorker.IsBusy) { _badgeReloadPending = true; return; }
+            string site = ComboText(_site);
+            _badgeLoadedAtUtc = DateTime.UtcNow;
+            _badgeWorker.RunWorkerAsync(new BadgeRequest
+            {
+                Site = site,
+                Sites = site == null ? new List<string>(_siteCodes) : new List<string> { site },
+                ReadOrders = Can(FnPo, "VIEW"),
+                ReadRequests = Can(FnDemand, "VIEW")
+            });
+        }
+
+        private BadgeResult LoadBadgeSource(BadgeRequest request)
+        {
+            var result = new BadgeResult { Site = request.Site };
+            Action<string, Action> read = (what, load) =>
+            {
+                try { load(); }
+                catch (Exception ex) { result.Errors.Add(what + ": " + ex.GetBaseException().Message); }
+            };
+
+            if (request.ReadOrders) read("PO", () => result.Source.Orders = _po.ListOrders());
+            // Tồn đếm theo Site, không theo bộ lọc PartNo / LotNo / Slot ở tab Tồn kho.
+            read("Tồn kho PART", () => result.Source.Stock = _stock.Search(new ComponentStockFilter { SiteCode = request.Site }));
+            read("Tem LOT", () =>
+            {
+                IComponentFlowService flow = MesComponentFlowComposition.Create();
+                DataTable all = null;
+                foreach (string site in request.Sites)
+                    all = Append(all, flow.GetSnapshot(site, null, null).Grid);
+                result.Source.Lots = all;
+            });
+            if (request.ReadRequests) read("Yêu cầu linh kiện", () =>
+            {
+                IComponentRequestService requests = MesComponentRequestComposition.Create();
+                DataTable all = null;
+                foreach (string site in request.Sites)
+                {
+                    // "Tất cả Site": bỏ qua Site ngoài phạm vi yêu cầu linh kiện của tài khoản.
+                    if (request.Site == null && !UserSession.Current.HasDataScope(FnDemand, "SITE", site, site)) continue;
+                    all = Append(all, requests.List(site, null));
+                }
+                result.Source.Requests = all;
+            });
+            return result;
+        }
+
+        private static DataTable Append(DataTable all, DataTable next)
+        {
+            if (all == null) return next;
+            all.Merge(next);
+            return all;
+        }
+
+        private void ApplyBadges(BadgeResult result)
+        {
+            var badges = ComponentFlowBadgeCounter.Count(result.Source, result.Site, DateTime.UtcNow);
+            _badgeInfo.Clear();
+            foreach (string key in BadgeKeys)
+            {
+                ComponentFlowBadge badge;
+                if (!badges.TryGetValue(key, out badge))
+                {
+                    _flowMap.SetNodeAlert(key, string.Empty, BadgeBlue);   // không đọc được: giữ biểu tượng "i", không hiện 0
+                    _badgeInfo[key] = "Không có số đếm (thiếu quyền hoặc lỗi đọc dữ liệu).";
+                    continue;
+                }
+                Color color = badge.Count == 0 ? BadgeGray
+                    : badge.Level == ComponentFlowBadgeLevel.Alert ? BadgeRed
+                    : badge.Level == ComponentFlowBadgeLevel.Warn ? BadgeOrange
+                    : key == "stock" ? BadgeGreen : BadgeBlue;
+                _flowMap.SetNodeAlert(key, badge.Text, color);
+                _badgeInfo[key] = badge.Info;
+            }
+            UpdateFlowMap();   // làm mới tooltip node có kèm số đếm
+            if (result.Errors.Count > 0) SetStatus("Không đếm được trên sơ đồ — " + string.Join(" | ", result.Errors));
+        }
+
+        private string Tip(string key, string text)
+        {
+            string info;
+            return _badgeInfo.TryGetValue(key, out info) ? text + "\n" + info : text;
         }
 
         private void FlowNodeClicked(object sender, FlowNodeEventArgs e)
@@ -466,7 +613,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 case "issue":
                 case "wipmove":
                 case "request": GoTab(_tabIssue); break;
-                case "print": GoTab(_tabPo); break;
+                case "print": GoTab(_tabReceipt); break;
                 case "trace": GoTab(_tabTrace); break;
             }
         }
@@ -571,8 +718,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             bar.Controls.Add(_btnUpload);
             SetupButton(_btnTemplate, "Tải template PO…", 130, TemplateClick, Can(FnPo, "CREATE"));
             bar.Controls.Add(_btnTemplate);
+            SetupButton(_btnReceiveSelected, "Nhận hàng PO đã chọn…", 190, ReceiveSelectedPo, Can(FnReceipt, "CONFIRM"));
+            bar.Controls.Add(_btnReceiveSelected);
+            SetupButton(_btnOpenPoDetail, "Mở hồ sơ PO (8 khu vực)…", 190, OpenSelectedPoDetail, false);
+            bar.Controls.Add(_btnOpenPoDetail);
             ConfigureAction(_btnValidate, "Kiểm tra PO", 110, ComponentPoStatus.Validated);
-            ConfigureAction(_btnRelease, "Phát hành + sinh LOT/QR", 170, ComponentPoStatus.Released);
+            ConfigureAction(_btnRelease, "Phát hành PO (tạo LOT nội bộ)", 205, ComponentPoStatus.Released);
             ConfigureAction(_btnClose, "Đóng PO", 90, ComponentPoStatus.Closed);
             ConfigureAction(_btnCancel, "Hủy PO", 90, ComponentPoStatus.Cancelled);
             bar.Controls.AddRange(new Control[] { _btnValidate, _btnRelease, _btnClose, _btnCancel });
@@ -580,19 +731,27 @@ namespace PCTP.Modules.KhoLinhKien.UI
             ConfigureView(_poGrid, _poView);
             _poView.OptionsView.ShowAutoFilterRow = true;
             _poView.FocusedRowChanged += (s, e) => OnPoSelected();
+            _poView.DoubleClick += (s, e) => OpenSelectedPoDetail(null, EventArgs.Empty);
             _poView.FocusedRowChanged += (s, e) => UpdateFlowMap();
             _poView.RowStyle += PoRowStyle;
 
             ConfigureView(_poLinesGrid, _poLinesView);
             ConfigureView(_poEventsGrid, _poEventsView);
+            ConfigureView(_poLotsGrid, _poLotsView);
+            _poLotsView.OptionsView.ShowAutoFilterRow = true;
 
-            var detail = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 640 };
-            detail.Panel1.Controls.Add(Group("Dòng hàng của PO", _poLinesGrid));
-            detail.Panel2.Controls.Add(Group("Lịch sử trạng thái (workflow)", _poEventsGrid));
+            var detailTabs = new XtraTabControl { Dock = DockStyle.Fill };
+            var linesPage = new XtraTabPage { Text = "Dòng PO / kế hoạch nhận" };
+            var lotsPage = new XtraTabPage { Text = "LOT nhận hàng / thùng thực nhận" };
+            var historyPage = new XtraTabPage { Text = "Lịch sử PO" };
+            linesPage.Controls.Add(_poLinesGrid);
+            lotsPage.Controls.Add(_poLotsGrid);
+            historyPage.Controls.Add(_poEventsGrid);
+            detailTabs.TabPages.AddRange(new[] { linesPage, lotsPage, historyPage });
 
             var split = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
             split.Panel1.Controls.Add(_poGrid);
-            split.Panel2.Controls.Add(detail);
+            split.Panel2.Controls.Add(detailTabs);
 
             page.Controls.Add(split);
             page.Controls.Add(bar);
@@ -621,13 +780,16 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
             panel.Controls.Add(InfoLabel(
-                "Nhận linh kiện từ nhà cung cấp: quét tem QR (FVN1|LOT) của PO đã phát hành, chọn slot PART đích. " +
-                "Hệ thống tự cập nhật trạng thái PO sang Đang nhận / Đã nhận đủ và ghi tồn vào sổ MES."));
+                "Nhận linh kiện từ nhà cung cấp: chọn/quét mã LOT nhận hàng nội bộ (FVN1|LOT) của PO đã phát hành, chọn slot PART đích. " +
+                "Mã LOT này không phải tem thùng vật lý; HU và tem thùng thực nhận được phát hành tại bước xác nhận nhận hàng."));
             panel.Controls.Add(InfoLabel(Can(FnReceipt, "CONFIRM")
                 ? "Quyền xác nhận nhận hàng: có."
                 : "Quyền xác nhận nhận hàng: KHÔNG (chỉ xem danh sách)."));
             panel.Controls.Add(MakeButton("Mở Kiểm kê hàng về (QR)…", 240, (s, e) =>
                 OpenGuarded(() => FormWindowManager.ShowSingle(this, () => new FormKiemKeHangVeList()), "Kiểm kê hàng về")));
+            if (Can(FnReceipt, "CONFIRM"))
+                panel.Controls.Add(MakeButton("In lại tem HU theo QR…", 220, (s, e) =>
+                    OpenGuarded(() => new FormComponentHuLabelReprint(_siteCodes).ShowDialog(this), "In lại tem HU linh kiện")));
             page.Controls.Add(panel);
         }
 
@@ -656,8 +818,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, WrapContents = false, Padding = new Padding(4, 6, 0, 0) };
             SetupButton(_btnToTransfer, "Điều chuyển LOT đã chọn →", 200, (s, e) => StartTransferFromSelection(), false);
             SetupButton(_btnToTrace, "Truy xuất LOT đã chọn →", 200, (s, e) => StartTraceFromSelection(), false);
+            SetupButton(_btnShowTems, "Xem tem của LOT đã chọn", 200, (s, e) => ShowTemsOfSelection(), false);
             actions.Controls.Add(_btnToTransfer);
             actions.Controls.Add(_btnToTrace);
+            actions.Controls.Add(_btnShowTems);
 
             ConfigureView(_stockGrid, _stockView);
             _stockView.OptionsView.ShowAutoFilterRow = true;
@@ -769,9 +933,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 DataTable sites = _stock.ListSites();
                 FillSiteCombo(_site, sites, true);
                 FillSiteCombo(_traceSite, sites, false);
+                _siteCodes.Clear();
+                foreach (DataRow row in sites.Rows) _siteCodes.Add(Convert.ToString(row["SiteCode"]));
                 if (_tabPo != null) LoadPoOrders();
                 LoadStock();
                 ApplyPendingContext();
+                RequestBadgeReload();
             }
             catch (Exception ex) { SetStatus(ex.Message); }
         }
@@ -901,6 +1068,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 string need = ComponentPoStatus.RequiredAction(target);
                 button.Enabled = row != null && actions.Any(a => a.ToStatus == target) && Can(FnPo, need);
             }
+            _btnOpenPoDetail.Enabled = row != null;
+            _btnReceiveSelected.Enabled = row != null && Can(FnReceipt, "CONFIRM")
+                && (status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived);
             // Đóng PO khi chưa nhận đủ là "đóng sớm" → đổi nhãn cho rõ.
             _btnClose.Text = status == ComponentPoStatus.PartiallyReceived ? "Đóng sớm PO" : "Đóng PO";
 
@@ -909,6 +1079,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _poDetailFor = -1;
                 _poLinesGrid.DataSource = null;
                 _poEventsGrid.DataSource = null;
+                _poLotsGrid.DataSource = null;
+                _btnReceiveSelected.Enabled = false;
                 return;
             }
             long id = Convert.ToInt64(row["PurchaseOrderId"]);
@@ -946,8 +1118,83 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Cfg(_poEventsView, "ToText", "Đến", 150, null, 3);
                 Cfg(_poEventsView, "ActorCode", "Người thao tác", 120, null, 4);
                 Cfg(_poEventsView, "Reason", "Lý do", 240, null, 5);
+
+                try
+                {
+                    _poLotsGrid.DataSource = _po.ListLotReceipts(id);
+                    HideAll(_poLotsView);
+                    Cfg(_poLotsView, "InternalLotNo", "Mã LOT nội bộ", 180, null, 0);
+                    Cfg(_poLotsView, "ReceiptQr", "QR nhận hàng nội bộ", 240, null, 1);
+                    Cfg(_poLotsView, "IssuedQty", "SL theo PO", 90, "#,##0.###", 2);
+                    Cfg(_poLotsView, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 3);
+                    Cfg(_poLotsView, "ReceivedQty", "SL đã nhận", 90, "#,##0.###", 4);
+                    Cfg(_poLotsView, "LotStatus", "Trạng thái LOT", 110, null, 5);
+                    Cfg(_poLotsView, "ReceiptNo", "Phiếu nhận", 150, null, 6);
+                    Cfg(_poLotsView, "ReceiptQty", "SL lần nhận", 90, "#,##0.###", 7);
+                    Cfg(_poLotsView, "ReceivedAtUtc", "Nhận lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 8);
+                    Cfg(_poLotsView, "ContainerCode", "Mã thùng HU", 180, null, 9);
+                    Cfg(_poLotsView, "ReceivedHuQr", "QR thùng HU", 260, null, 10);
+                    Cfg(_poLotsView, "HandlingUnitStatus", "Trạng thái thùng", 110, null, 11);
+                    Cfg(_poLotsView, "LifecycleState", "Quá trình sử dụng", 130, null, 12);
+                    Cfg(_poLotsView, "PrintStatus", "Trạng thái tem", 100, null, 13);
+                    Cfg(_poLotsView, "PrintedAtUtc", "In lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 14);
+                }
+                catch (Exception lotEx)
+                {
+                    _poLotsGrid.DataSource = null;
+                    SetStatus("Chưa tải được LOT/thùng thực nhận của PO: " + lotEx.Message);
+                }
             }
             catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+
+        private void OpenSelectedPoDetail(object sender, EventArgs e)
+        {
+            DataRow row = _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            if (row == null) return;
+            try
+            {
+                long id = Convert.ToInt64(row["PurchaseOrderId"]);
+                string site = Convert.ToString(row["SiteCode"]);
+                string poNo = Convert.ToString(row["PurchaseOrderNo"]);
+                string supplierCode = row.Table.Columns.Contains("SupplierCode") && row["SupplierCode"] != DBNull.Value ? Convert.ToString(row["SupplierCode"]) : string.Empty;
+                string supplierName = row.Table.Columns.Contains("SupplierName") && row["SupplierName"] != DBNull.Value ? Convert.ToString(row["SupplierName"]) : string.Empty;
+                DateTime orderDate = Convert.ToDateTime(row["OrderDate"]);
+                int status = Convert.ToInt32(row["StatusCode"]);
+                string createdBy = row.Table.Columns.Contains("CreatedBy") && row["CreatedBy"] != DBNull.Value ? Convert.ToString(row["CreatedBy"]) : string.Empty;
+                using (var form = new FormComponentPurchaseOrderDetail(_po, id, site, poNo, supplierCode, supplierName, orderDate, status, createdBy))
+                    form.ShowDialog(this);
+                LoadPoOrders();
+                FocusPo(id);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không mở được hồ sơ PO: " + ex.Message);
+                XtraMessageBox.Show(this, ex.Message, "Hồ sơ PO linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ReceiveSelectedPo(object sender, EventArgs e)
+        {
+            DataRow row = _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            if (row == null) return;
+            int status = Convert.ToInt32(row["StatusCode"]);
+            if (status != ComponentPoStatus.Released && status != ComponentPoStatus.PartiallyReceived)
+            {
+                XtraMessageBox.Show(this, "PO phải được phát hành và còn số lượng cần nhận.", "Nhận hàng PO",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            long id = Convert.ToInt64(row["PurchaseOrderId"]);
+            string site = Convert.ToString(row["SiteCode"]);
+            string poNo = Convert.ToString(row["PurchaseOrderNo"]);
+            DateTime orderDate = Convert.ToDateTime(row["OrderDate"]);
+            string createdBy = row["CreatedBy"] == DBNull.Value ? string.Empty : Convert.ToString(row["CreatedBy"]);
+            OpenGuarded(() => new FormKiemKeHangVeScan(id, site, poNo, orderDate, createdBy).ShowDialog(this), "Nhận linh kiện");
+            LoadPoOrders();
+            FocusPo(id);
         }
 
         private void UploadClick(object sender, EventArgs e)
@@ -959,6 +1206,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 if (status == null) return;   // cancelled
                 SetStatus(status);
                 LoadPoOrders();
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {
@@ -1004,7 +1252,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 else
                 {
                     string ask = toStatus == ComponentPoStatus.Released
-                        ? "Phát hành PO " + poNo + " và sinh LOT/QR cho từng dòng hàng?"
+                        ? "Phát hành PO " + poNo + " và tạo mã LOT nội bộ để theo dõi nhận hàng? Chưa tạo/in tem thùng vật lý."
                         : button.Text + " cho PO " + poNo + "?";
                     if (XtraMessageBox.Show(this, ask, "Workflow PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                         return;
@@ -1013,10 +1261,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 DataTable result = _po.Transition(id, from, toStatus, reason);
                 string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
                 if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                    text += " Đã có " + result.Rows[0]["LotsIssued"] + " LOT/tem QR.";
+                    text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " mã LOT nội bộ; tem thùng HU chỉ phát hành khi xác nhận nhận hàng.";
                 LoadPoOrders();
                 FocusPo(id);
                 SetStatus(text);
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {
@@ -1060,16 +1309,17 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(_stockView, "LotNo", "LOT", 220, null, 2);
             Cfg(_stockView, "LotStatus", "Trạng thái LOT", 100, null, 3);
             Cfg(_stockView, "SupplierCode", "Mã NCC", 80, null, 4);
-            Cfg(_stockView, "PurchaseOrderNo", "Số PO", 100, null, 5);
-            Cfg(_stockView, "WarehouseName", "Kho", 120, null, 6);
-            Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 7);
-            Cfg(_stockView, "SlotNumber", "Slot", 60, null, 8);
-            Cfg(_stockView, "LocationNo", "Vị trí MES", 110, null, 9);
-            Cfg(_stockView, "StockState", "Trạng thái tồn", 100, null, 10);
-            Cfg(_stockView, "OnHandQty", "Tồn", 90, "#,##0.###", 11);
-            Cfg(_stockView, "ReservedQty", "Giữ chỗ", 90, "#,##0.###", 12);
-            Cfg(_stockView, "AvailableQty", "Khả dụng", 90, "#,##0.###", 13);
-            Cfg(_stockView, "UpdatedAtUtc", "Cập nhật (UTC)", 130, "dd/MM/yyyy HH:mm", 14);
+            Cfg(_stockView, "PurchaseOrderNo", "Số PO", 140, null, 5);
+            Cfg(_stockView, "TemCount", "Số tem còn hàng", 80, "#,##0", 6);
+            Cfg(_stockView, "WarehouseName", "Kho", 120, null, 7);
+            Cfg(_stockView, "RackName", "Giá đỡ", 90, null, 8);
+            Cfg(_stockView, "SlotNumber", "Slot", 60, null, 9);
+            Cfg(_stockView, "LocationNo", "Vị trí MES", 110, null, 10);
+            Cfg(_stockView, "StockState", "Trạng thái tồn", 100, null, 11);
+            Cfg(_stockView, "OnHandQty", "Tồn", 90, "#,##0.###", 12);
+            Cfg(_stockView, "ReservedQty", "Giữ chỗ", 90, "#,##0.###", 13);
+            Cfg(_stockView, "AvailableQty", "Khả dụng", 90, "#,##0.###", 14);
+            Cfg(_stockView, "UpdatedAtUtc", "Cập nhật (UTC)", 130, "dd/MM/yyyy HH:mm", 15);
 
             foreach (string name in new[] { "OnHandQty", "ReservedQty", "AvailableQty" })
             {
@@ -1088,7 +1338,50 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Convert.ToDecimal(row["AvailableQty"]) > 0;
             _btnToTransfer.Enabled = available && _tabTransfer != null && Can(FnTransfer, "CONFIRM");
             _btnToTrace.Enabled = row != null && _tabTrace != null;
+            _btnShowTems.Enabled = row != null;
             UpdateContextPanel();
+        }
+
+        /// <summary>221: một LOT gom nhiều tem; hộp thoại này liệt kê từng tem (số tem, PO/dòng, SL phát hành/đã nhận).</summary>
+        private void ShowTemsOfSelection()
+        {
+            DataRow row = _stockView.FocusedRowHandle < 0 ? null : _stockView.GetFocusedDataRow();
+            if (row == null) return;
+            try
+            {
+                DataTable tems = _stock.ListTems(Convert.ToInt64(row["MaterialLotId"], CultureInfo.InvariantCulture));
+                using (var dlg = new XtraForm
+                {
+                    Text = "Tem của LOT " + Convert.ToString(row["LotNo"]),
+                    Width = 1280,
+                    Height = 460,
+                    StartPosition = FormStartPosition.CenterParent
+                })
+                {
+                    var grid = new GridControl();
+                    var view = new GridView();
+                    ConfigureView(grid, view);
+                    grid.DataSource = tems;
+                    HideAll(view);
+                    Cfg(view, "TemNo", "Tem", 50, "#,##0", 0);
+                    Cfg(view, "TemKind", "Loại tem", 110, null, 1);
+                    Cfg(view, "TemStatus", "Trạng thái", 170, null, 2);
+                    Cfg(view, "PartNotIssuedQty", "Còn tại PART", 90, "#,##0.###", 3);
+                    Cfg(view, "WipRemainingQty", "Còn tại WIP", 90, "#,##0.###", 4);
+                    Cfg(view, "IssuedQty", "SL trên tem", 90, "#,##0.###", 5);
+                    Cfg(view, "ReceivedQty", "Đã nhận", 90, "#,##0.###", 6);
+                    Cfg(view, "SourceTemQr", "Từ tem (QR)", 200, null, 7);
+                    Cfg(view, "DerivedTemQr", "Sinh ra tem (QR)", 200, null, 8);
+                    Cfg(view, "OpenCombineNo", "Tem ghép đang giữ", 120, null, 9);
+                    Cfg(view, "PurchaseOrderNo", "Số PO", 120, null, 10);
+                    Cfg(view, "LineNo", "Dòng", 50, null, 11);
+                    Cfg(view, "LotIssueDate", "Ngày phát hành", 100, "dd/MM/yyyy", 12);
+                    Cfg(view, "QrPayload", "QR", 240, null, 13);
+                    dlg.Controls.Add(grid);
+                    dlg.ShowDialog(this);
+                }
+            }
+            catch (Exception ex) { SetStatus(ex.Message); }
         }
 
         // ── Điều chuyển ──
@@ -1183,6 +1476,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _xferFingerprint = string.Empty;
                 LoadTransferHistory(site);
                 LoadStock();
+                RequestBadgeReload();
             }
             catch (Exception ex)
             {

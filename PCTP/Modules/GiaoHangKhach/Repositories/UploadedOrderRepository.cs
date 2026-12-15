@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using PCTP.Infrastructure.Security;
 
 namespace PCTP.Modules.GiaoHangKhach.Repositories
 {
@@ -175,6 +176,16 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
         /// </summary>
         public int Save(DataTable dt, TableInfo info)
         {
+            if (dt == null) throw new ArgumentNullException(nameof(dt));
+            foreach (DataRow row in dt.Rows)
+            {
+                if (row.RowState == DataRowState.Added)
+                    AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "CREATE");
+                else if (row.RowState == DataRowState.Modified)
+                    AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "EDIT");
+                else if (row.RowState == DataRowState.Deleted)
+                    AuthorizationGuard.Demand("SHIPPING.ORDER_UPLOAD", "DELETE");
+            }
             if (dt == null) throw new ArgumentNullException(nameof(dt));
             if (!info.HasIsDelivered)
                 throw new InvalidOperationException(

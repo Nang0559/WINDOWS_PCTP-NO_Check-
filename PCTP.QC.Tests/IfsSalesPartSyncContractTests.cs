@@ -49,6 +49,8 @@ namespace PCTP.QC.Tests
             int end = sql.IndexOf("GO", start, StringComparison.Ordinal);
             Assert.True(start >= 0 && end > start);
             string fn = sql.Substring(start, end - start);
+            // Ignore explanatory comments; the migration documents "never TOP 1" in prose.
+            fn = Regex.Replace(fn, @"/\*.*?\*/|--[^\r\n]*", string.Empty, RegexOptions.Singleline);
             Assert.DoesNotContain("TOP (1)", fn);
             Assert.DoesNotContain("TOP 1", fn);
             foreach (string status in new[] { "UNIQUE", "AMBIGUOUS", "NOT_FOUND" })
@@ -64,6 +66,48 @@ namespace PCTP.QC.Tests
             Assert.Contains("IFS.usp_ApplySalesPartBatch", cs);
             Assert.Contains("alternativeNo = ReadString(reader, \"CUSTOMER_NO\")", cs);
             Assert.Contains("SalesPartCrossRefRows=@SalesPartCrossRefRows", cs);
+        }
+
+        [Fact]
+        public void CrossReferenceSync_PreservesDistinctCustomerAliasesAndKeepsLegacyParentKey()
+        {
+            string sql = Read("277_IfsSalesPartCrossRefAliases.sql");
+            string service = Read("IfsSyncService.source.cs");
+            Assert.Contains("PRIMARY KEY (SiteCode, CustomerNo, CatalogNo, CustomerPartNo)", sql);
+            Assert.Contains("IFS.FVN_SalesPartCrossReferenceAlias", sql);
+            Assert.Contains("FK_FVN_LUU_CrossRef", sql);
+            Assert.Contains("customerPartNo.TrimEnd()", service);
+            Assert.DoesNotContain("warnings.Add(", service);
+            Assert.Contains("conflicts.Add(", service);
+        }
+
+        [Fact]
+        public void Migration278_RetargetsCustomerCodeConsumersToAliasTable()
+        {
+            string sql = Read("278_IfsCrossRefAliasConsumers.sql");
+            foreach (string module in new[] { "usp_FVN_DeliveryLot_Resolve", "usp_FVN_ProductionOutput_CustomerCandidates",
+                "usp_FVN_ProductionOutputDistribution_Save", "vw_FVN_DeliveryPartKeyCheck", "vw_FVN_PartCodeTriple",
+                "vw_FVN_SalesPartCustomerCodes" })
+                Assert.Contains(module, sql);
+            Assert.Contains("VALUES ('278'", sql);
+        }
+
+        [Fact]
+        public void Migration279_ConflictingAliasFactorsFailClosed()
+        {
+            string sql = Read("279_IfsAliasOverrideConversion.sql");
+            Assert.Contains("MES_CONFLICT", sql);
+            Assert.Contains("THROW 59356", sql);
+            Assert.DoesNotContain("ISNULL(pr.ConvFactor", sql);
+        }
+
+        [Fact]
+        public void Migration280_CoreApplyKeyIncludesCustomerPartNo()
+        {
+            string sql = Read("280_IfsApplySyncBatchAliasKey.sql");
+            Assert.Contains("IFS.usp_ApplySyncBatch", sql);
+            Assert.Contains("$.CUSTOMER_PART_NO", sql);
+            Assert.Contains("VALUES ('280'", sql);
         }
     }
 }

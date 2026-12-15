@@ -66,6 +66,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.SubForm
                 rank > 0);
         }
 
+        // Gear theo layout đang hiệu lực (V1 = ký tự thứ 13); không còn offset cố định.
+        private static string GearOfKey(string lotOrKey)
+        {
+            return LotContext.FromAmbient().GearOfKey(lotOrKey);
+        }
+
         private static string LotKey(string lot)
         {
             if (string.IsNullOrWhiteSpace(lot)) return string.Empty;
@@ -124,18 +130,18 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.SubForm
                 return ValidateFifoQueue(selected, selectedMap, fifoRows, out message);
 
             foreach (string gear in selectedMap.Keys
-                .Select(k => LotCodeHelper.GetGearFromKey(k))
+                .Select(k => GearOfKey(k))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList())
             {
                 var gearSelectedMap = selectedMap
-                    .Where(kv => string.Equals(LotCodeHelper.GetGearFromKey(kv.Key), gear, StringComparison.OrdinalIgnoreCase))
+                    .Where(kv => string.Equals(GearOfKey(kv.Key), gear, StringComparison.OrdinalIgnoreCase))
                     .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
                 var gearSelected = selected
-                    .Where(x => string.Equals(LotCodeHelper.GetGearFromKey(LotKey(x.Item1)), gear, StringComparison.OrdinalIgnoreCase))
+                    .Where(x => string.Equals(GearOfKey(LotKey(x.Item1)), gear, StringComparison.OrdinalIgnoreCase))
                     .ToList();
                 var gearFifoRows = fifoRows
-                    .Where(r => string.Equals(LotCodeHelper.GetGearFromKey(LotKey(Convert.ToString(r["LOT"]))), gear, StringComparison.OrdinalIgnoreCase))
+                    .Where(r => string.Equals(GearOfKey(LotKey(Convert.ToString(r["LOT"]))), gear, StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
                 if (!ValidateFifoQueue(gearSelected, gearSelectedMap, gearFifoRows, out message))

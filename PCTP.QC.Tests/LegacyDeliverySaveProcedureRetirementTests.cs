@@ -62,7 +62,7 @@ public sealed class LegacyDeliverySaveProcedureRetirementTests
             // This generated metadata report records procedure names as evidence; it is not an executable caller.
             .Where(file => !string.Equals(
                 Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'),
-                "SQL/QC_Schema/SQL2_Metadata_Review_Report.json",
+                "SQL/FVN_PCTP/00_Governance/SchemaTooling/SQL2_Metadata_Review_Report.json",
                 StringComparison.OrdinalIgnoreCase))
             .Where(file => File.ReadAllText(file).Contains("Usp_Qrcode_LUU_PHIEU", StringComparison.OrdinalIgnoreCase))
             .Select(file => Path.GetRelativePath(root, file))

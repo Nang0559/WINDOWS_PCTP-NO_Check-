@@ -12,7 +12,7 @@ namespace PCTP.Modules.GiaoHangKhach
     /// <summary>
     /// Read-only lot-level supply for shortage simulation.
     /// Reads only the canonical MES inventory balance; StockTP is not an inventory source.
-    /// FIFO is based on the first posted receipt/production receipt/return timestamp.
+    /// FIFO key = LOT date, shift, LOT key (MES.ufn_FVN_FgLotFifoKey, migration 242), same as delivery.
     /// </summary>
     public sealed class DeliveryStockResolverFifo
     {
@@ -52,12 +52,12 @@ namespace PCTP.Modules.GiaoHangKhach
 
                 cmd.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = siteCode.Trim();
                 cmd.CommandText = @"
-SELECT PartNo, LotNo, FifoAtUtc, FifoAvailableQty
+SELECT PartNo, LotNo, MES.ufn_FVN_FgLotFifoKey(LotNo) AS FifoKey, FifoAvailableQty
 FROM MES.vw_FVN_InventoryLotBalance
 WHERE SiteCode=@site
   AND PartNo IN (" + string.Join(",", names) + @")
   AND FifoAvailableQty>0
-ORDER BY FifoAtUtc, LotNo, PartNo;";
+ORDER BY FifoKey, LotNo, PartNo;";
 
                 var table = new DataTable();
                 new SqlDataAdapter(cmd).Fill(table);
@@ -69,14 +69,10 @@ ORDER BY FifoAtUtc, LotNo, PartNo;";
                     if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(lotNo))
                         continue;
 
-                    DateTime fifoAt = row["FifoAtUtc"] == DBNull.Value
-                        ? DateTime.MaxValue
-                        : Convert.ToDateTime(row["FifoAtUtc"], CultureInfo.InvariantCulture);
-
                     result.Add(new StockLotBalance(
                         partNo,
                         lotNo,
-                        fifoAt.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture),
+                        Convert.ToString(row["FifoKey"]),
                         Convert.ToInt32(Math.Floor(Convert.ToDecimal(row["FifoAvailableQty"], CultureInfo.InvariantCulture)))));
                 }
             }

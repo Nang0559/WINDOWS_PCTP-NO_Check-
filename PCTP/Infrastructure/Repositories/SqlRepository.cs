@@ -1,6 +1,7 @@
 ﻿using PCTP.ClassSQL;
 using PCTP.Domain.Entities;
 using PCTP.Domain.Interfaces;
+using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Shared.Common;
 using System;
@@ -73,27 +74,27 @@ namespace PCTP.Infrastructure.Repositories
             if (string.IsNullOrWhiteSpace(machineName))
                 throw new ArgumentException("machineName không được rỗng.", nameof(machineName));
 
-            ExecuteNonQuery(
-                "DELETE FROM TMPLOTGHEP WHERE MachineName = @machine",
-                new SqlParameter("@machine", machineName));
-
+            // dbo.usp_FVN_Delivery_StageGhepLotPrint (migration 171): thay toàn bộ dòng của (Site, Máy) trong một transaction.
+            var table = new DataTable();
+            table.Columns.Add("PartNo", typeof(string));
+            table.Columns.Add("LotChain", typeof(string));
             foreach (var item in items)
-            {
-                ExecuteNonQuery(
-                    "INSERT INTO TMPLOTGHEP (MachineName, LOT, MAHANG, GIOXUAT, flag) " +
-                    "VALUES (@machine, @lot, @maHang, @gioXuat, 0)",
-                    new SqlParameter("@machine", machineName),
-                    new SqlParameter("@lot", item.Lot ?? ""),
-                    new SqlParameter("@maHang", item.MaHang ?? ""),
-                    new SqlParameter("@gioXuat", item.GioXuat));
-            }
+                table.Rows.Add((item.MaHang ?? "").Trim(), (item.Lot ?? "").Trim());
+
+            ExecuteStoredProcedure(
+                "dbo.usp_FVN_Delivery_StageGhepLotPrint",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = AppSettingsSiteContext.Default.SiteCode },
+                new SqlParameter("@MachineName", SqlDbType.NVarChar, 50) { Value = machineName.Trim() },
+                new SqlParameter("@Lines", SqlDbType.Structured) { TypeName = "dbo.FVN_GhepLotPrintLineType", Value = table },
+                new SqlParameter("@Actor", SqlDbType.NVarChar, 100) { Value = (object)AuthorizationGuard.ActorCode ?? DBNull.Value });
         }
 
         public DataTable GetGhepLotPrint(string machineName)
         {
             DataSet ds = Db.ExecuteStoredProcedureDataSet(
-                "Usp_gheplotPrint",
-                new SqlParameter("@MACHINE", machineName));
+                "dbo.usp_FVN_Report_MergeLotLabel",
+                new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = AppSettingsSiteContext.Default.SiteCode },
+                new SqlParameter("@MachineName", SqlDbType.NVarChar, 50) { Value = (machineName ?? "").Trim() });
             return ds != null && ds.Tables.Count > 0 ? ds.Tables[0] : new DataTable();
         }
 

@@ -36,7 +36,8 @@ public sealed class QrCodeFormatContractTests
         var parsed = QRCodeParser.ParseQRCode(ReceivingMasterLabel);
 
         Assert.True(parsed.IsTongPhieu);
-        Assert.Equal("2608070085810078170000030500", parsed.LotNo);
+        Assert.Equal("26080700858100781700", parsed.LotNo);
+        Assert.Equal("2608070085810078170000030500", parsed.RawLotNoSL);
         Assert.Equal("22110-K2T-V000", parsed.ItemCode);
         Assert.Equal(500, parsed.Quantity);
         Assert.Equal("1", parsed.SoPhieuTong);
@@ -51,7 +52,8 @@ public sealed class QrCodeFormatContractTests
         var parsed = QRCodeParser.ParseQRCode(CustomerCartonLabel);
 
         Assert.False(parsed.IsTongPhieu);
-        Assert.Equal("260807008581007817008000", parsed.LotNo);
+        Assert.Equal("26080700858100781700", parsed.LotNo);
+        Assert.Equal("260807008581007817008000", parsed.RawLotNoSL);
         Assert.Equal("22110-K2T-V000", parsed.ItemCode);
         Assert.Equal(1000, parsed.Quantity);
         Assert.Equal(new DateTime(2026, 8, 7), parsed.ImportDate);

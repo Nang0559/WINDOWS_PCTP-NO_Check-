@@ -35,7 +35,10 @@ namespace PCTP.Modules.KhoLinhKien
     public interface IComponentPalletRepository
     {
         DataTable GetPallets(long purchaseOrderId, bool onlyUnprinted, string actor);
-        void LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> palletIds);
+        /// <summary>Trả số tem palet thật sự được ghi (INITIAL_PRINT đã có người ghi trước đó thì không tính lại).</summary>
+        int LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> palletIds, Guid? claimToken = null);
+        ComponentLabelClaim Reserve(long purchaseOrderId, IReadOnlyList<long> palletIds, string actor);
+        void Release(Guid claimToken);
         /// <summary>Các tem nhỏ của một QR palet (cột ComponentLotId, LotNo, LotQrPayload, IssuedQty, ReceivedQty, Status, PalletNo).</summary>
         DataTable GetPalletLots(string siteCode, string palletQr);
     }
@@ -66,7 +69,17 @@ namespace PCTP.Modules.KhoLinhKien
             return table;
         }
 
-        public void LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> palletIds)
+        public ComponentLabelClaim Reserve(long purchaseOrderId, IReadOnlyList<long> palletIds, string actor)
+        {
+            return ComponentLabelClaimSql.Reserve(_connectionString, purchaseOrderId, ComponentLabelClaim.Pallet, palletIds, actor);
+        }
+
+        public void Release(Guid claimToken)
+        {
+            ComponentLabelClaimSql.Release(_connectionString, claimToken);
+        }
+
+        public int LogPrinted(long purchaseOrderId, string actionCode, string reason, string actor, IReadOnlyList<long> palletIds, Guid? claimToken = null)
         {
             var json = new StringBuilder("[");
             for (int i = 0; i < palletIds.Count; i++)
@@ -84,8 +97,10 @@ namespace PCTP.Modules.KhoLinhKien
                     string.IsNullOrWhiteSpace(reason) ? (object)DBNull.Value : reason;
                 cmd.Parameters.Add("@RequestedBy", SqlDbType.NVarChar, 100).Value = actor;
                 cmd.Parameters.Add("@PalletIdsJson", SqlDbType.NVarChar, -1).Value = json.ToString();
+                if (claimToken.HasValue) cmd.Parameters.Add("@ClaimToken", SqlDbType.UniqueIdentifier).Value = claimToken.Value;
                 cn.Open();
-                cmd.ExecuteNonQuery();
+                object logged = cmd.ExecuteScalar();   // LoggedPallets (063)
+                return logged == null || logged == DBNull.Value ? palletIds.Count : Convert.ToInt32(logged, CultureInfo.InvariantCulture);
             }
         }
 
@@ -120,11 +135,23 @@ namespace PCTP.Modules.KhoLinhKien
             return _repository.GetPallets(purchaseOrderId, !reprint, AuthorizationGuard.ActorCode);
         }
 
-        public void LogPrinted(long purchaseOrderId, bool reprint, string reason, IReadOnlyList<long> palletIds)
+        public int LogPrinted(long purchaseOrderId, bool reprint, string reason, IReadOnlyList<long> palletIds, Guid? claimToken = null)
         {
             Demand(purchaseOrderId);
             if (reprint && string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Bắt buộc nhập lý do in lại.");
-            _repository.LogPrinted(purchaseOrderId, reprint ? "REPRINT" : "INITIAL_PRINT", reason, AuthorizationGuard.ActorCode, palletIds);
+            return _repository.LogPrinted(purchaseOrderId, reprint ? "REPRINT" : "INITIAL_PRINT", reason, AuthorizationGuard.ActorCode, palletIds, claimToken);
+        }
+
+        public ComponentLabelClaim Reserve(long purchaseOrderId, IReadOnlyList<long> palletIds)
+        {
+            Demand(purchaseOrderId);
+            return _repository.Reserve(purchaseOrderId, palletIds, AuthorizationGuard.ActorCode);
+        }
+
+        public void Release(long purchaseOrderId, Guid claimToken)
+        {
+            Demand(purchaseOrderId);
+            _repository.Release(claimToken);
         }
 
         private static void Demand(long purchaseOrderId)
@@ -157,9 +184,11 @@ namespace PCTP.Modules.KhoLinhKien
 
     public static class ComponentPalletLabelFlow
     {
+        /// <summary>Legacy PO pallet labels are retired; pallet/HU labels belong to confirmed physical receipt.</summary>
         public static string Run(IWin32Window owner, UiScreenRowContext row, bool reprint)
         {
-            if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn phiếu đặt hàng nào.");
+            throw new InvalidOperationException(
+                "Đã khóa tạo/in tem pallet từ PO trước khi nhận hàng. Hãy xác nhận nhận hàng và sử dụng mã thùng HU thực nhận.");
             object idValue = row.GetValue("PurchaseOrderId");
             if (idValue == null) throw new InvalidOperationException("Không đọc được Id của phiếu đặt hàng.");
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
@@ -172,7 +201,9 @@ namespace PCTP.Modules.KhoLinhKien
                     ? "PO " + poNo + " chưa có tem palet nào để in."
                     : "PO " + poNo + ": mọi tem palet đã được in lần đầu. Dùng \"In lại tem palet\" nếu cần in lại.";
 
-            string reason = null;
+            string reasonNote = null;
+            string reasonCode = null;
+            string disposition = null;
             if (reprint)
             {
                 pallets = ComponentLabelPicker.Pick(owner, pallets, "Chọn tem palet cần in lại - PO " + poNo, new[]
@@ -184,9 +215,17 @@ namespace PCTP.Modules.KhoLinhKien
                     new KeyValuePair<string, string>("LotCount", "Số tem nhỏ")
                 });
                 if (pallets == null || pallets.Rows.Count == 0) return null;
-                reason = XtraInputBox.Show("Nhập lý do in lại tem palet (rách / không đọc được mã vạch...):", "In lại tem palet " + poNo, string.Empty);
-                if (string.IsNullOrWhiteSpace(reason)) return null;
-                reason = reason.Trim();
+                reasonNote = XtraInputBox.Show("Lý do in lại (rách / mờ / mất / lỗi in...):", "In lại tem palet " + poNo, string.Empty);
+                if (string.IsNullOrWhiteSpace(reasonNote)) return null;
+                reasonNote = reasonNote.Trim();
+                reasonCode = NormalizeReason(reasonNote);
+                disposition = XtraInputBox.Show(
+                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
+                    "Xử lý tem cũ", "REMOVED");
+                if (string.IsNullOrWhiteSpace(disposition)) return null;
+                disposition = disposition.Trim().ToUpperInvariant();
+                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
+                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
             {
@@ -195,19 +234,97 @@ namespace PCTP.Modules.KhoLinhKien
                 if (XtraMessageBox.Show(owner, ask, "In tem palet", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return null;
             }
 
-            if (!ComponentPalletLabelSheet.Print(owner, pallets, "Tem palet " + poNo)) return null;
+            Guid? claimToken = null;
+            if (!reprint)
+            {
+                var wanted = pallets.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ComponentPalletId"], CultureInfo.InvariantCulture)).ToList();
+                ComponentLabelClaim claim = service.Reserve(id, wanted);
+                if (claim.Ids.Count == 0)
+                    return "PO " + poNo + ": các tem palet này đang được người khác in (hoặc vừa được in xong). Đợi họ in xong rồi bấm lại, hoặc dùng \"In lại tem palet\" nếu cần.";
+                claimToken = claim.Token;
+                if (claim.Ids.Count < wanted.Count)
+                {
+                    pallets = ComponentLabelClaimSql.Filter(pallets, "ComponentPalletId", claim.Ids);
+                    XtraMessageBox.Show(owner, (wanted.Count - claim.Ids.Count) + " tem palet đang được người khác in nên bị bỏ ra khỏi lần in này. Chỉ in " +
+                                        claim.Ids.Count + " tem còn lại.", "In tem palet", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
 
-            var ids = pallets.Rows.Cast<DataRow>().Select(r => Convert.ToInt64(r["ComponentPalletId"], CultureInfo.InvariantCulture)).ToList();
+            var printIds = new List<long>();
+            bool keepClaimUntilExpiry = false;
             try
             {
-                service.LogPrinted(id, reprint, reason, ids);
+                foreach (DataRow pallet in pallets.Rows)
+                {
+                    long palletId = Convert.ToInt64(pallet["ComponentPalletId"], CultureInfo.InvariantCulture);
+                    string qr = Convert.ToString(pallet["QrPayload"], CultureInfo.InvariantCulture);
+                    if (string.IsNullOrWhiteSpace(qr)) throw new InvalidOperationException("Tem palet thiếu QR.");
+                    DataTable history = HandlingUnitLabelService.LabelPrintHistoryForSubject("COMPONENT_PALLET", palletId);
+                    long? replaces = LatestPrinted(history);
+                    DataTable request = HandlingUnitLabelService.RequestLabelPrintForSubject(
+                        "COMPONENT_PALLET", palletId, qr, reprint ? "REPRINT" : "ORIGINAL",
+                        reprint ? reasonCode : null, reprint ? reasonNote : null, reprint ? disposition : null,
+                        replaces, ComponentLabelCatalog.PalletCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.PalletCode),
+                        1, "COMPONENT-PALLET-" + palletId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+                    if (request.Rows.Count != 1) throw new InvalidOperationException("Không tạo được yêu cầu in cho tem palet " + qr + ".");
+                    printIds.Add(Convert.ToInt64(request.Rows[0]["LabelPrintId"], CultureInfo.InvariantCulture));
+                }
+
+                bool sent = ComponentPalletLabelSheet.Print(owner, pallets, "Tem palet " + poNo);
+                if (!sent)
+                {
+                    Complete(printIds, "CANCELLED", null, Environment.MachineName, null);
+                    return null;
+                }
+
+                keepClaimUntilExpiry = claimToken.HasValue;
+                string confirm = "Máy in đã in đủ " + pallets.Rows.Count + " tem palet chưa? Chỉ chọn Có sau khi kiểm tra tem thực tế và QR đọc được.";
+                bool confirmed = XtraMessageBox.Show(owner, confirm, "Xác nhận kết quả in", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    Complete(printIds, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc không đọc được.");
+                keepClaimUntilExpiry = false;
+                return confirmed
+                    ? "Đã ghi nhận " + pallets.Rows.Count + " tem palet của PO " + poNo + " trong lịch sử in dùng chung."
+                    : "Đã ghi nhận in không đạt. Có thể in lại cùng QR sau khi xử lý tem cũ.";
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException("Đã gửi " + pallets.Rows.Count + " tem palet tới máy in nhưng KHÔNG ghi được lịch sử in: " +
-                    ex.Message + "\r\nKhông bấm In tem palet lần nữa (tem sẽ in trùng). Báo quản trị để ghi nhận hoặc dùng \"In lại tem palet\" khi cần.", ex);
+                try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { keepClaimUntilExpiry = claimToken.HasValue; }
+                throw new InvalidOperationException("Không hoàn tất quy trình in tem palet PO " + poNo + ": " + ex.Message, ex);
             }
-            return "Đã gửi " + pallets.Rows.Count + " tem palet của PO " + poNo + " tới máy in (" + (reprint ? "in lại" : "in lần đầu") + ").";
+            finally
+            {
+                if (claimToken.HasValue && !keepClaimUntilExpiry)
+                {
+                    try { service.Release(id, claimToken.Value); }
+                    catch { /* claim tự hết hạn sau 15 phút */ }
+                }
+            }
+        }
+
+        private static long? LatestPrinted(DataTable history)
+        {
+            if (history == null || !history.Columns.Contains("LabelPrintId") || !history.Columns.Contains("PrintStatus")) return null;
+            foreach (DataRow row in history.Rows)
+                if ((string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "PRINTED", StringComparison.OrdinalIgnoreCase) || string.Equals(Convert.ToString(row["PrintStatus"], CultureInfo.InvariantCulture), "LEGACY_UNK", StringComparison.OrdinalIgnoreCase)))
+                    return Convert.ToInt64(row["LabelPrintId"], CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        private static string NormalizeReason(string reason)
+        {
+            string code = (reason ?? string.Empty).Trim().ToUpperInvariant();
+            return Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, code) >= 0
+                ? code : "OTHER";
+        }
+
+        private static void Complete(IEnumerable<long> ids, string status, string printer, string workstation, string failure)
+        {
+            foreach (long id in ids)
+                HandlingUnitLabelService.CompleteLabelPrint(id, status, printer, workstation, failure);
         }
     }
 }

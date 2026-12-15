@@ -15,5 +15,12 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             AuthorizationGuard.DemandScope("WAREHOUSE.COMPONENT_RECEIPT", "SITE", site, site);
             return _repository.GetActiveSlots(site);
         }
+        public DataTable GetReceivingSlots(string siteCode)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) return new DataTable();
+            var site = siteCode.Trim().ToUpperInvariant();
+            AuthorizationGuard.DemandScope("WAREHOUSE.COMPONENT_RECEIPT", "SITE", site, site);
+            return _repository.GetReceivingSlots(site);
+        }
     }
 }

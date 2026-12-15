@@ -79,6 +79,7 @@ namespace PCTP.Modules.XuLyHangLoi
         public int? CreatedPhieuId { get; private set; }
         private readonly int _phieuId;
         private PhieuTraHang _editPhieu;
+        private readonly Dictionary<int, string> _originalLotNoByLineId = new Dictionary<int, string>();
 
         // Đã có PhieuXuLyBatThuong → chỉ sửa thông tin chung.
         private bool _choSuaChiTiet = true;
@@ -144,6 +145,8 @@ namespace PCTP.Modules.XuLyHangLoi
             _editPhieu = _khachTraHangService.GetById(phieuTraHangId)
                 ?? throw new InvalidOperationException(
                     $"Không tìm thấy phiếu khách trả Id={phieuTraHangId}.");
+            foreach (PhieuTraHangCT line in _editPhieu.ChiTiet ?? new List<PhieuTraHangCT>())
+                _originalLotNoByLineId[line.Id] = line.LotNo ?? string.Empty;
 
             _mode = _khachTraHangService.LaPhieuDaDong(_editPhieu)
                 ? FormMode.ReadOnly
@@ -1004,15 +1007,39 @@ namespace PCTP.Modules.XuLyHangLoi
         }
 
         // Chặn mã hàng không có trong danh mục (gõ sai) ngay khi rời ô.
+        private bool IsUnchangedLegacyCompositeLot(PhieuTraHangCT row, string lotValue)
+        {
+            if (_mode != FormMode.Edit || _editPhieu == null || row == null || row.Id <= 0 ||
+                string.IsNullOrWhiteSpace(lotValue) || lotValue.IndexOf(",", StringComparison.Ordinal) < 0)
+                return false;
+            string originalLot;
+            return _originalLotNoByLineId.TryGetValue(row.Id, out originalLot) &&
+                string.Equals((originalLot ?? string.Empty).Trim(), lotValue.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         private void GridView_ValidatingEditor(
             object sender,
             DevExpress.XtraEditors.Controls.BaseContainerValidateEditorEventArgs e)
         {
             var view = sender as GridView;
 
-            if (view == null ||
-                view.FocusedColumn == null ||
-                view.FocusedColumn.FieldName != nameof(PhieuTraHangCT.MaHang))
+            if (view == null || view.FocusedColumn == null)
+                return;
+
+            if (view.FocusedColumn.FieldName == nameof(PhieuTraHangCT.LotNo))
+            {
+                string lotValue = Convert.ToString(e.Value)?.Trim();
+                var currentRow = view.GetFocusedRow() as PhieuTraHangCT;
+                if (!string.IsNullOrEmpty(lotValue) && lotValue.IndexOf(",", StringComparison.Ordinal) >= 0
+                    && !IsUnchangedLegacyCompositeLot(currentRow, lotValue))
+                {
+                    e.Valid = false;
+                    e.ErrorText = "Mỗi dòng chỉ được chứa một LOT. Hãy tách LOT thành nhiều dòng, không nhập chuỗi LOT có dấu phẩy.";
+                }
+                return;
+            }
+
+            if (view.FocusedColumn.FieldName != nameof(PhieuTraHangCT.MaHang))
                 return;
 
             if (_itemByCode.Count == 0)
@@ -2176,10 +2203,21 @@ namespace PCTP.Modules.XuLyHangLoi
                     return false;
                 }
 
-                // Lot No KHÔNG bắt buộc: khách có thể chỉ báo mã hàng / ngày giao,
-                // hoặc LOT đã không còn trong kho. Dòng không LOT khoanh vùng theo
-                // toàn bộ tồn của mã (AffectedLotTraceService.Trace).
+                // Lot No KHÔNG bắt buộc, nhưng mỗi dòng chỉ được có đúng một LOT.
+                // Không chấp nhận chuỗi ghép LOT1,LOT2 vì không thể resolve an toàn thành MaterialLotId.
                 item.LotNo = (item.LotNo ?? string.Empty).Trim();
+                if (item.LotNo.IndexOf(',') >= 0)
+                {
+                    XtraMessageBox.Show(
+                        $"Dòng {i + 1}: một dòng chỉ được chứa một LOT. Hãy tách từng LOT thành dòng riêng; không nhập LOT ghép có dấu phẩy.",
+                        "LOT không hợp lệ",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    _gridView.FocusedRowHandle = _gridView.GetRowHandle(i);
+                    _gridView.FocusedColumn = _gridView.Columns[nameof(PhieuTraHangCT.LotNo)];
+                    _gridView.ShowEditor();
+                    return false;
+                }
 
                 // Khách trả BẮT BUỘC có thông tin hàng đã giao (lần giao gốc).
                 // Phiếu cũ (đang sửa) chưa từng gắn phiếu giao thì không chặn việc sửa.

@@ -1,0 +1,280 @@
+using System;
+using System.Data;
+using System.Configuration;
+using System.Data.SqlClient;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Drawing;
+using System.Windows.Forms;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
+using PCTP.Modules.MesPlanning;
+using PCTP.Modules.MesPlanning.UI;
+using PCTP.Infrastructure.Security;
+using PCTP.Security;
+
+namespace PCTP.Modules.KhoLinhKien.UI
+{
+    /// <summary>Hồ sơ nghiệp vụ riêng của một PO linh kiện. Không tạo dữ liệu giả; mọi danh sách lấy từ read model PO/HU hiện hành.</summary>
+    public sealed class FormComponentPurchaseOrderDetail : XtraForm
+    {
+        private readonly IComponentPurchaseOrderService _po;
+        private readonly long _id;
+        private readonly string _site, _poNo, _supplierCode, _supplierName, _createdBy;
+        private readonly DateTime _orderDate;
+        private readonly int _status;
+        private readonly XtraTabControl _tabs = new XtraTabControl();
+        private readonly GridControl _linesGrid = new GridControl(), _planGrid = new GridControl(), _receiptGrid = new GridControl(),
+            _huGrid = new GridControl(), _packGrid = new GridControl(), _splitGrid = new GridControl(), _stockGrid = new GridControl(), _historyGrid = new GridControl();
+        private readonly GridView _linesView, _planView, _receiptView, _huView, _packView, _splitView, _stockView, _historyView;
+        private readonly LabelControl _summary = new LabelControl();
+        private DataTable _lines, _lots, _events;
+
+        public FormComponentPurchaseOrderDetail(IComponentPurchaseOrderService po, long purchaseOrderId,
+            string site, string poNo, string supplierCode, string supplierName, DateTime orderDate,
+            int status, string createdBy)
+        {
+            _po = po ?? throw new ArgumentNullException(nameof(po));
+            if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
+            _id = purchaseOrderId; _site = site ?? ""; _poNo = poNo ?? "";
+            _supplierCode = supplierCode ?? ""; _supplierName = supplierName ?? "";
+            _orderDate = orderDate; _status = status; _createdBy = createdBy ?? "";
+            _linesView = new GridView(_linesGrid); _planView = new GridView(_planGrid); _receiptView = new GridView(_receiptGrid);
+            _huView = new GridView(_huGrid); _packView = new GridView(_packGrid); _splitView = new GridView(_splitGrid); _stockView = new GridView(_stockGrid); _historyView = new GridView(_historyGrid);
+            Text = "HỒ SƠ PO LINH KIỆN - " + _poNo;
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1280, 820); MinimumSize = new Size(1000, 650);
+            BuildUi();
+            Load += (s, e) => Reload();
+        }
+
+        private void BuildUi()
+        {
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 3 };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            var header = new GroupControl { Text = "Hồ sơ PO - Thông tin đơn đặt hàng", Dock = DockStyle.Fill };
+            var info = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Padding = new Padding(8) };
+            for (int i=0;i<4;i++) info.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
+            info.Controls.Add(Info("Số PO", _poNo),0,0); info.Controls.Add(Info("Nhà cung cấp", _supplierCode+" - "+_supplierName),1,0);
+            info.Controls.Add(Info("Site",_site),2,0); info.Controls.Add(Info("Trạng thái",ComponentPoStatus.Text(_status)),3,0);
+            info.Controls.Add(Info("Ngày đặt",_orderDate.ToString("dd/MM/yyyy")),0,1);
+            info.Controls.Add(Info("Người tạo",_createdBy),1,1);
+            info.Controls.Add(Info("Mã PO nội bộ",_id.ToString()),2,1);
+            info.Controls.Add(Info("Nguồn dữ liệu","PO / IFS đồng bộ"),3,1);
+            header.Controls.Add(info); root.Controls.Add(header,0,0);
+
+            AddPage("1. Thông tin PO", _linesGrid);
+            AddPage("2. Kế hoạch nhận hàng", _planGrid);
+            AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
+            AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
+            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", () => PrintSelectedHu(_huView)));
+            AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
+            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ LUỒNG XÁC NHẬN NHẬN HÀNG / VỊ TRÍ KHO", OpenReceipt));
+            AddPage("8. Lịch sử PO", _historyGrid);
+            _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
+            _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
+            root.Controls.Add(_tabs,0,1);
+            _summary.Dock = DockStyle.Fill;
+            _summary.AutoSizeMode = LabelAutoSizeMode.Vertical;
+            _summary.Text = "Dữ liệu được tải từ PO và lịch sử nhận hàng thực tế. Thao tác ghi nhận luôn được kiểm tra quyền ở dịch vụ.";
+            root.Controls.Add(_summary,0,2);
+            Controls.Add(root);
+            Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_receiptGrid,_receiptView);
+            Configure(_huGrid,_huView); Configure(_packGrid,_packView); Configure(_splitGrid,_splitView); Configure(_stockGrid,_stockView); Configure(_historyGrid,_historyView);
+            _huView.OptionsView.ShowAutoFilterRow = true;
+            _huView.DoubleClick += (s,e) => PrintSelectedHu(_huView);
+        }
+
+        private static Control Info(string label,string value)
+        {
+            return new LabelControl { Text = label + ": " + value, AutoSizeMode = LabelAutoSizeMode.Vertical,
+                Appearance = { Font = new Font("Tahoma",9F,FontStyle.Regular) } };
+        }
+
+        private void AddPage(string caption, Control content, bool add=true)
+        {
+            var page = new XtraTabPage { Text = caption };
+            page.Controls.Add(content);
+            if(add) _tabs.TabPages.Add(page);
+        }
+
+        private Control BuildPackPage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var receive = new SimpleButton { Text="MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", Width=300, Height=32 };
+            receive.Click += (s,e) => { try { OpenReceipt(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Chia thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var print = new SimpleButton { Text="IN / IN LẠI TEM THÙNG ĐANG CHỌN", Width=280, Height=32 };
+            print.Click += (s,e) => { try { PrintSelectedHu(_packView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(receive); bar.Controls.Add(print);
+            panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
+            return panel;
+        }
+
+        private Control BuildSplitMergePage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var split = new SimpleButton { Text="TÁCH THÙNG ĐANG CHỌN", Width=220, Height=32 };
+            split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var merge = new SimpleButton { Text="GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", Width=300, Height=32 };
+            merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(split); bar.Controls.Add(merge);
+            var note = new LabelControl { Dock=DockStyle.Fill, AutoSizeMode=LabelAutoSizeMode.Vertical,
+                Text="Ghép thùng gọi trực tiếp MES.usp_FVN_ComponentHU_Merge: SQL chỉ chấp nhận cùng Site, cùng mã hàng, cùng LOT và các thùng còn nguyên số lượng tại kho PART; không ghi tăng tồn kho." };
+            panel.Controls.Add(bar,0,0); panel.Controls.Add(note,0,1); panel.Controls.Add(_splitGrid,0,2);
+            return panel;
+        }
+
+        private Control BuildActionPage(GridControl grid,string caption,Action action)
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var button = new SimpleButton { Text=caption, Width=300, Height=32 };
+            button.Click += (s,e) => { try { action(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"PO linh kiện",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(button); panel.Controls.Add(bar,0,0); panel.Controls.Add(grid,0,1);
+            return panel;
+        }
+
+        private static void Configure(GridControl grid,GridView view)
+        {
+            grid.MainView=view; grid.Dock=DockStyle.Fill;
+            view.OptionsBehavior.Editable=false; view.OptionsView.ShowGroupPanel=false;
+            view.OptionsView.ShowIndicator=true; view.OptionsSelection.EnableAppearanceFocusedCell=false;
+            view.OptionsView.ColumnAutoWidth=false;
+        }
+
+        private void Reload()
+        {
+            try
+            {
+                _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=_lots; _splitGrid.DataSource=_lots; _stockGrid.DataSource=_lots; _historyGrid.DataSource=_events;
+                Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
+                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số lần/LOT nhận|120" });
+                Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
+                Format(_huView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130","LifecycleState|Vòng đời|130","PrintStatus|Trạng thái tem|110","PrintedAtUtc|In lúc (UTC)|140" });
+                Format(_packView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","PrintStatus|Trạng thái tem|110" });
+                Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
+                Format(_stockView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng đã nhận|120","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
+                Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
+                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. Số HU thực tế: "+CountHu(_lots)+".";
+            }
+            catch(Exception ex) { _summary.Text="Không tải được hồ sơ PO: "+ex.Message; }
+        }
+
+        private static int CountHu(DataTable table)
+        {
+            if(table==null || !table.Columns.Contains("ContainerCode")) return 0;
+            int n=0; foreach(DataRow row in table.Rows) if(!row.IsNull("ContainerCode") && Convert.ToString(row["ContainerCode"]).Length>0) n++;
+            return n;
+        }
+
+        private static void Format(GridView view,string[] columns)
+        {
+            view.Columns.Clear();
+            foreach(string spec in columns)
+            {
+                string[] p=spec.Split('|'); if(view.Columns.ColumnByFieldName(p[0])==null && view.GridControl.DataSource is DataTable dt && dt.Columns.Contains(p[0]))
+                { var c=view.Columns.AddVisible(p[0],p[1]); c.Width=Convert.ToInt32(p[2]); }
+            }
+        }
+
+        private void OpenReceipt()
+        {
+            if(_status!=ComponentPoStatus.Released && _status!=ComponentPoStatus.PartiallyReceived)
+                throw new InvalidOperationException("PO phải được phát hành và còn số lượng cần nhận.");
+            using(var form=new FormKiemKeHangVeScan(_id,_site,_poNo,_orderDate,_createdBy))
+                form.ShowDialog(this);
+            Reload();
+        }
+
+        private string SelectedQr(GridView view)
+        {
+            int row=view.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một thùng trong danh sách trước.");
+            object value=view.GetRowCellValue(row,"ReceivedHuQr");
+            string qr=value==null||value==DBNull.Value?string.Empty:Convert.ToString(value).Trim();
+            if(qr.Length==0) throw new InvalidOperationException("Dòng đang chọn chưa có QR HU thực nhận.");
+            return qr;
+        }
+
+        private void PrintSelectedHu(GridView view)
+        {
+            string qr=SelectedQr(view);
+            using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
+            Reload();
+        }
+
+        private static string MergeIdempotencyKey(string site, string qrList)
+        {
+            string canonical = (site ?? string.Empty).Trim().ToUpperInvariant() + "|" +
+                string.Join(";", (qrList ?? string.Empty).Split(';')
+                    .Select(x => x.Trim()).Where(x => x.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(canonical));
+                return "POHU-MERGE-" + BitConverter.ToString(hash).Replace("-", string.Empty);
+            }
+        }
+
+        private void MergeSelectedHu(GridView view)
+        {
+            string firstQr = SelectedQr(view);
+            string qrList = XtraInputBox.Show("Nhập các QR thùng nguồn, phân cách bằng dấu chấm phẩy (;). Phải có ít nhất 2 thùng:", "Ghép thùng cùng mã hàng + LOT", firstQr);
+            if (string.IsNullOrWhiteSpace(qrList)) return;
+            string reason = XtraInputBox.Show("Lý do ghép thùng (bắt buộc):", "Ghép thùng " + _poNo, string.Empty);
+            if (string.IsNullOrWhiteSpace(reason)) return;
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT", "CONFIRM", "SITE", _site, _site);
+            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            string targetQr = string.Empty;
+            using (var cn = new SqlConnection(connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentHU_Merge", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = 120;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
+                cmd.Parameters.Add("@SourceQrList", SqlDbType.NVarChar, -1).Value = qrList.Trim();
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = AuthorizationGuard.ActorCode;
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = MergeIdempotencyKey(_site, qrList);
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                    if (reader.Read() && reader["QrPayload"] != DBNull.Value)
+                        targetQr = Convert.ToString(reader["QrPayload"]);
+            }
+            Reload();
+            _summary.Text = string.IsNullOrWhiteSpace(targetQr)
+                ? "Đã gửi yêu cầu ghép thùng. Kiểm tra lại danh sách HU."
+                : "Đã ghép thùng thành công. QR thùng mới: " + targetQr;
+        }
+
+        private void SplitSelectedHu(GridView view)
+        {
+            string qr=SelectedQr(view);
+            var service=new ComponentDemandService(new ComponentDemandRepository());
+            using(var form=new FormTachTemLinhKien(service,_site,qr))
+            {
+                form.ShowDialog(this);
+            }
+            Reload();
+            _summary.Text="Đã mở chức năng tách tem. QR thùng được chọn: "+qr+". Nếu màn hình tách yêu cầu quét, hãy quét đúng QR này.";
+        }
+    }
+}

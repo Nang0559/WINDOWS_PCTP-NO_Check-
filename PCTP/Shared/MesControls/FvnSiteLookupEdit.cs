@@ -18,6 +18,7 @@ namespace PCTP.Shared.MesControls
     public sealed class FvnSiteLookupEdit : LookUpEdit
     {
         private bool _loading;
+        private object _previousValue;
 
         public event EventHandler SiteChanged;
 
@@ -42,11 +43,21 @@ namespace PCTP.Shared.MesControls
             Properties.DropDownRows = 8;
             Properties.Columns.Add(new LookUpColumnInfo("SiteCode", "Site", 70));
             Properties.Columns.Add(new LookUpColumnInfo("SiteName", "Tên Site (IFS)", 230));
+            // Nhớ giá trị trước để hoàn lại khi chốt đổi Site (ActiveSiteStore.ChangeGuard) từ chối.
+            EditValueChanging += (s, e) => { if (!_loading) _previousValue = e.OldValue; };
             EditValueChanged += (s, e) =>
             {
                 if (_loading) return;
                 // Một nguồn Site cho cả phiên: người dùng đổi Site ở đây thì các chức năng khác cũng dùng Site này.
-                if (SyncActiveSite && !IsAllSelected && !string.IsNullOrWhiteSpace(SiteCode)) ActiveSiteStore.Set(SiteCode);
+                // Còn màn nghiệp vụ khác đang mở dưới Site cũ thì chốt chặn hỏi đóng chúng trước; bị từ chối thì hoàn lại ô chọn.
+                if (SyncActiveSite && !IsAllSelected && !string.IsNullOrWhiteSpace(SiteCode) &&
+                    !ActiveSiteStore.Set(SiteCode, this))
+                {
+                    _loading = true;
+                    try { EditValue = _previousValue; }
+                    finally { _loading = false; }
+                    return;
+                }
                 EventHandler handler = SiteChanged;
                 if (handler != null) handler(this, EventArgs.Empty);
             };

@@ -1,6 +1,10 @@
 ﻿using System;
 using System.Data;
 using PCTP.Modules.MesPlanning;
+using PCTP.Common;
+using PCTP.Shared.Helpers;
+using System.IO;
+using System.Collections.Generic;
 using Xunit;
 
 namespace PCTP.QC.Tests;
@@ -134,5 +138,106 @@ public sealed class ProductionLabelDataTests
     public void Department_line_gets_parentheses_once(string input, string expected)
     {
         Assert.Equal(expected, ProductionLabelData.DepartmentLine(input));
+    }
+}
+
+public sealed class ProductionLabelQrRoundTripTests
+{
+    [Theory]
+    [InlineData("CARTON", "2611270361510085170001210005:23010-K1Z-J510-M1:27/11/2026:5", "2611270361510085170001210005", 5)]
+    [InlineData("PALLET", "2611270361510085170001830300:23010-K1Z-J510-M1:27/11/2026:300:1:A000000000000001", "2611270361510085170001830300", 300)]
+    public void Default_production_label_qr_payload_round_trips_through_delivery_parser(
+        string kind, string payload, string labelNo, int qty)
+    {
+        // The report QR control binds its encoded text to QrPayload; this test follows
+        // that exact payload through the parser used by the receiving/delivery workflows.
+        string root = FindRepositoryRoot();
+        string reportSource = File.ReadAllText(Path.Combine(root,
+            "PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelReports.cs"));
+        Assert.Equal(2, Count(reportSource, "ProductionLabelLayout.Qr(d, \"qrLabel\""));
+        Assert.Contains("ExpressionBinding(\"BeforePrint\", \"Text\", \"[\" + column + \"]\")", reportSource);
+        Assert.Contains("\"QrPayload\"", reportSource);
+
+        using (LotNoLayoutAmbient.Push(null))
+        {
+            var parsed = QRCodeParser.ParseQRCode(payload);
+            Assert.Equal(labelNo, parsed.RawLotNoSL);
+            Assert.Equal("26112703615100851700", parsed.LotNo);
+            Assert.Equal("26112703615100851700", parsed.RawLotNo);
+            Assert.Equal("23010-K1Z-J510-M1", parsed.ItemCode);
+            Assert.Equal(qty, parsed.Quantity);
+            Assert.Equal(kind == "PALLET", parsed.IsTongPhieu);
+            if (kind == "PALLET")
+            {
+                Assert.Equal("1", parsed.SoPhieuTong);
+                Assert.Equal("A000000000000001", parsed.MaPhieu);
+            }
+        }
+    }
+
+
+    [Fact]
+    public void V2_production_label_payload_round_trips_without_truncating_the_plant_segment()
+    {
+        var v1 = Layout(1, 1, new DateTime(1900, 1, 1), false);
+        var v2 = Layout(2, 2, new DateTime(2027, 1, 1), true);
+        string lot = "27010500748100851600AB";
+        string labelNo = lot + "00010005";
+        string payload = labelNo + ":23010-K1Z-J510-M1:05/01/2027:5";
+
+        using (LotNoLayoutAmbient.Push(new LotNoLayoutCatalog(new[] { v1, v2 })))
+        {
+            var parsed = QRCodeParser.ParseQRCode(payload);
+            Assert.Equal(labelNo, parsed.RawLotNoSL);
+            Assert.Equal(lot, parsed.LotNo);
+            Assert.Equal(lot, parsed.RawLotNo);
+            Assert.Equal(22, parsed.LotNo.Length);
+            Assert.Equal("23010-K1Z-J510-M1", parsed.ItemCode);
+            Assert.Equal(5, parsed.Quantity);
+        }
+    }
+
+    private static LotNoLayout Layout(long id, int version, DateTime effectiveFrom, bool includePlant)
+    {
+        var segments = new List<LotNoLayoutSegment>
+        {
+            new LotNoLayoutSegment { SequenceNo=1, SegmentCode="DATE", Length=6, ValueSource="PRODUCTION_DATE", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=2, SegmentCode="ITEM", Length=5, ValueSource="ITEM_ID5", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=3, SegmentCode="SHIFT", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=1", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=4, SegmentCode="GEAR", Length=1, ValueSource="SHIFT_CODE_CHAR", SourceParameter="CHAR_INDEX=2", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=5, SegmentCode="LINE", Length=3, ValueSource="PRODUCTION_LINE_CODE", IsRequired=true },
+            new LotNoLayoutSegment { SequenceNo=6, SegmentCode="MACHINE", Length=4, ValueSource="MACHINE_CODE4", IsRequired=true }
+        };
+        if (includePlant)
+            segments.Add(new LotNoLayoutSegment { SequenceNo=7, SegmentCode="PLANT", Length=2, ValueSource="SITE_PLANT_CODE", IsRequired=true });
+        return new LotNoLayout
+        {
+            LayoutId = id, SiteCode = "SWARM", LotType = "FG", VersionNo = version,
+            LayoutMode = "GENERATED", Status = "PUBLISHED", EffectiveFrom = effectiveFrom,
+            MaxLotLength = 60, Segments = segments
+        };
+    }
+
+    private static int Count(string value, string needle)
+    {
+        int count = 0, at = 0;
+        while ((at = value.IndexOf(needle, at, System.StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            at += needle.Length;
+        }
+        return count;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "PCTP/Modules/MesPlanning/ProductionLabels/ProductionLabelReports.cs")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("ProductionLabelReports.cs not found above test output directory.");
     }
 }

@@ -1,0 +1,79 @@
+name: PCTP MES migration chain (000-176) on empty database
+
+# Manual only. The repository has no approved clean-install manifest (see
+# SQL/FVN_PCTP/01_Baseline/00_DeploymentOrder.md), so this job is an evidence gate, not an installer:
+# it applies every MES migration in numeric order to a disposable empty FVN_PCTP database and reports the
+# first migration that fails, which is exactly the missing baseline prerequisite. It never targets DB57/DB14.
+on:
+  workflow_dispatch:
+    inputs:
+      stop_at:
+        description: 'Last migration number to apply'
+        required: false
+        default: '176'
+        type: string
+      run_lot_layout_smoke:
+        description: 'After the chain succeeds, run Diagnostics/ValidateDynamicInternalLotLayout.sql'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  migration-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "PctpChain_CI_Only_2026!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P PctpChain_CI_Only_2026! -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 20
+    env:
+      SQLCMDPASSWORD: "PctpChain_CI_Only_2026!"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install sqlcmd
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main" | sudo tee /etc/apt/sources.list.d/mssql.list
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y mssql-tools18 unixodbc-dev
+          echo "/opt/mssql-tools18/bin" >> "$GITHUB_PATH"
+      - name: Create empty FVN_PCTP
+        run: sqlcmd -C -S localhost -U sa -b -Q "CREATE DATABASE FVN_PCTP;"
+      - name: Apply migrations in numeric order
+        env:
+          STOP_AT: ${{ inputs.stop_at }}
+        run: |
+          set -u
+          dir=SQL/FVN_PCTP/05_MES/Migrations
+          failed=""
+          for f in $(ls "$dir"/[0-9][0-9][0-9]_*.sql | sort); do
+            n=$(basename "$f" | cut -c1-3)
+            if [ "$((10#$n))" -gt "$((10#$STOP_AT))" ]; then break; fi
+            echo "::group::$n $(basename "$f")"
+            if sqlcmd -C -S localhost -U sa -d FVN_PCTP -b -i "$f"; then
+              echo "applied $n"
+            else
+              echo "::error::Migration $n failed on an empty database: $f"
+              failed="$n"
+              echo "::endgroup::"
+              break
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "First failing migration: $failed (a baseline/runtime-table prerequisite is likely missing; see 01_Baseline/00_DeploymentOrder.md)."
+            exit 1
+          fi
+      - name: Verify LOT layout objects
+        if: ${{ inputs.run_lot_layout_smoke }}
+        run: sqlcmd -C -S localhost -U sa -d FVN_PCTP -b -i SQL/FVN_PCTP/05_MES/Diagnostics/ValidateDynamicInternalLotLayout.sql

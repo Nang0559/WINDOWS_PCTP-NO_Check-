@@ -7,7 +7,7 @@ namespace PCTP.QC.Tests;
 
 /// <summary>
 /// B0-01 specification tests for the YMVN customer-delivery stock path
-/// (PhieuYmvnService.CapNhapKho -> PhieuKhoRepository.CapNhapKhoYMVN -> TruStockTpFifo).
+/// (PhieuYmvnService.CapNhapKho -> PhieuKhoRepository.CapNhapKhoYMVN -> BulkStockAdjustService.TruKhoAoTheoLot + MES ledger ISSUE).
 ///
 /// These are SOURCE-CONTRACT characterization tests: they freeze the order of operations and the
 /// statements of the legacy writer so that the delivery-command migration cannot change behaviour
@@ -38,8 +38,6 @@ public sealed class YmvnDeliverySpecContractTests
     }
 
     private static string YmvnMethod() => Slice(Repository(), "#region CapNhapKhoYMVN", "#endregion");
-
-    private static string FifoMethod() => Slice(Repository(), "private bool TruStockTpFifo", "private void HoanTatSauKhiTruKho");
 
     private static int IndexOf(string body, string needle, int from = 0)
     {
@@ -91,10 +89,10 @@ public sealed class YmvnDeliverySpecContractTests
         var markers = new[]
         {
             "Uow.Begin();",
-            "FROM dbo.FVN_STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE {matchCondition}",
+            "FROM MES.FVN_InventoryBalance AS b WITH (UPDLOCK, HOLDLOCK)",
             "Không đủ tồn kho",
-            "TruStockTpFifo(matchCondition, sl)",
-            "bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false)",
+            "string ledgerKey = string.Join(\"|\", \"CNK\"",
+            "bulkService.TruKhoAoTheoLot(lotKey, sl, manageTransaction: false, ledgerReferenceKey: ledgerKey)",
             "INSERT INTO LUUDOCQRCODE",
             "INSERT INTO LUUPHIEUGIAOHANG",
             "UPDATE [{tmpTable}] SET STATUS = 'OK' WHERE STT = @stt AND STATUS = 'NG'",
@@ -132,7 +130,6 @@ public sealed class YmvnDeliverySpecContractTests
         var body = YmvnMethod();
         Assert.Matches(new Regex(@"catch\s*\{\s*Uow\.Rollback\(\);\s*throw;\s*\}"), body);
         Assert.Contains("Không thể xác nhận phiếu giao STT={stt}", body);
-        Assert.Contains("đã thay đổi trong lúc xử lý", body);
     }
 
     [Fact]
@@ -149,23 +146,28 @@ public sealed class YmvnDeliverySpecContractTests
     }
 
     [Fact]
-    public void TruStockTpFifo_FreezesOrderGuardAndExactCoverage()
+    public void Ymvn_ChecksAvailabilityOnLedgerAndIssuesPerSlotBeforeSlotLotDeduction()
     {
-        var body = FifoMethod();
+        var body = YmvnMethod();
+        Assert.DoesNotContain("TruStockTpFifo", body);
+        Assert.DoesNotContain("UPDATE STOCKTP", body);
+        Assert.Contains("SUM(b.OnHandQty - b.ReservedQty)", body);
+        Assert.Contains("b.StockState = 'AVAILABLE'", body);
+        // Khoá tham chiếu ISSUE: CNK|ngày|giờ|nhà máy|STT|LOT
+        Assert.Contains("\"CNK\", ngayGiao ?? \"\", gioGiao ?? \"\", nhaMay ?? \"\"", body);
 
-        Assert.Contains("FROM dbo.FVN_STOCKTP WITH (UPDLOCK, HOLDLOCK) WHERE {matchCondition} AND SLCONLAI > 0 ORDER BY NGAYNHAP ASC, LOT ASC", body);
-        Assert.Contains("Math.Min(slDongNay, conLaiCanTru)", body);
-        Assert.Contains("SLXUAT = ISNULL(SLXUAT,0) + @sl, SLCONLAI = SLCONLAI - @sl", body);
-        Assert.Contains("WHERE LOT = @lot AND SLCONLAI >= @sl", body);
-        Assert.Contains("if (affected != 1) return false;", body);
-        Assert.Contains("return conLaiCanTru == 0;", body);
+        var bulk = Read("BulkStockAdjustService.source.cs");
+        var issue = IndexOf(bulk, "_stockMovement.Export(new StockMovementRequest");
+        var pick = IndexOf(bulk, "_stockMovement.Pick(new StockMovementRequest", issue);
+        Assert.True(issue < pick, "ISSUE trên sổ cái phải được ghi trước khi trừ SlotLot.");
+        Assert.Contains("ReferenceId = ledgerReferenceKey.Trim() + \"|S\"", bulk);
     }
 
     [Fact]
     public void Ymvn_MatchesLotsThroughTheSharedLotMatchPredicate()
     {
         var body = YmvnMethod();
-        Assert.Contains("LotCodeHelper.BuildLotMatchSql(\"LOT\"", body);
+        Assert.Contains("LotCodeHelper.BuildLotMatchSql(\"l.LotNo\"", body);
     }
 
     [Fact]
@@ -199,7 +201,7 @@ public sealed class YmvnDeliverySpecContractTests
 
         Assert.Equal(1, Count(source, "Usp_Qrcode_Update_Stock2405"));
         Assert.Equal(1, Count(source, "Usp_Qrcode_Update_Stock_SP"));
-        Assert.Equal(1, Count(source, "UPDATE STOCKTP"));
+        Assert.Equal(0, Count(source, "UPDATE STOCKTP"));
         Assert.DoesNotContain("INSERT INTO STOCKTP", source);
         Assert.DoesNotContain("DELETE FROM STOCKTP", source);
         Assert.DoesNotContain("UPDATE [STOCKTP]", source);

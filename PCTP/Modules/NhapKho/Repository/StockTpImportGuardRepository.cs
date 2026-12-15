@@ -45,6 +45,28 @@ WHERE ActionType = 'IMPORT'
             return DbValueHelper.ToInt(result) > 0;
         }
 
+        public bool ExistsReceiptInLedger(string receiveReferenceId)
+        {
+            if (string.IsNullOrWhiteSpace(receiveReferenceId))
+                return false;
+
+            const string sql = @"
+SELECT COUNT(1)
+FROM MES.FVN_InventoryTransaction
+WHERE MovementType IN ('PROD_RECEIPT', 'MOVE')   -- MOVE: nhập kho TP từ 30-WIP (migration 248); PROD_RECEIPT: nhập trực tiếp trước 248
+  AND ReferenceType = 'NHAP_TP'
+  AND ReferenceNo = @Ref;";
+
+            object result = ExecuteScalar(
+                sql,
+                new SqlParameter("@Ref", SqlDbType.NVarChar, 100)
+                {
+                    Value = receiveReferenceId.Trim()
+                });
+
+            return DbValueHelper.ToInt(result) > 0;
+        }
+
         public void AcquireImportLock(string qrData)
         {
             if (string.IsNullOrWhiteSpace(qrData))

@@ -84,6 +84,46 @@ public sealed class DeliverySessionViewGridMapperTests
         Assert.DoesNotContain("LEFT JOIN MES.FVN_DeliverySessionLine", sql);
     }
 
+    [Fact]
+    public void Maps_cua_truyen_xe_hop_gear_and_dv_from_source_payload()
+    {
+        DataTable source = CreateReadModel();
+        DataRow row = source.NewRow();
+        row["DeliverySessionLineId"] = 7L;
+        row["CustomerPartNo"] = "22010-K3M-T000";
+        row["Uom"] = "";
+        row["RequiredQty"] = 300m;
+        row["SourcePayload"] = "{\"PO_NO\":\"P1\",\"CUA\":\"3\",\"TRUYEN\":\"B2\",\"XE\":\"1\",\"HOP\":6,\"GEAR\":\"G1\",\"DV\":\"PCS\"}";
+        source.Rows.Add(row);
+
+        DataRow mapped = SessionViewGridMapper.Map(source).Rows[0];
+
+        Assert.Equal("3", mapped["CUA"]);
+        Assert.Equal("B2", mapped["TRUYEN"]);
+        Assert.Equal("1", mapped["XE"]);
+        Assert.Equal("6", mapped["HOP"]);
+        Assert.Equal("G1", mapped["GEAR"]);
+        Assert.Equal("PCS", mapped["DV"]);
+    }
+
+    [Fact]
+    public void Missing_or_invalid_source_payload_shows_blank_display_columns()
+    {
+        DataTable source = CreateReadModel();
+        DataRow row = source.NewRow();
+        row["DeliverySessionLineId"] = 8L;
+        row["CustomerPartNo"] = "X";
+        row["Uom"] = "PCS";
+        row["RequiredQty"] = 1m;
+        row["SourcePayload"] = "not json";
+        source.Rows.Add(row);
+
+        DataRow mapped = SessionViewGridMapper.Map(source).Rows[0];
+
+        Assert.Equal(string.Empty, mapped["CUA"]);
+        Assert.Equal("PCS", mapped["DV"]);
+    }
+
     private static DataTable CreateReadModel()
     {
         var table = new DataTable();
@@ -104,6 +144,7 @@ public sealed class DeliverySessionViewGridMapperTests
         table.Columns.Add("LocationNo", typeof(string));
         table.Columns.Add("SourceLineKey", typeof(string));
         table.Columns.Add("LineStatus", typeof(string));
+        table.Columns.Add("SourcePayload", typeof(string));
         return table;
     }
 }

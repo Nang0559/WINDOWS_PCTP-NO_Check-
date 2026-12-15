@@ -49,6 +49,16 @@ namespace PCTP.Shared.MesControls
             Controls.Add(panel);
         }
 
+        /// <summary>
+        /// Mặc định true (đổi Site ở đây ghi vào Site làm việc của phiên). Màn Control Tower / luồng đọc theo Site truyền Site
+        /// tường minh cho service nên đặt false để đổi bộ lọc không buộc đóng các màn khác.
+        /// </summary>
+        public bool SyncActiveSite
+        {
+            get { return _site.SyncActiveSite; }
+            set { _site.SyncActiveSite = value; }
+        }
+
         /// <summary>Mã Site đang chọn (rỗng khi chưa có Site trong phạm vi).</summary>
         public string SiteCode
         {

@@ -370,7 +370,13 @@ namespace PCTP.Modules.KhoCore.Application.Services
                     StockMovementRequest.Types.ReworkNgReceive,
                     StringComparison.OrdinalIgnoreCase);
 
-                bool isNormalReceive = string.Equals(
+                // Nhập thành phẩm từ WIP: MOVE WIP -> FG (trừ 30-WIP thật). Receive thường vẫn là PROD_RECEIPT thẳng vào Slot.
+                bool isReceiveFromWip = string.Equals(
+                    request.MovementType,
+                    StockMovementRequest.Types.ReceiveFromWip,
+                    StringComparison.OrdinalIgnoreCase);
+
+                bool isNormalReceive = isReceiveFromWip || string.Equals(
                     request.MovementType,
                     StockMovementRequest.Types.Receive,
                     StringComparison.OrdinalIgnoreCase);
@@ -379,6 +385,19 @@ namespace PCTP.Modules.KhoCore.Application.Services
                 if (string.IsNullOrWhiteSpace(request.LotNo))
                     return StockMovementResult.Fail("LotNo không được rỗng; MES ledger yêu cầu MaterialLotId.");
                 StockLotKey receiveKey = _balance.ResolveLot(request.ItemCode, request.LotNo, true);
+
+                // Tìm Slot WIP giữ LOT TRƯỚC khi ghi bất cứ thứ gì: thiếu tồn WIP thì không nhập (không cộng đôi WIP + FG).
+                int? wipSourceSlot = null;
+                if (isReceiveFromWip)
+                {
+                    var wipBalance = _balance as IStockWipBalanceRepository;
+                    if (wipBalance == null)
+                        return StockMovementResult.Fail("Ledger chưa hỗ trợ đọc tồn WIP; không thể nhập kho thành phẩm từ 30-WIP.");
+                    wipSourceSlot = wipBalance.FindWipSlot(receiveKey, request.Quantity);
+                    if (!wipSourceSlot.HasValue)
+                        return StockMovementResult.Fail("LOT [" + request.LotNo + "] không đủ tồn WIP (30-WIP) để nhập kho "
+                            + request.Quantity + " thành phẩm. Công đoạn cuối phải ghi nhận thành phẩm vào 30-WIP trước.");
+                }
 
                 if (isNormalReceive && _receiving != null)
                 {
@@ -431,17 +450,20 @@ namespace PCTP.Modules.KhoCore.Application.Services
 
                 // Nhập thành phẩm từ sản xuất = PROD_RECEIPT; hàng quay lại từ rework/huỷ pick = RETURN.
                 // NG cách ly vào cùng ledger nhưng ở StockState QUARANTINE (không tính tồn AVAILABLE).
-                string receiveMovement = isNormalReceive ? "PROD_RECEIPT" : "RETURN";
+                // Nhập từ WIP ghi MOVE (WIP -> AVAILABLE) để ledger trừ 30-WIP; đọc lại bằng MovementType IN (PROD_RECEIPT, MOVE) + NHAP_TP (migration 248).
+                string receiveMovement = isReceiveFromWip ? "MOVE" : (isNormalReceive ? "PROD_RECEIPT" : "RETURN");
                 long receiveTxn = _balance.Post(new StockLedgerEntry
                 {
                     MovementType = receiveMovement,
                     Lot = receiveKey,
                     Quantity = request.Quantity,
+                    FromSlotId = wipSourceSlot,
+                    FromStockState = isReceiveFromWip ? "WIP" : null,
                     ToSlotId = request.TargetSlotId,
                     ToStockState = isQuarantineReceive ? "QUARANTINE" : "AVAILABLE",
                     ReferenceType = LedgerReferenceType(request, receiveMovement),
                     ReferenceNo = request.ReferenceId,
-                    IdempotencyKey = LedgerIdempotencyKey(request, receiveMovement, receiveKey, null, request.TargetSlotId),
+                    IdempotencyKey = LedgerIdempotencyKey(request, receiveMovement, receiveKey, wipSourceSlot, request.TargetSlotId),
                     ActorCode = LedgerActor(request),
                     OccurredAtUtc = ToUtc(request.OccurredAt)
                 });

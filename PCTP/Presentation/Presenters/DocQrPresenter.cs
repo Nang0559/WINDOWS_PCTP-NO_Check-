@@ -3,6 +3,7 @@ using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Infrastructure.Repositories;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Presentation.Views;
 using PCTP.Shared.Helpers;
@@ -32,6 +33,7 @@ namespace PCTP.Presentation.Presenters
             v.XoaDongQRClicked += OnXoaDongQR;
             v.XoaToanBoQRClicked += OnXoaToanBoQR;
             _c.Bus.Subscribe<QRScannedEvent>(OnQRScanned);
+            _c.SessionDocQr = new SessionDocQrWorkflow(_c);
         }
 
         private void OnDocQRCode(object sender, EventArgs e)
@@ -39,6 +41,17 @@ namespace PCTP.Presentation.Presenters
             if (!_c.IsMayBanQR)
             {
                 _v.ShowInfo("Bạn chỉ sử dụng được tính năng này trên máy bắn QR.");
+                return;
+            }
+
+            // MES session mode: DOC QRCODE opens the familiar DOC QR screen (one scan box, pair grid,
+            // Xóa dòng / Xóa toàn bộ / Hoàn thành) but every action runs on the persisted delivery session
+            // (pair scan -> preflight -> confirm). Nothing is written to legacy DOCQR/TMP.
+            // Mọi khách (kể cả YMVN) vào đúng màn hình Đọc QRCode; không còn mở form modal "MES Session Scan / Confirm"
+            // hay hộp chọn session trong trường hợp bình thường.
+            if (_c.IsDeliverySessionBound && _c.SessionDocQr != null && _c.ResolveDeliveryExecutionSession != null)
+            {
+                _c.SessionDocQr.Open();
                 return;
             }
 
@@ -280,9 +293,15 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
+                // MES session: scan goes to the session pair flow, never to legacy DOCQR.
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive)
+                {
+                    _c.SessionDocQr.HandleScan(rawQr);
+                    return;
+                }
                 _v.ClearQRInput();
                 _c.RunOnUi(() => _c.PhieuView.ShowWarning(
-                    "Phiên này đang dùng MES Delivery Session. Scan bằng nút Mở MES Session; không ghi QR vào DOCQR legacy."));
+                    "Phiên này đang dùng MES Delivery Session. Bấm DOC QRCODE để mở lại màn hình đọc QR của session."));
                 return;
             }
 
@@ -295,20 +314,53 @@ namespace PCTP.Presentation.Presenters
             if (!EnsureQrLockOwnership())
                 return;
 
+            ParsedLabel configuredLabel = null;
             if (_c.Cfg.Delivery.CoGear)
             {
-                DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
-                DataTable scannedRows = _c.QrSvc.LoadAll();
-                string ymvnError;
-                if (!YmvnGearQuantityValidator.ValidateScan(rawQr, orderRows, scannedRows, out ymvnError, code => _c.QrSvc.GetGearName(code)))
+                bool hasConfiguredLabels = _c.Cfg.Delivery.Labels != null
+                    && _c.Cfg.Delivery.Labels.HasFormats;
+
+                if (hasConfiguredLabels)
                 {
-                    ShowBlockingScanError(ymvnError);
-                    return;
+                    string parseError;
+                    if (!_c.Cfg.Delivery.Labels.TryParse(rawQr, out configuredLabel, out parseError))
+                    {
+                        ShowBlockingScanError(parseError);
+                        return;
+                    }
+
+                    // Parse the configured label once here and reuse this ParsedLabel in
+                    // both the Gear/quantity validator and the scan engine.
+                    if (configuredLabel.IsRole(LabelRole.Fcc))
+                    {
+                        DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
+                        DataTable scannedRows = _c.QrSvc.LoadAll();
+                        string validationError;
+                        if (!YmvnGearQuantityValidator.ValidateScan(
+                            configuredLabel, orderRows, scannedRows, out validationError,
+                            code => _c.QrSvc.GetGearName(code)))
+                        {
+                            ShowBlockingScanError(validationError);
+                            return;
+                        }
+                    }
+                }
+                else
+                {
+                    DataTable orderRows = _c.PhieuSvc.GetDonHangYmvnTuTmp();
+                    DataTable scannedRows = _c.QrSvc.LoadAll();
+                    string ymvnError;
+                    if (!YmvnGearQuantityValidator.ValidateScan(rawQr, orderRows, scannedRows, out ymvnError, code => _c.QrSvc.GetGearName(code)))
+                    {
+                        ShowBlockingScanError(ymvnError);
+                        return;
+                    }
                 }
             }
-
             ScanResult result = _c.Cfg.Delivery.CoGear
-                ? _c.QrSvc.ProcessScanYMVN(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl))
+                ? (configuredLabel != null
+                    ? _c.QrSvc.ProcessScanYMVN(rawQr, configuredLabel, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl))
+                    : _c.QrSvc.ProcessScanYMVN(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl)))
                 : _c.QrSvc.ProcessScan(rawQr, ma => _c.PhieuSvc.KiemTraMaTrongPhieu(ma), (ma, sl) => _c.QrSvc.KiemTraSlDaBan(ma, sl));
 
             if (result.IsOK) return;
@@ -412,7 +464,8 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
-                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive) _c.SessionDocQr.RemoveFocusedRow();
+                else _c.PhieuView.ShowWarning("Session đang chạy MES. Bấm DOC QRCODE để mở màn hình đọc QR của session.");
                 return;
             }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)
@@ -427,7 +480,8 @@ namespace PCTP.Presentation.Presenters
         {
             if (_c.IsMesSessionExecutionMode)
             {
-                _c.PhieuView.ShowWarning("Session đang chạy MES. Không xóa DOCQR legacy; thao tác scan/confirm trong MES Session.");
+                if (_c.SessionDocQr != null && _c.SessionDocQr.IsActive) _c.SessionDocQr.CancelAll();
+                else _c.PhieuView.ShowWarning("Session đang chạy MES. Bấm DOC QRCODE để mở màn hình đọc QR của session.");
                 return;
             }
             if (_awaitingSlMismatchConfirmation || _scanBlocking)

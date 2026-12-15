@@ -358,3 +358,71 @@ Source only: migration 145 and UI/service code are committed, but no SQL 143–1
 - Windows self-hosted build remains queued on an earlier source commit and has not completed successfully. The latest code has not been compiled here.
 - `pctp-schema-5-runs.yml` is marked failed on recent commits; GitHub's jobs endpoint returns zero jobs, so no SQL test diagnosis or successful migration execution can be claimed.
 - Migrations 143–146 are source-only and must be applied in order after the existing prerequisites; profile worksheet rows must be explicitly configured before automatic session creation succeeds.
+
+## STOCKTP retirement register (decision: dbo.FVN_STOCKTP is no longer a stock source)
+
+Read from the code at commit `88fed73f` plus the patch in branch `fix/retire-stocktp`. Nothing here was built or executed against SQL Server.
+
+### Done by this patch
+| Item | Evidence |
+|---|---|
+| Quantity already comes from the ledger | `dbo.vFVN_STOCKTP.SLCONLAI` is `MES.FVN_InventoryBalance` (migration 015); `dbo.usp_FVN_Delivery_ConfirmStock` (119) posts ISSUE through `usp_FVN_PCTP_PostStockMovement` |
+| No stored procedure writes `FVN_STOCKTP` | Search of all non-rollback scripts: the only hit is a comment in 025 |
+| Direct quantity writers removed | `StockExportRepository.DecreaseStockTp / AdjustSlConLai / TryDecreaseSlConLai` had no production caller; removed with the interface members |
+| Column fenced in the database | Migration 199 trigger `TR_FVN_STOCKTP_NoQuantityWrite` (error 59110); `SLCONLAITMP` and the register columns are untouched |
+| Regression guard | `StockTpQuantityRetirementGuardTests` (C# and SQL scan) |
+
+### Still depends on the table (NOT retired)
+| Dependency | Where | What is needed before the table can be dropped |
+|---|---|---|
+| Receiving register (`SLNHAP`, `SLSX`, `SATUS`, `NGAYNHAP`, `CASX`, `NGAYSX`, `SP`, `LineCodes`, `DeptCode`) | `StockReceivingRepository.Insert/Update`, `StockTPRepository.UpdateStockTp`, `StockTpStatusRepository` (reopen LOT), worklist view 094, dashboards and reports reading `vFVN_STOCKTP` | A canonical home for LOT receipt history and manual close (candidates: `MES.FVN_ProductionLot`, `MES.FVN_MaterialLot.LotStatus = CLOSED`, `PROD_RECEIPT` rows of `InventoryTransaction`), then redefine `vFVN_STOCKTP` over them so its ~20 readers keep the same column shape |
+| `SLCONLAITMP` (YMVN temporary issue) | `GIAOHANGYMN.CAPNHAPTMP` builds `update dbo.FVN_STOCKTP set slconlaitmp ...` by string concatenation (LOT comes from a scan) | Replace by a ledger reservation (`ReservedQty` / `ALLOCATED`) and parameterize or remove the statement; only then fence the column |
+| Pick-required delivery flow (HTN 100003, `BatBuocPickChoGiao`) | stays on the legacy path per the migration 119 header | A reserve-issue mode on the ledger |
+| `FVN_SlotLot` placement projection | `SlotRepository`, `PhieuTrackingRepository`, `usp_FVN_Slot_SaveLots` | Separate decision: migration 096 states per-Slot stock is not derivable from the balance |
+| Rows with `MaterialLotId IS NULL` | `vFVN_STOCKTP` returns `SLCONLAI = NULL` for them | Backfill or reject at receipt |
+
+## Receiving register: canonical home decision (migration 200) and what is still open
+
+Read from the code at commit `4536fb84`. Nothing here was built or executed against SQL Server.
+
+**Decision.** The receiving register is **not** stored in `FVN_SlotLot`. A SlotLot row is per physical location, disappears when stock is issued (`IStockTpImportGuardRepository` already needs `FVN_StockHistory` as a fallback for that reason), is split/merged by moves and adjustments, and is itself scheduled to become a location master only. Each fact goes where its nature says:
+
+| Fact | Canonical home | Status |
+|---|---|---|
+| Quantity received, one entry per scanned total label | `MES.FVN_InventoryTransaction` (`PROD_RECEIPT`, `ReferenceType='NHAP_TP'`, `ReferenceNo = MaPhieu:SoPhieuTong`, `IdempotencyKey`) | Already written by `NhapTpReceivingService`; `SLNHAP` is now derived by `vFVN_STOCKTP` (migration 200) |
+| Duplicate-label guard | same ledger key | **Not done**: `DaNhapTruocDo` still reads `SlotLot.QrData` + `FVN_StockHistory` |
+| Receipt audit trail | `FVN_StockHistory` (`ActionType='IMPORT'`, unique `InventoryTransactionId`) | Keep as read model |
+| Completion state (`SATUS`), manual close/reopen | `MES.FVN_ProductionLot` (a lot-level business state, not a stock fact) | **Not done**: needs a new column and a decision on `MoLaiLot` |
+| `SLSX`, `NGAYSX`, `CASX`, `LineCodes`, `DeptCode` | `MES.FVN_ProductionLot` / `FVN_ProductionOrder` | **Not done**: `FVN_ProductionLot` has no shift/line/dept column; shift can be read from the LOT layout |
+| `NGAYNHAP` | ledger `TransactionAtUtc` | **Not done**: ledger is UTC, the column is server local time; needs an explicit time-zone decision |
+| `NGAYNHAP1-5`, `SLNHAP1-5`, `STATUSNHAP` | none | Dead: only the 015 DDL references them; drop with the table |
+
+### Readers of `vFVN_STOCKTP` by the columns they use
+
+| Group | Files | Consequence |
+|---|---|---|
+| A. Quantity only (`SLCONLAI`, `LOT`, `PART`, `NAME`; some `SLXUAT`, `SLCONLAITMP`) | `StockExportRepository`, `DeliveryStockPartResolver`, `PhieuCurrentQrFifoValidationRepository`, `PhieuLuuTruRepository`, `PhieuRepository`, `PhieuValidationRepository`, `PhieuLotRepository`, `Edit_DH`, `DocQRRepository`, `NhapKhoDashboardRepository` (stock query), `GIAOHANGYMN` | Already ledger-backed through the view; move to `MES.vw_FVN_InventoryLotBalance` at final cutover |
+| B. Register / production columns | `StockTPRepository`, `StockTpStatusRepository`, `ProductionLotTraceRepository`, `NhapKhoDashboardRepository` (today's receipts) | `SLNHAP` fixed by 200; the rest waits for the `ProductionLot` decisions above |
+| C. Lot identity only | `ComponentBomTraceRepository` | Moved to `MES.FVN_MaterialLot` + `FVN_ProductionLot` in this patch |
+
+### New blockers found while preparing migration 199
+
+1. **Two writers of `SLCONLAI` use the bare name `STOCKTP`** and were invisible to `StockTpQuantityRetirementGuardTests`: `BulkStockSlotRepository.AdjustLotToTarget` (screen `FormDieuChinhTonKhoLot`) and `PhieuKhoRepository.TruStockTpFifo` (CNK delivery confirmation). The repository defines no synonym or view named `dbo.STOCKTP`, so run `Diagnostics/199_VerifyStockTpQuantityFence.sql` (part 1) to see what the bare name resolves to. If it resolves to `FVN_STOCKTP`, applying 199 makes both paths fail with 59110. The guard test now lists them as known offenders and blocks any new one.
+2. `PhieuKhoRepository` CNK confirmation checks and decrements the **table** column and does not post a ledger ISSUE. For lots written by `InsertStockTp` (`SLCONLAI = 0`) the "not enough stock" check can never pass. Fixing this means choosing the source location and allocation for the issue (migration 136 `AllocateFifo` + migration 025 posting), which is the delivery confirm cutover above, not a local edit.
+3. `Diagnostics/199_VerifyStockTpQuantityFence.sql` must run on a copy **with rows**: on an empty table the trigger cannot fire.
+4. `canonical-stock-legacy-growth.yml` compares against the fixed base `a7973265` and already failed at `d116d8b9` (`FVN_STOCKTP +42/-9`, `vFVN_STOCKTP +7/-6`). Migration 200 and its rollback/diagnostic add more tokens. The guard has not been relaxed; decide explicitly whether migrations that redefine the view are exempt, or move the base.
+
+### Update: migration 202 — `Usp_Qrcode_Update_Stock2405` on the ledger (NOT EXECUTED)
+
+- `dbo.Usp_Qrcode_Update_Stock2405` (and its wrapper `Usp_Qrcode_Update_Stock_SP`) no longer writes `STOCKTP.SLCONLAI/SLXUAT`. It validates against `MES.FVN_InventoryBalance` (`AVAILABLE`, `OnHandQty - ReservedQty`, `UPDLOCK, HOLDLOCK`) using the physical LOT of `dbo.FVN_STOCKTP` joined by `MaterialLotId`, and still writes `LUUPHIEUGIAOHANG`, `LUUDOCQRCODE`, TMP status and DOCQR cleanup. Apply 202 **before or together with** 199.
+- The stock deduction (SlotLot + ledger ISSUE) stays in `PhieuKhoRepository.TruKhoAoTuKetQuaSP`; the procedure deliberately posts no ISSUE, otherwise stock is issued twice.
+- Still open: (a) the `CapNhapKho` call of `TruKhoAoTheoLot` passes no `ledgerReferenceKey` (only the YMVN path does), so the ISSUE has no `CNK|...` idempotency key; (b) in the mandatory-pick profile `Pick` decreases SlotLot only and `XacNhanTheoChoGiao` posts no ISSUE, so the ledger is never reduced for those deliveries; (c) `vFVN_STOCKTP.SLXUAT/NGAYXUAT` still read table columns that no delivery path writes; (d) the procedure matches LOTs strictly (physical LOT), while the C# gate uses `LotCodeHelper` loose V1/V2 matching on `MES.FVN_MaterialLot.LotNo`.
+
+### Update: delivery issues the ledger exactly once (source only, NOT built, NOT executed)
+
+- **CNK (`CapNhapKho` / `CapNhapKhoSP`)**: `TruKhoAoTuKetQuaSP` now passes `ledgerReferenceKey = CNK|<NGAYGIAO yyyymmdd>|<GIOGIAO>|<nhà máy>|<STT>|<LOT>` to `TruKhoAoTheoLot`, so an ISSUE is posted at each Slot before SlotLot is decreased. Before this change the proc (202) validated only and this path decreased SlotLot only, so the ledger never went down. Rows with the same (STT, LOT) are summed first so the key cannot collide with itself. Open item (a) of the 202 note is closed.
+- **Mandatory-pick profile (HTN 100003)**: `XacNhanTheoChoGiao` posts one `Export` ISSUE per closed `FVN_HangChoGiao` row at `SlotIdNguon` (`ReferenceType = CNK_PICK`, `ReferenceId = HCG|<Id>`). Pick still decreases SlotLot only; this is the single place the ledger is reduced for that flow. A row without `SlotIdNguon` now aborts the whole delivery instead of closing silently. Open item (b) is closed.
+- **YMVN `CAPNHAPTMP`**: values are parameters (the scanned LOT was concatenated into SQL). The "still in stock" filter reads `vFVN_STOCKTP.SLCONLAI` (ledger) instead of the table column, which is no longer maintained. `SLCONLAITMP` itself still lives on `FVN_STOCKTP` until it is replaced by a ledger reservation.
+- **Not changed on purpose**: `StockMovementService.Move/Correct/Receive` still write `FVN_SlotLot` next to the ledger. SlotLot is the physical-placement projection (migration 096); removing those calls would lose slot placement and needs the placement-master decision first.
+- Guard: `StockLedgerSingleWriterGuardTests` (source contract). Open items (c) `SLXUAT/NGAYXUAT` and (d) strict vs loose LOT matching are unchanged.
+

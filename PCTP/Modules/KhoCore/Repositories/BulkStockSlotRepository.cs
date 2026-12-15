@@ -51,8 +51,8 @@ namespace PCTP.Modules.KhoVatLy.Repositories
             if (!_useQcTempTables || string.IsNullOrEmpty(sql)) return sql;
             return System.Text.RegularExpressions.Regex.Replace(
                 sql,
-                @"(?<![@#\w])(Warehouse|Rack|SlotLot|Slot)\b",
-                match => (string.IsNullOrEmpty(_qcTablePrefix) ? "#" : _qcTablePrefix) + match.Value,
+                @"(?<![@#\w])(?:FVN_)?(Warehouse|Rack|SlotLot|Slot)\b",
+                match => (string.IsNullOrEmpty(_qcTablePrefix) ? "#" : _qcTablePrefix) + match.Groups[1].Value,
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
 
@@ -244,7 +244,7 @@ namespace PCTP.Modules.KhoVatLy.Repositories
                   WHERE s.SlotId = @slotId",
                 new SqlParameter("@slotId", slotId));
             if (dt.Rows.Count == 0) return null;
-            // A0 xác định khu vực theo tên Kho; Kho thường theo dbo.FVN_Warehouse.AreaCode (NULL = chưa gán).
+            // A0 xác định khu vực theo tên Kho; Kho thường theo dbo.Warehouse.AreaCode (NULL = chưa gán).
             string byName = BulkImportConfig.AreaOfWarehouse(Convert.ToString(dt.Rows[0]["WarehouseName"]));
             if (byName != null) return byName;
             object area = dt.Rows[0]["AreaCode"];
@@ -443,8 +443,11 @@ VALUES
         }
 
         /// <summary>
-        /// Reconciles the authoritative STOCKTP quantity and all active SlotLot rows
+        /// Reconciles the MES ledger quantity (via vw_FVN_FgLotRegister.SLCONLAI) and all active SlotLot rows
         /// for one ItemCode + LOT to an exact target in the caller-owned transaction.
+        /// Every SlotLot change is paired with one ADJUST_IN/ADJUST_OUT on the MES ledger at the same slot,
+        /// posted BEFORE the SlotLot change, idempotent by RequestId. STOCKTP.SLCONLAI is never written.
+        /// If ledger total != SlotLot total the request is rejected: the ledger cannot say which slot owns the difference.
         /// Existing inbound rows are consumed FIFO; increases create a separate adjustment row.
         /// </summary>
         public void AdjustLotToTarget(string itemCode, string lotNo, int targetQuantity,
@@ -462,15 +465,19 @@ VALUES
             string user = string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor.Trim();
 
             DataTable stockRows = LoadData(
-                @"SELECT PART, ISNULL(SLCONLAI,0) AS SLCONLAI
-                  FROM STOCKTP WITH (UPDLOCK, HOLDLOCK)
+                @"SELECT PART, ISNULL(SLCONLAI,0) AS SLCONLAI, SiteCode, MaterialLotId
+                  FROM MES.vw_FVN_FgLotRegister
                   WHERE LTRIM(RTRIM(LOT))=@lot",
                 new SqlParameter("@lot", lot));
             if (stockRows.Rows.Count != 1)
-                throw new InvalidOperationException("STOCKTP phải có đúng một dòng cho LOT [" + lot + "], hiện có " + stockRows.Rows.Count + ".");
+                throw new InvalidOperationException("vw_FVN_FgLotRegister phải có đúng một dòng cho LOT [" + lot + "], hiện có " + stockRows.Rows.Count + ".");
+            if (stockRows.Rows[0]["MaterialLotId"] == DBNull.Value)
+                throw new InvalidOperationException("LOT [" + lot + "] chưa có MES MaterialLotId; không thể điều chỉnh trên sổ cái.");
+            long materialLotId = Convert.ToInt64(stockRows.Rows[0]["MaterialLotId"]);
+            string ledgerSite = Convert.ToString(stockRows.Rows[0]["SiteCode"])?.Trim() ?? string.Empty;
             string storedItem = Convert.ToString(stockRows.Rows[0]["PART"])?.Trim() ?? string.Empty;
             if (!string.Equals(storedItem, item, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("ItemCode không khớp STOCKTP; từ chối điều chỉnh chéo mã hàng.");
+                throw new InvalidOperationException("ItemCode không khớp LOT trên sổ cái; từ chối điều chỉnh chéo mã hàng.");
             int stockBefore = Convert.ToInt32(stockRows.Rows[0]["SLCONLAI"]);
 
             object duplicate = ExecuteScalar(
@@ -493,6 +500,10 @@ VALUES
                 if (!string.Equals(location.ItemCode, item, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("LOT đang xuất hiện với ItemCode khác tại Slot " + location.SlotId + ".");
             int slotBefore = locations.Sum(x => x.Quantity);
+            if (stockBefore != slotBefore)
+                throw new InvalidOperationException(
+                    "Tồn sổ cái MES (" + stockBefore + ") khác tổng SlotLot (" + slotBefore + ") của LOT [" + lot + "]. " +
+                    "Sổ cái không cho biết phần chênh thuộc slot nào nên không tự điều chỉnh; hãy đối soát vị trí trước.");
             int slotDelta = targetQuantity - slotBefore;
             int? actualDestination = null;
 
@@ -504,6 +515,7 @@ VALUES
                     if (remaining == 0) break;
                     int take = Math.Min(remaining, location.Quantity);
                     LockSlotForUpdate(location.SlotId);
+                    PostAdjustLedger(ledgerSite, item, materialLotId, "ADJUST_OUT", take, location.SlotId, null, requestId, user);
                     TakeLot(location.SlotId, lot, item, take);
                     remaining -= take;
                 }
@@ -537,6 +549,7 @@ VALUES
                     throw new InvalidOperationException("Slot đích đang chứa mã hàng khác.");
                 if ((long)current + slotDelta > capacity)
                     throw new InvalidOperationException("Slot đích không đủ sức chứa.");
+                PostAdjustLedger(ledgerSite, item, materialLotId, "ADJUST_IN", slotDelta, null, targetSlot, requestId, user);
                 AddLot(targetSlot, new StockSlotLot {
                     LotNo = lot, ItemCode = item, Quantity = slotDelta,
                     TemCode = null, RawQr = null, ImportDate = DateTime.Now, PhieuStatus = 0
@@ -545,12 +558,6 @@ VALUES
             }
 
             int stockDelta = targetQuantity - stockBefore;
-            int updated = ExecuteNonQuery(
-                @"UPDATE STOCKTP SET SLCONLAI=@target
-                  WHERE LTRIM(RTRIM(LOT))=@lot AND UPPER(LTRIM(RTRIM(PART)))=UPPER(@item)",
-                new SqlParameter("@target", targetQuantity),
-                new SqlParameter("@lot", lot), new SqlParameter("@item", item));
-            if (updated != 1) throw new InvalidOperationException("Cập nhật STOCKTP không tác động đúng một dòng.");
 
             int slotAfter = Convert.ToInt32(ExecuteScalar(
                 @"SELECT ISNULL(SUM(Quantity),0) FROM SlotLot WITH (UPDLOCK,HOLDLOCK)
@@ -558,11 +565,11 @@ VALUES
                     AND UPPER(LTRIM(RTRIM(ItemCode)))=UPPER(@item)",
                 new SqlParameter("@lot", lot), new SqlParameter("@item", item)));
             int stockAfter = Convert.ToInt32(ExecuteScalar(
-                @"SELECT ISNULL(SLCONLAI,0) FROM STOCKTP WITH (UPDLOCK,HOLDLOCK)
+                @"SELECT ISNULL(SLCONLAI,0) FROM MES.vw_FVN_FgLotRegister
                   WHERE LTRIM(RTRIM(LOT))=@lot AND UPPER(LTRIM(RTRIM(PART)))=UPPER(@item)",
                 new SqlParameter("@lot", lot), new SqlParameter("@item", item)));
             if (stockAfter != targetQuantity || slotAfter != targetQuantity)
-                throw new InvalidOperationException("Invariant không đạt: STOCKTP=" + stockAfter + ", SlotLot=" + slotAfter + ", target=" + targetQuantity + ".");
+                throw new InvalidOperationException("Invariant không đạt: MES ledger=" + stockAfter + ", SlotLot=" + slotAfter + ", target=" + targetQuantity + ".");
 
             ExecuteNonQuery(
                 @"INSERT INTO dbo.PCTPStockLotAdjustmentHistory
@@ -586,7 +593,7 @@ VALUES
                 if (!histSlot.HasValue && locations.Count > 0) histSlot = locations[0].SlotId;
                 string userShort = user.Length > 50 ? user.Substring(0, 50) : user;
                 ExecuteNonQuery(
-                    @"INSERT INTO StockHistory
+                    @"INSERT INTO FVN_StockHistory
                         (ActionType, ItemCode, TemCode, LotNo, Quantity, [Date], FromSlotId, ToSlotId, QrData, MaPhieu, PerformedBy)
                       VALUES
                         (@act, @item, NULL, @lot, @q, GETDATE(), @from, @to, NULL, @maPhieu, @user)",
@@ -599,6 +606,38 @@ VALUES
                     new SqlParameter("@maPhieu", "ADJ#" + requestId.ToString("N").Substring(0, 12)),
                     new SqlParameter("@user", userShort));
             }
+        }
+
+        /// <summary>
+        /// Ghi một ADJUST_IN/ADJUST_OUT lên MES ledger cho một lần đổi SlotLot. Khoá idempotency theo RequestId + chiều + slot,
+        /// nên gọi lại cùng RequestId không cộng/trừ hai lần (usp_FVN_PCTP_PostStockMovement trả lại giao dịch cũ hoặc ném lỗi).
+        /// </summary>
+        private void PostAdjustLedger(string siteCode, string partNo, long materialLotId, string movementType,
+            int quantity, int? fromSlotId, int? toSlotId, Guid requestId, string actor)
+        {
+            if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
+            int slot = fromSlotId ?? toSlotId ?? 0;
+            string key = "PCTP|ADJLOT|" + requestId.ToString("N") + "|" + movementType + "|S" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var qty = new SqlParameter("@qty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = (decimal)quantity };
+            ExecuteScalar(@"
+DECLARE @txn bigint;
+EXEC dbo.usp_FVN_PCTP_PostStockMovement
+    @SiteCode = @site, @PartNo = @part, @MaterialLotId = @lotId,
+    @MovementType = @type, @Quantity = @qty, @ReferenceType = 'PCTP_ADJUST_LOT',
+    @IdempotencyKey = @idem, @ActorCode = @actor, @InventoryTransactionId = @txn OUTPUT,
+    @FromSlotId = @fromSlot, @ToSlotId = @toSlot,
+    @ReferenceNo = @refNo;
+SELECT @txn;",
+                new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = siteCode },
+                new SqlParameter("@part", SqlDbType.NVarChar, 100) { Value = partNo },
+                new SqlParameter("@lotId", SqlDbType.BigInt) { Value = materialLotId },
+                new SqlParameter("@type", SqlDbType.VarChar, 20) { Value = movementType },
+                qty,
+                new SqlParameter("@idem", SqlDbType.NVarChar, 180) { Value = key },
+                new SqlParameter("@actor", SqlDbType.NVarChar, 100) { Value = string.IsNullOrWhiteSpace(actor) ? Environment.UserName : actor.Trim() },
+                new SqlParameter("@fromSlot", SqlDbType.Int) { Value = (object)fromSlotId ?? DBNull.Value },
+                new SqlParameter("@toSlot", SqlDbType.Int) { Value = (object)toSlotId ?? DBNull.Value },
+                new SqlParameter("@refNo", SqlDbType.NVarChar, 100) { Value = "ADJ#" + requestId.ToString("N").Substring(0, 12) });
         }
 
     }

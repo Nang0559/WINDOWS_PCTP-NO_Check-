@@ -14,6 +14,20 @@ namespace PCTP.Modules.MesPlanning
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
+        public DataTable GetComponentDemandLines(long productionPlanLineId)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentDemand_ListV2", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = 30;
+                cmd.Parameters.Add("@ProductionPlanLineId", SqlDbType.BigInt).Value = productionPlanLineId;
+                var table = new DataTable();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
+                return table;
+            }
+        }
+
         public long GetChangeVersion()
         {
             using (var cn = new SqlConnection(_connectionString))

@@ -11,6 +11,7 @@ namespace PCTP.Shell.Widgets
         private readonly WmsHelpService _help;
         private readonly TextBox _quickSearch;
         private readonly Label _status;
+        private readonly Button _toggleOverview;
 
         internal WmsControlCenterBar(WmsHelpService help)
         {
@@ -27,7 +28,7 @@ namespace PCTP.Shell.Widgets
             TableLayoutPanel layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 7,
+                ColumnCount = 8,
                 RowCount = 1,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
@@ -39,12 +40,12 @@ namespace PCTP.Shell.Widgets
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82f));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92f));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 78f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 78f));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104f));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));
 
             Label title = new Label
             {
-                Text = "WMS CONTROL CENTER",
+                Text = "MES DASHBOARD",
                 AutoSize = true,
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -63,13 +64,18 @@ namespace PCTP.Shell.Widgets
             search.Click += delegate { OpenQuickSearch(); };
 
             Button guide = CreateButton("Hướng dẫn");
-            guide.Click += delegate { _help.Show(this, "Dashboard"); };
+            guide.Click += delegate { _help.Show(this, "MES Dashboard"); };
 
             Button report = CreateButton("Báo cáo");
             report.Click += delegate { OpenReports(); };
 
             Button refresh = CreateButton("Làm mới");
             refresh.Click += delegate { OnRefreshRequested(); };
+
+            _toggleOverview = CreateButton("Ẩn tổng quan");
+            _toggleOverview.Name = "btnToggleFgOverview";
+            _toggleOverview.AccessibleName = "Ẩn hoặc hiện tổng quan kho thành phẩm";
+            _toggleOverview.Click += delegate { OnOverviewToggleRequested(); };
 
             _status = new Label
             {
@@ -87,11 +93,28 @@ namespace PCTP.Shell.Widgets
             layout.Controls.Add(guide, 3, 0);
             layout.Controls.Add(report, 4, 0);
             layout.Controls.Add(refresh, 5, 0);
-            layout.Controls.Add(_status, 6, 0);
+            layout.Controls.Add(_toggleOverview, 6, 0);
+            layout.Controls.Add(_status, 7, 0);
             Controls.Add(layout);
         }
 
         internal event EventHandler RefreshRequested;
+        internal event EventHandler OverviewToggleRequested;
+
+        internal void SetOverviewVisible(bool visible)
+        {
+            if (_toggleOverview == null || _toggleOverview.IsDisposed) return;
+            _toggleOverview.Text = visible ? "Ẩn tổng quan" : "Hiện tổng quan";
+            _toggleOverview.AccessibleDescription = visible
+                ? "Bấm để ẩn tiêu đề và các thẻ KPI kho thành phẩm."
+                : "Bấm để hiện lại tiêu đề và các thẻ KPI kho thành phẩm.";
+        }
+
+        private void OnOverviewToggleRequested()
+        {
+            EventHandler handler = OverviewToggleRequested;
+            if (handler != null) handler(this, EventArgs.Empty);
+        }
 
         internal void FocusQuickSearch(string value)
         {
@@ -127,7 +150,7 @@ namespace PCTP.Shell.Widgets
             catch (Exception ex)
             {
                 _status.Text = "Không thể mở tra cứu.";
-                MessageBox.Show(this, ex.Message, "WMS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, "MES", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

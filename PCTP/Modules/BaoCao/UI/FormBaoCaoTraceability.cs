@@ -54,6 +54,7 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly Label _status = new Label();
         private SimpleButton _exportButton;
         private SimpleButton _printButton;
+        private SimpleButton _pdfButton;
         private List<DeliveryTraceRow> _currentRows = new List<DeliveryTraceRow>();
         private string _pendingQuickSearch;
 
@@ -138,13 +139,13 @@ namespace PCTP.Modules.BaoCao.UI
                 ToggleSearch(false);
                 _status.Text = "Đang tải danh sách mã hàng/khách hàng...";
 
+                // Tuần tự (không Task.WhenAll): hai truy vấn dùng chung một SQLPROVIDER/kết nối nên không chạy song song.
                 IReadOnlyList<string>[] lookupRows = await _waitForm.RunAsync(
                     async () =>
                     {
-                        Task<IReadOnlyList<string>> itemTask = _customerQuery.GetItemCodesAsync(CancellationToken.None);
-                        Task<IReadOnlyList<string>> customerTask = _customerQuery.GetCustomersAsync(CancellationToken.None);
-                        await Task.WhenAll(itemTask, customerTask);
-                        return new[] { itemTask.Result, customerTask.Result };
+                        IReadOnlyList<string> items = await _customerQuery.GetItemCodesAsync(CancellationToken.None);
+                        IReadOnlyList<string> customers = await _customerQuery.GetCustomersAsync(CancellationToken.None);
+                        return new[] { items, customers };
                     },
                     "Đang tải danh sách mã hàng và khách hàng...");
 
@@ -156,12 +157,17 @@ namespace PCTP.Modules.BaoCao.UI
                 _stockLookup.SetItemSuggestions(itemRows, "PART", null);
                 ApplyPendingQuickSearch();
                 ConfigureLookup(_txtCustomer, lookupRows[1], "Khách hàng");
-                _status.Text = "Sẵn sàng";
+                int itemCount = itemRows.Rows.Count;
+                _status.Text = itemCount == 0
+                    ? "Danh sách mã hàng trống (FVN_LUUPHIEUGIAOHANG chưa có MAHANG/PartNo) - vẫn có thể gõ tay mã hàng để tra cứu."
+                    : "Sẵn sàng - " + itemCount + " mã hàng.";
             }
             catch (Exception ex)
             {
-                _status.Text = "Không tải được danh sách mã hàng/khách hàng.";
-                MessageBox.Show(this, ex.Message, "Báo cáo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                // Hiện nguyên nhân thật (không chỉ câu chung) để biết là lỗi SQL, quyền hay lỗi giao diện.
+                _status.Text = "Không tải được danh sách mã hàng/khách hàng: " + ex.Message;
+                MessageBox.Show(this, ex.ToString(), "Báo cáo - tải danh sách mã hàng/khách hàng",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -255,7 +261,7 @@ namespace PCTP.Modules.BaoCao.UI
             var statusBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 4,
+                ColumnCount = 5,
                 RowCount = 1,
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
@@ -264,6 +270,7 @@ namespace PCTP.Modules.BaoCao.UI
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
             statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+            statusBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
             _status.Text = "Đang chuẩn bị...";
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
@@ -298,6 +305,16 @@ namespace PCTP.Modules.BaoCao.UI
             printButton.Click += PrintReport_Click;
             statusBar.Controls.Add(printButton, 3, 0);
             _printButton = printButton;
+            var pdfButton = new SimpleButton
+            {
+                Text = "Xuất PDF (kèm Timeline)",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(3, 1, 3, 1),
+                Enabled = false
+            };
+            pdfButton.Click += ExportPdf_Click;
+            statusBar.Controls.Add(pdfButton, 4, 0);
+            _pdfButton = pdfButton;
             search.Controls.Add(statusBar, 0, 3);
             search.SetColumnSpan(statusBar, 6);
 
@@ -662,6 +679,7 @@ namespace PCTP.Modules.BaoCao.UI
                     (_deliveryRows.Count == 0 ? " Kiểm tra khối \"Lọc theo ngày\" và ô Khách hàng." : string.Empty);
                 if (_exportButton != null) _exportButton.Enabled = _currentRows.Count > 0;
                 if (_printButton != null) _printButton.Enabled = _currentRows.Count > 0;
+                if (_pdfButton != null) _pdfButton.Enabled = _currentRows.Count > 0;
             }
             catch (Exception ex)
             {
@@ -857,6 +875,44 @@ namespace PCTP.Modules.BaoCao.UI
             }
         }
 
+        private void ExportPdf_Click(object sender, EventArgs e)
+        {
+            if (!HasReportData())
+            {
+                XtraMessageBox.Show(this, "Chưa có dữ liệu tra cứu để xuất PDF.", "Xuất PDF",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "PDF (*.pdf)|*.pdf";
+                dialog.DefaultExt = "pdf";
+                dialog.AddExtension = true;
+                dialog.FileName = "TruyXuatGiaoHang_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".pdf";
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    // Cùng nội dung với "In báo cáo": Tổng quan, Giao hàng, Đọc QR, Timeline đồ hoạ + bảng chi tiết.
+                    TraceReportExporter.ExportPdf(dialog.FileName, BuildReportOverview(), BuildReportSections(), _timelineNodes);
+                    Cursor = Cursors.Default;
+
+                    if (XtraMessageBox.Show(this, "Đã xuất PDF (Tổng quan, Giao hàng, Đọc QR, Timeline, bảng chi tiết):\r\n" +
+                            dialog.FileName + "\r\n\r\nMở file ngay?", "Xuất PDF",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        System.Diagnostics.Process.Start(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    Cursor = Cursors.Default;
+                    XtraMessageBox.Show(this, "Không thể xuất PDF: " + ex.Message, "Xuất PDF",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
         private void ClearButton_Click(object sender, EventArgs e)
         {
             _stockLookup.ClearInput();
@@ -873,6 +929,7 @@ namespace PCTP.Modules.BaoCao.UI
             _currentRows.Clear();
             if (_exportButton != null) _exportButton.Enabled = false;
             if (_printButton != null) _printButton.Enabled = false;
+            if (_pdfButton != null) _pdfButton.Enabled = false;
             _status.Text = "Sẵn sàng";
         }
 

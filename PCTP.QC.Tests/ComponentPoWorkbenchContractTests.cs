@@ -1,0 +1,94 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests;
+
+public sealed class ComponentPoWorkbenchContractTests
+{
+    private static string Read(string name) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+
+    [Fact]
+    public void PoDetailHasLinesReceivedLotsAndWorkflowHistoryTabs()
+    {
+        string form = Read("FormKhoLinhKien.source.cs");
+        Assert.Contains("Dòng PO / kế hoạch nhận", form, StringComparison.Ordinal);
+        Assert.Contains("LOT nhận hàng / thùng thực nhận", form, StringComparison.Ordinal);
+        Assert.Contains("Lịch sử PO", form, StringComparison.Ordinal);
+        Assert.Contains("_po.ListLotReceipts(id)", form, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHuQr", form, StringComparison.Ordinal);
+        Assert.Contains("PrintStatus", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectedPoCanOpenItsOwnReceiptScreenAndRefreshTheSameOrder()
+    {
+        string form = Read("FormKhoLinhKien.source.cs");
+        Assert.Contains("Nhận hàng PO đã chọn", form, StringComparison.Ordinal);
+        Assert.Contains("new FormKiemKeHangVeScan(id, site, poNo, orderDate, createdBy)", form, StringComparison.Ordinal);
+        Assert.Contains("status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived", form, StringComparison.Ordinal);
+        Assert.Contains("LoadPoOrders();", form, StringComparison.Ordinal);
+        Assert.Contains("FocusPo(id);", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReceiptAndHuReadModelIsScopedToTheSelectedPo()
+    {
+        string source = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("DataTable ListLotReceipts(long purchaseOrderId)", source, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN MES.FVN_ComponentReceiptLine", source, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN MES.FVN_HandlingUnit h", source, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN MES.FVN_HandlingUnitLifecycle", source, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN MES.FVN_HandlingUnitLabelPrint", source, StringComparison.Ordinal);
+        Assert.Contains("DemandOrderScope(purchaseOrderId, \"VIEW\")", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LotReceiptPackSpecUsesSupplierFromPurchaseOrderHeader()
+    {
+        string source = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode IN (po.SupplierCode,N'')", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("s.SupplierCode=h.SupplierCode", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode=po.SupplierCode", source, StringComparison.Ordinal);
+        Assert.Contains("l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DedicatedPoDetailExposesAllEightBusinessAreasAndHuQrPrintActions()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        foreach (string tab in new[]
+        {
+            "1. Thông tin PO", "2. Kế hoạch nhận hàng", "3. Nhận hàng thực tế",
+            "4. Chia thùng và tạo mã thùng", "5. Danh sách thùng của PO",
+            "6. Tách / ghép thùng", "7. Nhập kho linh kiện", "8. Lịch sử PO"
+        })
+            Assert.Contains(tab, form, StringComparison.Ordinal);
+        Assert.Contains("ReceivedHuQr|Mã định danh tem / QR HU|320", form, StringComparison.Ordinal);
+        Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr)", form, StringComparison.Ordinal);
+        Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_ComponentHU_Merge", form, StringComparison.Ordinal);
+        Assert.Contains("GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", form, StringComparison.Ordinal);
+        Assert.Contains("MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ComponentConsoleOpensDedicatedPoDetailOnButtonOrDoubleClick()
+    {
+        string form = Read("FormKhoLinhKien.source.cs");
+        Assert.Contains("Mở hồ sơ PO (8 khu vực)", form, StringComparison.Ordinal);
+        Assert.Contains("_poView.DoubleClick += (s, e) => OpenSelectedPoDetail", form, StringComparison.Ordinal);
+        Assert.Contains("new FormComponentPurchaseOrderDetail(_po", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StandalonePurchaseOrderScreenCanOpenSameEightAreaPoDetail()
+    {
+        string actions = Read("ComponentPoWorkflowActions.source.cs");
+        Assert.Contains("Mở hồ sơ PO (8 khu vực)", actions, StringComparison.Ordinal);
+        Assert.Contains("FormComponentPurchaseOrderDetail", actions, StringComparison.Ordinal);
+    }
+}

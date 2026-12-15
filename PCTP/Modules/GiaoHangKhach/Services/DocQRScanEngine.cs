@@ -63,7 +63,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             rawQr = rawQr.Trim().ToUpper();
             if (HasConfiguredLabels)
-                return ProcessConfiguredScan(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                return ProcessConfiguredScan(rawQr, null, kiemTraMaTrongPhieu, kiemTraSlDaBan);
             string[] parts = rawQr.Split(':');
             if (parts.Length == 6 && !_cfg.Delivery.CoNhieuNhaMay && !_cfg.Delivery.CoGear)
                 return ScanFCC_TongTem(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
@@ -93,44 +93,58 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// Tách tem theo cấu hình rồi chuyển vào đúng các luồng quét hiện có (ScanFCC*, ScanHVN, ScanTemYamaha).
         /// Cấu hình chỉ thay phần TÁCH CHUỖI; mọi kiểm tra nghiệp vụ (mapping 3 lớp mã, LOT, FIFO, số lượng...) giữ nguyên.
         /// </summary>
-        private ScanResult ProcessConfiguredScan(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        private ScanResult ProcessConfiguredScan(string rawQr, ParsedLabel parsedLabel, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
             if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Mã QR rỗng!");
 
-            ParsedLabel label;
-            string error;
-            if (!_cfg.Delivery.Labels.TryParse(rawQr, out label, out error))
-                return ScanResult.Fail(error);
-
-            string[] parts = label.ToLegacyParts();
+            ParsedLabel label = parsedLabel;
+            if (label == null)
+            {
+                string error;
+                if (!_cfg.Delivery.Labels.TryParse(rawQr, out label, out error))
+                    return ScanResult.Fail(error);
+            }
 
             if (label.IsRole(LabelRole.Fcc))
             {
+                string[] fccParts = new[]
+                {
+                    label.Get(LabelKey.LotNo), label.Get(LabelKey.PartNo),
+                    label.Get(LabelKey.Date), label.Get(LabelKey.Qty),
+                    label.Get(LabelKey.Counter), label.Get(LabelKey.TemCode)
+                };
+                bool hasTotalFields = label.Has(LabelKey.Counter) && label.Has(LabelKey.TemCode);
                 if (_cfg.Delivery.CoGear)
                 {
-                    // Tem tổng 6 trường của khách có Gear: luồng cũ nhận chuỗi ':' (thêm Gear ở vị trí 7).
-                    if (parts.Length == 6)
-                        return ScanYMVN_SixParts(string.Join(":", parts) + (label.Has(LabelKey.Gear) ? ":" + label.Get(LabelKey.Gear) : string.Empty),
-                            kiemTraMaTrongPhieu, kiemTraSlDaBan);
-                    return ScanFCC_YMVN(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                    if (hasTotalFields)
+                        return ScanYMVN_SixParts(label, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                    return ScanFCC_YMVN(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan, label.Get(LabelKey.Gear));
                 }
-                if (parts.Length == 6 && !_cfg.Delivery.CoNhieuNhaMay)
-                    return ScanFCC_TongTem(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                if (hasTotalFields && !_cfg.Delivery.CoNhieuNhaMay)
+                    return ScanFCC_TongTem(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
                 if (IsBanSP)
-                    return ScanFCC_SP(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
-                return ScanFCC(parts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                    return ScanFCC_SP(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                return ScanFCC(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
             }
 
-            // Tem khách: có OrderNo (PO) → ghép với tem FCC đang chờ theo PO + CustomerPartNo (kiểu thẻ Yamaha);
-            // không có OrderNo → ghép theo LOT/mã khách (kiểu HVN).
-            if (label.Has(LabelKey.OrderNo))
+            // Pairing is declared by the profile. AUTO only preserves old saved profiles.
+            string pairing = label.EffectivePairing;
+            if (pairing == LabelPairing.PoPart)
             {
+                if (!label.Has(LabelKey.OrderNo))
+                    return ScanResult.Fail("Pairing=PO_PART nhưng tem thiếu OrderNo.");
                 int qty;
                 if (!label.TryGetInt(LabelKey.Qty, out qty) || qty <= 0)
                     return ScanResult.Fail("Số lượng trên tem khách không hợp lệ.");
                 return ScanTemYamaha(label.Get(LabelKey.PartNo), label.Get(LabelKey.OrderNo), qty);
             }
-            return ScanHVN(parts);
+            if (pairing == LabelPairing.Lot)
+            {
+                if (!label.Has(LabelKey.LotNo))
+                    return ScanResult.Fail("Pairing=LOT nhưng tem thiếu LotNo.");
+                return ScanHVN(new[] { label.Get(LabelKey.LotNo), label.Get(LabelKey.PartNo), label.Get(LabelKey.Date), label.Get(LabelKey.Qty) });
+            }
+            return ScanResult.Fail("Pairing khách hàng không được hỗ trợ: " + pairing);
         }
 
         private ScanResult ScanFCC_SP(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
@@ -190,10 +204,15 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// </summary>
         public ScanResult ProcessScanYMVN(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
+            return ProcessScanYMVN(rawQr, null, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+        }
+
+        public ScanResult ProcessScanYMVN(string rawQr, ParsedLabel parsedLabel, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        {
             if (string.IsNullOrWhiteSpace(rawQr)) return ScanResult.Fail("Mã QR rỗng!");
             string normalized = rawQr.Trim().ToUpperInvariant();
             if (HasConfiguredLabels)
-                return ProcessConfiguredScan(normalized, kiemTraMaTrongPhieu, kiemTraSlDaBan);
+                return ProcessConfiguredScan(normalized, parsedLabel, kiemTraMaTrongPhieu, kiemTraSlDaBan);
 
             var fccParts = normalized.Split(':');
             if (fccParts.Length == 4) return ScanFCC_YMVN(fccParts, kiemTraMaTrongPhieu, kiemTraSlDaBan);
@@ -204,67 +223,38 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return ScanYMVN_SixParts(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan);
         }
 
-        private ScanResult ScanTemYamaha(string part, string order, int qty)
-        {
-            string table = DocQRTable;
-            var all = _repo.GetAll(table);
-            if (all.Count == 0) return ScanResult.Fail("Sai Thứ tự bắn!");
-
-            DocQRCode last = all[all.Count - 1];
-            if (string.IsNullOrWhiteSpace(last.LotFCC)) return ScanResult.Fail("Sai Thứ tự bắn!");
-            // The last FCC tem already has its Yamaha tem -> scan the next FCC tem first.
-            if (!string.IsNullOrWhiteSpace(last.LotHVN)) return ScanResult.Fail("Sai Thứ tự bắn!");
-
-            if (!_repo.KiemTraOrderTrongPhieu(order, TmpTable))
-                return ScanResult.Fail($"Không tồn tại Order No [{order}] trên phiếu đã chọn! Kiểm tra lại!");
-
-            string mappingStatus = _repo.GetDeliveryPartCheckStatus(part, last.MaHangFCC);
-            if (!string.Equals(mappingStatus, "MATCH", StringComparison.OrdinalIgnoreCase))
-                return ScanResult.Fail(DeliveryPartCheckMessage(mappingStatus, part, last.MaHangFCC));
-
-            if (!_repo.KiemTraCustomerPartInOrder(part, order, TmpTable))
-                return ScanResult.Fail($"CustomerPartNo [{part}] không thuộc PO [{order}] trên phiếu giao.");
-            if (!_repo.KiemTraCustomerPartOrderQuantity(part, order, qty, TmpTable))
-                return ScanResult.Fail($"Số lượng Q trên tem khách [{qty}] không khớp tổng số lượng đơn của CustomerPartNo [{part}] trên PO [{order}].");
-            if (!_repo.KiemTraCustomerPartFccQuantity(part, last.SlTemFCC, table, TmpTable))
-                return ScanResult.Fail($"Tổng lượng FCC đã giao của CustomerPartNo [{part}] vượt số lượng trên đơn.");
-
-            // Q on the Yamaha card is the TOTAL ORDERED quantity (e.g. 700), not the box quantity (e.g. 5),
-            // so it is stored but not compared with the FCC tem quantity (same as legacy YMVNDOCQRCODE).
-            // The FCC columns are carried over so the FIFO re-consume for this STT stays identical.
-            var item = new DocQRCode
-            {
-                STT = last.STT,
-                LotFCC = last.LotFCC,
-                MaHangFCC = last.MaHangFCC,
-                MaFCC = last.MaFCC,
-                SlTemFCC = last.SlTemFCC,
-                LotHVN = order,
-                MaHangHVN = part,
-                SlTemHVN = qty,
-                KetQua = "OK"
-            };
-            _repo.UpdateHVN(item, table);
-            _bus.Publish(new QRScannedEvent(item, "YMVN"));
-            return ScanResult.OK(item);
-        }
-
         private ScanResult ScanYMVN_SixParts(string rawQr, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
         {
             var parts = rawQr.Split(':');
             if (parts.Length < 6) return ScanResult.Fail("Mã QR không đúng định dạng YMVN!");
+            return ScanYMVN_SixParts(parts, parts.Length > 6 ? parts[6].Trim() : string.Empty,
+                kiemTraMaTrongPhieu, kiemTraSlDaBan);
+        }
+
+        private ScanResult ScanYMVN_SixParts(ParsedLabel label, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        {
+            string[] parts =
+            {
+                label.Get(LabelKey.LotNo), label.Get(LabelKey.PartNo), label.Get(LabelKey.Date),
+                label.Get(LabelKey.Qty), label.Get(LabelKey.Counter), label.Get(LabelKey.TemCode)
+            };
+            return ScanYMVN_SixParts(parts, label.Get(LabelKey.Gear), kiemTraMaTrongPhieu, kiemTraSlDaBan);
+        }
+
+        private ScanResult ScanYMVN_SixParts(string[] parts, string gearRaw, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        {
+            if (parts == null || parts.Length < 6) return ScanResult.Fail("Mã QR không đúng định dạng YMVN!");
             string lotFcc = parts[0].Trim();
             string maHang = parts[1].Trim();
-            string ngay = parts[2].Trim();
             string slStr = parts[3].Trim();
             string soTT = parts[4].Trim();
             string temCode = parts[5].Trim();
-            string gear = parts.Length > 6 ? parts[6].Trim() : "";
             if (!int.TryParse(slStr, out int slTem)) return ScanResult.Fail("Số lượng TEM không hợp lệ!");
             if (!kiemTraMaTrongPhieu(maHang)) return ScanResult.Fail($"Mã hàng [{maHang}] không có trong phiếu!");
             string lotError = ValidateFactoryPartLot(maHang, lotFcc);
             if (!string.IsNullOrEmpty(lotError)) return ScanResult.Fail(lotError);
-            string gearName = parts.Length > 6 ? _repo.GetGearName(parts[6].Trim()) : "";
+            string gearName = string.IsNullOrWhiteSpace(gearRaw) ? "" :
+                (int.TryParse(gearRaw.Trim(), out int gearCode) ? _repo.GetGearName(gearCode) : _repo.GetGearName(gearRaw.Trim()));
             string docQRTable = DocQRTable;
             bool trung = _repo.KiemTraTrungTemTong(lotFcc, soTT, docQRTable);
             if (trung) return ScanResult.Fail($"TEM [{temCode}] đã được quét!");
@@ -309,7 +299,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return ScanResult.OK(item);
         }
 
-        private ScanResult ScanFCC_YMVN(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl)
+        private ScanResult ScanFCC_YMVN(string[] parts, Func<string, bool> kiemTraMa, Func<string, int, bool> kiemTraSl, string configuredGear = null)
         {
             string lotSl = parts[0].Trim();
             // MAHANGFCC giữ nguyên Inventory Part trên tem FCC.
@@ -322,7 +312,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (existing.Count > 0 && string.IsNullOrWhiteSpace(existing[existing.Count - 1].LotHVN))
                 return ScanResult.Fail("Sai Thứ tự bắn!");
 
-            string lotFcc = NormalizeLotFCC_YMVN(lotSl, out string gear);
+            string lotFcc = NormalizeLotFCC_YMVN(lotSl, out string gear, configuredGear);
 
             // Duplicate-tem guard: counter part of the full lot is stored in SOPHIEU.
             string counter = (lotSl.IndexOf(',') < 0 && lotSl.Length >= LotCodeHelper.MIN_TOTAL_LEN) ? LotCodeHelper.GetCounterPart(lotSl) : "";
@@ -358,6 +348,20 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     break;
                 }
 
+            if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(orderNo) || slTem <= 0)
+                return ScanResult.Fail("Dữ liệu QR YMVN thiếu CustomerPartNo, PO hoặc số lượng.");
+
+            return ScanTemYamaha(partNo, orderNo, slTem);
+        }
+
+        /// <summary>
+        /// Shared business route for legacy Yamaha raw cards and configured ParsedLabel cards.
+        /// The caller supplies canonical fields, so this method never re-parses a QR string.
+        /// </summary>
+        private ScanResult ScanTemYamaha(string partNo, string orderNo, int slTem)
+        {
+            partNo = (partNo ?? string.Empty).Trim().ToUpperInvariant();
+            orderNo = (orderNo ?? string.Empty).Trim().ToUpperInvariant();
             if (string.IsNullOrWhiteSpace(partNo) || string.IsNullOrWhiteSpace(orderNo) || slTem <= 0)
                 return ScanResult.Fail("Dữ liệu QR YMVN thiếu CustomerPartNo, PO hoặc số lượng.");
 
@@ -500,6 +504,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         private string NormalizeLotFCC(string lotSl, string maHang)
         {
             string idPadded = _repo.GetIdMaHangPadded(maHang);
+            bool layoutConfigured = LotNoLayoutAmbient.Current != null && LotNoLayoutAmbient.Current.Count > 0;
             string[] ghep = lotSl.Split(',');
             if (ghep.Length > 1)
             {
@@ -507,9 +512,16 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 foreach (var g in ghep)
                 {
                     string[] lotSlPart = g.Split('-');
-                    string lot = lotSlPart[0];
+                    string lot = lotSlPart[0].Trim();
                     string sl = lotSlPart.Length > 1 ? lotSlPart[1] : "0";
-                    if (lot.Length < LotCodeHelper.LEN_HEAD_FIXED)
+                    if (layoutConfigured)
+                    {
+                        LotScanResolution resolved;
+                        if (!LotNoLayoutAmbient.TryResolve(lot, out resolved))
+                            throw new FormatException("LOT ghép không khớp Layout LOT đang hiệu lực: " + lot);
+                        resultParts.Add(resolved.LotNo + "-" + sl);
+                    }
+                    else if (lot.Length < LotCodeHelper.LEN_HEAD_FIXED)
                     {
                         if (lot.Length == 12) { resultParts.Add(lot + "-" + sl); continue; }
                         lot = LotCodeHelper.BuildLegacyShortLot(lot, idPadded);
@@ -519,16 +531,30 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 }
                 return string.Join(",", resultParts);
             }
+            if (layoutConfigured)
+            {
+                LotScanResolution resolved;
+                if (!LotNoLayoutAmbient.TryResolve(lotSl, out resolved))
+                    throw new FormatException("LOT không khớp Layout LOT đang hiệu lực: " + lotSl);
+                return resolved.LotNo;
+            }
             if (lotSl.Length < LotCodeHelper.LEN_HEAD_FIXED) return LotCodeHelper.BuildLegacyShortLot(lotSl, idPadded);
             return LotCodeHelper.StripCounterAndQty(lotSl);
         }
 
         private string NormalizeLotFCC_YMVN(string lotSl, out string gear)
         {
+            return NormalizeLotFCC_YMVN(lotSl, out gear, null);
+        }
+
+        private string NormalizeLotFCC_YMVN(string lotSl, out string gear, string configuredGear)
+        {
             gear = "";
+            if (string.IsNullOrWhiteSpace(lotSl)) return lotSl;
             string[] ghep = lotSl.Split(',');
             if (ghep.Length > 1) return lotSl;
-            string gearRaw = LotCodeHelper.GetGearPart(lotSl);
+            string gearRaw = configuredGear;
+            if (gearRaw == null) gearRaw = LotNoLayoutAmbient.GetGearCode(lotSl);
             if (!string.IsNullOrEmpty(gearRaw))
                 gear = int.TryParse(gearRaw, out int gearCode) ? _repo.GetGearName(gearCode) : _repo.GetGearName(gearRaw);
             return lotSl.Length >= LotCodeHelper.LEN_HEAD_FIXED ? LotCodeHelper.StripCounterAndQty(lotSl) : lotSl;

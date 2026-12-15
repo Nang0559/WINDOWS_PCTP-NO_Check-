@@ -153,21 +153,57 @@ namespace PCTP.Presentation.Presenters
 
         internal string GetNhaMay() => !Cfg.Delivery.CoNhieuNhaMay ? Cfg.Delivery.TenNhaMay : (AddNM == 1 ? "HON DA - VIET NAM(NHA MAY VP)" : "HON DA - VIET NAM(NHA MAY HA NAM)");
 
+        private readonly object _pendingLoadingLock = new object();
+        private Action _pendingLoading;
+
         internal void RunWithLoading(Action action, string caption = "Đang xử lý...")
         {
             if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                // Trước đây lệnh bị nuốt im lặng (người dùng tưởng đã chạy). Báo như RunWithLoadingSync.
+                UiContext.Post(_ => View.ShowWarning("Đang có thao tác khác chạy dở, thao tác này chưa được thực hiện. Vui lòng thử lại sau ít giây."), null);
                 return;
+            }
+            StartBusyRun(action, caption);
+        }
 
+        /// <summary>
+        /// Dành cho thay đổi NGỮ CẢNH (đổi ngày / giờ giao / nhà máy): nếu đang bận thì KHÔNG bỏ lệnh mà xếp hàng
+        /// (chỉ giữ lệnh mới nhất) và chạy ngay khi lệnh hiện tại xong. Nếu bỏ, giờ trên UI đã đổi nhưng
+        /// lưới/session vẫn của giờ cũ => DOC QRCODE đọc nhầm session.
+        /// </summary>
+        internal void RunWithLoadingLatest(Action action, string caption = "Đang xử lý...")
+        {
+            lock (_pendingLoadingLock)
+            {
+                if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+                {
+                    _pendingLoading = action;
+                    return;
+                }
+            }
+            StartBusyRun(action, caption);
+        }
+
+        // Gọi khi _busy đã được chiếm. Chạy action, rồi chạy lệnh đang chờ (nếu có) trước khi nhả _busy.
+        private void StartBusyRun(Action action, string caption)
+        {
             View.ShowLoading(true, caption);
             Task.Run(() =>
             {
-                try { action(); }
-                catch (Exception ex) { UiContext.Post(_ => View.ShowError("Lỗi hệ thống: " + ex.Message), null); }
-                finally
+                Action current = action;
+                while (current != null)
                 {
-                    Interlocked.Exchange(ref _busy, 0);
-                    UiContext.Post(_ => View.ShowLoading(false), null);
+                    try { current(); }
+                    catch (Exception ex) { UiContext.Post(_ => View.ShowError("Lỗi hệ thống: " + ex.Message), null); }
+                    lock (_pendingLoadingLock)
+                    {
+                        current = _pendingLoading;
+                        _pendingLoading = null;
+                        if (current == null) Interlocked.Exchange(ref _busy, 0);
+                    }
                 }
+                UiContext.Post(_ => View.ShowLoading(false), null);
             });
         }
 
@@ -270,6 +306,64 @@ namespace PCTP.Presentation.Presenters
             int hour; return int.TryParse(s, out hour) ? hour.ToString("00") : "";
         }
 
+        // Phạm vi (ngày + MP/SP + giờ giao + nhà máy) mà ActiveDeliverySessionView được sinh ra.
+        // Đổi bất kỳ thành phần nào => session cũ không còn đúng, phải sinh/tải lại session mới.
+        private string _sessionViewScopeKey;
+
+        /// <summary>Đọc UI (gọi qua RunOnUi): khoá phạm vi giao hàng hiện tại của màn hình.</summary>
+        private string BuildSessionScopeKey()
+        {
+            bool isSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+            string hour;
+            if (isSp || Cfg.Delivery.LoadTheoNgay) hour = string.Empty;
+            else if (Cfg.Delivery.CoGear)
+                hour = string.Join(",", (View.GetCheckedGioXuat() ?? new List<string>()).OrderBy(x => x, StringComparer.Ordinal));
+            else hour = NormalizeHour(GioXuatHienTai != null ? GioXuatHienTai.Ma : string.Empty);
+            return View.SelectedDate.Date.ToString("yyyyMMdd") + "|" + (isSp ? "SP" : "MP") + "|" + hour + "|" + AddNM;
+        }
+
+        /// <summary>Ghi nhớ phạm vi hiện tại cho session vừa gắn (gọi trên UI thread).</summary>
+        internal void CaptureSessionViewScope() { _sessionViewScopeKey = BuildSessionScopeKey(); }
+
+        /// <summary>Bỏ session View/Execution đang gắn để lần nạp tiếp theo sinh (hoặc dùng lại) session đúng ngữ cảnh mới.</summary>
+        internal void DropDeliverySessionBinding()
+        {
+            ActiveDeliverySessionView = null;
+            ActiveDeliveryExecutionSession = null;
+            IsMesSessionExecutionMode = false;
+            _sessionViewScopeKey = null;
+        }
+
+        /// <summary>true khi session đang gắn không còn đúng ngày/giờ/loại/nhà máy đang chọn trên UI.</summary>
+        internal bool IsDeliverySessionBindingStale() { return SessionViewScopeChanged(); }
+
+        /// <summary>
+        /// Session đã kết thúc (xác nhận giao / hủy / rời màn hình đọc QR): bỏ liên kết với session cũ và nạp lại phiếu.
+        /// Nếu không, lưới và nhánh "sticky" vẫn bám session đã CONFIRMED/CANCELLED, DOC QRCODE kế tiếp báo
+        /// "chưa có session" và tải lại phiếu cũng chỉ nạp lại session chết thay vì sinh/tiếp tục session mới.
+        /// </summary>
+        internal void EndSessionAndReload()
+        {
+            DropDeliverySessionBinding();
+            RunWithLoadingLatest(() => LoadPhieuHienTai(), "Đang nạp lại phiếu giao hàng...");
+        }
+
+        private bool SessionViewScopeChanged()
+        {
+            DeliverySessionContext session = ActiveDeliverySessionView;
+            if (session == null) return false;
+            bool changed = false;
+            RunOnUi(() =>
+            {
+                string current = BuildSessionScopeKey();
+                bool isSp = Cfg.Delivery.CoConfigSP && PhieuView.IsLoaiSP;
+                changed = session.SessionDate.Date != View.SelectedDate.Date
+                    || !string.Equals(isSp ? "SP" : "MP", session.DeliveryMode, StringComparison.OrdinalIgnoreCase)
+                    || (_sessionViewScopeKey != null && !string.Equals(_sessionViewScopeKey, current, StringComparison.Ordinal));
+            });
+            return changed;
+        }
+
         internal void LoadPhieuHienTai()
         {
             // Chế độ QR sở hữu 1 "phiên giao hàng" bất biến. Không được tải
@@ -282,8 +376,15 @@ namespace PCTP.Presentation.Presenters
                 return;
             }
 
-            // Persisted MES session View is sticky: date/hour refreshes must not
-            // silently fall back to legacy TMP/hostname snapshots.
+            // Đổi ngày / giờ giao / MP-SP / nhà máy => session đang gắn thuộc ngữ cảnh cũ.
+            // Bỏ nó để nhánh nạp bình thường bên dưới sinh session mới (hoặc dùng lại session
+            // PREPARING của giờ đó) cho ngữ cảnh mới, sẵn sàng cho DOC QRCODE.
+            // Đang mở màn hình đọc QR của session thì KHÔNG được bỏ session (đang quét vào nó).
+            if (!IsBanQR && !(SessionDocQr != null && SessionDocQr.IsActive) && SessionViewScopeChanged())
+                DropDeliverySessionBinding();
+
+            // Persisted MES session View is sticky for plain refreshes (same date/hour/type):
+            // they must not silently fall back to legacy TMP/hostname snapshots.
             if (ActiveDeliverySessionView != null)
             {
                 long sessionLoadId = BeginLoadRequest();
@@ -398,7 +499,10 @@ namespace PCTP.Presentation.Presenters
                 // durable session from the exact order rows using IFS cross-ref.
                 // Pin it before the asynchronous PhieuLoadedEvent is bound.
                 if (!IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
+                {
                     ActiveDeliverySessionView = PhieuSvc.LatestLoadedDeliverySession;
+                    RunOnUi(CaptureSessionViewScope);
+                }
                 if (IsBanQR && PhieuSvc.LatestLoadedDeliverySession != null)
                 {
                     ActiveDeliveryExecutionSession = PhieuSvc.LatestLoadedDeliverySession;
@@ -424,20 +528,50 @@ namespace PCTP.Presentation.Presenters
             // which probes the legacy snapshot table.
             RunOnUi(() =>
             {
-                View.SetupPhieuButtons(false, false, false, false, false, false, false);
-                View.ConfigureDeliverySessionViewActionBar();
+                // Keep the familiar toolbar (DOC QRCODE, Kiểm tra ghép LOT, In phiếu, In ghép/tách lot).
+                // Only the legacy write actions (Cập Nhập Kho, Hoàn Thành, Lấy lại lot) stay hidden: the
+                // session form owns scan / preflight / confirm. DOC QRCODE opens that form on a scanner machine.
+                SetupSessionToolbar(showOpenSession: !IsMayBanQR);
             });
+        }
+
+        /// <summary>
+        /// Toolbar for MES session mode = the old toolbar minus the legacy write actions.
+        /// Ghép LOT / print buttons read the persisted session, never the hostname TMP tables.
+        /// </summary>
+        private void SetupSessionToolbar(bool showOpenSession)
+        {
+            View.SetupPhieuButtons(
+                showCapNhapKho: false,
+                showKiemTraMaNG: false,
+                showGhepLot: true,
+                showDocQRCode: IsMayBanQR,
+                showLayLaiLot: false,
+                showStop: false,
+                showHangThieuCaNgay: false,
+                showOpenSession: showOpenSession);
+        }
+
+        /// <summary>Set by PhieuPresenter: opens the persisted MES session scan/confirm form.</summary>
+        internal Action OpenDeliverySessionExecution { get; set; }
+
+        /// <summary>Set by PhieuPresenter: resolves (or asks the user to pick) the MES session to scan into; null when cancelled.</summary>
+        internal Func<DeliverySessionContext> ResolveDeliveryExecutionSession { get; set; }
+
+        /// <summary>Set by DocQrPresenter: the old DOC QRCODE screen running on the MES session architecture.</summary>
+        internal SessionDocQrWorkflow SessionDocQr { get; set; }
+
+        /// <summary>True while the screen is bound to a persisted MES delivery session.</summary>
+        internal bool IsDeliverySessionBound
+        {
+            get { return IsMesSessionExecutionMode || ActiveDeliverySessionView != null || ActiveDeliveryExecutionSession != null; }
         }
 
         internal void SetupPhieuButtonsDefault(bool showCapNhapKho = false, bool showKiemTraMaNG = false, bool showLayLaiLot = false, bool showStop = false)
         {
             if (IsMesSessionExecutionMode)
             {
-                RunOnUi(() =>
-                {
-                    View.SetupPhieuButtons(false, false, false, false, false, false, false);
-                    View.ConfigureDeliverySessionExecutionActionBar();
-                });
+                RunOnUi(() => SetupSessionToolbar(showOpenSession: false));
                 return;
             }
             bool coMaNG = showKiemTraMaNG || PhieuSvc.CheckCoMaNG();

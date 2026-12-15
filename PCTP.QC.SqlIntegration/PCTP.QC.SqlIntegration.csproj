@@ -39,6 +39,8 @@
     <Compile Include="../PCTP/Modules/KhoCore/Repositories/IStockHistoryRepository.cs" Link="Production/IStockHistoryRepository.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Models/LotInfo.cs" Link="Production/LotInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/PhieuStatus.cs" Link="Production/PhieuStatus.cs" />
+    <Compile Include="../PCTP/Shared/Models/BulkImportConfig.cs" Link="Production/BulkImportConfig.cs" />
+    <Compile Include="../PCTP/Shared/Models/WarehouseAreaInfo.cs" Link="Production/WarehouseAreaInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/QRCodeInfo.cs" Link="Production/QRCodeInfo.cs" />
     <Compile Include="../PCTP/Shared/Models/StockItem.cs" Link="Production/StockItem.cs" />
     <Compile Include="../PCTP/Shared/Models/PhieuNhapInfo.cs" Link="Production/PhieuNhapInfo.cs" />
@@ -49,6 +51,10 @@
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockSlotRepository.cs" Link="Production/IStockSlotRepository.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/StockSlotLot.cs" Link="Production/StockSlotLot.cs" />
     <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/StockSlotTakeResult.cs" Link="Production/StockSlotTakeResult.cs" />
+    <Compile Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockSlotAreaResolver.cs" Link="Production/IStockSlotAreaResolver.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayout.cs" Link="Production/LotNoLayout.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayoutCatalog.cs" Link="Production/LotNoLayoutCatalog.cs" />
+    <Compile Include="../PCTP/Shared/Common/LotNoLayoutAmbient.cs" Link="Production/LotNoLayoutAmbient.cs" />
     <Compile Include="../PCTP/Shared/Common/LotCodeHelper.cs" Link="Production/LotCodeHelper.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Enums/QTChungStatus.cs" Link="Production/QTChungStatus.cs" />
     <Compile Include="../PCTP/Modules/XuLyHangLoi/Services/ReworkQuantityPolicy.cs" Link="Production/ReworkQuantityPolicy.cs" />

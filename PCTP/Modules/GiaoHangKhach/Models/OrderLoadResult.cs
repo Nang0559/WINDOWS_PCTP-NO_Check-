@@ -33,6 +33,13 @@ namespace PCTP.Modules.GiaoHangKhach.Models
         /// <summary>Persisted session created from this loaded order; null if mapping was not safely resolved.</summary>
         public DeliverySessionContext DeliverySession { get; set; }
 
+        /// <summary>
+        /// True when the QR station skipped the legacy TMP/DOCQR staging procedure
+        /// (Usp_Qrcode_LOAD_PHIEU_DOCQR2405) because MES Delivery Session is the working state.
+        /// The grid then shows the session read model, same as a View terminal.
+        /// </summary>
+        public bool LegacyStagingSkipped { get; set; }
+
         /// <summary>Non-blocking reason why automatic session creation was skipped.</summary>
         public string DeliverySessionWarning { get; set; }
 

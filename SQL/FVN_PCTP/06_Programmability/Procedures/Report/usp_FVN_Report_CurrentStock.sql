@@ -1,7 +1,7 @@
 /*
  usp_FVN_Report_CurrentStock  (replaces sp_GetCurrentStockStatus; see 00K cutover map)
  Read-only. SQL Server 2016. Output columns/order are IDENTICAL to the legacy procedure.
- - STOCKTP  -> dbo.vFVN_STOCKTP  (SLCONLAI comes from MES.FVN_InventoryBalance; NAME/MODEL from IFS part + profile)
+ - STOCKTP  -> MES.vw_FVN_FgLotRegister  (SLCONLAI comes from MES.FVN_InventoryBalance; NAME/MODEL from IFS part + profile)
  - Slot/SlotLot/Rack/Warehouse -> physical dbo.FVN_* tables
  NOTE: single-site behaviour is kept (join on LOT only). With >1 SiteCode the same LOT could repeat;
        add @SiteCode filtering together with the C# call before enabling a second site.
@@ -34,7 +34,7 @@ BEGIN
         SELECT
             LEFT(RTRIM(LOT), 13) AS LotKey,
             COUNT(DISTINCT RTRIM(LOT)) AS PhysicalLotCount
-        FROM dbo.vFVN_STOCKTP
+        FROM MES.vw_FVN_FgLotRegister
         GROUP BY LEFT(RTRIM(LOT), 13)
     ),
     Slotted AS
@@ -52,7 +52,7 @@ BEGIN
             r.RackName AS RackName,
             s.SlotNumber AS SlotNumber,
             w.Name AS WarehouseName
-        FROM dbo.vFVN_STOCKTP AS stp
+        FROM MES.vw_FVN_FgLotRegister AS stp
         LEFT JOIN StockLotKeys AS lk
             ON lk.LotKey = LEFT(RTRIM(stp.LOT), 13)
         INNER JOIN dbo.FVN_SlotLot AS sl
@@ -119,7 +119,7 @@ BEGIN
             sd.WarehouseName AS SortWarehouse,
             sd.RackName AS SortRack,
             sd.SlotNumber AS SortSlot
-        FROM dbo.vFVN_STOCKTP AS stp
+        FROM MES.vw_FVN_FgLotRegister AS stp
         INNER JOIN Slotted AS sd ON sd.StockLot = stp.LOT
         WHERE ISNULL(stp.SLCONLAI, 0) > 0
 
@@ -147,7 +147,7 @@ BEGIN
             N'~' AS SortWarehouse,
             N'~' AS SortRack,
             2147483647 AS SortSlot
-        FROM dbo.vFVN_STOCKTP AS stp
+        FROM MES.vw_FVN_FgLotRegister AS stp
         LEFT JOIN SlottedTotal AS st ON st.StockLot = stp.LOT
         WHERE ISNULL(stp.SLCONLAI, 0) > 0
           AND stp.SLCONLAI - ISNULL(st.SlotQty, 0) > 0

@@ -37,7 +37,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         ///   ghi lịch sử EXPORT_SHORTFALL để truy vết/đối chiếu, KHÔNG nuốt im lặng.
         /// Trả về true nếu có trừ được ít nhất một phần ở SlotLot.
         /// </summary>
-        public bool TruKhoAoTheoLot(string lotNo, int slXuat, bool manageTransaction = true)
+        public bool TruKhoAoTheoLot(string lotNo, int slXuat, bool manageTransaction = true, string ledgerReferenceKey = null)
         {
             if (_stockMovement == null)
                 throw new InvalidOperationException("Chưa cấu hình IStockMovementService cho BulkStockAdjustService.");
@@ -71,7 +71,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                     {
                         int qtyA0 = Math.Min(conCanTru, candidates.Where(x => string.Equals((x.ItemCode ?? "").Trim(), itemA0.Trim(), StringComparison.OrdinalIgnoreCase)).Sum(x => x.Quantity));
                         itemChung = itemA0;
-                        conCanTru -= TruTaiSlot(slotId, lotNo, itemA0, qtyA0);
+                        conCanTru -= TruTaiSlot(slotId, lotNo, itemA0, qtyA0, ledgerReferenceKey);
                         daTruSlotLot = true;
                     }
                 }
@@ -85,7 +85,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                         int take = Math.Min(conCanTru, vt.Quantity);
                         if (take <= 0) continue;
                         itemChung = itemChung ?? vt.ItemCode;
-                        conCanTru -= TruTaiSlot(vt.SlotId, lotNo, vt.ItemCode, take);
+                        conCanTru -= TruTaiSlot(vt.SlotId, lotNo, vt.ItemCode, take, ledgerReferenceKey);
                         daTruSlotLot = true;
                     }
                 }
@@ -123,9 +123,33 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             }
         }
 
-        private int TruTaiSlot(int slotId, string lotNo, string itemCode, int quantity)
+        private int TruTaiSlot(int slotId, string lotNo, string itemCode, int quantity, string ledgerReferenceKey)
         {
             if (quantity <= 0) return 0;
+
+            // Có khoá tham chiếu: ghi ISSUE lên MES ledger tại ĐÚNG slot này TRƯỚC khi trừ SlotLot.
+            // Khoá = <ledgerReferenceKey>|S<slot>; ISSUE trùng khoá => Export trả AlreadyProcessed => ném lỗi,
+            // không trừ lần hai. Không có khoá (đường CapNhapKho / SP) => giữ hành vi cũ.
+            if (!string.IsNullOrWhiteSpace(ledgerReferenceKey))
+            {
+                var issue = _stockMovement.Export(new StockMovementRequest
+                {
+                    MovementType = StockMovementRequest.Types.Export,
+                    SlotId = slotId,
+                    LotNo = lotNo,
+                    ItemCode = itemCode,
+                    Quantity = quantity,
+                    OccurredAt = DateTime.Now,
+                    PerformedBy = "SYSTEM_HVN_CNK",
+                    ReferenceType = "CNK_DELIVERY",
+                    ReferenceId = ledgerReferenceKey.Trim() + "|S" + slotId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Reason = "EXPORT_CNK_LEDGER_ISSUE"
+                });
+                if (!issue.Success)
+                    throw new InvalidOperationException(
+                        "Không ghi được ISSUE MES ledger tại Slot " + slotId + " (LOT " + lotNo + "): " +
+                        (issue.Message ?? "Stock movement thất bại."));
+            }
 
             var movement = _stockMovement.Pick(new StockMovementRequest
             {

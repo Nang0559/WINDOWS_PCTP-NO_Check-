@@ -107,7 +107,7 @@ SELECT
     CASE WHEN LEN(LOT) >= 20 THEN LEFT(LOT, 20) ELSE LEFT(LOT, 13) END AS LOTKEY,
     MIN(LOT) AS LOTDISPLAY,
     SUM(ISNULL(SLCONLAI, 0)) AS SLCONLAI
-FROM dbo.vFVN_STOCKTP
+FROM MES.vw_FVN_FgLotRegister
 WHERE SiteCode = @site
   AND PART = @ma
   AND ISNULL(SLCONLAI, 0) > 0
@@ -244,7 +244,7 @@ ORDER BY
 
         private static string GearOf(string lotKey)
         {
-            return PCTP.Common.LotCodeHelper.GetGearFromKey(lotKey);
+            return PCTP.Common.LotContext.FromAmbient().GearOfKey(lotKey);
         }
 
         private static Dictionary<string, int> BuildAllowedAllocation(

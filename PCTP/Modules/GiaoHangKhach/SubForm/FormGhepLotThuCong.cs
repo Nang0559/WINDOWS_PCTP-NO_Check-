@@ -1,1106 +1,562 @@
-using DevExpress.XtraEditors;
-using DevExpress.XtraEditors.Controls;
-using DevExpress.XtraEditors.Repository;
-using DevExpress.XtraGrid;
-using DevExpress.XtraGrid.Columns;
-using DevExpress.XtraGrid.Views.Grid;
-using DevExpress.XtraReports.UI;
-using PCTP.Applications.Services;
-using PCTP.ClassSQL;
-using PCTP.Domain.Entities;
-using PCTP.Infrastructure.Repositories;
-using PCTP.Modules.GiaoHangKhach;
-using PCTP.Modules.NhapKho.Repository;
-using PCTP.QRCODE_HVN.Report;
-using PCTP.Shared.Common;
-using PCTP.Shared.Helpers;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using DevExpress.XtraEditors;
+using DevExpress.XtraReports.UI;
+using PCTP.Modules.GiaoHangKhach.Services;
+using PCTP.Shared.Common;
+using PCTP.Shared.Labels;
+using PCTP.Shared.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
     /// <summary>
-    /// Ghép LOT thủ công theo từng TEM:
-    ///  - Một ô quét QR duy nhất (QR tem thùng 4 phần). Mỗi lần quét xong, ô được xóa trống để chờ QR kế tiếp.
-    ///  - Mỗi lần quét thêm MỘT LOT vào TEM ĐANG GHÉP (một dòng ở lưới tem). Số LOT của tem không bị cố định:
-    ///    quét 2, 3, 4... LOT rồi bấm KẾT THÚC TEM (F2) để chốt tem.
-    ///  - Tem khác (kể cả cùng mã hàng) là một DÒNG MỚI ở lưới tem, không thêm cột; các LOT của tem nằm ở lưới chi tiết,
-    ///    cột "SL lấy" sửa trực tiếp được.
-    ///  - Chỉ những tem được tích "In tem" mới được in, qua TMPLOTGHEP -> Usp_gheplotPrint -> GHEPLOT (YMVN: GHEPLOT_YMVN + Gear)
-    ///    như luồng tự động (LOT1-SL1,LOT2-SL2,...).
-    ///
-    /// Form chỉ kiểm tra tồn và chuẩn bị dữ liệu in; không cập nhật STOCKTP.
+    /// Ghép LOT thủ công (WP4, chứng từ HU chung). Không cần đơn hàng: quét QR thùng FG từ tồn; FIFO chỉ cảnh báo.
+    /// Quy tắc nghiệp vụ: mỗi LOT chỉ có MỘT thùng đem ghép (không ghép các thùng cùng LOT); ghép NGUYÊN thùng, thùng cần lấy
+    /// một phần phải được TÁCH trước (màn Tách LOT, tem mới). Kết quả là MỘT thùng HU MỚI nhiều LOT (QR mới) qua chứng từ MERGE;
+    /// các tem thùng nguồn bị khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong.
+    /// Cần MULTILOT_HU_MODE = ALLOW_FG (phạm vi thành phẩm, migration 313) hoặc ALLOW. Cả hai bị khóa tới khi Phase 1 ACTIVE và các reader trong phạm vi
+    /// đã MULTILOT_READY / NOT_USED (ALLOW_FG chỉ xét reader ReaderScope='FG'; ALLOW xét toàn bộ). Chưa bật thì DraftMerge từ chối rõ ràng.
     /// </summary>
     public sealed class FormGhepLotThuCong : XtraForm
     {
-        private const int MinLots = 2;
-        private const int MaxLots = 10;
+        private const string ColQr = "Qr", ColPart = "Part", ColLot = "Lot", ColQty = "Qty", ColCount = "Count", ColTake = "Take", ColNote = "Note";
+        private static readonly string[] ReprintReasons = { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" };
+        private static readonly string[] Dispositions = { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" };
 
-        // Giới hạn của Usp_gheplotPrint: @_LOT NVARCHAR(25) cho mỗi token "LOT-SL",
-        // @_LOTTMP NVARCHAR(600) cho cả chuỗi, @_QRCODE NVARCHAR(256) cho "chuỗi:mã hàng:ngày:tổng SL",
-        // @_ReceiptItemCode NVARCHAR(24). Vượt giới hạn thì SQL cắt cụt âm thầm => in sai tổng SL / QR.
-        private const int SpMaxTokenLength = 25;
-        private const int SpMaxPayloadLength = 600;
-        private const int SpMaxQrLength = 256;
-        private const int SpMaxItemLength = 24;
+        private readonly TextBox _scan = new TextBox { Dock = DockStyle.Fill, Font = new Font("Tahoma", 12F, FontStyle.Bold) };
+        private readonly DataGridView _grid = new DataGridView
+        {
+            Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            MultiSelect = false
+        };
+        private readonly CheckBox _usePack = new CheckBox { Text = "Theo quy cách đóng gói", Checked = true, AutoSize = true, Margin = new Padding(8, 10, 8, 0) };
+        private readonly TextBox _target = new TextBox { Width = 90, Enabled = false, Font = new Font("Tahoma", 12F, FontStyle.Bold) };
+        private readonly Label _summary = new Label { AutoSize = true, Margin = new Padding(16, 12, 0, 0), Font = new Font("Tahoma", 9F, FontStyle.Bold) };
+        private readonly Label _message = new Label { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(8, 4, 8, 0) };
 
-        private readonly StockTpRepository _stockRepository;
-        private readonly InPhieuService _printService;
-        private readonly SQLPROVIDER _sql;
-        private readonly DataTable _temTable;   // mỗi dòng = một TEM ghép
-        private readonly DataTable _lineTable;  // mỗi dòng = một LOT thuộc một tem
-        private readonly DataView _lineData;
-        // Quy cách đóng gói (B20Item.MinCloseQty) theo mã hàng; tránh truy vấn lại mỗi lần quét/sửa.
-        private readonly Dictionary<string, int> _packCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private DataRow _plan;
+        private Button _commitButton, _openButton;
+        private readonly Label _banner = new Label
+        {
+            Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 4, 8, 0), ForeColor = Color.Firebrick,
+            Font = new Font("Tahoma", 9F, FontStyle.Bold), Visible = false
+        };
+        private readonly Label _hint = new Label
+        {
+            Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 4, 8, 0), ForeColor = SystemColors.GrayText,
+            Text = "Quy trình: quét QR từ 2 thùng NGUYÊN khác LOT (mỗi LOT một thùng) → chọn SL ghép → GHÉP & IN TEM. "
+                 + "Cần lấy một phần của thùng: tách ở màn Tách LOT trước, rồi quét tem mới vào đây."
+        };
+        /// <summary>Chứng từ MERGE đã in tem xong nhưng ghi sổ lỗi: lần bấm sau chỉ ghi sổ tiếp, không in lại, không lập chứng từ mới.</summary>
+        private long _pendingOperationId;
+        private string _pendingQr = string.Empty;
+        /// <summary>Giữ nguyên qua các lần thử lại của cùng một phiếu để không ghi trùng.</summary>
+        private string _commitKey = Guid.NewGuid().ToString("N");
 
-        private TextEdit _txtQr;
-        private LabelControl _lblCurrent;
-        private LabelControl _lblStatus;
-        private GridControl _temGrid;
-        private GridView _temView;
-        private GridControl _lineGrid;
-        private GridView _lineView;
-        private SimpleButton _btnRead;
-        private SimpleButton _btnClose;
-        private SimpleButton _btnReopen;
-        private SimpleButton _btnPrint;
-
-        private int _temSeq;
-        private int _currentTemId; // 0 = chưa có tem đang ghép
+        private static string Site { get { return AppSettingsSiteContext.Default.SiteCode; } }
 
         public FormGhepLotThuCong()
         {
-            var sql = new SQLPROVIDER();
-            _sql = sql;
-            var executor = new PhieuSqlExecutor(sql);
-            var unitOfWork = new UnitOfWork(sql);
-
-            _stockRepository = new StockTpRepository(executor, unitOfWork);
-            var sqlRepository = new SqlRepository(executor, unitOfWork);
-            // InGhepLot chỉ dùng ISqlRepository nên tái sử dụng đúng service in hiện hành.
-            _printService = new InPhieuService(null, null, sqlRepository, null, null, null);
-
-            _temTable = CreateTemTable();
-            _lineTable = CreateLineTable();
-            _lineData = new DataView(_lineTable) { RowFilter = "TEMID = 0" };
-            InitializeUi();
-        }
-
-        private static DataTable CreateTemTable()
-        {
-            var table = new DataTable("GhepLotTem");
-            table.Columns.Add("TEMID", typeof(int));
-            table.Columns.Add("IN", typeof(bool));
-            table.Columns.Add("MAHANG", typeof(string));
-            table.Columns.Add("GEAR", typeof(string));
-            table.Columns.Add("SOLOT", typeof(int));
-            table.Columns.Add("TONGSL", typeof(int));
-            table.Columns.Add("TRANGTHAI", typeof(string));
-            table.Columns.Add("LOTGHEP", typeof(string));
-            table.Columns.Add("OPEN", typeof(bool));
-            return table;
-        }
-
-        private static DataTable CreateLineTable()
-        {
-            var table = new DataTable("GhepLotLine");
-            table.Columns.Add("TEMID", typeof(int));
-            table.Columns.Add("LOT", typeof(string));
-            table.Columns.Add("MAHANG", typeof(string));
-            table.Columns.Add("GEAR", typeof(string));
-            table.Columns.Add("TON", typeof(int));
-            table.Columns.Add("QRSL", typeof(int));
-            table.Columns.Add("SL", typeof(int));
-            table.Columns.Add("SEL", typeof(object));
-            return table;
-        }
-
-        private void InitializeUi()
-        {
-            Text = "GHÉP LOT THỦ CÔNG";
+            Text = "GHÉP LOT THỦ CÔNG — tồn kho thành phẩm";
             StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            MinimumSize = new Size(1120, 720);
-            Size = new Size(1420, 900);
+            Size = new Size(1100, 620);
             Font = new Font("Tahoma", 9F);
-            KeyPreview = true;
 
-            var root = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(10, 10, 10, 14),
-                ColumnCount = 1,
-                RowCount = 4
-            };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
-            Controls.Add(root);
-
-            // --- Ô quét QR duy nhất + điều khiển tem
-            var scanGroup = CreateGroup("QUÉT QR TEM THÙNG (4 PHẦN) — MỖI LẦN QUÉT THÊM MỘT LOT VÀO TEM ĐANG GHÉP");
-            var scan = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(8, 4, 8, 4),
-                ColumnCount = 4,
-                RowCount = 2
-            };
-            scan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-            scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
-            scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-            scan.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-            scan.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            _txtQr = new TextEdit
-            {
-                Dock = DockStyle.Fill,
-                Font = new Font("Tahoma", 11F, FontStyle.Bold),
-                Properties =
-                {
-                    NullValuePrompt = "Quét QR tem thùng 4 phần của LOT cần ghép rồi nhấn Enter...",
-                    NullValuePromptShowForEmptyValue = true
-                }
-            };
-            _txtQr.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode != Keys.Enter) return;
-                e.Handled = true;
-                e.SuppressKeyPress = true;
-                ReadLot();
-            };
-            _btnRead = new SimpleButton { Text = "ĐỌC LOT", Dock = DockStyle.Fill };
-            _btnRead.Click += (s, e) => ReadLot();
-            _btnClose = new SimpleButton { Text = "KẾT THÚC TEM (F2)", Dock = DockStyle.Fill, Enabled = false };
-            _btnClose.Click += (s, e) => CloseCurrentTem();
-            _btnReopen = new SimpleButton { Text = "MỞ LẠI TEM", Dock = DockStyle.Fill, Enabled = false };
-            _btnReopen.Click += (s, e) => ReopenFocusedTem();
-            _lblCurrent = new LabelControl
-            {
-                Text = "Chưa có tem đang ghép. Quét QR của LOT đầu tiên để bắt đầu tem mới.",
-                Dock = DockStyle.Fill,
-                AutoSizeMode = LabelAutoSizeMode.None
-            };
-            _lblCurrent.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
-            _lblCurrent.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            scan.Controls.Add(_txtQr, 0, 0);
-            scan.Controls.Add(_btnRead, 1, 0);
-            scan.Controls.Add(_btnClose, 2, 0);
-            scan.Controls.Add(_btnReopen, 3, 0);
-            scan.Controls.Add(_lblCurrent, 0, 1);
-            scan.SetColumnSpan(_lblCurrent, 4);
-            scanGroup.Controls.Add(scan);
-            root.Controls.Add(scanGroup, 0, 0);
-
-            // --- Lưới tem (mỗi tem một dòng) với cột "In tem"
-            var temGroup = CreateGroup("DANH SÁCH TEM GHÉP — TÍCH \"IN TEM\" Ở CÁC TEM CẦN IN (MỖI TEM LÀ MỘT DÒNG)");
-            _temGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _temTable };
-            _temView = new GridView(_temGrid);
-            ConfigureView(_temGrid, _temView);
-            var checkEdit = new RepositoryItemCheckEdit();
-            checkEdit.EditValueChanged += (s, e) => _temView.PostEditor();
-            _temGrid.RepositoryItems.Add(checkEdit);
-            AddColumn(_temView, "IN", "In tem", 70, true, checkEdit);
-            AddColumn(_temView, "TEMID", "Tem", 60);
-            AddColumn(_temView, "MAHANG", "Mã hàng", 150);
-            AddColumn(_temView, "GEAR", "Gear (YMVN)", 110);
-            AddColumn(_temView, "SOLOT", "Số LOT", 70);
-            AddColumn(_temView, "TONGSL", "Tổng SL in", 90);
-            AddColumn(_temView, "TRANGTHAI", "Trạng thái", 420);
-            AddColumn(_temView, "LOTGHEP", "Dữ liệu LOT ghép đưa đi in", 560);
-            _temView.OptionsSelection.MultiSelect = false;
-            _temView.FocusedRowChanged += (s, e) => OnFocusedTemChanged();
-            _temView.RowStyle += (s, e) =>
-            {
-                if (e.RowHandle < 0) return;
-                DataRow row = _temView.GetDataRow(e.RowHandle);
-                if (row == null) return;
-                if (Convert.ToBoolean(row["OPEN"])) e.Appearance.BackColor = Color.FromArgb(255, 248, 205);
-                else if (ReadText(row, "TRANGTHAI").StartsWith("Lỗi", StringComparison.Ordinal)) e.Appearance.BackColor = Color.FromArgb(255, 225, 225);
-                else if (Convert.ToBoolean(row["IN"])) e.Appearance.BackColor = Color.FromArgb(225, 245, 225);
-            };
-            _temView.ValidatingEditor += (s, e) =>
-            {
-                if (_temView.FocusedColumn == null || _temView.FocusedColumn.FieldName != "IN") return;
-                if (!(e.Value is bool) || !(bool)e.Value) return;
-                DataRow row = _temView.GetFocusedDataRow();
-                string reason = row == null ? "Không xác định tem." : GetPrintBlockReason(row);
-                if (reason != null)
-                {
-                    e.Valid = false;
-                    e.ErrorText = reason;
-                }
-            };
-            temGroup.Controls.Add(_temGrid);
-            root.Controls.Add(temGroup, 0, 1);
-
-            // --- Lưới chi tiết LOT của tem đang chọn (sửa "SL lấy" tại đây)
-            var lineGroup = CreateGroup("CÁC LOT CỦA TEM ĐANG CHỌN — SỬA CỘT \"SL LẤY\" ĐỂ CHIA SỐ LƯỢNG (KHÔNG VƯỢT TỒN STOCKTP VÀ QUY CÁCH ĐÓNG GÓI)");
-            _lineGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _lineData };
-            _lineView = new GridView(_lineGrid);
-            ConfigureView(_lineGrid, _lineView);
-            var spin = new RepositoryItemSpinEdit();
-            spin.IsFloatValue = false;
-            spin.MinValue = 1;
-            spin.MaxValue = 100000000;
-            spin.Increment = 1;
-            _lineGrid.RepositoryItems.Add(spin);
-            AddColumn(_lineView, "LOT", "LOT", 230);
-            AddColumn(_lineView, "MAHANG", "Mã hàng", 150);
-            AddColumn(_lineView, "GEAR", "Gear (YMVN)", 110);
-            AddColumn(_lineView, "TON", "Tồn STOCKTP", 110);
-            AddColumn(_lineView, "QRSL", "SL trên QR", 100);
-            AddColumn(_lineView, "SL", "SL lấy (sửa)", 120, true, spin);
-            _lineView.ValidatingEditor += (s, e) =>
-            {
-                if (_lineView.FocusedColumn == null || _lineView.FocusedColumn.FieldName != "SL") return;
-                DataRow row = _lineView.GetFocusedDataRow();
-                if (row == null) return;
-                int qty = SafeInt(e.Value);
-                int available = SafeInt(row["TON"]);
-                if (qty <= 0 || qty > available)
-                {
-                    e.Valid = false;
-                    e.ErrorText = "Số lượng phải lớn hơn 0 và không vượt tồn STOCKTP (" + available + ").";
-                    return;
-                }
-
-                // Tổng SL in của tem không được vượt quy cách đóng gói (B20Item.MinCloseQty).
-                string packError = CheckPackLimit(SafeInt(row["TEMID"]), row, qty);
-                if (packError != null)
-                {
-                    e.Valid = false;
-                    e.ErrorText = packError;
-                }
-            };
-            _lineView.CellValueChanged += (s, e) =>
-            {
-                if (e.Column == null || e.Column.FieldName != "SL") return;
-                DataRow row = _lineView.GetDataRow(e.RowHandle);
-                if (row != null) RecomputeTem(SafeInt(row["TEMID"]));
-            };
-            lineGroup.Controls.Add(_lineGrid);
-            root.Controls.Add(lineGroup, 0, 2);
-
-            // --- Chân trang
-            var footer = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 1
-            };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 760));
-            _lblStatus = new LabelControl
-            {
-                Text = "Quét QR từng LOT; bấm KẾT THÚC TEM khi đủ số LOT cần ghép; tích \"In tem\" rồi bấm IN.",
-                Dock = DockStyle.Fill,
-                AutoSizeMode = LabelAutoSizeMode.None
-            };
-            _lblStatus.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
-            _lblStatus.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
-            footer.Controls.Add(_lblStatus, 0, 0);
-
-            var actions = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false,
-                Padding = new Padding(0, 6, 0, 6)
-            };
-            _btnPrint = new SimpleButton { Text = "IN CÁC TEM ĐÃ CHỌN", Width = 190, Height = 36, Enabled = false };
-            var btnClear = new SimpleButton { Text = "XÓA TẤT CẢ", Width = 110, Height = 36 };
-            var btnRemoveTem = new SimpleButton { Text = "XÓA TEM", Width = 100, Height = 36 };
-            var btnRemoveLot = new SimpleButton { Text = "XÓA LOT", Width = 100, Height = 36 };
-            var btnCheckAll = new SimpleButton { Text = "TÍCH/BỎ TÍCH TẤT CẢ", Width = 170, Height = 36 };
-            _btnPrint.Click += (s, e) => PrintSelectedTems();
-            btnClear.Click += (s, e) => ClearAll();
-            btnRemoveTem.Click += (s, e) => RemoveFocusedTem();
-            btnRemoveLot.Click += (s, e) => RemoveFocusedLine();
-            btnCheckAll.Click += (s, e) => ToggleCheckAll();
-            actions.Controls.Add(_btnPrint);
-            actions.Controls.Add(btnClear);
-            actions.Controls.Add(btnRemoveTem);
-            actions.Controls.Add(btnRemoveLot);
-            actions.Controls.Add(btnCheckAll);
-            footer.Controls.Add(actions, 1, 0);
-            root.Controls.Add(footer, 0, 3);
-        }
-
-        private static GroupControl CreateGroup(string title)
-        {
-            var group = new GroupControl { Text = title, Dock = DockStyle.Fill };
-            group.AppearanceCaption.Font = new Font("Tahoma", 9F, FontStyle.Bold);
-            group.AppearanceCaption.Options.UseFont = true;
-            return group;
-        }
-
-        private static void ConfigureView(GridControl grid, GridView view)
-        {
-            grid.MainView = view;
-            grid.ViewCollection.Add(view);
-            view.OptionsBehavior.AutoPopulateColumns = false;
-            view.OptionsBehavior.Editable = true; // chỉ các cột được bật AllowEdit mới sửa được
-            view.OptionsView.ShowGroupPanel = false;
-            view.OptionsView.ColumnAutoWidth = false;
-            view.OptionsView.ShowIndicator = true;
-        }
-
-        private static void AddColumn(GridView view, string field, string caption, int width,
-            bool editable = false, RepositoryItem editor = null)
-        {
-            var column = new GridColumn
-            {
-                FieldName = field,
-                Caption = caption,
-                Visible = true,
-                VisibleIndex = view.Columns.Count,
-                Width = width
-            };
-            column.OptionsColumn.AllowEdit = editable;
-            column.OptionsColumn.ReadOnly = !editable;
-            if (editor != null) column.ColumnEdit = editor;
-            view.Columns.Add(column);
-        }
-
-        // ------------------------------------------------------------------ kích thước cửa sổ
-        // Form 1420x900 lớn hơn vùng làm việc của màn hình nhỏ/DPI cao nên phần dưới (thanh trạng thái, nút)
-        // bị tràn ra ngoài màn hình. Ép form nằm gọn trong WorkingArea (không che taskbar).
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            int width = Math.Min(Width, area.Width - 16);
-            int height = Math.Min(Height, area.Height - 16);
-            MinimumSize = new Size(Math.Min(MinimumSize.Width, width), Math.Min(MinimumSize.Height, height));
-            Size = new Size(width, height);
-        }
-
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            Rectangle area = Screen.FromControl(this).WorkingArea;
-            int left = Math.Max(area.Left, Math.Min(Left, area.Right - Width));
-            int top = Math.Max(area.Top, Math.Min(Top, area.Bottom - Height));
-            if (left != Left || top != Top) Location = new Point(left, top);
-            _txtQr.Focus();
-        }
-
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        {
-            if (keyData == Keys.F2)
-            {
-                CloseCurrentTem();
-                return true;
-            }
-            return base.ProcessCmdKey(ref msg, keyData);
-        }
-
-        // ------------------------------------------------------------------ đọc QR và thêm LOT vào tem đang ghép
-        private void ReadLot()
-        {
-            try
-            {
-                string rawQr = (_txtQr.Text ?? string.Empty).Trim();
-                if (string.IsNullOrWhiteSpace(rawQr))
-                    throw new InvalidOperationException("Vui lòng quét QR trước khi đọc LOT.");
-
-                var fields = rawQr.Split(':');
-                if (fields.Length != 4)
-                    throw new FormatException("Ghép LOT thủ công chỉ nhận QR tem thùng đúng 4 phần: LOT: Mã hàng: Ngày SX: Số lượng.");
-
-                var qr = QRCodeParser.ParseQRCode(rawQr);
-                string stockKey = LotNoHelper.GetStockTpKey(qr.LotNo);
-                if (string.IsNullOrWhiteSpace(stockKey))
-                    throw new FormatException("Không xác định được khóa LOT trong QR.");
-
-                // Tra cứu bằng khóa STOCKTP chuẩn (không dùng nguyên token QR 28 ký tự).
-                DataTable stockRows = _stockRepository.GetTonKhoTheoLot(new List<string> { stockKey });
-                var matchingRows = stockRows.AsEnumerable()
-                    .Where(row => NormalizeItem(ReadText(row, "PART")) == NormalizeItem(qr.ItemCode))
-                    .ToList();
-
-                if (matchingRows.Count == 0)
-                    throw new InvalidOperationException("Không tìm thấy LOT này trong STOCKTP với đúng mã hàng trên QR.");
-                if (matchingRows.Count > 1)
-                    throw new InvalidOperationException("Khóa LOT này đang khớp nhiều dòng STOCKTP. Không thể tự chọn LOT; cần xử lý dữ liệu trùng/LOT cũ trước.");
-
-                DataRow stock = matchingRows[0];
-                string storedLot = ReadText(stock, "LOT");
-                int available = SafeInt(stock["SLCONLAI"]);
-                if (string.IsNullOrWhiteSpace(storedLot))
-                    throw new InvalidOperationException("Dòng STOCKTP không có LOT hợp lệ.");
-                if (available <= 0)
-                    throw new InvalidOperationException("LOT đã hết tồn trong STOCKTP; không cho phép ghép.");
-
-                var selection = new StockLotSelection
-                {
-                    LotNo = storedLot,
-                    ItemCode = ReadText(stock, "PART"),
-                    ItemName = ReadText(stock, "NAME"),
-                    Available = available,
-                    QrQuantity = qr.Quantity,
-                    RawQr = rawQr
-                };
-
-                // Hàng YMVN: Gear là ký tự thứ 13 của LOT (B20Gear.Code). LOT khác Gear không được ghép chung
-                // vì luồng ghép tự động cũng cấp phát riêng theo từng Gear.
-                selection.IsYmvn = IsYmvnItem(selection.ItemCode);
-                if (selection.IsYmvn)
-                {
-                    int gearCode;
-                    if (!TryGetGearCode(storedLot, out gearCode))
-                        throw new InvalidOperationException("LOT YMVN " + storedLot + " không có ký tự Gear hợp lệ ở vị trí thứ 13.");
-                    selection.GearCode = gearCode;
-                    selection.GearName = GetGearName(gearCode);
-                }
-
-                AddLotToCurrentTem(selection);
-
-                // Xóa ô để chờ QR kế tiếp.
-                _txtQr.EditValue = null;
-                _txtQr.Focus();
-            }
-            catch (Exception ex)
-            {
-                _lblStatus.Text = "Không đạt validation — LOT chưa được thêm vào tem.";
-                XtraMessageBox.Show(ex.Message, "Không thể đọc LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                _txtQr.Focus();
-                _txtQr.SelectAll(); // quét lại sẽ ghi đè mã lỗi
-            }
-        }
-
-        private void AddLotToCurrentTem(StockLotSelection selection)
-        {
-            DataRow tem = FindTem(_currentTemId);
-            List<StockLotSelection> existing = tem == null
-                ? new List<StockLotSelection>()
-                : GetLines(_currentTemId).Select(x => (StockLotSelection)x["SEL"]).ToList();
-
-            if (existing.Count > 0)
-            {
-                if (!string.Equals(NormalizeItem(existing[0].ItemCode), NormalizeItem(selection.ItemCode), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Tem đang ghép là mã hàng " + existing[0].ItemCode
-                        + ", còn LOT vừa quét thuộc mã hàng " + selection.ItemCode
-                        + ". Bấm KẾT THÚC TEM (F2) để chốt tem hiện tại rồi quét lại để bắt đầu tem mới.");
-                string key = LotNoHelper.GetStockTpKey(selection.LotNo);
-                if (existing.Any(x => string.Equals(LotNoHelper.GetStockTpKey(x.LotNo), key, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("LOT " + selection.LotNo + " đã có trong tem đang ghép. Mỗi LOT chỉ ghép một lần trong một tem.");
-                if (existing.Count >= MaxLots)
-                    throw new InvalidOperationException("Một tem ghép tối đa " + MaxLots + " LOT. Bấm KẾT THÚC TEM (F2) để chốt tem.");
-                var candidate = new List<StockLotSelection>(existing) { selection };
-                CheckGearSet(candidate);
-            }
-
-            // Quy cách đóng gói: tổng SL của tem không được vượt B20Item.MinCloseQty.
-            int pack = GetPackQty(selection.ItemCode);
-            if (pack <= 0)
-                throw new InvalidOperationException("Mã hàng " + selection.ItemCode
-                    + " chưa khai báo quy cách đóng gói (B20Item.MinCloseQty), không thể ghép LOT.");
-            int usedQty = tem == null ? 0 : GetLines(_currentTemId).Sum(x => SafeInt(x["SL"]));
-            int remaining = pack - usedQty;
-            if (remaining <= 0)
-                throw new InvalidOperationException("Tem #" + _currentTemId + " đã đủ quy cách đóng gói (" + pack
-                    + "). Bấm KẾT THÚC TEM (F2) để chốt tem rồi quét LOT cho tem mới.");
-
-            if (tem == null)
-            {
-                _temSeq++;
-                _currentTemId = _temSeq;
-                tem = _temTable.NewRow();
-                tem["TEMID"] = _currentTemId;
-                tem["IN"] = false;
-                tem["MAHANG"] = selection.ItemCode;
-                tem["GEAR"] = string.Empty;
-                tem["SOLOT"] = 0;
-                tem["TONGSL"] = 0;
-                tem["TRANGTHAI"] = string.Empty;
-                tem["LOTGHEP"] = string.Empty;
-                tem["OPEN"] = true;
-                _temTable.Rows.Add(tem);
-            }
-
-            // Số lượng mặc định = số lượng trên QR (không vượt tồn và không vượt phần còn lại của quy cách đóng gói);
-            // sửa lại ở lưới chi tiết nếu chỉ lấy một phần.
-            int defaultQty = Math.Max(1, Math.Min(Math.Min(selection.QrQuantity, selection.Available), remaining));
-            DataRow line = _lineTable.NewRow();
-            line["TEMID"] = _currentTemId;
-            line["LOT"] = selection.LotNo;
-            line["MAHANG"] = selection.ItemCode;
-            line["GEAR"] = selection.IsYmvn ? FormatGear(selection) : string.Empty;
-            line["TON"] = selection.Available;
-            line["QRSL"] = selection.QrQuantity;
-            line["SL"] = defaultQty;
-            line["SEL"] = selection;
-            _lineTable.Rows.Add(line);
-
-            RecomputeTem(_currentTemId);
-            FocusTem(_currentTemId);
-            _lblStatus.Text = "Đã thêm LOT " + selection.LotNo + " vào tem #" + _currentTemId
-                + ". Quét tiếp LOT khác hoặc bấm KẾT THÚC TEM (F2).";
-        }
-
-        // ------------------------------------------------------------------ tem
-        private DataRow FindTem(int temId)
-        {
-            if (temId <= 0) return null;
-            DataRow[] rows = _temTable.Select("TEMID = " + temId.ToString(CultureInfo.InvariantCulture));
-            return rows.Length == 0 ? null : rows[0];
-        }
-
-        private List<DataRow> GetLines(int temId)
-        {
-            return _lineTable.Select("TEMID = " + temId.ToString(CultureInfo.InvariantCulture)).ToList();
-        }
-
-        private void FocusTem(int temId)
-        {
-            for (int i = 0; i < _temView.DataRowCount; i++)
-            {
-                DataRow row = _temView.GetDataRow(i);
-                if (row != null && SafeInt(row["TEMID"]) == temId)
-                {
-                    _temView.FocusedRowHandle = i;
-                    break;
-                }
-            }
-            OnFocusedTemChanged();
-        }
-
-        private void OnFocusedTemChanged()
-        {
-            DataRow row = _temView.GetFocusedDataRow();
-            int id = row == null ? 0 : SafeInt(row["TEMID"]);
-            _lineData.RowFilter = "TEMID = " + id.ToString(CultureInfo.InvariantCulture);
-            UpdateButtons();
-        }
-
-        /// <summary>Tính lại số LOT, tổng SL, payload và trạng thái của một tem sau khi thêm/sửa/xóa LOT.</summary>
-        private void RecomputeTem(int temId)
-        {
-            DataRow tem = FindTem(temId);
-            if (tem == null) return;
-
-            List<DataRow> lines = GetLines(temId);
-            var lots = lines.Select(x => (StockLotSelection)x["SEL"]).ToList();
-            var quantities = lines.Select(x => SafeInt(x["SL"])).ToList();
-            bool open = Convert.ToBoolean(tem["OPEN"]);
-
-            tem["SOLOT"] = lines.Count;
-            tem["TONGSL"] = quantities.Sum();
-            tem["LOTGHEP"] = lots.Count == 0 ? string.Empty : BuildPayload(lots, quantities);
-            tem["MAHANG"] = lots.Count == 0 ? string.Empty : lots[0].ItemCode;
-            tem["GEAR"] = lots.Count > 0 && lots[0].IsYmvn ? FormatGear(lots[0]) : string.Empty;
-
-            if (open)
-            {
-                tem["TRANGTHAI"] = "Đang ghép — " + lines.Count + " LOT" + (lines.Count < MinLots ? " (cần ít nhất " + MinLots + " LOT)" : string.Empty);
-                tem["IN"] = false;
-            }
-            else
-            {
-                string error = EvaluateTem(temId);
-                tem["TRANGTHAI"] = error == null ? "Hợp lệ" : "Lỗi: " + error;
-                if (error != null) tem["IN"] = false;
-            }
-            UpdateButtons();
-        }
-
-        /// <summary>Trả về null nếu tem hợp lệ để in, ngược lại là lý do.</summary>
-        private string EvaluateTem(int temId)
-        {
-            List<DataRow> lines = GetLines(temId);
-            try
-            {
-                var lots = lines.Select(x => (StockLotSelection)x["SEL"]).ToList();
-                ValidateSet(
-                    lots,
-                    lines.Select(x => SafeInt(x["SL"])).ToList(),
-                    lots.Count == 0 ? 0 : GetPackQty(lots[0].ItemCode));
-                return null;
-            }
-            catch (InvalidOperationException ex)
-            {
-                return ex.Message;
-            }
-        }
-
-        private string GetPrintBlockReason(DataRow tem)
-        {
-            if (Convert.ToBoolean(tem["OPEN"]))
-                return "Tem #" + tem["TEMID"] + " đang ghép. Bấm KẾT THÚC TEM (F2) trước khi tích in.";
-            return EvaluateTem(SafeInt(tem["TEMID"]));
-        }
-
-        private void CloseCurrentTem()
-        {
-            DataRow tem = FindTem(_currentTemId);
-            if (tem == null)
-            {
-                _lblStatus.Text = "Chưa có tem đang ghép. Quét QR để bắt đầu tem mới.";
-                _txtQr.Focus();
-                return;
-            }
-
-            int temId = _currentTemId;
-            if (GetLines(temId).Count < MinLots)
-            {
-                if (XtraMessageBox.Show("Tem #" + temId + " mới có " + GetLines(temId).Count + " LOT, chưa đủ " + MinLots
-                    + " LOT để ghép.\r\nXóa tem này và bắt đầu lại?", "Kết thúc tem",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                {
-                    DeleteTem(temId);
-                    _lblStatus.Text = "Đã xóa tem #" + temId + " (chưa đủ LOT).";
-                }
-                _txtQr.Focus();
-                return;
-            }
-
-            tem["OPEN"] = false;
-            _currentTemId = 0;
-            RecomputeTem(temId);
-            string error = EvaluateTem(temId);
-            if (error == null)
-            {
-                tem["IN"] = true; // tem hợp lệ mặc định được tích in; bỏ tích nếu chưa muốn in
-                _lblStatus.Text = "Đã kết thúc tem #" + temId + ". Quét QR LOT tiếp theo để bắt đầu tem mới.";
-            }
-            else
-            {
-                _lblStatus.Text = "Tem #" + temId + " chưa hợp lệ: " + error + " Sửa ở lưới chi tiết hoặc bấm MỞ LẠI TEM.";
-            }
-            UpdateButtons();
-            _txtQr.Focus();
-        }
-
-        private void ReopenFocusedTem()
-        {
-            DataRow tem = _temView.GetFocusedDataRow();
-            if (tem == null) return;
-            if (_currentTemId != 0)
-            {
-                XtraMessageBox.Show("Đang có tem #" + _currentTemId + " đang ghép. Bấm KẾT THÚC TEM (F2) trước khi mở lại tem khác.",
-                    "Mở lại tem", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            int temId = SafeInt(tem["TEMID"]);
-            tem["OPEN"] = true;
-            tem["IN"] = false;
-            _currentTemId = temId;
-            RecomputeTem(temId);
-            _lblStatus.Text = "Đã mở lại tem #" + temId + ". Quét QR để thêm LOT hoặc sửa số lượng rồi KẾT THÚC TEM.";
-            _txtQr.Focus();
-        }
-
-        private void DeleteTem(int temId)
-        {
-            foreach (DataRow line in GetLines(temId)) _lineTable.Rows.Remove(line);
-            DataRow tem = FindTem(temId);
-            if (tem != null) _temTable.Rows.Remove(tem);
-            if (_currentTemId == temId) _currentTemId = 0;
-            OnFocusedTemChanged();
-        }
-
-        private void RemoveFocusedTem()
-        {
-            DataRow tem = _temView.GetFocusedDataRow();
-            if (tem == null) return;
-            int temId = SafeInt(tem["TEMID"]);
-            if (XtraMessageBox.Show("Xóa tem #" + temId + " cùng các LOT của tem?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-            DeleteTem(temId);
-            _lblStatus.Text = "Đã xóa tem #" + temId + ".";
-        }
-
-        private void RemoveFocusedLine()
-        {
-            DataRow line = _lineView.GetFocusedDataRow();
-            if (line == null) return;
-            int temId = SafeInt(line["TEMID"]);
-            _lineTable.Rows.Remove(line);
-            if (GetLines(temId).Count == 0) DeleteTem(temId);
-            else RecomputeTem(temId);
-            _lblStatus.Text = "Đã xóa LOT khỏi tem #" + temId + ".";
-        }
-
-        private void ClearAll()
-        {
-            if (_temTable.Rows.Count == 0) return;
-            if (XtraMessageBox.Show("Xóa toàn bộ các tem ghép đang lập?", "Xác nhận",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-            _lineTable.Clear();
-            _temTable.Clear();
-            _currentTemId = 0;
-            OnFocusedTemChanged();
-            _lblStatus.Text = "Đã xóa tất cả tem.";
-            _txtQr.Focus();
-        }
-
-        private void ToggleCheckAll()
-        {
-            var eligible = _temTable.AsEnumerable()
-                .Where(r => !Convert.ToBoolean(r["OPEN"]) && EvaluateTem(SafeInt(r["TEMID"])) == null)
-                .ToList();
-            if (eligible.Count == 0) return;
-            bool setTo = eligible.Any(r => !Convert.ToBoolean(r["IN"]));
-            foreach (DataRow row in eligible) row["IN"] = setTo;
-            UpdateButtons();
-        }
-
-        private void UpdateButtons()
-        {
-            if (_btnClose == null || _btnReopen == null || _btnPrint == null || _lblCurrent == null) return;
-            _btnClose.Enabled = _currentTemId != 0;
-            DataRow focused = _temView == null ? null : _temView.GetFocusedDataRow();
-            _btnReopen.Enabled = _currentTemId == 0 && focused != null && !Convert.ToBoolean(focused["OPEN"]);
-            _btnPrint.Enabled = _temTable.Rows.Count > 0;
-
-            DataRow current = FindTem(_currentTemId);
-            _lblCurrent.Text = current == null
-                ? "Chưa có tem đang ghép. Quét QR của LOT đầu tiên để bắt đầu tem mới."
-                : "Tem đang ghép #" + _currentTemId + " — mã hàng " + ReadText(current, "MAHANG")
-                    + " — " + SafeInt(current["SOLOT"]) + " LOT — tổng SL " + SafeInt(current["TONGSL"])
-                    + ". Quét tiếp LOT hoặc bấm KẾT THÚC TEM (F2).";
-        }
-
-        // ------------------------------------------------------------------ payload và kiểm tra
-        private static string BuildPayload(IList<StockLotSelection> lots, IList<int> quantities)
-        {
-            var tokens = new List<string>(lots.Count);
-            for (int i = 0; i < lots.Count; i++)
-                tokens.Add(lots[i].LotNo + "-" + quantities[i].ToString(CultureInfo.InvariantCulture));
-            return string.Join(",", tokens);
-        }
-
-        private static IEnumerable<KeyValuePair<string, decimal>> ParsePayload(string payload)
-        {
-            if (string.IsNullOrWhiteSpace(payload)) return new List<KeyValuePair<string, decimal>>();
-            // Dùng đúng bộ tách LOT ghép dùng chung toàn hệ thống (LOT-SL, ngăn bởi dấu phẩy).
-            return PCTP.Common.LotCodeHelper.ParseCompositeLot(payload);
-        }
-
-        private static void ValidateSet(IList<StockLotSelection> lots, IList<int> quantities, int packQty)
-        {
-            if (lots == null || lots.Count < MinLots)
-                throw new InvalidOperationException("Phải ghép từ " + MinLots + " LOT trở lên.");
-            if (lots.Count > MaxLots)
-                throw new InvalidOperationException("Tối đa " + MaxLots + " LOT cho một tem.");
-
-            string firstItem = NormalizeItem(lots[0].ItemCode);
-            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < lots.Count; i++)
-            {
-                StockLotSelection lot = lots[i];
-                if (lot == null)
-                    throw new InvalidOperationException("Thiếu dữ liệu LOT của tem.");
-                if (!string.Equals(NormalizeItem(lot.ItemCode), firstItem, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Tất cả LOT phải cùng mã hàng. LOT 1: " + lots[0].ItemCode
-                        + "; LOT " + (i + 1) + ": " + lot.ItemCode + ".");
-                if (!keys.Add(LotNoHelper.GetStockTpKey(lot.LotNo)))
-                    throw new InvalidOperationException("Các LOT phải khác LOTNO. LOT " + (i + 1) + " bị trùng với một LOT khác.");
-                if (quantities[i] <= 0 || quantities[i] > lot.Available)
-                    throw new InvalidOperationException("Số lượng lấy từ LOT " + lot.LotNo
-                        + " phải lớn hơn 0 và không vượt tồn STOCKTP (" + lot.Available + ").");
-            }
-
-            if (packQty <= 0)
-                throw new InvalidOperationException("Mã hàng " + lots[0].ItemCode
-                    + " chưa khai báo quy cách đóng gói (B20Item.MinCloseQty).");
-            if (quantities.Sum() > packQty)
-                throw new InvalidOperationException("Tổng SL in (" + quantities.Sum()
-                    + ") vượt quy cách đóng gói của mã hàng " + lots[0].ItemCode + " (" + packQty + ").");
-
-            CheckGearSet(lots);
-            CheckPrintLimits(lots[0].ItemCode, BuildPayload(lots, quantities), quantities.Sum());
-        }
-
-        /// <summary>Quy cách đóng gói của mã hàng = B20Item.MinCloseQty (0 nếu chưa khai báo).</summary>
-        private int GetPackQty(string itemCode)
-        {
-            string key = NormalizeItem(itemCode);
-            if (string.IsNullOrEmpty(key)) return 0;
-            int cached;
-            if (_packCache.TryGetValue(key, out cached)) return cached;
-
-            string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
-                "SELECT TOP 1 CAST(ISNULL(MinCloseQty, 0) AS INT) FROM dbo.vFVN_PCTP_ItemCatalog WHERE REPLACE(Code, '-', '') = REPLACE(N'"
-                + Esc(itemCode) + "', '-', '')");
-            int pack;
-            if (!int.TryParse((raw ?? string.Empty).Trim(), out pack) || pack < 0) pack = 0;
-            _packCache[key] = pack;
-            return pack;
-        }
-
-        /// <summary>Kiểm tra tổng SL của tem nếu dòng <paramref name="row"/> đổi thành <paramref name="newQty"/>. Null = hợp lệ.</summary>
-        private string CheckPackLimit(int temId, DataRow row, int newQty)
-        {
-            int pack = GetPackQty(ReadText(row, "MAHANG"));
-            if (pack <= 0)
-                return "Mã hàng " + ReadText(row, "MAHANG") + " chưa khai báo quy cách đóng gói (B20Item.MinCloseQty).";
-            int others = GetLines(temId).Where(x => !ReferenceEquals(x, row)).Sum(x => SafeInt(x["SL"]));
-            if (others + newQty > pack)
-                return "Tổng SL in của tem không được vượt quy cách đóng gói (" + pack + "). Tối đa cho LOT này: "
-                    + Math.Max(0, pack - others) + ".";
-            return null;
-        }
-
-        private static string Esc(string value)
-        {
-            return (value ?? string.Empty).Replace("'", "''");
-        }
-
-        private bool IsYmvnItem(string itemCode)
-        {
-            // Cùng điều kiện với UF_TACHLOT: hàng thuộc khách YMVN (CustomerCode 0100002) theo B20ItemQuyCach.
-            string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
-                "SELECT COUNT(*) FROM B20ItemQuyCach WHERE REPLACE(ItemCode, '-', '') = REPLACE(N'"
-                + Esc(itemCode) + "', '-', '') AND CustomerCode = '0100002'");
-            int count;
-            return int.TryParse((raw ?? string.Empty).Trim(), out count) && count > 0;
-        }
-
-        private string GetGearName(int gearCode)
-        {
-            // Code 0 là dòng hợp lệ có Name rỗng (không phân loại Gear).
-            string raw = _sql.ExecuteReader(_sql.B7R2_FCCdb,
-                "SELECT ISNULL(Name,'') FROM B20Gear WHERE Code = " + gearCode.ToString(CultureInfo.InvariantCulture));
-            return (raw ?? string.Empty).Trim();
-        }
-
-        private static bool TryGetGearCode(string lot, out int gearCode)
-        {
-            gearCode = 0;
-            string text = (lot ?? string.Empty).Trim();
-            if (text.Length < 13 || !char.IsDigit(text[12])) return false;
-            gearCode = text[12] - '0';
-            return true;
-        }
-
-        private static string FormatGear(StockLotSelection lot)
-        {
-            return string.IsNullOrWhiteSpace(lot.GearName)
-                ? "(không Gear, mã " + lot.GearCode + ")"
-                : lot.GearName + " (mã " + lot.GearCode + ")";
-        }
-
-        private static void CheckGearSet(IList<StockLotSelection> lots)
-        {
-            if (lots == null || lots.Count == 0 || !lots.Any(x => x != null && x.IsYmvn)) return;
-            if (lots.Any(x => x != null && !x.IsYmvn))
-                throw new InvalidOperationException("Không ghép chung LOT YMVN (có Gear) với LOT của khách khác.");
-
-            StockLotSelection first = lots[0];
-            for (int i = 1; i < lots.Count; i++)
-            {
-                if (lots[i].GearCode != first.GearCode)
-                    throw new InvalidOperationException("YMVN: các LOT ghép phải cùng Gear. LOT 1: Gear "
-                        + FormatGear(first) + "; LOT " + (i + 1) + ": Gear " + FormatGear(lots[i]) + ".");
-            }
+            AddColumn(ColQr, "QR THÙNG", true, false);
+            AddColumn(ColPart, "MÃ HÀNG", true, true);
+            AddColumn(ColLot, "LOT NO", true, true);
+            AddColumn(ColQty, "SL HỆ THỐNG", true, true);
+            AddColumn(ColCount, "SL THỰC ĐẾM (nếu khác)", false, true);
+            AddColumn(ColTake, "SL LẤY", true, true);
+            AddColumn(ColNote, "GHI CHÚ", true, true);
+            _grid.CellEndEdit += (s, e) => Decorate();
+
+            var scanRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2, Padding = new Padding(8, 6, 8, 0) };
+            scanRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
+            scanRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scanRow.Controls.Add(new Label { Text = "QUÉT TEM THÙNG", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            scanRow.Controls.Add(_scan, 1, 0);
+            _scan.KeyDown += ScanKeyDown;
+
+            var qtyRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42 };
+            qtyRow.Controls.Add(_usePack);
+            qtyRow.Controls.Add(new Label { Text = "SL ghép", AutoSize = true, Margin = new Padding(8, 12, 4, 0) });
+            qtyRow.Controls.Add(_target);
+            qtyRow.Controls.Add(_summary);
+            _usePack.CheckedChanged += (s, e) => { _target.Enabled = !_usePack.Checked; Replan(); if (_target.Enabled) _target.Focus(); };
+            _target.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Replan(); } };
+            _target.Leave += (s, e) => Replan();
+
+            var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+            _commitButton = MakeButton("GHÉP & IN TEM", 170, (s, e) => Run(Commit));
+            actions.Controls.Add(_commitButton);
+            actions.Controls.Add(MakeButton("XÓA THÙNG", 120, (s, e) => Run(RemoveSelected)));
+            actions.Controls.Add(MakeButton("LÀM MỚI", 100, (s, e) => Reset()));
+            _openButton = MakeButton("PHIẾU KIỂU CŨ CÒN MỞ", 210, (s, e) => Run(ShowOpenDocuments));
+            _openButton.Visible = false;   // chỉ hiện khi còn phiếu 305 chưa xử lý
+            actions.Controls.Add(_openButton);
+
+            Controls.Add(_grid);
+            Controls.Add(qtyRow);
+            Controls.Add(scanRow);
+            Controls.Add(_hint);
+            Controls.Add(_banner);
+            Controls.Add(_message);
+            Controls.Add(actions);
+            Shown += (s, e) => { RefreshState(); _scan.Focus(); };
         }
 
         /// <summary>
-        /// Chặn trước các trường hợp Usp_gheplotPrint sẽ cắt cụt dữ liệu (token LOT-SL, chuỗi ghép, chuỗi QR).
+        /// Báo ngay điều kiện bật HU nhiều LOT thay vì để người vận hành quét, xác nhận rồi mới bị DB từ chối;
+        /// chỉ hiện nút phiếu kiểu cũ khi thật sự còn phiếu 305 cần xử lý.
         /// </summary>
-        private static void CheckPrintLimits(string itemCode, string payload, int totalQuantity)
+        private void RefreshState()
         {
-            string item = (itemCode ?? string.Empty).Trim();
-            if (item.Length > SpMaxItemLength)
-                throw new InvalidOperationException("Mã hàng dài " + item.Length + " ký tự, vượt giới hạn " + SpMaxItemLength + " của chức năng in ghép LOT.");
-
-            foreach (string token in payload.Split(','))
-            {
-                if (token.Length > SpMaxTokenLength)
-                    throw new InvalidOperationException("Mục '" + token + "' dài " + token.Length + " ký tự, vượt giới hạn "
-                        + SpMaxTokenLength + " (LOT-SL) của chức năng in ghép LOT. Số lượng quá nhiều chữ số.");
-            }
-
-            if (payload.Length > SpMaxPayloadLength)
-                throw new InvalidOperationException("Chuỗi LOT ghép dài " + payload.Length + " ký tự, vượt giới hạn " + SpMaxPayloadLength + ". Giảm số LOT.");
-
-            // QR in ra: "<chuỗi LOT>:<mã hàng>:<dd/MM/yy>:<tổng SL>"
-            int qrLength = payload.Length + 1 + item.Length + 1 + 8 + 1
-                + totalQuantity.ToString(CultureInfo.InvariantCulture).Length;
-            if (qrLength > SpMaxQrLength)
-                throw new InvalidOperationException("Chuỗi QR của tem ghép dài " + qrLength + " ký tự, vượt giới hạn "
-                    + SpMaxQrLength + ". Giảm số LOT ghép trong một tem.");
+            bool enabled = false;
+            string problem = null;
+            try { enabled = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled(); }
+            catch (Exception ex) { problem = "Không kiểm tra được cờ HU nhiều LOT: " + ex.GetBaseException().Message; }
+            _commitButton.Enabled = enabled;
+            _banner.Text = enabled ? string.Empty : problem
+                ?? "HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): màn này chỉ xem trước kế hoạch ghép, chưa thể GHÉP & IN TEM. "
+                 + "Liên hệ quản trị để bật (cần Giai đoạn 1 ACTIVE và các reader nhiều LOT sẵn sàng).";
+            _banner.Visible = _banner.Text.Length > 0;
+            try { _openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0; }
+            catch { _openButton.Visible = false; }
         }
 
-        // ------------------------------------------------------------------ in
-        private void PrintSelectedTems()
+        private static readonly string[][] OpenColumns =
         {
-            List<DataRow> picked = _temTable.AsEnumerable()
-                .Where(r => Convert.ToBoolean(r["IN"]))
-                .ToList();
-            if (picked.Count == 0)
+            new[] { "FgLotCombineId", "ID" }, new[] { "CombineNo", "Số phiếu" }, new[] { "PartNo", "Mã hàng" },
+            new[] { "TotalQty", "Tổng SL" }, new[] { "LotChain", "Chuỗi LOT" }, new[] { "CreatedBy", "Người lập" },
+            new[] { "CreatedAtVn", "Ngày lập" }, new[] { "PrintCount", "Số lần in" }, new[] { "IssueWarning", "Cảnh báo FIFO" }
+        };
+
+        private static void LocalizeOpenGrid(DataGridView grid)
+        {
+            foreach (string[] c in OpenColumns)
+                if (grid.Columns.Contains(c[0])) grid.Columns[c[0]].HeaderText = c[1];
+        }
+
+        private void AddColumn(string name, string header, bool readOnly, bool visible)
+        {
+            _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                XtraMessageBox.Show("Chưa có tem nào được tích \"In tem\". Kết thúc tem hợp lệ rồi tích chọn các tem cần in.",
-                    "Ghép LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Name = name, HeaderText = header, ReadOnly = readOnly, Visible = visible, SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+        }
+
+        private static Button MakeButton(string text, int width, EventHandler click)
+        {
+            var b = new Button { Text = text, Width = width, Height = 32, Font = new Font("Tahoma", 9F, FontStyle.Bold) };
+            b.Click += click;
+            return b;
+        }
+
+        private void Run(Action action)
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                Say(ex.GetBaseException().Message, true);
+                XtraMessageBox.Show(ex.GetBaseException().Message, "Ghép LOT thủ công", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void Say(string text, bool error)
+        {
+            _message.Text = text;
+            _message.ForeColor = error ? Color.Firebrick : SystemColors.ControlText;
+        }
+
+        private void ScanKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.Handled = true; e.SuppressKeyPress = true;
+            string raw = _scan.Text.Trim();
+            _scan.Clear();
+            if (raw.Length == 0) return;
+            Run(() => AddCarton(raw));
+            _scan.Focus();
+        }
+
+        private void AddCarton(string qr)
+        {
+            if (!FgCartonService.IsCartonQr(qr))
+                throw new InvalidOperationException("Hãy quét QR thùng (FVN-HU:...). Hàng chưa có QR thùng thì kho cần tạo thùng HU trước.");
+            if (Rows().Any(r => string.Equals(CellText(r, ColQr), qr, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Thùng này đã quét.");
+            DataRow carton = FgCartonService.GetCarton(Site, qr);
+            if (carton == null) throw new InvalidOperationException("QR thùng không có trong Site này.");
+            if (!Convert.ToBoolean(carton["IsFree"]))
+                throw new InvalidOperationException("Thùng không dùng được: đã giao / bị giữ, đang trong tem ghép khác, chưa SEALED hoặc chưa được kho nhận đủ.");
+            if (carton.Table.Columns.Contains("LotCount") && carton["LotCount"] != DBNull.Value && Convert.ToInt32(carton["LotCount"], CultureInfo.InvariantCulture) > 1)
+                throw new InvalidOperationException("Thùng này đã là thùng ghép nhiều LOT (" + Convert.ToString(carton["LotChain"]) + "): không ghép lại. Quét các thùng một LOT.");
+            string part = Convert.ToString(carton["PartNo"]);
+            if (Rows().Any(r => !string.Equals(CellText(r, ColPart), part, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Khác mã hàng với các thùng đã quét.");
+
+            decimal qty = Convert.ToDecimal(carton["EffectiveQty"]);
+            _grid.Rows.Add(Convert.ToString(carton["QrPayload"]), part, Convert.ToString(carton["InternalLotNo"]),
+                qty.ToString("0.######", CultureInfo.InvariantCulture), string.Empty, string.Empty, string.Empty);
+            _commitKey = Guid.NewGuid().ToString("N");
+            Replan();
+        }
+
+        private void RemoveSelected()
+        {
+            if (_grid.CurrentRow == null) return;
+            _grid.Rows.Remove(_grid.CurrentRow);
+            _commitKey = Guid.NewGuid().ToString("N");
+            Replan();
+        }
+
+        private void Reset()
+        {
+            if (_pendingOperationId > 0)
+            {
+                CancelDraftQuietly(_pendingOperationId, "Người vận hành bấm LÀM MỚI khi chứng từ ghép chưa ghi sổ; hủy chứng từ, thùng nguồn giữ nguyên.");
+                _pendingOperationId = 0; _pendingQr = string.Empty;
+            }
+            _grid.Rows.Clear();
+            _plan = null;
+            _commitKey = Guid.NewGuid().ToString("N");
+            _usePack.Checked = true;
+            _target.Clear();
+            _summary.Text = string.Empty;
+            Say(string.Empty, false);
+            RefreshState();
+            _scan.Focus();
+        }
+
+        private IEnumerable<DataGridViewRow> Rows() { return _grid.Rows.Cast<DataGridViewRow>(); }
+
+        private static string CellText(DataGridViewRow row, string column) { return Convert.ToString(row.Cells[column].Value).Trim(); }
+
+        private IEnumerable<KeyValuePair<string, decimal>> Cartons()
+        {
+            return Rows().Select(r => new KeyValuePair<string, decimal>(CellText(r, ColQr),
+                decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture))).ToList();
+        }
+
+        private decimal? Target()
+        {
+            if (_usePack.Checked) return null;
+            int qty;
+            // Ô trống khi đã bỏ "theo quy cách" => 0 để thủ tục báo "SL phải là số nguyên dương".
+            return int.TryParse(_target.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out qty) ? qty : 0;
+        }
+
+        private void Replan()
+        {
+            _plan = null;
+            foreach (DataGridViewRow r in Rows()) r.Cells[ColTake].Value = string.Empty;
+            if (_grid.Rows.Count == 0) { _summary.Text = string.Empty; Say(string.Empty, false); return; }
+            Run(() =>
+            {
+                DataSet result = FgManualCombineService.Run(Site, Cartons(), Target(), false, null);
+                _plan = result.Tables[0].Rows[0];
+                foreach (DataRow line in result.Tables[1].Rows)
+                    foreach (DataGridViewRow r in Rows().Where(x => CellText(x, ColQr) == Convert.ToString(line["QrPayload"])))
+                        r.Cells[ColTake].Value = _plan["Problem"] == DBNull.Value
+                            ? Convert.ToDecimal(line["TakeQty"]).ToString("0.######", CultureInfo.InvariantCulture) : string.Empty;
+
+                _summary.Text = "Quy cách: " + Number(_plan["PackQty"], "chưa khai") + "   |   Đã quét: " + Number(_plan["ScannedQty"], "0")
+                    + "   |   SL ghép: " + Number(_plan["TargetQty"], "?");
+                Decorate();
+            });
+        }
+
+        private static string Number(object value, string empty)
+        {
+            return value == DBNull.Value ? empty : Convert.ToDecimal(value).ToString("N0");
+        }
+
+        /// <summary>Đánh dấu lệch số đếm, thùng không dùng tới, thùng sẽ tách; hiện cảnh báo FIFO.</summary>
+        private void Decorate()
+        {
+            var warnings = new List<string>();
+            foreach (DataGridViewRow r in Rows())
+            {
+                var notes = new List<string>();
+                string counted = CellText(r, ColCount), take = CellText(r, ColTake), qty = CellText(r, ColQty);
+                decimal actual;
+                bool mismatch = counted.Length > 0 && (!decimal.TryParse(counted, NumberStyles.Number, CultureInfo.InvariantCulture, out actual)
+                    || actual != decimal.Parse(qty, CultureInfo.InvariantCulture));
+                if (mismatch) { notes.Add("LỆCH SỐ ĐẾM"); warnings.Add("Thùng LOT " + CellText(r, ColLot) + ": hệ thống " + qty + ", đếm " + counted); }
+                if (take == "0") notes.Add("Không cần, sẽ không đưa vào phiếu");
+                else if (take.Length > 0 && take != qty)
+                    notes.Add("Sẽ tách: lấy " + take + ", còn " + (decimal.Parse(qty, CultureInfo.InvariantCulture) - decimal.Parse(take, CultureInfo.InvariantCulture)).ToString("0.######", CultureInfo.InvariantCulture));
+                r.Cells[ColNote].Value = string.Join("; ", notes);
+                r.DefaultCellStyle.BackColor = mismatch ? Color.MistyRose : Color.White;
+            }
+            string problem = _plan == null ? string.Empty : Convert.ToString(_plan["Problem"]);
+            string fifo = _plan == null ? string.Empty : Convert.ToString(_plan["FifoWarning"]);
+            if (fifo.Length > 0) warnings.Insert(0, "CẢNH BÁO FIFO - còn LOT cũ hơn: " + fifo);
+            if (problem.Length > 0) warnings.Insert(0, problem);
+            Say(string.Join(Environment.NewLine, warnings), warnings.Count > 0);
+        }
+
+        private void Commit()
+        {
+            // Ghi sổ lỗi sau khi tem đã in xong: chỉ ghi sổ tiếp.
+            if (_pendingOperationId > 0)
+            {
+                PCTP.Modules.MesPlanning.HandlingUnitOperationService.Post(_pendingOperationId);
+                string doneQr = _pendingQr;
+                _pendingOperationId = 0; _pendingQr = string.Empty;
+                Reset();
+                Say("Đã ghi sổ chứng từ ghép. Thùng mới: " + doneQr + ". Tem thùng cũ đã khóa, chỉ dùng tem mới.", false);
                 return;
             }
 
+            if (!PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
+                throw new InvalidOperationException("HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): chưa thể ghép. Liên hệ quản trị.");
+
+            _grid.EndEdit();
+            Replan();
+            if (_plan == null) return;
+            string problem = Convert.ToString(_plan["Problem"]);
+            if (problem.Length > 0) throw new InvalidOperationException(problem);
+
+            // Quy tắc nghiệp vụ (đã chốt): mỗi LOT chỉ có một thùng đem ghép; ghép NGUYÊN thùng.
+            List<DataGridViewRow> picked = Rows().ToList();
+            if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng khác LOT.");
+            string duplicateLot = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1).Select(g => g.Key).FirstOrDefault();
+            if (duplicateLot != null)
+                throw new InvalidOperationException("Mỗi LOT chỉ có một thùng đem ghép: LOT " + duplicateLot
+                    + " đang có nhiều thùng trong danh sách. Chỉ quét thùng lẻ của từng LOT; không ghép các thùng cùng LOT.");
+            foreach (DataGridViewRow r in picked)
+            {
+                string take = CellText(r, ColTake);
+                decimal qty = decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture);
+                if (take == "0")
+                    throw new InvalidOperationException("Thùng LOT " + CellText(r, ColLot) + " không cần cho lần ghép này: bấm XÓA THÙNG để bỏ khỏi danh sách.");
+                if (take.Length > 0 && decimal.Parse(take, CultureInfo.InvariantCulture) != qty)
+                    throw new InvalidOperationException("Thùng LOT " + CellText(r, ColLot) + " chỉ cần lấy " + take + "/" + qty.ToString("0.######", CultureInfo.InvariantCulture)
+                        + ". Ghép chỉ dùng NGUYÊN thùng: hãy TÁCH thùng trước ở màn Tách LOT (tem mới), rồi quét tem mới vào đây.");
+            }
+
+            string part = Convert.ToString(_plan["PartNo"]);
+            string chain = Convert.ToString(_plan["LotChain"]);
+            // Kiểm dữ liệu tem (độ dài, Gear YMVN) TRƯỚC khi lập chứng từ.
+            TachLotPrintService.CheckMergeSelection(Site, new[] { new KeyValuePair<string, string>(part, chain) });
+            DataTable labelData = FgManualCombineService.LabelData(Site, part, chain);
+            if (labelData.Rows.Count != 1) throw new InvalidOperationException("Không dựng được dữ liệu tem ghép.");
+            string template = TachLotPrintService.GetMergeLabelTemplateCode(Site, labelData);
+
+            string warnings = _message.Text;
+            string ask = "Ghép NGUYÊN " + picked.Count + " thùng khác LOT thành 1 thùng MỚI (QR mới): " + Number(_plan["TargetQty"], "?") + " " + part
+                + Environment.NewLine + chain + Environment.NewLine + "Tem các thùng cũ sẽ bị khóa (RETIRED), không dùng lại."
+                + (warnings.Length > 0 ? Environment.NewLine + Environment.NewLine + warnings + Environment.NewLine + "Vẫn ghép?" : string.Empty);
+            if (XtraMessageBox.Show(ask, "Xác nhận ghép", MessageBoxButtons.YesNo,
+                    warnings.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            List<string> sources = picked.Select(r => CellText(r, ColQr)).ToList();
+            PCTP.Modules.MesPlanning.HandlingUnitOperationDraft draft = PCTP.Modules.MesPlanning.HandlingUnitOperationService.DraftMerge(
+                Site, sources, "Ghép LOT thành phẩm thủ công", _commitKey, template, LabelLayoutStore.GetVersion(template));
+            if (draft.Outputs.Count != 1)
+            {
+                CancelDraftQuietly(draft.OperationId, "Chứng từ ghép không có đúng 1 thùng đầu ra.");
+                _commitKey = Guid.NewGuid().ToString("N");
+                throw new InvalidOperationException("Chứng từ ghép không có đúng 1 thùng đầu ra; đã hủy, thùng nguồn giữ nguyên.");
+            }
+
+            bool printed;
+            try { printed = PrintMergeLabel(draft, labelData, template); }
+            catch
+            {
+                CancelDraftQuietly(draft.OperationId, "In tem ghép lỗi; hủy chứng từ, thùng nguồn giữ nguyên.");
+                _commitKey = Guid.NewGuid().ToString("N");
+                throw;
+            }
+            if (!printed)
+            {
+                CancelDraftQuietly(draft.OperationId, "Tem ghép chưa in xong; hủy chứng từ, thùng nguồn giữ nguyên.");
+                _commitKey = Guid.NewGuid().ToString("N");
+                throw new InvalidOperationException("Chưa in xong tem ghép: đã hủy chứng từ, thùng nguồn giữ nguyên.");
+            }
+
+            string newQr = draft.Outputs[0].QrPayload;
+            _pendingOperationId = draft.OperationId; _pendingQr = newQr;   // ghi sổ lỗi: bấm lại chỉ ghi sổ tiếp
+            PCTP.Modules.MesPlanning.HandlingUnitOperationService.Post(draft.OperationId);
+            _pendingOperationId = 0; _pendingQr = string.Empty;
+            Reset();
+            Say("Đã ghép thành thùng mới " + newQr + ". Tem các thùng nguồn đã khóa; dán tem mới và chỉ dùng tem mới.", false);
+        }
+
+        private static void CancelDraftQuietly(long operationId, string reason)
+        {
+            try { PCTP.Modules.MesPlanning.HandlingUnitOperationService.Cancel(operationId, reason); }
+            catch { /* chứng từ DRAFT còn lại do màn hình đối soát xử lý; giữ nguyên lỗi gốc */ }
+        }
+
+        /// <summary>
+        /// In tem thùng ghép MỚI: tem ghép liệt kê chuỗi LOT-SL, QR = QR thùng HU mới (không dùng QR chứng từ FVNF cũ). Yêu cầu in ORIGINAL đã được
+        /// CreateOutput tạo sẵn (REQUESTED) nên KHÔNG tạo yêu cầu thứ hai; chỉ hoàn tất yêu cầu đó. true khi người vận hành xác nhận đã in đạt.
+        /// Thử lại cùng khóa: tem đã PRINTED thì không in lại.
+        /// </summary>
+        private static bool PrintMergeLabel(PCTP.Modules.MesPlanning.HandlingUnitOperationDraft draft, DataTable data, string template)
+        {
+            PCTP.Modules.MesPlanning.HandlingUnitOperationOutput output = draft.Outputs[0];
+            if (!output.PendingPrintId.HasValue) return true;
+
+            long printId = output.PendingPrintId.Value;
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(output.QrPayload);
+            DataRow pending = history.Rows.Cast<DataRow>().FirstOrDefault(r => history.Columns.Contains("LabelPrintId")
+                && Convert.ToInt64(r["LabelPrintId"], CultureInfo.InvariantCulture) == printId);
+            if (pending == null
+                || !string.Equals(Convert.ToString(pending["PrintStatus"]), "REQUESTED", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Convert.ToString(pending["LabelTemplateCode"]), template, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(Convert.ToString(pending["LabelTemplateVersion"]), LabelLayoutStore.GetVersion(template), StringComparison.Ordinal))
+                throw new InvalidOperationException("Yêu cầu in tem thùng ghép không còn REQUESTED hoặc đã đổi mẫu / phiên bản mẫu tem.");
+            if (!data.Columns.Contains("QRCODE")) throw new InvalidOperationException("Dataset tem ghép thiếu cột QRCODE.");
+            data.Rows[0]["QRCODE"] = output.QrPayload;
+
             try
             {
-                // 1) Mọi tem được tích phải còn hợp lệ ở thời điểm in.
-                foreach (DataRow tem in picked)
+                bool previewed = false;
+                using (XtraReport report = TachLotPrintService.BuildMergeLabelReport(Site, data))
                 {
-                    string reason = GetPrintBlockReason(tem);
-                    if (reason != null)
-                        throw new InvalidOperationException("Tem #" + tem["TEMID"] + " không hợp lệ: " + reason);
+                    var tool = new ReportPrintTool(report);
+                    tool.PrintingSystem.EndPrint += (s, e) => previewed = true;
+                    tool.ShowPreviewDialog();
                 }
-
-                // 2) Usp_gheplotPrint dùng SELECT DISTINCT LOT, MAHANG: hai tem trùng payload chỉ in một tem.
-                var payloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (DataRow tem in picked)
-                    if (!payloads.Add(ReadText(tem, "LOTGHEP")))
-                        throw new InvalidOperationException("Hai tem được tích có cùng LOT và số lượng (" + ReadText(tem, "LOTGHEP")
-                            + "). Bỏ tích một tem, hoặc đổi số lượng, nếu không hệ thống chỉ in một tem.");
-
-                // 3) Kiểm tra lại tồn thực tế, cộng dồn lượng lấy của cùng một LOT qua các tem được in.
-                RevalidateStock(picked);
-
-                var printRows = picked.Select(tem => new GhepLotItem
+                if (!previewed)
                 {
-                    MaHang = ReadText(tem, "MAHANG"),
-                    GioXuat = 0,
-                    Lot = ReadText(tem, "LOTGHEP")
-                }).ToList();
+                    HandlingUnitLabelService.CompleteLabelPrint(printId, "CANCELLED", null, Environment.MachineName, null);
+                    return false;
+                }
+                bool confirmed = XtraMessageBox.Show("Máy in đã in tem thùng ghép mới và QR đọc được chưa?", "Xác nhận kết quả in",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (confirmed)
+                    HandlingUnitLabelService.CompleteLabelPrint(printId, "PRINTED", HandlingUnitLabelService.GetDefaultPrinterName(), Environment.MachineName, null);
+                else
+                    HandlingUnitLabelService.CompleteLabelPrint(printId, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
+                return confirmed;
+            }
+            catch (Exception ex)
+            {
+                try { HandlingUnitLabelService.CompleteLabelPrint(printId, "FAILED", null, Environment.MachineName, ex.Message); }
+                catch { /* giữ nguyên yêu cầu REQUESTED để quản trị đối soát */ }
+                throw new InvalidOperationException("Không hoàn tất in tem thùng ghép: " + ex.Message, ex);
+            }
+        }
 
-                DataTable reportData = _printService.InGhepLot(printRows, Environment.MachineName);
-                if (reportData == null || reportData.Rows.Count == 0)
-                    throw new InvalidOperationException("Usp_gheplotPrint không trả dữ liệu tem. Không mở màn hình in.");
+        private void PrintCombineLabel(long id, string part, string chain)
+        {
+            DataTable data = FgManualCombineService.LabelData(Site, part, chain);
+            if (data.Rows.Count != 1) throw new InvalidOperationException("Không dựng được dữ liệu tem ghép.");
+            string template = TachLotPrintService.GetMergeLabelTemplateCode(Site, data);
+            string qr = Convert.ToString(data.Rows[0]["QRCODE"]).Trim();
 
-                XtraReport report = BuildReport(reportData, picked);
+            long? printId = null;
+            try
+            {
+                FgCartonService.SetLotCombinePrintQr(id, qr, template);
+                DataTable history = FgCartonService.LabelPrintHistoryForSubject("FG_LOT_COMBINE", id);
+                long? prior = history.Rows.Cast<DataRow>()
+                    .Where(h => Convert.ToString(h["PrintStatus"]) == "PRINTED" || Convert.ToString(h["PrintStatus"]) == "LEGACY_UNK")
+                    .Select(h => (long?)Convert.ToInt64(h["LabelPrintId"])).FirstOrDefault();
+                bool reprint = prior.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                string reason = null, disposition = null;
+                if (reprint)
+                {
+                    reason = AskCode("Lý do in lại", ReprintReasons);
+                    disposition = reason == null ? null : AskCode("Cách xử lý tem cũ", Dispositions);
+                    if (disposition == null) return;
+                }
+                DataTable request = FgCartonService.RequestLabelPrintForSubject("FG_LOT_COMBINE", id, qr,
+                    reprint ? "REPRINT" : "ORIGINAL", reason, null, disposition, prior, template,
+                    LabelLayoutStore.GetVersion(template), 1, "FG-MANUAL-COMBINE-" + id + "-" + Guid.NewGuid().ToString("N"));
+                printId = Convert.ToInt64(request.Rows[0]["LabelPrintId"]);
+            }
+            catch (SqlException ex)
+            {
+                // 59656: phiếu khác có cùng chuỗi LOT + SL nên QR dạng cũ trùng; vẫn cho in, không đăng ký lịch sử QR.
+                if (ex.Number != 59656) throw;
+                XtraMessageBox.Show("Tem này trùng nội dung với một phiếu ghép trước (cùng LOT và SL). Vẫn in, nhưng không ghi lịch sử in cho QR.", "Tem ghép");
+            }
+
+            bool sent = false;
+            using (XtraReport report = TachLotPrintService.BuildMergeLabelReport(Site, data))
+            {
+                report.PrintingSystem.EndPrint += (s, e) => sent = true;
                 new ReportPrintTool(report).ShowPreviewDialog();
-                _lblStatus.Text = "Đã dựng dữ liệu in " + picked.Count + " tem ghép LOT bằng luồng in hiện có.";
             }
-            catch (Exception ex)
-            {
-                XtraMessageBox.Show(ex.Message, "Không thể in ghép LOT", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _lblStatus.Text = "In không thành công. Kiểm tra tồn và dữ liệu ghép LOT trước khi thử lại.";
-            }
+            bool ok = sent && XtraMessageBox.Show("Tem ghép đã in ra giấy và QR đọc được?", "Xác nhận in",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            if (printId.HasValue)
+                FgCartonService.CompleteLabelPrint(printId.Value, ok ? "PRINTED" : sent ? "FAILED" : "CANCELLED",
+                    ok ? HandlingUnitLabelService.GetDefaultPrinterName() : null, Environment.MachineName,
+                    ok || !sent ? null : "Người vận hành xác nhận tem in không đạt.");
+            if (ok) FgCartonService.MarkPrinted(new[] { id });
         }
 
-        /// <summary>
-        /// Hàng YMVN: dùng mẫu tem GHEPLOT_YMVN và điền Gear vào cột Model (ô dưới nhãn "Gear" của mẫu tem YMVN
-        /// đọc [Model]); Usp_gheplotPrint chỉ trả B20Item.model nên nếu không thay thì tem in sai Gear.
-        /// Khách khác: giữ nguyên mẫu GHEPLOT.
-        /// </summary>
-        private XtraReport BuildReport(DataTable reportData, IList<DataRow> picked)
+        private static string AskCode(string title, string[] allowed)
         {
-            var gearByPayload = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow tem in picked)
-            {
-                StockLotSelection first = GetLines(SafeInt(tem["TEMID"])).Select(x => (StockLotSelection)x["SEL"]).First();
-                if (first.IsYmvn) gearByPayload[ReadText(tem, "LOTGHEP")] = first.GearName ?? string.Empty;
-            }
-
-            if (gearByPayload.Count == 0) return PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT", reportData);
-            if (gearByPayload.Count != picked.Count)
-                throw new InvalidOperationException("Các tem được tích đang lẫn tem YMVN (có Gear) và tem khách khác. Hãy in riêng từng loại.");
-            if (!reportData.Columns.Contains("Model") || !reportData.Columns.Contains("ItemLotCode"))
-                throw new InvalidOperationException("Dữ liệu in thiếu cột Model/ItemLotCode nên không điền được Gear.");
-
-            foreach (DataRow row in reportData.Rows)
-            {
-                string payload = Convert.ToString(row["ItemLotCode"]).Trim();
-                string gear;
-                if (!gearByPayload.TryGetValue(payload, out gear))
-                    throw new InvalidOperationException("Không tìm thấy Gear cho tem LOT '" + payload + "'. Hãy lập lại tem.");
-                row["Model"] = gear;
-            }
-            return PCTP.Shared.Labels.LabelReportService.CreateReport("GHEPLOT_YMVN", reportData);
+            string value = XtraInputBox.Show(title + ": " + string.Join(" / ", allowed), title, allowed[0]);
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            value = value.Trim().ToUpperInvariant();
+            if (!allowed.Contains(value)) throw new InvalidOperationException("Mã không hợp lệ: " + value);
+            return value;
         }
 
-        private void RevalidateStock(IList<DataRow> picked)
+        private void ShowOpenDocuments()
         {
-            // Tổng lượng cần lấy theo từng LOT trên TẤT CẢ các tem được in.
-            var required = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var itemByLot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DataRow tem in picked)
+            DataTable open = FgManualCombineService.ListOpen(Site);
+            if (open.Rows.Count == 0)
             {
-                string item = ReadText(tem, "MAHANG");
-                foreach (KeyValuePair<string, decimal> token in ParsePayload(ReadText(tem, "LOTGHEP")))
+                XtraMessageBox.Show("Không có phiếu ghép kiểu cũ nào còn mở.", "Phiếu kiểu cũ", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                RefreshState();
+                return;
+            }
+            using (var dialog = new XtraForm { Text = "Phiếu ghép kiểu cũ còn mở (chỉ để hủy hoặc in lại tem)", Size = new Size(960, 420), StartPosition = FormStartPosition.CenterParent })
+            {
+                var grid = new DataGridView
                 {
-                    int existing;
-                    required.TryGetValue(token.Key, out existing);
-                    required[token.Key] = existing + (int)token.Value;
-                    itemByLot[token.Key] = item;
-                }
+                    Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, MultiSelect = false,
+                    SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells,
+                    DataSource = open
+                };
+                LocalizeOpenGrid(grid);
+                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+                bar.Controls.Add(MakeButton("IN LẠI TEM", 130, (s, e) => Run(() =>
+                {
+                    DataRowView row = grid.CurrentRow == null ? null : grid.CurrentRow.DataBoundItem as DataRowView;
+                    if (row == null) return;
+                    PrintCombineLabel(Convert.ToInt64(row["FgLotCombineId"]), Convert.ToString(row["PartNo"]), Convert.ToString(row["LotChain"]));
+                })));
+                bar.Controls.Add(MakeButton("HỦY PHIẾU", 130, (s, e) => Run(() =>
+                {
+                    DataRowView row = grid.CurrentRow == null ? null : grid.CurrentRow.DataBoundItem as DataRowView;
+                    if (row == null) return;
+                    string reason = XtraInputBox.Show("Lý do hủy " + row["CombineNo"], "Hủy phiếu ghép", string.Empty);
+                    if (string.IsNullOrWhiteSpace(reason)) return;
+                    FgManualCombineService.Void(Convert.ToInt64(row["FgLotCombineId"]), reason.Trim());
+                    grid.DataSource = FgManualCombineService.ListOpen(Site);
+                    LocalizeOpenGrid(grid);
+                })));
+                var note = new Label
+                {
+                    Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 6, 8, 0),
+                    Text = "Đây là phiếu giữ chỗ kiểu cũ (migration 305); ghép mới không tạo phiếu này nữa. "
+                         + "HỦY PHIẾU để giải phóng thùng, IN LẠI TEM để in lại tem QR kiểu cũ."
+                };
+                dialog.Controls.Add(grid);
+                dialog.Controls.Add(note);
+                dialog.Controls.Add(bar);
+                dialog.ShowDialog(this);
             }
-
-            foreach (KeyValuePair<string, int> need in required)
-            {
-                DataTable current = _stockRepository.GetTonKhoTheoLot(new List<string> { need.Key });
-                var matches = current.AsEnumerable()
-                    .Where(row => string.Equals(ReadText(row, "LOT"), need.Key, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-                if (matches.Count != 1)
-                    throw new InvalidOperationException("Không còn xác định duy nhất LOT " + need.Key + " trong STOCKTP. Hãy đọc lại QR.");
-
-                if (!string.Equals(NormalizeItem(ReadText(matches[0], "PART")), NormalizeItem(itemByLot[need.Key]), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Mã hàng của LOT " + need.Key + " đã thay đổi so với tem. Hãy đọc lại QR.");
-
-                int available = SafeInt(matches[0]["SLCONLAI"]);
-                if (available < need.Value)
-                    throw new InvalidOperationException("LOT " + need.Key + " hiện chỉ còn " + available
-                        + ", thấp hơn tổng số lượng cần lấy " + need.Value + " trong các tem được in.");
-            }
-        }
-
-        private static string NormalizeItem(string value)
-        {
-            return (value ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty).Trim();
-        }
-
-        private static string ReadText(DataRow row, string column)
-        {
-            if (row == null || !row.Table.Columns.Contains(column) || row[column] == DBNull.Value)
-                return string.Empty;
-            return Convert.ToString(row[column])?.Trim() ?? string.Empty;
-        }
-
-        private static int SafeInt(object value)
-        {
-            if (value == null || value == DBNull.Value) return 0;
-            try
-            {
-                if (value is decimal || value is double || value is float || value is int || value is long || value is short)
-                    return Convert.ToInt32(value, CultureInfo.InvariantCulture);
-            }
-            catch (OverflowException)
-            {
-                return 0;
-            }
-
-            if (decimal.TryParse(Convert.ToString(value), NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number)
-                && number == decimal.Truncate(number)
-                && number >= int.MinValue && number <= int.MaxValue)
-                return decimal.ToInt32(number);
-            return 0;
-        }
-
-
-        private sealed class StockLotSelection
-        {
-            public string LotNo { get; set; }
-            public string ItemCode { get; set; }
-            public string ItemName { get; set; }
-            public int Available { get; set; }
-            public int QrQuantity { get; set; }
-            public string RawQr { get; set; }
-            public bool IsYmvn { get; set; }
-            public int GearCode { get; set; }
-            public string GearName { get; set; }
+            RefreshState();
         }
     }
 }

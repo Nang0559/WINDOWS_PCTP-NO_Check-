@@ -30,7 +30,7 @@ Mỗi Site có ba A0:
 | PART | `KHO_AO_PART` | `RACK_AO` | 1 |
 | WIP | `KHO_AO_WIP` | `RACK_AO` | 1 |
 
-A0 là vị trí ảo cho hàng không cần slot vật lý cụ thể. Capacity = 999,999,999. A0 không map Location IFS. `BulkImportConfig` nhận diện A0 theo tên Warehouse + Rack và giữ hành vi mở màn hình nhập/xem lô số lượng lớn.
+A0 là vị trí ảo cho hàng không cần slot vật lý cụ thể. Capacity = 999,999,999. A0 không cần map Kho/Location IFS thật: migration 213 gắn mỗi A0 với một Kho + Location IFS ảo (`A0-PART`, `A0-WIP`, `A0-FG`, `SourceRowKey='VIRTUAL_A0'`) để sổ kho (khóa theo Location) nhận hàng được ngay; đồng bộ INVENTORY_LOCATION không tắt các dòng ảo này. Kho thật vẫn phải map Location IFS. `BulkImportConfig` nhận diện A0 theo tên Warehouse + Rack và giữ hành vi mở màn hình nhập/xem lô số lượng lớn.
 
 ## Migration
 

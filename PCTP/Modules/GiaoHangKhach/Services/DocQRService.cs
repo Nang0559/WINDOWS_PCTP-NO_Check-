@@ -2,6 +2,7 @@ using PCTP.Domain.Entities;
 using PCTP.Domain.Events;
 using PCTP.Domain.Interfaces;
 using PCTP.Modules.GiaoHangKhach.Models;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.OrderLoading.Category;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Models;
@@ -127,6 +128,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         {
             EnsureFifoInitialized();
             return ApplyRamFifo(_engine.ProcessScanYMVN(rawQr, kiemTraMaTrongPhieu, kiemTraSlDaBan));
+        }
+
+        public ScanResult ProcessScanYMVN(string rawQr, ParsedLabel parsedLabel, Func<string, bool> kiemTraMaTrongPhieu, Func<string, int, bool> kiemTraSlDaBan)
+        {
+            EnsureFifoInitialized();
+            return ApplyRamFifo(_engine.ProcessScanYMVN(rawQr, parsedLabel, kiemTraMaTrongPhieu, kiemTraSlDaBan));
         }
 
         public ScanResult ConfirmSlKhacBiet(DocQRCode pending)

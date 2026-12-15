@@ -319,7 +319,7 @@ namespace PCTP.Modules.IfsSync
                 table.Rows.Add(part.Length == 0 ? "(PartNo)" : part, code, "(MES tự cấp khi tạo LOT)",
                     qty.ToString("#,##0.###", CultureInfo.InvariantCulture), "(MẪU - chưa phát hành)",
                     "FVN-HU:00000000-0000-0000-0000-000000000000");
-                using (var report = new PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking.HandlingUnitLabelReport())
+                using (var report = new PCTP.Modules.MesPlanning.Reports.HandlingUnitLabelReport())
                 {
                     report.DataSource = table;
                     report.Watermark.Text = "MẪU XEM TRƯỚC";

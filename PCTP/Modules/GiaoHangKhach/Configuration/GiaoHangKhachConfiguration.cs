@@ -69,6 +69,17 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
         /// </summary>
         public CustomerLabelSpec Labels { get; set; }
 
+        /// <summary>
+        /// Định nghĩa tem đang hiệu lực: Delivery.Labels khi khách đã khai báo Formats; nếu chưa thì dùng định nghĩa
+        /// mặc định tương đương cách tách cứng (khách không Gear). null = khách (CoGear) phải khai báo tường minh.
+        /// Là phương thức, không phải thuộc tính, để mặc định không bị ghi ngược vào DeliveryConfigJson.
+        /// </summary>
+        public CustomerLabelSpec GetEffectiveLabels()
+        {
+            if (Labels != null && Labels.HasFormats) return Labels;
+            return DefaultCustomerLabelSpec.Create(CoGear, CoNhieuNhaMay);
+        }
+
         /// <summary>Tên bảng đơn hàng riêng (TableOrder) thay vì IFS Oracle. Rỗng = dùng IFS.</summary>
         public string OrderTable { get; set; } = "";
         /// <summary>Optional column storing gear code in the legacy delivery-history table; configured per customer.</summary>

@@ -44,19 +44,23 @@ SELECT DISTINCT ItemCode
 FROM dbo.FVN_InspectionLog
 WHERE ItemCode IS NOT NULL AND LTRIM(RTRIM(ItemCode)) <> ''
 ORDER BY ItemCode";
-            var table = LoadData(sql);
-            var values = new List<string>(table.Rows.Count);
-            foreach (DataRow row in table.Rows)
+            // Chạy nền: DISTINCT toàn bảng InspectionLog không được chặn UI thread (cùng lỗi đã sửa ở DeliveryTraceRepository).
+            return Task.Run<IReadOnlyList<string>>(() =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (row[0] != DBNull.Value)
+                var table = LoadData(sql);
+                var values = new List<string>(table.Rows.Count);
+                foreach (DataRow row in table.Rows)
                 {
-                    string value = Convert.ToString(row[0]);
-                    if (!string.IsNullOrWhiteSpace(value))
-                        values.Add(value.Trim());
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (row[0] != DBNull.Value)
+                    {
+                        string value = Convert.ToString(row[0]);
+                        if (!string.IsNullOrWhiteSpace(value))
+                            values.Add(value.Trim());
+                    }
                 }
-            }
-            return Task.FromResult<IReadOnlyList<string>>(values);
+                return values;
+            }, cancellationToken);
         }
 
         public Task<IReadOnlyList<QualityHistoryRow>> SearchAsync(

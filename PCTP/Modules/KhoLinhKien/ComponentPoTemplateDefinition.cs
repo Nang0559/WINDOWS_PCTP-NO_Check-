@@ -16,7 +16,7 @@ namespace PCTP.Modules.KhoLinhKien
             var columns = new List<ExcelTemplateColumn>
             {
                 new ExcelTemplateColumn("SiteCode", true, "Mã Site nhận hàng. Phải thuộc Site bạn có quyền tạo (CREATE).", "FVN", 12, null, true),
-                new ExcelTemplateColumn("PurchaseOrderNo", true, "Số PO. Nhiều dòng hàng cùng số PO thuộc một PO.", "PO-2026-0001", 20, null, true),
+                new ExcelTemplateColumn("PurchaseOrderNo", true, "Số PO. Nhiều dòng hàng cùng số PO thuộc một PO; mỗi dòng có thể có OrderDate khác nhau.", "PO-2026-0001", 20, null, true),
                 new ExcelTemplateColumn("SupplierCode", true, "Mã nhà cung cấp.", "NCC001", 16, null, true),
                 new ExcelTemplateColumn("OrderDate", true, "Ngày đặt (dd/mm/yyyy).", "01/12/2026", 14, "dd/mm/yyyy"),
                 new ExcelTemplateColumn("LineNo", true, "Số thứ tự dòng trong PO (số nguyên).", "1", 9, "0"),
@@ -33,6 +33,7 @@ namespace PCTP.Modules.KhoLinhKien
                 "Cột nền cam là bắt buộc, cột nền xám là tùy chọn. Có thể thêm cột khác, hệ thống bỏ qua cột lạ.",
                 "Upload tạo PO ở trạng thái Nháp (hoặc thay thế PO Nháp cùng số). PO đã Kiểm tra / Phát hành không bị ghi đè.",
                 "Toàn bộ file chạy trong một transaction: một dòng lỗi thì cả file bị hủy.",
+                "Một PO có thể có nhiều ngày đặt (OrderDate theo từng dòng); ngày ở màn hình danh sách PO là ngày sớm nhất.",
                 "Dòng trống được bỏ qua. Không để dòng ví dụ trong sheet \"" + SheetName + "\"."
             };
             return new ExcelTemplateDefinition("Template upload yêu cầu mua hàng linh kiện (PO)",

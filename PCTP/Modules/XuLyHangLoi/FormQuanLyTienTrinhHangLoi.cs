@@ -7,6 +7,7 @@ using PCTP.Modules.XuLyHangLoi.Enums;
 using PCTP.Modules.XuLyHangLoi.Models;
 using PCTP.Modules.XuLyHangLoi.Repository;
 using PCTP.Modules.XuLyHangLoi.Services;
+using PCTP.Modules.MesPlanning.UI;
 using PCTP.Shared.Enums;
 using PCTP.Shared.Helpers;
 using System;
@@ -134,13 +135,14 @@ namespace PCTP.Modules.XuLyHangLoi
             }
             root.Controls.Add(timeline, 0, 0);
 
-            var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, Padding = new Padding(3) };
+            var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 7, Padding = new Padding(3) };
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
             toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 185));
             _txtSearch = new TextEdit { Name = "rework_search", Dock = DockStyle.Fill };
             _txtSearch.Properties.NullValuePrompt = "Tìm số phiếu, model, mã hàng, LOT...";
             _txtSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; ExecuteSearch(); } };
@@ -161,6 +163,10 @@ namespace PCTP.Modules.XuLyHangLoi
             _btnExport = new SimpleButton { Name = "rework_btnExportExcel", Text = "Xuất Excel", Dock = DockStyle.Fill };
             _btnExport.Click += (s, e) => _gridView.ExportToXlsx($"HangLoi_Buoc{_activeStep}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
             toolbar.Controls.Add(_btnExport, 5, 0);
+            var btnComponentNg = new SimpleButton { Name = "rework_btnComponentNgMes", Text = "Linh kiện NG (MES)", Dock = DockStyle.Fill };
+            btnComponentNg.ToolTip = "Mở quy trình NG linh kiện dùng chung phiếu xử lý bất thường; tồn kho, quarantine và giao bù đi qua MES canonical.";
+            btnComponentNg.Click += (s, e) => OpenComponentNgConsole();
+            toolbar.Controls.Add(btnComponentNg, 6, 0);
             root.Controls.Add(toolbar, 0, 1);
 
             // Bộ lọc trạng thái phiếu ngay dưới ô tìm kiếm.
@@ -1052,6 +1058,19 @@ namespace PCTP.Modules.XuLyHangLoi
                     }
                     break;
                 default: ShowWarning("Phiếu chưa có hướng xử lý hợp lệ."); break;
+            }
+        }
+
+        private void OpenComponentNgConsole()
+        {
+            var row = GetFocusedRow();
+            string ticketNo = row != null && row.PhieuXuLyId.HasValue &&
+                string.Equals(row.Nguon, NguonXuLyBatThuong.LinhKienNG.ToString(), StringComparison.Ordinal)
+                ? (row.SoPhieuXuLy ?? string.Empty) : string.Empty;
+            using (var form = new FormComponentNgReturnConsole(null, null, ticketNo))
+            {
+                if (form.ShowDialog(this) == DialogResult.OK)
+                    RefreshAfterAction();
             }
         }
 

@@ -18,9 +18,12 @@ namespace PCTP.QC.Tests
         public void Migration_AddsPerSiteStages_WithoutTouchingExistingHubs()
         {
             string sql = Read("099_IfsSalesPartMapHub.source.sql");
-            Assert.Contains("CREATE OR ALTER VIEW MES.vw_FVN_IfsSalesMapHub", sql);
-            Assert.Contains("N'SALES_PART'", sql);
-            Assert.Contains("N'SALES_PART_CROSS_REF'", sql);
+            Assert.Contains("IF OBJECT_ID(N'MES.vw_FVN_IfsSalesMapHub', N'V') IS NULL", sql);
+            Assert.Contains("CREATE VIEW MES.vw_FVN_IfsSalesMapHub", sql);
+            Assert.Contains("N'ALTER VIEW'", sql);
+            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("N''SALES_PART''", sql);
+            Assert.Contains("N''SALES_PART_CROSS_REF''", sql);
             Assert.Contains("GROUP BY s.SiteCode", sql);
             Assert.Contains("GROUP BY r.SiteCode", sql);
             Assert.DoesNotContain("ALTER VIEW MES.vw_FVN_IfsMapHub", sql);
@@ -42,7 +45,7 @@ namespace PCTP.QC.Tests
         public void Repository_ReadsOnlyThroughSiteScopedViews()
         {
             string repo = Read("IfsMapCenterRepository.source.cs");
-            foreach (string view in new[] { "MES.vw_FVN_IfsSalesMapHub", "MES.vw_FVN_SalesPartStatus", "MES.vw_FVN_CustomerPartResolve", "MES.vw_FVN_ComparePartReconcile" })
+            foreach (string view in new[] { "MES.vw_FVN_IfsSalesMapHub", "MES.vw_FVN_SalesPartStatus", "MES.vw_FVN_CustomerPartResolve" })
                 Assert.Contains(view, repo);
             Assert.Contains("public DataTable GetSalesHub(string siteCode)", repo);
         }

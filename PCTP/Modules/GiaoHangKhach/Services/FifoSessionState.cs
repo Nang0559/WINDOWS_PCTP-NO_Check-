@@ -18,7 +18,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         private static string GearOf(string lotKey)
         {
-            return LotCodeHelper.GetGearFromKey(lotKey);
+            return LotNoLayoutAmbient.GetGearCode(lotKey);
         }
 
         private bool SameQueue(string gearA, string gearB)

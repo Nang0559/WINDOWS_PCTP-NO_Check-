@@ -41,6 +41,55 @@ public sealed class StockMovementServiceTests
     }
 
     [Fact]
+    public void ReceiveFromWip_PostsMoveFromWipSlotToFgSlot_SoWipIsDeducted()
+    {
+        var slots = new FakeSlots();
+        var balance = new FakeBalance { WipSlot = 3 };
+        var receiving = new FakeReceiving();
+        var service = new StockMovementService(balance, slots, receiving);
+
+        var result = service.Receive(new StockMovementRequest
+        {
+            MovementType = StockMovementRequest.Types.ReceiveFromWip,
+            TargetSlotId = 7, LotNo = "LOT-00000002", ItemCode = "PART-01", Quantity = 12,
+            ReferenceType = "NHAP_TP", ReferenceId = "A010:1"
+        });
+
+        Assert.True(result.Success);
+        var entry = Assert.Single(balance.Posted);
+        Assert.Equal("MOVE", entry.MovementType);
+        Assert.Equal(3, entry.FromSlotId);
+        Assert.Equal("WIP", entry.FromStockState);
+        Assert.Equal(7, entry.ToSlotId);
+        Assert.Equal("AVAILABLE", entry.ToStockState);
+        Assert.Equal("NHAP_TP", entry.ReferenceType);
+        Assert.Single(slots.AddedLots);
+        Assert.Equal(12, receiving.Inserted.ReceivedQuantity);
+    }
+
+    [Fact]
+    public void ReceiveFromWip_WithoutWipStock_FailsAndWritesNothing()
+    {
+        var slots = new FakeSlots();
+        var balance = new FakeBalance { WipSlot = null };
+        var receiving = new FakeReceiving();
+        var service = new StockMovementService(balance, slots, receiving);
+
+        var result = service.Receive(new StockMovementRequest
+        {
+            MovementType = StockMovementRequest.Types.ReceiveFromWip,
+            TargetSlotId = 7, LotNo = "LOT-00000003", ItemCode = "PART-01", Quantity = 5,
+            ReferenceType = "NHAP_TP", ReferenceId = "A011:1"
+        });
+
+        Assert.False(result.Success);
+        Assert.Contains("30-WIP", result.Message);
+        Assert.Empty(balance.Posted);
+        Assert.Empty(slots.AddedLots);
+        Assert.Null(receiving.Inserted);
+    }
+
+    [Fact]
     public void Receive_RejectsRepeatedReferenceBeforeSecondMutation()
     {
         var slots = new FakeSlots();
@@ -413,9 +462,12 @@ public sealed class StockMovementServiceTests
     private static StockMovementService Create(FakeSlots slots, FakeBalance balance = null)
         => new StockMovementService(balance ?? new FakeBalance(), slots);
 
-    private sealed class FakeBalance : IStockBalanceRepository
+    private sealed class FakeBalance : IStockBalanceRepository, IStockWipBalanceRepository
     {
         public string SiteCode => "TEST";
+        /// <summary>Slot WIP giả lập đang giữ LOT; null = không có tồn WIP.</summary>
+        public int? WipSlot { get; set; }
+        public int? FindWipSlot(StockLotKey lot, decimal quantity) => WipSlot;
         public bool AllowDecrease { get; set; } = true;
         public int ResolveCalls { get; private set; }
         // Ledger-era equivalents of the old counters: positive postings vs. ISSUE/SCRAP postings.
@@ -431,6 +483,7 @@ public sealed class StockMovementServiceTests
         }
         public decimal GetAvailableQuantity(StockLotKey lot) => decimal.MaxValue;
         public decimal GetAvailableQuantity(StockLotKey lot, int slotId) => decimal.MaxValue;
+        public decimal GetWipAvailableQuantity(StockLotKey lot, int slotId) => decimal.MaxValue;
         public long Post(StockLedgerEntry entry)
         {
             if (!AllowDecrease && (entry.MovementType == "ISSUE" || entry.MovementType == "SCRAP"))

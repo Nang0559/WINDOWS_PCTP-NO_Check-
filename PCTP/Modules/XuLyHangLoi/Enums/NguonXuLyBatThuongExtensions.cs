@@ -17,6 +17,8 @@ namespace PCTP.Modules.XuLyHangLoi.Enums
                     return "KHACH_TRA";
                 case NguonXuLyBatThuong.TraNoiBo:
                     return "TRA_NOI_BO";
+                case NguonXuLyBatThuong.LinhKienNG:
+                    return "LINH_KIEN_NG";
                 default:
                     throw new ArgumentOutOfRangeException(nameof(nguon), nguon, null);
             }

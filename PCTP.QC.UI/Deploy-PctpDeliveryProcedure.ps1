@@ -2,7 +2,7 @@
  Deploys the delivery stored procedures from SQL\ to the ISOLATED test database so that Gate G4's
  --delivery-preflight can pass:
    * dbo.Usp_Qrcode_Update_Stock2405  (PCTP_DELIVERY + sp_getapplock + savepoint + @LockOwner='Transaction')
-   * dbo.Usp_Qrcode_Update_Stock_SP   (PCTP_DELIVERY_FIFO_SP + savepoint + UPDLOCK,HOLDLOCK + @slCan <= 0 + transaction boundary)
+   * dbo.Usp_Qrcode_Update_Stock_SP   (wrapper tương thích -> Usp_Qrcode_Update_Stock2405 @LOTRESOLUTIONMODE=N'FIFO_SP')
 
    .\PCTP.QC.UI\Deploy-PctpDeliveryProcedure.ps1 -SqlUser <user> -ConfirmIsolatedDb            # deploy both
    .\PCTP.QC.UI\Deploy-PctpDeliveryProcedure.ps1 -SqlUser <user> -WhatIfOnly                   # compare only, no write
@@ -42,8 +42,8 @@ $targets = @(
     @{
         Key     = 'Stock_SP'
         Name    = 'Usp_Qrcode_Update_Stock_SP'
-        File    = 'SQL\Usp_Qrcode_Update_Stock_SP.sql'
-        Markers = @('PCTP_DELIVERY_FIFO_SP', 'SAVE TRANSACTION PctpFifoDeliverySp', 'UPDLOCK, HOLDLOCK', '@slCan <= 0', 'BEGIN TRANSACTION', 'COMMIT TRANSACTION', 'ROLLBACK TRANSACTION')
+        File    = 'SQL\FVN_PCTP\06_Programmability\LegacyCandidates\QR\Usp_Qrcode_Update_Stock_SP.sql'
+        Markers = @('Usp_Qrcode_Update_Stock2405', 'FIFO_SP')
     }
 )
 if ($Procedure -ne 'All') { $targets = @($targets | Where-Object { $_.Key -eq $Procedure }) }

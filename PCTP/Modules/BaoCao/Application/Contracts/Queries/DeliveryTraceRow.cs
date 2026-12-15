@@ -9,6 +9,11 @@ namespace PCTP.Modules.BaoCao.Application.Contracts.Queries
     public sealed class DeliveryTraceRow
     {
         public string DeliveryKey { get; set; }
+        /// <summary>Site + khóa dòng phiếu giao (dbo.FVN_LUUPHIEUGIAOHANG.SiteCode / DeliveryRowId): khóa chính xác để đọc LOT đã resolve MaterialLotId.</summary>
+        public string SiteCode { get; set; }
+        public long? DeliveryRowId { get; set; }
+        /// <summary>Mã Inventory Part nhà máy THẬT (FVN_LUUPHIEUGIAOHANG.PartNo). PartNo ở trên là MAHANG: luồng xác nhận mới (migration 119) lưu mã khách ở đó.</summary>
+        public string FactoryPartNo { get; set; }
         public int DeliveryStt { get; set; }
         public string Door { get; set; }
         public string Conveyor { get; set; }

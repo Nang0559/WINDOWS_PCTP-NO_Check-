@@ -110,32 +110,6 @@ public sealed class DeliveryStockPartThreeLayerTests
     }
 
     [Fact]
-    public void YmvnDeliveryForm_NeverSearchesOrDeductsStockWithTheCustomerCode()
-    {
-        string form = Read("src/GIAOHANGYMN.cs");
-        Assert.DoesNotMatch(@"vFVN_STOCKTP[^;\n]*part = '"" \+ (PartNo|Mahang) \+ ""'", form);
-        Assert.Contains("StockPart = StockPartOf(PartNo);", form);
-        Assert.Contains("if (!KiemTraMaNhaMay(T_B)) return;", form);
-        Assert.Contains("private const string YmvnCustomerNo = \"100002\";", form);
-        // the customer code is still what the order grid shows (MH)
-        Assert.Contains("row[\"MH\"] = PartNo;", form);
-        // the stop happens before any stock write of the allocation
-        Assert.True(form.IndexOf("if (!KiemTraMaNhaMay(T_B)) return;", StringComparison.Ordinal)
-                    < form.IndexOf("CAPNHAPTMP(\"%\", 0, StockPartsOfOrder(T_B));", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void YmvnDeliveryForm_TempStockAndPackStandard_AreKeyedByFactoryPart_NotByTheLegacyBravoTable()
-    {
-        string form = Read("src/GIAOHANGYMN.cs");
-        Assert.DoesNotContain("B20ItemQuyCach", form);
-        Assert.DoesNotContain("vFVN_PCTP_ItemCatalog where Code= '\" + PartNo", form);
-        Assert.Contains("Code= '\" + StockPart + \"'", form);
-        Assert.Contains("private void CAPNHAPTMP(string LOT, int SLCONLAITMP, IEnumerable<string> stockParts)", form);
-        Assert.DoesNotContain("CAPNHAPTMP(LOTDUYET, SLTKCONLAI_LOTDUYET);", form);
-    }
-
-    [Fact]
     public void FifoValidationAndShortageByDay_ResolveTheCustomerCodeBeforeReadingStockOrFifoConfig()
     {
         string fifo = Read("PhieuCurrentQrFifoValidationRepository.source.cs");
@@ -243,7 +217,7 @@ public sealed class DeliveryStockPartThreeLayerTests
 
         // Composite LOTs are parsed using the shared LOT parser and each token must identify one MES LOT.
         Assert.Contains("ParseCompositeLotTolerant(lotNo, null)", repository);
-        Assert.Contains("dbo.vFVN_STOCKTP", repository);
+        Assert.Contains("MES.vw_FVN_FgLotRegister", repository);
         Assert.Contains("COUNT(DISTINCT PART) AS PartCount", repository);
         Assert.Contains("m.LotCount = 0 OR", repository); // MES genealogy is checked when linked; legacy StockTP LOTs remain valid
         Assert.Contains("AND NOT EXISTS (SELECT 1 FROM exactStock)", repository);
@@ -279,7 +253,7 @@ public sealed class DeliveryStockPartThreeLayerTests
         string resolver = Read("DeliveryStockPartResolver.source.cs");
         Assert.Contains("ResolveFactoryPartForLot(string siteCode, string lotText)", resolver);
         Assert.Contains("ParseCompositeLotTolerant(lotText, null)", resolver);
-        Assert.Contains("dbo.vFVN_STOCKTP", resolver);
+        Assert.Contains("MES.vw_FVN_FgLotRegister", resolver);
         Assert.Contains("COUNT(DISTINCT PART) = 1", resolver);
 
         string fifoState = Read("FifoSessionState.source.cs");
@@ -404,12 +378,6 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("new DeliveryStockResolverFifo().Load(site, allFactoryParts)", tableOrder);
         Assert.Contains("NGUYENNHAN", tableOrder);
         Assert.Contains("allCandidates.Where(x => !x.IsUsable)", tableOrder);
-
-        string ymvn = Read("src/GIAOHANGYMN.cs");
-        Assert.Contains("_stockParts.ResolveCandidates", ymvn);
-        Assert.Contains("mappingWarning", ymvn);
-        Assert.Contains("reason ?? string.Empty", ymvn);
-        Assert.Contains("NguyenNhanThieu", Read("GIAOHANGYMN.Designer.source.cs"));
     }
 
     [Fact]
@@ -470,8 +438,8 @@ public sealed class DeliveryStockPartThreeLayerTests
         Assert.Contains("NGUYENNHAN", tableOrder);
         Assert.Contains("QtyConversion", daily);
         Assert.Contains("NGUYENNHAN", daily);
-        Assert.Contains("GROUP BY PART, LOT", fifo);
-        Assert.Contains("LotCodeHelper.GetSearchKey(lot)", fifo);
+        Assert.Contains("MES.ufn_FVN_FgLotFifoKey(LotNo) AS FifoKey", fifo);
+        Assert.DoesNotContain("FifoAtUtc", fifo);
         Assert.Contains("OrderBy(x => string.IsNullOrWhiteSpace(x.FifoKey)", fifo);
         Assert.Contains("MIN(NgayGiao) AS THOIGIAODAU", tableOrder);
         Assert.Contains("THOIGIAODAU", tableOrder);

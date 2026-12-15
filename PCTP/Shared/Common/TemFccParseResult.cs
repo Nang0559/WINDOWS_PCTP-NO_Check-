@@ -75,9 +75,22 @@ namespace PCTP.Common
             string gear = "";
             string lotFcc;
 
-            if (cfg.Delivery.CoGear)
+            bool layoutConfigured = LotNoLayoutAmbient.Current != null && LotNoLayoutAmbient.Current.Count > 0;
+            if (layoutConfigured)
             {
-                // ── 100002 YMVN: giống DocQRService.NormalizeLotFCC_YMVN ────────
+                LotScanResolution resolved;
+                if (!LotNoLayoutAmbient.TryResolve(lotSl, out resolved))
+                    return Fail("LOT trên tem không khớp Layout LOT đang hiệu lực.");
+                lotFcc = resolved.LotNo;
+                string gearRaw = LotNoLayoutAmbient.GetGearCode(lotSl);
+                if (!string.IsNullOrEmpty(gearRaw))
+                    gear = int.TryParse(gearRaw, out int gearCode)
+                        ? getGearNameByCode?.Invoke(gearCode) ?? ""
+                        : gearRaw;
+            }
+            else if (cfg.Delivery.CoGear)
+            {
+                // Tương thích V1 khi Site chưa cài catalog Layout.
                 string gearRaw = LotCodeHelper.GetGearPart(lotSl);
                 if (!string.IsNullOrEmpty(gearRaw))
                 {
@@ -92,9 +105,8 @@ namespace PCTP.Common
             }
             else
             {
-                // ── 100001 HVN: giống DocQRService.NormalizeLotFCC ───────────────
+                // Tương thích tem ngắn legacy chỉ khi chưa có catalog Layout.
                 string idPadded = getIdMaHangPadded?.Invoke(maHang) ?? "";
-
                 if (lotSl.Length < LotCodeHelper.LEN_HEAD_FIXED)
                 {
                     lotFcc = lotSl.Length > 13

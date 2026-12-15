@@ -1,4 +1,5 @@
 using PCTP.Domain.Entities;
+using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Shared.Helpers;
 using System;
 using System.Data;
@@ -32,6 +33,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         ScanResult ProcessScanYMVN(
             string rawQr,
+            Func<string, bool> kiemTraMaTrongPhieu,
+            Func<string, int, bool> kiemTraSlDaBan);
+
+        ScanResult ProcessScanYMVN(
+            string rawQr,
+            ParsedLabel parsedLabel,
             Func<string, bool> kiemTraMaTrongPhieu,
             Func<string, int, bool> kiemTraSlDaBan);
 

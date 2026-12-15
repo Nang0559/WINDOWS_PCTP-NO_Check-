@@ -73,12 +73,18 @@ namespace PCTP.Modules.XuatKho.Repositories
             object id = ExecuteScalar(
                 @"INSERT INTO FVN_HangChoGiao
                 (SiteCode, MaHang, PartNo, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                 PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                 PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                  TrangThai, NgayXuatKho, NguoiXuatKho, Note, MaterialLotId)
               OUTPUT INSERTED.Id
               VALUES
                 (@site, @maHang, @maHang, @lotThung, @lotGoc, @sl, @slotId, @loai,
-                 @pkt, @pxl, @ddpg,
+                 @pkt, @pxl,
+                 CASE WHEN @pkt IS NOT NULL THEN
+                     (SELECT CASE WHEN COUNT_BIG(*)=1 THEN MIN(ct.Id) END
+                      FROM dbo.FVN_PhieuTraHangCT ct
+                      WHERE ct.SiteCode=@site AND ct.PhieuTraHangId=@pkt AND ct.PartNo=@maHang)
+                     ELSE NULL END,
+                 @ddpg,
                  @trangThai, GETDATE(), @nguoiXuat, @note,
                  dbo.ufn_FVN_ResolveMaterialLotId(@site, @maHang, @lotGoc, 1))",
                 new SqlParameter("@maHang", item.MaHang),
@@ -167,7 +173,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         {
             DataTable dt = LoadData(
                 @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                         PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                         PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                          TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
                   FROM FVN_HangChoGiao
                   WHERE SiteCode = @site AND TrangThai = @status
@@ -186,7 +192,7 @@ namespace PCTP.Modules.XuatKho.Repositories
 
             DataTable dt = LoadData(
                 @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                     PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                     PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                      TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
               FROM FVN_HangChoGiao WITH (UPDLOCK, ROWLOCK)
               WHERE SiteCode = @site AND Id = @id",
@@ -202,7 +208,7 @@ namespace PCTP.Modules.XuatKho.Repositories
         {
             DataTable dt = LoadData(
                 @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                     PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                     PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                      TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
               FROM FVN_HangChoGiao
               WHERE SiteCode = @site AND Id = @id",
@@ -245,7 +251,7 @@ namespace PCTP.Modules.XuatKho.Repositories
             {
                 case StockExportReferenceType.PhieuKhachTra:
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                               PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                               PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
                         FROM FVN_HangChoGiao WHERE SiteCode = @site AND PhieuKhachTraId = @refId";
                     parameters.Add(new SqlParameter("@refId", referenceId));
@@ -253,7 +259,7 @@ namespace PCTP.Modules.XuatKho.Repositories
 
                 case StockExportReferenceType.PhieuXuLyBatThuong:
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                               PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                               PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
                         FROM FVN_HangChoGiao WHERE SiteCode = @site AND PhieuXuLyBatThuongId = @refId";
                     parameters.Add(new SqlParameter("@refId", referenceId));
@@ -262,7 +268,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                 case StockExportReferenceType.PhieuGiao:
                 case StockExportReferenceType.ChoGiaoBu:
                     sql = @"SELECT Id, MaHang, LotThung, LotGoc, SoLuong, SlotIdNguon, LoaiYeuCauGiao,
-                               PhieuKhachTraId, PhieuXuLyBatThuongId, DinhDanhPhieuGiao,
+                               PhieuKhachTraId, PhieuXuLyBatThuongId, PhieuTraHangCTId, DinhDanhPhieuGiao,
                                TrangThai, NgayXuatKho, NguoiXuatKho, NgayGiao, NguoiGiao, Note
                         FROM FVN_HangChoGiao WHERE SiteCode = @site AND DinhDanhPhieuGiao = @ddpg";
                     parameters.Add(new SqlParameter("@ddpg", StockExportReferenceFormatter.Format(type, referenceId)));
@@ -306,6 +312,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                 TrangThai = (HangChoGiaoStatus)Enum.Parse(
                     typeof(HangChoGiaoStatus), r["TrangThai"].ToString()),
 
+                PhieuTraHangCTId = r["PhieuTraHangCTId"] == DBNull.Value ? (int?)null : Convert.ToInt32(r["PhieuTraHangCTId"]),
                 ReferenceType = refType,
                 ReferenceId = refId,
 
@@ -395,7 +402,7 @@ namespace PCTP.Modules.XuatKho.Repositories
                 "    NguoiGiao = @nguoiGiao " +
                 "OUTPUT INSERTED.Id, INSERTED.MaHang, INSERTED.LotThung, INSERTED.LotGoc, " +
                 "       INSERTED.SoLuong, INSERTED.SlotIdNguon, INSERTED.LoaiYeuCauGiao, " +
-                "       INSERTED.PhieuKhachTraId, INSERTED.PhieuXuLyBatThuongId, INSERTED.DinhDanhPhieuGiao, " +
+                "       INSERTED.PhieuKhachTraId, INSERTED.PhieuXuLyBatThuongId, INSERTED.PhieuTraHangCTId, INSERTED.DinhDanhPhieuGiao, " +
                 "       INSERTED.TrangThai, INSERTED.NgayXuatKho, INSERTED.NguoiXuatKho, " +
                 "       INSERTED.NgayGiao, INSERTED.NguoiGiao, INSERTED.Note " +
                 "WHERE SiteCode = @site AND TrangThai = @trangThaiChoGiao " +

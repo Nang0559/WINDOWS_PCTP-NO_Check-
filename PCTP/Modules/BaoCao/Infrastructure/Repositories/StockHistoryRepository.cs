@@ -25,6 +25,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         // Các bước của phiếu hàng lỗi không đổi tồn kho (lập phiếu, truy vết LOT, QC, giao sản xuất, hủy) không có dòng
         // StockHistory; đọc thêm từ chính các bảng phiếu để Lịch sử kho / Truy vết hiển thị đủ vòng đời phiếu.
         private readonly DefectTicketHistoryReader _defectReader;
+        private const int LotKeyChunk = 50;
         private readonly ISiteContext _site;
 
         protected override string AmbientSiteCode => _site.SiteCode;
@@ -47,23 +48,39 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            const string sql = @"
-            SELECT DISTINCT ItemCode
-            FROM dbo.FVN_StockHistory
-            WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
-            ORDER BY ItemCode";
+            // Nguồn gợi ý = lịch sử chứng từ + danh mục IFS Inventory Part của site; không đọc SlotLot legacy.
+            const string fullSql = @"
+SELECT ItemCode FROM dbo.FVN_StockHistory WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
+UNION
+SELECT PartNo FROM IFS.FVN_InventoryPart WHERE SiteCode = @SiteCode AND PartNo IS NOT NULL
+ORDER BY 1";
 
-            var table = LoadData(sql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            const string historyOnlySql = @"
+SELECT DISTINCT ItemCode
+FROM dbo.FVN_StockHistory
+WHERE SiteCode = @SiteCode AND ItemCode IS NOT NULL
+ORDER BY ItemCode";
+
+            DataTable table;
+            try
+            {
+                table = LoadData(fullSql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            }
+            catch (SqlException)
+            {
+                // Schema cũ chưa đồng bộ IFS: chỉ dùng các mã đã có lịch sử chứng từ; không quay về SlotLot.
+                table = LoadData(historyOnlySql, new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _site.SiteCode });
+            }
+
             var result = new List<string>(table.Rows.Count);
-
             foreach (DataRow row in table.Rows)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (row[0] == DBNull.Value)
                     continue;
 
-                var value = Convert.ToString(row[0]);
-                if (!string.IsNullOrWhiteSpace(value))
+                var value = Convert.ToString(row[0]).Trim();
+                if (value.Length > 0)
                     result.Add(value);
             }
 
@@ -93,39 +110,54 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                 new SqlParameter("@ItemCode", string.IsNullOrWhiteSpace(criteria.PartNo) ? (object)DBNull.Value : criteria.PartNo)
             };
 
-            // sp_GetStockHistory (không có định nghĩa đầy đủ trong Git) không trả QrData / MaPhieu / FromSlotId / ToSlotId
-            // nên QR bị rơi về TemCode và vị trí/số phiếu trống. Đọc thẳng StockHistory (+ bổ sung từ SlotLot);
-            // nếu truy vấn trực tiếp lỗi (schema khác) thì quay về SP như cũ.
-            // Lọc LOT ngay trong SQL (13 ký tự đầu = khóa tương đương của LOT 13/20 ký tự). Trước đây đọc cả bảng
+            // Đọc trực tiếp StockHistory để lấy QrData / MaPhieu / FromSlotId / ToSlotId.
+            // Không bổ sung từ SlotLot legacy; nếu truy vấn trực tiếp lỗi thì dùng SP lịch sử đã triển khai.
+            // Lọc theo full canonical LOT đã resolve theo Layout ngay trong SQL; không cắt còn 13/20 ký tự. Trước đây đọc cả bảng
             // StockHistory rồi mới lọc trong bộ nhớ nên dựng timeline/tra cứu theo LOT rất chậm.
             var lotKeys = new List<string>();
             if (!string.IsNullOrWhiteSpace(criteria.LotNo)) lotKeys.Add(criteria.LotNo);
             if (criteria.LotNos != null) lotKeys.AddRange(criteria.LotNos);
             lotKeys = lotKeys.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            string sqlText = HistorySql.Replace("/*LOTFILTER*/", string.Empty);
-            var sqlParams = parameters.ToList();
-            if (lotKeys.Count > 0 && lotKeys.Count <= 50 && lotKeys.All(k => LotCodeHelper.ClassifyLotKey(k) != LotKeyKind.Unknown))
-            {
-                var likes = new List<string>();
-                for (int i = 0; i < lotKeys.Count; i++)
-                {
-                    string key = LotCodeHelper.GetSearchKey(lotKeys[i]);
-                    if (key.Length > 13) key = key.Substring(0, 13);
-                    string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
-                    likes.Add("SH.LotNo LIKE @LotKey" + i);
-                    sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));
-                }
-                sqlText = HistorySql.Replace("/*LOTFILTER*/", "AND (" + string.Join(" OR ", likes) + ")");
-            }
-
             DataTable table;
-            try { table = LoadData(sqlText, CloneParameters(sqlParams.ToArray())); }
+            try
+            {
+                // Lọc theo LOT ngay trong SQL, chia lô LotKeyChunk khóa/lần. Trước đây quá 50 LOT là đọc cả bảng StockHistory.
+                // Chỉ đọc cả bảng khi có khóa không phân loại được (không thể lọc an toàn bằng LIKE).
+                bool canFilterInSql = lotKeys.Count > 0 && lotKeys.All(k => LotCodeHelper.ClassifyLotKey(k) != LotKeyKind.Unknown);
+                if (!canFilterInSql)
+                    table = LoadData(HistorySql.Replace("/*LOTFILTER*/", string.Empty), CloneParameters(parameters));
+                else
+                {
+                    table = null;
+                    for (int offset = 0; offset < lotKeys.Count; offset += LotKeyChunk)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var likes = new List<string>();
+                        var sqlParams = parameters.ToList();
+                        List<string> chunk = lotKeys.Skip(offset).Take(LotKeyChunk).ToList();
+                        for (int i = 0; i < chunk.Count; i++)
+                        {
+                            // Giữ nguyên full canonical LOT (bao gồm PLANT/segment V2); không rút về genealogy key,
+                            // vì các segment trong layout mới có thể không nằm liền nhau trong LOT.
+                            string key = LotCodeHelper.GetSearchKey(chunk[i]);
+                            string escaped = key.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
+                            likes.Add("SH.LotNo LIKE @LotKey" + i);
+                            sqlParams.Add(new SqlParameter("@LotKey" + i, "%" + escaped + "%"));
+                        }
+                        string sqlText = HistorySql.Replace("/*LOTFILTER*/", "AND (" + string.Join(" OR ", likes) + ")");
+                        DataTable part = LoadData(sqlText, CloneParameters(sqlParams.ToArray()));
+                        if (table == null) table = part;
+                        else foreach (DataRow r in part.Rows) table.ImportRow(r);
+                    }
+                }
+            }
             catch (SqlException)
             {
                 table = ExecuteStoredProcedure("usp_FVN_Report_StockHistory", CloneParameters(parameters));
             }
             var slotNames = LoadSlotNames();
-            var rows = table.AsEnumerable().Select(r => Map(r, slotNames)).ToList();
+            var rows = table.AsEnumerable().Select(r => Map(r, slotNames))
+                .OrderByDescending(x => x.EventTime.HasValue).ThenByDescending(x => x.EventTime).ToList();
             EnrichDefectDocuments(rows);
             AppendDefectTicketEvents(rows, criteria, toInclusive, slotNames);
 
@@ -293,9 +325,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
             return source.Select(p => new SqlParameter(p.ParameterName, p.Value)).ToArray();
         }
 
-        // QR: ưu tiên QrData của chính dòng lịch sử, thiếu thì lấy QrData của SlotLot khớp (Slot + Item + LOT + Tem,
-        // gần thời điểm giao dịch nhất). SlotLot cũng bổ sung SlotId để ra tên vị trí khi lịch sử không lưu From/ToSlotId.
-        // Không bao giờ dùng TemCode làm QR.
+        // QR / vị trí chỉ lấy từ chính dòng StockHistory; không suy diễn từ SlotLot legacy và không dùng TemCode làm QR.
         private const string HistorySql = @"
             SELECT SH.Id,
                    SH.ActionType,
@@ -308,22 +338,9 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
                    SH.MaPhieu,
                    SH.FromSlotId,
                    SH.ToSlotId,
-                   COALESCE(SH.SlotId, SL.SlotId) AS SlotId,
-                   COALESCE(NULLIF(SH.QrData, N''), SL.QrData) AS QrData
+                   SH.SlotId,
+                   SH.QrData
             FROM dbo.FVN_StockHistory AS SH
-            OUTER APPLY (
-                SELECT TOP 1 sl.SlotId, sl.QrData
-                FROM dbo.FVN_SlotLot AS sl
-                WHERE sl.SiteCode = SH.SiteCode
-                  AND (NULLIF(SH.QrData, N'') IS NULL
-                       OR COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId) IS NULL)
-                  AND sl.LotNo = SH.LotNo
-                  AND sl.ItemCode = SH.ItemCode
-                  AND (SH.TemCode IS NULL OR sl.TemCode = SH.TemCode)
-                  AND (COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId) IS NULL
-                       OR sl.SlotId = COALESCE(SH.ToSlotId, SH.FromSlotId, SH.SlotId))
-                ORDER BY ABS(DATEDIFF(SECOND, sl.CreatedDate, SH.[Date]))
-            ) AS SL
             WHERE SH.SiteCode = @SiteCode
               AND (@FromDate IS NULL OR SH.[Date] >= @FromDate)
               AND (@ToDate IS NULL OR SH.[Date] <= @ToDate)

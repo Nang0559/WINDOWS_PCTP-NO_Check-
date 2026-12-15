@@ -1,5 +1,6 @@
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Modules.NhapKho;
+using PCTP.Modules.MesPlanning;
 using PCTP.Modules.XuatKho.Interfaces;
 using PCTP.Modules.XuatKho.Repositories;
 using PCTP.Modules.XuLyHangLoi.Repository;
@@ -65,19 +66,42 @@ namespace PCTP.Shell.Composition
                 openTonKho);
         }
 
-        internal WmsWorklistBar CreateWorklist(Action openNhapKho, Action openHangChoGiao)
+        internal WmsRoleInsightPanel CreateInsights(Action openNhapKho, Action openHangChoGiao, Action openTonKho)
         {
             if (openNhapKho == null)
                 throw new ArgumentNullException("openNhapKho");
             if (openHangChoGiao == null)
                 throw new ArgumentNullException("openHangChoGiao");
+            if (openTonKho == null)
+                throw new ArgumentNullException("openTonKho");
+
+            return new WmsRoleInsightPanel(
+                _phieuXuLyRepository,
+                _dashboardRepository,
+                _hangChoGiaoRepository,
+                MesComponentFlowComposition.Create(),
+                MesProductionFlowComposition.Create(),
+                openNhapKho,
+                openHangChoGiao,
+                openTonKho);
+        }
+
+        internal WmsWorklistBar CreateWorklist(Action openNhapKho, Action openHangChoGiao, Action openTonKho)
+        {
+            if (openNhapKho == null)
+                throw new ArgumentNullException("openNhapKho");
+            if (openHangChoGiao == null)
+                throw new ArgumentNullException("openHangChoGiao");
+            if (openTonKho == null)
+                throw new ArgumentNullException("openTonKho");
 
             return new WmsWorklistBar(
                 _phieuXuLyRepository,
                 _dashboardRepository,
                 _hangChoGiaoRepository,
                 openNhapKho,
-                openHangChoGiao);
+                openHangChoGiao,
+                openTonKho);
         }
     }
 }

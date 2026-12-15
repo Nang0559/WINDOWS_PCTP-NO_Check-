@@ -66,7 +66,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
 
         public void ShowTachLot()
         {
-            var form = new UF_TACHLOT();
+            var form = new FormTachLotGiaoHang();
             form.Show();
         }
 

@@ -1,0 +1,62 @@
+# Thống nhất tách / ghép tem: thành phẩm và linh kiện dùng chung một chứng từ HU
+
+## Quyết định đã chốt
+1. **Ghép khác LOT**: dùng **HU nhiều LOT** (một HU có nhiều dòng nội dung, mỗi dòng một LOT).
+2. **Giao một phần thùng**: **bắt buộc tách thành HU mới** rồi giao nguyên HU. Không giao một phần.
+3. **Kích hoạt Giai đoạn 1** (`FVN_HandlingUnitPhase1Control`) trước khi chuyển thành phẩm sang chứng từ chung.
+4. Áp dụng cho **cả thành phẩm và linh kiện**, gồm tách và ghép thủ công.
+
+Nguyên tắc: tem đã dùng bị khóa, không dùng lại; tách = HU mới, QR mới; ghép = tem nguồn `RETIRED`, chỉ dùng HU mới;
+một nghiệp vụ chung, khác nhau chỉ ở nội dung tem.
+
+## Hiện trạng đã đối chiếu với code (commit 8d1f42e9)
+| Nhận định | Kiểm tra |
+|---|---|
+| Linh kiện đã đi qua chứng từ HU chung | `HandlingUnitOperationService` chỉ được dùng bởi `FormXuatLinhKienSanXuat`, `FormTachTemLinhKien`, `ComponentTemLabelPrinter`. |
+| Thành phẩm vẫn dùng đường riêng | `FgCartonService`, `FgManualCombineService`, `FormGhepLotThuCong`, `FormTachLotGiaoHang`, `PhieuPresenter` (43 tham chiếu / 8 file, xem baseline). Không form thành phẩm nào gọi `HandlingUnitOperationService`. |
+| DB sẽ chặn đường cũ khi bật BLOCK | Migration 298: `THROW 59820` cho tách/ghép HU cũ, ghép LOT linh kiện và thành phẩm kiểu giữ chỗ. |
+| Giao một phần bị chặn | Migration 300: `THROW 60071` "giao hàng phải xuất toàn bộ HU; cần tách HU/QR trước". |
+| Phase 1 còn ràng buộc một LOT / HU | Migration 297 và 300 giữ `UQ_FVN_HandlingUnitContent_OneLot`; ghi rõ multi-LOT hoãn "cho tới khi mọi reader cũ được nâng cấp". |
+| Lược đồ đã chừa chỗ cho nhiều LOT | `FVN_HandlingUnitOperationLine` có `MaterialLotId` trên từng dòng, `UNIQUE(OperationId, LineRole, HandlingUnitId, MaterialLotId)`; `vw_FVN_HandlingUnitCurrent` có `LotCount`. |
+
+## Việc trong bản vá này (không đổi hành vi nghiệp vụ)
+- **Migration 306**: `vw_FVN_HandlingUnitReplacementLink` + `usp_FVN_HandlingUnit_ReplacementLookup @QrPayload, @SiteCode`.
+  Quét tem đã `RETIRED` thì tra ra tem mới đang hiệu lực (đi tối đa 10 bước chuỗi tách/ghép). Chỉ đọc.
+  Chỉ theo dõi chứng từ trong `FVN_HandlingUnitOperation`; chứng từ FG cũ (226, 233, 290, 304, 305) giữ QR gốc nên không có "tem thay thế".
+- **`Diagnostics/MultiLotHuReaderAudit.sql`** (chỉ đọc): liệt kê ràng buộc một LOT, cờ `LEGACY_HU_TRANSFORM_MODE`, trạng thái điều khiển Phase 1,
+  HU đã có nhiều dòng nội dung, và mọi module SQL đọc `FVN_HandlingUnitContent` / `vw_FVN_HandlingUnitCurrent`.
+- **Guard `check-hu-legacy-transform-calls.ps1`** + baseline + workflow: không cho thêm tham chiếu mới tới đường tách/ghép FG cũ.
+
+## Chưa làm (cần từng patch riêng, có thử trên bản sao DB)
+| # | Việc | Điều kiện / rủi ro |
+|---|---|---|
+| WP1 | **Đã làm ở bản vá này (WP1a):** migration 307 chặn HU nhiều LOT ở 6 thủ tục gán vô hướng và sửa phép cộng WIP nhân dòng; danh mục đầy đủ ở `docs/HU_MULTILOT_READER_CATALOGUE.md`. **Còn lại:** nhóm B (hiển thị / tem) và nhóm C (lõi Phase 1) thuộc WP2. | Chạy `Diagnostics/307_POSTCHECK_READONLY.sql` sau khi áp 307; chạy `HandlingUnitContent_ReaderWriterInventory_READONLY.sql` trên DB thật để so với danh mục. |
+| WP2 | Migration gỡ `UQ_FVN_HandlingUnitContent_OneLot`, thay bằng `UNIQUE(HandlingUnitId, MaterialLotId)`; sửa kiểm tra ở 299/300 để MERGE cân bằng **theo từng LOT** với HU đích nhiều LOT | Quyết định kỹ thuật cần duyệt: xuất / tiêu thụ nguyên HU nhiều LOT phải ghi sổ **từng LOT** (FIFO, từng dòng nội dung). |
+| WP3 | Thành phẩm: chuyển `FgCartonService` (tách) sang SPLIT nguyên thùng của `HandlingUnitOperationService` | Tem gốc `RETIRED`, mọi phần là HU mới. In tem xong mới ghi sổ. |
+| WP4 | Thành phẩm: `FormGhepLotThuCong` và kế hoạch ghép 304/305 đổi thành **DRAFT** chứng từ MERGE (giữ logic chọn thùng của `usp_FVN_FgCombine_Targets/_Pick`) | Ghép khác LOT phụ thuộc WP2. |
+| WP5 | Giao hàng: thùng thiếu → màn hình tách HU mới rồi giao nguyên (thay `FormTachLotGiaoHang`) | Hết đường giao một phần sau khi bật chế độ chặt. |
+| WP6 | Hiển thị "tem này đã thay bằng …" khi quét tem `RETIRED` (gọi `usp_FVN_HandlingUnit_ReplacementLookup`) | Cần thêm vào chỗ xử lý lỗi quét ở C#. |
+| WP7 | Bật `FVN_HandlingUnitPhase1Control` sau khi WP1–WP6 đạt; chuyển `LEGACY_HU_TRANSFORM_MODE` WARN → BLOCK | Chạy thử toàn bộ trên bản sao DB có dữ liệu thật. |
+| WP8 | Khi baseline = rỗng, nâng guard thành "0 tham chiếu"; xóa đường FG cũ | |
+
+Thứ tự đề xuất: 306 + audit (patch này) → WP1 → WP6 → WP2 → WP3 → WP4 → WP5 → WP7 → WP8.
+Mỗi WP phải có test SQL tích hợp: tách/ghép hai lần cùng idempotency key, quét lại tem cũ, hai người thao tác cùng lúc, giao khi HU đang bị giữ.
+
+## Cập nhật WP2 (migration 308 + `HandlingUnitOperationService`)
+- Đã làm: lõi HU nhiều LOT **sau cờ** `MULTILOT_HU_MODE` (mặc định BLOCK) và `DraftMerge` khác LOT / `DraftSplitByLot` ở C#. Post và trigger chứng từ (297) đã cân bằng theo từng LOT nên không sửa.
+- Chưa bật được ALLOW: `usp_FVN_HandlingUnit_SetMultiLotMode('ALLOW')` bị khóa cho tới khi Phase 1 ACTIVE **và** mọi reader trong `FVN_HandlingUnitMultiLotReader` là `MULTILOT_READY` / `NOT_USED` (kèm Evidence).
+- **WP2b (việc kế tiếp, cần định nghĩa thật trên DB):** nâng cấp 6 thủ tục nhóm A (xuất, tiêu thụ, WIP, NG return, thay thế, phiếu kho) ghi sổ **từng LOT theo FIFO**; rà nhóm B (tem / package / receipt) và nhóm C còn `REVIEW`. Mỗi reader xong: `usp_FVN_HandlingUnit_MultiLotReaderSet` với Evidence là kết quả test trên bản sao DB.
+
+## Cập nhật WP5 (migrations 312 + 314 và C#)
+- Đường in tem ghép tại phiếu giao: khi Phase 1 ACTIVE đi qua chứng từ HU chung (`PhieuPresenter.InGhepLotThroughHuOperations`); trước ACTIVE vẫn giữ đường cũ, vì vậy **không được kích hoạt Phase 1 trước khi WP5 được kiểm chứng trên DB thử nghiệm**. Kế hoạch kiểm tra thiếu thùng, dòng đã quét và chế độ multi-LOT được chạy trước khi tách bất kỳ thùng nào.
+- Giao HU nhiều LOT: `DeliveryScanRouter` nhận QR `FVN-HU:` như định danh FCC MES; `PhieuService` chỉ nhận cặp với tem CUSTOMER `Pairing=PO_PART` và yêu cầu nhập Scan Qty chính xác. SQL `usp_FVN_Delivery_ScanMultiLotHandlingUnit` bắt buộc `PO_PART` + PartNo/OrderNo, xác minh QR/Site/PartNo/tổng Qty và giữ chỗ từng LOT; trigger so số lượng giao với tổng nội dung HU. QR HU không được giả làm một LOT đơn.
+- `HandlingUnitOperationService.IsMultiLotEnabled` nhận cả `ALLOW` và `ALLOW_FG`; mọi giới hạn FG-only vẫn do guard SQL migration 313 thực thi. Không đổi trạng thái cờ trong code.
+- Migration 314 áp FIFO 240 bằng `MES.ufn_FVN_FgLotFifoKey` cho cả cursor chọn LOT/thùng trong `usp_FVN_Delivery_FgCombinePicks` và cursor giữ chỗ LOT của HU nhiều LOT; giữ nguyên số lượng từng LOT, backup nguyên bản + định nghĩa sau áp dụng của cả hai thủ tục và có rollback kiểm tra không ghi đè thay đổi về sau.
+- `FormTachLotGiaoHang` hỗ trợ tách HU nhiều LOT theo từng LOT: người vận hành nhập lượng lấy cho từng LOT; mỗi LOT có lượng giao tạo một HU giao riêng; nếu còn lượng dư thì tạo thêm một HU phần còn lại (có thể vẫn nhiều LOT); in/xác nhận tem trước khi POST; lỗi POST được tiếp tục từ chứng từ đang chờ trong cùng phiên form, không in hoặc lập lại chứng từ; nếu ứng dụng đóng trước khi POST lại thì cần đối soát DRAFT trên server.
+- Vị trí: read model từ migration 143 đã gom danh sách các `LocationNo` khác nhau thành chuỗi vị trí, không ép một HU nhiều LOT về một slot duy nhất. Các allocation vẫn lưu theo từng vị trí.
+- Ghép cặp: tem FCC cấu hình thông thường tiếp tục qua `DeliveryLabelPairComparer`. QR `FVN-HU:` là định danh MES nên đi nhánh riêng; tem CUSTOMER được kiểm theo `Delivery.Labels`, mã khách/dòng đơn và SQL kiểm QR/PartNo/Qty. Với HU còn nhiều LOT, Pairing=LOT bị từ chối vì không thể đại diện một LOT duy nhất; màn tách tạo HU giao riêng từng LOT để khách dùng Pairing=LOT.
+- Trạng thái WP5: **đã hoàn thiện phần code và migration 314; chưa xác nhận runtime**. Cần áp migration 314, build/test QC, rồi chạy SQL integration trên bản sao DB cho: idempotent retry, quét lại QR cũ, hai người scan đồng thời, hold/claim conflict, partial rollback, split multi-LOT in lỗi/POST lỗi và delivery theo HU có nhiều slot. Chỉ sau khi các test đạt mới đánh dấu WP5 hoàn tất.
+- Reader giao vẫn cần Evidence thực tế và trạng thái `MULTILOT_READY` trước khi bật `ALLOW_FG`; migration 313 không tự chuyển trạng thái reader.
+- Baseline guard HU: đã hiệu chỉnh số tham chiếu `FormGhepLotThuCong.cs` từ 13 lên 14 theo hiện trạng đã có từ trước; guard HU legacy-transform chạy PASS ở commit c2a7f189. Guard canonical stock vẫn là vấn đề toàn nhánh riêng (`FVN_SlotLot` +92), không phát sinh từ WP5.
+- Migration 317 chèn cổng FIFO 240 (THROW 61710, chỉ mã có `EnforceFifo=1`) vào `usp_FVN_Delivery_ScanMultiLotHandlingUnit`, vì HU nhiều LOT không đi qua `usp_FVN_Delivery_ScanAndAllocate` nên trước đó bỏ qua cổng này. Rollback gỡ đúng khối `/* 317 */`.
+- Migration 290 và 312 đổi `STUFF(... CHARINDEX('CREATE') ...)` thành tìm `CREATE...PROC` / `CREATE...TRIGGER` trong 400 ký tự đầu (hoặc chấp nhận dạng ALTER, không thì dừng): định nghĩa đọc từ `OBJECT_DEFINITION` có thể bắt đầu bằng ALTER, khi đó cách cũ trả NULL hoặc sửa nhầm một chữ CREATE nằm trong thân.

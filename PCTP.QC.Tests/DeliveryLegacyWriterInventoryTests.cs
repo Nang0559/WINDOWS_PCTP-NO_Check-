@@ -37,12 +37,12 @@ public sealed class DeliveryLegacyWriterInventoryTests
         Assert.Equal(new[] { "Usp_Qrcode_Update_Stock_SP", "Usp_Qrcode_Update_Stock2405" }
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(), updateStockProcedures);
 
-        Assert.Single(Regex.Matches(source, @"UPDATE\s+STOCKTP\b", RegexOptions.IgnoreCase));
+        Assert.Empty(Regex.Matches(source, @"UPDATE\s+STOCKTP\b", RegexOptions.IgnoreCase));
         Assert.Empty(Regex.Matches(source, @"INSERT\s+INTO\s+STOCKTP\b", RegexOptions.IgnoreCase));
         Assert.Empty(Regex.Matches(source, @"DELETE\s+FROM\s+STOCKTP\b", RegexOptions.IgnoreCase));
 
-        // One definition + exactly one caller (CapNhapKhoYMVN).
-        Assert.Equal(2, Regex.Matches(source, @"\bTruStockTpFifo\(").Count);
+        // TruStockTpFifo đã bị xoá: CapNhapKhoYMVN kiểm tồn trên MES ledger và ghi ISSUE theo slot qua BulkStockAdjustService.
+        Assert.Empty(Regex.Matches(source, @"\bTruStockTpFifo\b"));
     }
 
     [Fact]

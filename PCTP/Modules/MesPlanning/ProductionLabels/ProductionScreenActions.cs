@@ -45,6 +45,10 @@ namespace PCTP.Modules.MesPlanning
             List<ProductionPlanImportRow> rows = ProductionPlanExcelReader.Read(path, sheet, siteCode, lineCode);
             if (rows.Count == 0) throw new InvalidOperationException("Sheet \"" + sheet + "\" không có dòng kế hoạch nào.");
 
+            // Mã hàng phải thuộc chuyền đã chọn (IFS Production Line by Part): báo toàn bộ mã sai trước khi hỏi xác nhận.
+            ProductionLinePartCheck partCheck = service.CheckPartsForLine(siteCode, lineCode, rows.Select(r => r.ProductPartNo));
+            if (!partCheck.IsOk) throw new InvalidOperationException(partCheck.Describe(siteCode, lineCode));
+
             int plans = rows.Select(r => (r.PlanNo ?? string.Empty).Trim()).Distinct().Count();
             IList<string> legacy = ProductionPlanExcelReader.LegacyColumnsPresent(path, sheet);
             decimal total = rows.Sum(r => r.PlannedQty);
@@ -52,7 +56,7 @@ namespace PCTP.Modules.MesPlanning
                            rows.Max(r => r.PlanDate).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             string message = "Sheet \"" + sheet + "\": " + plans + " kế hoạch, " + rows.Count + " dòng, tổng SL " +
                 total.ToString("#,##0.###", CultureInfo.CurrentCulture) + ", ngày " + range + ".\r\n" +
-                "Site: " + siteCode + " | Chuyền: " + lineText + "." +
+                "Site: " + siteCode + " | Chuyền: " + lineText + ". Mọi mã hàng thuộc chuyền (IFS Production Line by Part)." +
                 (legacy.Count > 0 ? "\r\n(Cột " + string.Join(", ", legacy) + " trong file bị bỏ qua, dùng Site/Chuyền đã chọn.)" : string.Empty) + "\r\n\r\n" +
                 "Upload tạo kế hoạch ở trạng thái Mới upload. Toàn bộ file chạy trong một transaction, một dòng lỗi thì cả file bị hủy.\r\n\r\nTiếp tục upload?";
             if (XtraMessageBox.Show(owner, message, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -195,6 +199,10 @@ namespace PCTP.Modules.MesPlanning
             if (plan) service.TransitionPlan(id, from, toStatus, null, reason);
             else service.TransitionOrder(id, from, toStatus, null, reason);
 
+            if (plan)
+                XtraMessageBox.Show(owner, "Kế hoạch " + no + " đã chuyển sang trạng thái " + ProductionPlanStatus.Text(toStatus) + ".",
+                    caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+
             return what.Substring(0, 1).ToUpperInvariant() + what.Substring(1) + " " + no + " → " +
                 (plan ? ProductionPlanStatus.Text(toStatus) : ProductionOrderStatus.Text(toStatus)) + ".";
         }
@@ -216,7 +224,7 @@ namespace PCTP.Modules.MesPlanning
         }
     }
 
-    /// <summary>Bộ nút của hai màn hình layout mới (migration 066): Kế hoạch sản xuất và Lệnh sản xuất.</summary>
+    /// <summary>Bộ nút của hai màn hình layout mới (migration 066): Kế hoạch sản xuất (upload + workflow) và In tem thành phẩm (chỉ in tem).</summary>
     public static class ProductionScreenActions
     {
         public const string PlanScreenCode = "PRODUCTION_PLAN";
@@ -239,7 +247,8 @@ namespace PCTP.Modules.MesPlanning
             }
             else if (string.Equals(screenCode, OrderScreenCode, StringComparison.Ordinal))
             {
-                actions.AddRange(ProductionWorkflowActions.CreateOrderSteps());
+                // Chuyển trạng thái lệnh (Phát hành / Bắt đầu / Tạm dừng / Hoàn thành / Đóng / Hủy) chỉ thao tác ở
+                // Điều hành sản xuất MES; màn hình này chỉ in tem thùng / palet.
                 actions.AddRange(ProductionOrderLabelActions.Create());
             }
             return actions;

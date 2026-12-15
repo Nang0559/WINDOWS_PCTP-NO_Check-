@@ -715,7 +715,7 @@ namespace PCTP.Modules.GiaoHangKhach.Repositories
 
             // Note chỉ có ở một số DB/khách hàng: chỉ SELECT khi cột tồn tại.
             object coNote = _db.ExecuteScalar(
-                "SELECT CASE WHEN COL_LENGTH('dbo.LUUPHIEUGIAOHANG', 'Note') IS NOT NULL THEN 1 ELSE 0 END");
+                "SELECT CASE WHEN COL_LENGTH('dbo.FVN_LUUPHIEUGIAOHANG', 'Note') IS NOT NULL THEN 1 ELSE 0 END");
             string noteSelect =
                 Convert.ToInt32(coNote) == 1
                     ? "    ISNULL(Note,'') AS Note, "

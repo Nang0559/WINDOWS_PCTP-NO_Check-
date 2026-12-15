@@ -1,0 +1,169 @@
+/* Rollback 323: trả hai thủ tục rà soát về bản 191 (Open) và 187 (Submit). Dòng rà soát đã đưa về 0 vì NO_TRACK KHÔNG được khôi phục. */
+SET NOCOUNT ON; SET XACT_ABORT ON; SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='323') THROW 63255,N'Migration 323 chưa được ghi nhận.',1;
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Open
+  @SiteCode nvarchar(30),@ProductionPlanLineId bigint,@ActorCode nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
+ AS
+ BEGIN
+  SET NOCOUNT ON; SET XACT_ABORT ON;
+  IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'') IS NULL OR @ProductionPlanLineId<=0 OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
+   THROW 58720,'Plan line and actor are required.',1;
+  BEGIN TRY
+   BEGIN TRANSACTION;
+   DECLARE @DemandId bigint,@ReviewId bigint,@ReviewNo int;
+   SELECT @DemandId=ComponentDemandId FROM MES.FVN_ComponentDemandHeader WITH(UPDLOCK,HOLDLOCK)
+    WHERE SiteCode=@SiteCode AND ProductionPlanLineId=@ProductionPlanLineId AND Status<>'CANCELLED';
+   IF @DemandId IS NULL THROW 58721,'Plan line has no FIRM component demand.',1;
+   EXEC MES.usp_FVN_ComponentDemand_RefreshNet @ComponentDemandId=@DemandId;
+
+   SELECT TOP(1) @ReviewId=ComponentDemandReviewId
+   FROM MES.FVN_ComponentDemandReview WITH(UPDLOCK,HOLDLOCK)
+   WHERE ComponentDemandId=@DemandId AND Status IN('PENDING_REVIEW','REVIEWING')
+   ORDER BY ReviewNo DESC;
+   IF @ReviewId IS NULL
+   BEGIN
+    SELECT @ReviewNo=ISNULL(MAX(ReviewNo),0)+1 FROM MES.FVN_ComponentDemandReview WITH(UPDLOCK,HOLDLOCK)
+     WHERE ComponentDemandId=@DemandId;
+    INSERT MES.FVN_ComponentDemandReview(ComponentDemandId,ProductionPlanLineId,ReviewNo,Status,NeededAtUtc,Note,CreatedBy)
+    SELECT @DemandId,@ProductionPlanLineId,@ReviewNo,'PENDING_REVIEW',@NeededAtUtc,@Note,@ActorCode;
+    SET @ReviewId=SCOPE_IDENTITY();
+    INSERT MES.FVN_ComponentDemandReviewLine
+     (ComponentDemandReviewId,ComponentDemandLineId,ComponentPartNo,UomCode,RequiredQtyAtReview,
+      WipAvailableQtyAtReview,OutstandingQtyAtReview,ApprovedQty,UpdatedBy)
+    SELECT @ReviewId,l.ComponentDemandLineId,l.ComponentPartNo,l.UomCode,l.RequiredQty,
+      ISNULL(l.WipAvailableQty,0),
+      CASE WHEN l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0)>0
+        THEN l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END,
+      CASE WHEN l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0)>0
+        THEN l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END,@ActorCode
+    FROM MES.FVN_ComponentDemandLine l
+    OUTER APPLY(SELECT SUM(rl.RequestedQty-rl.IssuedQty) OpenQty
+      FROM MES.FVN_ComponentRequestLine rl JOIN MES.FVN_ComponentRequest r
+       ON r.ComponentRequestId=rl.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
+      WHERE rl.ComponentDemandLineId=l.ComponentDemandLineId) rq
+    WHERE l.ComponentDemandId=@DemandId AND l.SupplyMode='BUY'
+      AND l.NetRequiredQty-l.IssuedQty-ISNULL(rq.OpenQty,0)>0;
+    INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ActionCode,Reason,ActorCode)
+     VALUES(@ReviewId,'OPEN',N'Tạo phiên rà soát nhu cầu từ tồn WIP và request đang mở.',@ActorCode);
+   END
+   ELSE
+   BEGIN
+    /* Re-open refreshes the shortage snapshot after WIP / open requests changed,
+       while preserving the controller's prior approved quantity for re-check. */
+    UPDATE rl
+     SET RequiredQtyAtReview=dl.RequiredQty,
+         WipAvailableQtyAtReview=ISNULL(dl.WipAvailableQty,0),
+         OutstandingQtyAtReview=CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
+           THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END,
+         UpdatedAtUtc=SYSUTCDATETIME(),UpdatedBy=@ActorCode
+    FROM MES.FVN_ComponentDemandReviewLine rl
+    JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=rl.ComponentDemandLineId
+    OUTER APPLY(SELECT SUM(x.RequestedQty-x.IssuedQty) OpenQty
+      FROM MES.FVN_ComponentRequestLine x JOIN MES.FVN_ComponentRequest r
+       ON r.ComponentRequestId=x.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
+      WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
+    WHERE rl.ComponentDemandReviewId=@ReviewId;
+   END
+   UPDATE MES.FVN_ComponentDemandReview SET Status='REVIEWING',
+    NeededAtUtc=COALESCE(@NeededAtUtc,NeededAtUtc),Note=COALESCE(@Note,Note)
+   WHERE ComponentDemandReviewId=@ReviewId AND Status='PENDING_REVIEW';
+   IF NOT EXISTS(SELECT 1 FROM MES.FVN_ComponentDemandReviewLine WHERE ComponentDemandReviewId=@ReviewId)
+    THROW 58722,'Không có linh kiện BUY còn thiếu để gửi yêu cầu kho.',1;
+   COMMIT;
+   SELECT dh.SiteCode,h.ComponentDemandReviewId,h.ReviewNo,h.Status,h.NeededAtUtc,h.Note,
+    l.ComponentDemandReviewLineId,l.ComponentDemandLineId,l.ComponentPartNo,ip.Description ComponentDescription,
+    l.UomCode,l.RequiredQtyAtReview,l.WipAvailableQtyAtReview,l.OutstandingQtyAtReview,
+    l.ApprovedQty,l.SubmittedQty,l.AdjustmentReason,vp.VirtualParentPartNos
+   FROM MES.FVN_ComponentDemandReview h
+   JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=h.ComponentDemandId
+   JOIN MES.FVN_ComponentDemandReviewLine l ON l.ComponentDemandReviewId=h.ComponentDemandReviewId
+   LEFT JOIN IFS.FVN_InventoryPart ip ON ip.SiteCode=dh.SiteCode
+    AND ip.PartNo=l.ComponentPartNo
+   OUTER APPLY
+   (
+    SELECT STUFF((SELECT DISTINCT N', '+x.VirtualParentPartNo
+     FROM MES.FVN_ComponentDemandExpansion x
+     WHERE x.ComponentDemandId=h.ComponentDemandId AND x.ComponentPartNo=l.ComponentPartNo
+      AND x.VirtualParentPartNo IS NOT NULL
+      AND x.Disposition IN('BUY_LEAF','MAKE_TRACKED','NO_TRACK_LEAF')
+     FOR XML PATH(N''),TYPE).value(N'.',N'nvarchar(max)'),1,2,N'') VirtualParentPartNos
+   ) vp
+   WHERE h.ComponentDemandReviewId=@ReviewId
+   ORDER BY l.ComponentPartNo;
+  END TRY
+  BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
+ END
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentDemandReview_Submit
+  @SiteCode nvarchar(30),@ComponentDemandReviewId bigint,@SubmittedBy nvarchar(100),@NeededAtUtc datetime2(0)=NULL,@Note nvarchar(500)=NULL
+ AS
+ BEGIN
+  SET NOCOUNT ON; SET XACT_ABORT ON;
+  IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'') IS NULL OR @ComponentDemandReviewId<=0 OR NULLIF(LTRIM(RTRIM(@SubmittedBy)),N'') IS NULL
+   THROW 58740,'Review ID and submitter are required.',1;
+  BEGIN TRY
+   BEGIN TRANSACTION;
+   DECLARE @DemandId bigint,@PlanLineId bigint,@Site nvarchar(30),@RequestId bigint,@RequestNo nvarchar(40);
+   SELECT @DemandId=h.ComponentDemandId,@PlanLineId=h.ProductionPlanLineId
+   FROM MES.FVN_ComponentDemandReview h WITH(UPDLOCK,HOLDLOCK)
+   JOIN MES.FVN_ComponentDemandHeader dh ON dh.ComponentDemandId=h.ComponentDemandId
+   WHERE h.ComponentDemandReviewId=@ComponentDemandReviewId AND dh.SiteCode=@SiteCode AND h.Status IN('PENDING_REVIEW','REVIEWING');
+   IF @DemandId IS NULL THROW 58741,'Review not found or already submitted/cancelled.',1;
+   SELECT @Site=SiteCode FROM MES.FVN_ComponentDemandHeader WITH(UPDLOCK,HOLDLOCK) WHERE ComponentDemandId=@DemandId;
+   EXEC MES.usp_FVN_ComponentDemand_RefreshNet @ComponentDemandId=@DemandId;
+
+   DECLARE @Approved TABLE(ComponentDemandLineId bigint PRIMARY KEY,PartNo nvarchar(100),UomCode nvarchar(40),Qty decimal(19,6));
+   INSERT @Approved(ComponentDemandLineId,PartNo,UomCode,Qty)
+   SELECT rl.ComponentDemandLineId,dl.ComponentPartNo,dl.UomCode,rl.ApprovedQty
+   FROM MES.FVN_ComponentDemandReviewLine rl WITH(UPDLOCK,HOLDLOCK)
+   JOIN MES.FVN_ComponentDemandLine dl WITH(UPDLOCK,HOLDLOCK) ON dl.ComponentDemandLineId=rl.ComponentDemandLineId
+   OUTER APPLY(SELECT SUM(x.RequestedQty-x.IssuedQty) OpenQty
+    FROM MES.FVN_ComponentRequestLine x JOIN MES.FVN_ComponentRequest r
+     ON r.ComponentRequestId=x.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
+    WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
+   WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId AND rl.ApprovedQty>0
+    AND dl.SupplyMode='BUY'
+    AND rl.ApprovedQty<=CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
+      THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END;
+   IF EXISTS(
+    SELECT 1 FROM MES.FVN_ComponentDemandReviewLine rl
+    JOIN MES.FVN_ComponentDemandLine dl ON dl.ComponentDemandLineId=rl.ComponentDemandLineId
+    OUTER APPLY(SELECT SUM(x.RequestedQty-x.IssuedQty) OpenQty
+     FROM MES.FVN_ComponentRequestLine x JOIN MES.FVN_ComponentRequest r
+      ON r.ComponentRequestId=x.ComponentRequestId AND r.Status IN('REQUESTED','PARTIAL')
+     WHERE x.ComponentDemandLineId=dl.ComponentDemandLineId) rq
+    WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId AND rl.ApprovedQty>
+     CASE WHEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0)>0
+      THEN dl.NetRequiredQty-dl.IssuedQty-ISNULL(rq.OpenQty,0) ELSE 0 END)
+    THROW 58742,'Tồn WIP hoặc request đang mở đã thay đổi; số lượng duyệt vượt phần thiếu hiện tại. Hãy tải lại và rà soát.',1;
+   IF NOT EXISTS(SELECT 1 FROM @Approved) THROW 58743,'Không có số lượng nào được duyệt để gửi kho.',1;
+
+   INSERT MES.FVN_ComponentRequest(RequestNo,SiteCode,ComponentDemandId,ProductionPlanLineId,NeededAtUtc,Note,RequestedBy)
+   VALUES(N'TMP-'+CONVERT(nvarchar(36),NEWID()),@Site,@DemandId,@PlanLineId,
+    COALESCE(@NeededAtUtc,(SELECT NeededAtUtc FROM MES.FVN_ComponentDemandReview WHERE ComponentDemandReviewId=@ComponentDemandReviewId)),
+    COALESCE(@Note,(SELECT Note FROM MES.FVN_ComponentDemandReview WHERE ComponentDemandReviewId=@ComponentDemandReviewId)),@SubmittedBy);
+   SET @RequestId=SCOPE_IDENTITY();
+   SET @RequestNo=N'RQ'+CONVERT(nvarchar(8),SYSUTCDATETIME(),112)+N'-'+RIGHT(N'00000'+CONVERT(nvarchar(12),@RequestId),5);
+   UPDATE MES.FVN_ComponentRequest SET RequestNo=@RequestNo WHERE ComponentRequestId=@RequestId;
+   INSERT MES.FVN_ComponentRequestLine(ComponentRequestId,ComponentDemandLineId,ComponentPartNo,UomCode,RequestedQty)
+   SELECT @RequestId,ComponentDemandLineId,PartNo,UomCode,Qty FROM @Approved;
+
+   UPDATE rl SET SubmittedQty=ApprovedQty
+   FROM MES.FVN_ComponentDemandReviewLine rl
+   WHERE rl.ComponentDemandReviewId=@ComponentDemandReviewId;
+   UPDATE MES.FVN_ComponentDemandReview SET Status='SUBMITTED',ComponentRequestId=@RequestId,
+    SubmittedBy=@SubmittedBy,SubmittedAtUtc=SYSUTCDATETIME(),
+    NeededAtUtc=COALESCE(@NeededAtUtc,NeededAtUtc),Note=COALESCE(@Note,Note)
+   WHERE ComponentDemandReviewId=@ComponentDemandReviewId;
+   INSERT MES.FVN_ComponentDemandReviewAudit(ComponentDemandReviewId,ActionCode,Reason,ActorCode)
+   VALUES(@ComponentDemandReviewId,'SUBMIT',N'Điều hành sản xuất xác nhận và gửi ComponentRequest sang kho.',@SubmittedBy);
+   COMMIT;
+   SELECT @RequestId ComponentRequestId,@RequestNo RequestNo,
+    (SELECT COUNT(*) FROM @Approved) LineCount,(SELECT SUM(Qty) FROM @Approved) TotalQty;
+  END TRY
+  BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
+ END
+GO
+DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='323';
+GO

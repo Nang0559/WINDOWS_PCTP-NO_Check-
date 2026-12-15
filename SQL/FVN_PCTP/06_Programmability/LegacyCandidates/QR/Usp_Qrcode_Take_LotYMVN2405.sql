@@ -91,6 +91,14 @@ BEGIN
         -- (ví dụ YMVN_DOCQRCODE). Giữ nguyên logic cũ; KHÔNG ALTER schema lúc chạy.
         -- Muốn claim theo phiếu cho họ bảng này cần quyết định thiết kế riêng
         -- (xem WMS_CUSTOMER_TABLE_FAMILIES.md).
+        -- GUARD (FIFO/ trừ kho gấp đôi): bảng không có khóa dòng QR nên mọi QR của một mã đều bị gắn cho TỪNG dòng phiếu cùng mã
+        -- (mỗi dòng nhận toàn bộ LOT => trừ kho gấp đôi). Từ chối khi phiếu có >1 dòng cùng mã; muốn chạy phải thêm TGLUU/STTBAN/GIO
+        -- bằng PCTP_Ymvn_DocQr_ClaimColumns.sql để vào CLAIM MODE (cấp phát riêng từng dòng).
+        SET @sql = N'
+        IF EXISTS (SELECT 1 FROM ' + @tmpTbl + N' WHERE NULLIF(RTRIM(MAHANG), N'''') IS NOT NULL GROUP BY RTRIM(MAHANG) HAVING COUNT(*) > 1)
+            THROW 51216, N''Phiếu YMVN có nhiều dòng cùng mã hàng nhưng bảng QR chưa có khóa dòng (TGLUU/STTBAN/GIO): không thể cấp phát riêng từng dòng, dừng để tránh trừ kho gấp đôi. Chạy PCTP_Ymvn_DocQr_ClaimColumns.sql.'', 1;';
+        EXEC sp_executesql @sql;
+
         -- ── Bước 1: Tạo #LotTmp ─────────────────────────────────────────    
         IF OBJECT_ID('tempdb..#LotTmp') IS NOT NULL DROP TABLE #LotTmp;    
     
@@ -150,9 +158,15 @@ BEGIN
         EXEC sp_executesql @sql;    
     
         -- ── Bước 4: UPDATE DOCQRTABLE ────────────────────────────────────    
+        -- Ghi STTBAN/GIO (nếu bảng có cột) để bước nhả tem / kiểm FIFO nhận ra dòng phiếu sở hữu tem.
+        DECLARE @setBan nvarchar(400) = N'';
+        IF COL_LENGTH(@qrTbl, N'STTBAN') IS NOT NULL
+            SET @setBan += N', d.STTBAN = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN l.STT ELSE d.STTBAN END';
+        IF COL_LENGTH(@qrTbl, N'GIO') IS NOT NULL
+            SET @setBan += N', d.GIO = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN CONVERT(nvarchar(100), l.STT) ELSE d.GIO END';
         SET @sql = N'    
         UPDATE d    
-        SET d.KETQUA = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''DG'' ELSE d.KETQUA END    
+        SET d.KETQUA = CASE WHEN l.TONG_SLHVN >= l.SL_GIAO THEN N''DG'' ELSE d.KETQUA END' + @setBan + N'    
         FROM ' + @qrTbl + N' d    
         INNER JOIN #LotTmp l ON RTRIM(d.MAHANGFCC) = l.MAHANG';    
     

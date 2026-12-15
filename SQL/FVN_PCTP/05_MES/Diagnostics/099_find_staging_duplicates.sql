@@ -11,7 +11,8 @@ SELECT EntityName, SiteCode, PartNo, AlternativeNo, COUNT(*) AS DuplicateCount,
        MIN(SourceRowKey) AS SampleObjKey
 FROM IFS.FVN_SyncStageRow
 WHERE SyncBatchId = @SyncBatchId
-GROUP BY EntityName, SiteCode, PartNo, EngChgLevel, BomTypeDb, AlternativeNo, LineItemNo
+GROUP BY EntityName, SiteCode, PartNo, EngChgLevel, BomTypeDb, AlternativeNo, LineItemNo,
+         CASE WHEN EntityName = 'SALES_PART_CROSS_REF' THEN LTRIM(RTRIM(JSON_VALUE(PayloadJson, '$.CUSTOMER_PART_NO'))) END
 HAVING COUNT(*) > 1
 ORDER BY EntityName, SiteCode, PartNo;
 /* DistinctPayloads = 1 : the same row came twice from the IFS view (the application now keeps one for SALES_PART / SALES_PART_CROSS_REF).
@@ -25,5 +26,7 @@ WHERE s.SyncBatchId = @SyncBatchId
               WHERE d.SyncBatchId = s.SyncBatchId AND d.EntityName = s.EntityName AND d.SiteCode = s.SiteCode AND d.PartNo = s.PartNo
                 AND ISNULL(d.AlternativeNo, '') = ISNULL(s.AlternativeNo, '') AND ISNULL(d.EngChgLevel, '') = ISNULL(s.EngChgLevel, '')
                 AND ISNULL(d.BomTypeDb, '') = ISNULL(s.BomTypeDb, '') AND ISNULL(d.LineItemNo, -1) = ISNULL(s.LineItemNo, -1)
+                AND (s.EntityName <> 'SALES_PART_CROSS_REF'
+                     OR LTRIM(RTRIM(JSON_VALUE(d.PayloadJson, '$.CUSTOMER_PART_NO'))) = LTRIM(RTRIM(JSON_VALUE(s.PayloadJson, '$.CUSTOMER_PART_NO'))))
                 AND d.SyncStageRowId <> s.SyncStageRowId)
 ORDER BY s.EntityName, s.SiteCode, s.PartNo;

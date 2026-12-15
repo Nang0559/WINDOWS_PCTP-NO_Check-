@@ -27,6 +27,29 @@ namespace PCTP.Modules.GiaoHangKhach.Configuration
                 throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
         }
 
+        /// <summary>
+        /// Prevent old direct-SQL label screens from silently parsing a customer label
+        /// with their fixed delimiter/LOT character assumptions once a runtime label
+        /// profile is active. The MES session presenter is the supported path.
+        /// </summary>
+        public static void DemandLegacyLabelScannerDisabled(string siteCode, string customerNo, string legacyFormName)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode) || string.IsNullOrWhiteSpace(customerNo))
+                throw new InvalidOperationException("Thiếu Site/Customer để kiểm tra cấu hình tem trước khi mở màn hình legacy.");
+            CustomerConfig config;
+            try
+            {
+                config = new CustomerDeliveryProfileResolver().ResolveIdentity(siteCode, customerNo);
+            }
+            catch (KeyNotFoundException)
+            {
+                return; // Customer has no runtime profile; retain the explicitly legacy compatibility route.
+            }
+            if (config.Delivery != null && config.Delivery.Labels != null && config.Delivery.Labels.HasFormats)
+                throw new InvalidOperationException("Màn hình " + legacyFormName
+                    + " dùng parser QR legacy và đã bị khóa cho khách có Delivery.Labels. Hãy mở quy trình Giao hàng MES Session để parse theo Customer Delivery Profile.");
+        }
+
         public CustomerConfig ResolveIdentity(string siteCode, string customerNo)
         {
             string site = Require(siteCode, nameof(siteCode));

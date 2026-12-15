@@ -11,5 +11,9 @@ namespace PCTP.Modules.BaoCao.Application.Contracts.Queries
         public string LotNo { get; set; }
         public decimal Quantity { get; set; }
         public string ParseError { get; set; }
+        /// <summary>MES.FVN_MaterialLot đã resolve lúc lưu phiếu (dbo.FVN_LUUPHIEUGIAOHANG_Lot); null = chưa resolve / mơ hồ.</summary>
+        public long? MaterialLotId { get; set; }
+        public string ResolveStatus { get; set; }
+        public string SiteCode { get; set; }
     }
 }

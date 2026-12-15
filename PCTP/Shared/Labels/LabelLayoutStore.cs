@@ -38,6 +38,13 @@ namespace PCTP.Shared.Labels
             return path == null ? (DateTime?)null : File.GetLastWriteTime(path);
         }
 
+        /// <summary>Stable audit version for the layout used by a print request.</summary>
+        public static string GetVersion(string code)
+        {
+            string path = FindCustom(code);
+            return path == null ? "BUILTIN-1" : "CUSTOM-" + File.GetLastWriteTimeUtc(path).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         public static void Save(string code, XtraReport report)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));

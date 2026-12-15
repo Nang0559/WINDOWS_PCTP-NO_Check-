@@ -1,4 +1,3 @@
-using PCTP.Modules.KhoCore.Models;
 using System;
 
 namespace PCTP.Shared.Models
@@ -39,9 +38,8 @@ namespace PCTP.Shared.Models
 
         public static bool IsBulkWarehouse(string warehouseName) => AreaOfWarehouse(warehouseName) != null;
 
-        public static bool IsBulkSlot(Slot slot) =>
-            slot != null &&
-            IsBulkWarehouse(slot.whname) &&
-            string.Equals(slot.RackName, RackName, StringComparison.OrdinalIgnoreCase);
+        public static bool IsBulkSlot(string warehouseName, string rackName) =>
+            IsBulkWarehouse(warehouseName) &&
+            string.Equals(rackName, RackName, StringComparison.OrdinalIgnoreCase);
     }
 }

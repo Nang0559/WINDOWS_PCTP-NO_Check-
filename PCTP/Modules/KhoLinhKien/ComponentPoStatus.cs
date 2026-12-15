@@ -32,6 +32,7 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListOrders();
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
+        DataTable ListLotReceipts(long purchaseOrderId);
         string GetSiteCode(long purchaseOrderId);
         int ImportOrders(IReadOnlyList<ComponentPoImportRow> rows, string actor, string sourceFile, Guid correlationId);
         /// <summary>Các PartNo chưa có trong danh mục IFS của Site (thủ tục upload chỉ báo lỗi chung, không nêu mã nào).</summary>
@@ -46,6 +47,7 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListOrders();
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
+        DataTable ListLotReceipts(long purchaseOrderId);
         /// <summary>Các trạng thái đích thủ công hợp lệ từ trạng thái hiện tại theo bảng workflow chuẩn.</summary>
         IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus);
         /// <summary>Upload các dòng PO; mọi PO trong lô nằm trong một transaction. Trả về số PO.</summary>
@@ -118,7 +120,7 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
 
         private const string LineSql = @"
 SELECT l.PurchaseOrderLineId, l.[LineNo], l.PartNo, l.PartDescription, l.UnitCode, l.NeedByDate,
-       l.OrderQty, l.ReceivedQty, l.OrderQty - l.ReceivedQty AS RemainingQty,
+       l.OrderQty, l.ReceivedQty, l.ShortClosedQty, l.OrderQty - l.ReceivedQty - l.ShortClosedQty AS RemainingQty,
        ISNULL(c.LotCount, 0) AS LotCount
 FROM MES.FVN_ComponentPurchaseOrderLine l
 OUTER APPLY (SELECT COUNT(*) AS LotCount FROM MES.FVN_ComponentLot x
@@ -131,6 +133,34 @@ SELECT e.OccurredAtUtc, e.ActionName, e.FromStatus, e.ToStatus, e.ActorCode, e.R
 FROM MES.FVN_ComponentPoWorkflowEvent e
 WHERE e.PurchaseOrderId = @PurchaseOrderId
 ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
+
+        private const string LotReceiptSql = @"
+SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
+       l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode,
+       c.IssuedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
+       r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
+       h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
+       life.LifecycleState,COALESCE(lp.PrintStatus,CASE WHEN lh.LabelHistoryId IS NOT NULL THEN 'LEGACY_PRINTED' END) AS PrintStatus,lp.PrintedAtUtc
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
+LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
+LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
+OUTER APPLY
+(
+    SELECT TOP (1) s.PackQty
+    FROM MES.FVN_ComponentPackSpec s
+    WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo AND s.IsActive=1
+      AND s.SupplierCode IN (po.SupplierCode,N'')
+    ORDER BY CASE WHEN s.SupplierCode=po.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
+) ps
+OUTER APPLY (SELECT TOP (1) x.LabelHistoryId FROM MES.FVN_ComponentLotLabelHistory x
+             WHERE x.ComponentLotId=c.ComponentLotId AND x.ActionCode='INITIAL_PRINT') lh
+WHERE l.PurchaseOrderId=@PurchaseOrderId
+ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
 
         private readonly string _connectionString;
 
@@ -152,6 +182,11 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
         public DataTable ListEvents(long purchaseOrderId)
         {
             return Fill(EventSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
+        }
+
+        public DataTable ListLotReceipts(long purchaseOrderId)
+        {
+            return Fill(LotReceiptSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
         }
 
         public string GetSiteCode(long purchaseOrderId)
@@ -188,29 +223,32 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
                         lines.Columns.Add("OrderQty", typeof(decimal));
                         lines.Columns.Add("UnitCode", typeof(string));
                         lines.Columns.Add("NeedByDate", typeof(DateTime));
+                        lines.Columns.Add("OrderDate", typeof(DateTime));
                         foreach (var r in group.OrderBy(x => x.LineNo))
                             lines.Rows.Add(r.LineNo, r.PartNo,
                                 string.IsNullOrWhiteSpace(r.PartDescription) ? (object)DBNull.Value : r.PartDescription,
                                 r.OrderQty,
                                 string.IsNullOrWhiteSpace(r.UnitCode) ? (object)DBNull.Value : r.UnitCode,
-                                r.NeedByDate.HasValue ? (object)r.NeedByDate.Value.Date : DBNull.Value);
+                                r.NeedByDate.HasValue ? (object)r.NeedByDate.Value.Date : DBNull.Value,
+                                (object)r.OrderDate.Date);
+                        DateTime headerOrderDate = group.Min(x => x.OrderDate).Date;   // header = ngày đặt sớm nhất của PO
 
                         string remarks = group.Select(x => x.Remarks).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
                         string note = string.IsNullOrWhiteSpace(sourceFile) ? null : "Upload: " + sourceFile;
                         remarks = string.Join(" | ", new[] { remarks, note }.Where(x => !string.IsNullOrWhiteSpace(x)));
                         if (remarks.Length > 500) remarks = remarks.Substring(0, 500);
 
-                        using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_Import", cn, tx))
+                        using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_ImportV2", cn, tx))
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
                             cmd.CommandTimeout = 120;
                             cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = first.SiteCode;
                             cmd.Parameters.Add("@PurchaseOrderNo", SqlDbType.NVarChar, 60).Value = first.PurchaseOrderNo;
                             cmd.Parameters.Add("@SupplierCode", SqlDbType.NVarChar, 60).Value = first.SupplierCode;
-                            cmd.Parameters.Add("@OrderDate", SqlDbType.Date).Value = first.OrderDate.Date;
+                            cmd.Parameters.Add("@OrderDate", SqlDbType.Date).Value = headerOrderDate;
                             cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 100).Value = actor;
                             var tvp = cmd.Parameters.Add("@Lines", SqlDbType.Structured);
-                            tvp.TypeName = "MES.FVN_ComponentPoImportLine";
+                            tvp.TypeName = "MES.FVN_ComponentPoImportLineV2";
                             tvp.Value = lines;
                             cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value =
                                 remarks.Length == 0 ? (object)DBNull.Value : remarks;
@@ -356,6 +394,12 @@ ORDER BY l.PartNo;";
             return _repository.ListEvents(purchaseOrderId);
         }
 
+        public DataTable ListLotReceipts(long purchaseOrderId)
+        {
+            DemandOrderScope(purchaseOrderId, "VIEW");
+            return _repository.ListLotReceipts(purchaseOrderId);
+        }
+
         public IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus)
         {
             return _transitions.GetAvailableTransitions(ComponentPoStatus.ProcessCode, fromStatus)
@@ -392,11 +436,26 @@ ORDER BY l.PartNo;";
             {
                 if (po.Select(r => r.SupplierCode).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
                     throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " có nhiều SupplierCode khác nhau.");
-                if (po.Select(r => r.OrderDate.Date).Distinct().Count() > 1)
-                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " có nhiều OrderDate khác nhau.");
-                var dup = po.GroupBy(r => r.LineNo).FirstOrDefault(g => g.Count() > 1);
-                if (dup != null)
-                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + " trùng LineNo " + dup.Key + ".");
+                // Một PO có thể có nhiều ngày đặt (OrderDate theo từng dòng, migration 211); ngày của header = ngày sớm nhất.
+                var poRows = po.ToList();
+                bool renumbered;
+                int[] lineNos;
+                try
+                {
+                    lineNos = ComponentPoLineNormalizer.Normalize(
+                        poRows.Select(r => new KeyValuePair<int, DateTime>(r.LineNo, r.OrderDate)).ToList(), out renumbered);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new ArgumentException("PO " + po.Key.PurchaseOrderNo + ": " + ex.Message);
+                }
+                if (renumbered)
+                {
+                    for (int i = 0; i < poRows.Count; i++) poRows[i].LineNo = lineNos[i];
+                    const string note = "LineNo đánh lại theo ngày đặt (file lặp LineNo theo từng ngày)";
+                    ComponentPoImportRow head = poRows[0];
+                    head.Remarks = string.IsNullOrWhiteSpace(head.Remarks) ? note : head.Remarks.Trim() + " | " + note;
+                }
             }
 
             return _repository.ImportOrders(rows, actor, sourceFile, Guid.NewGuid());
@@ -426,7 +485,7 @@ ORDER BY l.PartNo;";
             if (ComponentPoStatus.NeedsReason(fromStatus, toStatus) && string.IsNullOrWhiteSpace(reason))
                 throw new ArgumentException("Bắt buộc nhập lý do.");
 
-            // Phát hành sinh một tem cho mỗi gói: thiếu quy cách đóng gói thì phát hành sẽ dừng. Báo ngay ở bước Kiểm tra.
+            // Phát hành chỉ tạo LOT nội bộ/QR nhận hàng. Mã thùng HU và tem vật lý chỉ được tạo sau khi xác nhận receipt.
             if (toStatus == ComponentPoStatus.Validated)
             {
                 IReadOnlyList<string> noSpec = _repository.FindPartsWithoutPackSpec(purchaseOrderId);
