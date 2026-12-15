@@ -234,10 +234,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             {
                 AuthorizationGuard.DemandScope(ComponentPoStatus.Function,"SITE",_site,_site);
                 DataSet lifecycle = _po.ListHuLifecycle(_id);
-                if (lifecycle == null || lifecycle.Tables.Count != 2 || lifecycle.Tables[0].Rows.Count == 0)
+                if (lifecycle == null || lifecycle.Tables.Count != 3 || lifecycle.Tables[0].Rows.Count == 0)
                 {
                     XtraMessageBox.Show(this,
-                        "PO chưa có HU được cấp hoặc read model vòng đời chưa có dữ liệu. Kiểm tra migration 327 và trạng thái phát hành PO.",
+                        "PO chưa có HU được cấp hoặc read model vòng đời chưa có dữ liệu. Kiểm tra migrations 327 và 331 cùng trạng thái phát hành PO.",
                         "Vòng đời tem HU",MessageBoxButtons.OK,MessageBoxIcon.Information);
                     return;
                 }
