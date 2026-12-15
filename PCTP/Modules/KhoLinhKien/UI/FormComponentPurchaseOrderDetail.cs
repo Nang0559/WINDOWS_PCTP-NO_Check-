@@ -268,6 +268,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 else if(closed>0 && remaining<=0) status="ĐÓNG THIẾU";
                 else if(scheduled>0m && scheduledReceived>scheduled) status="GIAO DƯ LỊCH";
                 else if(remaining<=0) status="ĐÃ ĐỦ";
+                else if(delay>0 && scheduled>scheduledReceived && scheduled>0m) status="GIAO THIẾU / QUÁ HẠN";
                 else if(delay>0) status="QUÁ HẠN";
                 else if(scheduled>0m && scheduledReceived>=scheduled) status="ĐỦ LỊCH / CÒN PO";
                 else if(received>0) status="ĐANG NHẬN";
