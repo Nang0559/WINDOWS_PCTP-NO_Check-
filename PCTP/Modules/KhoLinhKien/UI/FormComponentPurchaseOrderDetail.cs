@@ -66,7 +66,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("2. Kế hoạch nhận hàng", _planGrid);
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
             AddPage("4. Chia thùng và tạo mã thùng", BuildActionPage(_packGrid, "XEM TEM / IN / IN LẠI TEM HU ĐÃ NHẬN", PrintSelectedHu));
-            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", PrintSelectedHu), false);
+            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", PrintSelectedHu));
             AddPage("6. Tách / ghép thùng", BuildActionPage(_splitGrid, "TÁCH THÙNG ĐANG CHỌN", SplitSelectedHu));
             AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ XÁC NHẬN NHẬP KHO / QUÉT QR", OpenReceipt));
             AddPage("8. Lịch sử PO", _historyGrid);
