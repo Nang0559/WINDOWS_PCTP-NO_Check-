@@ -142,6 +142,7 @@ SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        life.LifecycleState,lp.PrintStatus,lp.PrintedAtUtc
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
 LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
 LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
 LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
@@ -152,7 +153,7 @@ OUTER APPLY
     SELECT TOP (1) s.PackQty
     FROM MES.FVN_ComponentPackSpec s
     WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo AND s.IsActive=1
-      AND s.SupplierCode IN (h.SupplierCode,N'')
+      AND s.SupplierCode IN (po.SupplierCode,N'')
     ORDER BY CASE WHEN s.SupplierCode=h.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
 ) ps
 WHERE l.PurchaseOrderId=@PurchaseOrderId
