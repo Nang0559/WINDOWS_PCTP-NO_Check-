@@ -79,8 +79,8 @@ BEGIN
     IF @SiteCode=N'' OR @PalletQr IS NULL THROW 59404,N'SiteCode và QR Pallet là bắt buộc.',1;
 
     SELECT target.SlotId,w.Name AS WarehouseName,r.RackName,target.SlotNumber,sm.LocationNo,
-           CAST(CASE WHEN r.RackName=N'RACK_A0' THEN 1 ELSE 0 END AS bit) AS IsA0,
-           CASE WHEN r.RackName=N'RACK_A0' THEN N'A0 (mặc định)'
+           CAST(CASE WHEN r.RackName=N'RACK_A0' AND target.SlotNumber=1 THEN 1 ELSE 0 END AS bit) AS IsA0,
+           CASE WHEN r.RackName=N'RACK_A0' AND target.SlotNumber=1 THEN N'A0 (mặc định)'
                 ELSE w.Name+N' / '+r.RackName+N' / Slot '+CONVERT(nvarchar(20),target.SlotNumber) END AS SlotDisplay
     FROM MES.FVN_ProductionOutputPallet p
     JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
@@ -98,7 +98,7 @@ BEGIN
     WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
       AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL
       AND sourceWh.IsActive=1 AND sourceWh.AreaCode='FG'
-    ORDER BY CASE WHEN r.RackName=N'RACK_A0' THEN 0 ELSE 1 END,r.RackName,target.SlotNumber;
+    ORDER BY CASE WHEN r.RackName=N'RACK_A0' AND target.SlotNumber=1 THEN 0 ELSE 1 END,r.RackName,target.SlotNumber;
 END;
 GO
 ALTER PROCEDURE MES.usp_FVN_ProductionOutput_ReceiptClaim
