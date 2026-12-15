@@ -25,7 +25,7 @@ namespace PCTP.Modules.NhapKho
     {
     
         private readonly IWarehouseDashboardService _dashboardService;
-        private TableLayoutPanel _pnlTimeline;        private TableLayoutPanel _pnlTimeline; // Dùng TableLayoutPanel thay FlowLayoutPanel để tự co giãn
+        private TableLayoutPanel _pnlTimeline; // Dùng TableLayoutPanel thay FlowLayoutPanel để tự co giãn
         private TimelineStepButton[] _steps;
         private int _activeStep = 1; // Chỉ còn 3 mốc: 1 (Chờ nhập), 2 (Đã nhập), 3 (Lệch)
         private GridControl _grid;
@@ -328,17 +328,5 @@ namespace PCTP.Modules.NhapKho
             }
         }
 
-    });
-
-            using (scanForm)
-                scanForm.ShowDialog(this);
-
-            // Quét xong: nạp lại từ DB để dòng đã nhập đủ biến mất khỏi danh sách chờ.
-            RunWithWait("Đang cập nhật tiến trình nhập kho...", () =>
-            {
-                RefreshBadges();
-                RefreshDataByActiveStep(true);
-            });
-        }
     }
 }
