@@ -35,6 +35,9 @@ public sealed class ComponentReceiptPackQuantityTests
         Assert.DoesNotContain("IdempotencyKey = boxKey", form, StringComparison.Ordinal);
         Assert.Contains("result.ReceivedQty != _pendingBatchTotalQty", form, StringComparison.Ordinal);
         Assert.Contains("_qty.Enabled = string.IsNullOrWhiteSpace(_pendingPayload)", form, StringComparison.Ordinal);
+        Assert.Contains("_deliverySchedule", form, StringComparison.Ordinal);
+        Assert.Contains("DeliveryScheduleId = _pendingDeliveryScheduleId", form, StringComparison.Ordinal);
+        Assert.Contains("Mỗi QR HU là một thùng đã cấp cho nhà cung cấp", form, StringComparison.Ordinal);
     }
 
     [Fact]
