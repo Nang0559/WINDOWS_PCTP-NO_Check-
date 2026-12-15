@@ -735,7 +735,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                             labelCompleted = false;
                             labelMessage = " Đã nhận thùng HU " + result.ReceivedHandlingUnitQr
                                 + " nhưng tem chưa in xong: " + printEx.Message
-                                + ". Quét lại cùng QR nguồn hoặc dùng nút In lại tem HU.";
+                                + ". Quét lại cùng QR nguồn để tiếp tục batch.";
                             break;
                         }
                     }
