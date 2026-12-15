@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Configuration;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -28,11 +29,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly DateTime _orderDate;
         private readonly int _status;
         private readonly XtraTabControl _tabs = new XtraTabControl();
-        private readonly GridControl _linesGrid = new GridControl(), _planGrid = new GridControl(), _receiptGrid = new GridControl(),
+        private readonly GridControl _linesGrid = new GridControl(), _planGrid = new GridControl(), _scheduleGrid = new GridControl(), _receiptGrid = new GridControl(),
             _huGrid = new GridControl(), _packGrid = new GridControl(), _splitGrid = new GridControl(), _stockGrid = new GridControl(), _historyGrid = new GridControl();
-        private readonly GridView _linesView, _planView, _receiptView, _huView, _packView, _splitView, _stockView, _historyView;
+        private readonly GridView _linesView, _planView, _scheduleView, _receiptView, _huView, _packView, _splitView, _stockView, _historyView;
         private readonly LabelControl _summary = new LabelControl();
-        private DataTable _lines, _lots, _events;
+        private DataTable _lines, _lots, _events, _schedules;
+        private readonly ComponentPoDeliveryScheduleRepository _scheduleRepository = new ComponentPoDeliveryScheduleRepository();
 
         public FormComponentPurchaseOrderDetail(IComponentPurchaseOrderService po, long purchaseOrderId,
             string site, string poNo, string supplierCode, string supplierName, DateTime orderDate,
@@ -43,7 +45,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _id = purchaseOrderId; _site = site ?? ""; _poNo = poNo ?? "";
             _supplierCode = supplierCode ?? ""; _supplierName = supplierName ?? "";
             _orderDate = orderDate; _status = status; _createdBy = createdBy ?? "";
-            _linesView = new GridView(_linesGrid); _planView = new GridView(_planGrid); _receiptView = new GridView(_receiptGrid);
+            _linesView = new GridView(_linesGrid); _planView = new GridView(_planGrid); _scheduleView = new GridView(_scheduleGrid); _receiptView = new GridView(_receiptGrid);
             _huView = new GridView(_huGrid); _packView = new GridView(_packGrid); _splitView = new GridView(_splitGrid); _stockView = new GridView(_stockGrid); _historyView = new GridView(_historyGrid);
             Text = "HỒ SƠ PO LINH KIỆN - " + _poNo;
             StartPosition = FormStartPosition.CenterParent;
@@ -70,7 +72,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             header.Controls.Add(info); root.Controls.Add(header,0,0);
 
             AddPage("1. Thông tin PO", _linesGrid);
-            AddPage("2. Kế hoạch nhận hàng", _planGrid);
+            AddPage("2. Kế hoạch nhận hàng", BuildPlanPage());
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "QUÉT QR HU NHẬN HÀNG", OpenReceipt));
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)));
@@ -85,12 +87,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _summary.Text = "Dữ liệu được tải từ PO và lịch sử nhận hàng thực tế. Thao tác ghi nhận luôn được kiểm tra quyền ở dịch vụ.";
             root.Controls.Add(_summary,0,2);
             Controls.Add(root);
-            Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_receiptGrid,_receiptView);
+            Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_scheduleGrid,_scheduleView); Configure(_receiptGrid,_receiptView);
             Configure(_huGrid,_huView); Configure(_packGrid,_packView); Configure(_splitGrid,_splitView); Configure(_stockGrid,_stockView); Configure(_historyGrid,_historyView);
             _huView.OptionsView.ShowAutoFilterRow = true;
             _splitView.OptionsSelection.MultiSelect = true;
             _splitView.OptionsSelection.MultiSelectMode = GridMultiSelectMode.RowSelect;
             _splitView.OptionsSelection.EnableAppearanceFocusedCell = false;
+            _planView.FocusedRowChanged += (s,e) => LoadSchedulesForSelectedLine();
             _huView.DoubleClick += (s,e) => PrintSelectedHu(_huView);
         }
 
@@ -105,6 +108,26 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var page = new XtraTabPage { Text = caption };
             page.Controls.Add(content);
             if(add) _tabs.TabPages.Add(page);
+        }
+
+        private Control BuildPlanPage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3, Padding=new Padding(4) };
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,48));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,52));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(2) };
+            var add = new SimpleButton { Text="THÊM ĐỢT GIAO", Width=150, Height=30 };
+            add.Click += (s,e) => { try { EditDeliverySchedule(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Kế hoạch nhận",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var edit = new SimpleButton { Text="SỬA ĐỢT GIAO", Width=140, Height=30 };
+            edit.Click += (s,e) => { try { EditFocusedDeliverySchedule(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Kế hoạch nhận",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var cancel = new SimpleButton { Text="HỦY ĐỢT GIAO", Width=140, Height=30 };
+            cancel.Click += (s,e) => { try { CancelFocusedDeliverySchedule(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Kế hoạch nhận",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var refresh = new SimpleButton { Text="TẢI LẠI LỊCH", Width=120, Height=30 };
+            refresh.Click += (s,e) => Reload();
+            bar.Controls.Add(add); bar.Controls.Add(edit); bar.Controls.Add(cancel); bar.Controls.Add(refresh);
+            panel.Controls.Add(_planGrid,0,0); panel.Controls.Add(bar,0,1); panel.Controls.Add(_scheduleGrid,0,2);
+            return panel;
         }
 
         private Control BuildPackPage()
