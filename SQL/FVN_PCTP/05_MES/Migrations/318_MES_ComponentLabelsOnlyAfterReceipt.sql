@@ -77,8 +77,8 @@ BEGIN
         FROM MES.FVN_HandlingUnitLifecycle l
         WHERE l.HandlingUnitId=@HuId;
 
-        IF @Lifecycle='AWAITING_RECEIPT'
-            THROW 61815,N'Thùng nguồn còn chờ nhận hàng; không được in tem thùng giao dịch. Hãy in tem của HU thực nhận.',1;
+        IF @Lifecycle IS NULL OR @Lifecycle='AWAITING_RECEIPT'
+            THROW 61815,N'Không có bằng chứng vòng đời HU đã vào kho; không được in tem thùng trước khi xác nhận nhận hàng thực tế.',1;
     END;
 
     SELECT @HuId AS HandlingUnitId,@HuSite AS SiteCode,@QrPayload AS QrPayload;
