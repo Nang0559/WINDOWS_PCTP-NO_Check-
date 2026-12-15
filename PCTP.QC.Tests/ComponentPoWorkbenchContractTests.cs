@@ -207,6 +207,18 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void TerminalHuCannotBeReprintedOrReceiveANewQrLabel()
+    {
+        string migration = Read("330_MES_HuTerminalLabelPrintGuard.sql");
+        Assert.Contains("tr_FVN_HULabelPrint_TerminalGuard", migration, StringComparison.Ordinal);
+        Assert.Contains("AFTER INSERT", migration, StringComparison.Ordinal);
+        Assert.Contains("p.LabelSubjectType='HU'", migration, StringComparison.Ordinal);
+        Assert.Contains("l.LifecycleState IN('VOID','RETIRED','CONSUMED','SHIPPED')", migration, StringComparison.Ordinal);
+        Assert.Contains("không được in hoặc in lại QR cũ", migration, StringComparison.Ordinal);
+        Assert.DoesNotContain("'HOLD'", migration, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CancelledOrEarlyClosedPoVoidsOnlyUnreceivedSupplierHuAndBlocksNewReceipts()
     {
         string migration = Read("329_MES_ComponentPoTerminalHuLifecycle.sql");
