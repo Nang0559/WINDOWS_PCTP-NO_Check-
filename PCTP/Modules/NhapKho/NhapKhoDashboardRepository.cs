@@ -289,6 +289,7 @@ SlotBalance AS
     JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode=s.SiteCode AND ar.SlotId=s.SlotId
       AND ar.IsActive=1 AND ar.AreaCode='FG'
     WHERE sl.SiteCode=@site AND sl.PhieuStatus=0 AND w.AreaCode='FG'
+      AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1
       AND sm.LocationNo IS NOT NULL
     GROUP BY sm.LocationNo,sl.SlotId,sl.ItemCode,
              CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END
