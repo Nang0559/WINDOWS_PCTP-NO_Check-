@@ -212,7 +212,7 @@ BEGIN
   THROW 59439,N'Không tìm thấy join Slot/Location của truy vấn HU.',1;
  SET @CartonsDef=REPLACE(@CartonsDef,
    N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId',
-   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1 JOIN dbo.FVN_Slot destSlot ON destSlot.SiteCode=v.SiteCode AND destSlot.SlotId=v.DestinationSlotId AND destSlot.IsActive=1 JOIN dbo.FVN_Rack destRack ON destRack.SiteCode=destSlot.SiteCode AND destRack.RackId=destSlot.RackId AND destRack.IsActive=1 JOIN dbo.FVN_Warehouse destWh ON destWh.SiteCode=destRack.SiteCode AND destWh.WarehouseId=destRack.WarehouseId AND destWh.IsActive=1 AND destWh.AreaCode=''FG''');
+   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1 JOIN dbo.FVN_Slot destSlot ON destSlot.SiteCode=v.SiteCode AND destSlot.SlotId=v.DestinationSlotId AND destSlot.IsActive=1 JOIN dbo.FVN_Rack destRack ON destRack.SiteCode=destSlot.SiteCode AND destRack.RackId=destSlot.RackId AND destRack.IsActive=1 JOIN dbo.FVN_Warehouse destWh ON destWh.SiteCode=destRack.SiteCode AND destWh.WarehouseId=destRack.WarehouseId AND destWh.IsActive=1 AND destWh.AreaCode=''FG'' AND destWh.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP''));
  IF CHARINDEX(N'destWh.Name AS WarehouseName',@CartonsDef)=0
   THROW 59440,N'Không thể thêm WarehouseName vào danh sách HU.',1;
  EXEC sys.sp_executesql @CartonsDef;
@@ -267,7 +267,7 @@ BEGIN
  JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId AND d.Status=''RECORDED''
  JOIN dbo.FVN_Slot ds ON ds.SiteCode=v.SiteCode AND ds.SlotId=v.DestinationSlotId AND ds.IsActive=1
  JOIN dbo.FVN_Rack dr ON dr.SiteCode=ds.SiteCode AND dr.RackId=ds.RackId AND dr.IsActive=1
- JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode=''FG''
+ JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode=''FG'' AND dw.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'')
  WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
    AND v.PackageStatus IN(''READY_TO_PRINT'',''PRINTED'') AND v.HandedOverAtUtc IS NOT NULL;
  IF ISNULL(@WarehouseCount,0)<>1 OR @WarehouseId IS NULL
@@ -291,7 +291,7 @@ BEGIN
         w.Name AS WarehouseName
  FROM dbo.FVN_Slot s
  JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
- JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode=''FG''
+ JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode=''FG'' AND w.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'')
  JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1 AND a.AreaCode=''FG''
  JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1
  JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
@@ -349,7 +349,7 @@ BEGIN
  /* Selected Slot must be active and in the exact FG warehouse assigned at handover. */
  SET @ClaimDef=REPLACE(@ClaimDef,
    N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1;',
-   N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot chosen JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1 JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG'' JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1 JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1 WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1 AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG'' AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG'' AND chosenWh.WarehouseId=assignedWh.WarehouseId) THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;');
+   N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot chosen JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1 JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG'' JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1 JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1 WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1 AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG'' AND chosenWh.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'') AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG'' AND assignedWh.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'') AND chosenWh.WarehouseId=assignedWh.WarehouseId) THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;');
  IF CHARINDEX(N'59424',@ClaimDef)=0 THROW 59425,N'Không gắn được kiểm tra kho đích cho ReceiptClaim.',1;
  SET @ClaimDef=STUFF(@ClaimDef,CHARINDEX(N'ALTER PROCEDURE',@ClaimDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @ClaimDef;
