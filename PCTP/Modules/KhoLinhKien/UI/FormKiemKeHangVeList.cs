@@ -267,7 +267,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(v, "IssuedQty", "SL theo LOT PO", 90, "#,##0.###", 4);
             Cfg(v, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 5);
             Cfg(v, "LotStatus", "Trạng thái LOT", 130, null, 6);
-            Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 6);
+            Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 7);
         }
 
         private static void Cfg(GridView v, string field, string caption = null, int width = 100,
