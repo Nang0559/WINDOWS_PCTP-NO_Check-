@@ -490,11 +490,9 @@ namespace PCTP.Modules.KhoLinhKien
     {
         public static IList<UiScreenAction> Create()
         {
-            return new List<UiScreenAction>
-            {
-                Step("In tem", 90, false), Step("In lại tem", 100, true),
-                PalletStep("In tem palet", 115, false), PalletStep("In lại tem palet", 135, true)
-            };
+            // Không hiển thị action in từ PO. Tem vật lý được phát hành từ receipt HU;
+            // in lại đi qua FormComponentHuLabelReprint theo QR HU.
+            return new List<UiScreenAction>();
         }
 
         private static UiScreenAction Step(string caption, int width, bool reprint)
