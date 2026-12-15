@@ -59,6 +59,6 @@ public sealed class ProductionOutputHandoverBeforePackageTests
     {
         string form = Read("FormDieuHanhSanXuat.source.cs");
         Assert.Contains("LỊCH SỬ / BÀN GIAO / TẠO THÙNG", form, StringComparison.Ordinal);
-        Assert.Contains("trước khi hệ thống tạo thùng HU và in tem", form, StringComparison.Ordinal);
+        Assert.Contains("chọn một lần để xem/phân chia, xác nhận bàn giao và tạo thùng HU", form, StringComparison.Ordinal);
     }
 }
