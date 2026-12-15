@@ -489,6 +489,11 @@ namespace PCTP.Modules.KhoLinhKien
             ComponentLabelClaim claim = service.Reserve(purchaseOrderId, wanted);
             if (claim.Ids.Count == 0)
                 return "Các HU đang được người khác in hoặc đã in xong. Hãy tải lại danh sách.";
+            if (claim.Ids.Count < wanted.Count)
+                XtraMessageBox.Show(owner,
+                    (wanted.Count-claim.Ids.Count) + " HU đang được người khác in hoặc vừa in xong nên được loại khỏi đợt này. Chỉ in " +
+                    claim.Ids.Count + " HU còn lại.", "In tem HU gửi nhà cung cấp",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             labels = ComponentLabelClaimSql.Filter(labels, "ComponentLotId", claim.Ids);
             var printIds = new List<long>();
             bool keepClaim = false;
