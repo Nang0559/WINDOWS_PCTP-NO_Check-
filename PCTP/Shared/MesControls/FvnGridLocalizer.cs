@@ -120,7 +120,14 @@ namespace PCTP.Shared.MesControls
         public static GridView Attach(GridView view)
         {
             if (view == null) return null;
-            view.Columns.CollectionChanged += (s, e) => Apply(view);
+            // GridColumnCollection.CollectionChanged là protected (DevExpress 25.2) nên dùng các sự kiện public của GridControl.
+            var grid = view.GridControl;
+            if (grid != null)
+            {
+                grid.DataSourceChanged += (s, e) => Apply(view);
+                grid.HandleCreated += (s, e) => Apply(view);
+            }
+            Apply(view);
             return view;
         }
 
