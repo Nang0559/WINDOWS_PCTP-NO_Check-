@@ -269,8 +269,20 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        /* Existing receipt writer remains the single owner of stock and HU posting.
-           This wrapper adds only the selected PO delivery-schedule reference in the same transaction. */
+        /* Capture the legacy receipt result so the client receives it only after this
+           wrapper commits the schedule allocation. This avoids a streamed result set
+           being consumed before the outer transaction has finished. */
+        DECLARE @Posted TABLE
+        (
+            ComponentReceiptId bigint,
+            ComponentReceiptLineId bigint,
+            InventoryTransactionId bigint,
+            ComponentLotId bigint,
+            MaterialLotId bigint,
+            ReceivedQty decimal(19,6)
+        );
+        INSERT INTO @Posted
+            (ComponentReceiptId,ComponentReceiptLineId,InventoryTransactionId,ComponentLotId,MaterialLotId,ReceivedQty)
         EXEC MES.usp_FVN_ComponentReceipt_Post
             @SiteCode=@SiteCode,@ReceiptNo=@ReceiptNo,@QrPayload=@QrPayload,
             @Quantity=@Quantity,@TargetSlotId=@TargetSlotId,@ReceivedBy=@ReceivedBy,
@@ -280,10 +292,11 @@ BEGIN
         DECLARE @ReceiptLineId bigint,@ComponentLotId bigint,@PurchaseOrderLineId bigint,
                 @ExistingScheduleId bigint,@ScheduleStatus varchar(16),@WasExisting bit;
         SET @WasExisting=CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE IdempotencyKey=@IdempotencyKey) THEN 1 ELSE 0 END;
-        SELECT @ReceiptLineId=ComponentReceiptLineId,@ComponentLotId=ComponentLotId,
-               @ExistingScheduleId=DeliveryScheduleId
+        SELECT @ReceiptLineId=ComponentReceiptLineId,@ComponentLotId=ComponentLotId
+        FROM @Posted;
+        SELECT @ExistingScheduleId=DeliveryScheduleId
         FROM MES.FVN_ComponentReceiptLine
-        WHERE IdempotencyKey=@IdempotencyKey;
+        WHERE ComponentReceiptLineId=@ReceiptLineId;
         IF @ReceiptLineId IS NULL THROW 62630,N'Không tìm thấy dòng receipt sau khi ghi nhận.',1;
         IF @WasExisting=1 AND ISNULL(@ExistingScheduleId,0)<>ISNULL(@DeliveryScheduleId,0)
             THROW 62635,N'Quét lại cùng khóa idempotency phải giữ nguyên lựa chọn lịch giao ban đầu.',1;
@@ -327,6 +340,8 @@ BEGIN
         END;
 
         COMMIT TRANSACTION;
+        SELECT ComponentReceiptId,ComponentReceiptLineId,InventoryTransactionId,ComponentLotId,MaterialLotId,ReceivedQty
+        FROM @Posted;
     END TRY
     BEGIN CATCH
         IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
