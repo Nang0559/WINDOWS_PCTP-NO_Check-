@@ -369,7 +369,7 @@ namespace PCTP.Modules.KhoLinhKien
                 if (labels == null || labels.Rows.Count == 0) return null;
                 reasonCode = ComponentTemLabelPrinter.SelectReprintReason(owner, "Lý do in lại tem " + poNo);
                 if (string.IsNullOrWhiteSpace(reasonCode)) return null;
-                previousDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, "REMOVED");
+                previousDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner);
                 if (string.IsNullOrWhiteSpace(previousDisposition)) return null;
             }
             else

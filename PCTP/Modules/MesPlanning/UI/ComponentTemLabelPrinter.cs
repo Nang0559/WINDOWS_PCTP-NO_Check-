@@ -158,7 +158,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 reason = SelectReprintReason(owner, "In lại tem thùng linh kiện");
                 if (string.IsNullOrWhiteSpace(reason)) return false;
-                disposition = SelectPreviousLabelDisposition(owner, forceReprint ? "LEGACY_UNKNOWN" : "REMOVED");
+                disposition = SelectPreviousLabelDisposition(owner);
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
             }
 
