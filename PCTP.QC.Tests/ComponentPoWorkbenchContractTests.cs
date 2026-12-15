@@ -236,10 +236,13 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("lookup.EditValue = null;", printer, StringComparison.Ordinal);
         Assert.Contains("Đã bóc tem cũ khỏi thùng", printer, StringComparison.Ordinal);
         Assert.Contains("SelectReprintReason(owner", printer, StringComparison.Ordinal);
+        Assert.Contains("SelectPreviousLabelDisposition(owner, allowLegacyUnknown)", printer, StringComparison.Ordinal);
+        Assert.Contains("replacesLegacy", printer, StringComparison.Ordinal);
         Assert.DoesNotContain("Mã lý do cho tem đã in: DAMAGED", printer, StringComparison.Ordinal);
         string poLabels = Read("ComponentPoLabelPrint.source.cs");
         Assert.Contains("ComponentTemLabelPrinter.SelectReprintReason", poLabels, StringComparison.Ordinal);
-        Assert.Contains("ComponentTemLabelPrinter.SelectPreviousLabelDisposition", poLabels, StringComparison.Ordinal);
+        Assert.Contains("ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, allowLegacyUnknown)", poLabels, StringComparison.Ordinal);
+        Assert.Contains("LatestSuccessfulPrintIsLegacy", poLabels, StringComparison.Ordinal);
     }
 
     [Fact]
