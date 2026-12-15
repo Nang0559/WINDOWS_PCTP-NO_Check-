@@ -68,6 +68,8 @@ BEGIN
                       OR ISNULL(d.TargetSlotId,0)<>ISNULL(i.TargetSlotId,0)
                       OR ISNULL(d.QrPayload,N'')<>ISNULL(i.QrPayload,N'')
                       OR ISNULL(d.ReceiptNo,N'')<>ISNULL(i.ReceiptNo,N'')
+                      OR (d.DeliveryScheduleId IS NOT NULL
+                          AND ISNULL(d.DeliveryScheduleId,0)<>ISNULL(i.DeliveryScheduleId,0))
                       OR ISNULL(d.IdempotencyKey,N'')<>ISNULL(i.IdempotencyKey,N'')
                       OR ISNULL(d.ReceivedAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(i.ReceivedAtUtc,CONVERT(datetime2(3),'19000101'))
                       OR ISNULL(d.ReceivedHandlingUnitId,0)<>0
