@@ -73,7 +73,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var history = new SimpleButton { Text = "LỊCH SỬ IN TEM HU ĐANG CHỌN", Width = 240, Height = 30 };
             history.Click += (s, e) => OpenSelectedPrintHistory();
             var allEvents = new SimpleButton { Text = "HIỆN TẤT CẢ SỰ KIỆN", Width = 175, Height = 30 };
-            allEvents.Click += (s, e) => { if (_events != null) _events.DefaultView.RowFilter = string.Empty; };
+            allEvents.Click += (s, e) =>
+            {
+                if (_events != null) _events.DefaultView.RowFilter = string.Empty;
+                _summary.Text = "Đang xem toàn bộ sự kiện của PO " + _poNo + ". Chọn một HU để lọc theo lineage tem gốc.";
+            };
             var close = new SimpleButton { Text = "ĐÓNG", Width = 100, Height = 30 };
             close.Click += (s, e) => Close();
             bar.Controls.Add(history);
@@ -186,8 +190,16 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            using (var form = new FormHandlingUnitLabelHistory(qr.Trim()))
-                form.ShowDialog(this);
+            try
+            {
+                using (var form = new FormHandlingUnitLabelHistory(qr.Trim()))
+                    form.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this,"Không mở được lịch sử in riêng của HU: "+ex.Message,
+                    "Lịch sử in tem",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
         }
     }
 }
