@@ -55,6 +55,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("N'NHẬN HÀNG'", source, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_ComponentPoDeliveryScheduleEvent", source, StringComparison.Ordinal);
         Assert.Contains("N'LỊCH GIAO '", source, StringComparison.Ordinal);
+        Assert.Contains("N'; Vị trí='", source, StringComparison.Ordinal);
+        Assert.Contains("N'; Location IFS='", source, StringComparison.Ordinal);
+        Assert.Contains("InventoryTransactionId", source, StringComparison.Ordinal);
     }
 
     [Fact]
