@@ -120,6 +120,7 @@ IF OBJECT_ID(N'MES.usp_FVN_ComponentPoDeliverySchedule_Save',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPoDeliverySchedule_Save AS RETURN 0;');
 GO
 ALTER PROCEDURE MES.usp_FVN_ComponentPoDeliverySchedule_Save
+    @SiteCode nvarchar(30),
     @DeliveryScheduleId bigint=NULL,
     @PurchaseOrderLineId bigint,
     @ExpectedDeliveryDate date,
@@ -130,23 +131,24 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+    SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
-    IF @PurchaseOrderLineId IS NULL OR @PurchaseOrderLineId<=0
+    IF @SiteCode IS NULL OR @PurchaseOrderLineId IS NULL OR @PurchaseOrderLineId<=0
        OR @ExpectedDeliveryDate IS NULL OR @PlannedQty IS NULL OR @PlannedQty<=0
        OR @ActorCode IS NULL
         THROW 62610,N'Thiếu dòng PO, ngày giao, số lượng kế hoạch hoặc người thao tác.',1;
 
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @OrderQty decimal(19,6),@PoStatus varchar(20),@CurrentDate date,
+        DECLARE @OrderQty decimal(19,6),@PoStatus varchar(20),@LineSite nvarchar(30),@CurrentDate date,
                 @CurrentQty decimal(19,6),@CurrentStatus varchar(16),@ScheduleNo int,
                 @Allocated decimal(19,6),@OtherPlanned decimal(19,6),@NewId bigint;
-        SELECT @OrderQty=l.OrderQty,@PoStatus=po.Status
+        SELECT @OrderQty=l.OrderQty,@PoStatus=po.Status,@LineSite=l.SiteCode
         FROM MES.FVN_ComponentPurchaseOrderLine l WITH(UPDLOCK,HOLDLOCK)
         JOIN MES.FVN_ComponentPurchaseOrder po WITH(UPDLOCK,HOLDLOCK)
           ON po.PurchaseOrderId=l.PurchaseOrderId
-        WHERE l.PurchaseOrderLineId=@PurchaseOrderLineId;
-        IF @OrderQty IS NULL THROW 62611,N'Không tìm thấy dòng PO.',1;
+        WHERE l.PurchaseOrderLineId=@PurchaseOrderLineId AND po.SiteCode=@SiteCode AND l.SiteCode=@SiteCode;
+        IF @OrderQty IS NULL THROW 62611,N'Không tìm thấy dòng PO trong Site được cấp quyền.',1;
         IF @PoStatus IN('CLOSED','CANCELLED','RECEIVED')
             THROW 62612,N'PO đã đóng/hủy/nhận đủ; không thể sửa kế hoạch giao.',1;
 
@@ -216,6 +218,7 @@ IF OBJECT_ID(N'MES.usp_FVN_ComponentPoDeliverySchedule_Cancel',N'P') IS NULL
     EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentPoDeliverySchedule_Cancel AS RETURN 0;');
 GO
 ALTER PROCEDURE MES.usp_FVN_ComponentPoDeliverySchedule_Cancel
+    @SiteCode nvarchar(30),
     @DeliveryScheduleId bigint,
     @Reason nvarchar(500),
     @ActorCode nvarchar(128)
@@ -223,17 +226,21 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+    SET @SiteCode=UPPER(NULLIF(LTRIM(RTRIM(@SiteCode)),N''));
     SET @Reason=NULLIF(LTRIM(RTRIM(@Reason)),N'');
     SET @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'');
-    IF @DeliveryScheduleId IS NULL OR @DeliveryScheduleId<=0 OR @Reason IS NULL OR @ActorCode IS NULL
+    IF @SiteCode IS NULL OR @DeliveryScheduleId IS NULL OR @DeliveryScheduleId<=0 OR @Reason IS NULL OR @ActorCode IS NULL
         THROW 62620,N'Lịch giao, lý do hủy và người thao tác là bắt buộc.',1;
     BEGIN TRY
         BEGIN TRANSACTION;
-        DECLARE @Date date,@Qty decimal(19,6),@Status varchar(16),@Allocated decimal(19,6);
-        SELECT @Date=ExpectedDeliveryDate,@Qty=PlannedQty,@Status=Status
-        FROM MES.FVN_ComponentPoDeliverySchedule WITH(UPDLOCK,HOLDLOCK)
-        WHERE DeliveryScheduleId=@DeliveryScheduleId;
-        IF @Status IS NULL THROW 62621,N'Không tìm thấy lịch giao.',1;
+        DECLARE @Date date,@Qty decimal(19,6),@Status varchar(16),@Allocated decimal(19,6),@PoStatus varchar(20);
+        SELECT @Date=s.ExpectedDeliveryDate,@Qty=s.PlannedQty,@Status=s.Status,@PoStatus=po.Status
+        FROM MES.FVN_ComponentPoDeliverySchedule s WITH(UPDLOCK,HOLDLOCK)
+        JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=s.PurchaseOrderLineId
+        JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
+        WHERE s.DeliveryScheduleId=@DeliveryScheduleId AND l.SiteCode=@SiteCode AND po.SiteCode=@SiteCode;
+        IF @Status IS NULL THROW 62621,N'Không tìm thấy lịch giao trong Site được cấp quyền.',1;
+        IF @PoStatus IN('CLOSED','CANCELLED','RECEIVED') THROW 62624,N'PO đã đóng/hủy/nhận đủ; không thể hủy lịch giao.',1;
         IF @Status<>'PLANNED' THROW 62622,N'Lịch giao đã hủy trước đó.',1;
         SELECT @Allocated=ISNULL(SUM(AllocatedQty),0)
         FROM MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation
