@@ -43,7 +43,10 @@ namespace PCTP.QC.Tests
         {
             string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
             Assert.Contains("_service.GetPalletCartonsForReceiving(_palletQr.Text.Trim())", form);
-            Assert.Contains("_service.ReceivePallet(_palletQr.Text.Trim(), Actor, _attemptKey)", form);
+            Assert.Contains("_service.ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
+            Assert.Contains("_service.GetPalletReceivingSlots(_palletQr.Text.Trim())", form);
+            Assert.Contains("_useA0.Checked = true", form);
+            Assert.Contains("ReceivePallet(string palletQr, int targetSlotId", Source("ProductionOutputReceivingService.source.cs"));
             Assert.Contains("QUÉT 1 TEM PALLET", form);
             Assert.Contains("NHẬN TOÀN BỘ PALLET VÀ CÁC HU", form);
             Assert.DoesNotContain("_cartonQr", form);
@@ -105,7 +108,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("AS A0Qty", repository);
             Assert.Contains("AS SlotQty", repository);
             Assert.Contains("AS ReservedQty", repository);
-            Assert.Contains("GROUP BY b.LocationNo,b.PartNo", repository);
+            Assert.Contains("GROUP BY b.LocationNo,b.SlotId,b.PartNo", repository);
+            Assert.Contains("l.SlotId=k.SlotId", repository);
+            Assert.Contains("sb.SlotId=k.SlotId", repository);
             Assert.Contains("BuildWarehouseLocationFilter(scope, \"k.LocationNo\", parameters)", repository);
             Assert.Contains("GetGridLechDoiChieuTheoPhamViKho()", form);
             Assert.Contains("SetScopedColumn(\"SL_A0\", \"SL A0\"", form);
@@ -121,6 +126,39 @@ namespace PCTP.QC.Tests
             Assert.Contains("GetGridLechDoiChieuTheoPhamViKho()", form);
             Assert.Contains("GetPendingVouchers().Rows.Count", form);
             Assert.Contains("RefreshBadges();\n            SetActiveStep(1);", form);
+        }
+
+        [Fact]
+        public void MesLedgerTracksPhysicalSlotAndPreservesLegacyUnallocatedBalances()
+        {
+            string sql = Source("334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql");
+            string repository = Source("MesStockBalanceRepository.source.cs");
+            Assert.Contains("SlotId int NOT NULL", sql);
+            Assert.Contains("SlotId=ISNULL(@FromSlotId,0)", sql);
+            Assert.Contains("SlotId=ISNULL(@ToSlotId,0)", sql);
+            Assert.Contains("FromSlotId,ToSlotId", sql);
+            Assert.Contains("b.SlotId=@SlotId", sql);
+            Assert.Contains("b.SlotId=s.SlotId", sql);
+            Assert.Contains("WHERE b.SlotId=0", sql);
+            Assert.Contains("AND b.SlotId = @slotId", repository);
+            Assert.Contains("m.SlotId=b.SlotId", repository);
+        }
+
+        [Fact]
+        public void PalletReceivingOffersOnlyActiveSlotsInTheHandedOverWarehouseAndPostsSlotProjection()
+        {
+            string sql = Source("334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql");
+            string service = Source("ProductionOutputReceivingService.source.cs");
+            string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
+            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceivingSlots", sql);
+            Assert.Contains("chosenWh.WarehouseId=assignedWh.WarehouseId", sql);
+            Assert.Contains("r.RackName=N'A0' AND s.SlotNumber=1", sql);
+            Assert.Contains("DestinationSlotId,Qty,IdempotencyKey", sql);
+            Assert.Contains("t.ToSlotId=@TargetSlotId", sql);
+            Assert.Contains("MES.usp_FVN_CustomerOrderPart_MoveSlotProjection", service);
+            Assert.Contains("new SqlParameter(\"@TargetSlotId\"", service);
+            Assert.Contains("_useA0.Checked = true", form);
+            Assert.Contains("_rackSlot.Enabled = !_useA0.Checked", form);
         }
 
         [Fact]
