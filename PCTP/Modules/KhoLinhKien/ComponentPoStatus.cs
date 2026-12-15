@@ -713,4 +713,113 @@ ORDER BY l.PartNo;";
             return ExcelNumberParser.TryParseCell(value, text, out number);
         }
     }
+    /// <summary>Repository for planned component-PO delivery waves and their receipt allocations.</summary>
+    public sealed class ComponentPoDeliveryScheduleRepository
+    {
+        private readonly string _connectionString;
+
+        public ComponentPoDeliveryScheduleRepository(string connectionString = null)
+        {
+            _connectionString = connectionString
+                ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(_connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        private const string ListSql = @"
+SELECT s.DeliveryScheduleId,s.PurchaseOrderLineId,l.[LineNo],l.PartNo,l.PartDescription,l.UnitCode,
+       s.ScheduleNo,s.ExpectedDeliveryDate,s.PlannedQty,
+       ISNULL(a.ActualQty,0) AS ActualQty,
+       s.PlannedQty-ISNULL(a.ActualQty,0) AS RemainingQty,
+       s.Status,s.Remarks,
+       CASE WHEN s.Status='CANCELLED' THEN N'ĐÃ HỦY'
+            WHEN ISNULL(a.ActualQty,0)>s.PlannedQty THEN N'GIAO DƯ'
+            WHEN ISNULL(a.ActualQty,0)>=s.PlannedQty THEN N'ĐÃ GIAO ĐỦ'
+            WHEN s.ExpectedDeliveryDate<CONVERT(date,GETDATE()) THEN N'QUÁ HẠN'
+            WHEN ISNULL(a.ActualQty,0)>0 THEN N'ĐANG GIAO'
+            ELSE N'CHỜ GIAO' END AS DeliveryStatus,
+       CONCAT(N'Đợt ',s.ScheduleNo,N' | ',CONVERT(nvarchar(10),s.ExpectedDeliveryDate,103),
+              N' | ',l.PartNo,N' | ',CONVERT(nvarchar(40),s.PlannedQty)) AS ScheduleDisplay
+FROM MES.FVN_ComponentPoDeliverySchedule s
+JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=s.PurchaseOrderLineId
+OUTER APPLY
+(
+    SELECT SUM(x.AllocatedQty) AS ActualQty
+    FROM MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation x
+    WHERE x.DeliveryScheduleId=s.DeliveryScheduleId
+) a
+WHERE l.PurchaseOrderId=@PurchaseOrderId
+  AND (@PurchaseOrderLineId IS NULL OR s.PurchaseOrderLineId=@PurchaseOrderLineId)
+ORDER BY l.[LineNo],s.ExpectedDeliveryDate,s.ScheduleNo;";
+
+        public DataTable ListForPurchaseOrder(long purchaseOrderId)
+        {
+            return Fill(ListSql, c =>
+            {
+                c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId;
+                c.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = DBNull.Value;
+            });
+        }
+
+        public DataTable ListForLine(long purchaseOrderLineId)
+        {
+            return Fill(ListSql, c =>
+            {
+                c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = DBNull.Value;
+                c.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
+            }, true);
+        }
+
+        private DataTable Fill(string sql, Action<SqlCommand> bind, bool lineOnly = false)
+        {
+            if (lineOnly)
+                sql = sql.Replace("WHERE l.PurchaseOrderId=@PurchaseOrderId\n  AND (@PurchaseOrderLineId IS NULL OR s.PurchaseOrderLineId=@PurchaseOrderLineId)",
+                                  "WHERE s.PurchaseOrderLineId=@PurchaseOrderLineId");
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(sql, cn) { CommandTimeout = 60 })
+            {
+                bind(cmd);
+                cn.Open();
+                using (var da = new SqlDataAdapter(cmd)) da.Fill(table);
+            }
+            return table;
+        }
+
+        public long Save(long? scheduleId, long purchaseOrderLineId, DateTime expectedDate,
+            decimal plannedQty, string remarks, string actor)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Save", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value =
+                    scheduleId.HasValue ? (object)scheduleId.Value : DBNull.Value;
+                cmd.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
+                cmd.Parameters.Add("@ExpectedDeliveryDate", SqlDbType.Date).Value = expectedDate.Date;
+                var qty = cmd.Parameters.Add("@PlannedQty", SqlDbType.Decimal);
+                qty.Precision = 19; qty.Scale = 6; qty.Value = plannedQty;
+                cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value =
+                    string.IsNullOrWhiteSpace(remarks) ? (object)DBNull.Value : remarks.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+        }
+
+        public void Cancel(long scheduleId, string reason, string actor)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Cancel", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value = scheduleId;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+    }
+
 }
