@@ -62,7 +62,7 @@ PRINT N'4. FULL/FINAL receipt phải dùng cùng HU và bản in supplier đã P
 SELECT r.ReceiptNo,rl.ComponentReceiptLineId,a.SplitMode,
        src.HandlingUnitId AS SourceHuId,src.QrPayload AS SupplierQr,
        dst.HandlingUnitId AS ReceivedHuId,dst.QrPayload AS ReceivedQr,
-       a.LabelPrintId,p.PrintPurpose,p.PrintStatus,p.QrPayloadSnapshot,p.PrintedAtUtc,
+       a.LabelPrintId,p.LabelSubjectType,p.LabelSubjectId,p.PrintPurpose,p.PrintStatus,p.QrPayloadSnapshot,p.PrintedAtUtc,
        rl.ReceivedAtUtc,rl.InventoryTransactionId
 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
 JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentReceiptLineId=a.ComponentReceiptLineId
@@ -76,6 +76,9 @@ WHERE a.SplitMode IN('FULL','FINAL')
       a.SourceHandlingUnitId<>a.ReceivedHandlingUnitId
       OR p.LabelPrintId IS NULL
       OR p.PrintStatus<>'PRINTED'
+      OR p.LabelSubjectType<>'HU'
+      OR p.LabelSubjectId<>src.HandlingUnitId
+      OR p.PrintPurpose NOT IN('ORIGINAL','REPRINT')
       OR p.QrPayloadSnapshot<>src.QrPayload
       OR dst.QrPayload<>src.QrPayload
       OR rl.InventoryTransactionId IS NULL
