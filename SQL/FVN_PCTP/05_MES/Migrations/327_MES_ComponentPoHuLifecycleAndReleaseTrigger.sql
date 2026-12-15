@@ -232,6 +232,7 @@ BEGIN
                      THEN N'HU ĐẦU RA GHÉP'
                 ELSE N'HU LIÊN QUAN' END AS HuRole,
            r.RootQr AS SupplierOriginalQr,rootCount.RootCount AS SupplierOriginalQrCount,
+           rootList.RootQrList AS SupplierOriginalQrList,
            parent.QrPayload AS ParentQr,
            c.PartNo,c.InternalLotNo,
            qty.PackedQty,
@@ -256,6 +257,18 @@ BEGIN
         SELECT COUNT(*) AS RootCount FROM #HuOrigin o
         WHERE o.HandlingUnitId=h.HandlingUnitId
     ) rootCount
+    OUTER APPLY
+    (
+        SELECT STUFF
+        (
+            (
+                SELECT N'; '+roots.RootQr
+                FROM (SELECT DISTINCT o.RootQr FROM #HuOrigin o WHERE o.HandlingUnitId=h.HandlingUnitId) roots
+                ORDER BY roots.RootQr
+                FOR XML PATH(''),TYPE
+            ).value('.','nvarchar(max)'),1,2,N''
+        ) AS RootQrList
+    ) rootList
     OUTER APPLY
     (
         SELECT TOP(1) ph.QrPayload
