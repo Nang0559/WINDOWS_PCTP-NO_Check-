@@ -51,12 +51,14 @@ public sealed class ComponentPreReceiptLabelGuardTests
     }
 
     [Fact]
-    public void ClientDisablesLegacyPoCartonAndPalletPrintActions()
+    public void ClientRoutesSupplierLabelsToPreIssuedHuAndKeepsLegacyPalletGuard()
     {
         string carton = Read("ComponentPoLabelPrint.source.cs");
-        Assert.Contains("public static bool CanPrint", carton, StringComparison.Ordinal);
-        Assert.Contains("return false;", carton, StringComparison.Ordinal);
-        Assert.Contains("Đã khóa in tem từ PO trước khi nhận hàng", carton, StringComparison.Ordinal);
+        Assert.Contains("public static string PrintSupplierSet", carton, StringComparison.Ordinal);
+        Assert.Contains("SupplierSetStep()", carton, StringComparison.Ordinal);
+        Assert.Contains("ComponentPoLabelFlow.PrintSupplierSet(owner, id, poNo)", carton, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr)", carton, StringComparison.Ordinal);
+        Assert.Contains("16 tem/trang", carton, StringComparison.Ordinal);
 
         string pallet = Read("ComponentPalletLabel.source.cs");
         Assert.Contains("Đã khóa tạo/in tem pallet từ PO trước khi nhận hàng", pallet, StringComparison.Ordinal);
