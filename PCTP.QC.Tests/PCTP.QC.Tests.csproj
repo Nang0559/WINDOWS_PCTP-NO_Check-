@@ -67,6 +67,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/311_MES_FgMultiLotCartonLookupAndLabel.sql" Link="311_MES_FgMultiLotCartonLookupAndLabel.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/312_MES_FgDeliveryHuMergePlan.sql" Link="312_MES_FgDeliveryHuMergePlan.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/317_MES_DeliveryMultiLotFifoGate.sql" Link="317_MES_DeliveryMultiLotFifoGate.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/318_MES_NoTrackPolicyVisibilityAndVietnameseBlock.sql" Link="318_MES_NoTrackPolicyVisibilityAndVietnameseBlock.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/317_ROLLBACK.sql" Link="317_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/313_MES_HandlingUnitMultiLotAllowFg.sql" Link="313_MES_HandlingUnitMultiLotAllowFg.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/314_MES_DeliveryMultiLotFifoOrder.sql" Link="314_MES_DeliveryMultiLotFifoOrder.sql" CopyToOutputDirectory="PreserveNewest" />
