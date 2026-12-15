@@ -20,8 +20,6 @@ IF OBJECT_ID(N'MES.FVN_DeliverySession',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_MaterialLot',N'U') IS NULL
     THROW 62103,N'Thiếu bảng session, scan, allocation hoặc MaterialLot canonical.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')
-    RETURN;
 GO
 
 IF OBJECT_ID(N'MES.usp_FVN_DeliverySession_Timeline',N'P') IS NULL
@@ -87,7 +85,7 @@ BEGIN
         SELECT
             d.ScannedAtUtc, 3,
             CAST(''QR_SCAN'' AS varchar(30)),
-            CAST(CASE WHEN d.ScanStatus=''ACCEPTED'' THEN N''Quét QR hợp lệ''
+            CAST(CASE WHEN d.ScanStatus IN(''RECEIVED'',''ACCEPTED'',''ALLOCATED'',''POSTED'') THEN N''Quét QR hợp lệ''
                       ELSE COALESCE(d.ValidationMessage,N''Quét QR không hợp lệ'') END AS nvarchar(300)),
             d.ScannedBy,l.CustomerPartNo,d.FactoryPartNo,d.LotNo,d.ScanQty,
             d.ScannerStationCode,CAST(d.ScanStatus AS varchar(30)),
@@ -157,16 +155,19 @@ BEGIN
 END');
 GO
 
-BEGIN TRY
-    BEGIN TRANSACTION;
-    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
-    VALUES('321',N'Read-only canonical delivery session event timeline');
-    COMMIT TRANSACTION;
-END TRY
-BEGIN CATCH
-    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
-    THROW;
-END CATCH;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')
+BEGIN
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+        VALUES('321',N'Read-only canonical delivery session event timeline');
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
 GO
 SELECT MigrationVersion,MigrationName
 FROM MES.FVN_SchemaMigration
