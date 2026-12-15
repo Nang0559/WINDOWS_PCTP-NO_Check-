@@ -58,7 +58,7 @@ public sealed class ProductionOutputHandoverBeforePackageTests
     public void ProductionOrderActionExplainsTheCorrectHandoverThenPackingSequence()
     {
         string form = Read("FormDieuHanhSanXuat.source.cs");
-        Assert.Contains("PHÂN CHIA / BÀN GIAO / TẠO THÙNG", form, StringComparison.Ordinal);
+        Assert.Contains("LỊCH SỬ / BÀN GIAO / TẠO THÙNG", form, StringComparison.Ordinal);
         Assert.Contains("trước khi hệ thống tạo thùng HU và in tem", form, StringComparison.Ordinal);
     }
 }
