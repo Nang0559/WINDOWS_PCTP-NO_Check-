@@ -1,6 +1,6 @@
 /*
  Migration 325: create the supplier-facing HU identity at PO release, before the goods leave the supplier.
- The QR is the existing ComponentLot.QrPayload (FVN1|LOT|TEM); no second QR namespace is introduced.
+ The supplier label QR is the existing ComponentLot.QrPayload (FVN1|LOT|TEM). This migration does not introduce another QR format. Existing migration 321 may create a separate internal HU QR only when a carton is partially received and its received quantity is split into a new HU.
 
  Release-time contract:
  - ComponentLot rows already represent cartons (PackSpec + final partial carton are calculated by migration 221).
