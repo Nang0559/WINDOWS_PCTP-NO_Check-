@@ -646,6 +646,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             long lineId = Convert.ToInt64(lot["PurchaseOrderLineId"]);
             DataRow[] lineSchedules = _deliverySchedules == null
+                || !_deliverySchedules.Columns.Contains("PurchaseOrderLineId")
+                || !_deliverySchedules.Columns.Contains("Status")
                 ? new DataRow[0]
                 : _deliverySchedules.Select("PurchaseOrderLineId=" + lineId.ToString(System.Globalization.CultureInfo.InvariantCulture) + " AND Status='PLANNED'");
             long? selectedScheduleId = null;
@@ -917,7 +919,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
         /// </summary>
         private void ProcessPalletScan(string payload)
         {
-            if (_deliverySchedules != null && _deliverySchedules.Rows.Cast<DataRow>()
+            if (_deliverySchedules != null && _deliverySchedules.Columns.Contains("Status")
+                && _deliverySchedules.Rows.Cast<DataRow>()
                 .Any(x => string.Equals(Convert.ToString(x["Status"]), "PLANNED", StringComparison.OrdinalIgnoreCase)))
             {
                 Reject("PO có kế hoạch giao nhiều đợt. Hãy quét từng QR HU để gán chính xác receipt vào từng đợt; không nhận gộp bằng QR pallet.");
