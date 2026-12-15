@@ -34,6 +34,7 @@ namespace PCTP.Modules.NhapKho
         private GridView _gridView;
         private SimpleButton _btnAction;
         private SimpleButton _btnScanAction; // Nút mở màn hình quét nhập riêng biệt
+        private SimpleButton _btnFgHandover; // Luồng nhận FG theo phiếu bàn giao và quyền Location
 
         // ★ Danh sách chờ nhập: nạp 1 LẦN ở đây, truyền nguyên instance sang FormEnterItemSV.
         private readonly ReceivingWorklist _worklist;
@@ -157,6 +158,18 @@ namespace PCTP.Modules.NhapKho
             _btnScanAction.Appearance.ForeColor = Color.DarkBlue;
             _btnScanAction.Click += (s, e) => MoFormScanNhap();
 
+            _btnFgHandover = new SimpleButton { Name = "receive_btnFgHandover", Text = "Nhận FG theo kho", Width = 170, Height = 33 };
+            _btnFgHandover.Location = new Point(toolbarPanel.Width - 475, 6);
+            _btnFgHandover.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnFgHandover.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
+            _btnFgHandover.Appearance.ForeColor = Color.DarkGreen;
+            _btnFgHandover.Click += (s, e) => OpenFgHandoverReceiving();
+
+            // Chỉ hiện luồng nhận theo bàn giao cho tài khoản có quyền xem chức năng.
+            var session = PCTP.Security.UserSession.Current;
+            _btnFgHandover.Visible = session != null && session.HasPermission("WAREHOUSE.RECEIPT", "VIEW");
+
+            toolbarPanel.Controls.Add(_btnFgHandover);
             toolbarPanel.Controls.Add(_btnScanAction);
             toolbarPanel.Controls.Add(_btnAction);
             mainLayout.Controls.Add(toolbarPanel, 0, 1);
@@ -311,6 +324,25 @@ namespace PCTP.Modules.NhapKho
             Cap("SlotNumber", "Slot", 9);
             Cap("RackName", "Rack", 10);
             Cap("WarehouseName", "Kho", 11);
+        }
+
+        private void OpenFgHandoverReceiving()
+        {
+            try
+            {
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                using (var form = new PCTP.Modules.MesPlanning.UI.FormProductionOutputWarehouseReceiving(siteCode))
+                    form.ShowDialog(this);
+
+                RefreshBadges();
+                RefreshDataByActiveStep(true);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Không mở được màn hình nhận FG theo kho",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void MoFormScanNhap()
