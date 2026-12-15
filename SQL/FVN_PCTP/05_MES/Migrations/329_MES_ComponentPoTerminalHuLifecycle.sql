@@ -37,8 +37,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
     /* A brand-new receipt row must belong to a released PO.
-       The scheduled wrapper may update the same already-posted row after the final receipt
-       changes the PO header to RECEIVED; that idempotent metadata update remains allowed. */
+       The HU allocation helper and scheduled wrapper may enrich the same already-posted receipt
+       after the final receipt changes the PO header to RECEIVED. Only the exact HU/print allocation
+       already recorded for that receipt line is allowed; quantity, QR, slot and transaction are frozen. */
     IF EXISTS
     (
         SELECT 1
@@ -76,6 +77,16 @@ BEGIN
                               WHERE a.ComponentReceiptLineId=i.ComponentReceiptLineId
                                 AND a.ReceivedHandlingUnitId=i.ReceivedHandlingUnitId
                                 AND ISNULL(a.LabelPrintId,0)=ISNULL(i.ReceivedLabelPrintId,0)
+                          )
+                      )
+                      OR
+                      (
+                          i.ReceivedLabelPrintId IS NOT NULL
+                          AND NOT EXISTS
+                          (
+                              SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+                              WHERE a.ComponentReceiptLineId=i.ComponentReceiptLineId
+                                AND a.LabelPrintId=i.ReceivedLabelPrintId
                           )
                       )
                   )
