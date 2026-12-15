@@ -12,7 +12,8 @@ IF DB_NAME()<>N'FVN_PCTP'
     THROW 62800,N'Migration 328 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='293')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='294')
-    THROW 62801,N'Cần migration 293 và 294 trước migration 328.',1;
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='296')
+    THROW 62801,N'Cần migrations 293, 294 và 296 trước migration 328.',1;
 IF OBJECT_ID(N'MES.FVN_HandlingUnitLabelPrint',N'U') IS NULL
  OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'PreviousLabelDisposition') IS NULL
  OR COL_LENGTH(N'MES.FVN_HandlingUnitLabelPrint',N'LegacySourceType') IS NULL
