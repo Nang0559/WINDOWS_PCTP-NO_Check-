@@ -137,7 +137,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 Padding = new Padding(0, 8, 0, 0)
             };
             destinationPanel.Controls.Add(_useA0);
-            destinationPanel.Controls.Add(new LabelControl { Text = "Hoặc chọn Rack-Slot:", AutoSizeMode = DevExpress.XtraEditors.LabelAutoSizeMode.None, Width = 125, Padding = new Padding(8, 4, 0, 0) });
+            destinationPanel.Controls.Add(new Label { Text = "Hoặc chọn Rack-Slot:", AutoSize = true, Padding = new Padding(8, 4, 0, 0) });
             destinationPanel.Controls.Add(_rackSlot);
             _useA0.CheckedChanged += (s, e) =>
             {
