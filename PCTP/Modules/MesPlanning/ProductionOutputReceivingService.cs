@@ -71,8 +71,11 @@ namespace PCTP.Modules.MesPlanning
 
                     DataRow claimRow = claim.Rows[0];
                     long receiptId = Convert.ToInt64(claimRow["ReceiptId"]);
-                    int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
-                    int targetSlotId = Convert.ToInt32(claimRow["TargetSlotId"]);
+                    bool alreadyPosted = claim.Columns.Contains("AlreadyPosted")
+                        && claimRow["AlreadyPosted"] != DBNull.Value
+                        && Convert.ToBoolean(claimRow["AlreadyPosted"]);
+                    int targetSlotId = Convert.ToInt32(claimRow[
+                        claim.Columns.Contains("TargetSlotId") ? "TargetSlotId" : "DestinationSlotId"]);
 
                     // The destination is immutable on the production handover. Authorize the
                     // receiving user against that exact FG location before returning an
@@ -81,14 +84,13 @@ namespace PCTP.Modules.MesPlanning
                     AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
                         "WAREHOUSE", destinationLocation, _siteCode);
 
-                    bool alreadyPosted = claim.Columns.Contains("AlreadyPosted")
-                        && claimRow["AlreadyPosted"] != DBNull.Value
-                        && Convert.ToBoolean(claimRow["AlreadyPosted"]);
                     if (alreadyPosted)
                     {
                         _uow.Commit();
                         return claim;
                     }
+
+                    int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
                     string partNo = Convert.ToString(claimRow["PartNo"]);
                     string lotNo = Convert.ToString(claimRow["LotNo"]);
                     long materialLotId = Convert.ToInt64(claimRow["MaterialLotId"]);
@@ -242,7 +244,9 @@ namespace PCTP.Modules.MesPlanning
 
         private void DemandRowsWarehouseScope(DataTable rows, string actionCode)
         {
-            if (rows == null || !rows.Columns.Contains("Kho nhận")) return;
+            if (rows == null) throw new InvalidOperationException("Không có dữ liệu phiếu nhận kho.");
+            if (!rows.Columns.Contains("Kho nhận"))
+                throw new InvalidOperationException("Kết quả truy vấn thiếu Location nhận; từ chối hiển thị để bảo đảm phân quyền.");
             foreach (DataRow row in rows.Rows)
             {
                 string location = Convert.ToString(row["Kho nhận"]);
