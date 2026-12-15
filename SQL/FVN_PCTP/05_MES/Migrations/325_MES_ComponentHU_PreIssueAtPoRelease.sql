@@ -98,7 +98,11 @@ BEGIN
 
     IF @HuId IS NULL
     BEGIN
-        SET @Code=LEFT(CONCAT(N'TEM-',@LotNo,N'-',CONVERT(nvarchar(10),@TemNo)),80);
+        SET @Code=CASE
+            WHEN LEN(CONCAT(N'TEM-',@LotNo,N'-',CONVERT(nvarchar(10),@TemNo)))<=80
+                THEN CONCAT(N'TEM-',@LotNo,N'-',CONVERT(nvarchar(10),@TemNo))
+            ELSE CONCAT(N'TEM-',LEFT(@LotNo,55),N'-',CONVERT(nvarchar(20),@ComponentLotId))
+        END;
         IF EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit
                   WHERE SiteCode=@Site AND ContainerCode=@Code AND QrPayload<>@Qr)
             THROW 62516,N'ContainerCode đã thuộc QR khác; dừng để đối soát, không tự đổi QR.',1;
