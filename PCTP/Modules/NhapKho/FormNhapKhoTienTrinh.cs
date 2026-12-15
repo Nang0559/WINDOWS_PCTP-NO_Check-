@@ -64,7 +64,9 @@ namespace PCTP.Modules.NhapKho
                 (!s.IsAllowed || (!string.IsNullOrWhiteSpace(s.ScopeValue) && s.ScopeValue != "*")) &&
                 (string.IsNullOrWhiteSpace(s.SiteCode) ||
                  string.Equals(s.SiteCode, siteCode, StringComparison.OrdinalIgnoreCase)));
-            _warehouseScopedMode = !warehouseScope.Unrestricted || hasSpecificWarehousePolicy;
+            // All FG receipts now use the Pallet/HU handover workflow. The legacy Site-wide
+            // scan-in screen is intentionally retired even for unrestricted warehouse users.
+            _warehouseScopedMode = true;
 
             // Users with a warehouse allow-list/deny-list must never see the legacy Site-wide
             // worklist or reconciliation grids. They use the routed FG queue, which is filtered
@@ -172,12 +174,12 @@ namespace PCTP.Modules.NhapKho
             _btnFgHandover = new SimpleButton
             {
                 Name = "receive_btnFgHandover",
-                Text = "NHẬN FG THEO KHO",
-                Width = 190,
+                Text = "QUÉT TEM PALLET – NHẬN FG",
+                Width = 220,
                 Height = 33,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            _btnFgHandover.Location = new Point(-200, 6);
+            _btnFgHandover.Location = new Point(-230, 6);
             _btnFgHandover.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
             _btnFgHandover.Appearance.ForeColor = Color.DarkGreen;
             _btnFgHandover.Click += (s, e) => OpenFgHandoverReceiving();
@@ -199,7 +201,7 @@ namespace PCTP.Modules.NhapKho
             toolbar.Resize += (s, e) =>
             {
                 _btnAction.Location = new Point(toolbar.ClientSize.Width - 125, 6);
-                _btnFgHandover.Location = new Point(toolbar.ClientSize.Width - 320, 6);
+                _btnFgHandover.Location = new Point(toolbar.ClientSize.Width - 345, 6);
             };
             mainLayout.Controls.Add(toolbar, 0, 1);
 
