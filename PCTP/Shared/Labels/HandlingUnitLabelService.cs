@@ -126,6 +126,30 @@ namespace PCTP.Shared.Labels
             });
         }
 
+        public static void ValidateHandlingUnitQrForSite(string siteCode, string qrPayload)
+        {
+            if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("Thiếu Site.", "siteCode");
+            if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR thùng.", "qrPayload");
+            DataTable resolved = Query("MES.usp_FVN_HandlingUnit_ResolveQr", cmd =>
+            {
+                cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 500).Value = qrPayload.Trim();
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = siteCode.Trim();
+            });
+            bool found = false;
+            foreach (DataRow row in resolved.Rows)
+            {
+                if (resolved.Columns.Contains("MatchKind") &&
+                    string.Equals(Convert.ToString(row["MatchKind"]), "HU", StringComparison.Ordinal) &&
+                    resolved.Columns.Contains("HandlingUnitId") && row["HandlingUnitId"] != DBNull.Value)
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                throw new InvalidOperationException("QR không phải mã thùng HU thuộc Site " + siteCode.Trim() + ".");
+        }
+
         public static DataTable LabelPrintHistoryByQr(string qrPayload)
         {
             if (string.IsNullOrWhiteSpace(qrPayload)) throw new ArgumentException("Thiếu QR tem.", "qrPayload");
