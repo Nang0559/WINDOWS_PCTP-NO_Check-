@@ -121,15 +121,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 }
                 catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
             };
-            var reprint = new SimpleButton { Text="IN LẠI HU ĐANG CHỌN", Width=220, Height=32, Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
-            reprint.Click += (s,e) =>
-            {
-                try { PrintSelectedPlannedHu(_packView); }
-                catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In lại tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
-            };
             var refresh = new SimpleButton { Text="TẢI LẠI", Width=100, Height=32 };
             refresh.Click += (s,e) => Reload();
-            bar.Controls.Add(print); bar.Controls.Add(reprint); bar.Controls.Add(refresh);
+            bar.Controls.Add(print); bar.Controls.Add(refresh);
             panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
             return panel;
         }
@@ -245,13 +239,6 @@ namespace PCTP.Modules.KhoLinhKien.UI
             string qr=value==null||value==DBNull.Value?string.Empty:Convert.ToString(value).Trim();
             if(qr.Length==0) throw new InvalidOperationException("Dòng đang chọn chưa có QR HU hợp lệ.");
             return qr;
-        }
-
-        private void PrintSelectedPlannedHu(GridView view)
-        {
-            string qr=SelectedQr(view,"PlannedHuQr");
-            using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
-            Reload();
         }
 
         private void PrintSelectedHu(GridView view)
