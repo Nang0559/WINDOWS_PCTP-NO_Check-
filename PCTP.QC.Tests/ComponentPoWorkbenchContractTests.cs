@@ -53,6 +53,8 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("MES.FVN_ComponentReceiptLine", source, StringComparison.Ordinal);
         Assert.Contains("N'IN TEM HU'", source, StringComparison.Ordinal);
         Assert.Contains("N'NHẬN HÀNG'", source, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_ComponentPoDeliveryScheduleEvent", source, StringComparison.Ordinal);
+        Assert.Contains("N'LỊCH GIAO '", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,6 +131,8 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("usp_FVN_ComponentReceipt_PostScheduled", migration, StringComparison.Ordinal);
         Assert.Contains("@DeliveryScheduleId", migration, StringComparison.Ordinal);
         Assert.Contains("không được đổi lịch khi quét lại", migration, StringComparison.Ordinal);
+        Assert.Contains("po.SiteCode=@SiteCode", migration, StringComparison.Ordinal);
+        Assert.Contains("l.SiteCode=@SiteCode", migration, StringComparison.Ordinal);
 
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
         Assert.Contains("BuildPlanPage()", form, StringComparison.Ordinal);
