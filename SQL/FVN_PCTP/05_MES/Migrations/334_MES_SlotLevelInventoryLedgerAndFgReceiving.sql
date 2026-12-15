@@ -29,6 +29,21 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
  THROW 59442,N'Migration 334 đã được áp dụng; không chạy lại.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt WHERE ReceiptStatus='PENDING')
  THROW 59428,N'Có Receipt Pallet đang PENDING; cần đối soát/hoàn tất trước khi mở rộng SlotId.',1;
+IF EXISTS
+(
+ SELECT 1
+ FROM dbo.FVN_Warehouse w
+ WHERE w.IsActive=1 AND w.AreaCode='FG'
+   AND w.Name NOT IN(N'KHO_AO_NHAP_LOAT',N'KHO_AO_PART',N'KHO_AO_WIP')
+   AND (SELECT COUNT(*)
+        FROM dbo.FVN_Rack r
+        JOIN dbo.FVN_Slot s ON s.SiteCode=r.SiteCode AND s.RackId=r.RackId AND s.IsActive=1 AND s.SlotNumber=1
+        JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1 AND a.AreaCode='FG'
+        JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
+        WHERE r.SiteCode=w.SiteCode AND r.WarehouseId=w.WarehouseId AND r.RackName=N'A0' AND r.IsActive=1)<>1
+)
+ THROW 59444,N'Mỗi kho FG thực tế phải có đúng một Rack A0 / Slot 1 đang hoạt động và map Location FG; chạy MES.usp_FVN_Warehouse_EnsureA0Rack rồi kiểm tra lại.',1;
 GO
 
 /* 1. Extend canonical balance and movement records. SlotId=0 is the explicit legacy/unallocated bucket. */
