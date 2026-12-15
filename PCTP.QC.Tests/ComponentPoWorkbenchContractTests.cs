@@ -93,6 +93,31 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void TabsUseDistinctOperationalReadModelsAndExposeDeliveryAlerts()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("_planGrid.DataSource=BuildPlanRows(_lines)", form, StringComparison.Ordinal);
+        Assert.Contains("_receiptGrid.DataSource=ReceiptRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("_huGrid.DataSource=BuildHuRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("_stockGrid.DataSource=PostedStockRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("GIAO DƯ", form, StringComparison.Ordinal);
+        Assert.Contains("ĐÓNG THIẾU", form, StringComparison.Ordinal);
+        Assert.Contains("QUÁ HẠN", form, StringComparison.Ordinal);
+        Assert.Contains("PackFillStatus|Đóng gói|130", form, StringComparison.Ordinal);
+        Assert.Contains("IN TEM HU ĐANG CHỌN", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReceivingScansOneSupplierIssuedHuPerCartonAndDoesNotSplitOneQrIntoMultipleBoxes()
+    {
+        string form = Read("FormKiemKeHangVeScan.source.cs");
+        Assert.Contains("Quét QR HU đã cấp khi phát hành PO", form, StringComparison.Ordinal);
+        Assert.Contains("Mỗi QR HU là một thùng đã cấp cho nhà cung cấp", form, StringComparison.Ordinal);
+        Assert.Contains("QR này đại diện một HU", form, StringComparison.Ordinal);
+        Assert.Contains("quét lại đúng QR tem nguồn", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ComponentConsoleOpensDedicatedPoDetailOnButtonOrDoubleClick()
     {
         string form = Read("FormKhoLinhKien.source.cs");
