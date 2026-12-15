@@ -18,7 +18,10 @@ IF OBJECT_ID(N'MES.FVN_DeliverySession',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliverySessionLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryScan',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_DeliveryAllocation',N'U') IS NULL
-    THROW 62103,N'Thiếu bảng session, scan hoặc allocation canonical.',1;
+ OR OBJECT_ID(N'MES.FVN_MaterialLot',N'U') IS NULL
+    THROW 62103,N'Thiếu bảng session, scan, allocation hoặc MaterialLot canonical.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')
+    RETURN;
 GO
 
 IF OBJECT_ID(N'MES.usp_FVN_DeliverySession_Timeline',N'P') IS NULL
