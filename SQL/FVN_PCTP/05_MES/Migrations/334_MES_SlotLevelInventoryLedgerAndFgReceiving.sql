@@ -126,27 +126,11 @@ BEGIN
  SET @AdapterDef=REPLACE(@AdapterDef,N'@ReferenceLineNo=@ReferenceLineNo;',
    N'@ReferenceLineNo=@ReferenceLineNo, @FromSlotId=@FromSlotId, @ToSlotId=@ToSlotId;');
  SET @AdapterDef=REPLACE(@AdapterDef,
-   N'IF @FromLocationNo IS NULL
-                THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1;',
-   N'IF @FromLocationNo IS NULL
-                THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1;
-            IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
-                JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
-                JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
-                WHERE s.SiteCode=@SiteCode AND s.SlotId=@FromSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1
-                  AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@FromLocationNo)
-                THROW 52516, ''Source Slot or its warehouse is inactive.'', 1;');
+   N'THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1;',
+   N'THROW 52514, ''Source Slot has no active primary MES location mapping.'', 1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId WHERE s.SiteCode=@SiteCode AND s.SlotId=@FromSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1 AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@FromLocationNo) THROW 52516, ''Source Slot or its warehouse is inactive.'', 1;');
  SET @AdapterDef=REPLACE(@AdapterDef,
-   N'IF @ToLocationNo IS NULL
-                THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1;',
-   N'IF @ToLocationNo IS NULL
-                THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1;
-            IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId
-                JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId
-                JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
-                WHERE s.SiteCode=@SiteCode AND s.SlotId=@ToSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1
-                  AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@ToLocationNo)
-                THROW 52517, ''Destination Slot or its warehouse is inactive.'', 1;');
+   N'THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1;',
+   N'THROW 52515, ''Destination Slot has no active primary MES location mapping.'', 1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot s JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId WHERE s.SiteCode=@SiteCode AND s.SlotId=@ToSlotId AND s.IsActive=1 AND r.IsActive=1 AND w.IsActive=1 AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@ToLocationNo) THROW 52517, ''Destination Slot or its warehouse is inactive.'', 1;');
  IF CHARINDEX(N'52516',@AdapterDef)=0 OR CHARINDEX(N'52517',@AdapterDef)=0
   THROW 59429,N'Không thể gắn kiểm tra trạng thái Slot/Rack/Kho vào adapter.',1;
  SET @AdapterDef=STUFF(@AdapterDef,CHARINDEX(N'CREATE PROCEDURE',@AdapterDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
@@ -194,14 +178,8 @@ BEGIN
  IF CHARINDEX(N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId',@CartonsDef)=0
   THROW 59439,N'Không tìm thấy join Slot/Location của truy vấn HU.',1;
  SET @CartonsDef=REPLACE(@CartonsDef,
-   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId
-        AND sm.IsPrimary=1 AND sm.IsActive=1',
-   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId
-        AND sm.IsPrimary=1 AND sm.IsActive=1
-    JOIN dbo.FVN_Slot destSlot ON destSlot.SiteCode=v.SiteCode AND destSlot.SlotId=v.DestinationSlotId AND destSlot.IsActive=1
-    JOIN dbo.FVN_Rack destRack ON destRack.SiteCode=destSlot.SiteCode AND destRack.RackId=destSlot.RackId AND destRack.IsActive=1
-    JOIN dbo.FVN_Warehouse destWh ON destWh.SiteCode=destRack.SiteCode AND destWh.WarehouseId=destRack.WarehouseId
-        AND destWh.IsActive=1 AND destWh.AreaCode=''FG''');
+   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId',
+   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId AND sm.IsPrimary=1 AND sm.IsActive=1 JOIN dbo.FVN_Slot destSlot ON destSlot.SiteCode=v.SiteCode AND destSlot.SlotId=v.DestinationSlotId AND destSlot.IsActive=1 JOIN dbo.FVN_Rack destRack ON destRack.SiteCode=destSlot.SiteCode AND destRack.RackId=destSlot.RackId AND destRack.IsActive=1 JOIN dbo.FVN_Warehouse destWh ON destWh.SiteCode=destRack.SiteCode AND destWh.WarehouseId=destRack.WarehouseId AND destWh.IsActive=1 AND destWh.AreaCode=''FG''');
  IF CHARINDEX(N'destWh.Name AS WarehouseName',@CartonsDef)=0
   THROW 59440,N'Không thể thêm WarehouseName vào danh sách HU.',1;
  EXEC sys.sp_executesql @CartonsDef;
@@ -278,24 +256,11 @@ BEGIN
  SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId',N'@SourceSlotId=d.SourceSlotId,@AssignedTargetSlotId=v.DestinationSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
    N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
- SET @ClaimDef=REPLACE(@ClaimDef,
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
-               ct.PlannedQty-ct.ReceivedQty AS CartonRemainingQty',
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS TargetSlotId,
-               ct.PlannedQty-ct.ReceivedQty AS CartonRemainingQty');
-
+ SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,',N'v.DestinationSlotId,@TargetSlotId AS TargetSlotId,');
  SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
    N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
- SET @ClaimDef=REPLACE(@ClaimDef,N'INSERT MES.FVN_ProductionOutputReceipt
-        (DistributionLineId,CartonId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
-    VALUES(@LineId,@CartonId,@ReceiveQty,@IdempotencyKey,''PENDING'',@ActorCode);',
-   N'INSERT MES.FVN_ProductionOutputReceipt
-        (DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
-    VALUES(@LineId,@CartonId,@TargetSlotId,@ReceiveQty,@IdempotencyKey,''PENDING'',@ActorCode);');
- SET @ClaimDef=REPLACE(@ClaimDef,N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,
-           @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty',
-   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,@TargetSlotId AS TargetSlotId,
-           @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'DistributionLineId,CartonId,Qty,IdempotencyKey',N'DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'VALUES(@LineId,@CartonId,@ReceiveQty',N'VALUES(@LineId,@CartonId,@TargetSlotId,@ReceiveQty');
 
  IF CHARINDEX(N'@AssignedTargetSlotId',@ClaimDef)=0
   THROW 59421,N'Không thể tách Slot bàn giao và Slot nhận trong ReceiptClaim.',1;
@@ -304,34 +269,10 @@ BEGIN
  IF CHARINDEX(N'@TargetSlotId int',@ClaimDef)=0
   THROW 59423,N'Không thêm được tham số TargetSlotId cho ReceiptClaim.',1;
 
- /* Validate selected Slot belongs to the same real FG warehouse as the handed-over destination. */
- DECLARE @Guard nvarchar(max)=N'
- IF NOT EXISTS
- (
-  SELECT 1
-  FROM dbo.FVN_Slot chosen
-  JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1
-  JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId
-  JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId
-  JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId
-  JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId
-  JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG''
-  JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1
-  JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1
-  WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1
-    AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG''
-    AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG''
-    AND chosenWh.WarehouseId=assignedWh.WarehouseId
- )
-  THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;
- ';
- SET @ClaimDef=REPLACE(@ClaimDef,N'IF NOT EXISTS
-       (SELECT 1 FROM dbo.FVN_SlotMesLocation sm
-        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
-        WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@TargetSlotId
-          AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode=''FG'')
-        THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1;',
-   @Guard);
+ /* Selected Slot must be active and in the exact FG warehouse assigned at handover. */
+ SET @ClaimDef=REPLACE(@ClaimDef,
+   N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1;',
+   N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot chosen JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1 JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG'' JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1 JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1 WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1 AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG'' AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG'' AND chosenWh.WarehouseId=assignedWh.WarehouseId) THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;');
  IF CHARINDEX(N'59424',@ClaimDef)=0 THROW 59425,N'Không gắn được kiểm tra kho đích cho ReceiptClaim.',1;
  SET @ClaimDef=STUFF(@ClaimDef,CHARINDEX(N'ALTER PROCEDURE',@ClaimDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @ClaimDef;
@@ -347,8 +288,7 @@ BEGIN
    N'@TargetSlotId=rr.DestinationSlotId');
  SET @CompleteDef=REPLACE(@CompleteDef,
    N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId',
-   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
-        JOIN MES.FVN_ProductionOutputReceipt rr ON rr.ReceiptId=@ReceiptId AND rr.DistributionLineId=l.DistributionLineId');
+   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId JOIN MES.FVN_ProductionOutputReceipt rr ON rr.ReceiptId=@ReceiptId AND rr.DistributionLineId=l.DistributionLineId');
  SET @CompleteDef=REPLACE(@CompleteDef,
    N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo',
    N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo
