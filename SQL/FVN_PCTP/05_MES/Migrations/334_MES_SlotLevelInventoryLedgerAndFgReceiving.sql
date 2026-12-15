@@ -257,7 +257,8 @@ BEGIN
  SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId',N'@SourceSlotId=d.SourceSlotId,@AssignedTargetSlotId=v.DestinationSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
    N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
- SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,',N'v.DestinationSlotId,@TargetSlotId AS TargetSlotId,');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,',
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,@TargetSlotId AS TargetSlotId,');
  SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
    N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'DistributionLineId,CartonId,Qty,IdempotencyKey',N'DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey');
