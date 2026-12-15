@@ -1,0 +1,116 @@
+/*
+ Migration 329: terminal PO states close the supplier-facing HU lifecycle.
+ - New receipt rows are accepted only while the PO is RELEASED / PARTIALLY_RECEIVED.
+ - Existing idempotent receipt rows may still be enriched by the scheduled wrapper after the final receipt.
+ - On PO CANCELLED or early CLOSED, every still-unreceived supplier HU transitions to VOID with immutable evidence.
+ - Already received HU and inventory transactions are not changed.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+IF DB_NAME()<>N'FVN_PCTP'
+    THROW 62900,N'Migration 329 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='297')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='299')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='325')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='326')
+    THROW 62901,N'Cần migrations 297, 299, 321, 325 và 326 trước migration 329.',1;
+IF OBJECT_ID(N'MES.FVN_ComponentReceiptLine',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_ComponentLot',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_HandlingUnitLifecycle',N'U') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_HandlingUnit_Transition',N'P') IS NULL
+    THROW 62902,N'Thiếu bảng receipt/ComponentLot hoặc API vòng đời HU.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='329')
+    THROW 62903,N'Migration 329 đã được ghi nhận; không chạy lại.',1;
+GO
+
+IF OBJECT_ID(N'MES.tr_FVN_ComponentReceiptLine_PoOpenGuard',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_ComponentReceiptLine_PoOpenGuard;
+GO
+CREATE TRIGGER MES.tr_FVN_ComponentReceiptLine_PoOpenGuard
+ON MES.FVN_ComponentReceiptLine
+AFTER INSERT,UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    /* A brand-new receipt row must belong to a released PO.
+       The scheduled wrapper may update the same already-posted row after the final receipt
+       changes the PO header to RECEIVED; that idempotent metadata update remains allowed. */
+    IF EXISTS
+    (
+        SELECT 1
+        FROM inserted i
+        JOIN MES.FVN_ComponentLot c ON c.ComponentLotId=i.ComponentLotId
+        JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+        JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
+        LEFT JOIN deleted d ON d.ComponentReceiptLineId=i.ComponentReceiptLineId
+        WHERE i.InventoryTransactionId IS NOT NULL
+          AND po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED')
+          AND
+          (
+              d.ComponentReceiptLineId IS NULL
+              OR ISNULL(d.InventoryTransactionId,0)<>ISNULL(i.InventoryTransactionId,0)
+          )
+    )
+        THROW 62910,N'PO chưa phát hành, đã đóng hoặc đã hủy; không được ghi nhận thêm receipt mới.',1;
+END;
+GO
+
+IF OBJECT_ID(N'MES.tr_FVN_ComponentPO_VoidUnreceivedHU',N'TR') IS NOT NULL
+    DROP TRIGGER MES.tr_FVN_ComponentPO_VoidUnreceivedHU;
+GO
+CREATE TRIGGER MES.tr_FVN_ComponentPO_VoidUnreceivedHU
+ON MES.FVN_ComponentPurchaseOrder
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT UPDATE(Status) RETURN;
+    DECLARE @HuId bigint,@PoId bigint,@PoStatus varchar(20),@Actor nvarchar(128),@Key nvarchar(180);
+    DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+        SELECT hu.HandlingUnitId,i.PurchaseOrderId,i.Status,
+               COALESCE(NULLIF(LTRIM(RTRIM(i.UpdatedBy)),N''),N'MES-PO-CLOSE')
+        FROM inserted i
+        JOIN deleted d ON d.PurchaseOrderId=i.PurchaseOrderId
+        JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderId=i.PurchaseOrderId
+        JOIN MES.FVN_ComponentLot cl ON cl.PurchaseOrderLineId=l.PurchaseOrderLineId
+        JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=cl.QrPayload AND hu.SiteCode=i.SiteCode
+        JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=hu.HandlingUnitId
+        WHERE i.Status IN('CANCELLED','CLOSED')
+          AND ISNULL(d.Status,N'')<>i.Status
+          AND cl.Status IN('ISSUED','PARTIALLY_RECEIVED')
+          AND cl.IssuedQty>cl.ReceivedQty
+          AND life.LifecycleState='AWAITING_RECEIPT';
+    OPEN c;
+    FETCH NEXT FROM c INTO @HuId,@PoId,@PoStatus,@Actor;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @Key=CONCAT(N'M329-PO-',@PoStatus,N'-',CONVERT(nvarchar(20),@PoId),N'-HU-',CONVERT(nvarchar(20),@HuId));
+        EXEC MES.usp_FVN_HandlingUnit_Transition
+            @HandlingUnitId=@HuId,@ToState='VOID',@EventType='VOIDED',
+            @IdempotencyKey=@Key,@ActorCode=@Actor,
+            @OperationId=NULL,@OperationLineId=NULL,
+            @SourceDocumentType=N'COMPONENT_PO_TERMINAL',@SourceDocumentId=@PoId;
+        FETCH NEXT FROM c INTO @HuId,@PoId,@PoStatus,@Actor;
+    END;
+    CLOSE c;
+    DEALLOCATE c;
+END;
+GO
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+    INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+    VALUES('329',N'Void unreceived supplier HU on PO cancel/close and guard receipt posting');
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='329';
+GO
