@@ -232,8 +232,10 @@ JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND
 GROUP BY b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState,
          ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,ml.CreatedAtUtc;');
 GO
+IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF OBJECT_ID(N'MES.vw_FVN_InventorySlotBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_InventorySlotBalance;
 GO
+IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 EXEC(N'CREATE VIEW MES.vw_FVN_InventorySlotBalance
 AS
 SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.SlotId,b.StockState,
@@ -243,6 +245,7 @@ SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.SlotId,b.Stoc
 FROM MES.FVN_InventoryBalance b
 JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId;');
 GO
+IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 
 /* 7. Per-pallet receiving slot choices: only active FG Slots in the warehouse already assigned at handover. */
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceivingSlots',N'P') IS NULL
