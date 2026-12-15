@@ -206,6 +206,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("tr_FVN_ComponentReceiptLine_PoOpenGuard", migration, StringComparison.Ordinal);
         Assert.Contains("po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED')", migration, StringComparison.Ordinal);
         Assert.Contains("d.ComponentReceiptLineId IS NULL", migration, StringComparison.Ordinal);
+        Assert.Contains("d.ReceivedQty", migration, StringComparison.Ordinal);
+        Assert.Contains("d.QrPayload", migration, StringComparison.Ordinal);
+        Assert.Contains("d.ReceivedHandlingUnitId", migration, StringComparison.Ordinal);
         Assert.Contains("tr_FVN_ComponentPO_VoidUnreceivedHU", migration, StringComparison.Ordinal);
         Assert.Contains("i.Status IN('CANCELLED','CLOSED')", migration, StringComparison.Ordinal);
         Assert.Contains("life.LifecycleState='AWAITING_RECEIPT'", migration, StringComparison.Ordinal);
