@@ -60,10 +60,16 @@ BEGIN
                       d.ComponentReceiptLineId IS NULL
                       OR ISNULL(d.InventoryTransactionId,0)<>ISNULL(i.InventoryTransactionId,0)
                       OR ISNULL(d.ComponentLotId,0)<>ISNULL(i.ComponentLotId,0)
+                      OR ISNULL(d.ComponentReceiptId,0)<>ISNULL(i.ComponentReceiptId,0)
+                      OR ISNULL(d.MaterialLotId,0)<>ISNULL(i.MaterialLotId,0)
+                      OR ISNULL(d.SiteCode,N'')<>ISNULL(i.SiteCode,N'')
+                      OR ISNULL(d.PartNo,N'')<>ISNULL(i.PartNo,N'')
                       OR ISNULL(d.ReceivedQty,-1)<>ISNULL(i.ReceivedQty,-1)
                       OR ISNULL(d.TargetSlotId,0)<>ISNULL(i.TargetSlotId,0)
                       OR ISNULL(d.QrPayload,N'')<>ISNULL(i.QrPayload,N'')
                       OR ISNULL(d.ReceiptNo,N'')<>ISNULL(i.ReceiptNo,N'')
+                      OR ISNULL(d.IdempotencyKey,N'')<>ISNULL(i.IdempotencyKey,N'')
+                      OR ISNULL(d.ReceivedAtUtc,CONVERT(datetime2(3),'19000101'))<>ISNULL(i.ReceivedAtUtc,CONVERT(datetime2(3),'19000101'))
                       OR ISNULL(d.ReceivedHandlingUnitId,0)<>0
                          AND ISNULL(d.ReceivedHandlingUnitId,0)<>ISNULL(i.ReceivedHandlingUnitId,0)
                       OR ISNULL(d.ReceivedLabelPrintId,0)<>0
