@@ -187,8 +187,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private static DataTable UniqueLotRows(DataTable source)
         {
+            if(source==null) return new DataTable();
             DataTable result=source.Clone();
-            if(source==null || !source.Columns.Contains("ComponentLotId")) return result;
+            if(!source.Columns.Contains("ComponentLotId")) return result;
             foreach(DataRow row in source.Rows.Cast<DataRow>()
                 .GroupBy(r=>Convert.ToInt64(r["ComponentLotId"]))
                 .Select(g=>g.First()))
