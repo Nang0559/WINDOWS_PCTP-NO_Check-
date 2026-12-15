@@ -67,7 +67,8 @@ No migration has been applied to the user's live database by this work.
 - Desktop runner build: passed on the latest completed QC run.
 - Targeted contracts for PO receipt packing/label timing, production handover/history selection, delivery timeline, Site-scoped HU label history, menu contracts and SQL Server 2016 IFS view syntax: passed.
 - Full unit regression suite: 1,915 passed; 179 failed elsewhere in the existing suite. The targeted tests above were not in the failure list.
-- SQL integration did not complete cleanly in CI: the disposable fixture is missing `FVN_PhieuXuLyBatThuongCT` and the integration workflow also reports missing `SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql`. This is not proof that the new migrations have run on a live database.
+- SQL engine integration in the PCTP QC workflow did not complete cleanly: its disposable fixture is missing `FVN_PhieuXuLyBatThuongCT`.
+- The separate schema 5-run workflow also stops because `SQL/FVN_PCTP/03_Warehouse/LegacyCandidates/PCTP_InternalTransfer.sql` is missing from checkout. Neither workflow is evidence that the new migrations have run on a live database.
 - HU legacy split/combine guard: passed.
 - Canonical stock legacy-reference guard: still reports +93 `FVN_SlotLot` references in the branch-wide comparison. Comparing the new work from commit `0f7225a0a9955526d96ad993bfe0aae89dc341c8` to the current branch head shows zero added or removed `FVN_SlotLot` references in this implementation batch.
 
