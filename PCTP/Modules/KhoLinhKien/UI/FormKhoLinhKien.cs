@@ -68,6 +68,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridControl _poLotsGrid = new GridControl();
         private readonly GridView _poLotsView = new GridView();
         private readonly SimpleButton _btnReceiveSelected = new SimpleButton();
+        private readonly SimpleButton _btnOpenPoDetail = new SimpleButton();
         private readonly SimpleButton _btnUpload = new SimpleButton();
         private readonly SimpleButton _btnTemplate = new SimpleButton();
         private readonly SimpleButton _btnValidate = new SimpleButton();
@@ -719,6 +720,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             bar.Controls.Add(_btnTemplate);
             SetupButton(_btnReceiveSelected, "Nhận hàng PO đã chọn…", 190, ReceiveSelectedPo, Can(FnReceipt, "CONFIRM"));
             bar.Controls.Add(_btnReceiveSelected);
+            SetupButton(_btnOpenPoDetail, "Mở hồ sơ PO (8 khu vực)…", 190, OpenSelectedPoDetail, false);
+            bar.Controls.Add(_btnOpenPoDetail);
             ConfigureAction(_btnValidate, "Kiểm tra PO", 110, ComponentPoStatus.Validated);
             ConfigureAction(_btnRelease, "Phát hành PO (tạo LOT nội bộ)", 205, ComponentPoStatus.Released);
             ConfigureAction(_btnClose, "Đóng PO", 90, ComponentPoStatus.Closed);
@@ -728,6 +731,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             ConfigureView(_poGrid, _poView);
             _poView.OptionsView.ShowAutoFilterRow = true;
             _poView.FocusedRowChanged += (s, e) => OnPoSelected();
+            _poView.DoubleClick += (s, e) => OpenSelectedPoDetail(null, EventArgs.Empty);
             _poView.FocusedRowChanged += (s, e) => UpdateFlowMap();
             _poView.RowStyle += PoRowStyle;
 
@@ -1141,6 +1145,33 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 }
             }
             catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+
+        private void OpenSelectedPoDetail(object sender, EventArgs e)
+        {
+            DataRow row = _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            if (row == null) return;
+            try
+            {
+                long id = Convert.ToInt64(row["PurchaseOrderId"]);
+                string site = Convert.ToString(row["SiteCode"]);
+                string poNo = Convert.ToString(row["PurchaseOrderNo"]);
+                string supplierCode = row.Table.Columns.Contains("SupplierCode") && row["SupplierCode"] != DBNull.Value ? Convert.ToString(row["SupplierCode"]) : string.Empty;
+                string supplierName = row.Table.Columns.Contains("SupplierName") && row["SupplierName"] != DBNull.Value ? Convert.ToString(row["SupplierName"]) : string.Empty;
+                DateTime orderDate = Convert.ToDateTime(row["OrderDate"]);
+                int status = Convert.ToInt32(row["StatusCode"]);
+                string createdBy = row.Table.Columns.Contains("CreatedBy") && row["CreatedBy"] != DBNull.Value ? Convert.ToString(row["CreatedBy"]) : string.Empty;
+                using (var form = new FormComponentPurchaseOrderDetail(_po, id, site, poNo, supplierCode, supplierName, orderDate, status, createdBy))
+                    form.ShowDialog(this);
+                LoadPoOrders();
+                FocusPo(id);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Không mở được hồ sơ PO: " + ex.Message);
+                XtraMessageBox.Show(this, ex.Message, "Hồ sơ PO linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void ReceiveSelectedPo(object sender, EventArgs e)
