@@ -272,6 +272,8 @@ BEGIN
         /* Capture the legacy receipt result so the client receives it only after this
            wrapper commits the schedule allocation. This avoids a streamed result set
            being consumed before the outer transaction has finished. */
+        DECLARE @WasExisting bit;
+        SET @WasExisting=CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE IdempotencyKey=@IdempotencyKey) THEN 1 ELSE 0 END;
         DECLARE @Posted TABLE
         (
             ComponentReceiptId bigint,
@@ -290,8 +292,7 @@ BEGIN
             @LabelTemplateVersion=@LabelTemplateVersion;
 
         DECLARE @ReceiptLineId bigint,@ComponentLotId bigint,@PurchaseOrderLineId bigint,
-                @ExistingScheduleId bigint,@ScheduleStatus varchar(16),@WasExisting bit;
-        SET @WasExisting=CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_ComponentReceiptLine WHERE IdempotencyKey=@IdempotencyKey) THEN 1 ELSE 0 END;
+                @ExistingScheduleId bigint,@ScheduleStatus varchar(16);
         SELECT @ReceiptLineId=ComponentReceiptLineId,@ComponentLotId=ComponentLotId
         FROM @Posted;
         SELECT @ExistingScheduleId=DeliveryScheduleId
