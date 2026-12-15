@@ -118,6 +118,42 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void DeliveryPlanTabSupportsMultipleAuditedWavesAndReceiptAllocation()
+    {
+        string migration = Read("326_MES_ComponentPoDeliverySchedules.sql");
+        Assert.Contains("FVN_ComponentPoDeliverySchedule", migration, StringComparison.Ordinal);
+        Assert.Contains("FVN_ComponentPoDeliveryScheduleReceiptAllocation", migration, StringComparison.Ordinal);
+        Assert.Contains("FVN_ComponentPoDeliveryScheduleEvent", migration, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_ComponentPoDeliverySchedule_Save", migration, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_ComponentPoDeliverySchedule_Cancel", migration, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_ComponentReceipt_PostScheduled", migration, StringComparison.Ordinal);
+        Assert.Contains("@DeliveryScheduleId", migration, StringComparison.Ordinal);
+        Assert.Contains("không được đổi lịch khi quét lại", migration, StringComparison.Ordinal);
+
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("BuildPlanPage()", form, StringComparison.Ordinal);
+        Assert.Contains("THÊM ĐỢT GIAO", form, StringComparison.Ordinal);
+        Assert.Contains("SỬA ĐỢT GIAO", form, StringComparison.Ordinal);
+        Assert.Contains("HỦY ĐỢT GIAO", form, StringComparison.Ordinal);
+        Assert.Contains("UnscheduledReceiptQty", form, StringComparison.Ordinal);
+        Assert.Contains("NextDeliveryDate", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReceivingScanRequiresCorrectDeliveryWaveAndPostsItsIdWithTheHu()
+    {
+        string form = Read("FormKiemKeHangVeScan.source.cs");
+        Assert.Contains("Chọn đúng đợt giao trước khi quét QR HU", form, StringComparison.Ordinal);
+        Assert.Contains("Đợt giao đang chọn không thuộc mã hàng của QR HU này", form, StringComparison.Ordinal);
+        Assert.Contains("DeliveryScheduleId = _pendingDeliveryScheduleId", form, StringComparison.Ordinal);
+        Assert.Contains("PO có kế hoạch giao nhiều đợt", form, StringComparison.Ordinal);
+
+        string repository = Read("ComponentReceivingRepository.source.cs");
+        Assert.Contains("MES.usp_FVN_ComponentReceipt_PostScheduled", repository, StringComparison.Ordinal);
+        Assert.Contains("@DeliveryScheduleId", repository, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ComponentConsoleOpensDedicatedPoDetailOnButtonOrDoubleClick()
     {
         string form = Read("FormKhoLinhKien.source.cs");
