@@ -17,6 +17,7 @@ using PCTP.Framework.UiLayout;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.Labels;
+using PCTP.Shared.UiMd;
 
 namespace PCTP.Modules.KhoLinhKien
 {
