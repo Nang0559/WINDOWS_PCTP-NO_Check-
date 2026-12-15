@@ -107,6 +107,10 @@
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeScan.cs" Link="FormKiemKeHangVeScan.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormComponentHuLabelReprint.cs" Link="FormComponentHuLabelReprint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/319_MES_ProductionHandoverBeforePackageBuild.sql" Link="319_MES_ProductionHandoverBeforePackageBuild.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputDistribution.cs" Link="FormProductionOutputDistribution.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/ProductionOutputRepository.cs" Link="ProductionOutputRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/ComponentTemLabelPrinter.cs" Link="ComponentTemLabelPrinter.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/HANDLING_UNIT_PHASE1_EXECUTION_PLAN.md" Link="HANDLING_UNIT_PHASE1_EXECUTION_PLAN.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/300_PRECHECK_READONLY.sql" Link="300_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
