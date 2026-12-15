@@ -295,7 +295,7 @@ ORDER BY k.LocationNo,COALESCE(l.LotNo,s.LotNo);";
             return " AND " + column + " IN (" + string.Join(",", names) + ")";
         }
 
-        private static DataTable FilterRowsByWarehouseScope(DataTable rows, UserSession session)
+        private DataTable FilterRowsByWarehouseScope(DataTable rows, UserSession session)
         {
             if (rows == null) throw new InvalidOperationException("Không có dữ liệu thống kê kho FG.");
             if (!rows.Columns.Contains("LocationNo"))
@@ -305,7 +305,7 @@ ORDER BY k.LocationNo,COALESCE(l.LotNo,s.LotNo);";
             {
                 string location = Convert.ToString(row["LocationNo"]);
                 if (!string.IsNullOrWhiteSpace(location) &&
-                    session.HasDataScope("WAREHOUSE.RECEIPT", "WAREHOUSE", location.Trim(), AppSettingsSiteContext.Default.SiteCode))
+                    session.HasDataScope("WAREHOUSE.RECEIPT", "WAREHOUSE", location.Trim(), _site.SiteCode))
                     filtered.ImportRow(row);
             }
             return filtered;
