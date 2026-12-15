@@ -1660,3 +1660,7 @@ Apply after 311. Thêm `usp_FVN_Delivery_FgCombinePicks` (chi tiết thùng WHOL
 ### Migration 317 - WP5: cổng FIFO cho giao HU nhiều LOT (chưa chạy trên SQL Server)
 
 Apply after 312, 314, 316. Vá tại chỗ `usp_FVN_Delivery_ScanMultiLotHandlingUnit` (điểm neo bắt buộc, thiếu thì dừng): trước khi đánh dấu lượt quét ALLOCATED, nếu mã có `dbo.FVN_ItemFifoConfig.EnforceFifo=1` và còn LOT cũ hơn LOT lớn nhất trong HU chưa lấy hết thì `THROW 61710` (cùng điều kiện và mã lỗi với cổng 240). Không đổi tồn / giữ chỗ / cờ. THROW 63200-63219. Rollback: `Rollback/317_ROLLBACK.sql`.
+
+### Migration 325 - Rà soát nhu cầu bỏ linh kiện NO_TRACK (chưa chạy trên SQL Server)
+
+Apply after 187, 191, 198, 318. Sửa `usp_FVN_ComponentDemandReview_Open` (tự gọi `usp_FVN_ComponentDemand_ApplyNoTrackPolicy @Apply=1`, không đưa dòng NO_TRACK vào snapshot, đưa dòng NO_TRACK của phiên đang mở về 0 kèm audit `ADJUST_QTY`, kết quả không liệt kê dòng NO_TRACK) và `usp_FVN_ComponentDemandReview_Submit` (bỏ dòng NO_TRACK khỏi phiếu gửi). Trigger 58820 không đổi. THROW 63250-63259. Rollback: `Rollback/325_ROLLBACK.sql`.
