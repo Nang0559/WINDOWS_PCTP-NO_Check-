@@ -48,7 +48,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             SetCaptions(_huView, new[]
             {
                 "HandlingUnitId|Mã HU","ContainerCode|Mã thùng","QrPayload|QR hiện tại",
-                "HuRole|Vai trò HU","SupplierOriginalQr|QR gốc gửi NCC","SupplierOriginalQrCount|Số QR gốc trong lineage","ParentQr|QR HU cha",
+                "HuRole|Vai trò HU","SupplierOriginalQr|QR gốc gửi NCC","SupplierOriginalQrCount|Số QR gốc trong lineage",
+                "SupplierOriginalQrList|Danh sách toàn bộ QR gốc","ParentQr|QR HU cha",
                 "PartNo|Mã hàng","InternalLotNo|LOT nội bộ","PackedQty|Số lượng hiện tại",
                 "HandlingUnitStatus|Trạng thái vật lý","LifecycleState|Vòng đời",
                 "StateChangedAtUtc|Thời điểm đổi trạng thái",
