@@ -104,6 +104,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("MES.FVN_InventoryBalance", repository);
             Assert.Contains("dbo.FVN_SlotMesLocation", repository);
             Assert.Contains("sm.LocationNo", repository);
+            Assert.Contains("COALESCE(rr.DestinationSlotId,tx.ToSlotId,v.DestinationSlotId)", repository);
             Assert.Contains("r.RackName IN (N'A0',N'RACK_AO')", repository);
             Assert.Contains("AS A0Qty", repository);
             Assert.Contains("AS SlotQty", repository);
