@@ -159,7 +159,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _qty.Properties.MinValue = 0;
             _qty.Properties.MaxValue = 1000000000;
             _qty.Value = 0;
-            _qty.ToolTip = "Mặc định theo quy cách đóng gói; thùng cuối tự lấy phần còn lại. Nhập 0 để nhận hết phần còn lại hoặc tự sửa số lượng.";
+            _qty.ToolTip = "Mặc định = 1 thùng theo quy cách. Nhập tổng SL lớn hơn để tự chia nhiều thùng; thùng cuối tự lấy phần còn lại. Nhập 0 để nhận hết phần còn lại.";
 
             _onlyPending.Text = "Chỉ hiện tem chưa nhận đủ";
             _onlyPending.CheckedChanged += (s, e) =>
@@ -167,7 +167,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             AddCaption(scanTable, "Quét QR tem", 0, 0);   AddEditor(scanTable, _txtQr, 0, 1, 5);
             AddCaption(scanTable, "Slot nhập kho", 1, 0); AddEditor(scanTable, _slot, 1, 1);
-            AddCaption(scanTable, "SL / thùng", 1, 2);    AddEditor(scanTable, _qty, 1, 3);
+            AddCaption(scanTable, "Tổng SL nhận", 1, 2);    AddEditor(scanTable, _qty, 1, 3);
             AddEditor(scanTable, _onlyPending, 1, 4, 2);
 
             // 3) Khung kết quả quét (màu theo trạng thái)
@@ -615,14 +615,17 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             if (!SelectedSlotReady()) return;
 
-            decimal qty = _qty.Value > 0 ? _qty.Value : remaining;
-            if (qty > remaining)
+            decimal totalQty = _qty.Value > 0 ? _qty.Value : remaining;
+            if (totalQty > remaining)
             {
-                Reject(string.Format("SL nhận {0:N3} vượt phần còn lại của tem ({1:N3}).", qty, remaining));
+                Reject(string.Format("Tổng SL nhận {0:N3} vượt phần còn lại của LOT ({1:N3}).", totalQty, remaining));
                 return;
             }
+            decimal packQty = lot.Table.Columns.Contains("PackQty") && lot["PackQty"] != DBNull.Value
+                ? Convert.ToDecimal(lot["PackQty"]) : 0m;
+            if (packQty <= 0m) packQty = totalQty;
 
-            // Quét lại đúng QR vừa lỗi → dùng lại khóa cũ để không nhận trùng nếu lần trước đã ghi.
+            // Quét lại đúng QR vừa lỗi → dùng lại batch key; mỗi thùng có một idempotency key riêng.
             if (!string.Equals(_pendingPayload, payload, StringComparison.OrdinalIgnoreCase))
             {
                 _pendingPayload = payload;
@@ -632,56 +635,92 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _busy = true;
             _txtQr.Enabled = false;
             Cursor = Cursors.WaitCursor;
+            int boxesCreated = 0;
+            decimal totalReceived = 0m;
+            long lastReceiptId = 0;
+            long lastTransactionId = 0;
+            string lastHuQr = null;
+            string labelMessage = string.Empty;
+            bool labelCompleted = true;
             try
             {
-                ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
-                {
-                    SiteCode = _siteCode,
-                    ReceiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMdd"),
-                    QrPayload = payload,
-                    Quantity = qty,
-                    TargetSlotId = Convert.ToInt32(_slot.EditValue),
-                    IdempotencyKey = _pendingKey
-                });
-
+                string receiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMdd");
+                decimal leftToReceive = totalQty;
+                int boxSequence = 0;
                 string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
-                string labelMessage = string.Empty;
-                bool labelCompleted = true;
-                if (result.ReceivedLabelPrintId.HasValue)
+
+                while (leftToReceive > 0m)
                 {
-                    _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
-                    _reprintLastHu.Enabled = true;
-                    try
+                    boxSequence++;
+                    decimal boxQty = Math.Min(packQty, leftToReceive);
+                    string boxKey = _pendingKey + ":" + boxSequence.ToString("D4");
+                    ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
                     {
-                        labelCompleted = PrintPendingReceiptLabel(result, lotNo);
-                        labelMessage = labelCompleted
-                            ? " Tem HU " + result.ReceivedHandlingUnitQr + " đã in."
-                            : " Chưa hoàn tất in tem HU " + result.ReceivedHandlingUnitQr + "; quét lại đúng QR tem nguồn để thử lại.";
-                    }
-                    catch (Exception printEx)
+                        SiteCode = _siteCode,
+                        ReceiptNo = receiptNo,
+                        QrPayload = payload,
+                        Quantity = boxQty,
+                        TargetSlotId = Convert.ToInt32(_slot.EditValue),
+                        IdempotencyKey = boxKey
+                    });
+
+                    boxesCreated++;
+                    totalReceived += result.ReceivedQty;
+                    lastReceiptId = result.ComponentReceiptId;
+                    lastTransactionId = result.InventoryTransactionId;
+                    lastHuQr = result.ReceivedHandlingUnitQr;
+                    leftToReceive -= result.ReceivedQty;
+
+                    if (result.ReceivedLabelPrintId.HasValue)
                     {
-                        labelCompleted = false;
-                        labelMessage = " Đã ghi nhận receipt nhưng in tem HU chưa hoàn tất: " + printEx.Message
-                            + ". Quét lại đúng QR tem nguồn để thử lại hoặc dùng nút In lại tem HU.";
+                        _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
+                        _reprintLastHu.Enabled = true;
+                        try
+                        {
+                            labelCompleted = PrintPendingReceiptLabel(result, lotNo + " — thùng " + boxSequence);
+                            if (!labelCompleted)
+                            {
+                                labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
+                                    + " chưa in xong; quét lại cùng QR nguồn để tiếp tục.";
+                                break;
+                            }
+                        }
+                        catch (Exception printEx)
+                        {
+                            labelCompleted = false;
+                            labelMessage = " Đã nhận " + boxesCreated + " thùng nhưng tem HU "
+                                + result.ReceivedHandlingUnitQr + " chưa in xong: " + printEx.Message
+                                + ". Quét lại cùng QR nguồn hoặc dùng nút In lại tem HU.";
+                            break;
+                        }
                     }
+
+                    if (result.ReceivedQty <= 0m || result.ReceivedQty > boxQty)
+                        throw new InvalidOperationException("Số lượng receipt trả về không hợp lệ; đã dừng chia thùng để tránh ghi vượt.");
                 }
 
                 if (labelCompleted)
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
+                    labelMessage = " Đã phát hành/in tem cho " + boxesCreated + " thùng HU.";
                 }
+
                 LoadLots(payload);
-                SetStatus(string.Format("✔ Đã nhận {0:N3} — lô {1}. Phiếu #{2}, giao dịch kho #{3}.{4}",
-                    result.ReceivedQty, lotNo, result.ComponentReceiptId, result.InventoryTransactionId, labelMessage),
+                SetStatus(string.Format("✔ Đã nhận {0:N3} — lô {1}, {2} thùng HU. Phiếu nhận cuối #{3}, giao dịch kho cuối #{4}.{5}",
+                    totalReceived, lotNo, boxesCreated, lastReceiptId, lastTransactionId, labelMessage),
                     labelCompleted ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
             }
             catch (Exception ex)
             {
                 SystemSounds.Hand.Play();
-                SetStatus("✘ " + ex.Message, Kind.Error);
-                XtraMessageBox.Show(this, ex.Message, "Không thể nhận linh kiện",
+                try { LoadLots(payload); } catch { }
+                string partial = boxesCreated > 0
+                    ? string.Format("Đã ghi nhận {0:N3} qua {1} thùng HU trước khi dừng. ", totalReceived, boxesCreated)
+                    : string.Empty;
+                SetStatus("✘ " + partial + ex.Message, Kind.Error);
+                XtraMessageBox.Show(this, partial + ex.Message, "Không thể nhận linh kiện",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
