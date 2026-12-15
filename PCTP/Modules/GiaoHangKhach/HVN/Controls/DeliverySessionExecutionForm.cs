@@ -14,6 +14,11 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private readonly IPhieuService _service;
         private readonly DeliverySessionContext _session;
         private readonly DataGridView _lines = new DataGridView();
+        private readonly DataGridView _scans = new DataGridView();
+        private readonly DataGridView _lots = new DataGridView();
+        private readonly DataGridView _issues = new DataGridView();
+        private readonly Label _preflightSummary = new Label();
+        private readonly Label _confirmSummary = new Label();
         // Một ô quét duy nhất: tự phân biệt tem FCC / tem khách; hai ô dưới chỉ hiển thị tem đang chờ cặp.
         private readonly TextBox _scan = new TextBox();
         private readonly TextBox _fcc = new TextBox { ReadOnly = true, TabStop = false };
