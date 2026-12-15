@@ -27,8 +27,7 @@ BEGIN TRY
     BEGIN TRANSACTION;
 
     IF OBJECT_ID(N'MES.FVN_ComponentPoDeliverySchedule',N'U') IS NULL
-    BEGIN
-        CREATE TABLE MES.FVN_ComponentPoDeliverySchedule
+        EXEC(N'CREATE TABLE MES.FVN_ComponentPoDeliverySchedule
         (
             DeliveryScheduleId bigint IDENTITY(1,1) NOT NULL
                 CONSTRAINT PK_FVN_ComponentPoDeliverySchedule PRIMARY KEY,
@@ -36,7 +35,7 @@ BEGIN TRY
             ScheduleNo int NOT NULL,
             ExpectedDeliveryDate date NOT NULL,
             PlannedQty decimal(19,6) NOT NULL,
-            Status varchar(16) NOT NULL CONSTRAINT DF_FVN_ComponentPoDeliverySchedule_Status DEFAULT('PLANNED'),
+            Status varchar(16) NOT NULL CONSTRAINT DF_FVN_ComponentPoDeliverySchedule_Status DEFAULT(''PLANNED''),
             Remarks nvarchar(500) NULL,
             CreatedAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_ComponentPoDeliverySchedule_CreatedAt DEFAULT SYSUTCDATETIME(),
             CreatedBy nvarchar(128) NOT NULL,
@@ -46,13 +45,11 @@ BEGIN TRY
                 FOREIGN KEY(PurchaseOrderLineId) REFERENCES MES.FVN_ComponentPurchaseOrderLine(PurchaseOrderLineId),
             CONSTRAINT UQ_FVN_ComponentPoDeliverySchedule_LineNo UNIQUE(PurchaseOrderLineId,ScheduleNo),
             CONSTRAINT CK_FVN_ComponentPoDeliverySchedule_Qty CHECK(PlannedQty>0),
-            CONSTRAINT CK_FVN_ComponentPoDeliverySchedule_Status CHECK(Status IN('PLANNED','CANCELLED'))
-        );
-    END;
+            CONSTRAINT CK_FVN_ComponentPoDeliverySchedule_Status CHECK(Status IN(''PLANNED'',''CANCELLED''))
+        );');
 
     IF OBJECT_ID(N'MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation',N'U') IS NULL
-    BEGIN
-        CREATE TABLE MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation
+        EXEC(N'CREATE TABLE MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation
         (
             AllocationId bigint IDENTITY(1,1) NOT NULL
                 CONSTRAINT PK_FVN_ComponentPoDeliveryScheduleReceiptAllocation PRIMARY KEY,
@@ -67,12 +64,10 @@ BEGIN TRY
                 FOREIGN KEY(ComponentReceiptLineId) REFERENCES MES.FVN_ComponentReceiptLine(ComponentReceiptLineId),
             CONSTRAINT UQ_FVN_ComponentPoScheduleAllocation_Receipt UNIQUE(ComponentReceiptLineId),
             CONSTRAINT CK_FVN_ComponentPoScheduleAllocation_Qty CHECK(AllocatedQty>0)
-        );
-    END;
+        );');
 
     IF OBJECT_ID(N'MES.FVN_ComponentPoDeliveryScheduleEvent',N'U') IS NULL
-    BEGIN
-        CREATE TABLE MES.FVN_ComponentPoDeliveryScheduleEvent
+        EXEC(N'CREATE TABLE MES.FVN_ComponentPoDeliveryScheduleEvent
         (
             ScheduleEventId bigint IDENTITY(1,1) NOT NULL
                 CONSTRAINT PK_FVN_ComponentPoDeliveryScheduleEvent PRIMARY KEY,
@@ -89,24 +84,23 @@ BEGIN TRY
             OccurredAtUtc datetime2(3) NOT NULL CONSTRAINT DF_FVN_ComponentPoScheduleEvent_At DEFAULT SYSUTCDATETIME(),
             CONSTRAINT FK_FVN_ComponentPoScheduleEvent_Schedule
                 FOREIGN KEY(DeliveryScheduleId) REFERENCES MES.FVN_ComponentPoDeliverySchedule(DeliveryScheduleId),
-            CONSTRAINT CK_FVN_ComponentPoScheduleEvent_Type CHECK(EventType IN('CREATED','UPDATED','CANCELLED'))
-        );
-    END;
+            CONSTRAINT CK_FVN_ComponentPoScheduleEvent_Type CHECK(EventType IN(''CREATED'',''UPDATED'',''CANCELLED''))
+        );');
 
     IF COL_LENGTH(N'MES.FVN_ComponentReceiptLine',N'DeliveryScheduleId') IS NULL
-        ALTER TABLE MES.FVN_ComponentReceiptLine ADD DeliveryScheduleId bigint NULL;
+        EXEC(N'ALTER TABLE MES.FVN_ComponentReceiptLine ADD DeliveryScheduleId bigint NULL;');
 
     IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys
                   WHERE parent_object_id=OBJECT_ID(N'MES.FVN_ComponentReceiptLine')
                     AND name=N'FK_FVN_ComponentReceiptLine_DeliverySchedule')
-        ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_DeliverySchedule
-            FOREIGN KEY(DeliveryScheduleId) REFERENCES MES.FVN_ComponentPoDeliverySchedule(DeliveryScheduleId);
+        EXEC(N'ALTER TABLE MES.FVN_ComponentReceiptLine ADD CONSTRAINT FK_FVN_ComponentReceiptLine_DeliverySchedule
+            FOREIGN KEY(DeliveryScheduleId) REFERENCES MES.FVN_ComponentPoDeliverySchedule(DeliveryScheduleId);');
 
     IF NOT EXISTS(SELECT 1 FROM sys.indexes
                   WHERE object_id=OBJECT_ID(N'MES.FVN_ComponentPoDeliverySchedule')
                     AND name=N'IX_FVN_ComponentPoDeliverySchedule_LineDate')
-        CREATE INDEX IX_FVN_ComponentPoDeliverySchedule_LineDate
-            ON MES.FVN_ComponentPoDeliverySchedule(PurchaseOrderLineId,Status,ExpectedDeliveryDate,ScheduleNo);
+        EXEC(N'CREATE INDEX IX_FVN_ComponentPoDeliverySchedule_LineDate
+            ON MES.FVN_ComponentPoDeliverySchedule(PurchaseOrderLineId,Status,ExpectedDeliveryDate,ScheduleNo);');
 
     COMMIT TRANSACTION;
 END TRY
