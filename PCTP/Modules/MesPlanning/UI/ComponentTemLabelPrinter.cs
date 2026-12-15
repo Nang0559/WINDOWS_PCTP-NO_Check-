@@ -211,7 +211,7 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Lookup mã lý do in lại; UI hiển thị mã và diễn giải tiếng Việt, DB chỉ lưu mã ổn định.</summary>
         public static string SelectReprintReason(IWin32Window owner, string title)
         {
-            return SelectCode(owner, title ?? "Lý do in lại tem", "DAMAGED", new[]
+            return SelectCode(owner, title ?? "Lý do in lại tem", new[]
             {
                 new[] { "DAMAGED", "Tem bị rách, hỏng hoặc bong tróc" },
                 new[] { "FADED", "Tem bị mờ, phai mực, khó nhìn" },
@@ -223,9 +223,9 @@ namespace PCTP.Modules.MesPlanning.UI
         }
 
         /// <summary>Lookup cách xử lý tem cũ để tránh nhập mã disposition tự do.</summary>
-        public static string SelectPreviousLabelDisposition(IWin32Window owner, string defaultCode)
+        public static string SelectPreviousLabelDisposition(IWin32Window owner, string ignoredDefaultCode)
         {
-            return SelectCode(owner, "Xử lý tem cũ trước khi in lại", defaultCode, new[]
+            return SelectCode(owner, "Xử lý tem cũ trước khi in lại", new[]
             {
                 new[] { "REMOVED", "Đã bóc tem cũ khỏi thùng" },
                 new[] { "DESTROYED", "Đã thu hồi và tiêu hủy tem cũ" },
@@ -235,12 +235,13 @@ namespace PCTP.Modules.MesPlanning.UI
             });
         }
 
-        private static string SelectCode(IWin32Window owner, string title, string defaultCode, string[][] options)
+        private static string SelectCode(IWin32Window owner, string title, string[][] options)
         {
             var table = new DataTable();
             table.Columns.Add("Code", typeof(string));
             table.Columns.Add("Description", typeof(string));
-            foreach (string[] option in options) table.Rows.Add(option[0], option[1]);
+            table.Columns.Add("DisplayText", typeof(string));
+            foreach (string[] option in options) table.Rows.Add(option[0], option[1], option[0] + " - " + option[1]);
 
             using (var dialog = new XtraForm())
             {
@@ -255,7 +256,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 var lookup = new LookUpEdit { Dock = DockStyle.Fill };
                 lookup.Properties.DataSource = table;
-                lookup.Properties.DisplayMember = "Code";
+                lookup.Properties.DisplayMember = "DisplayText";
                 lookup.Properties.ValueMember = "Code";
                 lookup.Properties.NullText = "Chọn mã và xem diễn giải tiếng Việt";
                 lookup.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
@@ -264,8 +265,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 lookup.Properties.PopupWidth = 600;
                 lookup.Properties.Columns.Add(new LookUpColumnInfo("Code", "Mã", 115));
                 lookup.Properties.Columns.Add(new LookUpColumnInfo("Description", "Giải thích tiếng Việt", 450));
-                lookup.EditValue = options.Any(x => string.Equals(x[0], defaultCode, StringComparison.OrdinalIgnoreCase))
-                    ? defaultCode : options[0][0];
+                // Không tự chọn sẵn DAMAGED/REMOVED: người dùng phải chủ động chọn đúng nguyên nhân và tình trạng tem cũ.
+                lookup.EditValue = null;
 
                 var note = new LabelControl
                 {
