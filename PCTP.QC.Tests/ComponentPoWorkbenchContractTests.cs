@@ -51,6 +51,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId", source, StringComparison.Ordinal);
         Assert.Contains("s.SupplierCode IN (po.SupplierCode,N'')", source, StringComparison.Ordinal);
         Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("s.SupplierCode=h.SupplierCode", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode=po.SupplierCode", source, StringComparison.Ordinal);
+        Assert.Contains("l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,6 +69,8 @@ public sealed class ComponentPoWorkbenchContractTests
             Assert.Contains(tab, form, StringComparison.Ordinal);
         Assert.Contains("ReceivedHuQr|Mã định danh tem / QR HU|320", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr)", form, StringComparison.Ordinal);
+        Assert.Contains("Ghép thùng vật lý chỉ được phép khi cùng mã hàng và cùng LOT", form, StringComparison.Ordinal);
+        Assert.Contains("MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", form, StringComparison.Ordinal);
     }
 
     [Fact]
