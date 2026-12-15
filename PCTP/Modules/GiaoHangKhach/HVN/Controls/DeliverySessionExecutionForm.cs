@@ -17,6 +17,16 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private readonly DataGridView _scans = new DataGridView();
         private readonly DataGridView _lots = new DataGridView();
         private readonly DataGridView _issues = new DataGridView();
+        private readonly DataGridView _timeline = new DataGridView();
+        private readonly Label _sessionSummary = new Label();
+        private readonly Label _timelineSummary = new Label();
+        private TabPage _timelineTab;
+        private Button _scanActionButton;
+        private Button _clearPendingButton;
+        private Button _preflightButton;
+        private Button _confirmButton;
+        private Button _cancelSessionButton;
+        private bool _sessionChanged;
         private readonly Label _preflightSummary = new Label();
         private readonly Label _confirmSummary = new Label();
         private readonly TabControl _tabs = new TabControl();
@@ -71,9 +81,16 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             var allocationTab = new TabPage("Danh sách tem / LOT đã phân bổ");
             var preflightTab = new TabPage("Kiểm tra trước khi giao");
             var confirmTab = new TabPage("Xác nhận giao hàng");
+            _timelineTab = new TabPage("Lịch sử / truy vết");
 
             _lines.Dock = DockStyle.Fill;
+            _sessionSummary.Dock = DockStyle.Top;
+            _sessionSummary.Height = 42;
+            _sessionSummary.Padding = new Padding(10);
+            _sessionSummary.Text = string.Format("Phiếu {0:D} | Site {1} | Khách {2} | Ngày {3:dd/MM/yyyy} | Mode {4}",
+                _session.DeliverySessionId, _session.SiteCode, _session.CustomerNo, _session.SessionDate, _session.DeliveryMode);
             itemTab.Controls.Add(_lines);
+            itemTab.Controls.Add(_sessionSummary);
 
             var top = new Panel { Dock = DockStyle.Top, Height = 112, Padding = new Padding(8) };
             top.Controls.Add(new Label { Text = "Quét tem:", Left = 8, Top = 12, Width = 85 });
@@ -89,10 +106,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _qty.Left = 700; _qty.Top = 8; _qty.Width = 100;
             top.Controls.Add(_qty);
             top.Controls.Add(new Label { Text = "(trống = theo tem)", Left = 810, Top = 12, Width = 160 });
-            var scan = new Button { Text = "Phân bổ cặp tem", Left = 630, Top = 36, Width = 190, Height = 28 };
-            scan.Click += (s0, e0) => TryPair(); top.Controls.Add(scan);
-            var clearPending = new Button { Text = "Xóa tem chờ", Left = 630, Top = 68, Width = 190, Height = 28 };
-            clearPending.Click += (s0, e0) => { ClearPending(); _status.Text = "Đã xóa tem đang chờ."; _scan.Focus(); }; top.Controls.Add(clearPending);
+            _scanActionButton = new Button { Text = "Phân bổ cặp tem", Left = 630, Top = 36, Width = 190, Height = 28 };
+            _scanActionButton.Click += (s0, e0) => TryPair(); top.Controls.Add(_scanActionButton);
+            _clearPendingButton = new Button { Text = "Xóa tem chờ", Left = 630, Top = 68, Width = 190, Height = 28 };
+            _clearPendingButton.Click += (s0, e0) => { ClearPending(); _status.Text = "Đã xóa tem đang chờ."; _scan.Focus(); }; top.Controls.Add(_clearPendingButton);
             var chooseLine = new Button { Text = "Chọn dòng giao", Left = 830, Top = 36, Width = 150, Height = 28 };
             chooseLine.Click += (s0, e0) => _tabs.SelectedTab = itemTab;
             top.Controls.Add(chooseLine);
@@ -120,28 +137,41 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _preflightSummary.Height = 42;
             _preflightSummary.Padding = new Padding(10);
             _preflightSummary.Text = "Chưa chạy kiểm tra. Bấm “Kiểm tra lại” để đối soát mã hàng, số lượng, QR, LOT và FIFO.";
-            var preflight = new Button { Text = "Kiểm tra lại", Dock = DockStyle.Top, Height = 34 };
-            preflight.Click += PreflightClick;
+            _preflightButton = new Button { Text = "Kiểm tra lại", Dock = DockStyle.Top, Height = 34 };
+            _preflightButton.Click += PreflightClick;
             ConfigureReadOnlyGrid(_issues);
             preflightTab.Controls.Add(_issues);
-            preflightTab.Controls.Add(preflight);
+            preflightTab.Controls.Add(_preflightButton);
             preflightTab.Controls.Add(_preflightSummary);
 
             _confirmSummary.Dock = DockStyle.Top;
             _confirmSummary.Height = 80;
             _confirmSummary.Padding = new Padding(12);
             _confirmSummary.Text = "Chỉ xác nhận sau khi Preflight đạt. Khi xác nhận, hệ thống post ISSUE vào InventoryTransaction và khóa chỉnh sửa phiên.";
-            var confirm = new Button { Text = "XÁC NHẬN XUẤT KHO / GIAO HÀNG", Width = 250, Height = 42, Left = 12, Top = 95 };
-            confirm.Click += ConfirmClick;
-            var cancelSession = new Button { Text = "Hủy phiên và giải phóng giữ chỗ", Width = 250, Height = 36, Left = 275, Top = 98 };
-            cancelSession.Click += CancelSessionClick;
+            _confirmButton = new Button { Text = "XÁC NHẬN XUẤT KHO / GIAO HÀNG", Width = 250, Height = 42, Left = 12, Top = 95 };
+            _confirmButton.Click += ConfirmClick;
+            _cancelSessionButton = new Button { Text = "Hủy phiên và giải phóng giữ chỗ", Width = 250, Height = 36, Left = 275, Top = 98 };
+            _cancelSessionButton.Click += CancelSessionClick;
             var close = new Button { Text = "Đóng", Width = 100, Height = 36, Left = 540, Top = 98, DialogResult = DialogResult.Cancel };
             confirmTab.Controls.Add(_confirmSummary);
-            confirmTab.Controls.Add(confirm);
-            confirmTab.Controls.Add(cancelSession);
+            confirmTab.Controls.Add(_confirmButton);
+            confirmTab.Controls.Add(_cancelSessionButton);
             confirmTab.Controls.Add(close);
 
-            _tabs.TabPages.AddRange(new[] { itemTab, scanTab, allocationTab, preflightTab, confirmTab });
+            ConfigureReadOnlyGrid(_timeline);
+            _timelineSummary.Dock = DockStyle.Top;
+            _timelineSummary.Height = 58;
+            _timelineSummary.Padding = new Padding(10);
+            _timelineSummary.Text = "Lịch sử quét QR, phân bổ FIFO, ghi sổ xuất kho và trạng thái phiên.";
+            var refreshTimeline = new Button { Text = "Làm mới lịch sử", Dock = DockStyle.Right, Width = 130 };
+            refreshTimeline.Click += (s0, e0) => LoadTimeline();
+            var timelineHeader = new Panel { Dock = DockStyle.Top, Height = 58 };
+            timelineHeader.Controls.Add(_timelineSummary);
+            timelineHeader.Controls.Add(refreshTimeline);
+            _timelineTab.Controls.Add(_timeline);
+            _timelineTab.Controls.Add(timelineHeader);
+
+            _tabs.TabPages.AddRange(new[] { itemTab, scanTab, allocationTab, preflightTab, confirmTab, _timelineTab });
             _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8);
             _status.Text = "Chọn mã hàng cần giao, quét tem FCC + tem khách, kiểm tra trước khi giao rồi mới xác nhận.";
             Controls.Add(_tabs);
@@ -285,11 +315,13 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 if (MessageBox.Show(this, "Preflight đã đạt. Xác nhận và post ISSUE ledger cho session này?",
                     "MES Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 DataSet confirmed = _service.ConfirmDeliverySession(_session, AuthorizationGuard.ActorCode);
+                _sessionChanged = true;
+                SetSessionActionsEnabled(false);
                 _status.Text = "Session đã Confirm/Post thành công.";
-                MessageBox.Show(this, "MES session đã xác nhận. Không thực hiện legacy CapNhapKho.", "MES Confirm",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                DialogResult = DialogResult.OK;
-                Close();
+                LoadTimeline();
+                _tabs.SelectedTab = _timelineTab;
+                MessageBox.Show(this, "MES session đã xác nhận. Không thực hiện legacy CapNhapKho. Xem tab Lịch sử / truy vết để kiểm tra kết quả.",
+                    "MES Confirm", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Confirm", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
@@ -306,9 +338,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                     ? cancelled.Tables[0].Rows[0] : null;
                 _status.Text = row == null ? "Đã hủy phiên."
                     : "Đã hủy phiên; giải phóng " + Convert.ToString(row["ReleasedAllocationCount"]) + " phân bổ.";
-                MessageBox.Show(this, _status.Text, "MES Hủy phiên", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                DialogResult = DialogResult.OK;   // presenter clears the active execution session
-                Close();
+                _sessionChanged = true;
+                SetSessionActionsEnabled(false);
+                LoadTimeline();
+                _tabs.SelectedTab = _timelineTab;
+                MessageBox.Show(this, _status.Text + " Xem tab Lịch sử / truy vết để kiểm tra.",
+                    "MES Hủy phiên", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Hủy phiên", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
@@ -337,11 +372,77 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             {
                 _scans.DataSource = _service.LoadDeliverySessionScanGrid(_session);
                 _lots.DataSource = _service.LoadDeliverySessionGhepLot(_session);
+                LoadTimeline();
             }
             catch (Exception ex)
             {
                 _status.Text = "Không tải được danh sách phân bổ: " + ex.Message;
             }
+        }
+
+        private void LoadTimeline()
+        {
+            try
+            {
+                DataTable table = _service.LoadDeliverySessionTimeline(_session);
+                _timeline.DataSource = table;
+                foreach (DataGridViewColumn column in _timeline.Columns) column.Visible = false;
+                string[,] columns =
+                {
+                    { "EventAtUtc", "Thời điểm (UTC)", "145" },
+                    { "EventType", "Sự kiện", "125" },
+                    { "EventDescription", "Nội dung", "240" },
+                    { "ActorCode", "Người thao tác", "120" },
+                    { "CustomerPartNo", "Mã hàng khách", "130" },
+                    { "FactoryPartNo", "Mã FCC", "130" },
+                    { "LotNo", "LOT", "150" },
+                    { "Quantity", "Số lượng", "90" },
+                    { "LocationNo", "Vị trí", "100" },
+                    { "StatusCode", "Trạng thái", "100" },
+                    { "QrText", "QR", "180" },
+                    { "ReferenceNo", "Mã tham chiếu", "150" }
+                };
+                int order = 0;
+                for (int i = 0; i < columns.GetLength(0); i++)
+                {
+                    if (!_timeline.Columns.Contains(columns[i, 0])) continue;
+                    DataGridViewColumn column = _timeline.Columns[columns[i, 0]];
+                    column.Visible = true;
+                    column.HeaderText = columns[i, 1];
+                    column.Width = int.Parse(columns[i, 2]);
+                    column.DisplayIndex = order++;
+                }
+                if (_timeline.Columns.Contains("EventAtUtc"))
+                    _timeline.Columns["EventAtUtc"].DefaultCellStyle.Format = "dd/MM/yyyy HH:mm:ss";
+                if (_timeline.Columns.Contains("Quantity"))
+                    _timeline.Columns["Quantity"].DefaultCellStyle.Format = "N3";
+                _timeline.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+                _timelineSummary.Text = string.Format("Phiếu {0:D} | Site {1} | Khách {2} | Ngày {3:dd/MM/yyyy} | Mode {4} | {5} sự kiện",
+                    _session.DeliverySessionId, _session.SiteCode, _session.CustomerNo, _session.SessionDate,
+                    _session.DeliveryMode, table.Rows.Count);
+            }
+            catch (Exception ex)
+            {
+                _timelineSummary.Text = "Không tải được lịch sử phiên: " + ex.Message;
+            }
+        }
+
+        private void SetSessionActionsEnabled(bool enabled)
+        {
+            _scan.Enabled = enabled;
+            _qty.Enabled = enabled;
+            _scanActionButton.Enabled = enabled;
+            _clearPendingButton.Enabled = enabled;
+            _preflightButton.Enabled = enabled;
+            _confirmButton.Enabled = enabled;
+            _cancelSessionButton.Enabled = enabled;
+            if (!enabled) ClearPending();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_sessionChanged) DialogResult = DialogResult.OK;
+            base.OnFormClosing(e);
         }
 
         private static void ConfigureReadOnlyGrid(DataGridView grid)
