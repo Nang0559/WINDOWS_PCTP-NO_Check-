@@ -39,7 +39,7 @@ public sealed class ComponentPoTemListMigration324Tests
     public void PoScreenPrintsPreIssuedHuLabelsForSupplierBeforeReceipt()
     {
         string source = Read("ComponentPoLabelPrint.source.cs");
-        Assert.Contains("In bộ tem HU gửi nhà cung cấp (16/A4)", source, StringComparison.Ordinal);
+        Assert.Contains("In bộ tem HU gửi nhà cung cấp (16 tem/A4)", source, StringComparison.Ordinal);
         Assert.Contains("public static string PrintSupplierSet", source, StringComparison.Ordinal);
         Assert.Contains("ComponentPoLabelSheet.Print(owner, labels", source, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr)", source, StringComparison.Ordinal);
