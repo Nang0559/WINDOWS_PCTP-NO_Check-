@@ -32,6 +32,7 @@ public sealed class ComponentPreReceiptLabelGuardTests
         string body = sql.Substring(start, end - start);
         Assert.Contains("61812", body, StringComparison.Ordinal);
         Assert.Contains("61815", body, StringComparison.Ordinal);
+        Assert.Contains("@Lifecycle IS NULL OR @Lifecycle='AWAITING_RECEIPT'", body, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT MES.FVN_HandlingUnit", body, StringComparison.Ordinal);
         Assert.DoesNotContain("INSERT MES.FVN_HandlingUnitLifecycle", body, StringComparison.Ordinal);
     }
