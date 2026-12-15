@@ -41,8 +41,11 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (string.IsNullOrWhiteSpace(siteCode))
                 throw new ArgumentException("SiteCode is required.", nameof(siteCode));
-            AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+            var session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
             _siteCode = siteCode.Trim().ToUpperInvariant();
+            var warehouseScope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _siteCode);
+            if (!warehouseScope.Unrestricted && warehouseScope.Values.Count == 0)
+                throw new UnauthorizedAccessException("Tài khoản chưa được cấp phạm vi kho FG tại Site " + _siteCode + ".");
             _service = new ProductionOutputReceivingService(_siteCode);
 
             Text = "NHẬN KHO THÀNH PHẨM – QUÉT PALLET / CARTON – " + _siteCode;
