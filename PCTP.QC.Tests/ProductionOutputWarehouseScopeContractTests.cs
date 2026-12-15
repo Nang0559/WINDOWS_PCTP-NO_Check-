@@ -167,6 +167,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("DestinationSlotId,Qty,IdempotencyKey", sql);
             Assert.Contains("t.ToSlotId=@TargetSlotId", sql);
             Assert.Contains("MES.usp_FVN_CustomerOrderPart_MoveSlotProjection", service);
+            Assert.Contains("usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot", sql);
             Assert.Contains("IF @Taken<>@Qty", sql);
             Assert.Contains("Slot nguồn không đủ số lượng chiếu", sql);
             Assert.Contains("new SqlParameter(\"@TargetSlotId\"", service);
