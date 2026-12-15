@@ -136,6 +136,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("SlotId int NOT NULL", sql);
             Assert.Contains("SlotId=ISNULL(@FromSlotId,0)", sql);
             Assert.Contains("SlotId=ISNULL(@ToSlotId,0)", sql);
+            Assert.Contains("CREATE VIEW MES.vw_FVN_InventorySlotBalance", sql);
+            Assert.Contains("GROUP BY b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState", sql);
             Assert.Contains("FromSlotId,ToSlotId", sql);
             Assert.Contains("b.SlotId=@SlotId", sql);
             Assert.Contains("b.SlotId=s.SlotId", sql);
