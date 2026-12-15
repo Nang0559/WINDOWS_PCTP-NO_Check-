@@ -1471,11 +1471,23 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 try
                 {
-                    DataTable executions = _service.GetLatestFinalOutputExecution(lotId);
+                    DataTable executions = _service.ListFinalOutputExecutions(lotId);
                     if (executions == null || executions.Rows.Count == 0)
                         blocked = "LOT chưa hoàn thành công đoạn cuối của thành phẩm.";
-                    else if (Convert.ToDecimal(executions.Rows[0]["GoodQty"]) <= 0)
-                        blocked = "Lần hoàn thành cuối không có sản lượng OK.";
+                    else
+                    {
+                        bool hasGoodOutput = false;
+                        foreach (DataRow execution in executions.Rows)
+                        {
+                            if (Convert.ToDecimal(execution["GoodQty"]) > 0m)
+                            {
+                                hasGoodOutput = true;
+                                break;
+                            }
+                        }
+                        if (!hasGoodOutput)
+                            blocked = "Chưa có lần hoàn thành công đoạn cuối nào có sản lượng OK.";
+                    }
                 }
                 catch (Exception ex) { blocked = ex.Message; }
             }
