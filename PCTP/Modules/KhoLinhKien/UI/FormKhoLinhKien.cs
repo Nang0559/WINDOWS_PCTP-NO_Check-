@@ -343,9 +343,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _ctxIssue.Appearance.Options.UseForeColor = true;
             _ctxIssue.ToolTip = "Mở tab Xuất theo nhu cầu SX để xuất / chuyển WIP; số lượng và LOT nhập tại đó.";
             _ctxIssue.Click += (s, e) => GoTab(_tabIssue);
-            _ctxPrint.Text = "IN TEM LOT"; _ctxPrint.Width = 120; _ctxPrint.Height = 30;
-            _ctxPrint.ToolTip = "Mở tab PO để in tem thùng / pallet (QR / Barcode).";
-            _ctxPrint.Click += (s, e) => GoTab(_tabPo);
+            _ctxPrint.Text = "TEM HU SAU NHẬN"; _ctxPrint.Width = 150; _ctxPrint.Height = 30;
+            _ctxPrint.ToolTip = "Mở bước nhận hàng để in lại tem của mã thùng HU đã nhận; không in tem từ PO trước khi nhận.";
+            _ctxPrint.Click += (s, e) => GoTab(_tabReceipt);
             _ctxRefresh.Text = "LÀM MỚI"; _ctxRefresh.Width = 110; _ctxRefresh.Height = 30;
             _ctxRefresh.Click += (s, e) => RefreshContextData();
 
@@ -427,7 +427,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Tip("validate", "Kiểm tra PO ở trạng thái Nháp. Chọn PO ở tab 0 trước."));
             _flowMap.SetNode("release", live && status >= ComponentPoStatus.Released ? FlowNodeVisual.Done
                 : _btnRelease.Enabled ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                Tip("release", "Phát hành PO đã kiểm tra và sinh LOT/QR. Chọn PO ở tab 0 trước."));
+                Tip("release", "Phát hành PO và tạo mã LOT nội bộ để theo dõi nhận hàng; không phát hành tem thùng vật lý. Chọn PO ở tab 0 trước."));
 
             bool hasReceipt = _tabReceipt != null;
             _flowMap.SetNode("receive", !hasReceipt ? FlowNodeVisual.Disabled
@@ -712,7 +712,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             SetupButton(_btnTemplate, "Tải template PO…", 130, TemplateClick, Can(FnPo, "CREATE"));
             bar.Controls.Add(_btnTemplate);
             ConfigureAction(_btnValidate, "Kiểm tra PO", 110, ComponentPoStatus.Validated);
-            ConfigureAction(_btnRelease, "Phát hành + sinh LOT/QR", 170, ComponentPoStatus.Released);
+            ConfigureAction(_btnRelease, "Phát hành PO (tạo LOT nội bộ)", 205, ComponentPoStatus.Released);
             ConfigureAction(_btnClose, "Đóng PO", 90, ComponentPoStatus.Closed);
             ConfigureAction(_btnCancel, "Hủy PO", 90, ComponentPoStatus.Cancelled);
             bar.Controls.AddRange(new Control[] { _btnValidate, _btnRelease, _btnClose, _btnCancel });
@@ -761,8 +761,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16), WrapContents = false };
             panel.Controls.Add(InfoLabel(
-                "Nhận linh kiện từ nhà cung cấp: quét tem QR (FVN1|LOT) của PO đã phát hành, chọn slot PART đích. " +
-                "Hệ thống tự cập nhật trạng thái PO sang Đang nhận / Đã nhận đủ và ghi tồn vào sổ MES."));
+                "Nhận linh kiện từ nhà cung cấp: chọn/quét mã LOT nhận hàng nội bộ (FVN1|LOT) của PO đã phát hành, chọn slot PART đích. " +
+                "Mã LOT này không phải tem thùng vật lý; HU và tem thùng thực nhận được phát hành tại bước xác nhận nhận hàng."));
             panel.Controls.Add(InfoLabel(Can(FnReceipt, "CONFIRM")
                 ? "Quyền xác nhận nhận hàng: có."
                 : "Quyền xác nhận nhận hàng: KHÔNG (chỉ xem danh sách)."));
@@ -1153,7 +1153,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 else
                 {
                     string ask = toStatus == ComponentPoStatus.Released
-                        ? "Phát hành PO " + poNo + " và sinh LOT/QR cho từng dòng hàng?"
+                        ? "Phát hành PO " + poNo + " và tạo mã LOT nội bộ để theo dõi nhận hàng? Chưa tạo/in tem thùng vật lý."
                         : button.Text + " cho PO " + poNo + "?";
                     if (XtraMessageBox.Show(this, ask, "Workflow PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                         return;
@@ -1162,7 +1162,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 DataTable result = _po.Transition(id, from, toStatus, reason);
                 string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
                 if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                    text += " Đã có " + result.Rows[0]["LotsIssued"] + " LOT/tem QR.";
+                    text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " mã LOT nội bộ; tem thùng HU chỉ phát hành khi xác nhận nhận hàng.";
                 LoadPoOrders();
                 FocusPo(id);
                 SetStatus(text);
