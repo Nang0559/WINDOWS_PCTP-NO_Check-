@@ -345,6 +345,142 @@ JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND
 WHERE b.SlotId=0 AND b.OnHandQty<>0;
 GO
 
+/* 9. Update every operational balance read to use the physical Slot dimension. */
+DECLARE @DemandDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_GenerateComponentDemandV2',N'P'));
+IF @DemandDef IS NULL THROW 59449,N'Không đọc được GenerateComponentDemandV2.',1;
+IF CHARINDEX(N'sm.SlotId=b.SlotId',@DemandDef)=0
+BEGIN
+ IF CHARINDEX(N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo',@DemandDef)=0
+  THROW 59450,N'Không tìm thấy join Slot trong ComponentDemand.',1;
+ SET @DemandDef=REPLACE(@DemandDef,
+  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo',
+  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo AND sm.SlotId=b.SlotId');
+ SET @DemandDef=REPLACE(@DemandDef,N'AND b.StockState=CASE WHEN r.SourceAreaCode=''WIP'' THEN ''WIP'' ELSE ''AVAILABLE'' END',
+  N'AND b.StockState=CASE WHEN r.SourceAreaCode=''WIP'' THEN ''WIP'' ELSE ''AVAILABLE'' END AND b.SlotId>0');
+ SET @DemandDef=STUFF(@DemandDef,CHARINDEX(N'CREATE PROCEDURE',@DemandDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @DemandDef;
+END;
+GO
+
+DECLARE @ConsumeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume',N'P'));
+IF @ConsumeDef IS NULL THROW 59451,N'Không đọc được ProductionMaterial_Consume.',1;
+IF CHARINDEX(N'b.SlotId=@FromSlotId',@ConsumeDef)=0
+BEGIN
+ IF CHARINDEX(N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity',@ConsumeDef)=0
+  THROW 59452,N'Không tìm thấy kiểm tra tồn theo Slot của ProductionMaterial_Consume.',1;
+ SET @ConsumeDef=REPLACE(@ConsumeDef,N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity',
+  N'AND b.StockState=@StockState AND b.SlotId=@FromSlotId AND b.OnHandQty-b.ReservedQty>=@Quantity');
+ SET @ConsumeDef=STUFF(@ConsumeDef,CHARINDEX(N'CREATE PROCEDURE',@ConsumeDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @ConsumeDef;
+END;
+GO
+
+/* Handling Unit PART/WIP issue and opening-balance reads. */
+DECLARE @ResolveHuDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_ResolveHandlingUnit',N'P'));
+IF @ResolveHuDef IS NULL THROW 59453,N'Không đọc được ComponentIssue_ResolveHandlingUnit.',1;
+IF CHARINDEX(N'ib.SlotId=sm.SlotId',@ResolveHuDef)=0
+BEGIN
+ SET @ResolveHuDef=REPLACE(@ResolveHuDef,
+  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=la.SiteCode AND sm.LocationNo=ib.LocationNo',
+  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=la.SiteCode AND sm.LocationNo=ib.LocationNo AND sm.SlotId=ib.SlotId');
+ SET @ResolveHuDef=STUFF(@ResolveHuDef,CHARINDEX(N'CREATE PROCEDURE',@ResolveHuDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @ResolveHuDef;
+END;
+GO
+
+DECLARE @HuBalanceDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_GetMaterialBalance',N'P'));
+IF @HuBalanceDef IS NULL THROW 59454,N'Không đọc được HandlingUnit_GetMaterialBalance.',1;
+IF CHARINDEX(N'ib.SlotId>0',@HuBalanceDef)=0
+BEGIN
+ SET @HuBalanceDef=REPLACE(@HuBalanceDef,N'AND ib.OnHandQty>ib.ReservedQty',
+  N'AND ib.OnHandQty>ib.ReservedQty AND ib.SlotId>0');
+ SET @HuBalanceDef=STUFF(@HuBalanceDef,CHARINDEX(N'CREATE PROCEDURE',@HuBalanceDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @HuBalanceDef;
+END;
+GO
+
+DECLARE @HuIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P'));
+IF @HuIssueDef IS NULL THROW 59455,N'Không đọc được ComponentIssue_PostHandlingUnit.',1;
+IF CHARINDEX(N'b.SlotId>0',@HuIssueDef)=0
+BEGIN
+ SET @HuIssueDef=REPLACE(@HuIssueDef,N'AND b.OnHandQty>b.ReservedQty',
+  N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
+ SET @HuIssueDef=STUFF(@HuIssueDef,CHARINDEX(N'CREATE PROCEDURE',@HuIssueDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @HuIssueDef;
+END;
+GO
+
+DECLARE @HuConsumeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit',N'P'));
+IF @HuConsumeDef IS NULL THROW 59456,N'Không đọc được ProductionMaterial_ConsumeHandlingUnit.',1;
+IF CHARINDEX(N'b.SlotId>0',@HuConsumeDef)=0
+BEGIN
+ SET @HuConsumeDef=REPLACE(@HuConsumeDef,N'AND b.OnHandQty>b.ReservedQty',
+  N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
+ SET @HuConsumeDef=STUFF(@HuConsumeDef,CHARINDEX(N'CREATE PROCEDURE',@HuConsumeDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @HuConsumeDef;
+END;
+GO
+
+DECLARE @HuOpeningDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_WipOpeningBalance',N'P'));
+IF @HuOpeningDef IS NULL THROW 59457,N'Không đọc được HandlingUnit_WipOpeningBalance.',1;
+IF CHARINDEX(N'b.SlotId=@WipSlotId',@HuOpeningDef)=0
+BEGIN
+ SET @HuOpeningDef=REPLACE(@HuOpeningDef,N'AND b.StockState=''WIP'';',
+  N'AND b.StockState=''WIP'' AND b.SlotId=@WipSlotId;');
+ SET @HuOpeningDef=STUFF(@HuOpeningDef,CHARINDEX(N'CREATE PROCEDURE',@HuOpeningDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @HuOpeningDef;
+END;
+GO
+
+/* Customer-order FIFO and reconciliation must not count unallocated balances or other Slots in the same Location. */
+DECLARE @RequestIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_Issue',N'P'));
+IF @RequestIssueDef IS NULL THROW 59458,N'Không đọc được CustomerOrderPartRequest_Issue.',1;
+IF CHARINDEX(N'b.SlotId>0',@RequestIssueDef)=0
+BEGIN
+ SET @RequestIssueDef=REPLACE(@RequestIssueDef,N'AND b.OnHandQty>b.ReservedQty',
+  N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
+ SET @RequestIssueDef=STUFF(@RequestIssueDef,CHARINDEX(N'ALTER PROCEDURE',@RequestIssueDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @RequestIssueDef;
+END;
+GO
+
+DECLARE @RequestReconDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_CustomerOrderPartRequestReconciliation',N'V'));
+IF @RequestReconDef IS NULL THROW 59459,N'Không đọc được CustomerOrderPartRequestReconciliation.',1;
+IF CHARINDEX(N'b.SlotId=q.DestinationSlotId',@RequestReconDef)=0
+BEGIN
+ IF CHARINDEX(N'AND sm.SlotId=q.DestinationSlotId AND sm.IsPrimary=1',@RequestReconDef)=0
+  THROW 59460,N'Không tìm thấy Slot đích trong view đối chiếu yêu cầu xuất FG.',1;
+ SET @RequestReconDef=REPLACE(@RequestReconDef,N'AND sm.SlotId=q.DestinationSlotId AND sm.IsPrimary=1',
+  N'AND sm.SlotId=q.DestinationSlotId AND b.SlotId=q.DestinationSlotId AND sm.IsPrimary=1');
+ SET @RequestReconDef=STUFF(@RequestReconDef,CHARINDEX(N'CREATE VIEW',@RequestReconDef),LEN(N'CREATE VIEW'),N'ALTER VIEW');
+ EXEC sys.sp_executesql @RequestReconDef;
+END;
+GO
+
+/* Stocktake snapshots and uniqueness are now per physical Slot. */
+IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader WHERE Status IN('COUNTING','SUBMITTED','APPROVED','REJECTED'))
+ THROW 59461,N'Có đợt kiểm kê đang mở; hoàn tất/huỷ trước khi nâng cấp Slot ledger.',1;
+IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_StocktakeLine') AND name=N'UQ_FVN_StocktakeLine_Identity')
+ ALTER TABLE MES.FVN_StocktakeLine DROP CONSTRAINT UQ_FVN_StocktakeLine_Identity;
+ALTER TABLE MES.FVN_StocktakeLine ADD CONSTRAINT UQ_FVN_StocktakeLine_Identity
+ UNIQUE(StocktakeId,LocationNo,PostingSlotId,PartNo,MaterialLotId,StockState);
+GO
+DECLARE @StocktakeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Stocktake_Create',N'P'));
+IF @StocktakeDef IS NULL THROW 59462,N'Không đọc được Stocktake_Create.',1;
+IF CHARINDEX(N'ls.SlotId=b.SlotId',@StocktakeDef)=0
+BEGIN
+ SET @StocktakeDef=REPLACE(@StocktakeDef,N';WITH LocationSlot AS',
+  N'IF EXISTS(SELECT 1 FROM MES.FVN_InventoryBalance b JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=b.SiteCode AND sm.LocationNo=b.LocationNo AND sm.IsPrimary=1 AND sm.IsActive=1 JOIN dbo.FVN_Slot s ON s.SiteCode=sm.SiteCode AND s.SlotId=sm.SlotId AND s.IsActive=1 JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1 JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 WHERE b.SiteCode=@SiteCode AND b.SlotId=0 AND w.AreaCode=@AreaCode AND (@WarehouseId IS NULL OR w.WarehouseId=@WarehouseId)) THROW 59463,N''Còn tồn chưa phân bổ Slot trong kho kiểm kê; phải kiểm kê vật lý và phân bổ trước.'',1; ;WITH LocationSlot AS');
+ SET @StocktakeDef=REPLACE(@StocktakeDef,N'SELECT @StocktakeId,b.SiteCode,b.LocationNo,ls.SlotId,',
+  N'SELECT @StocktakeId,b.SiteCode,b.LocationNo,b.SlotId,');
+ SET @StocktakeDef=REPLACE(@StocktakeDef,N'JOIN LocationSlot ls ON ls.SiteCode=b.SiteCode AND ls.LocationNo=b.LocationNo AND ls.rn=1',
+  N'JOIN LocationSlot ls ON ls.SiteCode=b.SiteCode AND ls.LocationNo=b.LocationNo AND ls.SlotId=b.SlotId');
+ IF CHARINDEX(N'ls.SlotId=b.SlotId',@StocktakeDef)=0 OR CHARINDEX(N'b.SlotId,',@StocktakeDef)=0
+  THROW 59464,N'Không thể chuyển snapshot kiểm kê sang PostingSlotId thực.',1;
+ EXEC sys.sp_executesql @StocktakeDef;
+END;
+GO
+
 /* 10. Controlled opening-balance allocation after a physical Slot count.
    This moves quantity from the legacy/unassigned SlotId=0 bucket to one verified physical Slot
    without changing the IFS Location total. It is intentionally not an automatic backfill. */
