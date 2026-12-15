@@ -150,7 +150,7 @@ namespace PCTP.Modules.MesPlanning
                 _uow.Begin();
                 try
                 {
-                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
+                    AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
                     DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_VoucherCartons",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
@@ -176,7 +176,7 @@ namespace PCTP.Modules.MesPlanning
                 _uow.Begin();
                 try
                 {
-                    AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
+                    AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
                     DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ResolveScan",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
@@ -202,7 +202,6 @@ namespace PCTP.Modules.MesPlanning
         {
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                 var session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
                 var scope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _siteCode);
                 var result = new DataTable();
