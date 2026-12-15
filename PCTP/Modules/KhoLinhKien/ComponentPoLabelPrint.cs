@@ -598,10 +598,34 @@ namespace PCTP.Modules.KhoLinhKien
         {
             return new List<UiScreenAction>
             {
-                Step("In bộ tem HU gửi nhà cung cấp (16/A4)", 280, false),
-                Step("In lại tem HU (16/A4)", 190, true),
+                SupplierSetStep(),
                 ReprintAfterReceiptStep()
             };
+        }
+
+        private static UiScreenAction SupplierSetStep()
+        {
+            return new UiScreenAction("In bộ tem HU gửi nhà cung cấp (16 tem/A4)", 300, "PurchaseOrderId",
+                () =>
+                {
+                    var session = UserSession.Current;
+                    return session != null && session.HasPermission(ComponentPoStatus.Function, "CONFIRM");
+                },
+                row =>
+                {
+                    if (row == null || !row.HasRow) return false;
+                    int status;
+                    return ComponentPoStatus.TryFromName(row.GetText("Status"), out status)
+                        && (status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived || status == ComponentPoStatus.Received);
+                },
+                (owner, site, row) =>
+                {
+                    if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn PO.");
+                    long id = Convert.ToInt64(row.GetValue("PurchaseOrderId"), CultureInfo.InvariantCulture);
+                    string poNo = row.GetText("PurchaseOrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
+                    AuthorizationGuard.DemandActionAndScope(ComponentPoStatus.Function, "CONFIRM", "SITE", site, site);
+                    return ComponentPoLabelFlow.PrintSupplierSet(owner, id, poNo);
+                });
         }
 
         private static UiScreenAction ReprintAfterReceiptStep()
