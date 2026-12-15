@@ -144,7 +144,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
             Assert.Contains("sm.SlotId=b.SlotId", sql);
             Assert.Contains("b.SlotId=@FromSlotId", sql);
-            Assert.Contains("ib.SlotId=sm.SlotId", sql);
+            Assert.Contains("sm.SlotId=ib.SlotId", sql);
             Assert.Contains("b.SlotId=@WipSlotId", sql);
             Assert.Contains("ls.SlotId=b.SlotId", sql);
             Assert.Contains("PostingSlotId,PartNo,MaterialLotId,StockState", sql);
