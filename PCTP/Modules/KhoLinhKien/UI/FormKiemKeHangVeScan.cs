@@ -159,7 +159,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _qty.Properties.MinValue = 0;
             _qty.Properties.MaxValue = 1000000000;
             _qty.Value = 0;
-            _qty.ToolTip = "0 = nhận hết phần còn lại của tem vừa quét; nhập số > 0 để nhận từng phần.";
+            _qty.ToolTip = "Mặc định theo quy cách đóng gói; thùng cuối tự lấy phần còn lại. Nhập 0 để nhận hết phần còn lại hoặc tự sửa số lượng.";
 
             _onlyPending.Text = "Chỉ hiện tem chưa nhận đủ";
             _onlyPending.CheckedChanged += (s, e) =>
@@ -400,6 +400,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     if (string.Equals(Convert.ToString(_view.GetRowCellValue(i, "QrPayload")), focusQr,
                         StringComparison.OrdinalIgnoreCase))
                     { _view.FocusedRowHandle = i; _view.MakeRowVisible(i); break; }
+            SuggestPackQty();
         }
 
         private void ConfigureColumns()
@@ -436,8 +437,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bar.DisplayFormat.FormatString = "{0:0}%";
                 _grid.RepositoryItems.Add(bar);
                 pct.ColumnEdit = bar;
-                pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 14;
+                pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 15;
+                GridColumn pack = Col("PackQty", "SL / thùng theo quy cách", 110, 12, "#,##0.###");
+                pack.ToolTip = "Số lượng mặc định của một thùng theo quy cách Site + Nhà cung cấp + PartNo.";
 
+                _view.FocusedRowChanged += (s, e) => SuggestPackQty();
                 ApplyFormatRules();
                 if (!_themeHooked)
                 {
@@ -595,6 +599,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Reject("QR không thuộc yêu cầu " + _purchaseOrderNo + ": " + payload);
                 return;
             }
+            SuggestPackQty(lot);
 
             decimal remaining = Convert.ToDecimal(lot["IssuedQty"]) - Convert.ToDecimal(lot["ReceivedQty"]);
             if (remaining <= 0)
@@ -832,6 +837,36 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 if (string.Equals(Convert.ToString(r["QrPayload"]), payload, StringComparison.OrdinalIgnoreCase))
                     return r;
             return null;
+        }
+
+        private void SuggestPackQty(DataRow lot = null)
+        {
+            if (lot == null) lot = _view.GetFocusedDataRow();
+            if (lot == null || lot.RowState == DataRowState.Deleted) return;
+
+            decimal issued = lot["IssuedQty"] == DBNull.Value ? 0m : Convert.ToDecimal(lot["IssuedQty"]);
+            decimal received = lot["ReceivedQty"] == DBNull.Value ? 0m : Convert.ToDecimal(lot["ReceivedQty"]);
+            decimal remaining = Math.Max(0m, issued - received);
+            decimal packQty = lot.Table.Columns.Contains("PackQty") && lot["PackQty"] != DBNull.Value
+                ? Convert.ToDecimal(lot["PackQty"]) : 0m;
+
+            if (remaining <= 0m)
+            {
+                _qty.Value = 0m;
+                return;
+            }
+
+            if (packQty > 0m)
+            {
+                _qty.Value = Math.Min(packQty, remaining);
+                _qty.ToolTip = string.Format("Theo quy cách: {0:N3} / thùng. Thùng cuối tự lấy phần còn lại {1:N3}; có thể sửa số lượng.",
+                    packQty, remaining);
+            }
+            else
+            {
+                _qty.Value = 0m;
+                _qty.ToolTip = "Chưa có quy cách đóng gói. Nhập số lượng từng thùng; 0 = nhận hết phần còn lại.";
+            }
         }
 
         private void Reject(string message)
