@@ -45,6 +45,17 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void PoHistoryCombinesWorkflowReceiptAndHuPrintEvents()
+    {
+        string source = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("UNION ALL", source, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_HandlingUnitLabelPrint", source, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_ComponentReceiptLine", source, StringComparison.Ordinal);
+        Assert.Contains("N'IN TEM HU'", source, StringComparison.Ordinal);
+        Assert.Contains("N'NHẬN HÀNG'", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LotReceiptPackSpecUsesSupplierFromPurchaseOrderHeader()
     {
         string source = Read("ComponentPoStatus.source.cs");
