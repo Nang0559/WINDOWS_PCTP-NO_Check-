@@ -53,6 +53,11 @@ BEGIN
           (
               d.ComponentReceiptLineId IS NULL
               OR ISNULL(d.InventoryTransactionId,0)<>ISNULL(i.InventoryTransactionId,0)
+              OR ISNULL(d.ComponentLotId,0)<>ISNULL(i.ComponentLotId,0)
+              OR ISNULL(d.ReceivedQty,-1)<>ISNULL(i.ReceivedQty,-1)
+              OR ISNULL(d.TargetSlotId,0)<>ISNULL(i.TargetSlotId,0)
+              OR ISNULL(d.QrPayload,N'')<>ISNULL(i.QrPayload,N'')
+              OR ISNULL(d.ReceivedHandlingUnitId,0)<>ISNULL(i.ReceivedHandlingUnitId,0)
           )
     )
         THROW 62910,N'PO chưa phát hành, đã đóng hoặc đã hủy; không được ghi nhận thêm receipt mới.',1;
