@@ -579,8 +579,8 @@ namespace PCTP
 
         /// <summary>
         /// Adds MES entry points with their own permission checks. Production items (Control Tower dòng chảy sản xuất,
-        /// Product Structure) go to "Sản xuất MES"; component Control Tower and the restored "Điều hành linh kiện MES"
-        /// entry go to "Linh kiện PART". The standard "Quản lý linh kiện MES" menu remains in BuildStandardMenus.
+        /// Product Structure) go to "Sản xuất MES"; component Control Tower goes to "Linh kiện PART"
+        /// (the single "Điều hành linh kiện MES" entry, menuKhoLinhKien, lives in BuildStandardMenus). The standard "Quản lý linh kiện MES" menu remains in BuildStandardMenus.
         /// </summary>
         private void AddMesBomNavigation()
         {
@@ -598,10 +598,8 @@ namespace PCTP
                 "SHIPPING.FG_TOWER", () => new FormMesFgControlTower());
             AddMesMenuItem(_menuThanhPham ?? _menuSanXuat, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
                 "SHIPPING.FG_TOWER", () => new FormMesFgFlowConsole());
-            // Khôi phục entry point "Điều hành linh kiện" đã bị bỏ trong commit site-lookup.
-            // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
-            AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentConsole", "Điều hành linh kiện MES",
-                "WAREHOUSE.COMPONENT_STOCK", () => new FormKhoLinhKien());
+            // "Điều hành linh kiện MES" (FormKhoLinhKien) chỉ có MỘT mục menu: menuKhoLinhKien trong BuildStandardMenus.
+            // Không thêm mục thứ hai ở đây (trước đây menuMesComponentConsole mở cùng form, cùng quyền nên bị trùng).
             // Kiểm kê là nghiệp vụ chung toàn nhà máy (PART / WIP / FG) nên nằm ở nhóm riêng "Kiểm kê kho", không thuộc "Linh kiện".
             // Quyền VIEW + data scope AREA được kiểm tra lại trong form.
             AddMesMenuItem(_menuKiemKe ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",

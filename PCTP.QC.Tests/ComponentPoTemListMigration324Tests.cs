@@ -49,4 +49,16 @@ public sealed class ComponentPoTemListMigration324Tests
         Assert.DoesNotContain("ComponentPoLabelFlow", body, StringComparison.Ordinal);
         Assert.DoesNotContain("ComponentPalletLabelFlow", body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ComponentConsoleHasSingleMenuEntryAndPoDetailTabsFillTheForm()
+    {
+        string shell = Read("Main_APP.source.cs");
+        string menu = Read("Main_APP.Menu.source.cs");
+        Assert.DoesNotContain("menuMesComponentConsole", shell, StringComparison.Ordinal);
+        Assert.DoesNotContain("menuMesComponentConsole", menu, StringComparison.Ordinal);
+        Assert.Contains("\"menuKhoLinhKien\", \"Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)\"", menu, StringComparison.Ordinal);
+        string detail = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("_tabs.Dock = DockStyle.Fill;", detail, StringComparison.Ordinal);
+    }
 }

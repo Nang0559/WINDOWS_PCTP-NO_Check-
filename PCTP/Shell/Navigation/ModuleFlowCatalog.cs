@@ -92,7 +92,6 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuCorqIssue", "Quét xuất PART → FG", "Quét tem, kiểm FIFO")),
                     new FlowLane("Giám sát & truy xuất",
                         new FlowStage("menuMesComponentFlow", "Control Tower", "Dòng chảy linh kiện (chỉ đọc)"),
-                        new FlowStage("menuMesComponentConsole", "Điều hành linh kiện", "Màn hình nghiệp vụ kho linh kiện"),
                         new FlowStage("menuBcTruyXuatLinhKien", "Truy xuất linh kiện", "Theo LOT sản xuất"))),
 
                 [SanXuat] = new ModuleFlowDefinition(SanXuat,

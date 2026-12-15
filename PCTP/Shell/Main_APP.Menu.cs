@@ -482,7 +482,6 @@ namespace PCTP
                 ["menuLichSuUploadDonHang"] = "SHIPPING.ORDER_UPLOAD_HISTORY",
                 ["menuWarehouseIfsMap"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
                 ["menuWarehouseAreaSetup"] = "WAREHOUSE.WAREHOUSE_IFS_MAP",
-                ["menuMesComponentConsole"] = "WAREHOUSE.COMPONENT_STOCK",
                 ["menuNhanLinhKien"] = "WAREHOUSE.COMPONENT_RECEIPT",
                 ["menuUploadKeHoachSanXuat"] = "MES.PLAN_UPLOAD",
                 ["menuKhaiBaoChuyenSanXuat"] = "MES.PRODUCTION_LINE_SETUP",

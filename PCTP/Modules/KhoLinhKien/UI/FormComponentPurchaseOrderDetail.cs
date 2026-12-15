@@ -76,7 +76,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
             AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ LUỒNG XÁC NHẬN NHẬN HÀNG / VỊ TRÍ KHO", OpenReceipt));
             AddPage("8. Lịch sử PO", _historyGrid);
+            _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
+            _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
             root.Controls.Add(_tabs,0,1);
+            _summary.Dock = DockStyle.Fill;
             _summary.AutoSizeMode = LabelAutoSizeMode.Vertical;
             _summary.Text = "Dữ liệu được tải từ PO và lịch sử nhận hàng thực tế. Thao tác ghi nhận luôn được kiểm tra quyền ở dịch vụ.";
             root.Controls.Add(_summary,0,2);
