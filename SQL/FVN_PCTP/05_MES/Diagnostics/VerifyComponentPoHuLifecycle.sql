@@ -20,7 +20,7 @@ IF OBJECT_ID(N'MES.usp_FVN_ComponentPO_HuLifecycle',N'P') IS NULL
     THROW 63182,N'Thiếu trigger hoặc read model vòng đời HU.',1;
 
 PRINT N'1. PO đã phát hành nhưng còn ComponentLot chưa có HU gốc';
-SELECT po.PurchaseOrderId,po.PoNo,po.SiteCode,po.Status AS PoStatus,
+SELECT po.PurchaseOrderId,po.PurchaseOrderNo,po.SiteCode,po.Status AS PoStatus,
        cl.ComponentLotId,cl.PartNo,cl.LotNo,cl.IssuedQty,cl.ReceivedQty,cl.QrPayload
 FROM MES.FVN_ComponentPurchaseOrder po
 JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderId=po.PurchaseOrderId
@@ -34,7 +34,7 @@ WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED')
 ORDER BY po.PurchaseOrderId,cl.ComponentLotId;
 
 PRINT N'2. HU AWAITING_RECEIPT được cấp trước khi PO RELEASED';
-SELECT po.PurchaseOrderId,po.PoNo,po.Status AS PoStatus,
+SELECT po.PurchaseOrderId,po.PurchaseOrderNo,po.Status AS PoStatus,
        cl.ComponentLotId,hu.HandlingUnitId,hu.QrPayload,life.LifecycleState
 FROM MES.FVN_ComponentPurchaseOrder po
 JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderId=po.PurchaseOrderId
