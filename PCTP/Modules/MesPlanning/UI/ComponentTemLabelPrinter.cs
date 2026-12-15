@@ -132,7 +132,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (!labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
-            var rows = new List<Tuple<string, long?, bool>>();
+            var rows = new List<Tuple<string, long?, bool, bool>>();
             bool hasPrior = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -140,16 +140,20 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (qr.Length == 0) throw new InvalidOperationException("Tem thùng linh kiện thiếu QR.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
                 long? replaces = null;
+                bool replacesLegacy = false;
                 if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
                     foreach (DataRow h in history.Rows)
                         if (string.Equals(Txt(h, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase))
                         {
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            replacesLegacy = history.Columns.Contains("LegacySourceType")
+                                && !h.IsNull("LegacySourceType")
+                                && !string.IsNullOrWhiteSpace(Convert.ToString(h["LegacySourceType"], CultureInfo.InvariantCulture));
                             break;
                         }
                 bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history) || forceReprint;
                 if (needsReprint) hasPrior = true;
-                rows.Add(Tuple.Create(qr, replaces, needsReprint));
+                rows.Add(Tuple.Create(qr, replaces, needsReprint, replacesLegacy));
             }
 
             string reason = null;
@@ -158,14 +162,15 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 reason = SelectReprintReason(owner, "In lại tem thùng linh kiện");
                 if (string.IsNullOrWhiteSpace(reason)) return false;
-                disposition = SelectPreviousLabelDisposition(owner);
+                bool allowLegacyUnknown = rows.Where(x => x.Item3).All(x => x.Item4);
+                disposition = SelectPreviousLabelDisposition(owner, allowLegacyUnknown);
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
             }
 
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<string, long?, bool> item in rows)
+                foreach (Tuple<string, long?, bool, bool> item in rows)
                 {
                     bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
@@ -225,14 +230,22 @@ namespace PCTP.Modules.MesPlanning.UI
         /// <summary>Lookup cách xử lý tem cũ để tránh nhập mã disposition tự do.</summary>
         public static string SelectPreviousLabelDisposition(IWin32Window owner)
         {
-            return SelectCode(owner, "Xử lý tem cũ trước khi in lại", new[]
+            return SelectPreviousLabelDisposition(owner, false);
+        }
+
+        public static string SelectPreviousLabelDisposition(IWin32Window owner, bool allowLegacyUnknown)
+        {
+            var options = new List<string[]>
             {
                 new[] { "REMOVED", "Đã bóc tem cũ khỏi thùng" },
                 new[] { "DESTROYED", "Đã thu hồi và tiêu hủy tem cũ" },
                 new[] { "LOST", "Tem cũ bị thất lạc, không thể thu hồi" },
-                new[] { "NOT_PRESENT", "Thùng không còn tem cũ" },
-                new[] { "LEGACY_UNKNOWN", "Tem legacy, không xác định được tình trạng tem cũ" }
-            });
+                new[] { "NOT_PRESENT", "Thùng không còn tem cũ" }
+            };
+            // SQL 296 chỉ cho LEGACY_UNKNOWN khi bản in bị thay thế có LegacySourceType xác định.
+            if (allowLegacyUnknown)
+                options.Add(new[] { "LEGACY_UNKNOWN", "Tem legacy, không xác định được tình trạng tem cũ" });
+            return SelectCode(owner, "Xử lý tem cũ trước khi in lại", options.ToArray());
         }
 
         private static string SelectCode(IWin32Window owner, string title, string[][] options)
