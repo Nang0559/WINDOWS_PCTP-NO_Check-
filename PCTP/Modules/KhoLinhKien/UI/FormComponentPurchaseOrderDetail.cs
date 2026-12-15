@@ -233,7 +233,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if(!result.Columns.Contains("ScheduledQty")) result.Columns.Add("ScheduledQty",typeof(decimal));
             if(!result.Columns.Contains("ScheduledReceivedQty")) result.Columns.Add("ScheduledReceivedQty",typeof(decimal));
             if(!result.Columns.Contains("UnscheduledReceiptQty")) result.Columns.Add("UnscheduledReceiptQty",typeof(decimal));
-            if(!result.Columns.Contains("NextDeliveryDate"),typeof(DateTime));
+            if(!result.Columns.Contains("NextDeliveryDate")) result.Columns.Add("NextDeliveryDate",typeof(DateTime));
             DateTime today=DateTime.Today;
             foreach(DataRow row in result.Rows)
             {
