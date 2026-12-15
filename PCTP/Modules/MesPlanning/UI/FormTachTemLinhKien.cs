@@ -36,11 +36,21 @@ namespace PCTP.Modules.MesPlanning.UI
         public bool Changed { get; private set; }
 
         public FormTachTemLinhKien(IComponentDemandService service, string siteCode)
+            : this(service, siteCode, null)
+        {
+        }
+
+        public FormTachTemLinhKien(IComponentDemandService service, string siteCode, string initialQr)
         {
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _site = (siteCode ?? string.Empty).Trim();
             if (_site.Length == 0) throw new ArgumentException("Thiếu Site.", nameof(siteCode));
             InitializeUi();
+            if (!string.IsNullOrWhiteSpace(initialQr))
+            {
+                _txtQr.Text = initialQr.Trim();
+                Shown += (s, e) => ReadCarton();
+            }
         }
 
         private static DataTable BuildTable()
