@@ -61,6 +61,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("DemDaNhapHomNayTheoPhamViKho()\n            => GetGridDaNhapHomNayTheoPhamViKho().Rows.Count", repository);
             Assert.Contains("GetGridDaNhapHomNayTheoPhamViKho()", form);
             Assert.Contains("DemDaNhapHomNayTheoPhamViKho()", form);
+            Assert.Contains("MES.FVN_ProductionOutputReceipt", repository);
+            Assert.Contains("tx.ReferenceType='PROD_OUT_RECEIPT'", repository);
+            Assert.Contains("tx.ToLocationNo=sm.LocationNo", repository);
         }
 
         [Fact]
