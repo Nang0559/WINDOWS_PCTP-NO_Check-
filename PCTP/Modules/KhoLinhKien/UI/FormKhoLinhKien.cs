@@ -1123,16 +1123,16 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     Cfg(_poLotsView, "IssuedQty", "SL theo PO", 90, "#,##0.###", 2);
                     Cfg(_poLotsView, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 3);
                     Cfg(_poLotsView, "ReceivedQty", "SL đã nhận", 90, "#,##0.###", 4);
-                    Cfg(_poLotsView, "LotStatus", "Trạng thái LOT", 110, null, 4);
-                    Cfg(_poLotsView, "ReceiptNo", "Phiếu nhận", 150, null, 5);
-                    Cfg(_poLotsView, "ReceiptQty", "SL lần nhận", 90, "#,##0.###", 6);
-                    Cfg(_poLotsView, "ReceivedAtUtc", "Nhận lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 7);
-                    Cfg(_poLotsView, "ContainerCode", "Mã thùng HU", 180, null, 8);
-                    Cfg(_poLotsView, "ReceivedHuQr", "QR thùng HU", 260, null, 9);
-                    Cfg(_poLotsView, "HandlingUnitStatus", "Trạng thái thùng", 110, null, 10);
-                    Cfg(_poLotsView, "LifecycleState", "Quá trình sử dụng", 130, null, 11);
-                    Cfg(_poLotsView, "PrintStatus", "Trạng thái tem", 100, null, 12);
-                    Cfg(_poLotsView, "PrintedAtUtc", "In lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 13);
+                    Cfg(_poLotsView, "LotStatus", "Trạng thái LOT", 110, null, 5);
+                    Cfg(_poLotsView, "ReceiptNo", "Phiếu nhận", 150, null, 6);
+                    Cfg(_poLotsView, "ReceiptQty", "SL lần nhận", 90, "#,##0.###", 7);
+                    Cfg(_poLotsView, "ReceivedAtUtc", "Nhận lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 8);
+                    Cfg(_poLotsView, "ContainerCode", "Mã thùng HU", 180, null, 9);
+                    Cfg(_poLotsView, "ReceivedHuQr", "QR thùng HU", 260, null, 10);
+                    Cfg(_poLotsView, "HandlingUnitStatus", "Trạng thái thùng", 110, null, 11);
+                    Cfg(_poLotsView, "LifecycleState", "Quá trình sử dụng", 130, null, 12);
+                    Cfg(_poLotsView, "PrintStatus", "Trạng thái tem", 100, null, 13);
+                    Cfg(_poLotsView, "PrintedAtUtc", "In lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 14);
                 }
                 catch (Exception lotEx)
                 {
