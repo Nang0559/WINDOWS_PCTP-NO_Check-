@@ -580,9 +580,11 @@ BEGIN
    SELECT 1 FROM dbo.FVN_Slot s
    JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
    JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1
+   JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=s.SiteCode AND area.SlotId=s.SlotId AND area.IsActive=1
    JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId
       AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@LocationNo
    WHERE s.SiteCode=@SiteCode AND s.SlotId=@SlotId AND s.IsActive=1
+     AND w.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'')
   )
     THROW 59433,N''Slot không hoạt động hoặc không thuộc Location đã chọn.'',1;
 
