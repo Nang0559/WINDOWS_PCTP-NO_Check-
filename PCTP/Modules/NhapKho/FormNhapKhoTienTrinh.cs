@@ -220,15 +220,15 @@ namespace PCTP.Modules.NhapKho
             _btnAction.Appearance.Font = new Font("Tahoma", 9F);
             _btnAction.Click += (s, e) => RefreshDataByActiveStep(true);
 
-            _btnScanAction = new SimpleButton { Name = "receive_btnScan", Text = "📷 Quét nhập", Width = 160, Height = 33 };
-            _btnScanAction.Location = new Point(toolbarPanel.Width - 295, 6);
+            _btnScanAction = new SimpleButton { Name = "receive_btnScan", Text = "📷 Quét nhập (luồng cũ)", Width = 190, Height = 33 };
+            _btnScanAction.Location = new Point(toolbarPanel.Width - 325, 6);
             _btnScanAction.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnScanAction.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
             _btnScanAction.Appearance.ForeColor = Color.DarkBlue;
             _btnScanAction.Click += (s, e) => MoFormScanNhap();
 
             _btnFgHandover = new SimpleButton { Name = "receive_btnFgHandover", Text = "Nhận FG theo kho", Width = 170, Height = 33 };
-            _btnFgHandover.Location = new Point(toolbarPanel.Width - 475, 6);
+            _btnFgHandover.Location = new Point(toolbarPanel.Width - 505, 6);
             _btnFgHandover.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnFgHandover.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
             _btnFgHandover.Appearance.ForeColor = Color.DarkGreen;
