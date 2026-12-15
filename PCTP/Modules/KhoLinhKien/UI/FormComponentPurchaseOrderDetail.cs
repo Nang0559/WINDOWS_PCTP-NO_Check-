@@ -175,7 +175,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             bar.Controls.Add(split); bar.Controls.Add(merge);
             var note = new LabelControl { Dock=DockStyle.Fill, AutoSizeMode=LabelAutoSizeMode.Vertical,
-                Text="Ghép thùng gọi trực tiếp MES.usp_FVN_ComponentHU_Merge: SQL chỉ chấp nhận cùng Site, cùng mã hàng, cùng LOT và các thùng còn nguyên số lượng tại kho PART; không ghi tăng tồn kho." };
+                Text="Chọn nhiều dòng bằng Ctrl/Shift rồi bấm Ghép. Chỉ HU đã nhận thực tế mới xuất hiện ở đây. SQL kiểm tra cùng Site, cùng mã hàng, cùng LOT, trạng thái và số lượng tại kho PART; không ghi tăng tồn kho." };
             panel.Controls.Add(bar,0,0); panel.Controls.Add(note,0,1); panel.Controls.Add(_splitGrid,0,2);
             return panel;
         }
