@@ -141,10 +141,12 @@ namespace PCTP.Modules.MesPlanning.UI
             destinationPanel.Controls.Add(_rackSlot);
             _useA0.CheckedChanged += (s, e) =>
             {
+                _attemptKey = null;
                 _rackSlot.Enabled = !_useA0.Checked && _rackSlot.Items.Count > 0;
                 if (!_useA0.Checked && _rackSlot.SelectedIndex < 0 && _rackSlot.Items.Count > 0)
                     _rackSlot.SelectedIndex = 0;
             };
+            _rackSlot.SelectedIndexChanged += (s, e) => _attemptKey = null;
             root.Controls.Add(destinationPanel, 0, 3);
             root.SetColumnSpan(destinationPanel, 2);
 
