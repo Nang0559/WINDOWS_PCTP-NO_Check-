@@ -252,8 +252,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(v, "UnitCode", "Đvt", 50, null, 8);
             Cfg(v, "NeedByDate", "Ngày y.cầu", 90, "dd/MM/yyyy", 9);
             Cfg(v, "OrderQty", "SL đặt", 80, "#,##0.###", 10);
-            Cfg(v, "IssuedQty", "SL theo tem", 90, "#,##0.###", 11);
-            Cfg(v, "ReceivedQty", "SL thực tế", 90, "#,##0.###", 12);
+            Cfg(v, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 11);
+            Cfg(v, "IssuedQty", "SL theo LOT PO", 90, "#,##0.###", 12);
+            Cfg(v, "ReceivedQty", "SL thực tế", 90, "#,##0.###", 13);
         }
 
         private static void FormatLabelColumns(GridView v)
@@ -264,7 +265,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Cfg(v, "QrPayload", "Mã QR nhận hàng nội bộ", 260, null, 2);
             Cfg(v, "PartNo", "Mã vật tư", 150, null, 3);
             Cfg(v, "IssuedQty", "SL theo LOT PO", 90, "#,##0.###", 4);
-            Cfg(v, "LotStatus", "Trạng thái tem", 130, null, 5);
+            Cfg(v, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 5);
+            Cfg(v, "LotStatus", "Trạng thái LOT", 130, null, 6);
             Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 6);
         }
 
