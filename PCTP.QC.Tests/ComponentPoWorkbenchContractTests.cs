@@ -143,6 +143,60 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void HuPreIssueRunsAtPoReleaseEvenWhenComponentLotsAlreadyExist()
+    {
+        string migration = Read("327_MES_ComponentPoHuLifecycleAndReleaseTrigger.sql");
+        int lotTriggerStart = migration.IndexOf("CREATE TRIGGER MES.tr_FVN_ComponentLot_PreIssueHU", StringComparison.Ordinal);
+        int poTriggerStart = migration.IndexOf("CREATE TRIGGER MES.tr_FVN_ComponentPO_PreIssueHU", StringComparison.Ordinal);
+        int readModelStart = migration.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentPO_HuLifecycle", StringComparison.Ordinal);
+        Assert.True(lotTriggerStart >= 0 && poTriggerStart > lotTriggerStart && readModelStart > poTriggerStart);
+        string lotTrigger = migration.Substring(lotTriggerStart, poTriggerStart - lotTriggerStart);
+        string poTrigger = migration.Substring(poTriggerStart, readModelStart - poTriggerStart);
+        Assert.Contains("po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')", lotTrigger, StringComparison.Ordinal);
+        Assert.DoesNotContain("po.Status IN('VALIDATED','RELEASED'", lotTrigger, StringComparison.Ordinal);
+        Assert.Contains("AFTER UPDATE", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("IF NOT UPDATE(Status) RETURN", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("i.Status IN('ISSUED','PARTIALLY_RECEIVED')", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("usp_FVN_ComponentLot_EnsurePreIssueHU", poTrigger, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PerHuLifecycleReadModelFollowsSupplierQrThroughReceiptSplitAndLaterHuOperations()
+    {
+        string migration = Read("327_MES_ComponentPoHuLifecycleAndReleaseTrigger.sql");
+        Assert.Contains("MES.usp_FVN_ComponentPO_HuLifecycle", migration, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_ComponentReceiptHandlingUnitAllocation", migration, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_HandlingUnitOperationLine", migration, StringComparison.Ordinal);
+        Assert.Contains("RECEIPT_SPLIT", migration, StringComparison.Ordinal);
+        Assert.Contains("HU_SPLIT", migration, StringComparison.Ordinal);
+        Assert.Contains("HU_MERGE", migration, StringComparison.Ordinal);
+        Assert.Contains("#HuOrigin", migration, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQr", migration, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_HandlingUnitLifecycleEvent", migration, StringComparison.Ordinal);
+        Assert.Contains("MES.FVN_HandlingUnitLabelPrint", migration, StringComparison.Ordinal);
+        Assert.Contains("InventoryTransactionId", migration, StringComparison.Ordinal);
+        Assert.Contains("LocationDisplay", migration, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PoHistoryOpensReadOnlyPerHuLifecycleAndPrintHistory()
+    {
+        string poForm = Read("FormComponentPurchaseOrderDetail.source.cs");
+        string lifecycleForm = Read("FormComponentHuLifecycle.source.cs");
+        string service = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("VÒNG ĐỜI TỪNG TEM HU", poForm, StringComparison.Ordinal);
+        Assert.Contains("_po.ListHuLifecycle(_id)", poForm, StringComparison.Ordinal);
+        Assert.Contains("new FormComponentHuLifecycle(_poNo,lifecycle)", poForm, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_ComponentPO_HuLifecycle", service, StringComparison.Ordinal);
+        Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("LỊCH SỬ IN TEM HU ĐANG CHỌN", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("FormHandlingUnitLabelHistory", lifecycleForm, StringComparison.Ordinal);
+        Assert.DoesNotContain("CommandType.StoredProcedure", lifecycleForm, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ComponentHuReprintUsesVietnameseLookupCodesAndNeverFreeTextReason()
     {
         string printer = Read("ComponentTemLabelPrinter.source.cs");
