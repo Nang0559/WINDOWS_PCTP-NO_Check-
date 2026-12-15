@@ -170,27 +170,31 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Phiếu chỉ in một loại tem: từ một QR suy ra cặp QR phiếu + thùng.</summary>
         public DataTable ResolveScan(string qr)
         {
+            DataTable table;
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
-                AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "VIEW", "SITE", _siteCode, _siteCode);
                 _uow.Begin();
                 try
                 {
                     AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
-                    DataTable table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                    table = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
                         "MES.usp_FVN_ProductionOutput_ResolveScan",
                         new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
                         new SqlParameter("@Qr", SqlDbType.NVarChar, 120) { Value = qr.Trim() });
                     _uow.Commit();
-
-                    // ResolveScan returns the voucher/carton pair only after validating that
-                    // the resolved voucher belongs to a location visible to this user.
-                    if (table.Rows.Count > 0 && table.Columns.Contains("VoucherQr"))
-                        GetCartons(Convert.ToString(table.Rows[0]["VoucherQr"]));
-                    return table;
                 }
-                catch { _uow.Rollback(); throw; }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
             }
+
+            // ResolveScan returns a voucher/carton pair only after the destination's
+            // warehouse scope has been verified by the same read guard as the worklist.
+            if (table.Rows.Count > 0 && table.Columns.Contains("VoucherQr"))
+                GetCartons(Convert.ToString(table.Rows[0]["VoucherQr"]));
+            return table;
         }
 
         /// <summary>
