@@ -139,9 +139,14 @@ OUTER APPLY
 
     SET @p=CHARINDEX(N'IF (SELECT COUNT(*) FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId)>1 THROW 60710',@Worker);
     IF @p=0 THROW 61012,N'Không tìm thấy guard 60710 để chuyển sang worker theo LOT.',1;
-    SET @e=CHARINDEX(N';',@Worker,@p);
+    /* The guard message itself contains ';' ("theo từng LOT; dùng chứng từ HU."), so ending at the first ';'
+       leaves a dangling string fragment in the worker. End at the statement terminator ",1;" of the message instead. */
+    SET @e=CHARINDEX(N'HU.'',1;',@Worker,@p);
     IF @e=0 THROW 61013,N'Không tìm thấy điểm kết thúc guard 60710.',1;
+    SET @e=@e+LEN(N'HU.'',1;')-1;
     SET @Worker=STUFF(@Worker,@p,@e-@p+1,N'');
+    IF CHARINDEX(N'THROW 60710',@Worker)>0 OR CHARINDEX(N'dùng chứng từ HU',@Worker)>0
+        THROW 61025,N'Guard 60710 chưa được gỡ sạch khỏi worker.',1;
     SET @Worker=REPLACE(@Worker,
         N'SET NOCOUNT ON; SET XACT_ABORT ON;',
         N'SET NOCOUNT ON; SET XACT_ABORT ON; IF @MaterialLotId IS NULL THROW 61014,N''Worker bắt buộc MaterialLotId.'',1;');
