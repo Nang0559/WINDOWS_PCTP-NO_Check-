@@ -806,13 +806,14 @@ ORDER BY l.[LineNo],s.ExpectedDeliveryDate,s.ScheduleNo;";
             return table;
         }
 
-        public long Save(long? scheduleId, long purchaseOrderLineId, DateTime expectedDate,
+        public long Save(string siteCode, long? scheduleId, long purchaseOrderLineId, DateTime expectedDate,
             decimal plannedQty, string remarks, string actor)
         {
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Save", cn))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value =
                     scheduleId.HasValue ? (object)scheduleId.Value : DBNull.Value;
                 cmd.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
@@ -827,12 +828,13 @@ ORDER BY l.[LineNo],s.ExpectedDeliveryDate,s.ScheduleNo;";
             }
         }
 
-        public void Cancel(long scheduleId, string reason, string actor)
+        public void Cancel(string siteCode, long scheduleId, string reason, string actor)
         {
             using (var cn = new SqlConnection(_connectionString))
             using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Cancel", cn))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
                 cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value = scheduleId;
                 cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason.Trim();
                 cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = actor;
