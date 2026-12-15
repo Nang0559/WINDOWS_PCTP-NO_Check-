@@ -143,7 +143,7 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("accordionControlElement21", "Giờ giao", "Đổi thời gian"),
                         new FlowStage("accordionControlElement19", "Layout tem ghép LOT", "Mẫu in Ghép LOT"),
                         new FlowStage("menuLabelCenter", "Thiết kế tem", "Tem thùng / palet / ghép LOT"),
-                        new FlowStage("accordionControlElement29", "Compare Part", "Mã HVN → mã FCC"))),
+                        new FlowStage("menuSalesPartManagement", "Sales Part / Cross Reference", "Đối chiếu mã khách với mã hàng nội bộ qua IFS"))),
 
                 // Kiểm kê là nghiệp vụ CHUNG toàn nhà máy (Area PART / WIP / FG, nhiều kho), không phải của riêng Linh kiện.
                 [KiemKe] = new ModuleFlowDefinition(KiemKe,
