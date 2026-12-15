@@ -36,6 +36,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _view.OptionsView.ShowAutoFilterRow = true;
             _view.OptionsView.ShowIndicator = true;
             _view.PopulateColumns();
+            foreach (DevExpress.XtraGrid.Columns.GridColumn column in _view.Columns)
+                column.Visible = false;
 
             Configure("OperationExecutionId", "Lần hoàn thành #", 125, "N0");
             Configure("GoodQty", "Sản lượng OK", 110, "N3");
