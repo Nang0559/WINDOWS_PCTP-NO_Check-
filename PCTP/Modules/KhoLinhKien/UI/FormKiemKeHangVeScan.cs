@@ -591,6 +591,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (_busy || !_canReceive) return;
             string payload = Convert.ToString(_txtQr.EditValue ?? string.Empty).Trim();
             if (payload.Length == 0) return;
+            if (!string.IsNullOrWhiteSpace(_pendingPayload)
+                && !string.Equals(_pendingPayload, payload, StringComparison.OrdinalIgnoreCase))
+            {
+                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR đó để tiếp tục trước khi chuyển LOT khác.");
+                return;
+            }
 
             if (ComponentPalletQr.IsPalletPayload(payload))
             {
@@ -650,6 +656,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _pendingCurrentBoxPosted = false;
             }
 
+            decimal batchTotalForMessage = _pendingBatchTotalQty;
             _busy = true;
             _txtQr.Enabled = false;
             _qty.Enabled = false;
@@ -751,7 +758,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
                 LoadLots(payload);
                 SetStatus(string.Format("✔ Batch {0:N3} — đã xử lý {1} thùng trong lượt này, nhận {2:N3}. Phiếu cuối #{3}, giao dịch cuối #{4}.{5}",
-                    _pendingBatchTotalQty > 0m ? _pendingBatchTotalQty : receivedThisAttempt,
+                    batchTotalForMessage > 0m ? batchTotalForMessage : receivedThisAttempt,
                     boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
                     labelCompleted && !labelMissing ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
