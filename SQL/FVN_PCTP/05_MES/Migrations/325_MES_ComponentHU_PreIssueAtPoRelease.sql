@@ -192,7 +192,7 @@ BEGIN
         FROM inserted i
         JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=i.PurchaseOrderLineId
         JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
-        WHERE po.Status IN('VALIDATED','RELEASED','PARTIALLY_RECEIVED')
+        WHERE po.Status IN('VALIDATED','RELEASED','PARTIALLY_RECEIVED','RECEIVED')
           AND i.Status IN('ISSUED','PARTIALLY_RECEIVED')
           AND i.IssuedQty>i.ReceivedQty
           AND i.MaterialLotId IS NOT NULL;
@@ -266,7 +266,7 @@ DECLARE backfill CURSOR LOCAL FAST_FORWARD FOR
     FROM MES.FVN_ComponentLot c
     JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
     JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
-    WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED')
+    WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')
       AND c.Status IN('ISSUED','PARTIALLY_RECEIVED')
       AND c.IssuedQty>c.ReceivedQty
       AND c.MaterialLotId IS NOT NULL;
