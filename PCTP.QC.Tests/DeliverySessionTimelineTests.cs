@@ -12,7 +12,7 @@ public sealed class DeliverySessionTimelineTests
     [Fact]
     public void TimelineProcedureReadsOnlySessionScanAllocationAndPostingEvents()
     {
-        string sql = Read("321_MES_DeliverySessionTimelineReadOnly.sql");
+        string sql = Read("324_MES_DeliverySessionTimelineReadOnly.sql");
         Assert.Contains("MES.FVN_DeliverySession", sql, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_DeliverySessionLine", sql, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_DeliveryScan", sql, StringComparison.Ordinal);
@@ -21,7 +21,7 @@ public sealed class DeliverySessionTimelineTests
         Assert.Contains("STOCK_ISSUED", sql, StringComparison.Ordinal);
         Assert.Contains("PostedAtUtc IS NOT NULL", sql, StringComparison.Ordinal);
         Assert.Contains("d.ScanStatus IN(''RECEIVED'',''ACCEPTED'',''ALLOCATED'',''POSTED'')", sql, StringComparison.Ordinal);
-        Assert.Contains("IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='321')", sql, StringComparison.Ordinal);
+        Assert.Contains("IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='324')", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("UPDATE MES.FVN_DeliverySession", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE FROM MES.FVN_Delivery", sql, StringComparison.OrdinalIgnoreCase);
