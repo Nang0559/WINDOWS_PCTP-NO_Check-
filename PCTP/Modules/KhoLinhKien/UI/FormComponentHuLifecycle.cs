@@ -23,11 +23,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly LabelControl _summary = new LabelControl();
         private DataTable _huRows;
         private DataTable _events;
+        private DataTable _huOrigins;
 
         public FormComponentHuLifecycle(string poNo, DataSet data)
         {
-            if (data == null || data.Tables.Count != 2)
-                throw new ArgumentException("Thiếu dữ liệu sổ HU và sự kiện vòng đời.", nameof(data));
+            if (data == null || data.Tables.Count != 3)
+                throw new ArgumentException("Thiếu dữ liệu sổ HU, timeline và ánh xạ lineage nhiều-nhiều.", nameof(data));
             _poNo = poNo ?? string.Empty;
             _huView = new GridView(_huGrid);
             _eventView = new GridView(_eventGrid);
@@ -41,12 +42,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Configure(_eventGrid, _eventView);
             _huRows = data.Tables[0];
             _events = data.Tables[1];
+            _huOrigins = data.Tables[2];
             _huGrid.DataSource = _huRows;
             _eventGrid.DataSource = _events;
             SetCaptions(_huView, new[]
             {
                 "HandlingUnitId|Mã HU","ContainerCode|Mã thùng","QrPayload|QR hiện tại",
-                "HuRole|Vai trò HU","SupplierOriginalQr|QR gốc gửi NCC","ParentQr|QR HU cha",
+                "HuRole|Vai trò HU","SupplierOriginalQr|QR gốc gửi NCC","SupplierOriginalQrCount|Số QR gốc trong lineage","ParentQr|QR HU cha",
                 "PartNo|Mã hàng","InternalLotNo|LOT nội bộ","PackedQty|Số lượng hiện tại",
                 "HandlingUnitStatus|Trạng thái vật lý","LifecycleState|Vòng đời",
                 "StateChangedAtUtc|Thời điểm đổi trạng thái",
@@ -149,19 +151,40 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _events.DefaultView.RowFilter = string.Empty;
                 return;
             }
-            string rootQr = Convert.ToString(_huView.GetRowCellValue(row, "SupplierOriginalQr"));
-            if (string.IsNullOrWhiteSpace(rootQr))
-                rootQr = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
-            var qrs = new System.Collections.Generic.List<string>();
-            foreach (DataRow hu in _huRows.Rows)
+
+            long selectedHuId = Convert.ToInt64(_huView.GetRowCellValue(row, "HandlingUnitId"));
+            var rootQrs = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow origin in _huOrigins.Rows)
             {
-                string huRoot = _huRows.Columns.Contains("SupplierOriginalQr") && !hu.IsNull("SupplierOriginalQr")
-                    ? Convert.ToString(hu["SupplierOriginalQr"]) : Convert.ToString(hu["QrPayload"]);
-                if (string.Equals(huRoot, rootQr, StringComparison.OrdinalIgnoreCase)
-                    && !hu.IsNull("QrPayload"))
-                    qrs.Add(Convert.ToString(hu["QrPayload"]));
+                if (origin.IsNull("HandlingUnitId") || Convert.ToInt64(origin["HandlingUnitId"]) != selectedHuId)
+                    continue;
+                if (!origin.IsNull("SupplierOriginalQr"))
+                {
+                    string root = Convert.ToString(origin["SupplierOriginalQr"]);
+                    if (!string.IsNullOrWhiteSpace(root)) rootQrs.Add(root);
+                }
             }
-            if (qrs.Count == 0 && !string.IsNullOrWhiteSpace(rootQr)) qrs.Add(rootQr);
+            if (rootQrs.Count == 0)
+            {
+                string root = Convert.ToString(_huView.GetRowCellValue(row, "SupplierOriginalQr"));
+                if (string.IsNullOrWhiteSpace(root))
+                    root = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
+                if (!string.IsNullOrWhiteSpace(root)) rootQrs.Add(root);
+            }
+
+            var qrs = new System.Collections.Generic.HashSet<string>(rootQrs, StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow origin in _huOrigins.Rows)
+            {
+                if (origin.IsNull("SupplierOriginalQr") || origin.IsNull("CurrentQrPayload")) continue;
+                if (rootQrs.Contains(Convert.ToString(origin["SupplierOriginalQr"])))
+                    qrs.Add(Convert.ToString(origin["CurrentQrPayload"]));
+            }
+            if (qrs.Count == 0)
+            {
+                string current = Convert.ToString(_huView.GetRowCellValue(row, "QrPayload"));
+                if (!string.IsNullOrWhiteSpace(current)) qrs.Add(current);
+            }
+
             var values = new System.Collections.Generic.List<string>();
             foreach (string qr in qrs)
                 values.Add("'" + qr.Replace("'", "''") + "'");
@@ -175,8 +198,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (_events.Columns.Contains("RelatedQrPayload"))
                 filter += " OR [RelatedQrPayload] IN (" + inList + ")";
             _events.DefaultView.RowFilter = filter;
-            _summary.Text = "Đang xem vòng đời tem gốc " + rootQr + ": " + qrs.Count +
-                " HU trong cùng lineage, " + _events.DefaultView.Count + " sự kiện. Chọn HU khác để đổi lineage.";
+            _summary.Text = "Đang xem lineage của HU " + selectedHuId + ": " + rootQrs.Count +
+                " QR gốc nhà cung cấp, " + qrs.Count + " HU/QR liên quan, " +
+                _events.DefaultView.Count + " sự kiện. HU ghép có thể thuộc nhiều QR gốc.";
         }
 
         private void OpenSelectedPrintHistory()
