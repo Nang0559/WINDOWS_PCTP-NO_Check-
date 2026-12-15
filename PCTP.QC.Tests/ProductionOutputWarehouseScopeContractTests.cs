@@ -30,6 +30,8 @@ namespace PCTP.QC.Tests
         {
             string service = Source("ProductionOutputReceivingService.source.cs");
             Assert.Contains("ResolveScopeValues(\"WAREHOUSE.RECEIPT\", \"WAREHOUSE\", _siteCode)", service);
+            Assert.Contains("FilterRowsWarehouseScope(result)", service);
+            Assert.Contains("session.HasDataScope(\"WAREHOUSE.RECEIPT\", \"WAREHOUSE\",", service);
             Assert.Contains("DemandActionAndScope(\"WAREHOUSE.RECEIPT\", \"VIEW\",", service);
             Assert.Contains("DemandRowsWarehouseScope(table, \"VIEW\")", service);
             Assert.Contains("GetLocationNo(targetSlotId)", service);
