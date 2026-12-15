@@ -71,6 +71,7 @@ namespace PCTP.Modules.NhapKho
             // by the same WAREHOUSE scope at service and SQL boundaries.
             if (_warehouseScopedMode)
             {
+                _waitForm = new WaitFormService(this);
                 BuildWarehouseScopedUi();
                 return;
             }
@@ -117,7 +118,6 @@ namespace PCTP.Modules.NhapKho
             Size = new Size(1250, 720);
             MinimumSize = new Size(900, 520);
             StartPosition = FormStartPosition.CenterParent;
-            _waitForm = new WaitFormService(this);
 
             var mainLayout = new TableLayoutPanel
             {
