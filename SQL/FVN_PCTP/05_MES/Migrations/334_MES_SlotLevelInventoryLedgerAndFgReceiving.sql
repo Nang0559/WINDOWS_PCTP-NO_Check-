@@ -182,6 +182,32 @@ BEGIN
 END;
 GO
 
+/* Expose the actual FG warehouse name alongside its permission-scoped IFS Location. */
+DECLARE @CartonsDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt',N'P'));
+IF @CartonsDef IS NULL THROW 59437,N'Không đọc được PalletCartonsForReceipt.',1;
+IF CHARINDEX(N'destWh.Name AS WarehouseName',@CartonsDef)=0
+BEGIN
+ IF CHARINDEX(N'sm.LocationNo AS [Kho nhận],',@CartonsDef)=0
+  THROW 59438,N'Không tìm thấy cột Location nhận trong truy vấn HU.',1;
+ SET @CartonsDef=REPLACE(@CartonsDef,N'sm.LocationNo AS [Kho nhận],',
+   N'sm.LocationNo AS [Kho nhận],destWh.Name AS WarehouseName,');
+ IF CHARINDEX(N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId',@CartonsDef)=0
+  THROW 59439,N'Không tìm thấy join Slot/Location của truy vấn HU.',1;
+ SET @CartonsDef=REPLACE(@CartonsDef,
+   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId
+        AND sm.IsPrimary=1 AND sm.IsActive=1',
+   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=v.SiteCode AND sm.SlotId=v.DestinationSlotId
+        AND sm.IsPrimary=1 AND sm.IsActive=1
+    JOIN dbo.FVN_Slot destSlot ON destSlot.SiteCode=v.SiteCode AND destSlot.SlotId=v.DestinationSlotId AND destSlot.IsActive=1
+    JOIN dbo.FVN_Rack destRack ON destRack.SiteCode=destSlot.SiteCode AND destRack.RackId=destSlot.RackId AND destRack.IsActive=1
+    JOIN dbo.FVN_Warehouse destWh ON destWh.SiteCode=destRack.SiteCode AND destWh.WarehouseId=destRack.WarehouseId
+        AND destWh.IsActive=1 AND destWh.AreaCode=''FG''');
+ IF CHARINDEX(N'destWh.Name AS WarehouseName',@CartonsDef)=0
+  THROW 59440,N'Không thể thêm WarehouseName vào danh sách HU.',1;
+ EXEC sys.sp_executesql @CartonsDef;
+END;
+GO
+
 /* 7. Per-pallet receiving slot choices: only active FG Slots in the warehouse already assigned at handover. */
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceivingSlots',N'P') IS NULL
  EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots AS BEGIN SET NOCOUNT ON; END;');
