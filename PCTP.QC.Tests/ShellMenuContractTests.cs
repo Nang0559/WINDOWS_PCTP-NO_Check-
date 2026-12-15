@@ -111,6 +111,23 @@ public sealed class ShellMenuContractTests
             Assert.Contains("\"" + n + "\"", block);
     }
     [Fact]
+    public void Menu_groups_follow_document_ownership_without_standalone_upload_or_report_roots()
+    {
+        string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
+        int delivery = menu.IndexOf("accordionControlElement22.Elements.Add(_menuDonHangKhachHang)", StringComparison.Ordinal);
+        int reports = menu.IndexOf("_menuKiemKe.Elements.Add(accordionControlElement28)", StringComparison.Ordinal);
+        int receiving = menu.IndexOf("_menuNhapKhoQc.Elements.Add(NHAccordionControlElement)", StringComparison.Ordinal);
+        int defects = menu.IndexOf("_menuNhapKhoQc.Elements.Add(E_Trahang)", StringComparison.Ordinal);
+        Assert.True(delivery >= 0 && reports >= 0 && receiving >= 0 && defects > receiving);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(_menuDonHangKhachHang)", menu);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(accordionControlElement28)", menu);
+        Assert.Contains("Text = \"Linh kiện PART\"", menu);
+        Assert.Contains("Text = \"Sản xuất MES\"", menu);
+        Assert.Contains("Text = \"Kho thành phẩm\"", menu);
+        Assert.Contains("Text = \"Nhập kho & QC / Xử lý hàng lỗi\"", menu);
+    }
+
+    [Fact]
     public void Standalone_handling_unit_creation_is_not_exposed_and_history_is_scoped()
     {
         string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
