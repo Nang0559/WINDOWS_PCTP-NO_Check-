@@ -66,6 +66,13 @@ namespace PCTP.QC.Tests
             Assert.Contains("h.QrPayload AS CartonQrPayload", sql);
             Assert.Contains("c.PlannedQty-c.ReceivedQty", sql);
             Assert.Contains("MigrationVersion='333'", sql);
+            Assert.DoesNotContain("public DataTable Receive(", service);
+            Assert.DoesNotContain("public DataTable ResolveScan(", service);
+            Assert.DoesNotContain("public DataTable GetCartons(", service);
+            string huLifecycle = Source("300_hu_lifecycle_receipt_trigger.sql");
+            Assert.Contains("MES.tr_FVN_ProductionOutputReceipt_HULifecycle", huLifecycle);
+            Assert.Contains("RECEIVED_INTO_STOCK", huLifecycle);
+            Assert.Contains("@ToState,''IN_STOCK''", huLifecycle);
         }
 
         [Fact]
