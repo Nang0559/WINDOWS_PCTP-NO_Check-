@@ -158,6 +158,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("DestinationSlotId,Qty,IdempotencyKey", sql);
             Assert.Contains("t.ToSlotId=@TargetSlotId", sql);
             Assert.Contains("MES.usp_FVN_CustomerOrderPart_MoveSlotProjection", service);
+            Assert.Contains("IF @Taken<>@Qty", sql);
+            Assert.Contains("Slot nguồn không đủ số lượng chiếu", sql);
             Assert.Contains("new SqlParameter(\"@TargetSlotId\"", service);
             Assert.Contains("_useA0.Checked = true", form);
             Assert.Contains("_rackSlot.Enabled = !_useA0.Checked", form);
