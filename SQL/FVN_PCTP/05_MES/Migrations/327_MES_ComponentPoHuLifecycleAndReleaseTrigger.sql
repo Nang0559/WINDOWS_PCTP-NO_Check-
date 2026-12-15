@@ -191,6 +191,29 @@ BEGIN
     SELECT DISTINCT HandlingUnitId FROM Reach
     OPTION(MAXRECURSION 100);
 
+    CREATE TABLE #HuOrigin
+    (
+        HandlingUnitId bigint NOT NULL,
+        ComponentLotId bigint NOT NULL,
+        RootQr nvarchar(500) NOT NULL
+    );
+    ;WITH OriginReach AS
+    (
+        SELECT r.HandlingUnitId,r.ComponentLotId,r.RootQr,CAST(0 AS int) AS Depth,
+               CAST(N'/'+CONVERT(nvarchar(30),r.HandlingUnitId)+N'/' AS nvarchar(max)) AS Path
+        FROM #Root r
+        UNION ALL
+        SELECT e.ToHandlingUnitId,o.ComponentLotId,o.RootQr,o.Depth+1,
+               CAST(o.Path+CONVERT(nvarchar(30),e.ToHandlingUnitId)+N'/' AS nvarchar(max))
+        FROM OriginReach o
+        JOIN #Edge e ON e.FromHandlingUnitId=o.HandlingUnitId
+        WHERE o.Depth<32
+          AND CHARINDEX(N'/'+CONVERT(nvarchar(30),e.ToHandlingUnitId)+N'/',o.Path)=0
+    )
+    INSERT #HuOrigin(HandlingUnitId,ComponentLotId,RootQr)
+    SELECT DISTINCT HandlingUnitId,ComponentLotId,RootQr FROM OriginReach
+    OPTION(MAXRECURSION 100);
+
     /* Result set 1: one row per physical HU, preserving source QR and parent lineage. */
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,
            CASE WHEN r.HandlingUnitId IS NOT NULL THEN N'HU GỐC - TEM GỬI NHÀ CUNG CẤP'
@@ -215,9 +238,11 @@ BEGIN
            h.CreatedBy,h.CreatedAtUtc
     FROM #Hu x
     JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=x.HandlingUnitId
-    OUTER APPLY(SELECT TOP(1) r.RootQr FROM #Root r
-                JOIN #Hu z ON z.HandlingUnitId=h.HandlingUnitId
-                WHERE r.HandlingUnitId=h.HandlingUnitId ORDER BY r.ComponentLotId) r
+    OUTER APPLY(SELECT TOP(1) o.HandlingUnitId,o.RootQr
+                FROM #HuOrigin o
+                WHERE o.HandlingUnitId=h.HandlingUnitId
+                ORDER BY CASE WHEN o.HandlingUnitId=h.HandlingUnitId AND o.RootQr=h.QrPayload THEN 0 ELSE 1 END,
+                         o.ComponentLotId) r
     OUTER APPLY
     (
         SELECT TOP(1) ph.QrPayload
