@@ -85,7 +85,9 @@ BEGIN TRY
     IF CHARINDEX(N'/* 312 */',@Def)>0 THROW 62405,N'usp_FVN_FgCombine_Targets đã được vá bởi 312.',1;
     IF LEN(@Def)-LEN(REPLACE(@Def,@Anchor,N''))<>LEN(@Anchor) THROW 62406,N'Không tìm thấy đúng một điểm neo trong usp_FVN_FgCombine_Targets (bản 304).',1;
     SET @Def=REPLACE(@Def,@Anchor,@Anchor+@Add);
-    SET @Def=STUFF(@Def,CHARINDEX(N'CREATE',@Def),6,N'ALTER');
+    DECLARE @Hdr_Def int=PATINDEX(N'%CREATE%PROC%%',LEFT(@Def,400));
+    IF @Hdr_Def>0 SET @Def=STUFF(@Def,@Hdr_Def,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%PROC%%',LEFT(@Def,400))=0 THROW 62530,N'Không xác định được CREATE/ALTER PROCEDURE của định nghĩa cần vá.',1;
     EXEC sys.sp_executesql @Def;
     COMMIT TRANSACTION;
 END TRY
@@ -326,7 +328,9 @@ BEGIN TRY
     IF CHARINDEX(N'/* 312 */',@Scan)>0 THROW 62514,N'usp_FVN_Delivery_ScanAndAllocate đã được vá bởi 312.',1;
     IF LEN(@Scan)-LEN(REPLACE(@Scan,@ScanAnchor,N''))<>LEN(@ScanAnchor) THROW 62515,N'Không tìm thấy đúng một điểm neo (DECLARE @QrHash ...) trong usp_FVN_Delivery_ScanAndAllocate.',1;
     SET @Scan=REPLACE(@Scan,@ScanAnchor,@Delegate+@ScanAnchor);
-    SET @Scan=STUFF(@Scan,CHARINDEX(N'CREATE',@Scan),6,N'ALTER');
+    DECLARE @Hdr_Scan int=PATINDEX(N'%CREATE%PROC%%',LEFT(@Scan,400));
+    IF @Hdr_Scan>0 SET @Scan=STUFF(@Scan,@Hdr_Scan,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%PROC%%',LEFT(@Scan,400))=0 THROW 62531,N'Không xác định được CREATE/ALTER PROCEDURE của định nghĩa cần vá.',1;
     EXEC sys.sp_executesql @Scan;
 
     DECLARE @Trg nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR')),
@@ -339,7 +343,9 @@ BEGIN TRY
     IF LEN(@Trg)-LEN(REPLACE(@Trg,@A1,N''))<>LEN(@A1) OR LEN(@Trg)-LEN(REPLACE(@Trg,@A2,N''))<>LEN(@A2)
         THROW 62518,N'Không tìm thấy đúng một điểm neo 60071 / 60072 trong tr_FVN_DeliveryAllocation_HULifecycle.',1;
     SET @Trg=REPLACE(REPLACE(@Trg,@A1,@B1),@A2,@B2);
-    SET @Trg=STUFF(@Trg,CHARINDEX(N'CREATE',@Trg),6,N'ALTER');
+    DECLARE @Hdr_Trg int=PATINDEX(N'%CREATE%TRIGGER%%',LEFT(@Trg,400));
+    IF @Hdr_Trg>0 SET @Trg=STUFF(@Trg,@Hdr_Trg,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%TRIGGER%%',LEFT(@Trg,400))=0 THROW 62532,N'Không xác định được CREATE/ALTER TRIGGER của định nghĩa cần vá.',1;
     EXEC sys.sp_executesql @Trg;
     COMMIT TRANSACTION;
 END TRY

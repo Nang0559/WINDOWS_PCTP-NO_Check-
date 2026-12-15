@@ -461,7 +461,9 @@ BEGIN TRY
     IF CHARINDEX(@QtyOld,@Def)=0 OR CHARINDEX(@Anchor,@Def)=0 THROW 61959,N'Không tìm thấy điểm neo trong usp_FVN_Delivery_ScanAndAllocate để vá 290.',1;
     SET @Def=REPLACE(@Def,@QtyOld,@QtyNew);
     SET @Def=REPLACE(@Def,@Anchor,@Anchor+@Guard);
-    SET @Def=STUFF(@Def,CHARINDEX(N'CREATE',@Def),6,N'ALTER');
+    DECLARE @Hdr_Def int=PATINDEX(N'%CREATE%PROC%%',LEFT(@Def,400));
+    IF @Hdr_Def>0 SET @Def=STUFF(@Def,@Hdr_Def,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%PROC%%',LEFT(@Def,400))=0 THROW 61963,N'Không xác định được CREATE/ALTER PROCEDURE của định nghĩa cần vá.',1;
     EXEC sys.sp_executesql @Def;
     COMMIT TRANSACTION;
 END TRY

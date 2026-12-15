@@ -185,4 +185,32 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Contains("FVN_DeliveryMultiLotFifoBackup", rollback, StringComparison.Ordinal);
         Assert.Contains("/* 314 */", rollback, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void MultiLotDeliveryScanKeepsTheConfiguredFifoGateAndRollbackRemovesOnlyItsOwnBlock()
+    {
+        string sql = Read("317_MES_DeliveryMultiLotFifoGate.sql");
+        Assert.Contains("FVN_ItemFifoConfig", sql, StringComparison.Ordinal);
+        Assert.Contains("EnforceFifo=1", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 61710", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 63206", sql, StringComparison.Ordinal);                 // điểm neo bắt buộc
+        Assert.Contains("MigrationVersion='316'", sql, StringComparison.Ordinal);
+        Assert.Contains("UPDATE MES.FVN_DeliveryScan SET ScanStatus=''ALLOCATED''", sql, StringComparison.Ordinal);
+        Assert.Contains("REPLACE(@Def,@Anchor,@Gate+@Anchor)", sql, StringComparison.Ordinal);   // cổng đứng TRƯỚC điểm neo ALLOCATED
+        Assert.DoesNotContain("InventoryTransaction", sql, StringComparison.Ordinal);
+        string rollback = Read("317_ROLLBACK.sql");
+        Assert.Contains("/* /317 */", rollback, StringComparison.Ordinal);
+        Assert.Contains("THROW 63212", rollback, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PatchedDefinitionsAreNotConvertedByBlindlyReplacingTheFirstCreateKeyword()
+    {
+        foreach (string file in new[] { "290_MES_FgCartonSplitAndLotCombine.sql", "312_MES_FgDeliveryHuMergePlan.sql", "312_ROLLBACK.sql" })
+        {
+            string sql = Read(file);
+            Assert.DoesNotContain("CHARINDEX(N'CREATE',", sql, StringComparison.Ordinal);
+            Assert.Contains("PATINDEX(N'%CREATE%PROC", sql.Replace("%%", "%"), StringComparison.Ordinal);
+        }
+    }
 }

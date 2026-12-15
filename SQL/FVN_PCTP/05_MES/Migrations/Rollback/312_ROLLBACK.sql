@@ -18,7 +18,9 @@ BEGIN TRY
         SET @e=CHARINDEX(N'DECLARE @QrHash binary(32)',@Scan,@s);
         IF @e=0 THROW 62523,N'Không tìm thấy khối chèn 312 trong ScanAndAllocate.',1;
         SET @Scan=STUFF(@Scan,@s,@e-@s,N'');
-        SET @Scan=STUFF(@Scan,CHARINDEX(N'CREATE',@Scan),6,N'ALTER');
+        DECLARE @Hdr_Scan int=PATINDEX(N'%CREATE%PROC%%',LEFT(@Scan,400));
+    IF @Hdr_Scan>0 SET @Scan=STUFF(@Scan,@Hdr_Scan,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%PROC%%',LEFT(@Scan,400))=0 THROW 62533,N'Không xác định được CREATE/ALTER PROCEDURE của định nghĩa cần vá.',1;
         EXEC sys.sp_executesql @Scan;
     END;
     DECLARE @Trg nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.tr_FVN_DeliveryAllocation_HULifecycle',N'TR'));
@@ -27,7 +29,9 @@ BEGIN TRY
         SET @Trg=REPLACE(@Trg,N's.ScanQty<>(SELECT SUM(c2.PackedQty) FROM MES.FVN_HandlingUnitContent c2 WHERE c2.HandlingUnitId=s.HandlingUnitId) /* 312 */',N's.ScanQty<>c.PackedQty');
         SET @Trg=REPLACE(@Trg,N'a.AllocationStatus=''POSTED''),0)<>(SELECT SUM(c3.PackedQty) FROM MES.FVN_HandlingUnitContent c3 WHERE c3.HandlingUnitId=s.HandlingUnitId) /* 312 */',N'a.AllocationStatus=''POSTED''),0)<>c.PackedQty');
         IF CHARINDEX(N'/* 312 */',@Trg)>0 THROW 62524,N'Không gỡ hết phần vá 312 khỏi trigger.',1;
-        SET @Trg=STUFF(@Trg,CHARINDEX(N'CREATE',@Trg),6,N'ALTER');
+        DECLARE @Hdr_Trg int=PATINDEX(N'%CREATE%TRIGGER%%',LEFT(@Trg,400));
+    IF @Hdr_Trg>0 SET @Trg=STUFF(@Trg,@Hdr_Trg,6,N'ALTER');
+    ELSE IF PATINDEX(N'%ALTER%TRIGGER%%',LEFT(@Trg,400))=0 THROW 62534,N'Không xác định được CREATE/ALTER TRIGGER của định nghĩa cần vá.',1;
         EXEC sys.sp_executesql @Trg;
     END;
     COMMIT TRANSACTION;
