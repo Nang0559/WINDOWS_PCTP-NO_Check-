@@ -256,6 +256,19 @@ BEGIN
 END;
 GO
 
+/* Harden the shared projection move: never credit a destination Slot when the source projection is short. */
+DECLARE @ProjectionMoveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPart_MoveSlotProjection',N'P'));
+IF @ProjectionMoveDef IS NULL THROW 59445,N'Không đọc được MoveSlotProjection.',1;
+IF CHARINDEX(N'IF @Taken<>@Qty',@ProjectionMoveDef)=0
+BEGIN
+ IF CHARINDEX(N'SELECT @Taken=ISNULL(SUM(Take),0);',@ProjectionMoveDef)=0
+  THROW 59446,N'Không tìm thấy điểm kiểm tra lượng Slot nguồn.',1;
+ SET @ProjectionMoveDef=REPLACE(@ProjectionMoveDef,N'SELECT @Taken=ISNULL(SUM(Take),0);',
+   N'SELECT @Taken=ISNULL(SUM(Take),0); IF @Taken<>@Qty THROW 59447,N''Slot nguồn không đủ số lượng chiếu để chuyển; dừng nhận Pallet.'',1;');
+ EXEC sys.sp_executesql @ProjectionMoveDef;
+END;
+GO
+
 /* 8. Persist the chosen Slot on each carton receipt; it must remain inside the handover warehouse. */
 IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'DestinationSlotId') IS NULL
  ALTER TABLE MES.FVN_ProductionOutputReceipt ADD DestinationSlotId int NULL;
