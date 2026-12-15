@@ -77,8 +77,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)));
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
-            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ QUÉT NHẬP KHO / CHỌN VỊ TRÍ", OpenReceipt));
-            AddPage("8. Lịch sử PO", _historyGrid);
+            AddPage("7. Nhập kho linh kiện", BuildStockPage());
+            AddPage("8. Lịch sử PO", BuildHistoryPage());
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
             _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
             root.Controls.Add(_tabs,0,1);
@@ -90,6 +90,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_scheduleGrid,_scheduleView); Configure(_receiptGrid,_receiptView);
             Configure(_huGrid,_huView); Configure(_packGrid,_packView); Configure(_splitGrid,_splitView); Configure(_stockGrid,_stockView); Configure(_historyGrid,_historyView);
             _huView.OptionsView.ShowAutoFilterRow = true;
+            _stockView.OptionsView.ShowAutoFilterRow = true;
+            _historyView.OptionsView.ShowAutoFilterRow = true;
+            _historyView.OptionsFind.AlwaysVisible = true;
             _splitView.OptionsSelection.MultiSelect = true;
             _splitView.OptionsSelection.MultiSelectMode = GridMultiSelectMode.RowSelect;
             _splitView.OptionsSelection.EnableAppearanceFocusedCell = false;
@@ -180,6 +183,55 @@ namespace PCTP.Modules.KhoLinhKien.UI
             return panel;
         }
 
+        private Control BuildStockPage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(4) };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,58));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var top = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=2, RowCount=2 };
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var note = new LabelControl
+            {
+                Dock=DockStyle.Fill,
+                AutoSizeMode=LabelAutoSizeMode.Vertical,
+                Text="Đối soát nhập kho theo phiếu nhận. Tab 3 đã ghi nhận phiếu nhận + giao dịch tồn kho + Slot PART trong cùng transaction; không ghi sổ lần hai tại đây."
+            };
+            var map = new SimpleButton { Text="QUẢN LÝ SLOT / LOCATION IFS", Width=250, Height=32 };
+            map.Click += (s,e) => { try { OpenSlotMapping(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Vị trí kho linh kiện",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var refresh = new SimpleButton { Text="ĐỐI SOÁT LẠI", Width=140, Height=28 };
+            refresh.Click += (s,e) => Reload();
+            top.Controls.Add(note,0,0);
+            top.Controls.Add(map,1,0);
+            top.Controls.Add(refresh,1,1);
+            panel.Controls.Add(top,0,0);
+            panel.Controls.Add(_stockGrid,0,1);
+            return panel;
+        }
+
+        private Control BuildHistoryPage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(4) };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(2) };
+            var refresh = new SimpleButton { Text="TẢI LẠI LỊCH SỬ", Width=150, Height=30 };
+            refresh.Click += (s,e) => Reload();
+            var clear = new SimpleButton { Text="XÓA BỘ LỌC", Width=120, Height=30 };
+            clear.Click += (s,e) => { _historyView.ClearColumnsFilter(); _historyView.FindFilterText=string.Empty; };
+            bar.Controls.Add(refresh); bar.Controls.Add(clear);
+            panel.Controls.Add(bar,0,0);
+            panel.Controls.Add(_historyGrid,0,1);
+            return panel;
+        }
+
+        private void OpenSlotMapping()
+        {
+            AuthorizationGuard.DemandScope(SlotMesLocationRepository.FunctionCode,"SITE",_site,_site);
+            using(var form=new FormSlotMesLocation(_site)) form.ShowDialog(this);
+            Reload();
+        }
+
         private Control BuildActionPage(GridControl grid,string caption,Action action)
         {
             var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2 };
@@ -207,7 +259,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
                 try { _schedules=_scheduleRepository.ListForPurchaseOrder(_id); }
                 catch(Exception scheduleEx) { _schedules=new DataTable(); _summary.Text="Chưa tải được lịch giao (kiểm tra migration 326): "+scheduleEx.Message; }
-                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines,_schedules); _receiptGrid.DataSource=ReceiptRows(_lots); _huGrid.DataSource=BuildHuRows(_lots); _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines,_schedules); _receiptGrid.DataSource=ReceiptRows(_lots); _huGrid.DataSource=BuildHuRows(_lots); _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=StockRows(_lots); _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
                 Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|150","PartDescription|Tên hàng|190","NeedByDate|Hạn giao PO|110","NextDeliveryDate|Đợt giao kế tiếp|120","OrderQty|SL đặt|85","ScheduledQty|SL theo lịch|100","ScheduledReceivedQty|SL đã giao theo lịch|125","ReceivedQty|SL đã nhận|95","RemainingQty|SL còn lại|95","UnscheduledReceiptQty|SL ngoài lịch|105","VarianceQty|Chênh lệch|95","DelayDays|Trễ (ngày)|85","DeliveryStatus|Cảnh báo giao|130","LotCount|Số HU đã cấp|95","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
                 Format(_scheduleView,new[]{ "ScheduleNo|Đợt|55","PartNo|Mã hàng|130","ExpectedDeliveryDate|Ngày giao dự kiến|130","PlannedQty|SL kế hoạch|100","ActualQty|SL thực nhận|100","RemainingQty|SL còn phải giao|115","DeliveryStatus|Tình trạng|120","Remarks|Ghi chú|220" });
@@ -215,10 +267,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Format(_huView,new[]{ "PlannedContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL cấp cho NCC|110","PlannedHuQr|QR HU gốc|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời|130","PlannedPrintStatus|Trạng thái tem|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedHuQr|QR HU nhận thực tế|300","HandlingUnitStatus|Trạng thái nhận|130" });
                 Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách hiện hành|110","PackFillStatus|Đóng gói|130","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
                 Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng nhận|100","ReceivedHuQr|QR HU nhận thực tế|320","LifecycleState|Vòng đời HU|120","TargetSlotDisplay|Vị trí kho|260" });
-                Format(_stockView,new[]{ "ReceiptNo|Phiếu nhận|140","PartNo|Mã hàng|140","InternalLotNo|LOT|160","ReceiptQty|SL nhập kho|100","DeliveryScheduleNo|Đợt giao|70","ScheduledDeliveryDate|Ngày giao dự kiến|130","TargetSlotDisplay|Kho / Khu vực / Vị trí|300","TargetLocationNo|Location IFS|120","InventoryTransactionId|Mã giao dịch kho|140","ReceivedHuQr|QR HU đã nhận|280","LifecycleState|Trạng thái HU|120" });
+                Format(_stockView,new[]{ "ReceiptNo|Phiếu nhận|140","PartNo|Mã hàng|140","InternalLotNo|LOT|160","ReceiptQty|SL nhập kho|100","DeliveryScheduleNo|Đợt giao|70","ScheduledDeliveryDate|Ngày giao dự kiến|130","TargetSlotDisplay|Kho / Khu vực / Vị trí|300","TargetLocationNo|Location IFS|120","InventoryTransactionId|Mã giao dịch kho|140","StockPostingStatus|Đối soát ghi sổ|140","ReceivedHuQr|QR HU đã nhận|280","LifecycleState|Trạng thái HU|120" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
                 LoadSchedulesForSelectedLine();
-                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng, "+(_schedules==null?0:_schedules.Rows.Count)+" đợt giao. HU đã cấp: "+CountPlannedHu(_lots)+", HU đã nhận: "+CountHu(_lots)+", giao dịch nhập kho đã ghi sổ: "+PostedStockRows(_lots).Rows.Count+". Lịch giao được đối chiếu với receipt theo từng QR HU.";
+                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng, "+(_schedules==null?0:_schedules.Rows.Count)+" đợt giao. HU đã cấp: "+CountPlannedHu(_lots)+", HU đã nhận: "+CountHu(_lots)+", giao dịch kho đã ghi sổ: "+PostedStockRows(_lots).Rows.Count()+", cần đối soát: "+PendingStockRows(_lots).Rows.Count+". Tab 7 chỉ kiểm tra chứng từ kho; ghi nhận tồn kho đã được thực hiện nguyên tử cùng phiếu nhận ở Tab 3.";
             }
             catch(Exception ex) { _summary.Text="Không tải được hồ sơ PO: "+ex.Message; }
         }
@@ -443,12 +495,41 @@ namespace PCTP.Modules.KhoLinhKien.UI
             return result;
         }
 
+        private static DataTable StockRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null || !source.Columns.Contains("ReceiptNo")) return result;
+            if(!result.Columns.Contains("StockPostingStatus"))
+                result.Columns.Add("StockPostingStatus",typeof(string));
+            foreach(DataRow row in source.Rows)
+            {
+                if(row.IsNull("ReceiptNo") || string.IsNullOrWhiteSpace(Convert.ToString(row["ReceiptNo"]))) continue;
+                DataRow copy=result.NewRow();
+                copy.ItemArray=(object[])row.ItemArray.Clone();
+                long transactionId=copy.IsNull("InventoryTransactionId")?0:Convert.ToInt64(copy["InventoryTransactionId"]);
+                copy["StockPostingStatus"]=transactionId>0?"ĐÃ GHI SỔ":"CHƯA GHI SỔ - CẦN ĐỐI SOÁT";
+                result.Rows.Add(copy);
+            }
+            return result;
+        }
+
         private static DataTable PostedStockRows(DataTable source)
         {
             DataTable result=source==null?new DataTable():source.Clone();
             if(source==null || !source.Columns.Contains("InventoryTransactionId")) return result;
             foreach(DataRow row in source.Rows)
                 if(!row.IsNull("InventoryTransactionId") && Convert.ToInt64(row["InventoryTransactionId"])>0)
+                    result.ImportRow(row);
+            return result;
+        }
+
+        private static DataTable PendingStockRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null || !source.Columns.Contains("ReceiptNo")) return result;
+            foreach(DataRow row in source.Rows)
+                if(!row.IsNull("ReceiptNo") && !string.IsNullOrWhiteSpace(Convert.ToString(row["ReceiptNo"]))
+                   && (row.IsNull("InventoryTransactionId") || Convert.ToInt64(row["InventoryTransactionId"])<=0))
                     result.ImportRow(row);
             return result;
         }
