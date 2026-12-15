@@ -93,6 +93,7 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputWarehouseReceiving.cs" Link="FormProductionOutputWarehouseReceiving.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockBalanceRepository.cs" Link="IStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormDieuHanhSanXuat.cs" Link="FormDieuHanhSanXuat.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputExecutionPicker.cs" Link="FormProductionOutputExecutionPicker.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionLabels/ProductionOutputPrintData.cs" Link="Sut/ProductionOutputPrintData.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/296_MES_SharedLabelPrintIdentity.sql" Link="296_MES_SharedLabelPrintIdentity.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Diagnostics/296_PRECHECK_READONLY.sql" Link="296_PRECHECK_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
