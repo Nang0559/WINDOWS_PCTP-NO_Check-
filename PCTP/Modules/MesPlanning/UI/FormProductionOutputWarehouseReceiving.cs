@@ -26,6 +26,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _cartonView = FvnGridLocalizer.Attach(new GridView());
         private string _attemptKey;
+        private readonly bool _canConfirm;
 
         private string Actor
         {
@@ -41,6 +42,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (string.IsNullOrWhiteSpace(siteCode))
                 throw new ArgumentException("SiteCode is required.", nameof(siteCode));
             var session = AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+            _canConfirm = session.HasPermission("WAREHOUSE.RECEIPT", "CONFIRM");
             _siteCode = siteCode.Trim().ToUpperInvariant();
             var warehouseScope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", _siteCode);
             if (!warehouseScope.Unrestricted && warehouseScope.Values.Count == 0)
