@@ -113,48 +113,111 @@ namespace PCTP.Modules.NhapKho
 
         private void BuildWarehouseScopedUi()
         {
-            Text = "NHẬP KHO THÀNH PHẨM – THEO PHẠM VI KHO ĐƯỢC CẤP";
-            Size = new Size(900, 360);
-            MinimumSize = new Size(760, 300);
+            Text = "QUẢN LÝ TIẾN TRÌNH NHẬP FG – THEO KHO ĐƯỢC PHÂN QUYỀN";
+            Size = new Size(1250, 720);
+            MinimumSize = new Size(900, 520);
             StartPosition = FormStartPosition.CenterParent;
+            _waitForm = new WaitFormService(this);
 
-            var root = new TableLayoutPanel
+            var mainLayout = new TableLayoutPanel
             {
+                Name = "receive_scopedMainLayout",
                 Dock = DockStyle.Fill,
-                Padding = new Padding(24),
-                ColumnCount = 1,
-                RowCount = 3
+                RowCount = 3,
+                ColumnCount = 1
             };
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-            var message = new LabelControl
+            _pnlTimeline = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                Text = "Tài khoản này được giới hạn theo kho FG đã phân quyền. Danh sách LOT chờ nhập, số lượng và QR sẽ chỉ lấy từ các phiếu bàn giao có Location nằm trong phạm vi được cấp.",
-                Appearance = { TextOptions = { WordWrap = DevExpress.Utils.WordWrap.Wrap, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+                RowCount = 1,
+                ColumnCount = 5,
+                BackColor = Color.FromArgb(240, 243, 246)
             };
-            var open = new SimpleButton
-            {
-                Name = "receive_btnOpenScopedFgQueue",
-                Text = "MỞ DANH SÁCH PHIẾU FG CHỜ NHẬP",
-                Dock = DockStyle.Fill,
-                Height = 48
-            };
-            open.Appearance.Font = new Font("Tahoma", 11F, FontStyle.Bold);
-            open.Click += (s, e) => OpenFgHandoverReceiving();
+            for (int i = 0; i < 5; i++)
+                _pnlTimeline.ColumnStyles.Add(i % 2 == 0
+                    ? new ColumnStyle(SizeType.Percent, 100 / 3f)
+                    : new ColumnStyle(SizeType.AutoSize));
 
-            var note = new LabelControl
+            _steps = new[]
             {
-                Dock = DockStyle.Fill,
-                Text = "Không sử dụng luồng nhập kho cũ ở màn hình tổng hợp cho tài khoản bị giới hạn theo Location.",
-                Appearance = { ForeColor = Color.DarkSlateGray, TextOptions = { WordWrap = DevExpress.Utils.WordWrap.Wrap, VAlignment = DevExpress.Utils.VertAlignment.Center } }
+                new TimelineStepButton(1, "1. Phiếu SX chờ nhập", "Chờ tiếp nhận tại kho được cấp", Color.FromArgb(220, 53, 69)),
+                new TimelineStepButton(2, "2. Đã nhập hôm nay", "Đã hoàn tất tại kho được cấp", Color.FromArgb(40, 167, 69)),
+                new TimelineStepButton(3, "3. Đối chiếu lệch A0/Slot", "Chỉ đối chiếu Location được cấp", Color.FromArgb(253, 126, 20))
             };
-            root.Controls.Add(message, 0, 0);
-            root.Controls.Add(open, 0, 1);
-            root.Controls.Add(note, 0, 2);
-            Controls.Add(root);
+
+            for (int i = 0; i < _steps.Length; i++)
+            {
+                var step = _steps[i];
+                step.Dock = DockStyle.Fill;
+                step.StepClicked += (s, e) => SetActiveStep(step.StepIndex);
+                _pnlTimeline.Controls.Add(step, i * 2, 0);
+                if (i < _steps.Length - 1)
+                {
+                    _pnlTimeline.Controls.Add(new LabelControl
+                    {
+                        Text = "▶",
+                        Appearance = { ForeColor = Color.FromArgb(150, 160, 170), Font = new Font("Tahoma", 12) },
+                        AutoSizeMode = LabelAutoSizeMode.Horizontal,
+                        Dock = DockStyle.Fill
+                    }, i * 2 + 1, 0);
+                }
+            }
+            mainLayout.Controls.Add(_pnlTimeline, 0, 0);
+
+            var toolbar = new Panel { Dock = DockStyle.Fill, BackColor = Color.WhiteSmoke };
+            _btnFgHandover = new SimpleButton
+            {
+                Name = "receive_btnFgHandover",
+                Text = "NHẬN FG THEO KHO",
+                Width = 190,
+                Height = 33,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            _btnFgHandover.Location = new Point(-200, 6);
+            _btnFgHandover.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
+            _btnFgHandover.Appearance.ForeColor = Color.DarkGreen;
+            _btnFgHandover.Click += (s, e) => OpenFgHandoverReceiving();
+
+            _btnAction = new SimpleButton
+            {
+                Name = "receive_btnRefresh",
+                Text = "Làm mới",
+                Width = 115,
+                Height = 33,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            _btnAction.Location = new Point(-320, 6);
+            _btnAction.Appearance.Font = new Font("Tahoma", 9F);
+            _btnAction.Click += (s, e) => RefreshDataByActiveStep(true);
+
+            toolbar.Controls.Add(_btnFgHandover);
+            toolbar.Controls.Add(_btnAction);
+            toolbar.Resize += (s, e) =>
+            {
+                _btnAction.Location = new Point(toolbar.ClientSize.Width - 125, 6);
+                _btnFgHandover.Location = new Point(toolbar.ClientSize.Width - 320, 6);
+            };
+            mainLayout.Controls.Add(toolbar, 0, 1);
+
+            _grid = new GridControl { Name = "receive_scopedGrid", Dock = DockStyle.Fill };
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
+            _grid.MainView = _gridView;
+            _gridView.OptionsBehavior.Editable = false;
+            _gridView.OptionsView.ShowGroupPanel = false;
+            _gridView.OptionsView.ColumnAutoWidth = true;
+            _gridView.DoubleClick += (s, e) =>
+            {
+                if (_activeStep == 1) OpenFgHandoverReceiving();
+            };
+            mainLayout.Controls.Add(_grid, 0, 2);
+            Controls.Add(mainLayout);
+
+            RefreshBadges();
+            SetActiveStep(1);
         }
 
         private void BuildUI()
@@ -260,6 +323,16 @@ namespace PCTP.Modules.NhapKho
 
         private void RefreshBadges()
         {
+            if (_warehouseScopedMode)
+            {
+                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
+                    _steps[0].Count = receiving.GetPendingVouchers().Rows.Count;
+                _steps[1].Count = _dashboardService.DemDaNhapHomNayTheoPhamViKho();
+                _steps[2].Count = _dashboardService.DemLechDoiChieuTheoPhamViKho();
+                return;
+            }
+
             _steps[0].Count = _dashboardService.DemPhieuChoNhap();
             _steps[1].Count = _dashboardService.DemDaNhapHomNay();
             _steps[2].Count = _dashboardService.DemLechDoiChieu();
@@ -285,6 +358,12 @@ namespace PCTP.Modules.NhapKho
 
         private void LoadActiveStep(bool forceReload)
         {
+            if (_warehouseScopedMode)
+            {
+                LoadWarehouseScopedStep();
+                return;
+            }
+
             switch (_activeStep)
             {
                 case 1:
@@ -311,6 +390,69 @@ namespace PCTP.Modules.NhapKho
             if (_activeStep == 1) ConfigureWorklistColumns();
             else if (_activeStep == 2) ConfigureDaNhapColumns();
             _gridView.BestFitColumns();
+        }
+
+        private void LoadWarehouseScopedStep()
+        {
+            if (_activeStep == 1)
+            {
+                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
+                    _grid.DataSource = receiving.GetPendingVouchers();
+                _btnAction.Text = "Làm mới (Chờ nhập)";
+            }
+            else if (_activeStep == 2)
+            {
+                _grid.DataSource = _dashboardService.GetGridDaNhapHomNayTheoPhamViKho();
+                _btnAction.Text = "Làm mới (Đã nhập)";
+            }
+            else
+            {
+                _grid.DataSource = _dashboardService.GetGridLechDoiChieuTheoPhamViKho();
+                _btnAction.Text = "Làm mới (Đối chiếu)";
+            }
+
+            _gridView.PopulateColumns();
+            foreach (DevExpress.XtraGrid.Columns.GridColumn column in _gridView.Columns)
+                column.Visible = true;
+
+            if (_activeStep == 1)
+            {
+                SetScopedColumn("Phiếu", "Phiếu bàn giao", 0);
+                SetScopedColumn("LOT", "LOT", 1);
+                SetScopedColumn("Mã SP", "Mã SP", 2);
+                SetScopedColumn("Kho nhận", "Location nhận", 3);
+                SetScopedColumn("SL bàn giao", "SL bàn giao", 4);
+                SetScopedColumn("SL đã nhập", "SL đã nhập", 5);
+                SetScopedColumn("SL còn thiếu", "SL còn thiếu", 6);
+                SetScopedColumn("Thời điểm bàn giao", "Thời điểm bàn giao", 7);
+            }
+            else if (_activeStep == 2)
+            {
+                ConfigureDaNhapColumns();
+                SetScopedColumn("LocationNo", "Location", 12);
+            }
+            else
+            {
+                SetScopedColumn("LocationNo", "Location", 0);
+                SetScopedColumn("LOT", "LOT", 1);
+                SetScopedColumn("PART", "Mã SP", 2);
+                SetScopedColumn("SL_LEDGER", "SL sổ cái", 3);
+                SetScopedColumn("SL_A0", "SL A0", 4);
+                SetScopedColumn("SL_SLOT", "SL Slot", 5);
+                SetScopedColumn("SL_CHO_GIAO", "SL chờ giao", 6);
+                SetScopedColumn("ChenhLech", "Chênh lệch", 7);
+            }
+            _gridView.BestFitColumns();
+        }
+
+        private void SetScopedColumn(string field, string caption, int index)
+        {
+            var column = _gridView.Columns[field];
+            if (column == null) return;
+            column.Caption = caption;
+            column.Visible = true;
+            column.VisibleIndex = index;
         }
 
         /// <summary>Grid bước 1 bind PhieuNhapInfo (không còn là DataTable) → đặt lại tiêu đề, ẩn cột kỹ thuật.</summary>
@@ -404,11 +546,8 @@ namespace PCTP.Modules.NhapKho
                 using (var form = new PCTP.Modules.MesPlanning.UI.FormProductionOutputWarehouseReceiving(siteCode))
                     form.ShowDialog(this);
 
-                if (!_warehouseScopedMode)
-                {
-                    RefreshBadges();
-                    RefreshDataByActiveStep(true);
-                }
+                RefreshBadges();
+                RefreshDataByActiveStep(true);
             }
             catch (Exception ex)
             {
