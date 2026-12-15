@@ -63,7 +63,7 @@ namespace PCTP.QC.Tests
             Assert.Contains("_uow.Commit();", service);
             Assert.Contains("_uow.Rollback();", service);
             Assert.Contains("p.QrPayload=@PalletQr", sql);
-            Assert.Contains("c.CartonQrPayload", sql);
+            Assert.Contains("h.QrPayload AS CartonQrPayload", sql);
             Assert.Contains("c.PlannedQty-c.ReceivedQty", sql);
             Assert.Contains("MigrationVersion='333'", sql);
         }
