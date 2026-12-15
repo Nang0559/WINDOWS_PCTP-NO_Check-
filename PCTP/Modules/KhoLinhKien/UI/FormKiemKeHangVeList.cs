@@ -241,7 +241,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         internal static void FormatLotColumns(GridView v)
         {
             foreach (GridColumn c in v.Columns) c.Visible = false;
-            Cfg(v, "LotNo", "Số lot", 150, null, 0);
+            Cfg(v, "LotNo", "Mã LOT nội bộ", 150, null, 0);
             Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
             Cfg(v, "PurchaseOrderNo", "Số PO", 80, null, 2);
             Cfg(v, "OrderDate", "Ngày PO", 90, "dd/MM/yyyy", 3);
@@ -260,7 +260,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private static void FormatLabelColumns(GridView v)
         {
             foreach (GridColumn c in v.Columns) c.Visible = false;
-            Cfg(v, "LotNo", "Số lot", 160, null, 0);
+            Cfg(v, "LotNo", "Mã LOT nội bộ", 160, null, 0);
             Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
             Cfg(v, "QrPayload", "Mã QR nhận hàng nội bộ", 260, null, 2);
             Cfg(v, "PartNo", "Mã vật tư", 150, null, 3);
