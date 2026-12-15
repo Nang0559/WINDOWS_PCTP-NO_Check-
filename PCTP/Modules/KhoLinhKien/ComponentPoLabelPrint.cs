@@ -475,7 +475,7 @@ namespace PCTP.Modules.KhoLinhKien
         {
             if (purchaseOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(purchaseOrderId));
             var service = new ComponentPoLabelService(new ComponentPoLabelRepository());
-            DataTable labels = service.GetLabels(purchaseOrderId, false);
+            DataTable labels = service.GetLabels(purchaseOrderId, true);
             if (selectedComponentLotId.HasValue)
             {
                 DataTable selected = labels.Clone();
