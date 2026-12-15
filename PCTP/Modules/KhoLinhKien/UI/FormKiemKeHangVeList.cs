@@ -101,7 +101,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             ConfigureView(_gridLabels, _viewLabels);
             var tabs = new XtraTabControl { Dock = DockStyle.Fill };
             var tabLots = new XtraTabPage { Text = "Chi tiết kiểm kê" };
-            var tabLabels = new XtraTabPage { Text = "Danh sách tem" };
+            var tabLabels = new XtraTabPage { Text = "Mã LOT nhận hàng" };
             tabLots.Controls.Add(_gridLots);
             tabLabels.Controls.Add(_gridLabels);
             tabs.TabPages.AddRange(new[] { tabLots, tabLabels });
@@ -261,9 +261,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             foreach (GridColumn c in v.Columns) c.Visible = false;
             Cfg(v, "LotNo", "Số lot", 160, null, 0);
             Cfg(v, "TemNo", "Tem", 50, "#,##0", 1);
-            Cfg(v, "QrPayload", "Nội dung QR", 260, null, 2);
+            Cfg(v, "QrPayload", "Mã QR nhận hàng nội bộ", 260, null, 2);
             Cfg(v, "PartNo", "Mã vật tư", 150, null, 3);
-            Cfg(v, "IssuedQty", "SL trên tem", 90, "#,##0.###", 4);
+            Cfg(v, "IssuedQty", "SL theo LOT PO", 90, "#,##0.###", 4);
             Cfg(v, "LotStatus", "Trạng thái tem", 130, null, 5);
             Cfg(v, "LabelPrintCount", "Số tem đã in", 90, "#,##0", 6);
         }
