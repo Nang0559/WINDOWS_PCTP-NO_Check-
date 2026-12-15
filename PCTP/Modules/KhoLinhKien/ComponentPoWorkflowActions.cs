@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Globalization;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using PCTP.Framework.UiLayout;
@@ -29,8 +30,42 @@ namespace PCTP.Modules.KhoLinhKien
                 Step("Kiểm tra", 90, ComponentPoStatus.Validated, transitions),
                 Step("Phát hành PO", 115, ComponentPoStatus.Released, transitions),
                 Step("Đóng PO", 90, ComponentPoStatus.Closed, transitions),
-                Step("Hủy PO", 90, ComponentPoStatus.Cancelled, transitions)
+                Step("Hủy PO", 90, ComponentPoStatus.Cancelled, transitions),
+                OpenDetailStep()
             };
+        }
+
+        private static UiScreenAction OpenDetailStep()
+        {
+            return new UiScreenAction("Mở hồ sơ PO (8 khu vực)", 190, KeyColumn,
+                () =>
+                {
+                    var session = UserSession.Current;
+                    return session != null && session.HasPermission(ComponentPoStatus.Function, "VIEW");
+                },
+                row => row != null && row.HasRow,
+                (owner, site, row) =>
+                {
+                    if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn PO.");
+                    long id = Convert.ToInt64(row.GetValue(KeyColumn), CultureInfo.InvariantCulture);
+                    string poNo = row.GetText("PurchaseOrderNo") ?? id.ToString(CultureInfo.InvariantCulture);
+                    string supplierCode = row.GetText("SupplierCode") ?? string.Empty;
+                    string supplierName = row.GetText("SupplierName") ?? string.Empty;
+                    string createdBy = row.GetText("CreatedBy") ?? string.Empty;
+                    DateTime orderDate;
+                    if (!DateTime.TryParse(row.GetText("OrderDate"), CultureInfo.CurrentCulture, DateTimeStyles.None, out orderDate))
+                        orderDate = DateTime.Today;
+                    int status;
+                    if (!ComponentPoStatus.TryFromName(row.GetText("Status"), out status))
+                        status = ComponentPoStatus.Draft;
+                    var service = new ComponentPurchaseOrderService(
+                        new ComponentPurchaseOrderRepository(),
+                        new WorkflowTransitionService(new ComponentPoWorkflowRepository()));
+                    using (var form = new PCTP.Modules.KhoLinhKien.UI.FormComponentPurchaseOrderDetail(
+                        service, id, site, poNo, supplierCode, supplierName, orderDate, status, createdBy))
+                        form.ShowDialog(owner);
+                    return "Đã đóng hồ sơ PO " + poNo + ".";
+                });
         }
 
         private static UiScreenAction Step(string caption, int width, int toStatus, TransitionCache transitions)
