@@ -235,6 +235,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.DoesNotContain("usp_FVN_HandlingUnit_LabelPrintRequest", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("Không tìm thấy bản in tem nhà cung cấp đã xác nhận PRINTED", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("LabelPrintId", migration.Substring(allocation), StringComparison.Ordinal);
+        string scanForm = Read("FormKiemKeHangVeScan.source.cs");
+        Assert.Contains("if (string.Equals(status, \"PRINTED\", StringComparison.OrdinalIgnoreCase))", scanForm, StringComparison.Ordinal);
+        Assert.Contains("return true;", scanForm.Substring(scanForm.IndexOf("private bool PrintPendingReceiptLabel", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 
     [Fact]
