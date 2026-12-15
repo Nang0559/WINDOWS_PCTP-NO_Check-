@@ -183,7 +183,7 @@ AFTER INSERT,UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT (UPDATE(MaterialLotId) OR EXISTS(SELECT 1 FROM inserted))
+    IF NOT UPDATE(MaterialLotId)
         RETURN;
     DECLARE @Id bigint,@Actor nvarchar(128);
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
