@@ -397,7 +397,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _ctxState.Text = state.Length > 0 ? state : text(po, "StatusText");
             _ctxTime.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
             _ctxIssue.Enabled = _tabIssue != null;
-            _ctxPrint.Enabled = _tabPo != null;
+            _ctxPrint.Enabled = _tabReceipt != null && Can(FnReceipt, "CONFIRM");
 
             string site = ComboText(_site);
             _header.RuntimeText = "RUNTIME ACTIVE | Kho linh kiện" + (site == null ? string.Empty : " " + site) + " | " + DateTime.Now.ToString("dd/MM/yyyy HH:mm");
@@ -442,8 +442,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Tip("issue", "Mở tab Xuất theo nhu cầu sản xuất (PART → WIP)."));
             _flowMap.SetNode("trace", _tabTrace != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabTrace != null,
                 "Mở tab Truy xuất LOT → thành phẩm.");
-            _flowMap.SetNode("print", hasPo ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, hasPo,
-                Tip("print", hasPo ? "In / in lại tem thùng, tem pallet ở tab Yêu cầu mua hàng (chọn PO đã phát hành)." : "Bạn không có quyền xem tab Yêu cầu mua hàng."));
+            _flowMap.SetNode("print", _tabReceipt != null && Can(FnReceipt, "CONFIRM") ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled,
+                _tabReceipt != null && Can(FnReceipt, "CONFIRM"),
+                Tip("print", _tabReceipt != null && Can(FnReceipt, "CONFIRM")
+                    ? "In lại tem của mã thùng HU đã nhận tại bước Nhận linh kiện; giữ nguyên QR và danh tính thùng."
+                    : "Cần quyền xác nhận nhận linh kiện để in lại tem HU đã nhận."));
             _flowMap.SetNode("request", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
                 Tip("request", "Yêu cầu linh kiện của sản xuất theo BOM (mở tab Xuất theo nhu cầu SX)."));
             _flowMap.SetNode("wipmove", _tabIssue != null ? FlowNodeVisual.Ready : FlowNodeVisual.Disabled, _tabIssue != null,
@@ -606,7 +609,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 case "issue":
                 case "wipmove":
                 case "request": GoTab(_tabIssue); break;
-                case "print": GoTab(_tabPo); break;
+                case "print": GoTab(_tabReceipt); break;
                 case "trace": GoTab(_tabTrace); break;
             }
         }
