@@ -197,6 +197,23 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void CancelledOrEarlyClosedPoVoidsOnlyUnreceivedSupplierHuAndBlocksNewReceipts()
+    {
+        string migration = Read("329_MES_ComponentPoTerminalHuLifecycle.sql");
+        Assert.Contains("tr_FVN_ComponentReceiptLine_PoOpenGuard", migration, StringComparison.Ordinal);
+        Assert.Contains("po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED')", migration, StringComparison.Ordinal);
+        Assert.Contains("d.ComponentReceiptLineId IS NULL", migration, StringComparison.Ordinal);
+        Assert.Contains("tr_FVN_ComponentPO_VoidUnreceivedHU", migration, StringComparison.Ordinal);
+        Assert.Contains("i.Status IN('CANCELLED','CLOSED')", migration, StringComparison.Ordinal);
+        Assert.Contains("life.LifecycleState='AWAITING_RECEIPT'", migration, StringComparison.Ordinal);
+        Assert.Contains("@ToState='VOID'", migration, StringComparison.Ordinal);
+        Assert.Contains("@EventType='VOIDED'", migration, StringComparison.Ordinal);
+        Assert.Contains("@SourceDocumentType=N'COMPONENT_PO_TERMINAL'", migration, StringComparison.Ordinal);
+        string lifecycle = Read("297_MES_HandlingUnitMultiLotAndLifecycleRules.sql");
+        Assert.Contains("('AWAITING_RECEIPT','VOID','VOIDED')", lifecycle, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LegacyUnknownDispositionRemainsRestrictedToKnownLegacyPrints()
     {
         string migration = Read("328_MES_HuLabelLegacyDisposition.sql");
