@@ -12,7 +12,6 @@ SET QUOTED_IDENTIFIER ON;
 BEGIN TRANSACTION;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF DB_NAME()<>N'FVN_PCTP' THROW 59400,N'Migration 334 chỉ chạy trong FVN_PCTP.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='333')
  OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='270')
@@ -57,7 +56,6 @@ IF EXISTS
  THROW 59444,N'Mỗi kho FG thực tế phải có đúng một Rack A0 / Slot 1 đang hoạt động và map Location FG; chạy MES.usp_FVN_Warehouse_EnsureA0Rack rồi kiểm tra lại.',1;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 1. Extend canonical balance and movement records. SlotId=0 is the explicit legacy/unallocated bucket. */
 IF COL_LENGTH(N'MES.FVN_InventoryBalance',N'SlotId') IS NULL
 BEGIN
@@ -66,49 +64,41 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_MES_InventoryBalance')
 BEGIN
  ALTER TABLE MES.FVN_InventoryBalance DROP CONSTRAINT PK_MES_InventoryBalance;
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF NOT EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_FVN_InventoryBalance_Slot')
  ALTER TABLE MES.FVN_InventoryBalance ADD CONSTRAINT PK_FVN_InventoryBalance_Slot
  PRIMARY KEY CLUSTERED(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId);
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'CK_FVN_InventoryBalance_SlotId')
  ALTER TABLE MES.FVN_InventoryBalance WITH CHECK ADD CONSTRAINT CK_FVN_InventoryBalance_SlotId CHECK(SlotId>=0);
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'FromSlotId') IS NULL
  ALTER TABLE MES.FVN_InventoryTransaction ADD FromSlotId int NULL;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'ToSlotId') IS NULL
  ALTER TABLE MES.FVN_InventoryTransaction ADD ToSlotId int NULL;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'IX_FVN_InventoryBalance_SlotScan')
  CREATE NONCLUSTERED INDEX IX_FVN_InventoryBalance_SlotScan
  ON MES.FVN_InventoryBalance(SiteCode,SlotId,PartNo,StockState,MaterialLotId)
  INCLUDE(LocationNo,OnHandQty,ReservedQty);
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryTransaction') AND name=N'IX_FVN_InventoryTransaction_SlotHistory')
  CREATE NONCLUSTERED INDEX IX_FVN_InventoryTransaction_SlotHistory
  ON MES.FVN_InventoryTransaction(SiteCode,FromSlotId,ToSlotId,TransactionAtUtc)
  INCLUDE(PartNo,MaterialLotId,MovementType,Quantity);
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 2. Canonical posting: the Location balance is now partitioned by SlotId (0 = old/unallocated). */
 DECLARE @PostDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_PostInventoryMovement',N'P'));
 IF @PostDef IS NULL THROW 59403,N'Không đọc được định nghĩa MES.usp_PostInventoryMovement.',1;
@@ -159,7 +149,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 3. Slot-aware PCTP adapter passes the physical Slot ids into the canonical ledger. */
 DECLARE @AdapterDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P'));
 IF @AdapterDef IS NULL THROW 59411,N'Không đọc được dbo.usp_FVN_PCTP_PostStockMovement.',1;
@@ -182,7 +171,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 4. SlotLot is a projection of one physical Slot, no longer the whole IFS Location. */
 DECLARE @SaveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Slot_SaveLots',N'P'));
 IF @SaveDef IS NULL THROW 59413,N'Không đọc được dbo.usp_FVN_Slot_SaveLots.',1;
@@ -197,7 +185,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 5. Slot inventory view must join the matching SlotId, not every Slot sharing the Location. */
 DECLARE @SlotViewDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.vFVN_PCTP_SlotInventory',N'V'));
 IF @SlotViewDef IS NULL THROW 59415,N'Không đọc được dbo.vFVN_PCTP_SlotInventory.',1;
@@ -212,7 +199,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* Expose the actual FG warehouse name alongside its permission-scoped IFS Location. */
 DECLARE @CartonsDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt',N'P'));
 IF @CartonsDef IS NULL THROW 59437,N'Không đọc được PalletCartonsForReceipt.',1;
@@ -233,65 +219,62 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 7. Per-pallet receiving slot choices: only active FG Slots in the warehouse already assigned at handover. */
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceivingSlots',N'P') IS NULL
  EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots AS BEGIN SET NOCOUNT ON; END;');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
-ALTER PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots
+EXEC(N'ALTER PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots
  @SiteCode nvarchar(30),
  @PalletQr nvarchar(120)
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
- SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
- SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'');
- IF @SiteCode=N'' OR @PalletQr IS NULL THROW 59417,N'SiteCode và QR Pallet là bắt buộc.',1;
+ SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''''))));
+ SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'''');
+ IF @SiteCode=N'''' OR @PalletQr IS NULL THROW 59417,N''SiteCode và QR Pallet là bắt buộc.'',1;
 
  DECLARE @WarehouseId int,@WarehouseCount int;
  SELECT @WarehouseId=MIN(dw.WarehouseId),@WarehouseCount=COUNT(DISTINCT dw.WarehouseId)
  FROM MES.FVN_ProductionOutputPallet p
  JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
  JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
- JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId AND d.Status='RECORDED'
+ JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId AND d.Status=''RECORDED''
  JOIN dbo.FVN_Slot ds ON ds.SiteCode=v.SiteCode AND ds.SlotId=v.DestinationSlotId AND ds.IsActive=1
  JOIN dbo.FVN_Rack dr ON dr.SiteCode=ds.SiteCode AND dr.RackId=ds.RackId AND dr.IsActive=1
- JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode='FG'
+ JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode=''FG''
  WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
-   AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL;
+   AND v.PackageStatus IN(''READY_TO_PRINT'',''PRINTED'') AND v.HandedOverAtUtc IS NOT NULL;
  IF ISNULL(@WarehouseCount,0)<>1 OR @WarehouseId IS NULL
-  THROW 59418,N'Pallet phải được bàn giao duy nhất tới một kho FG hợp lệ.',1;
+  THROW 59418,N''Pallet phải được bàn giao duy nhất tới một kho FG hợp lệ.'',1;
  IF NOT EXISTS
  (
   SELECT 1 FROM dbo.FVN_Slot a0
-  JOIN dbo.FVN_Rack ar ON ar.SiteCode=a0.SiteCode AND ar.RackId=a0.RackId AND ar.IsActive=1 AND ar.RackName=N'A0'
+  JOIN dbo.FVN_Rack ar ON ar.SiteCode=a0.SiteCode AND ar.RackId=a0.RackId AND ar.IsActive=1 AND ar.RackName=N''A0''
   JOIN dbo.FVN_SlotMesLocation am ON am.SiteCode=a0.SiteCode AND am.SlotId=a0.SlotId AND am.IsPrimary=1 AND am.IsActive=1
-  JOIN dbo.FVN_InventoryAreaSlot aa ON aa.SiteCode=a0.SiteCode AND aa.SlotId=a0.SlotId AND aa.IsActive=1 AND aa.AreaCode='FG'
+  JOIN dbo.FVN_InventoryAreaSlot aa ON aa.SiteCode=a0.SiteCode AND aa.SlotId=a0.SlotId AND aa.IsActive=1 AND aa.AreaCode=''FG''
   JOIN MES.FVN_IfsInventoryLocation al ON al.SiteCode=am.SiteCode AND al.LocationNo=am.LocationNo AND al.IsActive=1
   WHERE a0.SiteCode=@SiteCode AND a0.IsActive=1 AND a0.SlotNumber=1
     AND ar.WarehouseId=@WarehouseId
  )
-  THROW 59441,N'Kho FG đích chưa có A0 riêng đang hoạt động và được map Location.',1;
+  THROW 59441,N''Kho FG đích chưa có A0 riêng đang hoạt động và được map Location.'',1;
 
  SELECT s.SlotId,
-        r.RackName+N' / Slot '+CONVERT(nvarchar(12),s.SlotNumber) AS SlotDisplay,
-        CAST(CASE WHEN r.RackName=N'A0' AND s.SlotNumber=1 THEN 1 ELSE 0 END AS bit) AS IsA0,
+        r.RackName+N'' / Slot ''+CONVERT(nvarchar(12),s.SlotNumber) AS SlotDisplay,
+        CAST(CASE WHEN r.RackName=N''A0'' AND s.SlotNumber=1 THEN 1 ELSE 0 END AS bit) AS IsA0,
         sm.LocationNo AS [Kho nhận],
         w.Name AS WarehouseName
  FROM dbo.FVN_Slot s
  JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
- JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode='FG'
- JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1 AND a.AreaCode='FG'
+ JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode=''FG''
+ JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1 AND a.AreaCode=''FG''
  JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1
  JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
  WHERE s.SiteCode=@SiteCode AND s.IsActive=1 AND w.WarehouseId=@WarehouseId
- ORDER BY CASE WHEN r.RackName=N'A0' AND s.SlotNumber=1 THEN 0 ELSE 1 END,r.RackName,s.SlotNumber;
-END;
+ ORDER BY CASE WHEN r.RackName=N''A0'' AND s.SlotNumber=1 THEN 0 ELSE 1 END,r.RackName,s.SlotNumber;
+END;');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* Harden the shared projection move: never credit a destination Slot when the source projection is short. */
 DECLARE @ProjectionMoveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPart_MoveSlotProjection',N'P'));
 IF @ProjectionMoveDef IS NULL THROW 59445,N'Không đọc được MoveSlotProjection.',1;
@@ -305,13 +288,11 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 8. Persist the chosen Slot on each carton receipt; it must remain inside the handover warehouse. */
 IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'DestinationSlotId') IS NULL
  ALTER TABLE MES.FVN_ProductionOutputReceipt ADD DestinationSlotId int NULL;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @ClaimDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptClaim',N'P'));
 IF @ClaimDef IS NULL THROW 59419,N'Không đọc được ReceiptClaim.',1;
 IF CHARINDEX(N'@TargetSlotId int',@ClaimDef)=0
@@ -350,7 +331,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @CompleteDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P'));
 IF @CompleteDef IS NULL THROW 59426,N'Không đọc được ReceiptComplete.',1;
 IF CHARINDEX(N'rr.DestinationSlotId',@CompleteDef)=0
@@ -371,22 +351,19 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 9. Schema evidence: unallocated balances remain visible and must be assigned by a controlled stocktake. */
 IF OBJECT_ID(N'MES.vw_FVN_InventoryUnallocatedSlotBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_InventoryUnallocatedSlotBalance;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
-CREATE VIEW MES.vw_FVN_InventoryUnallocatedSlotBalance
+EXEC(N'CREATE VIEW MES.vw_FVN_InventoryUnallocatedSlotBalance
 AS
 SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState,
        b.OnHandQty,b.ReservedQty,b.OnHandQty-b.ReservedQty AS AvailableQty
 FROM MES.FVN_InventoryBalance b
 JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
-WHERE b.SlotId=0 AND b.OnHandQty<>0;
+WHERE b.SlotId=0 AND b.OnHandQty<>0;');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 9. Update every operational balance read to use the physical Slot dimension. */
 DECLARE @DemandDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_GenerateComponentDemandV2',N'P'));
 IF @DemandDef IS NULL THROW 59449,N'Không đọc được GenerateComponentDemandV2.',1;
@@ -404,7 +381,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @ConsumeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_Consume',N'P'));
 IF @ConsumeDef IS NULL THROW 59451,N'Không đọc được ProductionMaterial_Consume.',1;
 IF CHARINDEX(N'b.SlotId=@FromSlotId',@ConsumeDef)=0
@@ -418,7 +394,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* Handling Unit PART/WIP issue and opening-balance reads. */
 DECLARE @ResolveHuDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_ResolveHandlingUnit',N'P'));
 IF @ResolveHuDef IS NULL THROW 59453,N'Không đọc được ComponentIssue_ResolveHandlingUnit.',1;
@@ -432,7 +407,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @HuBalanceDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_GetMaterialBalance',N'P'));
 IF @HuBalanceDef IS NULL THROW 59454,N'Không đọc được HandlingUnit_GetMaterialBalance.',1;
 IF CHARINDEX(N'ib.SlotId>0',@HuBalanceDef)=0
@@ -444,7 +418,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @HuIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentIssue_PostHandlingUnit',N'P'));
 IF @HuIssueDef IS NULL THROW 59455,N'Không đọc được ComponentIssue_PostHandlingUnit.',1;
 IF CHARINDEX(N'b.SlotId>0',@HuIssueDef)=0
@@ -456,7 +429,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @HuConsumeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionMaterial_ConsumeHandlingUnit',N'P'));
 IF @HuConsumeDef IS NULL THROW 59456,N'Không đọc được ProductionMaterial_ConsumeHandlingUnit.',1;
 IF CHARINDEX(N'b.SlotId>0',@HuConsumeDef)=0
@@ -468,7 +440,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @HuOpeningDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnit_WipOpeningBalance',N'P'));
 IF @HuOpeningDef IS NULL THROW 59457,N'Không đọc được HandlingUnit_WipOpeningBalance.',1;
 IF CHARINDEX(N'b.SlotId=@WipSlotId',@HuOpeningDef)=0
@@ -480,7 +451,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* Customer-order FIFO and reconciliation must not count unallocated balances or other Slots in the same Location. */
 DECLARE @RequestIssueDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_CustomerOrderPartRequest_Issue',N'P'));
 IF @RequestIssueDef IS NULL THROW 59458,N'Không đọc được CustomerOrderPartRequest_Issue.',1;
@@ -493,7 +463,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @RequestReconDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.vw_FVN_CustomerOrderPartRequestReconciliation',N'V'));
 IF @RequestReconDef IS NULL THROW 59459,N'Không đọc được CustomerOrderPartRequestReconciliation.',1;
 IF CHARINDEX(N'b.SlotId=q.DestinationSlotId',@RequestReconDef)=0
@@ -507,7 +476,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* Stocktake snapshots and uniqueness are now per physical Slot. */
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_StocktakeLine') AND name=N'UQ_FVN_StocktakeLine_Identity')
  ALTER TABLE MES.FVN_StocktakeLine DROP CONSTRAINT UQ_FVN_StocktakeLine_Identity;
@@ -515,7 +483,6 @@ ALTER TABLE MES.FVN_StocktakeLine ADD CONSTRAINT UQ_FVN_StocktakeLine_Identity
  UNIQUE(StocktakeId,LocationNo,PostingSlotId,PartNo,MaterialLotId,StockState);
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 DECLARE @StocktakeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Stocktake_Create',N'P'));
 IF @StocktakeDef IS NULL THROW 59462,N'Không đọc được Stocktake_Create.',1;
 IF CHARINDEX(N'ls.SlotId=b.SlotId',@StocktakeDef)=0
@@ -532,7 +499,6 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 /* 10. Controlled opening-balance allocation after a physical Slot count.
    This moves quantity from the legacy/unassigned SlotId=0 bucket to one verified physical Slot
    without changing the IFS Location total. It is intentionally not an automatic backfill. */
@@ -540,8 +506,7 @@ IF OBJECT_ID(N'MES.usp_FVN_InventorySlot_AllocateUnassigned',N'P') IS NULL
  EXEC(N'CREATE PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned AS BEGIN SET NOCOUNT ON; END;');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
-ALTER PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned
+EXEC(N'ALTER PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned
  @SiteCode nvarchar(30),
  @PartNo nvarchar(100),
  @MaterialLotId bigint,
@@ -554,12 +519,12 @@ ALTER PROCEDURE MES.usp_FVN_InventorySlot_AllocateUnassigned
 AS
 BEGIN
  SET NOCOUNT ON; SET XACT_ABORT ON;
- IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'') IS NULL OR NULLIF(LTRIM(RTRIM(@PartNo)),N'') IS NULL
-    OR @MaterialLotId<=0 OR NULLIF(LTRIM(RTRIM(@LocationNo)),N'') IS NULL
-    OR @SlotId<=0 OR @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'') IS NULL
-    OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'') IS NULL
-    OR @StockState NOT IN('AVAILABLE','QUARANTINE','WIP','FG','BLOCKED')
-  THROW 59430,N'Thiếu thông tin hoặc trạng thái tồn không hợp lệ khi phân bổ Slot.',1;
+ IF NULLIF(LTRIM(RTRIM(@SiteCode)),N'''') IS NULL OR NULLIF(LTRIM(RTRIM(@PartNo)),N'''') IS NULL
+    OR @MaterialLotId<=0 OR NULLIF(LTRIM(RTRIM(@LocationNo)),N'''') IS NULL
+    OR @SlotId<=0 OR @Quantity<=0 OR NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'''') IS NULL
+    OR NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL
+    OR @StockState NOT IN(''AVAILABLE'',''QUARANTINE'',''WIP'',''FG'',''BLOCKED'')
+  THROW 59430,N''Thiếu thông tin hoặc trạng thái tồn không hợp lệ khi phân bổ Slot.'',1;
 
  DECLARE @ExistingTxn bigint,@UomCode nvarchar(30);
  BEGIN TRY
@@ -571,12 +536,12 @@ BEGIN
   BEGIN
    IF NOT EXISTS(SELECT 1 FROM MES.FVN_InventoryTransaction
      WHERE InventoryTransactionId=@ExistingTxn AND SiteCode=@SiteCode AND PartNo=@PartNo
-       AND MaterialLotId=@MaterialLotId AND MovementType='MOVE' AND Quantity=@Quantity
+       AND MaterialLotId=@MaterialLotId AND MovementType=''MOVE'' AND Quantity=@Quantity
        AND FromLocationNo=@LocationNo AND ToLocationNo=@LocationNo
        AND FromSlotId=0 AND ToSlotId=@SlotId
        AND FromStockState=@StockState AND ToStockState=@StockState
-       AND ReferenceType='SLOT_ALLOCATE')
-    THROW 59431,N'IdempotencyKey đã được dùng cho một lần phân bổ Slot khác.',1;
+       AND ReferenceType=''SLOT_ALLOCATE'')
+    THROW 59431,N''IdempotencyKey đã được dùng cho một lần phân bổ Slot khác.'',1;
    COMMIT TRANSACTION;
    SELECT @ExistingTxn AS InventoryTransactionId;
    RETURN;
@@ -584,7 +549,7 @@ BEGIN
 
   IF NOT EXISTS(SELECT 1 FROM MES.FVN_MaterialLot
       WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId)
-    THROW 59432,N'MaterialLotId không thuộc Site/PartNo.',1;
+    THROW 59432,N''MaterialLotId không thuộc Site/PartNo.'',1;
   IF NOT EXISTS
   (
    SELECT 1 FROM dbo.FVN_Slot s
@@ -594,18 +559,18 @@ BEGIN
       AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=@LocationNo
    WHERE s.SiteCode=@SiteCode AND s.SlotId=@SlotId AND s.IsActive=1
   )
-    THROW 59433,N'Slot không hoạt động hoặc không thuộc Location đã chọn.',1;
+    THROW 59433,N''Slot không hoạt động hoặc không thuộc Location đã chọn.'',1;
 
   SELECT @UomCode=UnitMeas FROM IFS.FVN_InventoryPart
   WHERE SiteCode=@SiteCode AND PartNo=@PartNo;
-  IF @UomCode IS NULL THROW 59434,N'Không tìm thấy UOM của PartNo trong IFS.',1;
+  IF @UomCode IS NULL THROW 59434,N''Không tìm thấy UOM của PartNo trong IFS.'',1;
 
   UPDATE MES.FVN_InventoryBalance WITH(UPDLOCK,HOLDLOCK)
      SET OnHandQty=OnHandQty-@Quantity,UpdatedAtUtc=SYSUTCDATETIME()
    WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@MaterialLotId
      AND LocationNo=@LocationNo AND StockState=@StockState AND SlotId=0
      AND OnHandQty-ReservedQty>=@Quantity;
-  IF @@ROWCOUNT<>1 THROW 59435,N'Tồn chưa phân bổ không đủ số lượng khả dụng để chuyển vào Slot.',1;
+  IF @@ROWCOUNT<>1 THROW 59435,N''Tồn chưa phân bổ không đủ số lượng khả dụng để chuyển vào Slot.'',1;
 
   UPDATE MES.FVN_InventoryBalance WITH(UPDLOCK,HOLDLOCK)
      SET OnHandQty=OnHandQty+@Quantity,UpdatedAtUtc=SYSUTCDATETIME()
@@ -620,8 +585,8 @@ BEGIN
     FromStockState,ToStockState,FromSlotId,ToSlotId,ReferenceType,ReferenceNo,IdempotencyKey,
     TransactionAtUtc,ActorCode)
   VALUES
-   (@SiteCode,@PartNo,@MaterialLotId,'MOVE',@Quantity,@UomCode,@LocationNo,@LocationNo,
-    @StockState,@StockState,0,@SlotId,'SLOT_ALLOCATE',@IdempotencyKey,@IdempotencyKey,
+   (@SiteCode,@PartNo,@MaterialLotId,''MOVE'',@Quantity,@UomCode,@LocationNo,@LocationNo,
+    @StockState,@StockState,0,@SlotId,''SLOT_ALLOCATE'',@IdempotencyKey,@IdempotencyKey,
     SYSUTCDATETIME(),@ActorCode);
   SET @ExistingTxn=SCOPE_IDENTITY();
   COMMIT TRANSACTION;
@@ -631,15 +596,13 @@ BEGIN
   IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
   THROW;
  END CATCH
-END;
+END;');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
 VALUES('334',N'Slot-level MES inventory ledger and per-warehouse A0/Rack-Slot Pallet receiving');
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
-GO
 SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334';
 SELECT SiteCode,PartNo,LotNo,LocationNo,StockState,OnHandQty,ReservedQty
 FROM MES.vw_FVN_InventoryUnallocatedSlotBalance
