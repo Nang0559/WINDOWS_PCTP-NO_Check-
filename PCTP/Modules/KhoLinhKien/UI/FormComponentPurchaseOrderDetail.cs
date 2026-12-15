@@ -109,11 +109,27 @@ namespace PCTP.Modules.KhoLinhKien.UI
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
-            var receive = new SimpleButton { Text="MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", Width=300, Height=32 };
-            receive.Click += (s,e) => { try { OpenReceipt(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Chia thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            var print = new SimpleButton { Text="IN / IN LẠI TEM THÙNG ĐANG CHỌN", Width=280, Height=32 };
-            print.Click += (s,e) => { try { PrintSelectedHu(_packView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            bar.Controls.Add(receive); bar.Controls.Add(print);
+            var print = new SimpleButton { Text="IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", Width=360, Height=32 };
+            print.Click += (s,e) =>
+            {
+                try
+                {
+                    string result = ComponentPoLabelFlow.PrintSupplierSet(this,_id,_poNo);
+                    if (!string.IsNullOrWhiteSpace(result))
+                        XtraMessageBox.Show(this,result,"Tem HU gửi nhà cung cấp",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    Reload();
+                }
+                catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+            };
+            var reprint = new SimpleButton { Text="IN LẠI HU ĐANG CHỌN", Width=220, Height=32 };
+            reprint.Click += (s,e) =>
+            {
+                try { PrintSelectedPlannedHu(_packView); }
+                catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In lại tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+            };
+            var refresh = new SimpleButton { Text="TẢI LẠI", Width=100, Height=32 };
+            refresh.Click += (s,e) => Reload();
+            bar.Controls.Add(print); bar.Controls.Add(reprint); bar.Controls.Add(refresh);
             panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
             return panel;
         }
@@ -166,7 +182,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số lần/LOT nhận|120" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
                 Format(_huView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130","LifecycleState|Vòng đời|130","PrintStatus|Trạng thái tem|110","PrintedAtUtc|In lúc (UTC)|140" });
-                Format(_packView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","PrintStatus|Trạng thái tem|110" });
+                Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách|90","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
                 Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
                 Format(_stockView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng đã nhận|120","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
@@ -201,14 +217,21 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Reload();
         }
 
-        private string SelectedQr(GridView view)
+        private string SelectedQr(GridView view, string fieldName = "ReceivedHuQr")
         {
             int row=view.FocusedRowHandle;
             if(row<0) throw new InvalidOperationException("Chọn một thùng trong danh sách trước.");
-            object value=view.GetRowCellValue(row,"ReceivedHuQr");
+            object value=view.GetRowCellValue(row,fieldName);
             string qr=value==null||value==DBNull.Value?string.Empty:Convert.ToString(value).Trim();
-            if(qr.Length==0) throw new InvalidOperationException("Dòng đang chọn chưa có QR HU thực nhận.");
+            if(qr.Length==0) throw new InvalidOperationException("Dòng đang chọn chưa có QR HU hợp lệ.");
             return qr;
+        }
+
+        private void PrintSelectedPlannedHu(GridView view)
+        {
+            string qr=SelectedQr(view,"PlannedHuQr");
+            using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
+            Reload();
         }
 
         private void PrintSelectedHu(GridView view)
