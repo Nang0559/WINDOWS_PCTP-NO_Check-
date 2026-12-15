@@ -1,0 +1,327 @@
+/*
+ Migration 334: make Rack-Slot a real MES inventory dimension and allow FG Pallet receipt to select
+ the A0 / Rack-Slot inside the already assigned destination warehouse.
+ Prerequisites: 333, 270, 249, 025.
+ Existing balance rows are retained at SlotId=0 (unallocated); they are NOT guessed into physical Slots.
+ Every new Slot-aware posting updates both the Slot balance and the existing Location total in one ledger row.
+ SQL Server 2016 RTM / compatibility 130. Apply on a restored copy first.
+*/
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+IF DB_NAME()<>N'FVN_PCTP' THROW 59400,N'Migration 334 chỉ chạy trong FVN_PCTP.',1;
+IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='333')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='270')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='249')
+ OR NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='025')
+ THROW 59401,N'Cần có migration 025, 249, 270 và 333 trước migration 334.',1;
+IF OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
+ OR OBJECT_ID(N'MES.FVN_InventoryTransaction',N'U') IS NULL
+ OR OBJECT_ID(N'dbo.FVN_SlotMesLocation',N'U') IS NULL
+ OR OBJECT_ID(N'MES.usp_PostInventoryMovement',N'P') IS NULL
+ OR OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P') IS NULL
+ OR OBJECT_ID(N'dbo.usp_FVN_Slot_SaveLots',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptClaim',N'P') IS NULL
+ OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P') IS NULL
+ THROW 59402,N'Thiếu đối tượng nền MES Ledger / Slot projection / Pallet receiving.',1;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334') RETURN;
+GO
+
+/* 1. Extend canonical balance and movement records. SlotId=0 is the explicit legacy/unallocated bucket. */
+IF COL_LENGTH(N'MES.FVN_InventoryBalance',N'SlotId') IS NULL
+BEGIN
+ ALTER TABLE MES.FVN_InventoryBalance
+ ADD SlotId int NOT NULL CONSTRAINT DF_FVN_InventoryBalance_SlotId DEFAULT(0) WITH VALUES;
+END;
+GO
+IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_MES_InventoryBalance')
+BEGIN
+ ALTER TABLE MES.FVN_InventoryBalance DROP CONSTRAINT PK_MES_InventoryBalance;
+END;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_FVN_InventoryBalance_Slot')
+ ALTER TABLE MES.FVN_InventoryBalance ADD CONSTRAINT PK_FVN_InventoryBalance_Slot
+ PRIMARY KEY CLUSTERED(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId);
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'CK_FVN_InventoryBalance_SlotId')
+ ALTER TABLE MES.FVN_InventoryBalance WITH CHECK ADD CONSTRAINT CK_FVN_InventoryBalance_SlotId CHECK(SlotId>=0);
+GO
+IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'FromSlotId') IS NULL
+ ALTER TABLE MES.FVN_InventoryTransaction ADD FromSlotId int NULL;
+GO
+IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'ToSlotId') IS NULL
+ ALTER TABLE MES.FVN_InventoryTransaction ADD ToSlotId int NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'IX_FVN_InventoryBalance_SlotScan')
+ CREATE NONCLUSTERED INDEX IX_FVN_InventoryBalance_SlotScan
+ ON MES.FVN_InventoryBalance(SiteCode,SlotId,PartNo,StockState,MaterialLotId)
+ INCLUDE(LocationNo,OnHandQty,ReservedQty);
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryTransaction') AND name=N'IX_FVN_InventoryTransaction_SlotHistory')
+ CREATE NONCLUSTERED INDEX IX_FVN_InventoryTransaction_SlotHistory
+ ON MES.FVN_InventoryTransaction(SiteCode,FromSlotId,ToSlotId,TransactionAtUtc)
+ INCLUDE(PartNo,MaterialLotId,MovementType,Quantity);
+GO
+
+/* 2. Canonical posting: the Location balance is now partitioned by SlotId (0 = old/unallocated). */
+DECLARE @PostDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_PostInventoryMovement',N'P'));
+IF @PostDef IS NULL THROW 59403,N'Không đọc được định nghĩa MES.usp_PostInventoryMovement.',1;
+IF CHARINDEX(N'@FromSlotId int=NULL',@PostDef)=0
+BEGIN
+ IF CHARINDEX(N'@ReferenceNo nvarchar(100)=NULL, @ReferenceLineNo int=NULL',@PostDef)=0
+  THROW 59404,N'Không tìm thấy danh sách tham số chuẩn của MES.usp_PostInventoryMovement.',1;
+ SET @PostDef=REPLACE(@PostDef,N'@ReferenceNo nvarchar(100)=NULL, @ReferenceLineNo int=NULL',
+   N'@ReferenceNo nvarchar(100)=NULL, @ReferenceLineNo int=NULL, @FromSlotId int=NULL, @ToSlotId int=NULL');
+
+ IF CHARINDEX(N'OR MovementType<>@MovementType OR Quantity<>@Quantity',@PostDef)=0
+  THROW 59405,N'Không tìm thấy kiểm tra idempotency của MES posting.',1;
+ SET @PostDef=REPLACE(@PostDef,N'OR MovementType<>@MovementType OR Quantity<>@Quantity',
+   N'OR MovementType<>@MovementType OR Quantity<>@Quantity OR ISNULL(FromSlotId,0)<>ISNULL(@FromSlotId,0) OR ISNULL(ToSlotId,0)<>ISNULL(@ToSlotId,0)');
+
+ IF CHARINDEX(N'AND LocationNo=@FromLocationNo AND StockState=@FromStockState',@PostDef)=0
+  THROW 59406,N'Không tìm thấy điều kiện trừ tồn nguồn.',1;
+ SET @PostDef=REPLACE(@PostDef,N'AND LocationNo=@FromLocationNo AND StockState=@FromStockState',
+   N'AND LocationNo=@FromLocationNo AND StockState=@FromStockState AND SlotId=ISNULL(@FromSlotId,0)');
+
+ IF CHARINDEX(N'AND LocationNo=@ToLocationNo AND StockState=@ToStockState',@PostDef)=0
+  THROW 59407,N'Không tìm thấy điều kiện cộng tồn đích.',1;
+ SET @PostDef=REPLACE(@PostDef,N'AND LocationNo=@ToLocationNo AND StockState=@ToStockState',
+   N'AND LocationNo=@ToLocationNo AND StockState=@ToStockState AND SlotId=ISNULL(@ToSlotId,0)');
+
+ IF CHARINDEX(N'INSERT MES.InventoryBalance(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,OnHandQty,ReservedQty)',@PostDef)=0
+  THROW 59408,N'Không tìm thấy INSERT balance của MES posting.',1;
+ SET @PostDef=REPLACE(@PostDef,
+   N'INSERT MES.InventoryBalance(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,OnHandQty,ReservedQty)',
+   N'INSERT MES.InventoryBalance(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId,OnHandQty,ReservedQty)');
+ SET @PostDef=REPLACE(@PostDef,
+   N'VALUES(@SiteCode,@PartNo,@MaterialLotId,@ToLocationNo,@ToStockState,@Quantity,0)',
+   N'VALUES(@SiteCode,@PartNo,@MaterialLotId,@ToLocationNo,@ToStockState,ISNULL(@ToSlotId,0),@Quantity,0)');
+
+ IF CHARINDEX(N'FromStockState,ToStockState,ReferenceType,ReferenceNo,ReferenceLineNo,IdempotencyKey',@PostDef)=0
+  THROW 59409,N'Không tìm thấy INSERT transaction của MES posting.',1;
+ SET @PostDef=REPLACE(@PostDef,
+   N'FromStockState,ToStockState,ReferenceType,ReferenceNo,ReferenceLineNo,IdempotencyKey',
+   N'FromStockState,ToStockState,FromSlotId,ToSlotId,ReferenceType,ReferenceNo,ReferenceLineNo,IdempotencyKey');
+ SET @PostDef=REPLACE(@PostDef,
+   N'CASE WHEN @ToLocationNo IS NULL THEN NULL ELSE @ToStockState END,',
+   N'CASE WHEN @ToLocationNo IS NULL THEN NULL ELSE @ToStockState END, @FromSlotId, @ToSlotId,');
+ 
+ IF CHARINDEX(N'CREATE PROCEDURE',@PostDef)=0
+  THROW 59410,N'Không thể chuyển MES posting sang ALTER PROCEDURE.',1;
+ SET @PostDef=STUFF(@PostDef,CHARINDEX(N'CREATE PROCEDURE',@PostDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @PostDef;
+END;
+GO
+
+/* 3. Slot-aware PCTP adapter passes the physical Slot ids into the canonical ledger. */
+DECLARE @AdapterDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_PCTP_PostStockMovement',N'P'));
+IF @AdapterDef IS NULL THROW 59411,N'Không đọc được dbo.usp_FVN_PCTP_PostStockMovement.',1;
+IF CHARINDEX(N'@FromSlotId=@FromSlotId,@ToSlotId=@ToSlotId',@AdapterDef)=0
+BEGIN
+ IF CHARINDEX(N'@ReferenceLineNo=@ReferenceLineNo;',@AdapterDef)=0
+  THROW 59412,N'Không tìm thấy điểm gọi MES posting trong adapter PCTP.',1;
+ SET @AdapterDef=REPLACE(@AdapterDef,N'@ReferenceLineNo=@ReferenceLineNo;',
+   N'@ReferenceLineNo=@ReferenceLineNo, @FromSlotId=@FromSlotId, @ToSlotId=@ToSlotId;');
+ SET @AdapterDef=STUFF(@AdapterDef,CHARINDEX(N'CREATE PROCEDURE',@AdapterDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @AdapterDef;
+END;
+GO
+
+/* 4. SlotLot is a projection of one physical Slot, no longer the whole IFS Location. */
+DECLARE @SaveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_FVN_Slot_SaveLots',N'P'));
+IF @SaveDef IS NULL THROW 59413,N'Không đọc được dbo.usp_FVN_Slot_SaveLots.',1;
+IF CHARINDEX(N'AND b.SlotId=@SlotId',@SaveDef)=0
+BEGIN
+ IF CHARINDEX(N'WHERE b.SiteCode=@SiteCode AND b.LocationNo=@LocationNo',@SaveDef)=0
+  THROW 59414,N'Không tìm thấy phép đối chiếu Location trong usp_FVN_Slot_SaveLots.',1;
+ SET @SaveDef=REPLACE(@SaveDef,N'WHERE b.SiteCode=@SiteCode AND b.LocationNo=@LocationNo',
+   N'WHERE b.SiteCode=@SiteCode AND b.LocationNo=@LocationNo AND b.SlotId=@SlotId');
+ SET @SaveDef=STUFF(@SaveDef,CHARINDEX(N'CREATE PROCEDURE',@SaveDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @SaveDef;
+END;
+GO
+
+/* 5. Slot inventory view must join the matching SlotId, not every Slot sharing the Location. */
+DECLARE @SlotViewDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'dbo.vFVN_PCTP_SlotInventory',N'V'));
+IF @SlotViewDef IS NULL THROW 59415,N'Không đọc được dbo.vFVN_PCTP_SlotInventory.',1;
+IF CHARINDEX(N'b.SlotId=s.SlotId',@SlotViewDef)=0
+BEGIN
+ IF CHARINDEX(N'ON b.SiteCode=lm.SiteCode AND b.LocationNo=lm.LocationNo',@SlotViewDef)=0
+  THROW 59416,N'Không tìm thấy join balance trong dbo.vFVN_PCTP_SlotInventory.',1;
+ SET @SlotViewDef=REPLACE(@SlotViewDef,N'ON b.SiteCode=lm.SiteCode AND b.LocationNo=lm.LocationNo',
+   N'ON b.SiteCode=lm.SiteCode AND b.LocationNo=lm.LocationNo AND b.SlotId=s.SlotId');
+ SET @SlotViewDef=STUFF(@SlotViewDef,CHARINDEX(N'CREATE VIEW',@SlotViewDef),LEN(N'CREATE VIEW'),N'ALTER VIEW');
+ EXEC sys.sp_executesql @SlotViewDef;
+END;
+GO
+
+/* 6. Read model exposes the new physical Slot key; lot-level view remains an aggregate across Slots. */
+IF OBJECT_ID(N'MES.vw_FVN_InventoryLocationBalance',N'V') IS NOT NULL
+BEGIN
+ DROP VIEW MES.vw_FVN_InventoryLocationBalance;
+ EXEC(N'CREATE VIEW MES.vw_FVN_InventoryLocationBalance AS
+ SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.SlotId,b.StockState,
+        b.OnHandQty,b.ReservedQty,b.OnHandQty-b.ReservedQty AS AvailableQty,
+        ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,ml.CreatedAtUtc AS LotCreatedAtUtc
+ FROM MES.FVN_InventoryBalance b
+ JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId;');
+END;
+GO
+
+/* 7. Per-pallet receiving slot choices: only active FG Slots in the warehouse already assigned at handover. */
+IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceivingSlots',N'P') IS NULL
+ EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots AS BEGIN SET NOCOUNT ON; END;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots
+ @SiteCode nvarchar(30),
+ @PalletQr nvarchar(120)
+AS
+BEGIN
+ SET NOCOUNT ON; SET XACT_ABORT ON;
+ SET @SiteCode=UPPER(LTRIM(RTRIM(ISNULL(@SiteCode,N''))));
+ SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'');
+ IF @SiteCode=N'' OR @PalletQr IS NULL THROW 59417,N'SiteCode và QR Pallet là bắt buộc.',1;
+
+ DECLARE @WarehouseId int;
+ SELECT TOP(1) @WarehouseId=dw.WarehouseId
+ FROM MES.FVN_ProductionOutputPallet p
+ JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+ JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
+ JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId AND d.Status='RECORDED'
+ JOIN dbo.FVN_Slot ds ON ds.SiteCode=v.SiteCode AND ds.SlotId=v.DestinationSlotId AND ds.IsActive=1
+ JOIN dbo.FVN_Rack dr ON dr.SiteCode=ds.SiteCode AND dr.RackId=ds.RackId AND dr.IsActive=1
+ JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode='FG'
+ WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
+   AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL;
+ IF @WarehouseId IS NULL THROW 59418,N'Pallet chưa được bàn giao tới một kho FG hợp lệ.',1;
+
+ SELECT s.SlotId,
+        r.RackName+N' / Slot '+CONVERT(nvarchar(12),s.SlotNumber) AS SlotDisplay,
+        CAST(CASE WHEN r.RackName=N'A0' AND s.SlotNumber=1 THEN 1 ELSE 0 END AS bit) AS IsA0,
+        sm.LocationNo AS [Kho nhận],
+        w.Name AS WarehouseName
+ FROM dbo.FVN_Slot s
+ JOIN dbo.FVN_Rack r ON r.SiteCode=s.SiteCode AND r.RackId=s.RackId AND r.IsActive=1
+ JOIN dbo.FVN_Warehouse w ON w.SiteCode=r.SiteCode AND w.WarehouseId=r.WarehouseId AND w.IsActive=1 AND w.AreaCode='FG'
+ JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=s.SiteCode AND a.SlotId=s.SlotId AND a.IsActive=1 AND a.AreaCode='FG'
+ JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=s.SiteCode AND sm.SlotId=s.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+ JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
+ WHERE s.SiteCode=@SiteCode AND s.IsActive=1 AND w.WarehouseId=@WarehouseId
+ ORDER BY CASE WHEN r.RackName=N'A0' AND s.SlotNumber=1 THEN 0 ELSE 1 END,r.RackName,s.SlotNumber;
+END;
+GO
+
+/* 8. Persist the chosen Slot on each carton receipt; it must remain inside the handover warehouse. */
+IF COL_LENGTH(N'MES.FVN_ProductionOutputReceipt',N'DestinationSlotId') IS NULL
+ ALTER TABLE MES.FVN_ProductionOutputReceipt ADD DestinationSlotId int NULL;
+GO
+
+DECLARE @ClaimDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptClaim',N'P'));
+IF @ClaimDef IS NULL THROW 59419,N'Không đọc được ReceiptClaim.',1;
+IF CHARINDEX(N'@TargetSlotId int',@ClaimDef)=0
+BEGIN
+ SET @ClaimDef=REPLACE(@ClaimDef,N'@IdempotencyKey nvarchar(180)',N'@IdempotencyKey nvarchar(180), @TargetSlotId int');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'@IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N'''');',
+   N'@IdempotencyKey=NULLIF(LTRIM(RTRIM(@IdempotencyKey)),N''''); IF @TargetSlotId IS NULL OR @TargetSlotId<=0 THROW 59420,N''Phải chọn Slot FG nhận Pallet.'',1;');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId int,@TargetSlotId int,@LineQty',N'@SourceSlotId int,@AssignedTargetSlotId int,@LineQty');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId',N'@SourceSlotId=d.SourceSlotId,@AssignedTargetSlotId=v.DestinationSlotId');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
+   N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,',N'COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS DestinationSlotId,');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
+   N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'INSERT MES.FVN_ProductionOutputReceipt
+        (DistributionLineId,CartonId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
+    VALUES(@LineId,@CartonId,@ReceiveQty,@IdempotencyKey,''PENDING'',@ActorCode);',
+   N'INSERT MES.FVN_ProductionOutputReceipt
+        (DistributionLineId,CartonId,DestinationSlotId,Qty,IdempotencyKey,ReceiptStatus,CreatedBy)
+    VALUES(@LineId,@CartonId,@TargetSlotId,@ReceiveQty,@IdempotencyKey,''PENDING'',@ActorCode);');
+ SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,
+           @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty',
+   N'v.DestinationSlotId,@TargetSlotId AS TargetSlotId,
+           @CartonQty-@CartonReceived-@ReceiveQty AS CartonRemainingQty');
+
+ IF CHARINDEX(N'@AssignedTargetSlotId',@ClaimDef)=0
+  THROW 59421,N'Không thể tách Slot bàn giao và Slot nhận trong ReceiptClaim.',1;
+ IF CHARINDEX(N'@TargetSlotId AS TargetSlotId',@ClaimDef)=0
+  THROW 59422,N'Không tìm thấy TargetSlotId trong kết quả ReceiptClaim.',1;
+ IF CHARINDEX(N'@TargetSlotId int',@ClaimDef)=0
+  THROW 59423,N'Không thêm được tham số TargetSlotId cho ReceiptClaim.',1;
+
+ /* Validate selected Slot belongs to the same real FG warehouse as the handed-over destination. */
+ DECLARE @Guard nvarchar(max)=N'
+ IF NOT EXISTS
+ (
+  SELECT 1
+  FROM dbo.FVN_Slot chosen
+  JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1
+  JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId
+  JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId
+  JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId
+  JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId
+  JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG''
+  JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1
+  JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1
+  WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1
+    AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG''
+    AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG''
+    AND chosenWh.WarehouseId=assignedWh.WarehouseId
+ )
+  THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;
+ ';
+ SET @ClaimDef=REPLACE(@ClaimDef,N'IF NOT EXISTS
+       (SELECT 1 FROM dbo.FVN_SlotMesLocation sm
+        JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
+        WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@TargetSlotId
+          AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode=''FG'')
+        THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1;',
+   @Guard);
+ IF CHARINDEX(N'59424',@ClaimDef)=0 THROW 59425,N'Không gắn được kiểm tra kho đích cho ReceiptClaim.',1;
+ SET @ClaimDef=STUFF(@ClaimDef,CHARINDEX(N'ALTER PROCEDURE',@ClaimDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
+ EXEC sys.sp_executesql @ClaimDef;
+END;
+GO
+
+DECLARE @CompleteDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P'));
+IF @CompleteDef IS NULL THROW 59426,N'Không đọc được ReceiptComplete.',1;
+IF CHARINDEX(N'rr.DestinationSlotId',@CompleteDef)=0
+BEGIN
+ SET @CompleteDef=REPLACE(@CompleteDef,
+   N'@TargetSlotId=v.DestinationSlotId',
+   N'@TargetSlotId=rr.DestinationSlotId');
+ SET @CompleteDef=REPLACE(@CompleteDef,
+   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId',
+   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
+        JOIN MES.FVN_ProductionOutputReceipt rr ON rr.ReceiptId=@ReceiptId AND rr.DistributionLineId=l.DistributionLineId');
+ SET @CompleteDef=REPLACE(@CompleteDef,
+   N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo',
+   N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo
+              AND t.FromSlotId=@SourceSlotId AND t.ToSlotId=@TargetSlotId');
+ IF CHARINDEX(N'rr.DestinationSlotId',@CompleteDef)=0 OR CHARINDEX(N't.ToSlotId=@TargetSlotId',@CompleteDef)=0
+  THROW 59427,N'Không gắn được kiểm tra Slot đích vào ReceiptComplete.',1;
+ EXEC sys.sp_executesql @CompleteDef;
+END;
+GO
+
+/* 9. Schema evidence: unallocated balances remain visible and must be assigned by a controlled stocktake. */
+IF OBJECT_ID(N'MES.vw_FVN_InventoryUnallocatedSlotBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_InventoryUnallocatedSlotBalance;
+GO
+CREATE VIEW MES.vw_FVN_InventoryUnallocatedSlotBalance
+AS
+SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState,
+       b.OnHandQty,b.ReservedQty,b.OnHandQty-b.ReservedQty AS AvailableQty
+FROM MES.FVN_InventoryBalance b
+JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
+WHERE b.SlotId=0 AND b.OnHandQty<>0;
+GO
+
+INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
+VALUES('334',N'Slot-level MES inventory ledger and per-warehouse A0/Rack-Slot Pallet receiving');
+GO
+
+SELECT MigrationVersion,MigrationName FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334';
+SELECT SiteCode,PartNo,LotNo,LocationNo,StockState,OnHandQty,ReservedQty
+FROM MES.vw_FVN_InventoryUnallocatedSlotBalance
+ORDER BY SiteCode,LocationNo,PartNo,LotNo;
+GO
