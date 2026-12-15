@@ -78,7 +78,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)));
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
-            AddPage("7. Nhập kho linh kiện", BuildStockPage());
+            AddPage("7. Đối soát nhập kho", BuildStockPage());
             AddPage("8. Lịch sử PO", BuildHistoryPage());
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
             _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn

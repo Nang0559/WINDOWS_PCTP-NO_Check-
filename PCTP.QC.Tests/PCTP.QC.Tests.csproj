@@ -49,6 +49,7 @@
     <None Include="../PCTP/Modules/MesPlanning/UI/MesStocktakeFlowMapControl.cs" Link="MesStocktakeFlowMapControl.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/224_MES_ComponentTemHandlingUnit.sql" Link="224_MES_ComponentTemHandlingUnit.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/ComponentTemHandlingUnitBackfill.sql" Link="ComponentTemHandlingUnitBackfill.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Diagnostics/CorqComponentHuLifecycleDrift_READONLY.sql" Link="CorqComponentHuLifecycleDrift_READONLY.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/224_ROLLBACK.sql" Link="224_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/230_MES_ComponentFlowStageRows.sql" Link="230_MES_ComponentFlowStageRows.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/230_ROLLBACK.sql" Link="230_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />

@@ -80,13 +80,13 @@ public sealed class ComponentPoWorkbenchContractTests
         {
             "1. Thông tin PO", "2. Kế hoạch nhận hàng", "3. Nhận hàng thực tế",
             "4. Chia thùng và tạo mã thùng", "5. Danh sách thùng của PO",
-            "6. Tách / ghép thùng", "7. Nhập kho linh kiện", "8. Lịch sử PO"
+            "6. Tách / ghép thùng", "7. Đối soát nhập kho", "8. Lịch sử PO"
         })
             Assert.Contains(tab, form, StringComparison.Ordinal);
         Assert.Contains("ReceivedHuQr|QR HU nhận thực tế|300", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQty|SL đã chia HU|110", form, StringComparison.Ordinal);
         Assert.Contains("UnprintedHuCount|HU chưa in tem|110", form, StringComparison.Ordinal);
-        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"7. Đối soát nhập kho\", BuildStockPage())", form, StringComparison.Ordinal);
         Assert.Contains("BuildStockPage()", form, StringComparison.Ordinal);
         Assert.Contains("OpenSlotMapping()", form, StringComparison.Ordinal);
         Assert.Contains("new FormSlotMesLocation(_site)", form, StringComparison.Ordinal);
@@ -122,7 +122,7 @@ public sealed class ComponentPoWorkbenchContractTests
     public void StockTabDoesNotReopenReceivingAndOnlyReconcilesAlreadyPostedInventory()
     {
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
-        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"7. Đối soát nhập kho\", BuildStockPage())", form, StringComparison.Ordinal);
         Assert.DoesNotContain("BuildActionPage(_stockGrid", form, StringComparison.Ordinal);
         Assert.Contains("Tab 3 đã ghi nhận phiếu nhận + giao dịch tồn kho + Slot PART trong cùng transaction", form, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_SlotMesLocation_Assign", Read("SlotMesLocationRepository.source.cs"), StringComparison.Ordinal);

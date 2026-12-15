@@ -894,6 +894,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 "Xuất linh kiện theo nhu cầu sản xuất: chọn kế hoạch theo ca, tạo yêu cầu linh kiện theo BOM, " +
                 "rồi xuất PART → WIP từ LOT/slot nguồn. Màn hình này cần đồng thời quyền xem nhu cầu linh kiện " +
                 "(MES.COMPONENT_DEMAND) và quyền xuất PART → WIP (MES.COMPONENT_ISSUE)."));
+            panel.Controls.Add(InfoLabel(
+                "Quy tắc tem thùng (HU) giai đoạn 1: mỗi lần xuất sang WIP phải xuất TOÀN BỘ số lượng còn lại của thùng, " +
+                "và sản xuất phải tiêu hao toàn bộ số lượng WIP của thùng đó. Nếu chỉ cần xuất một phần, " +
+                "hãy TÁCH THÙNG trước (Chi tiết PO → tab 6 \"Tách / ghép thùng\"), rồi xuất thùng con. " +
+                "Hệ thống sẽ từ chối xuất lẻ (mã lỗi 60060 / 60061)."));
             panel.Controls.Add(InfoLabel("Tạo yêu cầu: " + (Can(FnDemand, "CREATE") ? "có" : "không") +
                 "   |   Xác nhận xuất: " + (Can(FnIssue, "CONFIRM") ? "có" : "không")));
             panel.Controls.Add(MakeButton("Mở Yêu cầu / Xuất linh kiện PART → WIP…", 320, (s, e) =>
