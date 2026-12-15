@@ -32,6 +32,7 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListOrders();
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
+        DataTable ListLotReceipts(long purchaseOrderId);
         string GetSiteCode(long purchaseOrderId);
         int ImportOrders(IReadOnlyList<ComponentPoImportRow> rows, string actor, string sourceFile, Guid correlationId);
         /// <summary>Các PartNo chưa có trong danh mục IFS của Site (thủ tục upload chỉ báo lỗi chung, không nêu mã nào).</summary>
@@ -46,6 +47,7 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListOrders();
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
+        DataTable ListLotReceipts(long purchaseOrderId);
         /// <summary>Các trạng thái đích thủ công hợp lệ từ trạng thái hiện tại theo bảng workflow chuẩn.</summary>
         IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus);
         /// <summary>Upload các dòng PO; mọi PO trong lô nằm trong một transaction. Trả về số PO.</summary>
@@ -132,6 +134,22 @@ FROM MES.FVN_ComponentPoWorkflowEvent e
 WHERE e.PurchaseOrderId = @PurchaseOrderId
 ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
 
+        private const string LotReceiptSql = @"
+SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
+       c.IssuedQty,c.ReceivedQty,c.Status AS LotStatus,
+       r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
+       h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
+       life.LifecycleState,lp.PrintStatus,lp.PrintedAtUtc
+FROM MES.FVN_ComponentLot c
+JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
+LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
+LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUnitId
+LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
+WHERE l.PurchaseOrderId=@PurchaseOrderId
+ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
+
         private readonly string _connectionString;
 
         public ComponentPurchaseOrderRepository(string connectionString = null)
@@ -152,6 +170,11 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
         public DataTable ListEvents(long purchaseOrderId)
         {
             return Fill(EventSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
+        }
+
+        public DataTable ListLotReceipts(long purchaseOrderId)
+        {
+            return Fill(LotReceiptSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
         }
 
         public string GetSiteCode(long purchaseOrderId)
@@ -357,6 +380,12 @@ ORDER BY l.PartNo;";
         {
             DemandOrderScope(purchaseOrderId, "VIEW");
             return _repository.ListEvents(purchaseOrderId);
+        }
+
+        public DataTable ListLotReceipts(long purchaseOrderId)
+        {
+            DemandOrderScope(purchaseOrderId, "VIEW");
+            return _repository.ListLotReceipts(purchaseOrderId);
         }
 
         public IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus)
