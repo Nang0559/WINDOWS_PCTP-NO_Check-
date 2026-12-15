@@ -228,6 +228,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("d.ReceivedQty", migration, StringComparison.Ordinal);
         Assert.Contains("d.QrPayload", migration, StringComparison.Ordinal);
         Assert.Contains("d.ReceivedHandlingUnitId", migration, StringComparison.Ordinal);
+        Assert.Contains("po.Status='RECEIVED'", migration, StringComparison.Ordinal);
+        Assert.Contains("a.ReceivedHandlingUnitId=i.ReceivedHandlingUnitId", migration, StringComparison.Ordinal);
+        Assert.Contains("a.LabelPrintId=i.ReceivedLabelPrintId", migration, StringComparison.Ordinal);
         Assert.Contains("tr_FVN_ComponentPO_VoidUnreceivedHU", migration, StringComparison.Ordinal);
         Assert.Contains("i.Status IN('CANCELLED','CLOSED')", migration, StringComparison.Ordinal);
         Assert.Contains("life.LifecycleState='AWAITING_RECEIPT'", migration, StringComparison.Ordinal);
