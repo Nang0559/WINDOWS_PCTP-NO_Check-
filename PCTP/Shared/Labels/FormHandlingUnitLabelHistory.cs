@@ -4,6 +4,8 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Infrastructure.Security;
+using PCTP.Shared.Common;
 
 namespace PCTP.Shared.Labels
 {
@@ -18,6 +20,7 @@ namespace PCTP.Shared.Labels
         private readonly GridControl _grid = new GridControl();
         private readonly GridView _view = new GridView();
         private readonly LabelControl _status = new LabelControl();
+        private readonly string _siteCode = AppSettingsSiteContext.Default.SiteCode;
 
         public FormHandlingUnitLabelHistory(string initialQrPayload) : this()
         {
@@ -77,6 +80,9 @@ namespace PCTP.Shared.Labels
                 string qr = (_qr.Text ?? string.Empty).Trim();
                 if (qr.Length == 0) throw new InvalidOperationException("Hãy quét hoặc nhập QR tem HU.");
                 if (qr.Length > 500) throw new InvalidOperationException("QR vượt quá 500 ký tự.");
+                if (string.IsNullOrWhiteSpace(_siteCode)) throw new InvalidOperationException("Chưa chọn Site để tra cứu thùng.");
+                AuthorizationGuard.DemandScope("REPORT.TRACEABILITY", "SITE", _siteCode, _siteCode);
+                HandlingUnitLabelService.ValidateHandlingUnitQrForSite(_siteCode, qr);
                 DataTable history = HandlingUnitLabelService.LabelPrintHistoryByQr(qr);
                 _grid.DataSource = history;
                 Caption("LabelPrintId", "Mã lượt in");
