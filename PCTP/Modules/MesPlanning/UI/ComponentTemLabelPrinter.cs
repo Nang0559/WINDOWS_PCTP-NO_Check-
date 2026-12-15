@@ -3,6 +3,7 @@ using PCTP.Modules.KhoLinhKien;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
@@ -126,7 +127,7 @@ namespace PCTP.Modules.MesPlanning.UI
             return true;
         }
 
-        private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title)
+        private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title, bool forceReprint = false)
         {
             if (!labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
@@ -145,7 +146,7 @@ namespace PCTP.Modules.MesPlanning.UI
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
                             break;
                         }
-                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history);
+                bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history) || forceReprint;
                 if (needsReprint) hasPrior = true;
                 rows.Add(Tuple.Create(qr, replaces, needsReprint));
             }
@@ -163,7 +164,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
                 disposition = XtraInputBox.Show(
                     "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
-                    "Xử lý tem cũ linh kiện", "REMOVED");
+                    "Xử lý tem cũ linh kiện", forceReprint ? "LEGACY_UNKNOWN" : "REMOVED");
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
                 disposition = disposition.Trim().ToUpperInvariant();
                 if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
@@ -199,6 +200,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 else
                     Complete(printIds, "FAILED", null, Environment.MachineName, "Người vận hành xác nhận tem in thiếu hoặc QR không đọc được.");
                 return confirmed;
+            }
+            catch (SqlException ex) when (!forceReprint && ex.Number == 59629)
+            {
+                // Tem đã in từ luồng cũ (INITIAL_PRINT của LOT, trước migration 320) nên lịch sử HU còn trống: SQL bắt buộc REPRINT.
+                // Hủy các yêu cầu vừa tạo rồi làm lại theo đường REPRINT (hỏi lý do, mặc định xử lý tem cũ = LEGACY_UNKNOWN).
+                try { Complete(printIds, "CANCELLED", null, Environment.MachineName, null); }
+                catch { /* yêu cầu REQUESTED còn lại sẽ hiện ra để đối soát */ }
+                return PrintHandlingUnitLabels(owner, labels, title, true);
             }
             catch (Exception ex)
             {

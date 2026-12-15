@@ -61,4 +61,21 @@ public sealed class ComponentPoTemListMigration324Tests
         string detail = Read("FormComponentPurchaseOrderDetail.source.cs");
         Assert.Contains("_tabs.Dock = DockStyle.Fill;", detail, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void HuReprintFallsBackToReprintForLegacyPrintedLabelsAndListShowsLegacyStatus()
+    {
+        string printer = Read("ComponentTemLabelPrinter.source.cs");
+        int a = printer.IndexOf("private static bool PrintHandlingUnitLabels(", StringComparison.Ordinal);
+        int b = printer.IndexOf("private static void Complete(", StringComparison.Ordinal);
+        Assert.True(a > 0 && b > a);
+        string hu = printer.Substring(a, b - a);
+        Assert.Contains("bool forceReprint = false", hu, StringComparison.Ordinal);
+        Assert.Contains("catch (SqlException ex) when (!forceReprint && ex.Number == 59629)", hu, StringComparison.Ordinal);
+        Assert.Contains("PrintHandlingUnitLabels(owner, labels, title, true)", hu, StringComparison.Ordinal);
+        Assert.Contains("forceReprint ? \"LEGACY_UNKNOWN\" : \"REMOVED\"", hu, StringComparison.Ordinal);
+        string po = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("'LEGACY_PRINTED'", po, StringComparison.Ordinal);
+        Assert.Contains("FVN_ComponentLotLabelHistory x", po, StringComparison.Ordinal);
+    }
 }
