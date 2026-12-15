@@ -12,6 +12,7 @@
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 IF DB_NAME()<>N'FVN_PCTP'
@@ -52,7 +53,9 @@ GO
            COUNT(v.VoucherId) AS VoucherCount,
            COUNT(v.HandedOverAtUtc) AS HandedOverCount,
            MIN(v.HandedOverAtUtc) AS HandedOverAtUtc,
-           MIN(v.HandedOverBy) AS HandedOverBy
+           MAX(v.HandedOverAtUtc) AS MaxHandedOverAtUtc,
+           MIN(v.HandedOverBy) AS HandedOverBy,
+           MAX(v.HandedOverBy) AS MaxHandedOverBy
     FROM MES.FVN_ProductionOutputDistribution d
     JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
     LEFT JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId
@@ -68,7 +71,9 @@ WHERE d.HandedOverAtUtc IS NULL
   AND e.VoucherCount=e.LineCount
   AND e.HandedOverCount=e.LineCount
   AND e.HandedOverAtUtc IS NOT NULL
-  AND e.HandedOverBy IS NOT NULL;
+  AND e.HandedOverBy IS NOT NULL
+  AND e.HandedOverAtUtc=e.MaxHandedOverAtUtc
+  AND e.HandedOverBy=e.MaxHandedOverBy;
 GO
 
 /* Package identities can no longer be created until the parent distribution is handed over. */
