@@ -15,6 +15,7 @@ public sealed class ProductionOutputExecutionHistoryTests
         string repository = Read("ProductionExecutionRepository.lot-purpose.source.cs");
         Assert.Contains("ListFinalOutputExecutions(long productionLotId)", repository, StringComparison.Ordinal);
         Assert.Contains("d.HandedOverAtUtc,d.HandedOverBy", repository, StringComparison.Ordinal);
+        Assert.Contains("e.GoodQty>0", repository, StringComparison.Ordinal);
         Assert.Contains("ORDER BY e.OperationExecutionId DESC", repository, StringComparison.Ordinal);
         int start = repository.IndexOf("ListFinalOutputExecutions(long productionLotId)", StringComparison.Ordinal);
         int end = repository.IndexOf("GetOutputCustomerCandidates", start, StringComparison.Ordinal);
