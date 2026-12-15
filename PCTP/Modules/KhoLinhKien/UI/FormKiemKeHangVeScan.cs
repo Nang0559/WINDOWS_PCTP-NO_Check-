@@ -425,7 +425,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Col("OrderDate", "Ngày đặt", 90, 6, "dd/MM/yyyy");
                 Col("NeedByDate", "Ngày yêu cầu", 90, 7, "dd/MM/yyyy");
                 Col("OrderQty", "SL đặt", 80, 8, "#,##0.###");
-                Col("LotNo", "Số lô", 160, 9);
+                Col("LotNo", "Mã LOT nội bộ", 160, 9);
                 Col("TemNo", "Tem", 50, 10, "#,##0");
                 Col("ArrivalDateUtc", "Ngày về", 95, 11, "dd/MM/yyyy");
                 GridColumn issued = Col("IssuedQty", "SL theo LOT", 85, 13, "#,##0.###");
