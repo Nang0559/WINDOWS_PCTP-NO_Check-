@@ -204,7 +204,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
         /// <summary>
         /// Reconcile canonical FG ledger quantity against A0 + physical Slot projections
         /// independently for each MES LocationNo. Reserved ledger quantity is shown as
-        /// pending handover so the old A0/Slot comparison does not create false gaps.
+        /// reserved quantity is displayed separately so operators can distinguish held stock from physical A0/Slot stock.
         /// </summary>
         public DataTable GetGridLechDoiChieuTheoPhamViKho()
         {
@@ -246,6 +246,7 @@ SlotBalance AS
     JOIN dbo.FVN_InventoryAreaSlot ar ON ar.SiteCode=s.SiteCode AND ar.SlotId=s.SlotId
       AND ar.IsActive=1 AND ar.AreaCode='FG'
     WHERE sl.SiteCode=@site AND sl.PhieuStatus=0 AND w.AreaCode='FG'
+      AND sm.LocationNo IS NOT NULL
     GROUP BY sm.LocationNo,sl.ItemCode,
              CASE WHEN LEN(sl.LotNo)>=20 THEN LEFT(sl.LotNo,20) ELSE LEFT(sl.LotNo,13) END
 ),
