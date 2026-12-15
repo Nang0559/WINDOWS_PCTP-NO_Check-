@@ -65,9 +65,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("1. Thông tin PO", _linesGrid);
             AddPage("2. Kế hoạch nhận hàng", _planGrid);
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
-            AddPage("4. Chia thùng và tạo mã thùng", BuildActionPage(_packGrid, "XEM TEM / IN / IN LẠI TEM HU ĐÃ NHẬN", () => PrintSelectedHu(_packView)));
+            AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", () => PrintSelectedHu(_huView)));
-            AddPage("6. Tách / ghép thùng", BuildActionPage(_splitGrid, "TÁCH THÙNG ĐANG CHỌN", () => SplitSelectedHu(_splitView)));
+            AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
             AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ LUỒNG XÁC NHẬN NHẬN HÀNG / VỊ TRÍ KHO", OpenReceipt));
             AddPage("8. Lịch sử PO", _historyGrid);
             root.Controls.Add(_tabs,0,1);
@@ -92,6 +92,37 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var page = new XtraTabPage { Text = caption };
             page.Controls.Add(content);
             if(add) _tabs.TabPages.Add(page);
+        }
+
+        private Control BuildPackPage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var receive = new SimpleButton { Text="MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", Width=300, Height=32 };
+            receive.Click += (s,e) => { try { OpenReceipt(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Chia thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var print = new SimpleButton { Text="IN / IN LẠI TEM THÙNG ĐANG CHỌN", Width=280, Height=32 };
+            print.Click += (s,e) => { try { PrintSelectedHu(_packView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(receive); bar.Controls.Add(print);
+            panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
+            return panel;
+        }
+
+        private Control BuildSplitMergePage()
+        {
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3 };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var split = new SimpleButton { Text="TÁCH THÙNG ĐANG CHỌN", Width=220, Height=32 };
+            split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(split);
+            var note = new LabelControl { Dock=DockStyle.Fill, AutoSizeMode=LabelAutoSizeMode.Vertical,
+                Text="Ghép thùng vật lý chỉ được phép khi cùng mã hàng và cùng LOT. Chưa có màn hình HU Merge đúng quy tắc trong nhánh hiện tại; không dùng chức năng ghép LOT sản xuất thay thế vì chức năng đó xử lý nhiều LOT." };
+            panel.Controls.Add(bar,0,0); panel.Controls.Add(note,0,1); panel.Controls.Add(_splitGrid,0,2);
+            return panel;
         }
 
         private Control BuildActionPage(GridControl grid,string caption,Action action)
