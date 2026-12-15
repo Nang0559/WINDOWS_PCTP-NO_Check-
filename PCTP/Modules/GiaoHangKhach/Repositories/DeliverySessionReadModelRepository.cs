@@ -562,5 +562,12 @@ WHERE DeliverySessionId=@DeliverySessionId
             return _db.ExecuteStoredProcedure("MES.usp_FVN_DeliverySession_ReadModel",
                 new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
         }
+
+        public DataTable LoadTimeline(Guid deliverySessionId)
+        {
+            if (deliverySessionId == Guid.Empty) throw new ArgumentException("DeliverySessionId không hợp lệ.", nameof(deliverySessionId));
+            return _db.ExecuteStoredProcedure("MES.usp_FVN_DeliverySession_Timeline",
+                new SqlParameter("@DeliverySessionId", SqlDbType.UniqueIdentifier) { Value = deliverySessionId });
+        }
     }
 }
