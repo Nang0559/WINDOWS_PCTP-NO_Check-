@@ -110,4 +110,14 @@ public sealed class ShellMenuContractTests
         foreach (var n in new[] { "menuSecurityAdmin", "menuDocumentDesigner", "menuUiDataSourceDesigner", "menuUiMenuDesigner" })
             Assert.Contains("\"" + n + "\"", block);
     }
+    [Fact]
+    public void Standalone_handling_unit_creation_is_not_exposed_and_history_is_scoped()
+    {
+        string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
+        Assert.DoesNotContain("CreateMenuItem(\"menuHandlingUnitPacking\"", menu);
+        Assert.DoesNotContain("OpenHandlingUnitPacking", menu);
+        Assert.Contains("menuHandlingUnitLabelHistoryComponent", menu);
+        Assert.Contains("[\"menuHandlingUnitLabelHistoryComponent\"] = \"REPORT.TRACEABILITY\"", menu);
+    }
+
 }
