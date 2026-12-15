@@ -81,8 +81,8 @@ namespace PCTP.Modules.MesPlanning
                 throw new ArgumentException("QR Pallet là bắt buộc.", nameof(palletQr));
             if (string.IsNullOrWhiteSpace(actorCode))
                 throw new ArgumentException("ActorCode là bắt buộc.", nameof(actorCode));
-            if (string.IsNullOrWhiteSpace(idempotencyKey))
-                throw new ArgumentException("IdempotencyKey là bắt buộc.", nameof(idempotencyKey));
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 140)
+                throw new ArgumentException("IdempotencyKey phải có từ 1 đến 140 ký tự.", nameof(idempotencyKey));
 
             using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
             {
