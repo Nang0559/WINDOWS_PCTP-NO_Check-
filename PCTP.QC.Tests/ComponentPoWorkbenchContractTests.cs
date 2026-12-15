@@ -177,6 +177,8 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("HU_MERGE", migration, StringComparison.Ordinal);
         Assert.Contains("#HuOrigin", migration, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", migration, StringComparison.Ordinal);
+        Assert.Contains("Result set 3: many-to-many mapping", migration, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQrCount", migration, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_HandlingUnitLifecycleEvent", migration, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_HandlingUnitLabelPrint", migration, StringComparison.Ordinal);
         Assert.Contains("MES.vw_FVN_ComponentSupplierReplacementLink", migration, StringComparison.Ordinal);
@@ -196,8 +198,13 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("_po.ListHuLifecycle(_id)", poForm, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLifecycle(_poNo,lifecycle)", poForm, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_ComponentPO_HuLifecycle", service, StringComparison.Ordinal);
+        Assert.Contains("result.Tables.Count != 3", service, StringComparison.Ordinal);
+        Assert.Contains("HuOrigins", service, StringComparison.Ordinal);
         Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQrCount", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("_huOrigins = data.Tables[2]", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("rootQrs", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("FilterEventsForSelectedSupplierLabel()", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("[RelatedQrPayload] IN (", lifecycleForm, StringComparison.Ordinal);
