@@ -652,7 +652,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _pendingPayload = payload;
                 _pendingKey = Guid.NewGuid().ToString("N");
                 _pendingReceiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMddHHmm")
-                    + "-" + Guid.NewGuid().ToString("N").Substring(0, 4).ToUpperInvariant();
+                    + "-" + Guid.NewGuid().ToString("N").Substring(0, 5).ToUpperInvariant();
                 _pendingBatchTotalQty = requestedTotal;
                 _pendingQtyRemaining = requestedTotal;
                 _pendingCurrentBoxQty = 0m;
