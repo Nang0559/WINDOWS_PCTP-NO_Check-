@@ -1,5 +1,7 @@
 using System;
 using System.Data;
+using System.Configuration;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
 using DevExpress.XtraEditors;
@@ -8,6 +10,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Modules.MesPlanning;
 using PCTP.Modules.MesPlanning.UI;
+using PCTP.Infrastructure.Security;
 using PCTP.Security;
 
 namespace PCTP.Modules.KhoLinhKien.UI
@@ -118,9 +121,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
             var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
             var split = new SimpleButton { Text="TÁCH THÙNG ĐANG CHỌN", Width=220, Height=32 };
             split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            bar.Controls.Add(split);
+            var merge = new SimpleButton { Text="GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", Width=300, Height=32 };
+            merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            bar.Controls.Add(split); bar.Controls.Add(merge);
             var note = new LabelControl { Dock=DockStyle.Fill, AutoSizeMode=LabelAutoSizeMode.Vertical,
-                Text="Ghép thùng vật lý chỉ được phép khi cùng mã hàng và cùng LOT. Chưa có màn hình HU Merge đúng quy tắc trong nhánh hiện tại; không dùng chức năng ghép LOT sản xuất thay thế vì chức năng đó xử lý nhiều LOT." };
+                Text="Ghép thùng gọi trực tiếp MES.usp_FVN_ComponentHU_Merge: SQL chỉ chấp nhận cùng Site, cùng mã hàng, cùng LOT và các thùng còn nguyên số lượng tại kho PART; không ghi tăng tồn kho." };
             panel.Controls.Add(bar,0,0); panel.Controls.Add(note,0,1); panel.Controls.Add(_splitGrid,0,2);
             return panel;
         }
@@ -205,6 +210,39 @@ namespace PCTP.Modules.KhoLinhKien.UI
             string qr=SelectedQr(view);
             using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
             Reload();
+        }
+
+        private void MergeSelectedHu(GridView view)
+        {
+            string firstQr = SelectedQr(view);
+            string qrList = XtraInputBox.Show("Nhập các QR thùng nguồn, phân cách bằng dấu chấm phẩy (;). Phải có ít nhất 2 thùng:", "Ghép thùng cùng mã hàng + LOT", firstQr);
+            if (string.IsNullOrWhiteSpace(qrList)) return;
+            string reason = XtraInputBox.Show("Lý do ghép thùng (bắt buộc):", "Ghép thùng " + _poNo, string.Empty);
+            if (string.IsNullOrWhiteSpace(reason)) return;
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT", "CONFIRM", "SITE", _site, _site);
+            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            string targetQr = string.Empty;
+            using (var cn = new SqlConnection(connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentHU_Merge", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.CommandTimeout = 120;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
+                cmd.Parameters.Add("@SourceQrList", SqlDbType.NVarChar, -1).Value = qrList.Trim();
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = AuthorizationGuard.ActorCode;
+                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = "POHU-MERGE-" + Guid.NewGuid().ToString("N");
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                    if (reader.Read() && reader["QrPayload"] != DBNull.Value)
+                        targetQr = Convert.ToString(reader["QrPayload"]);
+            }
+            Reload();
+            _summary.Text = string.IsNullOrWhiteSpace(targetQr)
+                ? "Đã gửi yêu cầu ghép thùng. Kiểm tra lại danh sách HU."
+                : "Đã ghép thùng thành công. QR thùng mới: " + targetQr;
         }
 
         private void SplitSelectedHu(GridView view)
