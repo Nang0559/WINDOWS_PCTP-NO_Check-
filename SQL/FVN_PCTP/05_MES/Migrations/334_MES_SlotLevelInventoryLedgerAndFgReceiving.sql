@@ -234,6 +234,17 @@ BEGIN
  WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
    AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL;
  IF @WarehouseId IS NULL THROW 59418,N'Pallet chưa được bàn giao tới một kho FG hợp lệ.',1;
+ IF NOT EXISTS
+ (
+  SELECT 1 FROM dbo.FVN_Slot a0
+  JOIN dbo.FVN_Rack ar ON ar.SiteCode=a0.SiteCode AND ar.RackId=a0.RackId AND ar.IsActive=1 AND ar.RackName=N'A0'
+  JOIN dbo.FVN_SlotMesLocation am ON am.SiteCode=a0.SiteCode AND am.SlotId=a0.SlotId AND am.IsPrimary=1 AND am.IsActive=1
+  JOIN dbo.FVN_InventoryAreaSlot aa ON aa.SiteCode=a0.SiteCode AND aa.SlotId=a0.SlotId AND aa.IsActive=1 AND aa.AreaCode='FG'
+  JOIN MES.FVN_IfsInventoryLocation al ON al.SiteCode=am.SiteCode AND al.LocationNo=am.LocationNo AND al.IsActive=1
+  WHERE a0.SiteCode=@SiteCode AND a0.IsActive=1 AND a0.SlotNumber=1
+    AND ar.WarehouseId=@WarehouseId
+ )
+  THROW 59441,N'Kho FG đích chưa có A0 riêng đang hoạt động và được map Location.',1;
 
  SELECT s.SlotId,
         r.RackName+N' / Slot '+CONVERT(nvarchar(12),s.SlotNumber) AS SlotDisplay,
