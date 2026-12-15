@@ -25,7 +25,8 @@ IF OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptClaim',N'P') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P') IS NULL
  THROW 59402,N'Thiếu đối tượng nền MES Ledger / Slot projection / Pallet receiving.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334') RETURN;
+IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
+ THROW 59442,N'Migration 334 đã được áp dụng; không chạy lại.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt WHERE ReceiptStatus='PENDING')
  THROW 59428,N'Có Receipt Pallet đang PENDING; cần đối soát/hoàn tất trước khi mở rộng SlotId.',1;
 GO
