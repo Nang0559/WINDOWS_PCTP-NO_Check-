@@ -65,7 +65,7 @@ BEGIN
             @Qr nvarchar(500),@MaterialLotId bigint,@IssuedQty decimal(18,3),
             @ReceivedQty decimal(18,3),@LotStatus varchar(20),@PoStatus varchar(20),
             @HuId bigint,@HuSite nvarchar(30),@HuStatus varchar(16),@Life varchar(24),
-            @Packed decimal(19,6),@InternalLot nvarchar(120),@Lock int,@Resource nvarchar(255),
+            @Packed decimal(19,6),@ContentCount int,@InternalLot nvarchar(120),@Lock int,@Resource nvarchar(255),
             @Code nvarchar(80),@Actor nvarchar(128);
     SET @Actor=LEFT(LTRIM(RTRIM(@ActorCode)),128);
 
@@ -139,18 +139,19 @@ BEGIN
     ELSE IF @Life<>'AWAITING_RECEIPT'
         THROW 62520,N'Lifecycle HU không phải AWAITING_RECEIPT; cần đối soát trước khi cấp tem PO.',1;
 
-    SELECT @Packed=SUM(PackedQty)
+    SELECT @ContentCount=COUNT(*),@Packed=SUM(PackedQty)
     FROM MES.FVN_HandlingUnitContent WITH(UPDLOCK,HOLDLOCK)
     WHERE HandlingUnitId=@HuId;
 
-    IF NOT EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitContent WHERE HandlingUnitId=@HuId)
+    IF ISNULL(@ContentCount,0)=0
     BEGIN
         INSERT MES.FVN_HandlingUnitContent
             (HandlingUnitId,MaterialLotId,PartNo,InternalLotNo,ProductionLotCode,PackedQty,AddedBy)
         VALUES(@HuId,@MaterialLotId,@Part,@InternalLot,NULL,@IssuedQty-@ReceivedQty,@Actor);
         SET @Packed=@IssuedQty-@ReceivedQty;
+        SET @ContentCount=1;
     END
-    ELSE IF NOT EXISTS
+    ELSE IF @ContentCount<>1 OR NOT EXISTS
     (
         SELECT 1 FROM MES.FVN_HandlingUnitContent
         WHERE HandlingUnitId=@HuId AND MaterialLotId=@MaterialLotId
@@ -254,7 +255,7 @@ BEGIN
 
         IF @Lifecycle='AWAITING_RECEIPT'
         BEGIN
-            IF @HuStatus<>'OPEN' OR @Packed<>@Issued-@Received
+            IF @HuStatus<>'OPEN' OR @Packed IS NULL OR @Packed<>@Issued-@Received
                 THROW 62534,N'HU chờ nhận phải OPEN và số lượng phải bằng phần ComponentLot còn chưa nhận.',1;
         END
         ELSE IF @Lifecycle IS NULL OR @Lifecycle NOT IN('IN_STOCK','RESERVED','CONSUMED','SHIPPED','HOLD')
