@@ -72,9 +72,15 @@ No migration has been applied to the user's live database by this work.
 - HU legacy split/combine guard: passed.
 - Canonical stock legacy-reference guard: still reports +93 `FVN_SlotLot` references in the branch-wide comparison. Comparing the new work from commit `0f7225a0a9955526d96ad993bfe0aae89dc341c8` to the current branch head shows zero added or removed `FVN_SlotLot` references in this implementation batch.
 
+## Confirmed supplier LOT rule
+
+The business decision is confirmed: one PO line belongs to exactly one supplier, but it may be received in multiple receipt events and each event may have a different supplier-provided LOT. The supplier LOT is receipt-event data and must remain distinct from the generated internal MES LOT.
+
+The current schema is not yet compliant: one generated ComponentLot/MaterialLot is currently associated with a PO line, and migration 032 backfilled SupplierLotNo from the internal LotNo. That historical value is not verified supplier data. A coordinated SQL + C# redesign is required before enabling supplier LOT capture; do not add a UI-only field or treat the generated value as supplier LOT. The full data contract is in section 2.1 of `docs/mes-document-workbench-spec.md`.
+
 ## Remaining before calling the workflow complete
 
-1. Confirm the supplier LOT rule: can one PO line receive multiple supplier LOTs across receipt events, or is there exactly one supplier LOT per PO line? The current model has one generated internal ComponentLot/MaterialLot per PO line and cannot truthfully represent multiple supplier LOTs without a model change.
-2. Add the shopfloor HU split/merge form inside the component PO and production output workflows. The backend operation service exists, but a fully wired, role-scoped UI for manual HU split/merge is not yet delivered.
-3. Finish the order-centric presentation of all production detail/history tabs. Existing production forms are reused rather than replaced with a new ten-tab shell.
-4. Apply the migrations only after the read-only prechecks pass on the target SQL Server 2016 database, then run the supplied diagnostics and end-to-end receipt/output/delivery tests.
+1. Implement the coordinated multi-supplier-LOT-per-PO-line data model and receipt posting path described above. Preserve legacy rows as unverified; do not fabricate receipt events or supplier LOT values.
+2. Add the shopfloor manual split/merge workflow inside the component PO and production output documents. `HandlingUnitOperationService` exists, but a complete role-scoped UI, source-document context, and label-print flow are not yet wired into both workbenches.
+3. Finish the order-centric presentation of all production detail/history tabs. Existing production forms are reused rather than replaced with a complete order workbench.
+4. Apply migrations only after read-only prechecks pass on the target SQL Server 2016 database, then run supplied diagnostics and end-to-end receipt/output/delivery tests.
