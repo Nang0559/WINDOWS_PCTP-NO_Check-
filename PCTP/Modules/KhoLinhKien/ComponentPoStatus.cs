@@ -217,10 +217,14 @@ ORDER BY e.OccurredAtUtc DESC,e.SortId DESC;";
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode,
-       c.IssuedQty,c.IssuedQty AS PlannedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
+       c.IssuedQty,c.IssuedQty AS PlannedQty,ps.PackQty,
+       CASE WHEN ps.PackQty IS NULL THEN N'CHƯA CÓ QUY CÁCH'
+            WHEN c.IssuedQty<ps.PackQty THEN N'THÙNG CUỐI / LẺ'
+            ELSE N'ĐỦ QUY CÁCH' END AS PackFillStatus,
+       c.ReceivedQty,c.Status AS LotStatus,
        planned.ContainerCode AS PlannedContainerCode,planned.QrPayload AS PlannedHuQr,
        planned.HandlingUnitStatus AS PlannedHuStatus,plannedLife.LifecycleState AS PlannedLifecycleState,
-       plannedPrint.PrintStatus AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
+       COALESCE(plannedPrint.PrintStatus,'NOT_PRINTED') AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
        rl.TargetSlotId,rl.InventoryTransactionId,
        CASE WHEN rs.SlotId IS NULL THEN NULL ELSE CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber,
