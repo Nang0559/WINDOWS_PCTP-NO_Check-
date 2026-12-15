@@ -687,77 +687,56 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 string receiptNo = _pendingReceiptNo;
                 string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
 
-                while (_pendingQtyRemaining > 0m)
+                // One supplier QR is one physical carton. A single receipt request may
+                // create one internal HU for a partial receipt, but must never loop and
+                // create multiple HUs from the same supplier QR.
+                ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
                 {
-                    decimal boxQty = _pendingCurrentBoxPosted
-                        ? _pendingCurrentBoxQty
-                        : Math.Min(packQty, _pendingQtyRemaining);
-                    string boxKey = _pendingKey + ":" + _pendingNextSequence.ToString("D4");
-                    ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
-                    {
-                        SiteCode = _siteCode,
-                        ReceiptNo = receiptNo,
-                        QrPayload = payload,
-                        Quantity = boxQty,
-                        TargetSlotId = Convert.ToInt32(_slot.EditValue),
-                        IdempotencyKey = boxKey
-                    });
+                    SiteCode = _siteCode,
+                    ReceiptNo = receiptNo,
+                    QrPayload = payload,
+                    Quantity = _pendingBatchTotalQty,
+                    TargetSlotId = Convert.ToInt32(_slot.EditValue),
+                    IdempotencyKey = _pendingKey
+                });
 
-                    if (result.ReceivedQty <= 0m || result.ReceivedQty > boxQty)
-                        throw new InvalidOperationException("Số lượng receipt trả về không hợp lệ; đã dừng chia thùng để tránh ghi vượt.");
+                if (result.ReceivedQty != _pendingBatchTotalQty)
+                    throw new InvalidOperationException(string.Format(
+                        "Receipt trả về {0:N3}, khác số lượng yêu cầu {1:N3}. Đã giữ khóa chống trùng; không tự tạo HU thứ hai từ cùng QR.",
+                        result.ReceivedQty, _pendingBatchTotalQty));
 
-                    if (!_pendingCurrentBoxPosted)
+                boxesProcessed = 1;
+                receivedThisAttempt = result.ReceivedQty;
+                lastReceiptId = result.ComponentReceiptId;
+                lastTransactionId = result.InventoryTransactionId;
+                _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
+                _reprintLastHu.Enabled = !string.IsNullOrWhiteSpace(_lastReceivedHuQr);
+
+                if (result.ReceivedLabelPrintId.HasValue)
+                {
+                    try
                     {
-                        _pendingCurrentBoxPosted = true;
-                        _pendingCurrentBoxQty = result.ReceivedQty;
+                        labelCompleted = PrintPendingReceiptLabel(result, lotNo);
+                        if (!labelCompleted)
+                            labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
+                                + " chưa in xong; quét lại đúng QR tem nguồn để tiếp tục đối soát/in lại.";
                     }
-                    else if (result.ReceivedQty != _pendingCurrentBoxQty)
+                    catch (Exception printEx)
                     {
-                        throw new InvalidOperationException("Kết quả idempotency của thùng đang tiếp tục không khớp số lượng đã ghi nhận.");
+                        labelCompleted = false;
+                        labelMessage = " Đã nhận đúng một thùng HU " + result.ReceivedHandlingUnitQr
+                            + " nhưng tem chưa in xong: " + printEx.Message
+                            + ". Quét lại đúng QR tem nguồn để tiếp tục đối soát/in lại.";
                     }
-
-                    boxesProcessed++;
-                    receivedThisAttempt += result.ReceivedQty;
-                    lastReceiptId = result.ComponentReceiptId;
-                    lastTransactionId = result.InventoryTransactionId;
-
-                    _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
-                    _reprintLastHu.Enabled = !string.IsNullOrWhiteSpace(_lastReceivedHuQr);
-                    if (result.ReceivedLabelPrintId.HasValue)
-                    {
-                        try
-                        {
-                            labelCompleted = PrintPendingReceiptLabel(result, lotNo + " — thùng " + _pendingNextSequence);
-                            if (!labelCompleted)
-                            {
-                                labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
-                                    + " chưa in xong; quét lại đúng QR tem nguồn để tiếp tục batch.";
-                                break;
-                            }
-                        }
-                        catch (Exception printEx)
-                        {
-                            labelCompleted = false;
-                            labelMessage = " Đã nhận thùng HU " + result.ReceivedHandlingUnitQr
-                                + " nhưng tem chưa in xong: " + printEx.Message
-                                + ". Quét lại đúng QR tem nguồn để tiếp tục batch.";
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        labelMissing = true;
-                        labelMessage += " HU " + result.ReceivedHandlingUnitQr
-                            + " chưa có yêu cầu tem gốc; dùng nút In lại tem HU để phát hành tem.";
-                    }
-
-                    _pendingQtyRemaining -= _pendingCurrentBoxQty;
-                    _pendingNextSequence++;
-                    _pendingCurrentBoxPosted = false;
-                    _pendingCurrentBoxQty = 0m;
+                }
+                else
+                {
+                    labelMissing = true;
+                    labelMessage = " HU " + result.ReceivedHandlingUnitQr
+                        + " chưa có yêu cầu tem gốc; cần đối soát và in lại HU này.";
                 }
 
-                if (labelCompleted && _pendingQtyRemaining <= 0m)
+                if (labelCompleted)
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
@@ -768,14 +747,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     _pendingPackQty = 0m;
                     _pendingNextSequence = 1;
                     _pendingCurrentBoxPosted = false;
-                    if (!labelMissing)
-                        labelMessage = " Đã phát hành/in tem cho toàn bộ thùng trong batch.";
                 }
 
                 LoadLots(payload);
-                SetStatus(string.Format("✔ Batch {0:N3} — đã xử lý {1} thùng trong lượt này, nhận {2:N3}. Phiếu cuối #{3}, giao dịch cuối #{4}.{5}",
-                    batchTotalForMessage > 0m ? batchTotalForMessage : receivedThisAttempt,
-                    boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
+                SetStatus(string.Format("✔ Đã xử lý {0} QR HU / {1} thùng, nhận {2:N3}. Phiếu #{3}, giao dịch kho #{4}.{5}",
+                    boxesProcessed, boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
                     labelCompleted && !labelMissing ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
             }
