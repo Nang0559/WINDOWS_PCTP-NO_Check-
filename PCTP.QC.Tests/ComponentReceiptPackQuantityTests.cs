@@ -38,7 +38,9 @@ public sealed class ComponentReceiptPackQuantityTests
         Assert.Contains("_pendingNextSequence", form, StringComparison.Ordinal);
         Assert.Contains("_pendingPackQty = packQty", form, StringComparison.Ordinal);
         Assert.Contains("_qty.Enabled = string.IsNullOrWhiteSpace(_pendingPayload)", form, StringComparison.Ordinal);
-        Assert.Contains("Nhập 0 để nhận hết phần còn lại", form, StringComparison.Ordinal);
+        Assert.Contains("Mỗi QR HU là một thùng đã cấp cho nhà cung cấp", form, StringComparison.Ordinal);
+        Assert.Contains("requestedTotal > packQty", form, StringComparison.Ordinal);
+        Assert.Contains("Không gộp số lượng nhiều thùng vào một QR", form, StringComparison.Ordinal);
     }
 
     [Fact]
