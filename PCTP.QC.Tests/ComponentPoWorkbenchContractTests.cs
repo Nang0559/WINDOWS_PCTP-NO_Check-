@@ -191,6 +191,9 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("FilterEventsForSelectedSupplierLabel()", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("[RelatedQrPayload] IN (", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("LastReceiptRemainingAfterQty", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("LỊCH SỬ IN TEM HU ĐANG CHỌN", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("FormHandlingUnitLabelHistory", lifecycleForm, StringComparison.Ordinal);
         Assert.DoesNotContain("CommandType.StoredProcedure", lifecycleForm, StringComparison.Ordinal);
