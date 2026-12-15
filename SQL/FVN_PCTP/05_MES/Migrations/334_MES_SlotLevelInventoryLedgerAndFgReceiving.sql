@@ -216,8 +216,8 @@ BEGIN
  SET @PalletQr=NULLIF(LTRIM(RTRIM(@PalletQr)),N'');
  IF @SiteCode=N'' OR @PalletQr IS NULL THROW 59417,N'SiteCode và QR Pallet là bắt buộc.',1;
 
- DECLARE @WarehouseId int;
- SELECT TOP(1) @WarehouseId=dw.WarehouseId
+ DECLARE @WarehouseId int,@WarehouseCount int;
+ SELECT @WarehouseId=MIN(dw.WarehouseId),@WarehouseCount=COUNT(DISTINCT dw.WarehouseId)
  FROM MES.FVN_ProductionOutputPallet p
  JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
  JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
@@ -227,7 +227,8 @@ BEGIN
  JOIN dbo.FVN_Warehouse dw ON dw.SiteCode=dr.SiteCode AND dw.WarehouseId=dr.WarehouseId AND dw.IsActive=1 AND dw.AreaCode='FG'
  WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
    AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL;
- IF @WarehouseId IS NULL THROW 59418,N'Pallet chưa được bàn giao tới một kho FG hợp lệ.',1;
+ IF ISNULL(@WarehouseCount,0)<>1 OR @WarehouseId IS NULL
+  THROW 59418,N'Pallet phải được bàn giao duy nhất tới một kho FG hợp lệ.',1;
  IF NOT EXISTS
  (
   SELECT 1 FROM dbo.FVN_Slot a0
