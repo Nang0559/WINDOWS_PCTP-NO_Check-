@@ -19,6 +19,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         void SuppressNextDeliverySessionCreation();
         /// <summary>Read-only session View; returns only rows for the supplied DeliverySessionId.</summary>
         DataTable LoadDeliverySessionView(DeliverySessionContext session);
+        /// <summary>Read-only scan, FIFO allocation and shipment timeline for the selected session.</summary>
+        DataTable LoadDeliverySessionTimeline(DeliverySessionContext session);
         DeliverySessionContext LatestLoadedDeliverySession { get; }
         DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode);
         DataSet ScanDeliverySession(DeliverySessionContext session, long lineId, string qrPayload, decimal quantity, string actor, string stationCode = null);
