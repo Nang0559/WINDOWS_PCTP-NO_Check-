@@ -159,9 +159,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Reload();
         }
 
-        private string SelectedQr()
+        private string SelectedQr(GridView view)
         {
-            int row=_huView.FocusedRowHandle;
+            int row=view.FocusedRowHandle;
             if(row<0) throw new InvalidOperationException("Chọn một thùng trong danh sách trước.");
             object value=view.GetRowCellValue(row,"ReceivedHuQr");
             string qr=value==null||value==DBNull.Value?string.Empty:Convert.ToString(value).Trim();
@@ -169,14 +169,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
             return qr;
         }
 
-        private void PrintSelectedHu()
+        private void PrintSelectedHu(GridView view)
         {
-            string qr=SelectedQr();
+            string qr=SelectedQr(view);
             using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
             Reload();
         }
 
-        private void SplitSelectedHu()
+        private void SplitSelectedHu(GridView view)
         {
             string qr=SelectedQr();
             var service=new ComponentDemandService(new ComponentDemandRepository());
