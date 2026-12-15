@@ -182,6 +182,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("MES.vw_FVN_ComponentSupplierReplacementLink", migration, StringComparison.Ordinal);
         Assert.Contains("Thông tin cấp LOT, chưa có phân bổ vật lý theo HU", migration, StringComparison.Ordinal);
         Assert.Contains("InventoryTransactionId", migration, StringComparison.Ordinal);
+        Assert.Contains("LabelPrintId=", migration, StringComparison.Ordinal);
         Assert.Contains("LocationDisplay", migration, StringComparison.Ordinal);
     }
 
