@@ -79,6 +79,24 @@ The business decision is confirmed: one PO line belongs to exactly one supplier,
 The current schema is not yet compliant: one generated ComponentLot/MaterialLot is currently associated with a PO line, and migration 032 backfilled SupplierLotNo from the internal LotNo. That historical value is not verified supplier data. A coordinated SQL + C# redesign is required before enabling supplier LOT capture; do not add a UI-only field or treat the generated value as supplier LOT. The full data contract is in section 2.1 of `docs/mes-document-workbench-spec.md`.
 
 
+
+### Standard shell menu implementation (2026-12-15)
+
+The default Shell navigation has been regrouped for a first user review while preserving existing menu item names, click handlers, function-code checks, Site scope checks and form entry points:
+
+1. **Linh kiện PART**
+2. **Sản xuất MES**
+3. **Kho thành phẩm**
+4. **Giao hàng** (customer order upload/manage/history is now a subgroup here)
+5. **Kiểm kê kho** (shared stock/QC/box history reports are nested here)
+6. **Nhập kho & QC / Xử lý hàng lỗi**
+7. **Thiết lập Master (IFS & Map)**
+8. **Cấu hình hệ thống**
+
+FG Control Tower and FG flow console are now under Kho thành phẩm. The previous standalone top-level Đơn hàng khách hàng and Tra cứu & Báo cáo groups are removed from the default root menu. No standalone generic HU-management or box-label creation menu was added. The existing "Màn hình UI" dynamic group remains available when configured, and saved user menu profiles can still rearrange registered items.
+
+Source-level contract tests were updated for the new group order and ownership. GitHub Actions was triggered by the push; final test/build results must be checked before treating the menu as build-verified. This is a Shell navigation change only: it does not claim that the PO/order/delivery document workbenches or the supplier-LOT redesign are complete.
+
 ### Receipt supplier-LOT source audit (2026-12-15)
 
 The current source has now been checked against the approved supplier-LOT rule:
