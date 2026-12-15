@@ -323,20 +323,20 @@ namespace PCTP.Modules.KhoLinhKien
 
     public static class ComponentPoLabelFlow
     {
-        private static readonly int[] PrintableStatuses =
-            { ComponentPoStatus.Released, ComponentPoStatus.PartiallyReceived, ComponentPoStatus.Received };
-
-        /// <summary>In lần đầu: PO đã phát hành đến đã nhận đủ. In lại (rách / không đọc được mã vạch): thêm cả PO đã đóng.</summary>
+        /// <summary>
+        /// PO-level LOT labels are retired: physical box labels are issued only by the receipt-time HU workflow.
+        /// Reprint is performed from the received HU QR in FormComponentHuLabelReprint.
+        /// This shared predicate also disables the legacy PO pallet-label action.
+        /// </summary>
         public static bool CanPrint(UiScreenRowContext row, bool reprint)
         {
-            int status;
-            if (row == null || !row.HasRow || !ComponentPoStatus.TryFromName(row.GetText("Status"), out status)) return false;
-            return PrintableStatuses.Contains(status) || (reprint && status == ComponentPoStatus.Closed);
+            return false;
         }
 
         public static string Run(IWin32Window owner, UiScreenRowContext row, bool reprint)
         {
-            if (row == null || !row.HasRow) throw new InvalidOperationException("Chưa chọn phiếu đặt hàng nào.");
+            throw new InvalidOperationException(
+                "Đã khóa in tem từ PO trước khi nhận hàng. Hãy xác nhận nhận hàng để tạo mã thùng HU, sau đó in/in lại theo QR HU.");
             object idValue = row.GetValue("PurchaseOrderId");
             if (idValue == null) throw new InvalidOperationException("Không đọc được Id của phiếu đặt hàng.");
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
