@@ -17,8 +17,13 @@ USE [FVN_PCTP];
 GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF;
 
 DECLARE @ExecuteReset bit = 0; -- 0 = preview only; change to 1 to execute.
+/* Both are required when @ExecuteReset = 1. */
+DECLARE @ConfirmServer sysname = NULL;          -- type the value of @@SERVERNAME
+DECLARE @NoTransactionAfterUtc datetime2(3) = NULL; -- last known test transaction time (UTC)
 DECLARE @ExpectedDatabase sysname = N'FVN_PCTP';
 
 IF DB_NAME() <> @ExpectedDatabase
@@ -241,7 +246,12 @@ INSERT #ResetTables(SchemaName,TableName) VALUES
 (N'dbo',N'FVN_Purchase_Order_DB_CT'),
 (N'dbo',N'FVN_Purchase_Order_DB_HD'),
 (N'dbo',N'FVN_Purchase_Order_HVNDB'),
-(N'dbo',N'FVN_QRCODE_CHANGETIME'),
+(N'dbo',N'FVN_LegacyLotSiteMap'),
+(N'dbo',N'FVN_PCTPQuarantineReleaseAudit'),
+(N'dbo',N'FVN_QrReaderLock'),
+(N'dbo',N'FVN_STOCKTP'),
+(N'dbo',N'FVN_StockMovementGuard'),
+(N'MES',N'FVN_HandlingUnitLegacyTransformAudit'),
 (N'dbo',N'FVN_SlotLot'),
 (N'dbo',N'FVN_StockHistory'),
 (N'dbo',N'FVN_StockLotAdjustmentHistory'),
@@ -370,24 +380,24 @@ INSERT #KeepTables(SchemaName,TableName) VALUES
 (N'dbo',N'FVN_ItemFifoConfig_History'),
 (N'dbo',N'FVN_LegacyDocumentSiteMap'),
 (N'dbo',N'FVN_LegacyFactorySiteMap'),
-(N'dbo',N'FVN_LegacyLotSiteMap'),
 (N'dbo',N'FVN_LegacyPartSiteMap'),
 (N'dbo',N'FVN_LegacyWarehouseSiteMap'),
 (N'dbo',N'FVN_ModuleRegistry'),
-(N'dbo',N'FVN_PCTPQuarantineReleaseAudit'),
 (N'dbo',N'FVN_PCTPSite'),
+(N'dbo',N'FVN_QRCODE_CHANGETIME'),
+(N'MES',N'FVN_DocumentDeclared'),
+(N'MES',N'FVN_HandlingUnitMultiLotProcedureBackup'),
+(N'MES',N'FVN_LotLayoutSiteReadiness'),
 (N'dbo',N'FVN_PartCustomerRule'),
 (N'dbo',N'FVN_PartIdentity'),
 (N'dbo',N'FVN_PartOperationalProfile'),
 (N'dbo',N'FVN_ProductionDepartment'),
 (N'dbo',N'FVN_ProductionLine'),
-(N'dbo',N'FVN_QrReaderLock'),
 (N'dbo',N'FVN_QrReaderMachine'),
 (N'dbo',N'FVN_Rack'),
 (N'dbo',N'FVN_SchemaMigrations'),
 (N'dbo',N'FVN_Slot'),
 (N'dbo',N'FVN_SlotMesLocation'),
-(N'dbo',N'FVN_StockMovementGuard'),
 (N'dbo',N'FVN_Warehouse'),
 (N'dbo',N'FVN_sys_WorkflowKeyDefinition'),
 (N'dbo',N'FVN_sys_WorkflowStatusLabels'),
@@ -402,11 +412,24 @@ UPDATE r
 SET ObjectId = OBJECT_ID(QUOTENAME(r.SchemaName) + N'.' + QUOTENAME(r.TableName), N'U')
 FROM #ResetTables r;
 
-IF EXISTS (SELECT 1 FROM #ResetTables WHERE ObjectId IS NULL)
+/* Legacy / hand-created tables may not exist on every database: report and skip them.
+   A missing FVN_ table still stops the script. */
+SELECT SchemaName,TableName AS MissingResetTable
+FROM #ResetTables WHERE ObjectId IS NULL ORDER BY SchemaName,TableName;
+
+IF EXISTS (SELECT 1 FROM #ResetTables
+           WHERE ObjectId IS NULL
+             AND TableName LIKE N'FVN[_]%'
+             AND TableName NOT LIKE N'FVN[_]ComponentTemRepack%')
 BEGIN
-    SELECT SchemaName,TableName AS MissingResetTable
-    FROM #ResetTables WHERE ObjectId IS NULL ORDER BY SchemaName,TableName;
-    ;THROW 51002, N'Reset allowlist does not match this database schema. No data was changed.', 1;
+    ;THROW 51002, N'A required FVN_ reset table is missing. No data was changed.', 1;
+END;
+
+DELETE FROM #ResetTables WHERE ObjectId IS NULL;
+
+IF EXISTS (SELECT 1 FROM MES.FVN_DataHold WHERE HoldStatus = 'ACTIVE')
+BEGIN
+    ;THROW 51005, N'An ACTIVE data hold exists. Release it before any reset. No data was changed.', 1;
 END;
 
 /* 2) Fail closed on non-empty tables not classified as RESET or KEEP. */
@@ -429,9 +452,7 @@ BEGIN
 END;
 
 /* 3) Detect protected child rows that reference a parent scheduled for deletion.
-      Examples intentionally protected: dbo.FVN_LegacyLotSiteMap and
-      dbo.FVN_PCTPQuarantineReleaseAudit. They must be empty of references to
-      the reset rows; otherwise the script stops rather than deleting them. */
+      The script stops rather than deleting protected rows. */
 DECLARE
     @FkId int,
     @FkName sysname,
@@ -504,10 +525,26 @@ SELECT SUM(RowsDeleted) AS TotalRowsPlannedForDelete,
        COUNT(*) AS ResetTableCount
 FROM #DeleteCounts;
 
+SELECT COUNT(*) AS SlotsHoldingStockState
+FROM dbo.FVN_Slot
+WHERE IsOccupied=1 OR ISNULL(Quantity,0)<>0 OR ItemCode IS NOT NULL OR LotNo IS NOT NULL
+   OR ImportDate IS NOT NULL OR TemCode IS NOT NULL OR QrData IS NOT NULL;
+
 IF @ExecuteReset=0
 BEGIN
     PRINT N'PREVIEW ONLY: no rows changed. Set @ExecuteReset = 1 after reviewing the table list and blocker checks.';
     RETURN;
+END;
+
+IF @ConfirmServer IS NULL OR @ConfirmServer <> CONVERT(sysname,@@SERVERNAME)
+BEGIN
+    ;THROW 51006, N'@ConfirmServer does not match @@SERVERNAME. No data was changed.', 1;
+END;
+
+IF @NoTransactionAfterUtc IS NULL
+   OR EXISTS (SELECT 1 FROM MES.FVN_InventoryTransaction WHERE TransactionAtUtc > @NoTransactionAfterUtc)
+BEGIN
+    ;THROW 51007, N'Set @NoTransactionAfterUtc; newer inventory transactions may be real data. No data was changed.', 1;
 END;
 
 /* 5) Execute atomically. Stop application writers/jobs before this step. */
@@ -589,6 +626,31 @@ BEGIN TRY
     END;
     CLOSE DeleteCursor;
     DEALLOCATE DeleteCursor;
+
+    /* Slot is master layout, but it also carries current stock state. */
+    UPDATE dbo.FVN_Slot
+    SET IsOccupied=0, Quantity=0, ItemCode=NULL, LotNo=NULL,
+        ImportDate=NULL, TemCode=NULL, QrData=NULL
+    WHERE IsOccupied=1 OR ISNULL(Quantity,0)<>0 OR ItemCode IS NOT NULL OR LotNo IS NOT NULL
+       OR ImportDate IS NOT NULL OR TemCode IS NOT NULL OR QrData IS NOT NULL;
+
+    /* Post-check: every reset table must now be empty. */
+    DECLARE VerifyCursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT SchemaName,TableName FROM #ResetTables;
+    OPEN VerifyCursor;
+    FETCH NEXT FROM VerifyCursor INTO @ChildSchema,@ChildTable;
+    WHILE @@FETCH_STATUS=0
+    BEGIN
+        SET @Sql=N'SELECT @n=COUNT_BIG(*) FROM '+QUOTENAME(@ChildSchema)+N'.'+QUOTENAME(@ChildTable)+N';';
+        EXEC sys.sp_executesql @Sql,N'@n bigint OUTPUT',@n=@LockRows OUTPUT;
+        IF @LockRows<>0
+        BEGIN
+            ;THROW 51008, N'A reset table is not empty after delete. Rolling back.', 1;
+        END;
+        FETCH NEXT FROM VerifyCursor INTO @ChildSchema,@ChildTable;
+    END;
+    CLOSE VerifyCursor;
+    DEALLOCATE VerifyCursor;
 
     /* Restore FK states exactly: enabled+trusted, enabled+untrusted, or originally disabled. */
     DECLARE FkRestoreCursor CURSOR LOCAL FAST_FORWARD FOR
