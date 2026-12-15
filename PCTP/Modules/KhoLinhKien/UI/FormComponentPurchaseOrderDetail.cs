@@ -178,7 +178,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
-                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines); _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines); _receiptGrid.DataSource=ReceiptRows(_lots); _huGrid.DataSource=BuildHuRows(_lots); _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
                 Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Hạn giao theo PO|130","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","VarianceQty|Chênh lệch giao|110","DelayDays|Trễ (ngày)|85","DeliveryStatus|Tình trạng giao|140","LotCount|Số HU đã cấp|110","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","TargetSlotDisplay|Kho / Khu vực / Vị trí|280","ReceivedHuQr|QR HU nhận thực tế|300","PrintStatus|Trạng thái tem|110","InventoryTransactionId|Giao dịch kho|130" });
@@ -223,6 +223,50 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             return row.Table.Columns.Contains(column) && !row.IsNull(column)
                 ? Convert.ToDecimal(row[column]) : 0m;
+        }
+
+        private static DataTable ReceiptRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null || !source.Columns.Contains("ReceiptNo")) return result;
+            foreach(DataRow row in source.Rows)
+                if(!row.IsNull("ReceiptNo") && !string.IsNullOrWhiteSpace(Convert.ToString(row["ReceiptNo"])))
+                    result.ImportRow(row);
+            return result;
+        }
+
+        private static DataTable BuildHuRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null) return result;
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(DataRow row in source.Rows)
+            {
+                string planned=row.Table.Columns.Contains("PlannedHuQr") && !row.IsNull("PlannedHuQr")
+                    ? Convert.ToString(row["PlannedHuQr"]) : string.Empty;
+                if(planned.Length>0 && seen.Add(planned)) result.ImportRow(row);
+
+                string received=row.Table.Columns.Contains("ReceivedHuQr") && !row.IsNull("ReceivedHuQr")
+                    ? Convert.ToString(row["ReceivedHuQr"]) : string.Empty;
+                if(received.Length>0 && seen.Add(received))
+                {
+                    DataRow actual=result.NewRow();
+                    actual.ItemArray=(object[])row.ItemArray.Clone();
+                    actual["PlannedHuQr"]=received;
+                    if(result.Columns.Contains("PlannedContainerCode") && result.Columns.Contains("ContainerCode"))
+                        actual["PlannedContainerCode"]=row.IsNull("ContainerCode")?DBNull.Value:row["ContainerCode"];
+                    if(result.Columns.Contains("PlannedHuStatus") && result.Columns.Contains("HandlingUnitStatus"))
+                        actual["PlannedHuStatus"]=row.IsNull("HandlingUnitStatus")?DBNull.Value:row["HandlingUnitStatus"];
+                    if(result.Columns.Contains("PlannedLifecycleState") && result.Columns.Contains("LifecycleState"))
+                        actual["PlannedLifecycleState"]=row.IsNull("LifecycleState")?DBNull.Value:row["LifecycleState"];
+                    if(result.Columns.Contains("PlannedQty") && result.Columns.Contains("ReceiptQty"))
+                        actual["PlannedQty"]=row.IsNull("ReceiptQty")?0m:row["ReceiptQty"];
+                    if(result.Columns.Contains("PlannedPrintStatus") && result.Columns.Contains("PrintStatus"))
+                        actual["PlannedPrintStatus"]=row.IsNull("PrintStatus")?DBNull.Value:row["PrintStatus"];
+                    result.Rows.Add(actual);
+                }
+            }
+            return result;
         }
 
         private static DataTable ReceivedHuRows(DataTable source)
