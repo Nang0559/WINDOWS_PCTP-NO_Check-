@@ -1,9 +1,9 @@
 /*
  Migration 334: make Rack-Slot a real MES inventory dimension and allow FG Pallet receipt to select
  the A0 / Rack-Slot inside the already assigned destination warehouse.
- Prerequisites: 333, 270, 249, 025.
+ Prerequisites: 025, 034, 186, 204, 249, 264, 270, 332 and 333.
  Existing balance rows are retained at SlotId=0 (unallocated); they are NOT guessed into physical Slots.
- Every new Slot-aware posting updates both the Slot balance and the existing Location total in one ledger row.
+ Location totals remain SUMs across SlotId; Slot balances are independently keyed and never duplicated.
  SQL Server 2016 RTM / compatibility 130. Apply on a restored copy first.
 */
 SET NOCOUNT ON;
