@@ -299,27 +299,6 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
-        private string GetLocationNo(int slotId)
-        {
-            using (var command = new SqlCommand(@"
-SELECT sm.LocationNo
-FROM dbo.FVN_SlotMesLocation sm
-JOIN dbo.FVN_InventoryAreaSlot a
-  ON a.SiteCode=sm.SiteCode AND a.SlotId=sm.SlotId
-WHERE sm.SiteCode=@SiteCode AND sm.SlotId=@SlotId
-  AND sm.IsPrimary=1 AND sm.IsActive=1 AND a.IsActive=1 AND a.AreaCode='FG';",
-                _uow.Connection, _uow.Transaction))
-            {
-                command.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _siteCode;
-                command.Parameters.Add("@SlotId", SqlDbType.Int).Value = slotId;
-                object value = command.ExecuteScalar();
-                string location = value == null || value == DBNull.Value ? null : Convert.ToString(value);
-                if (string.IsNullOrWhiteSpace(location))
-                    throw new InvalidOperationException("Không xác định được Location FG của Slot đích " + slotId + ".");
-                return location.Trim();
-            }
-        }
-
         public void Dispose()
         {
             _uow.Dispose();
