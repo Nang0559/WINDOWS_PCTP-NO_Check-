@@ -109,7 +109,6 @@
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeList.cs" Link="FormKiemKeHangVeList.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormComponentHuLabelReprint.cs" Link="FormComponentHuLabelReprint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/319_MES_ProductionHandoverBeforePackageBuild.sql" Link="319_MES_ProductionHandoverBeforePackageBuild.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/320_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" Link="320_MES_ComponentReceiptOriginalLabelAfterReceipt.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/ProductionOutputRepository.cs" Link="ProductionOutputRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
