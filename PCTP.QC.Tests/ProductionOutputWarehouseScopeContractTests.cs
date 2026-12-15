@@ -49,6 +49,51 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void TodayReceivedDashboardIsScopedByLocationAndUsesTheSameAuthorizedRowsForCount()
+        {
+            string repository = Source("NhapKhoDashboardRepository.source.cs");
+            string form = Source("FormNhapKhoTienTrinh.source.cs");
+            Assert.Contains("GetGridDaNhapHomNayTheoPhamViKho", repository);
+            Assert.Contains("sm.LocationNo AS LocationNo", repository);
+            Assert.Contains("BuildWarehouseLocationFilter(scope, \"sm.LocationNo\", parameters)", repository);
+            Assert.Contains("FilterRowsByWarehouseScope(rows, session)", repository);
+            Assert.Contains("session.HasDataScope(\"WAREHOUSE.RECEIPT\", \"WAREHOUSE\",", repository);
+            Assert.Contains("DemDaNhapHomNayTheoPhamViKho()\n            => GetGridDaNhapHomNayTheoPhamViKho().Rows.Count", repository);
+            Assert.Contains("GetGridDaNhapHomNayTheoPhamViKho()", form);
+            Assert.Contains("DemDaNhapHomNayTheoPhamViKho()", form);
+        }
+
+        [Fact]
+        public void ReconciliationIsCalculatedPerLocationAndSeparatesA0FromPhysicalSlots()
+        {
+            string repository = Source("NhapKhoDashboardRepository.source.cs");
+            string form = Source("FormNhapKhoTienTrinh.source.cs");
+            Assert.Contains("MES.FVN_InventoryBalance", repository);
+            Assert.Contains("dbo.FVN_SlotMesLocation", repository);
+            Assert.Contains("sm.LocationNo", repository);
+            Assert.Contains("r.RackName IN (N'A0',N'RACK_AO')", repository);
+            Assert.Contains("AS A0Qty", repository);
+            Assert.Contains("AS SlotQty", repository);
+            Assert.Contains("AS ReservedQty", repository);
+            Assert.Contains("GROUP BY b.LocationNo,b.PartNo", repository);
+            Assert.Contains("BuildWarehouseLocationFilter(scope, \"k.LocationNo\", parameters)", repository);
+            Assert.Contains("GetGridLechDoiChieuTheoPhamViKho()", form);
+            Assert.Contains("SetScopedColumn(\"SL_A0\", \"SL A0\"", form);
+            Assert.Contains("SetScopedColumn(\"SL_SLOT\", \"SL Slot\"", form);
+        }
+
+        [Fact]
+        public void ScopedDashboardUsesLocationScopedCountsAndNeverFallsBackToSiteWideGrids()
+        {
+            string form = Source("FormNhapKhoTienTrinh.source.cs");
+            Assert.Contains("LoadWarehouseScopedStep()", form);
+            Assert.Contains("GetGridDaNhapHomNayTheoPhamViKho()", form);
+            Assert.Contains("GetGridLechDoiChieuTheoPhamViKho()", form);
+            Assert.Contains("GetPendingVouchers().Rows.Count", form);
+            Assert.Contains("RefreshBadges();\n            SetActiveStep(1);", form);
+        }
+
+        [Fact]
         public void ExistingWarehouseProgressScreenProvidesTheRoutedFgReceivingFlow()
         {
             string form = Source("FormNhapKhoTienTrinh.source.cs");
