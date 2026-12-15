@@ -32,7 +32,6 @@ namespace PCTP.Modules.NhapKho
         private GridView _gridView;
         private SimpleButton _btnAction;
         private SimpleButton _btnFgHandover; // Luồng nhận FG theo phiếu bàn giao và quyền Location
-        private bool _warehouseScopedMode;
 
         // Wait form (SplashScreenManager) hiện khi chuyển bước / làm mới / mở màn hình quét nhập.
         private readonly IWaitFormService _waitForm;
@@ -45,7 +44,6 @@ namespace PCTP.Modules.NhapKho
 
             // All users use the same production handover and Pallet/HU receiving flow.
             // The former Site-wide scan-in/worklist is no longer an available receiving path.
-            _warehouseScopedMode = true;
             _waitForm = new WaitFormService(this);
             BuildWarehouseScopedUi();
         }
@@ -183,19 +181,11 @@ namespace PCTP.Modules.NhapKho
 
         private void RefreshBadges()
         {
-            if (_warehouseScopedMode)
-            {
-                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
-                using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
-                    _steps[0].Count = receiving.GetPendingVouchers().Rows.Count;
-                _steps[1].Count = _dashboardService.DemDaNhapHomNayTheoPhamViKho();
-                _steps[2].Count = _dashboardService.DemLechDoiChieuTheoPhamViKho();
-                return;
-            }
-
-            _steps[0].Count = _dashboardService.DemPhieuChoNhap();
-            _steps[1].Count = _dashboardService.DemDaNhapHomNay();
-            _steps[2].Count = _dashboardService.DemLechDoiChieu();
+            string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
+            using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
+                _steps[0].Count = receiving.GetPendingVouchers().Rows.Count;
+            _steps[1].Count = _dashboardService.DemDaNhapHomNayTheoPhamViKho();
+            _steps[2].Count = _dashboardService.DemLechDoiChieuTheoPhamViKho();
         }
 
         private void SetActiveStep(int step)
