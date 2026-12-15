@@ -71,11 +71,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             AddPage("1. Thông tin PO", _linesGrid);
             AddPage("2. Kế hoạch nhận hàng", _planGrid);
-            AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
+            AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "QUÉT QR HU NHẬN HÀNG", OpenReceipt));
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)));
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
-            AddPage("7. Nhập kho linh kiện", _stockGrid);
+            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ QUÉT NHẬP KHO / CHỌN VỊ TRÍ", OpenReceipt));
             AddPage("8. Lịch sử PO", _historyGrid);
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
             _tabs.MultiLine = DevExpress.Utils.DefaultBoolean.True;       // 8 tab hiện thành nhiều dòng thay vì phải cuộn
@@ -88,6 +88,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_receiptGrid,_receiptView);
             Configure(_huGrid,_huView); Configure(_packGrid,_packView); Configure(_splitGrid,_splitView); Configure(_stockGrid,_stockView); Configure(_historyGrid,_historyView);
             _huView.OptionsView.ShowAutoFilterRow = true;
+            _splitView.OptionsSelection.MultiSelect = true;
+            _splitView.OptionsSelection.MultiSelectMode = GridMultiSelectMode.RowSelect;
+            _splitView.OptionsSelection.EnableAppearanceFocusedCell = false;
             _huView.DoubleClick += (s,e) => PrintSelectedHu(_huView);
         }
 
@@ -393,35 +396,44 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void MergeSelectedHu(GridView view)
         {
-            string firstQr = SelectedQr(view);
-            string qrList = XtraInputBox.Show("Nhập các QR thùng nguồn, phân cách bằng dấu chấm phẩy (;). Phải có ít nhất 2 thùng:", "Ghép thùng cùng mã hàng + LOT", firstQr);
-            if (string.IsNullOrWhiteSpace(qrList)) return;
-            string reason = XtraInputBox.Show("Lý do ghép thùng (bắt buộc):", "Ghép thùng " + _poNo, string.Empty);
-            if (string.IsNullOrWhiteSpace(reason)) return;
-            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT", "CONFIRM", "SITE", _site, _site);
-            string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
-            if (string.IsNullOrWhiteSpace(connectionString))
-                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
-            string targetQr = string.Empty;
-            using (var cn = new SqlConnection(connectionString))
-            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentHU_Merge", cn))
+            int[] selectedRows=view.GetSelectedRows();
+            var qrValues=new List<string>();
+            foreach(int handle in selectedRows)
             {
-                cmd.CommandType = CommandType.StoredProcedure;
-                cmd.CommandTimeout = 120;
-                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = _site;
-                cmd.Parameters.Add("@SourceQrList", SqlDbType.NVarChar, -1).Value = qrList.Trim();
-                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 400).Value = reason.Trim();
-                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = AuthorizationGuard.ActorCode;
-                cmd.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = MergeIdempotencyKey(_site, qrList);
+                if(handle<0) continue;
+                string qr=Convert.ToString(view.GetRowCellValue(handle,"ReceivedHuQr"));
+                if(!string.IsNullOrWhiteSpace(qr) && !qrValues.Contains(qr,StringComparer.OrdinalIgnoreCase))
+                    qrValues.Add(qr.Trim());
+            }
+            if(qrValues.Count<2)
+                throw new InvalidOperationException("Chọn ít nhất hai HU đã nhận thực tế trong lưới. Không thể ghép HU mới chỉ phát hành cho nhà cung cấp nhưng chưa nhận.");
+            string qrList=string.Join(";",qrValues);
+            string reason=XtraInputBox.Show("Lý do ghép "+qrValues.Count+" thùng (bắt buộc):","Ghép thùng cùng mã hàng + LOT",string.Empty);
+            if(string.IsNullOrWhiteSpace(reason)) return;
+            AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT","CONFIRM","SITE",_site,_site);
+            string connectionString=ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if(string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            string targetQr=string.Empty;
+            using(var cn=new SqlConnection(connectionString))
+            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Merge",cn))
+            {
+                cmd.CommandType=CommandType.StoredProcedure;
+                cmd.CommandTimeout=120;
+                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=_site;
+                cmd.Parameters.Add("@SourceQrList",SqlDbType.NVarChar,-1).Value=qrList;
+                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason.Trim();
+                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=AuthorizationGuard.ActorCode;
+                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=MergeIdempotencyKey(_site,qrList);
                 cn.Open();
-                using (var reader = cmd.ExecuteReader())
-                    if (reader.Read() && reader["QrPayload"] != DBNull.Value)
-                        targetQr = Convert.ToString(reader["QrPayload"]);
+                using(var reader=cmd.ExecuteReader())
+                    if(reader.Read() && reader["QrPayload"]!=DBNull.Value)
+                        targetQr=Convert.ToString(reader["QrPayload"]);
             }
             Reload();
-            _summary.Text = string.IsNullOrWhiteSpace(targetQr)
-                ? "Đã gửi yêu cầu ghép thùng. Kiểm tra lại danh sách HU."
-                : "Đã ghép thùng thành công. QR thùng mới: " + targetQr;
+            _summary.Text=string.IsNullOrWhiteSpace(targetQr)
+                ?"Đã gửi yêu cầu ghép thùng. Kiểm tra lại danh sách HU."
+                :"Đã ghép thùng thành công. QR thùng mới: "+targetQr;
         }
 
         private void SplitSelectedHu(GridView view)
