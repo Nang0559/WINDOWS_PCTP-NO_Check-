@@ -84,15 +84,19 @@ BEGIN
                 ELSE w.Name+N' / '+r.RackName+N' / Slot '+CONVERT(nvarchar(20),target.SlotNumber) END AS SlotDisplay
     FROM MES.FVN_ProductionOutputPallet p
     JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=p.VoucherId
+    JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionLineId=v.DistributionLineId
+    JOIN MES.FVN_ProductionOutputDistribution d ON d.DistributionId=l.DistributionId AND d.Status='RECORDED'
     JOIN dbo.FVN_Slot sourceSlot ON sourceSlot.SiteCode=v.SiteCode AND sourceSlot.SlotId=v.DestinationSlotId
     JOIN dbo.FVN_Rack sourceRack ON sourceRack.SiteCode=sourceSlot.SiteCode AND sourceRack.RackId=sourceSlot.RackId
     JOIN dbo.FVN_Warehouse sourceWh ON sourceWh.SiteCode=sourceRack.SiteCode AND sourceWh.WarehouseId=sourceRack.WarehouseId
     JOIN dbo.FVN_Rack r ON r.SiteCode=sourceWh.SiteCode AND r.WarehouseId=sourceWh.WarehouseId AND r.IsActive=1
     JOIN dbo.FVN_Slot target ON target.SiteCode=r.SiteCode AND target.RackId=r.RackId AND target.IsActive=1
     JOIN dbo.FVN_InventoryAreaSlot a ON a.SiteCode=target.SiteCode AND a.SlotId=target.SlotId AND a.IsActive=1 AND a.AreaCode='FG'
-    JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=target.SiteCode AND sm.SlotId=target.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1
+    JOIN dbo.FVN_SlotMesLocation sourceMap ON sourceMap.SiteCode=sourceSlot.SiteCode AND sourceMap.SlotId=sourceSlot.SlotId AND sourceMap.IsPrimary=1 AND sourceMap.IsActive=1
+    JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=target.SiteCode AND sm.SlotId=target.SlotId AND sm.IsPrimary=1 AND sm.IsActive=1 AND sm.LocationNo=sourceMap.LocationNo
     JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=sm.SiteCode AND loc.LocationNo=sm.LocationNo AND loc.IsActive=1
     WHERE v.SiteCode=@SiteCode AND p.QrPayload=@PalletQr
+      AND v.PackageStatus IN('READY_TO_PRINT','PRINTED') AND v.HandedOverAtUtc IS NOT NULL
       AND sourceWh.IsActive=1 AND sourceWh.AreaCode='FG'
     ORDER BY CASE WHEN r.RackName=N'RACK_A0' THEN 0 ELSE 1 END,r.RackName,target.SlotNumber;
 END;
@@ -232,9 +236,11 @@ JOIN MES.FVN_HandlingUnitContent hc ON hc.HandlingUnitId=h.HandlingUnitId
         JOIN MES.FVN_IfsInventoryLocation targetLoc ON targetLoc.SiteCode=targetMap.SiteCode AND targetLoc.LocationNo=targetMap.LocationNo AND targetLoc.IsActive=1
         JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.VoucherId=@VoucherId
         JOIN dbo.FVN_Slot sourceSlot ON sourceSlot.SiteCode=v.SiteCode AND sourceSlot.SlotId=v.DestinationSlotId
+        JOIN dbo.FVN_SlotMesLocation sourceMap ON sourceMap.SiteCode=sourceSlot.SiteCode AND sourceMap.SlotId=sourceSlot.SlotId AND sourceMap.IsPrimary=1 AND sourceMap.IsActive=1
         JOIN dbo.FVN_Rack sourceRack ON sourceRack.SiteCode=sourceSlot.SiteCode AND sourceRack.RackId=sourceSlot.RackId
         WHERE targetSlot.SiteCode=@SiteCode AND targetSlot.SlotId=@ResolvedTargetSlotId AND targetSlot.IsActive=1
           AND targetWh.WarehouseId=sourceRack.WarehouseId
+          AND targetMap.LocationNo=sourceMap.LocationNo
     )
         THROW 58420,N'Slot nhận phải đang hoạt động, thuộc vùng FG, có Location hợp lệ và nằm trong đúng kho FG đã được sản xuất bàn giao.',1;
 
