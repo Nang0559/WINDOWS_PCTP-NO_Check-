@@ -111,7 +111,7 @@ namespace PCTP.Modules.KhoLinhKien
             else
             {
                 string ask = toStatus == ComponentPoStatus.Released
-                    ? "Phát hành PO " + poNo + " và tạo mã LOT nội bộ để theo dõi nhận hàng? Tem thùng HU chỉ được tạo khi xác nhận nhận hàng."
+                    ? "Phát hành PO " + poNo + ", cấp sẵn mã HU theo quy cách đóng gói và chuẩn bị bộ tem 16 tem/A4 gửi nhà cung cấp?"
                     : caption + " cho PO " + poNo + "?";
                 if (XtraMessageBox.Show(owner, ask, "Workflow PO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                     return null;
@@ -124,7 +124,7 @@ namespace PCTP.Modules.KhoLinhKien
 
             string text = "PO " + poNo + " → " + ComponentPoStatus.Text(toStatus) + ".";
             if (toStatus == ComponentPoStatus.Released && result.Rows.Count > 0 && result.Columns.Contains("LotsIssued"))
-                text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " mã LOT nội bộ; tem thùng HU phát hành tại bước nhận hàng.";
+                text += " Đã tạo " + result.Rows[0]["LotsIssued"] + " HU/tem theo quy cách đóng gói. Mở hồ sơ PO → tab 4 để in bộ tem 16 tem/A4 gửi nhà cung cấp.";
             return text;
         }
 
