@@ -338,10 +338,11 @@ ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
                 cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
             }
-            if (result.Tables.Count != 2)
-                throw new InvalidOperationException("Read model vòng đời HU phải trả về đúng 2 bảng: danh sách HU và lịch sử sự kiện.");
+            if (result.Tables.Count != 3)
+                throw new InvalidOperationException("Read model vòng đời HU phải trả về đúng 3 bảng: sổ HU, timeline và ánh xạ lineage nhiều-nhiều.");
             result.Tables[0].TableName = "HandlingUnits";
             result.Tables[1].TableName = "LifecycleEvents";
+            result.Tables[2].TableName = "HuOrigins";
             return result;
         }
 
