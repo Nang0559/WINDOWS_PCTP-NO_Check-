@@ -59,8 +59,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 "ReceiptNo|Phiếu nhận gần nhất","ReceivedAtUtc|Thời điểm nhận",
                 "LastReceiptSplitMode|Kiểu nhận","LastReceiptQty|SL nhận gần nhất",
                 "LastReceiptRemainingAfterQty|SL còn lại trên HU nguồn",
-                "InventoryTransactionId|Giao dịch kho","TargetSlotId|Slot ID",
-                "LocationDisplay|Vị trí kho / Location IFS","CreatedBy|Người tạo HU","CreatedAtUtc|Ngày tạo HU"
+                "InventoryTransactionId|Giao dịch kho","TargetSlotId|Slot nhận",
+                "LocationDisplay|Vị trí ghi nhận lúc nhận / Location IFS","CreatedBy|Người tạo HU","CreatedAtUtc|Ngày tạo HU"
             });
             SetCaptions(_eventView, new[]
             {
