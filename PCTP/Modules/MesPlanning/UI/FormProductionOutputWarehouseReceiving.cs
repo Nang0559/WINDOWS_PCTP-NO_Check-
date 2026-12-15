@@ -209,6 +209,8 @@ namespace PCTP.Modules.MesPlanning.UI
                 column.Visible = true;
                 column.VisibleIndex = index++;
                 if (field == "RemainingQty") column.Caption = "SL còn phải nhập";
+                if (field == "Trạng thái HU") column.Caption = "Trạng thái tem";
+                if (field == "Vòng đời HU") column.Caption = "Trạng thái kho";
             }
             _cartonView.BestFitColumns();
         }
