@@ -26,6 +26,8 @@ IF OBJECT_ID(N'MES.FVN_InventoryBalance',N'U') IS NULL
  OR OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P') IS NULL
  THROW 59402,N'Thiếu đối tượng nền MES Ledger / Slot projection / Pallet receiving.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334') RETURN;
+IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt WHERE ReceiptStatus='PENDING')
+ THROW 59428,N'Có Receipt Pallet đang PENDING; cần đối soát/hoàn tất trước khi mở rộng SlotId.',1;
 GO
 
 /* 1. Extend canonical balance and movement records. SlotId=0 is the explicit legacy/unallocated bucket. */
@@ -153,19 +155,6 @@ BEGIN
    N'ON b.SiteCode=lm.SiteCode AND b.LocationNo=lm.LocationNo AND b.SlotId=s.SlotId');
  SET @SlotViewDef=STUFF(@SlotViewDef,CHARINDEX(N'CREATE VIEW',@SlotViewDef),LEN(N'CREATE VIEW'),N'ALTER VIEW');
  EXEC sys.sp_executesql @SlotViewDef;
-END;
-GO
-
-/* 6. Read model exposes the new physical Slot key; lot-level view remains an aggregate across Slots. */
-IF OBJECT_ID(N'MES.vw_FVN_InventoryLocationBalance',N'V') IS NOT NULL
-BEGIN
- DROP VIEW MES.vw_FVN_InventoryLocationBalance;
- EXEC(N'CREATE VIEW MES.vw_FVN_InventoryLocationBalance AS
- SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.SlotId,b.StockState,
-        b.OnHandQty,b.ReservedQty,b.OnHandQty-b.ReservedQty AS AvailableQty,
-        ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,ml.CreatedAtUtc AS LotCreatedAtUtc
- FROM MES.FVN_InventoryBalance b
- JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId;');
 END;
 GO
 
