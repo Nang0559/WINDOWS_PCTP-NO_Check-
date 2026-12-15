@@ -639,9 +639,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             decimal totalReceived = 0m;
             long lastReceiptId = 0;
             long lastTransactionId = 0;
-            string lastHuQr = null;
             string labelMessage = string.Empty;
             bool labelCompleted = true;
+            bool labelMissing = false;
             try
             {
                 string receiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMdd");
@@ -668,13 +668,15 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     totalReceived += result.ReceivedQty;
                     lastReceiptId = result.ComponentReceiptId;
                     lastTransactionId = result.InventoryTransactionId;
-                    lastHuQr = result.ReceivedHandlingUnitQr;
                     leftToReceive -= result.ReceivedQty;
 
+                    if (result.ReceivedQty <= 0m || result.ReceivedQty > boxQty)
+                        throw new InvalidOperationException("Số lượng receipt trả về không hợp lệ; đã dừng chia thùng để tránh ghi vượt.");
+
+                    _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
+                    _reprintLastHu.Enabled = !string.IsNullOrWhiteSpace(_lastReceivedHuQr);
                     if (result.ReceivedLabelPrintId.HasValue)
                     {
-                        _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
-                        _reprintLastHu.Enabled = true;
                         try
                         {
                             labelCompleted = PrintPendingReceiptLabel(result, lotNo + " — thùng " + boxSequence);
@@ -694,22 +696,26 @@ namespace PCTP.Modules.KhoLinhKien.UI
                             break;
                         }
                     }
-
-                    if (result.ReceivedQty <= 0m || result.ReceivedQty > boxQty)
-                        throw new InvalidOperationException("Số lượng receipt trả về không hợp lệ; đã dừng chia thùng để tránh ghi vượt.");
+                    else
+                    {
+                        labelMissing = true;
+                        labelMessage += " HU " + result.ReceivedHandlingUnitQr
+                            + " chưa có yêu cầu tem gốc; dùng nút In lại tem HU để phát hành tem.";
+                    }
                 }
 
                 if (labelCompleted)
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
-                    labelMessage = " Đã phát hành/in tem cho " + boxesCreated + " thùng HU.";
+                    if (!labelMissing)
+                        labelMessage = " Đã phát hành/in tem cho " + boxesCreated + " thùng HU.";
                 }
 
                 LoadLots(payload);
                 SetStatus(string.Format("✔ Đã nhận {0:N3} — lô {1}, {2} thùng HU. Phiếu nhận cuối #{3}, giao dịch kho cuối #{4}.{5}",
                     totalReceived, lotNo, boxesCreated, lastReceiptId, lastTransactionId, labelMessage),
-                    labelCompleted ? Kind.Success : Kind.Warning);
+                    labelCompleted && !labelMissing ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
             }
             catch (Exception ex)
