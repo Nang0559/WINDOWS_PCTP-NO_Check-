@@ -16,7 +16,7 @@ public sealed class ShellModuleMenuContractTests
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Fact]
-    public void Top_level_groups_follow_the_seven_standard_modules_in_order()
+    public void Top_level_groups_follow_the_standard_business_modules_in_order()
     {
         string menu = Read("Main_APP.Menu.source.cs");
         int build = menu.IndexOf("private void BuildStandardMenus()", StringComparison.Ordinal);
@@ -33,6 +33,7 @@ public sealed class ShellModuleMenuContractTests
             "mainAccordionGroup.Elements.Add(_menuThanhPham)",
             "mainAccordionGroup.Elements.Add(accordionControlElement22)",
             "mainAccordionGroup.Elements.Add(_menuKiemKe)",
+            "mainAccordionGroup.Elements.Add(_menuNhapKhoQc)",
             "mainAccordionGroup.Elements.Add(_menuIfsMap)",
             "mainAccordionGroup.Elements.Add(_menuQuanTri)"
         }.Select(x => block.IndexOf(x, StringComparison.Ordinal)).ToArray();
@@ -41,6 +42,21 @@ public sealed class ShellModuleMenuContractTests
 
         // the old "Cong Cu" root is dissolved: its items live in the module that uses them
         Assert.DoesNotContain("mainAccordionGroup.Elements.Add(accordionControlElement20)", menu, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Customer_orders_and_global_reports_are_nested_in_their_owning_modules()
+    {
+        string menu = Read("Main_APP.Menu.source.cs");
+        int delivery = menu.IndexOf("accordionControlElement22.Elements.Add(_menuDonHangKhachHang)", StringComparison.Ordinal);
+        int report = menu.IndexOf("_menuKiemKe.Elements.Add(accordionControlElement28)", StringComparison.Ordinal);
+        int receiving = menu.IndexOf("_menuNhapKhoQc.Elements.Add(NHAccordionControlElement)", StringComparison.Ordinal);
+        int defects = menu.IndexOf("_menuNhapKhoQc.Elements.Add(E_Trahang)", StringComparison.Ordinal);
+        Assert.True(delivery > 0 && report > 0 && receiving > 0 && defects > receiving);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(_menuDonHangKhachHang)", menu);
+        Assert.DoesNotContain("mainAccordionGroup.Elements.Add(accordionControlElement28)", menu);
+        Assert.Contains("Name = \"menuNhapKhoQc\"", menu);
+        Assert.Contains("mainAccordionGroup.Elements.Add(_menuNhapKhoQc)", menu);
     }
 
     [Theory]
