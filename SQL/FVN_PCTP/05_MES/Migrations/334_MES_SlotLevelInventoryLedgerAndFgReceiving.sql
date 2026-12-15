@@ -228,7 +228,13 @@ BEGIN
  SET @ClaimDef=REPLACE(@ClaimDef,N'@SourceSlotId=d.SourceSlotId,@TargetSlotId=v.DestinationSlotId',N'@SourceSlotId=d.SourceSlotId,@AssignedTargetSlotId=v.DestinationSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @TargetSlotId IS NULL',
    N'IF @LotNo IS NULL OR @SourceSlotId IS NULL OR @AssignedTargetSlotId IS NULL OR @TargetSlotId IS NULL');
- SET @ClaimDef=REPLACE(@ClaimDef,N'v.DestinationSlotId,',N'COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS DestinationSlotId,');
+ SET @ClaimDef=REPLACE(@ClaimDef,
+   N'SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,',
+   N'SELECT r.ReceiptId,r.ReceiptStatus,r.Qty,r.InventoryTransactionId,');
+ SET @ClaimDef=REPLACE(@ClaimDef,
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,',
+   N'v.VoucherNo,v.PartNo,v.CustomerNo,v.DestinationSlotId,COALESCE(r.DestinationSlotId,v.DestinationSlotId) AS TargetSlotId,');
+
  SET @ClaimDef=REPLACE(@ClaimDef,N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty',
    N'WHERE r.ReceiptId=@ExistingReceiptId AND r.Qty=@ReceiveQty AND COALESCE(r.DestinationSlotId,v.DestinationSlotId)=@TargetSlotId');
  SET @ClaimDef=REPLACE(@ClaimDef,N'INSERT MES.FVN_ProductionOutputReceipt
