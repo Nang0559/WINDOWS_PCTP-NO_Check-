@@ -134,6 +134,7 @@ namespace PCTP.Modules.MesPlanning.UI
             var split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
+                Size = new Size(800, 500),
                 Orientation = Orientation.Horizontal,
                 SplitterDistance = 205,
                 Panel1MinSize = 110,
