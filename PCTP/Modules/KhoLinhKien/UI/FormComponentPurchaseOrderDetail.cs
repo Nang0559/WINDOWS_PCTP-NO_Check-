@@ -196,7 +196,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             DataTable result=source.Clone();
             if(source==null || !source.Columns.Contains("ComponentLotId")) return result;
             foreach(DataRow row in source.Rows.Cast<DataRow>()
-                .GroupBy(r=>Convert.ToInt64(r["ComponentLotId"]),StringComparer.Ordinal)
+                .GroupBy(r=>Convert.ToInt64(r["ComponentLotId"]))
                 .Select(g=>g.First()))
                 result.ImportRow(row);
             return result;
