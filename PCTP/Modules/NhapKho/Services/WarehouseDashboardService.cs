@@ -80,5 +80,10 @@ namespace PCTP.Modules.NhapKho.Services
         {
             return _repo.GetGridLechDoiChieu();
         }
+
+        public int DemDaNhapHomNayTheoPhamViKho() => _repo.DemDaNhapHomNayTheoPhamViKho();
+        public DataTable GetGridDaNhapHomNayTheoPhamViKho() => _repo.GetGridDaNhapHomNayTheoPhamViKho();
+        public int DemLechDoiChieuTheoPhamViKho() => _repo.DemLechDoiChieuTheoPhamViKho();
+        public DataTable GetGridLechDoiChieuTheoPhamViKho() => _repo.GetGridLechDoiChieuTheoPhamViKho();
     }
 }
