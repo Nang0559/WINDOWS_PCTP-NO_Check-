@@ -18,7 +18,10 @@ namespace PCTP.QC.Tests
         public void Migration_AddsPerSiteStages_WithoutTouchingExistingHubs()
         {
             string sql = Read("099_IfsSalesPartMapHub.source.sql");
-            Assert.Contains("CREATE OR ALTER VIEW MES.vw_FVN_IfsSalesMapHub", sql);
+            Assert.Contains("IF OBJECT_ID(N'MES.vw_FVN_IfsSalesMapHub', N'V') IS NULL", sql);
+            Assert.Contains("CREATE VIEW MES.vw_FVN_IfsSalesMapHub", sql);
+            Assert.Contains("N'ALTER VIEW'", sql);
+            Assert.DoesNotContain("CREATE OR ALTER", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("N'SALES_PART'", sql);
             Assert.Contains("N'SALES_PART_CROSS_REF'", sql);
             Assert.Contains("GROUP BY s.SiteCode", sql);
