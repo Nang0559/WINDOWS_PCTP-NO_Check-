@@ -96,6 +96,40 @@ Required data model and posting behavior:
 
 This requires a database migration and coordinated changes to the receipt request, repository, posting procedure, MaterialLot/HU creation and PO read model. Do not enable the new supplier LOT field in the UI until that complete path is deployed; a UI-only field would create false traceability.
 
+
+### 2.1.1. Technical boundary required before implementation
+
+The current implementation has a structural conflict with the confirmed rule and must not be extended by merely adding `SupplierLotNo` to the existing receipt form:
+
+- `MES.FVN_ComponentLot` is currently generated at PO release and has one `MaterialLotId`. Its QR is also used as the source identity for the receipt/HU workflow.
+- `MES.FVN_ComponentReceiptLine` copies that same `MaterialLotId` from `FVN_ComponentLot`; the current stock posting therefore posts every receipt event for that component LOT against one MaterialLot.
+- The receipt-to-HU helper in migrations 303/323 also reads `MaterialLotId` from `FVN_ComponentLot` and uses it for the received HU content. Changing only the posting procedure would make the inventory transaction and physical box content disagree.
+- Migration 032 historically populated `FVN_MaterialLot.SupplierLotNo` with the generated internal `ComponentLot.LotNo`. Those values are not evidence of the supplier's printed LOT.
+
+Required redesign boundary:
+
+1. Treat the PO-release `ComponentLot` QR as a PO-line/receipt authorization reference, not as the identity of received inventory or a physical stock box.
+2. Every confirmed receipt line must carry the PO line, supplier, original supplier LOT, receipt event and a resolved canonical `MaterialLotId`. The MaterialLot identity must be resolved/created under a transaction-safe uniqueness rule for Site + PartNo + Supplier + normalized SupplierLotNo.
+3. Generate the internal MES LOT independently for that supplier-lot identity. Do not use the supplier LOT as the internal LOT, and do not overwrite legacy internal LOTs.
+4. Generate received physical boxes from the confirmed receipt line. Each box's HU content, QR/label request, receipt allocation and inventory transaction must all reference the same receipt-line MaterialLotId. The source PO authorization QR must not be repurposed as a mixed-lot physical HU.
+5. A receipt event may contain multiple boxes, but all boxes generated from that receipt line must carry its single PartNo + MaterialLotId. A later receipt event with a different supplier LOT creates/resolves a different MaterialLot and a different set of boxes.
+6. The procedure must validate supplier against the PO header, PartNo against the PO line, receipt quantity against the remaining PO-line quantity (with an explicit discrepancy/over-receipt policy), and idempotency before any stock/HU/label writes.
+7. Use serializable/key-range protection or an equivalent unique-key retry pattern when resolving MaterialLot so concurrent receipt events cannot create duplicate identities. A unique index must reflect the actual normalized identity tuple; do not assume a case-sensitive database collation.
+8. Preserve legacy receipt rows and existing HU/label/transaction lineage. Mark historical SupplierLotNo values sourced from internal LOTs as unverified; do not rewrite historical InventoryTransaction or HU content to pretend supplier data was captured.
+9. Update the PO read model to show receipt events and their supplier LOTs, rather than presenting one ComponentLot row as if it were the supplier's actual delivery LOT.
+10. Keep the entire operation atomic: receipt line, MaterialLot resolution, HU/box creation, label request and canonical InventoryTransaction must commit or roll back together. SQL Server 2016 syntax only; no `CREATE OR ALTER`.
+
+Acceptance tests before enabling the workflow:
+
+- One PO line, same supplier, two receipt events with different supplier LOTs => two different MaterialLotIds and separate HU/box identities.
+- One PO line, repeated receipt of the same supplier LOT => same MaterialLotId only when Site + PartNo + Supplier + normalized SupplierLotNo match.
+- Same supplier LOT text for another supplier, PartNo or Site => must not collide.
+- Two concurrent receipts for the same supplier LOT => one canonical MaterialLot identity, no duplicate stock posting.
+- Partial receipt and final receipt => correct remaining PO quantity, independent receipt lineage, correct box contents and label subject.
+- Retry with the same idempotency key => no duplicate receipt, HU, label or InventoryTransaction.
+- Legacy rows backfilled from internal LOT => explicitly unverified and unchanged.
+- Deliberately mismatched supplier/PartNo/Site or over-receipt => rejected before any side effect.
+
 ## 3. Lệnh sản xuất workbench
 
 Open from the existing production order list/execution flow. An order may have multiple shifts, output events and warehouse handovers.
