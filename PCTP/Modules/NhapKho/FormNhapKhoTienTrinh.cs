@@ -54,7 +54,7 @@ namespace PCTP.Modules.NhapKho
             _dashboardService = dashboardService
        ?? throw new ArgumentNullException(nameof(dashboardService));
 
-            string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+            string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
             var session = PCTP.Security.UserSession.Current;
             var warehouseScope = session.ResolveScopeValues("WAREHOUSE.RECEIPT", "WAREHOUSE", siteCode);
             bool hasSpecificWarehousePolicy = session.DataScopes.Any(s =>
@@ -325,7 +325,7 @@ namespace PCTP.Modules.NhapKho
         {
             if (_warehouseScopedMode)
             {
-                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
                 using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
                     _steps[0].Count = receiving.GetPendingVouchers().Rows.Count;
                 _steps[1].Count = _dashboardService.DemDaNhapHomNayTheoPhamViKho();
@@ -396,7 +396,7 @@ namespace PCTP.Modules.NhapKho
         {
             if (_activeStep == 1)
             {
-                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
                 using (var receiving = new PCTP.Modules.MesPlanning.ProductionOutputReceivingService(siteCode))
                     _grid.DataSource = receiving.GetPendingVouchers();
                 _btnAction.Text = "Làm mới (Chờ nhập)";
@@ -542,7 +542,7 @@ namespace PCTP.Modules.NhapKho
             try
             {
                 AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
-                string siteCode = PCTP.Modules.GiaoHangKhach.AppSettingsSiteContext.Default.SiteCode;
+                string siteCode = PCTP.Shared.Common.AppSettingsSiteContext.Default.SiteCode;
                 using (var form = new PCTP.Modules.MesPlanning.UI.FormProductionOutputWarehouseReceiving(siteCode))
                     form.ShowDialog(this);
 
