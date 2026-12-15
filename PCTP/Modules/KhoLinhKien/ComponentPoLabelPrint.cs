@@ -583,6 +583,7 @@ namespace PCTP.Modules.KhoLinhKien
             return new List<UiScreenAction>
             {
                 Step("In bộ tem HU gửi nhà cung cấp (16/A4)", 280, false),
+                Step("In lại tem HU (16/A4)", 190, true),
                 ReprintAfterReceiptStep()
             };
         }
