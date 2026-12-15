@@ -278,6 +278,105 @@ namespace PCTP.Modules.KhoLinhKien.UI
             return result;
         }
 
+        private void LoadSchedulesForSelectedLine()
+        {
+            if(_planView==null || _planView.FocusedRowHandle<0)
+            {
+                _scheduleGrid.DataSource=new DataTable();
+                return;
+            }
+            object id=_planView.GetFocusedRowCellValue("PurchaseOrderLineId");
+            if(id==null || id==DBNull.Value)
+            {
+                _scheduleGrid.DataSource=new DataTable();
+                return;
+            }
+            try
+            {
+                _scheduleGrid.DataSource=_scheduleRepository.ListForLine(Convert.ToInt64(id));
+                Format(_scheduleView,new[]{ "ScheduleNo|Đợt|55","PartNo|Mã hàng|130","ExpectedDeliveryDate|Ngày giao dự kiến|130","PlannedQty|SL kế hoạch|100","ActualQty|SL thực nhận|100","RemainingQty|SL còn phải giao|115","DeliveryStatus|Tình trạng|120","Remarks|Ghi chú|220" });
+            }
+            catch(Exception ex)
+            {
+                _scheduleGrid.DataSource=new DataTable();
+                _summary.Text="Chưa đọc được lịch giao. Kiểm tra migration 326: "+ex.Message;
+            }
+        }
+
+        private long SelectedPlanLineId()
+        {
+            int row=_planView.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một dòng PO ở bảng kế hoạch trước.");
+            return Convert.ToInt64(_planView.GetRowCellValue(row,"PurchaseOrderLineId"));
+        }
+
+        private static bool TryScheduleDate(string value,out DateTime date)
+        {
+            return DateTime.TryParseExact((value??string.Empty).Trim(),
+                new[]{"dd/MM/yyyy","d/M/yyyy","yyyy-MM-dd"},
+                CultureInfo.GetCultureInfo("vi-VN"),DateTimeStyles.None,out date);
+        }
+
+        private static bool TryScheduleQty(string value,out decimal qty)
+        {
+            return decimal.TryParse((value??string.Empty).Trim(),NumberStyles.Number,
+                       CultureInfo.GetCultureInfo("vi-VN"),out qty)
+                || decimal.TryParse((value??string.Empty).Trim(),NumberStyles.Number,
+                       CultureInfo.InvariantCulture,out qty);
+        }
+
+        private void EditFocusedDeliverySchedule()
+        {
+            int row=_scheduleView.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một đợt giao cần sửa.");
+            long scheduleId=Convert.ToInt64(_scheduleView.GetRowCellValue(row,"DeliveryScheduleId"));
+            long lineId=Convert.ToInt64(_scheduleView.GetRowCellValue(row,"PurchaseOrderLineId"));
+            EditDeliverySchedule(scheduleId,lineId,row);
+        }
+
+        private void EditDeliverySchedule(long? scheduleId=null,long? lineId=null,int scheduleRow=-1)
+        {
+            AuthorizationGuard.DemandActionAndScope(ComponentPoStatus.Function,
+                scheduleId.HasValue?"CONFIRM":"CREATE","SITE",_site,_site);
+            long targetLine=lineId ?? SelectedPlanLineId();
+            DateTime due=DateTime.Today;
+            decimal qty=0m;
+            string remarks=string.Empty;
+            if(scheduleRow>=0)
+            {
+                due=Convert.ToDateTime(_scheduleView.GetRowCellValue(scheduleRow,"ExpectedDeliveryDate")).Date;
+                qty=Convert.ToDecimal(_scheduleView.GetRowCellValue(scheduleRow,"PlannedQty"));
+                remarks=Convert.ToString(_scheduleView.GetRowCellValue(scheduleRow,"Remarks"));
+            }
+            else
+            {
+                object needBy=_planView.GetFocusedRowCellValue("NeedByDate");
+                if(needBy!=null && needBy!=DBNull.Value) due=Convert.ToDateTime(needBy).Date;
+            }
+            string dateText=XtraInputBox.Show("Ngày giao dự kiến (dd/MM/yyyy):","Kế hoạch giao PO "+_poNo,due.ToString("dd/MM/yyyy"));
+            if(string.IsNullOrWhiteSpace(dateText)) return;
+            if(!TryScheduleDate(dateText,out due)) throw new InvalidOperationException("Ngày giao không hợp lệ. Dùng dd/MM/yyyy.");
+            string qtyText=XtraInputBox.Show("Số lượng dự kiến của đợt giao:","Kế hoạch giao PO "+_poNo,
+                qty>0?qty.ToString("0.###",CultureInfo.InvariantCulture):string.Empty);
+            if(string.IsNullOrWhiteSpace(qtyText)) return;
+            if(!TryScheduleQty(qtyText,out qty) || qty<=0m) throw new InvalidOperationException("Số lượng đợt giao phải lớn hơn 0.");
+            remarks=XtraInputBox.Show("Ghi chú (không bắt buộc):","Kế hoạch giao PO "+_poNo,remarks) ?? string.Empty;
+            _scheduleRepository.Save(scheduleId,targetLine,due,qty,remarks,AuthorizationGuard.ActorCode);
+            Reload();
+        }
+
+        private void CancelFocusedDeliverySchedule()
+        {
+            AuthorizationGuard.DemandActionAndScope(ComponentPoStatus.Function,"CANCEL","SITE",_site,_site);
+            int row=_scheduleView.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một đợt giao cần hủy.");
+            long scheduleId=Convert.ToInt64(_scheduleView.GetRowCellValue(row,"DeliveryScheduleId"));
+            string reason=XtraInputBox.Show("Lý do hủy đợt giao (bắt buộc):","Hủy lịch giao PO "+_poNo,string.Empty);
+            if(string.IsNullOrWhiteSpace(reason)) return;
+            _scheduleRepository.Cancel(scheduleId,reason,AuthorizationGuard.ActorCode);
+            Reload();
+        }
+
         private static decimal Value(DataRow row,string column)
         {
             return row.Table.Columns.Contains(column) && !row.IsNull(column)
