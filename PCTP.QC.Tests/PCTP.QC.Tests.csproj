@@ -22,6 +22,7 @@
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Shared/Common/FifoPolicyRules.cs" Link="Sut/FifoPolicyRules.cs" />
     <Compile Include="../PCTP/Shared/Common/FifoPartScopeQuery.cs" Link="Sut/FifoPartScopeQuery.cs" />
+    <None Include="../PCTP/Modules/KhoLinhKien/Reports/ComponentSlipReports.cs" Link="ComponentSlipReports.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormItemFifoConfig.cs" Link="FormItemFifoConfig.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/Repositories/FifoPolicyRepository.cs" Link="FifoPolicyRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentFlowBadgeCounter.cs" Link="Sut/ComponentFlowBadgeCounter.cs" />

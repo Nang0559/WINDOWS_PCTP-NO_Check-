@@ -97,15 +97,15 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             DisplayName = "Danh sách phiếu yêu cầu linh kiện";
             DataSource = data;
 
-            var title = new ReportHeaderBand { HeightF = 62 };
-            title.Controls.Add(SlipReportKit.Label("DANH SÁCH PHIẾU YÊU CẦU LINH KIỆN", 0, 0, 1129, 34, 20, true, TextAlignment.MiddleCenter));
-            title.Controls.Add(SlipReportKit.Label(headerText, 0, 36, 1129, 22, 10, false, TextAlignment.MiddleCenter));
-            Bands.Add(title);
-
-            // Nhóm theo chuyền: mỗi chuyền 1 trang riêng kèm hàng tiêu đề cột lặp lại
-            var group = new GroupHeaderBand { HeightF = 62, RepeatEveryPage = true, PageBreak = PageBreak.BeforeBand };
+            // Nhóm theo chuyền: mỗi chuyền 1 trang riêng. Tiêu đề phiếu nằm TRONG band nhóm (lặp ở mỗi trang của chuyền).
+            // Không dùng ReportHeaderBand: PageBreak.BeforeBand của nhóm đầu tiên sẽ đẩy nhóm sang trang 2,
+            // để lại trang 1 chỉ có tiêu đề.
+            const float TitleBlock = 62;
+            var group = new GroupHeaderBand { HeightF = TitleBlock + 62, RepeatEveryPage = true, PageBreak = PageBreak.BeforeBand };
             group.GroupFields.Add(new GroupField("ProductionLineCode"));
-            var groupLabel = SlipReportKit.Label("", 0, 0, 1129, 24, 11, true);
+            group.Controls.Add(SlipReportKit.Label("DANH SÁCH PHIẾU YÊU CẦU LINH KIỆN", 0, 0, 1129, 34, 20, true, TextAlignment.MiddleCenter));
+            group.Controls.Add(SlipReportKit.Label(headerText, 0, 36, 1129, 22, 10, false, TextAlignment.MiddleCenter));
+            var groupLabel = SlipReportKit.Label("", 0, TitleBlock, 1129, 24, 11, true);
             groupLabel.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text",
                 "'Chuyền: ' + [ProductionLineCode] + '     Bộ phận: ' + [DepartmentCode]"));
             group.Controls.Add(groupLabel);
@@ -114,7 +114,7 @@ namespace PCTP.Modules.KhoLinhKien.Reports
             var headCells = new XRTableCell[heads.Length];
             for (int i = 0; i < heads.Length; i++)
                 headCells[i] = SlipReportKit.Cell(heads[i], W[i], true, TextAlignment.MiddleCenter, null, true, 9.5f);
-            group.Controls.Add(SlipReportKit.Table(0, 26, 34, headCells));
+            group.Controls.Add(SlipReportKit.Table(0, TitleBlock + 26, 34, headCells));
             Bands.Add(group);
 
             var detail = new DetailBand { HeightF = 70 };
