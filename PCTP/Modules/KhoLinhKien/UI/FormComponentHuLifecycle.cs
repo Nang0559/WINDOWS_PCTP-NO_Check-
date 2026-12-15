@@ -73,11 +73,12 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             var split = new SplitContainer
             {
-                Dock = DockStyle.Fill,
+                Size = new Size(1100, 650),
                 Orientation = Orientation.Horizontal,
-                SplitterDistance = 300,
                 Panel1MinSize = 180,
-                Panel2MinSize = 180
+                Panel2MinSize = 180,
+                SplitterDistance = 300,
+                Dock = DockStyle.Fill
             };
             split.Panel1.Controls.Add(_huGrid);
             split.Panel2.Controls.Add(_eventGrid);
@@ -85,7 +86,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _summary.Dock = DockStyle.Bottom;
             _summary.Height = 34;
             _summary.Padding = new Padding(8, 4, 4, 4);
-            _summary.Text = "Sổ HU là danh sách định danh hiện tại; bảng dưới là lịch sử append-only. Tách/ghép tạo HU con và không thay QR gốc gửi nhà cung cấp.";
+            _summary.Text = "Sổ HU là danh sách định danh hiện tại; sự kiện vòng đời là append-only, còn trạng thái yêu cầu in được theo dõi riêng. Tách/ghép tạo HU con và không thay QR gốc gửi nhà cung cấp.";
 
             Controls.Add(split);
             Controls.Add(_summary);
