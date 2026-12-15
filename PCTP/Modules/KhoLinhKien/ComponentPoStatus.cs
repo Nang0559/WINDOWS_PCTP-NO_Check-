@@ -143,10 +143,51 @@ WHERE l.PurchaseOrderId = @PurchaseOrderId
 ORDER BY l.[LineNo];";
 
         private const string EventSql = @"
-SELECT e.OccurredAtUtc, e.ActionName, e.FromStatus, e.ToStatus, e.ActorCode, e.Reason
-FROM MES.FVN_ComponentPoWorkflowEvent e
-WHERE e.PurchaseOrderId = @PurchaseOrderId
-ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
+SELECT e.OccurredAtUtc,e.ActionName,e.FromStatus,e.ToStatus,e.ActorCode,e.Reason
+FROM
+(
+    SELECT e.OccurredAtUtc,e.ActionName,e.FromStatus,e.ToStatus,e.ActorCode,e.Reason,
+           e.WorkflowEventId AS SortId
+    FROM MES.FVN_ComponentPoWorkflowEvent e
+    WHERE e.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT COALESCE(p.PrintedAtUtc,p.RequestedAtUtc),
+           CASE WHEN p.PrintPurpose='ORIGINAL' THEN N'IN TEM HU' ELSE N'IN LẠI TEM HU' END,
+           CAST(NULL AS int),CAST(NULL AS int),p.RequestedBy,
+           CONCAT(N'QR=',p.QrPayloadSnapshot,N'; trạng thái=',p.PrintStatus,
+                  CASE WHEN p.FailureReason IS NULL THEN N'' ELSE N'; lỗi=' + p.FailureReason END),
+           p.LabelPrintId
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    OUTER APPLY
+    (
+        SELECT TOP (1) cl.PurchaseOrderLineId
+        FROM MES.FVN_ComponentLot cl
+        WHERE cl.QrPayload=p.QrPayloadSnapshot
+           OR EXISTS
+              (SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+               WHERE a.ReceivedHandlingUnitId=p.HandlingUnitId AND a.ComponentLotId=cl.ComponentLotId)
+        ORDER BY CASE WHEN cl.QrPayload=p.QrPayloadSnapshot THEN 0 ELSE 1 END
+    ) lot
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=lot.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT rl.ReceivedAtUtc,N'NHẬN HÀNG',
+           CAST(NULL AS int),CAST(NULL AS int),r.ReceivedBy,
+           CONCAT(N'Phiếu=',r.ReceiptNo,N'; QR=',rl.QrPayload,N'; SL=',CONVERT(nvarchar(40),rl.ReceivedQty),
+                  N'; SlotId=',CONVERT(nvarchar(20),rl.TargetSlotId),
+                  N'; InventoryTransactionId=',COALESCE(CONVERT(nvarchar(30),rl.InventoryTransactionId),N'CHƯA GHI SỔ')),
+           rl.ComponentReceiptLineId
+    FROM MES.FVN_ComponentReceiptLine rl
+    JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+    JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+) e
+ORDER BY e.OccurredAtUtc DESC,e.SortId DESC;";
 
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
