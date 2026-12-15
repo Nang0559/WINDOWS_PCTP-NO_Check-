@@ -339,7 +339,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _deliverySchedules = new ComponentPoDeliveryScheduleRepository().ListForPurchaseOrder(_purchaseOrderId);
             if(!_deliverySchedules.Columns.Contains("ScheduleDisplay"))
                 throw new InvalidOperationException("Read model lịch giao thiếu ScheduleDisplay.");
-            _deliverySchedule.Properties.DataSource = _deliverySchedules;
+            var activeSchedules = new DataView(_deliverySchedules) { RowFilter = "Status = 'PLANNED'" };
+            _deliverySchedule.Properties.DataSource = activeSchedules;
             _deliverySchedule.Properties.DisplayMember = "ScheduleDisplay";
             _deliverySchedule.Properties.ValueMember = "DeliveryScheduleId";
             _deliverySchedule.EditValue = null;
