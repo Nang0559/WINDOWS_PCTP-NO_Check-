@@ -21,9 +21,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly DateTime _orderDate;
         private readonly int _status;
         private readonly XtraTabControl _tabs = new XtraTabControl();
-        private readonly GridControl _linesGrid = new GridControl(), _receiptGrid = new GridControl(),
+        private readonly GridControl _linesGrid = new GridControl(), _planGrid = new GridControl(), _receiptGrid = new GridControl(),
             _huGrid = new GridControl(), _historyGrid = new GridControl();
-        private readonly GridView _linesView, _receiptView, _huView, _historyView;
+        private readonly GridView _linesView, _planView, _receiptView, _huView, _historyView;
         private readonly LabelControl _summary = new LabelControl();
         private DataTable _lines, _lots, _events;
 
@@ -36,7 +36,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _id = purchaseOrderId; _site = site ?? ""; _poNo = poNo ?? "";
             _supplierCode = supplierCode ?? ""; _supplierName = supplierName ?? "";
             _orderDate = orderDate; _status = status; _createdBy = createdBy ?? "";
-            _linesView = new GridView(_linesGrid); _receiptView = new GridView(_receiptGrid);
+            _linesView = new GridView(_linesGrid); _planView = new GridView(_planGrid); _receiptView = new GridView(_receiptGrid);
             _huView = new GridView(_huGrid); _historyView = new GridView(_historyGrid);
             Text = "HỒ SƠ PO LINH KIỆN - " + _poNo;
             StartPosition = FormStartPosition.CenterParent;
@@ -63,7 +63,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             header.Controls.Add(info); root.Controls.Add(header,0,0);
 
             AddPage("1. Thông tin PO", _linesGrid);
-            AddPage("2. Kế hoạch nhận hàng", _linesGrid, false);
+            AddPage("2. Kế hoạch nhận hàng", _planGrid);
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
             AddPage("4. Chia thùng và tạo mã thùng", BuildActionPage(_huGrid, "XEM TEM / IN / IN LẠI TEM HU ĐÃ NHẬN", PrintSelectedHu));
             AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", PrintSelectedHu), false);
@@ -75,7 +75,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _summary.Text = "Dữ liệu được tải từ PO và lịch sử nhận hàng thực tế. Thao tác ghi nhận luôn được kiểm tra quyền ở dịch vụ.";
             root.Controls.Add(_summary,0,2);
             Controls.Add(root);
-            Configure(_linesGrid,_linesView); Configure(_receiptGrid,_receiptView);
+            Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_receiptGrid,_receiptView);
             Configure(_huGrid,_huView); Configure(_historyGrid,_historyView);
             _huView.OptionsView.ShowAutoFilterRow = true;
             _huView.DoubleClick += (s,e) => PrintSelectedHu();
@@ -108,7 +108,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private static void Configure(GridControl grid,GridView view)
         {
-            grid.MainView=view; grid.Dock=DockStyle.Fill; grid.ViewCollection.Add(view);
+            grid.MainView=view; grid.Dock=DockStyle.Fill;
             view.OptionsBehavior.Editable=false; view.OptionsView.ShowGroupPanel=false;
             view.OptionsView.ShowIndicator=true; view.OptionsSelection.EnableAppearanceFocusedCell=false;
             view.OptionsView.ColumnAutoWidth=false;
@@ -119,8 +119,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
-                _linesGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _historyGrid.DataSource=_events;
-                Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","NeedByDate|Ngày cần|100","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số LOT|80" });
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _historyGrid.DataSource=_events;
+                Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
+                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số lần/LOT nhận|120" });
                 Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
                 Format(_huView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130","LifecycleState|Vòng đời|130","PrintStatus|Trạng thái tem|110","PrintedAtUtc|In lúc (UTC)|140" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
