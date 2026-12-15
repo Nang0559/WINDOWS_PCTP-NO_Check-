@@ -143,6 +143,22 @@ public sealed class ComponentPoWorkbenchContractTests
     }
 
     [Fact]
+    public void ComponentHuReprintUsesVietnameseLookupCodesAndNeverFreeTextReason()
+    {
+        string printer = Read("ComponentTemLabelPrinter.source.cs");
+        Assert.Contains("new LookUpEdit", printer, StringComparison.Ordinal);
+        Assert.Contains("Giải thích tiếng Việt", printer, StringComparison.Ordinal);
+        Assert.Contains("Tem bị rách, hỏng hoặc bong tróc", printer, StringComparison.Ordinal);
+        Assert.Contains("Mã QR không thể quét hoặc đọc được", printer, StringComparison.Ordinal);
+        Assert.Contains("Đã bóc tem cũ khỏi thùng", printer, StringComparison.Ordinal);
+        Assert.Contains("SelectReprintReason(owner", printer, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mã lý do cho tem đã in: DAMAGED", printer, StringComparison.Ordinal);
+        string poLabels = Read("ComponentPoLabelPrint.source.cs");
+        Assert.Contains("ComponentTemLabelPrinter.SelectReprintReason", poLabels, StringComparison.Ordinal);
+        Assert.Contains("ComponentTemLabelPrinter.SelectPreviousLabelDisposition", poLabels, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReceivingScansOneSupplierIssuedHuPerCartonAndDoesNotSplitOneQrIntoMultipleBoxes()
     {
         string form = Read("FormKiemKeHangVeScan.source.cs");

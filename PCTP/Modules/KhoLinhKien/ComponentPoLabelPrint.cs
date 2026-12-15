@@ -15,6 +15,7 @@ using DevExpress.XtraPrinting.BarCode;
 using DevExpress.XtraReports.UI;
 using PCTP.Framework.UiLayout;
 using PCTP.Infrastructure.Security;
+using PCTP.Modules.MesPlanning.UI;
 using PCTP.Security;
 using PCTP.Shared.Labels;
 using PCTP.Shared.UiMd;
@@ -366,20 +367,10 @@ namespace PCTP.Modules.KhoLinhKien
                     new KeyValuePair<string, string>("IssuedQty", "Số lượng")
                 });
                 if (labels == null || labels.Rows.Count == 0) return null;
-                reasonCode = XtraInputBox.Show(
-                    "Mã lý do: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
-                    "Lý do in lại tem " + poNo, "DAMAGED");
+                reasonCode = ComponentTemLabelPrinter.SelectReprintReason(owner, "Lý do in lại tem " + poNo);
                 if (string.IsNullOrWhiteSpace(reasonCode)) return null;
-                reasonCode = reasonCode.Trim().ToUpperInvariant();
-                if (!new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }.Contains(reasonCode))
-                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
-                previousDisposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
-                    "Xử lý tem cũ " + poNo, "REMOVED");
+                previousDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner, "REMOVED");
                 if (string.IsNullOrWhiteSpace(previousDisposition)) return null;
-                previousDisposition = previousDisposition.Trim().ToUpperInvariant();
-                if (!new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }.Contains(previousDisposition))
-                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
             else
             {
