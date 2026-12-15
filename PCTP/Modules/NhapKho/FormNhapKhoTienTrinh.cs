@@ -440,7 +440,7 @@ namespace PCTP.Modules.NhapKho
                 SetScopedColumn("SL_LEDGER", "SL sổ cái", 3);
                 SetScopedColumn("SL_A0", "SL A0", 4);
                 SetScopedColumn("SL_SLOT", "SL Slot", 5);
-                SetScopedColumn("SL_CHO_GIAO", "SL chờ giao", 6);
+                SetScopedColumn("SL_DA_GIU", "SL đã giữ", 6);
                 SetScopedColumn("ChenhLech", "Chênh lệch", 7);
             }
             _gridView.BestFitColumns();
