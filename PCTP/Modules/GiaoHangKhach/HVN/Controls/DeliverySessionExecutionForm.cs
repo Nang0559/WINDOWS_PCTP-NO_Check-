@@ -59,7 +59,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         {
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _session = session ?? throw new ArgumentNullException(nameof(session));
-            Text = "MES Session Scan / FIFO / Confirm — " + session.DeliverySessionId.ToString("D");
+            Text = "Phiếu giao hàng MES — " + session.DeliverySessionId.ToString("D");
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(900, 560);
             Size = new Size(1150, 700);
@@ -87,7 +87,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _sessionSummary.Dock = DockStyle.Top;
             _sessionSummary.Height = 42;
             _sessionSummary.Padding = new Padding(10);
-            _sessionSummary.Text = string.Format("Phiếu {0:D} | Site {1} | Khách {2} | Ngày {3:dd/MM/yyyy} | Mode {4}",
+            _sessionSummary.Text = string.Format("Phiếu {0:D} | Site {1} | Khách {2} | Ngày {3:dd/MM/yyyy} | Hình thức {4}",
                 _session.DeliverySessionId, _session.SiteCode, _session.CustomerNo, _session.SessionDate, _session.DeliveryMode);
             itemTab.Controls.Add(_lines);
             itemTab.Controls.Add(_sessionSummary);
@@ -159,7 +159,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             confirmTab.Controls.Add(close);
 
             ConfigureReadOnlyGrid(_timeline);
-            _timelineSummary.Dock = DockStyle.Top;
+            _timelineSummary.Dock = DockStyle.Fill;
             _timelineSummary.Height = 58;
             _timelineSummary.Padding = new Padding(10);
             _timelineSummary.Text = "Lịch sử quét QR, phân bổ FIFO, ghi sổ xuất kho và trạng thái phiên.";
@@ -390,7 +390,6 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 string[,] columns =
                 {
                     { "EventAtUtc", "Thời điểm (UTC)", "145" },
-                    { "EventType", "Sự kiện", "125" },
                     { "EventDescription", "Nội dung", "240" },
                     { "ActorCode", "Người thao tác", "120" },
                     { "CustomerPartNo", "Mã hàng khách", "130" },
