@@ -344,8 +344,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _deliverySchedule.Properties.DisplayMember = "ScheduleDisplay";
             _deliverySchedule.Properties.ValueMember = "DeliveryScheduleId";
             _deliverySchedule.EditValue = null;
-            _deliverySchedule.Enabled = _canReceive && _deliverySchedules.Rows.Count > 0;
-            if(_deliverySchedules.Rows.Count==0)
+            _deliverySchedule.Enabled = _canReceive && activeSchedules.Count > 0;
+            if(activeSchedules.Count==0)
                 _deliverySchedule.ToolTip = "PO chưa có lịch giao nhiều đợt. Receipt sẽ được ghi nhận ngoài lịch.";
             else
                 _deliverySchedule.ToolTip = "Chọn đúng đợt giao cho dòng PO của QR đang quét. Không chọn lịch khác mã hàng.";
