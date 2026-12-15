@@ -165,9 +165,12 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _timelineSummary.Text = "Lịch sử quét QR, phân bổ FIFO, ghi sổ xuất kho và trạng thái phiên.";
             var refreshTimeline = new Button { Text = "Làm mới lịch sử", Dock = DockStyle.Right, Width = 130 };
             refreshTimeline.Click += (s0, e0) => LoadTimeline();
+            var closeTimeline = new Button { Text = "Đóng", Dock = DockStyle.Right, Width = 80 };
+            closeTimeline.Click += (s0, e0) => Close();
             var timelineHeader = new Panel { Dock = DockStyle.Top, Height = 58 };
             timelineHeader.Controls.Add(_timelineSummary);
             timelineHeader.Controls.Add(refreshTimeline);
+            timelineHeader.Controls.Add(closeTimeline);
             _timelineTab.Controls.Add(_timeline);
             _timelineTab.Controls.Add(timelineHeader);
 
