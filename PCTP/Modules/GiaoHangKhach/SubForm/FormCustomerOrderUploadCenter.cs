@@ -13,6 +13,7 @@ using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
 using PCTP.Shared.Models;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -42,7 +43,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             _mode = mode;
             string site = AppSettingsSiteContext.Default.SiteCode;
             AuthorizationGuard.DemandScope(ViewFunction, "SITE", site, site);
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = mode == CustomerOrderCenterMode.Manage
                 ? "Đơn hàng khách hàng — Quản lý đơn đã upload"
                 : "Đơn hàng khách hàng — Upload";

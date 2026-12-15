@@ -9,6 +9,7 @@ using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -21,9 +22,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly IComponentRequestService _service;
         private readonly string _site;
         private readonly GridControl _requests = new GridControl();
-        private readonly GridView _requestView = new GridView();
+        private readonly GridView _requestView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _lines = new GridControl();
-        private readonly GridView _lineView = new GridView();
+        private readonly GridView _lineView = FvnGridLocalizer.Attach(new GridView());
         private readonly ComboBoxEdit _status = new ComboBoxEdit();
         private readonly SimpleButton _refresh = new SimpleButton();
         private readonly SimpleButton _cancel = new SimpleButton();

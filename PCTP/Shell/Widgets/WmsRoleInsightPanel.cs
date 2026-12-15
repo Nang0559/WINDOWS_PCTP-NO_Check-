@@ -21,6 +21,7 @@ using System.Linq;
 using System.Windows.Forms;
 using Series = DevExpress.XtraCharts.Series;
 using ViewType = DevExpress.XtraCharts.ViewType;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Shell.Widgets
 {
@@ -948,7 +949,7 @@ namespace PCTP.Shell.Widgets
                 form.StartPosition = FormStartPosition.CenterParent;
                 form.Size = new Size(1000, 620);
                 GridControl grid = new GridControl { Dock = DockStyle.Fill, DataSource = detail };
-                GridView view = new GridView(grid);
+                GridView view = FvnGridLocalizer.Attach(new GridView(grid));
                 grid.MainView = view;
                 grid.ViewCollection.Add(view);
                 view.OptionsBehavior.Editable = false;

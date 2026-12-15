@@ -22,6 +22,7 @@ using System.Drawing;
 using System.Media;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -59,7 +60,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly CheckEdit _onlyPending = new CheckEdit();
         private readonly TextEdit _txtSupplier = new TextEdit();
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly PanelControl _bannerPanel = new PanelControl();
         private readonly LabelControl _banner = new LabelControl();
         private readonly LabelControl _summary = new LabelControl();

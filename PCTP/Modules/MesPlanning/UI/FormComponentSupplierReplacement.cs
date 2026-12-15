@@ -7,6 +7,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Modules.MesPlanning;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -24,13 +25,13 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _reason = new TextEdit();
         private readonly LabelControl _status = new LabelControl();
         private readonly GridControl _candidatesGrid = new GridControl();
-        private readonly GridView _candidates = new GridView();
+        private readonly GridView _candidates = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _debtGrid = new GridControl();
-        private readonly GridView _debt = new GridView();
+        private readonly GridView _debt = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _receiptsGrid = new GridControl();
-        private readonly GridView _receipts = new GridView();
+        private readonly GridView _receipts = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _allocationsGrid = new GridControl();
-        private readonly GridView _allocations = new GridView();
+        private readonly GridView _allocations = FvnGridLocalizer.Attach(new GridView());
         private long _batchId;
 
         public FormComponentSupplierReplacement(string siteCode)

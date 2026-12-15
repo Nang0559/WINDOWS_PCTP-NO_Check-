@@ -11,6 +11,7 @@ using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -42,7 +43,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AuthorizationGuard.Demand(SlotMesLocationRepository.FunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Vùng ↔ Kho ↔ Rack - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1180, 680);

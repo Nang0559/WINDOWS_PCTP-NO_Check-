@@ -6,6 +6,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Shared.Labels
 {
@@ -18,7 +19,7 @@ namespace PCTP.Shared.Labels
         private readonly TextEdit _qr = new TextEdit();
         private readonly SimpleButton _search = new SimpleButton { Text = "Tra cứu" };
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _status = new LabelControl();
         private readonly string _siteCode = AppSettingsSiteContext.Default.SiteCode;
 

@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -19,7 +20,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly IComponentRequestService _service;
         private readonly DataTable _rows;
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly DateEdit _neededAt = new DateEdit();
         private readonly MemoEdit _note = new MemoEdit();
         private readonly LabelControl _hint = new LabelControl();

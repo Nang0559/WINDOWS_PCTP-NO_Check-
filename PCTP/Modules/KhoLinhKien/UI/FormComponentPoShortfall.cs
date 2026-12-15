@@ -7,6 +7,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -41,8 +42,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (purchaseOrderId <= 0) throw new ArgumentException("Yêu cầu mua hàng không hợp lệ.", "purchaseOrderId");
             _purchaseOrderId = purchaseOrderId;
             _poNo = poNo ?? purchaseOrderId.ToString(CultureInfo.InvariantCulture);
-            _linesView = new GridView(_linesGrid);
-            _lotsView = new GridView(_lotsGrid);
+            _linesView = FvnGridLocalizer.Attach(new GridView(_linesGrid));
+            _lotsView = FvnGridLocalizer.Attach(new GridView(_lotsGrid));
             Text = "Xử lý thiếu hàng - PO " + _poNo;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 700);

@@ -6,6 +6,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -69,7 +70,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private static GridControl Grid(DataTable data)
         {
             var grid = new GridControl { Dock = DockStyle.Fill };
-            var view = new GridView(grid);
+            var view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             grid.DataSource = data;
             view.OptionsBehavior.Editable = false;

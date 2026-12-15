@@ -17,7 +17,7 @@ namespace PCTP.Shared.MesControls
         {
             Dock = DockStyle.Fill;
             Grid = new GridControl { Dock = DockStyle.Fill };
-            View = new GridView(Grid);
+            View = FvnGridLocalizer.Attach(new GridView(Grid));
             Grid.MainView = View;
             Grid.ViewCollection.Add(View);
             View.OptionsBehavior.Editable = false;

@@ -19,6 +19,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using PCTP.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.BaoCao.UI
 {
@@ -32,9 +33,9 @@ namespace PCTP.Modules.BaoCao.UI
         private readonly TextBox _txtCustomerLabel = new TextBox();
         private readonly LookUpEdit _txtCustomer = new LookUpEdit();
         private readonly GridControl _deliveryGrid = new GridControl();
-        private readonly GridView _deliveryView = new GridView();
+        private readonly GridView _deliveryView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _qrGrid = new GridControl();
-        private readonly GridView _qrView = new GridView();
+        private readonly GridView _qrView = FvnGridLocalizer.Attach(new GridView());
         private List<DeliveryTraceRow> _deliveryRows = new List<DeliveryTraceRow>();
         private List<DeliveryTraceRow> _qrRows = new List<DeliveryTraceRow>();
         private bool _bindingQrGrid;

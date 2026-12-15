@@ -6,6 +6,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -22,7 +23,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly DateEdit _to = new DateEdit();
         private readonly CheckEdit _active = new CheckEdit { Checked = true, Text = "Đang dùng" };
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _gridView = new GridView();
+        private readonly GridView _gridView = FvnGridLocalizer.Attach(new GridView());
         private long? _ruleId;
 
         public FormProductionOutputDestinationRule(string siteCode)

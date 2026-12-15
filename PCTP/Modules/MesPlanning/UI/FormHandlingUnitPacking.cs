@@ -18,6 +18,7 @@ using PCTP.Infrastructure.Security;
 using PCTP.Shared.Labels;
 using PCTP.Security;
 using DevExpress.Utils;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -46,7 +47,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _site = siteCode.Trim().ToUpperInvariant();
             _connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(_connectionString)) throw new InvalidOperationException("Missing FVN_PCTP connection string.");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Đóng gói LOT / phát hành QR thùng - " + _site;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

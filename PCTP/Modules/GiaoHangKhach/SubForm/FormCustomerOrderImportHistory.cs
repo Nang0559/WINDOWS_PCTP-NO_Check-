@@ -9,6 +9,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.ClassSQL;
 using PCTP.Infrastructure.Security;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -33,7 +34,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         {
             string site = AppSettingsSiteContext.Default.SiteCode;
             AuthorizationGuard.DemandScope(Function, "SITE", site, site);
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Đơn hàng khách hàng — Lịch sử upload / kết quả kiểm tra";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 640);

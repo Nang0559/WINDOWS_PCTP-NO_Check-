@@ -33,7 +33,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             AuthorizationGuard.Demand("REPORT.COMPONENT_TRACEABILITY", "VIEW");
             _service = service ?? throw new ArgumentNullException(nameof(service));
-            _view = new GridView(_results);
+            _view = FvnGridLocalizer.Attach(new GridView(_results));
             Text = "Truy xuất linh kiện / LOT sản xuất";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

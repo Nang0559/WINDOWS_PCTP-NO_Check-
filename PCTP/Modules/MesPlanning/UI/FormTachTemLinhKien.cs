@@ -11,6 +11,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -110,7 +111,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var gridGroup = Group("DANH SÁCH THÙNG — CHỌN SỐ PHẦN (2/3), SỬA \"SL PHẦN 1\" (VÀ \"SL PHẦN 2\" KHI TÁCH 3); PHẦN CUỐI TỰ NHẬN PHẦN CÒN LẠI");
             _grid = new GridControl { Dock = DockStyle.Fill, DataSource = _rows };
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _view;
             _view.OptionsBehavior.AutoPopulateColumns = false;
             _view.OptionsView.ShowGroupPanel = false;

@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.CustomerOrderPart
 {
@@ -30,9 +31,9 @@ namespace PCTP.Modules.CustomerOrderPart
         public FormCustomerOrderPartQueue()
         {
             _svc.DemandView(CustomerOrderPartService.QueueFn, _site);
-            _viewQueue = new GridView(_gridQueue);
-            _viewRecon = new GridView(_gridRecon);
-            _viewOutbox = new GridView(_gridOutbox);
+            _viewQueue = FvnGridLocalizer.Attach(new GridView(_gridQueue));
+            _viewRecon = FvnGridLocalizer.Attach(new GridView(_gridRecon));
+            _viewOutbox = FvnGridLocalizer.Attach(new GridView(_gridOutbox));
             Text = "Yêu cầu xuất PART theo đơn khách (CORQ)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1300, 700);

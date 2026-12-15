@@ -10,6 +10,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Shell.UI
 {
@@ -87,7 +88,7 @@ namespace PCTP.Shell.UI
         private static GridView CreateView(GridControl grid)
         {
             grid.Dock = DockStyle.Fill;
-            var view = new GridView(grid);
+            var view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             view.OptionsBehavior.Editable = false;
             view.OptionsView.ShowGroupPanel = false;

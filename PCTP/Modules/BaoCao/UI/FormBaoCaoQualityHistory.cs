@@ -17,6 +17,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.BaoCao.UI
 {
@@ -50,8 +51,8 @@ namespace PCTP.Modules.BaoCao.UI
         {
             _query = query ?? throw new ArgumentNullException(nameof(query));
             _waitForm = new WaitFormService(this);
-            _masterView = new GridView(_masterGrid);
-            _detailView = new GridView(_detailGrid);
+            _masterView = FvnGridLocalizer.Attach(new GridView(_masterGrid));
+            _detailView = FvnGridLocalizer.Attach(new GridView(_detailGrid));
             Text = "Báo cáo - Lịch sử kiểm tra chất lượng";
             ClientSize = new Size(1280, 780);
             MinimumSize = new Size(1050, 650);

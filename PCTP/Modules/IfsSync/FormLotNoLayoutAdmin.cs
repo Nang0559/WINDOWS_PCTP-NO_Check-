@@ -9,6 +9,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Common;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -46,7 +47,7 @@ namespace PCTP.Modules.IfsSync
             WindowState = FormWindowState.Maximized;
             MinimumSize = new Size(1050, 680);
 
-            _layoutView = new GridView(_layoutGrid);
+            _layoutView = FvnGridLocalizer.Attach(new GridView(_layoutGrid));
             _layoutGrid.MainView = _layoutView;
             _layoutGrid.ViewCollection.Add(_layoutView);
             _layoutView.OptionsBehavior.Editable = false;
@@ -54,7 +55,7 @@ namespace PCTP.Modules.IfsSync
             _layoutView.OptionsView.ColumnAutoWidth = false;
             _layoutView.FocusedRowChanged += (s, e) => LoadFocusedLayout();
 
-            _segmentView = new GridView(_segmentGrid);
+            _segmentView = FvnGridLocalizer.Attach(new GridView(_segmentGrid));
             _segmentGrid.MainView = _segmentView;
             _segmentGrid.ViewCollection.Add(_segmentView);
             _segmentView.OptionsView.NewItemRowPosition = NewItemRowPosition.Bottom;
@@ -303,7 +304,7 @@ namespace PCTP.Modules.IfsSync
                 })
                 {
                     var grid = new GridControl { Dock = DockStyle.Fill, DataSource = result.Tables.Count > 1 ? result.Tables[1] : null };
-                    var view = new GridView(grid);
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
                     grid.MainView = view; grid.ViewCollection.Add(view);
                     view.OptionsBehavior.Editable = false; view.OptionsView.ShowGroupPanel = false;
                     form.Controls.Add(grid);
@@ -327,7 +328,7 @@ namespace PCTP.Modules.IfsSync
                 })
                 {
                     var grid = new GridControl { Dock = DockStyle.Fill, DataSource = result };
-                    var view = new GridView(grid);
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
                     grid.MainView = view; grid.ViewCollection.Add(view);
                     view.OptionsBehavior.Editable = false;
                     view.OptionsView.ShowAutoFilterRow = true;

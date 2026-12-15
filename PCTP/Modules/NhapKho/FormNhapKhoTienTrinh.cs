@@ -15,6 +15,7 @@ using System;
 using System.Drawing;
 
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.NhapKho
 {
@@ -162,7 +163,7 @@ namespace PCTP.Modules.NhapKho
 
             // ── Row 2: Grid ──────────────────────────────────────────────
             _grid = new GridControl { Name = "receive_worklistGrid", Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _gridView.OptionsBehavior.Editable = false;
             _gridView.OptionsView.ShowGroupPanel = false;

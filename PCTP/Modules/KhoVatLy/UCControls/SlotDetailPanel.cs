@@ -9,6 +9,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy.UCControls
 {
@@ -90,14 +91,14 @@ namespace PCTP.Modules.KhoVatLy.UCControls
             _memoCanhBao.Properties.BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.Simple;
 
             _gridStockTp = new GridControl { Dock = DockStyle.Fill };
-            _gvStockTp = new GridView(_gridStockTp);
+            _gvStockTp = FvnGridLocalizer.Attach(new GridView(_gridStockTp));
             _gridStockTp.MainView = _gvStockTp;
             _gvStockTp.OptionsView.ShowGroupPanel = false;
             _gvStockTp.OptionsBehavior.Editable = false;
             _gvStockTp.OptionsView.ColumnAutoWidth = true;
 
             _gridSlotLot = new GridControl { Dock = DockStyle.Fill };
-            _gvSlotLot = new GridView(_gridSlotLot);
+            _gvSlotLot = FvnGridLocalizer.Attach(new GridView(_gridSlotLot));
             _gridSlotLot.MainView = _gvSlotLot;
             _gvSlotLot.OptionsView.ShowGroupPanel = false;
             _gvSlotLot.OptionsBehavior.Editable = false;

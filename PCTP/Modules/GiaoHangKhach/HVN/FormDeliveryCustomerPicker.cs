@@ -8,6 +8,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Common;
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.HVN
 {
@@ -31,7 +32,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN
             _site = string.IsNullOrWhiteSpace(siteCode)
                 ? AppSettingsSiteContext.Default.SiteCode
                 : siteCode.Trim().ToUpperInvariant();
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Chọn khách hàng giao hàng — " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(760, 520);

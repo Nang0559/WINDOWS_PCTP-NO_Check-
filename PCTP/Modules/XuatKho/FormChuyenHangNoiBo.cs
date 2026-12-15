@@ -17,6 +17,7 @@ using PCTP.Common;
 using PCTP.Modules.KhoVatLy.Repositories;
 using PCTP.Shared.Common;
 using PCTP.Modules.GiaoHangKhach;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.XuatKho
 {
@@ -62,7 +63,7 @@ namespace PCTP.Modules.XuatKho
             _stockRepository = new StockExportRepository(sql, uow);
             _transferRepository = new InternalTransferRepository(sql, uow);
 
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             BuildUi();
         }
 

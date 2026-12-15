@@ -13,6 +13,7 @@ using PCTP.Infrastructure.Security;
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Security;
 using System.Globalization;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -84,7 +85,7 @@ namespace PCTP.Modules.IfsSync
             _customerName = customerName ?? string.Empty;
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
             AuthorizationGuard.DemandScope(IfsMapCenterRepository.HubFunctionCode, "SITE", _site, _site);
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Delivery Profile — " + _site + " / " + _customerNo + " " + _customerName;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1180, 620);

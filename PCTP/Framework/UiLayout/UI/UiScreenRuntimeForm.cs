@@ -7,6 +7,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Framework.UiLayout
 {
@@ -53,7 +54,7 @@ namespace PCTP.Framework.UiLayout
             _siteCode = siteCode.Trim();
             _designerFactory = designerFactory ?? new Func<UiLayoutDesignerService>(UiLayoutModule.CreateDesigner);
             _actions = (actions ?? Enumerable.Empty<UiScreenAction>()).Where(a => a != null).ToList();
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Màn hình " + screenCode;
             StartPosition = FormStartPosition.CenterParent;
             Size = new System.Drawing.Size(1280, 760);
@@ -174,7 +175,7 @@ namespace PCTP.Framework.UiLayout
                 {
                     var page = new XtraTabPage { Text = child.TabCaption, Tag = child };
                     var grid = new GridControl { Dock = DockStyle.Fill };
-                    var view = new GridView(grid);
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
                     grid.MainView = view;
                     grid.ViewCollection.Add(view);
                     view.OptionsBehavior.ReadOnly = true;

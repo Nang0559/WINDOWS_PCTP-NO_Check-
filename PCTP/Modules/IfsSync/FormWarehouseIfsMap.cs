@@ -10,6 +10,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.Models;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -41,7 +42,7 @@ namespace PCTP.Modules.IfsSync
             AuthorizationGuard.Demand(IfsMapCenterRepository.WarehouseMapFunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Map Kho PCTP ↔ Kho IFS + Location IFS - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1280, 620);

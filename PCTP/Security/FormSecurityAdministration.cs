@@ -9,6 +9,7 @@ using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
 using ComboBox = DevExpress.XtraEditors.ComboBox;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Security
 {
@@ -44,7 +45,7 @@ namespace PCTP.Security
         private static GridControl Grid()
         {
             var grid = new GridControl { Dock = DockStyle.Fill };
-            var view = new GridView(grid);
+            var view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             grid.ViewCollection.Add(view);
             view.OptionsBehavior.Editable = false;

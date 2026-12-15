@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.XuLyHangLoi
 {
@@ -181,7 +182,7 @@ namespace PCTP.Modules.XuLyHangLoi
             root.Controls.Add(_pnlLoc, 0, 2);
 
             _grid = new GridControl { Name = "rework_worklistGrid", Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _gridView.OptionsBehavior.Editable = false;
             _gridView.OptionsView.ShowGroupPanel = false;
@@ -1352,7 +1353,7 @@ namespace PCTP.Modules.XuLyHangLoi
             _lblInfo = new LabelControl { Dock = DockStyle.Top, Height = 50, AutoSizeMode = LabelAutoSizeMode.None, Padding = new Padding(10, 8, 0, 0) };
 
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);
             _view.OptionsView.ShowGroupPanel = false;

@@ -18,6 +18,7 @@ using PCTP.Modules.MesPlanning;
 using PCTP.Modules.MesPlanning.UI;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -46,8 +47,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _id = purchaseOrderId; _site = site ?? ""; _poNo = poNo ?? "";
             _supplierCode = supplierCode ?? ""; _supplierName = supplierName ?? "";
             _orderDate = orderDate; _status = status; _createdBy = createdBy ?? "";
-            _linesView = new GridView(_linesGrid); _planView = new GridView(_planGrid); _scheduleView = new GridView(_scheduleGrid); _receiptView = new GridView(_receiptGrid);
-            _huView = new GridView(_huGrid); _packView = new GridView(_packGrid); _splitView = new GridView(_splitGrid); _stockView = new GridView(_stockGrid); _historyView = new GridView(_historyGrid);
+            _linesView = FvnGridLocalizer.Attach(new GridView(_linesGrid)); _planView = FvnGridLocalizer.Attach(new GridView(_planGrid)); _scheduleView = FvnGridLocalizer.Attach(new GridView(_scheduleGrid)); _receiptView = FvnGridLocalizer.Attach(new GridView(_receiptGrid));
+            _huView = FvnGridLocalizer.Attach(new GridView(_huGrid)); _packView = FvnGridLocalizer.Attach(new GridView(_packGrid)); _splitView = FvnGridLocalizer.Attach(new GridView(_splitGrid)); _stockView = FvnGridLocalizer.Attach(new GridView(_stockGrid)); _historyView = FvnGridLocalizer.Attach(new GridView(_historyGrid));
             Text = "HỒ SƠ PO LINH KIỆN - " + _poNo;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1280, 820); MinimumSize = new Size(1000, 650);

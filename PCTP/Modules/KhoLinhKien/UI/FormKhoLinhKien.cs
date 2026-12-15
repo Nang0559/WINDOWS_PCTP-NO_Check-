@@ -21,6 +21,7 @@ using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Security;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.UiMd;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -60,13 +61,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
         // Tab 0 - PO
         private readonly ComboBoxEdit _poFilter = new ComboBoxEdit();
         private readonly GridControl _poGrid = new GridControl();
-        private readonly GridView _poView = new GridView();
+        private readonly GridView _poView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _poLinesGrid = new GridControl();
-        private readonly GridView _poLinesView = new GridView();
+        private readonly GridView _poLinesView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _poEventsGrid = new GridControl();
-        private readonly GridView _poEventsView = new GridView();
+        private readonly GridView _poEventsView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _poLotsGrid = new GridControl();
-        private readonly GridView _poLotsView = new GridView();
+        private readonly GridView _poLotsView = FvnGridLocalizer.Attach(new GridView());
         private readonly SimpleButton _btnReceiveSelected = new SimpleButton();
         private readonly SimpleButton _btnOpenPoDetail = new SimpleButton();
         private readonly SimpleButton _btnUpload = new SimpleButton();
@@ -85,7 +86,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly TextEdit _slotText = new TextEdit();
         private readonly CheckEdit _includeZero = new CheckEdit();
         private readonly GridControl _stockGrid = new GridControl();
-        private readonly GridView _stockView = new GridView();
+        private readonly GridView _stockView = FvnGridLocalizer.Attach(new GridView());
         private readonly SimpleButton _btnToTransfer = new SimpleButton();
         private readonly SimpleButton _btnToTrace = new SimpleButton();
         private readonly SimpleButton _btnShowTems = new SimpleButton();
@@ -98,7 +99,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly TextEdit _xferNo = new TextEdit();
         private readonly SimpleButton _btnTransfer = new SimpleButton();
         private readonly GridControl _xferGrid = new GridControl();
-        private readonly GridView _xferView = new GridView();
+        private readonly GridView _xferView = FvnGridLocalizer.Attach(new GridView());
         private DataRow _xferRow;
         private string _xferKey = Guid.NewGuid().ToString("N");
         private string _xferFingerprint = string.Empty;
@@ -108,7 +109,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly PCTP.Shared.MesControls.FvnSiteLookupEdit _traceSite = new PCTP.Shared.MesControls.FvnSiteLookupEdit();
         private readonly ComboBoxEdit _traceDirection = new ComboBoxEdit();
         private readonly GridControl _traceGrid = new GridControl();
-        private readonly GridView _traceView = new GridView();
+        private readonly GridView _traceView = FvnGridLocalizer.Attach(new GridView());
 
         private XtraTabPage _tabPo, _tabReceipt, _tabStock, _tabTransfer, _tabIssue, _tabTrace, _tabFlow;
 
@@ -1364,7 +1365,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 })
                 {
                     var grid = new GridControl();
-                    var view = new GridView();
+                    var view = FvnGridLocalizer.Attach(new GridView());
                     ConfigureView(grid, view);
                     grid.DataSource = tems;
                     HideAll(view);

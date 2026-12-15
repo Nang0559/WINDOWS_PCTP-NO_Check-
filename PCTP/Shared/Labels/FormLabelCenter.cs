@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Shared.Labels
 {
@@ -27,7 +28,7 @@ namespace PCTP.Shared.Labels
         }
 
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _status = new LabelControl();
         private readonly SimpleButton _design = new SimpleButton { Text = "Thiết kế layout" };
         private readonly SimpleButton _preview = new SimpleButton { Text = "Xem trước / In thử" };

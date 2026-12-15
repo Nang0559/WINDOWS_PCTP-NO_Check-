@@ -14,6 +14,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -135,7 +136,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var temGroup = Group("DANH SÁCH TEM GHÉP — TÍCH \"LƯU && IN\" Ở CÁC TEM CẦN LẬP");
             _temGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _temTable };
-            _temView = new GridView(_temGrid);
+            _temView = FvnGridLocalizer.Attach(new GridView(_temGrid));
             Configure(_temGrid, _temView);
             _temView.OptionsView.ColumnAutoWidth = true;
             var check = new RepositoryItemCheckEdit();
@@ -178,7 +179,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var lineGroup = Group("CÁC LOT CỦA TEM ĐANG CHỌN — SỬA \"SL LẤY\" (KHÔNG VƯỢT SL CÒN TẠI PART CỦA THÙNG)");
             _lineGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _lineData };
-            _lineView = new GridView(_lineGrid);
+            _lineView = FvnGridLocalizer.Attach(new GridView(_lineGrid));
             Configure(_lineGrid, _lineView);
             var spin = new RepositoryItemSpinEdit { MinValue = 0, MaxValue = 100000000, Increment = 1 };
             _lineGrid.RepositoryItems.Add(spin);

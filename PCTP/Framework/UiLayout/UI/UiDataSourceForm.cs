@@ -5,6 +5,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Framework.UiLayout
 {
@@ -33,7 +34,7 @@ namespace PCTP.Framework.UiLayout
         {
             if (service == null) throw new ArgumentNullException("service");
             _service = service;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Khai báo cơ sở dữ liệu";
             StartPosition = FormStartPosition.CenterParent;
             Size = new System.Drawing.Size(1000, 640);

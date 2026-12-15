@@ -91,7 +91,7 @@ namespace PCTP.Modules.IfsSync
             foreach (Page p in new[] { _sales, _cross })
             {
                 p.Grid = new GridControl { Dock = DockStyle.Fill };
-                p.View = new GridView(p.Grid);
+                p.View = FvnGridLocalizer.Attach(new GridView(p.Grid));
                 FvnConsoleScreen.StyleGrid(p.Grid, p.View);
                 p.View.DoubleClick += (s, e) => EditFocused();
                 p.View.RowStyle += OnRowStyle;

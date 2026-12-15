@@ -6,6 +6,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -30,8 +31,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (data == null || data.Tables.Count != 3)
                 throw new ArgumentException("Thiếu dữ liệu sổ HU, timeline và ánh xạ lineage nhiều-nhiều.", nameof(data));
             _poNo = poNo ?? string.Empty;
-            _huView = new GridView(_huGrid);
-            _eventView = new GridView(_eventGrid);
+            _huView = FvnGridLocalizer.Attach(new GridView(_huGrid));
+            _eventView = FvnGridLocalizer.Attach(new GridView(_eventGrid));
 
             Text = "VÒNG ĐỜI TỪNG TEM HU - PO " + _poNo;
             StartPosition = FormStartPosition.CenterParent;

@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Linq;
 
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy.UCControls
 {
@@ -66,7 +67,7 @@ namespace PCTP.Modules.KhoVatLy.UCControls
 
             // ── Row 1: Grid ───────────────────────────────────────
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _gridView.OptionsView.ShowGroupPanel = true;
             _gridView.OptionsBehavior.Editable = false; // ← read-only, không cho sửa

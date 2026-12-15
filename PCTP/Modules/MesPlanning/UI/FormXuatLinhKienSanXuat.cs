@@ -113,8 +113,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _requests = requests ?? throw new ArgumentNullException(nameof(requests));
             _info = info ?? throw new ArgumentNullException(nameof(info));
-            _view = new GridView(_grid);
-            _rejectView = new GridView(_rejectGrid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
+            _rejectView = FvnGridLocalizer.Attach(new GridView(_rejectGrid));
             Text = "Xuất linh kiện sản xuất - " + _info.RequestNo;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

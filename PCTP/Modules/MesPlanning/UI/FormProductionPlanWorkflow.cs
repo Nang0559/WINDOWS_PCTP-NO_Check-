@@ -40,7 +40,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AuthorizationGuard.Demand("MES.PLAN_UPLOAD", "VIEW");
             _plans = plans ?? throw new ArgumentNullException(nameof(plans));
             _workflow = workflow ?? throw new ArgumentNullException(nameof(workflow));
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "MES - Quản lý kế hoạch và Workflow";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

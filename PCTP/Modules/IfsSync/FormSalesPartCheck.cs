@@ -8,6 +8,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PCTP.Infrastructure.Security;
 using PCTP.Shared.Helpers;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -65,7 +66,7 @@ namespace PCTP.Modules.IfsSync
         {
             var page = new Page { Title = title, StatusColumn = statusColumn, OkValue = okValue, Load = load };
             page.Grid = new GridControl { Dock = DockStyle.Fill };
-            page.View = new GridView(page.Grid);
+            page.View = FvnGridLocalizer.Attach(new GridView(page.Grid));
             page.Grid.MainView = page.View;
             page.Grid.ViewCollection.Add(page.View);
             page.View.OptionsBehavior.Editable = false;
