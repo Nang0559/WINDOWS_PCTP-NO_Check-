@@ -61,13 +61,14 @@ public sealed class ShellMenuContractTests
     public void Pack_spec_screen_has_its_own_menu_item_gated_by_the_component_po_function()
     {
         string menu = Read("Main_APP.Menu.internal-transfer.source.cs");
-        int group = menu.IndexOf("Name = \"menuLinhKien\"", StringComparison.Ordinal);
-        int end = menu.IndexOf("_menuSanXuat = new", group, StringComparison.Ordinal);
+        int group = menu.IndexOf("Name = \"menuIfsMap\"", StringComparison.Ordinal);
+        int end = menu.IndexOf("_menuQuanTri = new", group, StringComparison.Ordinal);
         string block = menu.Substring(group, end - group);
-        int po = block.IndexOf("\"menuPhieuDatHangLinhKienUi\"", StringComparison.Ordinal);
+        int customer = block.IndexOf("\"menuCustomerDeliveryProfiles\"", StringComparison.Ordinal);
         int spec = block.IndexOf("\"menuQuyCachDongGoi\"", StringComparison.Ordinal);
-        int receipt = block.IndexOf("\"menuNhanLinhKien\"", StringComparison.Ordinal);
-        Assert.True(po >= 0 && spec > po && receipt > spec, "Quy cách đóng gói nằm giữa Đặt hàng và Kiểm kê hàng về.");
+        int salesPart = block.IndexOf("\"menuSalesPartManagement\"", StringComparison.Ordinal);
+        Assert.True(customer >= 0 && spec > customer && salesPart > spec,
+            "Quy cách đóng gói thuộc nhóm master, sau cấu hình khách hàng và trước quản lý Sales Part.");
 
         Assert.Matches("\\[\"menuQuyCachDongGoi\"\\]\\s*=\\s*PCTP\\.Framework\\.UiLayout\\.UiLayoutModule\\.ComponentPoFunctionCode", menu);
 
