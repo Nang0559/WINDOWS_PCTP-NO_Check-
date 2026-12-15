@@ -23,9 +23,6 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 52 };
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, Height = 48 };
         private readonly SimpleButton _receive = new SimpleButton { Text = "NHẬN TOÀN BỘ PALLET VÀ CÁC HU", Width = 250, Height = 38 };
-        private readonly CheckBox _useA0 = new CheckBox { Text = "Nhập vào A0 (mặc định)", Checked = true, AutoSize = true };
-        private readonly ComboBox _rackSlot = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 430, Enabled = false };
-        private int? _a0SlotId;
         private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _cartonView = FvnGridLocalizer.Attach(new GridView());
         private string _attemptKey;
@@ -70,14 +67,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 Dock = DockStyle.Fill,
                 Padding = new Padding(16),
                 ColumnCount = 2,
-                RowCount = 5
+                RowCount = 4
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             root.Controls.Add(new LabelControl
@@ -93,9 +89,6 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 _attemptKey = null;
                 _cartons.DataSource = null;
-                _rackSlot.DataSource = null;
-                _a0SlotId = null;
-                _useA0.Checked = true;
                 _progress.Text = "Quét tem Pallet để xem danh sách HU thuộc Pallet.";
             };
             _palletQr.KeyDown += (s, e) =>
@@ -129,29 +122,6 @@ namespace PCTP.Modules.MesPlanning.UI
             root.Controls.Add(toolbar, 0, 2);
             root.SetColumnSpan(toolbar, 2);
 
-            var destinationPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Padding = new Padding(0, 8, 0, 0)
-            };
-            destinationPanel.Controls.Add(_useA0);
-            destinationPanel.Controls.Add(new Label { Text = "Hoặc chọn Rack-Slot:", AutoSize = true, Padding = new Padding(8, 4, 0, 0) });
-            destinationPanel.Controls.Add(_rackSlot);
-            _useA0.CheckedChanged += (s, e) =>
-            {
-                _rackSlot.Enabled = !_useA0.Checked && _rackSlot.Items.Count > 0;
-                _attemptKey = null;
-                if (!_useA0.Checked && _rackSlot.SelectedIndex < 0 && _rackSlot.Items.Count > 0)
-                    _rackSlot.SelectedIndex = 0;
-                if (!_useA0.Checked && _rackSlot.Items.Count == 0)
-                    _status.Text = "Kho này chưa có Rack-Slot FG đang hoạt động và được map Location.";
-            };
-            _rackSlot.SelectedIndexChanged += (s, e) => _attemptKey = null;
-            root.Controls.Add(destinationPanel, 0, 3);
-            root.SetColumnSpan(destinationPanel, 2);
-
             var listPanel = new Panel { Dock = DockStyle.Fill };
             _progress.Text = "Danh sách HU sẽ được tự động nhận theo Pallet.";
             _progress.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
@@ -163,7 +133,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _cartons.Dock = DockStyle.Fill;
             listPanel.Controls.Add(_cartons);
             listPanel.Controls.Add(_progress);
-            root.Controls.Add(listPanel, 0, 4);
+            root.Controls.Add(listPanel, 0, 3);
             root.SetColumnSpan(listPanel, 2);
 
             _status.Appearance.TextOptions.WordWrap = DevExpress.Utils.WordWrap.Wrap;
@@ -184,29 +154,6 @@ namespace PCTP.Modules.MesPlanning.UI
             try
             {
                 DataTable cartons = _service.GetPalletCartonsForReceiving(_palletQr.Text.Trim());
-                DataTable slots = _service.GetPalletReceivingSlots(_palletQr.Text.Trim());
-                DataRow a0 = null;
-                DataTable rackSlots = slots.Clone();
-                foreach (DataRow slot in slots.Rows)
-                {
-                    if (Convert.ToBoolean(slot["IsA0"]))
-                    {
-                        if (a0 != null)
-                            throw new InvalidOperationException("Kho FG đang có nhiều hơn một Slot A0; cần kiểm tra cấu hình.");
-                        a0 = slot;
-                    }
-                    else
-                        rackSlots.ImportRow(slot);
-                }
-                if (a0 == null)
-                    throw new InvalidOperationException("Kho nhận chưa có A0 riêng hoặc A0 chưa được map Location FG hoạt động. Vui lòng kiểm tra cấu hình kho.");
-                _a0SlotId = Convert.ToInt32(a0["SlotId"]);
-                _rackSlot.DataSource = rackSlots;
-                _rackSlot.DisplayMember = "SlotDisplay";
-                _rackSlot.ValueMember = "SlotId";
-                if (rackSlots.Rows.Count > 0) _rackSlot.SelectedIndex = 0;
-                _useA0.Checked = true;
-                _rackSlot.Enabled = false;
                 _cartons.DataSource = cartons;
                 _cartonView.PopulateColumns();
                 ConfigureCartonColumns();
@@ -232,9 +179,8 @@ namespace PCTP.Modules.MesPlanning.UI
                     + " | Chờ nhập: " + waiting + " | Số lượng còn lại: " + remainingQty.ToString("N0") + " PCS.";
                 _status.Text = waiting == 0
                     ? "Pallet này đã được nhập đủ. Không phát sinh bút toán nhập kho mới."
-                    : "Đã kiểm tra tem Pallet tại kho " + Convert.ToString(slots.Rows[0]["WarehouseName"])
-                      + ". Vị trí mặc định: A0 riêng của kho. Có thể bỏ chọn A0 để nhập vào Rack-Slot khác.";
-                _receive.Enabled = waiting > 0 && _canConfirm;
+                    : "Đã kiểm tra tem Pallet. Nhấn NHẬN TOÀN BỘ PALLET VÀ CÁC HU để nhập tất cả HU còn thiếu trong một giao dịch.";
+                _receive.Enabled = waiting > 0;
                 _attemptKey = null;
             }
             catch (Exception ex)
@@ -281,35 +227,13 @@ namespace PCTP.Modules.MesPlanning.UI
                 LoadPallet();
             if (_cartons.DataSource == null) return;
 
-            int targetSlotId;
-            if (_useA0.Checked)
-            {
-                if (!_a0SlotId.HasValue)
-                {
-                    XtraMessageBox.Show(this, "Kho nhận chưa có A0 hợp lệ.", "Thiếu vị trí A0",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                targetSlotId = _a0SlotId.Value;
-            }
-            else
-            {
-                if (_rackSlot.SelectedValue == null)
-                {
-                    XtraMessageBox.Show(this, "Vui lòng chọn Rack-Slot đang hoạt động.", "Thiếu Rack-Slot",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                targetSlotId = Convert.ToInt32(_rackSlot.SelectedValue);
-            }
-
             if (string.IsNullOrWhiteSpace(_attemptKey))
                 _attemptKey = Guid.NewGuid().ToString("N");
 
             _receive.Enabled = false;
             try
             {
-                DataTable result = _service.ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey);
+                DataTable result = _service.ReceivePallet(_palletQr.Text.Trim(), Actor, _attemptKey);
                 if (result.Rows.Count == 0)
                     throw new InvalidOperationException("Không nhận được kết quả xác nhận nhận kho cho Pallet.");
 
