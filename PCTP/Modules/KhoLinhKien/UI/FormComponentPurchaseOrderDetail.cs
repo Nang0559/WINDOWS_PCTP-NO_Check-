@@ -238,18 +238,20 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private static DataTable BuildHuRows(DataTable source)
         {
             DataTable result=source==null?new DataTable():source.Clone();
-            if(source==null) return result;
+            if(source==null || !source.Columns.Contains("PlannedHuQr")) return result;
             var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach(DataRow row in source.Rows)
+            var groups=source.Rows.Cast<DataRow>()
+                .GroupBy(r=>r.IsNull("PlannedHuQr")?string.Empty:Convert.ToString(r["PlannedHuQr"]));
+            foreach(var group in groups)
             {
-                string planned=row.Table.Columns.Contains("PlannedHuQr") && !row.IsNull("PlannedHuQr")
-                    ? Convert.ToString(row["PlannedHuQr"]) : string.Empty;
-                if(planned.Length>0 && seen.Add(planned)) result.ImportRow(row);
+                DataRow latest=group.OrderByDescending(r=>r.IsNull("ReceivedAtUtc")?DateTime.MinValue:Convert.ToDateTime(r["ReceivedAtUtc"])).First();
+                string planned=group.Key;
+                if(planned.Length>0 && seen.Add(planned)) result.ImportRow(latest);
 
-                string received=row.Table.Columns.Contains("ReceivedHuQr") && !row.IsNull("ReceivedHuQr")
-                    ? Convert.ToString(row["ReceivedHuQr"]) : string.Empty;
-                if(received.Length>0 && seen.Add(received))
+                foreach(DataRow row in group)
                 {
+                    string received=row.IsNull("ReceivedHuQr")?string.Empty:Convert.ToString(row["ReceivedHuQr"]);
+                    if(received.Length==0 || !seen.Add(received)) continue;
                     DataRow actual=result.NewRow();
                     actual.ItemArray=(object[])row.ItemArray.Clone();
                     actual["PlannedHuQr"]=received;
@@ -353,9 +355,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             int row=view.FocusedRowHandle;
             if(row<0) throw new InvalidOperationException("Chọn một HU trong danh sách trước.");
-            string qr=Convert.ToString(view.GetRowCellValue(row,"ReceivedHuQr"));
+            string qr=Convert.ToString(view.GetRowCellValue(row,"PlannedHuQr"));
             if(string.IsNullOrWhiteSpace(qr))
-                qr=Convert.ToString(view.GetRowCellValue(row,"PlannedHuQr"));
+                qr=Convert.ToString(view.GetRowCellValue(row,"ReceivedHuQr"));
             if(string.IsNullOrWhiteSpace(qr))
                 throw new InvalidOperationException("Dòng đang chọn chưa có QR HU đã cấp hoặc QR HU nhận thực tế.");
             using(var form=new FormComponentHuLabelReprint(new[]{_site},qr.Trim())) form.ShowDialog(this);
