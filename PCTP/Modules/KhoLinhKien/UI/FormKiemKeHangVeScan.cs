@@ -115,7 +115,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Load += (s, e) =>
             {
                 LoadSlots();
-                try { LoadDeliverySchedules(); } catch(Exception scheduleEx) { SetStatus("Không tải được lịch giao PO: "+scheduleEx.Message,Kind.Warning); }
+                try { LoadDeliverySchedules(); }
+                catch(Exception scheduleEx)
+                {
+                    _canReceive = false;
+                    _txtQr.Enabled = false; _slot.Enabled = false; _qty.Enabled = false; _deliverySchedule.Enabled = false;
+                    SetStatus("Thiếu migration 326 hoặc không đọc được lịch giao PO. Đã khóa xác nhận nhận hàng để tránh ghi receipt không đối chiếu được lịch: "+scheduleEx.Message,Kind.Warning);
+                }
                 try { LoadLots(null); }
                 catch (Exception ex) { SetStatus("Không tải được danh sách tem: " + ex.Message, Kind.Error); }
                 _txtQr.Focus();
