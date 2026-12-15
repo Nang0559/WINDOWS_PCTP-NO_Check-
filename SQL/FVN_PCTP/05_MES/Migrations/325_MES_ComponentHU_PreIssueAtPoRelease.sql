@@ -161,6 +161,13 @@ BEGIN
     IF NOT EXISTS
     (
         SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent
+        WHERE HandlingUnitId=@HuId
+          AND EventType='HU_CREATED'
+          AND ToState='AWAITING_RECEIPT'
+    )
+    AND NOT EXISTS
+    (
+        SELECT 1 FROM MES.FVN_HandlingUnitLifecycleEvent
         WHERE IdempotencyKey=N'M325-COMP-HU-'+CONVERT(nvarchar(30),@ComponentLotId)
     )
     BEGIN
