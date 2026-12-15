@@ -232,7 +232,8 @@ BEGIN
            lastPrint.PrintPurpose AS LastPrintPurpose,lastPrint.PrintStatus AS LastPrintStatus,
            lastPrint.ReprintReason,lastPrint.PreviousLabelDisposition,
            lastPrint.RequestedAtUtc AS LastPrintRequestedAtUtc,
-           lastReceipt.ReceiptNo,lastReceipt.ReceivedAtUtc,
+           lastReceipt.ReceiptNo,lastReceipt.ReceivedAtUtc,lastReceipt.SplitMode,
+           lastReceipt.ReceivedQty,lastReceipt.RemainingAfterQty,
            lastReceipt.InventoryTransactionId,lastReceipt.TargetSlotId,
            lastReceipt.LocationDisplay,
            h.CreatedBy,h.CreatedAtUtc
@@ -269,16 +270,19 @@ BEGIN
     ) lastPrint
     OUTER APPLY
     (
-        SELECT TOP(1) r.ReceiptNo,rl.ReceivedAtUtc,rl.InventoryTransactionId,rl.TargetSlotId,
+        SELECT TOP(1) r.ReceiptNo,rl.ReceivedAtUtc,a.SplitMode,a.ReceivedQty,a.RemainingAfterQty,
+               rl.InventoryTransactionId,rl.TargetSlotId,
                COALESCE(CONCAT(w.Name,N' / ',rk.RackName,N' / Slot ',sl.SlotNumber,N' / ',sm.LocationNo),N'CHƯA MAP VỊ TRÍ') AS LocationDisplay
-        FROM MES.FVN_ComponentReceiptLine rl
+        FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+        JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentReceiptLineId=a.ComponentReceiptLineId
         JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
         LEFT JOIN dbo.FVN_Slot sl ON sl.SiteCode=r.SiteCode AND sl.SlotId=rl.TargetSlotId
         LEFT JOIN dbo.FVN_Rack rk ON rk.SiteCode=sl.SiteCode AND rk.RackId=sl.RackId
         LEFT JOIN dbo.FVN_Warehouse w ON w.SiteCode=rk.SiteCode AND w.WarehouseId=rk.WarehouseId
         LEFT JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=sl.SiteCode AND sm.SlotId=sl.SlotId
              AND sm.IsPrimary=1 AND sm.IsActive=1
-        WHERE rl.ReceivedHandlingUnitId=h.HandlingUnitId
+        WHERE a.SourceHandlingUnitId=h.HandlingUnitId
+           OR a.ReceivedHandlingUnitId=h.HandlingUnitId
         ORDER BY rl.ReceivedAtUtc DESC,rl.ComponentReceiptLineId DESC
     ) lastReceipt
     ORDER BY CASE WHEN r.RootQr IS NULL THEN 1 ELSE 0 END,h.HandlingUnitId;
