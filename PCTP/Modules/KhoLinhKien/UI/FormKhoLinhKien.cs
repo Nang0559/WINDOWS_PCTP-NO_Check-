@@ -1121,7 +1121,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     Cfg(_poLotsView, "InternalLotNo", "Mã LOT nội bộ", 180, null, 0);
                     Cfg(_poLotsView, "ReceiptQr", "QR nhận hàng nội bộ", 240, null, 1);
                     Cfg(_poLotsView, "IssuedQty", "SL theo PO", 90, "#,##0.###", 2);
-                    Cfg(_poLotsView, "ReceivedQty", "SL đã nhận", 90, "#,##0.###", 3);
+                    Cfg(_poLotsView, "PackQty", "SL / thùng theo quy cách", 110, "#,##0.###", 3);
+                    Cfg(_poLotsView, "ReceivedQty", "SL đã nhận", 90, "#,##0.###", 4);
                     Cfg(_poLotsView, "LotStatus", "Trạng thái LOT", 110, null, 4);
                     Cfg(_poLotsView, "ReceiptNo", "Phiếu nhận", 150, null, 5);
                     Cfg(_poLotsView, "ReceiptQty", "SL lần nhận", 90, "#,##0.###", 6);
