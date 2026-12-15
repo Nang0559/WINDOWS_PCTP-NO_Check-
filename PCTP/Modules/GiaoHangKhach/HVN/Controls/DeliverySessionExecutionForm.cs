@@ -59,7 +59,17 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _lines.DataSource = readModel;
             ApplyGridLayout();
 
-            var top = new Panel { Dock = DockStyle.Top, Height = 156, Padding = new Padding(8) };
+            var tabs = new TabControl { Dock = DockStyle.Fill };
+            var itemTab = new TabPage("Mã hàng cần giao");
+            var scanTab = new TabPage("Quét mã thùng / phân bổ FIFO");
+            var allocationTab = new TabPage("Danh sách thùng đã chọn");
+            var preflightTab = new TabPage("Kiểm tra trước khi giao");
+            var confirmTab = new TabPage("Xác nhận giao hàng");
+
+            _lines.Dock = DockStyle.Fill;
+            itemTab.Controls.Add(_lines);
+
+            var top = new Panel { Dock = DockStyle.Top, Height = 112, Padding = new Padding(8) };
             top.Controls.Add(new Label { Text = "Quét tem:", Left = 8, Top = 12, Width = 85 });
             _scan.Left = 95; _scan.Top = 8; _scan.Width = 520; _scan.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
             top.Controls.Add(_scan);
@@ -69,7 +79,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             top.Controls.Add(new Label { Text = "Tem khách:", Left = 8, Top = 72, Width = 85 });
             _customer.Left = 95; _customer.Top = 68; _customer.Width = 520; _customer.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
             top.Controls.Add(_customer);
-            top.Controls.Add(new Label { Text = "Scan Qty:", Left = 630, Top = 12, Width = 70 });
+            top.Controls.Add(new Label { Text = "SL quét:", Left = 630, Top = 12, Width = 70 });
             _qty.Left = 700; _qty.Top = 8; _qty.Width = 100;
             top.Controls.Add(_qty);
             top.Controls.Add(new Label { Text = "(trống = theo tem)", Left = 810, Top = 12, Width = 160 });
@@ -77,21 +87,63 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             scan.Click += (s0, e0) => TryPair(); top.Controls.Add(scan);
             var clearPending = new Button { Text = "Xóa tem chờ", Left = 630, Top = 68, Width = 190, Height = 28 };
             clearPending.Click += (s0, e0) => { ClearPending(); _status.Text = "Đã xóa tem đang chờ."; _scan.Focus(); }; top.Controls.Add(clearPending);
-            // Bộ nút giữ như màn hình cũ: Preflight / Confirm Post / Hủy phiên / Đóng.
-            var preflight = new Button { Text = "Preflight", Left = 95, Top = 116, Width = 120, Height = 28 };
-            preflight.Click += PreflightClick; top.Controls.Add(preflight);
-            var confirm = new Button { Text = "Confirm && Post", Left = 225, Top = 116, Width = 150, Height = 28 };
-            confirm.Click += ConfirmClick; top.Controls.Add(confirm);
-            var cancelSession = new Button { Text = "Hủy phiên", Left = 385, Top = 116, Width = 110, Height = 28 };
-            cancelSession.Click += CancelSessionClick; top.Controls.Add(cancelSession);
-            var close = new Button { Text = "Đóng", Left = 505, Top = 116, Width = 100, Height = 28, DialogResult = DialogResult.Cancel };
-            top.Controls.Add(close);
+            var chooseLine = new Button { Text = "Chọn dòng giao", Left = 830, Top = 36, Width = 150, Height = 28 };
+            chooseLine.Click += (s0, e0) => tabs.SelectedTab = itemTab;
+            top.Controls.Add(chooseLine);
+            scanTab.Controls.Add(top);
+            scanTab.Controls.Add(new Label
+            {
+                Text = "Chọn dòng hàng ở tab “Mã hàng cần giao”, sau đó quét tem FCC và tem khách bằng cùng một ô; thứ tự quét không quan trọng.",
+                Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(10)
+            });
+
+            ConfigureReadOnlyGrid(_scans);
+            ConfigureReadOnlyGrid(_lots);
+            var allocationSplit = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 260 };
+            var scansPanel = new Panel { Dock = DockStyle.Fill };
+            scansPanel.Controls.Add(_scans);
+            scansPanel.Controls.Add(new Label { Text = "Các cặp tem đã phân bổ", Dock = DockStyle.Top, Height = 26, Padding = new Padding(6) });
+            var lotsPanel = new Panel { Dock = DockStyle.Fill };
+            lotsPanel.Controls.Add(_lots);
+            lotsPanel.Controls.Add(new Label { Text = "Tổng hợp LOT được chọn", Dock = DockStyle.Top, Height = 26, Padding = new Padding(6) });
+            allocationSplit.Panel1.Controls.Add(scansPanel);
+            allocationSplit.Panel2.Controls.Add(lotsPanel);
+            allocationTab.Controls.Add(allocationSplit);
+
+            _preflightSummary.Dock = DockStyle.Top;
+            _preflightSummary.Height = 42;
+            _preflightSummary.Padding = new Padding(10);
+            _preflightSummary.Text = "Chưa chạy kiểm tra. Bấm “Kiểm tra lại” để đối soát mã hàng, số lượng, QR, LOT và FIFO.";
+            var preflight = new Button { Text = "Kiểm tra lại", Dock = DockStyle.Top, Height = 34 };
+            preflight.Click += PreflightClick;
+            ConfigureReadOnlyGrid(_issues);
+            preflightTab.Controls.Add(_issues);
+            preflightTab.Controls.Add(preflight);
+            preflightTab.Controls.Add(_preflightSummary);
+
+            _confirmSummary.Dock = DockStyle.Top;
+            _confirmSummary.Height = 80;
+            _confirmSummary.Padding = new Padding(12);
+            _confirmSummary.Text = "Chỉ xác nhận sau khi Preflight đạt. Khi xác nhận, hệ thống post ISSUE vào InventoryTransaction và khóa chỉnh sửa phiên.";
+            var confirm = new Button { Text = "XÁC NHẬN XUẤT KHO / GIAO HÀNG", Width = 250, Height = 42, Left = 12, Top = 95 };
+            confirm.Click += ConfirmClick;
+            var cancelSession = new Button { Text = "Hủy phiên và giải phóng giữ chỗ", Width = 250, Height = 36, Left = 275, Top = 98 };
+            cancelSession.Click += CancelSessionClick;
+            var close = new Button { Text = "Đóng", Width = 100, Height = 36, Left = 540, Top = 98, DialogResult = DialogResult.Cancel };
+            confirmTab.Controls.Add(_confirmSummary);
+            confirmTab.Controls.Add(confirm);
+            confirmTab.Controls.Add(cancelSession);
+            confirmTab.Controls.Add(close);
+
+            tabs.TabPages.AddRange(new[] { itemTab, scanTab, allocationTab, preflightTab, confirmTab });
             _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8);
-            _status.Text = "Chọn dòng đơn rồi quét tem FCC và tem khách bằng cùng một ô (thứ tự nào cũng được).";
-            Controls.Add(_lines); Controls.Add(top); Controls.Add(_status);
+            _status.Text = "Chọn mã hàng cần giao, quét tem FCC + tem khách, kiểm tra trước khi giao rồi mới xác nhận.";
+            Controls.Add(tabs);
+            Controls.Add(_status);
             CancelButton = close;
             _scan.KeyDown += (s0, e0) => { if (e0.KeyCode == Keys.Enter) { e0.SuppressKeyPress = true; ScanInput(); } };
-            Shown += (s0, e0) => _scan.Focus();
+            Shown += (s0, e0) => { ReloadAllocations(); _scan.Focus(); };
+
         }
 
         /// <summary>Chỉ hiện các cột nghiệp vụ, đặt tiêu đề tiếng Việt, ẩn payload JSON thô và các Id kỹ thuật.</summary>
@@ -196,9 +248,16 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 if (ds != null && ds.Tables.Count > 1)
                     foreach (DataRow row in ds.Tables[1].Rows) issues += Convert.ToString(row["Message"]) + Environment.NewLine;
                 _status.Text = summary;
-                MessageBox.Show(this, summary + Environment.NewLine + issues, "MES Preflight", MessageBoxButtons.OK,
-                    ds != null && ds.Tables.Count > 0 && ds.Tables[0].Rows.Count > 0
-                        && Convert.ToBoolean(ds.Tables[0].Rows[0]["CanConfirm"]) ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                _preflightSummary.Text = summary + Environment.NewLine + issues;
+                _issues.DataSource = ds != null && ds.Tables.Count > 1 ? ds.Tables[1] : null;
+                if (_issues.Columns.Contains("Message")) _issues.Columns["Message"].Width = 620;
+                bool canConfirm = ds != null && ds.Tables.Count > 0 && ds.Tables[0].Rows.Count > 0
+                    && Convert.ToBoolean(ds.Tables[0].Rows[0]["CanConfirm"]);
+                _confirmSummary.Text = canConfirm
+                    ? "Preflight đạt. Có thể xác nhận giao hàng. Sau khi post, phiên sẽ chuyển sang trạng thái đã xác nhận."
+                    : "Preflight chưa đạt. Xem danh sách lỗi ở tab “Kiểm tra trước khi giao”; chưa được phép xác nhận.";
+                _status.Text = summary;
+
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "MES Preflight", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
@@ -262,6 +321,34 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                         _lines.CurrentCell = row.Cells[_lines.Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index];
                         break;
                     }
+            ReloadAllocations();
+        }
+
+        private void ReloadAllocations()
+        {
+            try
+            {
+                _scans.DataSource = _service.LoadDeliverySessionScanGrid(_session);
+                _lots.DataSource = _service.LoadDeliverySessionGhepLot(_session);
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Không tải được danh sách phân bổ: " + ex.Message;
+            }
+        }
+
+        private static void ConfigureReadOnlyGrid(DataGridView grid)
+        {
+            grid.Dock = DockStyle.Fill;
+            grid.ReadOnly = true;
+            grid.AllowUserToAddRows = false;
+            grid.AllowUserToDeleteRows = false;
+            grid.AllowUserToOrderColumns = true;
+            grid.MultiSelect = false;
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid.AutoGenerateColumns = true;
+            grid.RowHeadersVisible = false;
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
         }
     }
 }
