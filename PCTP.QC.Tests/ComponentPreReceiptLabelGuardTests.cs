@@ -12,7 +12,7 @@ public sealed class ComponentPreReceiptLabelGuardTests
     [Fact]
     public void MigrationRequiresReceiptWorkflowAndKeepsSqlServer2016Syntax()
     {
-        string sql = Read("318_MES_ComponentLabelsOnlyAfterReceipt.sql");
+        string sql = Read("322_MES_ComponentLabelsOnlyAfterReceipt.sql");
         Assert.Contains("MigrationVersion='063'", sql, StringComparison.Ordinal);
         Assert.Contains("MigrationVersion='295'", sql, StringComparison.Ordinal);
         Assert.Contains("MigrationVersion='303'", sql, StringComparison.Ordinal);
@@ -25,7 +25,7 @@ public sealed class ComponentPreReceiptLabelGuardTests
     [Fact]
     public void EnsureLabelIdentityCannotCreateAComponentHuDuringPrint()
     {
-        string sql = Read("318_MES_ComponentLabelsOnlyAfterReceipt.sql");
+        string sql = Read("322_MES_ComponentLabelsOnlyAfterReceipt.sql");
         int start = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_HandlingUnit_EnsureLabelIdentity", StringComparison.Ordinal);
         int end = sql.IndexOf("\nGO", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
@@ -40,7 +40,7 @@ public sealed class ComponentPreReceiptLabelGuardTests
     [Fact]
     public void LegacyPalletBuilderFailsClosedInsteadOfGroupingPoIssuedLots()
     {
-        string sql = Read("318_MES_ComponentLabelsOnlyAfterReceipt.sql");
+        string sql = Read("322_MES_ComponentLabelsOnlyAfterReceipt.sql");
         int start = sql.IndexOf("ALTER PROCEDURE MES.usp_FVN_ComponentPO_PalletBuild", StringComparison.Ordinal);
         int end = sql.IndexOf("\nGO", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
