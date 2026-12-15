@@ -773,7 +773,7 @@ ORDER BY l.[LineNo],s.ExpectedDeliveryDate,s.ScheduleNo;";
         private DataTable Fill(string sql, Action<SqlCommand> bind, bool lineOnly = false)
         {
             if (lineOnly)
-                sql = sql.Replace("WHERE l.PurchaseOrderId=@PurchaseOrderId\n  AND (@PurchaseOrderLineId IS NULL OR s.PurchaseOrderLineId=@PurchaseOrderLineId)",
+                sql = sql.Replace("WHERE l.PurchaseOrderId=@PurchaseOrderId",
                                   "WHERE s.PurchaseOrderLineId=@PurchaseOrderLineId");
             var table = new DataTable();
             using (var cn = new SqlConnection(_connectionString))
