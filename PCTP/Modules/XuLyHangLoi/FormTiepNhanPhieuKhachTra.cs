@@ -10,6 +10,7 @@ namespace PCTP.Modules.XuLyHangLoi
     using PCTP.Modules.KhoVatLy;
     using PCTP.Modules.KhoVatLy.Application.Interfaces;
     using PCTP.Modules.XuLyHangLoi.Enums;
+    using PCTP.Shared.MesControls;
     using PCTP.Modules.XuLyHangLoi.Models;
     using PCTP.Modules.XuLyHangLoi.Repository;
     using PCTP.Modules.XuLyHangLoi.Services;
@@ -236,7 +237,7 @@ namespace PCTP.Modules.XuLyHangLoi
             };
 
             _gridView =
-                new GridView(_grid);
+                FvnGridLocalizer.Attach(new GridView(_grid));
 
             _grid.MainView =
                 _gridView;

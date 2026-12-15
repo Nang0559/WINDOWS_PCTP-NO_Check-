@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Framework.Documents.UI
 {
@@ -36,7 +37,7 @@ namespace PCTP.Framework.Documents.UI
             _moduleCode = moduleCode;
             _siteCode = siteCode.Trim();
             _inputProvider = inputProvider;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Chứng từ " + moduleCode;
             StartPosition = FormStartPosition.CenterParent;
             Size = new System.Drawing.Size(1180, 700);

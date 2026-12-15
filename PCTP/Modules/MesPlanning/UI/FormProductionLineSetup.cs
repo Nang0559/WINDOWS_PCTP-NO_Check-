@@ -47,7 +47,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
             _site = siteCode.Trim().ToUpperInvariant();
             _service = service ?? throw new ArgumentNullException("service");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Khai báo chuyền sản xuất - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 600);

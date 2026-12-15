@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -17,7 +18,7 @@ namespace PCTP.Modules.IfsSync
             Size = new Size(1100, 640);
 
             var grid = new GridControl { Dock = DockStyle.Fill };
-            var view = new GridView(grid);
+            var view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             grid.ViewCollection.Add(view);
             view.OptionsBehavior.Editable = false;

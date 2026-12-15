@@ -15,6 +15,7 @@ using PCTP.Modules.GiaoHangKhach;
 using PCTP.Security;
 using PCTP.Modules.KhoCore.Repositories;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoCore.UI
 {
@@ -27,9 +28,9 @@ namespace PCTP.Modules.KhoCore.UI
         private readonly ComboBoxEdit _area = new ComboBoxEdit();
         private readonly LookUpEdit _warehouse = new LookUpEdit();
         private readonly GridControl _headers = new GridControl();
-        private readonly GridView _headerView = new GridView();
+        private readonly GridView _headerView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _lines = new GridControl();
-        private readonly GridView _lineView = new GridView();
+        private readonly GridView _lineView = FvnGridLocalizer.Attach(new GridView());
         private readonly SpinEdit _countedQty = new SpinEdit();
         private readonly TextEdit _reason = new TextEdit();
         private readonly TextEdit _scan = new TextEdit();
@@ -805,7 +806,7 @@ namespace PCTP.Modules.KhoCore.UI
                 if (_selectedId <= 0) throw new InvalidOperationException("Chọn đợt kiểm kê.");
                 AuthorizationGuard.DemandScope("WAREHOUSE.STOCK_VIEW", "AREA", AreaCode, _siteCode);
                 var grid = new GridControl { Dock = DockStyle.Fill };
-                var view = new GridView();
+                var view = FvnGridLocalizer.Attach(new GridView());
                 ConfigureGrid(grid, view);
                 grid.DataSource = _repository.ListEvents(_selectedId);
                 using (var dialog = new XtraForm { Text = "Lịch sử đợt kiểm kê #" + _selectedId, Size = new Size(1100, 520), StartPosition = FormStartPosition.CenterParent })
@@ -1006,7 +1007,7 @@ namespace PCTP.Modules.KhoCore.UI
                 sheet.Columns.Add("CountedBy", typeof(string));
                 sheet.Columns.Add("Note", typeof(string));
                 var grid = new GridControl();
-                var view = new GridView();
+                var view = FvnGridLocalizer.Attach(new GridView());
                 ConfigureGrid(grid, view);
                 grid.DataSource = sheet;
                 view.PopulateColumns();

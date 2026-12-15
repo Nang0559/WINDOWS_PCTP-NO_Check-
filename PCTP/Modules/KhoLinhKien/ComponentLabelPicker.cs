@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien
 {
@@ -26,7 +27,7 @@ namespace PCTP.Modules.KhoLinhKien
             })
             {
                 var grid = new GridControl { Dock = DockStyle.Fill };
-                var view = new GridView(grid);
+                var view = FvnGridLocalizer.Attach(new GridView(grid));
                 grid.MainView = view;
                 grid.ViewCollection.Add(view);
                 view.OptionsBehavior.Editable = false;

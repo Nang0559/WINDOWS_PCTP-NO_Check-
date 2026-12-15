@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Modules.MesPlanning;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -41,7 +42,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly MemoEdit _note = new MemoEdit();
         private readonly ComboBoxEdit _disposition = new ComboBoxEdit();
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _status = new LabelControl();
         private long _ngReturnId;
         private long _componentRequestId;

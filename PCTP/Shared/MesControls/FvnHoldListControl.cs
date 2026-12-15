@@ -14,7 +14,7 @@ namespace PCTP.Shared.MesControls
         public FvnHoldListControl()
         {
             Dock = System.Windows.Forms.DockStyle.Fill;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.Dock = System.Windows.Forms.DockStyle.Fill;
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);

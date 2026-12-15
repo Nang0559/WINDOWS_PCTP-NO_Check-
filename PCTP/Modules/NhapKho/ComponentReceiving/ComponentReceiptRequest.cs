@@ -11,6 +11,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public string LabelTemplateVersion { get; set; }
         public decimal Quantity { get; set; }
         public int TargetSlotId { get; set; }
+        public long? DeliveryScheduleId { get; set; }
         public string ReceivedBy { get; set; }
         public string IdempotencyKey { get; set; }
     }

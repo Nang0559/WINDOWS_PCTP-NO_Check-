@@ -17,6 +17,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraPrinting.BarCode;
 using DevExpress.XtraTab;
 using DevExpress.XtraEditors.Mask;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -56,7 +57,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _hint = new LabelControl();
         private readonly LabelControl[] _steps = new LabelControl[5];
         private readonly GridControl _work = new GridControl();
-        private readonly GridView _workView = new GridView();
+        private readonly GridView _workView = FvnGridLocalizer.Attach(new GridView());
         private readonly SimpleButton _refreshWork = new SimpleButton();
         // Form theo Site: mọi lệnh gọi service truyền Site tường minh và quyền kiểm theo đúng Site đó (AuthorizationGuard.DemandScope),
         // nên đổi ô Site ở đây KHÔNG được ghi vào Site làm việc của cả phiên (tránh buộc đóng các màn khác).
@@ -87,9 +88,9 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LookUpEdit _storeSlot = new LookUpEdit();
         private long _storeSlotLotId = -1;
         private readonly GridControl _routingSteps = new GridControl();
-        private readonly GridView _routingView = new GridView();
+        private readonly GridView _routingView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _labels = new GridControl();
-        private readonly GridView _labelView = new GridView();
+        private readonly GridView _labelView = FvnGridLocalizer.Attach(new GridView());
         private readonly TextEdit _labelQty = new TextEdit();
         private readonly TextEdit _labelScan = new TextEdit();
         private readonly TextEdit _labelVoidReason = new TextEdit();
@@ -106,7 +107,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _consumeQty = new TextEdit();
         private string _consumeIdempotencyKey = Guid.NewGuid().ToString("N");
         private readonly GridControl _materials = new GridControl();
-        private readonly GridView _materialView = new GridView();
+        private readonly GridView _materialView = FvnGridLocalizer.Attach(new GridView());
 
         // --- Chung
         private readonly PCTP.Shared.MesControls.FvnConsoleStatusBarControl _statusBar = new PCTP.Shared.MesControls.FvnConsoleStatusBarControl();

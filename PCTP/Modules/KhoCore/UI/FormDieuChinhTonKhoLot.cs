@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoCore.UI
 {
@@ -33,9 +34,9 @@ namespace PCTP.Modules.KhoCore.UI
 
         private readonly PCTP.Shared.Lookup.StockLookupControl _stockLookup = new PCTP.Shared.Lookup.StockLookupControl();
         private readonly GridControl _lotGrid = new GridControl();
-        private readonly GridView _lotView = new GridView();
+        private readonly GridView _lotView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _slotGrid = new GridControl();
-        private readonly GridView _slotView = new GridView();
+        private readonly GridView _slotView = FvnGridLocalizer.Attach(new GridView());
         private readonly SpinEdit _target = new SpinEdit();
         private readonly TextEdit _destinationSlot = new TextEdit();
         private readonly MemoEdit _reason = new MemoEdit();

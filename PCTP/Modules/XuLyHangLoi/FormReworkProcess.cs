@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.XuLyHangLoi
 {
@@ -252,7 +253,7 @@ namespace PCTP.Modules.XuLyHangLoi
             // GRID
             // --------------------------------------------------------
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _gridView.OptionsBehavior.Editable = false;
             _gridView.OptionsView.ShowGroupPanel = false;

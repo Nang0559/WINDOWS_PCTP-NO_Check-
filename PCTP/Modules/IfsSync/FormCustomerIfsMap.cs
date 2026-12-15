@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Security;
 using PCTP.Shared.Models;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -37,7 +38,7 @@ namespace PCTP.Modules.IfsSync
             _repository = repository ?? throw new ArgumentNullException("repository");
             if (string.IsNullOrWhiteSpace(siteCode)) throw new ArgumentException("SiteCode là bắt buộc.", "siteCode");
             _site = siteCode.Trim();
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Khách hàng IFS ↔ khách hàng PCTP - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 600);

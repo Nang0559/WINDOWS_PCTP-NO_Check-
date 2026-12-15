@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Security
 {
@@ -62,7 +63,7 @@ namespace PCTP.Security
             Dock = DockStyle.Fill;
 
             _grid.Dock = DockStyle.Fill;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);
             Controls.Add(_grid);

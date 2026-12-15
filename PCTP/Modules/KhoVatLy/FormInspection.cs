@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy
 {
@@ -143,7 +144,7 @@ namespace PCTP.Modules.KhoVatLy
 
             // ── Row 2: Grid kết quả ────────────────────────────────
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _gridView.OptionsView.ShowGroupPanel = false;
 

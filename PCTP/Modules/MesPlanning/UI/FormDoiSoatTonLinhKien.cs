@@ -27,7 +27,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             _repo = repo ?? throw new ArgumentNullException(nameof(repo));
             _site = siteCode;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Đối soát tồn linh kiện - " + siteCode;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1200, 700);

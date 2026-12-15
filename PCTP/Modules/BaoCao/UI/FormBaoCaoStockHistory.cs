@@ -21,6 +21,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Drawing;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.BaoCao.UI
 {
@@ -210,7 +211,7 @@ namespace PCTP.Modules.BaoCao.UI
             top.Controls.Add(actionPanel);
 
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);
             _view.OptionsBehavior.Editable = false;
@@ -220,7 +221,7 @@ namespace PCTP.Modules.BaoCao.UI
             _view.RowStyle += ViewRowStyle;
 
             _deliveryGrid = new GridControl { Dock = DockStyle.Fill };
-            _deliveryView = new GridView(_deliveryGrid);
+            _deliveryView = FvnGridLocalizer.Attach(new GridView(_deliveryGrid));
             _deliveryGrid.MainView = _deliveryView;
             _deliveryGrid.ViewCollection.Add(_deliveryView);
             _deliveryView.OptionsBehavior.Editable = false;

@@ -33,6 +33,8 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
         DataTable ListLotReceipts(long purchaseOrderId);
+        /// <summary>Hai resultset chỉ đọc: sổ HU theo PO và toàn bộ sự kiện vòng đời/in/nhận/tách-ghép.</summary>
+        DataSet ListHuLifecycle(long purchaseOrderId, string siteCode);
         string GetSiteCode(long purchaseOrderId);
         int ImportOrders(IReadOnlyList<ComponentPoImportRow> rows, string actor, string sourceFile, Guid correlationId);
         /// <summary>Các PartNo chưa có trong danh mục IFS của Site (thủ tục upload chỉ báo lỗi chung, không nêu mã nào).</summary>
@@ -48,6 +50,8 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
         DataTable ListLotReceipts(long purchaseOrderId);
+        /// <summary>Tra cứu genealogy và lịch sử từng tem HU theo PO; không ghi dữ liệu.</summary>
+        DataSet ListHuLifecycle(long purchaseOrderId);
         /// <summary>Các trạng thái đích thủ công hợp lệ từ trạng thái hiện tại theo bảng workflow chuẩn.</summary>
         IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus);
         /// <summary>Upload các dòng PO; mọi PO trong lô nằm trong một transaction. Trả về số PO.</summary>
@@ -121,31 +125,162 @@ ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
         private const string LineSql = @"
 SELECT l.PurchaseOrderLineId, l.[LineNo], l.PartNo, l.PartDescription, l.UnitCode, l.NeedByDate,
        l.OrderQty, l.ReceivedQty, l.ShortClosedQty, l.OrderQty - l.ReceivedQty - l.ShortClosedQty AS RemainingQty,
-       ISNULL(c.LotCount, 0) AS LotCount
+       ISNULL(c.LotCount, 0) AS LotCount,ISNULL(c.PlannedHuQty,0) AS PlannedHuQty,
+       ISNULL(c.UnprintedHuCount,0) AS UnprintedHuCount
 FROM MES.FVN_ComponentPurchaseOrderLine l
-OUTER APPLY (SELECT COUNT(*) AS LotCount FROM MES.FVN_ComponentLot x
-             WHERE x.PurchaseOrderLineId = l.PurchaseOrderLineId) c
+OUTER APPLY
+(
+    SELECT COUNT(*) AS LotCount,SUM(x.IssuedQty) AS PlannedHuQty,
+           SUM(CASE WHEN p.PrintStatus='PRINTED' THEN 0 ELSE 1 END) AS UnprintedHuCount
+    FROM MES.FVN_ComponentLot x
+    LEFT JOIN MES.FVN_HandlingUnit hu ON hu.QrPayload=x.QrPayload
+    OUTER APPLY
+    (
+        SELECT TOP (1) hp.PrintStatus
+        FROM MES.FVN_HandlingUnitLabelPrint hp
+        WHERE hp.HandlingUnitId=hu.HandlingUnitId
+        ORDER BY hp.LabelPrintId DESC
+    ) p
+    WHERE x.PurchaseOrderLineId=l.PurchaseOrderLineId AND x.Status<>'CANCELLED'
+) c
 WHERE l.PurchaseOrderId = @PurchaseOrderId
 ORDER BY l.[LineNo];";
 
         private const string EventSql = @"
-SELECT e.OccurredAtUtc, e.ActionName, e.FromStatus, e.ToStatus, e.ActorCode, e.Reason
-FROM MES.FVN_ComponentPoWorkflowEvent e
-WHERE e.PurchaseOrderId = @PurchaseOrderId
-ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
+SELECT e.OccurredAtUtc,e.ActionName,e.FromStatus,e.ToStatus,e.ActorCode,e.Reason
+FROM
+(
+    SELECT e.OccurredAtUtc,e.ActionName,e.FromStatus,e.ToStatus,e.ActorCode,e.Reason,
+           e.WorkflowEventId AS SortId
+    FROM MES.FVN_ComponentPoWorkflowEvent e
+    WHERE e.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT COALESCE(p.PrintedAtUtc,p.RequestedAtUtc),
+           CASE WHEN p.PrintPurpose='ORIGINAL' THEN N'IN TEM HU' ELSE N'IN LẠI TEM HU' END,
+           CAST(NULL AS int),CAST(NULL AS int),p.RequestedBy,
+           CONCAT(N'QR=',p.QrPayloadSnapshot,N'; trạng thái=',p.PrintStatus,
+                  CASE WHEN p.FailureReason IS NULL THEN N'' ELSE N'; lỗi=' + p.FailureReason END),
+           p.LabelPrintId
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    OUTER APPLY
+    (
+        SELECT TOP (1) cl.PurchaseOrderLineId
+        FROM MES.FVN_ComponentLot cl
+        WHERE cl.QrPayload=p.QrPayloadSnapshot
+           OR EXISTS
+              (SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+               WHERE a.ReceivedHandlingUnitId=p.HandlingUnitId AND a.ComponentLotId=cl.ComponentLotId)
+        ORDER BY CASE WHEN cl.QrPayload=p.QrPayloadSnapshot THEN 0 ELSE 1 END
+    ) lot
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=lot.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT rl.ReceivedAtUtc,N'NHẬN HÀNG',
+           CAST(NULL AS int),CAST(NULL AS int),r.ReceivedBy,
+           CONCAT(N'Phiếu=',r.ReceiptNo,N'; QR=',rl.QrPayload,N'; SL=',CONVERT(nvarchar(40),rl.ReceivedQty),
+                  N'; Vị trí=',COALESCE(CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber),N'CHƯA MAP SLOT'),
+                  N'; Location IFS=',COALESCE(rsm.LocationNo,N'CHƯA MAP LOCATION'),
+                  N'; Đợt giao=',COALESCE(CONVERT(nvarchar(20),ds.ScheduleNo),N'NGOÀI LỊCH'),
+                  N'; InventoryTransactionId=',COALESCE(CONVERT(nvarchar(30),rl.InventoryTransactionId),N'CHƯA GHI SỔ')),
+           rl.ComponentReceiptLineId
+    FROM MES.FVN_ComponentReceiptLine rl
+    JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+    JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
+    LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
+    LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=r.SiteCode AND rs.SlotId=rl.TargetSlotId
+    LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
+    LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
+    LEFT JOIN dbo.FVN_SlotMesLocation rsm ON rsm.SiteCode=rs.SiteCode AND rsm.SlotId=rs.SlotId
+         AND rsm.IsPrimary=1 AND rsm.IsActive=1
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT se.OccurredAtUtc,CONCAT(N'LỊCH GIAO ',se.EventType),
+           CAST(NULL AS int),CAST(NULL AS int),se.ActorCode,
+           CONCAT(N'Đợt ',s.ScheduleNo,N'; ngày=',COALESCE(CONVERT(nvarchar(10),se.ExpectedDateBefore,103),N'∅'),
+                  N' → ',COALESCE(CONVERT(nvarchar(10),se.ExpectedDateAfter,103),N'∅'),
+                  N'; SL=',COALESCE(CONVERT(nvarchar(40),se.PlannedQtyBefore),N'∅'),
+                  N' → ',COALESCE(CONVERT(nvarchar(40),se.PlannedQtyAfter),N'∅'),
+                  N'; trạng thái=',COALESCE(se.StatusBefore,N'∅'),N' → ',COALESCE(se.StatusAfter,N'∅'),
+                  CASE WHEN se.Reason IS NULL THEN N'' ELSE N'; lý do='+se.Reason END),
+           se.ScheduleEventId
+    FROM MES.FVN_ComponentPoDeliveryScheduleEvent se
+    JOIN MES.FVN_ComponentPoDeliverySchedule s ON s.DeliveryScheduleId=se.DeliveryScheduleId
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=s.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT ev.OccurredAtUtc,
+           CONCAT(N'HU ',ev.EventType),
+           CAST(NULL AS int),CAST(NULL AS int),ev.ActorCode,
+           CONCAT(N'QR=',hu.QrPayload,N'; vòng đời=',COALESCE(ev.FromState,N'∅'),N' → ',ev.ToState,
+                  N'; SL=',COALESCE(CONVERT(nvarchar(40),ev.QuantityBefore),N'?'),N' → ',
+                  COALESCE(CONVERT(nvarchar(40),ev.QuantityAfter),N'?'),
+                  CASE WHEN ev.SourceDocumentType IS NULL THEN N'' ELSE N'; nguồn='+ev.SourceDocumentType END),
+           ev.LifecycleEventId
+    FROM MES.FVN_HandlingUnitLifecycleEvent ev
+    JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=ev.HandlingUnitId
+    OUTER APPLY
+    (
+        SELECT TOP (1) cl.PurchaseOrderLineId
+        FROM MES.FVN_ComponentLot cl
+        WHERE cl.QrPayload=hu.QrPayload
+           OR EXISTS
+              (SELECT 1 FROM MES.FVN_ComponentReceiptHandlingUnitAllocation a
+               WHERE a.ReceivedHandlingUnitId=ev.HandlingUnitId AND a.ComponentLotId=cl.ComponentLotId)
+        ORDER BY CASE WHEN cl.QrPayload=hu.QrPayload THEN 0 ELSE 1 END
+    ) lot
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=lot.PurchaseOrderLineId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+) e
+ORDER BY e.OccurredAtUtc DESC,e.SortId DESC;";
 
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode,
-       c.IssuedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
+       c.IssuedQty,c.IssuedQty AS PlannedQty,ps.PackQty,
+       CASE WHEN ps.PackQty IS NULL THEN N'CHƯA CÓ QUY CÁCH'
+            WHEN c.IssuedQty<ps.PackQty THEN N'THÙNG CUỐI / LẺ'
+            ELSE N'ĐỦ QUY CÁCH' END AS PackFillStatus,
+       c.ReceivedQty,c.Status AS LotStatus,
+       planned.ContainerCode AS PlannedContainerCode,planned.QrPayload AS PlannedHuQr,
+       planned.HandlingUnitStatus AS PlannedHuStatus,plannedLife.LifecycleState AS PlannedLifecycleState,
+       COALESCE(plannedPrint.PrintStatus,'NOT_PRINTED') AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
+       ds.ScheduleNo AS DeliveryScheduleNo,ds.ExpectedDeliveryDate AS ScheduledDeliveryDate,
+       rl.TargetSlotId,rl.InventoryTransactionId,
+       CASE WHEN rs.SlotId IS NULL THEN NULL ELSE CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber,
+            CASE WHEN rsm.LocationNo IS NULL THEN N'' ELSE N' / '+rsm.LocationNo END) END AS TargetSlotDisplay,
+       rsm.LocationNo AS TargetLocationNo,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
        life.LifecycleState,COALESCE(lp.PrintStatus,CASE WHEN lh.LabelHistoryId IS NOT NULL THEN 'LEGACY_PRINTED' END) AS PrintStatus,lp.PrintedAtUtc
 FROM MES.FVN_ComponentLot c
 JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=c.PurchaseOrderLineId
 JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
+LEFT JOIN MES.FVN_HandlingUnit planned ON planned.QrPayload=c.QrPayload
+LEFT JOIN MES.FVN_HandlingUnitLifecycle plannedLife ON plannedLife.HandlingUnitId=planned.HandlingUnitId
+OUTER APPLY
+(
+    SELECT TOP (1) p.PrintStatus,p.PrintedAtUtc
+    FROM MES.FVN_HandlingUnitLabelPrint p
+    WHERE p.HandlingUnitId=planned.HandlingUnitId
+    ORDER BY p.LabelPrintId DESC
+) plannedPrint
 LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
 LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
+LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=c.SiteCode AND rs.SlotId=rl.TargetSlotId
+LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
+LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
+LEFT JOIN dbo.FVN_SlotMesLocation rsm ON rsm.SiteCode=rs.SiteCode AND rsm.SlotId=rs.SlotId
+ AND rsm.IsPrimary=1 AND rsm.IsActive=1
 LEFT JOIN MES.FVN_HandlingUnit h ON h.HandlingUnitId=rl.ReceivedHandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLifecycle life ON life.HandlingUnitId=h.HandlingUnitId
 LEFT JOIN MES.FVN_HandlingUnitLabelPrint lp ON lp.LabelPrintId=rl.ReceivedLabelPrintId
@@ -187,6 +322,28 @@ ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
         public DataTable ListLotReceipts(long purchaseOrderId)
         {
             return Fill(LotReceiptSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
+        }
+
+        public DataSet ListHuLifecycle(long purchaseOrderId, string siteCode)
+        {
+            var result = new DataSet();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_HuLifecycle", cn)
+            {
+                CommandType = CommandType.StoredProcedure,
+                CommandTimeout = 120
+            })
+            {
+                cmd.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+            }
+            if (result.Tables.Count != 3)
+                throw new InvalidOperationException("Read model vòng đời HU phải trả về đúng 3 bảng: sổ HU, timeline và ánh xạ lineage nhiều-nhiều.");
+            result.Tables[0].TableName = "HandlingUnits";
+            result.Tables[1].TableName = "LifecycleEvents";
+            result.Tables[2].TableName = "HuOrigins";
+            return result;
         }
 
         public string GetSiteCode(long purchaseOrderId)
@@ -400,6 +557,15 @@ ORDER BY l.PartNo;";
             return _repository.ListLotReceipts(purchaseOrderId);
         }
 
+        public DataSet ListHuLifecycle(long purchaseOrderId)
+        {
+            DemandOrderScope(purchaseOrderId, "VIEW");
+            string site = _repository.GetSiteCode(purchaseOrderId);
+            if (string.IsNullOrWhiteSpace(site))
+                throw new InvalidOperationException("Không xác định được Site của PO khi tra cứu vòng đời HU.");
+            return _repository.ListHuLifecycle(purchaseOrderId, site);
+        }
+
         public IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus)
         {
             return _transitions.GetAvailableTransitions(ComponentPoStatus.ProcessCode, fromStatus)
@@ -485,7 +651,7 @@ ORDER BY l.PartNo;";
             if (ComponentPoStatus.NeedsReason(fromStatus, toStatus) && string.IsNullOrWhiteSpace(reason))
                 throw new ArgumentException("Bắt buộc nhập lý do.");
 
-            // Phát hành chỉ tạo LOT nội bộ/QR nhận hàng. Mã thùng HU và tem vật lý chỉ được tạo sau khi xác nhận receipt.
+            // Validation bắt buộc có PackSpec; khi release, migration 325 cấp HU/QR trước khi transaction phát hành hoàn tất.
             if (toStatus == ComponentPoStatus.Validated)
             {
                 IReadOnlyList<string> noSpec = _repository.FindPartsWithoutPackSpec(purchaseOrderId);
@@ -608,4 +774,116 @@ ORDER BY l.PartNo;";
             return ExcelNumberParser.TryParseCell(value, text, out number);
         }
     }
+    /// <summary>Repository for planned component-PO delivery waves and their receipt allocations.</summary>
+    public sealed class ComponentPoDeliveryScheduleRepository
+    {
+        private readonly string _connectionString;
+
+        public ComponentPoDeliveryScheduleRepository(string connectionString = null)
+        {
+            _connectionString = connectionString
+                ?? ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(_connectionString))
+                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+        }
+
+        private const string ListSql = @"
+SELECT s.DeliveryScheduleId,s.PurchaseOrderLineId,l.[LineNo],l.PartNo,l.PartDescription,l.UnitCode,
+       s.ScheduleNo,s.ExpectedDeliveryDate,s.PlannedQty,
+       ISNULL(a.ActualQty,0) AS ActualQty,
+       s.PlannedQty-ISNULL(a.ActualQty,0) AS RemainingQty,
+       s.Status,s.Remarks,
+       CASE WHEN s.Status='CANCELLED' THEN N'ĐÃ HỦY'
+            WHEN ISNULL(a.ActualQty,0)>s.PlannedQty THEN N'GIAO DƯ'
+            WHEN ISNULL(a.ActualQty,0)>=s.PlannedQty THEN N'ĐÃ GIAO ĐỦ'
+            WHEN s.ExpectedDeliveryDate<CONVERT(date,GETDATE()) AND ISNULL(a.ActualQty,0)>0 THEN N'GIAO THIẾU / QUÁ HẠN'
+            WHEN s.ExpectedDeliveryDate<CONVERT(date,GETDATE()) THEN N'QUÁ HẠN'
+            WHEN ISNULL(a.ActualQty,0)>0 THEN N'ĐANG GIAO'
+            ELSE N'CHỜ GIAO' END AS DeliveryStatus,
+       CONCAT(N'Đợt ',s.ScheduleNo,N' | ',CONVERT(nvarchar(10),s.ExpectedDeliveryDate,103),
+              N' | ',l.PartNo,N' | ',CONVERT(nvarchar(40),s.PlannedQty)) AS ScheduleDisplay
+FROM MES.FVN_ComponentPoDeliverySchedule s
+JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=s.PurchaseOrderLineId
+OUTER APPLY
+(
+    SELECT SUM(x.AllocatedQty) AS ActualQty
+    FROM MES.FVN_ComponentPoDeliveryScheduleReceiptAllocation x
+    WHERE x.DeliveryScheduleId=s.DeliveryScheduleId
+) a
+WHERE l.PurchaseOrderId=@PurchaseOrderId
+  AND (@PurchaseOrderLineId IS NULL OR s.PurchaseOrderLineId=@PurchaseOrderLineId)
+ORDER BY l.[LineNo],s.ExpectedDeliveryDate,s.ScheduleNo;";
+
+        public DataTable ListForPurchaseOrder(long purchaseOrderId)
+        {
+            return Fill(ListSql, c =>
+            {
+                c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId;
+                c.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = DBNull.Value;
+            });
+        }
+
+        public DataTable ListForLine(long purchaseOrderLineId)
+        {
+            return Fill(ListSql, c =>
+            {
+                c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = DBNull.Value;
+                c.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
+            }, true);
+        }
+
+        private DataTable Fill(string sql, Action<SqlCommand> bind, bool lineOnly = false)
+        {
+            if (lineOnly)
+                sql = sql.Replace("WHERE l.PurchaseOrderId=@PurchaseOrderId",
+                                  "WHERE s.PurchaseOrderLineId=@PurchaseOrderLineId");
+            var table = new DataTable();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand(sql, cn) { CommandTimeout = 60 })
+            {
+                bind(cmd);
+                cn.Open();
+                using (var da = new SqlDataAdapter(cmd)) da.Fill(table);
+            }
+            return table;
+        }
+
+        public long Save(string siteCode, long? scheduleId, long purchaseOrderLineId, DateTime expectedDate,
+            decimal plannedQty, string remarks, string actor)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Save", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value =
+                    scheduleId.HasValue ? (object)scheduleId.Value : DBNull.Value;
+                cmd.Parameters.Add("@PurchaseOrderLineId", SqlDbType.BigInt).Value = purchaseOrderLineId;
+                cmd.Parameters.Add("@ExpectedDeliveryDate", SqlDbType.Date).Value = expectedDate.Date;
+                var qty = cmd.Parameters.Add("@PlannedQty", SqlDbType.Decimal);
+                qty.Precision = 19; qty.Scale = 6; qty.Value = plannedQty;
+                cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value =
+                    string.IsNullOrWhiteSpace(remarks) ? (object)DBNull.Value : remarks.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                return Convert.ToInt64(cmd.ExecuteScalar());
+            }
+        }
+
+        public void Cancel(string siteCode, long scheduleId, string reason, string actor)
+        {
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPoDeliverySchedule_Cancel", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+                cmd.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value = scheduleId;
+                cmd.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = reason.Trim();
+                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = actor;
+                cn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+    }
+
 }

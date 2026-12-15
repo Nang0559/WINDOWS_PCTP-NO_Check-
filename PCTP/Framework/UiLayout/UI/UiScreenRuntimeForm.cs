@@ -7,6 +7,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Framework.UiLayout
 {
@@ -53,13 +54,21 @@ namespace PCTP.Framework.UiLayout
             _siteCode = siteCode.Trim();
             _designerFactory = designerFactory ?? new Func<UiLayoutDesignerService>(UiLayoutModule.CreateDesigner);
             _actions = (actions ?? Enumerable.Empty<UiScreenAction>()).Where(a => a != null).ToList();
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Màn hình " + screenCode;
             StartPosition = FormStartPosition.CenterParent;
             Size = new System.Drawing.Size(1280, 760);
             MinimumSize = new System.Drawing.Size(900, 520);
             BuildUi();
             Load += (s, e) => OpenScreen();
+        }
+
+        private static void StyleBarButton(SimpleButton button, int width)
+        {
+            button.Dock = DockStyle.None;
+            button.Width = width;
+            button.Height = 32;
+            button.Margin = new Padding(0, 0, 6, 4);
         }
 
         private void BuildUi()
@@ -82,20 +91,41 @@ namespace PCTP.Framework.UiLayout
             _split.Panel2.Controls.Add(_tabs);
             _split.SplitterPosition = 420;
 
-            var bar = new PanelControl { Dock = DockStyle.Top, Height = 40, Padding = new Padding(5) };
-            bar.Controls.Add(_next);
-            bar.Controls.Add(_prev);
-            // Extra module actions sit to the right of TẢI LẠI. Left-docked controls are laid out last-added-first,
-            // so they are added in reverse order before _reload.
-            foreach (var action in _actions.Reverse())
+            // Thanh nút: cột trái (TẢI LẠI + nút nghiệp vụ) co giãn và TỰ XUỐNG DÒNG khi hẹp; cột phải (Trước/Sau) luôn hiện.
+            // Trước đây mọi nút Dock=Left cùng 1 hàng cao 40px nên nút thừa bị cắt và đè lên Trước/Sau.
+            var bar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, RowCount = 1, Padding = new Padding(5, 4, 5, 4)
+            };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var left = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0)
+            };
+            var right = new FlowLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight, Anchor = AnchorStyles.Top | AnchorStyles.Right, Margin = new Padding(0)
+            };
+            StyleBarButton(_reload, 100); left.Controls.Add(_reload);
+            foreach (var action in _actions)
             {
                 var captured = action;
-                var button = new SimpleButton { Text = captured.Caption, Width = captured.Width, Dock = DockStyle.Left, Visible = captured.IsAvailable() };
+                var button = new SimpleButton { Text = captured.Caption, Visible = captured.IsAvailable() };
+                StyleBarButton(button, captured.Width);
                 button.Click += (s, e) => RunAction(captured);
                 _actionButtons.Add(new KeyValuePair<UiScreenAction, SimpleButton>(captured, button));
-                bar.Controls.Add(button);
+                left.Controls.Add(button);
             }
-            bar.Controls.Add(_reload);
+            StyleBarButton(_prev, 90); StyleBarButton(_next, 90);
+            right.Controls.Add(_prev); right.Controls.Add(_next);
+            bar.Controls.Add(left, 0, 0);
+            bar.Controls.Add(right, 1, 0);
 
             Controls.Add(_split);
             Controls.Add(_filters);
@@ -145,7 +175,7 @@ namespace PCTP.Framework.UiLayout
                 {
                     var page = new XtraTabPage { Text = child.TabCaption, Tag = child };
                     var grid = new GridControl { Dock = DockStyle.Fill };
-                    var view = new GridView(grid);
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
                     grid.MainView = view;
                     grid.ViewCollection.Add(view);
                     view.OptionsBehavior.ReadOnly = true;

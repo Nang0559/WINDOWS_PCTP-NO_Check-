@@ -6,6 +6,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -32,7 +33,7 @@ namespace PCTP.Modules.IfsSync
         public FormSiteSetup(ISiteSetupRepository repository)
         {
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Khai báo Site PCTP (dbo.FVN_PCTPSite)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1000, 560);

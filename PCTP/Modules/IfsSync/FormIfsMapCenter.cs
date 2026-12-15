@@ -9,6 +9,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.Helpers;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -45,7 +46,7 @@ namespace PCTP.Modules.IfsSync
             AuthorizationGuard.Demand(IfsMapCenterRepository.HubFunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _waitForm = new WaitFormService(this);
             _stages = BuildStages();
             Text = "Trung tâm đồng bộ & Map IFS - Site " + _site;

@@ -4,6 +4,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Framework.Documents.UI
 {
@@ -20,7 +21,7 @@ namespace PCTP.Framework.Documents.UI
 
         public DocumentDetailControl()
         {
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.Dock = DockStyle.Fill;
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);

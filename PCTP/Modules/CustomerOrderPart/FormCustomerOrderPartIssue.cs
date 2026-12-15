@@ -6,6 +6,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.CustomerOrderPart
 {
@@ -32,7 +33,7 @@ namespace PCTP.Modules.CustomerOrderPart
         {
             _svc.DemandView(CustomerOrderPartService.IssueFn, _site);
             _requestId = requestId;
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Quét xuất PART → FG theo đơn khách";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1000, 620);

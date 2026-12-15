@@ -5,6 +5,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
@@ -41,8 +42,8 @@ namespace PCTP.Modules.MesPlanning.UI
             AuthorizationGuard.Demand("MES.COMPONENT_DEMAND", "VIEW");
             AuthorizationGuard.Demand("MES.COMPONENT_ISSUE", "VIEW");
             _service = service ?? throw new ArgumentNullException(nameof(service));
-            _planView = new GridView(_plans);
-            _demandView = new GridView(_demands);
+            _planView = FvnGridLocalizer.Attach(new GridView(_plans));
+            _demandView = FvnGridLocalizer.Attach(new GridView(_demands));
             Text = "Yêu cầu linh kiện và điều chuyển PART → WIP";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
@@ -127,9 +128,79 @@ namespace PCTP.Modules.MesPlanning.UI
             if (_frame != null) _frame.SetStatus(text, warning);
         }
 
+        private static readonly Dictionary<string, string> PlanCaptions = new Dictionary<string, string>
+        {
+            { "ComponentRequestId", "Mã phiếu" }, { "RequestNo", "Số phiếu yêu cầu" }, { "SiteCode", "Site" },
+            { "Status", "Trạng thái" }, { "ProductionPlanLineId", "Mã dòng kế hoạch" }, { "PlanNo", "Số kế hoạch" },
+            { "ProductPartNo", "Mã thành phẩm" }, { "ProductDescription", "Mô tả thành phẩm" },
+            { "ProductionLineCode", "Chuyền sản xuất" }, { "PlannedQty", "SL kế hoạch" },
+            { "NeededAtUtc", "Cần lúc (UTC)" }, { "RequestedBy", "Người yêu cầu" }, { "RequestedAtUtc", "Yêu cầu lúc (UTC)" },
+            { "Note", "Ghi chú" }, { "ClosedAtUtc", "Đóng lúc (UTC)" }, { "CancelReason", "Lý do hủy" },
+            { "LineCount", "Số dòng" }, { "RequestedQty", "SL yêu cầu" }, { "IssuedQty", "SL đã xuất" },
+            { "OpenQty", "SL còn lại" }, { "RequestType", "Loại phiếu" }, { "NgReturnNo", "Số phiếu trả NG" },
+            { "DefectTicketNo", "Số phiếu lỗi" }
+        };
+
+        private static readonly Dictionary<string, string> DemandCaptions = new Dictionary<string, string>
+        {
+            { "ComponentRequestLineId", "Mã dòng phiếu" }, { "ComponentDemandLineId", "Mã dòng nhu cầu" },
+            { "ComponentPartNo", "Mã linh kiện" }, { "ComponentDescription", "Mô tả linh kiện" }, { "UomCode", "ĐVT" },
+            { "RequestedQty", "SL yêu cầu" }, { "IssuedQty", "SL đã xuất" }, { "OpenQty", "SL còn lại" },
+            { "PartStockQty", "Tồn kho PART" }, { "OperationNo", "Công đoạn" }, { "SupplyMode", "Nguồn cấp" },
+            { "SourceAreaCode", "Khu vực nguồn" }, { "OutstandingQty", "SL còn phải cấp" }
+        };
+
+        private static void ApplyViewCaptions(GridView view, IDictionary<string, string> captions)
+        {
+            view.PopulateColumns();
+            FvnConsoleTheme.ApplyCaptions(view, captions);
+        }
+
+        private static string StatusText(string code)
+        {
+            switch ((code ?? "").Trim().ToUpperInvariant())
+            {
+                case "REQUESTED": return "Đã yêu cầu";
+                case "PARTIAL": return "Xuất một phần";
+                case "ISSUED": return "Đã xuất đủ";
+                case "CANCELLED": return "Đã hủy";
+                default: return code;
+            }
+        }
+
+        private static string RequestTypeText(string code)
+        {
+            switch ((code ?? "").Trim().ToUpperInvariant())
+            {
+                case "NORMAL": return "Thông thường";
+                case "REPLACEMENT": return "Giao bù (NG)";
+                default: return code;
+            }
+        }
+
+        private static string SupplyModeText(string code)
+        {
+            switch ((code ?? "").Trim().ToUpperInvariant())
+            {
+                case "BUY": return "Mua ngoài";
+                case "MAKE": return "Tự sản xuất";
+                default: return code;
+            }
+        }
+
         private static void ConfigureGrid(GridControl grid, GridView view)
         {
             FvnConsoleScreen.StyleGrid(grid, view);
+            view.CustomColumnDisplayText += (s, e) =>
+            {
+                if (e.Value == null || e.Value == DBNull.Value) return;
+                switch (e.Column.FieldName)
+                {
+                    case "Status": e.DisplayText = StatusText(Convert.ToString(e.Value)); break;
+                    case "RequestType": e.DisplayText = RequestTypeText(Convert.ToString(e.Value)); break;
+                    case "SupplyMode": e.DisplayText = SupplyModeText(Convert.ToString(e.Value)); break;
+                }
+            };
         }
 
         private static long CellLong(DataRow row, string name)
@@ -158,6 +229,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     throw new InvalidOperationException("Chọn Site để tải đúng phạm vi phiếu yêu cầu được phân quyền.");
                 // Chỉ phiếu SX đã gửi và còn mở (REQUESTED / PARTIAL); nhu cầu BOM chưa gửi nằm ở màn Điều hành sản xuất.
                 _plans.DataSource = _requests.List(_site.SiteCode, null);
+                ApplyViewCaptions(_planView, PlanCaptions);
                 _planView.BestFitColumns();
                 if (keepRequestId > 0)
                 {
@@ -207,6 +279,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     if (!lines.Columns.Contains("OutstandingQty")) lines.Columns.Add("OutstandingQty", typeof(decimal), "OpenQty");
                 }
                 _demands.DataSource = lines;
+                ApplyViewCaptions(_demandView, DemandCaptions);
                 _demandView.BestFitColumns();
             }
             catch (Exception ex) { ShowError(ex); }

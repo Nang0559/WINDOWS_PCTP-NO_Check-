@@ -659,6 +659,9 @@
     <Compile Include="Modules\KhoLinhKien\UI\FormComponentPurchaseOrderDetail.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentHuLifecycle.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoVatLy\Application\Adapters\KhoCoreSlotQueryAdapter.cs" />
     <Compile Include="Modules\KhoVatLy\MainStockModuleFactory.cs" />
     <Compile Include="Modules\KhoVatLy\MainStockSV.Canvas.cs">
@@ -930,6 +933,7 @@
     <Compile Include="Shared\Enums\IfsOrderQueryMode.cs" />
     <Compile Include="Shared\Helpers\GioHelpper.cs" />
     <Compile Include="Shared\MesControls\FvnConsoleTheme.cs" />
+    <Compile Include="Shared\MesControls\FvnGridLocalizer.cs" />
     <Compile Include="Shared\MesControls\FvnFlowStageCardsControl.cs" />
     <Compile Include="Shared\MesControls\FvnMesConsoleChromeControls.cs">
       <SubType>Component</SubType>

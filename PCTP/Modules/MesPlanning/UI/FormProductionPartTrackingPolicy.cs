@@ -18,7 +18,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly string _site;
         private readonly string _cs;
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly FvnIfsProductionLineLookupEdit _line = new FvnIfsProductionLineLookupEdit { AllowEmpty = true };
         private readonly FvnBomOperationLookupEdit _operation = new FvnBomOperationLookupEdit { AllowEmpty = true };
         private readonly FvnPartLookupEdit _part = new FvnPartLookupEdit();

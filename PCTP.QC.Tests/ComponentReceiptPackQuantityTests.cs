@@ -22,23 +22,22 @@ public sealed class ComponentReceiptPackQuantityTests
     }
 
     [Fact]
-    public void EachReceiptDefaultsToOneCartonAndCapsTheLastCartonAtRemainingQuantity()
+    public void EachSupplierQrPostsExactlyOneReceiptAndNeverLoopsIntoMultipleHus()
     {
         string form = Read("FormKiemKeHangVeScan.source.cs");
-        Assert.Contains("SuggestPackQty(lot)", form, StringComparison.Ordinal);
-        Assert.Contains("Math.Min(packQty, remaining)", form, StringComparison.Ordinal);
-        Assert.Contains("Tổng SL nhận", form, StringComparison.Ordinal);
-        Assert.Contains("Quantity = boxQty", form, StringComparison.Ordinal);
-        Assert.Contains("while (_pendingQtyRemaining > 0m)", form, StringComparison.Ordinal);
-        Assert.Contains("Math.Min(packQty, _pendingQtyRemaining)", form, StringComparison.Ordinal);
-        Assert.Contains("IdempotencyKey = boxKey", form, StringComparison.Ordinal);
-        Assert.Contains("_pendingReceiptNo = \"KK-\"", form, StringComparison.Ordinal);
-        Assert.Contains("ReceiptNo = receiptNo", form, StringComparison.Ordinal);
-        Assert.Contains("_pendingCurrentBoxPosted", form, StringComparison.Ordinal);
-        Assert.Contains("_pendingNextSequence", form, StringComparison.Ordinal);
-        Assert.Contains("_pendingPackQty = packQty", form, StringComparison.Ordinal);
+        Assert.Contains("Mỗi QR HU là một thùng đã cấp cho nhà cung cấp", form, StringComparison.Ordinal);
+        Assert.Contains("requestedTotal > packQty", form, StringComparison.Ordinal);
+        Assert.Contains("Quantity = _pendingBatchTotalQty", form, StringComparison.Ordinal);
+        Assert.Contains("IdempotencyKey = _pendingKey", form, StringComparison.Ordinal);
+        Assert.Contains("One supplier QR is one physical carton", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("while (_pendingQtyRemaining > 0m)", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("Math.Min(packQty, _pendingQtyRemaining)", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("IdempotencyKey = boxKey", form, StringComparison.Ordinal);
+        Assert.Contains("result.ReceivedQty != _pendingBatchTotalQty", form, StringComparison.Ordinal);
         Assert.Contains("_qty.Enabled = string.IsNullOrWhiteSpace(_pendingPayload)", form, StringComparison.Ordinal);
-        Assert.Contains("Nhập 0 để nhận hết phần còn lại", form, StringComparison.Ordinal);
+        Assert.Contains("_deliverySchedule", form, StringComparison.Ordinal);
+        Assert.Contains("DeliveryScheduleId = _pendingDeliveryScheduleId", form, StringComparison.Ordinal);
+        Assert.Contains("Mỗi QR HU là một thùng đã cấp cho nhà cung cấp", form, StringComparison.Ordinal);
     }
 
     [Fact]

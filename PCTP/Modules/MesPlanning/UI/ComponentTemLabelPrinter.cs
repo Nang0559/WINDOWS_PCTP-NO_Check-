@@ -1,4 +1,5 @@
 ﻿using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using PCTP.Modules.KhoLinhKien;
 using System;
 using System.Collections.Generic;
@@ -131,7 +132,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             if (!labels.Columns.Contains("QrPayload"))
                 throw new InvalidOperationException("Dữ liệu tem thùng linh kiện thiếu QrPayload.");
-            var rows = new List<Tuple<string, long?, bool>>();
+            var rows = new List<Tuple<string, long?, bool, bool>>();
             bool hasPrior = false;
             foreach (DataRow row in labels.Rows)
             {
@@ -139,42 +140,37 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (qr.Length == 0) throw new InvalidOperationException("Tem thùng linh kiện thiếu QR.");
                 DataTable history = HandlingUnitLabelService.LabelPrintHistory(qr);
                 long? replaces = null;
+                bool replacesLegacy = false;
                 if (history.Columns.Contains("LabelPrintId") && history.Columns.Contains("PrintStatus"))
                     foreach (DataRow h in history.Rows)
                         if (string.Equals(Txt(h, "PrintStatus"), "PRINTED", StringComparison.OrdinalIgnoreCase))
                         {
                             replaces = Convert.ToInt64(h["LabelPrintId"], CultureInfo.InvariantCulture);
+                            replacesLegacy = history.Columns.Contains("LegacySourceType")
+                                && !h.IsNull("LegacySourceType")
+                                && !string.IsNullOrWhiteSpace(Convert.ToString(h["LegacySourceType"], CultureInfo.InvariantCulture));
                             break;
                         }
                 bool needsReprint = replaces.HasValue || HandlingUnitLabelService.NeedsReprint(history) || forceReprint;
                 if (needsReprint) hasPrior = true;
-                rows.Add(Tuple.Create(qr, replaces, needsReprint));
+                rows.Add(Tuple.Create(qr, replaces, needsReprint, replacesLegacy));
             }
 
             string reason = null;
             string disposition = null;
             if (hasPrior)
             {
-                reason = XtraInputBox.Show(
-                    "Mã lý do cho tem đã in: DAMAGED / FADED / UNREADABLE / LOST / PRINT_ERROR / OTHER",
-                    "In lại tem thùng linh kiện", "DAMAGED");
+                reason = SelectReprintReason(owner, "In lại tem thùng linh kiện");
                 if (string.IsNullOrWhiteSpace(reason)) return false;
-                reason = reason.Trim().ToUpperInvariant();
-                if (Array.IndexOf(new[] { "DAMAGED", "FADED", "UNREADABLE", "LOST", "PRINT_ERROR", "OTHER" }, reason) < 0)
-                    throw new InvalidOperationException("Mã lý do in lại không hợp lệ.");
-                disposition = XtraInputBox.Show(
-                    "Cách xử lý tem cũ: REMOVED / DESTROYED / LOST / NOT_PRESENT / LEGACY_UNKNOWN (chỉ tem legacy)",
-                    "Xử lý tem cũ linh kiện", forceReprint ? "LEGACY_UNKNOWN" : "REMOVED");
+                bool allowLegacyUnknown = rows.Where(x => x.Item3).All(x => x.Item4);
+                disposition = SelectPreviousLabelDisposition(owner, allowLegacyUnknown);
                 if (string.IsNullOrWhiteSpace(disposition)) return false;
-                disposition = disposition.Trim().ToUpperInvariant();
-                if (Array.IndexOf(new[] { "REMOVED", "DESTROYED", "LOST", "NOT_PRESENT", "LEGACY_UNKNOWN" }, disposition) < 0)
-                    throw new InvalidOperationException("Cách xử lý tem cũ không hợp lệ.");
             }
 
             var printIds = new List<long>();
             try
             {
-                foreach (Tuple<string, long?, bool> item in rows)
+                foreach (Tuple<string, long?, bool, bool> item in rows)
                 {
                     bool reprint = item.Item3;
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
@@ -214,6 +210,116 @@ namespace PCTP.Modules.MesPlanning.UI
                 try { Complete(printIds, "FAILED", null, Environment.MachineName, ex.Message); }
                 catch { /* preserve terminal audit state; pending rows require reconciliation */ }
                 throw new InvalidOperationException("Không hoàn tất in tem thùng linh kiện: " + ex.Message, ex);
+            }
+        }
+
+        /// <summary>Lookup mã lý do in lại; UI hiển thị mã và diễn giải tiếng Việt, DB chỉ lưu mã ổn định.</summary>
+        public static string SelectReprintReason(IWin32Window owner, string title)
+        {
+            return SelectCode(owner, title ?? "Lý do in lại tem", new[]
+            {
+                new[] { "DAMAGED", "Tem bị rách, hỏng hoặc bong tróc" },
+                new[] { "FADED", "Tem bị mờ, phai mực, khó nhìn" },
+                new[] { "UNREADABLE", "Mã QR không thể quét hoặc đọc được" },
+                new[] { "LOST", "Tem bị thất lạc" },
+                new[] { "PRINT_ERROR", "Máy in lỗi, tem in sai hoặc thiếu nội dung" },
+                new[] { "OTHER", "Lý do khác theo xác nhận của người phụ trách" }
+            });
+        }
+
+        /// <summary>Lookup cách xử lý tem cũ để tránh nhập mã disposition tự do.</summary>
+        public static string SelectPreviousLabelDisposition(IWin32Window owner)
+        {
+            return SelectPreviousLabelDisposition(owner, false);
+        }
+
+        public static string SelectPreviousLabelDisposition(IWin32Window owner, bool allowLegacyUnknown)
+        {
+            var options = new List<string[]>
+            {
+                new[] { "REMOVED", "Đã bóc tem cũ khỏi thùng" },
+                new[] { "DESTROYED", "Đã thu hồi và tiêu hủy tem cũ" },
+                new[] { "LOST", "Tem cũ bị thất lạc, không thể thu hồi" },
+                new[] { "NOT_PRESENT", "Thùng không còn tem cũ" }
+            };
+            // SQL 296 chỉ cho LEGACY_UNKNOWN khi bản in bị thay thế có LegacySourceType xác định.
+            if (allowLegacyUnknown)
+                options.Add(new[] { "LEGACY_UNKNOWN", "Tem legacy, không xác định được tình trạng tem cũ" });
+            return SelectCode(owner, "Xử lý tem cũ trước khi in lại", options.ToArray());
+        }
+
+        private static string SelectCode(IWin32Window owner, string title, string[][] options)
+        {
+            var table = new DataTable();
+            table.Columns.Add("Code", typeof(string));
+            table.Columns.Add("Description", typeof(string));
+            table.Columns.Add("DisplayText", typeof(string));
+            foreach (string[] option in options) table.Rows.Add(option[0], option[1], option[0] + " - " + option[1]);
+
+            using (var dialog = new XtraForm())
+            {
+                dialog.Text = title;
+                dialog.Width = 650;
+                dialog.Height = 205;
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.MinimizeBox = false;
+                dialog.MaximizeBox = false;
+                dialog.ShowInTaskbar = false;
+
+                var lookup = new LookUpEdit { Dock = DockStyle.Fill };
+                lookup.Properties.DataSource = table;
+                lookup.Properties.DisplayMember = "DisplayText";
+                lookup.Properties.ValueMember = "Code";
+                lookup.Properties.NullText = "Chọn mã và xem diễn giải tiếng Việt";
+                lookup.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+                lookup.Properties.ShowHeader = true;
+                lookup.Properties.ShowFooter = false;
+                lookup.Properties.PopupWidth = 600;
+                lookup.Properties.Columns.Add(new LookUpColumnInfo("Code", "Mã", 115));
+                lookup.Properties.Columns.Add(new LookUpColumnInfo("Description", "Giải thích tiếng Việt", 450));
+                // Không tự chọn sẵn DAMAGED/REMOVED: người dùng phải chủ động chọn đúng nguyên nhân và tình trạng tem cũ.
+                lookup.EditValue = null;
+
+                var note = new LabelControl
+                {
+                    Text = "Chọn một mã trong danh sách. Mã được lưu vào lịch sử in; phần giải thích giúp kho chọn đúng nguyên nhân.",
+                    AutoSizeMode = LabelAutoSizeMode.Vertical,
+                    Dock = DockStyle.Fill
+                };
+                var ok = new SimpleButton { Text = "OK", Width = 105, Height = 32, DialogResult = DialogResult.OK };
+                var cancel = new SimpleButton { Text = "Hủy", Width = 105, Height = 32, DialogResult = DialogResult.Cancel };
+                var buttons = new FlowLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    FlowDirection = FlowDirection.RightToLeft,
+                    WrapContents = false,
+                    Padding = new Padding(0, 4, 0, 0)
+                };
+                buttons.Controls.Add(cancel);
+                buttons.Controls.Add(ok);
+
+                var layout = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    Padding = new Padding(16),
+                    ColumnCount = 1,
+                    RowCount = 3
+                };
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+                layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                layout.Controls.Add(note, 0, 0);
+                layout.Controls.Add(lookup, 0, 1);
+                layout.Controls.Add(buttons, 0, 2);
+                dialog.Controls.Add(layout);
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
+                string selected = Convert.ToString(lookup.EditValue, CultureInfo.InvariantCulture);
+                return options.Any(x => string.Equals(x[0], selected, StringComparison.OrdinalIgnoreCase))
+                    ? selected : null;
             }
         }
 

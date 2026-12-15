@@ -41,8 +41,8 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             AuthorizationGuard.Demand("MES.COMPONENT_DEMAND", "VIEW");
             _repo = repo ?? throw new ArgumentNullException(nameof(repo));
-            _voucherView = new GridView(_vouchers);
-            _lineView = new GridView(_lines);
+            _voucherView = FvnGridLocalizer.Attach(new GridView(_vouchers));
+            _lineView = FvnGridLocalizer.Attach(new GridView(_lines));
             Text = "Chứng từ kho linh kiện";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

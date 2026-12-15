@@ -14,6 +14,7 @@ using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraReports.UI;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -47,7 +48,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ComboBoxEdit _destination = new ComboBoxEdit();
         private readonly SpinEdit _quantity = new SpinEdit();
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _gridView = new GridView();
+        private readonly GridView _gridView = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _summary = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None };
         private readonly LabelControl _routingWarning = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Fill };
         private readonly DataTable _lines = new DataTable();

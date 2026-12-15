@@ -66,8 +66,8 @@ namespace PCTP.Modules.MesPlanning.UI
             _site = siteCode;
             _voucherId = voucherId;
             _voucherType = presetType ?? WarehouseVoucherRules.ExtraIssue;
-            _linesView = new GridView(_linesGrid);
-            _postView = new GridView(_postGrid);
+            _linesView = FvnGridLocalizer.Attach(new GridView(_linesGrid));
+            _postView = FvnGridLocalizer.Attach(new GridView(_postGrid));
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
             Size = new Size(1360, 850);

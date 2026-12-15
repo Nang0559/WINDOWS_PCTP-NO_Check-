@@ -70,7 +70,7 @@ namespace PCTP.Modules.IfsSync
             AuthorizationGuard.Demand(LotCodeRuleRepository.FunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Đăng ký / phát hành quy tắc mã LOT - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1450, 820);
@@ -470,7 +470,7 @@ namespace PCTP.Modules.IfsSync
             {
                 DataTable table = _repository.GetRegistrations(_site);
                 var grid = new GridControl { Dock = DockStyle.Fill, DataSource = table.DefaultView };
-                var view = new GridView(grid);
+                var view = FvnGridLocalizer.Attach(new GridView(grid));
                 grid.MainView = view;
                 grid.ViewCollection.Add(view);
                 view.OptionsBehavior.Editable = false;

@@ -68,7 +68,7 @@ Open from the existing PO upload/manage entry point. Uploading or importing a PO
    - Reject mixed PartNo or mixed LOT; never silently normalize LOT.
    - New box identities are generated for split/merge outputs; source history remains immutable.
 
-7. **Nhập kho linh kiện**
+7. **Đối soát nhập kho** (receipt reconciliation; stock posting itself is done at tab 3)
    - Select confirmed boxes and verify actual quantity.
    - Assign warehouse, area, location/slot; validate that the location is valid for the Site and PART area.
    - Post stock-in through the canonical inventory posting path.

@@ -13,6 +13,7 @@ using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.Controls
 {
@@ -40,7 +41,7 @@ namespace PCTP.Modules.GiaoHangKhach.Controls
         private readonly SimpleButton btnLuu = new SimpleButton();
         private readonly LabelControl lblThongTin = new LabelControl();
         private readonly GridControl grid = new GridControl();
-        private readonly GridView view = new GridView();
+        private readonly GridView view = FvnGridLocalizer.Attach(new GridView());
 
         public UploadedOrderManagerControl()
         {

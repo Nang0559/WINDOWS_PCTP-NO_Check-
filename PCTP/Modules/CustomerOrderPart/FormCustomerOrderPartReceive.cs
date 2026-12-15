@@ -7,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Shared.Common;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.CustomerOrderPart
 {
@@ -39,7 +40,7 @@ namespace PCTP.Modules.CustomerOrderPart
         public FormCustomerOrderPartReceive()
         {
             _svc.DemandView(CustomerOrderPartService.ReceiveFn, _site);
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Nhận hàng PART → FG theo đơn khách (kho FG)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1280, 700);

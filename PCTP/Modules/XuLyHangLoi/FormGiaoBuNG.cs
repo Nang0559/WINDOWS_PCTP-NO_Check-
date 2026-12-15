@@ -1,5 +1,6 @@
 ﻿
 using PCTP.Shared.Helpers;
+using PCTP.Shared.MesControls;
 
 
 namespace PCTP.Modules.XuLyHangLoi
@@ -260,7 +261,7 @@ namespace PCTP.Modules.XuLyHangLoi
                 Dock = DockStyle.Fill
             };
 
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
 
             _grid.MainView = _gridView;
 

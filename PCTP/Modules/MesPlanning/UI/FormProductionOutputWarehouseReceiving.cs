@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -22,7 +23,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 42 };
         private string _attemptKey;
         private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
-        private readonly GridView _cartonView = new GridView();
+        private readonly GridView _cartonView = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical };
 
         private string Actor

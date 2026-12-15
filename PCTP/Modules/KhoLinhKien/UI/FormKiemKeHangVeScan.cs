@@ -22,6 +22,7 @@ using System.Drawing;
 using System.Media;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -53,11 +54,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private readonly TextEdit _txtQr = new TextEdit();
         private readonly LookUpEdit _slot = new LookUpEdit();
+        private readonly LookUpEdit _deliverySchedule = new LookUpEdit();
+        private DataTable _deliverySchedules;
         private readonly SpinEdit _qty = new SpinEdit();
         private readonly CheckEdit _onlyPending = new CheckEdit();
         private readonly TextEdit _txtSupplier = new TextEdit();
         private readonly GridControl _grid = new GridControl();
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
         private readonly PanelControl _bannerPanel = new PanelControl();
         private readonly LabelControl _banner = new LabelControl();
         private readonly LabelControl _summary = new LabelControl();
@@ -67,6 +70,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private string _pendingPayload;        // QR vừa lỗi — giữ khóa chống trùng để quét lại không ghi 2 lần
         private string _pendingKey;
         private string _pendingReceiptNo;
+        private long? _pendingDeliveryScheduleId;
         private decimal _pendingBatchTotalQty;
         private decimal _pendingQtyRemaining;
         private decimal _pendingCurrentBoxQty;
@@ -112,6 +116,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Load += (s, e) =>
             {
                 LoadSlots();
+                try { LoadDeliverySchedules(); }
+                catch(Exception scheduleEx)
+                {
+                    _canReceive = false;
+                    _txtQr.Enabled = false; _slot.Enabled = false; _qty.Enabled = false; _deliverySchedule.Enabled = false;
+                    SetStatus("Thiếu migration 326 hoặc không đọc được lịch giao PO. Đã khóa xác nhận nhận hàng để tránh ghi receipt không đối chiếu được lịch: "+scheduleEx.Message,Kind.Warning);
+                }
                 try { LoadLots(null); }
                 catch (Exception ex) { SetStatus("Không tải được danh sách tem: " + ex.Message, Kind.Error); }
                 _txtQr.Focus();
@@ -134,13 +145,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddCaption(infoTable, "Người lập", 0, 6);     AddEditor(infoTable, ReadOnly(new TextEdit(), createdBy ?? string.Empty), 0, 7);
 
             // 2) Quét tem: QR (lớn) | Slot | SL mỗi lần | chỉ tem chưa nhận
-            var scan = new GroupControl { Text = "Quét tem nhập kho", Dock = DockStyle.Top, Height = 118 };
-            var scanTable = NewTable(scan, 2, new[]
+            var scan = new GroupControl { Text = "Quét tem nhập kho", Dock = DockStyle.Top, Height = 154 };
+            var scanTable = NewTable(scan, 3, new[]
             {
                 Auto(), Rel(46), Auto(), Rel(30), Auto(), Rel(24)
             });
 
-            _txtQr.Properties.NullValuePrompt = "Quét/nhập mã LOT nhận hàng nội bộ (FVN1|LOT) rồi nhấn Enter";
+            _txtQr.Properties.NullValuePrompt = "Quét QR HU đã cấp khi phát hành PO (FVN1|LOT|TEM) rồi nhấn Enter";
             _txtQr.Properties.NullValuePromptShowForEmptyValue = true;
             _txtQr.Properties.Appearance.FontSizeDelta = 4;
             _txtQr.Properties.Appearance.Options.UseFont = true;
@@ -166,7 +177,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _qty.Properties.MinValue = 0;
             _qty.Properties.MaxValue = 1000000000;
             _qty.Value = 0;
-            _qty.ToolTip = "Mặc định = 1 thùng theo quy cách. Nhập tổng SL lớn hơn để tự chia nhiều thùng; thùng cuối tự lấy phần còn lại. Nhập 0 để nhận hết phần còn lại.";
+            _qty.ToolTip = "Mỗi QR HU là một thùng đã cấp cho nhà cung cấp. Mặc định nhận hết số lượng còn lại của HU; nhập số nhỏ hơn để nhận một phần. Không nhập gộp số lượng nhiều QR vào một lần quét.";
 
             _onlyPending.Text = "Chỉ hiện tem chưa nhận đủ";
             _onlyPending.CheckedChanged += (s, e) =>
@@ -176,6 +187,15 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddCaption(scanTable, "Slot nhập kho", 1, 0); AddEditor(scanTable, _slot, 1, 1);
             AddCaption(scanTable, "Tổng SL nhận", 1, 2);    AddEditor(scanTable, _qty, 1, 3);
             AddEditor(scanTable, _onlyPending, 1, 4, 2);
+
+            _deliverySchedule.Properties.NullText = "Chọn đợt giao của dòng PO (nếu có)";
+            _deliverySchedule.Properties.Columns.Add(new LookUpColumnInfo("ScheduleDisplay", "Đợt giao"));
+            _deliverySchedule.Properties.DisplayMember = "ScheduleDisplay";
+            _deliverySchedule.Properties.ValueMember = "DeliveryScheduleId";
+            _deliverySchedule.Properties.ShowHeader = false;
+            _deliverySchedule.Properties.SearchMode = SearchMode.AutoComplete;
+            _deliverySchedule.Properties.TextEditStyle = TextEditStyles.Standard;
+            AddCaption(scanTable, "Đợt giao", 2, 0); AddEditor(scanTable, _deliverySchedule, 2, 1, 5);
 
             // 3) Khung kết quả quét (màu theo trạng thái)
             _bannerPanel.Dock = DockStyle.Top;
@@ -262,7 +282,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             else
             {
-                SetStatus("Sẵn sàng — chọn/nhập mã LOT nhận hàng. Tem thùng HU thực nhận được tạo sau khi xác nhận. F2: về ô quét · F5: làm mới.", Kind.Info);
+                SetStatus("Sẵn sàng — quét QR HU đã in và gửi nhà cung cấp trên từng thùng. Nhận đủ giữ nguyên QR HU; nhận một phần sẽ tạo HU nội bộ cho lượng nhận và giữ phần còn lại trên QR nguồn. F2: ô quét · F5: làm mới.", Kind.Info);
             }
         }
 
@@ -319,6 +339,23 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 return;
             }
             LoadSlots();
+        }
+
+        private void LoadDeliverySchedules()
+        {
+            _deliverySchedules = new ComponentPoDeliveryScheduleRepository().ListForPurchaseOrder(_purchaseOrderId);
+            if(!_deliverySchedules.Columns.Contains("ScheduleDisplay"))
+                throw new InvalidOperationException("Read model lịch giao thiếu ScheduleDisplay.");
+            var activeSchedules = new DataView(_deliverySchedules) { RowFilter = "Status = 'PLANNED'" };
+            _deliverySchedule.Properties.DataSource = activeSchedules;
+            _deliverySchedule.Properties.DisplayMember = "ScheduleDisplay";
+            _deliverySchedule.Properties.ValueMember = "DeliveryScheduleId";
+            _deliverySchedule.EditValue = null;
+            _deliverySchedule.Enabled = _canReceive && activeSchedules.Count > 0;
+            if(activeSchedules.Count==0)
+                _deliverySchedule.ToolTip = "PO chưa có lịch giao nhiều đợt. Receipt sẽ được ghi nhận ngoài lịch.";
+            else
+                _deliverySchedule.ToolTip = "Chọn đúng đợt giao cho dòng PO của QR đang quét. Không chọn lịch khác mã hàng.";
         }
 
         private void LoadSlots()
@@ -596,7 +633,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (!string.IsNullOrWhiteSpace(_pendingPayload)
                 && !string.Equals(_pendingPayload, payload, StringComparison.OrdinalIgnoreCase))
             {
-                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR đó để tiếp tục trước khi chuyển LOT khác.");
+                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR tem nguồn để tiếp tục trước khi chuyển HU khác.");
                 return;
             }
 
@@ -613,6 +650,47 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 return;
             }
             SuggestPackQty(lot);
+
+            long lineId = Convert.ToInt64(lot["PurchaseOrderLineId"]);
+            DataRow[] lineSchedules = _deliverySchedules == null
+                || !_deliverySchedules.Columns.Contains("PurchaseOrderLineId")
+                || !_deliverySchedules.Columns.Contains("Status")
+                ? new DataRow[0]
+                : _deliverySchedules.Select("PurchaseOrderLineId=" + lineId.ToString(System.Globalization.CultureInfo.InvariantCulture) + " AND Status='PLANNED'");
+            long? selectedScheduleId = null;
+            if (lineSchedules.Length > 0)
+            {
+                if (_deliverySchedule.EditValue == null || _deliverySchedule.EditValue == DBNull.Value)
+                {
+                    if (lineSchedules.Length == 1)
+                    {
+                        selectedScheduleId = Convert.ToInt64(lineSchedules[0]["DeliveryScheduleId"]);
+                        _deliverySchedule.EditValue = selectedScheduleId.Value;
+                    }
+                    else
+                    {
+                        Reject("Chọn đúng đợt giao trước khi quét QR HU; dòng PO này có nhiều đợt giao.");
+                        _deliverySchedule.Focus();
+                        return;
+                    }
+                }
+                else
+                {
+                    selectedScheduleId = Convert.ToInt64(_deliverySchedule.EditValue);
+                    if (!lineSchedules.Any(x => Convert.ToInt64(x["DeliveryScheduleId"]) == selectedScheduleId.Value))
+                    {
+                        Reject("Đợt giao đang chọn không thuộc mã hàng của QR HU này. Hãy chọn đúng đợt giao.");
+                        _deliverySchedule.Focus();
+                        return;
+                    }
+                }
+            }
+            else if (_deliverySchedule.EditValue != null && _deliverySchedule.EditValue != DBNull.Value)
+            {
+                Reject("Đợt giao đang chọn không thuộc dòng PO của QR HU này. Hãy xóa lựa chọn lịch giao.");
+                _deliverySchedule.EditValue = null;
+                return;
+            }
 
             decimal remaining = Convert.ToDecimal(lot["IssuedQty"]) - Convert.ToDecimal(lot["ReceivedQty"]);
             bool resumeBatch = !string.IsNullOrWhiteSpace(_pendingPayload)
@@ -639,13 +717,18 @@ namespace PCTP.Modules.KhoLinhKien.UI
             decimal requestedTotal = _qty.Value > 0 ? _qty.Value : remaining;
             decimal packQty = lot.Table.Columns.Contains("PackQty") && lot["PackQty"] != DBNull.Value
                 ? Convert.ToDecimal(lot["PackQty"]) : 0m;
-            if (packQty <= 0m) packQty = requestedTotal > 0m ? requestedTotal : remaining;
+            if (packQty <= 0m) packQty = remaining;
 
             if (!resumeBatch)
             {
                 if (requestedTotal <= 0m || requestedTotal > remaining)
                 {
-                    Reject(string.Format("Tổng SL nhận {0:N3} vượt phần còn lại của LOT ({1:N3}).", requestedTotal, remaining));
+                    Reject(string.Format("SL nhận {0:N3} vượt phần còn lại của HU ({1:N3}).", requestedTotal, remaining));
+                    return;
+                }
+                if (requestedTotal > packQty)
+                {
+                    Reject(string.Format("QR này đại diện một HU, quy cách tối đa {0:N3}. Không gộp số lượng nhiều thùng vào một QR; hãy quét từng tem HU.", packQty));
                     return;
                 }
 
@@ -653,6 +736,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _pendingKey = Guid.NewGuid().ToString("N");
                 _pendingReceiptNo = "KK-" + _purchaseOrderNo + "-" + DateTime.Now.ToString("yyMMddHHmm")
                     + "-" + Guid.NewGuid().ToString("N").Substring(0, 5).ToUpperInvariant();
+                _pendingDeliveryScheduleId = selectedScheduleId;
                 _pendingBatchTotalQty = requestedTotal;
                 _pendingQtyRemaining = requestedTotal;
                 _pendingCurrentBoxQty = 0m;
@@ -660,9 +744,14 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _pendingNextSequence = 1;
                 _pendingCurrentBoxPosted = false;
             }
-            else if (_pendingPackQty > 0m)
+            else
             {
-                packQty = _pendingPackQty;
+                if (_pendingDeliveryScheduleId != selectedScheduleId)
+                {
+                    Reject("Batch đang tiếp tục phải dùng đúng đợt giao đã chọn ở lần quét đầu.");
+                    return;
+                }
+                if (_pendingPackQty > 0m) packQty = _pendingPackQty;
             }
 
             decimal batchTotalForMessage = _pendingBatchTotalQty;
@@ -682,95 +771,73 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 string receiptNo = _pendingReceiptNo;
                 string lotNo = Convert.ToString(lot["LotNo"]) + " #" + Convert.ToString(lot["TemNo"]);
 
-                while (_pendingQtyRemaining > 0m)
+                // One supplier QR is one physical carton. A single receipt request may
+                // create one internal HU for a partial receipt, but must never loop and
+                // create multiple HUs from the same supplier QR.
+                ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
                 {
-                    decimal boxQty = _pendingCurrentBoxPosted
-                        ? _pendingCurrentBoxQty
-                        : Math.Min(packQty, _pendingQtyRemaining);
-                    string boxKey = _pendingKey + ":" + _pendingNextSequence.ToString("D4");
-                    ComponentReceiptResult result = _receiving.Receive(new ComponentReceiptRequest
-                    {
-                        SiteCode = _siteCode,
-                        ReceiptNo = receiptNo,
-                        QrPayload = payload,
-                        Quantity = boxQty,
-                        TargetSlotId = Convert.ToInt32(_slot.EditValue),
-                        IdempotencyKey = boxKey
-                    });
+                    SiteCode = _siteCode,
+                    ReceiptNo = receiptNo,
+                    QrPayload = payload,
+                    Quantity = _pendingBatchTotalQty,
+                    TargetSlotId = Convert.ToInt32(_slot.EditValue),
+                    DeliveryScheduleId = _pendingDeliveryScheduleId,
+                    IdempotencyKey = _pendingKey
+                });
 
-                    if (result.ReceivedQty <= 0m || result.ReceivedQty > boxQty)
-                        throw new InvalidOperationException("Số lượng receipt trả về không hợp lệ; đã dừng chia thùng để tránh ghi vượt.");
+                if (result.ReceivedQty != _pendingBatchTotalQty)
+                    throw new InvalidOperationException(string.Format(
+                        "Receipt trả về {0:N3}, khác số lượng yêu cầu {1:N3}. Đã giữ khóa chống trùng; không tự tạo HU thứ hai từ cùng QR.",
+                        result.ReceivedQty, _pendingBatchTotalQty));
 
-                    if (!_pendingCurrentBoxPosted)
+                boxesProcessed = 1;
+                receivedThisAttempt = result.ReceivedQty;
+                lastReceiptId = result.ComponentReceiptId;
+                lastTransactionId = result.InventoryTransactionId;
+                _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
+                _reprintLastHu.Enabled = !string.IsNullOrWhiteSpace(_lastReceivedHuQr);
+
+                if (result.ReceivedLabelPrintId.HasValue)
+                {
+                    try
                     {
-                        _pendingCurrentBoxPosted = true;
-                        _pendingCurrentBoxQty = result.ReceivedQty;
+                        labelCompleted = PrintPendingReceiptLabel(result, lotNo);
+                        if (!labelCompleted)
+                            labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
+                                + " chưa in xong; quét lại đúng QR tem nguồn để tiếp tục đối soát/in lại.";
                     }
-                    else if (result.ReceivedQty != _pendingCurrentBoxQty)
+                    catch (Exception printEx)
                     {
-                        throw new InvalidOperationException("Kết quả idempotency của thùng đang tiếp tục không khớp số lượng đã ghi nhận.");
+                        labelCompleted = false;
+                        labelMessage = " Đã nhận đúng một thùng HU " + result.ReceivedHandlingUnitQr
+                            + " nhưng tem chưa in xong: " + printEx.Message
+                            + ". Quét lại đúng QR tem nguồn để tiếp tục đối soát/in lại.";
                     }
-
-                    boxesProcessed++;
-                    receivedThisAttempt += result.ReceivedQty;
-                    lastReceiptId = result.ComponentReceiptId;
-                    lastTransactionId = result.InventoryTransactionId;
-
-                    _lastReceivedHuQr = result.ReceivedHandlingUnitQr;
-                    _reprintLastHu.Enabled = !string.IsNullOrWhiteSpace(_lastReceivedHuQr);
-                    if (result.ReceivedLabelPrintId.HasValue)
-                    {
-                        try
-                        {
-                            labelCompleted = PrintPendingReceiptLabel(result, lotNo + " — thùng " + _pendingNextSequence);
-                            if (!labelCompleted)
-                            {
-                                labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
-                                    + " chưa in xong; quét lại cùng QR nguồn để tiếp tục batch.";
-                                break;
-                            }
-                        }
-                        catch (Exception printEx)
-                        {
-                            labelCompleted = false;
-                            labelMessage = " Đã nhận thùng HU " + result.ReceivedHandlingUnitQr
-                                + " nhưng tem chưa in xong: " + printEx.Message
-                                + ". Quét lại cùng QR nguồn để tiếp tục batch.";
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        labelMissing = true;
-                        labelMessage += " HU " + result.ReceivedHandlingUnitQr
-                            + " chưa có yêu cầu tem gốc; dùng nút In lại tem HU để phát hành tem.";
-                    }
-
-                    _pendingQtyRemaining -= _pendingCurrentBoxQty;
-                    _pendingNextSequence++;
-                    _pendingCurrentBoxPosted = false;
-                    _pendingCurrentBoxQty = 0m;
+                }
+                else
+                {
+                    labelMissing = true;
+                    labelMessage = " HU " + result.ReceivedHandlingUnitQr
+                        + " chưa có yêu cầu tem gốc; cần đối soát và in lại HU này.";
                 }
 
-                if (labelCompleted && _pendingQtyRemaining <= 0m)
+                if (labelCompleted)
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
                     _pendingReceiptNo = null;
+                    _pendingDeliveryScheduleId = null;
                     _pendingBatchTotalQty = 0m;
                     _pendingQtyRemaining = 0m;
                     _pendingCurrentBoxQty = 0m;
                     _pendingPackQty = 0m;
                     _pendingNextSequence = 1;
                     _pendingCurrentBoxPosted = false;
-                    if (!labelMissing)
-                        labelMessage = " Đã phát hành/in tem cho toàn bộ thùng trong batch.";
                 }
 
                 LoadLots(payload);
-                SetStatus(string.Format("✔ Batch {0:N3} — đã xử lý {1} thùng trong lượt này, nhận {2:N3}. Phiếu cuối #{3}, giao dịch cuối #{4}.{5}",
-                    batchTotalForMessage > 0m ? batchTotalForMessage : receivedThisAttempt,
-                    boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
+                SetStatus(string.Format("✔ Đã xử lý {0} QR HU / {1} thùng, nhận {2:N3}. Phiếu #{3}, giao dịch kho #{4}.{5}",
+                    boxesProcessed, boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
                     labelCompleted && !labelMissing ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
             }
@@ -859,6 +926,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
         /// </summary>
         private void ProcessPalletScan(string payload)
         {
+            if (_deliverySchedules != null && _deliverySchedules.Columns.Contains("Status")
+                && _deliverySchedules.Rows.Cast<DataRow>()
+                .Any(x => string.Equals(Convert.ToString(x["Status"]), "PLANNED", StringComparison.OrdinalIgnoreCase)))
+            {
+                Reject("PO có kế hoạch giao nhiều đợt. Hãy quét từng QR HU để gán chính xác receipt vào từng đợt; không nhận gộp bằng QR pallet.");
+                return;
+            }
             if (_slot.EditValue == null || _slot.EditValue == DBNull.Value)
             {
                 Reject("Chưa chọn Slot nhập kho PART.");

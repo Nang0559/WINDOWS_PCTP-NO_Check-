@@ -39,7 +39,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             AuthorizationGuard.Demand("MES.PLAN_UPLOAD", "VIEW");
             _service = service ?? throw new ArgumentNullException(nameof(service));
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Upload kế hoạch sản xuất theo ca";
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;

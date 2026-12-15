@@ -14,6 +14,7 @@ using System.Data.SqlClient;
 using System.Drawing;
 
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy
 {
@@ -70,7 +71,7 @@ namespace PCTP.Modules.KhoVatLy
 
             // ── Grid ──────────────────────────────────────────
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _gridView.OptionsBehavior.Editable = true;
             _grid.MainView = _gridView;
 

@@ -11,6 +11,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraLayout;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -66,7 +67,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _bomFixButton = new SimpleButton();
         // Chi tiết linh kiện (BOM) của dòng đang chọn: cần bao nhiêu, đã cấp, còn thiếu bao nhiêu.
         private readonly DevExpress.XtraGrid.GridControl _bomGrid = new DevExpress.XtraGrid.GridControl();
-        private readonly GridView _bomView = new GridView();
+        private readonly GridView _bomView = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _bomCaption = new LabelControl();
         private long _bomLoadedLineId;
         private long _bomRequestId;

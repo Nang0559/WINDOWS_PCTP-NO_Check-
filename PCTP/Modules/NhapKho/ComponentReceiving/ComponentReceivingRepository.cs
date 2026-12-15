@@ -32,7 +32,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public ComponentReceiptResult Post(ComponentReceiptRequest request)
         {
             using (var connection = new SqlConnection(_connectionString))
-            using (var command = new SqlCommand("MES.usp_FVN_ComponentReceipt_Post", connection))
+            using (var command = new SqlCommand("MES.usp_FVN_ComponentReceipt_PostScheduled", connection))
             {
                 command.CommandType = CommandType.StoredProcedure;
                 command.CommandTimeout = 60;
@@ -46,6 +46,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                 command.Parameters.Add("@TargetSlotId", SqlDbType.Int).Value = request.TargetSlotId;
                 command.Parameters.Add("@ReceivedBy", SqlDbType.NVarChar, 100).Value = request.ReceivedBy;
                 command.Parameters.Add("@IdempotencyKey", SqlDbType.NVarChar, 180).Value = request.IdempotencyKey;
+                command.Parameters.Add("@DeliveryScheduleId", SqlDbType.BigInt).Value = request.DeliveryScheduleId.HasValue ? (object)request.DeliveryScheduleId.Value : DBNull.Value;
                 command.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = string.IsNullOrWhiteSpace(request.LabelTemplateCode) ? (object)DBNull.Value : request.LabelTemplateCode.Trim();
                 command.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(request.LabelTemplateVersion) ? (object)DBNull.Value : request.LabelTemplateVersion.Trim();
 

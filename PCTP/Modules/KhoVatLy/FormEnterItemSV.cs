@@ -18,6 +18,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy
 {
@@ -190,7 +191,7 @@ namespace PCTP.Modules.KhoVatLy
 
             // ── Grid phiếu chiếm phần còn lại ────────────────────────────────────
             _gridPhieu = new GridControl { Dock = DockStyle.Fill };
-            _gridViewPhieu = new GridView(_gridPhieu);
+            _gridViewPhieu = FvnGridLocalizer.Attach(new GridView(_gridPhieu));
             _gridPhieu.MainView = _gridViewPhieu;
             // Chỉ riêng cột "Kết Thúc" được tương tác (bỏ tick = yêu cầu Mở lại LOT); các cột khác read-only.
             _gridViewPhieu.OptionsBehavior.Editable = true;

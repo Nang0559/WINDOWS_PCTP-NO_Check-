@@ -13,6 +13,7 @@ using PCTP.Modules.KhoVatLy.Repositories;
 using PCTP.Shared.Common;
 using PCTP.Modules.GiaoHangKhach;
 using PCTP.Shared.Helpers;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.XuatKho
 {
@@ -49,7 +50,7 @@ namespace PCTP.Modules.XuatKho
             var uow = new UnitOfWork(provider);
             _module = XuLyHangLoiModuleFactory.Build(sql, uow);
             _repository = new InternalTransferRepository(sql, uow);
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             BuildUi();
             LoadCandidates(string.Empty);
         }

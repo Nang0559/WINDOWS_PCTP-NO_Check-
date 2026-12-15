@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -12,7 +13,7 @@ namespace PCTP.Modules.MesPlanning.UI
     internal sealed class FormProductionOutputExecutionPicker : XtraForm
     {
         private readonly GridControl _grid = new GridControl { Dock = DockStyle.Fill };
-        private readonly GridView _view = new GridView();
+        private readonly GridView _view = FvnGridLocalizer.Attach(new GridView());
 
         public DataRow SelectedRow
         {

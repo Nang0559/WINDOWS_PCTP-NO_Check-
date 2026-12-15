@@ -18,6 +18,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.XuLyHangLoi
 {
@@ -390,7 +391,7 @@ namespace PCTP.Modules.XuLyHangLoi
 
             // ---- grid
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _view;
             _grid.ViewCollection.Add(_view);
 

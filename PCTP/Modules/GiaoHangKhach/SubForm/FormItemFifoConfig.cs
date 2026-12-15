@@ -16,6 +16,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -60,7 +61,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         public FormItemFifoConfig(FifoPolicyRepository repo)
         {
             _repo = repo ?? throw new ArgumentNullException(nameof(repo));
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             BuildUI();
             Load += (s, e) => LoadData();
         }
@@ -321,7 +322,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 using (var form = new XtraForm { Text = "Lịch sử cấu hình FIFO", Size = new Size(900, 500), StartPosition = FormStartPosition.CenterParent })
                 {
                     var grid = new GridControl { Dock = DockStyle.Fill };
-                    var view = new GridView(grid);
+                    var view = FvnGridLocalizer.Attach(new GridView(grid));
                     grid.MainView = view;
                     grid.ViewCollection.Add(view);
                     view.OptionsBehavior.Editable = false;
@@ -646,7 +647,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
             // ── Lưới ────────────────────────────────────────────────
             _grid = new GridControl { Dock = DockStyle.Fill, DataSource = _dt };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _grid.ViewCollection.Add(_gridView);
             _gridView.OptionsView.ShowGroupPanel = false;

@@ -10,6 +10,7 @@ using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
 using PCTP.Shared.Models;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -44,8 +45,8 @@ namespace PCTP.Modules.IfsSync
             AuthorizationGuard.Demand(IfsMapCenterRepository.WarehouseMapFunctionCode, "VIEW");
             _site = siteCode.Trim().ToUpperInvariant();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _areaView = new GridView(_areaGrid);
-            _view = new GridView(_grid);
+            _areaView = FvnGridLocalizer.Attach(new GridView(_areaGrid));
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Khu vực (Area) PART / WIP / FG - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1100, 640);

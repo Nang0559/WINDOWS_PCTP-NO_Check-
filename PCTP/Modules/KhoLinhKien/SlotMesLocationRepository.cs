@@ -27,7 +27,7 @@ namespace PCTP.Modules.KhoLinhKien
 
     /// <summary>
     /// Vùng PART / WIP của Slot kho MES. IFS chỉ có Kho + Location (không có Rack / Slot): Location IFS chọn ở cấp Kho (FVN_Warehouse.IfsLocationNo,
-    /// màn Map Kho PCTP ↔ Kho IFS) và Slot kế thừa. Nhập kho linh kiện, tra cứu tồn và Part → WIP chỉ thấy Slot đã có vùng lẫn Location của Kho.
+    /// màn Map Kho PCTP ↔ Kho IFS) và Slot kế thừa. Nhận hàng (Tab 3 của PO), đối soát nhập kho, tra cứu tồn và Part → WIP chỉ thấy Slot đã có vùng lẫn Location của Kho.
     /// Quyền WAREHOUSE.SLOT_MES_LOCATION (VIEW xem, EDIT gán / gỡ vùng, theo Site); ghi qua MES.usp_FVN_SlotMesLocation_Assign / _Clear (083, sửa ở 086).
     /// </summary>
     public sealed class SlotMesLocationRepository : ISlotMesLocationRepository

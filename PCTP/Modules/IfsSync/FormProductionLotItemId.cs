@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PCTP.Infrastructure.Security;
 using PCTP.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.IfsSync
 {
@@ -45,7 +46,7 @@ namespace PCTP.Modules.IfsSync
             _site = siteCode.Trim().ToUpperInvariant();
             _partFilter = string.IsNullOrWhiteSpace(partFilter) ? null : partFilter.Trim();
             _repository = repository ?? throw new ArgumentNullException("repository");
-            _view = new GridView(_grid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
             Text = "Item ID LOT (Bravo B20Item.Id) theo Inventory Part - Site " + _site;
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1280, 680);
@@ -193,7 +194,7 @@ namespace PCTP.Modules.IfsSync
                 string part = _partFilter ?? Cell(row, "PartNo");
                 DataTable table = _repository.CompareWithBravo(_site, part.Length == 0 ? null : part);
                 var grid = new GridControl { Dock = DockStyle.Fill };
-                var view = new GridView(grid);
+                var view = FvnGridLocalizer.Attach(new GridView(grid));
                 grid.MainView = view;
                 grid.ViewCollection.Add(view);
                 view.OptionsBehavior.Editable = false;

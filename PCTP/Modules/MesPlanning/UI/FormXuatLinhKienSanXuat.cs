@@ -113,15 +113,16 @@ namespace PCTP.Modules.MesPlanning.UI
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _requests = requests ?? throw new ArgumentNullException(nameof(requests));
             _info = info ?? throw new ArgumentNullException(nameof(info));
-            _view = new GridView(_grid);
-            _rejectView = new GridView(_rejectGrid);
+            _view = FvnGridLocalizer.Attach(new GridView(_grid));
+            _rejectView = FvnGridLocalizer.Attach(new GridView(_rejectGrid));
             Text = "Xuất linh kiện sản xuất - " + _info.RequestNo;
             StartPosition = FormStartPosition.CenterParent;
             WindowState = FormWindowState.Maximized;
             Size = new Size(1360, 850);
             MinimumSize = new Size(1050, 680);
             BuildUi();
-            Load += (s, e) => { LoadWipSlots(); LoadLines(); _scan.Focus(); };
+            Load += (s, e) => { LoadWipSlots(); LoadLines(); FormatDisplayColumns(); FormatRejectColumns(); _scan.Focus(); };
+            Shown += (s, e) => { FormatDisplayColumns(); FormatRejectColumns(); };
             FormClosing += OnFormClosing;
         }
 
@@ -182,7 +183,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleGrid(_grid, _view);
             _view.OptionsView.ShowAutoFilterRow = false;
             _grid.DataSource = _display;
-            _view.PopulateColumns();
+            BuildColumns(_view, _display);
             FormatDisplayColumns();
             _view.CustomColumnDisplayText += (s, e) =>
             {
@@ -205,7 +206,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _rejectView.OptionsView.ShowAutoFilterRow = false;
             _queue.DefaultView.RowFilter = "Status = 'ERR'";
             _rejectGrid.DataSource = _queue.DefaultView;
-            _rejectView.PopulateColumns();
+            BuildColumns(_rejectView, _queue);
             FormatRejectColumns();
             _rejectView.RowStyle += (s, e) =>
             {
@@ -511,8 +512,17 @@ namespace PCTP.Modules.MesPlanning.UI
             _display.Rows.Add(r);
         }
 
+        /// <summary>Tạo cột tường minh từ DataTable (không phụ thuộc PopulateColumns/tự sinh cột của lưới), để tiêu đề tiếng Việt luôn áp dụng.</summary>
+        private static void BuildColumns(GridView view, DataTable table)
+        {
+            view.OptionsBehavior.AutoPopulateColumns = false;
+            view.Columns.Clear();
+            foreach (DataColumn c in table.Columns) view.Columns.AddVisible(c.ColumnName);
+        }
+
         private void FormatDisplayColumns()
         {
+            GridView v = _grid.MainView as GridView ?? _view;
             string[,] captions =
             {
                 { "PartNo", "Mã linh kiện" }, { "PartDescription", "Tên linh kiện" }, { "UomCode", "Đvt" },
@@ -520,50 +530,51 @@ namespace PCTP.Modules.MesPlanning.UI
                 { "IssueQty", "SL xuất" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT - Tem" }, { "FromSlotDisplay", "Vị trí Rack / Slot PART" }, { "CartonMaterialState", "Trạng thái tồn thùng" }, { "PartRemainingQty", "Còn tại PART" }, { "WipRemainingQty", "Còn tại WIP" }, { "LotQty", "SL thùng" }, { "LotChain", "LOT ghép" }, { "Diff", "Chênh lệch" }, { "Note", "Ghi chú" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
-                if (_view.Columns[captions[i, 0]] != null) _view.Columns[captions[i, 0]].Caption = captions[i, 1];
-            if (_view.Columns["RowState"] != null) _view.Columns["RowState"].Visible = false;
-            if (_view.Columns["QueueSeq"] != null) _view.Columns["QueueSeq"].Visible = false;
+                if (v.Columns[captions[i, 0]] != null) v.Columns[captions[i, 0]].Caption = captions[i, 1];
+            if (v.Columns["RowState"] != null) v.Columns["RowState"].Visible = false;
+            if (v.Columns["QueueSeq"] != null) v.Columns["QueueSeq"].Visible = false;
             foreach (string date in new[] { "RequestDate", "IssueDate" })
-                if (_view.Columns[date] != null)
+                if (v.Columns[date] != null)
                 {
-                    _view.Columns[date].DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
-                    _view.Columns[date].DisplayFormat.FormatString = "dd/MM/yyyy";
+                    v.Columns[date].DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+                    v.Columns[date].DisplayFormat.FormatString = "dd/MM/yyyy";
                 }
             foreach (string qty in new[] { "RequestQty", "IssueQty", "LotQty", "Diff", "PartRemainingQty", "WipRemainingQty" })
-                if (_view.Columns[qty] != null)
+                if (v.Columns[qty] != null)
                 {
-                    _view.Columns[qty].DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
-                    _view.Columns[qty].DisplayFormat.FormatString = "N3";
+                    v.Columns[qty].DisplayFormat.FormatType = DevExpress.Utils.FormatType.Numeric;
+                    v.Columns[qty].DisplayFormat.FormatString = "N3";
                 }
-            _view.OptionsView.ColumnAutoWidth = false;
-            if (_view.Columns["PartNo"] != null) _view.Columns["PartNo"].Width = 170;
-            if (_view.Columns["PartDescription"] != null) _view.Columns["PartDescription"].Width = 230;
-            if (_view.Columns["ContainerCode"] != null) _view.Columns["ContainerCode"].Width = 150;
-            if (_view.Columns["FromSlotDisplay"] != null) _view.Columns["FromSlotDisplay"].Width = 240;
-            if (_view.Columns["CartonMaterialState"] != null) _view.Columns["CartonMaterialState"].Width = 140;
-            if (_view.Columns["PartRemainingQty"] != null) _view.Columns["PartRemainingQty"].Width = 115;
-            if (_view.Columns["WipRemainingQty"] != null) _view.Columns["WipRemainingQty"].Width = 115;
-            if (_view.Columns["LotNo"] != null) _view.Columns["LotNo"].Width = 190;
-            if (_view.Columns["HandlingUnitQrPayload"] != null) _view.Columns["HandlingUnitQrPayload"].Visible = false;
-            if (_view.Columns["LotChain"] != null) _view.Columns["LotChain"].Width = 330;
-            if (_view.Columns["Note"] != null) _view.Columns["Note"].Width = 420;
+            v.OptionsView.ColumnAutoWidth = false;
+            if (v.Columns["PartNo"] != null) v.Columns["PartNo"].Width = 170;
+            if (v.Columns["PartDescription"] != null) v.Columns["PartDescription"].Width = 230;
+            if (v.Columns["ContainerCode"] != null) v.Columns["ContainerCode"].Width = 150;
+            if (v.Columns["FromSlotDisplay"] != null) v.Columns["FromSlotDisplay"].Width = 240;
+            if (v.Columns["CartonMaterialState"] != null) v.Columns["CartonMaterialState"].Width = 140;
+            if (v.Columns["PartRemainingQty"] != null) v.Columns["PartRemainingQty"].Width = 115;
+            if (v.Columns["WipRemainingQty"] != null) v.Columns["WipRemainingQty"].Width = 115;
+            if (v.Columns["LotNo"] != null) v.Columns["LotNo"].Width = 190;
+            if (v.Columns["HandlingUnitQrPayload"] != null) v.Columns["HandlingUnitQrPayload"].Visible = false;
+            if (v.Columns["LotChain"] != null) v.Columns["LotChain"].Width = 330;
+            if (v.Columns["Note"] != null) v.Columns["Note"].Width = 420;
         }
 
         private void FormatRejectColumns()
         {
+            GridView v = _rejectGrid.MainView as GridView ?? _rejectView;
             string[,] captions =
             {
                 { "Seq", "#" }, { "ContainerCode", "Mã thùng" }, { "LotNo", "LOT / QR bị từ chối" }, { "PartNo", "Mã linh kiện" }, { "PartDescription", "Mô tả" },
                 { "LabelQty", "SL trên tem" }, { "Message", "Lý do từ chối" }
             };
             for (int i = 0; i < captions.GetLength(0); i++)
-                if (_rejectView.Columns[captions[i, 0]] != null) _rejectView.Columns[captions[i, 0]].Caption = captions[i, 1];
+                if (v.Columns[captions[i, 0]] != null) v.Columns[captions[i, 0]].Caption = captions[i, 1];
             foreach (string hidden in new[] { "Status", "AvailableQty", "PlanQty", "DemandLineId", "MaterialLotId", "FromSlotId", "IdempotencyKey", "HandlingUnitId", "HandlingUnitQrPayload", "PartRemainingQty", "WipRemainingQty", "FromSlotDisplay", "CartonMaterialState", "CombineQr" })
-                if (_rejectView.Columns[hidden] != null) _rejectView.Columns[hidden].Visible = false;
-            _rejectView.OptionsView.ColumnAutoWidth = false;
-            if (_rejectView.Columns["Message"] != null) _rejectView.Columns["Message"].Width = 640;
-            if (_rejectView.Columns["ContainerCode"] != null) _rejectView.Columns["ContainerCode"].Width = 150;
-            if (_rejectView.Columns["LotNo"] != null) _rejectView.Columns["LotNo"].Width = 220;
+                if (v.Columns[hidden] != null) v.Columns[hidden].Visible = false;
+            v.OptionsView.ColumnAutoWidth = false;
+            if (v.Columns["Message"] != null) v.Columns["Message"].Width = 640;
+            if (v.Columns["ContainerCode"] != null) v.Columns["ContainerCode"].Width = 150;
+            if (v.Columns["LotNo"] != null) v.Columns["LotNo"].Width = 220;
         }
 
         private void DisplayRowStyle(object sender, RowStyleEventArgs e)

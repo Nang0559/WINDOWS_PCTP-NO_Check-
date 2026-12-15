@@ -15,6 +15,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using PCTP.Infrastructure.Security;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -207,7 +208,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             lblSoDong.Appearance.ForeColor = System.Drawing.Color.DarkGreen;
             y += 45;
 
-            gridViewPreview = new GridView();
+            gridViewPreview = FvnGridLocalizer.Attach(new GridView());
             gridViewPreview.OptionsBehavior.Editable = false;
             gridViewPreview.OptionsView.ShowGroupPanel = false;
             gridPreview = new GridControl

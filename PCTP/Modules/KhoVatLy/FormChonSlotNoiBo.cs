@@ -19,6 +19,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoVatLy
 {
@@ -181,7 +182,7 @@ namespace PCTP.Modules.KhoVatLy
 
             // ── Row 1: Grid Slot/Lot (tick chọn nhiều dòng, sửa SL + Lý do NG ngay trên lưới) ──
             _grid = new GridControl { Dock = DockStyle.Fill };
-            _gridView = new GridView(_grid);
+            _gridView = FvnGridLocalizer.Attach(new GridView(_grid));
             _grid.MainView = _gridView;
             _grid.ViewCollection.Add(_gridView);
 

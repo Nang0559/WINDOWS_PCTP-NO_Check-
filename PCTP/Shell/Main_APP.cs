@@ -599,7 +599,7 @@ namespace PCTP
             AddMesMenuItem(_menuThanhPham ?? _menuSanXuat, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
                 "SHIPPING.FG_TOWER", () => new FormMesFgFlowConsole());
             // "Điều hành linh kiện MES" (FormKhoLinhKien) chỉ có MỘT mục menu: menuKhoLinhKien trong BuildStandardMenus.
-            // Không thêm mục thứ hai ở đây (trước đây menuMesComponentConsole mở cùng form, cùng quyền nên bị trùng).
+            // Chỉ giữ một mục điều hành linh kiện để tránh mở trùng cùng màn hình.
             // Kiểm kê là nghiệp vụ chung toàn nhà máy (PART / WIP / FG) nên nằm ở nhóm riêng "Kiểm kê kho", không thuộc "Linh kiện".
             // Quyền VIEW + data scope AREA được kiểm tra lại trong form.
             AddMesMenuItem(_menuKiemKe ?? _menuSanXuat, "menuMesStocktake", "Kiểm kê kho MES (PART / WIP / FG)",

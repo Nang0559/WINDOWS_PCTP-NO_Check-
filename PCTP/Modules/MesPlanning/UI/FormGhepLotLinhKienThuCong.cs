@@ -14,6 +14,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.MesPlanning.UI
 {
@@ -133,10 +134,11 @@ namespace PCTP.Modules.MesPlanning.UI
             scanGroup.Controls.Add(scan);
             root.Controls.Add(scanGroup, 0, 0);
 
-            var temGroup = Group("DANH SÁCH TEM GHÉP — TÍCH \"LƯU & IN\" Ở CÁC TEM CẦN LẬP");
+            var temGroup = Group("DANH SÁCH TEM GHÉP — TÍCH \"LƯU && IN\" Ở CÁC TEM CẦN LẬP");
             _temGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _temTable };
-            _temView = new GridView(_temGrid);
+            _temView = FvnGridLocalizer.Attach(new GridView(_temGrid));
             Configure(_temGrid, _temView);
+            _temView.OptionsView.ColumnAutoWidth = true;
             var check = new RepositoryItemCheckEdit();
             check.EditValueChanged += (s, e) => _temView.PostEditor();
             _temGrid.RepositoryItems.Add(check);
@@ -177,7 +179,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var lineGroup = Group("CÁC LOT CỦA TEM ĐANG CHỌN — SỬA \"SL LẤY\" (KHÔNG VƯỢT SL CÒN TẠI PART CỦA THÙNG)");
             _lineGrid = new GridControl { Dock = DockStyle.Fill, DataSource = _lineData };
-            _lineView = new GridView(_lineGrid);
+            _lineView = FvnGridLocalizer.Attach(new GridView(_lineGrid));
             Configure(_lineGrid, _lineView);
             var spin = new RepositoryItemSpinEdit { MinValue = 0, MaxValue = 100000000, Increment = 1 };
             _lineGrid.RepositoryItems.Add(spin);
@@ -211,17 +213,17 @@ namespace PCTP.Modules.MesPlanning.UI
 
             var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 820));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 900));
             _lblStatus = new LabelControl
             {
                 Dock = DockStyle.Fill,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Text = "Quét QR từng LOT; KẾT THÚC TEM khi đủ LOT; tích \"Lưu & in\" rồi bấm LƯU & IN."
+                Text = "Quét QR từng LOT; KẾT THÚC TEM khi đủ LOT; tích \"Lưu && in\" rồi bấm LƯU && IN."
             };
             _lblStatus.Appearance.Font = new Font("Tahoma", 9F, FontStyle.Bold);
             footer.Controls.Add(_lblStatus, 0, 0);
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Padding = new Padding(0, 6, 0, 6) };
-            _btnSave = new SimpleButton { Text = "LƯU & IN TEM GHÉP", Width = 170, Height = 36 };
+            _btnSave = new SimpleButton { Text = "LƯU && IN TEM GHÉP", Width = 170, Height = 36 };
             var btnReprint = new SimpleButton { Text = "IN LẠI TEM GHÉP", Width = 140, Height = 36 };
             var btnHistory = new SimpleButton { Text = "LỊCH SỬ TEM", Width = 110, Height = 36 };
             var btnVoid = new SimpleButton { Text = "HỦY TEM GHÉP", Width = 120, Height = 36 };

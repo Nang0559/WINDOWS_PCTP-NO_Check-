@@ -9,6 +9,7 @@ using System;
 using System.Data;
 using System.Drawing;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.KhoLinhKien.UI
 {
@@ -28,11 +29,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly IComponentReceivingQueryService _query;
         private readonly ListBoxControl _presets = new ListBoxControl();
         private readonly GridControl _gridRequests = new GridControl();
-        private readonly GridView _viewRequests = new GridView();
+        private readonly GridView _viewRequests = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _gridLots = new GridControl();
-        private readonly GridView _viewLots = new GridView();
+        private readonly GridView _viewLots = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _gridLabels = new GridControl();
-        private readonly GridView _viewLabels = new GridView();
+        private readonly GridView _viewLabels = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _status = new LabelControl();
         private readonly SimpleButton _btnOpen = new SimpleButton();
 

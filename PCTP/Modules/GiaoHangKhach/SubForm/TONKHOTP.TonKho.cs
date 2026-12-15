@@ -18,6 +18,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
@@ -129,7 +130,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private static void CreateOnHandGrid(out GridControl grid, out GridView view)
         {
             grid = new GridControl { Dock = DockStyle.Fill };
-            view = new GridView(grid);
+            view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             grid.ViewCollection.Add(view);
             view.OptionsBehavior.Editable = false;

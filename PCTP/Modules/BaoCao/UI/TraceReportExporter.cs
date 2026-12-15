@@ -12,6 +12,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using SS = DevExpress.Spreadsheet;
+using PCTP.Shared.MesControls;
 
 namespace PCTP.Modules.BaoCao.UI
 {
@@ -458,7 +459,7 @@ namespace PCTP.Modules.BaoCao.UI
         private static GridControl CreatePrintGrid<T>(List<T> data, bool wrapLongText)
         {
             var grid = new GridControl();
-            var view = new GridView(grid);
+            var view = FvnGridLocalizer.Attach(new GridView(grid));
             grid.MainView = view;
             grid.ViewCollection.Add(view);
             grid.DataSource = data;
