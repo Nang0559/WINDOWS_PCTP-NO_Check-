@@ -27,6 +27,11 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly SimpleButton _history = new SimpleButton();
 
         public FormComponentHuLabelReprint(IEnumerable<string> siteCodes)
+            : this(siteCodes, null)
+        {
+        }
+
+        public FormComponentHuLabelReprint(IEnumerable<string> siteCodes, string initialQr)
         {
             _sites = (siteCodes ?? Enumerable.Empty<string>())
                 .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -49,6 +54,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _site.SelectedIndex = 0;
             _qr.Properties.NullValuePrompt = "Quét hoặc nhập QR HU (FVN-HU:...)";
             _qr.Properties.NullValuePromptShowForEmptyValue = true;
+            if (!string.IsNullOrWhiteSpace(initialQr)) _qr.EditValue = initialQr.Trim();
             _qr.KeyDown += (sender, args) =>
             {
                 if (args.KeyCode == Keys.Enter)
