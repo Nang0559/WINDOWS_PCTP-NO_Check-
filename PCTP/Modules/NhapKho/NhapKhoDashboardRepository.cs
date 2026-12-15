@@ -267,7 +267,7 @@ WITH Ledger AS
     FROM MES.FVN_InventoryBalance b
     JOIN MES.FVN_MaterialLot ml
       ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
-    WHERE b.SiteCode=@site AND ml.LotType='FG'
+    WHERE b.SiteCode=@site AND ml.LotType='FG' AND b.StockState IN('AVAILABLE','FG')
       AND NULLIF(LTRIM(RTRIM(b.LocationNo)),N'') IS NOT NULL
     GROUP BY b.LocationNo,b.SlotId,b.PartNo,
              CASE WHEN LEN(ml.LotNo)>=20 THEN LEFT(ml.LotNo,20) ELSE LEFT(ml.LotNo,13) END
