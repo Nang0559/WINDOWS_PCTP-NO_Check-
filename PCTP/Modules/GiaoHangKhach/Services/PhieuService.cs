@@ -122,6 +122,20 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             return _deliverySessionViewClient.Load(session);
         }
 
+        public DataTable LoadDeliverySessionTimeline(DeliverySessionContext session)
+        {
+            DemandShippingSite("VIEW");
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            string currentSite = AppSettingsSiteContext.Default.SiteCode;
+            if (!string.Equals(session.SiteCode, currentSite, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc Site khác.");
+            if (!string.Equals(session.CustomerNo, _cfg.CustomerNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeliverySession thuộc khách hàng khác.");
+            if (_deliverySessionRepository == null)
+                throw new InvalidOperationException("DeliverySessionRepository chưa được cấu hình.");
+            return _deliverySessionRepository.LoadTimeline(session.DeliverySessionId);
+        }
+
         public DataTable ListDeliverySessions(DateTime? sessionDate, string deliveryMode)
         {
             DemandShippingSite("VIEW");
