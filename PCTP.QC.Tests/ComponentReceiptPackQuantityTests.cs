@@ -30,8 +30,12 @@ public sealed class ComponentReceiptPackQuantityTests
         Assert.Contains("SL / thùng", form, StringComparison.Ordinal);
         Assert.Contains("Quantity = boxQty", form, StringComparison.Ordinal);
         Assert.Contains("while (leftToReceive > 0m)", form, StringComparison.Ordinal);
-        Assert.Contains("Math.Min(packQty, leftToReceive)", form, StringComparison.Ordinal);
-        Assert.Contains("_pendingKey + \":\" + boxSequence.ToString(\"D4\")", form, StringComparison.Ordinal);
+        Assert.Contains("Math.Min(packQty, _pendingQtyRemaining)", form, StringComparison.Ordinal);
+        Assert.Contains("IdempotencyKey = boxKey", form, StringComparison.Ordinal);
+        Assert.Contains("_pendingCurrentBoxPosted", form, StringComparison.Ordinal);
+        Assert.Contains("_pendingNextSequence", form, StringComparison.Ordinal);
+        Assert.Contains("_pendingPackQty = packQty", form, StringComparison.Ordinal);
+        Assert.Contains("_qty.Enabled = string.IsNullOrWhiteSpace(_pendingPayload)", form, StringComparison.Ordinal);
         Assert.Contains("Nhập 0 để nhận hết phần còn lại", form, StringComparison.Ordinal);
     }
 
