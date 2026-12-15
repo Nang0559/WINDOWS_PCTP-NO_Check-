@@ -47,7 +47,7 @@ WHERE h.Status IN ('RELEASED','PARTIALLY_RECEIVED','RECEIVED','CLOSED')
 ORDER BY h.OrderDate DESC, h.PurchaseOrderId DESC;";
 
         private const string LotSql = @"
-SELECT l.ComponentLotId, h.PurchaseOrderId, h.SiteCode, h.PurchaseOrderNo,
+SELECT l.ComponentLotId, p.PurchaseOrderLineId, h.PurchaseOrderId, h.SiteCode, h.PurchaseOrderNo,
        h.SupplierCode, h.SupplierNameSnapshot AS SupplierName,
        p.[LineNo], p.PartNo,
        COALESCE(NULLIF(LTRIM(RTRIM(p.PartDescription)), N''), ip.Description) AS PartDescription, p.UnitCode,
