@@ -1,7 +1,7 @@
 /*
  Migration 319: confirm FG handover before creating physical cartons and labels.
  Prerequisites: 251 (package builder) and 254 (package state / handover / receipt guards).
- SQL Server 2016 compatible. No CREATE OR ALTER. No existing package or receipt rows are deleted.
+ SQL Server 2016 compatible; procedures are altered in separate batches. No existing package or receipt rows are deleted.
 
  New sequence:
    1. Save output distribution (allocation only; no HU/package/label creation).
