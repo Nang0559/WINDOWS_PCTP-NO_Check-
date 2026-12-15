@@ -281,7 +281,7 @@ JOIN MES.FVN_ProductionOrder o ON o.ProductionOrderId=l.ProductionOrderId
 JOIN MES.FVN_ProductionRoutingStep s ON s.RoutingStepId=e.RoutingStepId
 LEFT JOIN MES.FVN_ProductionOutputDistribution d ON d.OperationExecutionId=e.OperationExecutionId
 WHERE e.ProductionLotId=@ProductionLotId
-  AND s.IsFinalOutput=1 AND l.IsFinishedProduct=1
+  AND s.IsFinalOutput=1 AND l.IsFinishedProduct=1 AND e.GoodQty>0
 ORDER BY e.OperationExecutionId DESC;", cn))
             {
                 cmd.Parameters.Add("@ProductionLotId", SqlDbType.BigInt).Value = productionLotId;
