@@ -22,6 +22,8 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly TextEdit _receiveQty = new TextEdit { Width = 130, Text = "0" };
         private readonly LabelControl _status = new LabelControl { Dock = DockStyle.Bottom, Height = 42 };
         private string _attemptKey;
+        private readonly GridControl _pending = new GridControl { Dock = DockStyle.Fill };
+        private readonly GridView _pendingView = FvnGridLocalizer.Attach(new GridView());
         private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _cartonView = FvnGridLocalizer.Attach(new GridView());
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical };
@@ -49,6 +51,7 @@ namespace PCTP.Modules.MesPlanning.UI
             MinimumSize = new Size(760, 560);
 
             BuildUi();
+            LoadPendingVouchers();
             FormClosed += (s, e) => _service.Dispose();
         }
 
@@ -114,16 +117,95 @@ namespace PCTP.Modules.MesPlanning.UI
             _status.Text = "Quét QR phiếu/Pallet và QR thùng đã SEALED. Nhập số lượng thực nhận; có thể nhận từng phần.";
             root.Controls.Add(_status, 0, 4);
             root.SetColumnSpan(_status, 2);
+            // Queue grid: the service returns only vouchers whose destination Location is
+            // inside the signed-in user's WAREHOUSE scope. Selecting a row loads its cartons.
+            _pending.MainView = _pendingView;
+            _pending.ViewCollection.Add(_pendingView);
+            _pendingView.OptionsBehavior.Editable = false;
+            _pendingView.OptionsView.ShowGroupPanel = false;
+            _pendingView.OptionsSelection.EnableAppearanceFocusedCell = false;
+            _pendingView.DoubleClick += (s, e) => SelectPendingVoucher();
+
             _cartons.MainView = _cartonView;
             _cartons.ViewCollection.Add(_cartonView);
             _cartonView.OptionsBehavior.Editable = false;
             _cartonView.OptionsView.ShowGroupPanel = false;
-            var list = new Panel { Dock = DockStyle.Fill };
-            list.Controls.Add(_cartons);
-            list.Controls.Add(_progress);
-            root.Controls.Add(list, 0, 5);
-            root.SetColumnSpan(list, 2);
+
+            var split = new SplitContainer
+            {
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Horizontal,
+                SplitterDistance = 205,
+                Panel1MinSize = 110,
+                Panel2MinSize = 180
+            };
+            var pendingPanel = new Panel { Dock = DockStyle.Fill };
+            var pendingToolbar = new Panel { Dock = DockStyle.Top, Height = 30 };
+            var pendingTitle = new LabelControl
+            {
+                Text = "PHIẾU SẢN XUẤT ĐÃ BÀN GIAO – CHỜ KHO CỦA BẠN TIẾP NHẬN",
+                Dock = DockStyle.Fill
+            };
+            var refreshPending = new SimpleButton { Text = "Làm mới", Dock = DockStyle.Right, Width = 90 };
+            refreshPending.Click += (s, e) => LoadPendingVouchers();
+            pendingToolbar.Controls.Add(pendingTitle);
+            pendingToolbar.Controls.Add(refreshPending);
+            pendingPanel.Controls.Add(_pending);
+            pendingPanel.Controls.Add(pendingToolbar);
+            split.Panel1.Controls.Add(pendingPanel);
+
+            var cartonPanel = new Panel { Dock = DockStyle.Fill };
+            cartonPanel.Controls.Add(_cartons);
+            cartonPanel.Controls.Add(_progress);
+            split.Panel2.Controls.Add(cartonPanel);
+            root.Controls.Add(split, 0, 5);
+            root.SetColumnSpan(split, 2);
             Controls.Add(root);
+        }
+
+        private void LoadPendingVouchers()
+        {
+            try
+            {
+                DataTable queue = _service.GetPendingVouchers();
+                _pending.DataSource = queue;
+                _pendingView.PopulateColumns();
+                ConfigurePendingColumns();
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Không tải được phiếu chờ nhập theo quyền kho: " + ex.Message;
+            }
+        }
+
+        private void ConfigurePendingColumns()
+        {
+            string[] preferred =
+            {
+                "Phiếu", "LOT", "Mã SP", "Khách hàng", "Kho nhận",
+                "SL bàn giao", "SL đã nhập", "SL còn thiếu", "Số Pallet", "Số Carton", "Thời điểm bàn giao"
+            };
+            foreach (DevExpress.XtraGrid.Columns.GridColumn column in _pendingView.Columns)
+                column.Visible = false;
+            int index = 0;
+            foreach (string field in preferred)
+            {
+                var column = _pendingView.Columns[field];
+                if (column == null) continue;
+                column.Visible = true;
+                column.VisibleIndex = index++;
+            }
+            _pendingView.BestFitColumns();
+        }
+
+        private void SelectPendingVoucher()
+        {
+            DataRow row = _pendingView.GetFocusedDataRow();
+            if (row == null || !row.Table.Columns.Contains("VoucherQrPayload")) return;
+            _voucherQr.Text = Convert.ToString(row["VoucherQrPayload"]);
+            _cartonQr.EditValue = null;
+            LoadCartons();
+            _cartonQr.Focus();
         }
 
         private void LoadCartons()
@@ -225,6 +307,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 _attemptKey = null;
                 LoadCartons();
+                LoadPendingVouchers();
                 _cartonQr.EditValue = null;
                 _receiveQty.Text = "0";
                 _cartonQr.Focus();
