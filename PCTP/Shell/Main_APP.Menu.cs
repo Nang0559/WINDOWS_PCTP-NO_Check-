@@ -300,8 +300,6 @@ namespace PCTP
             // Vòng đời dữ liệu 20 năm: tra cứu lịch sử thống nhất + tăng trưởng / chính sách / data hold.
             _menuQuanTri.Elements.Add(CreateMenuItem("menuUnifiedHistory", "Tra cứu lịch sử thống nhất (HOT/WARM/COLD)", OpenUnifiedHistory));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuDataLifecycle", "Vòng đời dữ liệu: tăng trưởng, chính sách, data hold", OpenDataLifecycleAdmin));
-            _menuQuanTri.Elements.Add(CreateMenuItem("menuDocumentDesigner", "Thiết kế giao diện MES", OpenDocumentDesigner));
-            _menuQuanTri.Elements.Add(CreateMenuItem("menuUiDataSourceDesigner", "Khai báo cơ sở dữ liệu UI", OpenUiDataSourceDesigner));
             // FIFO là quy tắc toàn hệ thống (Site / Area / Location / Mã hàng), không thuộc riêng Giao hàng.
             accordionControlElement38.Text = "Cấu hình bắt buộc FIFO";
             _menuQuanTri.Elements.Add(accordionControlElement38);
