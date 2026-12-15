@@ -219,6 +219,31 @@ BEGIN
 END;
 GO
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
+/* Keep the legacy Location read model aggregated; expose a separate Slot-granular read model. */
+EXEC(N'ALTER VIEW MES.vw_FVN_InventoryLocationBalance
+AS
+SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState,
+       SUM(b.OnHandQty) AS OnHandQty,SUM(b.ReservedQty) AS ReservedQty,
+       SUM(b.OnHandQty-b.ReservedQty) AS AvailableQty,
+       ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,
+       ml.CreatedAtUtc AS LotCreatedAtUtc
+FROM MES.FVN_InventoryBalance b
+JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId
+GROUP BY b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.StockState,
+         ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,ml.CreatedAtUtc;');
+GO
+IF OBJECT_ID(N'MES.vw_FVN_InventorySlotBalance',N'V') IS NOT NULL DROP VIEW MES.vw_FVN_InventorySlotBalance;
+GO
+EXEC(N'CREATE VIEW MES.vw_FVN_InventorySlotBalance
+AS
+SELECT b.SiteCode,b.PartNo,ml.LotNo,b.MaterialLotId,b.LocationNo,b.SlotId,b.StockState,
+       b.OnHandQty,b.ReservedQty,b.OnHandQty-b.ReservedQty AS AvailableQty,
+       ml.LotType,ml.LotStatus,ml.ManufacturedDate,ml.ExpiryDate,
+       ml.CreatedAtUtc AS LotCreatedAtUtc
+FROM MES.FVN_InventoryBalance b
+JOIN MES.FVN_MaterialLot ml ON ml.SiteCode=b.SiteCode AND ml.PartNo=b.PartNo AND ml.MaterialLotId=b.MaterialLotId;');
+GO
+
 /* 7. Per-pallet receiving slot choices: only active FG Slots in the warehouse already assigned at handover. */
 IF OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceivingSlots',N'P') IS NULL
  EXEC(N'CREATE PROCEDURE MES.usp_FVN_ProductionOutput_ReceivingSlots AS BEGIN SET NOCOUNT ON; END;');
