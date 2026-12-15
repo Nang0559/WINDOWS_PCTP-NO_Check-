@@ -178,7 +178,8 @@ FROM
     SELECT rl.ReceivedAtUtc,N'NHẬN HÀNG',
            CAST(NULL AS int),CAST(NULL AS int),r.ReceivedBy,
            CONCAT(N'Phiếu=',r.ReceiptNo,N'; QR=',rl.QrPayload,N'; SL=',CONVERT(nvarchar(40),rl.ReceivedQty),
-                  N'; SlotId=',CONVERT(nvarchar(20),rl.TargetSlotId),
+                  N'; Vị trí=',COALESCE(CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber),N'CHƯA MAP SLOT'),
+                  N'; Location IFS=',COALESCE(rsm.LocationNo,N'CHƯA MAP LOCATION'),
                   N'; Đợt giao=',COALESCE(CONVERT(nvarchar(20),ds.ScheduleNo),N'NGOÀI LỊCH'),
                   N'; InventoryTransactionId=',COALESCE(CONVERT(nvarchar(30),rl.InventoryTransactionId),N'CHƯA GHI SỔ')),
            rl.ComponentReceiptLineId
@@ -187,6 +188,11 @@ FROM
     JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
     JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
     LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
+    LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=rl.SiteCode AND rs.SlotId=rl.TargetSlotId
+    LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
+    LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
+    LEFT JOIN dbo.FVN_SlotMesLocation rsm ON rsm.SiteCode=rs.SiteCode AND rsm.SlotId=rs.SlotId
+         AND rsm.IsPrimary=1 AND rsm.IsActive=1
     WHERE pl.PurchaseOrderId=@PurchaseOrderId
 
     UNION ALL
