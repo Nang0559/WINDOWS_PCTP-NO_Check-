@@ -437,8 +437,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 bar.DisplayFormat.FormatString = "{0:0}%";
                 _grid.RepositoryItems.Add(bar);
                 pct.ColumnEdit = bar;
-                pct.Width = 110; pct.Visible = true; pct.VisibleIndex = 16;
+                pct.Width = 110; pct.Visible = true;
                 Col("PackQty", "SL / thùng theo quy cách", 110, 12, "#,##0.###");
+                pct.VisibleIndex = 16;
 
                 _view.FocusedRowChanged += (s, e) => SuggestPackQty();
                 ApplyFormatRules();
