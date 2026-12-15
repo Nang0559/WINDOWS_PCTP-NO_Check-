@@ -19,6 +19,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
         private readonly DataGridView _issues = new DataGridView();
         private readonly Label _preflightSummary = new Label();
         private readonly Label _confirmSummary = new Label();
+        private readonly TabControl _tabs = new TabControl();
         // Một ô quét duy nhất: tự phân biệt tem FCC / tem khách; hai ô dưới chỉ hiển thị tem đang chờ cặp.
         private readonly TextBox _scan = new TextBox();
         private readonly TextBox _fcc = new TextBox { ReadOnly = true, TabStop = false };
@@ -64,10 +65,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             _lines.DataSource = readModel;
             ApplyGridLayout();
 
-            var tabs = new TabControl { Dock = DockStyle.Fill };
+            _tabs.Dock = DockStyle.Fill;
             var itemTab = new TabPage("Mã hàng cần giao");
             var scanTab = new TabPage("Quét mã thùng / phân bổ FIFO");
-            var allocationTab = new TabPage("Danh sách thùng đã chọn");
+            var allocationTab = new TabPage("Danh sách tem / LOT đã phân bổ");
             var preflightTab = new TabPage("Kiểm tra trước khi giao");
             var confirmTab = new TabPage("Xác nhận giao hàng");
 
@@ -93,7 +94,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             var clearPending = new Button { Text = "Xóa tem chờ", Left = 630, Top = 68, Width = 190, Height = 28 };
             clearPending.Click += (s0, e0) => { ClearPending(); _status.Text = "Đã xóa tem đang chờ."; _scan.Focus(); }; top.Controls.Add(clearPending);
             var chooseLine = new Button { Text = "Chọn dòng giao", Left = 830, Top = 36, Width = 150, Height = 28 };
-            chooseLine.Click += (s0, e0) => tabs.SelectedTab = itemTab;
+            chooseLine.Click += (s0, e0) => _tabs.SelectedTab = itemTab;
             top.Controls.Add(chooseLine);
             scanTab.Controls.Add(top);
             scanTab.Controls.Add(new Label
@@ -140,10 +141,10 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
             confirmTab.Controls.Add(cancelSession);
             confirmTab.Controls.Add(close);
 
-            tabs.TabPages.AddRange(new[] { itemTab, scanTab, allocationTab, preflightTab, confirmTab });
+            _tabs.TabPages.AddRange(new[] { itemTab, scanTab, allocationTab, preflightTab, confirmTab });
             _status.Dock = DockStyle.Bottom; _status.Height = 44; _status.Padding = new Padding(8);
             _status.Text = "Chọn mã hàng cần giao, quét tem FCC + tem khách, kiểm tra trước khi giao rồi mới xác nhận.";
-            Controls.Add(tabs);
+            Controls.Add(_tabs);
             Controls.Add(_status);
             CancelButton = close;
             _scan.KeyDown += (s0, e0) => { if (e0.KeyCode == Keys.Enter) { e0.SuppressKeyPress = true; ScanInput(); } };
@@ -278,6 +279,7 @@ namespace PCTP.Modules.GiaoHangKhach.HVN.Controls
                 if (!canConfirm)
                 {
                     PreflightClick(sender, e);
+                    _tabs.SelectedIndex = 3;
                     return;
                 }
                 if (MessageBox.Show(this, "Preflight đã đạt. Xác nhận và post ISSUE ledger cho session này?",
