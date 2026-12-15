@@ -231,6 +231,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("LabelSubjectType='HU'", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("LabelSubjectId=@SourceHuId", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("QrPayloadSnapshot=@Qr", fullFinalBlock, StringComparison.Ordinal);
+        Assert.Contains("LabelTemplateCode=N'COMPONENT_CARTON'", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("PrintStatus='PRINTED'", fullFinalBlock, StringComparison.Ordinal);
         Assert.DoesNotContain("usp_FVN_HandlingUnit_LabelPrintRequest", fullFinalBlock, StringComparison.Ordinal);
         Assert.Contains("Không tìm thấy bản in tem nhà cung cấp đã xác nhận PRINTED", fullFinalBlock, StringComparison.Ordinal);
