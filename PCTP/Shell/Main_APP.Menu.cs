@@ -490,7 +490,6 @@ namespace PCTP
                 ["menuIfsMasterDataSync"] = "MASTERDATA.IFS_SYNC",
                 // Các mục trước đây không có trong bản đồ nên luôn hiện dù tài khoản không có quyền (chỉ bị chặn khi bấm).
                 // Mã chức năng khớp với chức năng mà handler của chính mục đó kiểm khi mở.
-                ["menuHandlingUnitPacking"] = "SHIPPING.FG_TOWER",
                 ["menuSalesPartInventoryVariant"] = "MES.IFS_MAP_CENTER",
                 ["menuSalesPartManagement"] = "MES.SALES_PART_OVERRIDE",
                 ["menuMaBoPhan4"] = "MES.SITE_DEPARTMENT_LINE",
@@ -498,6 +497,7 @@ namespace PCTP
                 ["menuMaHangTheoChuyen"] = "MES.PRODUCTION_LINE_PART",
                 ["menuTachLot"] = "LOT.SPLIT",
                 ["menuGhepLotThuCong"] = "LOT.MERGE",
+                ["menuHandlingUnitLabelHistoryComponent"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuat"] = "REPORT.TRACEABILITY",
                 ["menuBcTruyXuatLinhKien"] = "REPORT.COMPONENT_TRACEABILITY",
                 ["menuBcLichSuKho"] = "REPORT.STOCK_HISTORY",
@@ -1026,19 +1026,6 @@ namespace PCTP
         {
             // lotFilter rỗng → chế độ xem "Tồn kho hiện tại" (không phải điều chỉnh 1 LOT).
             OpenFromMenu(() => TONKHOTP.ShowForLot(this, string.Empty), "Tồn kho thành phẩm");
-        }
-
-        /// <summary>Đóng gói LOT thành các handling unit riêng, mỗi thùng có QR định danh độc lập.</summary>
-        private void OpenHandlingUnitPacking(object sender, EventArgs e)
-        {
-            OpenFromMenu(() =>
-            {
-                string site = ResolveDocumentSite("SHIPPING.FG_TOWER");
-                if (site == null) return;
-                FormWindowManager.ShowSingle(this,
-                    () => new PCTP.Modules.MesPlanning.UI.FormHandlingUnitPacking(site),
-                    "HandlingUnitPacking:" + site);
-            }, "Đóng gói LOT / phát hành QR thùng");
         }
 
         private void OpenKhoLinhKien(object sender, EventArgs e)
