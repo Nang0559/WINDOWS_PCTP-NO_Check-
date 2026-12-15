@@ -167,7 +167,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             AddCaption(scanTable, "Quét QR tem", 0, 0);   AddEditor(scanTable, _txtQr, 0, 1, 5);
             AddCaption(scanTable, "Slot nhập kho", 1, 0); AddEditor(scanTable, _slot, 1, 1);
-            AddCaption(scanTable, "SL mỗi lần", 1, 2);    AddEditor(scanTable, _qty, 1, 3);
+            AddCaption(scanTable, "SL / thùng", 1, 2);    AddEditor(scanTable, _qty, 1, 3);
             AddEditor(scanTable, _onlyPending, 1, 4, 2);
 
             // 3) Khung kết quả quét (màu theo trạng thái)
