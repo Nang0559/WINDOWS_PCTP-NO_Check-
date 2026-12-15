@@ -185,6 +185,7 @@ BEGIN
         WHERE LabelSubjectType='HU'
           AND LabelSubjectId=@SourceHuId
           AND QrPayloadSnapshot=@Qr
+          AND LabelTemplateCode=N'COMPONENT_CARTON'
           AND PrintStatus='PRINTED'
         ORDER BY PrintedAtUtc DESC,LabelPrintId DESC;
         IF @PrintId IS NULL
