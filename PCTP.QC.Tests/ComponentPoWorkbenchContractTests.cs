@@ -179,6 +179,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("SupplierOriginalQr", migration, StringComparison.Ordinal);
         Assert.Contains("Result set 3: many-to-many mapping", migration, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQrCount", migration, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQrList", migration, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_HandlingUnitLifecycleEvent", migration, StringComparison.Ordinal);
         Assert.Contains("MES.FVN_HandlingUnitLabelPrint", migration, StringComparison.Ordinal);
         Assert.Contains("MES.vw_FVN_ComponentSupplierReplacementLink", migration, StringComparison.Ordinal);
@@ -203,6 +204,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("DataSet ListHuLifecycle(long purchaseOrderId)", service, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQr", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("SupplierOriginalQrCount", lifecycleForm, StringComparison.Ordinal);
+        Assert.Contains("SupplierOriginalQrList", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("_huOrigins = data.Tables[2]", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("rootQrs", lifecycleForm, StringComparison.Ordinal);
         Assert.Contains("ParentQr", lifecycleForm, StringComparison.Ordinal);
