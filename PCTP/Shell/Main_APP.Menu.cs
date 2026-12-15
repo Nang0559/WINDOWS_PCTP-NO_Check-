@@ -187,7 +187,6 @@ namespace PCTP
             _menuThanhPham.Elements.Add(_menuXuLyLot);                // Tách / Ghép LOT
             _menuThanhPham.Elements.Add(CreateMenuItem("menuCorqReceive", "Nhận hàng PART → FG theo đơn khách", OpenCorqReceive));
             _menuThanhPham.Elements.Add(E_Trahang);                   // Xử lý hàng lỗi
-            _menuThanhPham.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo
 
             // ══ 4. GIAO HÀNG: giao theo khách → hàng chờ giao → truy xuất; cấu hình máy / giờ / tem ═
             accordionControlElement22.Text = "Giao hàng";
@@ -317,6 +316,7 @@ namespace PCTP
             mainAccordionGroup.Elements.Add(_menuSanXuat);                // Sản xuất
             mainAccordionGroup.Elements.Add(_menuThanhPham);              // Thành phẩm
             mainAccordionGroup.Elements.Add(accordionControlElement22);   // Giao hàng
+            mainAccordionGroup.Elements.Add(accordionControlElement28);   // Tra cứu & Báo cáo (toàn nhà máy)
             mainAccordionGroup.Elements.Add(_menuKiemKe);                 // Kiểm kê kho (toàn nhà máy)
             mainAccordionGroup.Elements.Add(_menuIfsMap);                 // Thiết lập master (IFS & Map)
             mainAccordionGroup.Elements.Add(_menuQuanTri);                // Cấu hình hệ thống
