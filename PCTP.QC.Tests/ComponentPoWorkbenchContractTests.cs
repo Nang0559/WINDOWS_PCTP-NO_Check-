@@ -83,7 +83,11 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("ReceivedHuQr|QR HU nhận thực tế|300", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQty|SL đã chia HU|110", form, StringComparison.Ordinal);
         Assert.Contains("UnprintedHuCount|HU chưa in tem|110", form, StringComparison.Ordinal);
-        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildActionPage(_stockGrid, \"MỞ QUÉT NHẬP KHO / CHỌN VỊ TRÍ\", OpenReceipt))", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.Contains("BuildStockPage()", form, StringComparison.Ordinal);
+        Assert.Contains("OpenSlotMapping()", form, StringComparison.Ordinal);
+        Assert.Contains("new FormSlotMesLocation(_site)", form, StringComparison.Ordinal);
+        Assert.Contains("không ghi sổ lần hai", form, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("TargetSlotDisplay|Kho / Khu vực / Vị trí|300", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr.Trim())", form, StringComparison.Ordinal);
         Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
@@ -101,12 +105,38 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("_planGrid.DataSource=BuildPlanRows(_lines,_schedules)", form, StringComparison.Ordinal);
         Assert.Contains("_receiptGrid.DataSource=ReceiptRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("_huGrid.DataSource=BuildHuRows(_lots)", form, StringComparison.Ordinal);
-        Assert.Contains("_stockGrid.DataSource=PostedStockRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("_stockGrid.DataSource=StockRows(_lots)", form, StringComparison.Ordinal);
+        Assert.Contains("StockPostingStatus", form, StringComparison.Ordinal);
+        Assert.Contains("PendingStockRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("GIAO DƯ", form, StringComparison.Ordinal);
         Assert.Contains("ĐÓNG THIẾU", form, StringComparison.Ordinal);
         Assert.Contains("QUÁ HẠN", form, StringComparison.Ordinal);
         Assert.Contains("PackFillStatus|Đóng gói|130", form, StringComparison.Ordinal);
         Assert.Contains("IN TEM HU ĐANG CHỌN", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StockTabDoesNotReopenReceivingAndOnlyReconcilesAlreadyPostedInventory()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildStockPage())", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("BuildActionPage(_stockGrid", form, StringComparison.Ordinal);
+        Assert.Contains("Tab 3 đã ghi nhận phiếu nhận + giao dịch tồn kho + Slot PART trong cùng transaction", form, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_SlotMesLocation_Assign", Read("SlotMesLocationRepository.source.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PoHistorySupportsSearchAutoFilterAndRefreshWithoutChangingSourceEvents()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("BuildHistoryPage()", form, StringComparison.Ordinal);
+        Assert.Contains("_historyView.OptionsFind.AlwaysVisible = true", form, StringComparison.Ordinal);
+        Assert.Contains("_historyView.OptionsView.ShowAutoFilterRow = true", form, StringComparison.Ordinal);
+        Assert.Contains("ClearColumnsFilter()", form, StringComparison.Ordinal);
+        string source = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("LỊCH GIAO ", source, StringComparison.Ordinal);
+        Assert.Contains("NHẬN HÀNG", source, StringComparison.Ordinal);
+        Assert.Contains("HU ", source, StringComparison.Ordinal);
     }
 
     [Fact]
