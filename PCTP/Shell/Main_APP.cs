@@ -156,6 +156,7 @@ namespace PCTP
             // Nhóm module cấp 1 + mục "Sơ đồ chức năng"
             SetFluentIcon(_menuLinhKien, "M12 2 3 7v10l9 5 9-5V7l-9-5Z M3 7l9 5 9-5 M12 12v10");
             SetFluentIcon(_menuKiemKe, "M9 4h6v3H9z M7 5H5v16h14V5h-2 M9 14l2 2 4-4");
+            SetFluentIcon(_menuNhapKhoQc, "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4 M16 15l2 2 3-4");
             SetFluentIcon(_menuSanXuat, "M3 21V10l6 3V10l6 3V6h6v15H3Z M7 17h2 M12 17h2 M17 17h2");
             SetFluentIcon(_menuThanhPham, "M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9");
             SetFluentIcon(_menuIfsMap, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18");
@@ -592,10 +593,10 @@ namespace PCTP
             AddMesMenuItem(_menuLinhKien ?? _menuSanXuat, "menuMesComponentFlow", "MES Control Tower - Dòng chảy linh kiện",
                 "WAREHOUSE.COMPONENT_STOCK", () => new FormMesComponentControlTower());
             // Kho thành phẩm: 2 màn hình chỉ đọc, quyền riêng SHIPPING.FG_TOWER (migration 087).
-            // Thuộc module Thành phẩm (nhóm "Tra cứu & Báo cáo"), không thuộc Sản xuất.
-            AddMesMenuItem(accordionControlElement28, "menuMesFgControlTower", "MES Control Tower - Dòng chảy kho thành phẩm",
+            // Thuộc module Kho thành phẩm; không gộp vào nhóm kiểm kê chung.
+            AddMesMenuItem(_menuThanhPham ?? _menuSanXuat, "menuMesFgControlTower", "MES Control Tower - Dòng chảy kho thành phẩm",
                 "SHIPPING.FG_TOWER", () => new FormMesFgControlTower());
-            AddMesMenuItem(accordionControlElement28, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
+            AddMesMenuItem(_menuThanhPham ?? _menuSanXuat, "menuMesFgFlowConsole", "Quản lý luồng dữ liệu kho TP",
                 "SHIPPING.FG_TOWER", () => new FormMesFgFlowConsole());
             // Khôi phục entry point "Điều hành linh kiện" đã bị bỏ trong commit site-lookup.
             // Đây là màn hình nghiệp vụ FormKhoLinhKien; không thay thế Control Tower chỉ đọc.
