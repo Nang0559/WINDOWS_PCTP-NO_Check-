@@ -20,28 +20,33 @@ IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '0
     THROW 57831, 'Migration 097 (IFS Sales Part) must be applied before 099.', 1;
 GO
 
-create VIEW MES.vw_FVN_IfsSalesMapHub
+DECLARE @ViewDefinition nvarchar(max) = N'
+CREATE VIEW MES.vw_FVN_IfsSalesMapHub
 AS
 SELECT s.SiteCode,
-       CAST(N'SALES_PART' AS nvarchar(30)) AS StageCode,
+       CAST(N''SALES_PART'' AS nvarchar(30)) AS StageCode,
        CAST(9 AS int) AS StageOrder,
        COUNT(*) AS TotalCount,
-       SUM(CASE WHEN s.CheckStatus = 'OK' THEN 1 ELSE 0 END) AS MappedCount,
-       SUM(CASE WHEN s.CheckStatus <> 'OK' THEN 1 ELSE 0 END) AS PendingCount,
+       SUM(CASE WHEN s.CheckStatus = ''OK'' THEN 1 ELSE 0 END) AS MappedCount,
+       SUM(CASE WHEN s.CheckStatus <> ''OK'' THEN 1 ELSE 0 END) AS PendingCount,
        MAX(s.SyncedAtUtc) AS LastSyncUtc
 FROM MES.vw_FVN_SalesPartStatus AS s
 WHERE s.IsPresentInIfs = 1
 GROUP BY s.SiteCode
 UNION ALL
 SELECT r.SiteCode,
-       CAST(N'SALES_PART_CROSS_REF' AS nvarchar(30)),
+       CAST(N''SALES_PART_CROSS_REF'' AS nvarchar(30)),
        CAST(10 AS int),
        COUNT(*),
-       SUM(CASE WHEN r.ResolveStatus = 'UNIQUE' THEN 1 ELSE 0 END),
-       SUM(CASE WHEN r.ResolveStatus <> 'UNIQUE' THEN 1 ELSE 0 END),
+       SUM(CASE WHEN r.ResolveStatus = ''UNIQUE'' THEN 1 ELSE 0 END),
+       SUM(CASE WHEN r.ResolveStatus <> ''UNIQUE'' THEN 1 ELSE 0 END),
        MAX(r.SyncedAtUtc)
 FROM MES.vw_FVN_CustomerPartResolve AS r
-GROUP BY r.SiteCode;
+GROUP BY r.SiteCode;';
+IF OBJECT_ID(N'MES.vw_FVN_IfsSalesMapHub', N'V') IS NULL
+    EXEC(@ViewDefinition);
+ELSE
+    EXEC(REPLACE(@ViewDefinition, N'CREATE VIEW', N'ALTER VIEW'));
 GO
 
 IF NOT EXISTS (SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion = '099')
