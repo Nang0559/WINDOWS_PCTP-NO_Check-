@@ -157,7 +157,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.DoesNotContain("po.Status IN('VALIDATED','RELEASED'", lotTrigger, StringComparison.Ordinal);
         Assert.Contains("AFTER UPDATE", poTrigger, StringComparison.Ordinal);
         Assert.Contains("IF NOT UPDATE(Status) RETURN", poTrigger, StringComparison.Ordinal);
-        Assert.Contains("i.Status IN('ISSUED','PARTIALLY_RECEIVED')", poTrigger, StringComparison.Ordinal);
+        Assert.Contains("c.Status IN('ISSUED','PARTIALLY_RECEIVED')", poTrigger, StringComparison.Ordinal);
         Assert.Contains("i.Status='RELEASED'", poTrigger, StringComparison.Ordinal);
         Assert.DoesNotContain("i.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')", poTrigger, StringComparison.Ordinal);
         Assert.Contains("NOT EXISTS", lotTrigger, StringComparison.Ordinal);
@@ -221,7 +221,7 @@ public sealed class ComponentPoWorkbenchContractTests
     {
         string migration = Read("331_MES_ComponentReceiptReuseSupplierHuPrint.sql");
         int partial = migration.IndexOf("IF @RemainingAfter>0", StringComparison.Ordinal);
-        int fullFinal = migration.IndexOf("ELSE\n    BEGIN\n        /* FULL / FINAL receipt", partial, StringComparison.Ordinal);
+        int fullFinal = migration.IndexOf("FULL / FINAL receipt must consume", partial, StringComparison.Ordinal);
         int allocation = migration.IndexOf("INSERT MES.FVN_ComponentReceiptHandlingUnitAllocation", fullFinal, StringComparison.Ordinal);
         Assert.True(partial >= 0 && fullFinal > partial && allocation > fullFinal);
         string partialBlock = migration.Substring(partial, fullFinal - partial);
@@ -258,7 +258,8 @@ public sealed class ComponentPoWorkbenchContractTests
     {
         string migration = Read("329_MES_ComponentPoTerminalHuLifecycle.sql");
         Assert.Contains("tr_FVN_ComponentReceiptLine_PoOpenGuard", migration, StringComparison.Ordinal);
-        Assert.Contains("po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED')", migration, StringComparison.Ordinal);
+        Assert.Contains("po.Status IN('CLOSED','CANCELLED')", migration, StringComparison.Ordinal);
+        Assert.Contains("po.Status NOT IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED','CLOSED','CANCELLED')", migration, StringComparison.Ordinal);
         Assert.Contains("d.ComponentReceiptLineId IS NULL", migration, StringComparison.Ordinal);
         Assert.Contains("d.ReceivedQty", migration, StringComparison.Ordinal);
         Assert.Contains("d.QrPayload", migration, StringComparison.Ordinal);
