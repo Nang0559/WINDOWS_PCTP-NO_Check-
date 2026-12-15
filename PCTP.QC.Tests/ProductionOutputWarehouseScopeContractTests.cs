@@ -33,8 +33,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("FilterRowsWarehouseScope(result)", service);
             Assert.Contains("session.HasDataScope(\"WAREHOUSE.RECEIPT\", \"WAREHOUSE\",", service);
             Assert.Contains("DemandActionAndScope(\"WAREHOUSE.RECEIPT\", \"VIEW\",", service);
-            Assert.Contains("DemandRowsWarehouseScope(table, \"VIEW\")", service);
-            Assert.Contains("GetLocationNo(targetSlotId)", service);
+            Assert.Contains("DemandRowsWarehouseScope(cartons, \"VIEW\")", service);
+            Assert.Contains("DemandRowsWarehouseScope(cartons, \"CONFIRM\")", service);
             Assert.Contains("DemandActionAndScope(\"WAREHOUSE.RECEIPT\", \"CONFIRM\",", service);
         }
 
