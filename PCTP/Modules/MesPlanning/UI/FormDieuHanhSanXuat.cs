@@ -1823,7 +1823,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _operationRoot.ScrollControlIntoView(_distributionHost);
         }
 
-        private void OpenLatestOutputDistribution()
+        private void OpenOutputDistributionHistory()
         {
             Run(() =>
             {
