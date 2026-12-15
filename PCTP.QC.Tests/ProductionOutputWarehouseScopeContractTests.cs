@@ -72,7 +72,7 @@ namespace PCTP.QC.Tests
             string huLifecycle = Source("300_hu_lifecycle_receipt_trigger.sql");
             Assert.Contains("MES.tr_FVN_ProductionOutputReceipt_HULifecycle", huLifecycle);
             Assert.Contains("RECEIVED_INTO_STOCK", huLifecycle);
-            Assert.Contains("@ToState,''IN_STOCK''", huLifecycle);
+            Assert.Contains("@Hu,''IN_STOCK'',''RECEIVED_INTO_STOCK''", huLifecycle);
         }
 
         [Fact]
