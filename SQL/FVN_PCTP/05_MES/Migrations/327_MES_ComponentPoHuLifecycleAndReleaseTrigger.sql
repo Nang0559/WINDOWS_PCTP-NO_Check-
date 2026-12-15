@@ -54,7 +54,12 @@ BEGIN
         WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')
           AND i.Status IN('ISSUED','PARTIALLY_RECEIVED')
           AND i.IssuedQty>i.ReceivedQty
-          AND i.MaterialLotId IS NOT NULL;
+          AND i.MaterialLotId IS NOT NULL
+          AND NOT EXISTS
+          (
+              SELECT 1 FROM MES.FVN_ComponentReceiptLine rl
+              WHERE rl.ComponentLotId=i.ComponentLotId AND rl.InventoryTransactionId IS NOT NULL
+          );
     OPEN c;
     FETCH NEXT FROM c INTO @Id,@Actor;
     WHILE @@FETCH_STATUS=0
@@ -86,7 +91,7 @@ BEGIN
                         NULLIF(LTRIM(RTRIM(i.UpdatedBy)),N''),N'MES-PO-RELEASE')
         FROM inserted i
         JOIN deleted d ON d.PurchaseOrderId=i.PurchaseOrderId
-        WHERE i.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')
+        WHERE i.Status='RELEASED'
           AND ISNULL(d.Status,N'')<>i.Status;
     OPEN po_cursor;
     FETCH NEXT FROM po_cursor INTO @Id,@Actor;
