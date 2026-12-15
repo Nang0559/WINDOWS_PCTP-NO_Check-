@@ -26,6 +26,7 @@ namespace PCTP.Modules.MesPlanning
         long ResolveMaterialLotIdByQr(long productionLotId, string lotNo);
         long GetExecutionLotId(long operationExecutionId);
         DataTable GetLatestFinalOutputExecution(long productionLotId);
+        DataTable ListFinalOutputExecutions(long productionLotId);
         DataTable GetOutputCustomerCandidates(long productionLotId);
         DataTable GetOutputDestinationCandidates(long productionLotId, string customerNo, string catalogNo);
         DataTable SaveOutputDistribution(long operationExecutionId, string linesJson, string actor, string idempotencyKey);
