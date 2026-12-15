@@ -69,7 +69,9 @@ public sealed class ComponentPoWorkbenchContractTests
             Assert.Contains(tab, form, StringComparison.Ordinal);
         Assert.Contains("ReceivedHuQr|Mã định danh tem / QR HU|320", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr)", form, StringComparison.Ordinal);
-        Assert.Contains("Ghép thùng vật lý chỉ được phép khi cùng mã hàng và cùng LOT", form, StringComparison.Ordinal);
+        Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_ComponentHU_Merge", form, StringComparison.Ordinal);
+        Assert.Contains("GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", form, StringComparison.Ordinal);
         Assert.Contains("MỞ NHẬN HÀNG / CHIA THÙNG / TẠO HU", form, StringComparison.Ordinal);
     }
 
