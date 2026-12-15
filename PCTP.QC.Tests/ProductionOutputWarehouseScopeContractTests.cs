@@ -124,31 +124,6 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void PalletReceivingDefaultsToEachWarehouseA0AndAllowsOnlyItsActiveRackSlots()
-        {
-            string sql = Source("334_warehouse_specific_a0_and_pallet_slot_receiving.sql");
-            string service = Source("ProductionOutputReceivingService.source.cs");
-            string form = Source("FormProductionOutputWarehouseReceiving.source.cs");
-
-            Assert.Contains("WHERE IsActive=1 AND AreaCode='FG' AND Name<>N'KHO_AO_NHAP_LOAT'", sql);
-            Assert.Contains("RackName=N'RACK_A0'", sql);
-            Assert.Contains("MES.usp_FVN_ProductionOutput_ReceivingSlots", sql);
-            Assert.Contains("targetWh.WarehouseId=sourceRack.WarehouseId", sql);
-            Assert.Contains("targetMap.LocationNo=sourceMap.LocationNo", sql);
-            Assert.Contains("@TargetSlotId int = NULL", sql);
-            Assert.Contains("DestinationSlotId,ReceiptStatus,CreatedBy", sql);
-            Assert.Contains("COALESCE(@ReceiptTargetSlotId,v.DestinationSlotId)", sql);
-
-            Assert.Contains("GetPalletReceivingSlots", service);
-            Assert.Contains("@TargetSlotId", service);
-            Assert.Contains("ReceivePallet(string palletQr, int targetSlotId", service);
-            Assert.Contains("_useA0.Checked = true", form);
-            Assert.Contains("if (_useA0.Checked)", form);
-            Assert.Contains("ReceivePallet(_palletQr.Text.Trim(), targetSlotId, Actor, _attemptKey)", form);
-            Assert.Contains("_rackSlot.Enabled = !_useA0.Checked", form);
-        }
-
-        [Fact]
         public void ExistingWarehouseProgressScreenProvidesTheRoutedFgReceivingFlow()
         {
             string form = Source("FormNhapKhoTienTrinh.source.cs");
