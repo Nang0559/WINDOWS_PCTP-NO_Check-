@@ -65,6 +65,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private readonly GridView _poLinesView = new GridView();
         private readonly GridControl _poEventsGrid = new GridControl();
         private readonly GridView _poEventsView = new GridView();
+        private readonly GridControl _poLotsGrid = new GridControl();
+        private readonly GridView _poLotsView = new GridView();
+        private readonly SimpleButton _btnReceiveSelected = new SimpleButton();
         private readonly SimpleButton _btnUpload = new SimpleButton();
         private readonly SimpleButton _btnTemplate = new SimpleButton();
         private readonly SimpleButton _btnValidate = new SimpleButton();
@@ -714,6 +717,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
             bar.Controls.Add(_btnUpload);
             SetupButton(_btnTemplate, "Tải template PO…", 130, TemplateClick, Can(FnPo, "CREATE"));
             bar.Controls.Add(_btnTemplate);
+            SetupButton(_btnReceiveSelected, "Nhận hàng PO đã chọn…", 190, ReceiveSelectedPo, Can(FnReceipt, "CONFIRM"));
+            bar.Controls.Add(_btnReceiveSelected);
             ConfigureAction(_btnValidate, "Kiểm tra PO", 110, ComponentPoStatus.Validated);
             ConfigureAction(_btnRelease, "Phát hành PO (tạo LOT nội bộ)", 205, ComponentPoStatus.Released);
             ConfigureAction(_btnClose, "Đóng PO", 90, ComponentPoStatus.Closed);
@@ -728,14 +733,21 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
             ConfigureView(_poLinesGrid, _poLinesView);
             ConfigureView(_poEventsGrid, _poEventsView);
+            ConfigureView(_poLotsGrid, _poLotsView);
+            _poLotsView.OptionsView.ShowAutoFilterRow = true;
 
-            var detail = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = true, SplitterPosition = 640 };
-            detail.Panel1.Controls.Add(Group("Dòng hàng của PO", _poLinesGrid));
-            detail.Panel2.Controls.Add(Group("Lịch sử trạng thái (workflow)", _poEventsGrid));
+            var detailTabs = new XtraTabControl { Dock = DockStyle.Fill };
+            var linesPage = new XtraTabPage { Text = "Dòng PO / kế hoạch nhận" };
+            var lotsPage = new XtraTabPage { Text = "LOT nhận hàng / thùng thực nhận" };
+            var historyPage = new XtraTabPage { Text = "Lịch sử PO" };
+            linesPage.Controls.Add(_poLinesGrid);
+            lotsPage.Controls.Add(_poLotsGrid);
+            historyPage.Controls.Add(_poEventsGrid);
+            detailTabs.TabPages.AddRange(new[] { linesPage, lotsPage, historyPage });
 
             var split = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
             split.Panel1.Controls.Add(_poGrid);
-            split.Panel2.Controls.Add(detail);
+            split.Panel2.Controls.Add(detailTabs);
 
             page.Controls.Add(split);
             page.Controls.Add(bar);
@@ -1052,6 +1064,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 string need = ComponentPoStatus.RequiredAction(target);
                 button.Enabled = row != null && actions.Any(a => a.ToStatus == target) && Can(FnPo, need);
             }
+            _btnReceiveSelected.Enabled = row != null && Can(FnReceipt, "CONFIRM")
+                && (status == ComponentPoStatus.Released || status == ComponentPoStatus.PartiallyReceived);
             // Đóng PO khi chưa nhận đủ là "đóng sớm" → đổi nhãn cho rõ.
             _btnClose.Text = status == ComponentPoStatus.PartiallyReceived ? "Đóng sớm PO" : "Đóng PO";
 
@@ -1060,6 +1074,8 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _poDetailFor = -1;
                 _poLinesGrid.DataSource = null;
                 _poEventsGrid.DataSource = null;
+                _poLotsGrid.DataSource = null;
+                _btnReceiveSelected.Enabled = false;
                 return;
             }
             long id = Convert.ToInt64(row["PurchaseOrderId"]);
@@ -1097,8 +1113,55 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Cfg(_poEventsView, "ToText", "Đến", 150, null, 3);
                 Cfg(_poEventsView, "ActorCode", "Người thao tác", 120, null, 4);
                 Cfg(_poEventsView, "Reason", "Lý do", 240, null, 5);
+
+                try
+                {
+                    _poLotsGrid.DataSource = _po.ListLotReceipts(id);
+                    HideAll(_poLotsView);
+                    Cfg(_poLotsView, "InternalLotNo", "Mã LOT nội bộ", 180, null, 0);
+                    Cfg(_poLotsView, "ReceiptQr", "QR nhận hàng nội bộ", 240, null, 1);
+                    Cfg(_poLotsView, "IssuedQty", "SL theo PO", 90, "#,##0.###", 2);
+                    Cfg(_poLotsView, "ReceivedQty", "SL đã nhận", 90, "#,##0.###", 3);
+                    Cfg(_poLotsView, "LotStatus", "Trạng thái LOT", 110, null, 4);
+                    Cfg(_poLotsView, "ReceiptNo", "Phiếu nhận", 150, null, 5);
+                    Cfg(_poLotsView, "ReceiptQty", "SL lần nhận", 90, "#,##0.###", 6);
+                    Cfg(_poLotsView, "ReceivedAtUtc", "Nhận lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 7);
+                    Cfg(_poLotsView, "ContainerCode", "Mã thùng HU", 180, null, 8);
+                    Cfg(_poLotsView, "ReceivedHuQr", "QR thùng HU", 260, null, 9);
+                    Cfg(_poLotsView, "HandlingUnitStatus", "Trạng thái thùng", 110, null, 10);
+                    Cfg(_poLotsView, "LifecycleState", "Quá trình sử dụng", 130, null, 11);
+                    Cfg(_poLotsView, "PrintStatus", "Trạng thái tem", 100, null, 12);
+                    Cfg(_poLotsView, "PrintedAtUtc", "In lúc (UTC)", 130, "dd/MM/yyyy HH:mm", 13);
+                }
+                catch (Exception lotEx)
+                {
+                    _poLotsGrid.DataSource = null;
+                    SetStatus("Chưa tải được LOT/thùng thực nhận của PO: " + lotEx.Message);
+                }
             }
             catch (Exception ex) { SetStatus(ex.Message); }
+        }
+
+        private void ReceiveSelectedPo(object sender, EventArgs e)
+        {
+            DataRow row = _poView.FocusedRowHandle < 0 ? null : _poView.GetFocusedDataRow();
+            if (row == null) return;
+            int status = Convert.ToInt32(row["StatusCode"]);
+            if (status != ComponentPoStatus.Released && status != ComponentPoStatus.PartiallyReceived)
+            {
+                XtraMessageBox.Show(this, "PO phải được phát hành và còn số lượng cần nhận.", "Nhận hàng PO",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            long id = Convert.ToInt64(row["PurchaseOrderId"]);
+            string site = Convert.ToString(row["SiteCode"]);
+            string poNo = Convert.ToString(row["PurchaseOrderNo"]);
+            DateTime orderDate = Convert.ToDateTime(row["OrderDate"]);
+            string createdBy = row["CreatedBy"] == DBNull.Value ? string.Empty : Convert.ToString(row["CreatedBy"]);
+            OpenGuarded(() => new FormKiemKeHangVeScan(id, site, poNo, orderDate, createdBy).ShowDialog(this), "Nhận linh kiện");
+            LoadPoOrders();
+            FocusPo(id);
         }
 
         private void UploadClick(object sender, EventArgs e)
