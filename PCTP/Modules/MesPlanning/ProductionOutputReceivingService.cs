@@ -142,6 +142,181 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        /// <summary>
+        /// Resolve a single Pallet QR to all carton HU labels. This is display-only; receipt posting
+        /// re-queries the pallet inside its own transaction to avoid using a stale client list.
+        /// </summary>
+        public DataTable GetPalletCartonsForReceiving(string palletQr)
+        {
+            if (string.IsNullOrWhiteSpace(palletQr))
+                throw new ArgumentException("Quét tem Pallet trước khi tải danh sách HU.", nameof(palletQr));
+
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "VIEW");
+                _uow.Begin();
+                try
+                {
+                    DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                    DemandRowsWarehouseScope(cartons, "VIEW");
+                    _uow.Commit();
+                    return cartons;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Receive every not-yet-received carton HU belonging to one Pallet QR.
+        /// All carton MOVE entries, receipt completion records and HU lifecycle transitions
+        /// execute under one UnitOfWork transaction; one failure rolls back the whole Pallet.
+        /// </summary>
+        public DataTable ReceivePallet(string palletQr, string actorCode, string idempotencyKey)
+        {
+            if (string.IsNullOrWhiteSpace(palletQr))
+                throw new ArgumentException("QR Pallet là bắt buộc.", nameof(palletQr));
+            if (string.IsNullOrWhiteSpace(actorCode))
+                throw new ArgumentException("ActorCode là bắt buộc.", nameof(actorCode));
+            if (string.IsNullOrWhiteSpace(idempotencyKey))
+                throw new ArgumentException("IdempotencyKey là bắt buộc.", nameof(idempotencyKey));
+
+            using (ActiveSiteStore.UseSite(_siteCode, "WAREHOUSE.RECEIPT"))
+            {
+                AuthorizationGuard.Demand("WAREHOUSE.RECEIPT", "CONFIRM");
+                _uow.Begin();
+                try
+                {
+                    DataTable cartons = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                        "MES.usp_FVN_ProductionOutput_PalletCartonsForReceipt",
+                        new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                        new SqlParameter("@PalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() });
+                    DemandRowsWarehouseScope(cartons, "CONFIRM");
+                    if (cartons.Rows.Count == 0)
+                        throw new InvalidOperationException("Pallet chưa có tem HU nào được sinh.");
+
+                    int receivedCount = 0;
+                    int alreadyReceivedCount = 0;
+                    decimal totalQty = 0m;
+                    long firstReceiptId = 0;
+                    long lastInventoryTransactionId = 0;
+
+                    foreach (DataRow carton in cartons.Rows)
+                    {
+                        decimal remaining = Convert.ToDecimal(carton["RemainingQty"]);
+                        if (remaining <= 0m)
+                        {
+                            alreadyReceivedCount++;
+                            continue;
+                        }
+                        if (remaining != decimal.Truncate(remaining) || remaining > int.MaxValue)
+                            throw new InvalidOperationException("Số lượng HU " + Convert.ToString(carton["Mã HU"])
+                                + " không phải số nguyên hợp lệ.");
+
+                        string cartonQr = Convert.ToString(carton["CartonQrPayload"]);
+                        long cartonId = Convert.ToInt64(carton["CartonId"]);
+                        string cartonKey = idempotencyKey.Trim() + "-HU-" + cartonId.ToString();
+                        if (cartonKey.Length > 180)
+                            cartonKey = cartonKey.Substring(0, 180);
+
+                        DataTable claim = _db.ExecuteStoredProcedure(_uow.Connection, _uow.Transaction,
+                            "MES.usp_FVN_ProductionOutput_ReceiptClaim",
+                            new SqlParameter("@SiteCode", SqlDbType.NVarChar, 30) { Value = _siteCode },
+                            new SqlParameter("@VoucherOrPalletQr", SqlDbType.NVarChar, 120) { Value = palletQr.Trim() },
+                            new SqlParameter("@CartonQr", SqlDbType.NVarChar, 120) { Value = cartonQr },
+                            new SqlParameter("@ReceiveQty", SqlDbType.Decimal) { Precision = 19, Scale = 6, Value = remaining },
+                            new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() },
+                            new SqlParameter("@IdempotencyKey", SqlDbType.NVarChar, 180) { Value = cartonKey });
+
+                        if (claim.Rows.Count == 0)
+                            throw new InvalidOperationException("Không claim được HU " + Convert.ToString(carton["Mã HU"]) + ".");
+
+                        DataRow claimRow = claim.Rows[0];
+                        long receiptId = Convert.ToInt64(claimRow["ReceiptId"]);
+                        if (firstReceiptId == 0) firstReceiptId = receiptId;
+                        bool alreadyPosted = claim.Columns.Contains("AlreadyPosted")
+                            && claimRow["AlreadyPosted"] != DBNull.Value
+                            && Convert.ToBoolean(claimRow["AlreadyPosted"]);
+                        if (alreadyPosted)
+                        {
+                            alreadyReceivedCount++;
+                            continue;
+                        }
+
+                        int targetSlotId = Convert.ToInt32(claimRow[
+                            claim.Columns.Contains("TargetSlotId") ? "TargetSlotId" : "DestinationSlotId"]);
+                        string destinationLocation = GetLocationNo(targetSlotId);
+                        AuthorizationGuard.DemandActionAndScope("WAREHOUSE.RECEIPT", "CONFIRM",
+                            "WAREHOUSE", destinationLocation, _siteCode);
+
+                        int sourceSlotId = Convert.ToInt32(claimRow["SourceSlotId"]);
+                        string partNo = Convert.ToString(claimRow["PartNo"]);
+                        string lotNo = Convert.ToString(claimRow["LotNo"]);
+                        long materialLotId = Convert.ToInt64(claimRow["MaterialLotId"]);
+                        StockLotKey lot = _balance.ResolveLot(partNo, lotNo, false);
+                        if (lot == null || lot.MaterialLotId != materialLotId)
+                            throw new InvalidOperationException("LOT không khớp MaterialLotId của HU " + cartonId + ".");
+
+                        decimal wipAvailable = _wipBalance.GetWipAvailableQuantity(lot, sourceSlotId);
+                        if (wipAvailable < remaining)
+                            throw new InvalidOperationException("WIP tại Slot nguồn " + sourceSlotId
+                                + " chỉ còn " + wipAvailable.ToString("N3") + ", không đủ nhận Pallet.");
+
+                        long inventoryTransactionId = _balance.Post(new StockLedgerEntry
+                        {
+                            MovementType = "MOVE",
+                            Lot = lot,
+                            Quantity = remaining,
+                            FromSlotId = sourceSlotId,
+                            FromStockState = "WIP",
+                            ToSlotId = targetSlotId,
+                            ToStockState = "AVAILABLE",
+                            ReferenceType = "PROD_OUT_RECEIPT",
+                            ReferenceNo = receiptId.ToString(),
+                            IdempotencyKey = "PROD-OUT-RECEIPT-" + receiptId.ToString(),
+                            ActorCode = actorCode.Trim(),
+                            OccurredAtUtc = DateTime.UtcNow
+                        });
+
+                        _db.ExecuteStoredProcedureNonQuery(_uow.Connection, _uow.Transaction,
+                            "MES.usp_FVN_ProductionOutput_ReceiptComplete",
+                            new SqlParameter("@ReceiptId", SqlDbType.BigInt) { Value = receiptId },
+                            new SqlParameter("@InventoryTransactionId", SqlDbType.BigInt) { Value = inventoryTransactionId },
+                            new SqlParameter("@ActorCode", SqlDbType.NVarChar, 100) { Value = actorCode.Trim() });
+
+                        receivedCount++;
+                        totalQty += remaining;
+                        lastInventoryTransactionId = inventoryTransactionId;
+                    }
+
+                    _uow.Commit();
+
+                    var result = new DataTable();
+                    result.Columns.Add("PalletQr", typeof(string));
+                    result.Columns.Add("TotalCartons", typeof(int));
+                    result.Columns.Add("ReceivedCartons", typeof(int));
+                    result.Columns.Add("AlreadyReceivedCartons", typeof(int));
+                    result.Columns.Add("ReceivedQty", typeof(decimal));
+                    result.Columns.Add("FirstReceiptId", typeof(long));
+                    result.Columns.Add("LastInventoryTransactionId", typeof(long));
+                    result.Rows.Add(palletQr.Trim(), cartons.Rows.Count, receivedCount,
+                        alreadyReceivedCount, totalQty, firstReceiptId, lastInventoryTransactionId);
+                    return result;
+                }
+                catch
+                {
+                    _uow.Rollback();
+                    throw;
+                }
+            }
+        }
+
         /// <summary>Danh sách thùng của phiếu (quét QR phiếu hoặc QR một Pallet thuộc phiếu).</summary>
         public DataTable GetCartons(string voucherOrPalletQr)
         {
