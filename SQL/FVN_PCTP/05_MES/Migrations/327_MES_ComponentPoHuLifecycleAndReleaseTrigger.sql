@@ -51,7 +51,7 @@ BEGIN
         FROM inserted i
         JOIN MES.FVN_ComponentPurchaseOrderLine l ON l.PurchaseOrderLineId=i.PurchaseOrderLineId
         JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId
-        WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED','RECEIVED')
+        WHERE po.Status IN('RELEASED','PARTIALLY_RECEIVED')
           AND i.Status IN('ISSUED','PARTIALLY_RECEIVED')
           AND i.IssuedQty>i.ReceivedQty
           AND i.MaterialLotId IS NOT NULL
