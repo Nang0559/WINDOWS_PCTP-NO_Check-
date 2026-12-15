@@ -5,8 +5,8 @@ Menu: Thành phẩm → Tách / Ghép LOT → Ghép LOT thủ công. Kết quả
 | # | Nhóm | Bước | Ghi chú |
 |---|---|---|---|
 | 1 | Chuẩn bị cutover | Hoàn tất WP5/WP6/WP7 trên bản sao DB và xử lý dữ liệu legacy | Không chuyển `LEGACY_HU_TRANSFORM_MODE` sang BLOCK trước khi đường giao hàng kiểu cũ được thay thế và kiểm thử đạt |
-| 2 | | Reader nhiều LOT đạt `MULTILOT_READY` | `usp_FVN_HandlingUnit_MultiLotReaderSet`, kèm Evidence |
-| 3 | | Kích hoạt Giai đoạn 1, sau đó bật `MULTILOT_HU_MODE = ALLOW_FG` | Chỉ sau khi precheck dữ liệu thật đạt, WP5/WP6 đạt và toàn bộ reader phạm vi FG có Evidence; mặc định vẫn BLOCK |
+| 2 | | Kích hoạt Giai đoạn 1 (migration 300) | Chỉ khi dữ liệu HU cũ sạch (`Diagnostics/HuFg14ItemReadiness_READONLY.sql` mục 1 không còn BLOCKER) |
+| 3 | | Reader FG đạt `MULTILOT_READY` / `NOT_USED` (kèm Evidence), sau đó bật `MULTILOT_HU_MODE = ALLOW_FG` | `usp_FVN_HandlingUnit_MultiLotReaderSet`; cổng 313 đòi Phase 1 ACTIVE và không còn reader FG GUARDED/REVIEW; mặc định vẫn BLOCK. Thứ tự và 14 hạng mục: `docs/HU_FG_14_ITEM_READINESS.md` |
 | 4 | Chuẩn bị thùng | Hàng có thùng HU | Hàng cũ chưa có HU: kho tạo thùng trước |
 | 5 | | Mỗi LOT một thùng | Không ghép các thùng cùng LOT |
 | 6 | | Tách nếu lấy một phần | Màn Tách LOT, tem mới; ghép chỉ dùng thùng nguyên |
