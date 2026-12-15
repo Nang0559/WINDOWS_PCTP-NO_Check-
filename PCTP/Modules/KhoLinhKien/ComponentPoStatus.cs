@@ -136,6 +136,7 @@ ORDER BY e.OccurredAtUtc DESC, e.WorkflowEventId DESC;";
 
         private const string LotReceiptSql = @"
 SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
+       l.PartNo,l.PartDescription,l.UnitCode,po.SupplierCode,
        c.IssuedQty,ps.PackQty,c.ReceivedQty,c.Status AS LotStatus,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
        h.ContainerCode,h.QrPayload AS ReceivedHuQr,h.HandlingUnitStatus,
@@ -154,7 +155,7 @@ OUTER APPLY
     FROM MES.FVN_ComponentPackSpec s
     WHERE s.SiteCode=l.SiteCode AND s.PartNo=l.PartNo AND s.IsActive=1
       AND s.SupplierCode IN (po.SupplierCode,N'')
-    ORDER BY CASE WHEN s.SupplierCode=h.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
+    ORDER BY CASE WHEN s.SupplierCode=po.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC
 ) ps
 WHERE l.PurchaseOrderId=@PurchaseOrderId
 ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
