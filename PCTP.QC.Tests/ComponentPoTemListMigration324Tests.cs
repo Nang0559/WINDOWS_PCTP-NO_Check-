@@ -36,18 +36,29 @@ public sealed class ComponentPoTemListMigration324Tests
     }
 
     [Fact]
-    public void PoScreenOffersReprintOnlyAfterReceiptNeverPreReceiptPrint()
+    public void PoScreenPrintsPreIssuedHuLabelsForSupplierBeforeReceipt()
     {
         string source = Read("ComponentPoLabelPrint.source.cs");
+        Assert.Contains("In bộ tem HU gửi nhà cung cấp (16/A4)", source, StringComparison.Ordinal);
+        Assert.Contains("public static string PrintSupplierSet", source, StringComparison.Ordinal);
+        Assert.Contains("ComponentPoLabelSheet.Print(owner, labels", source, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr)", source, StringComparison.Ordinal);
         Assert.Contains("In lại tem thùng HU (sau nhận hàng)", source, StringComparison.Ordinal);
-        Assert.Contains("new PCTP.Modules.KhoLinhKien.UI.FormComponentHuLabelReprint(new[] { site }, initialQr)", source, StringComparison.Ordinal);
-        Assert.Contains("chưa có thùng HU thực nhận", source, StringComparison.Ordinal);
-        int create = source.IndexOf("public static IList<UiScreenAction> Create()", StringComparison.Ordinal);
-        int step = source.IndexOf("private static UiScreenAction ReprintAfterReceiptStep()", StringComparison.Ordinal);
-        Assert.True(create > 0 && step > create);
-        string body = source.Substring(create, step - create);
-        Assert.DoesNotContain("ComponentPoLabelFlow", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("ComponentPalletLabelFlow", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration325PreIssuesSameQrAsOpenAwaitingReceiptHuAndDoesNotPostStock()
+    {
+        string sql = Read("325_MES_ComponentHU_PreIssueAtPoRelease.sql");
+        Assert.Contains("MES.tr_FVN_ComponentLot_PreIssueHU", sql, StringComparison.Ordinal);
+        Assert.Contains("MES.usp_FVN_ComponentLot_EnsurePreIssueHU", sql, StringComparison.Ordinal);
+        Assert.Contains("c.QrPayload", sql, StringComparison.Ordinal);
+        Assert.Contains("'OPEN'", sql, StringComparison.Ordinal);
+        Assert.Contains("'AWAITING_RECEIPT'", sql, StringComparison.Ordinal);
+        Assert.Contains("PackedQty", sql, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='325'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("usp_FVN_PCTP_PostStockMovement", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("UPDATE MES.FVN_InventoryBalance", sql, StringComparison.Ordinal);
     }
 
     [Fact]
