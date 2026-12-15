@@ -28,9 +28,9 @@ ORDER BY s.IsVirtualA0 DESC, s.WarehouseName, s.RackName, s.SlotNumber;", new Sq
 SELECT o.SiteCode,o.ProductPartNo,o.PlannedQty,ml.LotNo,g.ProductionLotCode,e.GoodQty,
        ng.Qty AS LotNgQty,
        o.PlannedQty-ISNULL(done.GoodQty,0)-ISNULL(done.NgQty,0) AS PlanDifferenceQty,
-       (SELECT CASE WHEN d.HandedOverAtUtc IS NULL THEN 0 ELSE 1 END
+       ISNULL((SELECT CASE WHEN d.HandedOverAtUtc IS NULL THEN 0 ELSE 1 END
         FROM MES.FVN_ProductionOutputDistribution d
-        WHERE d.OperationExecutionId=e.OperationExecutionId AND d.Status='RECORDED') AS HandedOverCount,
+        WHERE d.OperationExecutionId=e.OperationExecutionId AND d.Status='RECORDED'),0) AS HandedOverCount,
        (SELECT COUNT(*) FROM MES.FVN_ProductionOutputDistribution c
         WHERE c.OperationExecutionId=e.OperationExecutionId AND c.Status='CANCELLED') AS CancelledCount
 FROM MES.FVN_ProductionOperationExecution e
