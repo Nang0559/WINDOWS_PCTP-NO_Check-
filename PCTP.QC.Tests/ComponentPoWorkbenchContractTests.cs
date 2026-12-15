@@ -83,4 +83,12 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("_poView.DoubleClick += (s, e) => OpenSelectedPoDetail", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentPurchaseOrderDetail(_po", form, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void StandalonePurchaseOrderScreenCanOpenSameEightAreaPoDetail()
+    {
+        string actions = Read("ComponentPoWorkflowActions.source.cs");
+        Assert.Contains("Mở hồ sơ PO (8 khu vực)", actions, StringComparison.Ordinal);
+        Assert.Contains("FormComponentPurchaseOrderDetail", actions, StringComparison.Ordinal);
+    }
 }
