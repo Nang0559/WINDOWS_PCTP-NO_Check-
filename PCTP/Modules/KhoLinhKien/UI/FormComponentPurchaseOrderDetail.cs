@@ -58,9 +58,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private void BuildUi()
         {
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 3 };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
             var header = new GroupControl { Text = "Hồ sơ PO - Thông tin đơn đặt hàng", Dock = DockStyle.Fill };
             var info = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, Padding = new Padding(8) };
             for (int i=0;i<4;i++) info.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
@@ -118,9 +118,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3, Padding=new Padding(4) };
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,48));
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,46));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,52));
-            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(2) };
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false, Padding=new Padding(2) };
             var add = new SimpleButton { Text="THÊM ĐỢT GIAO", Width=150, Height=30 };
             add.Click += (s,e) => { try { EditDeliverySchedule(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Kế hoạch nhận",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             var edit = new SimpleButton { Text="SỬA ĐỢT GIAO", Width=140, Height=30 };
@@ -137,9 +137,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private Control BuildPackPage()
         {
             var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2 };
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink, Padding=new Padding(4) };
             var packSpec = new SimpleButton { Text="QUY CÁCH ĐÓNG GÓI", Width=190, Height=32,
                 Enabled=_status==ComponentPoStatus.Draft || _status==ComponentPoStatus.Validated,
                 ToolTip="Khai báo số lượng/thùng trước khi phát hành PO. Sau phát hành, số HU đã cấp không tự thay đổi." };
@@ -169,10 +169,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private Control BuildSplitMergePage()
         {
             var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3 };
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,56));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink, Padding=new Padding(4) };
             var split = new SimpleButton { Text="TÁCH THÙNG ĐANG CHỌN", Width=220, Height=32 };
             split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             var merge = new SimpleButton { Text="GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", Width=300, Height=32 };
@@ -187,24 +187,28 @@ namespace PCTP.Modules.KhoLinhKien.UI
         private Control BuildStockPage()
         {
             var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(4) };
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,58));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            var top = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=2, RowCount=2 };
+            // 1 hàng, 3 cột: ghi chú co giãn | nút Slot | nút Đối soát lại -> không còn nút bị chồng/khuất
+            var top = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=3, RowCount=1 };
+            top.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,270));
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,160));
             var note = new LabelControl
             {
                 Dock=DockStyle.Fill,
-                AutoSizeMode=LabelAutoSizeMode.Vertical,
+                AutoSizeMode=LabelAutoSizeMode.None,
+                Appearance={ TextOptions={ WordWrap=DevExpress.Utils.WordWrap.Wrap, VAlignment=DevExpress.Utils.VertAlignment.Center } },
                 Text="Đối soát nhập kho theo phiếu nhận. Tab 3 đã ghi nhận phiếu nhận + giao dịch tồn kho + Slot PART trong cùng transaction; không ghi sổ lần hai tại đây."
             };
-            var map = new SimpleButton { Text="QUẢN LÝ SLOT / LOCATION IFS", Width=250, Height=32 };
+            var map = new SimpleButton { Text="QUẢN LÝ SLOT / LOCATION IFS", Dock=DockStyle.Fill, Margin=new Padding(4,6,4,6) };
             map.Click += (s,e) => { try { OpenSlotMapping(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Vị trí kho linh kiện",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            var refresh = new SimpleButton { Text="ĐỐI SOÁT LẠI", Width=140, Height=28 };
+            var refresh = new SimpleButton { Text="ĐỐI SOÁT LẠI", Dock=DockStyle.Fill, Margin=new Padding(4,6,4,6) };
             refresh.Click += (s,e) => Reload();
             top.Controls.Add(note,0,0);
             top.Controls.Add(map,1,0);
-            top.Controls.Add(refresh,1,1);
+            top.Controls.Add(refresh,2,0);
             panel.Controls.Add(top,0,0);
             panel.Controls.Add(_stockGrid,0,1);
             return panel;
