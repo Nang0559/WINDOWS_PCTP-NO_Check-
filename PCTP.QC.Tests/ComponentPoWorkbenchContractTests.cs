@@ -43,4 +43,13 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("LEFT JOIN MES.FVN_HandlingUnitLabelPrint", source, StringComparison.Ordinal);
         Assert.Contains("DemandOrderScope(purchaseOrderId, \"VIEW\")", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void LotReceiptPackSpecUsesSupplierFromPurchaseOrderHeader()
+    {
+        string source = Read("ComponentPoStatus.source.cs");
+        Assert.Contains("JOIN MES.FVN_ComponentPurchaseOrder po ON po.PurchaseOrderId=l.PurchaseOrderId", source, StringComparison.Ordinal);
+        Assert.Contains("s.SupplierCode IN (po.SupplierCode,N'')", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("s.SupplierCode IN (h.SupplierCode,N'')", source, StringComparison.Ordinal);
+    }
 }
