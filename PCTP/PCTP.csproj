@@ -656,6 +656,9 @@
     <Compile Include="Modules\KhoLinhKien\UI\FormKhoLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\KhoLinhKien\UI\FormComponentPurchaseOrderDetail.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\KhoVatLy\Application\Adapters\KhoCoreSlotQueryAdapter.cs" />
     <Compile Include="Modules\KhoVatLy\MainStockModuleFactory.cs" />
     <Compile Include="Modules\KhoVatLy\MainStockSV.Canvas.cs">
