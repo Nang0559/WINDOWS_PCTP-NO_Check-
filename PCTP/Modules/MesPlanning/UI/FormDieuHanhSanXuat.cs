@@ -830,9 +830,9 @@ namespace PCTP.Modules.MesPlanning.UI
             var bComplete = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             NewCmd(null, bComplete, "XÁC NHẬN HOÀN THÀNH CÔNG ĐOẠN", "images/actions/apply_16x16.png", CompleteOperationClick,
                 Can("CONFIRM"), Color.FromArgb(214, 230, 250), "Ghi nhận sản lượng và bàn giao theo cấu hình DIRECT/VIA_WIP.");
-            _cmdDistribution = NewCmd(null, bComplete, "PHÂN CHIA / BÀN GIAO / TẠO THÙNG", "images/print/print_16x16.png",
+            _cmdDistribution = NewCmd(null, bComplete, "CHỌN LẦN BÀN GIAO / PHÂN CHIA / TẠO THÙNG", "images/print/print_16x16.png",
                 (s, e) => OpenLatestOutputDistribution(), Can("VIEW"), null,
-                "Lưu phân chia sản lượng OK; xác nhận bàn giao thực tế cho kho trước khi hệ thống tạo thùng HU và in tem. Mở lại để tiếp tục hoặc in lại mà không sinh trùng.");
+                "Mở lịch sử các lần hoàn thành cuối của LOT; chọn một lần để xem/phân chia, xác nhận bàn giao và tạo thùng HU. Mỗi lần hoàn thành có phân chia và mã thùng riêng.");
             // Nút tắt thì tooltip khó thấy: ghi lý do ngay cạnh nút.
             _distributionBlocked.Margin = new Padding(6, 9, 0, 0);
             _distributionBlocked.Appearance.ForeColor = Color.Firebrick;
@@ -1828,16 +1828,26 @@ namespace PCTP.Modules.MesPlanning.UI
             Run(() =>
             {
                 long productionLotId = LongValue(_operationLotId, "ProductionLotId");
-                DataTable executions = _service.GetLatestFinalOutputExecution(productionLotId);
+                DataTable executions = _service.ListFinalOutputExecutions(productionLotId);
                 if (executions == null || executions.Rows.Count == 0)
                     throw new InvalidOperationException("LOT này chưa có lần hoàn thành công đoạn cuối của thành phẩm.");
 
                 DataRow row = executions.Rows[0];
+                if (executions.Rows.Count > 1)
+                {
+                    using (var picker = new FormProductionOutputExecutionPicker(executions))
+                    {
+                        if (picker.ShowDialog(this) != DialogResult.OK)
+                            return "Đã hủy chọn lần hoàn thành; không thay đổi phân chia hoặc tồn kho.";
+                        row = picker.SelectedRow;
+                    }
+                }
+                if (row == null) throw new InvalidOperationException("Không xác định được lần hoàn thành được chọn.");
                 long executionId = Convert.ToInt64(row["OperationExecutionId"]);
                 decimal goodQty = Convert.ToDecimal(row["GoodQty"]);
                 ShowDistribution(executionId, productionLotId, goodQty);
-                return "Đã mở lại phân chia của lần hoàn thành #" + executionId.ToString(CultureInfo.InvariantCulture) +
-                    ". Nếu đã lưu, dữ liệu cũ được khóa và thao tác IN LẠI dùng cùng package idempotency key.";
+                return "Đã mở lần hoàn thành #" + executionId.ToString(CultureInfo.InvariantCulture) +
+                    ". Các lần bàn giao trước vẫn giữ nguyên lịch sử và mã thùng riêng.";
             });
         }
 
