@@ -179,12 +179,30 @@ FROM
            CAST(NULL AS int),CAST(NULL AS int),r.ReceivedBy,
            CONCAT(N'Phiếu=',r.ReceiptNo,N'; QR=',rl.QrPayload,N'; SL=',CONVERT(nvarchar(40),rl.ReceivedQty),
                   N'; SlotId=',CONVERT(nvarchar(20),rl.TargetSlotId),
+                  N'; Đợt giao=',COALESCE(CONVERT(nvarchar(20),ds.ScheduleNo),N'NGOÀI LỊCH'),
                   N'; InventoryTransactionId=',COALESCE(CONVERT(nvarchar(30),rl.InventoryTransactionId),N'CHƯA GHI SỔ')),
            rl.ComponentReceiptLineId
     FROM MES.FVN_ComponentReceiptLine rl
     JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
     JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
     JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
+    LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
+    WHERE pl.PurchaseOrderId=@PurchaseOrderId
+
+    UNION ALL
+
+    SELECT se.OccurredAtUtc,CONCAT(N'LỊCH GIAO ',se.EventType),
+           CAST(NULL AS int),CAST(NULL AS int),se.ActorCode,
+           CONCAT(N'Đợt ',s.ScheduleNo,N'; ngày=',COALESCE(CONVERT(nvarchar(10),se.ExpectedDateBefore,103),N'∅'),
+                  N' → ',COALESCE(CONVERT(nvarchar(10),se.ExpectedDateAfter,103),N'∅'),
+                  N'; SL=',COALESCE(CONVERT(nvarchar(40),se.PlannedQtyBefore),N'∅'),
+                  N' → ',COALESCE(CONVERT(nvarchar(40),se.PlannedQtyAfter),N'∅'),
+                  N'; trạng thái=',COALESCE(se.StatusBefore,N'∅'),N' → ',COALESCE(se.StatusAfter,N'∅'),
+                  CASE WHEN se.Reason IS NULL THEN N'' ELSE N'; lý do='+se.Reason END),
+           se.ScheduleEventId
+    FROM MES.FVN_ComponentPoDeliveryScheduleEvent se
+    JOIN MES.FVN_ComponentPoDeliverySchedule s ON s.DeliveryScheduleId=se.DeliveryScheduleId
+    JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=s.PurchaseOrderLineId
     WHERE pl.PurchaseOrderId=@PurchaseOrderId
 
     UNION ALL
@@ -226,6 +244,7 @@ SELECT c.ComponentLotId,c.LotNo AS InternalLotNo,c.QrPayload AS ReceiptQr,
        planned.HandlingUnitStatus AS PlannedHuStatus,plannedLife.LifecycleState AS PlannedLifecycleState,
        COALESCE(plannedPrint.PrintStatus,'NOT_PRINTED') AS PlannedPrintStatus,plannedPrint.PrintedAtUtc AS PlannedPrintedAtUtc,
        r.ReceiptNo,rl.ReceivedQty AS ReceiptQty,rl.ReceivedAtUtc,
+       ds.ScheduleNo AS DeliveryScheduleNo,ds.ExpectedDeliveryDate AS ScheduledDeliveryDate,
        rl.TargetSlotId,rl.InventoryTransactionId,
        CASE WHEN rs.SlotId IS NULL THEN NULL ELSE CONCAT(rw.Name,N' / ',rr.RackName,N' / Slot ',rs.SlotNumber,
             CASE WHEN rsm.LocationNo IS NULL THEN N'' ELSE N' / '+rsm.LocationNo END) END AS TargetSlotDisplay,
@@ -246,6 +265,7 @@ OUTER APPLY
 ) plannedPrint
 LEFT JOIN MES.FVN_ComponentReceiptLine rl ON rl.ComponentLotId=c.ComponentLotId
 LEFT JOIN MES.FVN_ComponentReceipt r ON r.ComponentReceiptId=rl.ComponentReceiptId
+LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
 LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=c.SiteCode AND rs.SlotId=rl.TargetSlotId
 LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
 LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
