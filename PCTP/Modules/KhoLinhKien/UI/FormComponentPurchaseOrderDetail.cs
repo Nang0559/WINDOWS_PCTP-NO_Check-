@@ -72,7 +72,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("2. Kế hoạch nhận hàng", _planGrid);
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
             AddPage("4. Chia thùng và tạo mã thùng", BuildPackPage());
-            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", () => PrintSelectedHu(_huView)));
+            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)));
             AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
             AddPage("7. Nhập kho linh kiện", _stockGrid);
             AddPage("8. Lịch sử PO", _historyGrid);
@@ -109,6 +109,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(4) };
+            var packSpec = new SimpleButton { Text="QUY CÁCH ĐÓNG GÓI", Width=190, Height=32,
+                Enabled=_status==ComponentPoStatus.Draft || _status==ComponentPoStatus.Validated,
+                ToolTip="Khai báo số lượng/thùng trước khi phát hành PO. Sau phát hành, số HU đã cấp không tự thay đổi." };
+            packSpec.Click += (s,e) => { using(var form=new FormComponentPackSpec(_site)) form.ShowDialog(this); Reload(); };
+            var printSelected = new SimpleButton { Text="IN TEM HU ĐANG CHỌN", Width=190, Height=32,
+                Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
+            printSelected.Click += (s,e) => { try { PrintSelectedSupplierHu(); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"In tem HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
             var print = new SimpleButton { Text="IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", Width=360, Height=32, Enabled=_status==ComponentPoStatus.Released || _status==ComponentPoStatus.PartiallyReceived || _status==ComponentPoStatus.Received };
             print.Click += (s,e) =>
             {
@@ -123,7 +130,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             };
             var refresh = new SimpleButton { Text="TẢI LẠI", Width=100, Height=32 };
             refresh.Click += (s,e) => Reload();
-            bar.Controls.Add(print); bar.Controls.Add(refresh);
+            bar.Controls.Add(packSpec); bar.Controls.Add(printSelected); bar.Controls.Add(print); bar.Controls.Add(refresh);
             panel.Controls.Add(bar,0,0); panel.Controls.Add(_packGrid,0,1);
             return panel;
         }
@@ -171,18 +178,74 @@ namespace PCTP.Modules.KhoLinhKien.UI
             try
             {
                 _lines=_po.ListLines(_id); _lots=_po.ListLotReceipts(_id); _events=_po.ListEvents(_id);
-                _linesGrid.DataSource=_lines; _planGrid.DataSource=_lines; _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=_lots; _stockGrid.DataSource=_lots; _historyGrid.DataSource=_events;
+                _linesGrid.DataSource=_lines; _planGrid.DataSource=BuildPlanRows(_lines); _receiptGrid.DataSource=_lots; _huGrid.DataSource=_lots; _packGrid.DataSource=UniqueLotRows(_lots); _splitGrid.DataSource=ReceivedHuRows(_lots); _stockGrid.DataSource=PostedStockRows(_lots); _historyGrid.DataSource=_events;
                 Format(_linesView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","UnitCode|ĐVT|60","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100" });
-                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Ngày dự kiến|120","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","LotCount|Số HU đã cấp|110","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
-                Format(_receiptView,new[]{ "InternalLotNo|LOT nội bộ|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","ContainerCode|Mã thùng|180","ReceivedHuQr|Mã định danh / QR tem HU|300","PrintStatus|Trạng thái tem|110" });
+                Format(_planView,new[]{ "LineNo|Dòng|55","PartNo|Mã hàng|160","PartDescription|Tên hàng|220","NeedByDate|Hạn giao theo PO|130","OrderQty|SL đặt|90","ReceivedQty|SL đã nhận|100","RemainingQty|SL còn lại|100","VarianceQty|Chênh lệch giao|110","DelayDays|Trễ (ngày)|85","DeliveryStatus|Tình trạng giao|140","LotCount|Số HU đã cấp|110","PlannedHuQty|SL đã chia HU|110","UnprintedHuCount|HU chưa in tem|110" });
+                Format(_receiptView,new[]{ "InternalLotNo|LOT|180","PartNo|Mã hàng|150","ReceiptNo|Phiếu nhận|150","ReceiptQty|SL lần nhận|90","ReceivedQty|Tổng đã nhận|100","ReceivedAtUtc|Ngày nhận (UTC)|140","TargetSlotDisplay|Kho / Khu vực / Vị trí|280","ReceivedHuQr|QR HU nhận thực tế|300","PrintStatus|Trạng thái tem|110","InventoryTransactionId|Giao dịch kho|130" });
                 Format(_huView,new[]{ "PlannedContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL cấp cho NCC|110","PlannedHuQr|QR HU gốc|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời|130","PlannedPrintStatus|Trạng thái tem|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedHuQr|QR HU nhận thực tế|300","HandlingUnitStatus|Trạng thái nhận|130" });
                 Format(_packView,new[]{ "PlannedContainerCode|Mã thùng HU dự kiến|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","PlannedQty|SL dự kiến|100","PackQty|Quy cách|90","PlannedHuQr|QR HU gửi NCC|300","PlannedHuStatus|Trạng thái vật lý|120","PlannedLifecycleState|Vòng đời HU|140","PlannedPrintStatus|Trạng thái in|110","PlannedPrintedAtUtc|In lúc (UTC)|140","ReceivedQty|SL đã nhận|100","LotStatus|Trạng thái LOT|120" });
-                Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng|100","ReceivedHuQr|Mã định danh tem / QR HU|320","HandlingUnitStatus|Trạng thái thùng|130" });
+                Format(_splitView,new[]{ "ContainerCode|Mã thùng HU|180","PartNo|Mã hàng|150","InternalLotNo|LOT|180","ReceiptQty|Số lượng nhận|100","ReceivedHuQr|QR HU nhận thực tế|320","LifecycleState|Vòng đời HU|120","TargetSlotDisplay|Vị trí kho|260" });
                 Format(_stockView,new[]{ "ReceiptNo|Phiếu nhận|140","PartNo|Mã hàng|140","InternalLotNo|LOT|160","ReceiptQty|SL nhập kho|100","TargetSlotDisplay|Kho / Khu vực / Vị trí|300","TargetLocationNo|Location IFS|120","InventoryTransactionId|Mã giao dịch kho|140","ReceivedHuQr|QR HU đã nhận|280","LifecycleState|Trạng thái HU|120" });
                 Format(_historyView,new[]{ "OccurredAtUtc|Thời gian (UTC)|140","ActionName|Thao tác|150","FromStatus|Trạng thái trước|110","ToStatus|Trạng thái sau|110","ActorCode|Người thực hiện|130","Reason|Ghi chú|260" });
-                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. HU đã cấp theo PO: "+CountPlannedHu(_lots)+", HU đã nhận thực tế: "+CountHu(_lots)+".";
+                _summary.Text="Đã tải "+_lines.Rows.Count+" dòng PO, "+_lots.Rows.Count+" dòng LOT/nhận hàng. HU đã cấp: "+CountPlannedHu(_lots)+", HU đã nhận: "+CountHu(_lots)+", giao dịch nhập kho đã ghi sổ: "+PostedStockRows(_lots).Rows.Count+". Tab 2 dùng hạn giao PO hiện tại; tab 4 dùng quy cách đã chốt khi phát hành.";
             }
             catch(Exception ex) { _summary.Text="Không tải được hồ sơ PO: "+ex.Message; }
+        }
+
+        private static DataTable BuildPlanRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Copy();
+            if(result.Columns.Count==0) return result;
+            if(!result.Columns.Contains("VarianceQty")) result.Columns.Add("VarianceQty",typeof(decimal));
+            if(!result.Columns.Contains("DelayDays")) result.Columns.Add("DelayDays",typeof(int));
+            if(!result.Columns.Contains("DeliveryStatus")) result.Columns.Add("DeliveryStatus",typeof(string));
+            DateTime today=DateTime.Today;
+            foreach(DataRow row in result.Rows)
+            {
+                decimal ordered=Value(row,"OrderQty"),received=Value(row,"ReceivedQty"),remaining=Value(row,"RemainingQty"),closed=Value(row,"ShortClosedQty");
+                row["VarianceQty"]=received-ordered;
+                DateTime due; bool hasDue=DateTime.TryParse(Convert.ToString(row["NeedByDate"]),out due);
+                int delay=hasDue && remaining>0 && due.Date<today?(today-due.Date).Days:0;
+                row["DelayDays"]=delay;
+                string status;
+                if(received>ordered) status="GIAO DƯ";
+                else if(closed>0 && remaining<=0) status="ĐÓNG THIẾU";
+                else if(remaining<=0) status="ĐÃ ĐỦ";
+                else if(delay>0) status="QUÁ HẠN";
+                else if(received>0) status="ĐANG NHẬN";
+                else status="CHỜ NHẬN";
+                row["DeliveryStatus"]=status;
+            }
+            return result;
+        }
+
+        private static decimal Value(DataRow row,string column)
+        {
+            return row.Table.Columns.Contains(column) && !row.IsNull(column)
+                ? Convert.ToDecimal(row[column]) : 0m;
+        }
+
+        private static DataTable ReceivedHuRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null || !source.Columns.Contains("ReceivedHuQr")) return result;
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(DataRow row in source.Rows)
+            {
+                string qr=row.IsNull("ReceivedHuQr")?string.Empty:Convert.ToString(row["ReceivedHuQr"]);
+                if(qr.Length>0 && seen.Add(qr)) result.ImportRow(row);
+            }
+            return result;
+        }
+
+        private static DataTable PostedStockRows(DataTable source)
+        {
+            DataTable result=source==null?new DataTable():source.Clone();
+            if(source==null || !source.Columns.Contains("InventoryTransactionId")) return result;
+            foreach(DataRow row in source.Rows)
+                if(!row.IsNull("InventoryTransactionId") && Convert.ToInt64(row["InventoryTransactionId"])>0)
+                    result.ImportRow(row);
+            return result;
         }
 
         private static DataTable UniqueLotRows(DataTable source)
@@ -244,8 +307,26 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private void PrintSelectedHu(GridView view)
         {
-            string qr=SelectedQr(view);
-            using(var form=new FormComponentHuLabelReprint(new[]{_site},qr)) form.ShowDialog(this);
+            int row=view.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một HU trong danh sách trước.");
+            string qr=Convert.ToString(view.GetRowCellValue(row,"ReceivedHuQr"));
+            if(string.IsNullOrWhiteSpace(qr))
+                qr=Convert.ToString(view.GetRowCellValue(row,"PlannedHuQr"));
+            if(string.IsNullOrWhiteSpace(qr))
+                throw new InvalidOperationException("Dòng đang chọn chưa có QR HU đã cấp hoặc QR HU nhận thực tế.");
+            using(var form=new FormComponentHuLabelReprint(new[]{_site},qr.Trim())) form.ShowDialog(this);
+            Reload();
+        }
+
+        private void PrintSelectedSupplierHu()
+        {
+            int row=_packView.FocusedRowHandle;
+            if(row<0) throw new InvalidOperationException("Chọn một thùng HU dự kiến trong tab 4.");
+            object value=_packView.GetRowCellValue(row,"ComponentLotId");
+            if(value==null || value==DBNull.Value) throw new InvalidOperationException("Không xác định được ComponentLotId của HU.");
+            string result=ComponentPoLabelFlow.PrintSupplierSet(this,_id,_poNo,Convert.ToInt64(value));
+            if(!string.IsNullOrWhiteSpace(result))
+                XtraMessageBox.Show(this,result,"In tem HU gửi nhà cung cấp",MessageBoxButtons.OK,MessageBoxIcon.Information);
             Reload();
         }
 
