@@ -94,8 +94,14 @@ namespace PCTP.Modules.MesPlanning.UI
                 (revision > 0 ? "-R" + revision : "");
             _cancelVoucherButton.Enabled = _distributionSaved;
             bool handedOver = Convert.ToInt32(_info["HandedOverCount"]) > 0;
+            bool needsPackageWork = _distributionSaved && handedOver
+                && ProductionOutputRepository.HasUnprintedPackages(_operationExecutionId);
             _handoverButton.Enabled = _distributionSaved && !handedOver;
-            _handoverButton.Text = handedOver ? "ĐÃ BÀN GIAO CHO KHO" : "BÀN GIAO CHO KHO";
+            _handoverButton.Text = handedOver ? "ĐÃ XÁC NHẬN BÀN GIAO" : "XÁC NHẬN BÀN GIAO";
+            _saveButton.Enabled = !_distributionSaved || needsPackageWork;
+            _saveButton.Text = !_distributionSaved ? "LƯU PHÂN CHIA"
+                : !handedOver ? "ĐÃ LƯU / CHỜ BÀN GIAO"
+                : needsPackageWork ? "THỬ LẠI / TẠO THÙNG / IN TEM" : "ĐÃ TẠO THÙNG / IN TEM";
         }
 
         private static string Number(object value)
@@ -105,16 +111,20 @@ namespace PCTP.Modules.MesPlanning.UI
 
         private void Handover()
         {
-            if (XtraMessageBox.Show(this, "Xác nhận sản xuất đã bàn giao toàn bộ pallet/thùng của lần ghi nhận này cho kho?",
-                "Bàn giao", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (XtraMessageBox.Show(this,
+                "Xác nhận số lượng phân chia đã được bàn giao thực tế cho kho thành phẩm? Sau xác nhận, hệ thống mới tạo mã thùng HU và phát hành tem.",
+                "Xác nhận bàn giao", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try
             {
                 ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "HANDOVER");
                 LoadContext();
+                if (ProductionOutputRepository.HasUnprintedPackages(_operationExecutionId))
+                    BuildAndPreviewPackages();
+                LoadContext();
             }
             catch (Exception ex)
             {
-                XtraMessageBox.Show(this, ex.Message, "Bàn giao", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                XtraMessageBox.Show(this, ex.Message, "Bàn giao / tạo thùng", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -235,11 +245,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _summary.Appearance.Font = new Font("Segoe UI", 10, FontStyle.Bold);
 
             var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-            _saveButton = new SimpleButton { Text = "LƯU PHÂN CHIA / TẠO PHIẾU", Width = 210, Height = 34 };
+            _saveButton = new SimpleButton { Text = "LƯU PHÂN CHIA", Width = 210, Height = 34 };
             var cancel = new SimpleButton { Text = "ĐỂ TOÀN BỘ Ở WIP / ĐÓNG", Width = 230, Height = 34 };
             _saveButton.Click += (s, e) => SaveDistribution();
             cancel.Click += (s, e) => { DialogResult = _distributionSaved ? DialogResult.OK : DialogResult.Cancel; Close(); };
-            _handoverButton = new SimpleButton { Text = "BÀN GIAO CHO KHO", Width = 190, Height = 34, Enabled = false };
+            _handoverButton = new SimpleButton { Text = "XÁC NHẬN BÀN GIAO", Width = 190, Height = 34, Enabled = false };
             _handoverButton.Click += (s, e) => Handover();
             footer.Controls.Add(_saveButton);
             footer.Controls.Add(_handoverButton);
@@ -486,8 +496,19 @@ namespace PCTP.Modules.MesPlanning.UI
                     _saveButton.Text = "THỬ LẠI / IN PHIẾU";
                 }
                 UpdateSummary();
-                BuildAndPreviewPackages();
                 LoadContext();
+                if (Convert.ToInt32(_info["HandedOverCount"]) > 0)
+                {
+                    if (ProductionOutputRepository.HasUnprintedPackages(_operationExecutionId))
+                        BuildAndPreviewPackages();
+                    LoadContext();
+                }
+                else
+                {
+                    XtraMessageBox.Show(this,
+                        "Đã lưu phân chia sản lượng. Chưa tạo thùng/HU và chưa in tem. Hãy xác nhận bàn giao thực tế cho kho thành phẩm trước.",
+                        "Đã lưu phân chia", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
             }
             catch (Exception ex)
             {
