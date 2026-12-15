@@ -78,6 +78,20 @@ The business decision is confirmed: one PO line belongs to exactly one supplier,
 
 The current schema is not yet compliant: one generated ComponentLot/MaterialLot is currently associated with a PO line, and migration 032 backfilled SupplierLotNo from the internal LotNo. That historical value is not verified supplier data. A coordinated SQL + C# redesign is required before enabling supplier LOT capture; do not add a UI-only field or treat the generated value as supplier LOT. The full data contract is in section 2.1 of `docs/mes-document-workbench-spec.md`.
 
+
+### Receipt supplier-LOT source audit (2026-12-15)
+
+The current source has now been checked against the approved supplier-LOT rule:
+
+- `032_MES_ComponentLotCanonicalReceiptPosting.sql` creates one canonical MaterialLot link per released ComponentLot/PO line. Its backfill and release procedure populate `SupplierLotNo` from the generated internal `LotNo`; this is legacy/unverified data, not supplier evidence.
+- The same migration's `usp_FVN_ComponentReceipt_Post` selects `MaterialLotId` from `MES.FVN_ComponentLot` using the scanned PO-release QR. It does not accept a supplier LOT value and posts the receipt against that single MaterialLot.
+- `303_MES_HandlingUnitReceiptForwardRepair.sql` and `323_MES_ComponentReceiptOriginalLabelAfterReceipt.sql` derive the HU content MaterialLot from `FVN_ComponentLot`. Therefore a procedure-only change would cause receipt inventory and received-box identity to diverge.
+- `ComponentReceiptRequest` currently has no supplier-LOT property. `ComponentReceivingRepository` sends no supplier LOT parameter, and `ComponentReceivingQuery.LotSql` presents ComponentLot rows with receipt aggregates rather than a receipt-event supplier-LOT view.
+- Consequently, the supplier-LOT workflow is not safe to activate until the authorization QR is separated from physical received-box identity and the receipt line becomes the source of truth for MaterialLot/HU/label/inventory posting.
+
+The approved implementation boundary and acceptance tests are recorded in section 2.1.1 of `docs/mes-document-workbench-spec.md`. This commit is documentation/audit only: no C# behavior, SQL procedure, migration ledger, or live database was changed.
+
+
 ## Remaining before calling the workflow complete
 
 1. Implement the coordinated multi-supplier-LOT-per-PO-line data model and receipt posting path described above. Preserve legacy rows as unverified; do not fabricate receipt events or supplier LOT values.
