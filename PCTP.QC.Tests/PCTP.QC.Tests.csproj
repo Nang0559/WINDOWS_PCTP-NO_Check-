@@ -105,6 +105,8 @@
     <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingRepository.cs" Link="ComponentReceivingRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingService.cs" Link="ComponentReceivingService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeScan.cs" Link="FormKiemKeHangVeScan.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/NhapKho/ComponentReceiving/ComponentReceivingQuery.cs" Link="ComponentReceivingQuery.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/KhoLinhKien/UI/FormKiemKeHangVeList.cs" Link="FormKiemKeHangVeList.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoLinhKien/UI/FormComponentHuLabelReprint.cs" Link="FormComponentHuLabelReprint.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/HVN/Controls/DeliverySessionExecutionForm.cs" Link="DeliverySessionExecutionForm.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/319_MES_ProductionHandoverBeforePackageBuild.sql" Link="319_MES_ProductionHandoverBeforePackageBuild.sql" CopyToOutputDirectory="PreserveNewest" />
