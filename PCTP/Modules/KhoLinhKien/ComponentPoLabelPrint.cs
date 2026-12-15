@@ -325,19 +325,21 @@ namespace PCTP.Modules.KhoLinhKien
     public static class ComponentPoLabelFlow
     {
         /// <summary>
-        /// PO-level LOT labels are retired: physical box labels are issued only by the receipt-time HU workflow.
-        /// Reprint is performed from the received HU QR in FormComponentHuLabelReprint.
-        /// This shared predicate also disables the legacy PO pallet-label action.
+        /// HU is allocated with the PO LOT at release. The original supplier set can therefore be printed
+        /// before receipt; the QR is still the same HU QR later scanned at receiving.
         /// </summary>
         public static bool CanPrint(UiScreenRowContext row, bool reprint)
         {
-            return false;
+            if (row == null || !row.HasRow) return false;
+            int status;
+            if (!ComponentPoStatus.TryFromName(row.GetText("Status"), out status)) return false;
+            return status == ComponentPoStatus.Released ||
+                   status == ComponentPoStatus.PartiallyReceived ||
+                   status == ComponentPoStatus.Received;
         }
 
         public static string Run(IWin32Window owner, UiScreenRowContext row, bool reprint)
         {
-            throw new InvalidOperationException(
-                "Đã khóa in tem từ PO trước khi nhận hàng. Hãy xác nhận nhận hàng để tạo mã thùng HU, sau đó in/in lại theo QR HU.");
             object idValue = row.GetValue("PurchaseOrderId");
             if (idValue == null) throw new InvalidOperationException("Không đọc được Id của phiếu đặt hàng.");
             long id = Convert.ToInt64(idValue, CultureInfo.InvariantCulture);
@@ -491,9 +493,11 @@ namespace PCTP.Modules.KhoLinhKien
     {
         public static IList<UiScreenAction> Create()
         {
-            // Không in tem từ PO trước khi nhận hàng (migration 320): tem vật lý được phát hành từ receipt HU.
-            // Nút duy nhất ở đây là IN LẠI tem của thùng HU đã nhận, đi qua FormComponentHuLabelReprint theo QR HU.
-            return new List<UiScreenAction> { ReprintAfterReceiptStep() };
+            return new List<UiScreenAction>
+            {
+                Step("In bộ tem HU gửi nhà cung cấp (16/A4)", 280, false),
+                ReprintAfterReceiptStep()
+            };
         }
 
         private static UiScreenAction ReprintAfterReceiptStep()
