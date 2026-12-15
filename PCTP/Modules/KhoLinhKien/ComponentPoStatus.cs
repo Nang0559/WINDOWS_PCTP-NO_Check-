@@ -33,6 +33,8 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
         DataTable ListLotReceipts(long purchaseOrderId);
+        /// <summary>Hai resultset chỉ đọc: sổ HU theo PO và toàn bộ sự kiện vòng đời/in/nhận/tách-ghép.</summary>
+        DataSet ListHuLifecycle(long purchaseOrderId, string siteCode);
         string GetSiteCode(long purchaseOrderId);
         int ImportOrders(IReadOnlyList<ComponentPoImportRow> rows, string actor, string sourceFile, Guid correlationId);
         /// <summary>Các PartNo chưa có trong danh mục IFS của Site (thủ tục upload chỉ báo lỗi chung, không nêu mã nào).</summary>
@@ -48,6 +50,8 @@ namespace PCTP.Modules.KhoLinhKien
         DataTable ListLines(long purchaseOrderId);
         DataTable ListEvents(long purchaseOrderId);
         DataTable ListLotReceipts(long purchaseOrderId);
+        /// <summary>Tra cứu genealogy và lịch sử từng tem HU theo PO; không ghi dữ liệu.</summary>
+        DataSet ListHuLifecycle(long purchaseOrderId);
         /// <summary>Các trạng thái đích thủ công hợp lệ từ trạng thái hiện tại theo bảng workflow chuẩn.</summary>
         IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus);
         /// <summary>Upload các dòng PO; mọi PO trong lô nằm trong một transaction. Trả về số PO.</summary>
@@ -320,6 +324,27 @@ ORDER BY c.LotNo,rl.ReceivedAtUtc,rl.ComponentReceiptLineId;";
             return Fill(LotReceiptSql, c => c.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId);
         }
 
+        public DataSet ListHuLifecycle(long purchaseOrderId, string siteCode)
+        {
+            var result = new DataSet();
+            using (var cn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("MES.usp_FVN_ComponentPO_HuLifecycle", cn)
+            {
+                CommandType = CommandType.StoredProcedure,
+                CommandTimeout = 120
+            })
+            {
+                cmd.Parameters.Add("@PurchaseOrderId", SqlDbType.BigInt).Value = purchaseOrderId;
+                cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = (siteCode ?? string.Empty).Trim().ToUpperInvariant();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(result);
+            }
+            if (result.Tables.Count != 2)
+                throw new InvalidOperationException("Read model vòng đời HU phải trả về đúng 2 bảng: danh sách HU và lịch sử sự kiện.");
+            result.Tables[0].TableName = "HandlingUnits";
+            result.Tables[1].TableName = "LifecycleEvents";
+            return result;
+        }
+
         public string GetSiteCode(long purchaseOrderId)
         {
             using (var cn = new SqlConnection(_connectionString))
@@ -529,6 +554,15 @@ ORDER BY l.PartNo;";
         {
             DemandOrderScope(purchaseOrderId, "VIEW");
             return _repository.ListLotReceipts(purchaseOrderId);
+        }
+
+        public DataSet ListHuLifecycle(long purchaseOrderId)
+        {
+            DemandOrderScope(purchaseOrderId, "VIEW");
+            string site = _repository.GetSiteCode(purchaseOrderId);
+            if (string.IsNullOrWhiteSpace(site))
+                throw new InvalidOperationException("Không xác định được Site của PO khi tra cứu vòng đời HU.");
+            return _repository.ListHuLifecycle(purchaseOrderId, site);
         }
 
         public IReadOnlyList<WorkflowTransition> GetAvailableActions(int fromStatus)
