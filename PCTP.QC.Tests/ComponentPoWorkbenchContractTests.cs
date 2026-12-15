@@ -203,6 +203,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("LegacySourceType IS NOT NULL", migration, StringComparison.Ordinal);
         Assert.Contains("PreviousLabelDisposition='LEGACY_UNKNOWN'", migration, StringComparison.Ordinal);
         Assert.Contains("CK_FVN_HULabelPrint_Reason", migration, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='296'", migration, StringComparison.Ordinal);
         Assert.Contains("LEGACY_UNKNOWN chỉ được dùng khi thay thế một bản in legacy đã xác định", Read("296_MES_SharedLabelPrintIdentity.sql"), StringComparison.Ordinal);
         Assert.Contains("LEGACY_UNKNOWN", Read("ComponentTemLabelPrinter.source.cs"), StringComparison.Ordinal);
     }
