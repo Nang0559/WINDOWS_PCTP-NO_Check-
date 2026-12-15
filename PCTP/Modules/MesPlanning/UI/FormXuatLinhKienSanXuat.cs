@@ -183,8 +183,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleGrid(_grid, _view);
             _view.OptionsView.ShowAutoFilterRow = false;
             _grid.DataSource = _display;
-            _view.OptionsBehavior.AutoPopulateColumns = false;
-            _view.PopulateColumns();
+            BuildColumns(_view, _display);
             FormatDisplayColumns();
             _view.CustomColumnDisplayText += (s, e) =>
             {
@@ -207,8 +206,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _rejectView.OptionsView.ShowAutoFilterRow = false;
             _queue.DefaultView.RowFilter = "Status = 'ERR'";
             _rejectGrid.DataSource = _queue.DefaultView;
-            _rejectView.OptionsBehavior.AutoPopulateColumns = false;
-            _rejectView.PopulateColumns();
+            BuildColumns(_rejectView, _queue);
             FormatRejectColumns();
             _rejectView.RowStyle += (s, e) =>
             {
@@ -512,6 +510,14 @@ namespace PCTP.Modules.MesPlanning.UI
             r["Note"] = note;
             r["RowState"] = state;
             _display.Rows.Add(r);
+        }
+
+        /// <summary>Tạo cột tường minh từ DataTable (không phụ thuộc PopulateColumns/tự sinh cột của lưới), để tiêu đề tiếng Việt luôn áp dụng.</summary>
+        private static void BuildColumns(GridView view, DataTable table)
+        {
+            view.OptionsBehavior.AutoPopulateColumns = false;
+            view.Columns.Clear();
+            foreach (DataColumn c in table.Columns) view.Columns.AddVisible(c.ColumnName);
         }
 
         private void FormatDisplayColumns()
