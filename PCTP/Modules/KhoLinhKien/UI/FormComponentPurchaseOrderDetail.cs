@@ -361,7 +361,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if(string.IsNullOrWhiteSpace(qtyText)) return;
             if(!TryScheduleQty(qtyText,out qty) || qty<=0m) throw new InvalidOperationException("Số lượng đợt giao phải lớn hơn 0.");
             remarks=XtraInputBox.Show("Ghi chú (không bắt buộc):","Kế hoạch giao PO "+_poNo,remarks) ?? string.Empty;
-            _scheduleRepository.Save(scheduleId,targetLine,due,qty,remarks,AuthorizationGuard.ActorCode);
+            _scheduleRepository.Save(_site,scheduleId,targetLine,due,qty,remarks,AuthorizationGuard.ActorCode);
             Reload();
         }
 
@@ -373,7 +373,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             long scheduleId=Convert.ToInt64(_scheduleView.GetRowCellValue(row,"DeliveryScheduleId"));
             string reason=XtraInputBox.Show("Lý do hủy đợt giao (bắt buộc):","Hủy lịch giao PO "+_poNo,string.Empty);
             if(string.IsNullOrWhiteSpace(reason)) return;
-            _scheduleRepository.Cancel(scheduleId,reason,AuthorizationGuard.ActorCode);
+            _scheduleRepository.Cancel(_site,scheduleId,reason,AuthorizationGuard.ActorCode);
             Reload();
         }
 
