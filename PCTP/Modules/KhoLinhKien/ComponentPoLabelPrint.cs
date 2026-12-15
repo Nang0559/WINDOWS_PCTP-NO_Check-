@@ -330,7 +330,7 @@ namespace PCTP.Modules.KhoLinhKien
         /// </summary>
         public static bool CanPrint(UiScreenRowContext row, bool reprint)
         {
-            if (row == null || !row.HasRow) return false;
+            if (row == null) return false;
             int status;
             if (!ComponentPoStatus.TryFromName(row.GetText("Status"), out status)) return false;
             return status == ComponentPoStatus.Released ||
