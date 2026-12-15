@@ -188,7 +188,7 @@ FROM
     JOIN MES.FVN_ComponentLot cl ON cl.ComponentLotId=rl.ComponentLotId
     JOIN MES.FVN_ComponentPurchaseOrderLine pl ON pl.PurchaseOrderLineId=cl.PurchaseOrderLineId
     LEFT JOIN MES.FVN_ComponentPoDeliverySchedule ds ON ds.DeliveryScheduleId=rl.DeliveryScheduleId
-    LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=rl.SiteCode AND rs.SlotId=rl.TargetSlotId
+    LEFT JOIN dbo.FVN_Slot rs ON rs.SiteCode=r.SiteCode AND rs.SlotId=rl.TargetSlotId
     LEFT JOIN dbo.FVN_Rack rr ON rr.SiteCode=rs.SiteCode AND rr.RackId=rs.RackId
     LEFT JOIN dbo.FVN_Warehouse rw ON rw.SiteCode=rr.SiteCode AND rw.WarehouseId=rr.WarehouseId
     LEFT JOIN dbo.FVN_SlotMesLocation rsm ON rsm.SiteCode=rs.SiteCode AND rsm.SlotId=rs.SlotId
