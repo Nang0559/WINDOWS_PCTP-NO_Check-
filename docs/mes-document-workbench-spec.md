@@ -79,6 +79,23 @@ Open from the existing PO upload/manage entry point. Uploading or importing a PO
    - Import/IFS sync, mapping decisions, receipt events, discrepancies, box creation, print/reprint, split/merge, stock-in, changes, user and timestamps.
    - Link to box/LOT traceability.
 
+### 2.1. Supplier LOT and multiple receipts per PO line (confirmed decision)
+
+A PO header and every PO line belong to exactly one supplier. A PO line may be received in multiple receipt events, and each event may carry a different supplier-provided LOT. The supplier LOT belongs to the receipt event/receipt line; it must not be inferred from or copied from the generated internal component LOT.
+
+Required data model and posting behavior:
+
+- Keep the PO line's supplier identity immutable after release; receipt posting validates that the supplier matches the PO header.
+- Capture the supplier LOT explicitly for every accepted receipt line. Store the original value verbatim after trimming/normalizing only whitespace; do not overwrite it with an internal LOT number.
+- Create/resolve a distinct canonical MaterialLot identity for each distinct Site + PartNo + Supplier + SupplierLotNo receipt lot. Different supplier LOTs on one PO line must never share a MaterialLotId.
+- Keep the internal MES LOT/code separate from SupplierLotNo. The box QR identifies the physical box; each box contains exactly one PartNo and one canonical MaterialLot.
+- Repeated receipts of the same supplier LOT may resolve to the same MaterialLot only when the identity tuple matches and the lot is still eligible. A different supplier LOT always resolves to a different MaterialLot.
+- Receipt quantity, box creation, label issuance and stock-in are linked to the specific receipt event and canonical MaterialLot. Partial receipts remain independently auditable and idempotent.
+- Duplicate supplier LOT text is not by itself a duplicate receipt. Duplicate source delivery reference/idempotency key is; quantity and receipt event validation remain mandatory.
+- Existing historical rows whose SupplierLotNo was backfilled from generated ComponentLot.LotNo are unverified legacy values. Do not silently relabel them as supplier-provided LOTs. Preserve them as legacy/unverified until reconciled from supplier documents.
+
+This requires a database migration and coordinated changes to the receipt request, repository, posting procedure, MaterialLot/HU creation and PO read model. Do not enable the new supplier LOT field in the UI until that complete path is deployed; a UI-only field would create false traceability.
+
 ## 3. Lệnh sản xuất workbench
 
 Open from the existing production order list/execution flow. An order may have multiple shifts, output events and warehouse handovers.
