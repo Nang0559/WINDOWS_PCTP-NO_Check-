@@ -81,7 +81,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("ReceivedHuQr|QR HU nhận thực tế|300", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQty|SL đã chia HU|110", form, StringComparison.Ordinal);
         Assert.Contains("UnprintedHuCount|HU chưa in tem|110", form, StringComparison.Ordinal);
-        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", _stockGrid)", form, StringComparison.Ordinal);
+        Assert.Contains("AddPage(\"7. Nhập kho linh kiện\", BuildActionPage(_stockGrid, \"MỞ QUÉT NHẬP KHO / CHỌN VỊ TRÍ\", OpenReceipt))", form, StringComparison.Ordinal);
         Assert.Contains("TargetSlotDisplay|Kho / Khu vực / Vị trí|300", form, StringComparison.Ordinal);
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr.Trim())", form, StringComparison.Ordinal);
         Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public sealed class ComponentPoWorkbenchContractTests
     public void TabsUseDistinctOperationalReadModelsAndExposeDeliveryAlerts()
     {
         string form = Read("FormComponentPurchaseOrderDetail.source.cs");
-        Assert.Contains("_planGrid.DataSource=BuildPlanRows(_lines)", form, StringComparison.Ordinal);
+        Assert.Contains("_planGrid.DataSource=BuildPlanRows(_lines,_schedules)", form, StringComparison.Ordinal);
         Assert.Contains("_receiptGrid.DataSource=ReceiptRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("_huGrid.DataSource=BuildHuRows(_lots)", form, StringComparison.Ordinal);
         Assert.Contains("_stockGrid.DataSource=PostedStockRows(_lots)", form, StringComparison.Ordinal);
