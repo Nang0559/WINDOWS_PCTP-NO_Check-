@@ -223,7 +223,7 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 _progress.Text = "Pallet " + Convert.ToString(cartons.Rows[0]["Pallet"])
                     + " | Phiếu " + Convert.ToString(cartons.Rows[0]["Phiếu"])
-                    + " | Kho đích " + Convert.ToString(cartons.Rows[0]["Kho nhận"])
+                    + " | Kho FG " + Convert.ToString(cartons.Rows[0]["WarehouseName"])
                     + Environment.NewLine
                     + "Tổng HU: " + cartons.Rows.Count + " | Đã nhập: " + done
                     + " | Chờ nhập: " + waiting + " | Số lượng còn lại: " + remainingQty.ToString("N0") + " PCS.";
