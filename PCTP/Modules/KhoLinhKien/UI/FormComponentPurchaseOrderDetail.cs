@@ -65,10 +65,10 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("1. Thông tin PO", _linesGrid);
             AddPage("2. Kế hoạch nhận hàng", _planGrid);
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "TẠO / MỞ LẦN NHẬN HÀNG", OpenReceipt));
-            AddPage("4. Chia thùng và tạo mã thùng", BuildActionPage(_packGrid, "XEM TEM / IN / IN LẠI TEM HU ĐÃ NHẬN", PrintSelectedHu));
-            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", PrintSelectedHu));
-            AddPage("6. Tách / ghép thùng", BuildActionPage(_splitGrid, "TÁCH THÙNG ĐANG CHỌN", SplitSelectedHu));
-            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ XÁC NHẬN NHẬP KHO / QUÉT QR", OpenReceipt));
+            AddPage("4. Chia thùng và tạo mã thùng", BuildActionPage(_packGrid, "XEM TEM / IN / IN LẠI TEM HU ĐÃ NHẬN", () => PrintSelectedHu(_packView)));
+            AddPage("5. Danh sách thùng của PO", BuildActionPage(_huGrid, "XEM QR / IN LẠI TEM THÙNG ĐANG CHỌN", () => PrintSelectedHu(_huView)));
+            AddPage("6. Tách / ghép thùng", BuildActionPage(_splitGrid, "TÁCH THÙNG ĐANG CHỌN", () => SplitSelectedHu(_splitView)));
+            AddPage("7. Nhập kho linh kiện", BuildActionPage(_stockGrid, "MỞ LUỒNG XÁC NHẬN NHẬN HÀNG / VỊ TRÍ KHO", OpenReceipt));
             AddPage("8. Lịch sử PO", _historyGrid);
             root.Controls.Add(_tabs,0,1);
             _summary.AutoSizeMode = LabelAutoSizeMode.Vertical;
@@ -78,7 +78,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Configure(_linesGrid,_linesView); Configure(_planGrid,_planView); Configure(_receiptGrid,_receiptView);
             Configure(_huGrid,_huView); Configure(_packGrid,_packView); Configure(_splitGrid,_splitView); Configure(_stockGrid,_stockView); Configure(_historyGrid,_historyView);
             _huView.OptionsView.ShowAutoFilterRow = true;
-            _huView.DoubleClick += (s,e) => PrintSelectedHu();
+            _huView.DoubleClick += (s,e) => PrintSelectedHu(_huView);
         }
 
         private static Control Info(string label,string value)
@@ -163,7 +163,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
         {
             int row=_huView.FocusedRowHandle;
             if(row<0) throw new InvalidOperationException("Chọn một thùng trong danh sách trước.");
-            object value=_huView.GetRowCellValue(row,"ReceivedHuQr");
+            object value=view.GetRowCellValue(row,"ReceivedHuQr");
             string qr=value==null||value==DBNull.Value?string.Empty:Convert.ToString(value).Trim();
             if(qr.Length==0) throw new InvalidOperationException("Dòng đang chọn chưa có QR HU thực nhận.");
             return qr;
