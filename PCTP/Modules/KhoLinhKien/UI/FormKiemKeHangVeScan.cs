@@ -140,7 +140,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Auto(), Rel(46), Auto(), Rel(30), Auto(), Rel(24)
             });
 
-            _txtQr.Properties.NullValuePrompt = "Quét/nhập mã LOT nhận hàng nội bộ (FVN1|LOT) rồi nhấn Enter";
+            _txtQr.Properties.NullValuePrompt = "Quét QR HU đã cấp khi phát hành PO (FVN1|LOT|TEM) rồi nhấn Enter";
             _txtQr.Properties.NullValuePromptShowForEmptyValue = true;
             _txtQr.Properties.Appearance.FontSizeDelta = 4;
             _txtQr.Properties.Appearance.Options.UseFont = true;
@@ -166,7 +166,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             _qty.Properties.MinValue = 0;
             _qty.Properties.MaxValue = 1000000000;
             _qty.Value = 0;
-            _qty.ToolTip = "Mặc định = 1 thùng theo quy cách. Nhập tổng SL lớn hơn để tự chia nhiều thùng; thùng cuối tự lấy phần còn lại. Nhập 0 để nhận hết phần còn lại.";
+            _qty.ToolTip = "Mỗi QR HU là một thùng đã cấp cho nhà cung cấp. Mặc định nhận hết số lượng còn lại của HU; nhập số nhỏ hơn để nhận một phần. Không nhập gộp số lượng nhiều QR vào một lần quét.";
 
             _onlyPending.Text = "Chỉ hiện tem chưa nhận đủ";
             _onlyPending.CheckedChanged += (s, e) =>
@@ -262,7 +262,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             else
             {
-                SetStatus("Sẵn sàng — chọn/nhập mã LOT nhận hàng. Tem thùng HU thực nhận được tạo sau khi xác nhận. F2: về ô quét · F5: làm mới.", Kind.Info);
+                SetStatus("Sẵn sàng — quét QR HU đã in và gửi nhà cung cấp trên từng thùng. Nhận đủ giữ nguyên QR HU; nhận một phần sẽ tạo HU nội bộ cho lượng nhận và giữ phần còn lại trên QR nguồn. F2: ô quét · F5: làm mới.", Kind.Info);
             }
         }
 
@@ -596,7 +596,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (!string.IsNullOrWhiteSpace(_pendingPayload)
                 && !string.Equals(_pendingPayload, payload, StringComparison.OrdinalIgnoreCase))
             {
-                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR đó để tiếp tục trước khi chuyển LOT khác.");
+                Reject("Đang có batch nhận hàng chưa hoàn tất cho QR trước. Hãy quét lại đúng QR tem nguồn để tiếp tục trước khi chuyển HU khác.");
                 return;
             }
 
@@ -639,13 +639,18 @@ namespace PCTP.Modules.KhoLinhKien.UI
             decimal requestedTotal = _qty.Value > 0 ? _qty.Value : remaining;
             decimal packQty = lot.Table.Columns.Contains("PackQty") && lot["PackQty"] != DBNull.Value
                 ? Convert.ToDecimal(lot["PackQty"]) : 0m;
-            if (packQty <= 0m) packQty = requestedTotal > 0m ? requestedTotal : remaining;
+            if (packQty <= 0m) packQty = remaining;
 
             if (!resumeBatch)
             {
                 if (requestedTotal <= 0m || requestedTotal > remaining)
                 {
-                    Reject(string.Format("Tổng SL nhận {0:N3} vượt phần còn lại của LOT ({1:N3}).", requestedTotal, remaining));
+                    Reject(string.Format("SL nhận {0:N3} vượt phần còn lại của HU ({1:N3}).", requestedTotal, remaining));
+                    return;
+                }
+                if (requestedTotal > packQty)
+                {
+                    Reject(string.Format("QR này đại diện một HU, quy cách tối đa {0:N3}. Không gộp số lượng nhiều thùng vào một QR; hãy quét từng tem HU.", packQty));
                     return;
                 }
 
@@ -726,7 +731,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                             if (!labelCompleted)
                             {
                                 labelMessage = " Tem HU " + result.ReceivedHandlingUnitQr
-                                    + " chưa in xong; quét lại cùng QR nguồn để tiếp tục batch.";
+                                    + " chưa in xong; quét lại đúng QR tem nguồn để tiếp tục batch.";
                                 break;
                             }
                         }
@@ -735,7 +740,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                             labelCompleted = false;
                             labelMessage = " Đã nhận thùng HU " + result.ReceivedHandlingUnitQr
                                 + " nhưng tem chưa in xong: " + printEx.Message
-                                + ". Quét lại cùng QR nguồn để tiếp tục batch.";
+                                + ". Quét lại đúng QR tem nguồn để tiếp tục batch.";
                             break;
                         }
                     }
