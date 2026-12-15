@@ -216,7 +216,7 @@ BEGIN
 
     /* Result set 1: one row per physical HU, preserving source QR and parent lineage. */
     SELECT h.HandlingUnitId,h.ContainerCode,h.QrPayload,
-           CASE WHEN r.HandlingUnitId IS NOT NULL THEN N'HU GỐC - TEM GỬI NHÀ CUNG CẤP'
+           CASE WHEN r.RootQr=h.QrPayload THEN N'HU GỐC - TEM GỬI NHÀ CUNG CẤP'
                 WHEN EXISTS(SELECT 1 FROM #Edge e WHERE e.ToHandlingUnitId=h.HandlingUnitId AND e.EdgeType='RECEIPT_SPLIT')
                      THEN N'HU NHẬN MỘT PHẦN'
                 WHEN EXISTS(SELECT 1 FROM #Edge e WHERE e.ToHandlingUnitId=h.HandlingUnitId AND e.EdgeType='HU_SPLIT')
