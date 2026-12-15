@@ -37,7 +37,7 @@ IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')
  THROW 59442,N'Migration 334 đã được áp dụng; không chạy lại.',1;
 IF EXISTS(SELECT 1 FROM MES.FVN_ProductionOutputReceipt WHERE ReceiptStatus='PENDING')
  THROW 59428,N'Có Receipt Pallet đang PENDING; cần đối soát/hoàn tất trước khi mở rộng SlotId.',1;
-IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader WHERE Status IN('COUNTING','SUBMITTED','APPROVED','REJECTED'))
+IF EXISTS(SELECT 1 FROM MES.FVN_StocktakeHeader WHERE Status IN('DRAFT','COUNTING','SUBMITTED','APPROVED','REJECTED'))
  THROW 59461,N'Có đợt kiểm kê đang mở; hoàn tất/huỷ trước khi nâng cấp Slot ledger.',1;
 IF EXISTS
 (
