@@ -21,6 +21,9 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337_MES_ManualProductionPlanningDemand.sql" Link="337_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../PCTP/AI/PctpAiGuides.cs" Link="Sut/PctpAiGuides.cs" />
+    <Compile Include="../PCTP/AI/PctpAiStatisticsParser.cs" Link="Sut/PctpAiStatisticsParser.cs" />
+    <Compile Include="../PCTP/AI/PctpAiToolCatalog.cs" Link="Sut/PctpAiToolCatalog.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />
     <Compile Include="../PCTP/Shared/Common/FifoPolicyRules.cs" Link="Sut/FifoPolicyRules.cs" />
     <Compile Include="../PCTP/Shared/Common/FifoPartScopeQuery.cs" Link="Sut/FifoPartScopeQuery.cs" />

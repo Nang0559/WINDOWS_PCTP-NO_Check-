@@ -301,11 +301,20 @@ namespace PCTP.AI
 
         private async Task AnswerWithStatisticsAsync(string question, List<AiStatKind> kinds)
         {
+            var plan = PctpAiToolCatalog.Plan(PctpAiGuides.Normalize(question), kinds);
+            if (plan.Rejection != null)
+            {
+                _conversation.AppendText(plan.Rejection + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Chưa hỗ trợ yêu cầu này.";
+                AiAuditWriter.Record("DATA:STATISTICS", "REJECTED");
+                _send.Enabled = true;
+                return;
+            }
             _status.Text = "Đang thống kê...";
             try
             {
                 var period = PctpAiStatisticsParser.Period(question, PctpAiGuides.Normalize(question), DateTime.Today);
-                var reports = await Task.Run(() => PctpAiStatistics.Build(kinds, period.From, period.To));
+                var reports = await Task.Run(() => PctpAiStatistics.Build(plan.Requests, period.From, period.To));
                 _conversation.AppendText(string.Join(Environment.NewLine + Environment.NewLine, reports.Select(r => r.Text)) +
                     Environment.NewLine + Environment.NewLine);
                 _delivery = null;
@@ -463,6 +472,21 @@ namespace PCTP.AI
                 _flowKey = guide.FlowKey;
                 _openFlow.Visible = _showFlow != null && !string.IsNullOrEmpty(_flowKey);
                 _status.Text = "Trả lời từ tài liệu quy trình PCTP.";
+                _send.Enabled = true;
+                _question.Focus();
+                return;
+            }
+            // Xin số liệu mà không công cụ nào nhận: không để model chat tự trả lời.
+            if (PctpAiToolCatalog.WantsStatistics(PctpAiGuides.Normalize(question)))
+            {
+                _status.Text = "Đang tìm công cụ gần nhất...";
+                string suggestion = null;
+                try { suggestion = await PctpAiAgent.SuggestToolAsync(question); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI suggest: " + ex.Message); }
+                _conversation.AppendText("Chưa có báo cáo cho yêu cầu này." + Environment.NewLine +
+                    (suggestion == null ? PctpAiToolCatalog.Help() : "Gần nhất (chưa chắc đúng ý bạn), gõ: " + suggestion) +
+                    Environment.NewLine + Environment.NewLine);
+                _status.Text = "Chưa hỗ trợ yêu cầu này.";
                 _send.Enabled = true;
                 _question.Focus();
                 return;

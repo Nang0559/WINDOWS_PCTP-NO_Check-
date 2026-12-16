@@ -13,17 +13,17 @@ namespace PCTP.AI
     /// <summary>Báo cáo thống kê viết sẵn: SQL cố định, lọc Site + kỳ, kiểm quyền; không đi qua model.</summary>
     internal static class PctpAiStatistics
     {
-        public static List<AiReport> Build(IList<AiStatKind> kinds, DateTime from, DateTime to)
+        public static List<AiReport> Build(IList<AiStatRequest> requests, DateTime from, DateTime to)
         {
-            var allowed = kinds.Where(k => UserSession.Current != null && UserSession.Current.HasPermission(Permission(k), "VIEW")).ToList();
+            var allowed = requests.Where(r => UserSession.Current != null && UserSession.Current.HasPermission(Permission(r.Kind), "VIEW")).ToList();
             if (allowed.Count == 0)
-                throw new InvalidOperationException("Bạn cần quyền: " + string.Join(", ", kinds.Select(k => Permission(k) + "/VIEW")) + ".");
+                throw new InvalidOperationException("Bạn cần quyền: " + string.Join(", ", requests.Select(r => Permission(r.Kind) + "/VIEW")) + ".");
 
             string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
             using var connection = new SqlConnection(cs);
             connection.Open();
-            return allowed.Select(k => Build(connection, k, from, to)).ToList();
+            return allowed.Select(r => Build(connection, r, from, to)).ToList();
         }
 
         private static string Permission(AiStatKind kind) => kind switch
@@ -34,10 +34,11 @@ namespace PCTP.AI
             _ => "WAREHOUSE.STOCK_VIEW"
         };
 
-        private static AiReport Build(SqlConnection connection, AiStatKind kind, DateTime from, DateTime to)
+        private static AiReport Build(SqlConnection connection, AiStatRequest request, DateTime from, DateTime to)
         {
+            AiStatKind kind = request.Kind;
             // Kỳ dài hơn 2 tháng thì gộp theo tháng. {0} là cột thời gian theo giờ địa phương.
-            string bucket = (to - from).TotalDays > 62 ? "CONVERT(char(7), {0}, 120)" : "CONVERT(char(10), {0}, 120)";
+            string bucket = request.Bucket == "month" || (request.Bucket == null && (to - from).TotalDays > 62) ? "CONVERT(char(7), {0}, 120)" : "CONVERT(char(10), {0}, 120)";
             string period = from.ToString("dd/MM/yyyy") + " - " + to.ToString("dd/MM/yyyy");
             int offset = (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
 
@@ -127,8 +128,9 @@ GROUP BY h.StocktakeNo, h.SnapshotAtUtc ORDER BY h.SnapshotAtUtc";
                 ArgumentColumn = table.Columns[0].ColumnName,
                 ChartColumns = table.Columns.Cast<DataColumn>().Skip(1).Select(c => c.ColumnName).ToArray(),
                 PercentColumns = percent,
-                ChartType = chart,
-                MaxChartRows = 63,
+                ChartType = request.Chart ?? chart,
+                // Gộp theo ngày cho cả năm vẫn phải vẽ đủ.
+                MaxChartRows = 366,
                 Kpis = Kpis(kind, table)
             };
             report.Text = report.Title + ": " + (table.Rows.Count == 0

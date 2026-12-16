@@ -55,13 +55,13 @@ namespace PCTP.AI
             Match m = Regex.Match(q, @" (\d{1,3}) ngay (qua|gan day|gan nhat) ");
             if (m.Success) return (today.AddDays(1 - Math.Max(1, int.Parse(m.Groups[1].Value))), today);
 
-            m = Regex.Match(question, @"th[aá]ng\s+(1[0-2]|0?[1-9])(?!\d)(?:\s*/\s*(20\d\d))?", RegexOptions.IgnoreCase);
+            m = Regex.Match(question, @"th[aá]ng\s+(1[0-2]|0?[1-9])(?!\d)(?:\s*(?:/|-|năm|nam)?\s*(20\d\d))?", RegexOptions.IgnoreCase);
             if (m.Success)
             {
                 var from = new DateTime(Year(m.Groups[2], today), int.Parse(m.Groups[1].Value), 1);
                 return (from, from.AddMonths(1).AddDays(-1));
             }
-            m = Regex.Match(question, @"qu[yý]\s+([1-4])(?!\d)(?:\s*/\s*(20\d\d))?", RegexOptions.IgnoreCase);
+            m = Regex.Match(question, @"qu[yý]\s+([1-4])(?!\d)(?:\s*(?:/|-|năm|nam)?\s*(20\d\d))?", RegexOptions.IgnoreCase);
             if (m.Success)
             {
                 var from = new DateTime(Year(m.Groups[2], today), int.Parse(m.Groups[1].Value) * 3 - 2, 1);

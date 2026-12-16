@@ -51,6 +51,14 @@ namespace PCTP.AI
             return (string)JObject.Parse(await response.Content.ReadAsStringAsync())["message"]?["content"] ?? "";
         }
 
+        /// <summary>Model chỉ chọn mã công cụ; không chạy gì. Trả câu lệnh mẫu để người dùng tự gửi.</summary>
+        public static async Task<string> SuggestToolAsync(string question)
+        {
+            string answer = await Ask("Chọn một mã công cụ phù hợp nhất với câu hỏi, không có thì để rỗng. " +
+                "Chỉ trả JSON {\"tool\":\"\"}.\n" + PctpAiToolCatalog.ForModel(), question, true);
+            return PctpAiToolCatalog.CommandFor((string)JObject.Parse(answer)["tool"]);
+        }
+
         public static async Task<AiReport> DataAsync(string question)
         {
             // Câu viết sẵn: theo quyền của module. SQL tự do đọc được mọi bảng nên chỉ dành cho quản trị.
