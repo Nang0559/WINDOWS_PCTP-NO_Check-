@@ -95,9 +95,7 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_Inve
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryTransaction') AND name=N'IX_FVN_InventoryTransaction_SlotHistory')
- CREATE NONCLUSTERED INDEX IX_FVN_InventoryTransaction_SlotHistory
- ON MES.FVN_InventoryTransaction(SiteCode,FromSlotId,ToSlotId,TransactionAtUtc)
- INCLUDE(PartNo,MaterialLotId,MovementType,Quantity);
+ EXEC(N'CREATE NONCLUSTERED INDEX IX_FVN_InventoryTransaction_SlotHistory ON MES.FVN_InventoryTransaction(SiteCode,FromSlotId,ToSlotId,TransactionAtUtc) INCLUDE(PartNo,MaterialLotId,MovementType,Quantity);');
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 /* 2. Canonical posting: the Location balance is now partitioned by SlotId (0 = old/unallocated). */
