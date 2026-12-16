@@ -85,6 +85,12 @@ namespace PCTP.Modules.MesBom
             };
         }
 
+        /// <summary>Mở sẵn cây BOM của một mã (trợ lý AI dùng).</summary>
+        public FormProductStructureGraphic(string site, string part) : this()
+        {
+            Shown += (s, e) => OpenStructureOf(new WhereUsedTag { Site = site, Part = part });
+        }
+
         private void BuildLayout()
         {
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };

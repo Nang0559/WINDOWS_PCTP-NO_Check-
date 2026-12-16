@@ -5,7 +5,9 @@ using System.Net.Http;
 using System.Diagnostics;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using PCTP.Modules.MesBom;
 using PCTP.Modules.NhapKho.ComponentReceiving;
+using PCTP.Shared.Helpers;
 using System.Data;
 using System.Linq;
 using System.Threading;
@@ -202,6 +204,32 @@ namespace PCTP.AI
             }
         }
 
+        private async Task AnswerWithBomAsync(string question)
+        {
+            _status.Text = "Đang đọc BOM...";
+            try
+            {
+                PctpAiBom.Result bom = await Task.Run(() => PctpAiBom.Find(question));
+                _conversation.AppendText(bom.Text + Environment.NewLine + Environment.NewLine);
+                if (bom.PartNo != null)
+                    FormWindowManager.ShowSingle(Owner,
+                        () => new FormProductStructureGraphic(bom.Site, bom.PartNo),
+                        "AI_BOM|" + bom.Site + "|" + bom.PartNo);
+                _status.Text = "Trả lời từ dữ liệu BOM (chỉ đọc).";
+                AiAuditWriter.Record("DATA:BOM", "SUCCESS");
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không đọc được BOM: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không đọc được BOM.";
+                AiAuditWriter.Record("DATA:BOM", "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+            }
+        }
+
         private static AiReport BuildReport(AiReportKind kind)
         {
             // Dịch vụ tự kiểm quyền WAREHOUSE.COMPONENT_RECEIPT/VIEW và phạm vi Site.
@@ -238,6 +266,11 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
+            if (!question.StartsWith("/") && PctpAiBom.IsBomQuestion(question))
+            {
+                await AnswerWithBomAsync(question);
+                return;
+            }
             bool prefixed = question.StartsWith("/data ", StringComparison.OrdinalIgnoreCase);
             bool data = prefixed || PctpAiQueries.Find(question) != null;
             if (data || question.StartsWith("/code ", StringComparison.OrdinalIgnoreCase))
