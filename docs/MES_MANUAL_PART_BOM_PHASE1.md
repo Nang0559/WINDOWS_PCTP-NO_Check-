@@ -49,6 +49,10 @@ B's BOM:
 ]
 ```
 
+## RBAC
+
+Apply `SQL/FVN_PCTP/08_Security/090_MES_ManualBomPermission.sql` after the base security schema is deployed. It registers `MES.MANUAL_BOM` and grants the function plus active-Site scopes to `SYSTEM_ADMIN` only. Operational roles/users must be assigned VIEW, CREATE, EDIT, APPROVE and matching SITE scopes explicitly in the permission matrix.
+
 ## Apply
 
 1. Back up / restore a dedicated test copy of `FVN_PCTP`.
