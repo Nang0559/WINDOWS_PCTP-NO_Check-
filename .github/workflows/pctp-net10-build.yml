@@ -6,6 +6,9 @@ on:
       - feature/net10-migration-bom-refresh
     paths:
       - 'PCTP/**'
+      - 'PCTP.QC.SqlIntegration/**'
+      - 'PCTP.QC.TestRunner/**'
+      - 'PCTP.QC.Tests/**'
       - '.github/workflows/pctp-net10-build.yml'
   pull_request:
     branches:
@@ -34,8 +37,11 @@ jobs:
       - name: Show SDK
         run: dotnet --info
 
-      - name: Restore .NET 10 WinForms project
-        run: dotnet restore PCTP/PCTP.Net10.csproj --verbosity minimal
+      - name: Restore complete .NET 10 solution
+        run: dotnet restore PCTP/PCTP.Net10.sln --verbosity minimal
 
-      - name: Build .NET 10 WinForms project
-        run: dotnet build PCTP/PCTP.Net10.csproj --configuration Release --no-restore --verbosity minimal
+      - name: Build complete .NET 10 solution
+        run: dotnet build PCTP/PCTP.Net10.sln --configuration Release --no-restore --verbosity minimal
+
+      - name: Run QC unit tests
+        run: dotnet test PCTP.QC.Tests/PCTP.QC.Tests.csproj --configuration Release --no-build --verbosity minimal
