@@ -192,7 +192,7 @@ BEGIN
      AND p.SiteCode=o.SiteCode
     WHERE p.RiskType='INBOUND_REVERSAL' AND p.ScoreStatus='PENDING'
       AND (@SiteCode IS NULL OR p.SiteCode=@SiteCode)
-      AND p.PredictedAtUtc<o.ReceivedAtUtc
+      AND p.PredictedAtUtc<COALESCE(o.ReversalAtUtc,DATEADD(DAY,@InboundMatureDays,o.ReceivedAtUtc))
       AND (o.WasReversed=1 OR @Now>=DATEADD(DAY,@InboundMatureDays,o.ReceivedAtUtc));
 
     /* NG: only a verified positive NG event is auto-scored. No event is not
