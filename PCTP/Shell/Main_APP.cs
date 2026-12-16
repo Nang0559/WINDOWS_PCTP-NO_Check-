@@ -621,6 +621,8 @@ namespace PCTP
             bomItem.Click += bomHandler;
             _menuActions[bomItem.Name] = bomHandler;
             _menuSanXuat.Elements.Add(bomItem);   // visibility: MenuFunctionMap → MES.BOM_VIEW
+            AddMesMenuItem(_menuSanXuat, "menuMesManualBom", "Quản lý Part / BOM nội bộ (MANUAL)",
+                "MES.MANUAL_BOM", () => new PCTP.Modules.MesBom.FormManualBomManagement());
         }
 
         private void AddMesMenuItem(AccordionControlElement group, string name, string caption,

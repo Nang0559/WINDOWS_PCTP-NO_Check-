@@ -692,6 +692,9 @@
     <Compile Include="Modules\MesBom\FormProductStructureGraphic.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesBom\FormManualBomManagement.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\NhapKho\Application\Adapters\StockSlotRepositoryAdapter.cs" />
     <Compile Include="Modules\NhapKho\Interfaces\IWarehouseDashboardService.cs" />
     <Compile Include="Modules\NhapKho\Models\StockImportPurpose.cs" />
