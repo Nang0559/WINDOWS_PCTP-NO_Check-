@@ -39,7 +39,12 @@ namespace PCTP.AI
             }, cancellationToken);
         }
 
-        public async Task<string> AskAsync(IReadOnlyList<AiChatMessage> history, CancellationToken cancellationToken)
+        public Task<string> AskAsync(IReadOnlyList<AiChatMessage> history, CancellationToken cancellationToken)
+        {
+            return AskAsync(history, null, cancellationToken);
+        }
+
+        public async Task<string> AskAsync(IReadOnlyList<AiChatMessage> history, IProgress<string> tokenProgress, CancellationToken cancellationToken)
         {
             if (history == null || history.Count == 0)
                 throw new ArgumentException("Vui lòng nhập câu hỏi.", nameof(history));
@@ -51,7 +56,7 @@ namespace PCTP.AI
             {
                 try
                 {
-                    return await SendAsync(provider, history, cancellationToken).ConfigureAwait(false);
+                    return await SendAsync(provider, history, tokenProgress, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -62,12 +67,12 @@ namespace PCTP.AI
             throw new InvalidOperationException("Không có nhà cung cấp AI nào phản hồi thành công. " + string.Join(" | ", errors));
         }
 
-        private static async Task<string> SendAsync(AiProviderOptions provider, IReadOnlyList<AiChatMessage> history, CancellationToken cancellationToken)
+        private static async Task<string> SendAsync(AiProviderOptions provider, IReadOnlyList<AiChatMessage> history, IProgress<string> tokenProgress, CancellationToken cancellationToken)
         {
-            var system = "Bạn là PCTP AI Assistant, trợ lý phân tích cho hệ thống sản xuất, kho, BOM, FIFO, LOT, chất lượng và giao hàng. " +
-                "Trả lời bằng tiếng Việt rõ ràng, nêu giả định và dữ liệu còn thiếu. Chỉ phân tích và đề xuất (advisory). " +
-                "Không khẳng định đã thực hiện thao tác. Không hướng dẫn bỏ qua quy trình phê duyệt. " +
-                "Không tự suy diễn số liệu PCTP khi chưa được cung cấp dữ liệu. Trong phiên bản này bạn chưa được cấp công cụ truy vấn dữ liệu trực tiếp.";
+            string lastUserQuestion = string.Empty;
+            for (int i = history.Count - 1; i >= 0; i--)
+                if (history[i] != null && history[i].role == "user") { lastUserQuestion = history[i].content ?? string.Empty; break; }
+            string system = PctpAiKnowledge.BuildSystemPrompt(lastUserQuestion);
             var messages = new JArray
             {
                 new JObject { ["role"] = "system", ["content"] = system }
@@ -88,7 +93,7 @@ namespace PCTP.AI
             {
                 ["model"] = provider.Model,
                 ["messages"] = messages,
-                ["stream"] = false
+                ["stream"] = isOllama && tokenProgress != null
             };
             if (!isOllama) payload["temperature"] = 0.2;
 
@@ -110,20 +115,59 @@ namespace PCTP.AI
                 else if (provider.RequiresApiKey)
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", provider.ApiKey);
 
-                using (HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false))
+                HttpCompletionOption completion = isOllama && tokenProgress != null
+                    ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead;
+                using (HttpResponseMessage response = await Client.SendAsync(request, completion, cancellationToken).ConfigureAwait(false))
                 {
-                    string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     if (!response.IsSuccessStatusCode)
-                        throw new InvalidOperationException("HTTP " + (int)response.StatusCode + ": " + Limit(body, 700));
+                    {
+                        string errorBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        throw new InvalidOperationException("HTTP " + (int)response.StatusCode + ": " + Limit(errorBody, 700));
+                    }
+                    if (isOllama && tokenProgress != null && endpoint.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase))
+                        return await ReadOllamaStreamAsync(response, tokenProgress, cancellationToken).ConfigureAwait(false);
+
+                    string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     JObject result = JObject.Parse(body);
                     string answer = isOllama && endpoint.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase)
                         ? (string)result["message"]?["content"]
                         : (string)result["choices"]?[0]?["message"]?["content"];
                     if (string.IsNullOrWhiteSpace(answer))
                         throw new InvalidOperationException("Phản hồi AI không có nội dung hợp lệ.");
+                    tokenProgress?.Report(answer.Trim());
                     return answer.Trim();
                 }
             }
+        }
+
+        private static async Task<string> ReadOllamaStreamAsync(HttpResponseMessage response, IProgress<string> progress, CancellationToken cancellationToken)
+        {
+            var answer = new StringBuilder();
+            using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var reader = new System.IO.StreamReader(stream, Encoding.UTF8))
+            {
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == null) break;
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    JObject chunk;
+                    try { chunk = JObject.Parse(line); }
+                    catch (Exception ex) { throw new InvalidOperationException("Dữ liệu streaming từ Ollama không hợp lệ: " + ex.Message); }
+                    string token = (string)chunk["message"]?["content"];
+                    if (!string.IsNullOrEmpty(token))
+                    {
+                        answer.Append(token);
+                        progress.Report(token);
+                    }
+                    if ((bool?)chunk["done"] == true) break;
+                    if (chunk["error"] != null)
+                        throw new InvalidOperationException((string)chunk["error"]);
+                }
+            }
+            if (answer.Length == 0) throw new InvalidOperationException("Ollama kết thúc nhưng không trả nội dung.");
+            return answer.ToString().Trim();
         }
 
         private static string Limit(string value, int max)
