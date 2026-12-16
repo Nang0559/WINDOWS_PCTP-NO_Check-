@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;\nusing DevExpress.Pdf;\nusing DevExpress.XtraRichEdit;
 
 namespace PCTP.AI
 {
@@ -17,13 +17,14 @@ namespace PCTP.AI
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "PCTP", "AI", "Knowledge");
 
-        private static readonly string[] SupportedExtensions = { ".md", ".txt" };
+        private static readonly string[] SupportedExtensions = { ".md", ".txt" };\n        private static readonly string[] ImportExtensions = { ".md", ".txt", ".pdf", ".doc", ".docx" };
 
         public static string BuildSystemPrompt(string question)
         {
             var prompt = new StringBuilder();
             prompt.AppendLine("Bạn là PCTP AI – trợ lý nghiệp vụ nội bộ của phần mềm PCTP.");
             prompt.AppendLine("MỤC TIÊU: giải thích và hướng dẫn các chức năng PCTP thực tế, không trả lời như một chatbot ERP chung chung.");
+            prompt.AppendLine("Bạn là trợ lý nội bộ, chỉ hoạt động trong phạm vi PCTP. Kiến thức ERP phổ thông không phải bằng chứng về chức năng PCTP.");
             prompt.AppendLine();
             prompt.AppendLine("PHẠM VI CÓ MÃ NGUỒN TRONG NHÁNH ĐANG TRIỂN KHAI (được xác nhận qua project compile list):");
             prompt.AppendLine("- Nhập kho: Modules/NhapKho; có quy trình nhận thành phẩm, nhận linh kiện/component receiving, worklist và warehouse dashboard.");
@@ -48,6 +49,9 @@ namespace PCTP.AI
             prompt.AppendLine("5. Khi không có căn cứ cho tên menu hoặc quy trình, nói rõ chưa có tài liệu xác nhận và đề nghị người dùng cung cấp ảnh/menu hoặc tài liệu tương ứng.");
             prompt.AppendLine("6. Trả lời tiếng Việt, ngắn gọn, ưu tiên thuật ngữ PCTP.");
             prompt.AppendLine("7. Chỉ tư vấn và phân tích; không tuyên bố đã thao tác.");
+            prompt.AppendLine("8. Khi người dùng chỉ nói chung như 'tôi hỏi về nhập kho', hãy hỏi loại hàng/nghiệp vụ cần nhập (linh kiện, WIP, FG, từ PO hay sau sản xuất); không tự chọn quy trình.");
+            prompt.AppendLine("9. Capability Registry phản ánh dấu vết mã nguồn trong bản build, không xác nhận menu đã bật, quyền người dùng, cấu hình Site hoặc trạng thái triển khai tại runtime.");
+            prompt.AppendLine("10. Dữ liệu thực tế như tồn kho, LOT, PO, BOM khả dụng, QC và giao hàng chỉ được trả lời khi có công cụ truy vấn được cấp quyền trả về dữ liệu; hiện chưa có công cụ như vậy.");
             prompt.AppendLine();
             prompt.AppendLine("TÀI LIỆU PCTP LIÊN QUAN ĐƯỢC TÌM THẤY (nếu có):");
             string excerpts = Retrieve(question, 4, 9000);
@@ -117,6 +121,78 @@ namespace PCTP.AI
                 index += value.Length;
             }
             return count;
+        }
+
+        public static string[] GetKnowledgeFiles()
+        {
+            Directory.CreateDirectory(KnowledgeDirectory);
+            return Directory.GetFiles(KnowledgeDirectory, "*.*", SearchOption.AllDirectories)
+                .Where(p => SupportedExtensions.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase))
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        public static void ImportDocument(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+                throw new FileNotFoundException("Không tìm thấy tài liệu nguồn.", sourcePath);
+            string extension = Path.GetExtension(sourcePath);
+            if (!ImportExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                throw new NotSupportedException("Chỉ hỗ trợ Markdown, TXT, PDF, DOC và DOCX.");
+            var sourceInfo = new FileInfo(sourcePath);
+            if (sourceInfo.Length <= 0 || sourceInfo.Length > 25L * 1024 * 1024)
+                throw new InvalidOperationException("Tài liệu phải có dung lượng từ 1 byte đến 25 MB.");
+
+            string extracted;
+            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var processor = new PdfDocumentProcessor())
+                {
+                    processor.LoadDocument(sourcePath);
+                    extracted = processor.GetText();
+                }
+            }
+            else if (extension.Equals(".doc", StringComparison.OrdinalIgnoreCase) ||
+                     extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var server = new RichEditDocumentServer())
+                {
+                    server.LoadDocument(sourcePath);
+                    extracted = server.Document.GetText(server.Document.Range);
+                }
+            }
+            else
+            {
+                extracted = File.ReadAllText(sourcePath, Encoding.UTF8);
+            }
+
+            if (string.IsNullOrWhiteSpace(extracted))
+                throw new InvalidOperationException("Không trích xuất được văn bản. PDF scan/ảnh cần OCR trước khi nhập.");
+            Directory.CreateDirectory(KnowledgeDirectory);
+            string baseName = Path.GetFileNameWithoutExtension(sourcePath);
+            string safeName = Regex.Replace(baseName, @"[^\p{L}\p{Nd} _.-]+", "_").Trim();
+            if (string.IsNullOrWhiteSpace(safeName)) safeName = "TaiLieu";
+            string destination = Path.Combine(KnowledgeDirectory, safeName + ".txt");
+            int suffix = 2;
+            while (File.Exists(destination))
+                destination = Path.Combine(KnowledgeDirectory, safeName + "_" + suffix++ + ".txt");
+
+            string normalized = "# " + baseName + Environment.NewLine +
+                "Nguồn: " + Path.GetFileName(sourcePath) + Environment.NewLine +
+                "Ngày nhập: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
+                Environment.NewLine + extracted.Trim();
+            File.WriteAllText(destination, normalized, new UTF8Encoding(false));
+        }
+
+        public static void DeleteKnowledgeDocument(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Đường dẫn tài liệu không hợp lệ.", nameof(path));
+            string root = Path.GetFullPath(KnowledgeDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string fullPath = Path.GetFullPath(path);
+            if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Chỉ được xóa tài liệu bên trong Knowledge Base của PCTP.");
+            if (!SupportedExtensions.Contains(Path.GetExtension(fullPath), StringComparer.OrdinalIgnoreCase))
+                throw new NotSupportedException("Định dạng tài liệu không được quản lý bởi Knowledge Base.");
+            if (File.Exists(fullPath)) File.Delete(fullPath);
         }
 
         public static string GetKnowledgeDirectory()
