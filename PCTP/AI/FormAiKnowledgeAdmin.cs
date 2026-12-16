@@ -41,11 +41,14 @@ namespace PCTP.AI
             folder.Click += (s, e) => OpenFolder();
             var scan = new Button { Text = "Quét mã nguồn", Width = 120, Height = 32 };
             scan.Click += (s, e) => ScanSource();
+            var questions = new Button { Text = "Câu hỏi AI chờ duyệt", Width = 165, Height = 32 };
+            questions.Click += (s, e) => new FormAiQuestionReview().ShowDialog(this);
             actions.Controls.Add(add);
             actions.Controls.Add(remove);
             actions.Controls.Add(refresh);
             actions.Controls.Add(folder);
             actions.Controls.Add(scan);
+            actions.Controls.Add(questions);
             root.Controls.Add(actions, 0, 0);
 
             _grid.Dock = DockStyle.Fill;
@@ -184,4 +187,123 @@ namespace PCTP.AI
             }
         }
     }
+
+    /// <summary>Quản trị viên xem câu hỏi AI chưa trả lời và duyệt đáp án dùng chung.</summary>
+    internal sealed class FormAiQuestionReview : Form
+    {
+        private readonly DataGridView _grid = new DataGridView();
+        private readonly TextBox _answer = new TextBox();
+        private readonly Label _status = new Label();
+
+        public FormAiQuestionReview()
+        {
+            Text = "PCTP AI - Câu hỏi chưa trả lời";
+            StartPosition = FormStartPosition.CenterParent;
+            MinimumSize = new System.Drawing.Size(820, 560);
+            Size = new System.Drawing.Size(980, 680);
+            Font = new System.Drawing.Font("Segoe UI", 9F);
+
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 4 };
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+
+            _grid.Dock = DockStyle.Fill;
+            _grid.ReadOnly = true;
+            _grid.AllowUserToAddRows = false;
+            _grid.AllowUserToDeleteRows = false;
+            _grid.MultiSelect = false;
+            _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            _grid.RowHeadersVisible = false;
+            _grid.SelectionChanged += (s, e) => ShowSelectedQuestion();
+            root.Controls.Add(_grid, 0, 0);
+
+            var answerLabel = new Label { Text = "Câu trả lời đã được xác minh (chỉ duyệt nội dung chắc chắn đúng):", Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+            root.Controls.Add(answerLabel, 0, 1);
+            _answer.Dock = DockStyle.Fill;
+            _answer.Multiline = true;
+            _answer.ScrollBars = ScrollBars.Vertical;
+            _answer.AcceptsReturn = true;
+            root.Controls.Add(_answer, 0, 2);
+
+            var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+            var approve = new Button { Text = "Duyệt câu trả lời", Width = 145, Height = 32 };
+            approve.Click += (s, e) => ApproveSelected();
+            var defer = new Button { Text = "Để xem sau", Width = 110, Height = 32 };
+            defer.Click += (s, e) => DeferSelected();
+            var reload = new Button { Text = "Làm mới", Width = 90, Height = 32 };
+            reload.Click += (s, e) => Reload();
+            _status.AutoSize = true;
+            _status.Padding = new Padding(12, 8, 0, 0);
+            footer.Controls.Add(approve);
+            footer.Controls.Add(defer);
+            footer.Controls.Add(reload);
+            footer.Controls.Add(_status);
+            root.Controls.Add(footer, 0, 3);
+            Controls.Add(root);
+            Reload();
+        }
+
+        private void Reload()
+        {
+            try
+            {
+                _grid.DataSource = PctpAiQuestionBacklog.ListOpen();
+                if (_grid.Columns.Contains("NormalizedQuestion")) _grid.Columns["NormalizedQuestion"].Visible = false;
+                if (_grid.Columns.Contains("SampleQuestion")) _grid.Columns["SampleQuestion"].HeaderText = "Câu hỏi người dùng";
+                if (_grid.Columns.Contains("OccurrenceCount")) _grid.Columns["OccurrenceCount"].HeaderText = "Số lần hỏi";
+                if (_grid.Columns.Contains("LastSeenAtUtc")) _grid.Columns["LastSeenAtUtc"].HeaderText = "Lần hỏi gần nhất (UTC)";
+                if (_grid.Columns.Contains("SourceCode")) _grid.Columns["SourceCode"].HeaderText = "Nguồn";
+                if (_grid.Columns.Contains("LastError")) _grid.Columns["LastError"].HeaderText = "Lỗi gần nhất";
+                _status.Text = "Đang chờ duyệt: " + _grid.Rows.Count;
+                ShowSelectedQuestion();
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Không tải được hàng đợi.";
+                MessageBox.Show(this, ex.Message, "PCTP AI", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private string SelectedNormalizedQuestion()
+        {
+            if (_grid.SelectedRows.Count == 0 || !_grid.Columns.Contains("NormalizedQuestion")) return null;
+            return Convert.ToString(_grid.SelectedRows[0].Cells["NormalizedQuestion"].Value);
+        }
+
+        private void ShowSelectedQuestion()
+        {
+            if (_grid.SelectedRows.Count == 0) return;
+            string sample = Convert.ToString(_grid.SelectedRows[0].Cells["SampleQuestion"].Value);
+            if (string.IsNullOrWhiteSpace(_answer.Text)) _answer.Text = "Câu hỏi: " + sample + Environment.NewLine + "Câu trả lời đã xác minh: ";
+        }
+
+        private void ApproveSelected()
+        {
+            string question = SelectedNormalizedQuestion();
+            if (string.IsNullOrWhiteSpace(question) || string.IsNullOrWhiteSpace(_answer.Text)) return;
+            try
+            {
+                PctpAiQuestionBacklog.Approve(question, _answer.Text);
+                _answer.Clear();
+                Reload();
+                _status.Text = "Đã duyệt câu trả lời.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "PCTP AI", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void DeferSelected()
+        {
+            string question = SelectedNormalizedQuestion();
+            if (string.IsNullOrWhiteSpace(question)) return;
+            try { PctpAiQuestionBacklog.Defer(question); Reload(); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "PCTP AI", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+    }
+
 }
