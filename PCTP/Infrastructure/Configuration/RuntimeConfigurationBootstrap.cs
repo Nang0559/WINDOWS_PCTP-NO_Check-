@@ -71,6 +71,7 @@ namespace PCTP.Infrastructure.Configuration
                 CopyIfMissing(sourceAppConfig, runtimeAppConfig);
                 FollowShippedDatabaseConfig(sourceDatabaseConfig, runtimeDatabaseConfig, notes);
                 RepairRuntimeFiles(sourceAppConfig, sourceDatabaseConfig, runtimeAppConfig, runtimeDatabaseConfig, notes);
+                RemoveLegacySystemDataSection(runtimeAppConfig, notes);
                 _diagnostics = string.Join(Environment.NewLine, notes);
 
                 if (!File.Exists(runtimeDatabaseConfig))
@@ -95,6 +96,25 @@ namespace PCTP.Infrastructure.Configuration
                     MessageBoxIcon.Error);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Removes the .NET Framework-only system.data provider registration from an existing
+        /// runtime config. .NET 10 provider factories are registered in code during startup.
+        /// </summary>
+        private static void RemoveLegacySystemDataSection(string runtimeAppConfig, List<string> notes)
+        {
+            XDocument document = XDocument.Load(runtimeAppConfig);
+            XElement root = document.Root;
+            if (root == null) return;
+
+            XElement legacySection = root.Element("system.data");
+            if (legacySection == null) return;
+
+            string backup = Backup(runtimeAppConfig);
+            legacySection.Remove();
+            document.Save(runtimeAppConfig);
+            notes.Add("Đã loại bỏ section system.data kiểu .NET Framework khỏi cấu hình runtime; bản cũ lưu tại " + backup);
         }
 
         /// <summary>
