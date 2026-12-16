@@ -216,9 +216,8 @@ namespace PCTP.Modules.KhoVatLy.Repository
         public DataTable GetActiveItemList()
         {
             const string sql = @"
-            SELECT Code, Name 
+            SELECT DISTINCT Code, Name
             FROM   dbo.vFVN_PCTP_ItemCatalog
-            WHERE  IsActive = 1 AND IsGroup = 0
             ORDER  BY Code";
             return LoadData(sql);
         }

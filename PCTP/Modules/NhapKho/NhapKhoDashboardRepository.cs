@@ -190,7 +190,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
                          FROM dbo.vFVN_PCTP_ItemCatalog i
                          WHERE i.Code = sl.ItemCode
-                         ORDER BY ISNULL(i.IsActive, 0) DESC, i.Id DESC) it
+                         ORDER BY i.Id DESC) it
             WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DATE)
               AND sl.SiteCode = @site AND w.AreaCode = @FgArea
               AND sm.LocationNo IS NOT NULL
@@ -227,7 +227,7 @@ WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DA
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
                          FROM dbo.vFVN_PCTP_ItemCatalog i
                          WHERE i.Code=v.PartNo
-                         ORDER BY ISNULL(i.IsActive, 0) DESC, i.Id DESC) it
+                         ORDER BY i.Id DESC) it
             WHERE rr.ReceiptStatus='POSTED'
               AND rr.InventoryTransactionId IS NOT NULL
               AND tx.MovementType='MOVE' AND tx.ReferenceType='PROD_OUT_RECEIPT'
@@ -387,7 +387,7 @@ ORDER BY k.LocationNo,k.SlotId,COALESCE(l.LotNo,sb.LotNo);";
             OUTER APPLY (SELECT TOP (1) i.Model, i.Name
                          FROM dbo.vFVN_PCTP_ItemCatalog i
                          WHERE i.Code = sl.ItemCode
-                         ORDER BY ISNULL(i.IsActive, 0) DESC, i.Id DESC) it
+                         ORDER BY i.Id DESC) it
             WHERE sl.PhieuStatus = 0 AND CAST(sl.CreatedDate AS DATE) = CAST(GETDATE() AS DATE)
               AND sl.SiteCode = @site AND w.AreaCode = @FgArea
             ORDER BY sl.CreatedDate DESC", FgAreaParameter());
