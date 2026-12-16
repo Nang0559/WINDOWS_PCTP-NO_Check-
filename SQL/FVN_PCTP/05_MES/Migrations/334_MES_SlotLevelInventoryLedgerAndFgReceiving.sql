@@ -394,7 +394,8 @@ BEGIN
    N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1;',
    N'THROW 58414,N''Slot đích không còn là Slot FG hợp lệ.'',1; IF NOT EXISTS(SELECT 1 FROM dbo.FVN_Slot chosen JOIN dbo.FVN_Rack chosenRack ON chosenRack.SiteCode=chosen.SiteCode AND chosenRack.RackId=chosen.RackId AND chosenRack.IsActive=1 JOIN dbo.FVN_Warehouse chosenWh ON chosenWh.SiteCode=chosenRack.SiteCode AND chosenWh.WarehouseId=chosenRack.WarehouseId JOIN dbo.FVN_Slot assigned ON assigned.SiteCode=@SiteCode AND assigned.SlotId=@AssignedTargetSlotId JOIN dbo.FVN_Rack assignedRack ON assignedRack.SiteCode=assigned.SiteCode AND assignedRack.RackId=assigned.RackId JOIN dbo.FVN_Warehouse assignedWh ON assignedWh.SiteCode=assignedRack.SiteCode AND assignedWh.WarehouseId=assignedRack.WarehouseId JOIN dbo.FVN_InventoryAreaSlot area ON area.SiteCode=chosen.SiteCode AND area.SlotId=chosen.SlotId AND area.IsActive=1 AND area.AreaCode=''FG'' JOIN dbo.FVN_SlotMesLocation map ON map.SiteCode=chosen.SiteCode AND map.SlotId=chosen.SlotId AND map.IsPrimary=1 AND map.IsActive=1 JOIN MES.FVN_IfsInventoryLocation loc ON loc.SiteCode=map.SiteCode AND loc.LocationNo=map.LocationNo AND loc.IsActive=1 WHERE chosen.SiteCode=@SiteCode AND chosen.SlotId=@TargetSlotId AND chosen.IsActive=1 AND chosenWh.IsActive=1 AND chosenWh.AreaCode=''FG'' AND chosenWh.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'') AND assignedWh.IsActive=1 AND assignedWh.AreaCode=''FG'' AND assignedWh.Name NOT IN(N''KHO_AO_NHAP_LOAT'',N''KHO_AO_PART'',N''KHO_AO_WIP'') AND chosenWh.WarehouseId=assignedWh.WarehouseId) THROW 59424,N''Slot nhận phải đang hoạt động và thuộc đúng kho FG đã được bàn giao.'',1;');
  IF CHARINDEX(N'59424',@ClaimDef)=0 THROW 59425,N'Không gắn được kiểm tra kho đích cho ReceiptClaim.',1;
- SET @ClaimDef=STUFF(@ClaimDef,CHARINDEX(N'ALTER PROCEDURE',@ClaimDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
+ IF CHARINDEX(N'CREATE PROCEDURE',@ClaimDef)=0 THROW 59470,N'Không nhận diện được header của định nghĩa @ClaimDef.',1;
+ SET @ClaimDef=STUFF(@ClaimDef,CHARINDEX(N'CREATE PROCEDURE',@ClaimDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @ClaimDef;
 END;
 
@@ -440,19 +441,33 @@ WHERE b.SlotId=0 AND b.OnHandQty<>0;');
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 /* 9. Update every operational balance read to use the physical Slot dimension. */
-DECLARE @DemandDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_GenerateComponentDemandV2',N'P'));
-IF @DemandDef IS NULL THROW 59449,N'Không đọc được GenerateComponentDemandV2.',1;
-IF CHARINDEX(N'sm.SlotId=b.SlotId',@DemandDef)=0
+/* GenerateComponentDemandV2 is only a wrapper since 181; stock is read by the base generator
+   and by fn_FVN_ComponentDemandNet. Both sum by Location, so only exclude the unallocated SlotId=0 bucket. */
+DECLARE @DemandDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_GenerateComponentDemand',N'P'));
+IF @DemandDef IS NULL THROW 59449,N'Không đọc được GenerateComponentDemand.',1;
+IF CHARINDEX(N'AND b.SlotId>0',@DemandDef)=0
 BEGIN
- IF CHARINDEX(N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo',@DemandDef)=0
-  THROW 59450,N'Không tìm thấy join Slot trong ComponentDemand.',1;
- SET @DemandDef=REPLACE(@DemandDef,
-  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo',
-  N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=loc.SiteCode AND sm.LocationNo=loc.LocationNo AND sm.SlotId=b.SlotId');
- SET @DemandDef=REPLACE(@DemandDef,N'AND b.StockState=CASE WHEN r.SourceAreaCode=''WIP'' THEN ''WIP'' ELSE ''AVAILABLE'' END',
-  N'AND b.StockState=CASE WHEN r.SourceAreaCode=''WIP'' THEN ''WIP'' ELSE ''AVAILABLE'' END AND b.SlotId>0');
+ DECLARE @DemandAnchor nvarchar(200)=N'AND b.StockState = CASE WHEN r.SourceAreaCode = ''WIP'' THEN ''WIP'' ELSE ''AVAILABLE'' END';
+ IF CHARINDEX(@DemandAnchor,@DemandDef)=0
+  THROW 59450,N'Không tìm thấy điều kiện tồn kho trong GenerateComponentDemand.',1;
+ SET @DemandDef=REPLACE(@DemandDef,@DemandAnchor,@DemandAnchor+N' AND b.SlotId>0');
+ IF CHARINDEX(N'CREATE PROCEDURE',@DemandDef)=0 THROW 59466,N'Không nhận diện được header của định nghĩa @DemandDef.',1;
  SET @DemandDef=STUFF(@DemandDef,CHARINDEX(N'CREATE PROCEDURE',@DemandDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @DemandDef;
+END;
+
+IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
+DECLARE @NetDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.fn_FVN_ComponentDemandNet',N'IF'));
+IF @NetDef IS NULL THROW 59467,N'Không đọc được fn_FVN_ComponentDemandNet.',1;
+IF CHARINDEX(N'b.SlotId > 0',@NetDef)=0
+BEGIN
+ IF CHARINDEX(N'b.StockState = ''WIP'')',@NetDef)=0 OR CHARINDEX(N'b.StockState = ''AVAILABLE'')',@NetDef)=0
+  THROW 59468,N'Không tìm thấy điều kiện tồn kho trong fn_FVN_ComponentDemandNet.',1;
+ SET @NetDef=REPLACE(@NetDef,N'b.StockState = ''WIP'')',N'b.StockState = ''WIP'' AND b.SlotId > 0)');
+ SET @NetDef=REPLACE(@NetDef,N'b.StockState = ''AVAILABLE'')',N'b.StockState = ''AVAILABLE'' AND b.SlotId > 0)');
+ IF CHARINDEX(N'CREATE FUNCTION',@NetDef)=0 THROW 59469,N'Không nhận diện được header của định nghĩa @NetDef.',1;
+ SET @NetDef=STUFF(@NetDef,CHARINDEX(N'CREATE FUNCTION',@NetDef),LEN(N'CREATE FUNCTION'),N'ALTER FUNCTION');
+ EXEC sys.sp_executesql @NetDef;
 END;
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
@@ -460,10 +475,11 @@ DECLARE @ConsumeDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Prod
 IF @ConsumeDef IS NULL THROW 59451,N'Không đọc được ProductionMaterial_Consume.',1;
 IF CHARINDEX(N'b.SlotId=@FromSlotId',@ConsumeDef)=0
 BEGIN
- IF CHARINDEX(N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity',@ConsumeDef)=0
+ IF CHARINDEX(N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty',@ConsumeDef)=0
   THROW 59452,N'Không tìm thấy kiểm tra tồn theo Slot của ProductionMaterial_Consume.',1;
- SET @ConsumeDef=REPLACE(@ConsumeDef,N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty>=@Quantity',
-  N'AND b.StockState=@StockState AND b.SlotId=@FromSlotId AND b.OnHandQty-b.ReservedQty>=@Quantity');
+ SET @ConsumeDef=REPLACE(@ConsumeDef,N'AND b.StockState=@StockState AND b.OnHandQty-b.ReservedQty',
+  N'AND b.StockState=@StockState AND b.SlotId=@FromSlotId AND b.OnHandQty-b.ReservedQty');
+ IF CHARINDEX(N'CREATE PROCEDURE',@ConsumeDef)=0 THROW 59471,N'Không nhận diện được header của định nghĩa @ConsumeDef.',1;
  SET @ConsumeDef=STUFF(@ConsumeDef,CHARINDEX(N'CREATE PROCEDURE',@ConsumeDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @ConsumeDef;
 END;
@@ -477,6 +493,8 @@ BEGIN
  SET @ResolveHuDef=REPLACE(@ResolveHuDef,
   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=la.SiteCode AND sm.LocationNo=ib.LocationNo',
   N'JOIN dbo.FVN_SlotMesLocation sm ON sm.SiteCode=la.SiteCode AND sm.LocationNo=ib.LocationNo AND sm.SlotId=ib.SlotId');
+ IF CHARINDEX(N'sm.SlotId=ib.SlotId',@ResolveHuDef)=0 THROW 59473,N'Không vá được điều kiện SlotId vào @ResolveHuDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@ResolveHuDef)=0 THROW 59472,N'Không nhận diện được header của định nghĩa @ResolveHuDef.',1;
  SET @ResolveHuDef=STUFF(@ResolveHuDef,CHARINDEX(N'CREATE PROCEDURE',@ResolveHuDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @ResolveHuDef;
 END;
@@ -488,6 +506,8 @@ IF CHARINDEX(N'ib.SlotId>0',@HuBalanceDef)=0
 BEGIN
  SET @HuBalanceDef=REPLACE(@HuBalanceDef,N'AND ib.OnHandQty>ib.ReservedQty',
   N'AND ib.OnHandQty>ib.ReservedQty AND ib.SlotId>0');
+ IF CHARINDEX(N'ib.SlotId>0',@HuBalanceDef)=0 THROW 59475,N'Không vá được điều kiện SlotId vào @HuBalanceDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@HuBalanceDef)=0 THROW 59474,N'Không nhận diện được header của định nghĩa @HuBalanceDef.',1;
  SET @HuBalanceDef=STUFF(@HuBalanceDef,CHARINDEX(N'CREATE PROCEDURE',@HuBalanceDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @HuBalanceDef;
 END;
@@ -499,11 +519,9 @@ IF CHARINDEX(N'b.SlotId>0',@HuIssueDef)=0
 BEGIN
  SET @HuIssueDef=REPLACE(@HuIssueDef,N'AND b.OnHandQty>b.ReservedQty',
   N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
- IF CHARINDEX(N'CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit',@HuIssueDef)>0
-  SET @HuIssueDef=REPLACE(@HuIssueDef,N'CREATE PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit',
-   N'ALTER PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot');
- ELSE IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ComponentIssue_PostHandlingUnit_SingleLot',@HuIssueDef)=0
-  THROW 59465,N'Không nhận diện được định nghĩa SingleLot worker để cập nhật SlotId.',1;
+ IF CHARINDEX(N'b.SlotId>0',@HuIssueDef)=0 THROW 59482,N'Không vá được điều kiện SlotId vào @HuIssueDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@HuIssueDef)=0 THROW 59465,N'Không nhận diện được header của định nghĩa @HuIssueDef.',1;
+ SET @HuIssueDef=STUFF(@HuIssueDef,CHARINDEX(N'CREATE PROCEDURE',@HuIssueDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @HuIssueDef;
 END;
 
@@ -514,6 +532,8 @@ IF CHARINDEX(N'b.SlotId>0',@HuConsumeDef)=0
 BEGIN
  SET @HuConsumeDef=REPLACE(@HuConsumeDef,N'AND b.OnHandQty>b.ReservedQty',
   N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
+ IF CHARINDEX(N'b.SlotId>0',@HuConsumeDef)=0 THROW 59477,N'Không vá được điều kiện SlotId vào @HuConsumeDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@HuConsumeDef)=0 THROW 59476,N'Không nhận diện được header của định nghĩa @HuConsumeDef.',1;
  SET @HuConsumeDef=STUFF(@HuConsumeDef,CHARINDEX(N'CREATE PROCEDURE',@HuConsumeDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @HuConsumeDef;
 END;
@@ -525,6 +545,8 @@ IF CHARINDEX(N'b.SlotId=@WipSlotId',@HuOpeningDef)=0
 BEGIN
  SET @HuOpeningDef=REPLACE(@HuOpeningDef,N'AND b.StockState=''WIP'';',
   N'AND b.StockState=''WIP'' AND b.SlotId=@WipSlotId;');
+ IF CHARINDEX(N'b.SlotId=@WipSlotId',@HuOpeningDef)=0 THROW 59479,N'Không vá được điều kiện SlotId vào @HuOpeningDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@HuOpeningDef)=0 THROW 59478,N'Không nhận diện được header của định nghĩa @HuOpeningDef.',1;
  SET @HuOpeningDef=STUFF(@HuOpeningDef,CHARINDEX(N'CREATE PROCEDURE',@HuOpeningDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @HuOpeningDef;
 END;
@@ -537,7 +559,9 @@ IF CHARINDEX(N'b.SlotId>0',@RequestIssueDef)=0
 BEGIN
  SET @RequestIssueDef=REPLACE(@RequestIssueDef,N'AND b.OnHandQty>b.ReservedQty',
   N'AND b.OnHandQty>b.ReservedQty AND b.SlotId>0');
- SET @RequestIssueDef=STUFF(@RequestIssueDef,CHARINDEX(N'ALTER PROCEDURE',@RequestIssueDef),LEN(N'ALTER PROCEDURE'),N'ALTER PROCEDURE');
+ IF CHARINDEX(N'b.SlotId>0',@RequestIssueDef)=0 THROW 59481,N'Không vá được điều kiện SlotId vào @RequestIssueDef.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@RequestIssueDef)=0 THROW 59480,N'Không nhận diện được header của định nghĩa @RequestIssueDef.',1;
+ SET @RequestIssueDef=STUFF(@RequestIssueDef,CHARINDEX(N'CREATE PROCEDURE',@RequestIssueDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @RequestIssueDef;
 END;
 
@@ -574,6 +598,8 @@ BEGIN
   N'JOIN LocationSlot ls ON ls.SiteCode=b.SiteCode AND ls.LocationNo=b.LocationNo AND ls.SlotId=b.SlotId');
  IF CHARINDEX(N'ls.SlotId=b.SlotId',@StocktakeDef)=0 OR CHARINDEX(N'b.SlotId,',@StocktakeDef)=0
   THROW 59464,N'Không thể chuyển snapshot kiểm kê sang PostingSlotId thực.',1;
+ IF CHARINDEX(N'CREATE PROCEDURE',@StocktakeDef)=0 THROW 59483,N'Không nhận diện được header của định nghĩa @StocktakeDef.',1;
+ SET @StocktakeDef=STUFF(@StocktakeDef,CHARINDEX(N'CREATE PROCEDURE',@StocktakeDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
  EXEC sys.sp_executesql @StocktakeDef;
 END;
 

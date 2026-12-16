@@ -154,7 +154,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')", sql);
             Assert.Contains("JOIN dbo.FVN_Slot destSlot", sql);
             Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
-            Assert.Contains("sm.SlotId=b.SlotId", sql);
+            Assert.Contains("MES.usp_FVN_GenerateComponentDemand',N'P'", sql);
+            Assert.Contains("MES.fn_FVN_ComponentDemandNet", sql);
             Assert.Contains("b.SlotId=@FromSlotId", sql);
             Assert.Contains("sm.SlotId=ib.SlotId", sql);
             Assert.Contains("b.SlotId=@WipSlotId", sql);
