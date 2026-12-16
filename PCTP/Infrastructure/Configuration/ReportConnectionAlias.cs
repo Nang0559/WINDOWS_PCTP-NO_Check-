@@ -1,8 +1,6 @@
 using System;
-using System.Configuration;
 using System.Data.Common;
 using System.Linq;
-using System.Reflection;
 
 namespace PCTP.Infrastructure.Configuration
 {
@@ -18,35 +16,6 @@ namespace PCTP.Infrastructure.Configuration
     {
         internal const string CanonicalName = "B7R2_FCCdb";
         internal const string AliasName = "accfast\\bravo.B7R2_FCC.dbo";
-
-        private static readonly object Gate = new object();
-        private static bool _applied;
-
-        internal static void Apply()
-        {
-            lock (Gate)
-            {
-                if (_applied) return;
-                _applied = true;
-
-                ConnectionStringSettings canonical = ConfigurationManager.ConnectionStrings[CanonicalName];
-                ConnectionStringSettings alias = ConfigurationManager.ConnectionStrings[AliasName];
-                if (canonical == null || alias == null || string.IsNullOrWhiteSpace(canonical.ConnectionString))
-                    return;
-                // Template placeholders: SQLPROVIDER reports that clearly; do not derive from them.
-                if (canonical.ConnectionString.IndexOf("YOUR_SQL_", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return;
-
-                string xpo = ToXpo(canonical.ConnectionString);
-                if (xpo == null) return;
-
-                FieldInfo readOnly = typeof(ConfigurationElement).GetField(
-                    "_bReadOnly", BindingFlags.Instance | BindingFlags.NonPublic);
-                if (readOnly != null) readOnly.SetValue(alias, false);
-                alias.ConnectionString = xpo;
-                if (readOnly != null) readOnly.SetValue(alias, true);
-            }
-        }
 
         internal static string ToXpo(string sqlClientConnectionString)
         {
