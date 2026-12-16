@@ -76,3 +76,15 @@ Phase 1 does **not** yet:
 - create inventory LOTs, supplier labels, production orders or genealogy for manual Parts.
 
 Those are follow-up integration steps. Current production planning continues to require the existing IFS item and IFS BOM contracts. This boundary is deliberate: the existing demand line and material LOT/ledger model has IFS-part dependencies. Removing those dependencies safely needs its own migration and regression tests; this migration does not bypass them or seed IFS tables.
+
+
+## Phase 2 — Production-plan integration (migration 337)
+
+- Excel plan upload supports optional `ProductPartSource`. Blank/omitted remains `IFS`; `MANUAL` explicitly selects a PCTP-owned Part.
+- Manual plan rows still require a configured Site, shift and production line. Only IFS rows are checked against IFS Production Line by Part; Manual Part is validated against the internal Part master and matching UOM.
+- FIRM uses the existing plan workflow. MANUAL rows generate a separate immutable multi-level demand ledger in `MES.FVN_ManualComponentDemandHeader/Line`, preserving the exact BOM revision used for each node.
+- The common `MES.FVN_ComponentDemandHeader` is created as an OPEN workflow anchor. This deliberately prevents production-order release: Manual stock balance, HU/LOT receipt, WIP issue, consumption and genealogy are not yet integrated. The IFS ComponentDemandLine FK to IFS InventoryPart is untouched.
+- The Manual BOM form has a demand tab to inspect generated lines. Its preview remains read-only and does not create demand.
+- Apply migration 337 after 336. No IFS master, BOM or snapshot is written.
+
+Test example: add `ProductPartSource=MANUAL` to the PLAN sheet for a product already registered as an active MAKE Part with an effective approved Alternative `*` BOM. Upload, validate and FIRM the plan; the Manual demand tab shows all BOM levels. A standard row with the source column blank follows the unchanged IFS route.

@@ -60,6 +60,13 @@ namespace PCTP.QC.Tests
             Assert.Contains("MigrationVersion='336'", sql);
         }
         [Fact]
+        public void ExistingPlanImportDefaultsToIfsUnlessManualIsExplicit()
+        {
+            var row = new PCTP.Modules.MesPlanning.ProductionPlanImportRow();
+            Assert.Equal("IFS", row.ProductPartSource);
+        }
+
+        [Fact]
         public void ManualPlanSourceUsesSeparateDemandLedgerAndKeepsLegacyIfsFlow()
         {
             string sql = PlanningMigration;
@@ -70,6 +77,10 @@ namespace PCTP.QC.Tests
             Assert.Contains("usp_FVN_GenerateManualComponentDemand", sql);
             Assert.Contains("usp_FVN_GenerateComponentDemandV2", sql);
             Assert.Contains("Status=''OPEN''", sql);
+            Assert.Contains("59711", sql);
+            Assert.Contains("59712", sql);
+            Assert.Contains("59713", sql);
+            Assert.Contains("ProductPartSource", sql);
             Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);
         }
