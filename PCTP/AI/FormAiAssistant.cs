@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Net.Http;
 using Newtonsoft.Json.Linq;
@@ -11,6 +12,7 @@ namespace PCTP.AI
     internal sealed class FormAiAssistant : Form
     {
         private AiProviderRouter _router = new AiProviderRouter();
+        private readonly List<AiChatMessage> _history = new List<AiChatMessage>();
         private readonly TextBox _conversation = new TextBox();
         private readonly TextBox _question = new TextBox();
         private readonly Button _send = new Button();
@@ -95,10 +97,14 @@ namespace PCTP.AI
             _send.Enabled = false;
             _question.Clear();
             _conversation.AppendText("Bạn: " + question + Environment.NewLine + Environment.NewLine);
+            _history.Add(new AiChatMessage { role = "user", content = question });
+            if (_history.Count > 12) _history.RemoveAt(0);
             _status.Text = "Đang kết nối AI...";
             try
             {
-                string answer = await _router.AskAsync(question, CancellationToken.None);
+                string answer = await _router.AskAsync(_history, CancellationToken.None);
+                _history.Add(new AiChatMessage { role = "assistant", content = answer });
+                if (_history.Count > 12) _history.RemoveAt(0);
                 _conversation.AppendText("PCTP AI: " + answer + Environment.NewLine + Environment.NewLine);
                 AiAuditWriter.Record(_router.ProviderStatus, "SUCCESS");
                 _status.Text = _router.ProviderStatus + " | Advisory";
