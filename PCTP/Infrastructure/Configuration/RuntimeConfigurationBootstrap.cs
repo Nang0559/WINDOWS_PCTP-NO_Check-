@@ -39,8 +39,11 @@ namespace PCTP.Infrastructure.Configuration
 
         public static void Initialize()
         {
-            string sourceDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            string sourceAppConfig = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
+            string sourceDirectory = AppContext.BaseDirectory;
+            // .NET (Core/5+) no longer exposes AppDomainSetup.ConfigurationFile.
+            // Preserve the legacy APP_CONFIG_FILE override when present; otherwise use
+            // the application config shipped beside PCTP.exe.
+            string sourceAppConfig = AppDomain.CurrentDomain.GetData("APP_CONFIG_FILE") as string;
             if (string.IsNullOrWhiteSpace(sourceAppConfig) || !File.Exists(sourceAppConfig))
                 sourceAppConfig = Path.Combine(sourceDirectory, RuntimeConfigFileName);
 
