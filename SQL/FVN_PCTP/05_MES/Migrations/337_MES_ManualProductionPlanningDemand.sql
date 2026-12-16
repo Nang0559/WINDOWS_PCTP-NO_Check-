@@ -26,6 +26,12 @@ BEGIN TRANSACTION;
 IF COL_LENGTH(N'MES.FVN_ProductionPlanLine',N'ProductPartSource') IS NULL
     ALTER TABLE MES.FVN_ProductionPlanLine ADD ProductPartSource varchar(8) NOT NULL
         CONSTRAINT DF_FVN_ProductionPlanLine_ProductPartSource DEFAULT('IFS') WITH VALUES;
+/* Match the existing MES policy: TRACKED MAKE remains a WIP demand leaf; only VIRTUAL explodes. */
+IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart_Tracking')
+    ALTER TABLE MES.FVN_ManualPart DROP CONSTRAINT CK_FVN_ManualPart_Tracking;
+ALTER TABLE MES.FVN_ManualPart WITH CHECK ADD CONSTRAINT CK_FVN_ManualPart_Tracking
+    CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL'));
+
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ProductionPlanLine_ProductPartSource')
     ALTER TABLE MES.FVN_ProductionPlanLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionPlanLine_ProductPartSource
         CHECK(ProductPartSource IN('IFS','MANUAL'));
@@ -126,7 +132,7 @@ BEGIN
         CONSTRAINT UQ_FVN_ManualDemandLine_Node UNIQUE(ManualComponentDemandId,NodeNo),
         CONSTRAINT CK_FVN_ManualDemandLine_Values CHECK(BomLevel>0 AND QtyPerParent>0 AND RequiredQty>0),
         CONSTRAINT CK_FVN_ManualDemandLine_Supply CHECK(SupplyMode IN('MAKE','BUY')),
-        CONSTRAINT CK_FVN_ManualDemandLine_Tracking CHECK(TrackingMode IN('TRACKED','NO_TRACK'))
+        CONSTRAINT CK_FVN_ManualDemandLine_Tracking CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL'))
     );
     CREATE INDEX IX_FVN_ManualDemandLine_Part ON MES.FVN_ManualComponentDemandLine(SiteCode,ComponentPartNo,ManualComponentDemandId)
         INCLUDE(RequiredQty,UomCode,SupplyMode,BomLevel);
@@ -172,6 +178,8 @@ EXEC(@ImportDef);
 /* Protect approved Manual BOMs from being invalidated by later Part master edits. */
 DECLARE @PartSaveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ManualPart_Save'));
 IF @PartSaveDef IS NULL THROW 59708,N'Không đọc được ManualPart_Save.',1;
+SET @PartSaveDef=REPLACE(@PartSaveDef,N'@TrackingMode NOT IN(''TRACKED'',''NO_TRACK'')',
+                                        N'@TrackingMode NOT IN(''TRACKED'',''NO_TRACK'',''VIRTUAL'')');
 DECLARE @PartSaveGuard nvarchar(max)=N'
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo
@@ -182,6 +190,8 @@ DECLARE @PartSaveGuard nvarchar(max)=N'
                      OR EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
                                WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=@PartNo AND r.BomStatus=''APPROVED'')))
         THROW 59712,N''Không thể đổi UOM của Part đang được dùng trong BOM APPROVED.'',1;
+    IF @TrackingMode=''VIRTUAL'' AND @SupplyMode<>''MAKE''
+        THROW 59725,N''VIRTUAL Part phải có SupplyMode MAKE.'',1;
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode=''MAKE''
                 AND @SupplyMode=''BUY''
@@ -303,11 +313,11 @@ BEGIN
 
       WHILE @Added>0
       BEGIN
-        IF @Level>=10 AND EXISTS(SELECT 1 FROM #Node WHERE BomLevel=@Level AND SupplyMode=''MAKE'')
+        IF @Level>=10 AND EXISTS(SELECT 1 FROM #Node WHERE BomLevel=@Level AND TrackingMode=''VIRTUAL'')
             THROW 59729,N''BOM MANUAL vượt quá 10 cấp.'',1;
         DECLARE cur CURSOR LOCAL FAST_FORWARD FOR
           SELECT NodeNo,ComponentPartNo,PathText FROM #Node
-          WHERE BomLevel=@Level AND SupplyMode=''MAKE'' ORDER BY NodeNo;
+          WHERE BomLevel=@Level AND TrackingMode=''VIRTUAL'' ORDER BY NodeNo;
         OPEN cur;
         FETCH NEXT FROM cur INTO @NodeNo,@Part,@Path;
         WHILE @@FETCH_STATUS=0
@@ -316,8 +326,8 @@ BEGIN
           FROM MES.FVN_ManualBomRevision
           WHERE SiteCode=@Site AND ParentPartNo=@Part AND AlternateNo=N''*'' AND BomStatus=''APPROVED''
             AND EffectiveFrom<=@PlanDate AND (EffectiveTo IS NULL OR EffectiveTo>=@PlanDate);
-          IF @Count=0 THROW 59730,N''Bán thành phẩm MAKE không có BOM MANUAL Alternative * hiệu lực.'',1;
-          IF @Count>1 THROW 59731,N''Bán thành phẩm MAKE có nhiều BOM MANUAL Alternative * hiệu lực.'',1;
+          IF @Count=0 THROW 59730,N''VIRTUAL Part không có BOM MANUAL Alternative * hiệu lực.'',1;
+          IF @Count>1 THROW 59731,N''VIRTUAL Part có nhiều BOM MANUAL Alternative * hiệu lực.'',1;
           IF EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
                     WHERE c.ManualBomRevisionId=@RevisionId AND CHARINDEX(N''|''+c.ComponentPartNo+N''|'',@Path)>0)
               THROW 59732,N''Phát hiện BOM MANUAL vòng lặp.'',1;
