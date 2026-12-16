@@ -183,7 +183,7 @@ namespace PCTP.Shell.Widgets
             {
                 string appConfig = AppDomain.CurrentDomain.GetData("APP_CONFIG_FILE") as string;
                 if (string.IsNullOrWhiteSpace(appConfig))
-                    appConfig = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
+                    appConfig = Path.Combine(AppContext.BaseDirectory, "PCTP.exe.config");
 
                 string directory = Path.GetDirectoryName(appConfig);
                 string databaseConfig = Path.Combine(directory ?? string.Empty, "PCTP.Database.config");
