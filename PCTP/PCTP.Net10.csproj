@@ -32,6 +32,7 @@
     <Compile Include="AI\AiProviderRouter.cs" />
     <Compile Include="AI\AiAuditWriter.cs" />
     <Compile Include="AI\FormAiAssistant.cs" />
+    <Compile Include="AI\FormAiKnowledgeAdmin.cs" />
     <Compile Include="Acess Image\FrmImageControl.cs">
       <SubType>Form</SubType>
     </Compile>
