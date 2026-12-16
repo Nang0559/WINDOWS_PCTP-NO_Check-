@@ -312,6 +312,30 @@ namespace PCTP.AI
             return true;
         }
 
+        private async Task AnswerWithNgRiskAsync(string question)
+        {
+            _status.Text = "Đang đọc tỷ lệ NG và kế hoạch sản xuất...";
+            try
+            {
+                _report = await Task.Run(() => PctpAiNgRisk.Find());
+                _conversation.AppendText(_report.Text + Environment.NewLine + Environment.NewLine);
+                _openData.Visible = _report.Table.Rows.Count > 0;
+                if (_openData.Visible) ShowReport();
+                _status.Text = "Trả lời từ lịch sử LOT sản xuất và kế hoạch BOM.";
+                AiAuditWriter.Record("DATA:NG_RISK", "SUCCESS");
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không đọc được rủi ro NG: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không đọc được dữ liệu NG.";
+                AiAuditWriter.Record("DATA:NG_RISK", "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+            }
+        }
+
         private async Task AnswerWithDeliveryAsync(string question)
         {
             _status.Text = "Đang đọc yêu cầu giao, tồn kho và sản xuất...";
@@ -537,6 +561,11 @@ namespace PCTP.AI
                     await AnswerWithStatisticsAsync(question, kinds);
                     return;
                 }
+            }
+            if (!question.StartsWith("/") && PctpAiNgRisk.IsQuestion(question))
+            {
+                await AnswerWithNgRiskAsync(question);
+                return;
             }
             if (!question.StartsWith("/") && PctpAiDelivery.IsQuestion(question, _delivery != null))
             {
