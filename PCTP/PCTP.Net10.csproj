@@ -43,6 +43,7 @@
     <Compile Include="AI\PctpAiLearning.cs" />
     <Compile Include="AI\PctpAiAnomaly.cs" />
     <Compile Include="AI\PctpAiDataCheck.cs" />
+    <Compile Include="AI\PctpAiScope.cs" />
     <Compile Include="AI\FormAiDataSettings.cs" />
     <Compile Include="AI\FormAiDataView.cs" />
     <None Include="AI\Knowledge\*.md" CopyToOutputDirectory="PreserveNewest" />

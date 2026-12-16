@@ -19,11 +19,15 @@ namespace PCTP.AI
             if (allowed.Count == 0)
                 throw new InvalidOperationException("Bạn cần quyền: " + string.Join(", ", requests.Select(r => Permission(r.Kind) + "/VIEW")) + ".");
 
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            foreach (var request in allowed)
+                PctpAiScope.DemandWholeSite(Permission(request.Kind), site);
+
             string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
             using var connection = new SqlConnection(cs);
             connection.Open();
-            return allowed.Select(r => Build(connection, r, from, to)).ToList();
+            return allowed.Select(r => Build(connection, r, from, to, site)).ToList();
         }
 
         private static string Permission(AiStatKind kind) => kind switch
@@ -34,7 +38,7 @@ namespace PCTP.AI
             _ => "WAREHOUSE.STOCK_VIEW"
         };
 
-        private static AiReport Build(SqlConnection connection, AiStatRequest request, DateTime from, DateTime to)
+        private static AiReport Build(SqlConnection connection, AiStatRequest request, DateTime from, DateTime to, string site)
         {
             AiStatKind kind = request.Kind;
             // Kỳ dài hơn 2 tháng thì gộp theo tháng. {0} là cột thời gian theo giờ địa phương.
@@ -112,7 +116,7 @@ GROUP BY h.StocktakeNo, h.SnapshotAtUtc ORDER BY h.SnapshotAtUtc";
             var table = new DataTable();
             using (var command = new SqlCommand(sql, connection) { CommandTimeout = 30 })
             {
-                command.Parameters.AddWithValue("@site", AppSettingsSiteContext.Default.SiteCode);
+                command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
                 command.Parameters.Add("@from", SqlDbType.Date).Value = from;
                 command.Parameters.Add("@next", SqlDbType.Date).Value = to.AddDays(1);
                 command.Parameters.AddWithValue("@offset", offset);
@@ -136,7 +140,7 @@ GROUP BY h.StocktakeNo, h.SnapshotAtUtc ORDER BY h.SnapshotAtUtc";
             report.Text = report.Title + ": " + (table.Rows.Count == 0
                 ? "không có dữ liệu."
                 : string.Join("; ", report.Kpis.Select(k => k.Key + " " + k.Value)) + ".") + Environment.NewLine + note +
-                Environment.NewLine + "Site: " + AppSettingsSiteContext.Default.SiteCode;
+                Environment.NewLine + "Site: " + site;
             return report;
         }
 

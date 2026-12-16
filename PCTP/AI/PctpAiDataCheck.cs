@@ -35,6 +35,7 @@ ORDER BY PartNo, LocationNo";
             if (string.IsNullOrWhiteSpace(site) || !session.CanWorkInSite(site) ||
                 !session.HasDataScope("WAREHOUSE.STOCK_VIEW", "SITE", site, site))
                 throw new UnauthorizedAccessException("Tài khoản không có phạm vi dữ liệu kho tại Site đang chọn.");
+            PctpAiScope.DemandWholeSite("WAREHOUSE.STOCK_VIEW", site);
 
             string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
             if (string.IsNullOrWhiteSpace(cs))
@@ -77,6 +78,23 @@ ORDER BY PartNo, LocationNo";
                     result.Skipped.Add("Đối soát tồn kho: " + ex.Message);
                 }
 
+                RunViewRule(connection, result, site,
+                    "Tồn linh kiện lệch với sổ giao dịch",
+                    "MES.vw_FVN_ComponentStockReconciliation", "196",
+                    @"SELECT TOP 200 PartNo, N'PART/WIP', OnHandQty, ExpectedOnHandQty
+FROM MES.vw_FVN_ComponentStockReconciliation
+WHERE SiteCode = @site AND DiffQty <> 0
+ORDER BY ABS(DiffQty) DESC, PartNo");
+
+                RunViewRule(connection, result, site,
+                    "Số lượng trên thùng lệch tồn",
+                    "MES.vw_FVN_HandlingUnitInventoryReconciliation", "300",
+                    @"SELECT TOP 200 PartNo, CONVERT(nvarchar(100), MaterialLotId), HandlingUnitQty, CanonicalOnHandQty
+FROM MES.vw_FVN_HandlingUnitInventoryReconciliation
+WHERE SiteCode = @site AND ActiveHandlingUnitCount > 0
+  AND UnclassifiedHandlingUnitCount = 0 AND VarianceQty <> 0
+ORDER BY ABS(VarianceQty) DESC, PartNo");
+
                 try
                 {
                     var history = new List<AiMovement>();
@@ -115,6 +133,55 @@ ORDER BY TransactionAtUtc DESC", connection))
             var dismissed = learning.DismissedKeys();
             result.Findings.RemoveAll(f => dismissed.Contains(f.Key));
             return result;
+        }
+
+        private static void RunViewRule(SqlConnection connection, Result result, string site,
+            string rule, string objectName, string migration, string sql)
+        {
+            try
+            {
+                using (var exists = new SqlCommand("SELECT OBJECT_ID(@name)", connection))
+                {
+                    exists.Parameters.Add("@name", SqlDbType.NVarChar, 256).Value = objectName;
+                    object value = exists.ExecuteScalar();
+                    if (value == null || value == DBNull.Value)
+                    {
+                        result.Skipped.Add(rule + ": chưa có " + objectName +
+                            " (cần migration " + migration + " hoặc quyền đọc metadata).");
+                        return;
+                    }
+                }
+
+                using (var command = new SqlCommand("SET LOCK_TIMEOUT 5000; " + sql, connection))
+                {
+                    command.CommandTimeout = 30;
+                    command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            string part = Convert.ToString(reader[0]);
+                            string location = Convert.ToString(reader[1]);
+                            decimal actual = Convert.ToDecimal(reader[2]);
+                            decimal expected = Convert.ToDecimal(reader[3]);
+                            result.Findings.Add(new AiFinding
+                            {
+                                Key = rule + "|" + site + "|" + part + "|" + location + "|" +
+                                      actual.ToString(CultureInfo.InvariantCulture) + "|" +
+                                      expected.ToString(CultureInfo.InvariantCulture),
+                                Rule = rule,
+                                PartNo = part,
+                                Detail = location + ": " + actual.ToString("#,##0.##") +
+                                         " / " + expected.ToString("#,##0.##")
+                            });
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                result.Skipped.Add(rule + ": " + ex.Message);
+            }
         }
     }
 }
