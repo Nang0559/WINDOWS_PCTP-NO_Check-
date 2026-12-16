@@ -1619,6 +1619,7 @@
     <PackageReference Include="DevExpress.Xpo" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Reporting" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Spreadsheet" Version="25.2.4" />
+    <PackageReference Include="DevExpress.Document.Processor" Version="25.2.4" />
     <PackageReference Include="DevExpress.Spreadsheet.Core" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.SchedulerExtensions" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Charts" Version="25.2.4" />
