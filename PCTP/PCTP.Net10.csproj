@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>PCTP</RootNamespace>
-    <AssemblyName>PCTP.Net10</AssemblyName>
+    <AssemblyName>PCTP</AssemblyName>
     <StartupObject>PCTP.Program</StartupObject>
     <ApplicationIcon>_123034.ico</ApplicationIcon>
     <LangVersion>latest</LangVersion>
@@ -1604,6 +1604,7 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
+    <None Update="App.config" CopyToOutputDirectory="PreserveNewest" TargetPath="PCTP.dll.config" />
     <Content Include="PCTP.Database.config">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
