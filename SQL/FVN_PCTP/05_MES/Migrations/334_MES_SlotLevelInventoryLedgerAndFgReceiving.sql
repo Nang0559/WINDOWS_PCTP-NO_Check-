@@ -346,6 +346,12 @@ BEGIN
   THROW 59446,N'Không tìm thấy điểm kiểm tra lượng Slot nguồn.',1;
  SET @ProjectionMoveDef=REPLACE(@ProjectionMoveDef,N'SELECT @Taken=ISNULL(SUM(Take),0) FROM @Src;',
    N'SELECT @Taken=ISNULL(SUM(Take),0) FROM @Src; IF @Taken<>@Qty THROW 59447,N''Slot nguồn không đủ số lượng chiếu để chuyển; dừng nhận Pallet.'',1;');
+ /* OBJECT_DEFINITION returns CREATE PROCEDURE even for an existing procedure.
+    Convert it to ALTER before execution; CREATE would fail with Msg 2714 on reruns. */
+ IF CHARINDEX(N'CREATE PROCEDURE',@ProjectionMoveDef)>0
+  SET @ProjectionMoveDef=STUFF(@ProjectionMoveDef,CHARINDEX(N'CREATE PROCEDURE',@ProjectionMoveDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@ProjectionMoveDef)=0
+  THROW 59448,N'Không nhận diện được header của usp_FVN_CustomerOrderPart_MoveSlotProjection.',1;
  EXEC sys.sp_executesql @ProjectionMoveDef;
 END;
 
