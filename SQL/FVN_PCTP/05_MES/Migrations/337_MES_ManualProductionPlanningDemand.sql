@@ -82,10 +82,13 @@ BEGIN
         CreatedBy nvarchar(100) NOT NULL,
         CONSTRAINT UQ_FVN_ManualDemandHeader_ComponentDemand UNIQUE(ComponentDemandId),
         CONSTRAINT UQ_FVN_ManualDemandHeader_PlanLine UNIQUE(ProductionPlanLineId),
+        CONSTRAINT UQ_FVN_ManualDemandHeader_IdSite UNIQUE(ManualComponentDemandId,SiteCode),
         CONSTRAINT FK_FVN_ManualDemandHeader_Demand FOREIGN KEY(ComponentDemandId)
             REFERENCES MES.FVN_ComponentDemandHeader(ComponentDemandId),
         CONSTRAINT FK_FVN_ManualDemandHeader_PlanLine FOREIGN KEY(ProductionPlanLineId)
             REFERENCES MES.FVN_ProductionPlanLine(ProductionPlanLineId),
+        CONSTRAINT FK_FVN_ManualDemandHeader_Product FOREIGN KEY(SiteCode,ProductPartNo)
+            REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
         CONSTRAINT FK_FVN_ManualDemandHeader_RootBom FOREIGN KEY(RootManualBomRevisionId)
             REFERENCES MES.FVN_ManualBomRevision(ManualBomRevisionId),
         CONSTRAINT CK_FVN_ManualDemandHeader_Qty CHECK(PlannedQty>0)
@@ -97,6 +100,7 @@ BEGIN
     (
         ManualComponentDemandLineId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ManualComponentDemandLine PRIMARY KEY,
         ManualComponentDemandId bigint NOT NULL,
+        SiteCode nvarchar(30) NOT NULL,
         NodeNo int NOT NULL,
         ParentPartNo nvarchar(100) NOT NULL,
         ComponentPartNo nvarchar(100) NOT NULL,
@@ -109,10 +113,12 @@ BEGIN
         OperationNo nvarchar(40) NULL,
         ManualBomRevisionId bigint NOT NULL,
         PathText nvarchar(2000) NOT NULL,
-        CONSTRAINT FK_FVN_ManualDemandLine_Header FOREIGN KEY(ManualComponentDemandId)
-            REFERENCES MES.FVN_ManualComponentDemandHeader(ManualComponentDemandId),
-        CONSTRAINT FK_FVN_ManualDemandLine_Part FOREIGN KEY(ComponentPartNo)
-            REFERENCES MES.FVN_ManualPart(PartNo),
+        CONSTRAINT FK_FVN_ManualDemandLine_HeaderSite FOREIGN KEY(ManualComponentDemandId,SiteCode)
+            REFERENCES MES.FVN_ManualComponentDemandHeader(ManualComponentDemandId,SiteCode),
+        CONSTRAINT FK_FVN_ManualDemandLine_ParentPartSite FOREIGN KEY(SiteCode,ParentPartNo)
+            REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
+        CONSTRAINT FK_FVN_ManualDemandLine_PartSite FOREIGN KEY(SiteCode,ComponentPartNo)
+            REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
         CONSTRAINT FK_FVN_ManualDemandLine_Bom FOREIGN KEY(ManualBomRevisionId)
             REFERENCES MES.FVN_ManualBomRevision(ManualBomRevisionId),
         CONSTRAINT UQ_FVN_ManualDemandLine_Node UNIQUE(ManualComponentDemandId,NodeNo),
@@ -120,32 +126,8 @@ BEGIN
         CONSTRAINT CK_FVN_ManualDemandLine_Supply CHECK(SupplyMode IN('MAKE','BUY')),
         CONSTRAINT CK_FVN_ManualDemandLine_Tracking CHECK(TrackingMode IN('TRACKED','NO_TRACK'))
     );
-    CREATE INDEX IX_FVN_ManualDemandLine_Part ON MES.FVN_ManualComponentDemandLine(ComponentPartNo,ManualComponentDemandId)
+    CREATE INDEX IX_FVN_ManualDemandLine_Part ON MES.FVN_ManualComponentDemandLine(SiteCode,ComponentPartNo,ManualComponentDemandId)
         INCLUDE(RequiredQty,UomCode,SupplyMode,BomLevel);
-END;
-
-/* The line table's site-scoped Part FK is expressed by a composite constraint; replace the single-column FK
-   created above with the correct SiteCode + PartNo relation. */
-IF EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ManualDemandLine_Part')
-    ALTER TABLE MES.FVN_ManualComponentDemandLine DROP CONSTRAINT FK_FVN_ManualDemandLine_Part;
-IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ManualDemandLine_PartSite')
-    ALTER TABLE MES.FVN_ManualComponentDemandLine ADD CONSTRAINT FK_FVN_ManualDemandLine_PartSite
-        FOREIGN KEY(ManualComponentDemandId) REFERENCES MES.FVN_ManualComponentDemandHeader(ManualComponentDemandId);
-
-/* Add SiteCode to the line snapshot and enforce the real site-scoped Manual Part identity. */
-IF COL_LENGTH(N'MES.FVN_ManualComponentDemandLine',N'SiteCode') IS NULL
-    ALTER TABLE MES.FVN_ManualComponentDemandLine ADD SiteCode nvarchar(30) NULL;
-UPDATE l SET SiteCode=h.SiteCode
-FROM MES.FVN_ManualComponentDemandLine l
-JOIN MES.FVN_ManualComponentDemandHeader h ON h.ManualComponentDemandId=l.ManualComponentDemandId
-WHERE l.SiteCode IS NULL;
-IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'MES.FVN_ManualComponentDemandLine') AND name=N'SiteCode' AND is_nullable=1)
-    ALTER TABLE MES.FVN_ManualComponentDemandLine ALTER COLUMN SiteCode nvarchar(30) NOT NULL;
-IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_FVN_ManualDemandLine_PartSite')
-BEGIN
-    ALTER TABLE MES.FVN_ManualComponentDemandLine DROP CONSTRAINT FK_FVN_ManualDemandLine_PartSite;
-    ALTER TABLE MES.FVN_ManualComponentDemandLine ADD CONSTRAINT FK_FVN_ManualDemandLine_PartSite
-        FOREIGN KEY(SiteCode,ComponentPartNo) REFERENCES MES.FVN_ManualPart(SiteCode,PartNo);
 END;
 
 /* New import endpoint preserves the old IFS endpoint and accepts ProductPartSource=MANUAL explicitly. */
