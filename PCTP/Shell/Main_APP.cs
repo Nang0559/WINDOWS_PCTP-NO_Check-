@@ -98,16 +98,24 @@ namespace PCTP
                 Style = ElementStyle.Item
             };
             // Không modal: người dùng vừa đọc hướng dẫn vừa thao tác trên phần mềm.
-            PCTP.AI.FormAiAssistant assistant = null;
-            aiItem.Click += (sender, args) =>
-            {
-                if (assistant == null || assistant.IsDisposed)
-                    assistant = new PCTP.AI.FormAiAssistant(OpenModuleFlow);
-                if (!assistant.Visible) assistant.Show(this);
-                assistant.Activate();
-            };
+            aiItem.Click += (sender, args) => ToggleAiAssistant();
+            var aiButton = new SimpleButton { Text = "AI", Size = new System.Drawing.Size(52, 36), Anchor = AnchorStyles.Right | AnchorStyles.Bottom };
+            aiButton.Location = new System.Drawing.Point(ClientSize.Width - 64, ClientSize.Height - 48);
+            aiButton.Click += (sender, args) => ToggleAiAssistant();
+            Controls.Add(aiButton);
+            aiButton.BringToFront();
+            Shown += (sender, args) => aiButton.BringToFront();
             mainAccordionGroup.Elements.Add(aiItem);
             SetFluentIcon(aiItem, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M8 10h8 M8 14h5");
+        }
+
+        private PCTP.AI.FormAiAssistant _aiAssistant;
+
+        private void ToggleAiAssistant()
+        {
+            if (_aiAssistant == null || _aiAssistant.IsDisposed)
+                _aiAssistant = new PCTP.AI.FormAiAssistant(OpenModuleFlow);
+            _aiAssistant.Toggle(this);
         }
 
         /// <summary>

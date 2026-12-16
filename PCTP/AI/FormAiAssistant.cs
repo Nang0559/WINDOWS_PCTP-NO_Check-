@@ -32,12 +32,46 @@ namespace PCTP.AI
         {
             _showFlow = showFlow;
             Text = "PCTP AI Assistant";
-            StartPosition = FormStartPosition.CenterParent;
-            MinimumSize = new Size(760, 560);
-            Size = new Size(920, 680);
+            StartPosition = FormStartPosition.Manual;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            ShowInTaskbar = false;
+            MaximizeBox = false;
+            MinimumSize = new Size(380, 420);
+            Size = new Size(480, 620);
             Font = new Font("Segoe UI", 9F);
             BuildLayout();
             _status.Text = _router.ProviderStatus + " | Chế độ: chỉ phân tích và đề xuất.";
+        }
+
+        /// <summary>Ẩn nếu đang hiện; nếu đang ẩn thì hiện ở góc phải dưới cửa sổ chính.</summary>
+        public void Toggle(Form owner)
+        {
+            if (Visible) { Hide(); return; }
+            Rectangle area = Rectangle.Intersect(owner.Bounds, Screen.FromControl(owner).WorkingArea);
+            Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height - 60));
+            Location = new Point(area.Right - Width - 12, area.Bottom - Height - 56);
+            Show(owner);
+            _question.Focus();
+        }
+
+        /// <summary>Nạp lại model sau khi đổi cấu hình từ menu hệ thống.</summary>
+        public void ReloadSettings()
+        {
+            _router = new AiProviderRouter();
+            _status.Text = _router.ProviderStatus;
+        }
+
+        // Bấm X hoặc Esc chỉ ẩn, giữ nguyên hội thoại.
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
+            base.OnFormClosing(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape) { Hide(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private void BuildLayout()
@@ -50,49 +84,7 @@ namespace PCTP.AI
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.AutoEllipsis = true;
-            var settings = new Button { Text = "Cấu hình AI", Dock = DockStyle.Right, Width = 112 };
-            settings.Click += (s, e) =>
-            {
-                using (var dialog = new FormAiSettings())
-                {
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                    {
-                        _router = new AiProviderRouter();
-                        _status.Text = _router.ProviderStatus + " | Advisory";
-                    }
-                }
-            };
-            var knowledge = new Button { Text = "Tài liệu AI", Dock = DockStyle.Right, Width = 100 };
-            knowledge.Click += (s, e) =>
-            {
-                try
-                {
-                    string folder = PctpAiKnowledge.GetKnowledgeDirectory();
-                    Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this, "Không mở được thư mục kiến thức: " + ex.Message, "PCTP AI",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            };
-            var manageKnowledge = new Button { Text = "Quản trị kiến thức", Dock = DockStyle.Right, Width = 132 };
-            manageKnowledge.Click += (s, e) =>
-            {
-                using (var manager = new FormAiKnowledgeAdmin())
-                    manager.ShowDialog(this);
-            };
-            var dataSettings = new Button { Text = "Cấu hình SQL", Dock = DockStyle.Right, Width = 112 };
-            dataSettings.Click += (s, e) =>
-            {
-                using (var dialog = new FormAiDataSettings())
-                    dialog.ShowDialog(this);
-            };
             header.Controls.Add(_status);
-            header.Controls.Add(dataSettings);
-            header.Controls.Add(settings);
-            header.Controls.Add(knowledge);
-            header.Controls.Add(manageKnowledge);
             _openFlow.Text = "Mở sơ đồ chức năng";
             _openFlow.Dock = DockStyle.Right;
             _openFlow.Width = 150;
@@ -123,7 +115,13 @@ namespace PCTP.AI
             _question.Dock = DockStyle.Fill;
             _question.Multiline = true;
             _question.ScrollBars = ScrollBars.Vertical;
-            _question.PlaceholderText = "Nhập câu hỏi về PCTP...";
+            _question.PlaceholderText = "Enter để gửi, Shift+Enter xuống dòng";
+            _question.KeyDown += async (s, e) =>
+            {
+                if (e.KeyCode != Keys.Enter || e.Shift) return;
+                e.SuppressKeyPress = true;
+                if (_send.Enabled) await SendQuestionAsync();
+            };
             inputPanel.Controls.Add(_question, 0, 0);
             _send.Text = "Gửi câu hỏi";
             _send.Dock = DockStyle.Fill;

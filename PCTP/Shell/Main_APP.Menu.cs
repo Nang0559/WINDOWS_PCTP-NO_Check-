@@ -318,6 +318,20 @@ namespace PCTP
             _menuQuanTri.Elements.Add(accordionControlElement38);
             accordionControlElement20.Elements.Remove(acrImageControl);
             _menuQuanTri.Elements.Add(acrImageControl);
+            // Cấu hình PCTP AI: chỉ tài khoản quản trị nhìn thấy.
+            _menuQuanTri.Elements.Add(CreateAiMenuItem("menuAiModel", "PCTP AI: Model", () =>
+            {
+                using (var dialog = new PCTP.AI.FormAiSettings())
+                    if (dialog.ShowDialog(this) == DialogResult.OK) _aiAssistant?.ReloadSettings();
+            }));
+            _menuQuanTri.Elements.Add(CreateAiMenuItem("menuAiSql", "PCTP AI: Kết nối SQL & mã nguồn", () =>
+            {
+                using (var dialog = new PCTP.AI.FormAiDataSettings()) dialog.ShowDialog(this);
+            }));
+            _menuQuanTri.Elements.Add(CreateAiMenuItem("menuAiKnowledge", "PCTP AI: Tài liệu kiến thức", () =>
+            {
+                using (var dialog = new PCTP.AI.FormAiKnowledgeAdmin()) dialog.ShowDialog(this);
+            }));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuChangePassword", "Đổi mật khẩu đăng nhập", OpenChangePassword));
             _menuQuanTri.Elements.Add(CreateMenuItem("menuSignOut", "Đăng xuất", OpenSignOut));
 
@@ -566,6 +580,16 @@ namespace PCTP
         /// <summary>Số Site tài khoản được cấp (hợp theo mọi chức năng có VIEW) lúc đăng nhập; -1 khi chưa biết / không đọc được.</summary>
         private int _accountSiteCount = -1;
 
+        private AccordionControlElement CreateAiMenuItem(string name, string text, Action open)
+        {
+            var item = CreateMenuItem(name, text, (s, e) =>
+            {
+                if (CanOpenSecurityAdministration()) open();
+            });
+            item.Visible = CanOpenSecurityAdministration();
+            return item;
+        }
+
         private AccordionControlElement CreateMenuItem(string name, string text, EventHandler onClick)
         {
             var item = new AccordionControlElement(ElementStyle.Item) { Name = name, Text = text };
@@ -631,6 +655,8 @@ namespace PCTP
         {
             string functionCode;
             if (string.Equals(item.Name, "menuSecurityAdmin", StringComparison.OrdinalIgnoreCase))
+                item.Visible = CanOpenSecurityAdministration();
+            else if ((item.Name ?? string.Empty).StartsWith("menuAi", StringComparison.Ordinal))
                 item.Visible = CanOpenSecurityAdministration();
             else if (string.Equals(item.Name, "menuYeuCauXuatLinhKien", StringComparison.OrdinalIgnoreCase))
                 item.Visible = HasComponentDemandAndIssueAccess();
