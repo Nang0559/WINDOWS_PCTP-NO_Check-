@@ -1,0 +1,41 @@
+name: PCTP .NET 10 WinForms build
+
+on:
+  push:
+    branches:
+      - feature/net10-migration-bom-refresh
+    paths:
+      - 'PCTP/**'
+      - '.github/workflows/pctp-net10-build.yml'
+  pull_request:
+    branches:
+      - feature/net10-migration-bom-refresh
+    paths:
+      - 'PCTP/**'
+      - '.github/workflows/pctp-net10-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-winforms:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Show SDK
+        run: dotnet --info
+
+      - name: Restore .NET 10 WinForms project
+        run: dotnet restore PCTP/PCTP.Net10.csproj --verbosity minimal
+
+      - name: Build .NET 10 WinForms project
+        run: dotnet build PCTP/PCTP.Net10.csproj --configuration Release --no-restore --verbosity minimal
