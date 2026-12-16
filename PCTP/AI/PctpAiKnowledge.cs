@@ -160,6 +160,8 @@ namespace PCTP.AI
 
             if (string.IsNullOrWhiteSpace(extracted))
                 throw new InvalidOperationException("Không trích xuất được văn bản. PDF scan/ảnh cần OCR trước khi nhập.");
+            if (extracted.Length > 1024 * 1024)
+                throw new InvalidOperationException("Văn bản sau trích xuất vượt quá 1 MB; hãy chia tài liệu thành các phần nhỏ hơn.");
             Directory.CreateDirectory(KnowledgeDirectory);
             string baseName = Path.GetFileNameWithoutExtension(sourcePath);
             string safeName = Regex.Replace(baseName, @"[^\p{L}\p{Nd} _.-]+", "_").Trim();
