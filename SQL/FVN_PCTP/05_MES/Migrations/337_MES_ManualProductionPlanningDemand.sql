@@ -31,6 +31,8 @@ IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart_Tra
     ALTER TABLE MES.FVN_ManualPart DROP CONSTRAINT CK_FVN_ManualPart_Tracking;
 ALTER TABLE MES.FVN_ManualPart WITH CHECK ADD CONSTRAINT CK_FVN_ManualPart_Tracking
     CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL'));
+IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE (TrackingMode='VIRTUAL' AND SupplyMode<>'MAKE') OR (TrackingMode='NO_TRACK' AND SupplyMode<>'BUY'))
+    THROW 59735,N'Có Manual Part hiện hữu không khớp TrackingMode/SupplyMode; cần rà soát trước khi áp migration 337.',1;
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart_TrackingSupply')
     ALTER TABLE MES.FVN_ManualPart WITH CHECK ADD CONSTRAINT CK_FVN_ManualPart_TrackingSupply
         CHECK((TrackingMode<>'VIRTUAL' OR SupplyMode='MAKE') AND (TrackingMode<>'NO_TRACK' OR SupplyMode='BUY'));
