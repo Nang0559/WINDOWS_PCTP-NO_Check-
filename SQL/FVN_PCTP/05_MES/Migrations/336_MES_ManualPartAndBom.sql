@@ -279,7 +279,7 @@ BEGIN
     );
     INSERT #Node(BomLevel,ParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
                  OperationNo,ManualBomRevisionId,PathText)
-    SELECT 1,@ParentPartNo,c.ComponentPartNo,c.QtyPer,c.QtyPer*@PlannedQty,c.UomCode,
+    SELECT 1,@ParentPartNo,c.ComponentPartNo,c.QtyPer,c.QtyPer*(1+c.ScrapFactor)*@PlannedQty,c.UomCode,
            p.SupplyMode,p.TrackingMode,c.OperationNo,@RootRevisionId,
            CAST(N''|''+@ParentPartNo+N''|''+c.ComponentPartNo+N''|'' AS nvarchar(2000))
     FROM MES.FVN_ManualBomComponent c
@@ -321,7 +321,7 @@ BEGIN
               THROW 59646,N''Phát hiện BOM vòng lặp trong cấu trúc MANUAL.'',1;
           INSERT #Node(BomLevel,ParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
                        OperationNo,ManualBomRevisionId,PathText)
-          SELECT @Level+1,@Part,c.ComponentPartNo,c.QtyPer,n.RequiredQty*c.QtyPer,c.UomCode,
+          SELECT @Level+1,@Part,c.ComponentPartNo,c.QtyPer,n.RequiredQty*c.QtyPer*(1+c.ScrapFactor),c.UomCode,
                  p.SupplyMode,p.TrackingMode,c.OperationNo,@RevisionId,
                  CAST(@Path+c.ComponentPartNo+N''|'' AS nvarchar(2000))
           FROM MES.FVN_ManualBomComponent c

@@ -32,6 +32,7 @@ namespace PCTP.Modules.MesBom
         private readonly GridControl _partsGrid = new GridControl();
         private readonly GridView _partsView = new GridView();
         private readonly TextEdit _parent = new TextEdit();
+        private readonly TextEdit _previewParent = new TextEdit();
         private readonly TextEdit _revision = new TextEdit();
         private readonly TextEdit _alternate = new TextEdit();
         private readonly DateEdit _effectiveFrom = new DateEdit();
@@ -185,7 +186,7 @@ namespace PCTP.Modules.MesBom
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-            AddLabeled(bar, "Part gốc", _parent, 160);
+            AddLabeled(bar, "Part gốc", _previewParent, 160);
             _plannedQty.Properties.IsFloatValue = true;
             _plannedQty.Properties.MinValue = 0.000001M;
             _plannedQty.Properties.MaxValue = 1000000000M;
@@ -379,7 +380,7 @@ namespace PCTP.Modules.MesBom
                 using (var cmd = new SqlCommand("MES.usp_FVN_ManualBom_SaveDraft", cn) { CommandType = CommandType.StoredProcedure })
                 {
                     cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = SiteCode;
-                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _parent.Text.Trim();
+                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _previewParent.Text.Trim();
                     cmd.Parameters.Add("@RevisionCode", SqlDbType.NVarChar, 40).Value = _revision.Text.Trim();
                     cmd.Parameters.Add("@AlternateNo", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(_alternate.Text) ? "*" : _alternate.Text.Trim();
                     cmd.Parameters.Add("@EffectiveFrom", SqlDbType.Date).Value = Convert.ToDateTime(_effectiveFrom.EditValue).Date;
