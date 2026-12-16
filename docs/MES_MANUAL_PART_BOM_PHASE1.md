@@ -12,7 +12,7 @@ Add a PCTP-owned Part master and manual multi-level BOM that do not require an I
 - `MES.usp_FVN_ManualPart_Save`: controlled create/update of an internal part.
 - `MES.usp_FVN_ManualBom_SaveDraft`: atomically saves/replaces lines only while the revision is DRAFT.
 - `MES.usp_FVN_ManualBom_Approve`: approves only non-empty revisions and prevents overlapping effective dates for the same parent/alternative.
-- `MES.usp_FVN_ManualBom_ExplodePreview`: read-only multi-level preview. MAKE parts are expanded when they have one effective approved BOM; BUY parts remain leaf demand. It rejects ambiguous revisions, cycles and excessive depth.
+- `MES.usp_FVN_ManualBom_ExplodePreview`: read-only multi-level preview. MAKE parts are expanded through one effective approved Alternative `*` BOM; BUY parts remain leaf rows. A MAKE subassembly without an effective approved BOM is rejected. The preview rejects ambiguous revisions, cycles and excessive depth.
 
 ## Example internal dataset
 
@@ -29,7 +29,7 @@ Approved BOMs:
 - A / Rev `T01` / Alt `*`: B = 1 PCS; C = 1 PCS.
 - B / Rev `T01` / Alt `*`: B-PRIME = 1 PCS.
 
-For previewing 100 A, the explosion returns B=100 (MAKE), C=100 (BUY). For a separate 100 B plan, it returns B-PRIME=100 (BUY). This is intentional: the demand generator stops at a MAKE subassembly and plans it independently.
+For previewing 100 A, the explosion shows B=100 (MAKE) and C=100 (BUY) at level 1, then expands B to B-PRIME=100 (BUY) at level 2. For a separate 100 B plan, it returns B-PRIME=100 (BUY). This is a structure preview, not the current demand generator's MAKE-stop behavior.
 
 ## Save payload example
 
@@ -49,6 +49,10 @@ B's BOM:
 ]
 ```
 
+## WinForms screen
+
+The DevExpress screen is `PCTP/Modules/MesBom/FormManualBomManagement.cs`, registered in the production module as **Sản xuất MES → Quản lý Part / BOM nội bộ (MANUAL)**. It provides Part entry, BOM Draft/revision editing, approval and read-only explosion preview. The existing IFS Product Structure screen remains separate and read-only.
+
 ## RBAC
 
 Apply `SQL/FVN_PCTP/08_Security/090_MES_ManualBomPermission.sql` after the base security schema is deployed. It registers `MES.MANUAL_BOM` and grants the function plus active-Site scopes to `SYSTEM_ADMIN` only. Operational roles/users must be assigned VIEW, CREATE, EDIT, APPROVE and matching SITE scopes explicitly in the permission matrix.
@@ -67,9 +71,8 @@ Do not upload the example values into production. They are internal PCTP test id
 ## Explicit phase boundary
 
 Phase 1 does **not** yet:
-- create an operator-facing WinForms editor;
 - feed manual Parts into the production-plan import validation;
-- feed manual BOM into `MES.usp_FVN_GenerateComponentDemand` / plan FIRM;
+- provide a shared IFS/MANUAL BOM resolver or feed manual BOM into `MES.usp_FVN_GenerateComponentDemand` / plan FIRM;
 - create inventory LOTs, supplier labels, production orders or genealogy for manual Parts.
 
 Those are follow-up integration steps. Current production planning continues to require the existing IFS item and IFS BOM contracts. This boundary is deliberate: the existing demand line and material LOT/ledger model has IFS-part dependencies. Removing those dependencies safely needs its own migration and regression tests; this migration does not bypass them or seed IFS tables.
