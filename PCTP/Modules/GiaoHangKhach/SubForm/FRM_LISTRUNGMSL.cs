@@ -10,6 +10,7 @@ namespace PCTP.QRCODE_HVN
     /// </summary>
     public partial class FRM_LISTRUNGMSL : DevExpress.XtraEditors.XtraForm
     {
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public ListView SourceListView { get; set; }
         public int? SelectedStt { get; private set; }
 
