@@ -1,6 +1,7 @@
 using Newtonsoft.Json.Linq;
 using PCTP.Shared.Common;
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.IO;
@@ -12,7 +13,7 @@ using System.Threading.Tasks;
 
 namespace PCTP.AI
 {
-    /// <summary>"/data": Ollama viết SELECT trên schema ai (login chỉ đọc). "/code": tìm và giải thích mã nguồn.
+    /// <summary>"/data": Ollama viết SELECT trên FVN_PCTP (login chỉ đọc). "/code": tìm và giải thích mã nguồn.
     /// Chỉ gọi Ollama local, không bao giờ chuyển lên cloud.</summary>
     internal static class PctpAiAgent
     {
@@ -44,30 +45,69 @@ namespace PCTP.AI
             if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Chưa đặt PCTP_AI_SQL_CONNECTION.");
             using var connection = new SqlConnection(cs);
             await connection.OpenAsync();
-            using (var site = new SqlCommand("EXEC sp_set_session_context N'SiteCode', @s, @read_only = 1", connection))
-            {
-                site.Parameters.AddWithValue("@s", AppSettingsSiteContext.Default.SiteCode);
-                await site.ExecuteNonQueryAsync();
-            }
-
-            var schema = new StringBuilder();
-            using (var command = new SqlCommand("SELECT v.name, c.name, TYPE_NAME(c.user_type_id) FROM sys.views v " +
-                "JOIN sys.columns c ON c.object_id = v.object_id WHERE v.schema_id = SCHEMA_ID('ai') ORDER BY v.name, c.column_id", connection))
+            // Đọc cấu trúc thật của DB (chỉ những đối tượng login này được SELECT).
+            var objects = new Dictionary<string, List<string>>();
+            using (var command = new SqlCommand("SET LOCK_TIMEOUT 5000; " +
+                "SELECT s.name + '.' + o.name, c.name, TYPE_NAME(c.user_type_id) FROM sys.objects o " +
+                "JOIN sys.schemas s ON s.schema_id = o.schema_id JOIN sys.columns c ON c.object_id = o.object_id " +
+                "WHERE o.type IN ('U','V') AND s.name <> 'SEC' " +
+                "AND HAS_PERMS_BY_NAME(QUOTENAME(s.name) + '.' + QUOTENAME(o.name), 'OBJECT', 'SELECT') = 1 " +
+                "ORDER BY 1, c.column_id", connection))
             using (var reader = await command.ExecuteReaderAsync())
                 while (await reader.ReadAsync())
-                    schema.AppendLine("ai." + reader[0] + "." + reader[1] + " " + reader[2]);
-            if (schema.Length == 0) throw new InvalidOperationException("Không thấy view nào trong schema ai.");
+                {
+                    string name = reader.GetString(0);
+                    if (!objects.TryGetValue(name, out var columns)) objects[name] = columns = new List<string>();
+                    columns.Add(reader.GetString(1) + " " + reader.GetValue(2));
+                }
 
-            JObject plan = JObject.Parse(await Ask(
-                "Viết đúng một câu SELECT T-SQL chỉ dùng các view dưới đây. Hôm nay " + DateTime.Today.ToString("yyyy-MM-dd") +
-                ". Trả JSON: {\"sql\":\"\",\"title\":\"\",\"chart\":\"bar|line|pie|stacked|area|none\"}. " +
-                "Cột đầu là nhãn, các cột sau là số. Nếu dữ liệu không đủ để trả lời thì sql rỗng.\n" + schema, question, true));
-            string sql = ((string)plan["sql"] ?? "").Trim().TrimEnd(';');
-            if (sql.Length == 0) throw new InvalidOperationException("Các view hiện có không đủ dữ liệu cho câu hỏi này.");
-            // Lớp chặn phụ; lớp chính là quyền của login chỉ đọc.
-            if (!Regex.IsMatch(sql, @"^(select|with)\b", RegexOptions.IgnoreCase) || sql.Contains(";") ||
-                Regex.IsMatch(sql, @"\b(insert|update|delete|merge|drop|alter|create|exec|execute|into|grant|openrowset|opendatasource)\b", RegexOptions.IgnoreCase))
-                throw new InvalidOperationException("Câu lệnh AI sinh ra bị từ chối:\r\n" + sql);
+            string keys = await Ask("Liệt kê tối đa 8 từ khóa tiếng Anh hoặc tiếng Việt không dấu có thể nằm trong tên bảng/cột " +
+                "của hệ thống kho (vd STOCK, LOT, Delivery, Component, PurchaseOrder, Production, NhapKho, XuatKho). " +
+                "Chỉ trả các từ, cách nhau bằng dấu phẩy.", question, false);
+            string[] terms = keys.Split(',', '\n').Select(x => x.Trim()).Where(x => x.Length > 2).Take(8).ToArray();
+            var schema = new StringBuilder();
+            foreach (var item in objects
+                .Select(o => new
+                {
+                    o.Key, o.Value,
+                    Score = terms.Sum(t => (o.Key.Contains(t, StringComparison.OrdinalIgnoreCase) ? 10 : 0) +
+                        o.Value.Count(c => c.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                })
+                .Where(o => o.Score > 0)
+                .OrderByDescending(o => o.Score).ThenByDescending(o => o.Key.Contains(".v", StringComparison.OrdinalIgnoreCase))
+                .Take(12))
+            {
+                string line = item.Key + "(" + string.Join(", ", item.Value.Take(40)) + ")";
+                if (schema.Length + line.Length > 9000) break;
+                schema.AppendLine(line);
+            }
+            if (schema.Length == 0) throw new InvalidOperationException("Không tìm thấy bảng phù hợp. Hãy nêu rõ nghiệp vụ hoặc tên bảng.");
+
+            string prompt = "Viết đúng một câu SELECT T-SQL chỉ dùng các bảng/view và cột dưới đây, ưu tiên view. Hôm nay " +
+                DateTime.Today.ToString("yyyy-MM-dd") + ". Site hiện tại: '" + AppSettingsSiteContext.Default.SiteCode +
+                "', bảng có cột SiteCode thì phải lọc theo nó. Trả JSON: {\"sql\":\"\",\"title\":\"\",\"chart\":\"bar|line|pie|stacked|area|none\"}. " +
+                "Cột đầu là nhãn, các cột sau là số. Không đủ dữ liệu thì sql rỗng.\n" + schema;
+            JObject plan = null;
+            string sql = "", error = null;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                plan = JObject.Parse(await Ask(prompt, error == null ? question : question + "\nCâu trước bị lỗi: " + error + "\n" + sql, true));
+                sql = ((string)plan["sql"] ?? "").Trim().TrimEnd(';');
+                if (sql.Length == 0) throw new InvalidOperationException("Chưa đủ dữ liệu cho câu hỏi này.");
+                // Lớp chặn phụ; lớp chính là quyền của login chỉ đọc.
+                if (!Regex.IsMatch(sql, @"^(select|with)\b", RegexOptions.IgnoreCase) || sql.Contains(";") ||
+                    Regex.IsMatch(sql, @"\b(insert|update|delete|merge|drop|alter|create|exec|execute|into|grant|openrowset|opendatasource)\b", RegexOptions.IgnoreCase))
+                    throw new InvalidOperationException("Câu lệnh AI sinh ra bị từ chối:\r\n" + sql);
+                try
+                {
+                    // Chỉ biên dịch để bắt lỗi tên bảng/cột, chưa đọc dữ liệu.
+                    using var check = new SqlCommand("EXEC sys.sp_describe_first_result_set @tsql = @q", connection);
+                    check.Parameters.AddWithValue("@q", sql);
+                    await check.ExecuteNonQueryAsync();
+                    break;
+                }
+                catch (SqlException ex) when (attempt == 0) { error = ex.Message; }
+            }
 
             var table = new DataTable();
             using (var command = new SqlCommand(sql, connection) { CommandTimeout = 30 })
