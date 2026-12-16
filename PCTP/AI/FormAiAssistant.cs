@@ -494,6 +494,18 @@ namespace PCTP.AI
             if (await TryLearningCommandAsync(question)) return;
             if (_suggestedCommand != null && PctpAiGuides.Normalize(question) != PctpAiGuides.Normalize(_suggestedCommand))
                 _unanswered = _suggestedCommand = null;
+            string approvedAnswer = null;
+            try { approvedAnswer = PctpAiQuestionBacklog.FindApproved(question); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI approved Q&A: " + ex.Message); }
+            if (!string.IsNullOrWhiteSpace(approvedAnswer))
+            {
+                _conversation.AppendText("Trả lời đã được quản trị viên xác nhận:" + Environment.NewLine +
+                    approvedAnswer + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Trả lời từ kho kiến thức đã duyệt.";
+                _send.Enabled = true;
+                _question.Focus();
+                return;
+            }
             string learned = null;
             try { learned = _learning.Find(question); }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI learning: " + ex.Message); }
