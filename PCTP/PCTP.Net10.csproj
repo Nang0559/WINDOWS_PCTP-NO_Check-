@@ -311,7 +311,6 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPoBravoMapper.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLineNormalizer.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoBravoExcelReader.cs" />
-    <Compile Include="Modules\KhoLinhKien\ComponentPoWorkflowActions.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSpec.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPackSplit.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoLabelPrint.cs" />
@@ -1620,6 +1619,7 @@
     <PackageReference Include="DevExpress.Xpo" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Reporting" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Spreadsheet" Version="25.2.4" />
+    <PackageReference Include="DevExpress.Spreadsheet.Core" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.SchedulerExtensions" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Charts" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Map" Version="25.2.4" />
