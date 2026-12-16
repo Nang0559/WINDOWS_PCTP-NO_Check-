@@ -15,6 +15,7 @@ namespace PCTP.AI
         public DataTable Table;
         public string ArgumentColumn;
         public string[] ChartColumns;
+        public string ChartType;
     }
 
     /// <summary>

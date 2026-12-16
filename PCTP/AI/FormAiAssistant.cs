@@ -209,6 +209,34 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
+            bool data = question.StartsWith("/data ", StringComparison.OrdinalIgnoreCase);
+            if (data || question.StartsWith("/code ", StringComparison.OrdinalIgnoreCase))
+            {
+                _status.Text = data ? "Đang đọc dữ liệu..." : "Đang đọc mã nguồn...";
+                try
+                {
+                    string answer;
+                    if (data)
+                    {
+                        _report = await Task.Run(() => PctpAiAgent.DataAsync(question.Substring(6)));
+                        answer = _report.Text;
+                        _openData.Visible = true;
+                        ShowReport();
+                    }
+                    else answer = await Task.Run(() => PctpAiAgent.CodeAsync(question.Substring(6)));
+                    _conversation.AppendText(answer.Replace("\r", "").Replace("\n", Environment.NewLine) + Environment.NewLine + Environment.NewLine);
+                    _status.Text = "Xong (chỉ đọc).";
+                    AiAuditWriter.Record(data ? "AGENT:DATA" : "AGENT:CODE", "SUCCESS");
+                }
+                catch (Exception ex)
+                {
+                    _conversation.AppendText("Lỗi: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                    _status.Text = "Không thực hiện được.";
+                    AiAuditWriter.Record(data ? "AGENT:DATA" : "AGENT:CODE", "FAILED");
+                }
+                finally { _send.Enabled = true; }
+                return;
+            }
             AiReportKind kind = PctpAiDataReports.Detect(question);
             if (kind != AiReportKind.None)
             {

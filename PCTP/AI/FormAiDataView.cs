@@ -32,9 +32,15 @@ namespace PCTP.AI
             DataTable top = report.Table.Clone();
             foreach (DataRow row in report.Table.Rows.Cast<DataRow>().Take(ChartRows)) top.ImportRow(row);
             var chart = new ChartControl { Dock = DockStyle.Fill };
-            foreach (string column in report.ChartColumns)
+            ViewType type = report.ChartType switch
             {
-                var series = new Series(column, ViewType.Bar) { DataSource = top, ArgumentDataMember = report.ArgumentColumn };
+                "line" => ViewType.Line, "pie" => ViewType.Pie, "area" => ViewType.Area,
+                "stacked" => ViewType.StackedBar, _ => ViewType.Bar
+            };
+            // Biểu đồ tròn chỉ có một chuỗi số.
+            foreach (string column in report.ChartColumns.Take(type == ViewType.Pie ? 1 : 8))
+            {
+                var series = new Series(column, type) { DataSource = top, ArgumentDataMember = report.ArgumentColumn };
                 series.ValueDataMembers.AddRange(column);
                 chart.Series.Add(series);
             }
@@ -51,7 +57,7 @@ namespace PCTP.AI
             var export = new SimpleButton { Text = "Xuất Excel", Dock = DockStyle.Bottom, Height = 32 };
             export.Click += (s, e) =>
             {
-                using (var dialog = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = "BaoCao-LinhKien.xlsx" })
+                using (var dialog = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = "BaoCao-PCTP.xlsx" })
                     if (dialog.ShowDialog(this) == DialogResult.OK) view.ExportToXlsx(dialog.FileName);
             };
             Controls.Add(split);
