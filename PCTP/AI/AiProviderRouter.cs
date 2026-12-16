@@ -72,7 +72,13 @@ namespace PCTP.AI
             string lastUserQuestion = string.Empty;
             for (int i = history.Count - 1; i >= 0; i--)
                 if (history[i] != null && history[i].role == "user") { lastUserQuestion = history[i].content ?? string.Empty; break; }
-            string system = PctpAiKnowledge.BuildSystemPrompt(lastUserQuestion);
+            bool isOllama = string.Equals(provider.Name, "Ollama", StringComparison.OrdinalIgnoreCase);
+            string embeddingModel = Environment.GetEnvironmentVariable("PCTP_AI_EMBEDDING_MODEL");
+            if (string.IsNullOrWhiteSpace(embeddingModel)) embeddingModel = "nomic-embed-text";
+            bool useSemantic = isOllama && !string.Equals(
+                Environment.GetEnvironmentVariable("PCTP_AI_ENABLE_SEMANTIC_RAG"), "false", StringComparison.OrdinalIgnoreCase);
+            string system = await PctpAiKnowledge.BuildSystemPromptAsync(
+                lastUserQuestion, provider.Endpoint, embeddingModel, useSemantic, cancellationToken).ConfigureAwait(false);
             var messages = new JArray
             {
                 new JObject { ["role"] = "system", ["content"] = system }
@@ -88,7 +94,6 @@ namespace PCTP.AI
 
             // Ollama's native local API uses /api/chat and returns message.content.
             // Cloud providers continue using the OpenAI Chat Completions contract.
-            bool isOllama = string.Equals(provider.Name, "Ollama", StringComparison.OrdinalIgnoreCase);
             var payload = new JObject
             {
                 ["model"] = provider.Model,
