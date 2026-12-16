@@ -414,6 +414,14 @@ BEGIN
  IF CHARINDEX(N't.FromSlotId=@SourceSlotId',@CompleteDef)=0
     OR CHARINDEX(N't.ToSlotId=@TargetSlotId',@CompleteDef)=0
   THROW 59427,N'Không gắn được kiểm tra Slot nguồn/đích vào ReceiptComplete; không bỏ qua kiểm tra an toàn.',1;
+
+ /* OBJECT_DEFINITION returns CREATE PROCEDURE for an existing procedure.
+    Convert its header to ALTER before executing the updated definition. */
+ IF CHARINDEX(N'CREATE PROCEDURE',@CompleteDef)>0
+   SET @CompleteDef=STUFF(@CompleteDef,CHARINDEX(N'CREATE PROCEDURE',@CompleteDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
+ ELSE IF CHARINDEX(N'ALTER PROCEDURE',@CompleteDef)=0
+   THROW 59428,N'Không nhận diện được header của ReceiptComplete.',1;
+
  EXEC sys.sp_executesql @CompleteDef;
 END;
 
