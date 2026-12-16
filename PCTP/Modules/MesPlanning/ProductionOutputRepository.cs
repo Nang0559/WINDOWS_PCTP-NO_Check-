@@ -120,6 +120,35 @@ ORDER BY sm.LocationNo,sm.SlotId;", P("@Site", siteCode));
                 P("@IsActive", active), P("@ActorCode", AuthorizationGuard.ActorCode));
         }
 
+        /// <summary>Dòng phân chia hiện có của LOT + nơi dãy số Pallet sẽ nối tiếp (migration 335).</summary>
+        public static DataTable GetSupplementContext(long productionLotId, string siteCode)
+        {
+            Demand("CONFIRM", siteCode);
+            return QueryProcedure("MES.usp_FVN_ProductionOutputSupplement_Context", P("@ProductionLotId", productionLotId));
+        }
+
+        /// <summary>
+        /// Ghi nhận bản ghi bổ sung (lần B) cho cùng LOT; tự bàn giao kho. Trả SupplementId.
+        /// linesJson: [{"baseDistributionLineId":n,"qty":n}]
+        /// </summary>
+        public static long RecordSupplement(long productionLotId, string siteCode, string linesJson, string reason,
+            string idempotencyKey)
+        {
+            Demand("CONFIRM", siteCode);
+            DataTable t = QueryProcedure("MES.usp_FVN_ProductionOutputSupplement_Record",
+                P("@ProductionLotId", productionLotId), P("@LinesJson", linesJson), P("@Reason", reason),
+                P("@ActorCode", AuthorizationGuard.ActorCode), P("@IdempotencyKey", idempotencyKey));
+            if (t.Rows.Count == 0) throw new InvalidOperationException("Không nhận được kết quả ghi nhận bổ sung.");
+            return Convert.ToInt64(t.Rows[0]["SupplementId"]);
+        }
+
+        public static void MarkSupplementPrinted(long supplementId, string siteCode)
+        {
+            Demand("PRINT", siteCode);
+            Procedure("MES.usp_FVN_ProductionOutputSupplement_MarkPrinted",
+                P("@SupplementId", supplementId), P("@ActorCode", AuthorizationGuard.ActorCode));
+        }
+
         private static void Demand(string action, string siteCode)
         {
             AuthorizationGuard.DemandActionAndScope("MES.PRODUCTION_EXECUTION", action, "SITE", siteCode, siteCode);
@@ -148,6 +177,18 @@ ORDER BY sm.LocationNo,sm.SlotId;", P("@Site", siteCode));
                 var table = new DataTable();
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(table);
                 return table;
+            }
+        }
+
+        private static DataTable QueryProcedure(string name, params SqlParameter[] parameters)
+        {
+            using (var cn = Open())
+            using (var cmd = new SqlCommand(name, cn) { CommandType = CommandType.StoredProcedure })
+            {
+                cmd.Parameters.AddRange(parameters);
+                var set = new DataSet();
+                using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(set);
+                return set.Tables.Count == 0 ? new DataTable() : set.Tables[0];
             }
         }
 

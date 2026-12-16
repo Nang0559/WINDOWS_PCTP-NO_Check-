@@ -42,6 +42,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly ComboBoxEdit _labelKind = new ComboBoxEdit { Dock = DockStyle.Fill };
         private readonly CheckEdit _single = new CheckEdit { Text = "Chỉ in 1 tem Pallet (toàn bộ SL)", Dock = DockStyle.Fill };
         private SimpleButton _cancelVoucherButton;
+        private SimpleButton _supplementButton;
         private bool _distributionSaved;
         private readonly ComboBoxEdit _customer = new ComboBoxEdit();
         private readonly ComboBoxEdit _salesPart = new ComboBoxEdit();
@@ -59,6 +60,28 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _context = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 6, 12, 0) };
         private DataRow _info;
         private readonly DataTable _view = new DataTable();
+
+        private readonly long? _supplementId;
+        private readonly string _supplementSiteCode;
+
+        /// <summary>
+        /// Print-only mode for a LOT supplement (run B, migration 335): builds the missing pallet/carton packages
+        /// of the supplement's distribution lines and prints the labels. No distribution UI is built.
+        /// </summary>
+        public FormProductionOutputDistribution(long supplementId, string siteCode, string actor)
+        {
+            if (supplementId <= 0 || string.IsNullOrWhiteSpace(siteCode))
+                throw new ArgumentException("Thông tin bản ghi bổ sung không hợp lệ.");
+            _supplementId = supplementId;
+            _supplementSiteCode = siteCode.Trim();
+            _actor = actor ?? string.Empty;
+        }
+
+        public void BuildAndPrintSupplementPackages()
+        {
+            if (!_supplementId.HasValue) throw new InvalidOperationException("Form không ở chế độ bản ghi bổ sung.");
+            BuildAndPreviewPackages();
+        }
 
         public FormProductionOutputDistribution(IProductionExecutionService service, long operationExecutionId,
             long productionLotId, decimal goodQty, string actor)
@@ -95,6 +118,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 (revision > 0 ? "-R" + revision : "");
             _cancelVoucherButton.Enabled = _distributionSaved;
             bool handedOver = Convert.ToInt32(_info["HandedOverCount"]) > 0;
+            _supplementButton.Enabled = _distributionSaved && handedOver;
             bool needsPackageWork = _distributionSaved && handedOver
                 && ProductionOutputRepository.HasUnprintedPackages(_operationExecutionId);
             _handoverButton.Enabled = _distributionSaved && !handedOver;
@@ -258,6 +282,9 @@ namespace PCTP.Modules.MesPlanning.UI
             _cancelVoucherButton = new SimpleButton { Text = "HỦY PHIẾU / ĐỔI ĐÍCH", Width = 190, Height = 34, Enabled = false };
             _cancelVoucherButton.Click += (s, e) => CancelDistribution();
             footer.Controls.Add(_cancelVoucherButton);
+            _supplementButton = new SimpleButton { Text = "TĂNG LOT (GHI BỔ SUNG)", Width = 190, Height = 34, Enabled = false };
+            _supplementButton.Click += (s, e) => OpenSupplement();
+            footer.Controls.Add(_supplementButton);
 
             root.Controls.Add(selectors, 0, 0);
             root.Controls.Add(_grid, 0, 1);
@@ -583,6 +610,14 @@ ORDER BY l.[LineNo];", cn))
             UpdateSummary();
         }
 
+        /// <summary>Tăng LOT từ A lên B: ghi bản ghi bổ sung, giữ LotNo, Pallet đánh số nối tiếp (migration 335).</summary>
+        private void OpenSupplement()
+        {
+            using (var form = new FormProductionOutputSupplement(Convert.ToString(_info["SiteCode"]), _productionLotId, _actor))
+                form.ShowDialog(this);
+            LoadContext();
+        }
+
         private void BuildAndPreviewPackages()
         {
             string connectionString = ConfigurationManager.ConnectionStrings["FVN_PCTP"] == null
@@ -596,10 +631,10 @@ ORDER BY l.[LineNo];", cn))
 SELECT l.DistributionLineId,l.LabelMode
 FROM MES.FVN_ProductionOutputDistribution d
 JOIN MES.FVN_ProductionOutputDistributionLine l ON l.DistributionId=d.DistributionId
-WHERE d.OperationExecutionId=@OperationExecutionId AND d.Status='RECORDED'
+WHERE (" + (_supplementId.HasValue ? "d.SupplementId=@AnchorId" : "d.OperationExecutionId=@AnchorId") + @") AND d.Status='RECORDED'
 ORDER BY l.[LineNo];", cn))
             {
-                cmd.Parameters.Add("@OperationExecutionId", SqlDbType.BigInt).Value = _operationExecutionId;
+                cmd.Parameters.Add("@AnchorId", SqlDbType.BigInt).Value = _supplementId ?? _operationExecutionId;
                 using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(lineIds);
             }
             if (lineIds.Rows.Count == 0)
@@ -640,7 +675,12 @@ ORDER BY l.[LineNo];", cn))
             // HU carton labels are marked PRINTED only from the report EndPrint result.
             // A manual confirmation must not override a cancelled/failed carton print.
             if (voucherPrinted && cartonPrinted)
-                ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
+            {
+                if (_supplementId.HasValue)
+                    ProductionOutputRepository.MarkSupplementPrinted(_supplementId.Value, _supplementSiteCode);
+                else
+                    ProductionOutputRepository.SetPackageState(_operationExecutionId, Convert.ToString(_info["SiteCode"]), "PRINTED");
+            }
             else
                 XtraMessageBox.Show(this,
                     "Chưa xác nhận in đủ phiếu và tem thùng. Trạng thái package vẫn chưa chuyển PRINTED; có thể mở lại và in tiếp.",

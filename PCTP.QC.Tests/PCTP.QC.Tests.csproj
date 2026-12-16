@@ -104,6 +104,8 @@
     <None Include="../PCTP/Modules/MesPlanning/ProductionOutputReceivingService.cs" Link="ProductionOutputReceivingService.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Infrastructure/Stock/MesStockBalanceRepository.cs" Link="MesStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql" Link="334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/335_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" Link="335_MES_ProductionOutputLotSupplementAndContinuedNumbering.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputSupplement.cs" Link="FormProductionOutputSupplement.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/MesPlanning/UI/FormProductionOutputWarehouseReceiving.cs" Link="FormProductionOutputWarehouseReceiving.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/NhapKho/FormNhapKhoTienTrinh.cs" Link="FormNhapKhoTienTrinh.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/KhoCore/Application/Contracts/Stock/IStockBalanceRepository.cs" Link="IStockBalanceRepository.source.cs" CopyToOutputDirectory="PreserveNewest" />
