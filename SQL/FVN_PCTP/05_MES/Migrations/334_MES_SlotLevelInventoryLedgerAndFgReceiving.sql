@@ -70,13 +70,14 @@ BEGIN
 END;
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
+/* Compile SlotId-dependent DDL only after the column exists in the table metadata. */
 IF NOT EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_FVN_InventoryBalance_Slot')
- ALTER TABLE MES.FVN_InventoryBalance ADD CONSTRAINT PK_FVN_InventoryBalance_Slot
- PRIMARY KEY CLUSTERED(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId);
+ EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_InventoryBalance ADD CONSTRAINT PK_FVN_InventoryBalance_Slot
+  PRIMARY KEY CLUSTERED(SiteCode,PartNo,MaterialLotId,LocationNo,StockState,SlotId);';
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'CK_FVN_InventoryBalance_SlotId')
- ALTER TABLE MES.FVN_InventoryBalance WITH CHECK ADD CONSTRAINT CK_FVN_InventoryBalance_SlotId CHECK(SlotId>=0);
+ EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_InventoryBalance WITH CHECK ADD CONSTRAINT CK_FVN_InventoryBalance_SlotId CHECK(SlotId>=0);';
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'FromSlotId') IS NULL
@@ -88,9 +89,9 @@ IF COL_LENGTH(N'MES.FVN_InventoryTransaction',N'ToSlotId') IS NULL
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'IX_FVN_InventoryBalance_SlotScan')
- CREATE NONCLUSTERED INDEX IX_FVN_InventoryBalance_SlotScan
+ EXEC sys.sp_executesql N'CREATE NONCLUSTERED INDEX IX_FVN_InventoryBalance_SlotScan
  ON MES.FVN_InventoryBalance(SiteCode,SlotId,PartNo,StockState,MaterialLotId)
- INCLUDE(LocationNo,OnHandQty,ReservedQty);
+ INCLUDE(LocationNo,OnHandQty,ReservedQty);';
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'MES.FVN_InventoryTransaction') AND name=N'IX_FVN_InventoryTransaction_SlotHistory')
