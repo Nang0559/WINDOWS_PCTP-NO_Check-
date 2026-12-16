@@ -74,6 +74,27 @@ namespace PCTP.AI
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        private void ClearConversation()
+        {
+            // Đang trả lời thì chưa xóa, tránh câu trả lời cũ chen vào hội thoại mới.
+            if (!_send.Enabled)
+            {
+                _status.Text = "Đợi AI trả lời xong rồi xóa.";
+                return;
+            }
+            if (_history.Count == 0) return;
+            if (MessageBox.Show(this, "Xóa toàn bộ cuộc trò chuyện này?", "PCTP AI",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            _history.Clear();
+            _conversation.Clear();
+            _report = null;
+            _flowKey = null;
+            _openData.Visible = false;
+            _openFlow.Visible = false;
+            _status.Text = "Đã xóa cuộc trò chuyện.";
+            _question.Focus();
+        }
+
         private void BuildLayout()
         {
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
@@ -85,6 +106,9 @@ namespace PCTP.AI
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.AutoEllipsis = true;
             header.Controls.Add(_status);
+            var clear = new Button { Text = "Xóa chat", Dock = DockStyle.Right, Width = 84 };
+            clear.Click += (s, e) => ClearConversation();
+            header.Controls.Add(clear);
             _openFlow.Text = "Mở sơ đồ chức năng";
             _openFlow.Dock = DockStyle.Right;
             _openFlow.Width = 150;
