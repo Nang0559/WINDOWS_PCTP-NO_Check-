@@ -116,14 +116,12 @@ namespace PCTP.AI
             _conversation.AppendText("Bạn: " + question + Environment.NewLine + Environment.NewLine);
             _history.Add(new AiChatMessage { role = "user", content = question });
             if (_history.Count > 12) _history.RemoveAt(0);
-            _status.Text = "Đang gửi yêu cầu đến AI...";
+            _status.Text = "Đang chờ AI tạo token đầu tiên...";
             _conversation.AppendText("PCTP AI: ");
-            var streamedAnswer = new StringBuilder();
             // Progress<T> captures the WinForms UI SynchronizationContext, so each
             // token is appended on the UI thread as soon as Ollama emits it.
             IProgress<string> progress = new Progress<string>(token =>
             {
-                streamedAnswer.Append(token);
                 _conversation.AppendText(token);
                 _conversation.SelectionStart = _conversation.TextLength;
                 _conversation.ScrollToCaret();
