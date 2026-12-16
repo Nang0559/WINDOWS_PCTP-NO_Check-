@@ -19,9 +19,13 @@ namespace PCTP.AI
         private readonly TextBox _question = new TextBox();
         private readonly Button _send = new Button();
         private readonly Label _status = new Label();
+        private readonly Button _openFlow = new Button();
+        private readonly Action<string> _showFlow;
+        private string _flowKey;
 
-        public FormAiAssistant()
+        public FormAiAssistant(Action<string> showFlow = null)
         {
+            _showFlow = showFlow;
             Text = "PCTP AI Assistant";
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(760, 560);
@@ -76,6 +80,13 @@ namespace PCTP.AI
             header.Controls.Add(_status);
             header.Controls.Add(settings);
             header.Controls.Add(knowledge);
+            header.Controls.Add(manageKnowledge);
+            _openFlow.Text = "Mở sơ đồ chức năng";
+            _openFlow.Dock = DockStyle.Right;
+            _openFlow.Width = 150;
+            _openFlow.Visible = false;
+            _openFlow.Click += (s, e) => _showFlow?.Invoke(_flowKey);
+            header.Controls.Add(_openFlow);
             layout.Controls.Add(header, 0, 0);
 
             _conversation.Dock = DockStyle.Fill;
@@ -122,13 +133,29 @@ namespace PCTP.AI
             _conversation.AppendText("Bạn: " + question + Environment.NewLine + Environment.NewLine);
             _history.Add(new AiChatMessage { role = "user", content = question });
             if (_history.Count > 12) _history.RemoveAt(0);
+            _openFlow.Visible = false;
+            _conversation.AppendText("PCTP AI:" + Environment.NewLine);
+            PctpAiGuides.Guide guide = null;
+            try { guide = PctpAiGuides.Find(question); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI guide: " + ex.Message); }
+            if (guide != null)
+            {
+                _history.Add(new AiChatMessage { role = "assistant", content = guide.Body });
+                if (_history.Count > 12) _history.RemoveAt(0);
+                _conversation.AppendText(guide.Body + Environment.NewLine + Environment.NewLine);
+                _flowKey = guide.FlowKey;
+                _openFlow.Visible = _showFlow != null && !string.IsNullOrEmpty(_flowKey);
+                _status.Text = "Trả lời từ tài liệu quy trình PCTP.";
+                _send.Enabled = true;
+                _question.Focus();
+                return;
+            }
             _status.Text = "Đang chờ AI tạo token đầu tiên...";
-            _conversation.AppendText("PCTP AI: ");
             // Progress<T> captures the WinForms UI SynchronizationContext, so each
             // token is appended on the UI thread as soon as Ollama emits it.
             IProgress<string> progress = new Progress<string>(token =>
             {
-                _conversation.AppendText(token);
+                _conversation.AppendText(token.Replace("\r", string.Empty).Replace("\n", Environment.NewLine));
                 _conversation.SelectionStart = _conversation.TextLength;
                 _conversation.ScrollToCaret();
                 _status.Text = "AI đang trả lời...";

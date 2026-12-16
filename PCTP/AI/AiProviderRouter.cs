@@ -96,6 +96,13 @@ namespace PCTP.AI
                 ["stream"] = isOllama && tokenProgress != null
             };
             if (!isOllama) payload["temperature"] = 0.2;
+            // num_ctx: mặc định của Ollama có thể nhỏ hơn prompt + tài liệu, phần dư bị cắt âm thầm.
+            else payload["options"] = new JObject
+            {
+                ["temperature"] = 0.1,
+                ["num_ctx"] = 8192,
+                ["num_predict"] = 700
+            };
 
             string endpoint = provider.Endpoint;
             if (isOllama && !endpoint.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase) &&

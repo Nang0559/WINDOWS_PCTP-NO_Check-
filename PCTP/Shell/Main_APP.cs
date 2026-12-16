@@ -97,10 +97,14 @@ namespace PCTP
                 Text = "PCTP AI Assistant",
                 Style = ElementStyle.Item
             };
+            // Không modal: người dùng vừa đọc hướng dẫn vừa thao tác trên phần mềm.
+            PCTP.AI.FormAiAssistant assistant = null;
             aiItem.Click += (sender, args) =>
             {
-                using (var assistant = new PCTP.AI.FormAiAssistant())
-                    assistant.ShowDialog(this);
+                if (assistant == null || assistant.IsDisposed)
+                    assistant = new PCTP.AI.FormAiAssistant(OpenModuleFlow);
+                if (!assistant.Visible) assistant.Show(this);
+                assistant.Activate();
             };
             mainAccordionGroup.Elements.Add(aiItem);
             SetFluentIcon(aiItem, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M8 10h8 M8 14h5");

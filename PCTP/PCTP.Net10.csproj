@@ -28,6 +28,8 @@
   <ItemGroup>
     <Compile Include="AI\AiCapabilityRegistry.cs" />
     <Compile Include="AI\PctpAiKnowledge.cs" />
+    <Compile Include="AI\PctpAiGuides.cs" />
+    <None Include="AI\Knowledge\*.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="AI\AiProviderOptions.cs" />
     <Compile Include="AI\AiChatMessage.cs" />
     <Compile Include="AI\AiProviderRouter.cs" />
