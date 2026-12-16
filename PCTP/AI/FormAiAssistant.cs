@@ -299,6 +299,29 @@ namespace PCTP.AI
             }
         }
 
+        private async Task AnswerWithTimelineAsync(string lot, string part)
+        {
+            _status.Text = "Đang truy vết LOT...";
+            try
+            {
+                var result = await Task.Run(() => PctpAiTimeline.FindAsync(lot, part));
+                _conversation.AppendText(result.Summary + Environment.NewLine + Environment.NewLine);
+                if (result.Nodes.Count > 0) new FormAiTimelineView("Timeline LOT " + lot, result.Nodes).Show(this);
+                _status.Text = "Trả lời từ dữ liệu truy xuất (chỉ đọc).";
+                AiAuditWriter.Record("DATA:TIMELINE", "SUCCESS");
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không truy vết được: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không truy vết được LOT.";
+                AiAuditWriter.Record("DATA:TIMELINE", "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+            }
+        }
+
         private static AiReport BuildReport(AiReportKind kind)
         {
             // Dịch vụ tự kiểm quyền WAREHOUSE.COMPONENT_RECEIPT/VIEW và phạm vi Site.
@@ -336,6 +359,12 @@ namespace PCTP.AI
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
             if (TryOpenScreen(question)) return;
+            // Đứng trước nhánh giao hàng: "truy xuất giao hàng LOT ..." là câu hỏi truy vết.
+            if (PctpAiTimeline.TryParse(question, out string lot, out string part))
+            {
+                await AnswerWithTimelineAsync(lot, part);
+                return;
+            }
             if (!question.StartsWith("/") && PctpAiDelivery.IsQuestion(question, _delivery != null))
             {
                 await AnswerWithDeliveryAsync(question);

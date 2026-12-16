@@ -7,7 +7,7 @@ namespace PCTP.AI
     {
         internal sealed class Query
         {
-            public string Title, Sql, Chart, Note;
+            public string Title, Sql, Chart, Note, Permission;
         }
 
         public static Query Find(string question)
@@ -22,6 +22,7 @@ namespace PCTP.AI
                 return new Query
                 {
                     Title = "Số PO linh kiện theo nhà cung cấp", Chart = chart,
+                    Permission = "WAREHOUSE.COMPONENT_RECEIPT",
                     Note = "Tính mọi PO đã phát hành (không gồm DRAFT, CANCELLED).",
                     Sql = @"SELECT SupplierNameSnapshot AS [Nhà cung cấp], COUNT(*) AS [Số PO]
 FROM MES.FVN_ComponentPurchaseOrder
@@ -33,6 +34,7 @@ GROUP BY SupplierNameSnapshot ORDER BY COUNT(*) DESC"
                 return new Query
                 {
                     Title = "Dòng kế hoạch FIRM chưa có sản lượng", Chart = chart,
+                    Permission = "MES.PRODUCTION_EXECUTION",
                     Note = "Đếm theo dòng kế hoạch. \"Lý do\" là tình trạng lệnh sản xuất, chưa phải nguyên nhân gốc (thiếu linh kiện, máy, người).",
                     Sql = @"SELECT x.TinhTrang AS [Tình trạng], COUNT(*) AS [Số dòng], SUM(x.PlannedQty) AS [SL kế hoạch]
 FROM (

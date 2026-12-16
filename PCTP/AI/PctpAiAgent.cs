@@ -1,4 +1,5 @@
 using Newtonsoft.Json.Linq;
+using PCTP.Security;
 using PCTP.Shared.Common;
 using System;
 using System.Collections.Generic;
@@ -52,11 +53,16 @@ namespace PCTP.AI
 
         public static async Task<AiReport> DataAsync(string question)
         {
+            // Câu viết sẵn: theo quyền của module. SQL tự do đọc được mọi bảng nên chỉ dành cho quản trị.
+            var known = PctpAiQueries.Find(question);
+            string permission = known?.Permission ?? "ADMIN.USER_MANAGEMENT";
+            if (UserSession.Current == null || !UserSession.Current.HasPermission(permission, "VIEW"))
+                throw new InvalidOperationException("Bạn không có quyền xem dữ liệu này (cần " + permission + "/VIEW).");
+
             FormAiDataSettings.Load(out string cs, out _);
             if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Chưa cấu hình SQL. Bấm nút Cấu hình SQL.");
             using var connection = new SqlConnection(cs);
             await connection.OpenAsync();
-            var known = PctpAiQueries.Find(question);
             JObject plan = null;
             string sql = "";
             if (known != null)
