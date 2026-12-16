@@ -144,6 +144,12 @@ namespace PCTP.QC.Tests
             Assert.Contains("b.SlotId=s.SlotId", sql);
             Assert.Contains("WHERE b.SlotId=0", sql);
             Assert.Contains("MES.usp_FVN_InventorySlot_AllocateUnassigned", sql);
+            Assert.Contains("BEGIN TRY", sql);
+            Assert.Contains("BEGIN CATCH", sql);
+            Assert.DoesNotContain("\nGO\n", sql);
+            Assert.DoesNotContain("Migration 334 đã được áp dụng; không chạy lại.", sql);
+            Assert.Contains("IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='334')", sql);
+            Assert.Contains("JOIN dbo.FVN_Slot destSlot", sql);
             Assert.Contains("ReferenceType='SLOT_ALLOCATE'", sql);
             Assert.Contains("sm.SlotId=b.SlotId", sql);
             Assert.Contains("b.SlotId=@FromSlotId", sql);
