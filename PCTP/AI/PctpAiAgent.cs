@@ -165,6 +165,8 @@ namespace PCTP.AI
             }
             }
 
+            // Kết quả dạng (nhãn, nhóm, số) thì tách mỗi nhóm một series.
+            table = PctpAiStatisticsParser.Pivot(table);
             Type[] numeric = { typeof(int), typeof(long), typeof(short), typeof(decimal), typeof(double), typeof(float) };
             string chart = (string)plan["chart"] ?? "bar";
             return new AiReport

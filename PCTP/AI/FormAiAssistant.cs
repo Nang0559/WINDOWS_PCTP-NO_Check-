@@ -299,6 +299,38 @@ namespace PCTP.AI
             }
         }
 
+        private async Task AnswerWithStatisticsAsync(string question, List<AiStatKind> kinds)
+        {
+            _status.Text = "Đang thống kê...";
+            try
+            {
+                var period = PctpAiStatisticsParser.Period(question, PctpAiGuides.Normalize(question), DateTime.Today);
+                var reports = await Task.Run(() => PctpAiStatistics.Build(kinds, period.From, period.To));
+                _conversation.AppendText(string.Join(Environment.NewLine + Environment.NewLine, reports.Select(r => r.Text)) +
+                    Environment.NewLine + Environment.NewLine);
+                _delivery = null;
+                if (reports.Count == 1)
+                {
+                    _report = reports[0];
+                    _openData.Visible = true;
+                    ShowReport();
+                }
+                else new FormAiDashboard(reports).Show(this);
+                _status.Text = "Trả lời từ dữ liệu PCTP (chỉ đọc).";
+                AiAuditWriter.Record("DATA:STATISTICS", "SUCCESS");
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không thống kê được: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không đọc được dữ liệu thống kê.";
+                AiAuditWriter.Record("DATA:STATISTICS", "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+            }
+        }
+
         private async Task AnswerWithTimelineAsync(string lot, string part)
         {
             _status.Text = "Đang truy vết LOT...";
@@ -364,6 +396,15 @@ namespace PCTP.AI
             {
                 await AnswerWithTimelineAsync(lot, part);
                 return;
+            }
+            if (!question.StartsWith("/"))
+            {
+                var kinds = PctpAiStatisticsParser.Detect(PctpAiGuides.Normalize(question));
+                if (kinds.Count > 0)
+                {
+                    await AnswerWithStatisticsAsync(question, kinds);
+                    return;
+                }
             }
             if (!question.StartsWith("/") && PctpAiDelivery.IsQuestion(question, _delivery != null))
             {

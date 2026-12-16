@@ -16,6 +16,9 @@ namespace PCTP.AI
         public string ArgumentColumn;
         public string[] ChartColumns;
         public string ChartType;
+        public string[] PercentColumns;
+        public int MaxChartRows;
+        public System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> Kpis;
     }
 
     /// <summary>

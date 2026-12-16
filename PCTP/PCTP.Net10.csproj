@@ -37,6 +37,8 @@
     <Compile Include="AI\PctpAiDelivery.cs" />
     <Compile Include="AI\PctpAiQueries.cs" />
     <Compile Include="AI\PctpAiTimeline.cs" />
+    <Compile Include="AI\PctpAiStatisticsParser.cs" />
+    <Compile Include="AI\PctpAiStatistics.cs" />
     <Compile Include="AI\FormAiDataSettings.cs" />
     <Compile Include="AI\FormAiDataView.cs" />
     <None Include="AI\Knowledge\*.md" CopyToOutputDirectory="PreserveNewest" />
