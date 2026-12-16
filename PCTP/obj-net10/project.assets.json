@@ -1636,22 +1636,6 @@
           }
         }
       },
-      "System.Configuration.ConfigurationManager/10.0.0": {
-        "type": "package",
-        "compile": {
-          "lib/net10.0/_._": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net10.0/_._": {
-            "related": ".xml"
-          }
-        },
-        "build": {
-          "buildTransitive/net8.0/_._": {}
-        }
-      },
       "System.Data.OleDb/8.0.1": {
         "type": "package",
         "compile": {
@@ -3745,35 +3729,6 @@
         "version.txt"
       ]
     },
-    "System.Configuration.ConfigurationManager/10.0.0": {
-      "sha512": "0B+BzJ6pPMrRzJrVsttKf9MfDj6Syw9xoY+agcS9VssYQali1446+jTf5v1K94AMFUBxLXqDZlaTjO5edaI3jA==",
-      "type": "package",
-      "path": "system.configuration.configurationmanager/10.0.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "Icon.png",
-        "PACKAGE.md",
-        "THIRD-PARTY-NOTICES.TXT",
-        "buildTransitive/net461/System.Configuration.ConfigurationManager.targets",
-        "buildTransitive/net462/_._",
-        "buildTransitive/net8.0/_._",
-        "buildTransitive/netcoreapp2.0/System.Configuration.ConfigurationManager.targets",
-        "lib/net10.0/System.Configuration.ConfigurationManager.dll",
-        "lib/net10.0/System.Configuration.ConfigurationManager.xml",
-        "lib/net462/System.Configuration.ConfigurationManager.dll",
-        "lib/net462/System.Configuration.ConfigurationManager.xml",
-        "lib/net8.0/System.Configuration.ConfigurationManager.dll",
-        "lib/net8.0/System.Configuration.ConfigurationManager.xml",
-        "lib/net9.0/System.Configuration.ConfigurationManager.dll",
-        "lib/net9.0/System.Configuration.ConfigurationManager.xml",
-        "lib/netstandard2.0/System.Configuration.ConfigurationManager.dll",
-        "lib/netstandard2.0/System.Configuration.ConfigurationManager.xml",
-        "system.configuration.configurationmanager.10.0.0.nupkg.sha512",
-        "system.configuration.configurationmanager.nuspec",
-        "useSharedDesignerContext.txt"
-      ]
-    },
     "System.Data.OleDb/8.0.1": {
       "sha512": "RO+/y2ggU5956uQDRXdjA1e2l5yJ4rTWNX76eZ+3sgtYGqGapCe2kQCyiUci+/y6Fyb21Irp4RQEdfrIiuYrxQ==",
       "type": "package",
@@ -4156,7 +4111,6 @@
       "Newtonsoft.Json >= 13.0.4",
       "Oracle.ManagedDataAccess.Core >= 23.26.301",
       "QRCoder >= 1.8.0",
-      "System.Configuration.ConfigurationManager >= 10.0.0",
       "System.Data.SqlClient >= 4.9.1",
       "System.Linq.Dynamic.Core >= 1.7.4"
     ]
@@ -4285,10 +4239,6 @@
           "QRCoder": {
             "target": "Package",
             "version": "[1.8.0, )"
-          },
-          "System.Configuration.ConfigurationManager": {
-            "target": "Package",
-            "version": "[10.0.0, )"
           },
           "System.Data.SqlClient": {
             "target": "Package",
@@ -4611,17 +4561,5 @@
         }
       }
     }
-  },
-  "logs": [
-    {
-      "code": "NU1510",
-      "level": "Warning",
-      "warningLevel": 1,
-      "message": "PackageReference System.Configuration.ConfigurationManager will not be pruned. This package is automatically available and does not need to be referenced explicitly. Remove the PackageReference item.",
-      "libraryId": "System.Configuration.ConfigurationManager",
-      "targetGraphs": [
-        "net10.0-windows7.0"
-      ]
-    }
-  ]
+  }
 }
