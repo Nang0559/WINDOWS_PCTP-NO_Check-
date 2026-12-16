@@ -220,8 +220,9 @@ BEGIN
         THROW 59632,N''Không thể duyệt BOM không có dòng.'',1;
     BEGIN TRY
       BEGIN TRANSACTION;
-      DECLARE @LockResult int;
-      EXEC @LockResult=sys.sp_getapplock @Resource=CONCAT(N''ManualBomApprove|'',@Site,N''|'',@Parent,N''|'',@Alt),
+      DECLARE @LockResult int,@LockResource nvarchar(255);
+      SET @LockResource=CONCAT(N''ManualBomApprove|'',@Site,N''|'',@Parent,N''|'',@Alt);
+      EXEC @LockResult=sys.sp_getapplock @Resource=@LockResource,
            @LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
       IF @LockResult<0 THROW 59634,N''Không thể khóa phạm vi duyệt BOM; hãy thử lại.'',1;
     IF EXISTS
