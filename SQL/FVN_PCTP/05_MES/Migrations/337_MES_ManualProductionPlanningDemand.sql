@@ -48,8 +48,10 @@ BEGIN
     (
         SELECT 1 FROM inserted i
         WHERE i.ProductPartSource=''IFS''
-          AND NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart p
-                         WHERE p.SiteCode=i.SiteCode AND p.PartNo=i.ProductPartNo AND p.UnitMeas=i.UomCode)
+          AND (NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart p
+                          WHERE p.SiteCode=i.SiteCode AND p.PartNo=i.ProductPartNo AND p.UnitMeas=i.UomCode)
+               OR NOT EXISTS(SELECT 1 FROM MES.FVN_IfsInventoryPart p
+                             WHERE p.SiteCode=i.SiteCode AND p.PartNo=i.ProductPartNo))
     )
         THROW 59716,N''Plan IFS phải tham chiếu Part/UOM đang tồn tại trong IFS Inventory Part.'',1;
     IF EXISTS
@@ -174,9 +176,11 @@ DECLARE @PartSaveGuard nvarchar(max)=N'
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo
                 AND UPPER(LTRIM(RTRIM(old.UnitMeas)))<>UPPER(LTRIM(RTRIM(@UnitMeas)))
-                AND EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
-                           JOIN MES.FVN_ManualBomRevision r ON r.ManualBomRevisionId=c.ManualBomRevisionId
-                           WHERE c.SiteCode=@SiteCode AND c.ComponentPartNo=@PartNo AND r.BomStatus=''APPROVED''))
+                AND (EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
+                            JOIN MES.FVN_ManualBomRevision r ON r.ManualBomRevisionId=c.ManualBomRevisionId
+                            WHERE c.SiteCode=@SiteCode AND c.ComponentPartNo=@PartNo AND r.BomStatus=''APPROVED'')
+                     OR EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
+                               WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=@PartNo AND r.BomStatus=''APPROVED'')))
         THROW 59712,N''Không thể đổi UOM của Part đang được dùng trong BOM APPROVED.'',1;
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode=''MAKE''
@@ -203,6 +207,31 @@ SET @PreviewDef=REPLACE(@PreviewDef,N'CREATE PROCEDURE MES.usp_FVN_ManualBom_Exp
 IF CHARINDEX(N'SupplyMode=''MAKE''',@PreviewDef)=0
     THROW 59715,N'Không thể tăng cường điều kiện Part gốc của preview.',1;
 EXEC(@PreviewDef);
+
+/* Approve only a BOM graph that can be completely exploded at its effective start date.
+   This catches cycles, missing nested MAKE BOMs and depth overflow before the revision is approved. */
+DECLARE @ApproveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ManualBom_Approve'));
+IF @ApproveDef IS NULL THROW 59718,N'Không đọc được thủ tục duyệt Manual BOM.',1;
+DECLARE @ValidationCode nvarchar(max)=N'
+    DECLARE @ManualBomValidation TABLE
+    (
+        BomLevel int, ParentPartNo nvarchar(100), ComponentPartNo nvarchar(100),
+        Description nvarchar(500), PartKind varchar(16), SupplyMode varchar(8), TrackingMode varchar(12),
+        QtyPerParent decimal(19,6), RequiredQty decimal(19,6), UomCode nvarchar(40),
+        OperationNo nvarchar(40) NULL, ManualBomRevisionId bigint, PathText nvarchar(2000)
+    );
+    INSERT INTO @ManualBomValidation
+    EXEC MES.usp_FVN_ManualBom_ExplodePreview
+        @SiteCode=@Site,@ParentPartNo=@Parent,@AsOf=@From,@PlannedQty=1,@MaxDepth=10,@AlternateNo=@Alt;
+';
+DECLARE @CommitPos int=CHARINDEX(N'COMMIT;',@ApproveDef);
+IF @CommitPos=0 THROW 59719,N'Không tìm thấy COMMIT trong thủ tục duyệt Manual BOM.',1;
+SET @ApproveDef=STUFF(@ApproveDef,@CommitPos,0,@ValidationCode);
+SET @ApproveDef=REPLACE(@ApproveDef,N'CREATE PROCEDURE MES.usp_FVN_ManualBom_Approve',
+                                    N'ALTER PROCEDURE MES.usp_FVN_ManualBom_Approve');
+IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ManualBom_Approve',@ApproveDef)=0
+    THROW 59720,N'Không thể tăng cường kiểm tra BOM khi duyệt.',1;
+EXEC(@ApproveDef);
 
 /* Generate immutable, multi-level MANUAL demand and a common plan-demand anchor.
    The common header intentionally stays OPEN: production-order release remains blocked until
