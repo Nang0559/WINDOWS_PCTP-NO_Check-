@@ -282,7 +282,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             }
             else
             {
-                SetStatus("Sẵn sàng — quét QR HU đã in và gửi nhà cung cấp trên từng thùng. Nhận đủ giữ nguyên QR HU; nhận một phần sẽ tạo HU nội bộ cho lượng nhận và giữ phần còn lại trên QR nguồn. F2: ô quét · F5: làm mới.", Kind.Info);
+                SetStatus("Sẵn sàng — quét QR HU đã in và gửi nhà cung cấp trên từng thùng. Nhận đủ giữ nguyên QR HU; nhận một phần sẽ hủy tem này, cấp tem mới cho cả phần nhận và phần còn thiếu. F2: ô quét · F5: làm mới.", Kind.Info);
             }
         }
 
@@ -821,7 +821,13 @@ namespace PCTP.Modules.KhoLinhKien.UI
                         + " chưa có yêu cầu tem gốc; cần đối soát và in lại HU này.";
                 }
 
-                if (labelCompleted)
+                // Nhận một phần: tem vừa quét đã hủy (migration 338), không thể quét lại nên luôn đóng batch.
+                bool partialReceipt = !string.IsNullOrWhiteSpace(result.ReceivedHandlingUnitQr)
+                    && !string.Equals(result.ReceivedHandlingUnitQr, payload, StringComparison.OrdinalIgnoreCase);
+                if (partialReceipt && !labelCompleted)
+                    labelMessage = " Tem phần đã nhận " + result.ReceivedHandlingUnitQr + " chưa in xong; dùng nút in lại tem vừa nhận.";
+
+                if (labelCompleted || partialReceipt)
                 {
                     _pendingPayload = null;
                     _pendingKey = null;
@@ -840,6 +846,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                     boxesProcessed, boxesProcessed, receivedThisAttempt, lastReceiptId, lastTransactionId, labelMessage),
                     labelCompleted && !labelMissing ? Kind.Success : Kind.Warning);
                 _txtQr.EditValue = null;
+                if (partialReceipt) PrintOutstandingTag(result.ComponentLotId);
             }
             catch (Exception ex)
             {
@@ -861,6 +868,22 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 _busy = false;
                 _txtQr.Focus();
                 _txtQr.SelectAll();
+            }
+        }
+
+        private void PrintOutstandingTag(long componentLotId)
+        {
+            const string reminder = "Tem cũ đã hủy. Phần còn thiếu có tem MỚI: in và gửi nhà cung cấp để dán khi giao bù.";
+            try
+            {
+                XtraMessageBox.Show(this, reminder, "Tem cho phần còn thiếu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string message = ComponentPoLabelFlow.PrintSupplierSet(this, _purchaseOrderId, _purchaseOrderNo, componentLotId);
+                if (!string.IsNullOrWhiteSpace(message)) SetStatus(message, Kind.Info);
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message + "\r\nIn lại từ hồ sơ PO, tab 4.", "Chưa in được tem phần còn thiếu",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
