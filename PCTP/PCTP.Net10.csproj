@@ -1632,7 +1632,7 @@
     <PackageReference Include="EPPlus" Version="8.7.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4255-prerelease" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.301" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.5" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.0" />
     <PackageReference Include="System.Data.SqlClient" Version="4.9.1" />
