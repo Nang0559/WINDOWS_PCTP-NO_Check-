@@ -24,9 +24,12 @@ namespace PCTP.Shared.MesControls
             Dock = DockStyle.Top;
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Title { get { return _title; } set { _title = value ?? string.Empty; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Subtitle { get { return _subtitle; } set { _subtitle = value ?? string.Empty; Invalidate(); } }
         /// <summary>Ví dụ "RUNTIME ACTIVE | Line 01 | 28/11/2026 11:58". Rỗng = ẩn nhãn.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string RuntimeText { get { return _runtime; } set { _runtime = value ?? string.Empty; Invalidate(); } }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -108,9 +111,13 @@ namespace PCTP.Shared.MesControls
             _clock.Start();
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Message { get { return _message; } set { _message = value ?? string.Empty; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IsWarning { get { return _warning; } set { _warning = value; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string UserName { get { return _user; } set { _user = value ?? string.Empty; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IsConnected { get { return _connected; } set { _connected = value; Invalidate(); } }
 
         protected override void Dispose(bool disposing)
