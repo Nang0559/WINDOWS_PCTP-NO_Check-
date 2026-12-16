@@ -67,6 +67,12 @@ namespace PCTP.AI
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
+            var manageKnowledge = new Button { Text = "Quản trị kiến thức", Dock = DockStyle.Right, Width = 132 };
+            manageKnowledge.Click += (s, e) =>
+            {
+                using (var manager = new FormAiKnowledgeAdmin())
+                    manager.ShowDialog(this);
+            };
             header.Controls.Add(_status);
             header.Controls.Add(settings);
             header.Controls.Add(knowledge);
