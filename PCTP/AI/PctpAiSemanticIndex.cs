@@ -37,19 +37,12 @@ namespace PCTP.AI
         public static async Task<IReadOnlyList<SearchHit>> SearchAsync(
             string question, string endpoint, string embeddingModel, int maxHits, CancellationToken cancellationToken)
         {
-            var chunks = LoadChunks();
+            var chunks = LoadChunks(embeddingModel);
             if (chunks.Count == 0 || string.IsNullOrWhiteSpace(question)) return new List<SearchHit>();
 
             JObject cache = LoadCache();
-            string queryKey = Hash(embeddingModel + "\n" + question);
-            float[] queryVector;
-            if (cache[queryKey] is JArray cachedQuery)
-                queryVector = cachedQuery.ToObject<float[]>();
-            else
-            {
-                queryVector = (await EmbedAsync(endpoint, embeddingModel, new[] { question }, cancellationToken).ConfigureAwait(false))[0];
-                cache[queryKey] = ToJson(queryVector);
-            }
+            float[] queryVector = (await EmbedAsync(endpoint, embeddingModel, new[] { question }, cancellationToken)
+                .ConfigureAwait(false))[0];
 
             var missing = chunks.Where(x => !(cache[x.Key] is JArray)).ToList();
             for (int offset = 0; offset < missing.Count; offset += 24)
@@ -73,7 +66,7 @@ namespace PCTP.AI
             .ToArray();
         }
 
-        private static List<Chunk> LoadChunks()
+        private static List<Chunk> LoadChunks(string embeddingModel)
         {
             var result = new List<Chunk>();
             string[] roots =
@@ -98,7 +91,7 @@ namespace PCTP.AI
                         {
                             string normalized = source + "\n" + part.Trim();
                             if (normalized.Length < 40) continue;
-                            result.Add(new Chunk { Source = source, Text = normalized, Key = Hash(normalized) });
+                            result.Add(new Chunk { Source = source, Text = normalized, Key = Hash(embeddingModel + "\n" + normalized) });
                             if (result.Count >= 240) return result;
                         }
                     }
