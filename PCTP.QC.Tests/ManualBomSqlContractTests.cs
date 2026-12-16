@@ -48,9 +48,9 @@ namespace PCTP.QC.Tests
         public void MigrationIsGuardedByDatabaseAndPreviousLedgerVersion()
         {
             string sql = Migration;
-            Assert.Contains("DB_NAME()<>N''FVN_PCTP''", sql);
-            Assert.Contains("MigrationVersion=''335''", sql);
-            Assert.Contains("MigrationVersion=''336''", sql);
+            Assert.Contains("DB_NAME()<>N'FVN_PCTP'", sql);
+            Assert.Contains("MigrationVersion='335'", sql);
+            Assert.Contains("MigrationVersion='336'", sql);
         }
     }
 }

@@ -117,8 +117,10 @@ BEGIN
            @ActorCode=NULLIF(LTRIM(RTRIM(@ActorCode)),N'''');
     IF @SiteCode IS NULL OR @PartNo IS NULL OR @Description IS NULL OR @UnitMeas IS NULL OR @ActorCode IS NULL
         THROW 59610,N''Site, Part, Description, UOM và Actor là bắt buộc.'',1;
-    IF @PartKind NOT IN(''FG'',''SFG'',''RAW'',''OTHER'') OR @SupplyMode NOT IN(''MAKE'',''BUY'')
-       OR @TrackingMode NOT IN(''TRACKED'',''NO_TRACK'')
+    IF NOT EXISTS(SELECT 1 FROM dbo.FVN_PCTPSite WHERE SiteCode=@SiteCode AND IsActive=1)
+        THROW 59612,N''Site chưa được đăng ký hoặc đang ngừng hoạt động trong PCTP.'',1;
+    IF @PartKind IS NULL OR @PartKind NOT IN(''FG'',''SFG'',''RAW'',''OTHER'') OR @SupplyMode IS NULL OR @SupplyMode NOT IN(''MAKE'',''BUY'')
+       OR @TrackingMode IS NULL OR @TrackingMode NOT IN(''TRACKED'',''NO_TRACK'')
         THROW 59611,N''PartKind, SupplyMode hoặc TrackingMode không hợp lệ.'',1;
     BEGIN TRANSACTION;
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart WITH(UPDLOCK,HOLDLOCK) WHERE SiteCode=@SiteCode AND PartNo=@PartNo)
@@ -216,6 +218,12 @@ BEGIN
     IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL THROW 59631,N''ActorCode là bắt buộc.'',1;
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent WHERE ManualBomRevisionId=@ManualBomRevisionId)
         THROW 59632,N''Không thể duyệt BOM không có dòng.'',1;
+    BEGIN TRY
+      BEGIN TRANSACTION;
+      DECLARE @LockResult int;
+      EXEC @LockResult=sys.sp_getapplock @Resource=CONCAT(N''ManualBomApprove|'',@Site,N''|'',@Parent,N''|'',@Alt),
+           @LockMode=''Exclusive'',@LockOwner=''Transaction'',@LockTimeout=15000;
+      IF @LockResult<0 THROW 59634,N''Không thể khóa phạm vi duyệt BOM; hãy thử lại.'',1;
     IF EXISTS
     (
       SELECT 1 FROM MES.FVN_ManualBomRevision r
@@ -228,8 +236,14 @@ BEGIN
     UPDATE MES.FVN_ManualBomRevision
        SET BomStatus=''APPROVED'',ApprovedAtUtc=SYSUTCDATETIME(),ApprovedBy=@ActorCode
      WHERE ManualBomRevisionId=@ManualBomRevisionId AND BomStatus=''DRAFT'';
-    SELECT ManualBomRevisionId,BomStatus,ApprovedAtUtc,ApprovedBy
-    FROM MES.FVN_ManualBomRevision WHERE ManualBomRevisionId=@ManualBomRevisionId;
+      COMMIT;
+      SELECT ManualBomRevisionId,BomStatus,ApprovedAtUtc,ApprovedBy
+      FROM MES.FVN_ManualBomRevision WHERE ManualBomRevisionId=@ManualBomRevisionId;
+    END TRY
+    BEGIN CATCH
+      IF XACT_STATE()<>0 ROLLBACK;
+      THROW;
+    END CATCH;
 END');
 
 /* 5. Recursive explosion preview. MAKE subassemblies with their own approved BOM are expanded;
