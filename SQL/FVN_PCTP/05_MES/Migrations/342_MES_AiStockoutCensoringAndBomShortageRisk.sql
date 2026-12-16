@@ -157,8 +157,11 @@ BEGIN
         SELECT SiteCode,PartNo,IssueDays,D,
           ROW_NUMBER() OVER(PARTITION BY SiteCode,PartNo ORDER BY D) AS rn,
           AVG(Qty) OVER(PARTITION BY SiteCode,PartNo ORDER BY D ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS Avg7,
+          COUNT(Qty) OVER(PARTITION BY SiteCode,PartNo ORDER BY D ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS N7,
           AVG(Qty) OVER(PARTITION BY SiteCode,PartNo ORDER BY D ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS Avg28,
-          AVG(Qty) OVER(PARTITION BY SiteCode,PartNo,DATEDIFF(DAY,0,D)%7 ORDER BY D ROWS BETWEEN 4 PRECEDING AND 1 PRECEDING) AS Dow4
+          COUNT(Qty) OVER(PARTITION BY SiteCode,PartNo ORDER BY D ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS N28,
+          AVG(Qty) OVER(PARTITION BY SiteCode,PartNo,DATEDIFF(DAY,0,D)%7 ORDER BY D ROWS BETWEEN 4 PRECEDING AND 1 PRECEDING) AS Dow4,
+          COUNT(Qty) OVER(PARTITION BY SiteCode,PartNo,DATEDIFF(DAY,0,D)%7 ORDER BY D ROWS BETWEEN 4 PRECEDING AND 1 PRECEDING) AS NDow4
         FROM #Daily
     )
     INSERT MES.FVN_AiForecast(SiteCode,PartNo,ForecastDate,Method,PredictedQty,IsBackfill,IsCensored)
@@ -166,7 +169,11 @@ BEGIN
            CASE WHEN w.D<@Today THEN 1 ELSE 0 END, d.IsCensored
     FROM W
     JOIN #Daily d ON d.SiteCode=w.SiteCode AND d.PartNo=w.PartNo AND d.D=w.D
-    CROSS APPLY(VALUES('AVG7',w.Avg7),('AVG28',w.Avg28),('DOW4',w.Dow4))m(Method,Qty)
+    CROSS APPLY(VALUES
+      ('AVG7',CASE WHEN w.N7>=4 THEN w.Avg7 END),
+      ('AVG28',CASE WHEN w.N28>=14 THEN w.Avg28 END),
+      ('DOW4',CASE WHEN w.NDow4>=2 THEN w.Dow4 END)
+    )m(Method,Qty)
     WHERE w.IssueDays>=10 AND w.rn>28 AND w.D>=DATEADD(DAY,-59,@Today)
       AND m.Qty IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM MES.FVN_AiForecast f
@@ -247,8 +254,8 @@ SELECT COALESCE(p.SiteCode,a.SiteCode) AS SiteCode,
        ISNULL(a.DailyRate,0)*7+ISNULL(p.PlannedBomDemand7d,0) AS CombinedPlanningSignal7d,
        ISNULL(s.PartAvailableQty,0)-ISNULL(p.PlannedBomDemand7d,0) AS StockAfterUnissuedFirmBom,
        ISNULL(p.PlanLineCount,0) AS PlanLineCount,
-       CASE WHEN a.PartNo IS NULL THEN 'NEED_CONSUMPTION_HISTORY'
-            WHEN ISNULL(s.PartAvailableQty,0)<ISNULL(p.PlannedBomDemand7d,0) THEN 'FIRM_BOM_SHORTAGE'
+       CASE WHEN ISNULL(s.PartAvailableQty,0)<ISNULL(p.PlannedBomDemand7d,0) THEN 'FIRM_BOM_SHORTAGE'
+            WHEN a.PartNo IS NULL THEN 'NEED_CONSUMPTION_HISTORY'
             WHEN ISNULL(s.PartAvailableQty,0)<ISNULL(a.DailyRate,0)*7+ISNULL(p.PlannedBomDemand7d,0) THEN 'WATCH_BASELINE_PLUS_PLAN'
             ELSE 'NO_CURRENT_SHORTAGE_SIGNAL' END AS RiskStatus,
        a.Method,a.ErrorPct,a.LiveErrorPct,a.LiveDays
