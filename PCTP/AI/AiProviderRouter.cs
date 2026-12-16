@@ -58,18 +58,27 @@ namespace PCTP.AI
                 "Trả lời bằng tiếng Việt rõ ràng, nêu giả định và dữ liệu còn thiếu. Chỉ phân tích và đề xuất (advisory). " +
                 "Không khẳng định đã thực hiện thao tác. Không hướng dẫn bỏ qua quy trình phê duyệt. " +
                 "Không tự suy diễn số liệu PCTP khi chưa được cung cấp dữ liệu. Trong phiên bản này bạn chưa được cấp công cụ truy vấn dữ liệu trực tiếp.";
+            var messages = new JArray
+            {
+                new JObject { ["role"] = "system", ["content"] = system },
+                new JObject { ["role"] = "user", ["content"] = question }
+            };
+
+            // Ollama's native local API uses /api/chat and returns message.content.
+            // Cloud providers continue using the OpenAI Chat Completions contract.
+            bool isOllama = string.Equals(provider.Name, "Ollama", StringComparison.OrdinalIgnoreCase);
             var payload = new JObject
             {
                 ["model"] = provider.Model,
-                ["temperature"] = 0.2,
-                ["messages"] = new JArray
-                {
-                    new JObject { ["role"] = "system", ["content"] = system },
-                    new JObject { ["role"] = "user", ["content"] = question }
-                }
+                ["messages"] = messages,
+                ["stream"] = false
             };
+            if (!isOllama) payload["temperature"] = 0.2;
 
             string endpoint = provider.Endpoint;
+            if (isOllama && !endpoint.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase) &&
+                !endpoint.EndsWith("/v1/chat/completions", StringComparison.OrdinalIgnoreCase))
+                endpoint += "/api/chat";
             if (!string.IsNullOrWhiteSpace(provider.ApiVersion))
             {
                 string separator = endpoint.Contains("?") ? "&" : "?";
@@ -90,9 +99,11 @@ namespace PCTP.AI
                     if (!response.IsSuccessStatusCode)
                         throw new InvalidOperationException("HTTP " + (int)response.StatusCode + ": " + Limit(body, 700));
                     JObject result = JObject.Parse(body);
-                    string answer = (string)result["choices"]?[0]?["message"]?["content"];
+                    string answer = isOllama && endpoint.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase)
+                        ? (string)result["message"]?["content"]
+                        : (string)result["choices"]?[0]?["message"]?["content"];
                     if (string.IsNullOrWhiteSpace(answer))
-                        throw new InvalidOperationException("Phản hồi không có choices[0].message.content.");
+                        throw new InvalidOperationException("Phản hồi AI không có nội dung hợp lệ.");
                     return answer.Trim();
                 }
             }
