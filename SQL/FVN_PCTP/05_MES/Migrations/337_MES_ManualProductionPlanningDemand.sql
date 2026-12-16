@@ -31,6 +31,9 @@ IF EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart_Tra
     ALTER TABLE MES.FVN_ManualPart DROP CONSTRAINT CK_FVN_ManualPart_Tracking;
 ALTER TABLE MES.FVN_ManualPart WITH CHECK ADD CONSTRAINT CK_FVN_ManualPart_Tracking
     CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL'));
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart_TrackingSupply')
+    ALTER TABLE MES.FVN_ManualPart WITH CHECK ADD CONSTRAINT CK_FVN_ManualPart_TrackingSupply
+        CHECK((TrackingMode<>'VIRTUAL' OR SupplyMode='MAKE') AND (TrackingMode<>'NO_TRACK' OR SupplyMode='BUY'));
 
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ProductionPlanLine_ProductPartSource')
     ALTER TABLE MES.FVN_ProductionPlanLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionPlanLine_ProductPartSource
