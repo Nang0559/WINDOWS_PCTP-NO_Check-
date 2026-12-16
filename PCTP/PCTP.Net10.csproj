@@ -26,6 +26,7 @@
   <!-- Source and designer/resource items are copied from the legacy project manifest.
        Keep this list explicit: the old project intentionally excludes some files. -->
   <ItemGroup>
+    <Compile Include="AI\AiCapabilityRegistry.cs" />
     <Compile Include="AI\PctpAiKnowledge.cs" />
     <Compile Include="AI\AiProviderOptions.cs" />
     <Compile Include="AI\AiChatMessage.cs" />
