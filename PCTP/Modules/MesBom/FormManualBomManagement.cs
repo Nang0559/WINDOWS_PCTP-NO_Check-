@@ -112,7 +112,7 @@ namespace PCTP.Modules.MesBom
             AddEditorRow(editor, 2, "Đơn vị", _uom);
             FillChoices(_partKind, "FG", "SFG", "RAW", "OTHER");
             FillChoices(_supply, "MAKE", "BUY");
-            FillChoices(_tracking, "TRACKED", "NO_TRACK");
+            FillChoices(_tracking, "TRACKED", "NO_TRACK", "VIRTUAL");
             AddEditorRow(editor, 3, "Loại Part", _partKind);
             AddEditorRow(editor, 4, "Cung ứng", _supply);
             AddEditorRow(editor, 5, "Tracking", _tracking);

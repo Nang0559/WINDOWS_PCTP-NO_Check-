@@ -87,6 +87,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("usp_FVN_ProductionOrder_CreateFromPlan", sql);
             Assert.Contains("tr_FVN_ProductionOrder_BlockManualPart", sql);
             Assert.Contains("59722", sql);
+            Assert.Contains("VIRTUAL", sql);
+            Assert.Contains("TrackingMode=''VIRTUAL''", sql);
+            Assert.Contains("WHERE BomLevel=@Level AND TrackingMode=''VIRTUAL''", sql);
             Assert.Contains("ProductPartSource", sql);
             Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);

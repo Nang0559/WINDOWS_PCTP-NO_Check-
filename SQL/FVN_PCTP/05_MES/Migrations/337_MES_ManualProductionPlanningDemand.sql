@@ -180,6 +180,7 @@ DECLARE @PartSaveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_Man
 IF @PartSaveDef IS NULL THROW 59708,N'Không đọc được ManualPart_Save.',1;
 SET @PartSaveDef=REPLACE(@PartSaveDef,N'@TrackingMode NOT IN(''TRACKED'',''NO_TRACK'')',
                                         N'@TrackingMode NOT IN(''TRACKED'',''NO_TRACK'',''VIRTUAL'')');
+IF CHARINDEX(N'VIRTUAL',@PartSaveDef)=0 THROW 59726,N'Không thể mở rộng TrackingMode VIRTUAL trong ManualPart_Save.',1;
 DECLARE @PartSaveGuard nvarchar(max)=N'
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo
