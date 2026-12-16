@@ -41,6 +41,9 @@ namespace PCTP.QC.Tests
             Assert.Contains("SupplyMode=''MAKE''", sql);
             Assert.Contains("59644", sql);
             Assert.Contains("59646", sql);
+            Assert.Contains("59647", sql);
+            Assert.Contains("AlternateNo=@AlternateNo", sql);
+            Assert.Contains("n.NodeNo=@NodeNo", sql);
             Assert.Contains("PathText", sql);
         }
 

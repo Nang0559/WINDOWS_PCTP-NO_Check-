@@ -43,6 +43,7 @@ namespace PCTP.Modules.MesBom
         private readonly GridView _linesView = new GridView();
         private readonly SpinEdit _plannedQty = new SpinEdit();
         private readonly DateEdit _asOf = new DateEdit();
+        private readonly TextEdit _previewAlternate = new TextEdit();
         private readonly MemoEdit _preview = new MemoEdit();
         private long? _selectedRevisionId;
         private bool _loading;
@@ -192,6 +193,8 @@ namespace PCTP.Modules.MesBom
             AddLabeled(bar, "SL kế hoạch", _plannedQty, 100);
             _asOf.EditValue = DateTime.Today;
             AddLabeled(bar, "Ngày", _asOf, 110);
+            _previewAlternate.Text = "*";
+            AddLabeled(bar, "Alternative", _previewAlternate, 85);
             var run = new SimpleButton { Text = "TÍNH BOM PREVIEW", Width = 155 };
             run.Click += (s, e) => ExplodePreview();
             bar.Controls.Add(run);
@@ -458,6 +461,7 @@ namespace PCTP.Modules.MesBom
                     cmd.Parameters.Add("@AsOf", SqlDbType.Date).Value = Convert.ToDateTime(_asOf.EditValue).Date;
                     var qty = cmd.Parameters.Add("@PlannedQty", SqlDbType.Decimal); qty.Precision = 19; qty.Scale = 6; qty.Value = Convert.ToDecimal(_plannedQty.EditValue);
                     cmd.Parameters.Add("@MaxDepth", SqlDbType.Int).Value = 10;
+                    cmd.Parameters.Add("@AlternateNo", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(_previewAlternate.Text) ? "*" : _previewAlternate.Text.Trim();
                     var t = new DataTable(); da.Fill(t);
                     _preview.Text = DataTableToText(t);
                 }

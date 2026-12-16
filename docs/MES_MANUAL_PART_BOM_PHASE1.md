@@ -56,7 +56,7 @@ B's BOM:
 3. Create internal Parts with `MES.usp_FVN_ManualPart_Save`.
 4. Save each BOM revision as DRAFT with `MES.usp_FVN_ManualBom_SaveDraft`.
 5. Review the lines and effective dates, then approve with `MES.usp_FVN_ManualBom_Approve`.
-6. Preview using `MES.usp_FVN_ManualBom_ExplodePreview`.
+6. Preview using `MES.usp_FVN_ManualBom_ExplodePreview` (choose the root Alternative; nested MAKE parts currently resolve through Alternative `*`). A MAKE subassembly without an effective approved `*` BOM is rejected so the preview cannot silently understate material demand.
 
 Do not upload the example values into production. They are internal PCTP test identities.
 

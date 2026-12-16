@@ -252,7 +252,7 @@ END');
 EXEC(N'
 CREATE PROCEDURE MES.usp_FVN_ManualBom_ExplodePreview
     @SiteCode nvarchar(30), @ParentPartNo nvarchar(100), @AsOf date,
-    @PlannedQty decimal(19,6), @MaxDepth int=10
+    @PlannedQty decimal(19,6), @MaxDepth int=10, @AlternateNo nvarchar(40)=N''*''
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -264,7 +264,7 @@ BEGIN
     SELECT @RootCount=COUNT(*),@RootRevisionId=MIN(ManualBomRevisionId)
     FROM MES.FVN_ManualBomRevision
     WHERE SiteCode=@SiteCode AND ParentPartNo=@ParentPartNo AND BomStatus=''APPROVED''
-      AND EffectiveFrom<=@AsOf AND (EffectiveTo IS NULL OR EffectiveTo>=@AsOf);
+      AND AlternateNo=@AlternateNo AND EffectiveFrom<=@AsOf AND (EffectiveTo IS NULL OR EffectiveTo>=@AsOf);
     IF @RootCount=0 THROW 59642,N''Không có BOM MANUAL APPROVED hiệu lực cho Part gốc/ngày đã chọn.'',1;
     IF @RootCount>1 THROW 59643,N''Có nhiều BOM MANUAL hiệu lực cho Part gốc; cần chọn Alternative/Revision.'',1;
 
@@ -286,7 +286,7 @@ BEGIN
     JOIN MES.FVN_ManualPart p ON p.SiteCode=c.SiteCode AND p.PartNo=c.ComponentPartNo AND p.IsActive=1
     WHERE c.ManualBomRevisionId=@RootRevisionId;
 
-    DECLARE @Level int=1,@Added int=1,@RevisionId bigint,@Count int,@Part nvarchar(100),@Path nvarchar(2000);
+    DECLARE @Level int=1,@Added int=1,@RevisionId bigint,@Count int,@Part nvarchar(100),@Path nvarchar(2000),@NodeNo int;
     WHILE @Added>0
     BEGIN
       IF @Level>=@MaxDepth AND EXISTS
@@ -295,24 +295,25 @@ BEGIN
         WHERE n.BomLevel=@Level AND n.SupplyMode=''MAKE''
           AND EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
                      WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=n.ComponentPartNo AND r.BomStatus=''APPROVED''
-                       AND r.EffectiveFrom<=@AsOf AND (r.EffectiveTo IS NULL OR r.EffectiveTo>=@AsOf))
+                       AND r.AlternateNo=N''*'' AND r.EffectiveFrom<=@AsOf AND (r.EffectiveTo IS NULL OR r.EffectiveTo>=@AsOf))
       )
         THROW 59644,N''BOM MANUAL vượt quá giới hạn độ sâu.'',1;
 
       DECLARE cur CURSOR LOCAL FAST_FORWARD FOR
-        SELECT n.ComponentPartNo,n.PathText
+        SELECT n.NodeNo,n.ComponentPartNo,n.PathText
         FROM #Node n
         WHERE n.BomLevel=@Level AND n.SupplyMode=''MAKE''
         ORDER BY n.NodeNo;
       OPEN cur;
-      FETCH NEXT FROM cur INTO @Part,@Path;
+      FETCH NEXT FROM cur INTO @NodeNo,@Part,@Path;
       WHILE @@FETCH_STATUS=0
       BEGIN
         SELECT @Count=COUNT(*),@RevisionId=MIN(ManualBomRevisionId)
         FROM MES.FVN_ManualBomRevision
-        WHERE SiteCode=@SiteCode AND ParentPartNo=@Part AND BomStatus=''APPROVED''
+        WHERE SiteCode=@SiteCode AND ParentPartNo=@Part AND AlternateNo=N''*'' AND BomStatus=''APPROVED''
           AND EffectiveFrom<=@AsOf AND (EffectiveTo IS NULL OR EffectiveTo>=@AsOf);
-        IF @Count>1 THROW 59645,N''Có nhiều BOM APPROVED hiệu lực cho bán thành phẩm; cần xử lý Alternative.'',1;
+        IF @Count>1 THROW 59645,N''Có nhiều BOM APPROVED hiệu lực cho bán thành phẩm Alternative *.'',1;
+        IF @Count=0 THROW 59647,N''Bán thành phẩm MAKE không có BOM APPROVED Alternative * hiệu lực.'',1;
         IF @Count=1
         BEGIN
           IF EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
@@ -325,10 +326,10 @@ BEGIN
                  CAST(@Path+c.ComponentPartNo+N''|'' AS nvarchar(2000))
           FROM MES.FVN_ManualBomComponent c
           JOIN MES.FVN_ManualPart p ON p.SiteCode=c.SiteCode AND p.PartNo=c.ComponentPartNo AND p.IsActive=1
-          JOIN #Node n ON n.BomLevel=@Level AND n.ComponentPartNo=@Part AND n.PathText=@Path
+          JOIN #Node n ON n.NodeNo=@NodeNo
           WHERE c.ManualBomRevisionId=@RevisionId;
         END
-        FETCH NEXT FROM cur INTO @Part,@Path;
+        FETCH NEXT FROM cur INTO @NodeNo,@Part,@Path;
       END
       CLOSE cur; DEALLOCATE cur;
       SET @Added=@@ROWCOUNT;
