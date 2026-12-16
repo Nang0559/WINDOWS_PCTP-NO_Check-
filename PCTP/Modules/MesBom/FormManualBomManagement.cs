@@ -207,12 +207,13 @@ namespace PCTP.Modules.MesBom
             {
                 DemandSite("VIEW");
                 using (var cn = new SqlConnection(_connectionString))
-                using (var da = new SqlDataAdapter(@"SELECT h.PlanNo,l.[LineNo],d.ProductPartNo,d.PlannedQty,d.PlanDate,
+                using (var da = new SqlDataAdapter(@"SELECT h.PlanNo,l.[LineNo],cd.Status AS DemandStatus,d.ProductPartNo,d.PlannedQty,d.PlanDate,
                     d.AlternateNo,d.RootManualBomRevisionId,x.BomLevel,x.ParentPartNo,x.ComponentPartNo,
                     p.Description,x.SupplyMode,x.TrackingMode,x.RequiredQty,x.UomCode,x.OperationNo,x.ManualBomRevisionId
                     FROM MES.FVN_ManualComponentDemandHeader d
                     JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanLineId=d.ProductionPlanLineId
                     JOIN MES.FVN_ProductionPlan h ON h.ProductionPlanId=l.ProductionPlanId
+                    JOIN MES.FVN_ComponentDemandHeader cd ON cd.ComponentDemandId=d.ComponentDemandId
                     JOIN MES.FVN_ManualComponentDemandLine x ON x.ManualComponentDemandId=d.ManualComponentDemandId
                     JOIN MES.FVN_ManualPart p ON p.SiteCode=d.SiteCode AND p.PartNo=x.ComponentPartNo
                     WHERE d.SiteCode=@Site ORDER BY h.PlanNo,l.[LineNo],x.NodeNo", cn))
@@ -392,6 +393,7 @@ namespace PCTP.Modules.MesBom
         {
             _selectedRevisionId = null;
             _parent.Text = string.Empty;
+            _previewParent.Text = string.Empty;
             _revision.Text = string.Empty;
             _alternate.Text = "*";
             _effectiveFrom.EditValue = DateTime.Today;
@@ -450,6 +452,7 @@ namespace PCTP.Modules.MesBom
                 _selectedRevisionId = Convert.ToInt64(row["ManualBomRevisionId"]);
                 _linesView.OptionsBehavior.Editable = string.Equals(Convert.ToString(row["BomStatus"]), "DRAFT", StringComparison.OrdinalIgnoreCase);
                 _parent.Text = Convert.ToString(row["ParentPartNo"]);
+                _previewParent.Text = _parent.Text;
                 _revision.Text = Convert.ToString(row["RevisionCode"]);
                 _alternate.Text = Convert.ToString(row["AlternateNo"]);
                 _effectiveFrom.EditValue = Convert.ToDateTime(row["EffectiveFrom"]);

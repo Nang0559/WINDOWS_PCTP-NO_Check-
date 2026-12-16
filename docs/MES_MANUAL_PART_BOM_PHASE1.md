@@ -81,9 +81,9 @@ Those are follow-up integration steps. Current production planning continues to 
 ## Phase 2 — Production-plan integration (migration 337)
 
 - Excel plan upload supports optional `ProductPartSource`. Blank/omitted remains `IFS`; `MANUAL` explicitly selects a PCTP-owned Part.
-- Manual plan rows still require a configured Site, shift and production line. Only IFS rows are checked against IFS Production Line by Part; Manual Part is validated against the internal Part master and matching UOM.
+- Manual plan rows still require a configured Site, shift and production line. The production-line list/mapping still comes from the existing IFS Site/Production Line sync plus the PCTP LOT-line map; only IFS rows are checked against IFS Production Line by Part. Manual Part itself is validated against the internal Part master and matching UOM.
 - FIRM uses the existing plan workflow. MANUAL rows generate a separate immutable multi-level demand ledger in `MES.FVN_ManualComponentDemandHeader/Line`, preserving the exact BOM revision used for each node.
-- The common `MES.FVN_ComponentDemandHeader` is created as an OPEN workflow anchor. This deliberately prevents production-order release: Manual stock balance, HU/LOT receipt, WIP issue, consumption and genealogy are not yet integrated. The IFS ComponentDemandLine FK to IFS InventoryPart is untouched.
+- The old plan-line FK to IFS Part is replaced by a source-aware SQL guard: IFS rows still require both IFS Inventory Part and the MES IFS mirror; MANUAL rows require an active MAKE Manual Part with matching UOM. The common `MES.FVN_ComponentDemandHeader` is created as an OPEN workflow anchor. The legacy ProductionOrder path remains explicitly blocked for MANUAL plan rows (`usp_FVN_ProductionOrder_CreateFromPlan` guard and order trigger); stock balance, HU/LOT receipt, WIP issue, consumption and genealogy are not yet integrated. The IFS ComponentDemandLine FK to IFS InventoryPart is untouched.
 - The Manual BOM form has a demand tab to inspect generated lines. Its preview remains read-only and does not create demand.
 - Apply migration 337 after 336. No IFS master, BOM or snapshot is written.
 

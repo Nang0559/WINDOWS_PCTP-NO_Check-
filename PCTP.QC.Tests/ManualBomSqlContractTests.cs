@@ -80,6 +80,13 @@ namespace PCTP.QC.Tests
             Assert.Contains("59711", sql);
             Assert.Contains("59712", sql);
             Assert.Contains("59713", sql);
+            Assert.Contains("tr_FVN_ProductionPlanLine_PartSourceGuard", sql);
+            Assert.Contains("FK_MES_PlanLine_Part", sql);
+            Assert.Contains("FOREIGN KEY(ManualComponentDemandId,SiteCode)", sql);
+            Assert.Contains("INSERT INTO @ManualBomValidation", sql);
+            Assert.Contains("usp_FVN_ProductionOrder_CreateFromPlan", sql);
+            Assert.Contains("tr_FVN_ProductionOrder_BlockManualPart", sql);
+            Assert.Contains("59722", sql);
             Assert.Contains("ProductPartSource", sql);
             Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);
