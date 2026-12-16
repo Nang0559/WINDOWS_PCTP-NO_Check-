@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Net.Http;
+using Newtonsoft.Json.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -8,7 +10,7 @@ namespace PCTP.AI
 {
     internal sealed class FormAiAssistant : Form
     {
-        private readonly AiProviderRouter _router = new AiProviderRouter();
+        private AiProviderRouter _router = new AiProviderRouter();
         private readonly TextBox _conversation = new TextBox();
         private readonly TextBox _question = new TextBox();
         private readonly Button _send = new Button();
@@ -31,10 +33,25 @@ namespace PCTP.AI
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
+            var header = new Panel { Dock = DockStyle.Fill };
             _status.Dock = DockStyle.Fill;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.AutoEllipsis = true;
-            layout.Controls.Add(_status, 0, 0);
+            var settings = new Button { Text = "Cấu hình AI", Dock = DockStyle.Right, Width = 112 };
+            settings.Click += (s, e) =>
+            {
+                using (var dialog = new FormAiSettings())
+                {
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                    {
+                        _router = new AiProviderRouter();
+                        _status.Text = _router.ProviderStatus + " | Chế độ: chỉ phân tích và đề xuất.";
+                    }
+                }
+            };
+            header.Controls.Add(_status);
+            header.Controls.Add(settings);
+            layout.Controls.Add(header, 0, 0);
 
             _conversation.Dock = DockStyle.Fill;
             _conversation.Multiline = true;
@@ -96,6 +113,159 @@ namespace PCTP.AI
             {
                 _send.Enabled = true;
                 _question.Focus();
+            }
+        }
+    }
+}
+
+namespace PCTP.AI
+{
+    internal sealed class FormAiSettings : Form
+    {
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        private readonly TextBox _endpoint = new TextBox();
+        private readonly ComboBox _model = new ComboBox();
+        private readonly Label _status = new Label();
+
+        public FormAiSettings()
+        {
+            Text = "Cấu hình PCTP AI - Ollama nội bộ";
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            ClientSize = new Size(600, 280);
+            Font = new Font("Segoe UI", 9F);
+            BuildLayout();
+
+            string endpoint;
+            string model;
+            AiSettingsStore.LoadOllama(out endpoint, out model);
+            _endpoint.Text = string.IsNullOrWhiteSpace(endpoint) ? "http://127.0.0.1:11434" : endpoint;
+            if (!string.IsNullOrWhiteSpace(model)) _model.Text = model;
+        }
+
+        private void BuildLayout()
+        {
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 2, RowCount = 5 };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+
+            var intro = new Label
+            {
+                Text = "AI chạy nội bộ trên máy tính. Không cần API key và không gửi nội dung chat lên cloud khi dùng model local.",
+                Dock = DockStyle.Fill,
+                AutoSize = false
+            };
+            layout.Controls.Add(intro, 0, 0);
+            layout.SetColumnSpan(intro, 2);
+
+            layout.Controls.Add(new Label { Text = "Ollama endpoint", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            _endpoint.Dock = DockStyle.Fill;
+            _endpoint.Text = "http://127.0.0.1:11434";
+            layout.Controls.Add(_endpoint, 1, 1);
+
+            layout.Controls.Add(new Label { Text = "Model local", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 2);
+            var modelPanel = new Panel { Dock = DockStyle.Fill };
+            _model.Dock = DockStyle.Fill;
+            _model.DropDownStyle = ComboBoxStyle.DropDown;
+            modelPanel.Controls.Add(_model);
+            var refresh = new Button { Text = "Tải model", Dock = DockStyle.Right, Width = 100 };
+            refresh.Click += async (s, e) => await RefreshModelsAsync();
+            modelPanel.Controls.Add(refresh);
+            layout.Controls.Add(modelPanel, 1, 2);
+
+            _status.Dock = DockStyle.Fill;
+            _status.TextAlign = ContentAlignment.MiddleLeft;
+            _status.ForeColor = Color.DimGray;
+            layout.Controls.Add(_status, 0, 3);
+            layout.SetColumnSpan(_status, 2);
+
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
+            var save = new Button { Text = "Lưu cấu hình", Width = 112 };
+            save.Click += (s, e) => SaveSettings();
+            var test = new Button { Text = "Kiểm tra kết nối", Width = 132 };
+            test.Click += async (s, e) => await RefreshModelsAsync();
+            var cancel = new Button { Text = "Đóng", Width = 84, DialogResult = DialogResult.Cancel };
+            buttons.Controls.Add(save);
+            buttons.Controls.Add(test);
+            buttons.Controls.Add(cancel);
+            layout.Controls.Add(buttons, 0, 4);
+            layout.SetColumnSpan(buttons, 2);
+            Controls.Add(layout);
+            AcceptButton = save;
+            CancelButton = cancel;
+        }
+
+        private async Task RefreshModelsAsync()
+        {
+            string endpoint = _endpoint.Text.Trim().TrimEnd('/');
+            if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri uri) ||
+                uri.Scheme != Uri.UriSchemeHttp ||
+                !(string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+            {
+                _status.Text = "Chỉ chấp nhận Ollama chạy local tại localhost/127.0.0.1.";
+                return;
+            }
+
+            _status.Text = "Đang kiểm tra Ollama...";
+            try
+            {
+                string json = await Http.GetStringAsync(endpoint + "/api/tags");
+                JObject result = JObject.Parse(json);
+                var models = result["models"] as JArray;
+                if (models == null) throw new InvalidOperationException("Ollama không trả về danh sách model.");
+                string selected = _model.Text;
+                _model.Items.Clear();
+                foreach (JToken item in models)
+                {
+                    string name = (string)item["name"];
+                    if (!string.IsNullOrWhiteSpace(name)) _model.Items.Add(name);
+                }
+                if (!string.IsNullOrWhiteSpace(selected)) _model.Text = selected;
+                else if (_model.Items.Count > 0) _model.SelectedIndex = 0;
+                _status.Text = "Kết nối Ollama thành công. Model đã cài: " + _model.Items.Count + ".";
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Không kết nối được Ollama: " + ex.Message +
+                    " | Hãy mở Ollama và tải model bằng lệnh ollama pull.";
+            }
+        }
+
+        private void SaveSettings()
+        {
+            try
+            {
+                string endpoint = _endpoint.Text.Trim().TrimEnd('/');
+                string model = _model.Text.Trim();
+                if (string.IsNullOrWhiteSpace(model))
+                {
+                    _status.Text = "Hãy chọn hoặc nhập tên model đã cài trên Ollama.";
+                    return;
+                }
+                if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri uri) ||
+                    uri.Scheme != Uri.UriSchemeHttp ||
+                    !(string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(uri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)))
+                {
+                    _status.Text = "Endpoint phải là localhost hoặc 127.0.0.1 để bảo đảm chế độ local.";
+                    return;
+                }
+                AiSettingsStore.SaveOllama(endpoint, model);
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                _status.Text = "Không lưu được cấu hình: " + ex.Message;
             }
         }
     }
