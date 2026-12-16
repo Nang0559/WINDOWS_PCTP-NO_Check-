@@ -80,7 +80,7 @@ BEGIN
         ManualBomComponentId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ManualBomComponent PRIMARY KEY,
         ManualBomRevisionId bigint NOT NULL,
         SiteCode nvarchar(30) NOT NULL,
-        LineNo int NOT NULL,
+        [LineNo] int NOT NULL,
         ComponentPartNo nvarchar(100) NOT NULL,
         QtyPer decimal(19,6) NOT NULL,
         UomCode nvarchar(40) NOT NULL,
@@ -91,8 +91,8 @@ BEGIN
             REFERENCES MES.FVN_ManualBomRevision(ManualBomRevisionId),
         CONSTRAINT FK_FVN_ManualBomComponent_Part FOREIGN KEY(SiteCode,ComponentPartNo)
             REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
-        CONSTRAINT UQ_FVN_ManualBomComponent_Line UNIQUE(ManualBomRevisionId,LineNo),
-        CONSTRAINT CK_FVN_ManualBomComponent_Line CHECK(LineNo>0),
+        CONSTRAINT UQ_FVN_ManualBomComponent_Line UNIQUE(ManualBomRevisionId,[LineNo]),
+        CONSTRAINT CK_FVN_ManualBomComponent_Line CHECK([LineNo]>0),
         CONSTRAINT CK_FVN_ManualBomComponent_Qty CHECK(QtyPer>0),
         CONSTRAINT CK_FVN_ManualBomComponent_Scrap CHECK(ScrapFactor>=0)
     );
@@ -152,19 +152,19 @@ BEGIN
        OR @EffectiveFrom IS NULL OR (@EffectiveTo IS NOT NULL AND @EffectiveTo<@EffectiveFrom)
        OR ISJSON(@LinesJson)<>1
         THROW 59620,N''Thông tin BOM hoặc JSON dòng BOM không hợp lệ.'',1;
-    CREATE TABLE #Line(LineNo int NOT NULL PRIMARY KEY,ComponentPartNo nvarchar(100) NOT NULL,
+    CREATE TABLE #Line([LineNo] int NOT NULL PRIMARY KEY,ComponentPartNo nvarchar(100) NOT NULL,
                        QtyPer decimal(19,6) NOT NULL,UomCode nvarchar(40) NOT NULL,
                        OperationNo nvarchar(40) NULL,ScrapFactor decimal(9,6) NOT NULL);
-    INSERT #Line(LineNo,ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor)
-    SELECT LineNo,ComponentPartNo,QtyPer,UomCode,OperationNo,ISNULL(ScrapFactor,0)
+    INSERT #Line([LineNo],ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor)
+    SELECT [LineNo],ComponentPartNo,QtyPer,UomCode,OperationNo,ISNULL(ScrapFactor,0)
     FROM OPENJSON(@LinesJson)
-    WITH(LineNo int ''$.lineNo'',ComponentPartNo nvarchar(100) ''$.componentPartNo'',
+    WITH([LineNo] int ''$.[lineNo]'',ComponentPartNo nvarchar(100) ''$.componentPartNo'',
          QtyPer decimal(19,6) ''$.qtyPer'',UomCode nvarchar(40) ''$.uomCode'',
          OperationNo nvarchar(40) ''$.operationNo'',ScrapFactor decimal(9,6) ''$.scrapFactor'');
     IF NOT EXISTS(SELECT 1 FROM #Line) THROW 59621,N''BOM phải có ít nhất một dòng.'',1;
-    IF EXISTS(SELECT 1 FROM #Line WHERE LineNo<=0 OR NULLIF(LTRIM(RTRIM(ComponentPartNo)),N'''') IS NULL
+    IF EXISTS(SELECT 1 FROM #Line WHERE [LineNo]<=0 OR NULLIF(LTRIM(RTRIM(ComponentPartNo)),N'''') IS NULL
               OR QtyPer<=0 OR NULLIF(LTRIM(RTRIM(UomCode)),N'''') IS NULL OR ScrapFactor<0)
-        THROW 59622,N''Dòng BOM có LineNo, Part, Qty, UOM hoặc ScrapFactor không hợp lệ.'',1;
+        THROW 59622,N''Dòng BOM có [LineNo], Part, Qty, UOM hoặc ScrapFactor không hợp lệ.'',1;
     BEGIN TRY
       BEGIN TRANSACTION;
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WITH(UPDLOCK,HOLDLOCK)
@@ -192,8 +192,8 @@ BEGIN
         WHERE ManualBomRevisionId=@ManualBomRevisionId;
         DELETE MES.FVN_ManualBomComponent WHERE ManualBomRevisionId=@ManualBomRevisionId;
       END;
-      INSERT MES.FVN_ManualBomComponent(ManualBomRevisionId,SiteCode,LineNo,ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor)
-      SELECT @ManualBomRevisionId,@SiteCode,LineNo,ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor FROM #Line;
+      INSERT MES.FVN_ManualBomComponent(ManualBomRevisionId,SiteCode,[LineNo],ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor)
+      SELECT @ManualBomRevisionId,@SiteCode,[LineNo],ComponentPartNo,QtyPer,UomCode,OperationNo,ScrapFactor FROM #Line;
       COMMIT;
       SELECT @ManualBomRevisionId AS ManualBomRevisionId;
     END TRY

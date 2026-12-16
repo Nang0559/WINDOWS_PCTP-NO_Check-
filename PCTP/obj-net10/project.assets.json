@@ -176,6 +176,32 @@
           "build/net8.0-windows/DevExpress.Diagram.Core.props": {}
         }
       },
+      "DevExpress.Document.Processor/25.2.4": {
+        "type": "package",
+        "dependencies": {
+          "DevExpress.Charts": "[25.2.4]",
+          "DevExpress.Data": "[25.2.4]",
+          "DevExpress.DataVisualization.Core": "[25.2.4]",
+          "DevExpress.Drawing": "[25.2.4]",
+          "DevExpress.Office.Core": "[25.2.4]",
+          "DevExpress.Pdf.Core": "[25.2.4]",
+          "DevExpress.Pdf.Drawing": "[25.2.4]",
+          "DevExpress.Printing.Core": "[25.2.4]",
+          "DevExpress.RichEdit.Core": "[25.2.4]",
+          "DevExpress.Spreadsheet.Core": "[25.2.4]",
+          "DevExpress.TreeMap": "[25.2.4]"
+        },
+        "compile": {
+          "lib/net8.0/DevExpress.Docs.v25.2.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net8.0/DevExpress.Docs.v25.2.dll": {
+            "related": ".xml"
+          }
+        }
+      },
       "DevExpress.Drawing/25.2.4": {
         "type": "package",
         "dependencies": {
@@ -2109,6 +2135,22 @@
         "lib/net462/DevExpress.Diagram.v25.2.Core.xml",
         "lib/net8.0-windows/DevExpress.Diagram.v25.2.Core.dll",
         "lib/net8.0-windows/DevExpress.Diagram.v25.2.Core.xml"
+      ]
+    },
+    "DevExpress.Document.Processor/25.2.4": {
+      "sha512": "nDekWvCH6aTDnY1jPzYxmdcN/8+D5dFZw3d4ix+oO0rxCAzUgGJ9CsdtgeJLoH9Oc5XsoJD5LNQenfBW2LB9AA==",
+      "type": "package",
+      "path": "devexpress.document.processor/25.2.4",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "devexpress.document.processor.25.2.4.nupkg.sha512",
+        "devexpress.document.processor.nuspec",
+        "lib/net462/DevExpress.Docs.v25.2.dll",
+        "lib/net462/DevExpress.Docs.v25.2.xml",
+        "lib/net8.0/DevExpress.Docs.v25.2.dll",
+        "lib/net8.0/DevExpress.Docs.v25.2.xml",
+        "readme.md"
       ]
     },
     "DevExpress.Drawing/25.2.4": {
@@ -4095,7 +4137,9 @@
   },
   "projectFileDependencyGroups": {
     "net10.0-windows": [
+      "DevExpress.Document.Processor >= 25.2.4",
       "DevExpress.Images >= 25.2.4",
+      "DevExpress.Spreadsheet.Core >= 25.2.4",
       "DevExpress.Win.BonusSkins >= 25.2.4",
       "DevExpress.Win.Charts >= 25.2.4",
       "DevExpress.Win.Design >= 25.2.4",
@@ -4176,7 +4220,15 @@
         "framework": "net10.0-windows7.0",
         "targetAlias": "net10.0-windows",
         "dependencies": {
+          "DevExpress.Document.Processor": {
+            "target": "Package",
+            "version": "[25.2.4, )"
+          },
           "DevExpress.Images": {
+            "target": "Package",
+            "version": "[25.2.4, )"
+          },
+          "DevExpress.Spreadsheet.Core": {
             "target": "Package",
             "version": "[25.2.4, )"
           },

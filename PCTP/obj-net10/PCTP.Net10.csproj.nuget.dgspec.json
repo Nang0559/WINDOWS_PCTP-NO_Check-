@@ -59,7 +59,15 @@
           "framework": "net10.0-windows7.0",
           "targetAlias": "net10.0-windows",
           "dependencies": {
+            "DevExpress.Document.Processor": {
+              "target": "Package",
+              "version": "[25.2.4, )"
+            },
             "DevExpress.Images": {
+              "target": "Package",
+              "version": "[25.2.4, )"
+            },
+            "DevExpress.Spreadsheet.Core": {
               "target": "Package",
               "version": "[25.2.4, )"
             },
