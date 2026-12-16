@@ -238,6 +238,24 @@ DECLARE @PartSaveGuard nvarchar(max)=N'
     IF @TrackingMode=''NO_TRACK'' AND @SupplyMode<>''BUY''
         THROW 59727,N''NO_TRACK Part phải có SupplyMode BUY.'',1;
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
+              WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode<>@SupplyMode
+                AND (EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
+                            WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=@PartNo AND r.BomStatus=''APPROVED'')
+                     OR EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
+                               JOIN MES.FVN_ManualBomRevision r ON r.ManualBomRevisionId=c.ManualBomRevisionId
+                               WHERE c.SiteCode=@SiteCode AND c.ComponentPartNo=@PartNo AND r.BomStatus=''APPROVED'')))
+        THROW 59730,N''Không thể đổi SupplyMode của Part đang được dùng trong BOM APPROVED.'',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
+              WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.TrackingMode<>@TrackingMode
+                AND (EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
+                            WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=@PartNo AND r.BomStatus=''APPROVED'')
+                     OR EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
+                               JOIN MES.FVN_ManualBomRevision r ON r.ManualBomRevisionId=c.ManualBomRevisionId
+                               WHERE c.SiteCode=@SiteCode AND c.ComponentPartNo=@PartNo AND r.BomStatus=''APPROVED'')
+                     OR EXISTS(SELECT 1 FROM MES.FVN_ProductionPlanLine l
+                               WHERE l.SiteCode=@SiteCode AND l.ProductPartNo=@PartNo AND l.ProductPartSource=''MANUAL'')))
+        THROW 59731,N''Không thể đổi TrackingMode của Part đang được dùng trong BOM APPROVED hoặc kế hoạch MANUAL.'',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode=''MAKE''
                 AND @SupplyMode=''BUY''
                 AND EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r

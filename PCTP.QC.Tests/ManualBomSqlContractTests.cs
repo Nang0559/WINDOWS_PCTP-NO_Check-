@@ -80,6 +80,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("59711", sql);
             Assert.Contains("59712", sql);
             Assert.Contains("59713", sql);
+            Assert.Contains("59730", sql);
+            Assert.Contains("59731", sql);
             Assert.Contains("tr_FVN_ProductionPlanLine_PartSourceGuard", sql);
             Assert.Contains("FK_MES_PlanLine_Part", sql);
             Assert.Contains("FOREIGN KEY(ManualComponentDemandId,SiteCode)", sql);
