@@ -277,7 +277,8 @@ namespace PCTP.AI
         {
             if (_grid.SelectedRows.Count == 0) return;
             string sample = Convert.ToString(_grid.SelectedRows[0].Cells["SampleQuestion"].Value);
-            if (string.IsNullOrWhiteSpace(_answer.Text)) _answer.Text = "Câu hỏi: " + sample + Environment.NewLine + "Câu trả lời đã xác minh: ";
+            _status.Text = "Câu hỏi đang chọn: " + sample;
+            _answer.Clear();
         }
 
         private void ApproveSelected()
