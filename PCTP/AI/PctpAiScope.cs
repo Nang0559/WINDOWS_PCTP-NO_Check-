@@ -34,7 +34,7 @@ namespace PCTP.AI
             {
                 bool hasExplicitChildRule = applicable.Any(s =>
                     string.Equals(s.ScopeType, type, StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(s.ScopeValue));
+                    !string.IsNullOrWhiteSpace(s.ScopeValue) && s.ScopeValue.Trim() != "*");
                 bool deniesAll = applicable.Any(s => !s.IsAllowed &&
                     string.Equals(s.ScopeType, "ALL", StringComparison.OrdinalIgnoreCase));
                 if (hasExplicitChildRule || deniesAll ||
