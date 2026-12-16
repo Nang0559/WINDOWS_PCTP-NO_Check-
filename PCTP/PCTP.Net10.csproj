@@ -28,6 +28,7 @@
   <ItemGroup>
     <Compile Include="AI\AiCapabilityRegistry.cs" />
     <Compile Include="AI\PctpAiSourceScanner.cs" />
+    <Compile Include="AI\PctpAiSemanticIndex.cs" />
     <Compile Include="AI\PctpAiKnowledge.cs" />
     <Compile Include="AI\PctpAiGuides.cs" />
     <Compile Include="AI\PctpAiDataReports.cs" />
