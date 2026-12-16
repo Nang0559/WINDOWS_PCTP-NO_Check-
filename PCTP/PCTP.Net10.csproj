@@ -1615,6 +1615,8 @@
        Do not store feed credentials or license keys in this repository. -->
   <ItemGroup>
     <PackageReference Include="DevExpress.Win.Design" Version="25.2.4" />
+    <PackageReference Include="DevExpress.Win.BonusSkins" Version="25.2.4" />
+    <PackageReference Include="DevExpress.Images" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Reporting" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.Spreadsheet" Version="25.2.4" />
     <PackageReference Include="DevExpress.Win.SchedulerExtensions" Version="25.2.4" />
