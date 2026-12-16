@@ -8,6 +8,8 @@ namespace PCTP.QC.Tests
     {
         private static string Migration => File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory, "336_MES_ManualPartAndBom.sql"));
+        private static string PlanningMigration => File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "337_MES_ManualProductionPlanningDemand.sql"));
 
         [Fact]
         public void ManualPartAndBomArePctpOwnedAndDoNotReferenceIfsTables()
@@ -56,6 +58,20 @@ namespace PCTP.QC.Tests
             Assert.Contains("DB_NAME()<>N'FVN_PCTP'", sql);
             Assert.Contains("MigrationVersion='335'", sql);
             Assert.Contains("MigrationVersion='336'", sql);
+        }
+        [Fact]
+        public void ManualPlanSourceUsesSeparateDemandLedgerAndKeepsLegacyIfsFlow()
+        {
+            string sql = PlanningMigration;
+            Assert.Contains("ProductPartSource", sql);
+            Assert.Contains("ProductPartSource=''MANUAL''", sql);
+            Assert.Contains("MES.FVN_ManualComponentDemandHeader", sql);
+            Assert.Contains("MES.FVN_ManualComponentDemandLine", sql);
+            Assert.Contains("usp_FVN_GenerateManualComponentDemand", sql);
+            Assert.Contains("usp_FVN_GenerateComponentDemandV2", sql);
+            Assert.Contains("Status=''OPEN''", sql);
+            Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

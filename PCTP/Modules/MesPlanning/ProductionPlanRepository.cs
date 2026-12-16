@@ -93,7 +93,7 @@ WHERE SiteCode=@SiteCode AND ProductionLineCode=@ProductionLineCode AND IsEffect
                     {
                         foreach (var row in rows)
                         {
-                            using (var cmd = new SqlCommand("MES.usp_FVN_ProductionPlan_ImportRow", cn, tx))
+                            using (var cmd = new SqlCommand("MES.usp_FVN_ProductionPlan_ImportRowV2", cn, tx))
                             {
                                 cmd.CommandType = CommandType.StoredProcedure;
                                 cmd.CommandTimeout = 60;
@@ -110,6 +110,7 @@ WHERE SiteCode=@SiteCode AND ProductionLineCode=@ProductionLineCode AND IsEffect
                                 cmd.Parameters.Add("@PlannedEndUtc", SqlDbType.DateTime2).Value = (object)row.PlannedEnd ?? DBNull.Value;
                                 cmd.Parameters.Add("@SourceFileName", SqlDbType.NVarChar, 260).Value = (object)sourceFileName ?? DBNull.Value;
                                 cmd.Parameters.Add("@CreatedBy", SqlDbType.NVarChar, 100).Value = createdBy;
+                                cmd.Parameters.Add("@ProductPartSource", SqlDbType.VarChar, 8).Value = string.IsNullOrWhiteSpace(row.ProductPartSource) ? "IFS" : row.ProductPartSource.Trim().ToUpperInvariant();
                                 cmd.ExecuteScalar();
                             }
                         }

@@ -47,6 +47,8 @@ namespace PCTP.Modules.MesBom
         private readonly DateEdit _asOf = new DateEdit();
         private readonly TextEdit _previewAlternate = new TextEdit();
         private readonly MemoEdit _preview = new MemoEdit();
+        private readonly GridControl _demandGrid = new GridControl();
+        private readonly GridView _demandView = new GridView();
         private long? _selectedRevisionId;
         private bool _loading;
 
@@ -77,7 +79,7 @@ namespace PCTP.Modules.MesBom
             _site.Properties.TextEditStyle = DevExpress.XtraEditors.Controls.TextEditStyles.DisableTextEditor;
             _site.SelectedIndexChanged += (s, e) => { if (!_loading) { DemandSite("VIEW"); ReloadAll(); } };
             top.Controls.Add(_site);
-            top.Controls.Add(new LabelControl { Text = "Nguồn MANUAL · Không ghi ngược IFS · Chưa tạo demand / tồn kho / LOT", AutoSize = true, Padding = new Padding(12, 8, 0, 0) });
+            top.Controls.Add(new LabelControl { Text = "Nguồn MANUAL · Không ghi ngược IFS · Có demand kế hoạch; chưa liên thông tồn kho / LOT", AutoSize = true, Padding = new Padding(12, 8, 0, 0) });
             var reload = new SimpleButton { Text = "TẢI LẠI", Width = 90 };
             reload.Click += (s, e) => ReloadAll();
             top.Controls.Add(reload);
@@ -93,6 +95,9 @@ namespace PCTP.Modules.MesBom
             tabs.TabPages.Add(partTab);
             tabs.TabPages.Add(bomTab);
             tabs.TabPages.Add(previewTab);
+            var demandTab = new XtraTabPage { Text = "4. Nhu cầu kế hoạch MANUAL" };
+            demandTab.Controls.Add(BuildDemandPage());
+            tabs.TabPages.Add(demandTab);
             root.Controls.Add(tabs, 0, 1);
         }
 
@@ -179,6 +184,45 @@ namespace PCTP.Modules.MesBom
             _linesGrid.DataSource = CreateLineTable();
             root.Controls.Add(_linesGrid, 0, 2);
             return root;
+        }
+
+        private Control BuildDemandPage()
+        {
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8) };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Fill };
+            var reload = new SimpleButton { Text = "TẢI NHU CẦU MANUAL", Width = 180 };
+            reload.Click += (s, e) => LoadManualDemand();
+            bar.Controls.Add(reload);
+            root.Controls.Add(bar, 0, 0);
+            ConfigureGrid(_demandGrid, _demandView);
+            root.Controls.Add(_demandGrid, 0, 1);
+            return root;
+        }
+
+        private void LoadManualDemand()
+        {
+            try
+            {
+                DemandSite("VIEW");
+                using (var cn = new SqlConnection(_connectionString))
+                using (var da = new SqlDataAdapter(@"SELECT h.PlanNo,l.[LineNo],d.ProductPartNo,d.PlannedQty,d.PlanDate,
+                    d.AlternateNo,d.RootManualBomRevisionId,x.BomLevel,x.ParentPartNo,x.ComponentPartNo,
+                    p.Description,x.SupplyMode,x.TrackingMode,x.RequiredQty,x.UomCode,x.OperationNo,x.ManualBomRevisionId
+                    FROM MES.FVN_ManualComponentDemandHeader d
+                    JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanLineId=d.ProductionPlanLineId
+                    JOIN MES.FVN_ProductionPlan h ON h.ProductionPlanId=l.ProductionPlanId
+                    JOIN MES.FVN_ManualComponentDemandLine x ON x.ManualComponentDemandId=d.ManualComponentDemandId
+                    JOIN MES.FVN_ManualPart p ON p.SiteCode=d.SiteCode AND p.PartNo=x.ComponentPartNo
+                    WHERE d.SiteCode=@Site ORDER BY h.PlanNo,l.[LineNo],x.NodeNo", cn))
+                {
+                    da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = SiteCode;
+                    var t = new DataTable(); da.Fill(t); _demandGrid.DataSource = t;
+                }
+                SetStatus("Đã tải demand MANUAL từ kế hoạch đã FIRM. Demand này chưa có tồn kho khả dụng và chưa được phép xuất WIP.", false);
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
         }
 
         private Control BuildPreviewPage()
@@ -381,7 +425,7 @@ namespace PCTP.Modules.MesBom
                 using (var cmd = new SqlCommand("MES.usp_FVN_ManualBom_SaveDraft", cn) { CommandType = CommandType.StoredProcedure })
                 {
                     cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = SiteCode;
-                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _previewParent.Text.Trim();
+                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _parent.Text.Trim();
                     cmd.Parameters.Add("@RevisionCode", SqlDbType.NVarChar, 40).Value = _revision.Text.Trim();
                     cmd.Parameters.Add("@AlternateNo", SqlDbType.NVarChar, 40).Value = string.IsNullOrWhiteSpace(_alternate.Text) ? "*" : _alternate.Text.Trim();
                     cmd.Parameters.Add("@EffectiveFrom", SqlDbType.Date).Value = Convert.ToDateTime(_effectiveFrom.EditValue).Date;
@@ -459,7 +503,7 @@ namespace PCTP.Modules.MesBom
                 using (var da = new SqlDataAdapter(cmd))
                 {
                     cmd.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = SiteCode;
-                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _parent.Text.Trim();
+                    cmd.Parameters.Add("@ParentPartNo", SqlDbType.NVarChar, 100).Value = _previewParent.Text.Trim();
                     cmd.Parameters.Add("@AsOf", SqlDbType.Date).Value = Convert.ToDateTime(_asOf.EditValue).Date;
                     var qty = cmd.Parameters.Add("@PlannedQty", SqlDbType.Decimal); qty.Precision = 19; qty.Scale = 6; qty.Value = Convert.ToDecimal(_plannedQty.EditValue);
                     cmd.Parameters.Add("@MaxDepth", SqlDbType.Int).Value = 10;
@@ -467,7 +511,7 @@ namespace PCTP.Modules.MesBom
                     var t = new DataTable(); da.Fill(t);
                     _preview.Text = DataTableToText(t);
                 }
-                SetStatus("Đã tính BOM preview. Kết quả chỉ để kiểm tra, chưa ghi Component Demand.", false);
+                SetStatus("Đã tính BOM preview. Kết quả chỉ để kiểm tra; demand thực tế được tạo khi chốt FIRM kế hoạch MANUAL.", false);
             }
             catch (Exception ex) { SetStatus(ex.Message, true); }
         }
