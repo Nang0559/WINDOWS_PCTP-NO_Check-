@@ -216,7 +216,8 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
-            bool data = question.StartsWith("/data ", StringComparison.OrdinalIgnoreCase);
+            bool prefixed = question.StartsWith("/data ", StringComparison.OrdinalIgnoreCase);
+            bool data = prefixed || PctpAiQueries.Find(question) != null;
             if (data || question.StartsWith("/code ", StringComparison.OrdinalIgnoreCase))
             {
                 _status.Text = data ? "Đang đọc dữ liệu..." : "Đang đọc mã nguồn...";
@@ -225,7 +226,7 @@ namespace PCTP.AI
                     string answer;
                     if (data)
                     {
-                        _report = await Task.Run(() => PctpAiAgent.DataAsync(question.Substring(6)));
+                        _report = await Task.Run(() => PctpAiAgent.DataAsync(prefixed ? question.Substring(6) : question));
                         answer = _report.Text;
                         _openData.Visible = true;
                         ShowReport();

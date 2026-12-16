@@ -56,6 +56,16 @@ namespace PCTP.AI
             if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Chưa cấu hình SQL. Bấm nút Cấu hình SQL.");
             using var connection = new SqlConnection(cs);
             await connection.OpenAsync();
+            var known = PctpAiQueries.Find(question);
+            JObject plan = null;
+            string sql = "";
+            if (known != null)
+            {
+                sql = known.Sql;
+                plan = new JObject { ["title"] = known.Title, ["chart"] = known.Chart };
+            }
+            else
+            {
             // Đọc cấu trúc thật của DB (chỉ những đối tượng login này được SELECT).
             var objects = new Dictionary<string, List<string>>();
             using (var command = new SqlCommand("SET LOCK_TIMEOUT 5000; " +
@@ -105,8 +115,7 @@ namespace PCTP.AI
                 DateTime.Today.ToString("yyyy-MM-dd") + ". Site hiện tại: '" + AppSettingsSiteContext.Default.SiteCode +
                 "', bảng có cột SiteCode thì phải lọc theo nó. Trả JSON: {\"sql\":\"\",\"title\":\"\",\"chart\":\"bar|line|pie|stacked|area|none\"}. " +
                 "Cột đầu là nhãn, các cột sau là số. PO linh kiện nằm ở MES.FVN_ComponentPurchaseOrder; PO đã phát hành thì Status khác DRAFT và CANCELLED. Không đủ dữ liệu thì sql rỗng.\n" + schema;
-            JObject plan = null;
-            string sql = "", error = null;
+            string error = null;
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 plan = JObject.Parse(await Ask(prompt, error == null ? question : question + "\nCâu trước bị lỗi: " + error + "\n" + sql, true));
@@ -127,8 +136,12 @@ namespace PCTP.AI
                 catch (SqlException ex) when (attempt == 0) { error = ex.Message; }
             }
 
+            }
+
             var table = new DataTable();
             using (var command = new SqlCommand(sql, connection) { CommandTimeout = 30 })
+            {
+            if (known != null) command.Parameters.AddWithValue("@site", AppSettingsSiteContext.Default.SiteCode);
             using (var reader = await command.ExecuteReaderAsync())
             {
                 for (int i = 0; i < reader.FieldCount; i++)
@@ -144,6 +157,7 @@ namespace PCTP.AI
                     table.Rows.Add(values);
                 }
             }
+            }
 
             Type[] numeric = { typeof(int), typeof(long), typeof(short), typeof(decimal), typeof(double), typeof(float) };
             string chart = (string)plan["chart"] ?? "bar";
@@ -156,7 +170,7 @@ namespace PCTP.AI
                 ChartColumns = chart == "none" ? new string[0] : table.Columns.Cast<DataColumn>().Skip(1)
                     .Where(c => numeric.Contains(c.DataType)).Select(c => c.ColumnName).ToArray(),
                 Text = table.Rows.Count + " dòng" + (table.Rows.Count == MaxRows ? " (đã cắt bớt)" : "") +
-                    ".\r\nSQL đã chạy (hãy kiểm tra):\r\n" + sql
+                    ".\r\n" + (known != null ? known.Note + "\r\nSite: " + AppSettingsSiteContext.Default.SiteCode : "SQL do AI viết (hãy kiểm tra):\r\n" + sql)
             };
         }
 
