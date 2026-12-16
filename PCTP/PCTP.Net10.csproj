@@ -1608,7 +1608,6 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="_123034.ico" />
-    <None Include="App.config" />
   </ItemGroup>
 
   <!-- DevExpress 25.2.4: use the licensed DevExpress NuGet feed configured locally.
