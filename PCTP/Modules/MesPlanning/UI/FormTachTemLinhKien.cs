@@ -17,9 +17,8 @@ namespace PCTP.Modules.MesPlanning.UI
 {
     /// <summary>
     /// TÁCH TEM LINH KIỆN (tương tự "IN TÁCH LOT" của Giao hàng): quét QR thùng, chọn tách 2 hoặc 3 phần, nhập SL phần 1 (và phần 2
-    /// khi tách 3), phần cuối tự nhận phần còn lại; tổng các phần = SL thùng. Bấm TÁCH &amp; IN: thùng gốc giữ phần 1, mỗi phần còn lại
-    /// thành một tem con FVN1|LOT|TEM mới (MES.usp_FVN_ComponentHU_SplitMulti, lineage SPLIT của migration 226, không đổi tồn kho),
-    /// rồi in tem thùng gốc + tem con.
+    /// khi tách 3), phần cuối tự nhận phần còn lại; tổng các phần = SL thùng. Bấm TÁCH &amp; IN: MỌI phần đều là thùng mới có tem mới (chứng từ HU chung);
+    /// thùng gốc bị khóa (RETIRED) sau khi tem mới đã in xong, không đổi tồn kho.
     /// </summary>
     public sealed class FormTachTemLinhKien : XtraForm
     {

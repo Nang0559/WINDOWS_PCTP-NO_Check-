@@ -33,7 +33,7 @@
     <MinimumRequiredVersion>1.0.1.274</MinimumRequiredVersion>
     <CreateWebPageOnPublish>true</CreateWebPageOnPublish>
     <WebPage>publish.htm</WebPage>
-    <ApplicationRevision>283</ApplicationRevision>
+    <ApplicationRevision>284</ApplicationRevision>
     <ApplicationVersion>2.0.0.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <CreateDesktopShortcut>true</CreateDesktopShortcut>
@@ -592,6 +592,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeFlowConsole.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputSupplement.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormTachTemLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -687,6 +690,9 @@
     <Compile Include="Modules\KhoCore\Repositories\IBulkStockSlotRepository.cs" />
     <Compile Include="Modules\MesBom\BomWhereUsedQuery.cs" />
     <Compile Include="Modules\MesBom\FormProductStructureGraphic.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Modules\MesBom\FormManualBomManagement.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\NhapKho\Application\Adapters\StockSlotRepositoryAdapter.cs" />

@@ -88,7 +88,8 @@ FROM MES.FVN_InventoryBalance AS b
 JOIN dbo.FVN_SlotMesLocation AS m
   ON m.SiteCode = b.SiteCode AND m.LocationNo = b.LocationNo
  AND m.SlotId = @slotId AND m.IsPrimary = 1 AND m.IsActive = 1
-WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b.StockState = 'AVAILABLE';",
+WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId
+  AND b.SlotId = @slotId AND b.StockState = 'AVAILABLE';",
                 new SqlParameter("@site", SqlDbType.NVarChar, 30) { Value = lot.SiteCode },
                 new SqlParameter("@part", SqlDbType.NVarChar, 100) { Value = lot.PartNo },
                 new SqlParameter("@lotId", SqlDbType.BigInt) { Value = lot.MaterialLotId },
@@ -107,7 +108,7 @@ WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b
 SELECT TOP (1) m.SlotId
 FROM MES.FVN_InventoryBalance AS b
 JOIN dbo.FVN_SlotMesLocation AS m
-  ON m.SiteCode = b.SiteCode AND m.LocationNo = b.LocationNo AND m.IsPrimary = 1 AND m.IsActive = 1
+  ON m.SiteCode = b.SiteCode AND m.LocationNo = b.LocationNo AND m.SlotId=b.SlotId AND m.IsPrimary = 1 AND m.IsActive = 1
 JOIN dbo.FVN_InventoryAreaSlot AS a
   ON a.SiteCode = m.SiteCode AND a.SlotId = m.SlotId AND a.AreaCode = 'WIP' AND a.IsActive = 1
 WHERE b.SiteCode = @site AND b.PartNo = @part AND b.MaterialLotId = @lotId AND b.StockState = 'WIP'
@@ -183,7 +184,7 @@ ORDER BY b.OnHandQty DESC, m.SlotId;",
 SELECT ISNULL(SUM(b.OnHandQty - b.ReservedQty), 0)
 FROM MES.FVN_InventoryBalance AS b
 JOIN dbo.FVN_SlotMesLocation AS m
-  ON m.SiteCode=b.SiteCode AND m.LocationNo=b.LocationNo
+  ON m.SiteCode=b.SiteCode AND m.LocationNo=b.LocationNo AND m.SlotId=b.SlotId
  AND m.SlotId=@slotId AND m.IsPrimary=1 AND m.IsActive=1
 JOIN dbo.FVN_InventoryAreaSlot AS a
   ON a.SiteCode=m.SiteCode AND a.SlotId=m.SlotId AND a.AreaCode='WIP' AND a.IsActive=1

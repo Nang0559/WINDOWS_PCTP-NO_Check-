@@ -107,10 +107,12 @@ namespace PCTP.Modules.MesPlanning
                     { DateTime d; if(!TryCellDate(ws.Cells[r,headers["PlannedStart"]],out d)) throw new InvalidOperationException("PlannedStart không hợp lệ tại dòng "+r+"."); startValue=d; }
                     if(headers.ContainsKey("PlannedEnd") && !string.IsNullOrEmpty(cell(r,"PlannedEnd")))
                     { DateTime d; if(!TryCellDate(ws.Cells[r,headers["PlannedEnd"]],out d)) throw new InvalidOperationException("PlannedEnd không hợp lệ tại dòng "+r+"."); endValue=d; }
+                    string partSource=string.IsNullOrWhiteSpace(cell(r,"ProductPartSource"))?"IFS":cell(r,"ProductPartSource").ToUpperInvariant();
+                    if(partSource!="IFS" && partSource!="MANUAL") throw new InvalidOperationException("ProductPartSource chỉ nhận IFS hoặc MANUAL tại dòng "+r+".");
                     result.Add(new ProductionPlanImportRow {
                         SiteCode=siteCode,PlanNo=cell(r,"PlanNo"),PlanDate=planDate,LineNo=lineNo,
                         ShiftCode=cell(r,"ShiftCode"),ProductionLineCode=productionLineCode,
-                        ProductPartNo=cell(r,"ProductPartNo"),PlannedQty=qty,UomCode=cell(r,"UomCode"),
+                        ProductPartNo=cell(r,"ProductPartNo"),ProductPartSource=partSource,PlannedQty=qty,UomCode=cell(r,"UomCode"),
                         PlannedStart=startValue,PlannedEnd=endValue
                     });
                 }

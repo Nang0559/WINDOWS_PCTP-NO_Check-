@@ -12,6 +12,7 @@ namespace PCTP.Modules.MesPlanning
         public string ShiftCode { get; set; }
         public string ProductionLineCode { get; set; }
         public string ProductPartNo { get; set; }
+        public string ProductPartSource { get; set; } = "IFS";
         public decimal PlannedQty { get; set; }
         public string UomCode { get; set; }
         public DateTime? PlannedStart { get; set; }

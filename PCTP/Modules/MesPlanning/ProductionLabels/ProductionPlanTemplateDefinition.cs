@@ -22,6 +22,7 @@ namespace PCTP.Modules.MesPlanning
                 new ExcelTemplateColumn("ProductPartNo", true, "Mã thành phẩm cần sản xuất.", "FG-0001", 18, null, true),
                 new ExcelTemplateColumn("PlannedQty", true, "Số lượng kế hoạch (số).", "500", 12),
                 new ExcelTemplateColumn("UomCode", true, "Đơn vị tính.", "PCS", 10, null, true),
+                new ExcelTemplateColumn("ProductPartSource", false, "Nguồn mã hàng: IFS (mặc định) hoặc MANUAL (Part nội bộ PCTP).", "MANUAL", 18, null, true),
                 new ExcelTemplateColumn("PlanLineNo", false, "Số thứ tự dòng trong kế hoạch (số nguyên, tùy chọn). KHÔNG phải mã chuyền. Bỏ trống cả cột thì hệ thống tự đánh số 1, 2, 3... trong từng PlanNo.", "1", 12, "0"),
                 new ExcelTemplateColumn("PlannedStart", false, "Giờ bắt đầu dự kiến (yyyy-mm-dd hh:mm, tùy chọn).", "2026-12-01 07:30", 18, "yyyy-mm-dd hh:mm"),
                 new ExcelTemplateColumn("PlannedEnd", false, "Giờ kết thúc dự kiến (yyyy-mm-dd hh:mm, tùy chọn).", "2026-12-01 16:00", 18, "yyyy-mm-dd hh:mm")
@@ -30,7 +31,8 @@ namespace PCTP.Modules.MesPlanning
             {
                 "Điền dữ liệu vào sheet \"" + SheetName + "\" từ hàng 2; hàng 1 là tiêu đề, không đổi tên cột (không phân biệt hoa thường).",
                 "Site và Chuyền sản xuất chọn trên màn hình upload (không điền trong file); mỗi lần upload áp cho toàn bộ dòng của file. Cột SiteCode / ProductionLineCode của file cũ nếu còn sẽ bị bỏ qua.",
-                "Mỗi ProductPartNo phải thuộc chuyền đã chọn theo IFS (Production Line by Part). Mã không thuộc chuyền: cả file bị từ chối và hệ thống liệt kê các mã đó.",
+                "Dòng ProductPartSource để trống được hiểu là IFS. Chọn MANUAL cho Part nội bộ đã khai báo trong MES Manual Part; Part phải là MAKE, đúng UOM và có BOM MANUAL APPROVED hiệu lực khi FIRM kế hoạch.",
+                "Với ProductPartSource=IFS, mã hàng vẫn phải thuộc chuyền đã chọn theo IFS Production Line by Part. Với MANUAL, bỏ qua kiểm tra membership IFS nhưng vẫn yêu cầu Site, ca và chuyền sản xuất đã cấu hình trong PCTP.",
                 "PlanLineNo là số thứ tự dòng trong kế hoạch, không phải mã chuyền. File cũ dùng cột LineNo vẫn được đọc.",
                 "Cột nền cam là bắt buộc, cột nền xám là tùy chọn. Có thể thêm cột khác, hệ thống bỏ qua cột lạ.",
                 "Upload tạo kế hoạch ở trạng thái Mới upload; sau đó Kiểm tra → Chốt kế hoạch trên màn hình Kế hoạch sản xuất.",

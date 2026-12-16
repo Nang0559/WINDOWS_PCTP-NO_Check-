@@ -39,5 +39,11 @@ namespace PCTP.Modules.NhapKho.Interfaces
 
         int DemLechDoiChieu();
         DataTable GetGridLechDoiChieu();
+
+        // Các thống kê/grid này tự áp dụng WAREHOUSE.RECEIPT + LocationNo của phiên.
+        int DemDaNhapHomNayTheoPhamViKho();
+        DataTable GetGridDaNhapHomNayTheoPhamViKho();
+        int DemLechDoiChieuTheoPhamViKho();
+        DataTable GetGridLechDoiChieuTheoPhamViKho();
     }
 }

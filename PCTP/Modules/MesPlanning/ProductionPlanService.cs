@@ -53,6 +53,9 @@ namespace PCTP.Modules.MesPlanning
                     || string.IsNullOrWhiteSpace(r.ProductPartNo) || string.IsNullOrWhiteSpace(r.UomCode))
                     throw new ArgumentException("Thiếu Site, PlanNo, Shift, ProductionLine, ProductPartNo hoặc UOM.");
                 if (r.LineNo <= 0 || r.PlannedQty <= 0) throw new ArgumentException("LineNo và PlannedQty phải lớn hơn 0.");
+                string source = string.IsNullOrWhiteSpace(r.ProductPartSource) ? "IFS" : r.ProductPartSource.Trim().ToUpperInvariant();
+                if (source != "IFS" && source != "MANUAL") throw new ArgumentException("ProductPartSource chỉ nhận IFS hoặc MANUAL.");
+                r.ProductPartSource = source;
                 if (r.PlannedEnd.HasValue && r.PlannedStart.HasValue && r.PlannedEnd < r.PlannedStart)
                     throw new ArgumentException("Giờ kết thúc phải lớn hơn hoặc bằng giờ bắt đầu.");
             }
@@ -67,8 +70,9 @@ namespace PCTP.Modules.MesPlanning
                 if (unknown != null)
                     throw new ArgumentException("Chuyền IFS \"" + unknown + "\" chưa có mapping LOT đang hoạt động cho Site " + bySite.Key + " (MES.FVN_ProductionLotCodeMap: SiteCode + PlanProductionLineCode).");
             }
-            // Mã hàng phải thuộc chuyền đã chọn theo IFS Production Line by Part (migration 173). SQL kiểm lại trong MES.usp_FVN_ProductionPlan_ImportRow.
-            foreach (var byLine in rows.GroupBy(r => r.SiteCode.Trim() + "|" + r.ProductionLineCode.Trim(), StringComparer.OrdinalIgnoreCase))
+            // IFS Part phải thuộc chuyền theo IFS Production Line by Part; MANUAL Part được xác thực bởi endpoint ImportRowV2.
+            foreach (var byLine in rows.Where(r => !string.Equals(r.ProductPartSource, "MANUAL", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(r => r.SiteCode.Trim() + "|" + r.ProductionLineCode.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 var first = byLine.First();
                 var check = CheckPartsForLine(first.SiteCode, first.ProductionLineCode, byLine.Select(r => r.ProductPartNo));
