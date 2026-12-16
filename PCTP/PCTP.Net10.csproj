@@ -34,6 +34,7 @@
     <Compile Include="AI\PctpAiDataReports.cs" />
     <Compile Include="AI\PctpAiAgent.cs" />
     <Compile Include="AI\PctpAiBom.cs" />
+    <Compile Include="AI\PctpAiDelivery.cs" />
     <Compile Include="AI\PctpAiQueries.cs" />
     <Compile Include="AI\FormAiDataSettings.cs" />
     <Compile Include="AI\FormAiDataView.cs" />

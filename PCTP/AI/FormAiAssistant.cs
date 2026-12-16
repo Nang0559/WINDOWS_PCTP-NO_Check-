@@ -32,6 +32,7 @@ namespace PCTP.AI
         private AiReport _report;
         private readonly Action<string> _openScreen;
         private string _bomPart;   // mã BOM vừa hỏi, cho câu "thành phẩm này"
+        private (DateTime From, DateTime To)? _delivery;   // khoảng ngày giao vừa hỏi
 
         public FormAiAssistant(Action<string> showFlow = null, Action<string> openScreen = null)
         {
@@ -95,6 +96,7 @@ namespace PCTP.AI
             _conversation.Clear();
             _report = null;
             _bomPart = null;
+            _delivery = null;
             _flowKey = null;
             _openData.Visible = false;
             _openFlow.Visible = false;
@@ -235,6 +237,33 @@ namespace PCTP.AI
             return true;
         }
 
+        private async Task AnswerWithDeliveryAsync(string question)
+        {
+            _status.Text = "Đang đọc yêu cầu giao, tồn kho và sản xuất...";
+            try
+            {
+                var period = PctpAiDelivery.Period(question, _delivery ?? (DateTime.Today, DateTime.Today));
+                bool components = PctpAiDelivery.WantsComponents(question);
+                _report = await Task.Run(() => PctpAiDelivery.Find(period.From, period.To, components));
+                _delivery = period;
+                _conversation.AppendText(_report.Text + Environment.NewLine + Environment.NewLine);
+                _openData.Visible = _report.Table.Rows.Count > 0;
+                if (_openData.Visible) ShowReport();
+                _status.Text = "Trả lời từ dữ liệu PCTP (chỉ đọc).";
+                AiAuditWriter.Record("DATA:DELIVERY", "SUCCESS");
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không đọc được dữ liệu: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không đọc được dữ liệu giao hàng.";
+                AiAuditWriter.Record("DATA:DELIVERY", "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+            }
+        }
+
         private async Task AnswerWithBomAsync(string question, bool detail)
         {
             _status.Text = "Đang đọc BOM...";
@@ -243,6 +272,7 @@ namespace PCTP.AI
                 string lastPart = _bomPart;
                 PctpAiBom.Result bom = await Task.Run(() => PctpAiBom.Find(question, detail, lastPart));
                 _conversation.AppendText(bom.Text + Environment.NewLine + Environment.NewLine);
+                _delivery = null;
                 if (bom.PartNo != null) _bomPart = bom.PartNo;
                 if (bom.Report != null)
                 {
@@ -306,6 +336,11 @@ namespace PCTP.AI
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
             if (TryOpenScreen(question)) return;
+            if (!question.StartsWith("/") && PctpAiDelivery.IsQuestion(question, _delivery != null))
+            {
+                await AnswerWithDeliveryAsync(question);
+                return;
+            }
             bool detail = PctpAiBom.IsComponentQuestion(question, _bomPart != null);
             if (!question.StartsWith("/") && (detail || PctpAiBom.IsBomQuestion(question)))
             {
