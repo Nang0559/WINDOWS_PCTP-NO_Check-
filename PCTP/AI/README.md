@@ -50,8 +50,18 @@ Cloud providers are attempted only after local Ollama and only when the explicit
 - No SQL connection, repository, business-service command, or write tool is exposed to the model.
 - The assistant cannot post receipts/issues, consume BOM, allocate FIFO, move stock, confirm production, or create deliveries.
 - The chat retains only a bounded recent conversation context in memory for the current form session. It is not persisted as a conversation transcript.
+- Ollama responses use native NDJSON streaming: PCTP appends each generated text chunk to the chat as it arrives instead of waiting for the full answer. Optional cloud providers still use the current non-streaming completion path.
+- The system prompt includes a source-derived capability registry based on the .NET 10 project compile list. It describes code areas but does not claim every function is enabled in every deployment.
+- Local knowledge retrieval searches up to 300 Markdown/TXT files, ranks matching terms, and injects up to four excerpts (maximum 9,000 characters) into the system context. Knowledge documents are stored per Windows user under %LOCALAPPDATA%\\PCTP\\AI\\Knowledge.
+- In PCTP AI Assistant, use **Tài liệu AI** to open this folder. Add approved workflow guides, SOPs, and user manuals as UTF-8 Markdown or TXT files. The assistant must not infer exact menu names or live transaction status if those are not documented.
 - This phase does not retrieve live inventory, PO, production, LOT genealogy, quality, or delivery data. Do not present answers as live operational facts.
 - Do not paste passwords, API keys, personal data, customer-confidential records, or restricted information into AI chat.
+
+## Knowledge document authoring guidance
+
+Use one Markdown or TXT file per workflow, with clear headings such as purpose, prerequisites, required inputs, menu path (only if verified), steps, validation rules, common errors, and escalation contact. Mark each document with its applicable PCTP version and effective date. Remove obsolete instructions when the workflow changes. Avoid including passwords, API keys, personal data, customer-confidential records, or database extracts.
+
+The current retrieval is lightweight keyword ranking, not a vector database or semantic embedding index. It does not yet parse PDF/Word files directly; convert approved content to UTF-8 Markdown/TXT before adding it.
 
 ## Later phases
 
