@@ -1,11 +1,3 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using DevExpress.XtraBars.Customization;
-using Microsoft.Extensions.Options;
-
 namespace PCTP.YMN
 {
     public  class DS_ERR_CNK 
