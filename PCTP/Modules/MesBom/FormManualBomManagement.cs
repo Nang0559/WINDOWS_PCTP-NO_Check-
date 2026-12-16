@@ -208,7 +208,7 @@ namespace PCTP.Modules.MesBom
                 DemandSite("VIEW");
                 using (var cn = new SqlConnection(_connectionString))
                 using (var da = new SqlDataAdapter(@"SELECT h.PlanNo,l.[LineNo],cd.Status AS DemandStatus,d.ProductPartNo,d.PlannedQty,d.PlanDate,
-                    d.AlternateNo,d.RootManualBomRevisionId,x.BomLevel,x.ParentPartNo,x.ComponentPartNo,
+                    d.AlternateNo,d.RootManualBomRevisionId,x.BomLevel,x.ParentPartNo,x.VirtualParentPartNo,x.ComponentPartNo,x.Disposition,
                     p.Description,x.SupplyMode,x.TrackingMode,x.RequiredQty,x.UomCode,x.OperationNo,x.ManualBomRevisionId
                     FROM MES.FVN_ManualComponentDemandHeader d
                     JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanLineId=d.ProductionPlanLineId

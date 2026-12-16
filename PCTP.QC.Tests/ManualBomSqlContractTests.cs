@@ -90,6 +90,10 @@ namespace PCTP.QC.Tests
             Assert.Contains("VIRTUAL", sql);
             Assert.Contains("TrackingMode=''VIRTUAL''", sql);
             Assert.Contains("WHERE BomLevel=@Level AND TrackingMode=''VIRTUAL''", sql);
+            Assert.Contains("MES.FVN_ManualComponentDemandExpansion", sql);
+            Assert.Contains("TrackingMode<>''VIRTUAL''", sql);
+            Assert.Contains("VIRTUAL_EXPLODED", sql);
+            Assert.Contains("MAKE_TRACKED", sql);
             Assert.Contains("ProductPartSource", sql);
             Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);

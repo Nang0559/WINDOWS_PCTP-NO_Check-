@@ -170,8 +170,6 @@ BEGIN
         CONSTRAINT FK_FVN_ManualDemandExpansion_Bom FOREIGN KEY(ManualBomRevisionId)
             REFERENCES MES.FVN_ManualBomRevision(ManualBomRevisionId),
         CONSTRAINT UQ_FVN_ManualDemandExpansion_Node UNIQUE(ManualComponentDemandId,NodeNo),
-        CONSTRAINT FK_FVN_ManualDemandExpansion_ParentNode FOREIGN KEY(ManualComponentDemandId,ParentNodeNo)
-            REFERENCES MES.FVN_ManualComponentDemandExpansion(ManualComponentDemandId,NodeNo),
         CONSTRAINT CK_FVN_ManualDemandExpansion_Disposition CHECK(Disposition IN('BUY_LEAF','MAKE_TRACKED','VIRTUAL_EXPLODED','NO_TRACK_LEAF')),
         CONSTRAINT CK_FVN_ManualDemandExpansion_Level CHECK(BomLevel>0 AND QtyPerParent>0 AND RequiredQty>0)
     );
