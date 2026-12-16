@@ -39,10 +39,13 @@ namespace PCTP.AI
             refresh.Click += (s, e) => ReloadDocuments();
             var folder = new Button { Text = "Mở thư mục", Width = 110, Height = 32 };
             folder.Click += (s, e) => OpenFolder();
+            var scan = new Button { Text = "Quét mã nguồn", Width = 120, Height = 32 };
+            scan.Click += (s, e) => ScanSource();
             actions.Controls.Add(add);
             actions.Controls.Add(remove);
             actions.Controls.Add(refresh);
             actions.Controls.Add(folder);
+            actions.Controls.Add(scan);
             root.Controls.Add(actions, 0, 0);
 
             _grid.Dock = DockStyle.Fill;
@@ -122,6 +125,30 @@ namespace PCTP.AI
             {
                 MessageBox.Show(this, "Không xóa được tài liệu: " + ex.Message, "PCTP AI",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ScanSource()
+        {
+            using (var dialog = new FolderBrowserDialog
+            {
+                Description = "Chọn thư mục gốc repository PCTP hoặc thư mục PCTP chứa PCTP.Net10.csproj.",
+                ShowNewFolderButton = false
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    string result = PctpAiSourceScanner.Generate(dialog.SelectedPath);
+                    ReloadDocuments();
+                    MessageBox.Show(this, result, "PCTP AI - Quét mã nguồn",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Không thể tạo tài liệu từ mã nguồn: " + ex.Message,
+                        "PCTP AI", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
         }
 
