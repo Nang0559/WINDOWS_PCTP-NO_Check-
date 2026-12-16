@@ -26,9 +26,85 @@ namespace PCTP.AI
             string q = " " + PctpAiGuides.Normalize(question) + " ";
             bool Has(params string[] words) => words.Any(w => q.Contains(" " + w + " "));
             if (Has("quy trinh", "cach", "lam sao", "lam the nao", "huong dan", "tao", "loi", "po", "nha cung cap", "ncc")) return false;
-            if (Has("yeu cau giao", "don giao", "don hang", "giao hang", "can giao", "ke hoach giao")) return true;
+            if (Has("yeu cau giao", "don giao", "don hang", "giao hang", "can giao", "ke hoach giao", "tre", "qua han", "rui ro")) return true;
             // Hỏi tiếp "linh kiện cần dùng cho các đơn này".
             return hasLast && !Has("bom") && Has("linh kien", "vat tu") && Has("nay", "do", "tren", "can dung");
+        }
+
+
+        public static bool IsLateRiskQuestion(string question)
+        {
+            string q = " " + PctpAiGuides.Normalize(question) + " ";
+            return (q.Contains(" tre ") || q.Contains(" qua han ") || q.Contains(" rui ro "))
+                && (q.Contains(" giao ") || q.Contains(" don ") || q.Contains(" hang "));
+        }
+
+        public static AiReport LateRisk()
+        {
+            var session = UserSession.Current;
+            if (session == null || !session.HasPermission("WAREHOUSE.STOCK_VIEW", "VIEW"))
+                throw new UnauthorizedAccessException("Bạn cần quyền WAREHOUSE.STOCK_VIEW/VIEW để xem rủi ro giao hàng.");
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            if (string.IsNullOrWhiteSpace(site) || !session.CanWorkInSite(site) ||
+                !session.HasDataScope("WAREHOUSE.STOCK_VIEW", "SITE", site, site))
+                throw new UnauthorizedAccessException("Tài khoản không có phạm vi dữ liệu kho tại Site đang chọn.");
+            PctpAiScope.DemandWholeSite("WAREHOUSE.STOCK_VIEW", site);
+
+            string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            var table = new DataTable();
+            using (var connection = new SqlConnection(cs))
+            {
+                connection.Open();
+                using (var generate = new SqlCommand("MES.usp_FVN_AI_DeliveryRisk_Generate", connection))
+                {
+                    generate.CommandType = CommandType.StoredProcedure;
+                    generate.CommandTimeout = 30;
+                    generate.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                    generate.ExecuteNonQuery();
+                }
+                using (var score = new SqlCommand("MES.usp_FVN_AI_Risk_Score", connection))
+                {
+                    score.CommandType = CommandType.StoredProcedure;
+                    score.CommandTimeout = 45;
+                    score.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                    score.ExecuteNonQuery();
+                }
+                using (var command = new SqlCommand(@"
+SELECT TOP(50) DeliverySessionLineId,CustomerNo,PartNo,RequiredQty,ShippedQty,RemainingQty,
+       DueAt,HoursToDue,RuleRiskProbability,RiskBand,SessionStatus,OrderSource
+FROM MES.vw_FVN_AiDeliveryRiskFeatures
+WHERE SiteCode=@site AND SessionStatus IN('OPEN','PREPARING')
+  AND RemainingQty>0 AND DueAt<=DATEADD(DAY,7,SYSUTCDATETIME())
+ORDER BY RuleRiskProbability DESC,DueAt,DeliverySessionLineId;", connection))
+                {
+                    command.CommandTimeout = 30;
+                    command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                    using (var adapter = new SqlDataAdapter(command)) adapter.Fill(table);
+                }
+            }
+
+            var text = new StringBuilder();
+            text.AppendLine("Rủi ro trễ giao trong 7 ngày tới – Site " + site + ": " + table.Rows.Count + " dòng đang mở.");
+            text.AppendLine("Điểm hiện tại là baseline luật theo thời gian còn lại đến DueAt và lượng chưa giao; chưa phải mô hình ML đã huấn luyện.");
+            foreach (DataRow row in table.Rows.Cast<DataRow>().Take(15))
+            {
+                text.AppendLine("• " + row["PartNo"] + " / phiên " + row["DeliverySessionLineId"] +
+                    ": còn " + Convert.ToDecimal(row["RemainingQty"]).ToString("#,##0.###") +
+                    ", hạn " + Convert.ToDateTime(row["DueAt"]).ToString("dd/MM HH:mm") +
+                    ", xác suất baseline " + (Convert.ToDecimal(row["RuleRiskProbability"]) * 100m).ToString("0.0") +
+                    "% (" + row["RiskBand"] + ").");
+            }
+            text.AppendLine("Khi phiên giao được xác nhận, AI chấm kết quả bằng ClosedAtUtc so với DueAt. Phiên bị hủy không được chấm.");
+            return new AiReport
+            {
+                Title = "Rủi ro trễ giao – 7 ngày",
+                Table = table,
+                ArgumentColumn = table.Columns.Contains("PartNo") ? "PartNo" : null,
+                ChartColumns = new[] { "RemainingQty", "RuleRiskProbability" },
+                ChartType = "bar",
+                Text = text.ToString().TrimEnd()
+            };
         }
 
         public static bool WantsComponents(string question)
