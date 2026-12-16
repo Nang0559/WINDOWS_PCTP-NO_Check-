@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using PCTP.Modules.MesBom;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using PCTP.Shared.Helpers;
+using PCTP.Shell.Navigation;
 using System.Data;
 using System.Linq;
 using System.Threading;
@@ -29,9 +30,12 @@ namespace PCTP.AI
         private string _flowKey;
         private readonly Button _openData = new Button();
         private AiReport _report;
+        private readonly Action<string> _openScreen;
+        private string _bomPart;   // mã BOM vừa hỏi, cho câu "thành phẩm này"
 
-        public FormAiAssistant(Action<string> showFlow = null)
+        public FormAiAssistant(Action<string> showFlow = null, Action<string> openScreen = null)
         {
+            _openScreen = openScreen;
             _showFlow = showFlow;
             Text = "PCTP AI Assistant";
             StartPosition = FormStartPosition.Manual;
@@ -90,6 +94,7 @@ namespace PCTP.AI
             _history.Clear();
             _conversation.Clear();
             _report = null;
+            _bomPart = null;
             _flowKey = null;
             _openData.Visible = false;
             _openFlow.Visible = false;
@@ -204,14 +209,48 @@ namespace PCTP.AI
             }
         }
 
-        private async Task AnswerWithBomAsync(string question)
+        /// <summary>"mở &lt;tên màn hình&gt;": mở qua đúng đường menu nên quyền vẫn được kiểm như khi bấm.</summary>
+        private bool TryOpenScreen(string question)
+        {
+            string q = PctpAiGuides.Normalize(question);
+            if (_openScreen == null || !q.StartsWith("mo ")) return false;
+            string name = (" " + q.Substring(3) + " ").Replace(" man hinh ", " ").Trim();
+            if (name.Length < 4) return false;
+            var stages = ModuleFlowCatalog.All.SelectMany(m => m.Lanes).SelectMany(l => l.Stages)
+                .GroupBy(s => s.ItemName).Select(g => g.First()).ToList();
+            var matches = stages.Where(s => PctpAiGuides.Normalize(s.Caption) == name).ToList();
+            if (matches.Count == 0)
+                matches = stages.Where(s => (" " + PctpAiGuides.Normalize(s.Caption) + " ").Contains(" " + name + " ")).ToList();
+            if (matches.Count == 0) return false;
+            _send.Enabled = true;
+            if (matches.Count > 1)
+            {
+                _conversation.AppendText("Có nhiều màn hình khớp, hãy gõ rõ hơn:" + Environment.NewLine +
+                    string.Join(Environment.NewLine, matches.Select(s => "- mở " + s.Caption)) +
+                    Environment.NewLine + Environment.NewLine);
+                return true;
+            }
+            _conversation.AppendText("Mở màn hình: " + matches[0].Caption + Environment.NewLine + Environment.NewLine);
+            _openScreen(matches[0].ItemName);
+            return true;
+        }
+
+        private async Task AnswerWithBomAsync(string question, bool detail)
         {
             _status.Text = "Đang đọc BOM...";
             try
             {
-                PctpAiBom.Result bom = await Task.Run(() => PctpAiBom.Find(question));
+                string lastPart = _bomPart;
+                PctpAiBom.Result bom = await Task.Run(() => PctpAiBom.Find(question, detail, lastPart));
                 _conversation.AppendText(bom.Text + Environment.NewLine + Environment.NewLine);
-                if (bom.PartNo != null)
+                if (bom.PartNo != null) _bomPart = bom.PartNo;
+                if (bom.Report != null)
+                {
+                    _report = bom.Report;
+                    _openData.Visible = true;
+                    ShowReport();
+                }
+                else if (bom.PartNo != null && !detail)
                     FormWindowManager.ShowSingle(Owner,
                         () => new FormProductStructureGraphic(bom.Site, bom.PartNo),
                         "AI_BOM|" + bom.Site + "|" + bom.PartNo);
@@ -266,9 +305,11 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
-            if (!question.StartsWith("/") && PctpAiBom.IsBomQuestion(question))
+            if (TryOpenScreen(question)) return;
+            bool detail = PctpAiBom.IsComponentQuestion(question, _bomPart != null);
+            if (!question.StartsWith("/") && (detail || PctpAiBom.IsBomQuestion(question)))
             {
-                await AnswerWithBomAsync(question);
+                await AnswerWithBomAsync(question, detail);
                 return;
             }
             bool prefixed = question.StartsWith("/data ", StringComparison.OrdinalIgnoreCase);

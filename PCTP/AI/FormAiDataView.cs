@@ -60,6 +60,8 @@ namespace PCTP.AI
                 using (var dialog = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = "BaoCao-PCTP.xlsx" })
                     if (dialog.ShowDialog(this) == DialogResult.OK) view.ExportToXlsx(dialog.FileName);
             };
+            // Báo cáo không có cột số để vẽ thì chỉ hiện bảng.
+            if (report.ChartColumns.Length == 0) split.PanelVisibility = SplitPanelVisibility.Panel2;
             Controls.Add(split);
             Controls.Add(export);
         }

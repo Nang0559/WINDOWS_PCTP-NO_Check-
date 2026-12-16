@@ -114,7 +114,7 @@ namespace PCTP
         private void ToggleAiAssistant()
         {
             if (_aiAssistant == null || _aiAssistant.IsDisposed)
-                _aiAssistant = new PCTP.AI.FormAiAssistant(OpenModuleFlow);
+                _aiAssistant = new PCTP.AI.FormAiAssistant(OpenModuleFlow, OpenMenuItemByName);
             _aiAssistant.Toggle(this);
         }
 
