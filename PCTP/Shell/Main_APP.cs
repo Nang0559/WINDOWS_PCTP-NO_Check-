@@ -85,6 +85,25 @@ namespace PCTP
             accordionControlElement24.Text = "Quản lý máy đọc QR";   // before the profile: its standard text is part of the menu snapshot
             ApplyMenuProfile();   // menu profile from the UI Menu Designer (migrations 059/060); no-op when none is saved
             ApplyFluentMenuIcons();
+            AddAiAssistantNavigation();
+        }
+
+        private void AddAiAssistantNavigation()
+        {
+            // AI is advisory-only and does not invoke transactional services.
+            var aiItem = new AccordionControlElement(ElementStyle.Item)
+            {
+                Name = "PCTP_AI_Assistant",
+                Text = "PCTP AI Assistant",
+                Style = ElementStyle.Item
+            };
+            aiItem.Click += (sender, args) =>
+            {
+                using (var assistant = new PCTP.AI.FormAiAssistant())
+                    assistant.ShowDialog(this);
+            };
+            mainAccordionGroup.Elements.Add(aiItem);
+            SetFluentIcon(aiItem, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M8 10h8 M8 14h5");
         }
 
         /// <summary>
