@@ -8,7 +8,7 @@ Add a PCTP-owned Part master and manual multi-level BOM that do not require an I
 
 - `MES.FVN_ManualPart`: Site-scoped internal item master. Part kinds: FG/SFG/RAW/OTHER; supply: MAKE/BUY; tracking: TRACKED/NO_TRACK.
 - `MES.FVN_ManualBomRevision`: versioned MANUAL BOM with DRAFT/APPROVED/RETIRED status and effective dates.
-- `MES.FVN_ManualBomComponent`: typed component lines with quantity, UOM, operation and scrap factor (scrap is treated as a fractional allowance in preview quantity).
+- `MES.FVN_ManualBomComponent`: typed component lines with quantity, UOM, operation and scrap factor (scrap is treated as a fractional allowance in preview quantity). The BOM line UOM must match the component Part's base UOM because this phase does not define conversion ratios.
 - `MES.usp_FVN_ManualPart_Save`: controlled create/update of an internal part.
 - `MES.usp_FVN_ManualBom_SaveDraft`: atomically saves/replaces lines only while the revision is DRAFT.
 - `MES.usp_FVN_ManualBom_Approve`: approves only non-empty revisions and prevents overlapping effective dates for the same parent/alternative.

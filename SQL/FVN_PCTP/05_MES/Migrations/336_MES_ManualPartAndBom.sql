@@ -168,12 +168,12 @@ BEGIN
     BEGIN TRY
       BEGIN TRANSACTION;
       IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WITH(UPDLOCK,HOLDLOCK)
-                    WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1)
-          THROW 59623,N''Part cha chưa tồn tại hoặc đã ngừng sử dụng trong Manual Part master.'',1;
+                    WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1 AND SupplyMode=''MAKE'')
+          THROW 59623,N''Part cha phải tồn tại, đang hoạt động và có SupplyMode MAKE trong Manual Part master.'',1;
       IF EXISTS(SELECT 1 FROM #Line l LEFT JOIN MES.FVN_ManualPart p
                 ON p.SiteCode=@SiteCode AND p.PartNo=l.ComponentPartNo AND p.IsActive=1
-                WHERE p.PartNo IS NULL)
-          THROW 59624,N''Có linh kiện chưa tồn tại hoặc đã ngừng sử dụng trong cùng Site.'',1;
+                WHERE p.PartNo IS NULL OR UPPER(LTRIM(RTRIM(p.UnitMeas)))<>UPPER(LTRIM(RTRIM(l.UomCode))))
+          THROW 59624,N''Linh kiện phải tồn tại, đang hoạt động trong cùng Site và UOM dòng BOM phải trùng UOM cơ sở của Part.'',1;
       SELECT @ManualBomRevisionId=ManualBomRevisionId
       FROM MES.FVN_ManualBomRevision WITH(UPDLOCK,HOLDLOCK)
       WHERE SiteCode=@SiteCode AND ParentPartNo=@ParentPartNo AND RevisionCode=@RevisionCode
@@ -218,6 +218,12 @@ BEGIN
     IF NULLIF(LTRIM(RTRIM(@ActorCode)),N'''') IS NULL THROW 59631,N''ActorCode là bắt buộc.'',1;
     IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent WHERE ManualBomRevisionId=@ManualBomRevisionId)
         THROW 59632,N''Không thể duyệt BOM không có dòng.'',1;
+    IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@Site AND PartNo=@Parent AND IsActive=1 AND SupplyMode=''MAKE'')
+        THROW 59635,N''Part cha đã ngừng hoạt động hoặc không còn là MAKE; không thể duyệt BOM.'',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c JOIN MES.FVN_ManualPart p
+              ON p.SiteCode=c.SiteCode AND p.PartNo=c.ComponentPartNo
+              WHERE c.ManualBomRevisionId=@ManualBomRevisionId AND (p.IsActive=0 OR UPPER(LTRIM(RTRIM(p.UnitMeas)))<>UPPER(LTRIM(RTRIM(c.UomCode)))))
+        THROW 59636,N''Có Part linh kiện đã ngừng hoạt động hoặc UOM không còn khớp; không thể duyệt BOM.'',1;
     BEGIN TRY
       BEGIN TRANSACTION;
       DECLARE @LockResult int,@LockResource nvarchar(255);

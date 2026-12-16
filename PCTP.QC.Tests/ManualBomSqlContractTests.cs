@@ -29,6 +29,8 @@ namespace PCTP.QC.Tests
             Assert.Contains("BomStatus<>''DRAFT''", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("BomStatus=''APPROVED''", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("59633", sql);
+            Assert.Contains("SupplyMode=''MAKE''", sql);
+            Assert.Contains("59636", sql);
             Assert.Contains("EffectiveFrom", sql);
             Assert.Contains("EffectiveTo", sql);
         }
