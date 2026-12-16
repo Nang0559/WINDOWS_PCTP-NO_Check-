@@ -500,6 +500,11 @@ namespace PCTP.Modules.KhoLinhKien
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             labels = ComponentLabelClaimSql.Filter(labels, "ComponentLotId", claim.Ids);
             var printIds = new List<long>();
+            // Tem từng in hỏng (FAILED, chưa lần nào PRINTED) giữ nguyên QR nhưng SQL chỉ nhận REPRINT, không nhận ORIGINAL.
+            var retryQrs = new HashSet<string>(labels.Rows.Cast<DataRow>()
+                .Select(r => Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture))
+                .Where(HasOnlyFailedPrint), StringComparer.OrdinalIgnoreCase);
+            string retryDisposition = null;
             bool keepClaim = false;
             try
             {
@@ -514,13 +519,21 @@ namespace PCTP.Modules.KhoLinhKien
                         MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return null;
                 }
 
+                if (retryQrs.Count > 0)
+                {
+                    retryDisposition = ComponentTemLabelPrinter.SelectPreviousLabelDisposition(owner);
+                    if (string.IsNullOrWhiteSpace(retryDisposition)) return null;
+                }
+
                 foreach (DataRow row in labels.Rows)
                 {
                     string qr = Convert.ToString(row["QrPayload"], CultureInfo.InvariantCulture);
+                    bool retry = retryQrs.Contains(qr);
                     long lotId = Convert.ToInt64(row["ComponentLotId"], CultureInfo.InvariantCulture);
                     HandlingUnitLabelService.EnsureLabelIdentityForPrint(qr);
                     DataTable request = HandlingUnitLabelService.RequestLabelPrint(
-                        qr, "ORIGINAL", null, null, null,
+                        qr, retry ? "REPRINT" : "ORIGINAL", retry ? "PRINT_ERROR" : null,
+                        retry ? retryDisposition : null, null,
                         ComponentLabelCatalog.CartonCode, LabelLayoutStore.GetVersion(ComponentLabelCatalog.CartonCode),
                         1, "COMPONENT-PO-" + purchaseOrderId.ToString(CultureInfo.InvariantCulture) +
                            "-LOT-" + lotId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
@@ -564,6 +577,17 @@ namespace PCTP.Modules.KhoLinhKien
                     catch { /* claim tự hết hạn nếu không thể giải phóng */ }
                 }
             }
+        }
+
+        private static bool HasOnlyFailedPrint(string qrPayload)
+        {
+            HandlingUnitLabelService.EnsureLabelIdentityForPrint(qrPayload);
+            DataTable history = HandlingUnitLabelService.LabelPrintHistory(qrPayload);
+            if (!history.Columns.Contains("PrintStatus")) return false;
+            var statuses = history.Rows.Cast<DataRow>()
+                .Select(r => Convert.ToString(r["PrintStatus"], CultureInfo.InvariantCulture)).ToList();
+            return statuses.Contains("FAILED", StringComparer.OrdinalIgnoreCase)
+                && !statuses.Contains("PRINTED", StringComparer.OrdinalIgnoreCase);
         }
 
         private static bool LatestSuccessfulPrintIsLegacy(string qrPayload)
@@ -612,7 +636,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         private static UiScreenAction SupplierSetStep()
         {
-            return new UiScreenAction("In bộ tem HU gửi nhà cung cấp (16 tem/A4)", 300, "PurchaseOrderId",
+            return new UiScreenAction("In bộ tem thùng gửi nhà cung cấp (16 tem/A4)", 300, "PurchaseOrderId",
                 () =>
                 {
                     var session = UserSession.Current;
@@ -637,7 +661,7 @@ namespace PCTP.Modules.KhoLinhKien
 
         private static UiScreenAction ReprintAfterReceiptStep()
         {
-            return new UiScreenAction("In lại tem thùng HU (sau nhận hàng)", 250, "PurchaseOrderId",
+            return new UiScreenAction("In lại tem thùng (sau nhận hàng)", 250, "PurchaseOrderId",
                 () =>
                 {
                     var session = UserSession.Current;
@@ -665,8 +689,8 @@ namespace PCTP.Modules.KhoLinhKien
                     if (qr.Length > 0 && !qrs.Contains(qr, StringComparer.OrdinalIgnoreCase)) qrs.Add(qr);
                 }
             if (qrs.Count == 0)
-                throw new InvalidOperationException("PO " + poNo + " chưa có thùng HU thực nhận. Tem thùng chỉ được phát hành sau khi xác nhận nhận hàng / chia thùng " +
-                    "(Mở hồ sơ PO → tab 3 và 4).");
+                throw new InvalidOperationException("PO " + poNo + " chưa có thùng thực nhận. Tem thùng đã phát hành từ lúc phát hành PO; muốn in lại trước khi nhận, " +
+                    "mở hồ sơ PO → tab 4.");
             string initialQr = qrs.Count == 1 ? qrs[0] : null;
             using (var form = initialQr == null
                 ? new PCTP.Modules.KhoLinhKien.UI.FormComponentHuLabelReprint(new[] { site })

@@ -592,6 +592,9 @@
     <Compile Include="Modules\MesPlanning\UI\FormMesStocktakeFlowConsole.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Modules\MesPlanning\UI\FormProductionOutputSupplement.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormTachTemLinhKien.cs">
       <SubType>Form</SubType>
     </Compile>
