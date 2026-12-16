@@ -150,6 +150,9 @@ namespace PCTP.Modules.MesBom
             header.Controls.Add(_hasEffectiveTo);
             _effectiveTo.Enabled = false;
             AddLabeled(header, "Đến", _effectiveTo, 120);
+            var fresh = new SimpleButton { Text = "BOM MỚI", Width = 90 };
+            fresh.Click += (s, e) => NewDraft();
+            header.Controls.Add(fresh);
             var save = new SimpleButton { Text = "LƯU DRAFT", Width = 105 };
             save.Click += (s, e) => SaveDraft();
             var approve = new SimpleButton { Text = "DUYỆT BOM", Width = 105 };
@@ -336,6 +339,20 @@ namespace PCTP.Modules.MesBom
             catch (Exception ex) { SetStatus(ex.Message, true); }
         }
 
+        private void NewDraft()
+        {
+            _selectedRevisionId = null;
+            _parent.Text = string.Empty;
+            _revision.Text = string.Empty;
+            _alternate.Text = "*";
+            _effectiveFrom.EditValue = DateTime.Today;
+            _hasEffectiveTo.Checked = false;
+            _effectiveTo.EditValue = null;
+            _linesGrid.DataSource = CreateLineTable();
+            _linesView.OptionsBehavior.Editable = true;
+            SetStatus("Đã tạo biểu mẫu BOM DRAFT mới; chưa ghi dữ liệu.", false);
+        }
+
         private void SaveDraft()
         {
             try
@@ -382,6 +399,7 @@ namespace PCTP.Modules.MesBom
             try
             {
                 _selectedRevisionId = Convert.ToInt64(row["ManualBomRevisionId"]);
+                _linesView.OptionsBehavior.Editable = string.Equals(Convert.ToString(row["BomStatus"]), "DRAFT", StringComparison.OrdinalIgnoreCase);
                 _parent.Text = Convert.ToString(row["ParentPartNo"]);
                 _revision.Text = Convert.ToString(row["RevisionCode"]);
                 _alternate.Text = Convert.ToString(row["AlternateNo"]);

@@ -102,7 +102,8 @@ namespace PCTP.Shell.Navigation
                         new FlowStage("menuMesProductionFlow", "Control Tower", "Dòng chảy sản xuất (chỉ đọc)"),
                         new FlowStage("menuUiScreen_PRODUCTION_PLAN", "Kế hoạch sản xuất", "Upload theo Site / chuyền · Kiểm tra · Chốt · Hủy"),
                         new FlowStage("menuDieuHanhSanXuat", "Điều hành sản xuất", "Tạo lệnh · LOT · Công đoạn · Tem thùng / palet · Bàn giao · Close"),
-                        new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM dạng sơ đồ"))),
+                        new FlowStage("menuMesBomGraphic", "Cấu trúc sản phẩm", "BOM IFS dạng sơ đồ (chỉ đọc)"),
+                        new FlowStage("menuMesManualBom", "Part / BOM nội bộ", "Tạo Part và BOM MANUAL độc lập IFS"))),
 
                 [ThanhPham] = new ModuleFlowDefinition(ThanhPham,
                     "Thành phẩm",
