@@ -49,6 +49,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>Chặng đang được chọn để lọc (-1 = không lọc).</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int SelectedIndex
         {
             get { return _selected; }
