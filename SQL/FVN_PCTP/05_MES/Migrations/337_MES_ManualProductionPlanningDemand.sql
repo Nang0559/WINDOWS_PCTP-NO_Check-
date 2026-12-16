@@ -142,7 +142,46 @@ N'INSERT MES.FVN_ProductionPlanLine(ProductionPlanId,[LineNo],SiteCode,ProductPa
 IF CHARINDEX(N'@ProductPartSource',@ImportDef)=0
  OR CHARINDEX(N'ProductPartSource)',@ImportDef)=0
  THROW 59706,N'ImportRow V2 không được biến đổi đầy đủ; migration bị hủy an toàn.',1;
+IF CHARINDEX(N'59711',@ImportDef)=0
+    THROW 59707,N'ImportRow V2 chưa có validation Manual Part; migration bị hủy an toàn.',1;
 EXEC(@ImportDef);
+
+/* Protect approved Manual BOMs from being invalidated by later Part master edits. */
+DECLARE @PartSaveDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ManualPart_Save'));
+IF @PartSaveDef IS NULL THROW 59708,N'Không đọc được ManualPart_Save.',1;
+DECLARE @PartSaveGuard nvarchar(max)=N'
+    IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
+              WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo
+                AND UPPER(LTRIM(RTRIM(old.UnitMeas)))<>UPPER(LTRIM(RTRIM(@UnitMeas)))
+                AND EXISTS(SELECT 1 FROM MES.FVN_ManualBomComponent c
+                           JOIN MES.FVN_ManualBomRevision r ON r.ManualBomRevisionId=c.ManualBomRevisionId
+                           WHERE c.SiteCode=@SiteCode AND c.ComponentPartNo=@PartNo AND r.BomStatus=''APPROVED''))
+        THROW 59712,N''Không thể đổi UOM của Part đang được dùng trong BOM APPROVED.'',1;
+    IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
+              WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode=''MAKE''
+                AND @SupplyMode=''BUY''
+                AND EXISTS(SELECT 1 FROM MES.FVN_ManualBomRevision r
+                           WHERE r.SiteCode=@SiteCode AND r.ParentPartNo=@PartNo AND r.BomStatus=''APPROVED''))
+        THROW 59713,N''Không thể đổi Part MAKE sang BUY khi còn BOM APPROVED.'',1;
+';
+SET @PartSaveDef=STUFF(@PartSaveDef,CHARINDEX(N'BEGIN',@PartSaveDef),0,@PartSaveGuard);
+SET @PartSaveDef=REPLACE(@PartSaveDef,N'CREATE PROCEDURE MES.usp_FVN_ManualPart_Save',
+                                    N'ALTER PROCEDURE MES.usp_FVN_ManualPart_Save');
+IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ManualPart_Save',@PartSaveDef)=0
+    THROW 59709,N'Không thể tăng cường ManualPart_Save.',1;
+EXEC(@PartSaveDef);
+
+/* Root preview is only valid for a MAKE parent; a BUY Part cannot own a BOM. */
+DECLARE @PreviewDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ManualBom_ExplodePreview'));
+IF @PreviewDef IS NULL THROW 59714,N'Không đọc được Manual BOM preview.',1;
+SET @PreviewDef=REPLACE(@PreviewDef,
+N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1)',
+N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1 AND SupplyMode=''MAKE'')');
+SET @PreviewDef=REPLACE(@PreviewDef,N'CREATE PROCEDURE MES.usp_FVN_ManualBom_ExplodePreview',
+                                    N'ALTER PROCEDURE MES.usp_FVN_ManualBom_ExplodePreview');
+IF CHARINDEX(N'SupplyMode=''MAKE''',@PreviewDef)=0
+    THROW 59715,N'Không thể tăng cường điều kiện Part gốc của preview.',1;
+EXEC(@PreviewDef);
 
 /* Generate immutable, multi-level MANUAL demand and a common plan-demand anchor.
    The common header intentionally stays OPEN: production-order release remains blocked until
