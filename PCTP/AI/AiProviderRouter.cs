@@ -24,8 +24,8 @@ namespace PCTP.AI
             get
             {
                 if (_providers.Count == 0)
-                    return "Chưa cấu hình nhà cung cấp. Hãy khai báo biến môi trường PCTP_AI_*.";
-                return "Hybrid sẵn sàng: " + string.Join(", ", System.Linq.Enumerable.Select(_providers, p => p.Name));
+                    return "Chưa cấu hình Ollama local. Chọn Cấu hình AI để thiết lập.";
+                return "AI ưu tiên local: " + string.Join(" → ", System.Linq.Enumerable.Select(_providers, p => p.Name));
             }
         }
 
