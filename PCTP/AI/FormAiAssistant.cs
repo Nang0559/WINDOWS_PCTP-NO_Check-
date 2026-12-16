@@ -551,6 +551,7 @@ namespace PCTP.AI
                 }
                 catch (Exception ex)
                 {
+                    PctpAiQuestionBacklog.Record(question, data ? "DATA_QUERY_FAILED" : "CODE_QUERY_FAILED", ex.Message);
                     _conversation.AppendText("Lỗi: " + ex.Message + Environment.NewLine + Environment.NewLine);
                     _status.Text = "Không thực hiện được.";
                     AiAuditWriter.Record(data ? "AGENT:DATA" : "AGENT:CODE", "FAILED");
@@ -588,6 +589,7 @@ namespace PCTP.AI
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI suggest: " + ex.Message); }
                 _unanswered = question;
                 _suggestedCommand = suggestion;
+                PctpAiQuestionBacklog.Record(question, "UNSUPPORTED_STATISTICS");
                 _conversation.AppendText("Chưa có báo cáo cho yêu cầu này." + Environment.NewLine +
                     (suggestion == null ? PctpAiToolCatalog.Help() : "Gần nhất (chưa chắc đúng ý bạn), gõ: " + suggestion) +
                     Environment.NewLine + Environment.NewLine);
@@ -617,6 +619,7 @@ namespace PCTP.AI
             }
             catch (Exception ex)
             {
+                PctpAiQuestionBacklog.Record(question, "MODEL_RESPONSE_FAILED", ex.Message);
                 _conversation.AppendText(Environment.NewLine + "Không thể hoàn tất câu trả lời: " + ex.Message +
                     Environment.NewLine + Environment.NewLine);
                 AiAuditWriter.Record(_router.ProviderStatus, "FAILED");
