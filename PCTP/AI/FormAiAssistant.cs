@@ -317,10 +317,18 @@ namespace PCTP.AI
             _status.Text = "Đang đọc yêu cầu giao, tồn kho và sản xuất...";
             try
             {
-                var period = PctpAiDelivery.Period(question, _delivery ?? (DateTime.Today, DateTime.Today));
-                bool components = PctpAiDelivery.WantsComponents(question);
-                _report = await Task.Run(() => PctpAiDelivery.Find(period.From, period.To, components));
-                _delivery = period;
+                if (PctpAiDelivery.IsLateRiskQuestion(question))
+                {
+                    _report = await Task.Run(() => PctpAiDelivery.LateRisk());
+                    _delivery = null;
+                }
+                else
+                {
+                    var period = PctpAiDelivery.Period(question, _delivery ?? (DateTime.Today, DateTime.Today));
+                    bool components = PctpAiDelivery.WantsComponents(question);
+                    _report = await Task.Run(() => PctpAiDelivery.Find(period.From, period.To, components));
+                    _delivery = period;
+                }
                 _conversation.AppendText(_report.Text + Environment.NewLine + Environment.NewLine);
                 _openData.Visible = _report.Table.Rows.Count > 0;
                 if (_openData.Visible) ShowReport();
