@@ -20,6 +20,17 @@ namespace PCTP.AI
         private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(180) };
         private const int MaxRows = 2000;
 
+        // Từ nghiệp vụ tiếng Việt (không dấu) -> một phần tên bảng/view.
+        private static readonly Dictionary<string, string[]> Glossary = new Dictionary<string, string[]>
+        {
+            ["po"] = new[] { "PurchaseOrder", "ComponentPurchaseOrder" },
+            ["nha cung cap"] = new[] { "Supplier" }, ["ncc"] = new[] { "Supplier" },
+            ["linh kien"] = new[] { "Component" },
+            ["ton"] = new[] { "Stock" }, ["thanh pham"] = new[] { "STOCKTP", "Fg" },
+            ["giao hang"] = new[] { "Delivery" }, ["san xuat"] = new[] { "Production" },
+            ["lot"] = new[] { "Lot" }, ["qc"] = new[] { "Inspection", "Quality" }, ["loi"] = new[] { "Defect", "NG" }
+        };
+
         private static async Task<string> Ask(string system, string user, bool json)
         {
             AiSettingsStore.LoadOllama(out string endpoint, out string model);
@@ -61,10 +72,17 @@ namespace PCTP.AI
                     columns.Add(reader.GetString(1) + " " + reader.GetValue(2));
                 }
 
+            if (objects.Count == 0)
+                throw new InvalidOperationException("User SQL này chưa được quyền đọc bảng nào. Hãy chạy ai-readonly-setup.sql trên đúng database.");
+
             string keys = await Ask("Liệt kê tối đa 8 từ khóa tiếng Anh hoặc tiếng Việt không dấu có thể nằm trong tên bảng/cột " +
                 "của hệ thống kho (vd STOCK, LOT, Delivery, Component, PurchaseOrder, Production, NhapKho, XuatKho). " +
                 "Chỉ trả các từ, cách nhau bằng dấu phẩy.", question, false);
-            string[] terms = keys.Split(',', '\n').Select(x => x.Trim()).Where(x => x.Length > 2).Take(8).ToArray();
+            // Từ điển cố định đi trước, từ khóa của model chỉ bổ sung.
+            string q = " " + PctpAiGuides.Normalize(question) + " ";
+            string[] terms = Glossary.Where(g => q.Contains(" " + g.Key + " ")).SelectMany(g => g.Value)
+                .Concat(Regex.Matches(keys, @"[A-Za-z_]{3,}").Cast<Match>().Select(m => m.Value).Take(8))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var schema = new StringBuilder();
             foreach (var item in objects
                 .Select(o => new
@@ -81,12 +99,12 @@ namespace PCTP.AI
                 if (schema.Length + line.Length > 9000) break;
                 schema.AppendLine(line);
             }
-            if (schema.Length == 0) throw new InvalidOperationException("Không tìm thấy bảng phù hợp. Hãy nêu rõ nghiệp vụ hoặc tên bảng.");
+            if (schema.Length == 0) throw new InvalidOperationException("Không tìm thấy bảng phù hợp trong " + objects.Count + " bảng/view. Từ khóa đã thử: " + string.Join(", ", terms));
 
             string prompt = "Viết đúng một câu SELECT T-SQL chỉ dùng các bảng/view và cột dưới đây, ưu tiên view. Hôm nay " +
                 DateTime.Today.ToString("yyyy-MM-dd") + ". Site hiện tại: '" + AppSettingsSiteContext.Default.SiteCode +
                 "', bảng có cột SiteCode thì phải lọc theo nó. Trả JSON: {\"sql\":\"\",\"title\":\"\",\"chart\":\"bar|line|pie|stacked|area|none\"}. " +
-                "Cột đầu là nhãn, các cột sau là số. Không đủ dữ liệu thì sql rỗng.\n" + schema;
+                "Cột đầu là nhãn, các cột sau là số. PO linh kiện nằm ở MES.FVN_ComponentPurchaseOrder; PO đã phát hành thì Status khác DRAFT và CANCELLED. Không đủ dữ liệu thì sql rỗng.\n" + schema;
             JObject plan = null;
             string sql = "", error = null;
             for (int attempt = 0; attempt < 2; attempt++)
