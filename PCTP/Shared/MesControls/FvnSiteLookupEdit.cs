@@ -23,6 +23,7 @@ namespace PCTP.Shared.MesControls
         public event EventHandler SiteChanged;
 
         /// <summary>True (mặc định): người dùng đổi Site thì ghi vào <see cref="ActiveSiteStore"/>. Hộp thoại chọn tạm tắt để HỦY không đổi Site.</summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool SyncActiveSite { get; set; } = true;
 
         /// <summary>Thông điệp lỗi của lần nạp gần nhất (rỗng nếu nạp được).</summary>
@@ -70,6 +71,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>Mã Site đang chọn; rỗng khi chưa chọn hoặc đang chọn "Tất cả Site".</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string SiteCode
         {
             get
