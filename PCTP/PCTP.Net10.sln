@@ -1,8 +1,14 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+VisualStudioVersion = 18.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PCTP.Net10", "PCTP.Net10.csproj", "{C8D6D7A1-46AF-4D22-AB42-26C46D2AC2F8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PCTP.QC.SqlIntegration", "..\\PCTP.QC.SqlIntegration\\PCTP.QC.SqlIntegration.csproj", "{A6B2B3D4-31C5-4C11-9D3D-10F4B9A7C101}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PCTP.QC.TestRunner", "..\\PCTP.QC.TestRunner\\PCTP.QC.TestRunner.csproj", "{B7C3C4E5-42D6-4D22-AE4E-21A5C0B8D202}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PCTP.QC.Tests", "..\\PCTP.QC.Tests\\PCTP.QC.Tests.csproj", "{C8D4D5F6-53E7-4E33-BF5F-32B6D1C9E303}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -14,5 +20,17 @@ Global
 		{C8D6D7A1-46AF-4D22-AB42-26C46D2AC2F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C8D6D7A1-46AF-4D22-AB42-26C46D2AC2F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C8D6D7A1-46AF-4D22-AB42-26C46D2AC2F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A6B2B3D4-31C5-4C11-9D3D-10F4B9A7C101}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A6B2B3D4-31C5-4C11-9D3D-10F4B9A7C101}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A6B2B3D4-31C5-4C11-9D3D-10F4B9A7C101}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A6B2B3D4-31C5-4C11-9D3D-10F4B9A7C101}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B7C3C4E5-42D6-4D22-AE4E-21A5C0B8D202}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7C3C4E5-42D6-4D22-AE4E-21A5C0B8D202}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7C3C4E5-42D6-4D22-AE4E-21A5C0B8D202}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7C3C4E5-42D6-4D22-AE4E-21A5C0B8D202}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8D4D5F6-53E7-4E33-BF5F-32B6D1C9E303}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8D4D5F6-53E7-4E33-BF5F-32B6D1C9E303}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8D4D5F6-53E7-4E33-BF5F-32B6D1C9E303}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8D4D5F6-53E7-4E33-BF5F-32B6D1C9E303}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
