@@ -49,7 +49,7 @@ namespace PCTP.QC.Tests
         public void Vietnamese_question_bank_contains_exactly_forty_scenarios()
         {
             string text = Read("AI_QuestionBank_40_VN.md");
-            Assert.Equal(40, Regex.Matches(text, @"\bQ\d{2}\b").Count);
+            Assert.Equal(40, Regex.Matches(text, @"\| Q\d{2} \|").Count);
         }
     }
 }
