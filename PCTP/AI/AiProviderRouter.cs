@@ -29,19 +29,29 @@ namespace PCTP.AI
             }
         }
 
-        public async Task<string> AskAsync(string question, CancellationToken cancellationToken)
+        public Task<string> AskAsync(string question, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(question))
                 throw new ArgumentException("Vui lòng nhập câu hỏi.", nameof(question));
+            return AskAsync(new List<AiChatMessage>
+            {
+                new AiChatMessage { role = "user", content = question }
+            }, cancellationToken);
+        }
+
+        public async Task<string> AskAsync(IReadOnlyList<AiChatMessage> history, CancellationToken cancellationToken)
+        {
+            if (history == null || history.Count == 0)
+                throw new ArgumentException("Vui lòng nhập câu hỏi.", nameof(history));
             if (_providers.Count == 0)
-                throw new InvalidOperationException("Chưa có AI provider khả dụng. Cấu hình endpoint, model và API key (nếu cần), sau đó khởi động lại PCTP.");
+                throw new InvalidOperationException("Chưa có AI provider khả dụng. Hãy mở Cấu hình AI để thiết lập Ollama local.");
 
             var errors = new List<string>();
             foreach (AiProviderOptions provider in _providers)
             {
                 try
                 {
-                    return await SendAsync(provider, question, cancellationToken).ConfigureAwait(false);
+                    return await SendAsync(provider, history, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -52,7 +62,7 @@ namespace PCTP.AI
             throw new InvalidOperationException("Không có nhà cung cấp AI nào phản hồi thành công. " + string.Join(" | ", errors));
         }
 
-        private static async Task<string> SendAsync(AiProviderOptions provider, string question, CancellationToken cancellationToken)
+        private static async Task<string> SendAsync(AiProviderOptions provider, IReadOnlyList<AiChatMessage> history, CancellationToken cancellationToken)
         {
             var system = "Bạn là PCTP AI Assistant, trợ lý phân tích cho hệ thống sản xuất, kho, BOM, FIFO, LOT, chất lượng và giao hàng. " +
                 "Trả lời bằng tiếng Việt rõ ràng, nêu giả định và dữ liệu còn thiếu. Chỉ phân tích và đề xuất (advisory). " +
@@ -60,9 +70,16 @@ namespace PCTP.AI
                 "Không tự suy diễn số liệu PCTP khi chưa được cung cấp dữ liệu. Trong phiên bản này bạn chưa được cấp công cụ truy vấn dữ liệu trực tiếp.";
             var messages = new JArray
             {
-                new JObject { ["role"] = "system", ["content"] = system },
-                new JObject { ["role"] = "user", ["content"] = question }
+                new JObject { ["role"] = "system", ["content"] = system }
             };
+            int first = Math.Max(0, history.Count - 12);
+            for (int i = first; i < history.Count; i++)
+            {
+                AiChatMessage item = history[i];
+                if (item == null || string.IsNullOrWhiteSpace(item.content)) continue;
+                string role = item.role == "assistant" ? "assistant" : "user";
+                messages.Add(new JObject { ["role"] = role, ["content"] = item.content });
+            }
 
             // Ollama's native local API uses /api/chat and returns message.content.
             // Cloud providers continue using the OpenAI Chat Completions contract.
