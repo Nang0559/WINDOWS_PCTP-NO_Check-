@@ -224,6 +224,8 @@ BEGIN
 END;
 IF CHARINDEX(N'destWh.Name AS WarehouseName',@CartonsDef)=0 OR CHARINDEX(N'JOIN dbo.FVN_Slot destSlot',@CartonsDef)=0
  THROW 59440,N'Không thể bổ sung thông tin kho FG vào danh sách HU.',1;
+IF CHARINDEX(N'CREATE PROCEDURE',@CartonsDef)>0
+ SET @CartonsDef=STUFF(@CartonsDef,CHARINDEX(N'CREATE PROCEDURE',@CartonsDef),LEN(N'CREATE PROCEDURE'),N'ALTER PROCEDURE');
 EXEC sys.sp_executesql @CartonsDef;
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
