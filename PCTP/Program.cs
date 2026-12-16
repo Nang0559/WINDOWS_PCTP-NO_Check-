@@ -1,6 +1,7 @@
 ﻿
 using System;
 using System.Windows.Forms;
+using System.Data.Common;
 using PCTP.Security;
 
 using PCTP.Shell.Help;
@@ -19,6 +20,12 @@ namespace PCTP
             PCTP.Infrastructure.Configuration.RuntimeConfigurationBootstrap.Initialize();
 
             // B7R2_FCCdb is the only SQL declaration; derive the XPO name used by the DevExpress reports from it.
+            // .NET 10 no longer reads the legacy <system.data><DbProviderFactories> config section.
+            // Register ODP.NET Core explicitly before any Oracle access.
+            DbProviderFactories.RegisterFactory(
+                "Oracle.ManagedDataAccess.Client",
+                Oracle.ManagedDataAccess.Client.OracleClientFactory.Instance);
+
             PCTP.Infrastructure.Configuration.ReportConnectionAlias.Apply();
 
             OfficeOpenXml.ExcelPackage.License.SetNonCommercialOrganization("YMVN_APP");
