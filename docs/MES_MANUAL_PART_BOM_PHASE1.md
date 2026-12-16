@@ -61,21 +61,24 @@ Apply `SQL/FVN_PCTP/08_Security/090_MES_ManualBomPermission.sql` after the base 
 
 1. Back up / restore a dedicated test copy of `FVN_PCTP`.
 2. Run migration 336 only after migration 335 is recorded.
-3. Create internal Parts with `MES.usp_FVN_ManualPart_Save`.
-4. Save each BOM revision as DRAFT with `MES.usp_FVN_ManualBom_SaveDraft`.
-5. Review the lines and effective dates, then approve with `MES.usp_FVN_ManualBom_Approve`.
-6. Preview using `MES.usp_FVN_ManualBom_ExplodePreview` (choose the root Alternative; nested MAKE parts currently resolve through Alternative `*`). A MAKE subassembly without an effective approved `*` BOM is rejected so the preview cannot silently understate material demand.
+3. Run migration 337 after 336 to enable MANUAL production-plan import and FIRM demand generation.
+4. Create internal Parts with `MES.usp_FVN_ManualPart_Save`.
+5. Save each BOM revision as DRAFT with `MES.usp_FVN_ManualBom_SaveDraft`.
+6. Review the lines and effective dates, then approve with `MES.usp_FVN_ManualBom_Approve`.
+7. Preview using `MES.usp_FVN_ManualBom_ExplodePreview` (choose the root Alternative; nested MAKE parts currently resolve through Alternative `*`). A MAKE subassembly without an effective approved `*` BOM is rejected so the preview cannot silently understate material demand.
 
 Do not upload the example values into production. They are internal PCTP test identities.
 
-## Explicit phase boundary
+## Remaining boundary after Phase 2
 
-Phase 1 does **not** yet:
-- feed manual Parts into the production-plan import validation;
-- provide a shared IFS/MANUAL BOM resolver or feed manual BOM into `MES.usp_FVN_GenerateComponentDemand` / plan FIRM;
-- create inventory LOTs, supplier labels, production orders or genealogy for manual Parts.
+The MANUAL Part/BOM path now supports production-plan import and FIRM demand generation. It is not yet a complete IFS-independent execution path:
 
-Those are follow-up integration steps. Current production planning continues to require the existing IFS item and IFS BOM contracts. This boundary is deliberate: the existing demand line and material LOT/ledger model has IFS-part dependencies. Removing those dependencies safely needs its own migration and regression tests; this migration does not bypass them or seed IFS tables.
+- Production line selection still uses the existing IFS Site/Production Line synchronization and PCTP LOT-line mapping.
+- Manual component demand is stored in its own immutable ledger. It is not netted against stock and cannot yet be issued to WIP.
+- Manual purchase orders, supplier receipt, internal LOT/HU labels, inventory balance, consumption, output LOTs and genealogy are not yet integrated.
+- Production-order creation for MANUAL plan lines is explicitly blocked until those inventory and execution contracts are implemented. The existing ProductionOrder and ComponentDemandLine IFS dependencies remain intact.
+
+This boundary is intentional: do not bypass IFS foreign keys by writing placeholder rows or mirroring MANUAL identities into IFS. The next phase must add PCTP-owned inventory and LOT identity, then connect receipt, issue, consumption and genealogy before enabling production-order creation.
 
 
 ## Phase 2 — Production-plan integration (migration 337)
