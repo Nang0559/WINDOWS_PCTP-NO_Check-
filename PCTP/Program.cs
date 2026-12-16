@@ -26,7 +26,7 @@ namespace PCTP
                 "Oracle.ManagedDataAccess.Client",
                 Oracle.ManagedDataAccess.Client.OracleClientFactory.Instance);
 
-            PCTP.Infrastructure.Configuration.ReportConnectionAlias.Apply();
+            // The report XPO alias is derived in RuntimeConfigurationBootstrap before ConfigurationManager loads.
 
             OfficeOpenXml.ExcelPackage.License.SetNonCommercialOrganization("YMVN_APP");
             Application.EnableVisualStyles();
