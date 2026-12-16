@@ -111,6 +111,7 @@ BEGIN
         SiteCode nvarchar(30) NOT NULL,
         NodeNo int NOT NULL,
         ParentPartNo nvarchar(100) NOT NULL,
+        VirtualParentPartNo nvarchar(100) NULL,
         ComponentPartNo nvarchar(100) NOT NULL,
         BomLevel int NOT NULL,
         QtyPerParent decimal(19,6) NOT NULL,
@@ -120,6 +121,7 @@ BEGIN
         TrackingMode varchar(12) NOT NULL,
         OperationNo nvarchar(40) NULL,
         ManualBomRevisionId bigint NOT NULL,
+        Disposition varchar(20) NOT NULL,
         PathText nvarchar(2000) NOT NULL,
         CONSTRAINT FK_FVN_ManualDemandLine_HeaderSite FOREIGN KEY(ManualComponentDemandId,SiteCode)
             REFERENCES MES.FVN_ManualComponentDemandHeader(ManualComponentDemandId,SiteCode),
@@ -132,10 +134,49 @@ BEGIN
         CONSTRAINT UQ_FVN_ManualDemandLine_Node UNIQUE(ManualComponentDemandId,NodeNo),
         CONSTRAINT CK_FVN_ManualDemandLine_Values CHECK(BomLevel>0 AND QtyPerParent>0 AND RequiredQty>0),
         CONSTRAINT CK_FVN_ManualDemandLine_Supply CHECK(SupplyMode IN('MAKE','BUY')),
-        CONSTRAINT CK_FVN_ManualDemandLine_Tracking CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL'))
+        CONSTRAINT CK_FVN_ManualDemandLine_Tracking CHECK(TrackingMode IN('TRACKED','NO_TRACK','VIRTUAL')),
+        CONSTRAINT CK_FVN_ManualDemandLine_Disposition CHECK(Disposition IN('BUY_LEAF','MAKE_TRACKED','NO_TRACK_LEAF'))
     );
     CREATE INDEX IX_FVN_ManualDemandLine_Part ON MES.FVN_ManualComponentDemandLine(SiteCode,ComponentPartNo,ManualComponentDemandId)
         INCLUDE(RequiredQty,UomCode,SupplyMode,BomLevel);
+END;
+IF OBJECT_ID(N'MES.FVN_ManualComponentDemandExpansion',N'U') IS NULL
+BEGIN
+    CREATE TABLE MES.FVN_ManualComponentDemandExpansion
+    (
+        ManualComponentDemandExpansionId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_FVN_ManualComponentDemandExpansion PRIMARY KEY,
+        ManualComponentDemandId bigint NOT NULL,
+        SiteCode nvarchar(30) NOT NULL,
+        NodeNo int NOT NULL,
+        ParentNodeNo int NULL,
+        BomLevel int NOT NULL,
+        ParentPartNo nvarchar(100) NOT NULL,
+        VirtualParentPartNo nvarchar(100) NULL,
+        ComponentPartNo nvarchar(100) NOT NULL,
+        OperationNo nvarchar(40) NULL,
+        QtyPerParent decimal(19,6) NOT NULL,
+        RequiredQty decimal(19,6) NOT NULL,
+        TrackingMode varchar(12) NOT NULL,
+        SupplyMode varchar(8) NOT NULL,
+        Disposition varchar(20) NOT NULL,
+        ManualBomRevisionId bigint NOT NULL,
+        PathText nvarchar(2000) NOT NULL,
+        CONSTRAINT FK_FVN_ManualDemandExpansion_HeaderSite FOREIGN KEY(ManualComponentDemandId,SiteCode)
+            REFERENCES MES.FVN_ManualComponentDemandHeader(ManualComponentDemandId,SiteCode),
+        CONSTRAINT FK_FVN_ManualDemandExpansion_ParentPart FOREIGN KEY(SiteCode,ParentPartNo)
+            REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
+        CONSTRAINT FK_FVN_ManualDemandExpansion_ComponentPart FOREIGN KEY(SiteCode,ComponentPartNo)
+            REFERENCES MES.FVN_ManualPart(SiteCode,PartNo),
+        CONSTRAINT FK_FVN_ManualDemandExpansion_Bom FOREIGN KEY(ManualBomRevisionId)
+            REFERENCES MES.FVN_ManualBomRevision(ManualBomRevisionId),
+        CONSTRAINT UQ_FVN_ManualDemandExpansion_Node UNIQUE(ManualComponentDemandId,NodeNo),
+        CONSTRAINT FK_FVN_ManualDemandExpansion_ParentNode FOREIGN KEY(ManualComponentDemandId,ParentNodeNo)
+            REFERENCES MES.FVN_ManualComponentDemandExpansion(ManualComponentDemandId,NodeNo),
+        CONSTRAINT CK_FVN_ManualDemandExpansion_Disposition CHECK(Disposition IN('BUY_LEAF','MAKE_TRACKED','VIRTUAL_EXPLODED','NO_TRACK_LEAF')),
+        CONSTRAINT CK_FVN_ManualDemandExpansion_Level CHECK(BomLevel>0 AND QtyPerParent>0 AND RequiredQty>0)
+    );
+    CREATE INDEX IX_FVN_ManualDemandExpansion_Virtual ON MES.FVN_ManualComponentDemandExpansion(ManualComponentDemandId,VirtualParentPartNo)
+        INCLUDE(ComponentPartNo,RequiredQty,OperationNo,Disposition);
 END;
 
 /* New import endpoint preserves the old IFS endpoint and accepts ProductPartSource=MANUAL explicitly. */
@@ -193,6 +234,8 @@ DECLARE @PartSaveGuard nvarchar(max)=N'
         THROW 59712,N''Không thể đổi UOM của Part đang được dùng trong BOM APPROVED.'',1;
     IF @TrackingMode=''VIRTUAL'' AND @SupplyMode<>''MAKE''
         THROW 59725,N''VIRTUAL Part phải có SupplyMode MAKE.'',1;
+    IF @TrackingMode=''NO_TRACK'' AND @SupplyMode<>''BUY''
+        THROW 59727,N''NO_TRACK Part phải có SupplyMode BUY.'',1;
     IF EXISTS(SELECT 1 FROM MES.FVN_ManualPart old
               WHERE old.SiteCode=@SiteCode AND old.PartNo=@PartNo AND old.SupplyMode=''MAKE''
                 AND @SupplyMode=''BUY''
@@ -292,14 +335,14 @@ BEGIN
       CREATE TABLE #Node
       (
         NodeNo int IDENTITY(1,1) NOT NULL PRIMARY KEY,
-        BomLevel int NOT NULL,ParentPartNo nvarchar(100) NOT NULL,ComponentPartNo nvarchar(100) NOT NULL,
+        ParentNodeNo int NULL, BomLevel int NOT NULL,ParentPartNo nvarchar(100) NOT NULL,VirtualParentPartNo nvarchar(100) NULL,ComponentPartNo nvarchar(100) NOT NULL,
         QtyPerParent decimal(19,6) NOT NULL,RequiredQty decimal(19,6) NOT NULL,UomCode nvarchar(40) NOT NULL,
         SupplyMode varchar(8) NOT NULL,TrackingMode varchar(12) NOT NULL,OperationNo nvarchar(40) NULL,
         ManualBomRevisionId bigint NOT NULL,PathText nvarchar(2000) NOT NULL
       );
-      INSERT #Node(BomLevel,ParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
+      INSERT #Node(ParentNodeNo,BomLevel,ParentPartNo,VirtualParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
                    OperationNo,ManualBomRevisionId,PathText)
-      SELECT 1,@Product,c.ComponentPartNo,c.QtyPer,c.QtyPer*(1+c.ScrapFactor)*@Qty,c.UomCode,
+      SELECT NULL,1,@Product,NULL,c.ComponentPartNo,c.QtyPer,c.QtyPer*(1+c.ScrapFactor)*@Qty,c.UomCode,
              p.SupplyMode,p.TrackingMode,c.OperationNo,@RootRevisionId,
              CAST(N''|''+@Product+N''|''+c.ComponentPartNo+N''|'' AS nvarchar(2000))
       FROM MES.FVN_ManualBomComponent c
@@ -336,9 +379,9 @@ BEGIN
                     LEFT JOIN MES.FVN_ManualPart p ON p.SiteCode=c.SiteCode AND p.PartNo=c.ComponentPartNo AND p.IsActive=1
                     WHERE c.ManualBomRevisionId=@RevisionId AND (p.PartNo IS NULL OR UPPER(LTRIM(RTRIM(p.UnitMeas)))<>UPPER(LTRIM(RTRIM(c.UomCode)))))
               THROW 59733,N''BOM bán thành phẩm có Part ngừng hoạt động hoặc UOM không khớp.'',1;
-          INSERT #Node(BomLevel,ParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
+          INSERT #Node(ParentNodeNo,BomLevel,ParentPartNo,VirtualParentPartNo,ComponentPartNo,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,
                        OperationNo,ManualBomRevisionId,PathText)
-          SELECT @Level+1,@Part,c.ComponentPartNo,c.QtyPer,n.RequiredQty*c.QtyPer*(1+c.ScrapFactor),c.UomCode,
+          SELECT @NodeNo,@Level+1,@Part,@Part,c.ComponentPartNo,c.QtyPer,n.RequiredQty*c.QtyPer*(1+c.ScrapFactor),c.UomCode,
                  p.SupplyMode,p.TrackingMode,c.OperationNo,@RevisionId,
                  CAST(@Path+c.ComponentPartNo+N''|'' AS nvarchar(2000))
           FROM MES.FVN_ManualBomComponent c
@@ -360,11 +403,28 @@ BEGIN
                                                   PlannedQty,PlanDate,RootManualBomRevisionId,AlternateNo,CreatedBy)
       VALUES(@DemandId,@ProductionPlanLineId,@Site,@Product,@Qty,@PlanDate,@RootRevisionId,N''*'',@Actor);
       SET @ManualDemandId=SCOPE_IDENTITY();
-      INSERT MES.FVN_ManualComponentDemandLine(ManualComponentDemandId,SiteCode,NodeNo,ParentPartNo,ComponentPartNo,
-          BomLevel,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,OperationNo,ManualBomRevisionId,PathText)
-      SELECT @ManualDemandId,@Site,NodeNo,ParentPartNo,ComponentPartNo,BomLevel,QtyPerParent,RequiredQty,UomCode,
-             SupplyMode,TrackingMode,OperationNo,ManualBomRevisionId,PathText
+      INSERT MES.FVN_ManualComponentDemandExpansion(ManualComponentDemandId,SiteCode,NodeNo,ParentNodeNo,BomLevel,
+          ParentPartNo,VirtualParentPartNo,ComponentPartNo,OperationNo,QtyPerParent,RequiredQty,TrackingMode,
+          SupplyMode,Disposition,ManualBomRevisionId,PathText)
+      SELECT @ManualDemandId,@Site,NodeNo,ParentNodeNo,BomLevel,ParentPartNo,VirtualParentPartNo,ComponentPartNo,
+          OperationNo,QtyPerParent,RequiredQty,TrackingMode,SupplyMode,
+          CASE WHEN TrackingMode=''NO_TRACK'' THEN ''NO_TRACK_LEAF''
+               WHEN TrackingMode=''VIRTUAL'' THEN ''VIRTUAL_EXPLODED''
+               WHEN SupplyMode=''MAKE'' THEN ''MAKE_TRACKED'' ELSE ''BUY_LEAF'' END,
+          ManualBomRevisionId,PathText
       FROM #Node ORDER BY NodeNo;
+
+      /* VIRTUAL parents are trace-only. TRACKED MAKE remains a WIP demand leaf and is planned separately. */
+      INSERT MES.FVN_ManualComponentDemandLine(ManualComponentDemandId,SiteCode,NodeNo,ParentPartNo,VirtualParentPartNo,
+          ComponentPartNo,BomLevel,QtyPerParent,RequiredQty,UomCode,SupplyMode,TrackingMode,OperationNo,
+          ManualBomRevisionId,Disposition,PathText)
+      SELECT @ManualDemandId,@Site,NodeNo,ParentPartNo,VirtualParentPartNo,ComponentPartNo,BomLevel,QtyPerParent,
+          RequiredQty,UomCode,SupplyMode,TrackingMode,OperationNo,ManualBomRevisionId,
+          CASE WHEN TrackingMode=''NO_TRACK'' THEN ''NO_TRACK_LEAF''
+               WHEN SupplyMode=''MAKE'' THEN ''MAKE_TRACKED'' ELSE ''BUY_LEAF'' END,
+          PathText
+      FROM #Node WHERE TrackingMode<>''VIRTUAL'' ORDER BY NodeNo;
+      IF @@ROWCOUNT=0 THROW 59728,N''BOM không tạo ra demand leaf có thể mua hoặc theo dõi.'',1;
       /* OPEN is deliberate: no MANUAL stock balance or LOT issue adapter exists in this phase. */
       UPDATE MES.FVN_ComponentDemandHeader SET Status=''OPEN'' WHERE ComponentDemandId=@DemandId;
       COMMIT;
