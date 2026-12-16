@@ -72,6 +72,7 @@ namespace PCTP.Infrastructure.Configuration
                 FollowShippedDatabaseConfig(sourceDatabaseConfig, runtimeDatabaseConfig, notes);
                 RepairRuntimeFiles(sourceAppConfig, sourceDatabaseConfig, runtimeAppConfig, runtimeDatabaseConfig, notes);
                 RemoveLegacySystemDataSection(runtimeAppConfig, notes);
+                ApplyReportConnectionAlias(runtimeDatabaseConfig, notes);
                 _diagnostics = string.Join(Environment.NewLine, notes);
 
                 if (!File.Exists(runtimeDatabaseConfig))
@@ -115,6 +116,40 @@ namespace PCTP.Infrastructure.Configuration
             legacySection.Remove();
             document.Save(runtimeAppConfig);
             notes.Add("Đã loại bỏ section system.data kiểu .NET Framework khỏi cấu hình runtime; bản cũ lưu tại " + backup);
+        }
+
+        /// <summary>
+        /// Derives the fixed DevExpress XPO report alias from the canonical SQL connection
+        /// before ConfigurationManager loads its read-only connectionStrings collection.
+        /// </summary>
+        private static void ApplyReportConnectionAlias(string runtimeDatabaseConfig, List<string> notes)
+        {
+            XDocument document = XDocument.Load(runtimeDatabaseConfig);
+            XElement root = document.Root;
+            if (root == null) return;
+
+            const string canonicalName = "B7R2_FCCdb";
+            const string aliasName = "accfast\\bravo.B7R2_FCC.dbo";
+            XElement canonical = root.Elements("add").FirstOrDefault(
+                e => string.Equals((string)e.Attribute("name"), canonicalName, StringComparison.OrdinalIgnoreCase));
+            XElement alias = root.Elements("add").FirstOrDefault(
+                e => string.Equals((string)e.Attribute("name"), aliasName, StringComparison.OrdinalIgnoreCase));
+            if (canonical == null || alias == null) return;
+
+            string sql = (string)canonical.Attribute("connectionString");
+            if (string.IsNullOrWhiteSpace(sql) ||
+                sql.IndexOf("YOUR_SQL_", StringComparison.OrdinalIgnoreCase) >= 0)
+                return;
+
+            string xpo = ReportConnectionAlias.ToXpo(sql);
+            if (string.IsNullOrWhiteSpace(xpo) ||
+                string.Equals((string)alias.Attribute("connectionString"), xpo, StringComparison.Ordinal))
+                return;
+
+            string backup = Backup(runtimeDatabaseConfig);
+            alias.SetAttributeValue("connectionString", xpo);
+            document.Save(runtimeDatabaseConfig);
+            notes.Add("Đã đồng bộ kết nối XPO báo cáo từ " + canonicalName + " trước khi nạp cấu hình; bản cũ lưu tại " + backup);
         }
 
         /// <summary>
