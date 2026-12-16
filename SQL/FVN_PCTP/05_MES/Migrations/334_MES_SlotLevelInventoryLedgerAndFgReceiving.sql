@@ -401,20 +401,19 @@ END;
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
 DECLARE @CompleteDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOutput_ReceiptComplete',N'P'));
 IF @CompleteDef IS NULL THROW 59426,N'Không đọc được ReceiptComplete.',1;
-IF CHARINDEX(N'rr.DestinationSlotId',@CompleteDef)=0
+/* ReceiptComplete already loads DestinationSlotId from the Receipt row into
+   @ReceiptTargetSlotId, then resolves @TargetSlotId from that saved value.
+   Do not inject a second Receipt alias: validate the actual MOVE Slot pair. */
+IF CHARINDEX(N't.FromSlotId=@SourceSlotId',@CompleteDef)=0
+   OR CHARINDEX(N't.ToSlotId=@TargetSlotId',@CompleteDef)=0
 BEGIN
- SET @CompleteDef=REPLACE(@CompleteDef,
-   N'@TargetSlotId=v.DestinationSlotId',
-   N'@TargetSlotId=rr.DestinationSlotId');
- SET @CompleteDef=REPLACE(@CompleteDef,
-   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId',
-   N'JOIN MES.FVN_ProductionOutputPalletVoucher v ON v.DistributionLineId=l.DistributionLineId JOIN MES.FVN_ProductionOutputReceipt rr ON rr.ReceiptId=@ReceiptId AND rr.DistributionLineId=l.DistributionLineId');
  SET @CompleteDef=REPLACE(@CompleteDef,
    N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo',
    N'AND t.FromLocationNo=@FromLocationNo AND t.ToLocationNo=@ToLocationNo
               AND t.FromSlotId=@SourceSlotId AND t.ToSlotId=@TargetSlotId');
- IF CHARINDEX(N'rr.DestinationSlotId',@CompleteDef)=0 OR CHARINDEX(N't.ToSlotId=@TargetSlotId',@CompleteDef)=0
-  THROW 59427,N'Không gắn được kiểm tra Slot đích vào ReceiptComplete.',1;
+ IF CHARINDEX(N't.FromSlotId=@SourceSlotId',@CompleteDef)=0
+    OR CHARINDEX(N't.ToSlotId=@TargetSlotId',@CompleteDef)=0
+  THROW 59427,N'Không gắn được kiểm tra Slot nguồn/đích vào ReceiptComplete; không bỏ qua kiểm tra an toàn.',1;
  EXEC sys.sp_executesql @CompleteDef;
 END;
 
