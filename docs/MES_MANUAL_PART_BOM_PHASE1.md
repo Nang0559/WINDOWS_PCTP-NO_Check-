@@ -85,9 +85,11 @@ This boundary is intentional: do not bypass IFS foreign keys by writing placehol
 
 - Excel plan upload supports optional `ProductPartSource`. Blank/omitted remains `IFS`; `MANUAL` explicitly selects a PCTP-owned Part.
 - Manual plan rows still require a configured Site, shift and production line. The production-line list/mapping still comes from the existing IFS Site/Production Line sync plus the PCTP LOT-line map; only IFS rows are checked against IFS Production Line by Part. Manual Part itself is validated against the internal Part master and matching UOM.
-- FIRM uses the existing plan workflow. MANUAL rows generate a separate immutable multi-level demand ledger in `MES.FVN_ManualComponentDemandHeader/Line`, preserving the exact BOM revision used for each node.
+- FIRM uses the existing plan workflow. MANUAL rows generate a separate immutable demand ledger in `MES.FVN_ManualComponentDemandHeader/Line`, preserving the exact BOM revision used for each node. The generator follows MES tracking semantics: TRACKED MAKE remains a WIP demand leaf; only VIRTUAL Parts recursively explode.
 - The old plan-line FK to IFS Part is replaced by a source-aware SQL guard: IFS rows still require both IFS Inventory Part and the MES IFS mirror; MANUAL rows require an active MAKE Manual Part with matching UOM. The common `MES.FVN_ComponentDemandHeader` is created as an OPEN workflow anchor. The legacy ProductionOrder path remains explicitly blocked for MANUAL plan rows (`usp_FVN_ProductionOrder_CreateFromPlan` guard and order trigger); stock balance, HU/LOT receipt, WIP issue, consumption and genealogy are not yet integrated. The IFS ComponentDemandLine FK to IFS InventoryPart is untouched.
 - The Manual BOM form has a demand tab to inspect generated lines. Its preview remains read-only and does not create demand.
 - Apply migration 337 after 336. No IFS master, BOM or snapshot is written.
+
+For the A/B/B′/C example, use [the Manual BOM runbook](MES_MANUAL_BOM_A_TEST_RUNBOOK.md): approve B before A, then plan A=100 and B=100. This yields B=100, C=100 and B′=100 without double-exploding tracked WIP B.
 
 Test example: add `ProductPartSource=MANUAL` to the PLAN sheet for a product already registered as an active MAKE Part with an effective approved Alternative `*` BOM. Upload, validate and FIRM the plan; the Manual demand tab shows all BOM levels. A standard row with the source column blank follows the unchanged IFS route.

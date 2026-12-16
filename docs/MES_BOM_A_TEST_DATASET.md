@@ -4,6 +4,8 @@
 **Target branch:** `work/fg-receiving-warehouse-scope`  
 **Scenario:** `MES-BOM-A-001`
 
+For the PCTP-owned Manual Part/BOM route (no IFS Inventory Part records for A/B/B′/C), use [MES-MANUAL-BOM-A-001 runbook](MES_MANUAL_BOM_A_TEST_RUNBOOK.md). This older workbook below remains the IFS-import preparation route.
+
 ## 1. Test structure
 
 ```text
