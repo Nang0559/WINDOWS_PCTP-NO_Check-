@@ -397,6 +397,41 @@ SET @FirmDef=REPLACE(@FirmDef,N'CREATE PROCEDURE MES.usp_FVN_ProductionPlan_Firm
                                 N'ALTER PROCEDURE MES.usp_FVN_ProductionPlan_Firm');
 EXEC(@FirmDef);
 
+/* Production-order creation is still IFS-backed (order and material tables retain IFS Part FKs).
+   Fail with a clear business error before the legacy IFS BOM/routing reads. */
+DECLARE @OrderCreateDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionOrder_CreateFromPlan'));
+IF @OrderCreateDef IS NULL THROW 59721,N'Không đọc được thủ tục tạo lệnh sản xuất.',1;
+DECLARE @OrderGuard nvarchar(max)=N'
+    DECLARE @PlanProductSource varchar(8);
+    SELECT @PlanProductSource=ProductPartSource
+    FROM MES.FVN_ProductionPlanLine
+    WHERE ProductionPlanLineId=@ProductionPlanLineId;
+    IF @PlanProductSource=''MANUAL''
+        THROW 59722,N''Chưa thể tạo lệnh sản xuất cho Part MANUAL: cần hoàn thiện tồn kho nội bộ, cấp phát WIP, LOT và genealogy trước.'',1;
+';
+SET @OrderCreateDef=STUFF(@OrderCreateDef,CHARINDEX(N'BEGIN',@OrderCreateDef),0,@OrderGuard);
+DECLARE @OrderProcPos int=PATINDEX(N'%PROC%',@OrderCreateDef COLLATE Latin1_General_100_CI_AS);
+IF @OrderProcPos=0 THROW 59723,N'Không nhận diện được header CreateFromPlan.',1;
+SET @OrderCreateDef=STUFF(@OrderCreateDef,1,@OrderProcPos-1,N'ALTER ');
+EXEC(@OrderCreateDef);
+
+IF OBJECT_ID(N'MES.tr_FVN_ProductionOrder_BlockManualPart',N'TR') IS NULL
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_ProductionOrder_BlockManualPart
+ON MES.FVN_ProductionOrder
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        JOIN MES.FVN_ProductionPlanLine l ON l.ProductionPlanLineId=i.ProductionPlanLineId
+        WHERE l.ProductPartSource=''MANUAL''
+    )
+        THROW 59724,N''Không cho phép tạo ProductionOrder IFS cho dòng kế hoạch MANUAL.'',1;
+END');
+
 INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName)
 VALUES('337',N'MANUAL Part/BOM production-plan import and separate multi-level demand snapshot');
 
