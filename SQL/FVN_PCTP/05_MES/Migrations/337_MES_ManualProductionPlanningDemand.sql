@@ -30,6 +30,40 @@ IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_Production
     ALTER TABLE MES.FVN_ProductionPlanLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionPlanLine_ProductPartSource
         CHECK(ProductPartSource IN('IFS','MANUAL'));
 
+/* The legacy plan-line FK only accepts IFS items. Replace it with a source-aware guard:
+   IFS rows must still resolve to IFS master; MANUAL rows must resolve to PCTP Manual Part. */
+IF EXISTS(SELECT 1 FROM sys.foreign_keys
+          WHERE name=N'FK_MES_PlanLine_Part'
+            AND parent_object_id=OBJECT_ID(N'MES.FVN_ProductionPlanLine'))
+    ALTER TABLE MES.FVN_ProductionPlanLine DROP CONSTRAINT FK_MES_PlanLine_Part;
+IF OBJECT_ID(N'MES.tr_FVN_ProductionPlanLine_PartSourceGuard',N'TR') IS NULL
+EXEC(N'
+CREATE TRIGGER MES.tr_FVN_ProductionPlanLine_PartSourceGuard
+ON MES.FVN_ProductionPlanLine
+AFTER INSERT,UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        WHERE i.ProductPartSource=''IFS''
+          AND NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart p
+                         WHERE p.SiteCode=i.SiteCode AND p.PartNo=i.ProductPartNo AND p.UnitMeas=i.UomCode)
+    )
+        THROW 59716,N''Plan IFS phải tham chiếu Part/UOM đang tồn tại trong IFS Inventory Part.'',1;
+    IF EXISTS
+    (
+        SELECT 1 FROM inserted i
+        WHERE i.ProductPartSource=''MANUAL''
+          AND NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart p
+                         WHERE p.SiteCode=i.SiteCode AND p.PartNo=i.ProductPartNo
+                           AND p.UnitMeas=i.UomCode AND p.SupplyMode=''MAKE'' AND p.IsActive=1)
+    )
+        THROW 59717,N''Plan MANUAL phải tham chiếu Part MAKE nội bộ đang hoạt động và đúng UOM.'',1;
+END');
+
+
 /* Separate demand ledger: no FK to IFS.FVN_InventoryPart and no writes to IFS. */
 IF OBJECT_ID(N'MES.FVN_ManualComponentDemandHeader',N'U') IS NULL
 BEGIN
