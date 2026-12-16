@@ -95,6 +95,8 @@ WHERE SiteCode = @site AND ActiveHandlingUnitCount > 0
   AND UnclassifiedHandlingUnitCount = 0 AND VarianceQty <> 0
 ORDER BY ABS(VarianceQty) DESC, PartNo");
 
+                RunInboundRiskRules(connection, result, site);
+
                 try
                 {
                     var history = new List<AiMovement>();
@@ -133,6 +135,100 @@ ORDER BY TransactionAtUtc DESC", connection))
             var dismissed = learning.DismissedKeys();
             result.Findings.RemoveAll(f => dismissed.Contains(f.Key));
             return result;
+        }
+
+        private static void RunInboundRiskRules(SqlConnection connection, Result result, string site)
+        {
+            try
+            {
+                object exists;
+                using (var check = new SqlCommand("SELECT OBJECT_ID(N'MES.usp_FVN_AI_InboundRisk_Generate',N'P')", connection))
+                    exists = check.ExecuteScalar();
+                if (exists == null || exists == DBNull.Value)
+                {
+                    result.Skipped.Add("Rủi ro giao dịch nhập: cần migration 345.");
+                    return;
+                }
+
+                foreach (string procedure in new[] { "MES.usp_FVN_AI_InboundRisk_Generate", "MES.usp_FVN_AI_Risk_Score" })
+                {
+                    using (var command = new SqlCommand(procedure, connection))
+                    {
+                        command.CommandType = CommandType.StoredProcedure;
+                        command.CommandTimeout = 45;
+                        command.Parameters.Add("@SiteCode", SqlDbType.NVarChar, 30).Value = site;
+                        command.ExecuteNonQuery();
+                    }
+                }
+
+                using (var command = new SqlCommand(@"
+SELECT TOP(100) InventoryTransactionId,PartNo,MovementType,Quantity,TransactionAtUtc,
+       SampleCount,AvgQty,QuantityZScore,AnomalyBand
+FROM MES.vw_FVN_AiInboundAnomalyFeatures
+WHERE SiteCode=@site AND TransactionAtUtc>=DATEADD(DAY,-7,SYSUTCDATETIME())
+  AND AnomalyBand IN('VERY_HIGH','HIGH','WATCH')
+ORDER BY QuantityZScore DESC,TransactionAtUtc DESC;", connection))
+                {
+                    command.CommandTimeout = 30;
+                    command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            long id = Convert.ToInt64(reader[0]);
+                            string part = Convert.ToString(reader[1]);
+                            decimal qty = Convert.ToDecimal(reader[3]);
+                            result.Findings.Add(new AiFinding
+                            {
+                                Key = "INBOUND_QTY|" + site + "|" + id,
+                                Rule = "Giao dịch nhập có số lượng bất thường",
+                                PartNo = part,
+                                Quantity = qty,
+                                Detail = Convert.ToString(reader[2]) + " " + qty.ToString("#,##0.###") +
+                                    ", baseline " + Convert.ToString(reader[6]) +
+                                    ", z-score " + Convert.ToString(reader[7]) +
+                                    ", giao dịch " + id
+                            });
+                        }
+                    }
+                }
+
+                using (var command = new SqlCommand(@"
+SELECT TOP(100) InventoryTransactionId,PartNo,MovementType,Quantity,ReceivedAtUtc,ReversalAtUtc
+FROM MES.vw_FVN_AiInboundReversalOutcome
+WHERE SiteCode=@site AND ReversalAtUtc>=DATEADD(DAY,-7,SYSUTCDATETIME())
+ORDER BY ReversalAtUtc DESC;", connection))
+                {
+                    command.CommandTimeout = 30;
+                    command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            long id = Convert.ToInt64(reader[0]);
+                            string part = Convert.ToString(reader[1]);
+                            decimal qty = Convert.ToDecimal(reader[3]);
+                            DateTime received = reader.GetDateTime(4);
+                            DateTime reversed = reader.GetDateTime(5);
+                            result.Findings.Add(new AiFinding
+                            {
+                                Key = "INBOUND_REVERSAL|" + site + "|" + id,
+                                Rule = "Giao dịch nhập đã bị đảo",
+                                PartNo = part,
+                                Quantity = qty,
+                                Detail = Convert.ToString(reader[2]) + " " + qty.ToString("#,##0.###") +
+                                    ", nhập " + received.ToLocalTime().ToString("dd/MM HH:mm") +
+                                    ", đảo " + reversed.ToLocalTime().ToString("dd/MM HH:mm") +
+                                    ", giao dịch gốc " + id
+                            });
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                result.Skipped.Add("Rủi ro giao dịch nhập: " + ex.Message);
+            }
         }
 
         private static void RunViewRule(SqlConnection connection, Result result, string site,
