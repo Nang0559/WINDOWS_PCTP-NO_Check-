@@ -53,6 +53,7 @@ namespace PCTP.Shared.MesControls
         /// Mặc định true (đổi Site ở đây ghi vào Site làm việc của phiên). Màn Control Tower / luồng đọc theo Site truyền Site
         /// tường minh cho service nên đặt false để đổi bộ lọc không buộc đóng các màn khác.
         /// </summary>
+        [System.ComponentModel.DefaultValue(true)]
         public bool SyncActiveSite
         {
             get { return _site.SyncActiveSite; }
@@ -60,6 +61,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>Mã Site đang chọn (rỗng khi chưa có Site trong phạm vi).</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string SiteCode
         {
             get { return _site.SiteCode; }
@@ -78,12 +80,14 @@ namespace PCTP.Shared.MesControls
             return _site.LoadForFunction(functionCode, false, preferred);
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public DateTime? FromDate
         {
             get { return _from.EditValue == null || _from.EditValue == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(_from.EditValue).Date; }
             set { _from.EditValue = value.HasValue ? (object)value.Value.Date : null; }
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public DateTime? ToDate
         {
             get { return _to.EditValue == null || _to.EditValue == DBNull.Value ? (DateTime?)null : Convert.ToDateTime(_to.EditValue).Date; }
