@@ -117,10 +117,15 @@ END;
 /* New import endpoint preserves the old IFS endpoint and accepts ProductPartSource=MANUAL explicitly. */
 DECLARE @ImportDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionPlan_ImportRow'));
 IF @ImportDef IS NULL THROW 59704,N'Không đọc được định nghĩa ProductionPlan_ImportRow.',1;
-SET @ImportDef=REPLACE(@ImportDef,N'CREATE PROCEDURE MES.usp_FVN_ProductionPlan_ImportRow',
-                                   N'CREATE PROCEDURE MES.usp_FVN_ProductionPlan_ImportRowV2');
-IF @ImportDef=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionPlan_ImportRow'))
-    THROW 59705,N'Không thể tạo import endpoint V2.',1;
+/* The source procedure may be CREATE or ALTER (migration 075 hardens it by ALTER). Normalize the header,
+   then clone it under a new name so the existing IFS endpoint remains untouched. */
+DECLARE @ImportProcPos int=PATINDEX(N'%PROC%',@ImportDef COLLATE Latin1_General_100_CI_AS);
+IF @ImportProcPos=0 THROW 59705,N'Không nhận diện được header ImportRow.',1;
+SET @ImportDef=STUFF(@ImportDef,1,@ImportProcPos-1,N'CREATE ');
+DECLARE @ImportNamePos int=CHARINDEX(N'usp_FVN_ProductionPlan_ImportRow',@ImportDef);
+IF @ImportNamePos=0 THROW 59706,N'Không tìm thấy tên ImportRow trong định nghĩa.',1;
+SET @ImportDef=STUFF(@ImportDef,@ImportNamePos,LEN(N'usp_FVN_ProductionPlan_ImportRow'),
+                     N'usp_FVN_ProductionPlan_ImportRowV2');
 SET @ImportDef=REPLACE(@ImportDef,N'@CreatedBy nvarchar(100)',N'@CreatedBy nvarchar(100),@ProductPartSource varchar(8)=''IFS''');
 SET @ImportDef=REPLACE(@ImportDef,
 N'IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@ProductPartNo AND UnitMeas=@UomCode)
