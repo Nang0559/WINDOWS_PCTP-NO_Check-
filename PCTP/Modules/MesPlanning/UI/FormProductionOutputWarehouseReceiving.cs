@@ -24,7 +24,7 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly LabelControl _progress = new LabelControl { Dock = DockStyle.Top, Height = 48 };
         private readonly SimpleButton _receive = new SimpleButton { Text = "NHẬN TOÀN BỘ PALLET VÀ CÁC HU", Width = 250, Height = 38 };
         private readonly CheckBox _useA0 = new CheckBox { Text = "Nhập vào A0 (mặc định)", Checked = true, AutoSize = true };
-        private readonly ComboBox _rackSlot = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 360, Enabled = false };
+        private readonly System.Windows.Forms.ComboBox _rackSlot = new System.Windows.Forms.ComboBox { DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList, Width = 360, Enabled = false };
         private int? _a0SlotId;
         private readonly GridControl _cartons = new GridControl { Dock = DockStyle.Fill };
         private readonly GridView _cartonView = FvnGridLocalizer.Attach(new GridView());
