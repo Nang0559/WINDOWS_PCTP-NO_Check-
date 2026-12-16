@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Net.Http;
+using System.Diagnostics;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,12 +49,27 @@ namespace PCTP.AI
                     if (dialog.ShowDialog(this) == DialogResult.OK)
                     {
                         _router = new AiProviderRouter();
-                        _status.Text = _router.ProviderStatus + " | Chế độ: chỉ phân tích và đề xuất.";
+                        _status.Text = _router.ProviderStatus + " | Advisory";
                     }
+                }
+            };
+            var knowledge = new Button { Text = "Tài liệu AI", Dock = DockStyle.Right, Width = 100 };
+            knowledge.Click += (s, e) =>
+            {
+                try
+                {
+                    string folder = PctpAiKnowledge.GetKnowledgeDirectory();
+                    Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Không mở được thư mục kiến thức: " + ex.Message, "PCTP AI",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
             header.Controls.Add(_status);
             header.Controls.Add(settings);
+            header.Controls.Add(knowledge);
             layout.Controls.Add(header, 0, 0);
 
             _conversation.Dock = DockStyle.Fill;
@@ -99,19 +116,32 @@ namespace PCTP.AI
             _conversation.AppendText("Bạn: " + question + Environment.NewLine + Environment.NewLine);
             _history.Add(new AiChatMessage { role = "user", content = question });
             if (_history.Count > 12) _history.RemoveAt(0);
-            _status.Text = "Đang kết nối AI...";
+            _status.Text = "Đang gửi yêu cầu đến AI...";
+            _conversation.AppendText("PCTP AI: ");
+            var streamedAnswer = new StringBuilder();
+            // Progress<T> captures the WinForms UI SynchronizationContext, so each
+            // token is appended on the UI thread as soon as Ollama emits it.
+            IProgress<string> progress = new Progress<string>(token =>
+            {
+                streamedAnswer.Append(token);
+                _conversation.AppendText(token);
+                _conversation.SelectionStart = _conversation.TextLength;
+                _conversation.ScrollToCaret();
+                _status.Text = "AI đang trả lời...";
+            });
             try
             {
-                string answer = await _router.AskAsync(_history, CancellationToken.None);
+                string answer = await _router.AskAsync(_history, progress, CancellationToken.None);
                 _history.Add(new AiChatMessage { role = "assistant", content = answer });
                 if (_history.Count > 12) _history.RemoveAt(0);
-                _conversation.AppendText("PCTP AI: " + answer + Environment.NewLine + Environment.NewLine);
+                _conversation.AppendText(Environment.NewLine + Environment.NewLine);
                 AiAuditWriter.Record(_router.ProviderStatus, "SUCCESS");
                 _status.Text = _router.ProviderStatus + " | Advisory";
             }
             catch (Exception ex)
             {
-                _conversation.AppendText("PCTP AI: Không thể xử lý yêu cầu. " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _conversation.AppendText(Environment.NewLine + "Không thể hoàn tất câu trả lời: " + ex.Message +
+                    Environment.NewLine + Environment.NewLine);
                 AiAuditWriter.Record(_router.ProviderStatus, "FAILED");
                 _status.Text = "AI chưa phản hồi thành công. Kiểm tra cấu hình/kết nối.";
             }
