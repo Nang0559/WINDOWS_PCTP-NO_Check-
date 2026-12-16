@@ -1,3 +1,4 @@
+using PCTP.Security;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -30,6 +31,9 @@ namespace PCTP.AI
         private string _flowKey;
         private readonly Button _openData = new Button();
         private AiReport _report;
+        private readonly PctpAiLearning _learning = new PctpAiLearning();
+        private List<AiFinding> _findings = new List<AiFinding>();
+        private string _unanswered, _suggestedCommand, _offer, _offerCommand;
         private readonly Action<string> _openScreen;
         private string _bomPart;   // mã BOM vừa hỏi, cho câu "thành phẩm này"
         private (DateTime From, DateTime To)? _delivery;   // khoảng ngày giao vừa hỏi
@@ -212,6 +216,62 @@ namespace PCTP.AI
         }
 
         /// <summary>"mở &lt;tên màn hình&gt;": mở qua đúng đường menu nên quyền vẫn được kiểm như khi bấm.</summary>
+
+        private async Task<bool> TryLearningCommandAsync(string question)
+        {
+            string q = PctpAiGuides.Normalize(question);
+            string offer = _offer, command = _offerCommand;
+            _offer = _offerCommand = null;
+            try
+            {
+                string reply;
+                if (q == "dung" && offer != null)
+                    reply = _learning.Teach(offer, command) ? "Đã ghi nhớ câu hỏi." : "Không lưu được câu đích.";
+                else if (q.StartsWith("day ") && question.Contains(':') && question.Contains('='))
+                {
+                    string[] pair = question.Substring(question.IndexOf(':') + 1).Split(new[] { '=' }, 2);
+                    reply = pair.Length == 2 && _learning.Teach(pair[0], pair[1].Trim()) ? "Đã học câu hỏi này." : "Câu đích chưa được hỗ trợ.";
+                }
+                else if (q.StartsWith("quen ") && question.Contains(':'))
+                    reply = _learning.Forget(question.Substring(question.IndexOf(':') + 1)) ? "Đã quên." : "Chưa học câu này.";
+                else if (q.StartsWith("bo qua ") && question.Contains(':'))
+                {
+                    string[] words = q.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    string reason = question.Substring(question.IndexOf(':') + 1).Trim();
+                    if (words.Length < 3 || !int.TryParse(words[2], out int no) || no < 1 || no > _findings.Count || reason.Length == 0)
+                        reply = "Cú pháp: bỏ qua <số>: <lý do>";
+                    else
+                    {
+                        _learning.Dismiss(_findings[no - 1], UserSession.Current?.UserName, reason);
+                        reply = "Đã ghi nhận cảnh báo là bình thường.";
+                    }
+                }
+                else if (q == "kiem tra du lieu")
+                {
+                    _status.Text = "Đang kiểm tra dữ liệu...";
+                    var result = await Task.Run(() => PctpAiDataCheck.Run(_learning));
+                    _findings = result.Findings;
+                    reply = _findings.Count == 0 ? "Không thấy điểm bất thường theo các luật đã chạy." :
+                        _findings.Count + " điểm cần xem (chưa chắc là sai):" + Environment.NewLine +
+                        string.Join(Environment.NewLine, _findings.Take(20).Select((f, i) => (i + 1) + ". " + f.Rule + " | " + f.PartNo + " | " + f.Detail)) +
+                        Environment.NewLine + "Gõ: bỏ qua <số>: <lý do> để ghi nhận cảnh báo bình thường.";
+                    if (result.Skipped.Count > 0) reply += Environment.NewLine + "Không kiểm được: " + string.Join("; ", result.Skipped);
+                    AiAuditWriter.Record("DATA:CHECK", "SUCCESS");
+                }
+                else return false;
+                _conversation.AppendText(reply + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Xong.";
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Lỗi: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không thực hiện được.";
+            }
+            _send.Enabled = true;
+            _question.Focus();
+            return true;
+        }
+
         private bool TryOpenScreen(string question)
         {
             string q = PctpAiGuides.Normalize(question);
@@ -304,7 +364,15 @@ namespace PCTP.AI
             var plan = PctpAiToolCatalog.Plan(PctpAiGuides.Normalize(question), kinds);
             if (plan.Rejection != null)
             {
-                _conversation.AppendText(plan.Rejection + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Đang tìm công cụ gần nhất...";
+                string suggestion = null;
+                try { suggestion = await PctpAiAgent.SuggestToolAsync(question); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI suggest: " + ex.Message); }
+                _unanswered = question;
+                _suggestedCommand = suggestion;
+                _conversation.AppendText(plan.Rejection + Environment.NewLine +
+                    (suggestion == null ? "" : "Gần nhất (chưa chắc đúng ý bạn), gõ: " + suggestion + Environment.NewLine) +
+                    Environment.NewLine);
                 _status.Text = "Chưa hỗ trợ yêu cầu này.";
                 AiAuditWriter.Record("DATA:STATISTICS", "REJECTED");
                 _send.Enabled = true;
@@ -327,6 +395,15 @@ namespace PCTP.AI
                 else new FormAiDashboard(reports).Show(this);
                 _status.Text = "Trả lời từ dữ liệu PCTP (chỉ đọc).";
                 AiAuditWriter.Record("DATA:STATISTICS", "SUCCESS");
+                if (_unanswered != null && _suggestedCommand != null &&
+                    PctpAiGuides.Normalize(question) == PctpAiGuides.Normalize(_suggestedCommand))
+                {
+                    _offer = _unanswered;
+                    _offerCommand = question;
+                    _unanswered = _suggestedCommand = null;
+                    _conversation.AppendText("Nếu đây là điều bạn muốn khi hỏi " + _offer +
+                        ", gõ: đúng" + Environment.NewLine + Environment.NewLine);
+                }
             }
             catch (Exception ex)
             {
@@ -399,6 +476,17 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
             _openData.Visible = false;
+            if (await TryLearningCommandAsync(question)) return;
+            if (_suggestedCommand != null && PctpAiGuides.Normalize(question) != PctpAiGuides.Normalize(_suggestedCommand))
+                _unanswered = _suggestedCommand = null;
+            string learned = null;
+            try { learned = _learning.Find(question); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI learning: " + ex.Message); }
+            if (learned != null)
+            {
+                _conversation.AppendText("Hiểu là (đã học): " + learned + Environment.NewLine);
+                question = learned;
+            }
             if (TryOpenScreen(question)) return;
             // Đứng trước nhánh giao hàng: "truy xuất giao hàng LOT ..." là câu hỏi truy vết.
             if (PctpAiTimeline.TryParse(question, out string lot, out string part))
@@ -483,6 +571,8 @@ namespace PCTP.AI
                 string suggestion = null;
                 try { suggestion = await PctpAiAgent.SuggestToolAsync(question); }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI suggest: " + ex.Message); }
+                _unanswered = question;
+                _suggestedCommand = suggestion;
                 _conversation.AppendText("Chưa có báo cáo cho yêu cầu này." + Environment.NewLine +
                     (suggestion == null ? PctpAiToolCatalog.Help() : "Gần nhất (chưa chắc đúng ý bạn), gõ: " + suggestion) +
                     Environment.NewLine + Environment.NewLine);
