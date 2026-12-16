@@ -4,13 +4,31 @@ using System;
 using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PCTP.AI
 {
     /// <summary>Đọc kết quả dự báo tiêu hao (migration 339). Việc học chạy trong SQL.</summary>
     internal static class PctpAiForecast
     {
+        /// <summary>Nhận câu tự nhiên: "bao giờ hết mã X", "X còn dùng được mấy ngày", "mã nào sắp hết".</summary>
+        public static bool TryParseQuestion(string question, out string partNo)
+        {
+            partNo = "";
+            if (string.IsNullOrWhiteSpace(question) || question.StartsWith("/")) return false;
+            string q = " " + PctpAiGuides.Normalize(question) + " ";
+            // Câu về hạn dùng, giao hàng, PO, LOT thuộc phần khác.
+            if (Regex.IsMatch(q, " (het han|giao|po|lot|don hang) ")) return false;
+            if (Regex.IsMatch(q, " (ma|linh kien|vat tu) (nao )?sap het ")) return true;
+            if (!Regex.IsMatch(q, " (bao gio|khi nao|bao lau)( thi| se| nua)?( bi)? het | (bao gio|khi nao) .* het | con (du )?(dung )?(duoc )?(may|bao nhieu) ngay ")) return false;
+            // Mã hàng: chuỗi không dấu có ít nhất một chữ số, dài từ 4 ký tự.
+            partNo = Regex.Matches(question, @"[A-Za-z0-9][A-Za-z0-9\-_./]{3,}").Cast<Match>()
+                .Select(m => m.Value.TrimEnd('.', '/', '-')).FirstOrDefault(v => v.Any(char.IsDigit)) ?? "";
+            return partNo.Length > 0;
+        }
+
         /// <param name="partNo">Rỗng = 20 mã sắp hết nhất.</param>
         /// <param name="refresh">Chạy dự báo ngay (bình thường do SQL Agent chạy hằng đêm).</param>
         public static string Run(string partNo, bool refresh)
@@ -64,16 +82,16 @@ ORDER BY DaysLeft", connection))
                                 .Append(": còn khoảng ").Append(Number(reader, 4)).Append(" ngày (tồn ")
                                 .Append(Number(reader, 3)).Append(", dùng ").Append(Number(reader, 2))
                                 .Append("/ngày, cách ").Append(reader.GetString(1))
-                                .Append(", sai số dựng lại ").Append(Number(reader, 5)).Append('%');
+                                .Append(", sai số 7 ngày (dựng lại) ").Append(Number(reader, 5)).Append('%');
                             if (reader.GetInt32(7) > 0)
-                                text.Append(", sai số thực tế ").Append(Number(reader, 6))
-                                    .Append("% / ").Append(reader.GetInt32(7)).Append(" ngày");
+                                text.Append(", sai số 7 ngày thực tế ").Append(Number(reader, 6))
+                                    .Append("% / ").Append(reader.GetInt32(7)).Append(" lần chấm");
                             text.AppendLine(")");
                         }
                     }
 
                     if (text.Length == 0)
-                        return "Chưa đủ dữ liệu để dự báo (cần ≥10 ngày có xuất, lịch sử trên 28 ngày). " +
+                        return "Chưa đủ dữ liệu để dự báo" + (string.IsNullOrEmpty(partNo) ? "" : " cho mã " + partNo) + " (cần ≥10 ngày có xuất, lịch sử trên 28 ngày). " +
                                "Nếu chưa chạy lần nào, gõ: cập nhật dự báo";
                     if (oldest < DateTime.UtcNow.AddHours(7).Date)
                         text.AppendLine("Lưu ý: dự báo cũ từ " + oldest.ToString("dd/MM") + ", gõ: cập nhật dự báo");

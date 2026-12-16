@@ -254,6 +254,13 @@ namespace PCTP.AI
                     reply = await Task.Run(() => PctpAiForecast.Run(part, refresh));
                     AiAuditWriter.Record("DATA:FORECAST", "SUCCESS");
                 }
+                else if (PctpAiForecast.TryParseQuestion(question, out string asked))
+                {
+                    _status.Text = "Đang đọc dự báo...";
+                    reply = await Task.Run(() => PctpAiForecast.Run(asked, false)) + Environment.NewLine +
+                        "Tính theo mức dùng đã qua, chưa xét kế hoạch sản xuất.";
+                    AiAuditWriter.Record("DATA:FORECAST", "SUCCESS");
+                }
                 else if (q == "kiem tra du lieu")
                 {
                     _status.Text = "Đang kiểm tra dữ liệu...";
