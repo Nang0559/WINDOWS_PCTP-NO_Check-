@@ -26,6 +26,7 @@ namespace PCTP.UserControls
         public int StepIndex { get; }
         public event EventHandler StepClicked;
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int Count
         {
             get => _count;

@@ -73,6 +73,7 @@ namespace PCTP.Shared.Lookup
         /// Hiện khối lọc theo khoảng ngày (mặc định ẩn). Bật thì control cao hơn
         /// (~136px): form chứa phải chừa đủ chiều cao.
         /// </summary>
+        [System.ComponentModel.DefaultValue(false)]
         public bool ShowDateRange
         {
             get { return _showDateRange; }

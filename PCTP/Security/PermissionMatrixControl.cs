@@ -52,6 +52,7 @@ namespace PCTP.Security
 
         /// <summary>(FunctionCode, ActionCode, giá trị mới) -> đã lưu thành công?
         /// Role: giá trị là bool. UserOverride: giá trị là "INHERIT" | "ALLOW" | "DENY".</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public Func<string, string, object, bool> SaveHandler { get; set; }
 
         /// <summary>Phát sinh khi lưu lỗi để form nạp lại dữ liệu từ DB.</summary>
@@ -90,6 +91,7 @@ namespace PCTP.Security
             _view.CustomColumnDisplayText += OnCustomColumnDisplayText;
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool ReadOnly
         {
             get { return _readOnly; }

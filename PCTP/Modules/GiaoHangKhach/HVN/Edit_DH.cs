@@ -24,6 +24,7 @@ namespace PCTP.QRCODE_HVN.PGH
         }
       
         private GridView _MyView = null/* TODO Change to default(_) if this is not a reference type */;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public GridView MyView
         {
             get

@@ -51,6 +51,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>True: có dòng "tất cả/để trống" (mã rỗng). Mặc định false = bắt buộc chọn một mục.</summary>
+        [System.ComponentModel.DefaultValue(false)]
         public bool AllowEmpty
         {
             get { return _allowEmpty; }
@@ -58,6 +59,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>Chữ của dòng mã rỗng (và chữ hiện khi chưa chọn).</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string EmptyText
         {
             get { return _emptyText; }
@@ -65,6 +67,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>Mã đang chọn; rỗng khi chưa chọn hoặc đang chọn dòng "tất cả".</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Code
         {
             get
@@ -211,6 +214,7 @@ namespace PCTP.Shared.MesControls
         { }
 
         /// <summary>Mã chuyền để lọc bộ phận; rỗng = mọi chuyền. Mã bộ phận đang chọn không thuộc chuyền mới sẽ bị bỏ chọn.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string LineFilter
         {
             get { return _lineFilter; }
@@ -271,12 +275,14 @@ namespace PCTP.Shared.MesControls
                 new LookUpColumnInfo("MachineDisplay", "Máy", 300))
         { }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string LineFilter
         {
             get { return _lineFilter; }
             set { SetFilter(ref _lineFilter, value); }
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string DepartmentFilter
         {
             get { return _departmentFilter; }

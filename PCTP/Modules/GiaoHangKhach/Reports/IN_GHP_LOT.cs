@@ -10,6 +10,7 @@ namespace PCTP.QRCODE_HVN.Report
         /// true = Gear, false = Model.
         /// Giá trị lấy từ CustomerConfig.Delivery.CoGear.
         /// </summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool IsGear { get; set; }
 
         public IN_GHP_LOT()
