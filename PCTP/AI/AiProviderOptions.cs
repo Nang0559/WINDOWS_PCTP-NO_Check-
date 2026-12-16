@@ -40,11 +40,18 @@ namespace PCTP.AI
                 localModel = Environment.GetEnvironmentVariable("PCTP_AI_OLLAMA_MODEL");
             AddValues(providers, "Ollama", localEndpoint, null, localModel, null, false);
 
-            // Optional cloud fallbacks. They are never required for local operation.
-            AddEnvironment(providers, "AzureOpenAI", "PCTP_AI_AZURE_ENDPOINT", "PCTP_AI_AZURE_API_KEY",
-                "PCTP_AI_AZURE_DEPLOYMENT", "PCTP_AI_AZURE_API_VERSION", true);
-            AddEnvironment(providers, "OpenAI", "PCTP_AI_OPENAI_ENDPOINT", "PCTP_AI_OPENAI_API_KEY",
-                "PCTP_AI_OPENAI_MODEL", null, true);
+            // Cloud fallback is opt-in only. A local failure must never silently
+            // transmit prompts outside the workstation.
+            bool allowCloudFallback = string.Equals(
+                Environment.GetEnvironmentVariable("PCTP_AI_ALLOW_CLOUD_FALLBACK"), "true",
+                StringComparison.OrdinalIgnoreCase);
+            if (allowCloudFallback)
+            {
+                AddEnvironment(providers, "AzureOpenAI", "PCTP_AI_AZURE_ENDPOINT", "PCTP_AI_AZURE_API_KEY",
+                    "PCTP_AI_AZURE_DEPLOYMENT", "PCTP_AI_AZURE_API_VERSION", true);
+                AddEnvironment(providers, "OpenAI", "PCTP_AI_OPENAI_ENDPOINT", "PCTP_AI_OPENAI_API_KEY",
+                    "PCTP_AI_OPENAI_MODEL", null, true);
+            }
 
             return providers.AsReadOnly();
         }
