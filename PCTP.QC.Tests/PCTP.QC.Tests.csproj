@@ -19,6 +19,7 @@
     <Compile Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="Sut/ComponentLotLineagePolicy.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/336_MES_ManualPartAndBom.sql" Link="336_MES_ManualPartAndBom.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/337_MES_ManualProductionPlanningDemand.sql" Link="337_MES_ManualProductionPlanningDemand.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/342_MES_AiStockoutCensoringAndBomShortageRisk.sql" Link="342_MES_AiStockoutCensoringAndBomShortageRisk.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/AI/PctpAiGuides.cs" Link="Sut/PctpAiGuides.cs" />
