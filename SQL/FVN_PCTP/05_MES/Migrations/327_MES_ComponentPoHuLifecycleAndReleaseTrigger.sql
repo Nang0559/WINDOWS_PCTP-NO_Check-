@@ -338,7 +338,7 @@ BEGIN
                hu.QrPayload,NULL,NULL,NULL,NULL,NULL,
                CONCAT(N'LABEL_PRINT#',p.LabelPrintId),p.RequestedBy,
                CONCAT(N'Lý do=',COALESCE(p.ReprintReason,N'∅'),N'; xử lý tem cũ=',COALESCE(p.PreviousLabelDisposition,N'∅'),
-                      CASE WHEN p.FailureReason IS NULL THEN N'' ELSE N'; lỗi=',p.FailureReason END),
+                      CASE WHEN p.FailureReason IS NULL THEN N'' ELSE CONCAT(N'; lỗi=',p.FailureReason) END),
                p.PrintStatus,p.PrinterName,p.WorkstationName,NULL,NULL
         FROM MES.FVN_HandlingUnitLabelPrint p
         JOIN #Hu x ON x.HandlingUnitId=p.HandlingUnitId
@@ -392,7 +392,7 @@ BEGIN
             FROM MES.FVN_HandlingUnitOperationLine otherLine
             JOIN MES.FVN_HandlingUnit otherHu ON otherHu.HandlingUnitId=otherLine.HandlingUnitId
             WHERE otherLine.OperationId=op.OperationId AND otherLine.HandlingUnitId<>ln.HandlingUnitId
-            ORDER BY otherLine.LineNo
+            ORDER BY otherLine.[LineNo]
         ) peer
         WHERE op.OperationStatus IN('POSTED','CANCELLED')
 
