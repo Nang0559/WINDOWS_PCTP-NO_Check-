@@ -5,6 +5,9 @@ using System.Net.Http;
 using System.Diagnostics;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using PCTP.Modules.NhapKho.ComponentReceiving;
+using System.Data;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -22,6 +25,8 @@ namespace PCTP.AI
         private readonly Button _openFlow = new Button();
         private readonly Action<string> _showFlow;
         private string _flowKey;
+        private readonly Button _openData = new Button();
+        private AiReport _report;
 
         public FormAiAssistant(Action<string> showFlow = null)
         {
@@ -87,6 +92,12 @@ namespace PCTP.AI
             _openFlow.Visible = false;
             _openFlow.Click += (s, e) => _showFlow?.Invoke(_flowKey);
             header.Controls.Add(_openFlow);
+            _openData.Text = "Bảng && biểu đồ";
+            _openData.Dock = DockStyle.Right;
+            _openData.Width = 130;
+            _openData.Visible = false;
+            _openData.Click += (s, e) => ShowReport();
+            header.Controls.Add(_openData);
             layout.Controls.Add(header, 0, 0);
 
             _conversation.Dock = DockStyle.Fill;
@@ -124,6 +135,68 @@ namespace PCTP.AI
             Controls.Add(layout);
         }
 
+        private async Task AnswerWithDataAsync(string question, AiReportKind kind)
+        {
+            _status.Text = "Đang đọc dữ liệu PCTP...";
+            try
+            {
+                string answer;
+                if (kind == AiReportKind.UnsupportedPeriod)
+                    answer = "Tôi chưa lọc được số liệu theo ngày / tuần / tháng cụ thể." + Environment.NewLine +
+                        "Hỏi được: linh kiện đang nhập; thống kê PO theo nhà cung cấp; theo tháng.";
+                else
+                {
+                    _report = await Task.Run(() => BuildReport(kind));
+                    answer = _report.Text + Environment.NewLine + "Số liệu lúc " + DateTime.Now.ToString("HH:mm dd/MM/yyyy") +
+                        " (PO trong phạm vi Site của bạn).";
+                    _openData.Visible = true;
+                }
+                _conversation.AppendText(answer + Environment.NewLine + Environment.NewLine);
+                // Không đưa số liệu vào lịch sử chat để không gửi dữ liệu nghiệp vụ cho model.
+                _history.Add(new AiChatMessage { role = "assistant", content = "(Đã hiển thị báo cáo số liệu cho người dùng.)" });
+                if (_history.Count > 12) _history.RemoveAt(0);
+                _status.Text = "Trả lời từ dữ liệu PCTP (chỉ đọc).";
+                AiAuditWriter.Record("DATA:" + kind, "SUCCESS");
+                string q = PctpAiGuides.Normalize(question);
+                if (_openData.Visible && q.Contains("bieu do")) ShowReport();
+            }
+            catch (Exception ex)
+            {
+                _conversation.AppendText("Không đọc được dữ liệu: " + ex.Message + Environment.NewLine + Environment.NewLine);
+                _status.Text = "Không đọc được dữ liệu PCTP.";
+                AiAuditWriter.Record("DATA:" + kind, "FAILED");
+            }
+            finally
+            {
+                _send.Enabled = true;
+                _question.Focus();
+            }
+        }
+
+        private static AiReport BuildReport(AiReportKind kind)
+        {
+            // Dịch vụ tự kiểm quyền WAREHOUSE.COMPONENT_RECEIPT/VIEW và phạm vi Site.
+            var service = new ComponentReceivingQueryService(new ComponentReceivingQueryRepository());
+            DataTable requests = service.ListRequests();
+            if (kind != AiReportKind.ReceivingByPart) return PctpAiDataReports.PoSummary(requests, kind);
+
+            var open = requests.Rows.Cast<DataRow>().Where(PctpAiDataReports.IsOpen).ToList();
+            if (open.Count > 200)
+                throw new InvalidOperationException("Có hơn 200 PO đang mở, hãy xem ở màn Kiểm kê hàng về.");
+            DataTable lots = null;
+            foreach (DataRow request in open)
+            {
+                DataTable part = service.ListLots(Convert.ToInt64(request["PurchaseOrderId"]));
+                if (lots == null) lots = part; else lots.Merge(part);
+            }
+            return PctpAiDataReports.ReceivingByPart(lots ?? new DataTable(), open.Count);
+        }
+
+        private void ShowReport()
+        {
+            if (_report != null) new FormAiDataView(_report).Show(this);
+        }
+
         private async Task SendQuestionAsync()
         {
             string question = _question.Text.Trim();
@@ -135,6 +208,13 @@ namespace PCTP.AI
             if (_history.Count > 12) _history.RemoveAt(0);
             _openFlow.Visible = false;
             _conversation.AppendText("PCTP AI:" + Environment.NewLine);
+            _openData.Visible = false;
+            AiReportKind kind = PctpAiDataReports.Detect(question);
+            if (kind != AiReportKind.None)
+            {
+                await AnswerWithDataAsync(question, kind);
+                return;
+            }
             PctpAiGuides.Guide guide = null;
             try { guide = PctpAiGuides.Find(question); }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("AI guide: " + ex.Message); }

@@ -29,6 +29,8 @@
     <Compile Include="AI\AiCapabilityRegistry.cs" />
     <Compile Include="AI\PctpAiKnowledge.cs" />
     <Compile Include="AI\PctpAiGuides.cs" />
+    <Compile Include="AI\PctpAiDataReports.cs" />
+    <Compile Include="AI\FormAiDataView.cs" />
     <None Include="AI\Knowledge\*.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="AI\AiProviderOptions.cs" />
     <Compile Include="AI\AiChatMessage.cs" />

@@ -60,7 +60,7 @@ namespace PCTP.AI
         }
 
         /// <summary>Chữ thường, bỏ dấu tiếng Việt và dấu câu.</summary>
-        private static string Normalize(string value)
+        internal static string Normalize(string value)
         {
             var result = new StringBuilder();
             foreach (char c in (value ?? string.Empty).ToLowerInvariant().Normalize(NormalizationForm.FormD))
