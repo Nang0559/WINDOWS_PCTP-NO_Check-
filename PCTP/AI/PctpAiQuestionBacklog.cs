@@ -1,6 +1,7 @@
 using System;
 using System.Configuration;
 using System.Data;
+using System.Data;
 using System.Data.SqlClient;
 using System.Diagnostics;
 using PCTP.Security;
@@ -14,6 +15,85 @@ namespace PCTP.AI
     /// </summary>
     internal static class PctpAiQuestionBacklog
     {
+
+        public static string FindApproved(string question)
+        {
+            string normalized = PctpAiGuides.Normalize(question);
+            if (string.IsNullOrWhiteSpace(normalized)) return null;
+            string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(cs)) return null;
+            using (var connection = new SqlConnection(cs))
+            using (var command = new SqlCommand("MES.usp_FVN_AI_UnansweredQuestion_FindApproved", connection))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandTimeout = 8;
+                command.Parameters.Add("@NormalizedQuestion", SqlDbType.NVarChar, 1000).Value = normalized;
+                connection.Open();
+                return Convert.ToString(command.ExecuteScalar());
+            }
+        }
+
+        public static DataTable ListOpen()
+        {
+            string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            var table = new DataTable();
+            using (var connection = new SqlConnection(cs))
+            using (var command = new SqlCommand("MES.usp_FVN_AI_UnansweredQuestion_List", connection))
+            using (var adapter = new SqlDataAdapter(command))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandTimeout = 15;
+                command.Parameters.Add("@Status", SqlDbType.VarChar, 16).Value = "OPEN";
+                command.Parameters.Add("@Top", SqlDbType.Int).Value = 300;
+                adapter.Fill(table);
+            }
+            return table;
+        }
+
+        public static void Approve(string question, string answer)
+        {
+            string normalized = PctpAiGuides.Normalize(question);
+            string reviewer = UserSession.Current?.UserName;
+            if (string.IsNullOrWhiteSpace(normalized) || string.IsNullOrWhiteSpace(answer))
+                throw new ArgumentException("Câu hỏi và câu trả lời không được rỗng.");
+            if (string.IsNullOrWhiteSpace(reviewer))
+                throw new UnauthorizedAccessException("Không xác định được tài khoản duyệt.");
+            string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            using (var connection = new SqlConnection(cs))
+            using (var command = new SqlCommand("MES.usp_FVN_AI_UnansweredQuestion_Approve", connection))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandTimeout = 15;
+                command.Parameters.Add("@NormalizedQuestion", SqlDbType.NVarChar, 1000).Value = normalized;
+                command.Parameters.Add("@ApprovedAnswer", SqlDbType.NVarChar, -1).Value = answer.Trim();
+                command.Parameters.Add("@ReviewedBy", SqlDbType.NVarChar, 128).Value = reviewer;
+                connection.Open();
+                command.ExecuteNonQuery();
+            }
+        }
+
+        public static void Defer(string question)
+        {
+            string normalized = PctpAiGuides.Normalize(question);
+            string reviewer = UserSession.Current?.UserName;
+            if (string.IsNullOrWhiteSpace(normalized) || string.IsNullOrWhiteSpace(reviewer))
+                throw new InvalidOperationException("Thiếu câu hỏi hoặc tài khoản duyệt.");
+            string cs = ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
+            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
+            using (var connection = new SqlConnection(cs))
+            using (var command = new SqlCommand("MES.usp_FVN_AI_UnansweredQuestion_Defer", connection))
+            {
+                command.CommandType = CommandType.StoredProcedure;
+                command.CommandTimeout = 15;
+                command.Parameters.Add("@NormalizedQuestion", SqlDbType.NVarChar, 1000).Value = normalized;
+                command.Parameters.Add("@ReviewedBy", SqlDbType.NVarChar, 128).Value = reviewer;
+                connection.Open();
+                command.ExecuteNonQuery();
+            }
+        }
+
         public static void Record(string question, string sourceCode, string error = null)
         {
             try
