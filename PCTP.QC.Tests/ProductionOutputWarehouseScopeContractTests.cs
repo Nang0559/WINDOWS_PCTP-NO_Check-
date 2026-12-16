@@ -135,6 +135,9 @@ namespace PCTP.QC.Tests
             string sql = Source("334_MES_SlotLevelInventoryLedgerAndFgReceiving.sql");
             string repository = Source("MesStockBalanceRepository.source.cs");
             Assert.Contains("SlotId int NOT NULL", sql);
+            Assert.Contains("EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_InventoryBalance ADD CONSTRAINT PK_FVN_InventoryBalance_Slot", sql);
+            Assert.Contains("EXEC sys.sp_executesql N'ALTER TABLE MES.FVN_InventoryBalance WITH CHECK ADD CONSTRAINT CK_FVN_InventoryBalance_SlotId", sql);
+            Assert.Contains("EXEC(N'CREATE NONCLUSTERED INDEX IX_FVN_InventoryTransaction_SlotHistory", sql);
             Assert.Contains("SlotId=ISNULL(@FromSlotId,0)", sql);
             Assert.Contains("SlotId=ISNULL(@ToSlotId,0)", sql);
             Assert.Contains("CREATE VIEW MES.vw_FVN_InventorySlotBalance", sql);
