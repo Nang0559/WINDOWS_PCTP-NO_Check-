@@ -64,6 +64,31 @@ BEGIN
 END;
 
 IF @@TRANCOUNT=0 THROW 59499,N'Migration 334 đã dừng ở batch trước; không tiếp tục chạy các batch còn lại.',1;
+/* The legacy Reservation FK targets the old 5-column location-level key.
+   After adding SlotId, those 5 columns are no longer unique, so this FK is obsolete.
+   Reservation currently has no rows; keep its table and CHECK constraints intact. */
+IF EXISTS
+(
+ SELECT 1
+ FROM sys.foreign_keys
+ WHERE parent_object_id=OBJECT_ID(N'MES.FVN_MaterialReservation')
+   AND referenced_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance')
+   AND name=N'FK_MES_Reservation_Balance'
+)
+BEGIN
+ ALTER TABLE MES.FVN_MaterialReservation
+ DROP CONSTRAINT FK_MES_Reservation_Balance;
+END;
+
+/* Fail safely if another inbound FK still blocks replacing the legacy PK. */
+IF EXISTS
+(
+ SELECT 1
+ FROM sys.foreign_keys
+ WHERE referenced_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance')
+)
+ THROW 59436,N'Còn Foreign Key khác tham chiếu MES.FVN_InventoryBalance; cần xử lý quan hệ đó trước khi đổi khóa sang SlotId.',1;
+
 IF EXISTS(SELECT 1 FROM sys.key_constraints WHERE parent_object_id=OBJECT_ID(N'MES.FVN_InventoryBalance') AND name=N'PK_MES_InventoryBalance')
 BEGIN
  ALTER TABLE MES.FVN_InventoryBalance DROP CONSTRAINT PK_MES_InventoryBalance;
