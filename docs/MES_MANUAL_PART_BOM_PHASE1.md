@@ -1,0 +1,71 @@
+# Manual Part & BOM — phase 1 (migration 336)
+
+## Purpose
+
+Add a PCTP-owned Part master and manual multi-level BOM that do not require an IFS item or BOM record. This is additive: IFS synchronization and the existing IFS BOM viewer/demand path are unchanged.
+
+## Database objects
+
+- `MES.FVN_ManualPart`: Site-scoped internal item master. Part kinds: FG/SFG/RAW/OTHER; supply: MAKE/BUY; tracking: TRACKED/NO_TRACK.
+- `MES.FVN_ManualBomRevision`: versioned MANUAL BOM with DRAFT/APPROVED/RETIRED status and effective dates.
+- `MES.FVN_ManualBomComponent`: typed component lines with quantity, UOM, operation and scrap factor.
+- `MES.usp_FVN_ManualPart_Save`: controlled create/update of an internal part.
+- `MES.usp_FVN_ManualBom_SaveDraft`: atomically saves/replaces lines only while the revision is DRAFT.
+- `MES.usp_FVN_ManualBom_Approve`: approves only non-empty revisions and prevents overlapping effective dates for the same parent/alternative.
+- `MES.usp_FVN_ManualBom_ExplodePreview`: read-only multi-level preview. MAKE parts are expanded when they have one effective approved BOM; BUY parts remain leaf demand. It rejects ambiguous revisions, cycles and excessive depth.
+
+## Example internal dataset
+
+Site `VN2W`:
+
+| PartNo | Description | PartKind | SupplyMode | TrackingMode | UOM |
+|---|---|---|---|---|---|
+| A | Test finished good A | FG | MAKE | TRACKED | PCS |
+| B | Test subassembly B | SFG | MAKE | TRACKED | PCS |
+| B-PRIME | Test purchased component B′ | RAW | BUY | TRACKED | PCS |
+| C | Test purchased component C | RAW | BUY | TRACKED | PCS |
+
+Approved BOMs:
+- A / Rev `T01` / Alt `*`: B = 1 PCS; C = 1 PCS.
+- B / Rev `T01` / Alt `*`: B-PRIME = 1 PCS.
+
+For previewing 100 A, the explosion returns B=100 (MAKE), C=100 (BUY). For a separate 100 B plan, it returns B-PRIME=100 (BUY). This is intentional: the demand generator stops at a MAKE subassembly and plans it independently.
+
+## Save payload example
+
+`usp_FVN_ManualBom_SaveDraft` accepts `@LinesJson`:
+
+```json
+[
+  {"lineNo":1,"componentPartNo":"B","qtyPer":1,"uomCode":"PCS"},
+  {"lineNo":2,"componentPartNo":"C","qtyPer":1,"uomCode":"PCS"}
+]
+```
+
+B's BOM:
+```json
+[
+  {"lineNo":1,"componentPartNo":"B-PRIME","qtyPer":1,"uomCode":"PCS"}
+]
+```
+
+## Apply
+
+1. Back up / restore a dedicated test copy of `FVN_PCTP`.
+2. Run migration 336 only after migration 335 is recorded.
+3. Create internal Parts with `MES.usp_FVN_ManualPart_Save`.
+4. Save each BOM revision as DRAFT with `MES.usp_FVN_ManualBom_SaveDraft`.
+5. Review the lines and effective dates, then approve with `MES.usp_FVN_ManualBom_Approve`.
+6. Preview using `MES.usp_FVN_ManualBom_ExplodePreview`.
+
+Do not upload the example values into production. They are internal PCTP test identities.
+
+## Explicit phase boundary
+
+Phase 1 does **not** yet:
+- create an operator-facing WinForms editor;
+- feed manual Parts into the production-plan import validation;
+- feed manual BOM into `MES.usp_FVN_GenerateComponentDemand` / plan FIRM;
+- create inventory LOTs, supplier labels, production orders or genealogy for manual Parts.
+
+Those are follow-up integration steps. Current production planning continues to require the existing IFS item and IFS BOM contracts. This boundary is deliberate: the existing demand line and material LOT/ledger model has IFS-part dependencies. Removing those dependencies safely needs its own migration and regression tests; this migration does not bypass them or seed IFS tables.

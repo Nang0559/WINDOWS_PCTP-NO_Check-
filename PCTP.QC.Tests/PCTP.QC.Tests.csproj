@@ -17,6 +17,7 @@
     </PackageReference>
       <Compile Include="../PCTP/Modules/MesPlanning/ProductionPlanImportRow.cs" Link="Sut/ProductionPlanImportRow.cs" />
     <Compile Include="../PCTP/Modules/BaoCao/Infrastructure/Repositories/ComponentLotLineagePolicy.cs" Link="Sut/ComponentLotLineagePolicy.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/336_MES_ManualPartAndBom.sql" Link="336_MES_ManualPartAndBom.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../PCTP/Modules/MesPlanning/ProductionFlowTaskPolicy.cs" Link="ProductionFlowTaskPolicy.source.cs" />

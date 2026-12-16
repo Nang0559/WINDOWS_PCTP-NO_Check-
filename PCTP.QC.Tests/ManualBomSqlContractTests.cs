@@ -1,0 +1,56 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace PCTP.QC.Tests
+{
+    public sealed class ManualBomSqlContractTests
+    {
+        private static string Migration => File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "336_MES_ManualPartAndBom.sql"));
+
+        [Fact]
+        public void ManualPartAndBomArePctpOwnedAndDoNotReferenceIfsTables()
+        {
+            string sql = Migration;
+            Assert.Contains("MES.FVN_ManualPart", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("MES.FVN_ManualBomRevision", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("MES.FVN_ManualBomComponent", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("REFERENCES IFS.", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("INSERT IFS.", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("UPDATE IFS.", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("DELETE IFS.", sql, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void BomAuthoringRequiresDraftAndApprovalChecksEffectiveDateOverlap()
+        {
+            string sql = Migration;
+            Assert.Contains("BomStatus<>''DRAFT''", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("BomStatus=''APPROVED''", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("59633", sql);
+            Assert.Contains("EffectiveFrom", sql);
+            Assert.Contains("EffectiveTo", sql);
+        }
+
+        [Fact]
+        public void ExplosionPreviewExpandsMakeAndRejectsCyclesAndDepthOverflow()
+        {
+            string sql = Migration;
+            Assert.Contains("MES.usp_FVN_ManualBom_ExplodePreview", sql);
+            Assert.Contains("SupplyMode=''MAKE''", sql);
+            Assert.Contains("59644", sql);
+            Assert.Contains("59646", sql);
+            Assert.Contains("PathText", sql);
+        }
+
+        [Fact]
+        public void MigrationIsGuardedByDatabaseAndPreviousLedgerVersion()
+        {
+            string sql = Migration;
+            Assert.Contains("DB_NAME()<>N''FVN_PCTP''", sql);
+            Assert.Contains("MigrationVersion=''335''", sql);
+            Assert.Contains("MigrationVersion=''336''", sql);
+        }
+    }
+}
