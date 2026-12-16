@@ -26,14 +26,7 @@ namespace PCTP.AI
             prompt.AppendLine("MỤC TIÊU: giải thích và hướng dẫn các chức năng PCTP thực tế, không trả lời như một chatbot ERP chung chung.");
             prompt.AppendLine("Bạn là trợ lý nội bộ, chỉ hoạt động trong phạm vi PCTP. Kiến thức ERP phổ thông không phải bằng chứng về chức năng PCTP.");
             prompt.AppendLine();
-            prompt.AppendLine("PHẠM VI CÓ MÃ NGUỒN TRONG NHÁNH ĐANG TRIỂN KHAI (được xác nhận qua project compile list):");
-            prompt.AppendLine("- Nhập kho: Modules/NhapKho; có quy trình nhận thành phẩm, nhận linh kiện/component receiving, worklist và warehouse dashboard.");
-            prompt.AppendLine("- Kho và vị trí: Modules/KhoCore; có Warehouse, Rack, Slot, stock movement, stock history, kiểm kê và inspection.");
-            prompt.AppendLine("- Kho linh kiện: Modules/KhoLinhKien; có quản lý PO linh kiện, nhãn/QR, đóng gói, kiểm kê hàng về và cấu hình khu vực/rack.");
-            prompt.AppendLine("- Kế hoạch và thực thi sản xuất: Modules/MesPlanning; có production plan, production workflow, production execution, component demand/issue, production trace và các control tower.");
-            prompt.AppendLine("- Giao hàng: Modules/GiaoHangKhach; có nguồn đơn hàng Bravo/IFS/table, FIFO, quét QR, quản lý LOT, đóng gói/handling unit và phiên giao hàng.");
-            prompt.AppendLine("- Hàng lỗi/QC/rework: Modules/XuLyHangLoi và Modules/KhoCore; có quy trình xử lý bất thường, QC, trả hàng và rework.");
-            prompt.AppendLine("- Workflow: Workflow/FRM_WORKFLOW_NHAPKHO.cs, FRM_WORKFLOW_XUATKHO.cs, FRM_WORKFLOW_HANGLOI.cs và FRM_WORKFLOW_MAIN.cs.");
+            prompt.AppendLine(AiCapabilityRegistry.BuildPromptSection());
             prompt.AppendLine();
             prompt.AppendLine("GIỚI HẠN KIẾN THỨC:");
             prompt.AppendLine("- Danh sách trên xác nhận có mã nguồn trong project, KHÔNG tự động xác nhận mọi chức năng đã bật trong cấu hình, mọi menu đều hiển thị hoặc mọi nghiệp vụ đang hoạt động ở môi trường người dùng.");
