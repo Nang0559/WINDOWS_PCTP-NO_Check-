@@ -246,6 +246,14 @@ namespace PCTP.AI
                         reply = "Đã ghi nhận cảnh báo là bình thường.";
                     }
                 }
+                else if (q == "cap nhat du bao" || q == "du bao tieu hao" || (q.StartsWith("du bao tieu hao ") && question.Contains(':')))
+                {
+                    bool refresh = q == "cap nhat du bao";
+                    string part = !refresh && question.Contains(':') ? question.Substring(question.IndexOf(':') + 1).Trim() : "";
+                    _status.Text = refresh ? "Đang cập nhật dự báo..." : "Đang đọc dự báo...";
+                    reply = await Task.Run(() => PctpAiForecast.Run(part, refresh));
+                    AiAuditWriter.Record("DATA:FORECAST", "SUCCESS");
+                }
                 else if (q == "kiem tra du lieu")
                 {
                     _status.Text = "Đang kiểm tra dữ liệu...";
