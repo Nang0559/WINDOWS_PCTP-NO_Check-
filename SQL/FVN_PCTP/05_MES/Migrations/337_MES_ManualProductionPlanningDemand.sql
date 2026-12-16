@@ -7,6 +7,8 @@
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 IF DB_NAME()<>N'FVN_PCTP' THROW 59700,N'Migration 337 chỉ chạy trong FVN_PCTP.',1;
 IF OBJECT_ID(N'MES.FVN_SchemaMigration',N'U') IS NULL THROW 59701,N'Thiếu MES.FVN_SchemaMigration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='336')
@@ -38,8 +40,9 @@ IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ManualPart
         CHECK((TrackingMode<>'VIRTUAL' OR SupplyMode='MAKE') AND (TrackingMode<>'NO_TRACK' OR SupplyMode='BUY'));
 
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_FVN_ProductionPlanLine_ProductPartSource')
-    ALTER TABLE MES.FVN_ProductionPlanLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionPlanLine_ProductPartSource
-        CHECK(ProductPartSource IN('IFS','MANUAL'));
+    /* EXEC: the column is added by this same batch, so a direct reference fails to compile (Msg 207). */
+    EXEC(N'ALTER TABLE MES.FVN_ProductionPlanLine WITH CHECK ADD CONSTRAINT CK_FVN_ProductionPlanLine_ProductPartSource
+        CHECK(ProductPartSource IN(''IFS'',''MANUAL''));');
 
 /* The legacy plan-line FK only accepts IFS items. Replace it with a source-aware guard:
    IFS rows must still resolve to IFS master; MANUAL rows must resolve to PCTP Manual Part. */
@@ -183,7 +186,7 @@ BEGIN
 END;
 
 /* New import endpoint preserves the old IFS endpoint and accepts ProductPartSource=MANUAL explicitly. */
-DECLARE @ImportDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionPlan_ImportRow'));
+DECLARE @ImportDef nvarchar(max)=REPLACE(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionPlan_ImportRow')),CHAR(13),N'');
 IF @ImportDef IS NULL THROW 59704,N'Không đọc được định nghĩa ProductionPlan_ImportRow.',1;
 /* The source procedure may be CREATE or ALTER (migration 075 hardens it by ALTER). Normalize the header,
    then clone it under a new name so the existing IFS endpoint remains untouched. */
@@ -196,22 +199,22 @@ SET @ImportDef=STUFF(@ImportDef,@ImportNamePos,LEN(N'usp_FVN_ProductionPlan_Impo
                      N'usp_FVN_ProductionPlan_ImportRowV2');
 SET @ImportDef=REPLACE(@ImportDef,N'@CreatedBy nvarchar(100)',N'@CreatedBy nvarchar(100),@ProductPartSource varchar(8)=''IFS''');
 SET @ImportDef=REPLACE(@ImportDef,
-N'IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@ProductPartNo AND UnitMeas=@UomCode)
-   THROW 53313,''Product part or UOM does not match the IFS site master.'',1;',
-N'IF @ProductPartSource NOT IN(''IFS'',''MANUAL'') THROW 59710,''ProductPartSource must be IFS or MANUAL.'',1;
+REPLACE(N'IF NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@ProductPartNo AND UnitMeas=@UomCode)
+   THROW 53313,''Product part or UOM does not match the IFS site master.'',1;',CHAR(13),N''),
+REPLACE(N'IF @ProductPartSource NOT IN(''IFS'',''MANUAL'') THROW 59710,''ProductPartSource must be IFS or MANUAL.'',1;
   IF @ProductPartSource=''IFS'' AND NOT EXISTS(SELECT 1 FROM IFS.FVN_InventoryPart WHERE SiteCode=@SiteCode AND PartNo=@ProductPartNo AND UnitMeas=@UomCode)
    THROW 53313,''Product part or UOM does not match the IFS site master.'',1;
   IF @ProductPartSource=''MANUAL'' AND NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@SiteCode AND PartNo=@ProductPartNo AND UnitMeas=@UomCode AND SupplyMode=''MAKE'' AND IsActive=1)
-   THROW 59711,''Manual product must be an active MAKE Part with matching UOM.'',1;');
+   THROW 59711,''Manual product must be an active MAKE Part with matching UOM.'',1;',CHAR(13),N''));
 SET @ImportDef=REPLACE(@ImportDef,
-N'INSERT MES.FVN_ProductionPlanLine(ProductionPlanId,[LineNo],SiteCode,ProductPartNo,PlannedQty,UomCode,
+REPLACE(N'INSERT MES.FVN_ProductionPlanLine(ProductionPlanId,[LineNo],SiteCode,ProductPartNo,PlannedQty,UomCode,
     PlannedStartUtc,PlannedEndUtc,ShiftCode,ProductionLineCode,ProductionDate)
    VALUES(@PlanId,@LineNo,@SiteCode,@ProductPartNo,@PlannedQty,@UomCode,
-    @PlannedStartUtc,@PlannedEndUtc,@ShiftCode,@ProductionLineCode,@PlanDate);',
-N'INSERT MES.FVN_ProductionPlanLine(ProductionPlanId,[LineNo],SiteCode,ProductPartNo,PlannedQty,UomCode,
+    @PlannedStartUtc,@PlannedEndUtc,@ShiftCode,@ProductionLineCode,@PlanDate);',CHAR(13),N''),
+REPLACE(N'INSERT MES.FVN_ProductionPlanLine(ProductionPlanId,[LineNo],SiteCode,ProductPartNo,PlannedQty,UomCode,
     PlannedStartUtc,PlannedEndUtc,ShiftCode,ProductionLineCode,ProductionDate,ProductPartSource)
    VALUES(@PlanId,@LineNo,@SiteCode,@ProductPartNo,@PlannedQty,@UomCode,
-    @PlannedStartUtc,@PlannedEndUtc,@ShiftCode,@ProductionLineCode,@PlanDate,@ProductPartSource);');
+    @PlannedStartUtc,@PlannedEndUtc,@ShiftCode,@ProductionLineCode,@PlanDate,@ProductPartSource);',CHAR(13),N''));
 IF CHARINDEX(N'@ProductPartSource',@ImportDef)=0
  OR CHARINDEX(N'ProductPartSource)',@ImportDef)=0
  THROW 59706,N'ImportRow V2 không được biến đổi đầy đủ; migration bị hủy an toàn.',1;
@@ -265,10 +268,9 @@ DECLARE @PartSaveGuard nvarchar(max)=N'
         THROW 59713,N''Không thể đổi Part MAKE sang BUY khi còn BOM APPROVED.'',1;
 ';
 SET @PartSaveDef=STUFF(@PartSaveDef,CHARINDEX(N'BEGIN',@PartSaveDef),0,@PartSaveGuard);
-SET @PartSaveDef=REPLACE(@PartSaveDef,N'CREATE PROCEDURE MES.usp_FVN_ManualPart_Save',
-                                    N'ALTER PROCEDURE MES.usp_FVN_ManualPart_Save');
-IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ManualPart_Save',@PartSaveDef)=0
-    THROW 59709,N'Không thể tăng cường ManualPart_Save.',1;
+IF PATINDEX(N'%PROC%',@PartSaveDef COLLATE Latin1_General_100_CI_AS)=0
+    THROW 59709,N'Không nhận diện được header usp_FVN_ManualPart_Save.',1;
+SET @PartSaveDef=STUFF(@PartSaveDef,1,PATINDEX(N'%PROC%',@PartSaveDef COLLATE Latin1_General_100_CI_AS)-1,N'ALTER ');
 EXEC(@PartSaveDef);
 
 /* Root preview is only valid for a MAKE parent; a BUY Part cannot own a BOM. */
@@ -277,8 +279,9 @@ IF @PreviewDef IS NULL THROW 59714,N'Không đọc được Manual BOM preview.'
 SET @PreviewDef=REPLACE(@PreviewDef,
 N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1)',
 N'IF NOT EXISTS(SELECT 1 FROM MES.FVN_ManualPart WHERE SiteCode=@SiteCode AND PartNo=@ParentPartNo AND IsActive=1 AND SupplyMode=''MAKE'')');
-SET @PreviewDef=REPLACE(@PreviewDef,N'CREATE PROCEDURE MES.usp_FVN_ManualBom_ExplodePreview',
-                                    N'ALTER PROCEDURE MES.usp_FVN_ManualBom_ExplodePreview');
+IF PATINDEX(N'%PROC%',@PreviewDef COLLATE Latin1_General_100_CI_AS)=0
+    THROW 59715,N'Không nhận diện được header usp_FVN_ManualBom_ExplodePreview.',1;
+SET @PreviewDef=STUFF(@PreviewDef,1,PATINDEX(N'%PROC%',@PreviewDef COLLATE Latin1_General_100_CI_AS)-1,N'ALTER ');
 IF CHARINDEX(N'SupplyMode=''MAKE''',@PreviewDef)=0
     THROW 59715,N'Không thể tăng cường điều kiện Part gốc của preview.',1;
 EXEC(@PreviewDef);
@@ -302,10 +305,9 @@ DECLARE @ValidationCode nvarchar(max)=N'
 DECLARE @CommitPos int=CHARINDEX(N'COMMIT;',@ApproveDef);
 IF @CommitPos=0 THROW 59719,N'Không tìm thấy COMMIT trong thủ tục duyệt Manual BOM.',1;
 SET @ApproveDef=STUFF(@ApproveDef,@CommitPos,0,@ValidationCode);
-SET @ApproveDef=REPLACE(@ApproveDef,N'CREATE PROCEDURE MES.usp_FVN_ManualBom_Approve',
-                                    N'ALTER PROCEDURE MES.usp_FVN_ManualBom_Approve');
-IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_ManualBom_Approve',@ApproveDef)=0
-    THROW 59720,N'Không thể tăng cường kiểm tra BOM khi duyệt.',1;
+IF PATINDEX(N'%PROC%',@ApproveDef COLLATE Latin1_General_100_CI_AS)=0
+    THROW 59720,N'Không nhận diện được header usp_FVN_ManualBom_Approve.',1;
+SET @ApproveDef=STUFF(@ApproveDef,1,PATINDEX(N'%PROC%',@ApproveDef COLLATE Latin1_General_100_CI_AS)-1,N'ALTER ');
 EXEC(@ApproveDef);
 
 /* Generate immutable, multi-level MANUAL demand and a common plan-demand anchor.
@@ -472,21 +474,25 @@ DECLARE @Inject nvarchar(max)=N'
     END;
 ';
 SET @V2Def=STUFF(@V2Def,CHARINDEX(N'BEGIN',@V2Def),0,@Inject);
-SET @V2Def=REPLACE(@V2Def,N'CREATE PROCEDURE MES.usp_FVN_GenerateComponentDemandV2',
-                              N'ALTER PROCEDURE MES.usp_FVN_GenerateComponentDemandV2');
-IF CHARINDEX(N'ALTER PROCEDURE MES.usp_FVN_GenerateComponentDemandV2',@V2Def)=0
-    THROW 59741,N'Không thể biến đổi demand generator V2.',1;
+IF PATINDEX(N'%PROC%',@V2Def COLLATE Latin1_General_100_CI_AS)=0
+    THROW 59741,N'Không nhận diện được header usp_FVN_GenerateComponentDemandV2.',1;
+SET @V2Def=STUFF(@V2Def,1,PATINDEX(N'%PROC%',@V2Def COLLATE Latin1_General_100_CI_AS)-1,N'ALTER ');
 EXEC(@V2Def);
 
-/* The firm wrapper must call V2 so MANUAL lines use their own generator. */
+/* FIRM generates demand BEFORE the status transition, so it cannot call V2 (V2 throws 53813 until the plan is FIRM).
+   IFS lines keep the base generator; only MANUAL lines are routed to the manual generator. */
 DECLARE @FirmDef nvarchar(max)=OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ProductionPlan_Firm'));
 IF @FirmDef IS NULL THROW 59742,N'Không đọc được thủ tục FIRM kế hoạch.',1;
 IF CHARINDEX(N'EXEC MES.usp_FVN_GenerateComponentDemand',@FirmDef)=0
     THROW 59743,N'Không tìm thấy lời gọi demand generator trong FIRM wrapper.',1;
 SET @FirmDef=REPLACE(@FirmDef,N'EXEC MES.usp_FVN_GenerateComponentDemand',
-                                N'EXEC MES.usp_FVN_GenerateComponentDemandV2');
-SET @FirmDef=REPLACE(@FirmDef,N'CREATE PROCEDURE MES.usp_FVN_ProductionPlan_Firm',
-                                N'ALTER PROCEDURE MES.usp_FVN_ProductionPlan_Firm');
+    N'IF EXISTS(SELECT 1 FROM MES.FVN_ProductionPlanLine WHERE ProductionPlanLineId=@LineId AND ProductPartSource=''MANUAL'')
+                        EXEC MES.usp_FVN_GenerateManualComponentDemand @ProductionPlanLineId=@LineId,@CreatedBy=@ActorCode;
+                    ELSE
+                        EXEC MES.usp_FVN_GenerateComponentDemand');
+IF PATINDEX(N'%PROC%',@FirmDef COLLATE Latin1_General_100_CI_AS)=0
+    THROW 59742,N'Không nhận diện được header usp_FVN_ProductionPlan_Firm.',1;
+SET @FirmDef=STUFF(@FirmDef,1,PATINDEX(N'%PROC%',@FirmDef COLLATE Latin1_General_100_CI_AS)-1,N'ALTER ');
 EXEC(@FirmDef);
 
 /* Production-order creation is still IFS-backed (order and material tables retain IFS Part FKs).
