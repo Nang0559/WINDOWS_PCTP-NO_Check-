@@ -41,12 +41,14 @@ namespace PCTP.Shared.MesControls
             EditValueChanged += (s, e) => { if (!_loading) RaiseCodeChanged(); };
         }
 
+        [System.ComponentModel.DefaultValue(false)]
         public bool AllowEmpty
         {
             get { return _allowEmpty; }
             set { if (_allowEmpty == value) return; _allowEmpty = value; Rebuild(Code, true); }
         }
 
+        [System.ComponentModel.DefaultValue("(Mọi part)")]
         public string EmptyText
         {
             get { return _emptyText; }
@@ -54,6 +56,7 @@ namespace PCTP.Shared.MesControls
         }
 
         /// <summary>PartNo đang chọn; rỗng khi chưa chọn hoặc đang chọn dòng "mọi part".</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public string Code
         {
             get
