@@ -82,7 +82,14 @@ namespace PCTP.AI
                 using (var manager = new FormAiKnowledgeAdmin())
                     manager.ShowDialog(this);
             };
+            var dataSettings = new Button { Text = "Cấu hình SQL", Dock = DockStyle.Right, Width = 112 };
+            dataSettings.Click += (s, e) =>
+            {
+                using (var dialog = new FormAiDataSettings())
+                    dialog.ShowDialog(this);
+            };
             header.Controls.Add(_status);
+            header.Controls.Add(dataSettings);
             header.Controls.Add(settings);
             header.Controls.Add(knowledge);
             header.Controls.Add(manageKnowledge);

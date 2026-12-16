@@ -129,8 +129,8 @@ namespace PCTP.AI
             else File.Move(temp, SettingsPath);
         }
 
-        private static byte[] Protect(byte[] value) { return Transform(value, true); }
-        private static byte[] Unprotect(byte[] value) { return Transform(value, false); }
+        internal static byte[] Protect(byte[] value) { return Transform(value, true); }
+        internal static byte[] Unprotect(byte[] value) { return Transform(value, false); }
 
         private static byte[] Transform(byte[] value, bool protect)
         {

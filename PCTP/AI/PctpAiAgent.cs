@@ -41,8 +41,8 @@ namespace PCTP.AI
 
         public static async Task<AiReport> DataAsync(string question)
         {
-            string cs = Environment.GetEnvironmentVariable("PCTP_AI_SQL_CONNECTION");
-            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Chưa đặt PCTP_AI_SQL_CONNECTION.");
+            FormAiDataSettings.Load(out string cs, out _);
+            if (string.IsNullOrWhiteSpace(cs)) throw new InvalidOperationException("Chưa cấu hình SQL. Bấm nút Cấu hình SQL.");
             using var connection = new SqlConnection(cs);
             await connection.OpenAsync();
             // Đọc cấu trúc thật của DB (chỉ những đối tượng login này được SELECT).
@@ -144,8 +144,8 @@ namespace PCTP.AI
 
         public static async Task<string> CodeAsync(string question)
         {
-            string root = Environment.GetEnvironmentVariable("PCTP_AI_SOURCE_DIR");
-            if (!Directory.Exists(root)) throw new InvalidOperationException("Chưa đặt PCTP_AI_SOURCE_DIR.");
+            FormAiDataSettings.Load(out _, out string root);
+            if (!Directory.Exists(root)) throw new InvalidOperationException("Chưa chọn thư mục mã nguồn. Bấm nút Cấu hình SQL.");
             string keys = await Ask("Liệt kê tối đa 6 từ khóa (tên class, bảng, nghiệp vụ; tiếng Anh và tiếng Việt không dấu) " +
                 "để tìm trong mã nguồn C#/SQL của phần mềm kho. Chỉ trả các từ, cách nhau bằng dấu phẩy.", question, false);
             string[] terms = keys.Split(',', '\n').Select(x => x.Trim()).Where(x => x.Length > 2).Take(6).ToArray();
