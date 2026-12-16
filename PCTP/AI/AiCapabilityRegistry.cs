@@ -28,6 +28,8 @@ namespace PCTP.AI
             new Capability("Kho và vị trí", "Modules/KhoCore", "Warehouse, Rack, Slot, stock movement, stock history, kiểm kê và inspection."),
             new Capability("Kho linh kiện", "Modules/KhoLinhKien", "PO linh kiện, nhãn/QR, đóng gói, kiểm kê hàng về và cấu hình khu vực/rack."),
             new Capability("Kế hoạch và thực thi sản xuất", "Modules/MesPlanning", "Production plan, workflow, execution, component demand/issue, production trace và control tower."),
+            new Capability("Cấu trúc sản phẩm và BOM", "Modules/MesBom", "Màn hình cấu trúc sản phẩm và quản lý Part/BOM nội bộ; trạng thái đồng bộ IFS cần kiểm tra riêng."),
+            new Capability("Báo cáo và truy xuất", "Modules/BaoCao", "Tra cứu lịch sử kho, LOT, giao hàng, QC và timeline truy xuất."),
             new Capability("Giao hàng", "Modules/GiaoHangKhach", "Nguồn đơn hàng Bravo/IFS/table, FIFO, quét QR, LOT, đóng gói/handling unit và phiên giao hàng."),
             new Capability("Hàng lỗi/QC/rework", "Modules/XuLyHangLoi; Modules/KhoCore", "Xử lý bất thường, QC, trả hàng và rework."),
             new Capability("Workflow kho", "Workflow/FRM_WORKFLOW_*.cs", "Các workflow nhập kho, xuất kho, hàng lỗi và màn hình workflow chính.")
