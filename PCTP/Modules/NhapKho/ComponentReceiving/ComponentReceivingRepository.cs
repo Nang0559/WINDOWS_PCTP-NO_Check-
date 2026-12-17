@@ -52,7 +52,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
 
                 connection.Open();
                 ComponentReceiptResult result = null;
-                using (var reader = command.ExecuteReader(CommandBehavior.SingleRow))
+                using (var reader = command.ExecuteReader())
                 {
                     do
                     {
@@ -71,13 +71,10 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
                                     MaterialLotId = Convert.ToInt64(reader["MaterialLotId"]),
                                     ReceivedQty = Convert.ToDecimal(reader["ReceivedQty"])
                                 };
-                                break;
                             }
                         }
-                        else
-                        {
-                            while (reader.Read()) { }
-                        }
+                        /* Read every result set: an error raised after the inner receipt result
+                           (schedule checks, COMMIT) only surfaces on NextResult. Last match wins. */
                     }
                     while (reader.NextResult());
                 }
