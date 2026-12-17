@@ -11,6 +11,7 @@ Included legacy evidence:
 - `dbo.LUUPHIEUGIAOHANG`: delivery documents and LOT tokens.
 - `dbo.LUUDOCQRCODE`: delivery QR reconciliation evidence.
 - `dbo.Purchase_Order_YMVN`, `dbo.Purchase_Order_HTN`: order context only.
+- `dbo.B20Item`: legacy item-code evidence for mapping review; its identity is not copied into the target.
 
 Not migrated: BOM, raw materials, WIP/component stock, MES production orders, production execution, and Bravo master-data identities as target primary keys.
 
@@ -41,13 +42,17 @@ Both databases are on the same SQL Server instance. Run scripts while connected 
 1. Apply `001_SyncData_Staging.sql` once in `FVN_PCTP`.
 2. Run `010_SyncData_Extract_B7R2.sql` with `@DryRun=1` to validate source objects and preview counts. Set `@DryRun=0` to persist a staging snapshot only (no target business data is changed).
 3. Run `020_SyncData_StageReport.sql` to inspect staged counts, hashes and duplicate keys.
-4. Complete/approve explicit mappings and business rules before any canonical posting.
+4. Run `030_SyncData_BuildMappingCandidates.sql` to build exact-code part candidates and `FVNFG|<legacy LOT>` candidates. Candidates are deliberately unapproved; review `SyncData.PartMap` and approve only after checking the actual IFS part identity.
+5. Run `040_SyncData_CutoverPreflight.sql` for quantity diagnostics, open rejects, mapping readiness, and the actual active Warehouse/Rack A0/Slot 1/FG location mapping. A missing or multiple slot mapping is a stop condition.
+6. Do not apply inventory or delivery data yet. Choose and document a single cutover timestamp and opening-balance vs full-event-replay strategy, then implement and test a separate controlled APPLY script.
 
 ## Safety gates
 
 - Extraction never updates/deletes rows in `B7R2`.
 - Staging is append-only per RunId; re-running creates a new RunId, not an overwrite.
-- No stock movement is posted by the extraction scripts.
+- No stock movement is posted by the extraction, candidate-mapping, or preflight scripts.
+- Exact `PART`/`B20Item.Code` equality only creates a review candidate; `Approved` remains 0. No automatic fuzzy mapping is performed.
+- Canonical LOT candidates are `FVNFG|<legacy LOT>` and must fit the target 120-character LOT limit; overlength values are rejected, never truncated.
 - `STOCKTP.SLCONLAI` is a historical snapshot, not automatically a valid opening balance. Reconcile it against receipts, issues and `SlotLot` before using it.
 - `vNhapTP` is a production receiving worklist/statistical view; do not import every row as received FG.
 - Legacy `StockHistory` rows are evidence. Do not replay them as new stock movements if the selected opening-balance cutover already includes their effects.
