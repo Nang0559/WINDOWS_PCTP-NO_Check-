@@ -104,6 +104,18 @@ CREATE TABLE #Unclassified
 
 /* BUSINESS / TEST DATA TO DELETE. Explicit allowlist only. */
 INSERT #ResetTables(SchemaName,TableName) VALUES
+(N'MES',N'FVN_ComponentPoDeliverySchedule'),
+(N'MES',N'FVN_ComponentPoDeliveryScheduleReceiptAllocation'),
+(N'MES',N'FVN_ComponentPoDeliveryScheduleEvent'),
+(N'MES',N'FVN_ComponentTagReissue'),
+(N'MES',N'FVN_LotPlan'),
+(N'MES',N'FVN_LotPlanLine'),
+(N'MES',N'FVN_LotPlanScan'),
+(N'MES',N'FVN_ManualComponentDemandHeader'),
+(N'MES',N'FVN_ManualComponentDemandLine'),
+(N'MES',N'FVN_ManualComponentDemandExpansion'),
+(N'MES',N'FVN_ProductionOutputSupplement'),
+(N'MES',N'FVN_MergedLot'),
 (N'MES',N'FVN_ComponentDemandExpansion'),
 (N'MES',N'FVN_ComponentDemandHeader'),
 (N'MES',N'FVN_ComponentDemandLine'),
@@ -279,6 +291,21 @@ INSERT #ResetTables(SchemaName,TableName) VALUES
 
 /* KNOWN MASTER / CONFIG / GOVERNANCE TABLES TO KEEP. */
 INSERT #KeepTables(SchemaName,TableName) VALUES
+(N'MES',N'FVN_ManualPart'),
+(N'MES',N'FVN_ManualBomRevision'),
+(N'MES',N'FVN_ManualBomComponent'),
+(N'MES',N'FVN_MergedLotSeq'),
+(N'MES',N'FVN_HandlingUnitMergeSourceGuardBackup'),
+(N'MES',N'FVN_QrReaderSweepBackup'),
+(N'MES',N'FVN_QrReader352Backup'),
+(N'MES',N'FVN_QrWriter353Backup'),
+(N'MES',N'FVN_QrWriter354Backup'),
+(N'MES',N'FVN_Proc356Backup'),
+(N'MES',N'FVN_AiForecast'),
+(N'MES',N'FVN_AiUnansweredQuestion'),
+(N'MES',N'FVN_AiRiskPrediction'),
+(N'dbo',N'FVN_QrPrefix'),
+(N'dbo',N'FVN_QrPrefixChangeLog'),
 (N'MES',N'FVN_BomComponent'),
 (N'MES',N'FVN_BomRevision'),
 (N'MES',N'FVN_ComponentPackSpec'),
@@ -420,7 +447,8 @@ FROM #ResetTables WHERE ObjectId IS NULL ORDER BY SchemaName,TableName;
 IF EXISTS (SELECT 1 FROM #ResetTables
            WHERE ObjectId IS NULL
              AND TableName LIKE N'FVN[_]%'
-             AND TableName NOT LIKE N'FVN[_]ComponentTemRepack%')
+             AND TableName NOT LIKE N'FVN[_]ComponentTemRepack%'
+             AND TableName NOT IN(N'FVN_ComponentPoDeliverySchedule',N'FVN_ComponentPoDeliveryScheduleReceiptAllocation',N'FVN_ComponentPoDeliveryScheduleEvent',N'FVN_ComponentTagReissue',N'FVN_LotPlan',N'FVN_LotPlanLine',N'FVN_LotPlanScan',N'FVN_ManualComponentDemandHeader',N'FVN_ManualComponentDemandLine',N'FVN_ManualComponentDemandExpansion',N'FVN_ProductionOutputSupplement',N'FVN_MergedLot'))
 BEGIN
     ;THROW 51002, N'A required FVN_ reset table is missing. No data was changed.', 1;
 END;
