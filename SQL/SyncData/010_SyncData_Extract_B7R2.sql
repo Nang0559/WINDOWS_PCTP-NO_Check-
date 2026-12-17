@@ -42,6 +42,8 @@ CREATE TABLE #Profile
     ActionTaken varchar(20) NOT NULL
 );
 DECLARE @schema sysname,@table sysname,@key nvarchar(1000),@required bit,@sql nvarchar(max),@exists bit;
+BEGIN TRY
+BEGIN TRANSACTION;
 DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT SchemaName,TableName,KeyExpression,Required FROM @Tables;
 OPEN c;
 FETCH NEXT FROM c INTO @schema,@table,@key,@required;
@@ -82,6 +84,19 @@ CLOSE c; DEALLOCATE c;
 
 IF @DryRun=0
     UPDATE SyncData.Run SET RunStatus='STAGED',CompletedAtUtc=SYSUTCDATETIME() WHERE RunId=@RunId;
+COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF CURSOR_STATUS('local','c') >= 0 CLOSE c;
+    IF CURSOR_STATUS('local','c') > -3 DEALLOCATE c;
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    IF @DryRun=0
+        UPDATE SyncData.Run
+           SET RunStatus='FAILED',CompletedAtUtc=SYSUTCDATETIME(),
+               Notes=CONCAT(COALESCE(Notes,N''),N' | Extraction failed: ',ERROR_MESSAGE())
+         WHERE RunId=@RunId;
+    THROW;
+END CATCH;
 
 SELECT @DryRun AS DryRun, @RunId AS RunId, SourceTable, ExistsInSource, SourceRows, ActionTaken
 FROM #Profile ORDER BY SourceTable;
