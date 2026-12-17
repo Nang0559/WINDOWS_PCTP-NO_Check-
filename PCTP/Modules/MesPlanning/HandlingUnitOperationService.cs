@@ -250,8 +250,8 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             List<Source> sources = qrs.Select(q => ResolveSource(site, q)).ToList();
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
-            if (sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId).Distinct()).GroupBy(x => x).Any(g => g.Count() > 1))
-                throw new InvalidOperationException("Không ghép hai thùng cùng LOT.");
+            if (sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId)).Distinct().Count() < 2)
+                throw new InvalidOperationException("Không ghép các thùng cùng một LOT.");
             // Tổng số lượng theo từng LOT của mọi thùng nguồn: thùng đầu ra mang đúng các LOT này (cân bằng theo từng LOT ở SQL).
             var perLot = new SortedDictionary<long, decimal>();
             foreach (Source src in sources)

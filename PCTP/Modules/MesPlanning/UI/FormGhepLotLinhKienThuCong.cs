@@ -244,7 +244,7 @@ namespace PCTP.Modules.MesPlanning.UI
             btnRemoveLot.Click += (s, e) => RemoveFocusedLine();
             btnExit.Click += (s, e) => Close();
             actions.Controls.Add(btnExit);
-            actions.Controls.Add(_btnSave);
+            // Ngừng tạo tem FVNG| mới (migration 363); màn này chỉ còn xử lý tem ghép cũ.
             actions.Controls.Add(btnReprint);
             actions.Controls.Add(btnHistory);
             actions.Controls.Add(btnVoid);
