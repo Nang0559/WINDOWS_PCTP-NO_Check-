@@ -17,6 +17,12 @@ DECLARE @SiteCode nvarchar(30) = N'VN2W';
 DECLARE @WarehouseCode nvarchar(50) = N'40-FG';
 DECLARE @RackName nvarchar(50) = N'A0';
 DECLARE @RunId uniqueidentifier = NEWID();
+IF @DryRun=0
+BEGIN
+    INSERT SyncData.Run(RunId,SourceDatabase,TargetDatabase,SiteCode,WarehouseCode,RackName,RunMode,RunStatus,Notes)
+    VALUES(@RunId,N'B7R2',DB_NAME(),@SiteCode,@WarehouseCode,@RackName,'STAGE','STARTED',
+           N'Immutable source snapshot only; no canonical inventory or delivery data posted.');
+END;
 DECLARE @Tables table (SchemaName sysname, TableName sysname, KeyExpression nvarchar(1000), Required bit);
 INSERT @Tables VALUES
 (N'dbo',N'STOCKTP',N'CONCAT(ISNULL(CONVERT(nvarchar(200),s.LOT),N''''),N''|'',ISNULL(CONVERT(nvarchar(200),s.PART),N''''))',1),
@@ -74,11 +80,7 @@ END
 CLOSE c; DEALLOCATE c;
 
 IF @DryRun=0
-BEGIN
-    INSERT SyncData.Run(RunId,SourceDatabase,TargetDatabase,SiteCode,WarehouseCode,RackName,RunMode,RunStatus,Notes)
-    VALUES(@RunId,N'B7R2',DB_NAME(),@SiteCode,@WarehouseCode,@RackName,'STAGE','STAGED',
-           N'Immutable source snapshot only; no canonical inventory or delivery data posted.');
-END;
+    UPDATE SyncData.Run SET RunStatus='STAGED',CompletedAtUtc=SYSUTCDATETIME() WHERE RunId=@RunId;
 
 SELECT @DryRun AS DryRun, @RunId AS RunId, SourceTable, ExistsInSource, SourceRows, ActionTaken
 FROM #Profile ORDER BY SourceTable;
