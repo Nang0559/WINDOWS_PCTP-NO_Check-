@@ -387,7 +387,10 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
         private static HandlingUnitOperationOutput CreateOutput(long operationId, int lineNo, long materialLotId, decimal qty, string template, string version)
         {
             long huId = 0; string qr = null;
-            DataTable t = Query("MES.usp_FVN_HandlingUnitOperation_CreateOutput", cmd =>
+            DataTable t;
+            try
+            {
+            t = Query("MES.usp_FVN_HandlingUnitOperation_CreateOutput", cmd =>
             {
                 cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
                 cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
@@ -399,6 +402,16 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 var h = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); h.Direction = ParameterDirection.Output;
                 var p = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120); p.Direction = ParameterDirection.Output;
             });
+            }
+            catch (SqlException ex)
+            {
+                // 8146: proc trong DB là bản rỗng (AS RETURN 0) do migration 300 chạy dở.
+                if (ex.Number == 8146)
+                    throw new InvalidOperationException(
+                        "CSDL chưa có bản đầy đủ của proc MES.usp_FVN_HandlingUnitOperation_CreateOutput (còn là proc rỗng). " +
+                        "Cần chạy migration 347_MES_HandlingUnitCreateOutputStubRepair.sql trên FVN_PCTP rồi thử tách tem lại.", ex);
+                throw;
+            }
             // Procedure trả SELECT HandlingUnitId, QrPayload (lần đầu và khi replay); OUTPUT là dự phòng.
             if (t.Rows.Count == 1)
             {
