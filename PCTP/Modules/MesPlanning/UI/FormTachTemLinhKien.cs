@@ -338,7 +338,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     try
                     {
-                        // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI (QR FVN-HU mới); thùng gốc chỉ bị
+                        // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI; tem gốc FVN1|LOT|TEM thì tem tách cũng FVN1|LOT|<số tem kế tiếp> (migration 348); thùng gốc chỉ bị
                         // khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong (PRINTED).
                         List<decimal> parts = Parts(row);
                         string template = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
@@ -364,7 +364,11 @@ namespace PCTP.Modules.MesPlanning.UI
                         {
                             HandlingUnitOperationService.Cancel(draft.OperationId, "Tem mới chưa in xong; hủy chứng từ tách, thùng gốc giữ nguyên.");
                             row["State"] = "ERR";
-                            row["Message"] = "Chưa in xong tem mới: đã hủy chứng từ, thùng gốc giữ nguyên.";
+                            row["Message"] = "Chưa in xong tem mới: đã hủy chứng từ, thùng gốc giữ nguyên. Bấm TÁCH IN TEM để tách lại.";
+                            // Chứng từ đã CANCELLED và các QR mới đã VOID: bỏ QR cũ và đổi khóa idempotency,
+                            // nếu không lần bấm lại sẽ dùng lại chứng từ đã hủy ("Chỉ được thêm dòng khi chứng từ còn DRAFT").
+                            row["NewQrs"] = string.Empty;
+                            row["Key"] = "TACH-" + Guid.NewGuid().ToString("N");
                             failed++;
                             continue;
                         }
@@ -378,6 +382,13 @@ namespace PCTP.Modules.MesPlanning.UI
                     {
                         row["State"] = "ERR";
                         row["Message"] = "Lỗi: " + ex.Message;
+                        // Chứng từ của khóa này không còn DRAFT (đã hủy/ghi sổ ở lần trước): lần sau phải dùng khóa mới.
+                        if (ex.Message.IndexOf("còn DRAFT", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            row["NewQrs"] = string.Empty;
+                            row["Key"] = "TACH-" + Guid.NewGuid().ToString("N");
+                            row["Message"] = "Lỗi: chứng từ tách lần trước đã đóng. Bấm TÁCH IN TEM lần nữa để tách lại bằng chứng từ mới.";
+                        }
                         failed++;
                     }
                 }
