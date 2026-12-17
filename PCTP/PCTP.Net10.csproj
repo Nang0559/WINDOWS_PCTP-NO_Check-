@@ -355,6 +355,8 @@
     <Compile Include="Modules\MesPlanning\ComponentFlowService.cs" />
     <Compile Include="Modules\MesPlanning\ComponentTemSplitCombineRules.cs" />
     <Compile Include="Modules\MesPlanning\HandlingUnitOperationService.cs" />
+    <Compile Include="Modules\MesPlanning\LotPlanRules.cs" />
+    <Compile Include="Modules\MesPlanning\LotAllocationService.cs" />
     <Compile Include="Modules\MesPlanning\UI\ComponentTemLabelPrinter.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormGhepLotLinhKienThuCong.cs">
       <SubType>Form</SubType>

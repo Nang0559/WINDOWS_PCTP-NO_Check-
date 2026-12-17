@@ -94,3 +94,12 @@ Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_Component
 - **Còn lại, cần quyết định nghiệp vụ**: tem ghép linh kiện `FVNG|` (`FormGhepLotLinhKienThuCong` → `usp_FVN_ComponentLotCombine_Create`). Đây là ghép theo (QR, SL một phần) để xuất kho, không phải ghép nguyên thùng; chuyển sang `DraftMerge` đòi hỏi tách thùng trước và `MULTILOT_HU_MODE=ALLOW` cho LOT linh kiện. Không đổi khi chưa chốt.
 - Bật WIP/FG: chạy `Diagnostics/OPS_PREFLIGHT_WIP_FG_READONLY.sql` (mọi dòng bắt buộc PASS) rồi `Ops/OPS_ENABLE_NEW_TEM_PREFIX.sql`.
 
+## Cập nhật 2026-12-17 (mô hình quản lý theo LOT, tem là sổ phát hành; migration 357)
+Quyết định đã chốt: quản lý theo **LotNo**, không chỉ định thùng; **phần dư chặt** (tách, in tem mới) cho cả linh kiện và thành phẩm; có hai cơ chế ghép.
+- Tự động: nhu cầu (đơn hàng / yêu cầu từ sản xuất / bán linh kiện thẳng) → `usp_FVN_LotPlan_Create` tính FIFO theo LOT (LOT cũ trước, thiếu thì lấy LOT kế). Kế hoạch từ 2 LOT trở lên = sẽ ra tem ghép.
+- Thủ công: quét thùng thật, dùng cùng `HandlingUnitOperationService.DraftMerge` (FormGhepLotThuCong đã có).
+- Soạn hàng: lấy thùng BẤT KỲ của LOT đang đến lượt → `LotAllocationService.ScanStrict`: vừa đủ ghi nhận; thùng lớn hơn phần cần thì DraftSplit [phần lấy, phần dư], in tem, Post, rồi ghi nhận tem phần lấy. Sai LOT / sai FIFO / tem đã dùng bị từ chối.
+- `LotAllocationService.Finish`: một thùng dùng thẳng; nhiều thùng thì DraftMerge ra tem ghép (mã `GH-…`), gắn vào kế hoạch.
+- Sổ phát hành: `MES.vw_FVN_LotTemLedger` (đã phát / hiệu lực / thay thế / hủy / SL trên tem hiệu lực / SL đang giữ trong kế hoạch).
+- Chưa làm: nối màn hình (đơn hàng, yêu cầu sản xuất, bán linh kiện) vào `LotAllocationService`; đối soát với sổ tồn LOT (cần xác định bảng tồn chuẩn); chuyển `FVNG|` (`ComponentLotCombine`) sang kế hoạch này. Ghép khác LOT cần `MULTILOT_HU_MODE=ALLOW`.
+
