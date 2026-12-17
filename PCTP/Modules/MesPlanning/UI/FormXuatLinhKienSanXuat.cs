@@ -888,7 +888,7 @@ namespace PCTP.Modules.MesPlanning.UI
                     Status = ComponentIssueScanStatus.Err,
                     LotNo = raw,
                     HandlingUnitQrPayload = raw,
-                    Message = ExplainScanError(raw, ex)
+                    Message = ExplainScanError(raw, ex) + ReplacementHint(raw)
                 };
                 AddQueueRow(rejected, "ERR");
                 RebuildDisplay();
@@ -1059,6 +1059,21 @@ namespace PCTP.Modules.MesPlanning.UI
             }
             catch (Exception ex) { SetStatus(ex.Message, true); }
             finally { _scan.Focus(); }
+        }
+
+        /// <summary>Tem đã tách / ghép: chỉ ra tem đang hiệu lực (migration 306). Không tra được thì để trống.</summary>
+        private string ReplacementHint(string raw)
+        {
+            try
+            {
+                var found = PCTP.Modules.MesPlanning.HandlingUnitOperationService.FindReplacements(raw, _info.SiteCode);
+                return found.Count == 0 ? string.Empty : " Tem này đã được thay bằng: " + string.Join(", ", found) + ".";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("ReplacementHint: " + ex.Message);
+                return string.Empty;
+            }
         }
 
         /// <summary>Tem nhận hàng trước migration 224 chưa có thùng: báo rõ nguyên nhân thay vì "QR thùng không tồn tại".</summary>

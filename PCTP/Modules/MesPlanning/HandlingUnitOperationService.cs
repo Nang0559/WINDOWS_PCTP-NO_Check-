@@ -92,6 +92,19 @@ namespace PCTP.Modules.MesPlanning
             }
         }
 
+        /// <summary>QR đang hiệu lực thay cho một tem đã RETIRED; rỗng nếu tem chưa bị thay.</summary>
+        public static List<string> FindReplacements(string qrPayload, string site)
+        {
+            DataTable t = Query("MES.usp_FVN_HandlingUnit_ReplacementLookup", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@QrPayload", qrPayload);
+                cmd.Parameters.AddWithValue("@SiteCode", site);
+            });
+            var result = new List<string>();
+            foreach (DataRow r in t.Rows) result.Add(Text(r, "ReplacementQr"));
+            return result;
+        }
+
         /// <summary>Giai đoạn 1 đã ACTIVE (MES.FVN_HandlingUnitPhase1Control): đường tách/ghép FG cũ bị DB chặn, chỉ còn chứng từ HU chung.</summary>
         public static bool IsPhase1Active()
         {

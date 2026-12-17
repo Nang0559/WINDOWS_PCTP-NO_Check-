@@ -677,29 +677,19 @@ namespace PCTP.Modules.KhoLinhKien.UI
             string reason=XtraInputBox.Show("Lý do ghép "+qrValues.Count+" thùng (bắt buộc):","Ghép thùng cùng mã hàng + LOT",string.Empty);
             if(string.IsNullOrWhiteSpace(reason)) return;
             AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT","CONFIRM","SITE",_site,_site);
-            string connectionString=ConfigurationManager.ConnectionStrings["FVN_PCTP"]?.ConnectionString;
-            if(string.IsNullOrWhiteSpace(connectionString))
-                throw new InvalidOperationException("Thiếu connection string FVN_PCTP.");
-            string targetQr=string.Empty;
-            using(var cn=new SqlConnection(connectionString))
-            using(var cmd=new SqlCommand("MES.usp_FVN_ComponentHU_Merge",cn))
+            // Chứng từ HU chung (giống màn xuất linh kiện): in tem mới trước, ghi sổ sau.
+            string template=ComponentLabelCatalog.CartonCode;
+            HandlingUnitOperationDraft draft=HandlingUnitOperationService.DraftMerge(_site,qrValues,reason.Trim(),
+                MergeIdempotencyKey(_site,qrList),template,PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
+            var service=new ComponentDemandService(new ComponentDemandRepository());
+            if(!ComponentTemLabelPrinter.PrintAndPostDraft(this,service,_site,draft,"Tem ghép thùng linh kiện",
+                    "Tem thùng ghép chưa in xong; hủy chứng từ, các thùng nguồn giữ nguyên."))
             {
-                cmd.CommandType=CommandType.StoredProcedure;
-                cmd.CommandTimeout=120;
-                cmd.Parameters.Add("@SiteCode",SqlDbType.NVarChar,30).Value=_site;
-                cmd.Parameters.Add("@SourceQrList",SqlDbType.NVarChar,-1).Value=qrList;
-                cmd.Parameters.Add("@Reason",SqlDbType.NVarChar,400).Value=reason.Trim();
-                cmd.Parameters.Add("@ActorCode",SqlDbType.NVarChar,128).Value=AuthorizationGuard.ActorCode;
-                cmd.Parameters.Add("@IdempotencyKey",SqlDbType.NVarChar,180).Value=MergeIdempotencyKey(_site,qrList);
-                cn.Open();
-                using(var reader=cmd.ExecuteReader())
-                    if(reader.Read() && reader["QrPayload"]!=DBNull.Value)
-                        targetQr=Convert.ToString(reader["QrPayload"]);
+                _summary.Text="Chưa ghép: tem mới chưa in xong, các thùng nguồn giữ nguyên.";
+                return;
             }
             Reload();
-            _summary.Text=string.IsNullOrWhiteSpace(targetQr)
-                ?"Đã gửi yêu cầu ghép thùng. Kiểm tra lại danh sách HU."
-                :"Đã ghép thùng thành công. QR thùng mới: "+targetQr;
+            _summary.Text="Đã ghép thùng thành công. QR thùng mới: "+draft.Outputs[0].QrPayload;
         }
 
         private void SplitSelectedHu(GridView view)
