@@ -128,10 +128,13 @@ FROM
     FROM SyncData.SourceRow
     WHERE RunId=@RunId AND SourceTable=N'STOCKTP'
 ) l
-WHERE LEN(CONCAT(N'FVNFG|',l.LegacyLotNo))>120
-   OR NOT EXISTS (SELECT 1 FROM SyncData.PartMap m
-                  WHERE m.SiteCode=(SELECT SiteCode FROM SyncData.Run WHERE RunId=@RunId)
-                    AND m.LegacyPartCode=l.LegacyPartCode)
+WHERE
+  (
+      LEN(CONCAT(N'FVNFG|',l.LegacyLotNo))>120
+      OR NOT EXISTS (SELECT 1 FROM SyncData.PartMap m
+                     WHERE m.SiteCode=(SELECT SiteCode FROM SyncData.Run WHERE RunId=@RunId)
+                       AND m.LegacyPartCode=l.LegacyPartCode)
+  )
   AND NOT EXISTS
   (
       SELECT 1 FROM SyncData.Reject x
