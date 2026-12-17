@@ -8,6 +8,7 @@ using PCTP.Shared.Labels;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
@@ -22,7 +23,8 @@ namespace PCTP.Modules.MesPlanning.UI
     /// GHÉP LOT THỦ CÔNG LINH KIỆN (tương tự FormGhepLotThuCong của Giao hàng):
     ///  - Một ô quét QR thùng. Mỗi lần quét thêm MỘT LOT vào TEM ĐANG GHÉP; quét 2, 3... LOT rồi bấm KẾT THÚC TEM (F2).
     ///  - Mỗi tem một dòng ở lưới trên; các LOT của tem ở lưới dưới, cột "SL lấy" sửa được (không vượt SL còn tại PART của thùng).
-    ///  - Cùng mã linh kiện, khác LOT; mã bắt buộc FIFO phải ghép đúng các LOT nhập trước.
+    ///  - Cùng mã linh kiện; cùng LOT chỉ ghép khi mọi thùng đều là thùng lẻ và tổng không vượt quy cách.
+    ///  - Luôn theo FIFO LOT, không bỏ qua LOT cũ còn tồn.
     ///  - LƯU &amp; IN: mỗi tem được tích lưu thành chứng từ MES.FVN_ComponentLotCombine (QR FVNG|id) rồi in một tem ghép.
     ///    Ở màn hình "Xuất linh kiện sản xuất" quét QR tem ghép = đưa tất cả thùng của tem vào phiếu xuất một lần.
     /// Không chuyển kho, không đổi thùng.
@@ -339,10 +341,17 @@ namespace PCTP.Modules.MesPlanning.UI
                         ". Bấm KẾT THÚC TEM (F2) rồi quét lại để bắt đầu tem mới.");
                 if (lines.Any(l => string.Equals(Txt(l, "QR"), qr, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Thùng này đã có trong tem đang ghép.");
-                if (lines.Any(l => string.Equals(Txt(l, "LOT"), lotNo, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("LOT " + lotNo + " đã có trong tem đang ghép. Không ghép hai thùng cùng LOT.");
+                List<DataRow> sameLot = lines.Where(l => string.Equals(Txt(l, "LOT"), lotNo, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (sameLot.Count > 0)
+                {
+                    decimal pack = PackQty(part);
+                    if (pack <= 0M || remaining >= pack || sameLot.Any(l => Dec(l, "CONLAI") >= pack))
+                        throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ: mỗi thùng phải nhỏ hơn quy cách đóng gói.");
+                    if (sameLot.Sum(l => Dec(l, "SL")) + remaining > pack)
+                        throw new InvalidOperationException("Tổng các thùng lẻ cùng LOT vượt quy cách đóng gói " + pack.ToString("0.######", CultureInfo.InvariantCulture) + ".");
+                }
                 if (lines.Count >= ComponentTemSplitCombineRules.MaxCombineLots)
-                    throw new InvalidOperationException("Một tem ghép tối đa " + ComponentTemSplitCombineRules.MaxCombineLots + " LOT. Bấm KẾT THÚC TEM (F2).");
+                    throw new InvalidOperationException("Một tem ghép tối đa " + ComponentTemSplitCombineRules.MaxCombineLots + " thùng. Bấm KẾT THÚC TEM (F2).");
             }
 
             if (tem == null)
@@ -375,7 +384,7 @@ namespace PCTP.Modules.MesPlanning.UI
             _lineTable.Rows.Add(line);
             RecomputeTem(_currentTemId, false);
             FocusTem(_currentTemId);
-            _lblStatus.Text = "Đã thêm " + lotTem + " vào tem #" + _currentTemId + ". Quét tiếp LOT khác hoặc bấm KẾT THÚC TEM (F2).";
+            _lblStatus.Text = "Đã thêm " + lotTem + " vào tem #" + _currentTemId + ". Quét tiếp thùng theo FIFO hoặc bấm KẾT THÚC TEM (F2).";
         }
 
         // ------------------------------------------------------------------ tem
@@ -422,8 +431,8 @@ namespace PCTP.Modules.MesPlanning.UI
             tem["LOTGHEP"] = ComponentLotAllocationPlanner.BuildLotChain(lines.Select(l => new KeyValuePair<string, decimal>(Txt(l, "LOT"), Dec(l, "SL"))));
             if (Convert.ToBoolean(tem["OPEN"]))
             {
-                tem["TRANGTHAI"] = "Đang ghép — " + lines.Count + " LOT" +
-                    (lines.Count < ComponentTemSplitCombineRules.MinCombineLots ? " (cần ít nhất " + ComponentTemSplitCombineRules.MinCombineLots + " LOT)" : string.Empty);
+                tem["TRANGTHAI"] = "Đang ghép — " + lines.Count + " thùng" +
+                    (lines.Count < ComponentTemSplitCombineRules.MinCombineLots ? " (cần ít nhất " + ComponentTemSplitCombineRules.MinCombineLots + " thùng)" : string.Empty);
                 tem["IN"] = false;
             }
             else
@@ -438,13 +447,30 @@ namespace PCTP.Modules.MesPlanning.UI
         private string Evaluate(int temId, bool checkFifo)
         {
             List<DataRow> lines = Lines(temId);
+            decimal pack = PackQty(Txt(lines.FirstOrDefault(), "PARTNO"));
             string error = ComponentTemSplitCombineRules.ValidateCombine(
                 lines.Select(l => Txt(l, "PARTNO")).ToList(), lines.Select(l => Txt(l, "LOT")).ToList(),
-                lines.Select(l => Txt(l, "QR")).ToList(), lines.Select(l => Dec(l, "SL")).ToList());
+                lines.Select(l => Txt(l, "QR")).ToList(), lines.Select(l => Dec(l, "SL")).ToList(),
+                lines.Select(l => Dec(l, "CONLAI")).ToList(), pack > 0M ? (decimal?)pack : null);
             if (error != null) return error;
             DataRow over = lines.FirstOrDefault(l => Dec(l, "SL") > Dec(l, "CONLAI"));
             if (over != null) return "LOT " + Txt(over, "LOT") + " lấy vượt SL còn tại PART (" + Dec(over, "CONLAI").ToString("N3") + ").";
             return checkFifo ? CheckFifo(lines) : null;
+        }
+
+        private decimal PackQty(string partNo)
+        {
+            if (string.IsNullOrWhiteSpace(partNo)) return 0M;
+            using (var cn = new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(@"SELECT MAX(PackQty) FROM MES.FVN_ComponentPackSpec
+WHERE SiteCode=@Site AND PartNo=@Part AND IsActive=1", cn))
+            {
+                cmd.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = _site;
+                cmd.Parameters.Add("@Part", SqlDbType.NVarChar, 100).Value = partNo.Trim();
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                return value == null || value == DBNull.Value ? 0M : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            }
         }
 
         /// <summary>Mã bắt buộc FIFO: các LOT ghép phải là các LOT nhập trước (cùng quy tắc chặn khi xuất).</summary>
@@ -453,13 +479,7 @@ namespace PCTP.Modules.MesPlanning.UI
             if (lines.Count == 0) return null;
             DataTable candidates = _service.GetHandlingUnitIssueCandidates(_site, Txt(lines[0], "PARTNO"));
             if (candidates == null) return null;
-            // Chỉ mã được thiết lập EnforceFifo = 1 mới buộc FIFO (cùng quy tắc quét xuất / giao thành phẩm).
-            bool present = candidates.Columns.Contains("EnforceFifo");
-            bool enforce = ComponentFifoPolicy.IsEnforced(present, present
-                ? ComponentFifoPolicy.RowsFor(candidates.Rows.Cast<DataRow>().ToList(), r => Convert.ToString(r["QrPayload"]), lines.Select(l => Txt(l, "QR")))
-                    .Select(r => r["EnforceFifo"] == DBNull.Value ? (bool?)null : Convert.ToBoolean(r["EnforceFifo"]))
-                : null);
-            if (!enforce) return null;
+            // Ghép thủ công luôn theo FIFO LOT, không phụ thuộc cờ cấu hình của mã hàng.
             List<ComponentTemRef> ordered = candidates.Rows.Cast<DataRow>().Select(r => new ComponentTemRef
             {
                 QrPayload = Txt(r, "QrPayload"),
@@ -486,7 +506,7 @@ namespace PCTP.Modules.MesPlanning.UI
             int temId = _currentTemId;
             if (Lines(temId).Count < ComponentTemSplitCombineRules.MinCombineLots)
             {
-                if (XtraMessageBox.Show(this, "Tem #" + temId + " chưa đủ " + ComponentTemSplitCombineRules.MinCombineLots + " LOT. Xóa tem này?",
+                if (XtraMessageBox.Show(this, "Tem #" + temId + " chưa đủ " + ComponentTemSplitCombineRules.MinCombineLots + " thùng. Xóa tem này?",
                         "Kết thúc tem", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     DeleteTem(temId);
                 _txtQr.Focus();

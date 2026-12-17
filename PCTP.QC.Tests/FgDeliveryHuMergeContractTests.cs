@@ -45,6 +45,27 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
+    public void SameLotPartialCartonsAreRunnableWithoutMultiLotMode()
+    {
+        DataTable t = Picks();
+        Add(t, 9, "A-20,A-30", 1, "A", 1, "FVN-HU:a20", 20m, 20m, "WHOLE", 0m, 50m);
+        Add(t, 9, "A-20,A-30", 1, "A", 2, "FVN-HU:a30", 30m, 30m, "WHOLE", 0m, 50m);
+        var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-20,A-30") }).Single();
+        Assert.Null(FgDeliveryHuPlanner.Problem(plan, false));
+        Assert.Single(PCTP.Modules.MesPlanning.CartonLayout.Build(FgDeliveryHuPlanner.Pieces(plan), 50m));
+    }
+
+    [Fact]
+    public void SameLotFullCartonCannotBeMergedWithAnotherCarton()
+    {
+        DataTable t = Picks();
+        Add(t, 9, "A-50,A-20", 1, "A", 1, "FVN-HU:a50", 50m, 50m, "WHOLE", 0m, 50m);
+        Add(t, 9, "A-50,A-20", 1, "A", 2, "FVN-HU:a20", 20m, 20m, "WHOLE", 0m, 50m);
+        var plan = FgDeliveryHuPlanner.Build(t, new[] { new KeyValuePair<string, string>("P1", "A-50,A-20") }).Single();
+        Assert.Contains("thùng lẻ", FgDeliveryHuPlanner.Problem(plan, false), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void MergeAcrossLotsIsRefusedBeforeAnySplitWhileMultiLotModeIsBlocked()
     {
         DataTable t = Picks();
@@ -120,6 +141,17 @@ public sealed class FgDeliveryHuMergeContractTests
         Assert.Contains("MigrationVersion='311'", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("InventoryTransaction", sql, StringComparison.Ordinal);   // không ghi sổ tồn trong 312
         Assert.Contains("DROP PROCEDURE IF EXISTS MES.usp_FVN_Delivery_ScanMultiLotHandlingUnit", Read("312_ROLLBACK.sql"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Migration366EnforcesSameLotPartialPackAndStrictManualFifo()
+    {
+        string sql = Read("366_MES_UnifiedCartonLifecycleRules.sql");
+        string rollback = Read("366_ROLLBACK.sql");
+        Assert.Contains("Cùng LOT chỉ được ghép các thùng lẻ", sql, StringComparison.Ordinal);
+        Assert.Contains("IF @Warn IS NOT NULL SET @Problem", sql, StringComparison.Ordinal);
+        Assert.Contains("MigrationVersion='365'", sql, StringComparison.Ordinal);
+        Assert.Contains("DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='366'", rollback, StringComparison.Ordinal);
     }
 
     [Fact]

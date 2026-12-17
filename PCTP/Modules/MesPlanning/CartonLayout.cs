@@ -24,6 +24,25 @@ namespace PCTP.Modules.MesPlanning
         {
             if (pieces == null) throw new ArgumentNullException("pieces");
             if (pack <= 0m) throw new InvalidOperationException("Mã hàng chưa khai báo quy cách đóng gói.");
+            if (pieces.Count == 0) throw new InvalidOperationException("Kế hoạch không có thùng nguồn.");
+            if (pieces.Any(p => p == null || string.IsNullOrWhiteSpace(p.Qr) || string.IsNullOrWhiteSpace(p.LotNo)
+                || p.Take <= 0m || p.OnHand <= 0m || p.Take > p.OnHand))
+                throw new InvalidOperationException("Dữ liệu thùng nguồn không hợp lệ: QR/LOT trống hoặc số lượng lấy không hợp lệ.");
+            if (pieces.Select(p => p.Qr.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != pieces.Count)
+                throw new InvalidOperationException("Một QR thùng xuất hiện nhiều lần trong cùng kế hoạch.");
+            var seenLots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string previousLot = null;
+            foreach (CartonPiece piece in pieces)
+            {
+                string lot = piece.LotNo.Trim();
+                if (!string.Equals(previousLot, lot, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (seenLots.Contains(lot))
+                        throw new InvalidOperationException("Thứ tự LOT không đúng FIFO: LOT " + lot + " xuất hiện lại sau LOT mới hơn.");
+                    seenLots.Add(lot);
+                    previousLot = lot;
+                }
+            }
 
             var boxes = new List<List<CartonPiece>>();
             var open = new List<CartonPiece>();
@@ -75,6 +94,15 @@ namespace PCTP.Modules.MesPlanning
                 }
             }
             if (open.Count > 0) boxes.Add(open);
+            foreach (List<CartonPiece> box in boxes)
+            {
+                if (box.Sum(p => p.Take) > pack)
+                    throw new InvalidOperationException("Thùng kết quả vượt quy cách đóng gói " + pack.ToString("0.######") + ".");
+                if (box.Select(p => p.LotNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
+                    && box.Select(p => p.Qr).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1
+                    && box.Any(p => p.OnHand >= pack))
+                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; thùng nguồn sau tách phải nhỏ hơn quy cách.");
+            }
             return boxes;
         }
 

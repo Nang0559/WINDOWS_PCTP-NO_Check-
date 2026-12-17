@@ -104,20 +104,42 @@ namespace PCTP.Modules.MesPlanning
         /// <summary>Kiểm tra một tem ghép trước khi lưu. Null = hợp lệ.</summary>
         public static string ValidateCombine(IList<string> partNos, IList<string> lotNos, IList<string> qrs, IList<decimal> qtys)
         {
+            return ValidateCombine(partNos, lotNos, qrs, qtys, null, null);
+        }
+
+        /// <summary>Cùng LOT chỉ ghép khi các thùng đều lẻ; tổng thùng kết quả không vượt quy cách.</summary>
+        public static string ValidateCombine(IList<string> partNos, IList<string> lotNos, IList<string> qrs,
+            IList<decimal> qtys, IList<decimal> cartonQtys, decimal? packQty)
+        {
             int n = qrs == null ? 0 : qrs.Count;
-            if (n < MinCombineLots) return "Phải ghép từ " + MinCombineLots + " LOT trở lên.";
-            if (n > MaxCombineLots) return "Tối đa " + MaxCombineLots + " LOT cho một tem ghép.";
+            if (n < MinCombineLots) return "Phải ghép từ " + MinCombineLots + " thùng trở lên.";
+            if (n > MaxCombineLots) return "Tối đa " + MaxCombineLots + " thùng cho một tem ghép.";
             if (partNos == null || lotNos == null || qtys == null || partNos.Count != n || lotNos.Count != n || qtys.Count != n)
                 return "Thiếu dữ liệu dòng ghép.";
             if (partNos.Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
-                return "Tất cả LOT phải cùng mã linh kiện.";
+                return "Tất cả thùng phải cùng mã linh kiện.";
             if (qrs.Select(x => (x ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != n)
                 return "Một thùng chỉ được đọc một lần trong tem ghép.";
-            if (lotNos.Select(x => (x ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != n)
-                return "Mỗi LOT chỉ ghép một lần. Không ghép hai thùng cùng LOT.";
-            if (qtys.Any(x => x <= 0M)) return "Số lượng lấy của mỗi LOT phải lớn hơn 0.";
+            if (qtys.Any(x => x <= 0M)) return "Số lượng lấy của mỗi thùng phải lớn hơn 0.";
+            if (packQty.HasValue && packQty.Value > 0M && qtys.Sum() > packQty.Value)
+                return "Tổng số lượng ghép " + FormatQty(qtys.Sum()) + " vượt quy cách đóng gói " + FormatQty(packQty.Value) + ".";
+
+            var duplicateLots = lotNos.Select((lot, i) => new { Lot = Normalize(lot), Index = i })
+                .GroupBy(x => x.Lot, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
+            if (duplicateLots.Count > 0)
+            {
+                if (!packQty.HasValue || packQty.Value <= 0M || cartonQtys == null || cartonQtys.Count != n)
+                    return "Muốn ghép cùng LOT phải có quy cách và số lượng từng thùng để xác nhận thùng lẻ.";
+                foreach (var group in duplicateLots)
+                {
+                    if (group.Any(x => cartonQtys[x.Index] <= 0M || cartonQtys[x.Index] >= packQty.Value))
+                        return "Cùng LOT chỉ được ghép các thùng lẻ; mọi thùng LOT " + group.Key + " phải nhỏ hơn quy cách " + FormatQty(packQty.Value) + ".";
+                    if (group.Sum(x => qtys[x.Index]) > packQty.Value)
+                        return "Tổng thùng ghép cùng LOT " + group.Key + " vượt quy cách đóng gói.";
+                }
+            }
             string chain = ComponentLotAllocationPlanner.BuildLotChain(lotNos.Select((lot, i) => new KeyValuePair<string, decimal>(lot, qtys[i])));
-            if (chain.Length > MaxLotChainLength) return "Chuỗi LOT ghép dài " + chain.Length + " ký tự, vượt " + MaxLotChainLength + ". Giảm số LOT.";
+            if (chain.Length > MaxLotChainLength) return "Chuỗi LOT ghép dài " + chain.Length + " ký tự, vượt " + MaxLotChainLength + ". Giảm số thùng.";
             return null;
         }
 

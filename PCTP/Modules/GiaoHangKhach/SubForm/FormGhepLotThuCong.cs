@@ -51,8 +51,8 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private readonly Label _hint = new Label
         {
             Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 4, 8, 0), ForeColor = SystemColors.GrayText,
-            Text = "Quy trình: quét QR từ 2 thùng NGUYÊN khác LOT (mỗi LOT một thùng) → chọn SL ghép → GHÉP & IN TEM. "
-                 + "Cần lấy một phần của thùng: tách ở màn Tách LOT trước, rồi quét tem mới vào đây."
+            Text = "Quy trình: quét ít nhất 2 thùng cùng mã; cùng LOT chỉ ghép các thùng lẻ. Chọn SL ghép theo FIFO → GHÉP & IN TEM. "
+                 + "Nếu chỉ lấy một phần thùng, hệ thống tự tách và in tem mới trước khi ghép."
         };
         /// <summary>Chứng từ MERGE đã in tem xong nhưng ghi sổ lỗi: lần bấm sau chỉ ghi sổ tiếp, không in lại, không lập chứng từ mới.</summary>
         private long _pendingOperationId;
@@ -123,10 +123,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             string problem = null;
             try { enabled = PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled(); }
             catch (Exception ex) { problem = "Không kiểm tra được cờ HU nhiều LOT: " + ex.GetBaseException().Message; }
-            _commitButton.Enabled = enabled;
+            _commitButton.Enabled = true;
             _banner.Text = enabled ? string.Empty : problem
-                ?? "HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): màn này chỉ xem trước kế hoạch ghép, chưa thể GHÉP & IN TEM. "
-                 + "Liên hệ quản trị để bật (cần Giai đoạn 1 ACTIVE và các reader nhiều LOT sẵn sàng).";
+                ?? "HU nhiều LOT chưa được bật: vẫn có thể ghép các thùng lẻ cùng LOT; ghép khác LOT sẽ bị chặn khi xác nhận.";
             _banner.Visible = _banner.Text.Length > 0;
             try { _openButton.Visible = FgManualCombineService.ListOpen(Site).Rows.Count > 0; }
             catch { _openButton.Visible = false; }
@@ -317,32 +316,30 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 return;
             }
 
-            if (!PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
-                throw new InvalidOperationException("HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): chưa thể ghép. Liên hệ quản trị.");
-
             _grid.EndEdit();
             Replan();
             if (_plan == null) return;
             string problem = Convert.ToString(_plan["Problem"]);
             if (problem.Length > 0) throw new InvalidOperationException(problem);
+            int lotCount = Convert.ToInt32(_plan["LotCount"], CultureInfo.InvariantCulture);
+            if (lotCount > 1 && !PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
+                throw new InvalidOperationException("HU nhiều LOT chưa được bật (MULTILOT_HU_MODE = BLOCK): chỉ được ghép các thùng cùng LOT.");
 
-            // Quy tắc nghiệp vụ (đã chốt): mỗi LOT chỉ có một thùng đem ghép; ghép NGUYÊN thùng.
             List<DataGridViewRow> picked = Rows().ToList();
-            if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng khác LOT.");
-            string duplicateLot = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Count() > 1).Select(g => g.Key).FirstOrDefault();
-            if (duplicateLot != null)
-                throw new InvalidOperationException("Mỗi LOT chỉ có một thùng đem ghép: LOT " + duplicateLot
-                    + " đang có nhiều thùng trong danh sách. Chỉ quét thùng lẻ của từng LOT; không ghép các thùng cùng LOT.");
+            if (picked.Count < 2) throw new InvalidOperationException("Ghép cần ít nhất 2 thùng.");
+            decimal pack = _plan["PackQty"] == DBNull.Value ? 0M : Convert.ToDecimal(_plan["PackQty"], CultureInfo.InvariantCulture);
+            var duplicateLots = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
+            foreach (var group in duplicateLots)
+                if (pack <= 0M || group.Any(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture) >= pack))
+                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; mỗi phần thùng sau tách phải nhỏ hơn quy cách.");
+
             foreach (DataGridViewRow r in picked)
             {
-                string take = CellText(r, ColTake);
+                string takeText = CellText(r, ColTake);
                 decimal qty = decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture);
-                if (take == "0")
-                    throw new InvalidOperationException("Thùng LOT " + CellText(r, ColLot) + " không cần cho lần ghép này: bấm XÓA THÙNG để bỏ khỏi danh sách.");
-                if (take.Length > 0 && decimal.Parse(take, CultureInfo.InvariantCulture) != qty)
-                    throw new InvalidOperationException("Thùng LOT " + CellText(r, ColLot) + " chỉ cần lấy " + take + "/" + qty.ToString("0.######", CultureInfo.InvariantCulture)
-                        + ". Ghép chỉ dùng NGUYÊN thùng: hãy TÁCH thùng trước ở màn Tách LOT (tem mới), rồi quét tem mới vào đây.");
+                decimal take = decimal.Parse(takeText, CultureInfo.InvariantCulture);
+                if (takeText.Length == 0 || take <= 0M || take > qty)
+                    throw new InvalidOperationException("Số lượng lấy từ thùng LOT " + CellText(r, ColLot) + " không hợp lệ.");
             }
 
             string part = Convert.ToString(_plan["PartNo"]);
@@ -354,15 +351,36 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             string template = TachLotPrintService.GetMergeLabelTemplateCode(Site, labelData);
 
             string warnings = _message.Text;
-            string ask = "Ghép NGUYÊN " + picked.Count + " thùng khác LOT thành 1 thùng MỚI (QR mới): " + Number(_plan["TargetQty"], "?") + " " + part
+            string ask = "Ghép " + picked.Count + " thùng theo LOT/FIFO thành thùng MỚI (QR mới): " + Number(_plan["TargetQty"], "?") + " " + part
                 + Environment.NewLine + chain + Environment.NewLine + "Tem các thùng cũ sẽ bị khóa (RETIRED), không dùng lại."
                 + (warnings.Length > 0 ? Environment.NewLine + Environment.NewLine + warnings + Environment.NewLine + "Vẫn ghép?" : string.Empty);
             if (XtraMessageBox.Show(ask, "Xác nhận ghép", MessageBoxButtons.YesNo,
                     warnings.Length > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-            List<string> sources = picked.Select(r => CellText(r, ColQr)).ToList();
+            // Tách các thùng lấy một phần trước; chỉ tem mới sau tách được đưa vào chứng từ ghép.
+            List<string> sources = new List<string>();
+            string templateVersion = LabelLayoutStore.GetVersion(template);
+            foreach (DataGridViewRow row in picked)
+            {
+                string sourceQr = CellText(row, ColQr);
+                decimal cartonQty = decimal.Parse(CellText(row, ColQty), CultureInfo.InvariantCulture);
+                decimal takeQty = decimal.Parse(CellText(row, ColTake), CultureInfo.InvariantCulture);
+                if (takeQty == cartonQty) { sources.Add(sourceQr); continue; }
+                var split = PCTP.Modules.MesPlanning.HandlingUnitOperationService.DraftSplit(
+                    Site, sourceQr, new[] { takeQty, cartonQty - takeQty },
+                    "Tách thùng theo số lượng ghép thủ công", _commitKey + "-SPLIT-" + sourceQr, template, templateVersion);
+                if (split.Outputs.Count != 2)
+                {
+                    CancelDraftQuietly(split.OperationId, "Chứng từ tách không đủ hai HU đầu ra.");
+                    throw new InvalidOperationException("Tách thùng " + sourceQr + " không đủ hai tem mới; đã hủy chứng từ.");
+                }
+                DataTable splitLabels = PCTP.Modules.GiaoHangKhach.Services.HuLabelData.ForCartons(Site, split.OutputQrs);
+                if (!PCTP.Modules.GiaoHangKhach.Services.HuOperationPrintFlow.PrintAndPost(Site, split, template, splitLabels, "tách thùng thủ công"))
+                    throw new InvalidOperationException("Chưa in xong tem tách " + sourceQr + "; chứng từ tách đã hủy, thùng gốc giữ nguyên.");
+                sources.Add(split.Outputs[0].QrPayload);
+            }
             PCTP.Modules.MesPlanning.HandlingUnitOperationDraft draft = PCTP.Modules.MesPlanning.HandlingUnitOperationService.DraftMerge(
-                Site, sources, "Ghép LOT thành phẩm thủ công", _commitKey, template, LabelLayoutStore.GetVersion(template));
+                Site, sources, "Ghép LOT thành phẩm thủ công", _commitKey, template, templateVersion);
             if (draft.Outputs.Count != 1)
             {
                 CancelDraftQuietly(draft.OperationId, "Chứng từ ghép không có đúng 1 thùng đầu ra.");

@@ -31,6 +31,30 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Same_lot_can_be_combined_only_from_partial_cartons()
+        {
+            var valid = CartonLayout.Build(new[] { P("a20", "A", 20), P("a30", "A", 30) }, 50);
+            Assert.Single(valid);
+            Assert.Equal(50m, valid[0].Sum(x => x.Take));
+
+            Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(
+                new[] { P("a50", "A", 50), P("a20", "A", 20) }, 50));
+        }
+
+        [Fact]
+        public void Rejects_non_fifo_lot_reappearance_and_duplicate_source_qr()
+        {
+            Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[]
+            {
+                P("a", "A", 10), P("b", "B", 10), P("a2", "A", 10)
+            }, 50));
+            Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[]
+            {
+                P("a", "A", 10), P("a", "A", 10)
+            }, 50));
+        }
+
+        [Fact]
         public void Every_layout_respects_pack_quantity_total_and_lot_order()
         {
             var random = new Random(1);

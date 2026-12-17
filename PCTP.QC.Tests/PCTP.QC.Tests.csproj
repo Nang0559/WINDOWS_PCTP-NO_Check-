@@ -186,6 +186,9 @@
     <Compile Include="../PCTP/Shared/QrKindRegistry.cs" Link="QrKindRegistry.source.cs" />
     <Compile Include="../PCTP/Shared/Labels/MergedTemLabel.cs" Link="MergedTemLabel.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/CartonLayout.cs" Link="Sut/CartonLayout.cs" />
+    <Compile Include="../PCTP/Modules/MesPlanning/ComponentTemSplitCombineRules.cs" Link="Sut/ComponentTemSplitCombineRules.cs" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/366_MES_UnifiedCartonLifecycleRules.sql" Link="366_MES_UnifiedCartonLifecycleRules.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../SQL/FVN_PCTP/05_MES/Migrations/Rollback/366_ROLLBACK.sql" Link="366_ROLLBACK.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/LotPlanRules.cs" Link="LotPlanRules.source.cs" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/357_MES_LotFirstAllocationAndTemLedger.sql" Link="357_MES_LotFirstAllocationAndTemLedger.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />

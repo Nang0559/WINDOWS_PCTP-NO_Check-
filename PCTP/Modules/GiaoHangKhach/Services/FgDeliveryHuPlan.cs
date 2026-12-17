@@ -100,9 +100,9 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (plan.ScannedQty > 0m)
                 return plan.Mh + ": dòng đã quét " + plan.ScannedQty.ToString("N0", CultureInfo.CurrentCulture)
                     + "; ghép bằng chứng từ HU chỉ làm được khi dòng chưa quét tem nào (làm ở bước chuẩn bị hàng).";
-            if (plan.Picks.Count == 0 || plan.LotCount < 2)
-                return plan.Mh + ": dòng chỉ dùng một LOT, không cần ghép.";
-            if (!multiLotEnabled)
+            if (plan.Picks.Count < 2)
+                return plan.Mh + ": cần ít nhất hai thùng nguồn để thực hiện tách/ghép.";
+            if (plan.LotCount > 1 && !multiLotEnabled)
                 return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW_FG), hiện chưa được bật. Chưa tách / ghép gì.";
             if (plan.Splits.Count() > MaxSplitsPerLine)
                 return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
@@ -110,13 +110,18 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return plan.Mh + ": mã hàng chưa khai báo quy cách đóng gói nên không chia thùng được.";
             foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT"))
             {
-                if (p.Qr.Length == 0) return plan.Mh + ": thùng của LOT " + p.LotNo + " không có QR.";
+                if (string.IsNullOrWhiteSpace(p.Qr)) return plan.Mh + ": thùng của LOT " + p.LotNo + " không có QR.";
                 if (p.Action == "SPLIT" && !(p.Take > 0m && p.Take < p.Eff))
                     return plan.Mh + ": thùng LOT " + p.LotNo + " cần tách nhưng số lấy (" + p.Take.ToString("N0", CultureInfo.CurrentCulture)
                         + ") không nhỏ hơn số trong thùng (" + p.Eff.ToString("N0", CultureInfo.CurrentCulture) + ").";
                 if (p.Action == "WHOLE" && p.Take != p.Eff)
                     return plan.Mh + ": thùng LOT " + p.LotNo + " lấy nguyên thùng nhưng số lấy khác số trong thùng.";
             }
+            if (plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT")
+                .GroupBy(x => x.LotId).Any(g => g.Count() > 1 && g.Any(x => x.Eff >= plan.PackQty.Value)))
+                return plan.Mh + ": cùng LOT chỉ được ghép các thùng lẻ; mọi thùng nguồn sau tách phải nhỏ hơn quy cách.";
+            try { CartonLayout.Build(Pieces(plan), plan.PackQty.Value); }
+            catch (Exception ex) { return plan.Mh + ": " + ex.Message; }
             return null;
         }
 
@@ -150,6 +155,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             FgDeliveryPick old = plan.Picks[at];
             newQr = (newQr ?? string.Empty).Trim();
             if (newLotId != old.LotId) throw new InvalidOperationException("Thùng thay phải cùng LOT " + old.LotNo + " (giữ FIFO).");
+            if (newQr.Length == 0 || newQr.Length > 120)
+                throw new InvalidOperationException("QR thùng thay trống hoặc vượt 120 ký tự.");
+            if (string.Equals(newQr, (missingQr ?? string.Empty).Trim(), StringComparison.Ordinal))
+                throw new InvalidOperationException("Thùng thay phải khác thùng không lấy được.");
             if (plan.Picks.Any(p => string.Equals(p.Qr, newQr, StringComparison.Ordinal)))
                 throw new InvalidOperationException("Thùng thay đã nằm trong kế hoạch.");
             if (onHand <= 0m) throw new InvalidOperationException("Thùng thay không còn số lượng.");
