@@ -25,7 +25,10 @@ USING (VALUES
 WHEN NOT MATCHED THEN INSERT (Prefix, Kind, IsLegacy, IsEmitted) VALUES (s.Prefix, s.Kind, s.IsLegacy, s.IsEmitted);
 GO
 
-CREATE OR ALTER FUNCTION dbo.ufn_FVN_QrKind(@Qr nvarchar(400))
+IF OBJECT_ID(N'dbo.ufn_FVN_QrKind',N'FN') IS NULL
+    EXEC(N'CREATE FUNCTION dbo.ufn_FVN_QrKind(@Qr nvarchar(400)) RETURNS varchar(20) AS BEGIN RETURN ''UNKNOWN''; END;');
+GO
+ALTER FUNCTION dbo.ufn_FVN_QrKind(@Qr nvarchar(400))
 RETURNS varchar(20)
 AS
 BEGIN

@@ -6,7 +6,10 @@ IF COL_LENGTH(N'MES.FVN_HandlingUnit',N'MergedLotCode') IS NOT NULL
    AND EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE MergedLotCode IS NOT NULL)
     THROW 64951,N'Đã có HU mang MergedLotCode; không rollback tự động.',1;
 GO
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo @SiteCode nvarchar(30), @LotNo nvarchar(120), @TemNo int OUTPUT
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_NextTemNo',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo @SiteCode nvarchar(30), @LotNo nvarchar(120), @TemNo int OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;

@@ -44,7 +44,10 @@ IF OBJECT_ID(N'MES.FVN_MergedLot',N'U') IS NULL
         CONSTRAINT CK_FVN_MergedLot_Prefix CHECK(LEFT(MergedLotCode,3)=N'GH-' AND CHARINDEX(N'|',MergedLotCode)=0)
     );
 GO
-CREATE OR ALTER TRIGGER MES.tr_FVN_MergedLot_NoRealLotClash ON MES.FVN_MergedLot AFTER INSERT, UPDATE
+IF OBJECT_ID(N'MES.tr_FVN_MergedLot_NoRealLotClash',N'TR') IS NULL
+    EXEC(N'CREATE TRIGGER MES.tr_FVN_MergedLot_NoRealLotClash ON MES.FVN_MergedLot AFTER INSERT, UPDATE AS RETURN;');
+GO
+ALTER TRIGGER MES.tr_FVN_MergedLot_NoRealLotClash ON MES.FVN_MergedLot AFTER INSERT, UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -52,7 +55,10 @@ BEGIN
         THROW 64910,N'Mã lô ghép trùng với LotNo thật trong FVN_MaterialLot.',1;
 END;
 GO
-CREATE OR ALTER TRIGGER MES.tr_FVN_MaterialLot_NoMergedPrefix ON MES.FVN_MaterialLot AFTER INSERT, UPDATE
+IF OBJECT_ID(N'MES.tr_FVN_MaterialLot_NoMergedPrefix',N'TR') IS NULL
+    EXEC(N'CREATE TRIGGER MES.tr_FVN_MaterialLot_NoMergedPrefix ON MES.FVN_MaterialLot AFTER INSERT, UPDATE AS RETURN;');
+GO
+ALTER TRIGGER MES.tr_FVN_MaterialLot_NoMergedPrefix ON MES.FVN_MaterialLot AFTER INSERT, UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -72,7 +78,10 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_FVN_HandlingUnit_MergedL
 GO
 
 /* Cấp mã lô ghép kế tiếp của Site. Gọi trong giao dịch của chứng từ MERGE; rollback giao dịch thì số cũng quay lại. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_MergedLot_Issue
+IF OBJECT_ID(N'MES.usp_FVN_MergedLot_Issue',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_MergedLot_Issue AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_MergedLot_Issue
     @SiteCode nvarchar(30), @CreatedBy nvarchar(128), @MergedLotCode nvarchar(120) OUTPUT
 AS
 BEGIN
@@ -90,7 +99,10 @@ END;
 GO
 
 /* ---------- 2. Số thứ tự tem dùng chung ---------- */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_Tem_NextTemNo
+IF OBJECT_ID(N'MES.usp_FVN_Tem_NextTemNo',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_Tem_NextTemNo AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_Tem_NextTemNo
     @SiteCode nvarchar(30), @LotCode nvarchar(120), @TemNo int OUTPUT
 AS
 BEGIN
@@ -110,7 +122,10 @@ BEGIN
 END;
 GO
 /* 234 giữ chữ ký cũ nhưng không còn logic riêng. */
-CREATE OR ALTER PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo
+IF OBJECT_ID(N'MES.usp_FVN_ComponentLot_NextTemNo',N'P') IS NULL
+    EXEC(N'CREATE PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo AS RETURN 0;');
+GO
+ALTER PROCEDURE MES.usp_FVN_ComponentLot_NextTemNo
     @SiteCode nvarchar(30), @LotNo nvarchar(120), @TemNo int OUTPUT
 AS
 BEGIN
@@ -120,7 +135,10 @@ END;
 GO
 
 /* ---------- 3. Dựng QR ---------- */
-CREATE OR ALTER FUNCTION MES.ufn_FVN_BuildTemQr(@Kind varchar(20), @LotCode nvarchar(120), @TemNo int)
+IF OBJECT_ID(N'MES.ufn_FVN_BuildTemQr',N'FN') IS NULL
+    EXEC(N'CREATE FUNCTION MES.ufn_FVN_BuildTemQr(@Kind varchar(20), @LotCode nvarchar(120), @TemNo int) RETURNS nvarchar(120) AS BEGIN RETURN NULL; END;');
+GO
+ALTER FUNCTION MES.ufn_FVN_BuildTemQr(@Kind varchar(20), @LotCode nvarchar(120), @TemNo int)
 RETURNS nvarchar(120)
 AS
 BEGIN
