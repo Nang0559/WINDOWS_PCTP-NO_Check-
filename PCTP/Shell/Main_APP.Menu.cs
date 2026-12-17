@@ -75,6 +75,7 @@ namespace PCTP
             _menuLinhKien.Elements.Add(CreateMenuItem("menuKhoLinhKien", "Điều hành linh kiện MES (PO / Nhận hàng / Thùng / Tồn kho)", OpenKhoLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuChungTuYeuCauLinhKien", "Chứng từ kho linh kiện (cấp NO_TRACK / bổ sung / trả thừa)", OpenChungTuYeuCauLinhKien));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuYeuCauXuatLinhKien", "Yêu cầu / Xuất linh kiện PART → WIP", OpenYeuCauXuatLinhKien));
+            _menuLinhKien.Elements.Add(CreateMenuItem("menuSoanTheoLot", "Soạn linh kiện theo LOT (FIFO)", OpenSoanTheoLot));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqQueue", "Yêu cầu xuất PART theo đơn khách (CORQ)", OpenCorqQueue));
             _menuLinhKien.Elements.Add(CreateMenuItem("menuCorqIssue", "Quét xuất PART → FG theo đơn khách", OpenCorqIssue));
             // Control Tower / Điều hành linh kiện được thêm ở AddMesBomNavigation (kiểm quyền riêng từng mục).
@@ -506,6 +507,7 @@ namespace PCTP
                 ["menuDieuHanhSanXuat"] = "MES.PRODUCTION_EXECUTION",
                 ["menuYeuCauXuatLinhKien"] = "MES.COMPONENT_DEMAND",
                 ["menuChungTuYeuCauLinhKien"] = "MES.COMPONENT_DEMAND",
+                ["menuSoanTheoLot"] = "MES.COMPONENT_ISSUE",
                 ["menuDocumentDesigner"] = "ADMIN.DOCUMENT_DESIGNER",
                 ["menuUiDataSourceDesigner"] = "ADMIN.DOCUMENT_DESIGNER",
                 ["menuUiMenuDesigner"] = "ADMIN.DOCUMENT_DESIGNER",
@@ -1338,6 +1340,14 @@ namespace PCTP
         private void OpenCorqIssue(object sender, EventArgs e)
         {
             OpenCorqQueue(sender, e);
+        }
+
+        private void OpenSoanTheoLot(object sender, EventArgs e)
+        {
+            OpenFromMenu(() => FormWindowManager.ShowSingle(
+                this,
+                () => new PCTP.Modules.MesPlanning.UI.FormLotPlanPicking()),
+                "Soạn linh kiện theo LOT");
         }
 
         private void OpenYeuCauXuatLinhKien(object sender, EventArgs e)

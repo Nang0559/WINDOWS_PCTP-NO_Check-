@@ -128,6 +128,17 @@ namespace PCTP.Modules.MesPlanning.UI
             return true;
         }
 
+        /// <summary>Chỉ in tem ORIGINAL đang chờ của chứng từ HU; ghi sổ / hủy chứng từ do service gọi quyết định.</summary>
+        public static bool PrintDraftOnly(IWin32Window owner, IComponentDemandService service, string site,
+            HandlingUnitOperationDraft draft, string title)
+        {
+            List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
+            if (toPrint.Count == 0) return true;
+            DataTable labels = service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList());
+            return labels != null && labels.Rows.Count == toPrint.Count &&
+                PrintPendingCartons(owner, labels, toPrint.Select(o => o.PendingPrintId.Value).ToList(), title);
+        }
+
         private static bool PrintHandlingUnitLabels(IWin32Window owner, DataTable labels, string title, bool forceReprint = false)
         {
             if (!labels.Columns.Contains("QrPayload"))
