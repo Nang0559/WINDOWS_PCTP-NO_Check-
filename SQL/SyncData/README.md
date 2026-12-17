@@ -45,12 +45,13 @@ Both databases are on the same SQL Server instance. Run scripts while connected 
 4. Run `030_SyncData_BuildMappingCandidates.sql` to build exact-code part candidates and `FVNFG|<legacy LOT>` candidates. Candidates are deliberately unapproved; review `SyncData.PartMap` and approve only after checking the actual IFS part identity.
 5. Review candidates. Use `035_SyncData_ApprovePartMap.sql` to approve one exact legacy-part mapping at a time, then `036_SyncData_ApproveLotMap.sql` to approve one exact LOT mapping at a time. Both scripts default to preview (`@Confirm=0`); change to `1` only after verifying the displayed row.
 6. Run `040_SyncData_CutoverPreflight.sql` for quantity diagnostics, open rejects, mapping readiness, and the actual active Warehouse/Rack A0/Slot 1/FG location mapping. A missing or multiple slot mapping is a stop condition.
-7. Do not apply inventory or delivery data yet. Choose and document a single cutover timestamp and opening-balance vs full-event-replay strategy, then implement and test a separate controlled APPLY script.
+7. Run `050_SyncData_DeliveryEvidenceAudit.sql` to review legacy delivery and QR evidence, malformed quantities/dates, missing LOT/part codes and PO references. This is audit-only; it does not create delivery rows or deduct stock.
+8. Do not apply inventory or delivery data yet. Choose and document a single cutover timestamp and opening-balance vs full-event-replay strategy, then implement and test a separate controlled APPLY script.
 
 ## Safety gates
 
 - Extraction never updates/deletes rows in `B7R2`.
-- Staging is append-only per RunId; re-running creates a new RunId, not an overwrite.
+- Staging is append-only per RunId; re-running creates a new RunId, not an overwrite. Extraction inserts are transactional; a failed extraction rolls back staged rows and marks its Run as FAILED.
 - No stock movement is posted by the extraction, candidate-mapping, or preflight scripts.
 - Exact `PART`/`B20Item.Code` equality only creates a review candidate; `Approved` remains 0 until the operator approves the exact row through 035. No automatic fuzzy mapping is performed.
 - LOT mappings are individually approved through 036 only after their corresponding part mapping is approved.
