@@ -212,7 +212,7 @@ namespace PCTP.Modules.KhoLinhKien
         public static DataTable PrepareCarton(DataTable source, DateTime printedAt)
         {
             DataTable t = source.Copy();
-            foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText", "LotTemText" }) t.Columns.Add(c, typeof(string));
+            foreach (string c in new[] { "DateText", "SeqText", "TimeText", "QtyText", "LotTemText", "LotDisplayText", "LotListMultiline" }) t.Columns.Add(c, typeof(string));
             bool hasTem = t.Columns.Contains("TemNo");
             foreach (DataRow r in t.Rows)
             {
@@ -221,6 +221,13 @@ namespace PCTP.Modules.KhoLinhKien
                 /* Chữ cho người đọc: LotNo-TemNo (tem cũ giữ nguyên LotNo). QR vẫn lấy từ QrPayload. */
                 int temNo = hasTem && r["TemNo"] != DBNull.Value ? Convert.ToInt32(r["TemNo"], Inv) : 0;
                 r["LotTemText"] = PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.HumanText(Convert.ToString(r["LotNo"], Inv), temNo);
+                /* Tem ghép: ô LOT in "TEM GHÉP <mã lô ghép>" (QR vẫn chỉ mang mã lô ghép + STT); ô trống bên trái in danh sách "LOT: SL" từng dòng. */
+                string merged = t.Columns.Contains("MergedLotCode") && !r.IsNull("MergedLotCode") ? Convert.ToString(r["MergedLotCode"], Inv).Trim() : string.Empty;
+                string lotList = t.Columns.Contains("LotListText") && !r.IsNull("LotListText") ? Convert.ToString(r["LotListText"], Inv).Trim() : string.Empty;
+                bool isMerged = merged.Length > 0 || PCTP.Shared.QrKindRegistry.IsMergedLotCode(Convert.ToString(r["LotNo"], Inv));
+                if (isMerged && merged.Length == 0) merged = Convert.ToString(r["LotNo"], Inv).Trim();
+                r["LotDisplayText"] = isMerged ? "TEM GHÉP " + merged : Convert.ToString(r["LotNo"], Inv);
+                r["LotListMultiline"] = isMerged ? lotList.Replace(" | ", "\n") : string.Empty;
                 r["TimeText"] = PrintHour(t, r, printedAt).ToString(Inv) + "h";
                 r["QtyText"] = QtyText(r["IssuedQty"]);
             }
@@ -252,7 +259,7 @@ namespace PCTP.Modules.KhoLinhKien
                 Check(bad, "PartName", "PartName: " + Str(r, "PartDescription"), 9.5f, 265, 20);
                 Check(bad, "Maker", "Maker: " + Str(r, "SupplierCode") + " " + Str(r, "SupplierName"), 8f, 132, 20);
                 Check(bad, "Quantity", Str(r, "QtyText"), 22f, 191, 30);
-                Check(bad, "LOT", Str(r, "LotNo"), 12f, 265, 20);
+                Check(bad, "LOT", Str(r, "LotDisplayText").Length > 0 ? Str(r, "LotDisplayText") : Str(r, "LotNo"), 12f, 265, 20);
                 if (bad.Count > 0)
                     result.Add("Dòng " + Str(r, "LineNo") + " / Stt " + Str(r, "SeqText") + " (" + Str(r, "LotNo") + "): " + string.Join(", ", bad));
             }

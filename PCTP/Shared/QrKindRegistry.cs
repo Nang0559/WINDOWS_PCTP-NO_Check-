@@ -108,6 +108,8 @@ namespace PCTP.Shared
         /// <summary>Dựng QR tem: <c>&lt;tiền tố&gt;|&lt;mã lô&gt;|&lt;STT&gt;</c>, cùng khuôn cho mọi loại tem. Mã lô ghép (GH-...) đặt đúng vị trí mã lô.</summary>
         public static string FormatTem(QrKind kind, string lotCode, int temNo)
         {
+            // FVN2| đã dùng cho QR palet / tem công đoạn: tuyệt đối không sinh tem lot|stt với tiền tố này.
+            if (kind == QrKind.PalletOrProcess || kind == QrKind.Unknown) throw new ArgumentOutOfRangeException("kind", "Loại QR này không được sinh theo khuôn lot|stt.");
             if (string.IsNullOrWhiteSpace(lotCode) || lotCode.IndexOf('|') >= 0 || temNo <= 0) throw new ArgumentException("Mã lô / số tem không hợp lệ.");
             return EmitPrefix(kind) + lotCode.Trim() + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }

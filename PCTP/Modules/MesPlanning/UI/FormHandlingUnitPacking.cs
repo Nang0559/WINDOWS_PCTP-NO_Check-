@@ -220,8 +220,10 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 var table = new DataTable();
                 using (var cn = new SqlConnection(_connectionString))
-                using (var cmd = new SqlCommand(@"SELECT * FROM MES.vw_FVN_HandlingUnitLabel
-                    WHERE HandlingUnitId=@HandlingUnitId;", cn))
+                using (var cmd = new SqlCommand(@"SELECT v.*, m.MergedLotCode, m.LotListText
+                    FROM MES.vw_FVN_HandlingUnitLabel v
+                    OUTER APPLY MES.ufn_FVN_HandlingUnitLabelMerge(v.HandlingUnitId) m
+                    WHERE v.HandlingUnitId=@HandlingUnitId;", cn))
                 {
                     cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt).Value = _activeHandlingUnitId.Value;
                     new SqlDataAdapter(cmd).Fill(table);

@@ -36,8 +36,12 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// ĐƯỜNG CŨ (giữ QR gốc cho phần 1) - không dùng cho nghiệp vụ mới. Tách thùng thành phẩm đi qua
         /// HandlingUnitOperationService.DraftSplit / Post (chứng từ HU chung, mọi phần là HU mới). DB chặn đường này khi Phase 1 ACTIVE.
         /// </summary>
+        [Obsolete("Dùng HandlingUnitOperationService.DraftSplit / Post (chứng từ HU chung).")]
         public static DataTable SplitCarton(string site, string sourceQr, IList<int> parts, string reason, string idempotencyKey)
         {
+            // Không còn nơi nào gọi hàm này; chặn sớm ở C# để không ai vô tình quay lại đường cũ (giữ QR gốc cho phần 1, không có số tem kế tiếp).
+            if (PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsPhase1Active() || PCTP.Modules.MesPlanning.HandlingUnitOperationService.IsMultiLotEnabled())
+                throw new InvalidOperationException("Đường tách thùng thành phẩm cũ đã ngừng: dùng chứng từ HU (DraftSplit/Post). Tem gốc bị RETIRED, mọi phần là HU mới.");
             if (parts == null || parts.Count < 2 || parts.Any(p => p <= 0))
                 throw new InvalidOperationException("Cần 2-3 phần có số lượng nguyên dương.");
             return Query("MES.usp_FVN_FgHU_SplitMulti", cmd =>

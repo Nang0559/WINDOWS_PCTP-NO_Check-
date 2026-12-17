@@ -184,6 +184,7 @@
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/350_MES_HuQrAllocatorAndMergedLot.sql" Link="350_MES_HuQrAllocatorAndMergedLot.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../SQL/FVN_PCTP/05_MES/Migrations/351_MES_QrReaderSweep.sql" Link="351_MES_QrReaderSweep.sql" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../PCTP/Shared/QrKindRegistry.cs" Link="QrKindRegistry.source.cs" />
+    <Compile Include="../PCTP/Shared/Labels/MergedTemLabel.cs" Link="MergedTemLabel.source.cs" />
     <Compile Include="../PCTP/Modules/MesPlanning/ComponentIssueScanValidator.cs" Link="ComponentIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartIssueScanValidator.cs" Link="CustomerOrderPartIssueScanValidator.source.cs" />
     <Compile Include="../PCTP/Modules/CustomerOrderPart/CustomerOrderPartUi.cs" Link="CustomerOrderPartUi.source.cs" />

@@ -25,7 +25,7 @@ namespace PCTP.Modules.MesPlanning
             LabelCatalog.Register(new LabelDefinition("FG_OUTPUT_PALLET", "Phiếu pallet thành phẩm (phân chia sản lượng)", "A4 ngang, 1 phiếu / trang",
                 () => ProductionPalletLabelReport.ForOutputVoucher(), OutputPalletVoucherSample));
             LabelCatalog.Register(new LabelDefinition("FG_HU_CARTON", "Tem thùng HU thành phẩm (đóng gói LOT)", "A5 dọc, 1 tem / trang",
-                () => new HandlingUnitLabelReport(), HuCartonSample));
+                () => new HandlingUnitLabelReport(), HuCartonSample, MergedTemLabel.Prepare));
         }
 
         private static DataTable HuCartonSample()

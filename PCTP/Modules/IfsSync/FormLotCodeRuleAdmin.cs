@@ -321,7 +321,7 @@ namespace PCTP.Modules.IfsSync
                     "FVN-HU:00000000-0000-0000-0000-000000000000");
                 using (var report = new PCTP.Modules.MesPlanning.Reports.HandlingUnitLabelReport())
                 {
-                    report.DataSource = table;
+                    report.DataSource = PCTP.Shared.Labels.MergedTemLabel.Prepare(table);
                     report.Watermark.Text = "MẪU XEM TRƯỚC";
                     new DevExpress.XtraReports.UI.ReportPrintTool(report).ShowPreviewDialog();
                 }

@@ -1,3 +1,4 @@
+using System;
 using PCTP.Shared;
 using Xunit;
 
@@ -87,4 +88,62 @@ public sealed class QrKindRegistryTemFormatTests
 
     [Fact]
     public void Merged_lot_prefix_is_recognised() => Assert.True(QrKindRegistry.IsMergedLotCode("GH-VN2W-0007"));
+}
+
+public sealed class QrKindRegistryGuardTests
+{
+    [Theory]
+    [InlineData(QrKind.PalletOrProcess)]
+    [InlineData(QrKind.Unknown)]
+    public void FormatTem_refuses_kinds_that_must_not_use_lot_stt_shape(QrKind kind)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => QrKindRegistry.FormatTem(kind, "L1", 1));
+    }
+}
+
+public sealed class MergedTemLabelTests
+{
+    private static System.Data.DataTable Table(string qr, string chain = null, string merged = null)
+    {
+        var t = new System.Data.DataTable();
+        foreach (var c in new[] { "QrPayload", "LotChain", "MergedLotCode" }) t.Columns.Add(c, typeof(string));
+        t.Rows.Add(qr, chain, merged);
+        return t;
+    }
+
+    [Fact]
+    public void Merged_lot_in_qr_gets_title_and_code()
+    {
+        var r = PCTP.Shared.Labels.MergedTemLabel.Prepare(Table("FVNFG|GH-VN2W-0007|1", "L1-300,L2-200")).Rows[0];
+        Assert.Equal("FCC – TEM GHÉP", r["LabelTitle"]);
+        Assert.Equal("GH-VN2W-0007", r["MergedLotCode"]);
+        Assert.Equal("L1: 300 | L2: 200", r["LotListText"]);
+    }
+
+    [Fact]
+    public void Legacy_multilot_chain_without_gh_code_is_still_labelled_merged()
+    {
+        var r = PCTP.Shared.Labels.MergedTemLabel.Prepare(Table("FVN-HU:3F2504E0-4F89-11D3-9A0C-0305E82C3301", "A-1-100,B-2-50")).Rows[0];
+        Assert.Equal("FCC – TEM GHÉP", r["LabelTitle"]);
+        Assert.Equal("A-1: 100 | B-2: 50", r["LotListText"]);
+    }
+
+    [Fact]
+    public void Single_lot_tem_keeps_normal_title_and_hides_list()
+    {
+        var r = PCTP.Shared.Labels.MergedTemLabel.Prepare(Table("FVNFG|L1|1", "L1-500")).Rows[0];
+        Assert.Equal("FCC – TEM THÙNG MES", r["LabelTitle"]);
+        Assert.Equal(string.Empty, Convert.ToString(r["LotListText"]));
+        Assert.Equal(string.Empty, Convert.ToString(r["MergedLotCode"]));
+    }
+
+    [Fact]
+    public void Works_when_optional_columns_are_missing_and_does_not_touch_qr()
+    {
+        var t = new System.Data.DataTable(); t.Columns.Add("QrPayload", typeof(string)); t.Rows.Add("FVN1|L1|2");
+        var p = PCTP.Shared.Labels.MergedTemLabel.Prepare(t);
+        Assert.Equal("FVN1|L1|2", p.Rows[0]["QrPayload"]);
+        Assert.Equal("FCC – TEM THÙNG MES", p.Rows[0]["LabelTitle"]);
+        Assert.False(t.Columns.Contains("LabelTitle")); // bảng gốc không bị sửa
+    }
 }

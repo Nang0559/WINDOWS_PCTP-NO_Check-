@@ -85,3 +85,12 @@ Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_Component
 - Bật bằng `SQL/FVN_PCTP/05_MES/Ops/OPS_ENABLE_NEW_TEM_PREFIX.sql` (script Ops, không phải migration) (mặc định chỉ kiểm tra, `@Apply=1` mới bật). Thứ tự COMPONENT -> WIP -> FG; COMPONENT cần `LEGACY_HU_TRANSFORM_MODE=BLOCK` vì tách/ghép linh kiện cũ còn phát `FVN1|` với số tem riêng.
 - Chưa làm (cần DB + build): WP4 (`FormGhepLotThuCong` sang chứng từ MERGE), thay tem ghép linh kiện `FVNG|`, `FgCartonService.SplitCarton`. Ba việc này phụ thuộc WP2b (`MULTILOT_HU_MODE=ALLOW`).
 - Migration 354 (`354_MES_TemNextNoSargable.sql`): `usp_FVN_Tem_NextTemNo` dùng được index `UQ_FVN_HandlingUnit_Qr` (lọc thô bằng LIKE, giữ nguyên phép so sánh chính xác). Kiểm tra tương đương bằng `Diagnostics/354_NEXTTEMNO_PARITY_READONLY.sql`; rollback `Rollback/354_ROLLBACK.sql`.
+
+## Cập nhật 2026-12-17 (nhãn TEM GHÉP, migration 355/356, rà soát đường cũ)
+- Nhãn: tem ghép thành phẩm (`FG_HU_CARTON`) và tem thùng linh kiện (`COMPONENT_CARTON`) in tiêu đề / ô LOT "TEM GHÉP <mã lô ghép>" và danh sách `LOT: SL`. Dữ liệu từ `MES.ufn_FVN_HandlingUnitLabelMerge` (355); `usp_FVN_ComponentHU_LabelData` trả thêm `MergedLotCode`, `LotListText` (356). QR không đổi, không mang số lượng.
+- `FormatTem` từ chối `PalletOrProcess` / `Unknown` (không bao giờ sinh `FVN2|lô|số`).
+- WP4: **đã có trong code**. `FormGhepLotThuCong.Commit` lập `DraftMerge` → in tem → `Post`; chỉ chạy khi `MULTILOT_HU_MODE` là ALLOW/ALLOW_FG. Bản ghi "chưa làm WP4" phía trên đã cũ. Tem in vẫn dùng mẫu 11 cột cũ (`FgManualCombineService.LabelData`, chuỗi LOT), chưa dùng `MergedLotCode`.
+- `FgCartonService.SplitCarton`: không còn nơi gọi; đã đánh dấu Obsolete và chặn ở C# khi Phase 1 ACTIVE hoặc MULTILOT bật.
+- **Còn lại, cần quyết định nghiệp vụ**: tem ghép linh kiện `FVNG|` (`FormGhepLotLinhKienThuCong` → `usp_FVN_ComponentLotCombine_Create`). Đây là ghép theo (QR, SL một phần) để xuất kho, không phải ghép nguyên thùng; chuyển sang `DraftMerge` đòi hỏi tách thùng trước và `MULTILOT_HU_MODE=ALLOW` cho LOT linh kiện. Không đổi khi chưa chốt.
+- Bật WIP/FG: chạy `Diagnostics/OPS_PREFLIGHT_WIP_FG_READONLY.sql` (mọi dòng bắt buộc PASS) rồi `Ops/OPS_ENABLE_NEW_TEM_PREFIX.sql`.
+

@@ -7,7 +7,7 @@ using DevExpress.XtraReports.UI;
 
 namespace PCTP.Modules.MesPlanning.Reports
 {
-    /// <summary>Tem thùng HU của màn hình đóng gói LOT. Giữ nguyên QR hiện có của HU.</summary>
+    /// <summary>Tem thùng HU của màn hình đóng gói LOT. Giữ nguyên QR hiện có của HU; tem ghép hiện tiêu đề "TEM GHÉP", mã lô ghép và danh sách LOT (dữ liệu qua <c>MergedTemLabel.Prepare</c>).</summary>
     public sealed class HandlingUnitLabelReport : XtraReport
     {
         public HandlingUnitLabelReport()
@@ -22,11 +22,11 @@ namespace PCTP.Modules.MesPlanning.Reports
 
             var title = new XRLabel
             {
-                Text = "FCC – TEM THÙNG MES",
                 Font = new DXFont("Arial", 16F, DXFontStyle.Bold),
                 LocationFloat = new DevExpress.Utils.PointFloat(20F, 10F),
                 SizeF = new SizeF(500F, 35F)
             };
+            title.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Text", "Iif(IsNullOrEmpty([LabelTitle]), 'FCC – TEM THÙNG MES', [LabelTitle])"));
             detail.Controls.Add(title);
 
             AddFieldLabel(detail, "Mã hàng: ", "PartNo", 20F, 55F, 500F, 35F, 13F, true);
@@ -35,10 +35,16 @@ namespace PCTP.Modules.MesPlanning.Reports
             AddFieldLabel(detail, "Số lượng: ", "PackedQty", 20F, 175F, 500F, 35F, 13F, true);
             AddFieldLabel(detail, "Container: ", "ContainerCode", 20F, 215F, 500F, 30F, 10F, false);
 
+            // Chỉ hiện với tem ghép: mã lô ghép + "LOT1: 300 | LOT2: 200". Tem thường: hai ô này ẩn.
+            AddFieldLabel(detail, "Mã lô ghép: ", "MergedLotCode", 20F, 245F, 500F, 28F, 12F, true)
+                .ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Visible", "Not IsNullOrEmpty([MergedLotCode])"));
+            AddFieldLabel(detail, "LOT: ", "LotListText", 20F, 275F, 500F, 40F, 11F, true)
+                .ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "Visible", "Not IsNullOrEmpty([LotListText])"));
+
             var qr = new XRBarCode
             {
-                LocationFloat = new DevExpress.Utils.PointFloat(150F, 260F),
-                SizeF = new SizeF(220F, 150F),
+                LocationFloat = new DevExpress.Utils.PointFloat(150F, 320F),
+                SizeF = new SizeF(220F, 105F),
                 AutoModule = true,
                 ShowText = false,
                 Symbology = new QRCodeGenerator
@@ -51,7 +57,7 @@ namespace PCTP.Modules.MesPlanning.Reports
             detail.Controls.Add(qr);
         }
 
-        private static void AddFieldLabel(DetailBand band, string prefix, string column,
+        private static XRLabel AddFieldLabel(DetailBand band, string prefix, string column,
             float x, float y, float w, float h, float size, bool bold)
         {
             var label = new XRLabel
@@ -64,6 +70,7 @@ namespace PCTP.Modules.MesPlanning.Reports
             label.ExpressionBindings.Add(new ExpressionBinding(
                 "BeforePrint", "Text", "'" + prefix.Replace("'", "''") + "' + [" + column + "]"));
             band.Controls.Add(label);
+            return label;
         }
     }
 }
