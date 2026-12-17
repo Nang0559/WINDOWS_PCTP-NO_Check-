@@ -118,6 +118,8 @@ namespace PCTP.Modules.MesPlanning
                 return "Thiếu dữ liệu dòng ghép.";
             if (partNos.Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 return "Tất cả thùng phải cùng mã linh kiện.";
+            if (!packQty.HasValue || packQty.Value <= 0M)
+                return "Mã hàng chưa khai báo quy cách đóng gói nên không thể ghép tem.";
             if (qrs.Select(x => (x ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != n)
                 return "Một thùng chỉ được đọc một lần trong tem ghép.";
             if (qtys.Any(x => x <= 0M)) return "Số lượng lấy của mỗi thùng phải lớn hơn 0.";

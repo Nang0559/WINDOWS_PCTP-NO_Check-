@@ -13,8 +13,15 @@ SET @a=N'WHEN @Pack IS NULL THEN N''Mã hàng chưa khai quy cách đóng gói n
  + N'            WHEN @Target IS NULL THEN N''Mã hàng chưa khai quy cách đóng gói: bỏ chọn mặc định và nhập số lượng.'''
 IF CHARINDEX(@a,@d)=0 THROW 64652,N'Không khớp nhánh kiểm quy cách mới.',1;
 SET @d=REPLACE(@d,@a,N'WHEN @Target IS NULL THEN N''Mã hàng chưa khai quy cách đóng gói: bỏ chọn mặc định và nhập số lượng.''');
-SET @a=N'IF (SELECT COUNT(*) FROM #S WHERE TakeQty>0)<2 SET @Problem=N''Ghép cần ít nhất hai thùng.'';';
-IF CHARINDEX(@a,@d)=0 THROW 64653,N'Không khớp điều kiện số thùng mới.',1;
+SET @a=N'IF (SELECT COUNT(*) FROM #S WHERE TakeQty>0)<2 SET @Problem=N''Ghép cần ít nhất hai thùng.'';'+CHAR(13)+CHAR(10)
+ + N'            IF @Problem IS NULL AND EXISTS(SELECT 1 FROM #S s WHERE s.TakeQty>0'+CHAR(13)+CHAR(10)
+ + N'                AND EXISTS(SELECT 1 FROM #S x WHERE x.MaterialLotId=s.MaterialLotId AND x.HandlingUnitId<>s.HandlingUnitId)'+CHAR(13)+CHAR(10)
+ + N'                AND s.Eff>=@Pack) SET @Problem=N''Cùng LOT chỉ được ghép các thùng lẻ; mỗi phần thùng phải nhỏ hơn quy cách.'';';
+IF CHARINDEX(@a,@d)=0
+BEGIN
+ SET @a=REPLACE(@a,CHAR(13)+CHAR(10),CHAR(10));
+ IF CHARINDEX(@a,@d)=0 THROW 64653,N'Không khớp điều kiện số thùng mới.',1;
+END;
 SET @d=REPLACE(@d,@a,N'IF @Lots<2 SET @Problem=N''Phiếu ghép cần ít nhất 2 LOT khác nhau (một LOT thì dùng Tách LOT).'';');
 SET @a=N'/* FIFO toàn kho: còn tồn rảnh ở LOT cũ hơn thì không được lấy LOT mới. */';
 IF CHARINDEX(@a,@d)=0 THROW 64654,N'Không khớp comment FIFO mới.',1;
