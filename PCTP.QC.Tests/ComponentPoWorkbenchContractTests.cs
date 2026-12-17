@@ -95,7 +95,7 @@ public sealed class ComponentPoWorkbenchContractTests
         Assert.Contains("new FormComponentHuLabelReprint(new[]{_site},qr.Trim())", form, StringComparison.Ordinal);
         Assert.Contains("new FormTachTemLinhKien(service,_site,qr)", form, StringComparison.Ordinal);
         Assert.Contains("MES.usp_FVN_ComponentHU_Merge", form, StringComparison.Ordinal);
-        Assert.Contains("GHÉP CÁC THÙNG CÙNG MÃ HÀNG + LOT", form, StringComparison.Ordinal);
+        Assert.Contains("GHÉP THÙNG VỚI LOT KHÁC (FIFO)", form, StringComparison.Ordinal);
         Assert.Contains("IN BỘ TEM HU GỬI NHÀ CUNG CẤP (16 TEM/A4)", form, StringComparison.Ordinal);
         Assert.Contains("PlannedHuQr", form, StringComparison.Ordinal);
         Assert.Contains("ComponentPoLabelFlow.PrintSupplierSet", form, StringComparison.Ordinal);

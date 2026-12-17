@@ -145,6 +145,24 @@ namespace PCTP.Modules.MesPlanning
             return null;
         }
 
+        /// <summary>
+        /// Ghép bù thùng lẻ: lấy HẾT thùng đang chọn, lấy thêm <paramref name="take"/> từ thùng của LOT khác, tổng không vượt
+        /// quy cách đóng gói. Null = hợp lệ; ngược lại là lý do.
+        /// </summary>
+        public static string ValidateTopUp(string baseLot, decimal baseQty, string donorLot, decimal donorQty, decimal take, decimal packQty)
+        {
+            if (packQty <= 0M) return "Mã hàng chưa khai báo quy cách đóng gói nên không thể ghép.";
+            if (baseQty <= 0M || donorQty <= 0M) return "Thùng không còn số lượng để ghép.";
+            if (baseQty >= packQty) return "Thùng đang chọn đã đủ quy cách (" + FormatQty(packQty) + ") nên không được ghép.";
+            if (string.Equals(Normalize(baseLot), Normalize(donorLot), StringComparison.OrdinalIgnoreCase))
+                return "Không ghép hai thùng cùng LOT.";
+            if (take <= 0M) return "Số lượng lấy từ thùng thứ hai phải lớn hơn 0.";
+            if (take > donorQty) return "Số lượng lấy vượt số còn trong thùng thứ hai (" + FormatQty(donorQty) + ").";
+            if (baseQty + take > packQty)
+                return "Tổng " + FormatQty(baseQty + take) + " vượt quy cách đóng gói " + FormatQty(packQty) + ".";
+            return null;
+        }
+
         private static string Normalize(string partNo)
         {
             return (partNo ?? string.Empty).Trim();

@@ -276,6 +276,62 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             return draft;
         }
 
+        /// <summary>Ghép khác LOT cho linh kiện chỉ chạy khi MULTILOT_HU_MODE = ALLOW (ALLOW_FG chỉ dành cho thành phẩm).</summary>
+        public static bool IsComponentMultiLotEnabled()
+        {
+            DataTable t = QueryText(
+                "SELECT FlagValue FROM MES.FVN_HandlingUnitFeatureFlag WHERE FlagCode='MULTILOT_HU_MODE'", cmd => { });
+            return t.Rows.Count == 1 && string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Chứng từ MERGE ghép bù thùng lẻ (migration 361): lấy hết thùng gốc + <paramref name="take"/> từ thùng LOT khác thành
+        /// một thùng mới; phần còn lại của thùng thứ hai (nếu có) là thùng đầu ra thứ hai. Một chứng từ, ghi sổ một lần.
+        /// </summary>
+        public static HandlingUnitOperationDraft DraftMergeTopUp(string site, string baseQr, string donorQr, decimal take, string reason,
+            string idempotencyKey, string labelTemplateCode, string labelTemplateVersion)
+        {
+            RequireText(site, "Site"); RequireText(baseQr, "QR thùng đang chọn"); RequireText(donorQr, "QR thùng ghép thêm");
+            RequireText(reason, "Lý do"); RequireText(idempotencyKey, "Khóa chống gửi lặp");
+            RequireText(labelTemplateCode, "Mã mẫu tem"); RequireText(labelTemplateVersion, "Phiên bản mẫu tem");
+            if (!IsComponentMultiLotEnabled())
+                throw new InvalidOperationException("Chưa bật HU nhiều LOT cho linh kiện (MULTILOT_HU_MODE phải là ALLOW).");
+
+            Source main = ResolveSource(site, baseQr), donor = ResolveSource(site, donorQr);
+            if (main.HandlingUnitId == donor.HandlingUnitId) throw new InvalidOperationException("Hai thùng ghép phải khác nhau.");
+            if (main.IsMultiLot || donor.IsMultiLot) throw new InvalidOperationException("Không ghép tiếp thùng đã chứa nhiều LOT.");
+            if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Hai thùng phải cùng mã hàng.");
+            if (main.Lines[0].MaterialLotId == donor.Lines[0].MaterialLotId)
+                throw new InvalidOperationException("Không ghép hai thùng cùng LOT.");
+            if (take <= 0m || take > donor.Quantity) throw new InvalidOperationException("Số lượng lấy từ thùng thứ hai không hợp lệ.");
+
+            var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
+            draft.OperationId = CreateOperation(site, "MERGE", reason, idempotencyKey);
+            try
+            {
+                int line = 1;
+                AddSourceLines(draft.OperationId, main, ref line);
+                AddSourceLines(draft.OperationId, donor, ref line);
+                var merged = new Dictionary<long, decimal>
+                {
+                    { main.Lines[0].MaterialLotId, main.Quantity },
+                    { donor.Lines[0].MaterialLotId, take }
+                };
+                draft.Outputs.Add(CreateMultiLotOutput(draft.OperationId, ref line, merged, labelTemplateCode, labelTemplateVersion));
+                if (donor.Quantity > take)
+                    draft.Outputs.Add(CreateOutput(draft.OperationId, line++, donor.Lines[0].MaterialLotId, donor.Quantity - take,
+                        labelTemplateCode, labelTemplateVersion));
+                AttachPendingPrintIds(draft);
+            }
+            catch (Exception ex)
+            {
+                TryCancel(draft.OperationId, "Tự hủy khi lập chứng từ ghép bù: " + ex.Message);
+                throw;
+            }
+            return draft;
+        }
+
         /// <summary>Ghi sổ chứng từ (HU nguồn -> RETIRED, HU đầu ra -> IN_STOCK). SQL từ chối nếu tem mới chưa PRINTED.</summary>
         public static DataTable Post(long operationId)
         {
