@@ -80,7 +80,8 @@ Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_Component
 - Còn lại cố ý chưa đổi: `ComponentHU_Split/Merge/SplitMulti` (tách/ghép cũ, vẫn phát `FVN1|` và tính STT riêng theo tiền tố — không bật COMPONENT khi các đường này còn được dùng; chúng bị chặn khi `LEGACY_HU_TRANSFORM_MODE=BLOCK`), `ComponentTem_Split` / `FgHU_SplitMulti` (phát `FVN-HU:<GUID>`, đọc được bằng alias), `usp_FVN_HandlingUnit_Create` (HU rỗng chưa có mã lô).
 
 
-## Chốt tiền tố bán thành phẩm và cách bật phát hành tem mới (354 Ops)
+## Chốt tiền tố bán thành phẩm và cách bật phát hành tem mới (Ops)
 - Tiền tố bán thành phẩm đã chốt: **`FVNWIP|`** (không phải `FVNWWIP`).
-- Bật bằng `SQL/FVN_PCTP/05_MES/Ops/354_ENABLE_NEW_TEM_PREFIX.sql` (mặc định chỉ kiểm tra, `@Apply=1` mới bật). Thứ tự COMPONENT -> WIP -> FG; COMPONENT cần `LEGACY_HU_TRANSFORM_MODE=BLOCK` vì tách/ghép linh kiện cũ còn phát `FVN1|` với số tem riêng.
+- Bật bằng `SQL/FVN_PCTP/05_MES/Ops/OPS_ENABLE_NEW_TEM_PREFIX.sql` (script Ops, không phải migration) (mặc định chỉ kiểm tra, `@Apply=1` mới bật). Thứ tự COMPONENT -> WIP -> FG; COMPONENT cần `LEGACY_HU_TRANSFORM_MODE=BLOCK` vì tách/ghép linh kiện cũ còn phát `FVN1|` với số tem riêng.
 - Chưa làm (cần DB + build): WP4 (`FormGhepLotThuCong` sang chứng từ MERGE), thay tem ghép linh kiện `FVNG|`, `FgCartonService.SplitCarton`. Ba việc này phụ thuộc WP2b (`MULTILOT_HU_MODE=ALLOW`).
+- Migration 354 (`354_MES_TemNextNoSargable.sql`): `usp_FVN_Tem_NextTemNo` dùng được index `UQ_FVN_HandlingUnit_Qr` (lọc thô bằng LIKE, giữ nguyên phép so sánh chính xác). Kiểm tra tương đương bằng `Diagnostics/354_NEXTTEMNO_PARITY_READONLY.sql`; rollback `Rollback/354_ROLLBACK.sql`.

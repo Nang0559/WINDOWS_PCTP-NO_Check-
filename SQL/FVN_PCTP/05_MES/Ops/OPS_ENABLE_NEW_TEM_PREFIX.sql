@@ -1,4 +1,4 @@
-/* 354 (Ops, KHÔNG phải migration tự chạy) - Bật phát hành tem mới theo từng loại: COMPONENT (FVN|), WIP (FVNWIP|), FG (FVNFG|).
+/* OPS_ENABLE_NEW_TEM_PREFIX (Ops, KHÔNG phải migration tự chạy, không ghi vào FVN_SchemaMigration) - Bật phát hành tem mới theo từng loại: COMPONENT (FVN|), WIP (FVNWIP|), FG (FVNFG|).
    Tiền tố bán thành phẩm đã chốt: FVNWIP (không phải FVNWWIP).
 
    Cách dùng: chạy trên bản sao DB trước, rồi DB thật. Mặc định @Apply=0 chỉ in kết quả kiểm tra điều kiện, không đổi gì.
@@ -88,6 +88,6 @@ BEGIN
 END
 
 EXEC dbo.usp_FVN_QrPrefix_SetEmit @Kind=@Kind,@Emit=1,@ActorCode=@Actor,@ReaderDeployed=1,
-     @Note=N'354 Ops: bật phát hành tem mới (FVNWIP đã chốt)';
+     @Note=N'OPS_ENABLE_NEW_TEM_PREFIX: bật phát hành tem mới (FVNWIP đã chốt)';
 PRINT N'Đã bật. Máy trạm nạp lại công tắc khi khởi động lại ứng dụng.';
 GO
