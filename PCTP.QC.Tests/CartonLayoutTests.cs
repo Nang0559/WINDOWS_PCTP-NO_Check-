@@ -42,6 +42,28 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Same_qr_can_supply_multiple_lots_and_split_preserves_each_lot()
+        {
+            var pieces = new[]
+            {
+                new CartonPiece { Qr = "hu-multi", LotId = 101, LotNo = "A", Take = 30, OnHand = 30 },
+                new CartonPiece { Qr = "hu-multi", LotId = 202, LotNo = "B", Take = 30, OnHand = 30 }
+            };
+            var boxes = CartonLayout.Build(pieces, 50);
+            Assert.Equal(2, boxes.Count);
+
+            IList<IDictionary<long, decimal>> captured = null;
+            var output = CartonLayout.ExecuteByLot(boxes,
+                (qr, parts) => { captured = parts; return parts.Select((p, i) => qr + "-new-" + i).ToList(); },
+                (qrs, box, content) => "merged-" + box);
+            Assert.Equal(new[] { "hu-multi-new-0", "hu-multi-new-1" }, output);
+            Assert.Equal(2, captured.Count);
+            Assert.Equal(30m, captured[0][101]);
+            Assert.Equal(20m, captured[0][202]);
+            Assert.Equal(10m, captured[1][202]);
+        }
+
+        [Fact]
         public void Rejects_non_fifo_lot_reappearance_and_duplicate_source_qr()
         {
             Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[]
@@ -50,7 +72,8 @@ namespace PCTP.QC.Tests
             }, 50));
             Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[]
             {
-                P("a", "A", 10), P("a", "A", 10)
+                new CartonPiece { Qr = "a", LotId = 1, LotNo = "A", Take = 10, OnHand = 20 },
+                new CartonPiece { Qr = "a", LotId = 1, LotNo = "A", Take = 10, OnHand = 20 }
             }, 50));
         }
 

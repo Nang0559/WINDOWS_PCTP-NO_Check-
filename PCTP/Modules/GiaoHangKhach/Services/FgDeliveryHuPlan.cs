@@ -141,7 +141,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         public static IList<CartonPiece> Pieces(FgDeliveryLinePlan plan)
         {
             return plan.Picks.Where(p => p.Action != "SHORT")
-                .Select(p => new CartonPiece { Qr = p.Qr, LotNo = p.LotNo, Take = p.Take, OnHand = p.Eff }).ToList();
+                .Select(p => new CartonPiece { Qr = p.Qr, LotNo = p.LotNo, LotId = p.LotId, Take = p.Take, OnHand = p.Eff }).ToList();
         }
 
         /// <summary>

@@ -9,6 +9,8 @@ namespace PCTP.Modules.MesPlanning
     {
         public string Qr = string.Empty;
         public string LotNo = string.Empty;
+        /// <summary>Khóa LOT thực trong MES; cần để tách HU nhiều LOT mà không gộp nhầm theo chuỗi hiển thị.</summary>
+        public long LotId;
         public decimal Take;
         /// <summary>Số đang có trong thùng; lớn hơn Take thì phần dư ở lại kho.</summary>
         public decimal OnHand;
@@ -28,8 +30,19 @@ namespace PCTP.Modules.MesPlanning
             if (pieces.Any(p => p == null || string.IsNullOrWhiteSpace(p.Qr) || string.IsNullOrWhiteSpace(p.LotNo)
                 || p.Take <= 0m || p.OnHand <= 0m || p.Take > p.OnHand))
                 throw new InvalidOperationException("Dữ liệu thùng nguồn không hợp lệ: QR/LOT trống hoặc số lượng lấy không hợp lệ.");
-            if (pieces.Select(p => p.Qr.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != pieces.Count)
-                throw new InvalidOperationException("Một QR thùng xuất hiện nhiều lần trong cùng kế hoạch.");
+            // Một HU nhiều LOT xuất hiện thành nhiều dòng (mỗi dòng là một MaterialLotId).
+            // Chỉ chấp nhận lặp QR khi mỗi cặp QR+LOT là duy nhất và số lấy của từng LOT không vượt nội dung LOT đó.
+            foreach (var source in pieces.GroupBy(p => p.Qr.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var lot in source.GroupBy(p => p.LotId > 0 ? "ID:" + p.LotId : "NOID:" + p.LotNo.Trim(), StringComparer.OrdinalIgnoreCase))
+                {
+                    if (lot.Count() > 1)
+                        throw new InvalidOperationException("QR " + source.Key + " có dòng LOT bị lặp trong kế hoạch.");
+                    decimal onHand = lot.First().OnHand;
+                    if (lot.Any(p => p.OnHand != onHand) || lot.Sum(p => p.Take) > onHand)
+                        throw new InvalidOperationException("Số lượng lấy theo LOT vượt nội dung thực tế của QR " + source.Key + ".");
+                }
+            }
             var seenLots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string previousLot = null;
             foreach (CartonPiece piece in pieces)
@@ -50,7 +63,7 @@ namespace PCTP.Modules.MesPlanning
 
             Action<CartonPiece, decimal> put = (source, qty) =>
             {
-                open.Add(new CartonPiece { Qr = source.Qr, LotNo = source.LotNo, Take = qty, OnHand = source.OnHand });
+                open.Add(new CartonPiece { Qr = source.Qr, LotNo = source.LotNo, LotId = source.LotId, Take = qty, OnHand = source.OnHand });
                 room -= qty;
                 if (room > 0m) return;
                 boxes.Add(open);
@@ -131,6 +144,76 @@ namespace PCTP.Modules.MesPlanning
             {
                 List<string> sources = boxes[n].Select(p => pieceQr[p]).ToList();
                 result.Add(sources.Count == 1 ? sources[0] : merge(sources, n + 1, boxes[n]));
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Thực thi layout bảo toàn nội dung từng LOT trong HU nguồn.
+        /// Với một QR nguồn, split nhận một dictionary MaterialLotId->Qty cho mỗi HU đầu ra và phần dư;
+        /// nhờ vậy một HU nhiều LOT được chia đúng từng LOT thay vì tách theo tổng số lượng.
+        /// </summary>
+        public static List<string> ExecuteByLot(IList<List<CartonPiece>> boxes,
+            Func<string, IList<IDictionary<long, decimal>>, IList<string>> split,
+            Func<IList<string>, int, IList<CartonPiece>, string> merge)
+        {
+            if (boxes == null) throw new ArgumentNullException("boxes");
+            if (split == null) throw new ArgumentNullException("split");
+            if (merge == null) throw new ArgumentNullException("merge");
+            var pieceQr = new Dictionary<CartonPiece, string>();
+            var sourceGroups = boxes.SelectMany(b => b).GroupBy(p => p.Qr, StringComparer.Ordinal).ToList();
+            foreach (var source in sourceGroups)
+            {
+                var byBox = new SortedDictionary<int, Dictionary<long, decimal>>();
+                var totals = new Dictionary<long, decimal>();
+                var onHands = new Dictionary<long, decimal>();
+                for (int boxIndex = 0; boxIndex < boxes.Count; boxIndex++)
+                {
+                    foreach (CartonPiece p in boxes[boxIndex].Where(x => string.Equals(x.Qr, source.Key, StringComparison.Ordinal)))
+                    {
+                        if (p.LotId <= 0)
+                            throw new InvalidOperationException("Không thể tách HU theo LOT khi thiếu MaterialLotId (QR " + source.Key + ").");
+                        Dictionary<long, decimal> allocation;
+                        if (!byBox.TryGetValue(boxIndex, out allocation))
+                            byBox.Add(boxIndex, allocation = new Dictionary<long, decimal>());
+                        allocation[p.LotId] = (allocation.ContainsKey(p.LotId) ? allocation[p.LotId] : 0m) + p.Take;
+                        totals[p.LotId] = (totals.ContainsKey(p.LotId) ? totals[p.LotId] : 0m) + p.Take;
+                        decimal previous;
+                        if (onHands.TryGetValue(p.LotId, out previous) && previous != p.OnHand)
+                            throw new InvalidOperationException("Số lượng nội dung LOT không nhất quán trong QR " + source.Key + ".");
+                        onHands[p.LotId] = p.OnHand;
+                    }
+                }
+                var parts = byBox.Values.Select(x => (IDictionary<long, decimal>)x).ToList();
+                var remainder = new Dictionary<long, decimal>();
+                foreach (var lot in onHands)
+                {
+                    decimal rest = lot.Value - (totals.ContainsKey(lot.Key) ? totals[lot.Key] : 0m);
+                    if (rest < 0m) throw new InvalidOperationException("Số lấy vượt nội dung LOT của thùng " + source.Key + ".");
+                    if (rest > 0m) remainder.Add(lot.Key, rest);
+                }
+                if (remainder.Count > 0) parts.Add(remainder);
+
+                bool unchanged = byBox.Count == 1 && remainder.Count == 0
+                    && totals.Count == onHands.Count && totals.All(x => onHands.ContainsKey(x.Key) && onHands[x.Key] == x.Value);
+                IList<string> outputQrs = unchanged ? new[] { source.Key } : split(source.Key, parts);
+                if (outputQrs == null || outputQrs.Count != parts.Count)
+                    throw new InvalidOperationException("Tách HU theo LOT không trả đủ QR đầu ra cho " + source.Key + ".");
+                int partIndex = 0;
+                foreach (var allocation in byBox)
+                {
+                    string qr = outputQrs[partIndex++];
+                    foreach (CartonPiece p in boxes[allocation.Key].Where(x => string.Equals(x.Qr, source.Key, StringComparison.Ordinal)))
+                        pieceQr[p] = qr;
+                }
+            }
+
+            var result = new List<string>();
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                List<CartonPiece> box = boxes[i];
+                List<string> qrs = box.Select(p => pieceQr[p]).Distinct(StringComparer.Ordinal).ToList();
+                result.Add(qrs.Count == 1 ? qrs[0] : merge(qrs, i + 1, box));
             }
             return result;
         }

@@ -36,10 +36,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             LotAllocationService.DemandLayoutSchema();
             List<List<CartonPiece>> boxes = CartonLayout.Build(FgDeliveryHuPlanner.Pieces(plan), plan.PackQty.Value);
 
-            var results = CartonLayout.Execute(boxes,
+            var results = CartonLayout.ExecuteByLot(boxes,
                 (qr, parts) =>
                 {
-                    HandlingUnitOperationDraft split = HandlingUnitOperationService.DraftSplit(site, qr, parts,
+                    HandlingUnitOperationDraft split = HandlingUnitOperationService.DraftSplitByLot(site, qr, parts,
                         "Giao hàng: tách thùng theo quy cách", Guid.NewGuid().ToString("N"), template, version);
                     if (split.Outputs.Count != parts.Count)
                     {
