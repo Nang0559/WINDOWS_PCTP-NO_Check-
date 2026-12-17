@@ -189,7 +189,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
             // QR HU là định danh MES, không phải payload tem FCC động. Với HU nhiều LOT,
             // chỉ cho Pairing=PO_PART; SQL xác minh PartNo, tổng Qty và phân bổ từng LOT.
-            bool isHandlingUnitQr = fccPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase);
+            bool isHandlingUnitQr = PCTP.Shared.QrKindRegistry.Is(fccPayload, PCTP.Shared.QrKind.FinishedGood);
             DeliveryLabelPairResult pair = null;
             ParsedLabel customer;
             decimal scanQty;
@@ -298,7 +298,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             fccPayload = fccPayload.Trim();
             customerPayload = customerPayload.Trim();
 
-            if (fccPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+            if (PCTP.Shared.QrKindRegistry.Is(fccPayload, PCTP.Shared.QrKind.FinishedGood))
             {
                 if (!quantity.HasValue || quantity.Value <= 0m)
                     throw new InvalidOperationException("QR FVN-HU cần nhập Scan Qty chính xác trước khi tự chọn dòng đơn.");
@@ -348,7 +348,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             string customerPart = null;
             ParsedLabel customerLabel;
             string parseError;
-            if (spec != null && spec.HasFormats && !customerPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)
+            if (spec != null && spec.HasFormats && !PCTP.Shared.QrKindRegistry.Is(customerPayload, PCTP.Shared.QrKind.FinishedGood)
                 && spec.TryParse(customerPayload, out customerLabel, out parseError))
                 customerPart = customerLabel.Get(LabelKey.PartNo);
 
@@ -449,7 +449,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (spec == null || !spec.HasFormats) return null;
 
             // Registered handling-unit QR remains an MES-native identity and is validated by SQL.
-            if (qrPayload.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase)) return null;
+            if (PCTP.Shared.QrKindRegistry.Is(qrPayload, PCTP.Shared.QrKind.FinishedGood)) return null;
 
             ParsedLabel label;
             string parseError;

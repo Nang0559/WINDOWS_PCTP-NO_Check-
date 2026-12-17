@@ -76,6 +76,9 @@ namespace PCTP
                 () => PCTP.Shared.Common.ActiveSiteStore.ScopedSite ?? PCTP.Shared.Common.ActiveSiteStore.Current);
             PCTP.Common.LotNoLayoutAmbient.ConfigureExternalLookup(new PCTP.Common.SqlExternalLotLookup());
 
+            // Công tắc tiền tố QR theo loại tem (FVN_QrPrefix.IsEmitted); lỗi => giữ tiền tố cũ.
+            System.Threading.Tasks.Task.Run(() => PCTP.Modules.MesPlanning.HandlingUnitOperationService.RefreshQrEmitState());
+
             Application.Run(new Main_APP());
             PCTP.Shared.Common.ActiveSiteStore.Resolver = null;
             PCTP.Shared.Common.ActiveSiteStore.ChangeGuard = null;

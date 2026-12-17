@@ -71,6 +71,27 @@ namespace PCTP.Modules.MesPlanning
                 || string.Equals(Text(t.Rows[0], "FlagValue"), "ALLOW_FG", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Nạp công tắc tiền tố QR (dbo.FVN_QrPrefix.IsEmitted, migration 348/350) vào <see cref="PCTP.Shared.QrKindRegistry"/>.
+        /// Không ném lỗi: DB chưa có migration 348/350 thì giữ hành vi cũ (in tiền tố cũ).
+        /// </summary>
+        public static void RefreshQrEmitState()
+        {
+            try
+            {
+                DataTable t = QueryText("SELECT Prefix, IsEmitted FROM dbo.FVN_QrPrefix WHERE IsLegacy=0", cmd => { });
+                var map = new List<KeyValuePair<string, bool>>();
+                foreach (DataRow r in t.Rows)
+                    map.Add(new KeyValuePair<string, bool>(Text(r, "Prefix"), Convert.ToBoolean(r["IsEmitted"])));
+                PCTP.Shared.QrKindRegistry.ApplyEmitState(map);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("RefreshQrEmitState: " + ex.Message);
+                PCTP.Shared.QrKindRegistry.ApplyEmitState(null);
+            }
+        }
+
         /// <summary>Giai đoạn 1 đã ACTIVE (MES.FVN_HandlingUnitPhase1Control): đường tách/ghép FG cũ bị DB chặn, chỉ còn chứng từ HU chung.</summary>
         public static bool IsPhase1Active()
         {

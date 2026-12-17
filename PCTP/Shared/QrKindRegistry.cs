@@ -69,10 +69,38 @@ namespace PCTP.Shared
         /// </summary>
         public static bool EmitCanonicalPrefixes { get; set; }
 
+        private static readonly System.Collections.Generic.Dictionary<QrKind, bool> EmitByKind =
+            new System.Collections.Generic.Dictionary<QrKind, bool>();
+
+        /// <summary>
+        /// Nạp công tắc phát hành theo từng loại từ dbo.FVN_QrPrefix (hàng KHÔNG phải alias cũ có IsEmitted=1 => loại đó in tiền tố chuẩn).
+        /// Gọi lúc khởi động; loại không có trong bảng giữ nguyên hành vi cũ (in tiền tố cũ).
+        /// </summary>
+        public static void ApplyEmitState(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, bool>> canonicalPrefixEmitted)
+        {
+            lock (EmitByKind)
+            {
+                EmitByKind.Clear();
+                if (canonicalPrefixEmitted == null) return;
+                foreach (var kv in canonicalPrefixEmitted)
+                    foreach (var e in Entries)
+                        if (!e.IsLegacy && string.Equals(e.Prefix, kv.Key, StringComparison.OrdinalIgnoreCase)) EmitByKind[e.Kind] = kv.Value;
+            }
+        }
+
+        private static bool EmitsCanonical(QrKind kind)
+        {
+            lock (EmitByKind)
+            {
+                bool v;
+                return EmitByKind.TryGetValue(kind, out v) ? v : EmitCanonicalPrefixes;
+            }
+        }
+
         /// <summary>Tiền tố dùng để IN tem mới của một loại, theo công tắc <see cref="EmitCanonicalPrefixes"/>.</summary>
         public static string EmitPrefix(QrKind kind)
         {
-            if (EmitCanonicalPrefixes) return CanonicalPrefix(kind);
+            if (EmitsCanonical(kind)) return CanonicalPrefix(kind);
             foreach (var e in Entries) if (e.Kind == kind && e.IsLegacy && e.Prefix.EndsWith("|", StringComparison.Ordinal)) return e.Prefix;
             return CanonicalPrefix(kind);
         }

@@ -1066,7 +1066,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             string message = ex == null ? string.Empty : ex.Message ?? string.Empty;
             bool notFound = message.IndexOf("không tồn tại", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (notFound && raw.StartsWith("FVN1|", StringComparison.OrdinalIgnoreCase))
+            if (notFound && PCTP.Shared.QrKindRegistry.Is(raw, PCTP.Shared.QrKind.Component))
                 return "Tem này nhận hàng trước migration 224 nên chưa có thùng (chưa có QR thùng). Nhờ quản trị chạy script back-fill " +
                     "ComponentTemHandlingUnitBackfill.sql (xem danh sách trước khi áp dụng) rồi quét lại.";
             return message;
