@@ -84,7 +84,8 @@ GO
 /* ---------- 2. Vá thủ tục đang chạy (thay thế đúng một lần, dòng đơn) ---------- */
 IF OBJECT_ID(N'dbo.usp_FVN_350_PatchProc',N'P') IS NULL EXEC(N'CREATE PROCEDURE dbo.usp_FVN_350_PatchProc AS RETURN 0;');
 GO
-ALTER PROCEDURE dbo.usp_FVN_350_PatchProc @Proc sysname, @Old nvarchar(max), @New nvarchar(max), @Marker nvarchar(60)
+ALTER PROCEDURE dbo.usp_FVN_350_PatchProc @Proc sysname, @Old nvarchar(max), @New nvarchar(max), @Marker nvarchar(60),
+    @Old2 nvarchar(max)=NULL, @New2 nvarchar(max)=NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -95,6 +96,12 @@ BEGIN
     SET @occ=(LEN(@def)-LEN(REPLACE(@def,@Old,N'')))/NULLIF(LEN(@Old),0);
     IF ISNULL(@occ,0)<>1 THROW 65021,N'Định nghĩa thủ tục không chứa đúng một lần đoạn cần thay; dừng thay vì đoán.',1;
     SET @def=REPLACE(@def,@Old,@New);
+    IF @Old2 IS NOT NULL   -- cặp thay thế thứ hai áp dụng trong CÙNG một lần ALTER (cột + VALUES phải đổi cùng lúc, nếu không INSERT sai số cột)
+    BEGIN
+        SET @occ=(LEN(@def)-LEN(REPLACE(@def,@Old2,N'')))/NULLIF(LEN(@Old2),0);
+        IF ISNULL(@occ,0)<>1 THROW 65023,N'Định nghĩa thủ tục không chứa đúng một lần đoạn thay thứ hai; dừng thay vì đoán.',1;
+        SET @def=REPLACE(@def,@Old2,@New2);
+    END;
     SET @pos=CHARINDEX(N'ALTER',UPPER(LEFT(@def,400)));
     IF @pos=0
     BEGIN
@@ -108,19 +115,19 @@ GO
 DECLARE @new nvarchar(max), @old nvarchar(max);
 /* 2a. CreateOutput: QR + mã lô ghép */
 SET @old=N'SET @QrPayload=N''FVN-HU:''+CONVERT(nvarchar(36),@Uid);';
-SET @new=N'DECLARE @M350Merged nvarchar(120),@M350Tem int; /* 350 */ '
- +N'EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@Site,@OperationId=@OperationId,@LotType=@LotType,@LotCode=COALESCE(@BusinessCode,@LotNo),'
+SET @new=N'DECLARE @M350Merged nvarchar(120),@M350Tem int,@M350Lot nvarchar(120)=COALESCE(@BusinessCode,@LotNo); /* 350 */ '
+ +N'EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@Site,@OperationId=@OperationId,@LotType=@LotType,@LotCode=@M350Lot,'
  +N'@MergedLotCode=@M350Merged OUTPUT,@QrPayload=@QrPayload OUTPUT,@TemNo=@M350Tem OUTPUT; '
  +N'IF @QrPayload IS NULL SET @QrPayload=N''FVN-HU:''+CONVERT(nvarchar(36),@Uid);';
 EXEC dbo.usp_FVN_350_PatchProc N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',@old,@new,N'/* 350 */';
 GO
 DECLARE @new nvarchar(max), @old nvarchar(max);
+DECLARE @old2 nvarchar(max), @new2 nvarchar(max);
 SET @old=N'CreatedBy,SealedBy,SealedAtUtc)';
 SET @new=N'CreatedBy,SealedBy,SealedAtUtc,MergedLotCode)';
-EXEC dbo.usp_FVN_350_PatchProc N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',@old,@new,N'SealedAtUtc,MergedLotCode)';
-SET @old=N'VALUES(@Uid,@Site,@ContainerCode,@QrPayload,''BOX'',''SEALED'',@ActorCode,@ActorCode,SYSUTCDATETIME());';
-SET @new=N'VALUES(@Uid,@Site,@ContainerCode,@QrPayload,''BOX'',''SEALED'',@ActorCode,@ActorCode,SYSUTCDATETIME(),@M350Merged);';
-EXEC dbo.usp_FVN_350_PatchProc N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',@old,@new,N'SYSUTCDATETIME(),@M350Merged);';
+SET @old2=N'VALUES(@Uid,@Site,@ContainerCode,@QrPayload,''BOX'',''SEALED'',@ActorCode,@ActorCode,SYSUTCDATETIME());';
+SET @new2=N'VALUES(@Uid,@Site,@ContainerCode,@QrPayload,''BOX'',''SEALED'',@ActorCode,@ActorCode,SYSUTCDATETIME(),@M350Merged);';
+EXEC dbo.usp_FVN_350_PatchProc N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',@old,@new,N'SealedAtUtc,MergedLotCode)',@old2,@new2;
 GO
 /* 2b. Nhận một phần linh kiện: HU phần nhận mang QR FVN|LOT|STT khi bật tiền tố mới */
 DECLARE @new nvarchar(max), @old nvarchar(max);
@@ -155,6 +162,10 @@ BEGIN
     SELECT Prefix,Kind,IsLegacy,IsEmitted FROM dbo.FVN_QrPrefix ORDER BY Kind,IsLegacy;
 END;
 GO
+IF CHARINDEX(N'/* 350 */',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P')),N''))=0
+   OR CHARINDEX(N'SealedAtUtc,MergedLotCode)',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_CreateOutput',N'P')),N''))=0
+   OR CHARINDEX(N'/* 350 */',ISNULL(OBJECT_DEFINITION(OBJECT_ID(N'MES.usp_FVN_ComponentLot_SyncTemHandlingUnit',N'P')),N''))=0
+    THROW 65040,N'350 chưa vá đủ CreateOutput/SyncTemHandlingUnit (xem lỗi phía trên); KHÔNG ghi sổ migration.',1;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='350')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('350',N'HU QR allocator + merged lot on MERGE + emit switch');
 GO
