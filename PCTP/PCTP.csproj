@@ -556,6 +556,7 @@
     <Compile Include="Modules\KhoLinhKien\ComponentPoUploadAction.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoTemplateDefinition.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoStatus.cs" />
+    <Compile Include="Modules\KhoLinhKien\ComponentPoTemRows.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoStatusCodes.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoWorkflowActions.cs" />
     <Compile Include="Modules\KhoLinhKien\ComponentPoBravoMapper.cs" />
