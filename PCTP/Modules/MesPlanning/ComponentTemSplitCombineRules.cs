@@ -114,7 +114,7 @@ namespace PCTP.Modules.MesPlanning
             if (qrs.Select(x => (x ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != n)
                 return "Một thùng chỉ được đọc một lần trong tem ghép.";
             if (lotNos.Select(x => (x ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != n)
-                return "Mỗi LOT chỉ ghép một lần. Thùng cùng LOT hãy dùng GHÉP THÙNG CÙNG LOT.";
+                return "Mỗi LOT chỉ ghép một lần. Không ghép hai thùng cùng LOT.";
             if (qtys.Any(x => x <= 0M)) return "Số lượng lấy của mỗi LOT phải lớn hơn 0.";
             string chain = ComponentLotAllocationPlanner.BuildLotChain(lotNos.Select((lot, i) => new KeyValuePair<string, decimal>(lot, qtys[i])));
             if (chain.Length > MaxLotChainLength) return "Chuỗi LOT ghép dài " + chain.Length + " ký tự, vượt " + MaxLotChainLength + ". Giảm số LOT.";

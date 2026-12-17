@@ -340,7 +340,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (lines.Any(l => string.Equals(Txt(l, "QR"), qr, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Thùng này đã có trong tem đang ghép.");
                 if (lines.Any(l => string.Equals(Txt(l, "LOT"), lotNo, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("LOT " + lotNo + " đã có trong tem đang ghép. Thùng cùng LOT hãy dùng GHÉP THÙNG CÙNG LOT.");
+                    throw new InvalidOperationException("LOT " + lotNo + " đã có trong tem đang ghép. Không ghép hai thùng cùng LOT.");
                 if (lines.Count >= ComponentTemSplitCombineRules.MaxCombineLots)
                     throw new InvalidOperationException("Một tem ghép tối đa " + ComponentTemSplitCombineRules.MaxCombineLots + " LOT. Bấm KẾT THÚC TEM (F2).");
             }

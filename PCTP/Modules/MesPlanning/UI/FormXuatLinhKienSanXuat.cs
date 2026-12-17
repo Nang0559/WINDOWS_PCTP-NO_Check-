@@ -230,7 +230,7 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_removeButton, "BỎ DÒNG CHỌN", 140, (s, e) => RemoveSelectedLot());
             FvnConsoleScreen.StyleButton(_clearButton, "XÓA HÀNG CHỜ", 140, (s, e) => ClearQueue());
             FvnConsoleScreen.StyleButton(_printButton, "IN PHIẾU BÀN GIAO", 170, (s, e) => PrintHandoverSlip());
-            FvnConsoleScreen.StyleButton(_mergeButton, "GHÉP THÙNG CÙNG LOT", 180, MergeCartons, canIssue);
+            FvnConsoleScreen.StyleButton(_mergeButton, "GHÉP BÙ THÙNG (FIFO)", 180, MergeCartons, canIssue);
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
             FvnConsoleScreen.StyleButton(_planButton, "GHÉP LOT TỰ ĐỘNG", 170, AutoPlanClick, canIssue);
             FvnConsoleScreen.StyleButton(_lotLabelButton, "IN TEM GHÉP LOT", 150, (s, e) => PrintLotChainLabels());
@@ -1433,55 +1433,67 @@ namespace PCTP.Modules.MesPlanning.UI
                 return;
             }
 
-            string input = Convert.ToString(XtraInputBox.Show("Ghép thùng linh kiện",
-                "Nhập ít nhất 2 QR thùng, phân tách bằng dấu chấm phẩy (;). Chỉ ghép cùng PartNo + MaterialLotId:",
-                string.Empty));
-            if (string.IsNullOrWhiteSpace(input)) return;
-            List<string> qrs = input.Split(';').Select(x => (x ?? string.Empty).Trim())
-                .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (qrs.Count < 2)
+            string baseQr = Convert.ToString(XtraInputBox.Show("Ghép bù thùng lẻ", "Quét QR thùng lẻ cần ghép:", string.Empty)).Trim();
+            if (baseQr.Length == 0) return;
+            if (QueuedSeqOfHandlingUnit(baseQr) > 0)
             {
-                SetStatus("Ghép thùng cần ít nhất 2 QR khác nhau.", true);
+                SetStatus("Thùng đang nằm trong hàng chờ xuất. Hãy xử lý dòng chờ trước.", true);
                 return;
             }
-            string queuedQr = qrs.FirstOrDefault(q => QueuedSeqOfHandlingUnit(q) > 0);
-            if (!string.IsNullOrWhiteSpace(queuedQr))
-            {
-                SetStatus("Không thể ghép thùng " + queuedQr + " vì QR đang nằm trong hàng chờ xuất. Hãy xóa / xử lý dòng chờ trước.", true);
-                return;
-            }
-            string reason = Convert.ToString(XtraInputBox.Show("Lý do ghép thùng",
-                "Lý do sẽ được lưu vào lịch sử thao tác tách/ghép:", "Ghép tem cùng LOT để chuẩn hóa cấp phát"));
-            if (string.IsNullOrWhiteSpace(reason)) return;
-
-            if (XtraMessageBox.Show(this,
-                "Ghép " + qrs.Count + " thùng cùng LOT thành một thùng mới? Tem mới được in trước; thùng nguồn bị khóa (RETIRED) sau khi in xong; tồn kho và MaterialLot không thay đổi.",
-                "Xác nhận ghép thùng", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try
             {
+                LoadTopUpItem(baseQr, out string partNo, out decimal packQty);
+                var candidates = _service.GetHandlingUnitIssueCandidates(_info.SiteCode, partNo);
+                // Thùng đã nằm trong hàng chờ xuất thì không cho chọn làm thùng thứ hai.
+                var queued = candidates.Rows.Cast<DataRow>().Select(r => Convert.ToString(r["QrPayload"]))
+                    .Where(q => QueuedSeqOfHandlingUnit(q) > 0).ToList();
+                string donorQr; decimal take;
+                using (var form = new PCTP.Modules.KhoLinhKien.UI.FormGhepHaiLotHu(candidates, baseQr, packQty, queued))
+                {
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                    donorQr = form.DonorQr; take = form.TakeQty;
+                }
                 SetPosting(true);
                 string tplCode = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
-                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMerge(
-                    _info.SiteCode, qrs, reason.Trim(), BuildMergeIdempotencyKey(_info.SiteCode, qrs), tplCode,
-                    PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));
+                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMergeTopUp(
+                    _info.SiteCode, baseQr, donorQr, take, "Ghép bù thùng lẻ khác LOT (xuất linh kiện)",
+                    "XUAT-TOPUP-" + Guid.NewGuid().ToString("N"), tplCode, PCTP.Shared.Labels.LabelLayoutStore.GetVersion(tplCode));
                 if (!ComponentTemLabelPrinter.PrintAndPostDraft(this, _service, _info.SiteCode, draft, "Tem ghép thùng linh kiện",
-                        "Tem thùng ghép chưa in xong; hủy chứng từ, các thùng nguồn giữ nguyên."))
-                    throw new InvalidOperationException("Chưa in xong tem thùng ghép: đã hủy chứng từ, các thùng nguồn giữ nguyên.");
-                string qr = draft.Outputs[0].QrPayload;
-                string code = qr;
-                SetStatus("Đã ghép thành thùng mới | QR " + qr + ". Các thùng nguồn đã khóa (RETIRED); tem thùng mới đã in.", false);
-                ShowScan("✔ Đã ghép " + qrs.Count + " thùng cùng LOT thành " + code, false);
+                        "Tem chưa in xong; hủy chứng từ, hai thùng nguồn giữ nguyên."))
+                    throw new InvalidOperationException("Chưa in xong tem: đã hủy chứng từ, hai thùng nguồn giữ nguyên.");
+                SetStatus("Đã ghép. QR thùng ghép: " + draft.Outputs[0].QrPayload, false);
                 LoadLines();
             }
             catch (Exception ex)
             {
                 SetStatus("Không thể ghép thùng: " + ex.Message, true);
-                XtraMessageBox.Show(this, ex.Message, "Ghép thùng linh kiện", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                XtraMessageBox.Show(this, ex.Message, "Ghép bù thùng lẻ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
             {
                 SetPosting(false);
                 _scan.Focus();
+            }
+        }
+
+        /// <summary>Mã hàng và quy cách đóng gói của thùng được quét (cùng nguồn quy cách với SQL 362).</summary>
+        private void LoadTopUpItem(string qr, out string partNo, out decimal packQty)
+        {
+            using (var cn = new System.Data.SqlClient.SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new System.Data.SqlClient.SqlCommand(@"SELECT TOP (1) c.PartNo,
+ (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=h.SiteCode AND s.PartNo=c.PartNo AND s.IsActive=1)
+FROM MES.FVN_HandlingUnit h JOIN MES.FVN_HandlingUnitContent c ON c.HandlingUnitId=h.HandlingUnitId
+WHERE h.SiteCode=@Site AND h.QrPayload=@Qr", cn))
+            {
+                cmd.Parameters.AddWithValue("@Site", _info.SiteCode);
+                cmd.Parameters.AddWithValue("@Qr", qr);
+                cn.Open();
+                using (var reader = cmd.ExecuteReader())
+                {
+                    if (!reader.Read()) throw new InvalidOperationException("Không tìm thấy thùng với QR này.");
+                    partNo = reader.GetString(0);
+                    packQty = reader.IsDBNull(1) ? 0m : reader.GetDecimal(1);
+                }
             }
         }
 
