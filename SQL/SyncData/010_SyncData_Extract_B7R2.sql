@@ -26,6 +26,7 @@ END;
 DECLARE @Tables table (SchemaName sysname, TableName sysname, KeyExpression nvarchar(1000), Required bit);
 INSERT @Tables VALUES
 (N'dbo',N'STOCKTP',N'CONCAT(ISNULL(CONVERT(nvarchar(200),s.LOT),N''''),N''|'',ISNULL(CONVERT(nvarchar(200),s.PART),N''''))',1),
+(N'dbo',N'B20Item',N'CONVERT(nvarchar(200),s.Code)',0),
 (N'dbo',N'SlotLot',N'CONVERT(nvarchar(200),s.SlotLotId)',0),
 (N'dbo',N'StockHistory',N'CONVERT(nvarchar(200),s.Id)',0),
 (N'dbo',N'LUUPHIEUGIAOHANG',N'CONVERT(nvarchar(64),HASHBYTES(''SHA2_256'',CONVERT(varbinary(max),j.PayloadJson)),2)',0),
