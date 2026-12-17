@@ -387,21 +387,37 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
         private static HandlingUnitOperationOutput CreateOutput(long operationId, int lineNo, long materialLotId, decimal qty, string template, string version)
         {
             long huId = 0; string qr = null;
-            DataTable t;
+            var sets = new DataSet();
             try
             {
-            t = Query("MES.usp_FVN_HandlingUnitOperation_CreateOutput", cmd =>
-            {
-                cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
-                cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
-                cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
-                var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = qty;
-                cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
-                cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = template.Trim();
-                cmd.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = version.Trim();
-                var h = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); h.Direction = ParameterDirection.Output;
-                var p = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120); p.Direction = ParameterDirection.Output;
-            });
+                using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+                using (var cmd = new SqlCommand("MES.usp_FVN_HandlingUnitOperation_CreateOutput", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 90 })
+                {
+                    cmd.Parameters.Add("@OperationId", SqlDbType.BigInt).Value = operationId;
+                    cmd.Parameters.Add("@LineNo", SqlDbType.Int).Value = lineNo;
+                    cmd.Parameters.Add("@MaterialLotId", SqlDbType.BigInt).Value = materialLotId;
+                    var q = cmd.Parameters.Add("@Quantity", SqlDbType.Decimal); q.Precision = 19; q.Scale = 6; q.Value = qty;
+                    cmd.Parameters.Add("@ActorCode", SqlDbType.NVarChar, 128).Value = Actor();
+                    cmd.Parameters.Add("@LabelTemplateCode", SqlDbType.NVarChar, 80).Value = template.Trim();
+                    cmd.Parameters.Add("@LabelTemplateVersion", SqlDbType.NVarChar, 40).Value = version.Trim();
+                    var h = cmd.Parameters.Add("@HandlingUnitId", SqlDbType.BigInt); h.Direction = ParameterDirection.Output;
+                    var p = cmd.Parameters.Add("@QrPayload", SqlDbType.NVarChar, 120); p.Direction = ParameterDirection.Output;
+                    using (var adapter = new SqlDataAdapter(cmd)) adapter.Fill(sets);
+
+                    // Proc có thể trả nhiều result set (kể cả của usp_FVN_LabelPrint_Request) nên không được chỉ đọc bảng đầu tiên:
+                    // lấy bảng có cột HandlingUnitId + QrPayload; nếu không có thì dùng tham số OUTPUT (sau khi Fill đã đọc hết).
+                    foreach (DataTable table in sets.Tables)
+                    {
+                        if (table.Rows.Count < 1 || !table.Columns.Contains("HandlingUnitId") || !table.Columns.Contains("QrPayload")) continue;
+                        huId = Convert.ToInt64(table.Rows[0]["HandlingUnitId"], CultureInfo.InvariantCulture);
+                        qr = Text(table.Rows[0], "QrPayload");
+                        break;
+                    }
+                    if (huId <= 0 && h.Value != null && h.Value != DBNull.Value)
+                        huId = Convert.ToInt64(h.Value, CultureInfo.InvariantCulture);
+                    if (string.IsNullOrEmpty(qr) && p.Value != null && p.Value != DBNull.Value)
+                        qr = Convert.ToString(p.Value, CultureInfo.InvariantCulture);
+                }
             }
             catch (SqlException ex)
             {
@@ -412,13 +428,13 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                         "Cần chạy migration 347_MES_HandlingUnitCreateOutputStubRepair.sql trên FVN_PCTP rồi thử tách tem lại.", ex);
                 throw;
             }
-            // Procedure trả SELECT HandlingUnitId, QrPayload (lần đầu và khi replay); OUTPUT là dự phòng.
-            if (t.Rows.Count == 1)
+            if (huId <= 0 || string.IsNullOrEmpty(qr))
             {
-                huId = Convert.ToInt64(t.Rows[0]["HandlingUnitId"], CultureInfo.InvariantCulture);
-                qr = Text(t.Rows[0], "QrPayload");
+                string shape = string.Join("; ", sets.Tables.Cast<DataTable>().Select(t => t.Rows.Count + " dòng [" +
+                    string.Join(",", t.Columns.Cast<DataColumn>().Select(c => c.ColumnName)) + "]"));
+                throw new InvalidOperationException("Không tạo được HU đầu ra (dòng " + lineNo + "). Proc trả về: " +
+                    (shape.Length == 0 ? "không có result set và OUTPUT rỗng" : shape));
             }
-            if (huId <= 0 || string.IsNullOrEmpty(qr)) throw new InvalidOperationException("Không tạo được HU đầu ra (dòng " + lineNo + ").");
             return new HandlingUnitOperationOutput { HandlingUnitId = huId, QrPayload = qr, Quantity = qty };
         }
 
