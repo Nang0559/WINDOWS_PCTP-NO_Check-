@@ -15,7 +15,6 @@ namespace PCTP.Modules.GiaoHangKhach.Services
     /// </summary>
     public static class FgCartonService
     {
-        public const string HandlingUnitQrPrefix = "FVN-HU:";
 
         public static bool IsCartonQr(string raw)
         {

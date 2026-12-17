@@ -78,3 +78,9 @@ Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_Component
 - `usp_FVN_ComponentHU_LabelData` đọc `TemNo` cả `FVN|LOT|STT`. `usp_FVN_ComponentLot_IssueTem` và `SyncTemHandlingUnit` (tem phần còn lại) dựng QR qua `ufn_FVN_BuildTemQr` (tùy chọn; công tắc tắt = vẫn `FVN1|`).
 - Chỉ ghi sổ 352 khi 3 reader bắt buộc đã vá. Sao lưu ở `MES.FVN_QrReader352Backup`; rollback `Rollback/352_ROLLBACK.sql` (từ chối khi còn HU `FVNFG|` hoặc công tắc đang bật).
 - Còn lại cố ý chưa đổi: `ComponentHU_Split/Merge/SplitMulti` (tách/ghép cũ, vẫn phát `FVN1|` và tính STT riêng theo tiền tố — không bật COMPONENT khi các đường này còn được dùng; chúng bị chặn khi `LEGACY_HU_TRANSFORM_MODE=BLOCK`), `ComponentTem_Split` / `FgHU_SplitMulti` (phát `FVN-HU:<GUID>`, đọc được bằng alias), `usp_FVN_HandlingUnit_Create` (HU rỗng chưa có mã lô).
+
+
+## Chốt tiền tố bán thành phẩm và cách bật phát hành tem mới (354 Ops)
+- Tiền tố bán thành phẩm đã chốt: **`FVNWIP|`** (không phải `FVNWWIP`).
+- Bật bằng `SQL/FVN_PCTP/05_MES/Ops/354_ENABLE_NEW_TEM_PREFIX.sql` (mặc định chỉ kiểm tra, `@Apply=1` mới bật). Thứ tự COMPONENT -> WIP -> FG; COMPONENT cần `LEGACY_HU_TRANSFORM_MODE=BLOCK` vì tách/ghép linh kiện cũ còn phát `FVN1|` với số tem riêng.
+- Chưa làm (cần DB + build): WP4 (`FormGhepLotThuCong` sang chứng từ MERGE), thay tem ghép linh kiện `FVNG|`, `FgCartonService.SplitCarton`. Ba việc này phụ thuộc WP2b (`MULTILOT_HU_MODE=ALLOW`).

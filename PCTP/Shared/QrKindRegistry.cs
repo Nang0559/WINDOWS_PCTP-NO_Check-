@@ -10,7 +10,7 @@ namespace PCTP.Shared
         Component = 1,
         /// <summary>Tem thành phẩm / Handling Unit: <c>FVNFG|...</c> (mới) hoặc <c>FVN-HU:&lt;GUID&gt;</c> (cũ).</summary>
         FinishedGood = 2,
-        /// <summary>Tem bán thành phẩm: <c>FVNWIP|...</c> (chờ xác nhận tên tiền tố).</summary>
+        /// <summary>Tem bán thành phẩm: <c>FVNWIP|...</c> (tên tiền tố đã chốt: FVNWIP, không phải FVNWWIP).</summary>
         SemiFinished = 3,
         /// <summary>QR palet / tem công đoạn: <c>FVN2|...</c>. Đã dùng, KHÔNG được cấp lại cho loại khác.</summary>
         PalletOrProcess = 4

@@ -48,7 +48,6 @@ namespace PCTP.Modules.MesPlanning
     /// </summary>
     public static class ComponentIssueScanValidator
     {
-        public const string QrPrefix = "FVN1|";
         public const int MaxLotLength = 120;
 
         /// <summary>QR dạng <c>FVN1|LOT|TEM</c>, <c>FVN1|LOT</c> (tem cũ) hoặc chỉ LOT (tem in tay). Trả chuỗi rỗng nếu QR sai định dạng.</summary>
