@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/net10-migration-bom-refresh
+      - feature/unified-carton-lifecycle
     paths:
       - 'PCTP/**'
       - 'PCTP.QC.SqlIntegration/**'
