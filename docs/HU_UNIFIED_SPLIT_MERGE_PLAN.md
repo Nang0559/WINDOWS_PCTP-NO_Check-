@@ -60,3 +60,15 @@ Mỗi WP phải có test SQL tích hợp: tách/ghép hai lần cùng idempotenc
 - Baseline guard HU: đã hiệu chỉnh số tham chiếu `FormGhepLotThuCong.cs` từ 13 lên 14 theo hiện trạng đã có từ trước; guard HU legacy-transform chạy PASS ở commit c2a7f189. Guard canonical stock vẫn là vấn đề toàn nhánh riêng (`FVN_SlotLot` +92), không phát sinh từ WP5.
 - Migration 317 chèn cổng FIFO 240 (THROW 61710, chỉ mã có `EnforceFifo=1`) vào `usp_FVN_Delivery_ScanMultiLotHandlingUnit`, vì HU nhiều LOT không đi qua `usp_FVN_Delivery_ScanAndAllocate` nên trước đó bỏ qua cổng này. Rollback gỡ đúng khối `/* 317 */`.
 - Migration 290 và 312 đổi `STUFF(... CHARINDEX('CREATE') ...)` thành tìm `CREATE...PROC` / `CREATE...TRIGGER` trong 400 ký tự đầu (hoặc chấp nhận dạng ALTER, không thì dừng): định nghĩa đọc từ `OBJECT_DEFINITION` có thể bắt đầu bằng ALTER, khi đó cách cũ trả NULL hoặc sửa nhầm một chữ CREATE nằm trong thân.
+
+## Cập nhật định danh tem thống nhất (migrations 348–351)
+Quyết định: mọi tem (linh kiện, bán thành phẩm, thành phẩm) cùng khuôn `<tiền tố>|<mã lô>|<STT>`; tiền tố `FVN|` / `FVNWIP|` / `FVNFG|`; tem ghép nhận mã lô ghép `GH-<Site>-<nnnn>` đặt đúng vị trí mã lô; `FVN1|`, `FVN-HU:` còn đọc được (alias). `FVNFG|` thay hẳn `FVNF|`; `FVNG|` (tem ghép linh kiện) cũng sẽ bị thay bởi chứng từ MERGE.
+| Migration | Nội dung |
+|---|---|
+| 348 | `dbo.FVN_QrPrefix`, `dbo.ufn_FVN_QrKind`; C# `QrKindRegistry` là bảng tiền tố duy nhất |
+| 349 | `MES.FVN_MergedLot`, `HandlingUnit.MergedLotCode`, `usp_FVN_Tem_NextTemNo` (một bộ đếm), `ufn_FVN_BuildTemQr` |
+| 350 | `usp_FVN_HandlingUnit_AllocateQr`: CreateOutput (tách/ghép) và nhận một phần linh kiện cùng cấp QR qua đây; MERGE khác LOT cấp mã lô ghép; SPLIT từ tem ghép giữ mã `GH-`; `usp_FVN_QrPrefix_SetEmit` là công tắc |
+| 351 | Quét reader SQL `FVN-HU:` sang chấp nhận `FVNFG|` (có sao lưu + rollback); liệt kê module còn lại |
+
+Công tắc tắt (mặc định) = hệ thống in QR như cũ. Thứ tự bật: deploy C# (registry) → áp 350, 351 → `Diagnostics/351_QR_READER_SWEEP_READONLY.sql` không còn reader hard-code → `usp_FVN_QrPrefix_SetEmit @Kind,1,@Actor,@ReaderDeployed=1` từng loại (đề xuất COMPONENT → WIP → FG).
+Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_ComponentLotCombine`, 233) bằng chứng từ MERGE khi `MULTILOT_HU_MODE=ALLOW` và Phase 1 ACTIVE (phụ thuộc WP2b); tạo HU thủ công `usp_FVN_HandlingUnit_Create` (155) vẫn cấp `FVN-HU:<GUID>` vì HU rỗng chưa có mã lô.
