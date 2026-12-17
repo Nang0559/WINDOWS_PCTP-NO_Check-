@@ -138,10 +138,14 @@ WITH Tem AS
 ),
 TemByLot AS
 (
+    -- Gom sẵn tem chờ in quá 24h rồi LEFT JOIN: SQL Server không cho SUM() bọc EXISTS (lỗi 130).
     SELECT t.Kind,t.SiteCode,t.PartNo,t.MaterialLotId,COUNT(*) AS ActiveTem,SUM(t.Qty) AS TemQty,
-           SUM(CASE WHEN EXISTS(SELECT 1 FROM MES.FVN_HandlingUnitLabelPrint p WHERE p.HandlingUnitId=t.HandlingUnitId
-                        AND p.PrintStatus='REQUESTED' AND p.RequestedAtUtc<DATEADD(HOUR,-24,SYSUTCDATETIME())) THEN 1 ELSE 0 END) AS PrintOverdueTem
-    FROM Tem t GROUP BY t.Kind,t.SiteCode,t.PartNo,t.MaterialLotId
+           SUM(CASE WHEN o.HandlingUnitId IS NULL THEN 0 ELSE 1 END) AS PrintOverdueTem
+    FROM Tem t
+    LEFT JOIN (SELECT DISTINCT p.HandlingUnitId FROM MES.FVN_HandlingUnitLabelPrint p
+               WHERE p.PrintStatus='REQUESTED' AND p.RequestedAtUtc<DATEADD(HOUR,-24,SYSUTCDATETIME())) o
+           ON o.HandlingUnitId=t.HandlingUnitId
+    GROUP BY t.Kind,t.SiteCode,t.PartNo,t.MaterialLotId
 ),
 Stock AS
 (
@@ -164,8 +168,10 @@ JOIN MES.FVN_MaterialLot m ON m.MaterialLotId=k.MaterialLotId
 LEFT JOIN Stock s ON s.Kind=k.Kind AND s.SiteCode=k.SiteCode AND s.PartNo=k.PartNo AND s.MaterialLotId=k.MaterialLotId
 LEFT JOIN TemByLot t ON t.Kind=k.Kind AND t.SiteCode=k.SiteCode AND t.PartNo=k.PartNo AND t.MaterialLotId=k.MaterialLotId;
 GO
-IF DATABASE_PRINCIPAL_ID(N'MES_Operator') IS NOT NULL GRANT SELECT ON OBJECT::MES.vw_FVN_LotStockVsTem TO MES_Operator;
+IF OBJECT_ID(N'MES.vw_FVN_LotStockVsTem',N'V') IS NOT NULL AND DATABASE_PRINCIPAL_ID(N'MES_Operator') IS NOT NULL
+    GRANT SELECT ON OBJECT::MES.vw_FVN_LotStockVsTem TO MES_Operator;
 GO
-IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='358')
+IF OBJECT_ID(N'MES.vw_FVN_LotStockVsTem',N'V') IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='358')
     INSERT MES.FVN_SchemaMigration(MigrationVersion,MigrationName) VALUES('358',N'LotPlan tem hold + applock, LOT stock vs tem reconciliation');
 GO
