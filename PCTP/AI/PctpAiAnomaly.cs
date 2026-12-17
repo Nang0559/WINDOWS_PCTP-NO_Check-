@@ -23,6 +23,47 @@ namespace PCTP.AI
         public const int MinHistory = 10;
         public const decimal Factor = 10m;
 
+        public const int MinSilentDays = 7;
+        public const int MaxSilentDays = 30;
+
+        // Nguồn tiêu hao / giao hàng, khớp danh sách mặc định ở migration 364.
+        private static readonly HashSet<string> DemandTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ISSUE/DELIVERY", "ISSUE/PRODUCTION_CONSUME", "ISSUE/PRODUCTION_OPERATION",
+            "ISSUE/GIAOHANG_KHACH", "ISSUE/CNK_DELIVERY", "ISSUE/CNK_PICK"
+        };
+
+        /// <summary>Mã đang tiêu hao đều rồi ngừng hẳn (lâu hơn 3 lần nhịp thường lệ).</summary>
+        public static List<AiFinding> Stopped(string site, IList<AiMovement> history, DateTime nowUtc)
+        {
+            var result = new List<AiFinding>();
+            if (history == null) return result;
+
+            var demand = history.Where(m => m != null && !string.IsNullOrWhiteSpace(m.PartNo) &&
+                m.Type != null && DemandTypes.Contains(m.Type));
+            foreach (var group in demand.GroupBy(m => m.PartNo))
+            {
+                DateTime[] days = group.Select(m => m.AtUtc.AddHours(7).Date).Distinct().OrderBy(d => d).ToArray();
+                if (days.Length < MinHistory) continue;
+
+                int[] gaps = days.Skip(1).Select((d, i) => (d - days[i]).Days).OrderBy(x => x).ToArray();
+                int usual = gaps[gaps.Length / 2];
+                DateTime last = days[days.Length - 1];
+                int silent = (nowUtc.AddHours(7).Date - last).Days;
+                if (silent <= Math.Max(MinSilentDays, usual * 3) || silent > MaxSilentDays) continue;
+
+                result.Add(new AiFinding
+                {
+                    Key = "STOP|" + site + "|" + group.Key + "|" + last.ToString("yyyyMMdd"),
+                    Rule = "Ngừng phát sinh",
+                    PartNo = group.Key,
+                    Detail = "không xuất dùng " + silent + " ngày (thường " + usual +
+                        " ngày/lần), lần cuối " + last.ToString("dd/MM")
+                });
+            }
+            return result;
+        }
+
         public static List<AiFinding> Outliers(string site, IList<AiMovement> history, DateTime sinceUtc,
             IDictionary<string, decimal> accepted)
         {

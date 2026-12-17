@@ -101,10 +101,14 @@ ORDER BY ABS(VarianceQty) DESC, PartNo");
                 {
                     var history = new List<AiMovement>();
                     using (var command = new SqlCommand(@"SET LOCK_TIMEOUT 5000;
-SELECT TOP 100000 InventoryTransactionId, PartNo, MovementType, Quantity, TransactionAtUtc
-FROM MES.FVN_InventoryTransaction
-WHERE SiteCode = @site AND TransactionAtUtc >= DATEADD(DAY, -180, SYSUTCDATETIME())
-ORDER BY TransactionAtUtc DESC", connection))
+SELECT TOP (200001) t.InventoryTransactionId, t.PartNo,
+       CONCAT(t.MovementType, '/', t.ReferenceType), t.Quantity, t.TransactionAtUtc
+FROM MES.FVN_InventoryTransaction t
+WHERE t.SiteCode = @site AND t.TransactionAtUtc >= DATEADD(DAY, -180, SYSUTCDATETIME())
+  AND t.ReversalOfTransactionId IS NULL
+  AND NOT EXISTS (SELECT 1 FROM MES.FVN_InventoryTransaction r
+                  WHERE r.ReversalOfTransactionId = t.InventoryTransactionId)
+ORDER BY t.TransactionAtUtc DESC", connection))
                     {
                         command.CommandTimeout = 45;
                         command.Parameters.Add("@site", SqlDbType.NVarChar, 30).Value = site;
@@ -123,8 +127,16 @@ ORDER BY TransactionAtUtc DESC", connection))
                             }
                         }
                     }
+                    if (history.Count > 200000)
+                    {
+                        history.RemoveAt(history.Count - 1);
+                        result.Skipped.Add("Lịch sử bị cắt ở 200.000 giao dịch mới nhất (từ " +
+                            history[history.Count - 1].AtUtc.ToLocalTime().ToString("dd/MM/yyyy") +
+                            "), mức bình thường tính trên khoảng ngắn hơn 180 ngày");
+                    }
                     result.Findings.AddRange(PctpAiAnomaly.Outliers(
                         site, history, DateTime.UtcNow.AddDays(-7), learning.AcceptedQuantities()));
+                    result.Findings.AddRange(PctpAiAnomaly.Stopped(site, history, DateTime.UtcNow));
                 }
                 catch (SqlException ex)
                 {

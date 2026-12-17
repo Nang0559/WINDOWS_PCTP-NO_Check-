@@ -86,10 +86,16 @@ namespace PCTP.AI
         public HashSet<string> DismissedKeys() =>
             new HashSet<string>(Read(Dismissed).Select(r => r[0]), StringComparer.Ordinal);
 
-        public Dictionary<string, decimal> AcceptedQuantities()
+        public const int AcceptedDays = 90;
+
+        // Ngưỡng "đã xác nhận là bình thường" hết hạn sau 90 ngày để một đơn lớn không che cảnh báo mãi.
+        public Dictionary<string, decimal> AcceptedQuantities(DateTime? now = null)
         {
+            DateTime since = (now ?? DateTime.Now).AddDays(-AcceptedDays);
             var result = new Dictionary<string, decimal>(StringComparer.Ordinal);
-            foreach (var group in Read(Dismissed).Where(r => r.Length >= 3 && r[1].Length > 0).GroupBy(r => r[1]))
+            foreach (var group in Read(Dismissed).Where(r => r.Length >= 5 && r[1].Length > 0 &&
+                         DateTime.TryParse(r[4], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime at) &&
+                         at >= since).GroupBy(r => r[1]))
             {
                 decimal max = 0m;
                 foreach (var row in group)

@@ -1,6 +1,6 @@
 # PCTP AI Assistant (.NET 10)
 
-PCTP AI is a local-first, provider-neutral assistant. Its current scope is advisory-only: it explains and analyzes information supplied in the chat; it does not query or modify PCTP business databases.
+PCTP AI is a local-first, provider-neutral assistant. It is advisory: it reads PCTP data with permission and site-scope checks and never posts stock or documents. The only write it triggers is refreshing its own forecast table (`MES.FVN_AiForecast`).
 
 ## Deployment decision
 
@@ -47,14 +47,17 @@ Cloud providers are attempted only after local Ollama and only when the explicit
 
 ## Safety boundary and current limitations
 
-- No SQL connection, repository, business-service command, or write tool is exposed to the model.
+- Data checks, statistics, BOM, delivery, LOT timeline and forecasts query SQL Server; they require the matching PCTP permission.
+- Consumption forecasting needs migrations 339, 340 and 364, plus the optional SQL Agent job. Demand sources are listed in `MES.FVN_AiDemandReference`.
+- Reversed transactions are excluded only when `ReversalOfTransactionId` is filled; current posting code does not fill it.
+- Dismissed warnings are stored per Windows/PCTP user; accepted quantity thresholds expire after 90 days.
 - The assistant cannot post receipts/issues, consume BOM, allocate FIFO, move stock, confirm production, or create deliveries.
 - The chat retains only a bounded recent conversation context in memory for the current form session. It is not persisted as a conversation transcript.
 - Ollama responses use native NDJSON streaming: PCTP appends each generated text chunk to the chat as it arrives instead of waiting for the full answer. Optional cloud providers still use the current non-streaming completion path.
 - The system prompt includes a source-derived capability registry based on the .NET 10 project compile list. It describes code areas but does not claim every function is enabled in every deployment.
 - Local knowledge retrieval searches up to 300 Markdown/TXT text documents, ranks matching terms, and injects up to four excerpts (maximum 9,000 characters) into the system context. Knowledge documents are stored per Windows user under `%LOCALAPPDATA%\\PCTP\\AI\\Knowledge`.
 - In PCTP AI Assistant, use **Quản trị kiến thức** to import and remove documents, or **Tài liệu AI** to open the folder. Markdown/TXT files are indexed directly. PDF, DOC and DOCX files are converted to UTF-8 TXT for retrieval; the original source file is not modified. Scanned/image-only PDFs need OCR before import. The manager currently operates on the current Windows user's local Knowledge folder; it is not yet a centrally shared company library or a role-managed administration service. The assistant must not infer exact menu names or live transaction status if those are not documented.
-- This phase does not retrieve live inventory, PO, production, LOT genealogy, quality, or delivery data. Do not present answers as live operational facts.
+- Free-form chat answers are not live operational facts unless they come from one of the data commands above.
 - Do not paste passwords, API keys, personal data, customer-confidential records, or restricted information into AI chat.
 
 ## Knowledge document authoring guidance

@@ -47,6 +47,28 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
+        public void Accepted_quantity_expires()
+        {
+            var store = Store();
+            store.Dismiss(new AiFinding { Key = "K", BaselineKey = "B", Quantity = 5000 }, "u", "đơn lớn");
+            Assert.Equal(5000m, store.AcceptedQuantities()["B"]);
+            Assert.Empty(store.AcceptedQuantities(DateTime.Now.AddDays(PctpAiLearning.AcceptedDays + 1)));
+        }
+
+        [Fact]
+        public void Flags_part_that_stopped_being_consumed()
+        {
+            var start = new DateTime(2026, 11, 1, 1, 0, 0, DateTimeKind.Utc);
+            var list = new List<AiMovement>();
+            for (int i = 0; i < 12; i++)
+                list.Add(new AiMovement { Id = i, PartNo = "A", Type = "ISSUE/DELIVERY", Quantity = 1, AtUtc = start.AddDays(i) });
+
+            Assert.Empty(PctpAiAnomaly.Stopped("S", list, start.AddDays(14)));
+            Assert.Single(PctpAiAnomaly.Stopped("S", list, start.AddDays(21)));
+            Assert.Empty(PctpAiAnomaly.Stopped("S", list, start.AddDays(60)));
+        }
+
+        [Fact]
         public void Normal_quantity_is_not_flagged() =>
             Assert.Empty(PctpAiAnomaly.Outliers("S", History(300), new DateTime(2026, 12, 9),
                 new Dictionary<string, decimal>()));
