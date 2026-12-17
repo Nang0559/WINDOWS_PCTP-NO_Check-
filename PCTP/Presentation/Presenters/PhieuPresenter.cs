@@ -694,7 +694,23 @@ namespace PCTP.Presentation.Presenters
                 _v.ShowWarning("Các dòng sau KHÔNG ghép được (chưa tách / ghép gì):\n\n" + string.Join("\n", problems));
             if (runnable.Count == 0) return;
 
-            string summary = string.Join("\n", runnable.Select(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Describe));
+            // Thùng đề xuất không lấy được (bị chèn...): quét thùng khác cùng LOT, hệ thống tính lại, không phải hủy kế hoạch.
+            foreach (PCTP.Modules.GiaoHangKhach.Services.FgDeliveryLinePlan plan in runnable)
+            {
+                while (true)
+                {
+                    string missing = DevExpress.XtraEditors.XtraInputBox.Show(
+                        PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Describe(plan) +
+                        "\n\nThùng nào KHÔNG lấy được thì quét tem đề xuất đó. Để trống nếu lấy đủ.", "Đổi thùng cùng LOT", string.Empty);
+                    if (string.IsNullOrWhiteSpace(missing)) break;
+                    string other = DevExpress.XtraEditors.XtraInputBox.Show("Quét tem thùng thay (cùng LOT).", "Đổi thùng cùng LOT", string.Empty);
+                    if (string.IsNullOrWhiteSpace(other)) continue;
+                    try { PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuMergeService.ReplaceCarton(site, plan, missing.Trim(), other.Trim()); }
+                    catch (Exception ex) { _v.ShowWarning(ex.Message); }
+                }
+            }
+
+            string summary = string.Join("\n\n", runnable.Select(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Describe));
             if (!_v.Confirm("Ghép bằng chứng từ HU chung: thùng cũ bị khóa (RETIRED), chỉ dùng tem mới.\n\n" + summary + "\n\nTiếp tục?")) return;
 
             var merged = new List<string>();
@@ -707,10 +723,10 @@ namespace PCTP.Presentation.Presenters
             {
                 _v.ShowWarning("Không hoàn tất ghép LOT: " + ex.Message
                     + (merged.Count > 0 ? "\nĐã ghép xong " + merged.Count + " dòng trước đó." : string.Empty)
-                    + "\nBấm KIỂM TRA GHÉP LOT rồi làm lại; thùng đã tách thành thùng nguyên sẽ được dùng tiếp.");
+                    + "\nBấm KIỂM TRA GHÉP LOT rồi làm lại; thùng đã tách / ghép xong vẫn hợp lệ, quét giao theo tem mới.");
                 return;
             }
-            _v.ShowInfo("Đã ghép " + merged.Count + " dòng thành HU nhiều LOT mới. Dán tem mới và quét giao theo QR tem mới:\n" + string.Join("\n", merged));
+            _v.ShowInfo("Đã ghép " + merged.Count + " dòng theo quy cách. Dán tem mới và quét giao theo QR từng thùng:\n" + string.Join("\n", merged));
         }
 
         private static long? LatestPrintedLabelId(DataTable history)

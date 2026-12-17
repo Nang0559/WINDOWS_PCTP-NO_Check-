@@ -95,43 +95,101 @@ namespace PCTP.Modules.MesPlanning
         }
 
         /// <summary>
-        /// Kế hoạch đã quét đủ: một thùng thì dùng thẳng; nhiều thùng thì MERGE ra tem ghép (mã lô ghép GH-...). Trả QR kết quả.
+        /// Kế hoạch đã quét đủ: chia thùng theo quy cách (<see cref="CartonLayout"/>). Thùng nguyên dùng thẳng, thùng lẻ mới ghép.
+        /// Trả QR từng thùng giao, cách nhau bằng xuống dòng. Lỗi giữa chừng: các thùng đã ghi sổ vẫn hợp lệ, hủy kế hoạch và lập lại cho phần còn lại.
         /// </summary>
         public static string Finish(long planId, string site, string mergeTemplateCode, string mergeTemplateVersion,
             Func<HandlingUnitOperationDraft, bool> printAndConfirm)
         {
+            if (printAndConfirm == null) throw new ArgumentNullException("printAndConfirm");
+            DemandLayoutSchema();
             DataTable sources = Query("MES.usp_FVN_LotPlan_Complete", cmd => cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId);
-            List<string> qrs = sources.Rows.Cast<DataRow>().Select(r => Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture)).ToList();
-            if (qrs.Count == 0) throw new InvalidOperationException("Kế hoạch không có thùng nào.");
-            string result = qrs[0];
-            if (LotPlanRules.NeedsMerge(qrs.Count))
+            List<CartonPiece> pieces = sources.Rows.Cast<DataRow>().Select(r =>
             {
-                if (printAndConfirm == null) throw new ArgumentNullException("printAndConfirm");
-                HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMerge(site, qrs,
-                    "Ghép theo kế hoạch cấp phát LOT #" + planId.ToString(CultureInfo.InvariantCulture),
-                    "LOTPLAN-" + planId.ToString(CultureInfo.InvariantCulture) + "-MERGE", mergeTemplateCode, mergeTemplateVersion);
-                if (draft.Outputs.Count != 1)
+                decimal qty = Convert.ToDecimal(r["Quantity"], CultureInfo.InvariantCulture);
+                return new CartonPiece
                 {
-                    SafeCancel(draft.OperationId, "Chứng từ ghép không có đúng 1 thùng đầu ra.");
-                    throw new InvalidOperationException("Chứng từ ghép không có đúng 1 thùng đầu ra; đã hủy, thùng nguồn giữ nguyên.");
-                }
-                bool printed;
-                try { printed = printAndConfirm(draft); }
-                catch { SafeCancel(draft.OperationId, "In tem ghép lỗi."); throw; }
-                if (!printed)
+                    Qr = Convert.ToString(r["QrPayload"], CultureInfo.InvariantCulture),
+                    LotNo = Convert.ToString(r["LotNo"], CultureInfo.InvariantCulture),
+                    Take = qty, OnHand = qty
+                };
+            }).ToList();
+            if (pieces.Count == 0) throw new InvalidOperationException("Kế hoạch không có thùng nào.");
+
+            List<List<CartonPiece>> boxes = CartonLayout.Build(pieces, PackQty(planId));
+            string key = "LOTPLAN-" + planId.ToString(CultureInfo.InvariantCulture);
+            string reason = "Theo kế hoạch cấp phát LOT #" + planId.ToString(CultureInfo.InvariantCulture);
+            List<string> results = CartonLayout.Execute(boxes,
+                (qr, parts) => PrintAndPost(HandlingUnitOperationService.DraftSplit(site, qr, parts, "Tách " + reason,
+                    key + "-SPLIT-" + qr, mergeTemplateCode, mergeTemplateVersion), parts.Count, printAndConfirm),
+                (qrs, box, content) => PrintAndPost(HandlingUnitOperationService.DraftMerge(site, qrs, "Ghép " + reason,
+                    key + "-MERGE-" + box.ToString(CultureInfo.InvariantCulture), mergeTemplateCode, mergeTemplateVersion), 1, printAndConfirm)[0]);
+
+            for (int i = 0; i < results.Count; i++)
+            {
+                int no = i + 1; string qr = results[i];
+                Query("MES.usp_FVN_LotPlan_AddResult", cmd =>
                 {
-                    SafeCancel(draft.OperationId, "Tem ghép chưa in xong.");
-                    throw new InvalidOperationException("Chưa in xong tem ghép: đã hủy chứng từ, thùng nguồn giữ nguyên.");
-                }
-                HandlingUnitOperationService.Post(draft.OperationId);
-                result = draft.Outputs[0].QrPayload;
+                    cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
+                    cmd.Parameters.Add("@BoxNo", SqlDbType.Int).Value = no;
+                    cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, 120).Value = qr;
+                });
             }
             Query("MES.usp_FVN_LotPlan_Link", cmd =>
             {
                 cmd.Parameters.Add("@LotPlanId", SqlDbType.BigInt).Value = planId;
-                cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, 120).Value = result;
+                cmd.Parameters.Add("@ResultQr", SqlDbType.NVarChar, 120).Value = results[0];
             });
-            return result;
+            return string.Join(Environment.NewLine, results);
+        }
+
+        /// <summary>Chặn sớm nếu CSDL chưa có migration 365 (nếu không sẽ lỗi sau khi đã in tem).</summary>
+        public static void DemandLayoutSchema()
+        {
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand("SELECT COUNT(*) FROM MES.FVN_SchemaMigration WHERE MigrationVersion='365'", cn))
+            {
+                cn.Open();
+                if (Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+                    throw new InvalidOperationException("CSDL chưa chạy migration 365 nên chưa chia thùng theo quy cách được. Chưa tách / ghép gì.");
+            }
+        }
+
+        private static decimal PackQty(long planId)
+        {
+            using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
+            using (var cmd = new SqlCommand(@"SELECT CASE WHEN p.Kind='FG'
+    THEN (SELECT TOP(1) NULLIF(ic.MinCloseQty,0) FROM dbo.vFVN_PCTP_ItemCatalog ic WHERE ic.SiteCode=p.SiteCode AND ic.Code=p.PartNo)
+    ELSE (SELECT MAX(s.PackQty) FROM MES.FVN_ComponentPackSpec s WHERE s.SiteCode=p.SiteCode AND s.PartNo=p.PartNo AND s.IsActive=1) END
+FROM MES.FVN_LotPlan p WHERE p.LotPlanId=@Id", cn))
+            {
+                cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = planId;
+                cn.Open();
+                object value = cmd.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("Mã hàng chưa khai báo quy cách đóng gói nên không thể chia thùng.");
+                return Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+            }
+        }
+
+        private static IList<string> PrintAndPost(HandlingUnitOperationDraft draft, int outputs,
+            Func<HandlingUnitOperationDraft, bool> printAndConfirm)
+        {
+            if (draft.Outputs.Count != outputs)
+            {
+                SafeCancel(draft.OperationId, "Chứng từ không đúng số thùng đầu ra.");
+                throw new InvalidOperationException("Chứng từ không đúng số thùng đầu ra; đã hủy, thùng nguồn giữ nguyên.");
+            }
+            bool printed;
+            try { printed = printAndConfirm(draft); }
+            catch { SafeCancel(draft.OperationId, "In tem lỗi."); throw; }
+            if (!printed)
+            {
+                SafeCancel(draft.OperationId, "Tem chưa in xong.");
+                throw new InvalidOperationException("Chưa in xong tem: đã hủy chứng từ này. Hủy kế hoạch và lập lại cho phần còn lại.");
+            }
+            HandlingUnitOperationService.Post(draft.OperationId);
+            return draft.Outputs.Select(o => o.QrPayload).ToList();
         }
 
         public static void Cancel(long planId)

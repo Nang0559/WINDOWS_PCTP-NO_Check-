@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
 using System.Linq;
+using PCTP.Modules.MesPlanning;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -105,6 +106,8 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return plan.Mh + ": ghép các LOT khác nhau thành 1 HU cần chế độ HU nhiều LOT (MULTILOT_HU_MODE=ALLOW_FG), hiện chưa được bật. Chưa tách / ghép gì.";
             if (plan.Splits.Count() > MaxSplitsPerLine)
                 return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
+            if (!plan.PackQty.HasValue || plan.PackQty.Value <= 0m)
+                return plan.Mh + ": mã hàng chưa khai báo quy cách đóng gói nên không chia thùng được.";
             foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT"))
             {
                 if (p.Qr.Length == 0) return plan.Mh + ": thùng của LOT " + p.LotNo + " không có QR.";
@@ -120,11 +123,46 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// <summary>Tóm tắt trước khi làm, để người vận hành xác nhận.</summary>
         public static string Describe(FgDeliveryLinePlan plan)
         {
-            int splits = plan.Splits.Count();
-            string text = plan.Mh + " (" + plan.Chain + "): ghép " + plan.Picks.Count(p => p.Action != "SHORT") + " thùng thành 1 HU mới, " + plan.TotalQty.ToString("N0", CultureInfo.CurrentCulture) + " cái";
-            if (splits > 0) text += "; tách trước " + splits + " thùng (mỗi thùng thành 2 HU mới, thùng gốc khóa)";
-            if (plan.ExceedsPackQty) text += "; CẢNH BÁO vượt quy cách đóng gói " + plan.PackQty.Value.ToString("N0", CultureInfo.CurrentCulture);
-            return text + ".";
+            string text = plan.Mh + " (" + plan.Chain + "): " + plan.TotalQty.ToString("N0", CultureInfo.CurrentCulture) + " cái";
+            if (plan.PackQty.HasValue && plan.PackQty.Value > 0m)
+                text += "\n" + CartonLayout.Describe(CartonLayout.Build(Pieces(plan), plan.PackQty.Value));
+            foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action != "SHORT"))
+                text += "\nLấy " + p.Take.ToString("0.######", CultureInfo.InvariantCulture) + " từ " + p.Qr +
+                    " (LOT " + p.LotNo + ", trong thùng " + p.Eff.ToString("0.######", CultureInfo.InvariantCulture) + ")";
+            return text;
+        }
+
+        /// <summary>Các phần lấy theo thứ tự FIFO LOT mà kế hoạch đã xếp.</summary>
+        public static IList<CartonPiece> Pieces(FgDeliveryLinePlan plan)
+        {
+            return plan.Picks.Where(p => p.Action != "SHORT")
+                .Select(p => new CartonPiece { Qr = p.Qr, LotNo = p.LotNo, Take = p.Take, OnHand = p.Eff }).ToList();
+        }
+
+        /// <summary>
+        /// Không lấy được thùng đề xuất: thay bằng thùng khác CÙNG LOT, giữ nguyên LOT và số lượng của kế hoạch.
+        /// Thùng thay ít hơn phần cần thì phần còn thiếu vẫn nằm ở thùng cũ để quét thay tiếp.
+        /// </summary>
+        public static void Replace(FgDeliveryLinePlan plan, string missingQr, string newQr, long newLotId, decimal onHand)
+        {
+            int at = plan.Picks.FindIndex(p => string.Equals(p.Qr, (missingQr ?? string.Empty).Trim(), StringComparison.Ordinal));
+            if (at < 0) throw new InvalidOperationException("Tem cần thay không nằm trong kế hoạch.");
+            FgDeliveryPick old = plan.Picks[at];
+            newQr = (newQr ?? string.Empty).Trim();
+            if (newLotId != old.LotId) throw new InvalidOperationException("Thùng thay phải cùng LOT " + old.LotNo + " (giữ FIFO).");
+            if (plan.Picks.Any(p => string.Equals(p.Qr, newQr, StringComparison.Ordinal)))
+                throw new InvalidOperationException("Thùng thay đã nằm trong kế hoạch.");
+            if (onHand <= 0m) throw new InvalidOperationException("Thùng thay không còn số lượng.");
+
+            decimal take = Math.Min(old.Take, onHand);
+            var added = new FgDeliveryPick
+            {
+                LotId = old.LotId, LotNo = old.LotNo, Seq = old.Seq, Qr = newQr, Eff = onHand, Take = take,
+                Action = take == onHand ? "WHOLE" : "SPLIT"
+            };
+            old.Take -= take;
+            if (old.Take == 0m) plan.Picks[at] = added;
+            else { old.Action = "SPLIT"; plan.Picks.Insert(at, added); }
         }
 
         private static decimal Dec(object value)

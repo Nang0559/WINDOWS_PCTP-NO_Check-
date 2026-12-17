@@ -23,7 +23,7 @@ public sealed class FgDeliveryHuMergeContractTests
 
     private static void Add(DataTable t, long line, string chain, long lot, string lotNo, int seq, string qr, decimal eff, decimal take, string action,
         decimal scanned = 0m, object pack = null)
-        => t.Rows.Add(line, "P1", chain, "P1", lot, lotNo, seq, qr, eff, take, action, scanned, pack ?? DBNull.Value);
+        => t.Rows.Add(line, "P1", chain, "P1", lot, lotNo, seq, qr, eff, take, action, scanned, pack ?? 100m);
 
     private static readonly KeyValuePair<string, string>[] Sel = { new("P1", "A-60,B-40") };
 
@@ -98,7 +98,7 @@ public sealed class FgDeliveryHuMergeContractTests
         IList<FgDeliveryLinePlan> plans = FgDeliveryHuPlanner.Build(t, Sel);
         Assert.Single(plans);
         Assert.True(plans[0].ExceedsPackQty);
-        Assert.Contains("CẢNH BÁO vượt quy cách", FgDeliveryHuPlanner.Describe(plans[0]), StringComparison.Ordinal);
+        Assert.Contains("Thùng 2: B 20", FgDeliveryHuPlanner.Describe(plans[0]), StringComparison.Ordinal);
     }
 
     [Fact]
