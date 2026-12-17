@@ -439,18 +439,30 @@ UPDATE r
 SET ObjectId = OBJECT_ID(QUOTENAME(r.SchemaName) + N'.' + QUOTENAME(r.TableName), N'U')
 FROM #ResetTables r;
 
-/* Legacy / hand-created tables may not exist on every database: report and skip them.
-   A missing FVN_ table still stops the script. */
+/* Legacy / hand-created / retired tables may not exist on every database: report and skip them.
+   Any other missing FVN_ table still stops the script and is named in the error. */
 SELECT SchemaName,TableName AS MissingResetTable
 FROM #ResetTables WHERE ObjectId IS NULL ORDER BY SchemaName,TableName;
 
-IF EXISTS (SELECT 1 FROM #ResetTables
-           WHERE ObjectId IS NULL
+DECLARE @MissingRequired nvarchar(max) = STUFF(
+(
+    SELECT N', ' + SchemaName + N'.' + TableName
+    FROM #ResetTables
+    WHERE ObjectId IS NULL
              AND TableName LIKE N'FVN[_]%'
              AND TableName NOT LIKE N'FVN[_]ComponentTemRepack%'
-             AND TableName NOT IN(N'FVN_ComponentPoDeliverySchedule',N'FVN_ComponentPoDeliveryScheduleReceiptAllocation',N'FVN_ComponentPoDeliveryScheduleEvent',N'FVN_ComponentTagReissue',N'FVN_LotPlan',N'FVN_LotPlanLine',N'FVN_LotPlanScan',N'FVN_ManualComponentDemandHeader',N'FVN_ManualComponentDemandLine',N'FVN_ManualComponentDemandExpansion',N'FVN_ProductionOutputSupplement',N'FVN_MergedLot'))
+             AND TableName NOT IN(N'FVN_ComponentPoDeliverySchedule',N'FVN_ComponentPoDeliveryScheduleReceiptAllocation',N'FVN_ComponentPoDeliveryScheduleEvent',N'FVN_ComponentTagReissue',N'FVN_LotPlan',N'FVN_LotPlanLine',N'FVN_LotPlanScan',N'FVN_ManualComponentDemandHeader',N'FVN_ManualComponentDemandLine',N'FVN_ManualComponentDemandExpansion',N'FVN_ProductionOutputSupplement',N'FVN_MergedLot',
+                 N'FVN_STOCKTP' /* dropped by migration 210 */)
+    ORDER BY SchemaName,TableName
+    FOR XML PATH(''),TYPE
+).value('.','nvarchar(max)'),1,2,N'');
+
+IF @MissingRequired IS NOT NULL
 BEGIN
-    ;THROW 51002, N'A required FVN_ reset table is missing. No data was changed.', 1;
+    DECLARE @MissingMessage nvarchar(2048) =
+        LEFT(N'Required FVN_ reset table(s) missing: ' + @MissingRequired + N'. No data was changed.', 2048);
+    PRINT @MissingMessage;
+    ;THROW 51002, @MissingMessage, 1;
 END;
 
 DELETE FROM #ResetTables WHERE ObjectId IS NULL;
