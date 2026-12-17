@@ -121,13 +121,29 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void Carton_that_cannot_be_split_is_taken_partially_without_split()
+        public void Carton_that_cannot_be_split_is_not_partially_consumed()
         {
             var line = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 100) },
                 new[] { Carton("A1", 1, 250, 250, canSplit: false) }).Single();
 
-            Assert.Equal(100M, line.Picks.Single().Qty);
-            Assert.False(line.Picks[0].NeedsSplit);
+            Assert.Empty(line.Picks);
+            Assert.Equal(100M, line.Shortage);
+            Assert.Contains("không thể tách an toàn", line.Warning);
+        }
+
+        [Fact]
+        public void Unsplittable_carton_can_be_skipped_only_within_the_same_lot()
+        {
+            var sameLot = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 100) },
+                new[] { Carton("A1", 1, 250, 350, canSplit: false), Carton("A2", 1, 100, 350) }).Single();
+            Assert.Equal("A2", sameLot.Picks.Single().QrPayload);
+            Assert.Equal(0M, sameLot.Shortage);
+
+            var laterLot = ComponentLotAllocationPlanner.Plan(new[] { Demand(1, 200) },
+                new[] { Carton("A1", 1, 250, 250, canSplit: false), Carton("B1", 2, 200, 200) }).Single();
+            Assert.Equal(0M, laterLot.Planned);
+            Assert.Equal(200M, laterLot.Shortage);
+            Assert.Contains("FIFO", laterLot.Warning);
         }
 
         [Fact]

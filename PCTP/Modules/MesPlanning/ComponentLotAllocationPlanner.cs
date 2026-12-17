@@ -154,7 +154,14 @@ namespace PCTP.Modules.MesPlanning
                     if (hasLot) take = Math.Min(take, inLot);
                     if (take <= 0M) continue;
 
-                    bool split = take < inCarton && carton.CanSplit && (!hasLot || inLot >= inCarton);
+                    bool needsPartial = take < inCarton;
+                    if (needsPartial && (!carton.CanSplit || (hasLot && inLot < inCarton)))
+                    {
+                        line.Warning = "Thùng LOT " + carton.LotNo + " (" + carton.ContainerCode
+                            + ") không thể tách an toàn theo số lượng cần lấy; chọn thùng khác cùng LOT hoặc tách thùng trước.";
+                        continue;
+                    }
+                    bool split = needsPartial;
                     line.Picks.Add(new ComponentLotPick
                     {
                         DemandLineId = demand.DemandLineId,
