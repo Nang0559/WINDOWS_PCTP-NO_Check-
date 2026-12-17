@@ -72,3 +72,9 @@ Quyết định: mọi tem (linh kiện, bán thành phẩm, thành phẩm) cùn
 
 Công tắc tắt (mặc định) = hệ thống in QR như cũ. Thứ tự bật: deploy C# (registry) → áp 350, 351 → `Diagnostics/351_QR_READER_SWEEP_READONLY.sql` không còn reader hard-code → `usp_FVN_QrPrefix_SetEmit @Kind,1,@Actor,@ReaderDeployed=1` từng loại (đề xuất COMPONENT → WIP → FG).
 Còn lại: gỡ `FVNF` (`FVN_FgLotCombine`, 290/305) và `FVNG` (`FVN_ComponentLotCombine`, 233) bằng chứng từ MERGE khi `MULTILOT_HU_MODE=ALLOW` và Phase 1 ACTIVE (phụ thuộc WP2b); tạo HU thủ công `usp_FVN_HandlingUnit_Create` (155) vẫn cấp `FVN-HU:<GUID>` vì HU rỗng chưa có mã lô.
+
+### Migration 352 (reader còn lại, từ `Diagnostics/352_QR_READER_LINES_READONLY.sql` trên DB thật)
+- Phát hiện: `usp_FVN_Delivery_ScanAndAllocate` và `usp_FVN_Delivery_ScanMultiLotHandlingUnit` lấy HU bằng GUID cắt từ QR (`SUBSTRING(@QrPayload,8,36)`); QR `FVNFG|LOT|STT` không có GUID nên bị từ chối dù 351 đã mở phép so tiền tố. 352 tra HU bằng `QrPayload` (có `UQ_FVN_HandlingUnit_Qr`) rồi dùng `HandlingUnitUid` như cũ.
+- `usp_FVN_ComponentHU_LabelData` đọc `TemNo` cả `FVN|LOT|STT`. `usp_FVN_ComponentLot_IssueTem` và `SyncTemHandlingUnit` (tem phần còn lại) dựng QR qua `ufn_FVN_BuildTemQr` (tùy chọn; công tắc tắt = vẫn `FVN1|`).
+- Chỉ ghi sổ 352 khi 3 reader bắt buộc đã vá. Sao lưu ở `MES.FVN_QrReader352Backup`; rollback `Rollback/352_ROLLBACK.sql` (từ chối khi còn HU `FVNFG|` hoặc công tắc đang bật).
+- Còn lại cố ý chưa đổi: `ComponentHU_Split/Merge/SplitMulti` (tách/ghép cũ, vẫn phát `FVN1|` và tính STT riêng theo tiền tố — không bật COMPONENT khi các đường này còn được dùng; chúng bị chặn khi `LEGACY_HU_TRANSFORM_MODE=BLOCK`), `ComponentTem_Split` / `FgHU_SplitMulti` (phát `FVN-HU:<GUID>`, đọc được bằng alias), `usp_FVN_HandlingUnit_Create` (HU rỗng chưa có mã lô).
