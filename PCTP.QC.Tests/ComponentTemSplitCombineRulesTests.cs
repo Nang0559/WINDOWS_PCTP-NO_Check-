@@ -21,6 +21,13 @@ public sealed class ComponentTemSplitCombineRulesTests
     }
 
     [Fact]
+    public void Same_lot_top_up_is_allowed_only_when_both_cartons_are_partial()
+    {
+        Assert.Null(ComponentTemSplitCombineRules.ValidateTopUp("A", 20m, "A", 30m, 30m, 50m));
+        Assert.Contains("thùng lẻ", ComponentTemSplitCombineRules.ValidateTopUp("A", 20m, "A", 50m, 30m, 50m));
+    }
+
+    [Fact]
     public void Combined_quantity_cannot_exceed_pack()
     {
         string problem = ComponentTemSplitCombineRules.ValidateCombine(

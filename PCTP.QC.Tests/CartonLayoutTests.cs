@@ -37,8 +37,8 @@ namespace PCTP.QC.Tests
             Assert.Single(valid);
             Assert.Equal(50m, valid[0].Sum(x => x.Take));
 
-            Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(
-                new[] { P("a50", "A", 50), P("a20", "A", 20) }, 50));
+            var fullAndPartial = CartonLayout.Build(new[] { P("a50", "A", 50), P("a20", "A", 20) }, 50);
+            Assert.Equal(2, fullAndPartial.Count); // giữ thùng nguyên và thùng lẻ riêng, không ghép cùng LOT
         }
 
         [Fact]
