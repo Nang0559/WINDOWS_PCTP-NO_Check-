@@ -50,6 +50,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddButton(top, "Lập kế hoạch", CreatePlan);
             AddButton(top, "Hoàn tất", Finish);
             AddButton(top, "Hủy kế hoạch", CancelPlan);
+            AddButton(top, "Nhả tem kết quả", ReleaseResult);
             AddButton(top, "Đối soát LOT ↔ tem", Reconcile);
 
             _scan.Properties.NullValuePrompt = "Quét tem thùng của LOT đang đến lượt rồi Enter";
@@ -124,6 +125,47 @@ namespace PCTP.Modules.MesPlanning.UI
             _planId = 0;
             _lines.DataSource = null;
             _status.Text = "Đã hủy kế hoạch. Thùng đã tách (nếu có) vẫn giữ tem mới.";
+        }
+
+        /// <summary>Kế hoạch đã ra tem kết quả nhưng không xuất nữa: hủy để tem được tách/ghép và cấp cho kế hoạch khác.</summary>
+        private void ReleaseResult()
+        {
+            if (Site().Length == 0) throw new InvalidOperationException("Nhập Site trước.");
+            AuthorizationGuard.DemandActionAndScope(Function, "CONFIRM", "SITE", Site(), Site());
+            string input = (XtraInputBox.Show("Quét tem kết quả hoặc nhập số kế hoạch:", "Nhả tem kết quả", string.Empty) ?? string.Empty)
+                .Trim().TrimStart('#');
+            if (input.Length == 0) return;
+
+            var found = new DataTable();
+            using (var cn = new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
+            using (var da = new SqlDataAdapter(
+                "SELECT p.LotPlanId,p.PartNo,p.RequiredQty,p.ResultQr," +
+                "CONVERT(bit,CASE WHEN EXISTS(SELECT 1 FROM MES.vw_FVN_LotPlanHeldHu k WHERE k.LotPlanId=p.LotPlanId AND k.HoldKind='RESULT') THEN 1 ELSE 0 END) AS Held " +
+                "FROM MES.FVN_LotPlan p WHERE p.SiteCode=@Site AND p.Kind='COMPONENT' AND p.PlanStatus='LINKED' " +
+                "AND (p.ResultQr=@Input OR CONVERT(nvarchar(20),p.LotPlanId)=@Input)", cn))
+            {
+                da.SelectCommand.Parameters.Add("@Site", SqlDbType.NVarChar, 30).Value = Site();
+                da.SelectCommand.Parameters.Add("@Input", SqlDbType.NVarChar, 120).Value = input;
+                da.Fill(found);
+            }
+            if (found.Rows.Count == 0)
+                throw new InvalidOperationException("Không thấy kế hoạch linh kiện đã ra tem kết quả khớp \"" + input + "\" tại Site " + Site() + ".");
+
+            // Một tem có thể là kết quả của nhiều kế hoạch cũ; chỉ xét kế hoạch còn đang giữ.
+            DataRow[] held = found.Select("Held = true");
+            if (held.Length == 0)
+                throw new InvalidOperationException("Tem này đã xuất hoặc đã giao, không còn bị giữ. Không cần nhả.");
+            if (held.Length > 1)
+                throw new InvalidOperationException("Có nhiều kế hoạch cùng giữ tem này; hãy nhập số kế hoạch.");
+
+            DataRow plan = held[0];
+            long planId = Convert.ToInt64(plan["LotPlanId"]);
+            if (XtraMessageBox.Show(this, "Hủy kế hoạch #" + planId + " (" + plan["PartNo"] + ", SL " +
+                    Convert.ToDecimal(plan["RequiredQty"]).ToString("#,##0.###") + ") và nhả tem " + plan["ResultQr"] + "?\n" +
+                    "Tem vẫn giữ nguyên, không ghép ngược lại các thùng nguồn.",
+                    "Nhả tem kết quả", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            LotAllocationService.Cancel(planId);
+            _status.Text = "Đã hủy kế hoạch #" + planId + ". Tem " + plan["ResultQr"] + " đã được nhả.";
         }
 
         private void Reconcile()
