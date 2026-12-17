@@ -19,7 +19,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
 
         public static bool IsCartonQr(string raw)
         {
-            return !string.IsNullOrWhiteSpace(raw) && raw.Trim().StartsWith(HandlingUnitQrPrefix, StringComparison.OrdinalIgnoreCase);
+            return PCTP.Shared.QrKindRegistry.Is(raw, PCTP.Shared.QrKind.FinishedGood);
         }
 
         /// <summary>Thông tin thùng (SL hiệu lực sau các lần tách, có tách được không). null nếu QR không phải thùng của Site.</summary>

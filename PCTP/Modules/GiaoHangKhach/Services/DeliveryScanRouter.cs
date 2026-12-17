@@ -1,6 +1,7 @@
 using PCTP.Modules.GiaoHangKhach.Configuration;
 using PCTP.Modules.NhapKho.ComponentReceiving;
 using System;
+using PCTP.Shared;
 
 namespace PCTP.Modules.GiaoHangKhach.Services
 {
@@ -27,12 +28,23 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             if (text.Length == 0) { result.Error = "Mã QR rỗng."; return result; }
             // HU nhiều LOT dùng QR định danh MES, không phải chuỗi tem động FCC.
             // SQL sẽ xác minh QR, Site, PartNo, trạng thái và tổng số lượng trong HU.
-            if (text.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+            if (QrKindRegistry.Is(text, QrKind.FinishedGood))
             {
-                Guid huUid;
-                if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid) || huUid == Guid.Empty)
+                if (text.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
                 {
-                    result.Error = "QR Handling Unit FVN-HU không đúng định dạng."; return result;
+                    Guid huUid;
+                    if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid) || huUid == Guid.Empty)
+                    {
+                        result.Error = "QR Handling Unit FVN-HU không đúng định dạng."; return result;
+                    }
+                }
+                else
+                {
+                    QrKind k; string lot; int tem;
+                    if (!QrKindRegistry.TryParseTem(text, out k, out lot, out tem) || tem <= 0)
+                    {
+                        result.Error = "QR thành phẩm FVNFG không đúng định dạng FVNFG|LOT|SỐ_TEM."; return result;
+                    }
                 }
                 result.Kind = DeliveryScanKind.Fcc;
                 result.FormatName = "MES-HU";
@@ -50,7 +62,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 // Tem linh kiện (FVN1|LOT|Tem) chỉ có LOT và số tem, không có mã hàng / số lượng nên không thể là tem FCC.
                 // Báo đúng nguyên nhân thay vì "không khớp định dạng nào" để người quét không đoán mò.
                 string componentLot; int componentTem; string ignored;
-                if (text.StartsWith(ComponentLabelQr.Prefix, StringComparison.OrdinalIgnoreCase)
+                if (QrKindRegistry.Is(text, QrKind.Component)
                     && ComponentLabelQr.TryParse(text, true, out componentLot, out componentTem, out ignored))
                 {
                     result.Error = "Đây là tem linh kiện (LOT " + componentLot + (componentTem > 0 ? ", tem " + componentTem : "")

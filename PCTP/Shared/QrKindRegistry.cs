@@ -1,0 +1,128 @@
+using System;
+
+namespace PCTP.Shared
+{
+    /// <summary>Loại định danh mà một chuỗi QR đại diện.</summary>
+    public enum QrKind
+    {
+        Unknown = 0,
+        /// <summary>Tem linh kiện / LOT: <c>FVN|LOT|STT</c> (mới) hoặc <c>FVN1|LOT|STT</c> (cũ, vẫn đọc được).</summary>
+        Component = 1,
+        /// <summary>Tem thành phẩm / Handling Unit: <c>FVNFG|...</c> (mới) hoặc <c>FVN-HU:&lt;GUID&gt;</c> (cũ).</summary>
+        FinishedGood = 2,
+        /// <summary>Tem bán thành phẩm: <c>FVNWIP|...</c> (chờ xác nhận tên tiền tố).</summary>
+        SemiFinished = 3,
+        /// <summary>QR palet / tem công đoạn: <c>FVN2|...</c>. Đã dùng, KHÔNG được cấp lại cho loại khác.</summary>
+        PalletOrProcess = 4
+    }
+
+    /// <summary>
+    /// Bảng đăng ký tiền tố QR DUY NHẤT phía C#. Mọi nơi cần biết "QR này là loại gì" phải gọi class này,
+    /// không tự <c>StartsWith("FVN1|")</c> / <c>LIKE 'FVN-HU:%'</c>. Phiên bản SQL tương ứng: <c>dbo.ufn_FVN_QrKind</c> (migration 348).
+    /// Tiền tố cũ là alias: tem đã in ngoài thực tế vẫn phải đọc được cho tới khi hết tồn tem cũ.
+    /// Lớp này CHỈ phân loại; không đổi tiền tố đang được sinh ra.
+    /// </summary>
+    public static class QrKindRegistry
+    {
+        private sealed class Entry
+        {
+            public readonly string Prefix; public readonly QrKind Kind; public readonly bool IsLegacy;
+            public Entry(string prefix, QrKind kind, bool legacy) { Prefix = prefix; Kind = kind; IsLegacy = legacy; }
+        }
+
+        // Thứ tự không quan trọng vì mọi tiền tố đều kết thúc bằng '|' hoặc ':' nên không tiền tố nào là tiền tố con của tiền tố khác.
+        private static readonly Entry[] Entries =
+        {
+            new Entry("FVN|",    QrKind.Component,       false),
+            new Entry("FVN1|",   QrKind.Component,       true),
+            new Entry("FVNFG|",  QrKind.FinishedGood,    false),
+            new Entry("FVN-HU:", QrKind.FinishedGood,    true),
+            new Entry("FVNWIP|", QrKind.SemiFinished,    false),
+            new Entry("FVN2|",   QrKind.PalletOrProcess, false),
+        };
+
+        /// <summary>Phân loại QR theo tiền tố (không phân biệt hoa thường, bỏ khoảng trắng đầu/cuối).</summary>
+        public static QrKind Classify(string raw)
+        {
+            bool legacy;
+            return Classify(raw, out legacy);
+        }
+
+        public static QrKind Classify(string raw, out bool isLegacyPrefix)
+        {
+            isLegacyPrefix = false;
+            string text = (raw ?? string.Empty).Trim();
+            if (text.Length == 0) return QrKind.Unknown;
+            foreach (var e in Entries)
+            {
+                if (text.Length > e.Prefix.Length && text.StartsWith(e.Prefix, StringComparison.OrdinalIgnoreCase))
+                { isLegacyPrefix = e.IsLegacy; return e.Kind; }
+            }
+            return QrKind.Unknown;
+        }
+
+        public static bool Is(string raw, QrKind kind) { return Classify(raw) == kind; }
+
+        /// <summary>
+        /// Công tắc phát hành: false (mặc định) = tem mới vẫn in tiền tố cũ (FVN1| / FVN-HU:); true = in tiền tố chuẩn (FVN| / FVNFG| / FVNWIP|).
+        /// Chỉ bật sau khi mọi chỗ ĐỌC đã dùng registry và đã deploy. Nạp từ dbo.FVN_QrPrefix.IsEmitted khi khởi động.
+        /// </summary>
+        public static bool EmitCanonicalPrefixes { get; set; }
+
+        /// <summary>Tiền tố dùng để IN tem mới của một loại, theo công tắc <see cref="EmitCanonicalPrefixes"/>.</summary>
+        public static string EmitPrefix(QrKind kind)
+        {
+            if (EmitCanonicalPrefixes) return CanonicalPrefix(kind);
+            foreach (var e in Entries) if (e.Kind == kind && e.IsLegacy && e.Prefix.EndsWith("|", StringComparison.Ordinal)) return e.Prefix;
+            return CanonicalPrefix(kind);
+        }
+
+        /// <summary>Dựng QR tem: <c>&lt;tiền tố&gt;|&lt;mã lô&gt;|&lt;STT&gt;</c>, cùng khuôn cho mọi loại tem. Mã lô ghép (GH-...) đặt đúng vị trí mã lô.</summary>
+        public static string FormatTem(QrKind kind, string lotCode, int temNo)
+        {
+            if (string.IsNullOrWhiteSpace(lotCode) || lotCode.IndexOf('|') >= 0 || temNo <= 0) throw new ArgumentException("Mã lô / số tem không hợp lệ.");
+            return EmitPrefix(kind) + lotCode.Trim() + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Tách <c>prefix|LOT|STT</c> (mọi tiền tố dạng '|' trừ FVN2|). STT = 0 khi QR cũ không mang số tem (FVN1|LOT).</summary>
+        public static bool TryParseTem(string raw, out QrKind kind, out string lotCode, out int temNo)
+        {
+            kind = QrKind.Unknown; lotCode = string.Empty; temNo = 0;
+            string text = (raw ?? string.Empty).Trim();
+            kind = Classify(text);
+            if (kind == QrKind.Unknown || kind == QrKind.PalletOrProcess) return false;
+            int bar = text.IndexOf('|');
+            if (bar < 0) return false; // FVN-HU:<GUID> không theo khuôn lot|stt
+            string[] parts = text.Substring(bar + 1).Split('|');
+            if (parts.Length > 2 || parts[0].Trim().Length == 0) return false;
+            lotCode = parts[0].Trim();
+            if (parts.Length == 2)
+            {
+                string t = parts[1].Trim();
+                if (t.Length == 0 || t.Length > 9) return false;
+                foreach (char c in t) if (c < '0' || c > '9') return false;
+                if (!int.TryParse(t, out temNo) || temNo <= 0) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Mã lô ghép có tiền tố cố định <c>GH-</c>; LotNo thật không bao giờ bắt đầu bằng tiền tố này.</summary>
+        public const string MergedLotPrefix = "GH-";
+        public static bool IsMergedLotCode(string lotCode) { return lotCode != null && lotCode.StartsWith(MergedLotPrefix, StringComparison.Ordinal); }
+
+        /// <summary>Tiền tố chuẩn (không phải alias) để SINH QR mới cho một loại.</summary>
+        public static string CanonicalPrefix(QrKind kind)
+        {
+            foreach (var e in Entries) if (e.Kind == kind && !e.IsLegacy) return e.Prefix;
+            throw new ArgumentOutOfRangeException("kind");
+        }
+
+        /// <summary>Mọi tiền tố đọc được của một loại (chuẩn + alias cũ), dùng khi cần lọc SQL.</summary>
+        public static string[] AcceptedPrefixes(QrKind kind)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            foreach (var e in Entries) if (e.Kind == kind) list.Add(e.Prefix);
+            return list.ToArray();
+        }
+    }
+}

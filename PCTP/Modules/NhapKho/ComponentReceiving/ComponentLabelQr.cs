@@ -1,4 +1,5 @@
 using System;
+using PCTP.Shared;
 
 namespace PCTP.Modules.NhapKho.ComponentReceiving
 {
@@ -10,6 +11,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
     /// </summary>
     public static class ComponentLabelQr
     {
+        /// <summary>Tiền tố cũ, vẫn đọc được. Tiền tố sinh ra do <see cref="QrKindRegistry.EmitPrefix"/> quyết định.</summary>
         public const string Prefix = "FVN1|";
         public const int MaxLotLength = 120;
 
@@ -19,9 +21,11 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         {
             lotNo = string.Empty; temNo = 0; error = null;
             string text = (raw ?? string.Empty).Trim();
-            bool hasPrefix = text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+            string usedPrefix = text.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? Prefix
+                : text.StartsWith("FVN|", StringComparison.OrdinalIgnoreCase) ? "FVN|" : null;
+            bool hasPrefix = usedPrefix != null;
             if (requirePrefix && !hasPrefix) { error = "QR linh kiện không hợp lệ. Tem phải có định dạng FVN1|LOT hoặc FVN1|LOT|SỐ_TEM."; return false; }
-            if (hasPrefix) text = text.Substring(Prefix.Length).Trim();
+            if (hasPrefix) text = text.Substring(usedPrefix.Length).Trim();
 
             string[] parts = text.Split('|');
             if (parts.Length > 2) { error = "QR linh kiện không hợp lệ: chỉ được có LOT và số tem (FVN1|LOT|SỐ_TEM)."; return false; }
@@ -49,7 +53,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         /// <summary>QR của tem mới: <c>FVN1|LOT|Tem</c>.</summary>
         public static string Format(string lotNo, int temNo)
         {
-            return Prefix + lotNo + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return QrKindRegistry.FormatTem(QrKind.Component, lotNo, temNo);
         }
 
         /// <summary>Chữ in dưới QR cho người đọc: <c>LOT-Tem</c>; tem cũ (LotNo đã có hậu tố -K) in nguyên LotNo.</summary>

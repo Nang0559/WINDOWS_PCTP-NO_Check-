@@ -79,11 +79,17 @@ namespace PCTP.Modules.MesPlanning
         {
             string text = (raw ?? string.Empty).Trim();
             if (text.Length == 0 || text.Length > MaxQrLength) return false;
-            if (text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase)) return text.Length > QrPrefix.Length;
-            return PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.TryParse(text, true, out _, out _, out _);
+            // Một bảng tiền tố duy nhất: linh kiện (FVN| / FVN1|), thành phẩm (FVNFG| / FVN-HU:), bán thành phẩm (FVNWIP|).
+            var kind = PCTP.Shared.QrKindRegistry.Classify(text);
+            if (kind == PCTP.Shared.QrKind.Unknown || kind == PCTP.Shared.QrKind.PalletOrProcess) return false;
+            if (text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (kind == PCTP.Shared.QrKind.Component)
+                return PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.TryParse(text, true, out _, out _, out _);
+            PCTP.Shared.QrKind k; string lot; int tem;
+            return PCTP.Shared.QrKindRegistry.TryParseTem(text, out k, out lot, out tem) && tem > 0;
         }
 
-        public const string QrFormatHint = "FVN-HU:... hoặc tem nhập hàng FVN1|LOT|TEM";
+        public const string QrFormatHint = "FVN-HU:..., FVNFG|LOT|STT, FVNWIP|LOT|STT hoặc tem nhập hàng FVN|LOT|STT (tem cũ FVN1|LOT|TEM)";
 
         /// <summary>
         /// Số lượng ghi cho một lần quét thùng: tối đa = min(còn thiếu của dòng, còn lại của thùng).
