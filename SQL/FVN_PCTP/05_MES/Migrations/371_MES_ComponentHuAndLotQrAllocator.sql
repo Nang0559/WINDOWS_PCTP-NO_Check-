@@ -69,23 +69,23 @@ BEGIN TRY
  EXEC dbo.usp_FVN_371_PatchProc N'MES.usp_FVN_ComponentHU_Split',@Old,@New,N'/* 371_SPLIT_SOURCE */';
 
  SET @Old=N'SELECT @NextTemNo=ISNULL(MAX(TRY_CONVERT(int,RIGHT(h.QrPayload,CHARINDEX(N''|'',REVERSE(h.QrPayload))-1))),0)+1
-         FROM MES.FVN_HandlingUnit h
-         WHERE LEFT(h.QrPayload,LEN(@Prefix))=@Prefix;
-         SET @NextTemNo=ISNULL(@NextTemNo,1);
-         DECLARE @Shared362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@LotNo,@TemNo=@Shared362 OUTPUT; IF @Shared362>@NextTemNo SET @NextTemNo=@Shared362;
-         DECLARE @ExistingComponentTemNo int;
-         SELECT @ExistingComponentTemNo=ISNULL(MAX(TRY_CONVERT(int,TemNo)),0)
-         FROM MES.FVN_ComponentLot
-         WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId;
-         IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
-         SET @TargetQr=COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix+CONVERT(nvarchar(10),@NextTemNo));
-         WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
-            OR EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE QrPayload=@TargetQr)
-         BEGIN
-             SET @NextTemNo+=1;
-             SET @TargetQr=COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix+CONVERT(nvarchar(10),@NextTemNo));
-         END;
-         IF LEN(@TargetQr)>120 THROW 61216, ''Generated tem QR exceeds 120 characters.'', 1;';
+        FROM MES.FVN_HandlingUnit h
+        WHERE LEFT(h.QrPayload,LEN(@Prefix))=@Prefix;
+        SET @NextTemNo=ISNULL(@NextTemNo,1);
+DECLARE @Shared362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@LotNo,@TemNo=@Shared362 OUTPUT; IF @Shared362>@NextTemNo SET @NextTemNo=@Shared362;
+        DECLARE @ExistingComponentTemNo int;
+        SELECT @ExistingComponentTemNo=ISNULL(MAX(TRY_CONVERT(int,TemNo)),0)
+        FROM MES.FVN_ComponentLot
+        WHERE SiteCode=@SiteCode AND PartNo=@PartNo AND MaterialLotId=@LotId;
+        IF @ExistingComponentTemNo>=@NextTemNo SET @NextTemNo=@ExistingComponentTemNo+1;
+        SET @TargetQr=COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix+CONVERT(nvarchar(10),@NextTemNo));
+        WHILE EXISTS(SELECT 1 FROM MES.FVN_HandlingUnit WHERE QrPayload=@TargetQr)
+           OR EXISTS(SELECT 1 FROM MES.FVN_ComponentLot WHERE QrPayload=@TargetQr)
+        BEGIN
+            SET @NextTemNo+=1;
+            SET @TargetQr=COALESCE(MES.ufn_FVN_BuildTemQr(''COMPONENT'',@LotNo,@NextTemNo),@Prefix+CONVERT(nvarchar(10),@NextTemNo));
+        END;
+        IF LEN(@TargetQr)>120 THROW 61216, ''Generated tem QR exceeds 120 characters.'', 1;';
  SET @New=N'SET @TargetMergedLotCode=@SourceMergedLotCode; SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo);
          SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL;
          EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
