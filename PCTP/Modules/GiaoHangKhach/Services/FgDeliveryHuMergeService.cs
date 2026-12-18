@@ -153,7 +153,7 @@ WHERE op.SiteCode=@SiteCode
           WHERE c.HandlingUnitId=o.HandlingUnitId AND ml.LotType='FG'
       )
   )
-ORDER BY s.HandlingUnitId,o.HandlingUnitId;";
+ORDER BY SourceHandlingUnitId,OutputHandlingUnitId;";
             using (var cn = new SqlConnection(SQLPROVIDER.GetConfiguredConnection()))
             using (var cmd = new SqlCommand(sql, cn) { CommandType = CommandType.Text, CommandTimeout = 90 })
             {
