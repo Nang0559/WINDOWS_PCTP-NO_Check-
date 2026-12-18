@@ -112,7 +112,7 @@ namespace PCTP.Shared
         public static string FormatTem(QrKind kind, string lotCode, int temNo)
         {
             // FVN2| đã dùng cho QR palet / tem công đoạn: tuyệt đối không sinh tem lot|stt với tiền tố này.
-            if (kind == QrKind.PalletOrProcess || kind == QrKind.Unknown) throw new ArgumentOutOfRangeException("kind", "Loại QR này không được sinh theo khuôn lot|stt.");
+            if (kind == QrKind.PalletOrProcess || kind == QrKind.ComponentMergedLabel || kind == QrKind.Unknown) throw new ArgumentOutOfRangeException("kind", "Loại QR này không được sinh theo khuôn lot|stt.");
             if (string.IsNullOrWhiteSpace(lotCode) || lotCode.IndexOf('|') >= 0 || temNo <= 0) throw new ArgumentException("Mã lô / số tem không hợp lệ.");
             return EmitPrefix(kind) + lotCode.Trim() + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -123,7 +123,7 @@ namespace PCTP.Shared
             kind = QrKind.Unknown; lotCode = string.Empty; temNo = 0;
             string text = (raw ?? string.Empty).Trim();
             kind = Classify(text);
-            if (kind == QrKind.Unknown || kind == QrKind.PalletOrProcess) return false;
+            if (kind == QrKind.Unknown || kind == QrKind.PalletOrProcess || kind == QrKind.ComponentMergedLabel) return false;
             int bar = text.IndexOf('|');
             if (bar < 0) return false; // FVN-HU:<GUID> không theo khuôn lot|stt
             string[] parts = text.Substring(bar + 1).Split('|');
@@ -145,10 +145,13 @@ namespace PCTP.Shared
             lotCode = string.Empty; temNo = 0; legacyHuUid = Guid.Empty;
             string text = (raw ?? string.Empty).Trim();
             if (Classify(text) != QrKind.FinishedGood) return false;
-            if (text.StartsWith(Entries[3].Prefix, StringComparison.OrdinalIgnoreCase))
+            string legacyPrefix = null;
+            foreach (var entry in Entries)
+                if (entry.Kind == QrKind.FinishedGood && entry.IsLegacy) { legacyPrefix = entry.Prefix; break; }
+            if (legacyPrefix != null && text.StartsWith(legacyPrefix, StringComparison.OrdinalIgnoreCase))
             {
-                return text.Length == Entries[3].Prefix.Length + 36
-                    && Guid.TryParseExact(text.Substring(Entries[3].Prefix.Length), "D", out legacyHuUid)
+                return text.Length == legacyPrefix.Length + 36
+                    && Guid.TryParseExact(text.Substring(legacyPrefix.Length), "D", out legacyHuUid)
                     && legacyHuUid != Guid.Empty;
             }
             QrKind kind;
