@@ -130,6 +130,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             view.OptionsView.EnableAppearanceEvenRow = true;
             view.OptionsSelection.EnableAppearanceFocusedCell = false;
             view.OptionsFind.AlwaysVisible = true;
+            view.OptionsFind.FindNullPrompt = "Nhập nội dung cần tìm...";
         }
 
         private static void SetCaptions(GridView view, string[] definitions)
