@@ -87,4 +87,16 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         Assert.Contains("{ \"QuantityBefore\", \"SL trước thao tác\" }", localizer, StringComparison.Ordinal);
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(localizer, "\\{\\s*\\\"CreatedAtUtc\\\"\\s*,").Count);
     }
+
+    [Fact]
+    public void ComponentMergeBlocksFullCartonsWhenTheyShareTheSameLot()
+    {
+        string form = Read("FormComponentPurchaseOrderDetail.source.cs");
+        string service = Read("HandlingUnitOperationService.source.cs");
+        string rules = Read("CartonMergeRules.source.cs");
+        Assert.Contains("ValidateComponentMergeSelection(_site,qrs)", form, StringComparison.Ordinal);
+        Assert.Contains("CartonMergeRules.CheckSameLot(lotNo, pack", service, StringComparison.Ordinal);
+        Assert.Contains("sources.Select(s => s.Quantity)", service, StringComparison.Ordinal);
+        Assert.Contains("!IsPartial(q, pack.Value)", rules, StringComparison.Ordinal);
+    }
 }
