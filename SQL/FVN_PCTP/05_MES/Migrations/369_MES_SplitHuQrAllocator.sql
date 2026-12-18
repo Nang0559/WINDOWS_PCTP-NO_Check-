@@ -49,16 +49,16 @@ BEGIN TRY
         SET @old=N'DECLARE @Seq int=2,@Qty decimal(19,6),@OpId bigint,@SrcLine bigint,@Uid uniqueidentifier,@Code nvarchar(80),@Qr nvarchar(120),'+
                  N'@TgtHu bigint,@TgtLine bigint;';
         SET @new=N'DECLARE @Seq int=2,@Qty decimal(19,6),@OpId bigint,@SrcLine bigint,@Uid uniqueidentifier,@Code nvarchar(80),@Qr nvarchar(120),'+
-                 N'@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TemNo int,@ChildMergedLotCode nvarchar(120),'+
+                 N'@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TemNo int,@ChildMergedLotCode nvarchar(120),@QrLotCode nvarchar(120),'+
                  N'@TgtHu bigint,@TgtLine bigint; /* 369_FG_ALLOCATOR */';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64907,N'Không khớp duy nhất khai báo vòng lặp trong FG split.',1;
         SET @d=REPLACE(@d,@old,@new);
 
         SET @old=N'DECLARE @Tem362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@LotNo,@TemNo=@Tem362 OUTPUT; SET @Qr=COALESCE(MES.ufn_FVN_BuildTemQr(''FG'',@LotNo,@Tem362),@Qr);';
-        SET @new=N'SET @ChildMergedLotCode=@SourceMergedLotCode; SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL; SET @TemNo=NULL; '+
+        SET @new=N'SET @ChildMergedLotCode=@SourceMergedLotCode; SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo); SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL; SET @TemNo=NULL; '+
                  N'EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''FG'','+
-                 N'@LotCode=COALESCE(@SourceMergedLotCode,@LotNo),@MergedLotCode=@AllocatedMergedLotCode OUTPUT,'+
+                 N'@LotCode=@QrLotCode,@MergedLotCode=@AllocatedMergedLotCode OUTPUT,'
                  N'@QrPayload=@AllocatedQr OUTPUT,@TemNo=@TemNo OUTPUT; IF @AllocatedQr IS NOT NULL SET @Qr=@AllocatedQr;';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64908,N'Không khớp duy nhất đoạn cấp QR cũ trong FG split.',1;
@@ -104,16 +104,16 @@ BEGIN TRY
 
         SET @old=N'DECLARE @i int = 1, @qty decimal(19,6), @uid uniqueidentifier, @child bigint;';
         SET @new=N'DECLARE @i int = 1, @qty decimal(19,6), @uid uniqueidentifier, @child bigint,'+
-                 N' @AllocatedMergedLotCode nvarchar(120), @AllocatedQr nvarchar(120), @TemNo int, @ChildQr nvarchar(120); /* 369_COMPONENT_ALLOCATOR */';
+                 N' @AllocatedMergedLotCode nvarchar(120), @AllocatedQr nvarchar(120), @TemNo int, @ChildQr nvarchar(120), @QrLotCode nvarchar(120); /* 369_COMPONENT_ALLOCATOR */';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64915,N'Không khớp duy nhất khai báo vòng lặp ComponentTem_Split.',1;
         SET @d=REPLACE(@d,@old,@new);
 
         SET @old=N'SET @uid = NEWID();';
         SET @new=N'SET @uid = NEWID(); SET @ChildQr=N''FVN-HU:'' + CONVERT(nvarchar(36),@uid); '+
-                 N'SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL; SET @TemNo=NULL; '+
+                 N'SET @QrLotCode=COALESCE(@SourceMergedLotCode,@LotNo); SET @AllocatedMergedLotCode=NULL; SET @AllocatedQr=NULL; SET @TemNo=NULL; '+
                  N'EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'','+
-                 N'@LotCode=COALESCE(@SourceMergedLotCode,@LotNo),@MergedLotCode=@AllocatedMergedLotCode OUTPUT,'+
+                 N'@LotCode=@QrLotCode,@MergedLotCode=@AllocatedMergedLotCode OUTPUT,'
                  N'@QrPayload=@AllocatedQr OUTPUT,@TemNo=@TemNo OUTPUT; IF @AllocatedQr IS NOT NULL SET @ChildQr=@AllocatedQr;';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64916,N'Không khớp duy nhất điểm tạo child HU trong ComponentTem_Split.',1;
