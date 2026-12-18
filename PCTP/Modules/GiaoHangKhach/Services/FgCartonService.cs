@@ -69,6 +69,7 @@ namespace PCTP.Modules.GiaoHangKhach.Services
         /// Gọi khi bấm IN tem ghép ở phiếu giao (phiên MES): ghi chứng từ ghép và tách thùng thật nếu cần.
         /// In lại không tạo trùng (cùng chuỗi LOT => trả chứng từ cũ).
         /// </summary>
+        [Obsolete("Đường chứng từ giữ chỗ FVN_FgLotCombine đã ngừng: dùng FgDeliveryHuMergeService.ExecuteLine (chứng từ HU chung).")]
         public static DataTable RecordLotCombine(Guid deliverySessionId, IEnumerable<GhepLotItem> selected)
         {
             if (deliverySessionId == Guid.Empty) throw new ArgumentException("Thiếu phiên giao hàng.", "deliverySessionId");
