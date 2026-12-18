@@ -44,7 +44,7 @@ namespace PCTP.Shared.MesControls
             { "SupplierCode", "Mã nhà cung cấp" }, { "SupplierName", "Nhà cung cấp" }, { "Description", "Mô tả" },
             { "UomCode", "ĐVT" }, { "ModelCode", "Mã model" }, { "FamilyCode", "Nhóm hàng" },
             // Số lượng
-            { "Quantity", "Số lượng" }, { "Qty", "SL" }, { "PlannedQty", "SL kế hoạch" }, { "RequestedQty", "SL yêu cầu" },
+            { "Quantity", "Số lượng" }, { "Qty", "SL hệ thống" }, { "PlannedQty", "SL kế hoạch" }, { "RequestedQty", "SL yêu cầu" },
             { "IssuedQty", "SL đã xuất" }, { "OpenQty", "SL còn lại" }, { "OutstandingQty", "SL còn phải cấp" },
             { "ReceivedQty", "SL đã nhận" }, { "PostedQty", "SL đã ghi nhận" }, { "RemainingQty", "SL còn thiếu" },
             { "PackedQty", "SL đóng gói" }, { "PendingQty", "SL chờ xử lý" }, { "OrderQty", "SL đặt hàng" },
@@ -134,10 +134,10 @@ namespace PCTP.Shared.MesControls
             { "AccessMode", "Quyền truy cập" }, { "OperationCount", "Số công đoạn" }, { "PrintCount", "Số lần in" },
             { "PlanQty", "SL kế hoạch" }, { "PlanLineCount", "Số dòng kế hoạch" }, { "PlanDifferenceQty", "SL chênh lệch kế hoạch" },
             // Ghép / tách thùng thành phẩm (DataGridView và DevExpress dùng chung từ điển)
-            { "Qr", "QR thùng" }, { "Part", "Mã hàng" }, { "Lot", "Số lot" }, { "Qty", "SL hệ thống" },
-            { "Count", "SL thực đếm" }, { "Take", "SL lấy" }, { "Note", "Ghi chú" },
+            { "Qr", "QR thùng" }, { "Part", "Mã hàng" }, { "Lot", "Số lot" },
+            { "Count", "SL thực đếm" }, { "Take", "SL lấy" },
             { "ScannedQty", "SL đã quét" }, { "TargetQty", "SL ghép" }, { "PackQty", "Quy cách đóng gói" },
-            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" }, { "InternalLotNo", "Lot nội bộ" },
+            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" },
             { "FgLotCombineId", "Mã ghép lot" }, { "CreatedAtVn", "Ngày lập" }, { "IssueWarning", "Cảnh báo FIFO" }
         };
 
