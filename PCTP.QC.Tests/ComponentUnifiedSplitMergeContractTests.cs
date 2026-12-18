@@ -57,4 +57,18 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         string f = Read("FormTachTemLinhKien.phase4.source.cs");
         Assert.Contains("CollapseToOneRowPerHu", f, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ComponentPurchaseOrderTabUsesUnifiedHuLifecycleOperations()
+    {
+        string f = Read("FormComponentPurchaseOrderDetail.source.cs");
+        Assert.Contains("SỔ HU ĐANG HIỆU LỰC CỦA PO", f, StringComparison.Ordinal);
+        Assert.Contains("GHÉP CÁC HU ĐÃ CHỌN", f, StringComparison.Ordinal);
+        Assert.Contains("OpenHuLifecycle()", f, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitOperationService.DraftMerge(", f, StringComparison.Ordinal);
+        Assert.Contains("ComponentTemLabelPrinter.PrintAndPostDraft(", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("FormGhepHaiLotHu", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("DraftMergeTopUp(", f, StringComparison.Ordinal);
+        Assert.DoesNotContain("GHÉP THÙNG VỚI LOT KHÁC (FIFO)", f, StringComparison.Ordinal);
+    }
 }
