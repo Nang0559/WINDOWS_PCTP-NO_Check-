@@ -32,7 +32,7 @@ BEGIN TRY
     IF @d IS NULL THROW 64904,N'Không đọc được định nghĩa usp_FVN_FgHU_SplitMulti.',1;
     IF CHARINDEX(N'/* 369_FG_ALLOCATOR */',@d)=0
     BEGIN
-        SET @old=N'DECLARE @HuId bigint,@PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@Prod nvarchar(120),@Eff decimal(19,6),'+
+        SET @old=N'DECLARE @HuId bigint,@PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@Prod nvarchar(120),@Eff decimal(19,6),                  '+
                  N'@Free bit,@Rows int,@LotType varchar(12);';
         SET @new=N'DECLARE @HuId bigint,@SourceMergedLotCode nvarchar(120),@PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@Prod nvarchar(120),@Eff decimal(19,6),'+
                  N'@Free bit,@Rows int,@LotType varchar(12);';
@@ -75,12 +75,14 @@ BEGIN TRY
         IF ISNULL(@occ,0)<>1 THROW 64910,N'Không khớp duy nhất VALUES INSERT HU trong FG split.',1;
         SET @d=REPLACE(@d,@old,@new);
 
-        SET @p=PATINDEX(N'%CREATE%PROC%',LEFT(@d,400));
+        SET @p=CHARINDEX(N'CREATE PROCEDURE',UPPER(@d));
         IF @p>0 SET @d=STUFF(@d,@p,6,N'ALTER');
         ELSE
         BEGIN
-            SET @p=PATINDEX(N'%ALTER%PROC%',LEFT(@d,400));
-            IF @p=0 THROW 64911,N'Không nhận ra CREATE/ALTER trong FG split.',1;
+            SET @p=CHARINDEX(N'CREATE PROC',UPPER(@d));
+            IF @p>0 SET @d=STUFF(@d,@p,6,N'ALTER');
+            ELSE IF CHARINDEX(N'ALTER PROCEDURE',UPPER(@d))=0 AND CHARINDEX(N'ALTER PROC',UPPER(@d))=0
+                THROW 64911,N'Không nhận ra CREATE/ALTER trong FG split.',1;
         END;
         EXEC sys.sp_executesql @d;
     END;
@@ -130,12 +132,14 @@ BEGIN TRY
         IF ISNULL(@occ,0)<>1 THROW 64918,N'Không khớp duy nhất VALUES INSERT HU trong ComponentTem_Split.',1;
         SET @d=REPLACE(@d,@old,@new);
 
-        SET @p=PATINDEX(N'%CREATE%PROC%',LEFT(@d,400));
+        SET @p=CHARINDEX(N'CREATE PROCEDURE',UPPER(@d));
         IF @p>0 SET @d=STUFF(@d,@p,6,N'ALTER');
         ELSE
         BEGIN
-            SET @p=PATINDEX(N'%ALTER%PROC%',LEFT(@d,400));
-            IF @p=0 THROW 64919,N'Không nhận ra CREATE/ALTER trong ComponentTem_Split.',1;
+            SET @p=CHARINDEX(N'CREATE PROC',UPPER(@d));
+            IF @p>0 SET @d=STUFF(@d,@p,6,N'ALTER');
+            ELSE IF CHARINDEX(N'ALTER PROCEDURE',UPPER(@d))=0 AND CHARINDEX(N'ALTER PROC',UPPER(@d))=0
+                THROW 64919,N'Không nhận ra CREATE/ALTER trong ComponentTem_Split.',1;
         END;
         EXEC sys.sp_executesql @d;
     END;
