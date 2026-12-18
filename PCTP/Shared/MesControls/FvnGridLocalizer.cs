@@ -114,7 +114,7 @@ namespace PCTP.Shared.MesControls
             { "PrinterName", "Tên máy in" }, { "WorkstationName", "Máy trạm" },
             { "LastPrintRequestedBy", "Người yêu cầu in" }, { "LastPrintRequestedAt", "Thời điểm yêu cầu in" },
             { "ReceiptSplitMode", "Kiểu nhận hàng" }, { "InventoryTransactionId", "Mã giao dịch kho" },
-            { "CreatedAtUtc", "Ngày tạo" }, { "StateChangedBy", "Người đổi trạng thái" },
+            { "StateChangedBy", "Người đổi trạng thái" },
             // Tem / thùng / QR
             { "ContainerCode", "Mã thùng" }, { "QrPayload", "Nội dung QR" }, { "QrData", "Dữ liệu QR" }, { "CartonQr", "QR thùng" },
             { "CombineQr", "QR ghép" }, { "CombineNo", "Số ghép" }, { "LabelCode", "Mã tem" }, { "TemCode", "Mã tem" },
