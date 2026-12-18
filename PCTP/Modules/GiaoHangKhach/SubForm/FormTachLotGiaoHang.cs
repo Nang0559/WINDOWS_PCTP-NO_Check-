@@ -12,6 +12,7 @@ using PCTP.Modules.MesPlanning;
 using PCTP.Shared.Common;
 using PCTP.Shared.Helpers;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 using PCTP.Shared.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
@@ -70,14 +71,15 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 
         private void BuildUi()
         {
-            _list.Columns.Add("STT", 50);
-            _list.Columns.Add("LOT NO", 230);
-            _list.Columns.Add("MÃ SP", 190);
-            _list.Columns.Add("NGÀY SX", 110);
-            _list.Columns.Add("SL TEM GỐC", 100);
-            _list.Columns.Add("SL TEM 1", 90);
-            _list.Columns.Add("SL TEM 2", 90);
-            _list.Columns.Add("SL TEM 3", 90);
+            _list.Columns.Add(new ColumnHeader { Name = "Seq", Text = "Seq", Width = 50 });
+            _list.Columns.Add(new ColumnHeader { Name = "LotNo", Text = "LotNo", Width = 230 });
+            _list.Columns.Add(new ColumnHeader { Name = "ItemCode", Text = "ItemCode", Width = 190 });
+            _list.Columns.Add(new ColumnHeader { Name = "ProductionDate", Text = "ProductionDate", Width = 110 });
+            _list.Columns.Add(new ColumnHeader { Name = "OriginalQty", Text = "OriginalQty", Width = 100 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part1Qty", Text = "Part1Qty", Width = 90 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part2Qty", Text = "Part2Qty", Width = 90 });
+            _list.Columns.Add(new ColumnHeader { Name = "Part3Qty", Text = "Part3Qty", Width = 90 });
+            FvnGridLocalizer.Attach(_list);
             _list.SelectedIndexChanged += (s, e) => LoadSelected();
 
             var scanRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2, Padding = new Padding(8, 6, 8, 0) };
