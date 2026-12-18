@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using PCTP.Shared;
 
 namespace PCTP.Modules.MesPlanning
 {
@@ -20,7 +21,7 @@ namespace PCTP.Modules.MesPlanning
     public static class ComponentTemSplitCombineRules
     {
         /// <summary>QR tem ghép LOT linh kiện: FVNG|&lt;ComponentLotCombineId&gt; (cột tính toán SQL).</summary>
-        public const string CombineQrPrefix = "FVNG|";
+        public static string CombineQrPrefix { get { return QrKindRegistry.CanonicalPrefix(QrKind.ComponentMergedLabel); } }
         public const int MinCombineLots = 2;
         public const int MaxCombineLots = 10;
         public const int MinSplitParts = 2;
@@ -29,11 +30,7 @@ namespace PCTP.Modules.MesPlanning
 
         public static bool IsCombineQr(string raw)
         {
-            string text = (raw ?? string.Empty).Trim();
-            if (!text.StartsWith(CombineQrPrefix, StringComparison.OrdinalIgnoreCase) || text.Length > 40) return false;
-            string id = text.Substring(CombineQrPrefix.Length);
-            long value;
-            return id.Length > 0 && long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value > 0;
+            return QrKindRegistry.IsMergedComponentLabel(raw);
         }
 
         /// <summary>Chuẩn hóa QR tem ghép về đúng dạng SQL lưu (tiền tố viết hoa).</summary>
