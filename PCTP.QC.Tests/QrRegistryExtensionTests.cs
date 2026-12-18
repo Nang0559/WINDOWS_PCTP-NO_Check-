@@ -35,6 +35,24 @@ public sealed class QrRegistryExtensionTests
     }
 
     [Fact]
+    public void FG_and_WIP_cannot_silently_emit_canonical_prefix_before_switch()
+    {
+        QrKindRegistry.EmitCanonicalPrefixes = false;
+        QrKindRegistry.ApplyEmitState(null);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => QrKindRegistry.FormatTem(QrKind.FinishedGood, "LOT-A", 1));
+            Assert.Throws<InvalidOperationException>(() => QrKindRegistry.FormatTem(QrKind.SemiFinished, "LOT-A", 1));
+            Assert.Equal("FVN1|LOT-A|1", QrKindRegistry.FormatTem(QrKind.Component, "LOT-A", 1));
+        }
+        finally
+        {
+            QrKindRegistry.EmitCanonicalPrefixes = false;
+            QrKindRegistry.ApplyEmitState(null);
+        }
+    }
+
+    [Fact]
     public void Legacy_fg_guid_and_new_fg_tem_are_both_supported()
     {
         Assert.True(QrKindRegistry.TryParseHandlingUnitQr(
