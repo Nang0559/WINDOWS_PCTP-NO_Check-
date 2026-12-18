@@ -50,7 +50,7 @@ namespace PCTP.Modules.MesPlanning
     {
         public const int MaxLotLength = 120;
 
-        /// <summary>QR dạng <c>FVN1|LOT|TEM</c>, <c>FVN1|LOT</c> (tem cũ) hoặc chỉ LOT (tem in tay). Trả chuỗi rỗng nếu QR sai định dạng.</summary>
+        /// <summary>QR linh kiện theo các dạng được đăng ký hoặc LOT trần (tem in tay). Trả chuỗi rỗng nếu QR sai định dạng.</summary>
         public static string ParseLotNo(string raw)
         {
             string lot, error; int tem;
@@ -82,7 +82,7 @@ namespace PCTP.Modules.MesPlanning
             string scanKey = ParseScanKey(raw);
             if (lotNo.Length == 0 || lotNo.Length > MaxLotLength)
                 return Fail(raw.Length > 40 ? raw.Substring(0, 40) + "…" : raw, null, null, 0M,
-                    "QR không hợp lệ (cần dạng FVN1|LOT|TEM hoặc FVN1|LOT, LOT tối đa " + MaxLotLength + " ký tự).");
+                    "QR không hợp lệ (cần dạng " + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.Component) + " hoặc LOT trần, LOT tối đa " + MaxLotLength + " ký tự).");
 
             int dup = queuedSeqOfLot(scanKey);
             if (dup > 0)
