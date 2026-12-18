@@ -108,6 +108,19 @@ namespace PCTP.Modules.GiaoHangKhach.Services
                 return plan.Mh + ": cần tách " + plan.Splits.Count() + " thùng (tối đa " + MaxSplitsPerLine + " mỗi dòng); chia nhỏ dòng giao.";
             if (!plan.PackQty.HasValue || plan.PackQty.Value <= 0m)
                 return plan.Mh + ": mã hàng chưa khai báo quy cách đóng gói nên không chia thùng được.";
+
+            // Nếu một LOT đóng góp nhiều HU vào cùng kế hoạch ghép, mọi HU sau thao tác tách
+            // (chính là Take) phải là thùng lẻ. Thùng nguyên chỉ được dùng khi LOT đó có một HU.
+            foreach (var sameLot in plan.Picks
+                .Where(x => x.Action == "WHOLE" || x.Action == "SPLIT")
+                .GroupBy(x => x.LotId)
+                .Where(g => g.Count() > 1))
+            {
+                if (sameLot.Any(x => x.Take >= plan.PackQty.Value))
+                    return plan.Mh + ": cùng LOT chỉ được ghép các thùng lẻ sau tách (mỗi HU đưa vào ghép phải nhỏ hơn quy cách "
+                        + plan.PackQty.Value.ToString("0.######", CultureInfo.InvariantCulture) + "). Thùng nguyên phải tách thành HU lẻ trước.";
+            }
+
             foreach (FgDeliveryPick p in plan.Picks.Where(x => x.Action == "WHOLE" || x.Action == "SPLIT"))
             {
                 if (string.IsNullOrWhiteSpace(p.Qr)) return plan.Mh + ": thùng của LOT " + p.LotNo + " không có QR.";
