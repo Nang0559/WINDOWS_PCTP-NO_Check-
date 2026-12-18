@@ -15,8 +15,6 @@ IF DB_NAME()<>N'FVN_PCTP' THROW 65200,N'Migration 372 chỉ chạy trong FVN_PCT
 IF EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='372') RETURN;
 IF NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration WHERE MigrationVersion='371')
  THROW 65201,N'Cần áp dụng migration 371 trước migration 372.',1;
-IF OBJECT_ID(N'MES.FVN_HandlingUnitOperation_AddLine',N'P') IS NOT NULL
- THROW 65202,N'Tên procedure không hợp lệ; kiểm tra MES.usp_FVN_HandlingUnitOperation_AddLine.',1;
 IF OBJECT_ID(N'MES.usp_FVN_HandlingUnitOperation_AddLine',N'P') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine',N'U') IS NULL
  OR OBJECT_ID(N'MES.FVN_HandlingUnitOperation',N'U') IS NULL
