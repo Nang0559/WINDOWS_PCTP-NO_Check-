@@ -27,22 +27,46 @@ ALTER PROCEDURE dbo.usp_FVN_371_PatchProc
  @Proc sysname,@Old nvarchar(max),@New nvarchar(max),@Marker nvarchar(80)
 AS
 BEGIN
+ /* Vá procedure bằng khớp chuỗi KHÔNG phụ thuộc khoảng trắng/xuống dòng (CRLF/LF, tab, số dấu cách).
+    Chỉ so sánh phần ký tự không phải khoảng trắng; vùng được thay vẫn là đoạn gốc đúng vị trí trong procedure. */
  SET NOCOUNT ON;
- DECLARE @Def nvarchar(max),@Pos int,@Occ int;
+ DECLARE @Def nvarchar(max),@Pos int,@Occ int,@Len int,@DefC nvarchar(max),@OldC nvarchar(max),
+         @Idx int,@StartO int,@EndO int;
+ DECLARE @Map TABLE(K int NOT NULL PRIMARY KEY,P int NOT NULL);
  SET @Def=OBJECT_DEFINITION(OBJECT_ID(@Proc,N'P'));
  IF @Def IS NULL THROW 65110,N'Không đọc được procedure cần vá.',1;
  IF CHARINDEX(@Marker,@Def)>0 RETURN;
- SET @Occ=(LEN(@Def)-LEN(REPLACE(@Def,@Old,N'')))/NULLIF(LEN(@Old),0);
+
+ SET @Len=LEN(@Def+N'x')-1;
+ INSERT @Map(K,P)
+ SELECT ROW_NUMBER() OVER(ORDER BY t.P),t.P
+ FROM (SELECT TOP(@Len) ROW_NUMBER() OVER(ORDER BY (SELECT NULL)) AS P
+       FROM sys.all_columns a CROSS JOIN sys.all_columns b) t
+ WHERE SUBSTRING(@Def,t.P,1) COLLATE Latin1_General_BIN2 NOT IN (N' ',NCHAR(9),NCHAR(10),NCHAR(13),NCHAR(160));
+
+ SET @DefC=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@Def COLLATE Latin1_General_BIN2,N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),NCHAR(160),N'');
+ SET @OldC=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@Old COLLATE Latin1_General_BIN2,N' ',N''),NCHAR(9),N''),NCHAR(10),N''),NCHAR(13),N''),NCHAR(160),N'');
+ IF (SELECT COUNT(*) FROM @Map)<>LEN(@DefC) THROW 65113,N'371: bản đồ vị trí không khớp độ dài procedure (kiểm tra ký tự khoảng trắng lạ).',1;
+
+ SET @Occ=(LEN(@DefC)-LEN(REPLACE(@DefC,@OldC,N'')))/NULLIF(LEN(@OldC),0);
  IF ISNULL(@Occ,0)<>1
  BEGIN
-  DECLARE @Diag nvarchar(2048);
-  SET @Diag=CONCAT(N'371 PATCH MISMATCH | Proc=',@Proc,
+  DECLARE @Diag nvarchar(2048),@A int,@S int,@Snip nvarchar(400)=N'(không thấy điểm neo)';
+  SET @A=CHARINDEX(LEFT(@OldC,30),@DefC);
+  IF @A>0 BEGIN SELECT @S=P FROM @Map WHERE K=@A; SET @Snip=SUBSTRING(@Def,@S,400); END;
+  SET @Diag=LEFT(CONCAT(N'371 PATCH MISMATCH | Proc=',@Proc,
                    N' | Marker=',@Marker,
                    N' | MatchCount=',ISNULL(@Occ,0),
-                   N' | Expected=',LEFT(@Old,500));
+                   N' | Expected=',LEFT(@Old,300),
+                   N' | LiveNearAnchor=',@Snip),2048);
   THROW 65111,@Diag,1;
  END;
- SET @Def=REPLACE(@Def,@Old,@New);
+
+ SET @Idx=CHARINDEX(@OldC,@DefC);
+ SELECT @StartO=P FROM @Map WHERE K=@Idx;
+ SELECT @EndO=P FROM @Map WHERE K=@Idx+LEN(@OldC)-1;
+ SET @Def=STUFF(@Def,@StartO,@EndO-@StartO+1,@New);
+
  SET @Pos=CHARINDEX(N'CREATE PROCEDURE',UPPER(@Def));
  IF @Pos>0 SET @Def=STUFF(@Def,@Pos,6,N'ALTER');
  ELSE
