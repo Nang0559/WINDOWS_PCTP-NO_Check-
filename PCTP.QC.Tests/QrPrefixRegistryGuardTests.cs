@@ -10,7 +10,7 @@ namespace PCTP.QC.Tests;
 public sealed class QrPrefixRegistryGuardTests
 {
     private static readonly Regex PrefixLiteral = new Regex(
-        "\"[^\"]*(?:FVN1\\||FVN-HU:|FVN2\\||FVNG\\|)[^\"]*\"",
+        "\"[^\"]*(?:FVN(?:1|FG|WIP|2|G)?\\||FVN-HU:)[^\"]*\"",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly string[] ConsumerFiles =
@@ -24,7 +24,8 @@ public sealed class QrPrefixRegistryGuardTests
         "Modules/MesPlanning/ComponentIssueScanValidator.cs",
         "Modules/KhoLinhKien/UI/FormKiemKeHangVeScan.cs",
         "Modules/MesPlanning/UI/FormTachTemLinhKien.cs",
-        "Modules/MesPlanning/Documents/ComponentDemandIssueInputProvider.cs"
+        "Modules/MesPlanning/Documents/ComponentDemandIssueInputProvider.cs",
+        "Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs"
     };
 
     [Fact]
