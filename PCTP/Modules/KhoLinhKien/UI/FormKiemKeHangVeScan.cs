@@ -151,7 +151,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
                 Auto(), Rel(46), Auto(), Rel(30), Auto(), Rel(24)
             });
 
-            _txtQr.Properties.NullValuePrompt = "Quét QR HU đã cấp khi phát hành PO (FVN1|LOT|TEM) rồi nhấn Enter";
+            _txtQr.Properties.NullValuePrompt = "Quét QR HU đã cấp khi phát hành PO (" + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.Component) + ") rồi nhấn Enter";
             _txtQr.Properties.NullValuePromptShowForEmptyValue = true;
             _txtQr.Properties.Appearance.FontSizeDelta = 4;
             _txtQr.Properties.Appearance.Options.UseFont = true;
