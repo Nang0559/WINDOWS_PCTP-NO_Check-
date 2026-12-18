@@ -66,6 +66,19 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
+    public void FinishedGoodsSplitAndMergeGridsUseTheCentralCaptionRegistry()
+    {
+        string localizer = Read("FvnGridLocalizer.source.cs");
+        string merge = Read("FormGhepLotThuCong.source.cs");
+        string split = Read("FormTachLotGiaoHang.source.cs");
+        Assert.Contains("Attach(DataGridView grid)", localizer, StringComparison.Ordinal);
+        Assert.Contains("Attach(ListView list)", localizer, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(_grid)", merge, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(_list)", split, StringComparison.Ordinal);
+        Assert.Contains("{ \"OriginalQty\", \"SL tem gốc\" }", localizer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MultiLotHuSplitScreenUsesPerLotDraftAndPrintsBeforePosting()
     {
         string form = Read("FormTachLotGiaoHang.source.cs");
