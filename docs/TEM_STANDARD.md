@@ -31,7 +31,7 @@
 
 Các họ dưới đây không thuộc chuẩn tem MES `<prefix>|LOT|STT`, dù cùng được quét bằng đầu đọc QR:
 
-1. **Tem tổng / tem hộp**: các chuỗi phân cấp có dấu `: ` hoặc cấu trúc 6 trường / 4 trường do `QRCodeParser` xử lý. Đây là hợp đồng phân cấp/đóng gói riêng; không phân loại chúng thành Component, FG hoặc WIP và không tự chuyển đổi sang `LOT|STT`.
+1. **Tem tổng / tem hộp**: các chuỗi phân cấp có dấu `:` hoặc cấu trúc 6 trường / 4 trường do `QRCodeParser` xử lý. Đây là hợp đồng phân cấp/đóng gói riêng; không phân loại chúng thành Component, FG hoặc WIP và không tự chuyển đổi sang `LOT|STT`.
 2. **Tem khách hàng**: định dạng do cấu hình `Delivery.Labels` khai báo (delimiter, field, role và quy tắc parse). Không áp tiền tố nội bộ FVN lên tem khách; router chỉ nhận theo role FCC / Customer đã cấu hình.
 3. **QR pallet / QR công đoạn `FVN2|`**: giữ nguyên là họ QR riêng. Hiện có hai cấu trúc đã tồn tại: `FVN2|PalletNo` và `FVN2|LabelCode|LOT|OperationNo`. Cùng namespace nhưng khác grammar; parser phải gọi registry trước rồi phân nhánh theo cấu trúc, tuyệt đối không diễn giải thành `LOT|STT` hoặc tái sử dụng `FVN2|` cho loại tem khác.
 4. **Mã LOT ghép**: `GH-...` là mã LOT nghiệp vụ nằm trong vị trí LOT của QR chuẩn, không phải tiền tố QR. `FVNG|<id>` là QR tham chiếu bản ghi ghép cũ, không phải mã LOT. Hai cơ chế không thay thế lẫn nhau; không phát sinh mới `FVNG|` khi luồng GH- đã thay thế.
@@ -40,6 +40,7 @@ Các họ dưới đây không thuộc chuẩn tem MES `<prefix>|LOT|STT`, dù c
 ## 4. Quy tắc cutover và ngừng phát tem cũ
 
 - Chưa bật tiền tố chuẩn chỉ vì migration đã cài. Phải xác nhận reader C# và SQL đã deploy đủ trên mọi máy trạm / DB trước.
+- Trước cutover, chạy `OPS_AUDIT_HU_QR_WRITERS.sql` để lập danh sách module còn literal cũ; phân loại reader/writer và chuyển mọi writer còn lại sang `MES.usp_FVN_HandlingUnit_AllocateQr`. Không bật khi còn writer chưa xử lý.
 - Bật theo đúng thứ tự COMPONENT → WIP → FG bằng `OPS_ENABLE_NEW_TEM_PREFIX.sql`; mỗi loại chạy preflight riêng, bật một loại, in thử, quét lại, đối soát rồi mới sang loại tiếp theo.
 - Trước COMPONENT, phải chặn luồng split/merge linh kiện cũ có bộ đếm riêng bằng `LEGACY_HU_TRANSFORM_MODE=BLOCK`, hoặc có biên bản xác nhận mọi caller cũ đã ngừng. Không được chạy song song bộ đếm FVN1 và FVN.
 - Không đặt ngày ngừng đọc alias cũ theo lịch nếu chưa đối soát tem vật lý. Chỉ ngừng phát alias cũ sau khi bật canonical; chỉ ngừng đọc alias cũ khi tem cũ đã hết vòng đời và có số liệu xác nhận.
