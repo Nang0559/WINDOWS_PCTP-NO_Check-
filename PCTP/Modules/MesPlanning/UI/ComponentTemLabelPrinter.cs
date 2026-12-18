@@ -22,7 +22,7 @@ namespace PCTP.Modules.MesPlanning.UI
         public static bool PrintCartons(IWin32Window owner, IComponentDemandService service, string site, IList<string> qrs, string title)
         {
             if (qrs == null || qrs.Count == 0) return false;
-            DataTable labels = service.GetHandlingUnitLabels(site, qrs);
+            DataTable labels = CollapseToOneRowPerHu(service.GetHandlingUnitLabels(site, qrs));
             if (labels == null || labels.Rows.Count == 0)
                 throw new InvalidOperationException("Không đọc được dữ liệu tem của các thùng cần in.");
             if (labels.Rows.Count != qrs.Count)
@@ -86,6 +86,36 @@ namespace PCTP.Modules.MesPlanning.UI
             }
         }
 
+        /// <summary>
+        /// HU nhiều LOT trả nhiều dòng (mỗi dòng một LOT) cho cùng một QR. Tem in theo HU, không theo LOT: gộp về một dòng cho mỗi QR
+        /// (giữ thứ tự), cộng số lượng các dòng LOT; chi tiết từng LOT đã nằm trong MergedLotCode / LotListText của dòng đầu.
+        /// </summary>
+        public static DataTable CollapseToOneRowPerHu(DataTable labels)
+        {
+            if (labels == null || !labels.Columns.Contains("QrPayload")) return labels;
+            DataTable result = labels.Clone();
+            var first = new Dictionary<string, DataRow>(StringComparer.Ordinal);
+            string[] sums = { "IssuedQty", "PartNotIssuedQty", "EffectivePackedQty" };
+            foreach (DataRow r in labels.Rows)
+            {
+                string qr = Txt(r, "QrPayload");
+                DataRow target;
+                if (!first.TryGetValue(qr, out target))
+                {
+                    target = result.NewRow();
+                    target.ItemArray = r.ItemArray;
+                    result.Rows.Add(target);
+                    first[qr] = target;
+                    continue;
+                }
+                foreach (string col in sums)
+                    if (labels.Columns.Contains(col) && r[col] != DBNull.Value)
+                        target[col] = (target[col] == DBNull.Value ? 0m : Convert.ToDecimal(target[col], CultureInfo.InvariantCulture))
+                            + Convert.ToDecimal(r[col], CultureInfo.InvariantCulture);
+            }
+            return result;
+        }
+
         /// <summary>In/reprint trực tiếp từ dữ liệu tem đã được lấy theo quyền của workflow gọi.</summary>
         public static bool PrintCartons(IWin32Window owner, DataTable labels, string title)
         {
@@ -115,7 +145,7 @@ namespace PCTP.Modules.MesPlanning.UI
             bool printed = true;
             if (toPrint.Count > 0)
             {
-                DataTable labels = service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList());
+                DataTable labels = CollapseToOneRowPerHu(service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList()));
                 printed = labels != null && labels.Rows.Count == toPrint.Count &&
                     PrintPendingCartons(owner, labels, toPrint.Select(o => o.PendingPrintId.Value).ToList(), title);
             }
@@ -134,7 +164,7 @@ namespace PCTP.Modules.MesPlanning.UI
         {
             List<HandlingUnitOperationOutput> toPrint = draft.Outputs.Where(o => o.PendingPrintId.HasValue).ToList();
             if (toPrint.Count == 0) return true;
-            DataTable labels = service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList());
+            DataTable labels = CollapseToOneRowPerHu(service.GetHandlingUnitLabels(site, toPrint.Select(o => o.QrPayload).ToList()));
             return labels != null && labels.Rows.Count == toPrint.Count &&
                 PrintPendingCartons(owner, labels, toPrint.Select(o => o.PendingPrintId.Value).ToList(), title);
         }

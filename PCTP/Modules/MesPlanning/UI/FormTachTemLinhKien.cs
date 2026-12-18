@@ -19,6 +19,8 @@ namespace PCTP.Modules.MesPlanning.UI
     /// TÁCH TEM LINH KIỆN (tương tự "IN TÁCH LOT" của Giao hàng): quét QR thùng, chọn tách 2 hoặc 3 phần, nhập SL phần 1 (và phần 2
     /// khi tách 3), phần cuối tự nhận phần còn lại; tổng các phần = SL thùng. Bấm TÁCH &amp; IN: MỌI phần đều là thùng mới có tem mới (chứng từ HU chung);
     /// thùng gốc bị khóa (RETIRED) sau khi tem mới đã in xong, không đổi tồn kho.
+    /// Thùng NHIỀU LOT (HU sau ghép) tách theo từng dòng LOT: nút CHIA THEO LOT nhập SL lấy của mỗi LOT cho phần 1, phần còn lại
+    /// của từng LOT sang phần 2; chứng từ lập bằng DraftSplitByLot nên mỗi HU mới ghi đúng SL từng LOT, không gán cả thùng cho một LOT.
     /// </summary>
     public sealed class FormTachTemLinhKien : XtraForm
     {
@@ -71,6 +73,9 @@ namespace PCTP.Modules.MesPlanning.UI
             t.Columns.Add("Message", typeof(string));
             t.Columns.Add("NewQrs", typeof(string));     // QR tem gốc + tem con sau khi tách, ngăn bởi ';'
             t.Columns.Add("Key", typeof(string));        // khóa idempotency cố định của dòng: bấm lại sau lỗi mạng không tách đôi
+            t.Columns.Add("LotCount", typeof(int));      // số dòng LOT trong thùng; > 1 = thùng nhiều LOT, tách theo LotPlan
+            t.Columns.Add("LotDetail", typeof(string));  // "LOTA=20; LOTB=30": SL từng LOT của thùng nguồn
+            t.Columns.Add("LotPlan", typeof(string));    // thùng nhiều LOT: "MaterialLotId=SL;..." phần 1 lấy từ mỗi LOT (phần 2 = còn lại)
             return t;
         }
 
@@ -88,7 +93,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             Controls.Add(root);
 
-            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (FVN1|LOT|TEM hoặc FVN-HU:...) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART");
+            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (FVN1|LOT|TEM hoặc FVN-HU:...) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
             var scan = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -126,6 +131,7 @@ namespace PCTP.Modules.MesPlanning.UI
             AddColumn("STT", "#", 45);
             AddColumn("ContainerCode", "Mã thùng", 150);
             AddColumn("LotTem", "LOT-Tem", 200);
+            AddColumn("LotDetail", "Chi tiết LOT trong thùng", 220);
             AddColumn("PartNo", "Mã linh kiện", 150);
             AddColumn("PartDescription", "Mô tả", 180);
             AddColumn("Total", "SL thùng", 90);
@@ -142,11 +148,12 @@ namespace PCTP.Modules.MesPlanning.UI
                 string field = _view.FocusedColumn == null ? string.Empty : _view.FocusedColumn.FieldName;
                 if (row == null || Txt(row, "State") == "DONE") { e.Cancel = true; return; }
                 if (field == "Qty2" && Int(row, "Parts") != 3) e.Cancel = true;   // tách 2: phần 2 luôn là phần còn lại
+                if (Int(row, "LotCount") > 1) e.Cancel = true;                    // thùng nhiều LOT: chỉ chia bằng nút CHIA THEO LOT
             };
             _view.CellValueChanged += (s, e) =>
             {
                 DataRow row = _view.GetDataRow(e.RowHandle);
-                if (row == null || e.Column == null) return;
+                if (row == null || e.Column == null || Int(row, "LotCount") > 1) return;
                 Recalculate(row, e.Column.FieldName == "Qty2");
             };
             _view.RowStyle += (s, e) =>
@@ -178,6 +185,8 @@ namespace PCTP.Modules.MesPlanning.UI
             var btnReprintNew = new SimpleButton { Text = "IN LẠI TEM ĐÃ TÁCH", Width = 160, Height = 36 };
             var btnReprint = new SimpleButton { Text = "IN LẠI TEM GỐC", Width = 130, Height = 36 };
             var btnRemove = new SimpleButton { Text = "XÓA DÒNG", Width = 100, Height = 36 };
+            var btnByLot = new SimpleButton { Text = "CHIA THEO LOT", Width = 130, Height = 36 };
+            btnByLot.Click += (s, e) => PlanMultiLotSplit();
             btnClose.Click += (s, e) => Close();
             _btnSplit.Click += (s, e) => SplitAll();
             btnReprintNew.Click += (s, e) => ReprintSplit();
@@ -189,6 +198,7 @@ namespace PCTP.Modules.MesPlanning.UI
             actions.Controls.Add(btnReprintNew);
             actions.Controls.Add(btnReprint);
             actions.Controls.Add(btnRemove);
+            actions.Controls.Add(btnByLot);
             footer.Controls.Add(actions, 1, 0);
             root.Controls.Add(footer, 0, 2);
 
@@ -235,34 +245,61 @@ namespace PCTP.Modules.MesPlanning.UI
 
                 DataTable data = _service.GetHandlingUnitLabels(_site, new List<string> { qr });
                 if (data == null || data.Rows.Count == 0) throw new InvalidOperationException("Không tìm thấy thùng trong Site " + _site + ".");
-                if (data.Rows.Count > 1) throw new InvalidOperationException("Thùng chứa nhiều mã / LOT, không tách được.");
+                // Thùng nhiều LOT trả một dòng cho mỗi LOT của cùng một QR; mọi dòng phải cùng mã linh kiện, cùng trạng thái, còn nguyên.
                 DataRow d = data.Rows[0];
-                decimal total = Dec(d, "PartNotIssuedQty");
+                if (data.Rows.Cast<DataRow>().Any(r => !string.Equals(Txt(r, "QrPayload"), Txt(d, "QrPayload"), StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Mã QR trả về nhiều thùng khác nhau; quét từng thùng một.");
+                if (data.Rows.Cast<DataRow>().Any(r => !string.Equals(Txt(r, "PartNo"), Txt(d, "PartNo"), StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Thùng chứa nhiều mã linh kiện, không tách được.");
+                decimal total = data.Rows.Cast<DataRow>().Sum(r => Dec(r, "PartNotIssuedQty"));
                 if (Txt(d, "HandlingUnitStatus") != "SEALED")
                     throw new InvalidOperationException("Thùng ở trạng thái " + Txt(d, "HandlingUnitStatus") + " (đã tách/ghép hoặc chưa niêm phong), không tách được.");
-                if (Txt(d, "CartonMaterialState") != "PART_AVAILABLE" || total <= 0M || total != Dec(d, "EffectivePackedQty"))
+                if (data.Rows.Cast<DataRow>().Any(r => Txt(r, "CartonMaterialState") != "PART_AVAILABLE" || Dec(r, "PartNotIssuedQty") <= 0M
+                        || Dec(r, "PartNotIssuedQty") != Dec(r, "EffectivePackedQty")))
                     throw new InvalidOperationException("Chỉ tách được thùng còn nguyên tại 20-PART (chưa xuất một phần / chưa có WIP). Trạng thái: "
                         + Txt(d, "CartonMaterialState") + ", còn PART " + total.ToString("N3") + ".");
+
+                int lotCount = data.Rows.Count;
+                string lotDetail = string.Empty;
+                if (lotCount > 1)
+                {
+                    // Chi tiết SL từng LOT lấy từ nội dung HU (nguồn chân lý của DraftSplitByLot), phải khớp số dòng và tổng của nhãn.
+                    DataTable lots = HandlingUnitOperationService.LoadLotContents(_site, qr);
+                    if (lots == null || lots.Rows.Count != lotCount
+                        || lots.Rows.Cast<DataRow>().Sum(r => Dec(r, "PackedQty")) != total)
+                        throw new InvalidOperationException("Chi tiết LOT của thùng nhiều LOT không khớp dữ liệu tem; không tách được.");
+                    lotDetail = string.Join("; ", lots.Rows.Cast<DataRow>().Select(r => Txt(r, "LotNo") + "=" + ComponentTemSplitCombineRules.FormatQty(Dec(r, "PackedQty"))));
+                }
 
                 int temNo = d.Table.Columns.Contains("TemNo") && d["TemNo"] != DBNull.Value ? Convert.ToInt32(d["TemNo"]) : 0;
                 DataRow row = _rows.NewRow();
                 row["STT"] = _rows.Rows.Count + 1;
                 row["QrPayload"] = Txt(d, "QrPayload");
                 row["ContainerCode"] = Txt(d, "ContainerCode");
-                row["LotTem"] = PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.HumanText(Txt(d, "LotNo"), temNo);
+                row["LotTem"] = lotCount > 1
+                    ? "Nhiều LOT (" + lotCount + ")"
+                    : PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.HumanText(Txt(d, "LotNo"), temNo);
+                row["LotCount"] = lotCount;
+                row["LotDetail"] = lotDetail;
+                row["LotPlan"] = string.Empty;
                 row["PartNo"] = Txt(d, "PartNo");
                 row["PartDescription"] = Txt(d, "PartDescription");
                 row["Total"] = total;
                 row["Parts"] = 2;
-                row["Qty1"] = decimal.Floor(total / 2M);
+                row["Qty1"] = lotCount > 1 ? 0M : decimal.Floor(total / 2M);
                 row["Qty2"] = 0M;
                 row["Qty3"] = 0M;
                 row["State"] = "NEW";
                 row["Key"] = "TACH-" + Guid.NewGuid().ToString("N");
                 _rows.Rows.Add(row);
-                Recalculate(row, false);
+                if (lotCount > 1)
+                {
+                    row["State"] = "ERR";
+                    row["Message"] = "Thùng nhiều LOT: chọn dòng rồi bấm CHIA THEO LOT để nhập SL lấy của từng LOT.";
+                }
+                else Recalculate(row, false);
                 _view.FocusedRowHandle = _view.GetRowHandle(_rows.Rows.IndexOf(row));
-                _lblStatus.Text = "Đã đọc thùng " + Txt(row, "ContainerCode") + " — SL " + total.ToString("N3") + ". Chỉnh SL rồi bấm TÁCH & IN TEM.";
+                _lblStatus.Text = "Đã đọc thùng " + Txt(row, "ContainerCode") + " — SL " + total.ToString("N3") + (lotCount > 1 ? ". Thùng nhiều LOT: bấm CHIA THEO LOT." : ". Chỉnh SL rồi bấm TÁCH & IN TEM.");
                 _txtQr.EditValue = null;
             }
             catch (Exception ex)
@@ -305,6 +342,97 @@ namespace PCTP.Modules.MesPlanning.UI
             return list;
         }
 
+        // ------------------------------------------------------------------ thùng nhiều LOT
+
+        /// <summary>
+        /// Thùng nhiều LOT: nhập SL lấy của TỪNG LOT cho phần 1; phần còn lại của mỗi LOT thuộc phần 2. Cả hai phần phải có số lượng,
+        /// tổng từng LOT của hai phần luôn bằng SL LOT đó trong thùng nguồn (DraftSplitByLot kiểm lại ở máy chủ).
+        /// </summary>
+        private void PlanMultiLotSplit()
+        {
+            DataRow row = _view.GetFocusedDataRow();
+            if (row == null || Int(row, "LotCount") <= 1 || Txt(row, "State") == "DONE")
+            {
+                _lblStatus.Text = "Chọn một thùng nhiều LOT chưa tách để chia theo LOT.";
+                return;
+            }
+            try
+            {
+                DataTable lots = HandlingUnitOperationService.LoadLotContents(_site, Txt(row, "QrPayload"));
+                if (lots == null || lots.Rows.Count < 2) throw new InvalidOperationException("Không đọc được ít nhất hai LOT của thùng.");
+                var take = new List<KeyValuePair<long, decimal>>();
+                decimal first = 0M, rest = 0M;
+                foreach (DataRow lot in lots.Rows)
+                {
+                    long lotId = Convert.ToInt64(lot["MaterialLotId"], CultureInfo.InvariantCulture);
+                    string lotNo = Txt(lot, "LotNo");
+                    decimal packed = Dec(lot, "PackedQty");
+                    string input = XtraInputBox.Show("LOT " + lotNo + " có " + ComponentTemSplitCombineRules.FormatQty(packed)
+                        + ". Nhập SL đưa vào PHẦN 1 (0 đến " + ComponentTemSplitCombineRules.FormatQty(packed) + "); phần còn lại vào phần 2:",
+                        "Chia thùng nhiều LOT theo LOT", "0");
+                    if (input == null) return;
+                    decimal q;
+                    if (!decimal.TryParse(input.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out q)
+                        && !decimal.TryParse(input.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out q))
+                        throw new InvalidOperationException("SL của LOT " + lotNo + " không hợp lệ.");
+                    if (q < 0M || q > packed)
+                        throw new InvalidOperationException("SL của LOT " + lotNo + " phải từ 0 đến " + ComponentTemSplitCombineRules.FormatQty(packed) + ".");
+                    if (q > 0M) take.Add(new KeyValuePair<long, decimal>(lotId, q));
+                    first += q; rest += packed - q;
+                }
+                if (first <= 0M || rest <= 0M)
+                    throw new InvalidOperationException("Cả hai phần đều phải có số lượng; không tạo tem con rỗng.");
+                row["LotPlan"] = string.Join(";", take.Select(t => t.Key.ToString(CultureInfo.InvariantCulture) + "=" + ComponentTemSplitCombineRules.FormatQty(t.Value)));
+                row["Parts"] = 2;
+                row["Qty1"] = first;
+                row["Qty2"] = rest;
+                row["Qty3"] = 0M;
+                row["State"] = "NEW";
+                row["Message"] = "Sẵn sàng tách theo LOT: phần 1 = " + ComponentTemSplitCombineRules.FormatQty(first) + ", phần 2 = " + ComponentTemSplitCombineRules.FormatQty(rest) + ".";
+            }
+            catch (Exception ex)
+            {
+                XtraMessageBox.Show(this, ex.Message, "Chia thùng nhiều LOT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        /// <summary>Lỗi của dòng (null = hợp lệ). Thùng nhiều LOT bắt buộc đã CHIA THEO LOT; thùng một LOT kiểm tổng các phần.</summary>
+        private static string ValidateRow(DataRow row)
+        {
+            if (Int(row, "LotCount") > 1 && Txt(row, "LotPlan").Length == 0)
+                return "Thùng nhiều LOT chưa chia theo LOT (bấm CHIA THEO LOT).";
+            return ComponentTemSplitCombineRules.ValidateSplit(Dec(row, "Total"), Parts(row));
+        }
+
+        /// <summary>Hai phần {MaterialLotId -> SL} từ nội dung HU hiện tại và kế hoạch phần 1; phần 2 là phần còn lại của từng LOT.</summary>
+        private List<IDictionary<long, decimal>> BuildLotParts(DataRow row)
+        {
+            DataTable lots = HandlingUnitOperationService.LoadLotContents(_site, Txt(row, "QrPayload"));
+            var plan = new Dictionary<long, decimal>();
+            foreach (string token in Txt(row, "LotPlan").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] kv = token.Split('=');
+                plan[long.Parse(kv[0], CultureInfo.InvariantCulture)] = decimal.Parse(kv[1], CultureInfo.InvariantCulture);
+            }
+            var first = new Dictionary<long, decimal>();
+            var second = new Dictionary<long, decimal>();
+            foreach (DataRow lot in lots.Rows)
+            {
+                long id = Convert.ToInt64(lot["MaterialLotId"], CultureInfo.InvariantCulture);
+                decimal packed = Dec(lot, "PackedQty"), q = plan.ContainsKey(id) ? plan[id] : 0M;
+                if (q < 0M || q > packed) throw new InvalidOperationException("Kế hoạch chia LOT không còn khớp nội dung thùng; đọc lại thùng.");
+                if (q > 0M) first[id] = q;
+                if (packed - q > 0M) second[id] = packed - q;
+            }
+            if (first.Count == 0 || second.Count == 0) throw new InvalidOperationException("Cả hai phần đều phải có số lượng.");
+            if (plan.Keys.Any(k => lots.Rows.Cast<DataRow>().All(l => Convert.ToInt64(l["MaterialLotId"], CultureInfo.InvariantCulture) != k)))
+                throw new InvalidOperationException("Kế hoạch chia có LOT không thuộc thùng; đọc lại thùng.");
+            // Phần có từ 2 LOT trở lên là HU nhiều LOT của linh kiện: chỉ cho phép khi MULTILOT_HU_MODE = ALLOW.
+            if ((first.Count > 1 || second.Count > 1) && !HandlingUnitOperationService.IsComponentMultiLotEnabled())
+                throw new InvalidOperationException("Một phần có nhiều LOT nhưng HU nhiều LOT cho linh kiện chưa bật (MULTILOT_HU_MODE phải là ALLOW).");
+            return new List<IDictionary<long, decimal>> { first, second };
+        }
+
         // ------------------------------------------------------------------ tách và in
 
         private void SplitAll()
@@ -313,11 +441,11 @@ namespace PCTP.Modules.MesPlanning.UI
             _view.UpdateCurrentRow();
             List<DataRow> todo = _rows.Rows.Cast<DataRow>().Where(r => Txt(r, "State") != "DONE").ToList();
             if (todo.Count == 0) { _lblStatus.Text = "Không có thùng nào chờ tách."; return; }
-            DataRow invalid = todo.FirstOrDefault(r => ComponentTemSplitCombineRules.ValidateSplit(Dec(r, "Total"), Parts(r)) != null);
+            DataRow invalid = todo.FirstOrDefault(r => ValidateRow(r) != null);
             if (invalid != null)
             {
                 XtraMessageBox.Show(this, "Thùng " + Txt(invalid, "ContainerCode") + ": " +
-                    ComponentTemSplitCombineRules.ValidateSplit(Dec(invalid, "Total"), Parts(invalid)), "Tách tem linh kiện",
+                    ValidateRow(invalid), "Tách tem linh kiện",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -342,9 +470,13 @@ namespace PCTP.Modules.MesPlanning.UI
                         // khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong (PRINTED).
                         List<decimal> parts = Parts(row);
                         string template = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
-                        HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftSplit(
-                            _site, Txt(row, "QrPayload"), parts, reason.Trim(), Txt(row, "Key"), template,
-                            PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
+                        string layoutVersion = PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template);
+                        // Thùng nhiều LOT: chia SL theo từng LOT (DraftSplitByLot); thùng một LOT: DraftSplit như cũ.
+                        HandlingUnitOperationDraft draft = Int(row, "LotCount") > 1
+                            ? HandlingUnitOperationService.DraftSplitByLot(
+                                _site, Txt(row, "QrPayload"), BuildLotParts(row), reason.Trim(), Txt(row, "Key"), template, layoutVersion)
+                            : HandlingUnitOperationService.DraftSplit(
+                                _site, Txt(row, "QrPayload"), parts, reason.Trim(), Txt(row, "Key"), template, layoutVersion);
                         if (draft.Outputs.Count != parts.Count)
                             throw new InvalidOperationException("Chứng từ tách không đủ " + parts.Count + " thùng mới.");
                         List<string> qrs = draft.OutputQrs.ToList();
@@ -355,7 +487,8 @@ namespace PCTP.Modules.MesPlanning.UI
                         bool printedOk = true;
                         if (toPrint.Count > 0)
                         {
-                            DataTable labels = _service.GetHandlingUnitLabels(_site, toPrint.Select(o => o.QrPayload).ToList());
+                            DataTable labels = ComponentTemLabelPrinter.CollapseToOneRowPerHu(
+                                _service.GetHandlingUnitLabels(_site, toPrint.Select(o => o.QrPayload).ToList()));
                             printedOk = labels != null && labels.Rows.Count == toPrint.Count &&
                                 ComponentTemLabelPrinter.PrintPendingCartons(this, labels,
                                     toPrint.Select(o => o.PendingPrintId.Value).ToList(), "Tem tách linh kiện");

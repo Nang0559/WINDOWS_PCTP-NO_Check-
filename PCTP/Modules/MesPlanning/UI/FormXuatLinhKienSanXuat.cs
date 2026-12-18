@@ -95,7 +95,6 @@ namespace PCTP.Modules.MesPlanning.UI
         private readonly SimpleButton _planButton = new SimpleButton();
         private readonly SimpleButton _lotLabelButton = new SimpleButton();
         private readonly SimpleButton _closeButton = new SimpleButton();
-        private readonly SimpleButton _manualCombineButton = new SimpleButton();
         private readonly SimpleButton _splitTemButton = new SimpleButton();
         private FvnConsoleScreenFrame _frame;
 
@@ -234,7 +233,6 @@ namespace PCTP.Modules.MesPlanning.UI
             FvnConsoleScreen.StyleButton(_closeButton, "ĐÓNG", 100, (s, e) => Close());
             FvnConsoleScreen.StyleButton(_planButton, "GHÉP LOT TỰ ĐỘNG", 170, AutoPlanClick, canIssue);
             FvnConsoleScreen.StyleButton(_lotLabelButton, "IN TEM GHÉP LOT", 150, (s, e) => PrintLotChainLabels());
-            FvnConsoleScreen.StyleButton(_manualCombineButton, "GHÉP LOT THỦ CÔNG", 170, (s, e) => OpenManualCombine(), canIssue);
             FvnConsoleScreen.StyleButton(_splitTemButton, "TÁCH TEM", 110, (s, e) => OpenSplitTem(), canIssue);
             _queueInfo.AutoSizeMode = LabelAutoSizeMode.None;
             _queueInfo.Width = 640;
@@ -248,7 +246,6 @@ namespace PCTP.Modules.MesPlanning.UI
             bar.Controls.Add(_printButton);
             bar.Controls.Add(_mergeButton);
             bar.Controls.Add(_lotLabelButton);
-            bar.Controls.Add(_manualCombineButton);
             bar.Controls.Add(_splitTemButton);
             bar.Controls.Add(_closeButton);
             bar.Controls.Add(_queueInfo);
@@ -1032,20 +1029,6 @@ namespace PCTP.Modules.MesPlanning.UI
             return "Tem ghép: đóng " + closed + (failed > 0 ? ", lỗi " + failed : string.Empty) + ". ";
         }
 
-        private void OpenManualCombine()
-        {
-            if (_posting) return;
-            try
-            {
-                var parts = _lines.Rows.Cast<DataRow>().Select(r => Txt(r, "ComponentPartNo")).Where(x => x.Length > 0).ToList();
-                using (var form = new FormGhepLotLinhKienThuCong(_service, _info.SiteCode, parts))
-                    form.ShowDialog(this);
-                SetStatus("Quét QR tem ghép (FVNG|...) vào ô quét để đưa cả tem vào hàng chờ.", false);
-            }
-            catch (Exception ex) { SetStatus(ex.Message, true); }
-            finally { _scan.Focus(); }
-        }
-
         private void OpenSplitTem()
         {
             if (_posting) return;
@@ -1146,7 +1129,6 @@ namespace PCTP.Modules.MesPlanning.UI
             _planButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
             _lotLabelButton.Enabled = !posting;
             bool canConfirm = UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
-            _manualCombineButton.Enabled = !posting && canConfirm;
             _splitTemButton.Enabled = !posting && canConfirm;
             _mergeButton.Enabled = !posting && UserSession.Current != null && UserSession.Current.HasPermission("MES.COMPONENT_ISSUE", "CONFIRM");
             UseWaitCursor = posting;

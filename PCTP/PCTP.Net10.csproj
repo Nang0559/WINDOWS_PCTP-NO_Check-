@@ -364,9 +364,6 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Modules\MesPlanning\UI\ComponentTemLabelPrinter.cs" />
-    <Compile Include="Modules\MesPlanning\UI\FormGhepLotLinhKienThuCong.cs">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Modules\MesPlanning\UI\FormMesComponentControlTower.cs">
       <SubType>Form</SubType>
     </Compile>
