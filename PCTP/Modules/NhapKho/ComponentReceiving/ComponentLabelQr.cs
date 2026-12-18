@@ -4,8 +4,8 @@ using PCTP.Shared;
 namespace PCTP.Modules.NhapKho.ComponentReceiving
 {
     /// <summary>
-    /// QR tem linh kiện (mô hình LOT tập trung): <c>FVN1|LotNo|TemNo</c> cho tem phát hành từ migration 221,
-    /// <c>FVN1|LotNo</c> cho tem cũ (LotNo cũ dạng ...3-87-1 giữ nguyên, TemNo = 0 nghĩa là QR không mang số tem).
+    /// QR tem linh kiện (mô hình LOT tập trung): tiền tố chuẩn và alias cũ được khai báo duy nhất trong QrKindRegistry.
+    /// Alias cũ có thể không mang số tem (TemNo = 0); LOT cũ giữ nguyên, không cắt theo tiền tố LOT mới.
     /// Không dùng tiền tố FVN2: FVN2| đã là QR palet (FVN2|PalletNo) và tem công đoạn (FVN2|LabelCode|LOT|OperationNo).
     /// Chỉ so khớp CHÍNH XÁC: LotNo cũ bắt đầu bằng 16 ký tự của LotNo mới nên không bao giờ được cắt/so khớp theo tiền tố.
     /// </summary>
@@ -15,7 +15,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
         public static string Prefix { get { return QrKindRegistry.EmitPrefix(QrKind.Component); } }
         public const int MaxLotLength = 120;
 
-        /// <param name="requirePrefix">true: bắt buộc FVN1| (nhận hàng). false: chấp nhận thêm LOT trần (tem in tay, xuất linh kiện).</param>
+        /// <param name="requirePrefix">true: bắt buộc tiền tố linh kiện đã đăng ký. false: chấp nhận thêm LOT trần (tem in tay, xuất linh kiện).</param>
         /// <param name="temNo">0 khi QR không mang số tem (tem cũ hoặc LOT trần).</param>
         public static bool TryParse(string raw, bool requirePrefix, out string lotNo, out int temNo, out string error)
         {
@@ -66,7 +66,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
             return temNo > 0 ? lotNo + "|" + temNo.ToString(System.Globalization.CultureInfo.InvariantCulture) : lotNo;
         }
 
-        /// <summary>QR của tem mới: <c>FVN1|LOT|Tem</c>.</summary>
+        /// <summary>QR của tem mới theo tiền tố đang được bật trong registry.</summary>
         public static string Format(string lotNo, int temNo)
         {
             return QrKindRegistry.FormatTem(QrKind.Component, lotNo, temNo);
