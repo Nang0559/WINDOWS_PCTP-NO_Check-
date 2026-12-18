@@ -189,7 +189,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
         private void AddCarton(string qr)
         {
             if (!FgCartonService.IsCartonQr(qr))
-                throw new InvalidOperationException("Hãy quét QR thùng (FVN-HU:...). Hàng chưa có QR thùng thì kho cần tạo thùng HU trước.");
+                throw new InvalidOperationException("Hãy quét QR thùng (" + PCTP.Modules.MesPlanning.WarehouseVoucherRules.QrFormatHint + "). Hàng chưa có QR thùng thì kho cần tạo thùng HU trước.");
             if (Rows().Any(r => string.Equals(CellText(r, ColQr), qr, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Thùng này đã quét.");
             DataRow carton = FgCartonService.GetCarton(Site, qr);
