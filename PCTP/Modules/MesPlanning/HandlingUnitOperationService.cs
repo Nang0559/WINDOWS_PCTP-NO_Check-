@@ -281,6 +281,43 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             return draft;
         }
 
+        /// <summary>Kiểm tra trước lựa chọn ghép HU linh kiện theo quy tắc cùng LOT chỉ nhận thùng lẻ.</summary>
+        public static void ValidateComponentMergeSelection(string site, IList<string> sourceQrs)
+        {
+            RequireText(site, "Site");
+            if (sourceQrs == null || sourceQrs.Count < 2 || sourceQrs.Count > 20)
+                throw new InvalidOperationException("Chọn từ 2 đến 20 HU cần ghép.");
+
+            List<Source> sources = sourceQrs.Select(q => ResolveSource(site, q)).ToList();
+            if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
+                throw new InvalidOperationException("Chỉ được ghép các HU cùng mã hàng.");
+
+            var lotIds = sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId)).Distinct().ToList();
+            if (lotIds.Count == 1)
+            {
+                long lotId = lotIds[0];
+                decimal? pack = ResolvePackQty(lotId);
+                string lotNo = ResolveLotNo(lotId);
+                string problem = CartonMergeRules.CheckSameLot(lotNo, pack,
+                    sources.Select(s => s.Quantity));
+                if (problem != null) throw new InvalidOperationException(problem);
+                return;
+            }
+
+            if (!IsComponentMultiLotEnabled())
+                throw new InvalidOperationException("Ghép khác LOT cho linh kiện chỉ được phép khi MULTILOT_HU_MODE=ALLOW.");
+
+            decimal? multiLotPack = ResolvePackQty(lotIds[0]);
+            if (!multiLotPack.HasValue || multiLotPack.Value <= 0m)
+                throw new InvalidOperationException(CartonMergeRules.NoPackMessage);
+            var perLot = new SortedDictionary<long, decimal>();
+            foreach (Source source in sources)
+                foreach (LotLine line in source.Lines)
+                    perLot[line.MaterialLotId] = (perLot.ContainsKey(line.MaterialLotId) ? perLot[line.MaterialLotId] : 0m) + line.Quantity;
+            string overPack = CartonMergeRules.CheckTotal(multiLotPack, perLot);
+            if (overPack != null) throw new InvalidOperationException(overPack);
+        }
+
         /// <summary>Ghép khác LOT cho linh kiện chỉ chạy khi MULTILOT_HU_MODE = ALLOW (ALLOW_FG chỉ dành cho thành phẩm).</summary>
         public static bool IsComponentMultiLotEnabled()
         {
