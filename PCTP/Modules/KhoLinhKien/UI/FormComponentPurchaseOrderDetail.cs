@@ -170,19 +170,36 @@ namespace PCTP.Modules.KhoLinhKien.UI
 
         private Control BuildSplitMergePage()
         {
-            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3 };
-            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,56));
+            var panel = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3, Padding=new Padding(4) };
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute,58));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink, Padding=new Padding(4) };
-            var split = new SimpleButton { Text="TÁCH THÙNG ĐANG CHỌN", Width=220, Height=32 };
-            split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            var merge = new SimpleButton { Text="GHÉP THÙNG VỚI LOT KHÁC (FIFO)", Width=300, Height=32 };
-            merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép thùng",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
-            bar.Controls.Add(split); bar.Controls.Add(merge);
-            var note = new LabelControl { Dock=DockStyle.Fill, AutoSizeMode=LabelAutoSizeMode.Vertical,
-                Text="Chọn một thùng chưa đủ quy cách rồi bấm Ghép, chọn LOT khác theo FIFO. Lấy hết thùng đang chọn; tổng không vượt quy cách đóng gói; không ghép cùng LOT; không ghi tăng tồn kho." };
-            panel.Controls.Add(bar,0,0); panel.Controls.Add(note,0,1); panel.Controls.Add(_splitGrid,0,2);
+
+            var heading = new LabelControl
+            {
+                Dock=DockStyle.Fill,
+                AutoSizeMode=LabelAutoSizeMode.None,
+                Appearance={ TextOptions={ VAlignment=DevExpress.Utils.VertAlignment.Center, WordWrap=DevExpress.Utils.WordWrap.Wrap } },
+                Text="SỔ HU ĐANG HIỆU LỰC CỦA PO. Chọn một HU để tách; chọn 2–20 HU cùng mã hàng để ghép. Tách/ghép tạo QR HU mới, tem nguồn chuyển RETIRED sau khi tem mới in thành công; không ghi tăng/giảm tồn kho."
+            };
+
+            var bar = new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false, Padding=new Padding(4) };
+            var split = new SimpleButton { Text="TÁCH HU ĐANG CHỌN", Width=190, Height=34 };
+            split.Click += (s,e) => { try { SplitSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Tách HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var merge = new SimpleButton { Text="GHÉP CÁC HU ĐÃ CHỌN", Width=210, Height=34 };
+            merge.Click += (s,e) => { try { MergeSelectedHu(_splitView); } catch(Exception ex) { XtraMessageBox.Show(this,ex.Message,"Ghép HU",MessageBoxButtons.OK,MessageBoxIcon.Warning); } };
+            var lifecycle = new SimpleButton { Text="SỔ VÒNG ĐỜI / LINEAGE", Width=210, Height=34 };
+            lifecycle.Click += (s,e) => OpenHuLifecycle();
+            var refresh = new SimpleButton { Text="TẢI LẠI", Width=105, Height=34 };
+            refresh.Click += (s,e) => Reload();
+            bar.Controls.Add(split);
+            bar.Controls.Add(merge);
+            bar.Controls.Add(lifecycle);
+            bar.Controls.Add(refresh);
+
+            panel.Controls.Add(heading,0,0);
+            panel.Controls.Add(bar,0,1);
+            panel.Controls.Add(_splitGrid,0,2);
             return panel;
         }
 
@@ -733,62 +750,65 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Reload();
         }
 
-        /// <summary>Ghép bù thùng lẻ đang chọn với thùng LOT khác (được lấy một phần từ thùng nguyên) hoặc thùng lẻ cùng LOT (danh sách FIFO).</summary>
+        /// <summary>Ghép nhiều HU bằng cùng chứng từ lifecycle SPLIT/MERGE; không dùng tem ghép LOT thủ công.</summary>
         private void MergeSelectedHu(GridView view)
         {
-            if(view.GetSelectedRows().Count(h=>h>=0)!=1)
-                throw new InvalidOperationException("Chọn đúng một thùng cần ghép.");
-            string qr=SelectedQr(view);
-            string partNo=Convert.ToString(view.GetRowCellValue(view.FocusedRowHandle,"PartNo")).Trim();
+            int[] selected = view.GetSelectedRows().Where(h => h >= 0).ToArray();
+            if (selected.Length < 2 || selected.Length > 20)
+                throw new InvalidOperationException("Chọn từ 2 đến 20 HU cần ghép.");
+
             AuthorizationGuard.DemandActionAndScope("WAREHOUSE.COMPONENT_RECEIPT","CONFIRM","SITE",_site,_site);
-            if(!HandlingUnitOperationService.IsComponentMultiLotEnabled())
-                throw new InvalidOperationException("Chưa bật HU nhiều LOT cho linh kiện (MULTILOT_HU_MODE phải là ALLOW).");
 
-            string warning=string.Empty;
-            IDictionary<string,string> held=LoadHeldQrs(ref warning);
-            if(held.ContainsKey(qr)) throw new InvalidOperationException("Thùng đang chọn đang được giữ bởi "+held[qr]+".");
-            var service=new ComponentDemandService(new ComponentDemandRepository());
-            string baseQr, donorQr; decimal take;
-            using(var form=new FormGhepHaiLotHu(service.GetHandlingUnitIssueCandidates(_site,partNo),qr,LoadPackQty(partNo),held.Keys))
+            var qrs = new List<string>();
+            var held = new List<string>();
+            string partNo = null;
+            var descriptions = new List<string>();
+            foreach (int handle in selected)
             {
-                if(form.ShowDialog(this)!=DialogResult.OK) return;
-                baseQr=qr; donorQr=form.DonorQr; take=form.TakeQty;
+                string qr = Convert.ToString(view.GetRowCellValue(handle,"ReceivedHuQr")).Trim();
+                string part = Convert.ToString(view.GetRowCellValue(handle,"PartNo")).Trim();
+                string container = Convert.ToString(view.GetRowCellValue(handle,"ContainerCode")).Trim();
+                string heldBy = Convert.ToString(view.GetRowCellValue(handle,"HeldBy")).Trim();
+                if (qr.Length == 0) throw new InvalidOperationException("Một dòng được chọn không có QR HU hiện hành.");
+                if (part.Length == 0) throw new InvalidOperationException("Không xác định được mã hàng của HU " + qr + ".");
+                if (partNo == null) partNo = part;
+                else if (!string.Equals(partNo,part,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Chỉ được ghép các HU cùng mã hàng.");
+                if (heldBy.Length > 0) held.Add(container + " (" + heldBy + ")");
+                qrs.Add(qr);
+                descriptions.Add(container + " | " + qr);
             }
+            if (qrs.Distinct(StringComparer.OrdinalIgnoreCase).Count() != qrs.Count)
+                throw new InvalidOperationException("Danh sách đang chọn có QR trùng.");
+            if (held.Count > 0)
+                throw new InvalidOperationException("Không thể ghép HU đang bị giữ: " + string.Join(", ",held) + ".");
 
-            string template=ComponentLabelCatalog.CartonCode;
-            // Khóa mới cho mỗi lần xác nhận: chứng từ đã hủy vì in lỗi không chặn lần làm lại.
-            HandlingUnitOperationDraft draft=HandlingUnitOperationService.DraftMergeTopUp(_site,baseQr,donorQr,take,
-                "Ghép bù thùng lẻ (PO "+_poNo+")","POHU-TOPUP-"+Guid.NewGuid().ToString("N"),
+            string summary = string.Join(Environment.NewLine,descriptions);
+            if (XtraMessageBox.Show(this,
+                "Ghép " + qrs.Count + " HU cùng mã hàng " + partNo + " thành một HU mới?\r\n\r\n" + summary +
+                "\r\n\r\nNếu khác LOT, hệ thống sẽ kiểm tra MULTILOT_HU_MODE và chính sách reader. Các HU nguồn chỉ RETIRED sau khi tem mới in thành công. Tồn kho không thay đổi.",
+                "Xác nhận ghép HU",MessageBoxButtons.YesNo,MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+
+            string reason = Convert.ToString(XtraInputBox.Show("Lý do ghép HU (bắt buộc):","Ghép HU PO " + _poNo,"Ghép HU linh kiện theo yêu cầu kho"));
+            if (string.IsNullOrWhiteSpace(reason)) return;
+
+            var service = new ComponentDemandService(new ComponentDemandRepository());
+            string template = ComponentLabelCatalog.CartonCode;
+            HandlingUnitOperationDraft draft = HandlingUnitOperationService.DraftMerge(
+                _site,qrs,reason.Trim(),"POHU-MERGE-" + Guid.NewGuid().ToString("N"),
                 template,PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
-            if(!ComponentTemLabelPrinter.PrintAndPostDraft(this,service,_site,draft,"Tem ghép thùng linh kiện",
-                    "Tem chưa in xong; hủy chứng từ, hai thùng nguồn giữ nguyên."))
+
+            if (!ComponentTemLabelPrinter.PrintAndPostDraft(this,service,_site,draft,"Tem HU ghép linh kiện",
+                    "Tem ghép chưa in thành công; hủy chứng từ, giữ nguyên các HU nguồn."))
             {
-                _summary.Text="Chưa ghép: tem mới chưa in xong, hai thùng nguồn giữ nguyên.";
+                _summary.Text = "Chưa ghép HU: chứng từ đã hủy, các HU nguồn vẫn giữ nguyên.";
                 return;
             }
-            Reload();
-            _summary.Text="Đã ghép. QR thùng ghép: "+draft.Outputs[0].QrPayload+
-                (draft.Outputs.Count>1?" | QR thùng còn lại: "+draft.Outputs[1].QrPayload:string.Empty)+". Hai tem cũ đã khóa.";
-        }
 
-        /// <summary>Quy cách đóng gói hiện hành: ưu tiên theo nhà cung cấp của PO, sau đó quy cách chung.</summary>
-        private decimal LoadPackQty(string partNo)
-        {
-            using(var cn=new SqlConnection(PCTP.ClassSQL.SQLPROVIDER.GetConfiguredConnection()))
-            using(var cmd=new SqlCommand(@"SELECT TOP (1) s.PackQty
-FROM MES.FVN_ComponentPurchaseOrder po
-JOIN MES.FVN_ComponentPackSpec s ON s.SiteCode=@Site AND s.PartNo=@Part AND s.IsActive=1
- AND s.SupplierCode IN (po.SupplierCode,N'')
-WHERE po.PurchaseOrderId=@PurchaseOrderId
-ORDER BY CASE WHEN s.SupplierCode=po.SupplierCode THEN 0 ELSE 1 END,s.PackSpecId DESC",cn))
-            {
-                cmd.Parameters.AddWithValue("@Site",_site);
-                cmd.Parameters.AddWithValue("@Part",partNo);
-                cmd.Parameters.AddWithValue("@PurchaseOrderId",_id);
-                cn.Open();
-                object value=cmd.ExecuteScalar();
-                return value==null||value==DBNull.Value?0m:Convert.ToDecimal(value);
-            }
+            Reload();
+            _summary.Text = "Đã ghép " + qrs.Count + " HU thành HU mới " + draft.Outputs[0].QrPayload +
+                ". Các HU nguồn đã RETIRED; tồn kho không thay đổi.";
         }
 
         private void SplitSelectedHu(GridView view)
