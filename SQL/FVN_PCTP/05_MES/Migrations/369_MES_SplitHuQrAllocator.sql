@@ -32,10 +32,9 @@ BEGIN TRY
     IF @d IS NULL THROW 64904,N'Không đọc được định nghĩa usp_FVN_FgHU_SplitMulti.',1;
     IF CHARINDEX(N'/* 369_FG_ALLOCATOR */',@d)=0
     BEGIN
-        SET @old=N'DECLARE @HuId bigint,@PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@Prod nvarchar(120),@Eff decimal(19,6),                  '+
-                 N'@Free bit,@Rows int,@LotType varchar(12);';
-        SET @new=N'DECLARE @HuId bigint,@SourceMergedLotCode nvarchar(120),@PartNo nvarchar(100),@LotId bigint,@LotNo nvarchar(120),@Prod nvarchar(120),@Eff decimal(19,6),'+
-                 N'@Free bit,@Rows int,@LotType varchar(12);';
+        /* Neo ngắn, một dòng: định nghĩa thật có xuống dòng + thụt lề nên không được nối nhiều dòng vào một neo. */
+        SET @old=N'DECLARE @HuId bigint,@PartNo nvarchar(100),';
+        SET @new=N'DECLARE @HuId bigint,@SourceMergedLotCode nvarchar(120),@PartNo nvarchar(100),';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64905,N'Không khớp duy nhất khai báo biến trong FG split.',1;
         SET @d=REPLACE(@d,@old,@new);
@@ -46,10 +45,8 @@ BEGIN TRY
         IF ISNULL(@occ,0)<>1 THROW 64906,N'Không khớp duy nhất truy vấn HU nguồn trong FG split.',1;
         SET @d=REPLACE(@d,@old,@new);
 
-        SET @old=N'DECLARE @Seq int=2,@Qty decimal(19,6),@OpId bigint,@SrcLine bigint,@Uid uniqueidentifier,@Code nvarchar(80),@Qr nvarchar(120),'+
-                 N'@TgtHu bigint,@TgtLine bigint;';
-        SET @new=N'DECLARE @Seq int=2,@Qty decimal(19,6),@OpId bigint,@SrcLine bigint,@Uid uniqueidentifier,@Code nvarchar(80),@Qr nvarchar(120),'+
-                 N'@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TemNo int,@ChildMergedLotCode nvarchar(120),@QrLotCode nvarchar(120),'+
+        SET @old=N'@TgtHu bigint,@TgtLine bigint;';
+        SET @new=N'@AllocatedMergedLotCode nvarchar(120),@AllocatedQr nvarchar(120),@TemNo int,@ChildMergedLotCode nvarchar(120),@QrLotCode nvarchar(120),'+
                  N'@TgtHu bigint,@TgtLine bigint; /* 369_FG_ALLOCATOR */';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64907,N'Không khớp duy nhất khai báo vòng lặp trong FG split.',1;
