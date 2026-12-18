@@ -30,21 +30,10 @@ namespace PCTP.Modules.GiaoHangKhach.Services
             // SQL sẽ xác minh QR, Site, PartNo, trạng thái và tổng số lượng trong HU.
             if (QrKindRegistry.Is(text, QrKind.FinishedGood))
             {
-                if (text.StartsWith("FVN-HU:", StringComparison.OrdinalIgnoreCase))
+                if (!QrKindRegistry.TryParseHandlingUnitQr(text, out _, out _, out _))
                 {
-                    Guid huUid;
-                    if (text.Length != 43 || !Guid.TryParseExact(text.Substring(7), "D", out huUid) || huUid == Guid.Empty)
-                    {
-                        result.Error = "QR Handling Unit FVN-HU không đúng định dạng."; return result;
-                    }
-                }
-                else
-                {
-                    QrKind k; string lot; int tem;
-                    if (!QrKindRegistry.TryParseTem(text, out k, out lot, out tem) || tem <= 0)
-                    {
-                        result.Error = "QR thành phẩm FVNFG không đúng định dạng FVNFG|LOT|SỐ_TEM."; return result;
-                    }
+                    result.Error = "QR thành phẩm không đúng định dạng " + QrKindRegistry.FormatHint(QrKind.FinishedGood) + ".";
+                    return result;
                 }
                 result.Kind = DeliveryScanKind.Fcc;
                 result.FormatName = "MES-HU";
