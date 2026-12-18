@@ -197,7 +197,7 @@ namespace PCTP.Shared
         public static string FormatHint(QrKind kind)
         {
             if (kind == QrKind.PalletOrProcess) return CanonicalPrefix(kind) + "PalletNo hoặc " + CanonicalPrefix(kind) + "LabelCode|LOT|OperationNo";
-            if (kind == QrKind.ComponentMergedLabel) return CanonicalPrefix(kind) + "ID";
+            if (kind == QrKind.ComponentMergedLabel) return AcceptedPrefixes(kind)[0] + "ID";
             var formats = new System.Collections.Generic.List<string>();
             foreach (var prefix in AcceptedPrefixes(kind))
                 formats.Add(prefix + "LOT|STT");
