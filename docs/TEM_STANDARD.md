@@ -6,9 +6,9 @@
 |---|---|---|---|
 | Linh kiện | `FVN\|LOT\|STT` | `FVN1\|` (cho đến khi bật COMPONENT) | `FVN1\|` |
 | Thành phẩm | `FVNFG\|LOT\|STT` | `FVN-HU:<GUID>` (cho đến khi bật FG) | `FVN-HU:` |
-| Bán thành phẩm | `FVNWIP\|LOT\|STT` | `FVNWIP\|` (cho đến khi bật WIP) | - |
+| Bán thành phẩm | `FVNWIP\|LOT\|STT` | Chưa phát khi WIP chưa bật (không có alias cũ tương thích) | - |
 
-- Trạng thái "đang phát" theo `dbo.FVN_QrPrefix.IsEmitted` (mặc định trong migration 348). Kiểm tra trên DB thật trước khi kết luận.
+- Trạng thái "đang phát" theo `dbo.FVN_QrPrefix.IsEmitted` (mặc định trong migration 348). Khi COMPONENT / WIP / FG chưa bật, C# không được tự rơi về tiền tố chuẩn; nếu không có alias cũ tương thích thì phải chặn phát hành. Kiểm tra trên DB thật trước khi kết luận.
 - Bật tiền tố chuẩn bằng `OPS_ENABLE_NEW_TEM_PREFIX.sql`, lần lượt COMPONENT → WIP → FG.
 - `FVN2|` dành cho pallet / công đoạn, không cấp lại.
 - `FVNG|<id>` là QR định danh bản ghi ghép LOT linh kiện (migration 233), không phải QR tem `LOT|STT`. Đã đăng ký thành loại riêng `ComponentMergedLabel` trong C# registry và `COMPONENT_MERGED` trong SQL (migration 354). Chỉ đọc/tra cứu; không dùng để cấp tem thùng và không đưa vào `FormatTem`.
