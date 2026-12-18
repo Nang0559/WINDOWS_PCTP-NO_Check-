@@ -72,4 +72,17 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         Assert.DoesNotContain("DraftMergeTopUp(", f, StringComparison.Ordinal);
         Assert.DoesNotContain("GHÉP THÙNG VỚI LOT KHÁC (FIFO)", f, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ComponentHuLifecycleGridsUseVietnameseCaptionsAndSearchPrompt()
+    {
+        string form = Read("FormComponentHuLifecycle.source.cs");
+        string localizer = Read("FvnGridLocalizer.source.cs");
+        Assert.Contains("FindNullPrompt = \"Nhập nội dung cần tìm...\"", form, StringComparison.Ordinal);
+        Assert.Contains("HandlingUnitId|Mã HU", form, StringComparison.Ordinal);
+        Assert.Contains("EventType|Sự kiện", form, StringComparison.Ordinal);
+        Assert.Contains("{ \"SupplierOriginalQr\", \"QR gốc nhà cung cấp\" }", localizer, StringComparison.Ordinal);
+        Assert.Contains("{ \"LifecycleState\", \"Vòng đời\" }", localizer, StringComparison.Ordinal);
+        Assert.Contains("{ \"QuantityBefore\", \"SL trước thao tác\" }", localizer, StringComparison.Ordinal);
+    }
 }
