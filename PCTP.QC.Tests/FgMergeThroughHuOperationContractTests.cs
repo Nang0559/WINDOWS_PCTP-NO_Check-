@@ -26,7 +26,7 @@ public sealed class FgMergeThroughHuOperationContractTests
         int rule = f.IndexOf("Cùng LOT chỉ được ghép các HU lẻ sau tách", StringComparison.Ordinal);
         int take = f.IndexOf("take >= pack", StringComparison.Ordinal);
         int draft = f.IndexOf("HandlingUnitOperationService.DraftMerge(", StringComparison.Ordinal);
-        Assert.True(rule > 0 && take > rule && draft > take);
+        Assert.True(take > 0 && rule > take && draft > rule);
         Assert.Contains("HandlingUnitOperationService.DraftSplit(", f);
     }
 
