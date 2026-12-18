@@ -30,9 +30,9 @@ C# `QrKindRegistry.EmitPrefix` must not silently emit a canonical FG/WIP prefix 
 ## Safe execution sequence
 
 1. Deploy the C# reader changes to every workstation.
-2. Run `OPS_AUDIT_HU_QR_WRITERS.sql` on the live `FVN_PCTP` DB and classify each result as reader, comment-only, or writer. Current audit results: no SQL Agent job matches; 3 lifecycle triggers and delivery/manual-combine procedures are likely readers/guards. The two split writer gaps are addressed in migration 369, pending execution and post-migration audit.
-3. Review and execute migration `369_MES_SplitHuQrAllocator.sql` and then `370_MES_HandlingUnitCreateSharedQrAllocator.sql` on a non-production copy first. Their guards require the live procedure definitions to match the reviewed shapes; a mismatch intentionally stops the migration.
-4. Re-run the live writer audit and validate both split contracts plus `HandlingUnit_Create`, including disabled-switch behavior, STT uniqueness, `MergedLotCode` inheritance on splits, idempotent replay, and quantity balances.
+2. Run `OPS_AUDIT_HU_QR_WRITERS.sql` on the live `FVN_PCTP` DB and classify each result as reader, comment-only, or writer. Current expanded audit results showed no SQL Agent job matches; delivery scan/manual-combine and lifecycle trigger candidates were reviewed as consumers, indirect callers, or lifecycle guards rather than independent issuers.
+3. Review and execute migrations `369_MES_SplitHuQrAllocator.sql`, `370_MES_HandlingUnitCreateSharedQrAllocator.sql`, and `371_MES_ComponentHuAndLotQrAllocator.sql` on a non-production copy first. Their guards require the live procedure definitions to match the reviewed shapes; a mismatch intentionally stops the migration.
+4. Re-run the live writer audit and validate all split/merge and component LOT issue contracts, including disabled-switch legacy behavior, STT uniqueness, `MergedLotCode` inheritance, merged LOT handling, idempotent replay, and quantity balances.
 5. Set `LEGACY_HU_TRANSFORM_MODE=BLOCK` before enabling COMPONENT, unless the owner has verified that all legacy split/merge callers are unused and documented that exception.
 6. Run `OPS_ENABLE_NEW_TEM_PREFIX.sql` separately for COMPONENT, WIP and FG in that order, initially with `@Apply=0`. Only set `@Apply=1` after every preflight row is clean.
 7. For each kind, print one controlled sample, scan it through every relevant reader, verify stored QR and counter uniqueness, then proceed to the next kind.
@@ -40,4 +40,4 @@ C# `QrKindRegistry.EmitPrefix` must not silently emit a canonical FG/WIP prefix 
 
 ## Validation status
 
-Migrations 369/370 and this status update were committed to the feature branch. Neither migration has been executed against any database in this session. No SQL runtime validation or GitHub Actions test run is claimed. Run the solution build and `PCTP.QC.Tests` before merge; run SQL preflight/audit on a non-production copy first.
+Migrations 369/370/371 and this status update were committed to the feature branch. None of these migrations has been executed against any database in this session. No SQL runtime validation or GitHub Actions test run is claimed. Run the solution build and `PCTP.QC.Tests` before merge; run SQL preflight/audit on a non-production copy first.
