@@ -21,7 +21,6 @@ namespace PCTP.Modules.MesPlanning
         public const string NoTrackIssue = "NO_TRACK_ISSUE";
         public const string ExtraIssue = "EXTRA_ISSUE";
         public const string ReturnToPart = "RETURN_TO_PART";
-        public const string QrPrefix = "FVN-HU:";
         public const int MaxQrLength = 120;
 
         public static readonly string[] AllTypes = { NoTrackIssue, ExtraIssue, ReturnToPart };
@@ -82,14 +81,23 @@ namespace PCTP.Modules.MesPlanning
             // Một bảng tiền tố duy nhất: linh kiện (FVN| / FVN1|), thành phẩm (FVNFG| / FVN-HU:), bán thành phẩm (FVNWIP|).
             var kind = PCTP.Shared.QrKindRegistry.Classify(text);
             if (kind == PCTP.Shared.QrKind.Unknown || kind == PCTP.Shared.QrKind.PalletOrProcess) return false;
-            if (text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase)) return true;
             if (kind == PCTP.Shared.QrKind.Component)
                 return PCTP.Modules.NhapKho.ComponentReceiving.ComponentLabelQr.TryParse(text, true, out _, out _, out _);
+            if (kind == PCTP.Shared.QrKind.FinishedGood)
+                return PCTP.Shared.QrKindRegistry.TryParseHandlingUnitQr(text, out _, out _, out _);
             PCTP.Shared.QrKind k; string lot; int tem;
             return PCTP.Shared.QrKindRegistry.TryParseTem(text, out k, out lot, out tem) && tem > 0;
         }
 
-        public const string QrFormatHint = "FVN-HU:..., FVNFG|LOT|STT, FVNWIP|LOT|STT hoặc tem nhập hàng FVN|LOT|STT (tem cũ FVN1|LOT|TEM)";
+        public static string QrFormatHint
+        {
+            get
+            {
+                return PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.FinishedGood) + " hoặc "
+                    + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.SemiFinished) + " hoặc tem linh kiện "
+                    + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.Component);
+            }
+        }
 
         /// <summary>
         /// Số lượng ghi cho một lần quét thùng: tối đa = min(còn thiếu của dòng, còn lại của thùng).
