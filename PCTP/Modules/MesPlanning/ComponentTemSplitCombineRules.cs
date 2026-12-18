@@ -21,7 +21,7 @@ namespace PCTP.Modules.MesPlanning
     public static class ComponentTemSplitCombineRules
     {
         /// <summary>QR tem ghép LOT linh kiện: FVNG|&lt;ComponentLotCombineId&gt; (cột tính toán SQL).</summary>
-        public static string CombineQrPrefix { get { return QrKindRegistry.CanonicalPrefix(QrKind.ComponentMergedLabel); } }
+        public static string CombineQrPrefix { get { return QrKindRegistry.AcceptedPrefixes(QrKind.ComponentMergedLabel)[0]; } }
         public const int MinCombineLots = 2;
         public const int MaxCombineLots = 10;
         public const int MinSplitParts = 2;
