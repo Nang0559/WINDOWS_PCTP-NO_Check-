@@ -184,7 +184,7 @@ namespace PCTP.Shared
         {
             string text = (raw ?? string.Empty).Trim();
             if (Classify(text) != QrKind.ComponentMergedLabel) return false;
-            string prefix = CanonicalPrefix(QrKind.ComponentMergedLabel);
+            string prefix = AcceptedPrefixes(QrKind.ComponentMergedLabel)[0];
             long id;
             return long.TryParse(text.Substring(prefix.Length), System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out id) && id > 0;
