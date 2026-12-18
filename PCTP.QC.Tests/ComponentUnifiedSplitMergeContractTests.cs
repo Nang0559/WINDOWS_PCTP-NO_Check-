@@ -79,10 +79,12 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         string form = Read("FormComponentHuLifecycle.source.cs");
         string localizer = Read("FvnGridLocalizer.source.cs");
         Assert.Contains("FindNullPrompt = \"Nhập nội dung cần tìm...\"", form, StringComparison.Ordinal);
-        Assert.Contains("HandlingUnitId|Mã HU", form, StringComparison.Ordinal);
-        Assert.Contains("EventType|Sự kiện", form, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(new GridView(_huGrid))", form, StringComparison.Ordinal);
+        Assert.Contains("FvnGridLocalizer.Attach(new GridView(_eventGrid))", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetCaptions(", form, StringComparison.Ordinal);
         Assert.Contains("{ \"SupplierOriginalQr\", \"QR gốc nhà cung cấp\" }", localizer, StringComparison.Ordinal);
         Assert.Contains("{ \"LifecycleState\", \"Vòng đời\" }", localizer, StringComparison.Ordinal);
         Assert.Contains("{ \"QuantityBefore\", \"SL trước thao tác\" }", localizer, StringComparison.Ordinal);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(localizer, "\\{\\s*\\\"CreatedAtUtc\\\"\\s*,").Count);
     }
 }
