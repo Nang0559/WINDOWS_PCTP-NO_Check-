@@ -79,7 +79,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             AddPage("3. Nhận hàng thực tế", BuildActionPage(_receiptGrid, "QUÉT QR HU NHẬN HÀNG", OpenReceipt));
             AddPage("4. Phát hành tem", WithLotSummary(BuildPackPage(), _packSumGrid));
             AddPage("5. Sổ tem của PO", WithLotSummary(BuildActionPage(_huGrid, "IN LẠI TEM HU ĐANG CHỌN", () => PrintSelectedHu(_huView)), _huSumGrid));
-            AddPage("6. Tách / ghép thùng", BuildSplitMergePage());
+            AddPage("6. Vòng đời HU", BuildSplitMergePage());
             AddPage("7. Đối soát nhập kho", BuildStockPage());
             AddPage("8. Lịch sử PO", BuildHistoryPage());
             _tabs.Dock = DockStyle.Fill;                                  // thiếu Dock thì TableLayoutPanel giữ kích thước mặc định nhỏ
