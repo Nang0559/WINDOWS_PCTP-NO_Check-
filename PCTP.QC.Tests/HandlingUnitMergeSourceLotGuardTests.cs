@@ -79,6 +79,22 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
+    public void FinishedGoodsSplitAndMergeScreensExposeTheSharedHuLifecycleAndLineageHistory()
+    {
+        string service = Read("FgDeliveryHuMergeService.source.cs");
+        string forms = Read("FormTachLotGiaoHang.source.cs");
+        string merge = Read("FormGhepLotThuCong.source.cs");
+        Assert.Contains("LoadLifecycle(string site)", service, StringComparison.Ordinal);
+        Assert.Contains("FVN_HandlingUnitLifecycleEvent", service, StringComparison.Ordinal);
+        Assert.Contains("FVN_HandlingUnitOperationLine", service, StringComparison.Ordinal);
+        Assert.Contains("public sealed class FormFgHuLifecycle", forms, StringComparison.Ordinal);
+        Assert.Contains("FilterEventsForSelectedHu", forms, StringComparison.Ordinal);
+        Assert.Contains("OpenSelectedPrintHistory", forms, StringComparison.Ordinal);
+        Assert.Contains("SỔ VÒNG ĐỜI HU", forms, StringComparison.Ordinal);
+        Assert.Contains("SỔ VÒNG ĐỜI HU", merge, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MultiLotHuSplitScreenUsesPerLotDraftAndPrintsBeforePosting()
     {
         string form = Read("FormTachLotGiaoHang.source.cs");
