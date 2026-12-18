@@ -48,6 +48,16 @@ public sealed class HandlingUnitMergeSourceLotGuardTests
     }
 
     [Fact]
+    public void SharedMergeServiceChecksRepeatedLotsIndividuallyEvenInMultiLotOperations()
+    {
+        string service = Read("HandlingUnitOperationService.source.cs");
+        Assert.Contains("ValidateSourceLotMergeRules(sources)", service, StringComparison.Ordinal);
+        Assert.Contains("GroupBy(s => s.Lines[0].MaterialLotId).Where(g => g.Count() > 1)", service, StringComparison.Ordinal);
+        Assert.Contains("CartonMergeRules.CheckSameLot", service, StringComparison.Ordinal);
+        Assert.Contains("s.Lines.Count != 1", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Migration372AllowsRepeatedSameLotSourcesOnlyWhenEverySourceIsPartial()
     {
         string sql = Read("372_MES_HandlingUnitSameLotPartialMerge.sql");
