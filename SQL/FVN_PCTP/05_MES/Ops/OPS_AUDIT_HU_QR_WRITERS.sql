@@ -35,14 +35,20 @@ SELECT
 FROM M
 ORDER BY PossibleQrWriter DESC, CallsSharedAllocator, SchemaName, ObjectName;
 
-SELECT
-    j.name AS JobName,
-    s.step_id,
-    s.step_name,
-    CASE WHEN s.command LIKE N'%usp_FVN_HandlingUnit_AllocateQr%' THEN 1 ELSE 0 END AS CallsSharedAllocator,
-    LEFT(REPLACE(REPLACE(s.command, CHAR(13), N' '), CHAR(10), N' '), 1200) AS CommandSample
-FROM msdb.dbo.sysjobsteps s
-JOIN msdb.dbo.sysjobs j ON j.job_id=s.job_id
-WHERE s.command LIKE N'%FVN-HU:%'
-   OR s.command LIKE N'%usp_FVN_HandlingUnit_AllocateQr%'
-ORDER BY j.name, s.step_id;
+BEGIN TRY
+    SELECT
+        j.name AS JobName,
+        s.step_id,
+        s.step_name,
+        CASE WHEN s.command LIKE N'%usp_FVN_HandlingUnit_AllocateQr%' THEN 1 ELSE 0 END AS CallsSharedAllocator,
+        LEFT(REPLACE(REPLACE(s.command, CHAR(13), N' '), CHAR(10), N' '), 1200) AS CommandSample
+    FROM msdb.dbo.sysjobsteps s
+    JOIN msdb.dbo.sysjobs j ON j.job_id=s.job_id
+    WHERE s.command LIKE N'%FVN-HU:%'
+       OR s.command LIKE N'%usp_FVN_HandlingUnit_AllocateQr%'
+    ORDER BY j.name, s.step_id;
+END TRY
+BEGIN CATCH
+    SELECT N'Không đọc được SQL Agent jobs; cần quyền đọc msdb hoặc kiểm tra job thủ công.' AS AgentAuditWarning,
+           ERROR_MESSAGE() AS ErrorDetail;
+END CATCH;
