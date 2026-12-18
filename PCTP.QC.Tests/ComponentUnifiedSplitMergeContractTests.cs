@@ -66,6 +66,7 @@ public sealed class ComponentUnifiedSplitMergeContractTests
         Assert.Contains("GHÉP CÁC HU ĐÃ CHỌN", f, StringComparison.Ordinal);
         Assert.Contains("OpenHuLifecycle()", f, StringComparison.Ordinal);
         Assert.Contains("HandlingUnitOperationService.DraftMerge(", f, StringComparison.Ordinal);
+        Assert.Contains("IsComponentMultiLotEnabled()", f, StringComparison.Ordinal);
         Assert.Contains("ComponentTemLabelPrinter.PrintAndPostDraft(", f, StringComparison.Ordinal);
         Assert.DoesNotContain("FormGhepHaiLotHu", f, StringComparison.Ordinal);
         Assert.DoesNotContain("DraftMergeTopUp(", f, StringComparison.Ordinal);
