@@ -115,6 +115,7 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             actions.Controls.Add(MakeButton("XÓA DÒNG", 110, (s, e) => DeleteSelected()));
             actions.Controls.Add(MakeButton("CẬP NHẬT SỐ LƯỢNG", 180, (s, e) => ApplyQuantities(true)));
             actions.Controls.Add(MakeButton("IN LẠI TEM GỐC", 160, (s, e) => Run(PrintReprint)));
+            actions.Controls.Add(MakeButton("SỔ VÒNG ĐỜI HU", 150, (s, e) => Run(OpenLifecycle)));
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 170 };
             bottom.Controls.Add(editor);
@@ -799,6 +800,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 row["Model"] = TachLotPrintService.GearName(gearCode);
             }
             return LabelReportService.CreateReport("GHEPLOT_YMVN", data);
+        }
+
+        private void OpenLifecycle()
+        {
+            string site = AppSettingsSiteContext.Default.SiteCode;
+            using (var form = new FormFgHuLifecycle(site))
+                form.ShowDialog(this);
         }
 
         private void SetStatus(string text, bool error)
