@@ -34,7 +34,7 @@ BEGIN TRY
     BEGIN
         /* Add allocator output variables while retaining the procedure's existing local naming. */
         SET @old=N'DECLARE @Lot353 nvarchar(120),@Kind353 varchar(20),@Tem353 int,@Qr353 nvarchar(120);';
-        SET @new=N'DECLARE @Lot353 nvarchar(120),@Kind353 varchar(20),@Merged353 nvarchar(120),@AllocatedQr353 nvarchar(120),@Tem353 int; /* 370_HU_CREATE_ALLOCATOR */';
+        SET @new=N'DECLARE @Lot353 nvarchar(120),@Kind353 varchar(20),@Merged353 nvarchar(120),@AllocatedQr353 nvarchar(120),@Tem353 int,@Qr353 nvarchar(120); /* 370_HU_CREATE_ALLOCATOR */';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
         IF ISNULL(@occ,0)<>1 THROW 64936,N'Không khớp duy nhất khai báo biến LOT trong HandlingUnit_Create.',1;
         SET @d=REPLACE(@d,@old,@new);
