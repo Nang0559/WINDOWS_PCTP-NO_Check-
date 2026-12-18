@@ -24,11 +24,11 @@ namespace PCTP.Modules.KhoLinhKien
     /// </summary>
     public static class ComponentPalletQr
     {
-        public const string Prefix = "FVN2|";
+        public static string Prefix { get { return PCTP.Shared.QrKindRegistry.CanonicalPrefix(PCTP.Shared.QrKind.PalletOrProcess); } }
 
         public static bool IsPalletPayload(string payload)
         {
-            return payload != null && payload.TrimStart().StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+            return PCTP.Shared.QrKindRegistry.TryParsePalletNo(payload, out _);
         }
     }
 
