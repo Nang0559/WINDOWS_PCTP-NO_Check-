@@ -12,7 +12,7 @@ namespace PCTP.Modules.NhapKho.ComponentReceiving
     public static class ComponentLabelQr
     {
         /// <summary>Tiền tố cũ, vẫn đọc được. Tiền tố sinh ra do <see cref="QrKindRegistry.EmitPrefix"/> quyết định.</summary>
-        public static string Prefix { get { return QrKindRegistry.EmitPrefix(QrKind.Component); } }
+        public static string Prefix { get { var prefixes = QrKindRegistry.AcceptedPrefixes(QrKind.Component); return prefixes[prefixes.Length - 1]; } }
         public const int MaxLotLength = 120;
 
         /// <param name="requirePrefix">true: bắt buộc tiền tố linh kiện đã đăng ký. false: chấp nhận thêm LOT trần (tem in tay, xuất linh kiện).</param>
