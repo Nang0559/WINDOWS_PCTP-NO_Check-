@@ -728,6 +728,7 @@
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/MergeLotChainRules.cs" Link="Sut/MergeLotChainRules.cs" />
     <Compile Include="../PCTP/Modules/GiaoHangKhach/Services/TachLotRules.cs" Link="Sut/TachLotRules.cs" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs" Link="FormGhepLotThuCong.source.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../PCTP/Shared/MesControls/FvnGridLocalizer.cs" Link="FvnGridLocalizer.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormGhepLotThuCong.cs" Link="FormGhepLotThuCong.merge.source.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Presentation/Presenters/PhieuPresenter.cs" Link="PhieuPresenter.ghepLot.source.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../PCTP/Modules/GiaoHangKhach/SubForm/FormTachLotGiaoHang.cs" Link="FormTachLotGiaoHang.source.cs" CopyToOutputDirectory="PreserveNewest" />
