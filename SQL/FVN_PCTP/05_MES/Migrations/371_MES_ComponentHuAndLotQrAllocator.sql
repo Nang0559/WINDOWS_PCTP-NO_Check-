@@ -71,7 +71,8 @@ BEGIN TRY
  SET @Old=N'SELECT @NextTemNo=ISNULL(MAX(TRY_CONVERT(int,RIGHT(h.QrPayload,CHARINDEX(N''|'',REVERSE(h.QrPayload))-1))),0)+1
          FROM MES.FVN_HandlingUnit h
          WHERE LEFT(h.QrPayload,LEN(@Prefix))=@Prefix;
-         SET @NextTemNo=ISNULL(@NextTemNo,1); DECLARE @Shared362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@LotNo,@TemNo=@Shared362 OUTPUT; IF @Shared362>@NextTemNo SET @NextTemNo=@Shared362;
+         SET @NextTemNo=ISNULL(@NextTemNo,1);
+         DECLARE @Shared362 int; EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@LotNo,@TemNo=@Shared362 OUTPUT; IF @Shared362>@NextTemNo SET @NextTemNo=@Shared362;
          DECLARE @ExistingComponentTemNo int;
          SELECT @ExistingComponentTemNo=ISNULL(MAX(TRY_CONVERT(int,TemNo)),0)
          FROM MES.FVN_ComponentLot
