@@ -252,15 +252,8 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 throw new InvalidOperationException("Các thùng ghép phải cùng một mã hàng.");
 
             // Chặn ngay tại service dùng chung, không phụ thuộc màn hình gọi:
-            // cùng một LOT chỉ được ghép các thùng lẻ; không cho chọn 2 thùng nguyên.
-            var selectedLotIds = sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId)).Distinct().ToList();
-            if (selectedLotIds.Count == 1)
-            {
-                long lotId = selectedLotIds[0];
-                string sameLotProblem = CartonMergeRules.CheckSameLot(
-                    ResolveLotNo(lotId), ResolvePackQty(lotId), sources.Select(s => s.Quantity));
-                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
-            }
+            // mỗi HU nguồn phải chứa đúng một LOT; nếu một LOT có nhiều HU nguồn thì tất cả phải là thùng lẻ sau tách.
+            ValidateSourceLotMergeRules(sources);
 
             // Tổng số lượng theo từng LOT của mọi thùng nguồn: thùng đầu ra mang đúng các LOT này (cân bằng theo từng LOT ở SQL).
             var perLot = new SortedDictionary<long, decimal>();
@@ -303,17 +296,9 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (sources.Select(s => s.PartNo).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1)
                 throw new InvalidOperationException("Chỉ được ghép các HU cùng mã hàng.");
 
-            var lotIds = sources.SelectMany(s => s.Lines.Select(l => l.MaterialLotId)).Distinct().ToList();
-            if (lotIds.Count == 1)
-            {
-                long lotId = lotIds[0];
-                decimal? pack = ResolvePackQty(lotId);
-                string lotNo = ResolveLotNo(lotId);
-                string problem = CartonMergeRules.CheckSameLot(lotNo, pack,
-                    sources.Select(s => s.Quantity));
-                if (problem != null) throw new InvalidOperationException(problem);
-                return;
-            }
+            ValidateSourceLotMergeRules(sources);
+            var lotIds = sources.Select(s => s.Lines[0].MaterialLotId).Distinct().ToList();
+            if (lotIds.Count == 1) return;
 
             if (!IsComponentMultiLotEnabled())
                 throw new InvalidOperationException("Ghép khác LOT cho linh kiện chỉ được phép khi MULTILOT_HU_MODE=ALLOW.");
@@ -461,6 +446,26 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                         ") không khớp SL hiệu lực (" + effective.ToString("#,##0.######", CultureInfo.CurrentCulture) + "); cần đối soát trước khi tách/ghép.");
             }
             return source;
+        }
+
+        /// <summary>
+        /// Kiểm nguồn MERGE theo từng LOT (không chỉ khi toàn bộ chứng từ có một LOT).
+        /// Một HU nguồn phải chứa đúng một LOT; khi cùng LOT xuất hiện ở nhiều HU thì từng HU phải là thùng lẻ.
+        /// </summary>
+        private static void ValidateSourceLotMergeRules(IList<Source> sources)
+        {
+            if (sources == null || sources.Count < 2)
+                throw new InvalidOperationException("Ghép cần ít nhất hai HU nguồn.");
+            if (sources.Any(s => s.Lines == null || s.Lines.Count != 1))
+                throw new InvalidOperationException("Mỗi HU nguồn trong chứng từ MERGE phải chứa đúng một LOT; hãy tách HU nhiều LOT theo từng LOT trước.");
+
+            foreach (var group in sources.GroupBy(s => s.Lines[0].MaterialLotId).Where(g => g.Count() > 1))
+            {
+                long lotId = group.Key;
+                string problem = CartonMergeRules.CheckSameLot(
+                    ResolveLotNo(lotId), ResolvePackQty(lotId), group.Select(s => s.Quantity));
+                if (problem != null) throw new InvalidOperationException(problem);
+            }
         }
 
         private static IDictionary<long, decimal> ToLotMap(Source src)
