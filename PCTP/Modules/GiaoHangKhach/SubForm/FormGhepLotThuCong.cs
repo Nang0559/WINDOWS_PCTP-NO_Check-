@@ -133,17 +133,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             catch { _openButton.Visible = false; }
         }
 
-        private static readonly string[][] OpenColumns =
-        {
-            new[] { "FgLotCombineId", "ID" }, new[] { "CombineNo", "Số phiếu" }, new[] { "PartNo", "Mã hàng" },
-            new[] { "TotalQty", "Tổng SL" }, new[] { "LotChain", "Chuỗi LOT" }, new[] { "CreatedBy", "Người lập" },
-            new[] { "CreatedAtVn", "Ngày lập" }, new[] { "PrintCount", "Số lần in" }, new[] { "IssueWarning", "Cảnh báo FIFO" }
-        };
-
         private static void LocalizeOpenGrid(DataGridView grid)
         {
-            foreach (string[] c in OpenColumns)
-                if (grid.Columns.Contains(c[0])) grid.Columns[c[0]].HeaderText = c[1];
+            FvnGridLocalizer.Apply(grid);
         }
 
         private void AddColumn(string name, bool readOnly, bool visible)
