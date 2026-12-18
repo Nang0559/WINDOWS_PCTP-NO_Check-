@@ -7,7 +7,7 @@
    (tem đã in theo tiền tố mới vẫn đọc được vì tiền tố cũ và mới đều nằm trong bảng đăng ký.)
 
    Điều kiện chặn (script dừng, không bật):
-   1. Migration 348..353 phải có trong MES.FVN_SchemaMigration.
+   1. Migration 348..354 phải có trong MES.FVN_SchemaMigration.
    2. Còn module SQL đọc 'FVN-HU:' chưa được 351 vá và không nằm trong danh sách cố ý giữ => dừng (FG và WIP).
    3. COMPONENT: LEGACY_HU_TRANSFORM_MODE phải là BLOCK (hoặc @LegacyComponentSplitUnused=1 khi không muốn chặn thành phẩm), vì usp_FVN_ComponentHU_Split/Merge/SplitMulti cũ vẫn phát FVN1| và tự tính
       số tem theo tiền tố riêng; để chúng chạy song song với FVN| sẽ làm trùng số tem.
@@ -28,7 +28,7 @@ IF @Actor LIKE N'<%' THROW 65402,N'Điền @Actor trước khi chạy.',1;
 DECLARE @problems TABLE(Seq int IDENTITY(1,1), Problem nvarchar(500));
 
 /* 1. Migration nền */
-DECLARE @v TABLE(V varchar(8)); INSERT @v VALUES('348'),('349'),('350'),('351'),('352'),('353');
+DECLARE @v TABLE(V varchar(8)); INSERT @v VALUES('348'),('349'),('350'),('351'),('352'),('353'),('354');
 INSERT @problems(Problem)
 SELECT N'Thiếu migration '+V FROM @v v WHERE NOT EXISTS(SELECT 1 FROM MES.FVN_SchemaMigration m WHERE m.MigrationVersion=v.V);
 
