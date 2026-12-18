@@ -11,6 +11,7 @@ using DevExpress.XtraReports.UI;
 using PCTP.Modules.GiaoHangKhach.Services;
 using PCTP.Shared.Common;
 using PCTP.Shared.Labels;
+using PCTP.Shared.MesControls;
 using PCTP.Shared.Models;
 
 namespace PCTP.Modules.GiaoHangKhach.SubForm
@@ -69,13 +70,14 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             Size = new Size(1100, 620);
             Font = new Font("Tahoma", 9F);
 
-            AddColumn(ColQr, "QR THÙNG", true, false);
-            AddColumn(ColPart, "MÃ HÀNG", true, true);
-            AddColumn(ColLot, "LOT NO", true, true);
-            AddColumn(ColQty, "SL HỆ THỐNG", true, true);
-            AddColumn(ColCount, "SL THỰC ĐẾM (nếu khác)", false, true);
-            AddColumn(ColTake, "SL LẤY", true, true);
-            AddColumn(ColNote, "GHI CHÚ", true, true);
+            AddColumn(ColQr, true, false);
+            AddColumn(ColPart, true, true);
+            AddColumn(ColLot, true, true);
+            AddColumn(ColQty, true, true);
+            AddColumn(ColCount, false, true);
+            AddColumn(ColTake, true, true);
+            AddColumn(ColNote, true, true);
+            FvnGridLocalizer.Attach(_grid);
             _grid.CellEndEdit += (s, e) => Decorate();
 
             var scanRow = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 2, Padding = new Padding(8, 6, 8, 0) };
@@ -144,11 +146,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
                 if (grid.Columns.Contains(c[0])) grid.Columns[c[0]].HeaderText = c[1];
         }
 
-        private void AddColumn(string name, string header, bool readOnly, bool visible)
+        private void AddColumn(string name, bool readOnly, bool visible)
         {
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                Name = name, HeaderText = header, ReadOnly = readOnly, Visible = visible, SortMode = DataGridViewColumnSortMode.NotSortable
+                Name = name, HeaderText = string.Empty, ReadOnly = readOnly, Visible = visible, SortMode = DataGridViewColumnSortMode.NotSortable
             });
         }
 
