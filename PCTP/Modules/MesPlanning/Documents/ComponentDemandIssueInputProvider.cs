@@ -119,7 +119,7 @@ namespace PCTP.Modules.MesPlanning.Documents
 
                 _issueNo.Text = "WIP-" + productionPlanLineId.ToString("D10");
                 _issueNo.Properties.ReadOnly = true;
-                _qr.Properties.NullValuePrompt = "Quét QR thùng hoặc tem FVN1|LOT|TEM...";
+                _qr.Properties.NullValuePrompt = "Quét QR thùng hoặc tem " + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.Component) + "...";
                 _qr.Properties.NullValuePromptShowForEmptyValue = true;
                 _qr.KeyDown += (s, e) =>
                 {
