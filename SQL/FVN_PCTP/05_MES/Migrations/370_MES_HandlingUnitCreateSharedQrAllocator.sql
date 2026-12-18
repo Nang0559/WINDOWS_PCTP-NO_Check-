@@ -55,18 +55,6 @@ BEGIN TRY
             IF @Qr353 IS NULL THROW 65311,N''Mã lô không dựng được QR tem (rỗng hoặc có ký tự |).'',1;
             SET @QrPayload=@Qr353;
         END;';
-        /* Normalize the one known punctuation spacing in the live THROW text before matching. */
-        IF CHARINDEX(@old,@d)=0
-        BEGIN
-            SET @old=N'IF EXISTS(SELECT 1 FROM dbo.FVN_QrPrefix WHERE Kind=@Kind353 AND IsLegacy=0 AND IsEmitted=1)
-        BEGIN
-            IF @@TRANCOUNT=0 THROW 65310,N''Cấp số tem phải chạy trong giao dịch.'',1;
-            EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@Lot353,@TemNo=@Tem353 OUTPUT;
-            SET @Qr353=MES.ufn_FVN_BuildTemQr(@Kind353,@Lot353,@Tem353);
-            IF @Qr353 IS NULL THROW 65311,N''Mã lô không dựng được QR tem (rỗng hoặc có ký tự |).'',1;
-            SET @QrPayload=@Qr353;
-        END;';
-        END;
         SET @new=N'IF EXISTS(SELECT 1 FROM dbo.FVN_QrPrefix WHERE Kind=@Kind353 AND IsLegacy=0 AND IsEmitted=1)
         BEGIN
             IF @@TRANCOUNT=0 THROW 65310,N''Cấp số tem phải chạy trong giao dịch.'',1;
