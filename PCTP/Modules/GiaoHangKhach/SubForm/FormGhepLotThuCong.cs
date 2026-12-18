@@ -18,8 +18,9 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
 {
     /// <summary>
     /// Ghép LOT thủ công (WP4, chứng từ HU chung). Không cần đơn hàng: quét QR thùng FG từ tồn; FIFO chỉ cảnh báo.
-    /// Quy tắc nghiệp vụ: mỗi LOT chỉ có MỘT thùng đem ghép (không ghép các thùng cùng LOT); ghép NGUYÊN thùng, thùng cần lấy
-    /// một phần phải được TÁCH trước (màn Tách LOT, tem mới). Kết quả là MỘT thùng HU MỚI nhiều LOT (QR mới) qua chứng từ MERGE;
+    /// Quy tắc nghiệp vụ: mỗi HU nguồn chỉ chứa MỘT LOT; nếu một LOT có nhiều HU nguồn thì tất cả phải là thùng lẻ
+    /// sau khi tách. Thùng cần lấy một phần được TÁCH và in HU mới trước khi ghép. Kết quả là MỘT HU MỚI nhiều LOT (QR mới)
+    /// qua chứng từ MERGE;
     /// các tem thùng nguồn bị khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong.
     /// Cần MULTILOT_HU_MODE = ALLOW_FG (phạm vi thành phẩm, migration 313) hoặc ALLOW. Cả hai bị khóa tới khi Phase 1 ACTIVE và các reader trong phạm vi
     /// đã MULTILOT_READY / NOT_USED (ALLOW_FG chỉ xét reader ReaderScope='FG'; ALLOW xét toàn bộ). Chưa bật thì DraftMerge từ chối rõ ràng.
