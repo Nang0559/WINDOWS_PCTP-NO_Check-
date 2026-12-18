@@ -93,7 +93,7 @@ namespace PCTP.Modules.MesPlanning.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
             Controls.Add(root);
 
-            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (FVN1|LOT|TEM hoặc FVN-HU:...) — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
+            var scanGroup = Group("QUÉT QR THÙNG CẦN TÁCH (" + WarehouseVoucherRules.QrFormatHint + ") — CHỈ THÙNG CÒN NGUYÊN TẠI 20-PART (THÙNG NHIỀU LOT: TÁCH THEO TỪNG LOT)");
             var scan = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             scan.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -236,7 +236,7 @@ namespace PCTP.Modules.MesPlanning.UI
             {
                 if (qr.Length == 0) return;
                 if (ComponentTemSplitCombineRules.IsCombineQr(qr))
-                    throw new InvalidOperationException("Đây là tem ghép LOT (FVNG|). Chỉ tách được tem thùng.");
+                    throw new InvalidOperationException("Đây là tem ghép LOT (" + ComponentTemSplitCombineRules.CombineQrPrefix + "). Chỉ tách được tem thùng.");
                 if (!WarehouseVoucherRules.IsHandlingUnitQr(qr))
                     throw new InvalidOperationException("QR không hợp lệ. Quét QR thùng (" + WarehouseVoucherRules.QrFormatHint + ").");
                 if (_rows.Rows.Cast<DataRow>().Any(r => Txt(r, "State") != "DONE" &&
@@ -466,7 +466,7 @@ namespace PCTP.Modules.MesPlanning.UI
                 {
                     try
                     {
-                        // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI; tem gốc FVN1|LOT|TEM thì tem tách cũng FVN1|LOT|<số tem kế tiếp> (migration 348); thùng gốc chỉ bị
+                        // Giai đoạn 4: tách qua chứng từ HU chung. Mọi phần đều là thùng MỚI; QR được cấp theo registry và bộ đếm tập trung; thùng gốc chỉ bị
                         // khóa (RETIRED) khi chứng từ được ghi sổ, và chỉ ghi sổ sau khi tem mới đã in xong (PRINTED).
                         List<decimal> parts = Parts(row);
                         string template = PCTP.Modules.KhoLinhKien.ComponentLabelCatalog.CartonCode;
