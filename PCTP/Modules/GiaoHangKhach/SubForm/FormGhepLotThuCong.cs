@@ -100,6 +100,11 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
             _commitButton = MakeButton("GHÉP & IN TEM", 170, (s, e) => Run(Commit));
             actions.Controls.Add(_commitButton);
+            actions.Controls.Add(MakeButton("SỔ VÒNG ĐỜI HU", 150, (s, e) => Run(() =>
+            {
+                using (var form = new FormFgHuLifecycle(Site))
+                    form.ShowDialog(this);
+            })));
             actions.Controls.Add(MakeButton("XÓA THÙNG", 120, (s, e) => Run(RemoveSelected)));
             actions.Controls.Add(MakeButton("LÀM MỚI", 100, (s, e) => Reset()));
             _openButton = MakeButton("PHIẾU KIỂU CŨ CÒN MỞ", 210, (s, e) => Run(ShowOpenDocuments));
