@@ -324,8 +324,13 @@ namespace PCTP.Modules.GiaoHangKhach.SubForm
             decimal pack = _plan["PackQty"] == DBNull.Value ? 0M : Convert.ToDecimal(_plan["PackQty"], CultureInfo.InvariantCulture);
             var duplicateLots = picked.GroupBy(r => CellText(r, ColLot), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
             foreach (var group in duplicateLots)
-                if (pack <= 0M || group.Any(r => decimal.Parse(CellText(r, ColQty), CultureInfo.InvariantCulture) >= pack))
-                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ; mỗi phần thùng sau tách phải nhỏ hơn quy cách.");
+                if (pack <= 0M || group.Any(r =>
+                {
+                    decimal take;
+                    return !decimal.TryParse(CellText(r, ColTake), NumberStyles.Number, CultureInfo.InvariantCulture, out take)
+                        || take <= 0M || take >= pack;
+                }))
+                    throw new InvalidOperationException("Cùng LOT chỉ được ghép các HU lẻ sau tách (SL đưa vào ghép phải nhỏ hơn quy cách). Nếu đang có thùng nguyên, hãy chọn SL lấy nhỏ hơn quy cách để hệ thống tách và in HU mới trước khi ghép.");
 
             foreach (DataGridViewRow r in picked)
             {
