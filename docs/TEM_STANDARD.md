@@ -11,7 +11,7 @@
 - Trạng thái "đang phát" theo `dbo.FVN_QrPrefix.IsEmitted` (mặc định trong migration 348). Kiểm tra trên DB thật trước khi kết luận.
 - Bật tiền tố chuẩn bằng `OPS_ENABLE_NEW_TEM_PREFIX.sql`, lần lượt COMPONENT → WIP → FG.
 - `FVN2|` dành cho pallet / công đoạn, không cấp lại.
-- `FVNG|<id>` (ghép LOT linh kiện, migration 233) chưa có trong `QrKindRegistry`: vẫn đọc như cũ, ngừng phát khi màn soạn theo LOT thay thế xong.
+- `FVNG|<id>` là QR định danh bản ghi ghép LOT linh kiện (migration 233), không phải QR tem `LOT|STT`. Đã đăng ký thành loại riêng `ComponentMergedLabel` trong C# registry và `COMPONENT_MERGED` trong SQL (migration 354). Chỉ đọc/tra cứu; không dùng để cấp tem thùng và không đưa vào `FormatTem`.
 - `GH-...` là mã lô ghép, nằm ở vị trí LOT, không phải tiền tố.
 
 ## 2. Nguyên tắc chung
