@@ -137,7 +137,8 @@ namespace PCTP.Shared.MesControls
             { "Qr", "QR thùng" }, { "Part", "Mã hàng" }, { "Lot", "Số lot" },
             { "Count", "SL thực đếm" }, { "Take", "SL lấy" },
             { "ScannedQty", "SL đã quét" }, { "TargetQty", "SL ghép" }, { "PackQty", "Quy cách đóng gói" },
-            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" },
+            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" }, { "OriginalQty", "SL tem gốc" },
+            { "Part1Qty", "SL tem 1" }, { "Part2Qty", "SL tem 2" }, { "Part3Qty", "SL tem 3" },
             { "FgLotCombineId", "Mã ghép lot" }, { "CreatedAtVn", "Ngày lập" }, { "IssueWarning", "Cảnh báo FIFO" }
         };
 
@@ -153,6 +154,28 @@ namespace PCTP.Shared.MesControls
             }
             Apply(view);
             return view;
+        }
+
+        /// <summary>Gắn bộ Việt hóa tập trung cho ListView; cột dùng ColumnHeader.Name làm khóa từ điển.</summary>
+        public static ListView Attach(ListView list)
+        {
+            if (list == null) return null;
+            Apply(list);
+            return list;
+        }
+
+        /// <summary>Áp dụng caption tập trung cho các cột ListView còn mang tên field mặc định.</summary>
+        public static void Apply(ListView list)
+        {
+            if (list == null) return;
+            foreach (ColumnHeader column in list.Columns)
+            {
+                string field = string.IsNullOrWhiteSpace(column.Name) ? column.Text : column.Name;
+                string vi;
+                if (string.IsNullOrWhiteSpace(field) || !Captions.TryGetValue(field, out vi)) continue;
+                if (!string.IsNullOrWhiteSpace(column.Text) && Normalize(column.Text) != Normalize(field)) continue;
+                column.Text = vi;
+            }
         }
 
         /// <summary>Gắn bộ Việt hóa tập trung cho DataGridView; không ghi đè tiêu đề do nghiệp vụ chủ động đặt.</summary>
