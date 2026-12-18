@@ -46,26 +46,19 @@ BEGIN TRY
         IF ISNULL(@occ,0)<>1 THROW 64937,N'Không khớp duy nhất ánh xạ LotType trong HandlingUnit_Create.',1;
         SET @d=REPLACE(@d,@old,@new);
 
-        /* Replace the direct sequence/build path with the shared allocator. */
-        SET @old=N'IF EXISTS(SELECT 1 FROM dbo.FVN_QrPrefix WHERE Kind=@Kind353 AND IsLegacy=0 AND IsEmitted=1)
-        BEGIN
-            IF @@TRANCOUNT=0 THROW 65310,N''Cấp số tem phải chạy trong giao dịch.'',1;
-            EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@Lot353,@TemNo=@Tem353 OUTPUT;
-            SET @Qr353=MES.ufn_FVN_BuildTemQr(@Kind353,@Lot353,@Tem353);
-            IF @Qr353 IS NULL THROW 65311,N''Mã lô không dựng được QR tem (rỗng hoặc có ký tự |).'',1;
-            SET @QrPayload=@Qr353;
-        END;';
-        SET @new=N'IF EXISTS(SELECT 1 FROM dbo.FVN_QrPrefix WHERE Kind=@Kind353 AND IsLegacy=0 AND IsEmitted=1)
-        BEGIN
-            IF @@TRANCOUNT=0 THROW 65310,N''Cấp số tem phải chạy trong giao dịch.'',1;
-            SET @Merged353=NULL; SET @AllocatedQr353=NULL; SET @Tem353=NULL;
-            EXEC MES.usp_FVN_HandlingUnit_AllocateQr
-                @SiteCode=@SiteCode,@OperationId=NULL,@LotType=@Kind353,@LotCode=@Lot353,
-                @MergedLotCode=@Merged353 OUTPUT,@QrPayload=@AllocatedQr353 OUTPUT,@TemNo=@Tem353 OUTPUT;
-            IF @AllocatedQr353 IS NOT NULL SET @QrPayload=@AllocatedQr353;
-        END;';
+        /* Replace each direct writer statement independently: stable across CRLF/LF source definitions. */
+        SET @old=N'EXEC MES.usp_FVN_Tem_NextTemNo @SiteCode=@SiteCode,@LotCode=@Lot353,@TemNo=@Tem353 OUTPUT;';
+        SET @new=N'SET @Merged353=NULL; SET @AllocatedQr353=NULL; SET @Tem353=NULL; '+
+                 N'EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=@Kind353,@LotCode=@Lot353,'+
+                 N'@MergedLotCode=@Merged353 OUTPUT,@QrPayload=@AllocatedQr353 OUTPUT,@TemNo=@Tem353 OUTPUT;';
         SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
-        IF ISNULL(@occ,0)<>1 THROW 64938,N'Không khớp duy nhất đoạn cấp QR cũ trong HandlingUnit_Create; dừng để tránh vá sai.',1;
+        IF ISNULL(@occ,0)<>1 THROW 64938,N'Không khớp duy nhất lời gọi NextTemNo trong HandlingUnit_Create.',1;
+        SET @d=REPLACE(@d,@old,@new);
+
+        SET @old=N'SET @Qr353=MES.ufn_FVN_BuildTemQr(@Kind353,@Lot353,@Tem353);';
+        SET @new=N'SET @Qr353=@AllocatedQr353;';
+        SET @occ=(LEN(@d)-LEN(REPLACE(@d,@old,N'')))/NULLIF(LEN(@old),0);
+        IF ISNULL(@occ,0)<>1 THROW 64942,N'Không khớp duy nhất lời gọi BuildTemQr trong HandlingUnit_Create.',1;
         SET @d=REPLACE(@d,@old,@new);
 
         /* OBJECT_DEFINITION returns CREATE PROCEDURE even when the source was originally ALTER. */
