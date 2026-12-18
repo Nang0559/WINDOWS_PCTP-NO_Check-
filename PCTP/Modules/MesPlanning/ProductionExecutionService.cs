@@ -196,13 +196,13 @@ namespace PCTP.Modules.MesPlanning
                 string.IsNullOrWhiteSpace(actor))
                 throw new ArgumentException("Mã tem, công đoạn và người thao tác là bắt buộc.");
             var token = labelCode.Trim();
-            if (token.StartsWith("FVN2|", StringComparison.OrdinalIgnoreCase))
+            if (PCTP.Shared.QrKindRegistry.Classify(token) == PCTP.Shared.QrKind.PalletOrProcess)
             {
-                var parts = token.Split('|');
-                if (parts.Length != 4 || !parts[1].StartsWith("L", StringComparison.OrdinalIgnoreCase))
-                    throw new ArgumentException("QR tem MES không đúng định dạng FVN2|LabelCode|LOT|OperationNo.");
-                token = parts[1];
-                if (!string.Equals(parts[3], operationNo.Trim(), StringComparison.OrdinalIgnoreCase))
+                string labelCodeFromQr, lotFromQr, operationFromQr;
+                if (!PCTP.Shared.QrKindRegistry.TryParseProcessLabel(token, out labelCodeFromQr, out lotFromQr, out operationFromQr))
+                    throw new ArgumentException("QR tem MES không đúng định dạng " + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.PalletOrProcess) + ".");
+                token = labelCodeFromQr;
+                if (!string.Equals(operationFromQr, operationNo.Trim(), StringComparison.OrdinalIgnoreCase))
                     throw new ArgumentException("QR tem thuộc công đoạn khác với công đoạn đang thao tác.");
             }
             DemandProductionScope("CONFIRM", _repository.GetLabelSiteCode(token), _repository.GetLabelDepartmentCode(token));
@@ -217,12 +217,12 @@ namespace PCTP.Modules.MesPlanning
                 string.IsNullOrWhiteSpace(reason))
                 throw new ArgumentException("Mã tem, người thao tác và lý do hủy là bắt buộc.");
             var token = labelCode.Trim();
-            if (token.StartsWith("FVN2|", StringComparison.OrdinalIgnoreCase))
+            if (PCTP.Shared.QrKindRegistry.Classify(token) == PCTP.Shared.QrKind.PalletOrProcess)
             {
-                var parts = token.Split('|');
-                if (parts.Length != 4 || !parts[1].StartsWith("L", StringComparison.OrdinalIgnoreCase))
-                    throw new ArgumentException("QR tem MES không đúng định dạng FVN2|LabelCode|LOT|OperationNo.");
-                token = parts[1];
+                string labelCodeFromQr, lotFromQr, operationFromQr;
+                if (!PCTP.Shared.QrKindRegistry.TryParseProcessLabel(token, out labelCodeFromQr, out lotFromQr, out operationFromQr))
+                    throw new ArgumentException("QR tem MES không đúng định dạng " + PCTP.Shared.QrKindRegistry.FormatHint(PCTP.Shared.QrKind.PalletOrProcess) + ".");
+                token = labelCodeFromQr;
             }
             DemandProductionScope("CANCEL", _repository.GetLabelSiteCode(token), _repository.GetLabelDepartmentCode(token));
             return _repository.VoidLabel(token, actor.Trim(), reason.Trim());
