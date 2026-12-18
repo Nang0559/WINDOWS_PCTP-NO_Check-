@@ -13,7 +13,9 @@ namespace PCTP.Shared
         /// <summary>Tem bán thành phẩm: <c>FVNWIP|...</c> (tên tiền tố đã chốt: FVNWIP, không phải FVNWWIP).</summary>
         SemiFinished = 3,
         /// <summary>QR palet / tem công đoạn: <c>FVN2|...</c>. Đã dùng, KHÔNG được cấp lại cho loại khác.</summary>
-        PalletOrProcess = 4
+        PalletOrProcess = 4,
+        /// <summary>Tem ghép LOT linh kiện dạng FVNG|id (định danh riêng, không phải LOT|STT).</summary>
+        ComponentMergedLabel = 5
     }
 
     /// <summary>
@@ -39,6 +41,7 @@ namespace PCTP.Shared
             new Entry("FVN-HU:", QrKind.FinishedGood,    true),
             new Entry("FVNWIP|", QrKind.SemiFinished,    false),
             new Entry("FVN2|",   QrKind.PalletOrProcess, false),
+            new Entry("FVNG|",   QrKind.ComponentMergedLabel, true),
         };
 
         /// <summary>Phân loại QR theo tiền tố (không phân biệt hoa thường, bỏ khoảng trắng đầu/cuối).</summary>
@@ -134,6 +137,68 @@ namespace PCTP.Shared
                 if (!int.TryParse(t, out temNo) || temNo <= 0) return false;
             }
             return true;
+        }
+
+        /// <summary>Kiểm tra QR HU cũ FVN-HU:&lt;GUID&gt; hoặc QR LOT/STT chuẩn.</summary>
+        public static bool TryParseHandlingUnitQr(string raw, out string lotCode, out int temNo, out Guid legacyHuUid)
+        {
+            lotCode = string.Empty; temNo = 0; legacyHuUid = Guid.Empty;
+            string text = (raw ?? string.Empty).Trim();
+            if (Classify(text) != QrKind.FinishedGood) return false;
+            if (text.StartsWith(Entries[3].Prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return text.Length == Entries[3].Prefix.Length + 36
+                    && Guid.TryParseExact(text.Substring(Entries[3].Prefix.Length), "D", out legacyHuUid)
+                    && legacyHuUid != Guid.Empty;
+            }
+            QrKind kind;
+            return TryParseTem(text, out kind, out lotCode, out temNo) && kind == QrKind.FinishedGood && temNo > 0;
+        }
+
+        /// <summary>Định dạng FVN2|PalletNo.</summary>
+        public static bool TryParsePalletNo(string raw, out string palletNo)
+        {
+            palletNo = string.Empty;
+            string text = (raw ?? string.Empty).Trim();
+            if (Classify(text) != QrKind.PalletOrProcess) return false;
+            string prefix = CanonicalPrefix(QrKind.PalletOrProcess);
+            palletNo = text.Substring(prefix.Length).Trim();
+            return palletNo.Length > 0 && palletNo.IndexOf('|') < 0;
+        }
+
+        /// <summary>Định dạng tem công đoạn FVN2|LabelCode|LOT|OperationNo.</summary>
+        public static bool TryParseProcessLabel(string raw, out string labelCode, out string lotCode, out string operationNo)
+        {
+            labelCode = lotCode = operationNo = string.Empty;
+            string text = (raw ?? string.Empty).Trim();
+            if (Classify(text) != QrKind.PalletOrProcess) return false;
+            string[] parts = text.Split('|');
+            if (parts.Length != 4 || parts[1].Length == 0 || parts[2].Length == 0 || parts[3].Length == 0
+                || !parts[1].StartsWith("L", StringComparison.OrdinalIgnoreCase)) return false;
+            labelCode = parts[1]; lotCode = parts[2]; operationNo = parts[3];
+            return true;
+        }
+
+        /// <summary>Kiểm tra tem ghép linh kiện FVNG|&lt;id&gt;.</summary>
+        public static bool IsMergedComponentLabel(string raw)
+        {
+            string text = (raw ?? string.Empty).Trim();
+            if (Classify(text) != QrKind.ComponentMergedLabel) return false;
+            string prefix = CanonicalPrefix(QrKind.ComponentMergedLabel);
+            long id;
+            return long.TryParse(text.Substring(prefix.Length), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out id) && id > 0;
+        }
+
+        /// <summary>Gợi ý định dạng sinh từ registry để UI không tự ghi tiền tố.</summary>
+        public static string FormatHint(QrKind kind)
+        {
+            if (kind == QrKind.PalletOrProcess) return CanonicalPrefix(kind) + "PalletNo hoặc " + CanonicalPrefix(kind) + "LabelCode|LOT|OperationNo";
+            if (kind == QrKind.ComponentMergedLabel) return CanonicalPrefix(kind) + "ID";
+            var formats = new System.Collections.Generic.List<string>();
+            foreach (var prefix in AcceptedPrefixes(kind))
+                formats.Add(prefix + "LOT|STT");
+            return string.Join(" / ", formats.ToArray());
         }
 
         /// <summary>Mã lô ghép có tiền tố cố định <c>GH-</c>; LotNo thật không bao giờ bắt đầu bằng tiền tố này.</summary>
