@@ -414,6 +414,8 @@ namespace PCTP.Modules.BaoCao.UI
         {
             bool split = string.Equals(e.OperationType, "SPLIT", StringComparison.OrdinalIgnoreCase);
             string title = split ? "Tách thùng linh kiện" : "Ghép thùng linh kiện";
+            bool unified = e.HuOperationId.HasValue;
+            string opNo = unified ? e.HuOperationId.Value.ToString() : (e.SplitMergeId.HasValue ? e.SplitMergeId.Value.ToString() : "-");
             return new TraceTimelineNode
             {
                 Kind = TraceNodeKind.StockOther,
@@ -423,17 +425,19 @@ namespace PCTP.Modules.BaoCao.UI
                 LotNo = lot.ComponentLotNo,
                 PartNo = lot.ComponentPartNo,
                 Quantity = e.Quantity,
-                DocumentNo = "Thao tác #" + (e.SplitMergeId.HasValue ? e.SplitMergeId.Value.ToString() : "-"),
+                DocumentNo = (unified ? "Chứng từ HU #" : "Thao tác #") + opNo,
                 UserName = e.ActorCode,
                 QrCode = e.HandlingUnitQr,
-                SourceName = "MES.FVN_HandlingUnitMaterialEvent + FVN_HandlingUnitSplitMergeLine",
+                SourceName = unified ? "MES.FVN_HandlingUnitOperation + FVN_HandlingUnitOperationLine"
+                    : "MES.FVN_HandlingUnitMaterialEvent + FVN_HandlingUnitSplitMergeLine",
                 SourceKey = "Site=" + ValueOrDash(siteCode) + " | MaterialLotId=" + e.MaterialLotId +
-                    " | SplitMergeId=" + (e.SplitMergeId.HasValue ? e.SplitMergeId.Value.ToString() : "-") +
+                    (unified ? " | OperationId=" : " | SplitMergeId=") + opNo +
                     " | HU=" + ValueOrDash(e.HandlingUnitCode) + " | " + ValueOrDash(e.LineRole),
                 EvidenceStatus = "Có lineage thùng " + (split ? "tách" : "ghép"),
                 Subtitle = "Thùng hiện tại: " + ValueOrDash(e.HandlingUnitCode) + " [" + ValueOrDash(e.HandlingUnitQr) + "]" +
                     " | Vai trò: " + ValueOrDash(e.LineRole) + " | SL: " + e.Quantity.ToString("N0") +
-                    " | Thùng đối ứng: " + ValueOrDash(e.PeerHandlingUnits),
+                    " | Thùng đối ứng: " + ValueOrDash(e.PeerHandlingUnits) +
+                    (string.IsNullOrEmpty(e.HuLotBreakdown) ? string.Empty : " | Chi tiết LOT trong thùng: " + e.HuLotBreakdown),
                 Note = "Tách/ghép chỉ thay đổi cấp HandlingUnit. MaterialLotId và tồn kho canonical không đổi; sự kiện SPLIT_OUT/SPLIT_IN hoặc MERGE_OUT/MERGE_IN cho phép truy ngược thùng nguồn và thùng đích.",
                 SortTime = sortTime,
                 SortOrder = 10,

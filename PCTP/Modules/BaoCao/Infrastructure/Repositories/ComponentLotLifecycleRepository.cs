@@ -23,6 +23,10 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         public long? NgReturnLineId { get; set; }
         public long? HandlingUnitId { get; set; }
         public long? SplitMergeId { get; set; }
+        /// <summary>Chứng từ MES.FVN_HandlingUnitOperation (luồng tách/ghép thống nhất); SplitMergeId chỉ dành cho sổ cũ.</summary>
+        public long? HuOperationId { get; set; }
+        /// <summary>Chi tiết số lượng theo từng LOT của chính thùng này trong chứng từ ("LOTA=20; LOTB=30"); không gán cả thùng cho một LOT.</summary>
+        public string HuLotBreakdown { get; set; }
         public string HandlingUnitQr { get; set; }
         public string HandlingUnitCode { get; set; }
         public string PeerHandlingUnits { get; set; }
@@ -79,6 +83,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
         private bool? _hasVoucher;
         private bool? _hasConsumedNg;
         private bool? _hasSplitMerge;
+        private bool? _hasHuOperation;
         private bool? _hasSupplierReplacement;
 
         public ComponentLotLifecycleRepository() : this(new SQLPROVIDER()) { }
@@ -112,7 +117,7 @@ namespace PCTP.Modules.BaoCao.Infrastructure.Repositories
 
         private void EnsureProbes()
         {
-            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue && _hasSplitMerge.HasValue && _hasSupplierReplacement.HasValue) return;
+            if (_hasReceipt.HasValue && _hasVoucher.HasValue && _hasConsumedNg.HasValue && _hasSplitMerge.HasValue && _hasHuOperation.HasValue && _hasSupplierReplacement.HasValue) return;
             DataTable probe = LoadData(@"
 SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_MaterialReceipt', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasReceipt,
@@ -120,6 +125,8 @@ SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_WhComponentVoucher', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasVoucher,
        CASE WHEN OBJECT_ID(N'MES.FVN_ComponentNgReturnLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_ComponentNgReturn', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasConsumedNg,
+       CASE WHEN OBJECT_ID(N'MES.FVN_HandlingUnitOperation', N'U') IS NOT NULL
+             AND OBJECT_ID(N'MES.FVN_HandlingUnitOperationLine', N'U') IS NOT NULL THEN 1 ELSE 0 END AS HasHuOperation,
        CASE WHEN OBJECT_ID(N'MES.FVN_HandlingUnitSplitMergeLine', N'U') IS NOT NULL
              AND OBJECT_ID(N'MES.FVN_HandlingUnitSplitMerge', N'U') IS NOT NULL
              AND COL_LENGTH(N'MES.FVN_HandlingUnitMaterialEvent', N'SplitMergeLineId') IS NOT NULL THEN 1 ELSE 0 END AS HasSplitMerge,
@@ -131,6 +138,7 @@ SELECT CASE WHEN OBJECT_ID(N'MES.FVN_MaterialReceiptLine', N'U') IS NOT NULL
             _hasVoucher = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasVoucher"]) == 1;
             _hasConsumedNg = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasConsumedNg"]) == 1;
             _hasSplitMerge = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasSplitMerge"]) == 1;
+            _hasHuOperation = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasHuOperation"]) == 1;
             _hasSupplierReplacement = probe.Rows.Count > 0 && Convert.ToInt32(probe.Rows[0]["HasSupplierReplacement"]) == 1;
         }
 
@@ -338,6 +346,62 @@ ORDER BY e.MaterialLotId,e.EventAtUtc,e.HandlingUnitMaterialEventId;";
                         HandlingUnitQr = Str(r, "QrPayload"),
                         HandlingUnitCode = Str(r, "ContainerCode"),
                         PeerHandlingUnits = Str(r, "PeerHandlingUnits"),
+                        LineRole = Str(r, "LineRole"),
+                        OperationType = operation
+                    });
+                }
+            }
+
+            // Luồng thống nhất (migration 297+): tách/ghép ghi MES.FVN_HandlingUnitOperation/Line, KHÔNG ghi sổ cũ ở trên.
+            // Mỗi dòng LOT của chứng từ là một sự kiện của đúng LOT đó; thùng nhiều LOT hiện đủ số lượng từng LOT (HuLotBreakdown).
+            if (_hasHuOperation == true)
+            {
+                string operationSql = @"
+SELECT l.MaterialLotId,
+       CASE WHEN o.OperationType='SPLIT' THEN CASE WHEN l.LineRole='SOURCE' THEN 'SPLIT_OUT' ELSE 'SPLIT_IN' END
+            ELSE CASE WHEN l.LineRole='SOURCE' THEN 'MERGE_OUT' ELSE 'MERGE_IN' END END AS EventType,
+       l.Quantity,ISNULL(o.PostedAtUtc,o.CreatedAtUtc) AS EventAtUtc,ISNULL(o.PostedBy,o.CreatedBy) AS ActorCode,
+       CONVERT(nvarchar(80),o.OperationId) AS ReferenceNo,o.OperationId,o.OperationType,l.LineRole,
+       hu.HandlingUnitId,hu.ContainerCode,hu.QrPayload,
+       STUFF((SELECT N', ' + p.ContainerCode + N' [' + p.QrPayload + N']'
+              FROM (SELECT DISTINCT peerHu.ContainerCode,peerHu.QrPayload
+                    FROM MES.FVN_HandlingUnitOperationLine peer
+                    JOIN MES.FVN_HandlingUnit peerHu ON peerHu.HandlingUnitId=peer.HandlingUnitId
+                    WHERE peer.OperationId=o.OperationId AND peer.LineRole<>l.LineRole) p
+              ORDER BY p.ContainerCode
+              FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,N'') AS PeerHandlingUnits,
+       STUFF((SELECT N'; ' + ml.LotNo + N'=' + CONVERT(nvarchar(40),CONVERT(decimal(19,3),own.Quantity))
+              FROM MES.FVN_HandlingUnitOperationLine own
+              JOIN MES.FVN_MaterialLot ml ON ml.MaterialLotId=own.MaterialLotId
+              WHERE own.OperationId=o.OperationId AND own.HandlingUnitId=l.HandlingUnitId AND own.LineRole=l.LineRole
+              ORDER BY ml.LotNo
+              FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,N'') AS HuLotBreakdown
+FROM MES.FVN_HandlingUnitOperationLine l
+JOIN MES.FVN_HandlingUnitOperation o ON o.OperationId=l.OperationId AND o.OperationStatus='POSTED' AND o.OperationType IN ('SPLIT','MERGE')
+JOIN MES.FVN_HandlingUnit hu ON hu.HandlingUnitId=l.HandlingUnitId
+WHERE o.SiteCode=@Site AND l.MaterialLotId IN (" + names + @")
+ORDER BY l.MaterialLotId,ISNULL(o.PostedAtUtc,o.CreatedAtUtc),l.OperationLineId;";
+                DataTable operations = LoadData(operationSql, parameters.ToArray());
+                foreach (DataRow r in operations.Rows)
+                {
+                    string operation = Str(r, "OperationType");
+                    into.Add(new ComponentLotEventRow
+                    {
+                        MaterialLotId = Convert.ToInt64(r["MaterialLotId"]),
+                        LifecycleEventType = string.Equals(operation, "SPLIT", StringComparison.OrdinalIgnoreCase)
+                            ? "COMPONENT_SPLIT" : "COMPONENT_MERGE",
+                        MovementType = Str(r, "EventType"),
+                        ReferenceType = operation,
+                        ReferenceNo = Str(r, "ReferenceNo"),
+                        Quantity = Convert.ToDecimal(r["Quantity"]),
+                        EventTime = DateTime.SpecifyKind(Convert.ToDateTime(r["EventAtUtc"]), DateTimeKind.Utc).ToLocalTime(),
+                        ActorCode = Str(r, "ActorCode"),
+                        HandlingUnitId = Convert.ToInt64(r["HandlingUnitId"]),
+                        HuOperationId = Convert.ToInt64(r["OperationId"]),
+                        HandlingUnitQr = Str(r, "QrPayload"),
+                        HandlingUnitCode = Str(r, "ContainerCode"),
+                        PeerHandlingUnits = Str(r, "PeerHandlingUnits"),
+                        HuLotBreakdown = Str(r, "HuLotBreakdown"),
                         LineRole = Str(r, "LineRole"),
                         OperationType = operation
                     });
