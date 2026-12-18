@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
+using System.Windows.Forms;
 
 namespace PCTP.Shared.MesControls
 {
@@ -131,7 +132,13 @@ namespace PCTP.Shared.MesControls
             { "Capacity", "Sức chứa" }, { "ProgressPct", "Tiến độ (%)" }, { "PctReceived", "% đã nhận" }, { "ReceiverName", "Người nhận" },
             { "AttemptCount", "Số lần thử" }, { "AgeText", "Thời gian tồn tại" }, { "EntityName", "Đối tượng" }, { "EventKey", "Mã sự kiện" },
             { "AccessMode", "Quyền truy cập" }, { "OperationCount", "Số công đoạn" }, { "PrintCount", "Số lần in" },
-            { "PlanQty", "SL kế hoạch" }, { "PlanLineCount", "Số dòng kế hoạch" }, { "PlanDifferenceQty", "SL chênh lệch kế hoạch" }
+            { "PlanQty", "SL kế hoạch" }, { "PlanLineCount", "Số dòng kế hoạch" }, { "PlanDifferenceQty", "SL chênh lệch kế hoạch" },
+            // Ghép / tách thùng thành phẩm (DataGridView và DevExpress dùng chung từ điển)
+            { "Qr", "QR thùng" }, { "Part", "Mã hàng" }, { "Lot", "Số lot" }, { "Qty", "SL hệ thống" },
+            { "Count", "SL thực đếm" }, { "Take", "SL lấy" }, { "Note", "Ghi chú" },
+            { "ScannedQty", "SL đã quét" }, { "TargetQty", "SL ghép" }, { "PackQty", "Quy cách đóng gói" },
+            { "EffectiveQty", "SL hiệu lực" }, { "LotCount", "Số lot" }, { "InternalLotNo", "Lot nội bộ" },
+            { "FgLotCombineId", "Mã ghép lot" }, { "CreatedAtVn", "Ngày lập" }, { "IssueWarning", "Cảnh báo FIFO" }
         };
 
         public static GridView Attach(GridView view)
@@ -146,6 +153,31 @@ namespace PCTP.Shared.MesControls
             }
             Apply(view);
             return view;
+        }
+
+        /// <summary>Gắn bộ Việt hóa tập trung cho DataGridView; không ghi đè tiêu đề do nghiệp vụ chủ động đặt.</summary>
+        public static DataGridView Attach(DataGridView grid)
+        {
+            if (grid == null) return null;
+            grid.DataBindingComplete += (s, e) => Apply(grid);
+            grid.HandleCreated += (s, e) => Apply(grid);
+            Apply(grid);
+            return grid;
+        }
+
+        /// <summary>Áp dụng từ điển chung cho cột chưa có tiêu đề hoặc còn tiêu đề mặc định.</summary>
+        public static void Apply(DataGridView grid)
+        {
+            if (grid == null) return;
+            foreach (DataGridViewColumn column in grid.Columns)
+            {
+                string field = string.IsNullOrWhiteSpace(column.DataPropertyName) ? column.Name : column.DataPropertyName;
+                string vi;
+                if (string.IsNullOrWhiteSpace(field) || !Captions.TryGetValue(field, out vi)) continue;
+                string current = column.HeaderText ?? string.Empty;
+                if (current.Length > 0 && Normalize(current) != Normalize(field)) continue;
+                column.HeaderText = vi;
+            }
         }
 
         /// <summary>Đặt tiêu đề tiếng Việt cho các cột còn tiêu đề mặc định; an toàn khi gọi nhiều lần.</summary>
