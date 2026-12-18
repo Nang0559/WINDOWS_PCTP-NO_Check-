@@ -33,7 +33,15 @@ BEGIN
  IF @Def IS NULL THROW 65110,N'Không đọc được procedure cần vá.',1;
  IF CHARINDEX(@Marker,@Def)>0 RETURN;
  SET @Occ=(LEN(@Def)-LEN(REPLACE(@Def,@Old,N'')))/NULLIF(LEN(@Old),0);
- IF ISNULL(@Occ,0)<>1 THROW 65111,N'Không khớp duy nhất đoạn SQL cần vá; dừng migration.',1;
+ IF ISNULL(@Occ,0)<>1
+ BEGIN
+  DECLARE @Diag nvarchar(2048);
+  SET @Diag=CONCAT(N'371 PATCH MISMATCH | Proc=',@Proc,
+                   N' | Marker=',@Marker,
+                   N' | MatchCount=',ISNULL(@Occ,0),
+                   N' | Expected=',LEFT(@Old,500));
+  THROW 65111,@Diag,1;
+ END;
  SET @Def=REPLACE(@Def,@Old,@New);
  SET @Pos=CHARINDEX(N'CREATE PROCEDURE',UPPER(@Def));
  IF @Pos>0 SET @Def=STUFF(@Def,@Pos,6,N'ALTER');
