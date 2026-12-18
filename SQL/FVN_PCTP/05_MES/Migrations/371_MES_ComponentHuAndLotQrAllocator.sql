@@ -174,7 +174,7 @@ BEGIN TRY
  SET @New=N'@TotalQty decimal(19,6),@Prefix nvarchar(140),@NextTemNo int,@TargetQr nvarchar(120),
                  @TargetCode nvarchar(80),@TargetHuId bigint,@OperationId bigint,
                  @SourceMergedLotCode nvarchar(120),@NewMergedLotCode nvarchar(120),@QrLotCode nvarchar(120),
-                 @AllocatedQr nvarchar(120),@CanonicalOn bit=0;';
+                 @AllocatedQr nvarchar(120),@AllocatorMergedLotCode nvarchar(120),@CanonicalOn bit=0;';
  EXEC dbo.usp_FVN_371_PatchProc N'MES.usp_FVN_ComponentHU_Merge',@Old,@New,N'/* 371_MERGE_VARS */';
  SET @Old=N'SET @Prefix=N''FVN1|''+@LotNo+N''|'';
          IF EXISTS(SELECT 1 FROM #Source s JOIN MES.FVN_ComponentLotCombineLine y ON y.HandlingUnitId=s.HandlingUnitId JOIN MES.FVN_ComponentLotCombine g ON g.ComponentLotCombineId=y.ComponentLotCombineId AND g.Status=''OPEN'') THROW 61533, N''Có thùng đang nằm trong tem ghép LOT chưa xuất. Hủy tem ghép trước khi ghép thùng.'', 1; IF EXISTS(SELECT 1 FROM #Source WHERE ISNULL(ProductionLotCode,N'''')<>(SELECT TOP(1) ISNULL(ProductionLotCode,N'''') FROM #Source ORDER BY HandlingUnitId)) THROW 61534, N''Chỉ ghép các thùng cùng ProductionLotCode; ghép khác mã sẽ làm mất truy xuất mã sản xuất.'', 1; EXEC MES.usp_FVN_ComponentLot_LockTemNo @SiteCode=@SiteCode, @LotNo=@LotNo; IF LEN(@Prefix)+10>120 THROW 61225, ''LOT is too long to create a FVN1 tem QR.'', 1;
@@ -209,9 +209,10 @@ BEGIN TRY
             EXEC MES.usp_FVN_MergedLot_Issue @SiteCode=@SiteCode,@CreatedBy=@MergeActor,@MergedLotCode=@NewMergedLotCode OUTPUT;
          END;
          SET @QrLotCode=COALESCE(@NewMergedLotCode,@LotNo);
-         SET @AllocatedQr=NULL;
+         SET @Prefix=N'FVN1|'+@QrLotCode+N'|';
+         SET @AllocatedQr=NULL; SET @AllocatorMergedLotCode=NULL;
          EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
-              @LotCode=@QrLotCode,@MergedLotCode=@NewMergedLotCode OUTPUT,@QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
+              @LotCode=@QrLotCode,@MergedLotCode=@AllocatorMergedLotCode OUTPUT,@QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
          IF @AllocatedQr IS NOT NULL SET @TargetQr=@AllocatedQr;
          ELSE
          BEGIN
