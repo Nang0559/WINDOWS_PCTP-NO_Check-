@@ -209,7 +209,7 @@ BEGIN TRY
             EXEC MES.usp_FVN_MergedLot_Issue @SiteCode=@SiteCode,@CreatedBy=@MergeActor,@MergedLotCode=@NewMergedLotCode OUTPUT;
          END;
          SET @QrLotCode=COALESCE(@NewMergedLotCode,@LotNo);
-         SET @Prefix=N'FVN1|'+@QrLotCode+N'|';
+         SET @Prefix=N''FVN1|''+@QrLotCode+N''|'';
          SET @AllocatedQr=NULL; SET @AllocatorMergedLotCode=NULL;
          EXEC MES.usp_FVN_HandlingUnit_AllocateQr @SiteCode=@SiteCode,@OperationId=NULL,@LotType=''RAW'',
               @LotCode=@QrLotCode,@MergedLotCode=@AllocatorMergedLotCode OUTPUT,@QrPayload=@AllocatedQr OUTPUT,@TemNo=@NextTemNo OUTPUT;
