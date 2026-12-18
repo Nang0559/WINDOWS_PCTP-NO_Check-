@@ -783,18 +783,9 @@ namespace PCTP.Modules.KhoLinhKien.UI
             if (held.Count > 0)
                 throw new InvalidOperationException("Không thể ghép HU đang bị giữ: " + string.Join(", ",held) + ".");
 
-            // Linh kiện chỉ cho phép HU nhiều LOT ở mode ALLOW; ALLOW_FG không mở quyền cho linh kiện.
-            var materialLots = new HashSet<long>();
-            foreach (string qr in qrs)
-            {
-                DataTable contents = HandlingUnitOperationService.LoadLotContents(_site,qr);
-                if (contents == null || !contents.Columns.Contains("MaterialLotId") || contents.Rows.Count == 0)
-                    throw new InvalidOperationException("Không đọc được nội dung LOT của HU " + qr + ".");
-                foreach (DataRow lot in contents.Rows)
-                    materialLots.Add(Convert.ToInt64(lot["MaterialLotId"]));
-            }
-            if (materialLots.Count > 1 && !HandlingUnitOperationService.IsComponentMultiLotEnabled())
-                throw new InvalidOperationException("Ghép khác LOT cho linh kiện chỉ được phép khi MULTILOT_HU_MODE=ALLOW; ALLOW_FG không áp dụng cho linh kiện.");
+            // Kiểm tra nghiệp vụ tại service trước khi hiện hộp xác nhận hoặc tạo Draft:
+            // cùng LOT chỉ được ghép các HU lẻ (mỗi HU phải nhỏ hơn PackQty).
+            HandlingUnitOperationService.ValidateComponentMergeSelection(_site,qrs);
 
             string summary = string.Join(Environment.NewLine,descriptions);
             if (XtraMessageBox.Show(this,
