@@ -16,7 +16,7 @@ public sealed class ComponentTemSplitCombineRulesTests
 
         string full = ComponentTemSplitCombineRules.ValidateCombine(
             new[] { "P1", "P1" }, new[] { "A", "A" }, new[] { "q50", "q20" },
-            new[] { 50m, 20m }, new[] { 50m, 20m }, 50m);
+            new[] { 30m, 20m }, new[] { 50m, 20m }, 50m);   // lấy 30 từ thùng nguyên A50 để bù thùng lẻ A20: không được
         Assert.Contains("thùng lẻ", full);
     }
 
@@ -31,7 +31,7 @@ public sealed class ComponentTemSplitCombineRulesTests
     public void Combined_quantity_cannot_exceed_pack()
     {
         string problem = ComponentTemSplitCombineRules.ValidateCombine(
-            new[] { "P1", "P1" }, new[] { "A", "B" }, new[] { "q30", "q30" },
+            new[] { "P1", "P1" }, new[] { "A", "B" }, new[] { "q30a", "q30b" },
             new[] { 30m, 30m }, new[] { 30m, 30m }, 50m);
         Assert.Contains("vượt quy cách", problem);
     }

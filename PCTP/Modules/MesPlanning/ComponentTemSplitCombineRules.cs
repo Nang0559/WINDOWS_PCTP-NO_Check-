@@ -134,8 +134,8 @@ namespace PCTP.Modules.MesPlanning
                     return "Muốn ghép cùng LOT phải có quy cách và số lượng từng thùng để xác nhận thùng lẻ.";
                 foreach (var group in duplicateLots)
                 {
-                    if (group.Any(x => cartonQtys[x.Index] <= 0M || cartonQtys[x.Index] >= packQty.Value))
-                        return "Cùng LOT chỉ được ghép các thùng lẻ; mọi thùng LOT " + group.Key + " phải nhỏ hơn quy cách " + FormatQty(packQty.Value) + ".";
+                    string sameLotProblem = CartonMergeRules.CheckSameLot(group.Key, packQty, group.Select(x => cartonQtys[x.Index]));
+                    if (sameLotProblem != null) return sameLotProblem;
                     if (group.Sum(x => qtys[x.Index]) > packQty.Value)
                         return "Tổng thùng ghép cùng LOT " + group.Key + " vượt quy cách đóng gói.";
                 }
@@ -179,8 +179,11 @@ namespace PCTP.Modules.MesPlanning
             if (baseQty <= 0M || donorQty <= 0M) return "Thùng không còn số lượng để ghép.";
             if (baseQty >= packQty) return "Thùng đang chọn đã đủ quy cách (" + FormatQty(packQty) + ") nên không được ghép.";
             bool sameLot = string.Equals(Normalize(baseLot), Normalize(donorLot), StringComparison.OrdinalIgnoreCase);
-            if (sameLot && donorQty >= packQty)
-                return "Cùng LOT chỉ được ghép khi cả hai thùng đều là thùng lẻ nhỏ hơn quy cách.";
+            if (sameLot)
+            {
+                string sameLotProblem = CartonMergeRules.CheckSameLot(Normalize(baseLot), packQty, new[] { baseQty, donorQty });
+                if (sameLotProblem != null) return sameLotProblem;
+            }
             if (take <= 0M) return "Số lượng lấy từ thùng thứ hai phải lớn hơn 0.";
             if (take > donorQty) return "Số lượng lấy vượt số còn trong thùng thứ hai (" + FormatQty(donorQty) + ").";
             if (baseQty + take > packQty)

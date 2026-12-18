@@ -261,7 +261,7 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                     "Các thùng thuộc nhiều LOT khác nhau nhưng chế độ HU nhiều LOT chưa được bật (MULTILOT_HU_MODE=BLOCK); chỉ ghép được các thùng cùng LOT.");
 
             // Kiểm quy cách và tổng TRƯỚC khi lập chứng từ để không in tem rồi mới bị SQL Post từ chối.
-            string overPack = CartonLayout.CheckMergeTotal(ResolvePackQty(perLot.Keys.First()), perLot);
+            string overPack = CartonMergeRules.CheckTotal(ResolvePackQty(perLot.Keys.First()), perLot);
             if (overPack != null) throw new InvalidOperationException(overPack);
 
             var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
@@ -307,9 +307,23 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
             if (main.IsMultiLot || donor.IsMultiLot) throw new InvalidOperationException("Không ghép tiếp thùng đã chứa nhiều LOT.");
             if (!string.Equals(main.PartNo, donor.PartNo, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Hai thùng phải cùng mã hàng.");
-            if (main.Lines[0].MaterialLotId == donor.Lines[0].MaterialLotId)
-                throw new InvalidOperationException("Không ghép hai thùng cùng LOT.");
             if (take <= 0m || take > donor.Quantity) throw new InvalidOperationException("Số lượng lấy từ thùng thứ hai không hợp lệ.");
+            long mainLot = main.Lines[0].MaterialLotId, donorLot = donor.Lines[0].MaterialLotId;
+            decimal? pack = ResolvePackQty(mainLot);
+            if (!pack.HasValue || pack.Value <= 0m) throw new InvalidOperationException(CartonMergeRules.NoPackMessage);
+            if (!CartonMergeRules.IsPartial(main.Quantity, pack.Value))
+                throw new InvalidOperationException("Thùng đang chọn đã đủ quy cách (" + pack.Value.ToString("0.######", CultureInfo.InvariantCulture) + ") nên không được ghép bù.");
+            // Cùng LOT chỉ ghép thùng lẻ (không mở thùng nguyên để bù); khác LOT được lấy một phần từ thùng nguyên.
+            if (mainLot == donorLot)
+            {
+                string sameLotProblem = CartonMergeRules.CheckSameLot(ResolveSingleLotNo(site, baseQr), pack, new[] { main.Quantity, donor.Quantity });
+                if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
+            }
+            var merged = new SortedDictionary<long, decimal>();
+            merged[mainLot] = main.Quantity;
+            merged[donorLot] = (merged.ContainsKey(donorLot) ? merged[donorLot] : 0m) + take;
+            string overPackTopUp = CartonMergeRules.CheckTotal(pack, merged);
+            if (overPackTopUp != null) throw new InvalidOperationException(overPackTopUp);
 
             var draft = new HandlingUnitOperationDraft { OperationType = "MERGE" };
             draft.OperationId = CreateOperation(site, "MERGE", reason, idempotencyKey);
@@ -318,12 +332,9 @@ ORDER BY MES.ufn_FVN_FgLotFifoKey(ml.LotNo),ml.LotNo,c.MaterialLotId;",
                 int line = 1;
                 AddSourceLines(draft.OperationId, main, ref line);
                 AddSourceLines(draft.OperationId, donor, ref line);
-                var merged = new Dictionary<long, decimal>
-                {
-                    { main.Lines[0].MaterialLotId, main.Quantity },
-                    { donor.Lines[0].MaterialLotId, take }
-                };
-                draft.Outputs.Add(CreateMultiLotOutput(draft.OperationId, ref line, merged, labelTemplateCode, labelTemplateVersion));
+                draft.Outputs.Add(merged.Count == 1
+                    ? CreateOutput(draft.OperationId, line++, mainLot, merged[mainLot], labelTemplateCode, labelTemplateVersion)
+                    : CreateMultiLotOutput(draft.OperationId, ref line, merged, labelTemplateCode, labelTemplateVersion));
                 if (donor.Quantity > take)
                     draft.Outputs.Add(CreateOutput(draft.OperationId, line++, donor.Lines[0].MaterialLotId, donor.Quantity - take,
                         labelTemplateCode, labelTemplateVersion));

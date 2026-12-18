@@ -111,23 +111,15 @@ namespace PCTP.Modules.MesPlanning
             {
                 if (box.Sum(p => p.Take) > pack)
                     throw new InvalidOperationException("Thùng kết quả vượt quy cách đóng gói " + pack.ToString("0.######") + ".");
+                // Cùng LOT trong một thùng giao chỉ được ghép các thùng lẻ (số trong thùng trước tách < quy cách); khác LOT thì tự do.
+                foreach (var sameLot in box.GroupBy(p => p.LotNo, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (sameLot.Select(p => p.Qr).Distinct(StringComparer.OrdinalIgnoreCase).Count() < 2) continue;
+                    string problem = CartonMergeRules.CheckSameLot(sameLot.Key, pack, sameLot.Select(p => p.OnHand));
+                    if (problem != null) throw new InvalidOperationException(problem);
+                }
             }
             return boxes;
-        }
-
-        /// <summary>
-        /// Kiểm tổng thùng ghép trước khi lập chứng từ (không chờ SQL Post sau khi đã in tem).
-        /// Nguồn của chứng từ ghép luôn là HU sau tách nên mỗi nguồn nhỏ hơn quy cách khi tổng không vượt quy cách;
-        /// cùng LOT hay khác LOT đều được ghép. Null = hợp lệ.
-        /// </summary>
-        public static string CheckMergeTotal(decimal? pack, IDictionary<long, decimal> perLot)
-        {
-            if (!pack.HasValue || pack.Value <= 0m) return "Mã hàng chưa khai báo quy cách đóng gói nên không thể ghép.";
-            if (perLot == null || perLot.Count == 0 || perLot.Values.Any(q => q <= 0m)) return "Số lượng theo LOT của thùng ghép không hợp lệ.";
-            decimal total = perLot.Values.Sum();
-            if (total > pack.Value)
-                return "Tổng số lượng ghép " + total.ToString("0.######") + " vượt quy cách đóng gói " + pack.Value.ToString("0.######") + ".";
-            return null;
         }
 
         /// <summary>

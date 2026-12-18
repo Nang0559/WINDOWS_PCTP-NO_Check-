@@ -60,22 +60,34 @@ namespace PCTP.QC.Tests
         }
 
         [Fact]
-        public void Same_lot_partial_taken_from_full_carton_merges_with_existing_partial()
+        public void Same_lot_never_opens_a_full_carton_to_top_up_a_partial_one()
         {
-            var boxes = CartonLayout.Build(new[] { P("a30", "A", 30), P("a50", "A", 20, 50) }, 50);
-            Assert.Single(boxes);
-            Assert.Equal(50m, boxes[0].Sum(x => x.Take));
-            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a30", "A", 1, 30, 30), ("a50", "A", 1, 20, 50)), true));
+            // A30 (lẻ) + lấy 20 từ thùng nguyên A50: bị từ chối ở Build và ở planner.
+            var ex = Assert.Throws<InvalidOperationException>(() => CartonLayout.Build(new[] { P("a30", "A", 30), P("a50", "A", 20, 50) }, 50));
+            Assert.Contains("thùng lẻ", ex.Message);
+            Assert.NotNull(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a30", "A", 1, 30, 30), ("a50", "A", 1, 20, 50)), true));
         }
 
         [Fact]
-        public void Merge_total_is_checked_against_pack_before_any_document_is_drafted()
+        public void Different_lot_may_take_part_of_a_full_carton_and_two_partials_of_same_lot_merge()
         {
-            Assert.Null(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 30m } }));
-            Assert.Null(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 50m } }));
-            Assert.NotNull(CartonLayout.CheckMergeTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 31m } }));
-            Assert.NotNull(CartonLayout.CheckMergeTotal(null, new Dictionary<long, decimal> { { 1, 20m } }));
-            Assert.NotNull(CartonLayout.CheckMergeTotal(0m, new Dictionary<long, decimal> { { 1, 20m } }));
+            var cross = CartonLayout.Build(new[] { P("a20", "A", 20), P("b50", "B", 30, 50) }, 50);
+            Assert.Single(cross);
+            Assert.Equal(50m, cross[0].Sum(x => x.Take));
+            var same = CartonLayout.Build(new[] { P("a20", "A", 20), P("a30", "A", 30) }, 50);
+            Assert.Single(same);
+            Assert.Null(PCTP.Modules.GiaoHangKhach.Services.FgDeliveryHuPlanner.Problem(Plan(("a20", "A", 1, 20, 20), ("b50", "B", 2, 30, 50)), true));
+        }
+
+        [Fact]
+        public void Shared_merge_rules_cover_same_lot_and_total()
+        {
+            Assert.Null(CartonMergeRules.CheckSameLot("A", 50m, new[] { 20m, 30m }));
+            Assert.NotNull(CartonMergeRules.CheckSameLot("A", 50m, new[] { 20m, 50m }));
+            Assert.NotNull(CartonMergeRules.CheckSameLot("A", null, new[] { 20m, 30m }));
+            Assert.Null(CartonMergeRules.CheckTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 30m } }));
+            Assert.NotNull(CartonMergeRules.CheckTotal(50m, new Dictionary<long, decimal> { { 1, 20m }, { 2, 31m } }));
+            Assert.NotNull(CartonMergeRules.CheckTotal(0m, new Dictionary<long, decimal> { { 1, 20m } }));
         }
 
         [Fact]
@@ -118,6 +130,7 @@ namespace PCTP.QC.Tests
         public void Every_layout_respects_pack_quantity_total_and_lot_order()
         {
             var random = new Random(1);
+            int accepted = 0, rejected = 0;
             for (int run = 0; run < 2000; run++)
             {
                 int pack = random.Next(1, 60);
@@ -126,7 +139,11 @@ namespace PCTP.QC.Tests
                     for (int c = 0; c < random.Next(1, 6); c++)
                         pieces.Add(P(lot + "-" + c, "L" + lot, random.Next(1, pack + 1)));
 
-                var boxes = CartonLayout.Build(pieces, pack);
+                List<List<CartonPiece>> boxes;
+                try { boxes = CartonLayout.Build(pieces, pack); }
+                catch (InvalidOperationException ex) when (ex.Message.StartsWith("Cùng LOT chỉ được ghép các thùng lẻ", StringComparison.Ordinal))
+                { rejected++; continue; }   // luật mới: không mở thùng nguyên cùng LOT để bù thùng lẻ
+                accepted++;
                 var sums = boxes.Select(b => b.Sum(p => p.Take)).ToList();
                 Assert.All(sums.Take(sums.Count - 1), s => Assert.Equal((decimal)pack, s));
                 Assert.InRange(sums.Last(), 1, pack);
@@ -134,6 +151,8 @@ namespace PCTP.QC.Tests
                 var lots = boxes.SelectMany(b => b).Select(p => p.LotNo).ToList();
                 Assert.Equal(lots.OrderBy(x => x), lots);
             }
+            Assert.InRange(accepted, 100, 2000);
+            Assert.InRange(rejected, 1, 2000);
         }
     }
 }

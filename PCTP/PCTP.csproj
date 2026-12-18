@@ -578,6 +578,7 @@
     <Compile Include="Modules\MesPlanning\ComponentTemSplitCombineRules.cs" />
     <Compile Include="Modules\MesPlanning\HandlingUnitOperationService.cs" />
     <Compile Include="Modules\MesPlanning\CartonLayout.cs" />
+    <Compile Include="Modules\MesPlanning\CartonMergeRules.cs" />
     <Compile Include="Modules\MesPlanning\LotPlanRules.cs" />
     <Compile Include="Modules\MesPlanning\LotAllocationService.cs" />
     <Compile Include="Modules\MesPlanning\UI\FormLotPlanPicking.cs">

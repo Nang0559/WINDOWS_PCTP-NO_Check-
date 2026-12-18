@@ -733,7 +733,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             Reload();
         }
 
-        /// <summary>Ghép bù thùng lẻ đang chọn với một thùng LOT khác (danh sách FIFO), không ghép cùng LOT.</summary>
+        /// <summary>Ghép bù thùng lẻ đang chọn với thùng LOT khác (được lấy một phần từ thùng nguyên) hoặc thùng lẻ cùng LOT (danh sách FIFO).</summary>
         private void MergeSelectedHu(GridView view)
         {
             if(view.GetSelectedRows().Count(h=>h>=0)!=1)
@@ -758,7 +758,7 @@ namespace PCTP.Modules.KhoLinhKien.UI
             string template=ComponentLabelCatalog.CartonCode;
             // Khóa mới cho mỗi lần xác nhận: chứng từ đã hủy vì in lỗi không chặn lần làm lại.
             HandlingUnitOperationDraft draft=HandlingUnitOperationService.DraftMergeTopUp(_site,baseQr,donorQr,take,
-                "Ghép bù thùng lẻ khác LOT (PO "+_poNo+")","POHU-TOPUP-"+Guid.NewGuid().ToString("N"),
+                "Ghép bù thùng lẻ (PO "+_poNo+")","POHU-TOPUP-"+Guid.NewGuid().ToString("N"),
                 template,PCTP.Shared.Labels.LabelLayoutStore.GetVersion(template));
             if(!ComponentTemLabelPrinter.PrintAndPostDraft(this,service,_site,draft,"Tem ghép thùng linh kiện",
                     "Tem chưa in xong; hủy chứng từ, hai thùng nguồn giữ nguyên."))

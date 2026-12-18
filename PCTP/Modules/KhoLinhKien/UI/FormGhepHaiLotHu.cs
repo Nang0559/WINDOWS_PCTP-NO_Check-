@@ -50,16 +50,17 @@ namespace PCTP.Modules.KhoLinhKien.UI
             foreach (string name in new[] { "LotNo", "ContainerCode", "QrPayload" }) _donors.Columns.Add(name);
             _donors.Columns.Add("Qty", typeof(decimal));
             _donors.Columns.Add("FifoAt", typeof(DateTime));
-            object sourceLot = source["MaterialLotId"];
+            // Khác LOT: thùng nguyên cũng được lấy một phần. Cùng LOT: chỉ thùng lẻ (không mở thùng nguyên để bù). Không tự ghép với chính nó.
             foreach (DataRow r in single.Where(r => Free(r) && !held.Contains(Cell(r, "QrPayload"))
-                && !Equals(r["MaterialLotId"], sourceLot)
-                && !string.Equals(Cell(r, "LotNo"), _baseLot, StringComparison.OrdinalIgnoreCase)))
+                && !string.Equals(Cell(r, "QrPayload"), baseQr, StringComparison.OrdinalIgnoreCase)
+                && (!string.Equals(Cell(r, "LotNo"), _baseLot, StringComparison.OrdinalIgnoreCase)
+                    || CartonMergeRules.IsPartial(Convert.ToDecimal(r["PartNotIssuedQty"]), packQty))))
                 _donors.Rows.Add(Cell(r, "LotNo"), Cell(r, "ContainerCode"), Cell(r, "QrPayload"),
                     Convert.ToDecimal(r["PartNotIssuedQty"]),
                     r["FirstReceiptAtUtc"] == DBNull.Value ? (object)DBNull.Value : Convert.ToDateTime(r["FirstReceiptAtUtc"]).ToLocalTime());
-            if (_donors.Rows.Count == 0) throw new InvalidOperationException("Không còn thùng LOT khác khả dụng cho mã hàng này.");
+            if (_donors.Rows.Count == 0) throw new InvalidOperationException("Không còn thùng khả dụng để ghép cho mã hàng này (khác LOT, hoặc thùng lẻ cùng LOT).");
 
-            Text = "Ghép thùng khác LOT (FIFO)";
+            Text = "Ghép bù thùng lẻ (FIFO)";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(900, 620);
 

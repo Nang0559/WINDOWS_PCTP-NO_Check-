@@ -345,8 +345,9 @@ namespace PCTP.Modules.MesPlanning.UI
                 if (sameLot.Count > 0)
                 {
                     decimal pack = PackQty(part);
-                    if (pack <= 0M || remaining >= pack || sameLot.Any(l => Dec(l, "CONLAI") >= pack))
-                        throw new InvalidOperationException("Cùng LOT chỉ được ghép các thùng lẻ: mỗi thùng phải nhỏ hơn quy cách đóng gói.");
+                    string sameLotProblem = CartonMergeRules.CheckSameLot(lotNo, pack > 0M ? (decimal?)pack : null,
+                        sameLot.Select(l => Dec(l, "CONLAI")).Concat(new[] { remaining }));
+                    if (sameLotProblem != null) throw new InvalidOperationException(sameLotProblem);
                     if (sameLot.Sum(l => Dec(l, "SL")) + remaining > pack)
                         throw new InvalidOperationException("Tổng các thùng lẻ cùng LOT vượt quy cách đóng gói " + pack.ToString("0.######", CultureInfo.InvariantCulture) + ".");
                 }

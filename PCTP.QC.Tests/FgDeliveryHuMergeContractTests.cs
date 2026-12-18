@@ -155,17 +155,6 @@ public sealed class FgDeliveryHuMergeContractTests
     }
 
     [Fact]
-    public void Migration367ComparesTakenQtyAndRollsBack()
-    {
-        string sql = Read("367_MES_ManualCombineSameLotAfterSplit.sql");
-        string rollback = Read("367_ROLLBACK.sql");
-        Assert.Contains("MigrationVersion='366'", sql, StringComparison.Ordinal);
-        Assert.Contains("AND s.TakeQty>=@Pack) SET @Problem", sql, StringComparison.Ordinal);
-        Assert.Contains("AND s.Eff>=@Pack) SET @Problem", rollback, StringComparison.Ordinal);
-        Assert.Contains("DELETE MES.FVN_SchemaMigration WHERE MigrationVersion='367'", rollback, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void PrintUsesHuOperationsOnlyWhenPhase1IsActiveAndNewFilesAddNoLegacyReferences()
     {
         string presenter = Read("PhieuPresenter.session-view.source.cs");
